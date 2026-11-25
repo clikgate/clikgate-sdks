@@ -12,6 +12,7 @@ All notable changes to this package. The format follows [Keep a Changelog](https
 ### Your own referral code
 
 - **Added:** `Clikgate::referrals()->getOrCreateReferrer($programId, ['customerId' => …, 'code' => …])` passes `code` through: your own exact Clikgate code for a new referrer.
+- **Note:** An existing webhook endpoint receives `referral.already_referred` only once you add it to the endpoint's subscribed events (Developers › Webhooks in the dashboard); endpoints subscribed to every event get it automatically.
 
 ## [2.1.0] - 2026-11-21
 

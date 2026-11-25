@@ -436,6 +436,9 @@ public sealed record ReferralProgram : WireRecord
     /// <summary>True while the organisation's plan doesn't include referrals.</summary>
     public bool Locked => Bool("locked") ?? false;
 
+    /// <summary>False while its links have nowhere to send people (no app or website): creating one answers <c>no_destination</c>.</summary>
+    public bool HasDestination => Bool("has_destination") ?? true;
+
     /// <summary>When it was archived, else null.</summary>
     public DateTimeOffset? ArchivedAt => Time("archived_at");
 

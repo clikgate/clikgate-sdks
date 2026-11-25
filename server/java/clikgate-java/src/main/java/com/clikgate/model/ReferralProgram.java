@@ -110,6 +110,11 @@ public final class ReferralProgram extends WireObject {
     return Boolean.TRUE.equals(bool("locked"));
   }
 
+  /** False while its links have nowhere to send people (no app or website): creating one answers {@code no_destination}. */
+  public boolean hasDestination() {
+    return !Boolean.FALSE.equals(bool("has_destination"));
+  }
+
   public @Nullable Instant getArchivedAt() {
     return instant("archived_at");
   }

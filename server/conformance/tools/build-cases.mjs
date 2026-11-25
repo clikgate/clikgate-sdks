@@ -2781,6 +2781,7 @@ const programWire = (over = {}) => ({
   qualification: { steps: [{ goal: 'first_order', within_days: 14 }], hold: { days: 7 } },
   fraud: { block_self_referral: true },
   has_referrers: true,
+  has_destination: true,
   reward: REWARD_WIRE,
   is_default: false,
   default_for_app_id: null,
@@ -3410,6 +3411,13 @@ add('referrals', 'Referrals: referrers, referrals, overrides, steps, imports; ty
     responses: [ok(programWire({ is_default: true, qualification: null, reward: undefined }))],
     steps: [{ call: 'referrals.make_default_program', args: { id: PROGRAM }, expect: { result: { id: PROGRAM, is_default: true, qualification: null, reward: { $absent: true } } } }],
     expect: { requests: [{ method: 'POST', path: `${RFP}/make-default`, json: {} }] },
+  },
+  {
+    id: 'referrals.make_default_program.no_destination_yet',
+    description: 'A default programme without a website or app has has_destination false (its links answer no_destination)',
+    responses: [ok(programWire({ id: PROGRAM_DEFAULT, is_default: true, has_destination: false, app_ids: [], qualification: null }))],
+    steps: [{ call: 'referrals.make_default_program', args: { id: PROGRAM_DEFAULT }, expect: { result: { is_default: true, has_destination: false, app_ids: [] } } }],
+    expect: { requests: [{ method: 'POST', path: `/v1/referral-programs/${PROGRAM_DEFAULT}/make-default`, json: {} }] },
   },
   {
     id: 'referrals.make_default_program.app_id',

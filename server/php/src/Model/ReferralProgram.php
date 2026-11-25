@@ -49,6 +49,8 @@ final class ReferralProgram extends Model
     public readonly ?string $defaultForAppId;
     /** True while the organisation's plan doesn't include referrals. */
     public readonly bool $locked;
+    /** False while its links have nowhere to send people (no app or website): creating one answers `no_destination`. */
+    public readonly bool $hasDestination;
     public readonly ?string $archivedAt;
     public readonly string $createdAt;
     public readonly string $updatedAt;
@@ -81,6 +83,7 @@ final class ReferralProgram extends Model
         $this->isDefault = self::bool($data, 'is_default') ?? false;
         $this->defaultForAppId = self::str($data, 'default_for_app_id');
         $this->locked = self::bool($data, 'locked') ?? false;
+        $this->hasDestination = self::bool($data, 'has_destination') ?? true;
         $this->archivedAt = self::str($data, 'archived_at');
         $this->createdAt = self::string($data, 'created_at');
         $this->updatedAt = self::string($data, 'updated_at');

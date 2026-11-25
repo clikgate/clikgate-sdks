@@ -7,6 +7,7 @@ All notable changes to these artifacts, which are released together. The format 
 ### The default referral programme
 
 - **Added:** the `Clikgate` bean carries the new referral methods of `clikgate-java` 2.2.0: `referrals().getOrCreateDefaultReferrer`, `archiveProgram`, `restoreProgram`, `pauseProgram`, `resumeProgram`, `makeDefaultProgram`, and `event.asAlreadyReferred()`. Nothing changes in the auto-configuration or the properties.
+- **Note:** An existing webhook endpoint receives `referral.already_referred` only once you add it to the endpoint's subscribed events (Developers › Webhooks in the dashboard); endpoints subscribed to every event get it automatically.
 
 ## [2.1.0] - 2026-11-21
 

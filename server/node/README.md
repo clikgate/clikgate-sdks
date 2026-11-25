@@ -369,7 +369,7 @@ await clikgate.referrals.makeDefaultProgram(programId);                         
   qualify, and `qualify` is a `ConflictError`, `qualification_not_set`).
 - **One new user, one programme.** A new user is credited in the first programme whose link or code they used. A later
   attempt in another programme is a referral with status `already_referred`, plus `winning_referral_id` and
-  `winning_program_id`; it earns nothing.
+  `winning_program_id`; it earns nothing. An existing webhook endpoint receives `referral.already_referred` only once you add it to the endpoint's subscribed events (Developers › Webhooks in the dashboard); endpoints subscribed to every event get it automatically.
 
 - `getOrCreateReferrer` options: `code` is your own Clikgate code for a new referrer instead of a generated one. It is
   3-32 letters, digits, `-` or `_`, stored as you send it, and unique in your organisation ignoring case. A code

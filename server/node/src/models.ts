@@ -187,6 +187,8 @@ export interface ReferralProgram extends Omit<Gen.ReferralProgramInfoResponse, '
   default_for_app_id: string | null;
   /** True while the organisation's plan doesn't include referrals. */
   locked: boolean;
+  /** False while its links have nowhere to send people (no app or website): creating one answers `no_destination`. */
+  has_destination: boolean;
   archived_at: string | null;
   [key: string]: unknown;
 }

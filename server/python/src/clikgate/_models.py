@@ -282,6 +282,8 @@ class ReferralProgram(TypedDict, total=False):
     default_for_app_id: Optional[str]
     #: True while the organisation's plan doesn't include referrals.
     locked: bool
+    #: False while its links have nowhere to send people (no app or website): creating one answers ``no_destination``.
+    has_destination: bool
     archived_at: Optional[str]
     created_at: str
     updated_at: str

@@ -1358,7 +1358,8 @@ to_status, reason, actor, created_at}]`, when the API includes it), `winning_ref
 `app_ids`, `link_domain`, `link_domain_id`, `link_defaults` (map), `code_format` (map), `code_url_patterns`,
 `allow_manual_code_entry`, `manual_code_entry_window_days`, `client_link_creation`, `require_identity_token`,
 `allow_probabilistic`, `attribution_window_days`, `qualification` (map, or **null** while not set), `fraud` (map),
-`has_referrers`, `reward` (**`RewardInfo`** with amounts, absent or null), `is_default`, `default_for_app_id` (the
+`has_referrers`, `has_destination` (false while its links have nowhere to send people: `no_destination`), `reward`
+(**`RewardInfo`** with amounts, absent or null), `is_default`, `default_for_app_id` (the
 app this programme is the default for, or null), `locked` (true while the plan doesn't include referrals),
 `archived_at`, `created_at`, `updated_at`, `livemode`. Java `isDefault()`, .NET `IsDefault`, PHP `->isDefault`.
 
@@ -1412,7 +1413,7 @@ working). It gains typed accessors that read `data.object`:
   `conversion.`), so a newer type in a family (one this SDK release doesn't list) still gives the object. `app.reengaged`
   is not `install.*`. `as_device_change()` matches the one type `person.device_changed` (its object is a device change,
   not a person), and `as_already_referred()` the one type `referral.already_referred`. `as_referral()` also gives that
-  event's object (it is a `referral.*` type), with only the fields above set.
+  event's object (it is a `referral.*` type), with only the fields above set. An existing webhook endpoint receives `referral.already_referred` only once you add it to the endpoint's subscribed events (Developers › Webhooks in the dashboard); endpoints subscribed to every event get it automatically.
 - **A mismatch** (another family, or `data.object` not an object) gives **null** in Node, Python and PHP (`?Referral`,
   `Referral | null`, `Optional[Referral]`). Java and .NET also return `null` (`@Nullable`, nullable reference types), so
   the same `if` works everywhere and nothing throws for an event you didn't expect.
