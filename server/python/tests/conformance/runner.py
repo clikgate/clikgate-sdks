@@ -346,6 +346,7 @@ _ACCESSORS = {
     "payment": "as_payment",
     "conversion": "as_conversion",
     "device_change": "as_device_change",
+    "already_referred": "as_already_referred",
 }
 
 
@@ -372,6 +373,17 @@ def typed_call(client: Any, call: str, a: Dict[str, Any]) -> Optional[Tuple[Any,
             {"customer_id": a.get("customer_id"), **opt, **({"code": a["code"]} if a.get("code") is not None else {})},
             False,
         ),
+        "referrals.get_or_create_default_referrer": (
+            r.get_or_create_default_referrer,
+            (),
+            {"customer_id": a.get("customer_id"), **opt, **({"code": a["code"]} if a.get("code") is not None else {})},
+            False,
+        ),
+        "referrals.pause_program": (r.pause_program, (a.get("id"),), {}, False),
+        "referrals.resume_program": (r.resume_program, (a.get("id"),), {}, False),
+        "referrals.archive_program": (r.archive_program, (a.get("id"),), {}, False),
+        "referrals.restore_program": (r.restore_program, (a.get("id"),), {}, False),
+        "referrals.make_default_program": (r.make_default_program, (a.get("id"),), {"app_id": a.get("app_id")}, False),
         "referrals.get_referrer": (r.get_referrer, (a.get("id"),), {}, False),
         "referrals.find_referrer": (
             r.find_referrer,

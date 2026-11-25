@@ -3,6 +3,19 @@
 All notable changes to these packages, which are released together. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the packages use [semantic versioning](https://semver.org/). Deprecations are announced at least 6 months ahead, and .NET versions are dropped only after their end of support.
 
 
+## [2.2.0] - unreleased
+
+### The default referral programme, programme archive and restore, one new user one programme
+
+- **Added:** `Referrals.GetOrCreateDefaultReferrerAsync(GetOrCreateReferrerParams)` gets or creates the referrer in your organisation's default programme without its ID (`POST /v1/referral-programs/default/referrers`). Every organisation has a default programme in Live and one in Test, covering the website and every app. With `AppId`, that app's own default programme is used when it has one, and the referrer's link opens that app.
+- **Added:** `GetOrCreateReferrerParams.AppId`, also for `GetOrCreateReferrerAsync` (the app the referrer's link opens; one of the programme's apps).
+- **Added:** `Referrals.ArchiveProgramAsync(programId)` (the API's `DELETE`: a programme is never deleted), `RestoreProgramAsync` (back paused), `PauseProgramAsync`, `ResumeProgramAsync` and `MakeDefaultProgramAsync(programId, appId: null)`, each returning the new record `ReferralProgram` (`IsDefault`, `DefaultForAppId`, `Locked`, `ArchivedAt`, `Qualification` that is null while not set, `Reward`).
+- **Added:** `Referral.WinningReferralId` / `WinningProgramId` for status `already_referred`: a new user is credited in the first programme whose link or code they used, and a later attempt elsewhere earns nothing.
+- **Added:** the `referral.already_referred` webhook: `EventType.REFERRAL_ALREADY_REFERRED` and `event.AsAlreadyReferred()` → `ReferralAlreadyReferred` (the attempt's IDs and the referral and programme that got the credit).
+- **Added:** the new error codes `program_paused`, `program_archived`, `no_destination`, `default_program`, `default_program_apps`, `qualification_not_set` (all `ConflictException`), `owner_or_admin_required` (`PermissionException`) and `unknown_app` (`InvalidRequestException`) are documented.
+- **Changed:** the generated `Api` layer is regenerated from the current public API, which adds the operations behind the methods above.
+- **Changed:** `Clikgate` and `Clikgate.AspNetCore` move to 2.2.0, with the other server SDKs.
+
 ## [2.1.0] - 2026-11-21
 
 ### A typed surface for referrals, webhooks, privacy, people, installs and codes

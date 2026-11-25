@@ -6,10 +6,10 @@ from datetime import datetime
 from typing import Any, AsyncIterator, Dict, Iterator, List, Mapping, Optional, Sequence, Union, cast
 
 from ._core import AsyncCore, Core
-from ._currency import to_referral, to_referrer, to_referrer_result
+from ._currency import to_referral, to_referral_program, to_referrer, to_referrer_result
 from ._errors import NotFoundError, local_error
 from ._http import ApiRequest, RequestOptions, encode_path_segment, format_date, require_id
-from ._models import Job, Referral, ReferralPage, Referrer, ReferrerImportRow, ReferrerResult
+from ._models import Job, Referral, ReferralPage, ReferralProgram, Referrer, ReferrerImportRow, ReferrerResult
 from ._money import MoneyInput, format_value
 
 __all__ = ["REFERRER_IMPORT_BATCH", "AsyncReferrals", "Referrals"]
@@ -32,13 +32,36 @@ def _program(program_id: str) -> str:
     return f"/v1/referral-programs/{_seg(program_id, 'program_id')}"
 
 
+#: The API's name for your organisation's default programme, in place of its ID.
+_DEFAULT_PROGRAM = "default"
+
+
 def _create_req(
-    program_id: str, customer_id: str, display_name: Optional[str], code: Optional[str], external_code: Optional[str]
+    program_id: Optional[str],
+    customer_id: str,
+    app_id: Optional[str],
+    display_name: Optional[str],
+    code: Optional[str],
+    external_code: Optional[str],
 ) -> ApiRequest:
+    path = f"/v1/referral-programs/{_DEFAULT_PROGRAM}" if program_id is None else _program(program_id)
     body = _defined(
-        customer_user_id=require_id(customer_id, "customer_id"), display_name=display_name, code=code, external_code=external_code
+        customer_user_id=require_id(customer_id, "customer_id"),
+        app_id=None if app_id is None else require_id(app_id, "app_id"),
+        display_name=display_name,
+        code=code,
+        external_code=external_code,
     )
-    return ApiRequest("POST", f"{_program(program_id)}/referrers", body=body)
+    return ApiRequest("POST", f"{path}/referrers", body=body)
+
+
+def _program_req(method: str, program_id: str, suffix: str = "", body: Optional[Dict[str, Any]] = None) -> ApiRequest:
+    path = f"{_program(program_id)}{suffix}"
+    return ApiRequest(method, path) if body is None else ApiRequest(method, path, body=body)
+
+
+def _make_default_req(program_id: str, app_id: Optional[str]) -> ApiRequest:
+    return _program_req("POST", program_id, "/make-default", _defined(app_id=None if app_id is None else require_id(app_id, "app_id")))
 
 
 def _find_req(program_id: str, customer_id: Optional[str], code: Optional[str]) -> ApiRequest:
@@ -143,6 +166,7 @@ class Referrals:
         program_id: str,
         *,
         customer_id: str,
+        app_id: Optional[str] = None,
         display_name: Optional[str] = None,
         code: Optional[str] = None,
         external_code: Optional[str] = None,
@@ -157,6 +181,7 @@ class Referrals:
                 unique in your organisation). Applied only when the referrer is created; an existing referrer keeps theirs.
                 A code already in use raises ``ConflictError`` (``code_taken``).
             external_code: an extra code from an older referral system that keeps working alongside the Clikgate code.
+            app_id: the app the referrer's link opens (one of the programme's apps; ``unknown_app`` otherwise).
 
         Example::
 
@@ -164,7 +189,34 @@ class Referrals:
             print(referrer["code"], referrer["url"], referrer["created"])
         """
         status, data, _h = self._core.requester.request(
-            _create_req(program_id, customer_id, display_name, code, external_code).with_options(request_options)
+            _create_req(program_id, customer_id, app_id, display_name, code, external_code).with_options(request_options)
+        )
+        return to_referrer_result(data, status)
+
+    def get_or_create_default_referrer(
+        self,
+        *,
+        customer_id: str,
+        app_id: Optional[str] = None,
+        display_name: Optional[str] = None,
+        code: Optional[str] = None,
+        external_code: Optional[str] = None,
+        request_options: Optional[RequestOptions] = None,
+    ) -> ReferrerResult:
+        """Like :meth:`get_or_create_referrer`, in your organisation's default programme, without its ID.
+
+        The default programme covers your website and every app. With ``app_id``, that app's own default programme is
+        used when it has one, and the referrer's link opens that app. A paused or archived programme raises
+        ``ConflictError`` (``program_paused`` / ``program_archived``) for a new referrer, and so does ``no_destination``
+        while your organisation has neither a website nor an app.
+
+        Example::
+
+            referrer = clikgate.referrals.get_or_create_default_referrer(customer_id=user.id, display_name=user.first_name)
+            print(referrer["program_id"], referrer["url"])
+        """
+        status, data, _h = self._core.requester.request(
+            _create_req(None, customer_id, app_id, display_name, code, external_code).with_options(request_options)
         )
         return to_referrer_result(data, status)
 
@@ -361,6 +413,61 @@ class Referrals:
         body = _update_body(display_name, external_code, attributes)
         return to_referrer(self._send(ApiRequest("PATCH", _referrer_path(referrer_id), body=body), request_options))
 
+    def pause_program(self, program_id: str, *, request_options: Optional[RequestOptions] = None) -> ReferralProgram:
+        """Pause a referral programme: its links and codes keep working, but it takes no new referrers or referrals.
+
+        Example::
+
+            clikgate.referrals.pause_program("rpg_01J…")
+        """
+        return to_referral_program(self._send(_program_req("POST", program_id, "/pause"), request_options))
+
+    def resume_program(self, program_id: str, *, request_options: Optional[RequestOptions] = None) -> ReferralProgram:
+        """Resume a paused referral programme.
+
+        Example::
+
+            clikgate.referrals.resume_program("rpg_01J…")
+        """
+        return to_referral_program(self._send(_program_req("POST", program_id, "/resume"), request_options))
+
+    def archive_program(self, program_id: str, *, request_options: Optional[RequestOptions] = None) -> ReferralProgram:
+        """Archive a referral programme (a programme is never deleted).
+
+        Its links and codes keep working, it takes no new referrers or referrals, and in-flight referrals finish. Your
+        default programme (or an app's) can't be archived: that raises ``ConflictError`` (``default_program``).
+
+        Example::
+
+            program = clikgate.referrals.archive_program("rpg_01J…")
+            print(program["status"], program["archived_at"])
+        """
+        return to_referral_program(self._send(_program_req("DELETE", program_id), request_options))
+
+    def restore_program(self, program_id: str, *, request_options: Optional[RequestOptions] = None) -> ReferralProgram:
+        """Restore an archived referral programme. It comes back paused (:meth:`resume_program`) and never becomes the default.
+
+        Example::
+
+            clikgate.referrals.restore_program("rpg_01J…")
+        """
+        return to_referral_program(self._send(_program_req("POST", program_id, "/restore"), request_options))
+
+    def make_default_program(
+        self, program_id: str, *, app_id: Optional[str] = None, request_options: Optional[RequestOptions] = None
+    ) -> ReferralProgram:
+        """Make a programme your organisation's default for its mode, or with ``app_id`` that app's own default.
+
+        The default covers your website and every app; an app's default must be one of the programme's apps. The
+        previous default keeps running as a normal programme.
+
+        Example::
+
+            program = clikgate.referrals.make_default_program("rpg_01J…")
+            clikgate.referrals.make_default_program("rpg_01J…", app_id="app_01J…")
+        """
+        return to_referral_program(self._send(_make_default_req(program_id, app_id), request_options))
+
 
 class AsyncReferrals:
     """Referrals (async). See :class:`Referrals`."""
@@ -376,6 +483,7 @@ class AsyncReferrals:
         program_id: str,
         *,
         customer_id: str,
+        app_id: Optional[str] = None,
         display_name: Optional[str] = None,
         code: Optional[str] = None,
         external_code: Optional[str] = None,
@@ -388,7 +496,28 @@ class AsyncReferrals:
             referrer = await clikgate.referrals.get_or_create_referrer("rpg_01J…", customer_id=user.id)
         """
         status, data, _h = await self._core.requester.request(
-            _create_req(program_id, customer_id, display_name, code, external_code).with_options(request_options)
+            _create_req(program_id, customer_id, app_id, display_name, code, external_code).with_options(request_options)
+        )
+        return to_referrer_result(data, status)
+
+    async def get_or_create_default_referrer(
+        self,
+        *,
+        customer_id: str,
+        app_id: Optional[str] = None,
+        display_name: Optional[str] = None,
+        code: Optional[str] = None,
+        external_code: Optional[str] = None,
+        request_options: Optional[RequestOptions] = None,
+    ) -> ReferrerResult:
+        """Get or create the referrer in your organisation's default programme (see the sync client).
+
+        Example::
+
+            referrer = await clikgate.referrals.get_or_create_default_referrer(customer_id=user.id)
+        """
+        status, data, _h = await self._core.requester.request(
+            _create_req(None, customer_id, app_id, display_name, code, external_code).with_options(request_options)
         )
         return to_referrer_result(data, status)
 
@@ -582,3 +711,50 @@ class AsyncReferrals:
         """
         body = _update_body(display_name, external_code, attributes)
         return to_referrer(await self._send(ApiRequest("PATCH", _referrer_path(referrer_id), body=body), request_options))
+
+    async def pause_program(self, program_id: str, *, request_options: Optional[RequestOptions] = None) -> ReferralProgram:
+        """Pause a referral programme.
+
+        Example::
+
+            await clikgate.referrals.pause_program("rpg_01J…")
+        """
+        return to_referral_program(await self._send(_program_req("POST", program_id, "/pause"), request_options))
+
+    async def resume_program(self, program_id: str, *, request_options: Optional[RequestOptions] = None) -> ReferralProgram:
+        """Resume a paused referral programme.
+
+        Example::
+
+            await clikgate.referrals.resume_program("rpg_01J…")
+        """
+        return to_referral_program(await self._send(_program_req("POST", program_id, "/resume"), request_options))
+
+    async def archive_program(self, program_id: str, *, request_options: Optional[RequestOptions] = None) -> ReferralProgram:
+        """Archive a referral programme (see the sync client).
+
+        Example::
+
+            await clikgate.referrals.archive_program("rpg_01J…")
+        """
+        return to_referral_program(await self._send(_program_req("DELETE", program_id), request_options))
+
+    async def restore_program(self, program_id: str, *, request_options: Optional[RequestOptions] = None) -> ReferralProgram:
+        """Restore an archived referral programme; it comes back paused.
+
+        Example::
+
+            await clikgate.referrals.restore_program("rpg_01J…")
+        """
+        return to_referral_program(await self._send(_program_req("POST", program_id, "/restore"), request_options))
+
+    async def make_default_program(
+        self, program_id: str, *, app_id: Optional[str] = None, request_options: Optional[RequestOptions] = None
+    ) -> ReferralProgram:
+        """Make a programme the organisation's default, or with ``app_id`` that app's own default.
+
+        Example::
+
+            await clikgate.referrals.make_default_program("rpg_01J…")
+        """
+        return to_referral_program(await self._send(_make_default_req(program_id, app_id), request_options))

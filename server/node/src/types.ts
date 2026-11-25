@@ -1,7 +1,7 @@
 import type { GoalKind, GoalStatus, Provider } from './enums.js';
 import type { LinkInfoResponse } from './generated/index.js';
 import type { EventTypeValue } from './event-types.js';
-import type { ConversionObject, DeviceChange, Install, PaymentReport, Referral, Referrer, WebhookGoalEvent } from './models.js';
+import type { ConversionObject, DeviceChange, Install, PaymentReport, Referral, ReferralAlreadyReferred, Referrer, WebhookGoalEvent } from './models.js';
 
 /** Wire objects returned by the hand-written resources. Keys are as the API sends them (snake_case). */
 
@@ -209,6 +209,8 @@ export interface WebhookEventAccessors {
   asConversion(): ConversionObject | null;
   /** `person.device_changed`: the device change. */
   asDeviceChange(): DeviceChange | null;
+  /** `referral.already_referred`: the attempt's IDs and the referral and programme that got the credit. */
+  asAlreadyReferred(): ReferralAlreadyReferred | null;
   /** The same event, typed as the union discriminated by `type`. */
   typed(): TypedWebhookEvent;
 }
@@ -258,7 +260,8 @@ type Typed = Family<'referral'> | Family<'referrer'> | Family<'goal'> | Family<'
  * if (e.type === EventType.ReferralQualified) console.log(e.data.object.referrer.customer_user_id);
  */
 export type TypedWebhookEvent =
-  | WebhookEventOf<Family<'referral'>, Referral>
+  | WebhookEventOf<'referral.already_referred', ReferralAlreadyReferred>
+  | WebhookEventOf<Exclude<Family<'referral'>, 'referral.already_referred'>, Referral>
   | WebhookEventOf<Family<'referrer'>, Referrer>
   | WebhookEventOf<Family<'goal'>, WebhookGoalEvent>
   | WebhookEventOf<Family<'install'>, Install>

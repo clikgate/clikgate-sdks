@@ -275,7 +275,7 @@ app.MapPost("/webhooks/clikgate", async (HttpRequest req) =>
 
 - `GetOrCreateReferrerAsync(programId, customerId, ct)` is the short form of `GetOrCreateReferrerAsync(programId, new GetOrCreateReferrerParams { CustomerId = …, DisplayName = …, ExternalCode = …, Code = … })`. `referrer.Created` is true when this call created it.
 - `Code` gives a new referrer your own referral code instead of one Clikgate makes up: 3-32 characters of letters, digits, `_` or `-`, stored as you send it. It must be unique across your organisation (ignoring case), among referrers and link codes. It applies only when the referrer is created: an existing referrer keeps their code. The API answers `409 code_taken` (`ConflictException`), `422 invalid_code`, or `422 reserved_link_ending` when it ends in a hyphen and one letter, which is kept for share links (both `InvalidRequestException`). `ExternalCode` (your own code, 2-64 characters) can also be changed later with `UpdateReferrerAsync`.
-- `AsReferral()`, `AsReferrer()`, `AsGoalEvent()`, `AsInstall()`, `AsPayment()`, `AsConversion()` and `AsDeviceChange()` read `data.object` typed. Like the `as` operator, each returns null when the event belongs to another family. `EventType` members are `const string`s, so they also work in `switch`.
+- `AsReferral()`, `AsReferrer()`, `AsGoalEvent()`, `AsInstall()`, `AsPayment()`, `AsConversion()`, `AsDeviceChange()` and `AsAlreadyReferred()` (`referral.already_referred`: the attempt's IDs and the referral and programme that got the credit) read `data.object` typed. Like the `as` operator, each returns null when the event belongs to another family. `EventType` members are `const string`s, so they also work in `switch`.
 - Money in responses: `AmountMinor` stays the wire's minor units, and `Amount` is the same amount as an exact `decimal` in normal units (`50000` NGN is `500.00`, `1500` JPY is `1500`).
 - The new results are records: two results with the same JSON are equal, and `Raw` keeps every field.
 
@@ -289,6 +289,14 @@ await clikgate.Referrals.CompleteStepAsync(referralId, new CompleteStepParams { 
 await clikgate.Referrals.QualifyAsync(referralId, "Checked by support");
 var jobs = await clikgate.Referrals.ImportReferrersAsync(referralProgramId, [new ReferrerImport { CustomerId = "user_1" }, new ReferrerImport { CustomerId = "user_2", DisplayName = "Ada" }]);
 
+// Your organisation's default programme, without its ID (it covers your website and every app)
+var mine = await clikgate.Referrals.GetOrCreateDefaultReferrerAsync(new GetOrCreateReferrerParams { CustomerId = user.Id, AppId = "app_01J…" });
+// Programmes: archive (never deleted), restore (comes back paused), pause, resume, make the default
+var program = await clikgate.Referrals.ArchiveProgramAsync(referralProgramId);
+await clikgate.Referrals.RestoreProgramAsync(referralProgramId);
+await clikgate.Referrals.ResumeProgramAsync(referralProgramId);              // or PauseProgramAsync
+await clikgate.Referrals.MakeDefaultProgramAsync(referralProgramId);         // appId: … for one app's default
+
 var person = await clikgate.People.SetLabelAsync("per_01J…", "Ada (VIP)");
 await foreach (var p in clikgate.People.SearchAsync("ada")) Console.WriteLine(p.Id);
 var install = await clikgate.Installs.GetByCustomerAsync(user.Id);
@@ -296,7 +304,10 @@ var redemption = await clikgate.Codes.RedeemAsync(new RedeemCodeParams { Externa
 var erasure = await clikgate.Privacy.CreateRequestAsync(new CreatePrivacyRequestParams { Type = "erasure", SubjectType = "customer_user", SubjectId = user.Id });
 ```
 
-- `Referrals`: `GetOrCreateReferrerAsync`, `GetReferrerAsync`, `FindReferrerAsync` (null on `404`), `GetAsync`, `ListAsync` (`IAsyncEnumerable`, lazy) and `ListPageAsync`, `QualifyAsync`, `DisqualifyAsync`, `CompleteStepAsync` (`OccurredAt` is required, as the API needs it), `ImportReferrersAsync` (sent in batches of 1,000, one `Job` each), `BlockReferrerAsync`, `UnblockReferrerAsync`, `UpdateReferrerAsync`.
+- `Referrals`: `GetOrCreateReferrerAsync`, `GetReferrerAsync`, `FindReferrerAsync` (null on `404`), `GetAsync`, `ListAsync` (`IAsyncEnumerable`, lazy) and `ListPageAsync`, `QualifyAsync`, `DisqualifyAsync`, `CompleteStepAsync` (`OccurredAt` is required, as the API needs it), `ImportReferrersAsync` (sent in batches of 1,000, one `Job` each), `BlockReferrerAsync`, `UnblockReferrerAsync`, `UpdateReferrerAsync`, `GetOrCreateDefaultReferrerAsync`, and for programmes `PauseProgramAsync`, `ResumeProgramAsync`, `ArchiveProgramAsync`, `RestoreProgramAsync`, `MakeDefaultProgramAsync`.
+- **The default programme.** Every organisation has a default referral programme in Live and one in Test (`is_default`), covering your website and every app (`program.IsDefault`). `GetOrCreateDefaultReferrerAsync` puts the referrer in it; with `AppId`, that app's own default programme is used when it has one, and the referrer's link opens that app (`GetOrCreateReferrerAsync` takes `AppId` too). A new referrer in a paused or archived programme throws `ConflictException` (`program_paused`, `program_archived`), and so does `no_destination` while your organisation has neither a website nor an app; an app outside the programme throws `InvalidRequestException` (`unknown_app`).
+- **Programmes.** `ArchiveProgramAsync` keeps the programme's links and codes working, takes no new referrers or referrals and lets in-flight referrals finish. The default (your organisation's or an app's) can't be archived (`ConflictException`, `default_program`): make another programme the default first. `RestoreProgramAsync` brings it back paused. Each returns a `ReferralProgram` with `IsDefault`, `DefaultForAppId`, `Locked` (the plan doesn't include referrals), `ArchivedAt` and `Qualification` (null while no rule is set: referrals are recorded but never qualify, and `QualifyAsync` throws `ConflictException` `qualification_not_set`).
+- **One new user, one programme.** A new user is credited in the first programme whose link or code they used. A later attempt in another programme is a referral with status `already_referred`, plus `WinningReferralId` and `WinningProgramId`; it earns nothing.
 - `People`: `GetAsync`, `SearchAsync` (lazy) and `SearchPageAsync`, `SetLabelAsync`. `Installs`: `GetByCustomerAsync`, `GetByInstallationAsync`. `Codes`: `RedeemAsync` (with the optional `Subject`, `AgentId` and `Location`). `Privacy`: `CreateRequestAsync`, `GetRequestAsync`. All are on `IClikgateClient`.
 
 ## Links and the rest of the API

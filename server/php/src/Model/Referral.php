@@ -11,7 +11,7 @@ final class Referral extends Model
     public readonly string $id;
     public readonly string $programId;
     public readonly string $referrerId;
-    /** `installed`, `in_progress`, `holding`, `qualified`, `disqualified`, `rejected`, … */
+    /** `installed`, `signed_up`, `in_progress`, `holding`, `qualified`, `disqualified`, `rejected` or `already_referred` (a plain string). */
     public readonly string $status;
     public readonly string $source;
     public readonly ?string $matchType;
@@ -40,6 +40,10 @@ final class Referral extends Model
     public readonly ?string $clickId;
     /** The program's reward when the referral qualified (wire `reward_snapshot`); null when there was none. */
     public readonly ?RewardInfo $reward;
+    /** For an `already_referred` attempt: the referral (in another programme) that got the credit; null otherwise. */
+    public readonly ?string $winningReferralId;
+    /** For an `already_referred` attempt: the programme that got the credit; null otherwise. */
+    public readonly ?string $winningProgramId;
     public readonly string $createdAt;
     public readonly string $updatedAt;
     public readonly bool $livemode;
@@ -74,6 +78,8 @@ final class Referral extends Model
         $this->clickId = self::str($data, 'click_id');
         $reward = self::map($data, 'reward_snapshot');
         $this->reward = null === $reward ? null : new RewardInfo($reward);
+        $this->winningReferralId = self::str($data, 'winning_referral_id');
+        $this->winningProgramId = self::str($data, 'winning_program_id');
         $this->createdAt = self::string($data, 'created_at');
         $this->updatedAt = self::string($data, 'updated_at');
         $this->livemode = self::bool($data, 'livemode') ?? false;

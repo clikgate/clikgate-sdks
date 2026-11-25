@@ -8,6 +8,7 @@ import com.clikgate.internal.Requester;
 import com.clikgate.model.Job;
 import com.clikgate.model.Page;
 import com.clikgate.model.Referral;
+import com.clikgate.model.ReferralProgram;
 import com.clikgate.model.Referrer;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -85,7 +86,32 @@ public final class Referrals {
   /** {@link #getOrCreateReferrer(String, GetOrCreateReferrerParams)} with per-call options. */
   public Referrer getOrCreateReferrer(String programId, GetOrCreateReferrerParams params, RequestOptions options) {
     Map<String, Object> body = params.wire();
-    Requester.Result r = call(new ApiRequest("POST", program(programId) + "/referrers").body(body).options(options));
+    return createReferrer(program(programId), body, options);
+  }
+
+  /**
+   * Like {@link #getOrCreateReferrer(String, GetOrCreateReferrerParams)}, in your organisation's default programme,
+   * without its ID. It covers your website and every app. With {@code appId}, that app's own default programme is used
+   * when it has one, and the referrer's link opens that app. A paused or archived programme throws a
+   * {@code ConflictException} ({@code program_paused} / {@code program_archived}) for a new referrer, and so does
+   * {@code no_destination} while your organisation has neither a website nor an app.
+   *
+   * <pre>{@code
+   * Referrer referrer = clikgate.referrals().getOrCreateDefaultReferrer(GetOrCreateReferrerParams.of(user.getId()));
+   * String share = referrer.getUrl();
+   * }</pre>
+   */
+  public Referrer getOrCreateDefaultReferrer(GetOrCreateReferrerParams params) {
+    return getOrCreateDefaultReferrer(params, RequestOptions.NONE);
+  }
+
+  /** {@link #getOrCreateDefaultReferrer(GetOrCreateReferrerParams)} with per-call options. */
+  public Referrer getOrCreateDefaultReferrer(GetOrCreateReferrerParams params, RequestOptions options) {
+    return createReferrer("/v1/referral-programs/default", params.wire(), options);
+  }
+
+  private Referrer createReferrer(String programPath, Map<String, Object> body, RequestOptions options) {
+    Requester.Result r = call(new ApiRequest("POST", programPath + "/referrers").body(body).options(options));
     return new Referrer(Links.asMap(r.data), r.status == 201);
   }
 
@@ -353,5 +379,110 @@ public final class Referrals {
   public Referrer updateReferrer(String referrerId, UpdateReferrerParams params, RequestOptions options) {
     String path = referrer(referrerId);
     return referrerOf(new ApiRequest("PATCH", path).body(params.wire()).options(options));
+  }
+
+  private ReferralProgram programOf(ApiRequest req) {
+    return new ReferralProgram(Links.asMap(call(req).data));
+  }
+
+  /**
+   * Pause a referral programme: its links and codes keep working, but it takes no new referrers or referrals.
+   *
+   * <pre>{@code
+   * clikgate.referrals().pauseProgram("rpg_01J…");
+   * }</pre>
+   */
+  public ReferralProgram pauseProgram(String programId) {
+    return pauseProgram(programId, RequestOptions.NONE);
+  }
+
+  /** {@link #pauseProgram(String)} with per-call options. */
+  public ReferralProgram pauseProgram(String programId, RequestOptions options) {
+    return programOf(new ApiRequest("POST", program(programId) + "/pause").options(options));
+  }
+
+  /**
+   * Resume a paused referral programme.
+   *
+   * <pre>{@code
+   * clikgate.referrals().resumeProgram("rpg_01J…");
+   * }</pre>
+   */
+  public ReferralProgram resumeProgram(String programId) {
+    return resumeProgram(programId, RequestOptions.NONE);
+  }
+
+  /** {@link #resumeProgram(String)} with per-call options. */
+  public ReferralProgram resumeProgram(String programId, RequestOptions options) {
+    return programOf(new ApiRequest("POST", program(programId) + "/resume").options(options));
+  }
+
+  /**
+   * Archive a referral programme (a programme is never deleted). Its links and codes keep working, it takes no new
+   * referrers or referrals, and in-flight referrals finish. Your default programme (or an app's) can't be archived:
+   * that throws a {@code ConflictException} ({@code default_program}).
+   *
+   * <pre>{@code
+   * ReferralProgram program = clikgate.referrals().archiveProgram("rpg_01J…");
+   * Instant archivedAt = program.getArchivedAt();
+   * }</pre>
+   */
+  public ReferralProgram archiveProgram(String programId) {
+    return archiveProgram(programId, RequestOptions.NONE);
+  }
+
+  /** {@link #archiveProgram(String)} with per-call options. */
+  public ReferralProgram archiveProgram(String programId, RequestOptions options) {
+    return programOf(new ApiRequest("DELETE", program(programId)).options(options));
+  }
+
+  /**
+   * Restore an archived referral programme. It comes back paused ({@link #resumeProgram(String)} makes it take
+   * referrals again) and never becomes the default.
+   *
+   * <pre>{@code
+   * clikgate.referrals().restoreProgram("rpg_01J…");
+   * }</pre>
+   */
+  public ReferralProgram restoreProgram(String programId) {
+    return restoreProgram(programId, RequestOptions.NONE);
+  }
+
+  /** {@link #restoreProgram(String)} with per-call options. */
+  public ReferralProgram restoreProgram(String programId, RequestOptions options) {
+    return programOf(new ApiRequest("POST", program(programId) + "/restore").options(options));
+  }
+
+  /**
+   * Make a programme your organisation's default for its mode: it then covers your website and every app. The previous
+   * default keeps running as a normal programme.
+   *
+   * <pre>{@code
+   * ReferralProgram program = clikgate.referrals().makeDefaultProgram("rpg_01J…");
+   * }</pre>
+   */
+  public ReferralProgram makeDefaultProgram(String programId) {
+    return makeDefaultProgram(programId, null, RequestOptions.NONE);
+  }
+
+  /**
+   * Make a programme one app's own default (the app must be one of the programme's apps); with a null {@code appId},
+   * the organisation's default.
+   *
+   * <pre>{@code
+   * clikgate.referrals().makeDefaultProgram("rpg_01J…", "app_01J…");
+   * }</pre>
+   */
+  public ReferralProgram makeDefaultProgram(String programId, @Nullable String appId) {
+    return makeDefaultProgram(programId, appId, RequestOptions.NONE);
+  }
+
+  /** {@link #makeDefaultProgram(String, String)} with per-call options. */
+  public ReferralProgram makeDefaultProgram(String programId, @Nullable String appId, RequestOptions options) {
+    String path = program(programId) + "/make-default";
+    Map<String, Object> body = appId == null
+        ? Collections.<String, Object>emptyMap()
+        : Collections.<String, Object>singletonMap("app_id", Requester.requireId(appId, "app_id"));
+    return programOf(new ApiRequest("POST", path).body(body).options(options));
   }
 }

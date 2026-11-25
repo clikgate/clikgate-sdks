@@ -1,7 +1,7 @@
 {
   "$schema": "../schema/case.schema.json",
   "suite": "webhook_events",
-  "description": "Typed webhook events: asReferral, asReferrer, asGoalEvent, asInstall, asPayment, asConversion, asDeviceChange and EventType (SPEC 29)",
+  "description": "Typed webhook events: asReferral, asReferrer, asGoalEvent, asInstall, asPayment, asConversion, asDeviceChange, asAlreadyReferred and EventType (SPEC 29)",
   "cases": [
     {
       "id": "webhook_events.referral",
@@ -410,6 +410,92 @@
       "now_ms": 1793016000000
     },
     {
+      "id": "webhook_events.already_referred",
+      "description": "asAlreadyReferred on referral.already_referred gives the IDs of the attempt and of the referral and programme that got the credit",
+      "steps": [
+        {
+          "call": "webhooks.typed",
+          "args": {
+            "raw_body": "{\"id\":\"evt_01JCK8Z9V7Q4M2N6P8R0S2T4EV\",\"object\":\"event\",\"type\":\"referral.already_referred\",\"api_version\":\"2026-10-01\",\"created_at\":\"2026-10-26T12:00:00Z\",\"organization_id\":\"org_01JCK8Z9V7Q4M2N6P8R0S2T4OR\",\"livemode\":false,\"data\":{\"object\":{\"id\":\"ref_01JCK8Z9V7Q4M2N6P8R0S2T4AR\",\"object\":\"referral\",\"program_id\":\"rpg_01JCK8Z9V7Q4M2N6P8R0S2T4DF\",\"referrer_id\":\"rfr_01JCK8Z9V7Q4M2N6P8R0S2T4RR\",\"status\":\"already_referred\",\"reason\":\"already_referred\",\"winning_referral_id\":\"ref_01JCK8Z9V7Q4M2N6P8R0S2T4RL\",\"winning_program_id\":\"rpg_01JCK8Z9V7Q4M2N6P8R0S2T4RP\",\"created_at\":\"2026-11-24T09:00:00Z\"},\"previous_attributes\":null}}",
+            "header": "t=1793016000,v1=b236234197a2f497baefe50cfec58c042cad7e2c2748852da0be5200c1661580",
+            "secret": "whsec_test_5f2bc1d0a9e84f7b",
+            "now": 1793016000,
+            "tolerance": 300,
+            "as": "already_referred"
+          },
+          "expect": {
+            "result": {
+              "id": "ref_01JCK8Z9V7Q4M2N6P8R0S2T4AR",
+              "object": "referral",
+              "program_id": "rpg_01JCK8Z9V7Q4M2N6P8R0S2T4DF",
+              "referrer_id": "rfr_01JCK8Z9V7Q4M2N6P8R0S2T4RR",
+              "status": "already_referred",
+              "reason": "already_referred",
+              "winning_referral_id": "ref_01JCK8Z9V7Q4M2N6P8R0S2T4RL",
+              "winning_program_id": "rpg_01JCK8Z9V7Q4M2N6P8R0S2T4RP",
+              "created_at": "2026-11-24T09:00:00Z"
+            }
+          }
+        }
+      ],
+      "expect": {
+        "requests": []
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "webhook_events.already_referred.as_referral",
+      "description": "asReferral also gives the already_referred object (a referral.* type), with only its fields",
+      "steps": [
+        {
+          "call": "webhooks.typed",
+          "args": {
+            "raw_body": "{\"id\":\"evt_01JCK8Z9V7Q4M2N6P8R0S2T4EV\",\"object\":\"event\",\"type\":\"referral.already_referred\",\"api_version\":\"2026-10-01\",\"created_at\":\"2026-10-26T12:00:00Z\",\"organization_id\":\"org_01JCK8Z9V7Q4M2N6P8R0S2T4OR\",\"livemode\":false,\"data\":{\"object\":{\"id\":\"ref_01JCK8Z9V7Q4M2N6P8R0S2T4AR\",\"object\":\"referral\",\"program_id\":\"rpg_01JCK8Z9V7Q4M2N6P8R0S2T4DF\",\"referrer_id\":\"rfr_01JCK8Z9V7Q4M2N6P8R0S2T4RR\",\"status\":\"already_referred\",\"reason\":\"already_referred\",\"winning_referral_id\":\"ref_01JCK8Z9V7Q4M2N6P8R0S2T4RL\",\"winning_program_id\":\"rpg_01JCK8Z9V7Q4M2N6P8R0S2T4RP\",\"created_at\":\"2026-11-24T09:00:00Z\"},\"previous_attributes\":null}}",
+            "header": "t=1793016000,v1=b236234197a2f497baefe50cfec58c042cad7e2c2748852da0be5200c1661580",
+            "secret": "whsec_test_5f2bc1d0a9e84f7b",
+            "now": 1793016000,
+            "tolerance": 300,
+            "as": "referral"
+          },
+          "expect": {
+            "result": {
+              "id": "ref_01JCK8Z9V7Q4M2N6P8R0S2T4AR",
+              "status": "already_referred",
+              "winning_program_id": "rpg_01JCK8Z9V7Q4M2N6P8R0S2T4RP"
+            }
+          }
+        }
+      ],
+      "expect": {
+        "requests": []
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "webhook_events.already_referred.mismatch",
+      "description": "asAlreadyReferred on another referral event gives null",
+      "steps": [
+        {
+          "call": "webhooks.typed",
+          "args": {
+            "raw_body": "{\"id\":\"evt_01JCK8Z9V7Q4M2N6P8R0S2T4EV\",\"object\":\"event\",\"type\":\"referral.qualified\",\"api_version\":\"2026-10-01\",\"created_at\":\"2026-10-26T12:00:00Z\",\"organization_id\":\"org_01JCK8Z9V7Q4M2N6P8R0S2T4OR\",\"livemode\":false,\"data\":{\"object\":{\"id\":\"ref_01JCK8Z9V7Q4M2N6P8R0S2T4RL\",\"object\":\"referral\",\"program_id\":\"rpg_01JCK8Z9V7Q4M2N6P8R0S2T4RP\",\"referrer_id\":\"rfr_01JCK8Z9V7Q4M2N6P8R0S2T4RR\",\"status\":\"qualified\",\"source\":\"link\",\"match_type\":\"deterministic\",\"current_step\":2,\"steps_completed\":[{\"index\":0,\"goal\":\"signup\",\"completed_at\":\"2026-10-21T10:00:00Z\",\"source_id\":\"goal:cnv_1\"},{\"index\":1,\"identify\":true,\"completed_at\":\"2026-10-21T11:00:00Z\",\"source_id\":\"identify:user-77\"}],\"step_deadline_at\":null,\"hold_until\":null,\"qualified_at\":\"2026-10-22T10:00:00Z\",\"disqualified_at\":null,\"rejected_at\":null,\"reason\":null,\"reason_detail\":null,\"reason_message\":null,\"fraud_flags\":[],\"referee_uninstalled_after_qualification\":false,\"program\":{\"id\":\"rpg_01JCK8Z9V7Q4M2N6P8R0S2T4RP\",\"name\":\"Invite friends\"},\"referrer\":{\"id\":\"rfr_01JCK8Z9V7Q4M2N6P8R0S2T4RR\",\"customer_user_id\":\"user-42\",\"code\":\"ADA42\"},\"referee\":{\"install_id\":\"ins_01JCK8Z9V7Q4M2N6P8R0S2T4IN\",\"installation_id\":\"6a1f0c2e-0000-4000-8000-000000000001\",\"customer_user_id\":\"user-77\"},\"link\":{\"id\":\"lnk_01JCK8Z9V7Q4M2N6P8R0S2T4AA\"},\"click_id\":\"clk_01JCK8Z9V7Q4M2N6P8R0S2T4W6\",\"reward_snapshot\":{\"referrer\":{\"amount_minor\":50000,\"currency\":\"NGN\"},\"referee\":{\"description\":\"A free month\"},\"note\":\"Paid in app\"},\"created_at\":\"2026-10-21T09:30:00Z\",\"updated_at\":\"2026-10-22T10:00:00Z\",\"livemode\":false},\"previous_attributes\":null}}",
+            "header": "t=1793016000,v1=766d7a7222b4040251dd337150f88b35539508193ffb03ce61b83e5f698da45b",
+            "secret": "whsec_test_5f2bc1d0a9e84f7b",
+            "now": 1793016000,
+            "tolerance": 300,
+            "as": "already_referred"
+          },
+          "expect": {
+            "result": null
+          }
+        }
+      ],
+      "expect": {
+        "requests": []
+      },
+      "now_ms": 1793016000000
+    },
+    {
       "id": "webhook_events.data_object_not_an_object",
       "description": "An accessor gives null when data.object is not an object",
       "steps": [
@@ -511,6 +597,7 @@
                 "person.device_changed",
                 "privacy.request_completed",
                 "receipt.issued",
+                "referral.already_referred",
                 "referral.created",
                 "referral.disqualified",
                 "referral.holding",

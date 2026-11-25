@@ -3,6 +3,19 @@
 All notable changes to these artifacts, which are released together. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the artifacts use [semantic versioning](https://semver.org/). Deprecations are announced at least 6 months ahead, and Java versions are dropped only after their end of life.
 
 
+## [2.2.0] - unreleased
+
+### The default referral programme, programme archive and restore, one new user one programme
+
+- **Added:** `referrals().getOrCreateDefaultReferrer(GetOrCreateReferrerParams)` gets or creates the referrer in your organisation's default programme without its ID (`POST /v1/referral-programs/default/referrers`). Every organisation has a default programme in Live and one in Test, covering the website and every app. With `.appId(...)`, that app's own default programme is used when it has one, and the referrer's link opens that app.
+- **Added:** `GetOrCreateReferrerParams.Builder.appId(...)`, also for `getOrCreateReferrer` (the app the referrer's link opens; one of the programme's apps).
+- **Added:** `referrals().archiveProgram(programId)` (the API's `DELETE`: a programme is never deleted), `restoreProgram` (back paused), `pauseProgram`, `resumeProgram`, `makeDefaultProgram(programId)` and `makeDefaultProgram(programId, appId)`, each returning the new model `ReferralProgram` (`isDefault()`, `getDefaultForAppId()`, `isLocked()`, `getArchivedAt()`, `getQualification()` that is null while not set, `getReward()`).
+- **Added:** `Referral.getWinningReferralId()` / `getWinningProgramId()` for status `already_referred`: a new user is credited in the first programme whose link or code they used, and a later attempt elsewhere earns nothing.
+- **Added:** the `referral.already_referred` webhook: `EventType.REFERRAL_ALREADY_REFERRED` and `event.asAlreadyReferred()` → `ReferralAlreadyReferred` (the attempt's IDs and the referral and programme that got the credit).
+- **Added:** the new error codes `program_paused`, `program_archived`, `no_destination`, `default_program`, `default_program_apps`, `qualification_not_set` (all `ConflictException`), `owner_or_admin_required` (`PermissionException`) and `unknown_app` (`InvalidRequestException`) are documented.
+- **Changed:** the generated `api()` layer is regenerated from the current public API, which adds the operations behind the methods above.
+- **Changed:** the Java SDK, the Servlet filters and the starter move to 2.2.0, with the Node, Python and PHP SDKs.
+
 ## [2.1.0] - 2026-11-21
 
 ### A typed surface for referrals, webhooks, privacy, people, installs and codes

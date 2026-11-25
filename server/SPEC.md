@@ -224,6 +224,14 @@ ClikgateError
   | `payment_goal_needs_confirmation` | 422 → `InvalidRequestError` (param `provider` or `reference`) | `missing` (list) stays in `raw` | a Payment goal without `provider` or `reference`, from any sender (also `goals.send` and `conversions.create`) |
   | `unknown_goal` | 422 → `InvalidRequestError` (param `goal`, or null for a refusal body) | `status`, `reason`, `counted`, `goal_kind` stay in `raw` | "Allow unknown goal names" is off and no goal (or alias) has this name. Final: never retried (section 23.2) |
   | `goal_archived` | 422 → `InvalidRequestError` | — | the goal is archived and "Allow unknown goal names" is off (with the setting on it is a `received` result, never `410`) |
+  | `code_taken` | 409 → `ConflictError` (param `code`) | — | a referrer `code` already used in the organisation (section 28) |
+  | `program_paused`, `program_archived` | 409 → `ConflictError` | — | a paused or archived referral programme takes no new referrers (section 28) |
+  | `no_destination` | 409 → `ConflictError` | — | the organisation has neither a website nor an app, so a referral link has nowhere to send people (section 28) |
+  | `default_program` | 409 → `ConflictError` (param `id`) | — | the organisation's default programme, or an app's default, can't be archived (section 28) |
+  | `default_program_apps` | 409 → `ConflictError` | — | the default programme's apps follow the organisation's apps and can't be set |
+  | `qualification_not_set` | 409 → `ConflictError` | — | a referral of a programme without a qualification rule can't be qualified by hand |
+  | `owner_or_admin_required` | 403 → `PermissionError` | — | pausing, resuming, archiving, restoring or moving the default, by a dashboard member who isn't an Owner or Admin (API keys need `links:write`) |
+  | `unknown_app` | 422 → `InvalidRequestError` (param `app_id`) | — | an `app_id` that isn't one of the organisation's apps, or isn't in the programme's apps |
 
   Node also exports the `KnownErrorCode` union of these codes, plus every local code in this section.
 - `PrivateModeFieldRejectedError` exposes `field`, the field **name** only. Its message MUST NOT contain the rejected value, and SDKs MUST NOT log the value either.
@@ -1239,7 +1247,8 @@ Every method in sections 28-32 returns a **typed model**. Customer-owned free-fo
 
 | Canonical | HTTP | Returns |
 |---|---|---|
-| `referrals.get_or_create_referrer(program_id, {customer_id, display_name?, code?, external_code?})` | `POST /v1/referral-programs/{program_id}/referrers` `{customer_user_id, display_name?, code?, external_code?}` | `Referrer` with **`created`**: `true` when the API answered `201`, `false` for `200` |
+| `referrals.get_or_create_referrer(program_id, {customer_id, app_id?, display_name?, code?, external_code?})` | `POST /v1/referral-programs/{program_id}/referrers` `{customer_user_id, app_id?, display_name?, code?, external_code?}` | `Referrer` with **`created`**: `true` when the API answered `201`, `false` for `200` |
+| `referrals.get_or_create_default_referrer({customer_id, app_id?, display_name?, code?, external_code?})` | `POST /v1/referral-programs/default/referrers` (same body) | the same `Referrer` with `created`, in the default programme |
 | `referrals.get_referrer(referrer_id)` | `GET /v1/referrers/{id}` | `Referrer` |
 | `referrals.find_referrer(program_id, {customer_id} \| {code})` | `GET …/referrers/by-user/{customer_id}` or `GET …/referrers/by-code/{code}` | `Referrer`, or **null on 404**; every other error throws |
 | `referrals.get(referral_id)` | `GET /v1/referrals/{id}` | `Referral` |
@@ -1251,6 +1260,10 @@ Every method in sections 28-32 returns a **typed model**. Customer-owned free-fo
 | `referrals.block_referrer(referrer_id, {reason?})` | `POST /v1/referrers/{id}/block` (`{reason}` or `{}`) | `Referrer` |
 | `referrals.unblock_referrer(referrer_id)` | `POST /v1/referrers/{id}/unblock` (no body) | `Referrer` |
 | `referrals.update_referrer(referrer_id, {display_name?, external_code?, attributes?})` | `PATCH /v1/referrers/{id}` | `Referrer` |
+| `referrals.pause_program(program_id)` / `referrals.resume_program(program_id)` | `POST /v1/referral-programs/{id}/pause` / `…/resume` (no body) | `ReferralProgram` |
+| `referrals.archive_program(program_id)` | `DELETE /v1/referral-programs/{id}` (no body) | `ReferralProgram` (`status: "archived"`) |
+| `referrals.restore_program(program_id)` | `POST /v1/referral-programs/{id}/restore` (no body) | `ReferralProgram` (`status: "paused"`) |
+| `referrals.make_default_program(program_id, {app_id?})` | `POST /v1/referral-programs/{id}/make-default` (`{app_id}` or `{}`) | `ReferralProgram` |
 
 | Language | Example |
 |---|---|
@@ -1261,9 +1274,35 @@ Every method in sections 28-32 returns a **typed model**. Customer-owned free-fo
 | Java | `clikgate.referrals().getOrCreateReferrer(programId, GetOrCreateReferrerParams.builder().customerId(id).build())` |
 | .NET | `await clikgate.Referrals.GetOrCreateReferrerAsync(programId, new GetOrCreateReferrerParams { CustomerId = id })` |
 
-- **Java and .NET parameter types:** `GetOrCreateReferrerParams`, `UpdateReferrerParams` (section 28),
-  `CreatePrivacyRequestParams` (section 30) and `RedeemCodeParams` (section 32). The other methods take plain
-  arguments.
+- **Java and .NET parameter types:** `GetOrCreateReferrerParams` (also for `get_or_create_default_referrer`),
+  `UpdateReferrerParams` (section 28), `CreatePrivacyRequestParams` (section 30) and `RedeemCodeParams` (section 32).
+  The other methods take plain arguments: `make_default_program` takes the programme ID and an optional app ID (Java
+  `makeDefaultProgram(programId)` and `makeDefaultProgram(programId, appId)`, .NET `MakeDefaultProgramAsync(programId,
+  appId: null)`).
+
+- **The default programme.** Every organisation has a default programme in Live and one in Test (`is_default`
+  true). It covers the website and every app, so it works before any programme is set up.
+  - `get_or_create_default_referrer` puts the referrer in it without knowing its ID: the API reads `default` in place
+    of the programme ID. With `app_id`, that app's own default programme is used when it has one (else the
+    organisation default), and the referrer's link opens that app. `get_or_create_referrer` takes `app_id` too: it must
+    be one of the programme's apps (`422 unknown_app`, param `app_id`).
+  - Refusals (section 5): `404` when there is no default; `409 program_paused` or `409 program_archived` for a new
+    referrer in a paused or archived programme (an existing referrer is still returned); `409 no_destination` while
+    the organisation has neither a website nor an app; `422 unknown_app`.
+  - A programme's `qualification` is null until a rule is chosen ("not set"): its referrals are recorded and reach
+    `signed_up`, but never qualify, and `qualify` answers `409 qualification_not_set`.
+- **Archive, restore and the default.** A programme is never deleted: `archive_program` (the API's `DELETE`) keeps
+  its links and codes working, takes no new referrers or referrals and lets in-flight referrals finish.
+  `restore_program` brings it back **paused** (`resume_program` makes it take referrals again), and never makes it
+  the default. A paused programme keeps its links and codes working but takes no new referrers or referrals. `make_default_program` makes the programme the organisation's default for its mode, or with `app_id`
+  that app's own default (the app must be in the programme's apps, else `422 unknown_app`); the previous default keeps
+  running as a normal programme. The default (the organisation's or an app's) can't be archived: `409
+  default_program`. Archived programmes can't be made the default (`409 program_archived`). Dashboard members need the
+  Owner or Admin role (`403 owner_or_admin_required`); API keys need `links:write`.
+- **One new user, one programme.** A new user is credited in one programme of the organisation only, the first whose
+  link or code they used. A later attempt in another programme is a referral with status `already_referred` (final),
+  `reason` `already_referred`, and `winning_referral_id` and `winning_program_id`, the referral and programme that
+  got the credit. It earns nothing, and its webhook is `referral.already_referred` (section 29).
 
 - **`get_or_create_referrer` codes:**
   - `code` is your own exact Clikgate code for a **new** referrer instead of a generated one, kept as sent. The API
@@ -1281,7 +1320,8 @@ Every method in sections 28-32 returns a **typed model**. Customer-owned free-fo
 - **Arguments:** `customer_id` is sent as `customer_user_id` everywhere (the referrer rows of `import_referrers`, the
   `referee_customer_id` filter as `referee_customer_user_id`). Unset optional fields are omitted (section 4).
 - **Local checks** (`InvalidRequestError`, `http_status` null, nothing sent): an empty `program_id`, `referrer_id`,
-  `referral_id` or `customer_id` is `invalid_argument` (param the argument). `find_referrer` needs exactly one of
+  `referral_id` or `customer_id` is `invalid_argument` (param the argument). An `app_id` given as an empty string is
+  `invalid_argument` (param `app_id`). `find_referrer` needs exactly one of
   `customer_id` and `code` (`invalid_argument`, param `customer_id`). `complete_step` formats `value` as section 8
   (`invalid_value`).
 - **`complete_step`:** `occurred_at` is **required**, because the API requires it: missing (null, absent or an empty
@@ -1310,7 +1350,17 @@ refreshed)), `attributes` (map), `leaderboard_opt_out`, `quality_score`, `qualit
 `fraud_flags`, `referee_uninstalled_after_qualification`, `program` `{id, name}`, `referrer` `{id, customer_user_id,
 code}`, `referee` `{install_id, installation_id, customer_user_id}`, `link` (`{id}` or null), `click_id`,
 `reward_snapshot` (**`RewardInfo`**, absent or null when the program had no reward information), `history?` (`[{from_status,
-to_status, reason, actor, created_at}]`, when the API includes it), `created_at`, `updated_at`, `livemode`.
+to_status, reason, actor, created_at}]`, when the API includes it), `winning_referral_id?` and `winning_program_id?`
+(present only for status `already_referred`), `created_at`, `updated_at`, `livemode`. `status` is a plain string:
+`installed`, `signed_up`, `in_progress`, `holding`, `qualified`, `disqualified`, `rejected` or `already_referred`.
+
+**`ReferralProgram`** (`object: "referral_program"`): `id`, `name`, `status` (`active` \| `paused` \| `archived`),
+`app_ids`, `link_domain`, `link_domain_id`, `link_defaults` (map), `code_format` (map), `code_url_patterns`,
+`allow_manual_code_entry`, `manual_code_entry_window_days`, `client_link_creation`, `require_identity_token`,
+`allow_probabilistic`, `attribution_window_days`, `qualification` (map, or **null** while not set), `fraud` (map),
+`has_referrers`, `reward` (**`RewardInfo`** with amounts, absent or null), `is_default`, `default_for_app_id` (the
+app this programme is the default for, or null), `locked` (true while the plan doesn't include referrals),
+`archived_at`, `created_at`, `updated_at`, `livemode`. Java `isDefault()`, .NET `IsDefault`, PHP `->isDefault`.
 
 **`RewardInfo`**: `referrer` and `referee` (each a **`RewardSide`** `{amount_minor?, currency?, description?,
 amount?}`, absent when not set) and `note?`. Clikgate never pays rewards; this is for your records.
@@ -1325,7 +1375,8 @@ Suite `referrals`. Results are the wire objects plus `created` and `amount`:
 
 | `call` | `args` | Canonical result |
 |---|---|---|
-| `referrals.get_or_create_referrer` | `program_id`, `customer_id`, `display_name?`, `code?`, `external_code?` | the referrer + `created` |
+| `referrals.get_or_create_referrer` | `program_id`, `customer_id`, `app_id?`, `display_name?`, `code?`, `external_code?` | the referrer + `created` |
+| `referrals.get_or_create_default_referrer` | `customer_id`, `app_id?`, `display_name?`, `code?`, `external_code?` | the referrer + `created` |
 | `referrals.get_referrer` | `id` | the referrer |
 | `referrals.find_referrer` | `program_id`, `customer_id?`, `code?` | the referrer or `null` |
 | `referrals.get` | `id` | the referral |
@@ -1337,6 +1388,8 @@ Suite `referrals`. Results are the wire objects plus `created` and `amount`:
 | `referrals.block_referrer` | `id`, `reason?` | the referrer |
 | `referrals.unblock_referrer` | `id` | the referrer |
 | `referrals.update_referrer` | `id`, `display_name?`, `external_code?`, `attributes?` | the referrer |
+| `referrals.pause_program`, `referrals.resume_program`, `referrals.archive_program`, `referrals.restore_program` | `id` | the programme (`reward` with `amount`) |
+| `referrals.make_default_program` | `id`, `app_id?` | the programme |
 
 ## 29. Typed webhook events
 
@@ -1347,6 +1400,7 @@ working). It gains typed accessors that read `data.object`:
 | Canonical | Event types | Gives |
 |---|---|---|
 | `as_referral()` | `referral.*` | `Referral` (section 28.2, with reward amounts) |
+| `as_already_referred()` | `referral.already_referred` only | `ReferralAlreadyReferred` (`object: "referral"`): `id`, `program_id`, `referrer_id`, `status` and `reason` (both `already_referred`), `winning_referral_id`, `winning_program_id`, `created_at`. The event carries these IDs only, not the full referral; fetch it with `referrals.get` when you need more |
 | `as_referrer()` | `referrer.*` | `Referrer` |
 | `as_goal_event()` | `goal.completed`, `goal.reversed` (`goal.*`) | the goal event as webhooks show it: `object`, `id`, `goal`, `value`, `value_minor`, `currency`, `first_for_click`, `is_first_customer`, `link` `{id}`, `campaign` `{id}`, `clicked_at`, `occurred_at`, `status` (the attribution state), `received_as`, `goal_group` `{id, name}`, `reference` (absent in private mode), `person` `{id, label}` and `backfilled` (`goal.completed`) |
 | `as_install()` | `install.*` | `Install` (section 32) |
@@ -1357,12 +1411,13 @@ working). It gains typed accessors that read `data.object`:
 - **Matching** is by the type's family prefix (`referral.`, `referrer.`, `goal.`, `install.`, `payment.`,
   `conversion.`), so a newer type in a family (one this SDK release doesn't list) still gives the object. `app.reengaged`
   is not `install.*`. `as_device_change()` matches the one type `person.device_changed` (its object is a device change,
-  not a person).
+  not a person), and `as_already_referred()` the one type `referral.already_referred`. `as_referral()` also gives that
+  event's object (it is a `referral.*` type), with only the fields above set.
 - **A mismatch** (another family, or `data.object` not an object) gives **null** in Node, Python and PHP (`?Referral`,
   `Referral | null`, `Optional[Referral]`). Java and .NET also return `null` (`@Nullable`, nullable reference types), so
   the same `if` works everywhere and nothing throws for an event you didn't expect.
 - **Names** (section 2 casing): Node `event.asReferral()`; Python `event.as_referral()`; PHP `$event->asReferral()`;
-  Java `event.asReferral()`; .NET `event.AsReferral()`. The same for the other six.
+  Java `event.asReferral()`; .NET `event.AsReferral()`. The same for the other seven.
 - **Shape:** Node returns a plain event object with the accessors as non-enumerable methods (so `JSON.stringify(event)` is
   unchanged). Python returns a `WebhookEvent`, a `dict` subclass (so `event["type"]` keeps working) with the accessors
   and read-only attributes `id`, `type`, `api_version`, `created_at`, `organization_id`, `livemode`, `data`. PHP
@@ -1372,7 +1427,8 @@ working). It gains typed accessors that read `data.object`:
 - **Discriminated union** (Node and Python): `event.typed()` returns the same event typed as `TypedWebhookEvent`, a
   union discriminated by `type` whose `data.object` is typed per family (Node: `const e = event.typed(); if (e.type ===
   EventType.ReferralQualified) e.data.object.referrer`; Python: `e = event.typed()` narrowed by `e["type"] ==
-  "referral.qualified"`). The union describes the raw `data`; the accessors add the derived fields (`amount`).
+  "referral.qualified"`). `referral.already_referred` has its own member, whose `data.object` is a
+  `ReferralAlreadyReferred`. The union describes the raw `data`; the accessors add the derived fields (`amount`).
 
 ### 29.1 `EventType`
 
@@ -1393,7 +1449,7 @@ upper-cased with `.` and `_` as word breaks (`link.stats.hourly` → `LINK_STATS
 itself stays a plain string (PHP `$event->type`, Python `event.type` and `event["type"]`), so an event type added later
 is never an error.
 
-The list (97 types; `build-cases.mjs` fails when it differs from the `webhooks` of the vendored public OpenAPI): `ab_test.likely_winner`, `alert.resolved`, `alert.triggered`, `app.push_credentials_invalid`,
+The list (98 types; `build-cases.mjs` fails when it differs from the `webhooks` of the vendored public OpenAPI): `ab_test.likely_winner`, `alert.resolved`, `alert.triggered`, `app.push_credentials_invalid`,
 `app.reengaged`, `app_banner.paused`, `app_banner.published`, `campaign.paused`, `campaign.resumed`,
 `challenge.cancelled`, `challenge.ended`, `challenge.finalized`, `challenge.scheduled`, `challenge.started`,
 `click.created`, `code.redeemed`, `conversion.attributed`, `conversion.reversed`, `conversion.unattributed`,
@@ -1407,7 +1463,7 @@ The list (97 types; `build-cases.mjs` fails when it differs from the `webhooks` 
 `organization.feature_changed`, `organization.feature_data_purged`, `partner.approved`, `partner_earning.approved`,
 `partner_payout.paid`, `partner_reward.applied`, `partner_reward.approved`, `partner_reward.removed`,
 `partner_reward.reversed`, `payment.not_confirmed`, `payment.refunded`, `payment.rejected`, `payment.verified`,
-`person.device_changed`, `privacy.request_completed`, `receipt.issued`, `referral.created`, `referral.disqualified`,
+`person.device_changed`, `privacy.request_completed`, `receipt.issued`, `referral.already_referred`, `referral.created`, `referral.disqualified`,
 `referral.holding`, `referral.qualified`, `referral.referee_uninstalled`, `referral.rejected`,
 `referral.step_completed`, `referrer.blocked`, `referrer.created`, `referrer.quality_changed`, `referrer.unblocked`,
 `sale.matched`, `sale.refunded`, `skan.postback_received`, `subscription.activated`, `subscription.cancelled`,
@@ -1422,7 +1478,7 @@ Suite `webhook_events`:
 
 | `call` | `args` | Canonical result |
 |---|---|---|
-| `webhooks.typed` | the `webhooks.verify` args + `as` (`referral` \| `referrer` \| `goal_event` \| `install` \| `payment` \| `conversion` \| `device_change`) | the typed object as wire JSON (with `amount`), or `null` on a mismatch |
+| `webhooks.typed` | the `webhooks.verify` args + `as` (`referral` \| `referrer` \| `goal_event` \| `install` \| `payment` \| `conversion` \| `device_change` \| `already_referred`) | the typed object as wire JSON (with `amount`), or `null` on a mismatch |
 | `webhooks.event_types` | — | `{"value": [every EventType wire string, sorted]}` |
 
 ## 30. Privacy requests: `clikgate.privacy`

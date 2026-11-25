@@ -5,7 +5,7 @@ from __future__ import annotations
 from typing import Any, Dict, Literal, Optional, TypedDict, Union, cast
 
 from ._currency import to_referral, to_referrer
-from ._models import ConversionObject, DeviceChange, Install, PaymentReport, Referral, Referrer, WebhookGoalEvent
+from ._models import ConversionObject, DeviceChange, Install, PaymentReport, Referral, ReferralAlreadyReferred, Referrer, WebhookGoalEvent
 
 __all__ = ["TypedWebhookEvent", "WebhookEvent"]
 
@@ -94,6 +94,12 @@ class WebhookEvent(Dict[str, Any]):
             return None
         obj = self.data.get("object")
         return cast(DeviceChange, obj) if isinstance(obj, dict) else None
+
+    def as_already_referred(self) -> Optional[ReferralAlreadyReferred]:
+        """``referral.already_referred``: the attempt's IDs and the referral and programme that got the credit; else ``None``."""
+        if self.get("type") != "referral.already_referred":
+            return None
+        return cast(Optional[ReferralAlreadyReferred], self._object("referral"))
 
     def typed(self) -> TypedWebhookEvent:
         """The same event typed as :data:`TypedWebhookEvent`, narrowed by ``e["type"] == "referral.qualified"``.
@@ -246,6 +252,24 @@ class ConversionWebhookEvent(TypedDict, total=False):
     data: ConversionEventData
 
 
+class AlreadyReferredEventData(TypedDict, total=False):
+    object: ReferralAlreadyReferred
+    previous_attributes: Optional[Dict[str, Any]]
+
+
+class AlreadyReferredWebhookEvent(TypedDict, total=False):
+    """A ``referral.already_referred`` event: the person was credited in another programme first."""
+
+    id: str
+    object: Literal["event"]
+    type: Literal["referral.already_referred"]
+    api_version: str
+    created_at: str
+    organization_id: str
+    livemode: bool
+    data: AlreadyReferredEventData
+
+
 class DeviceChangeEventData(TypedDict, total=False):
     object: DeviceChange
     previous_attributes: Optional[Dict[str, Any]]
@@ -357,6 +381,7 @@ class OtherWebhookEvent(TypedDict, total=False):
 #: Every webhook event this SDK release knows, discriminated by ``type`` (``event.typed()``).
 TypedWebhookEvent = Union[
     ReferralWebhookEvent,
+    AlreadyReferredWebhookEvent,
     ReferrerWebhookEvent,
     GoalWebhookEvent,
     InstallWebhookEvent,

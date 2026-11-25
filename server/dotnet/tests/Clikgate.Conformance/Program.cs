@@ -248,6 +248,7 @@ internal static class Program
         null => null,
         Referrer rc => WithCreated(rc),
         Referral rl => ReferralWire(rl),
+        ReferralProgram rp => ProgramWire(rp),
         Page<Referral> pr => PageWire(pr.Raw, pr.Data),
         WireObject w => w.Raw.DeepClone(),
         WireRecord w => w.Raw.DeepClone(),
@@ -268,7 +269,21 @@ internal static class Program
     private static JsonObject ReferralWire(Referral r)
     {
         var o = (JsonObject)r.Raw.DeepClone();
-        if (r.Reward is { } reward && o["reward_snapshot"] is JsonObject rw)
+        AddAmounts(r.Reward, o["reward_snapshot"]);
+        return o;
+    }
+
+    /// <summary>The programme as wire JSON, each reward side with its typed <c>amount</c> (normal units) added.</summary>
+    private static JsonObject ProgramWire(ReferralProgram r)
+    {
+        var o = (JsonObject)r.Raw.DeepClone();
+        AddAmounts(r.Reward, o["reward"]);
+        return o;
+    }
+
+    private static void AddAmounts(RewardInfo? info, JsonNode? node)
+    {
+        if (info is { } reward && node is JsonObject rw)
         {
             if (reward.Referrer?.Amount is decimal a && rw["referrer"] is JsonObject ro)
             {
@@ -279,7 +294,6 @@ internal static class Program
                 re["amount"] = b.ToString(CultureInfo.InvariantCulture);
             }
         }
-        return o;
     }
 
     private static JsonObject PageWire(JsonObject raw, IEnumerable<object> data)
@@ -352,6 +366,7 @@ internal static class Program
         "payment" => ev.AsPayment(),
         "conversion" => ev.AsConversion(),
         "device_change" => ev.AsDeviceChange(),
+        "already_referred" => ev.AsAlreadyReferred(),
         _ => throw new InvalidOperationException("runner: unknown accessor " + accessor),
     };
 
@@ -366,7 +381,27 @@ internal static class Program
                     DisplayName = Arg(a, p, "display_name"),
                     ExternalCode = Arg(a, p, "external_code"),
                     Code = Arg(a, p, "code"),
+                    AppId = Arg(a, p, "app_id"),
                 }, ro).ConfigureAwait(false);
+            case "referrals.get_or_create_default_referrer":
+                return await client.Referrals.GetOrCreateDefaultReferrerAsync(new GetOrCreateReferrerParams
+                {
+                    CustomerId = Arg(a, p, "customer_id", "customer_user_id") ?? string.Empty,
+                    DisplayName = Arg(a, p, "display_name"),
+                    ExternalCode = Arg(a, p, "external_code"),
+                    Code = Arg(a, p, "code"),
+                    AppId = Arg(a, p, "app_id"),
+                }, ro).ConfigureAwait(false);
+            case "referrals.pause_program":
+                return await client.Referrals.PauseProgramAsync(Arg(a, p, "id")!, ro).ConfigureAwait(false);
+            case "referrals.resume_program":
+                return await client.Referrals.ResumeProgramAsync(Arg(a, p, "id")!, ro).ConfigureAwait(false);
+            case "referrals.archive_program":
+                return await client.Referrals.ArchiveProgramAsync(Arg(a, p, "id")!, ro).ConfigureAwait(false);
+            case "referrals.restore_program":
+                return await client.Referrals.RestoreProgramAsync(Arg(a, p, "id")!, ro).ConfigureAwait(false);
+            case "referrals.make_default_program":
+                return await client.Referrals.MakeDefaultProgramAsync(Arg(a, p, "id")!, Arg(a, p, "app_id"), ro).ConfigureAwait(false);
             case "referrals.get_referrer":
                 return await client.Referrals.GetReferrerAsync(Arg(a, p, "referrer_id", "id")!).ConfigureAwait(false);
             case "referrals.find_referrer":

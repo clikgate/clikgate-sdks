@@ -306,6 +306,495 @@
       "now_ms": 1793016000000
     },
     {
+      "id": "referrals.get_or_create_referrer.app_id",
+      "description": "app_id (the app the referrer link opens) is sent as app_id",
+      "responses": [
+        {
+          "status": 201,
+          "json": {
+            "id": "rfr_01JCK8Z9V7Q4M2N6P8R0S2T4RR",
+            "object": "referrer",
+            "program_id": "rpg_01JCK8Z9V7Q4M2N6P8R0S2T4RP",
+            "customer_user_id": "user-42",
+            "display_name": "Ada",
+            "code": "ADA42",
+            "external_code": null,
+            "link_id": "lnk_01JCK8Z9V7Q4M2N6P8R0S2T4AA",
+            "url": "https://ciz.to/r/ADA42",
+            "short_url": "https://ciz.to/a",
+            "status": "active",
+            "blocked_reason": null,
+            "blocked_at": null,
+            "stats": {
+              "installs": 4,
+              "signups": 3,
+              "in_progress": 1,
+              "qualified": 2,
+              "disqualified": 1,
+              "rejected": 0,
+              "clicks": 9,
+              "referee_uninstall_rate_7d": 0.25
+            },
+            "attributes": {
+              "tier": "gold"
+            },
+            "leaderboard_opt_out": false,
+            "quality_score": null,
+            "quality_band": null,
+            "last_activity_at": "2026-10-25T10:00:00Z",
+            "created_at": "2026-10-20T09:30:00Z",
+            "updated_at": "2026-10-25T10:00:00Z",
+            "livemode": false
+          },
+          "headers": {
+            "x-request-id": "req_ok"
+          }
+        }
+      ],
+      "steps": [
+        {
+          "call": "referrals.get_or_create_referrer",
+          "args": {
+            "program_id": "rpg_01JCK8Z9V7Q4M2N6P8R0S2T4RP",
+            "customer_id": "user-42",
+            "app_id": "app_01JCK8Z9V7Q4M2N6P8R0S2T4AP"
+          },
+          "expect": {
+            "result": {
+              "id": "rfr_01JCK8Z9V7Q4M2N6P8R0S2T4RR",
+              "created": true
+            }
+          }
+        }
+      ],
+      "expect": {
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/v1/referral-programs/rpg_01JCK8Z9V7Q4M2N6P8R0S2T4RP/referrers",
+            "json": {
+              "customer_user_id": "user-42",
+              "app_id": "app_01JCK8Z9V7Q4M2N6P8R0S2T4AP"
+            }
+          }
+        ]
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "referrals.get_or_create_referrer.unknown_app",
+      "description": "An app outside the programme answers 422 unknown_app: an InvalidRequestError with param app_id",
+      "client": {
+        "max_retries": 3
+      },
+      "responses": [
+        {
+          "status": 422,
+          "headers": {
+            "x-request-id": "req_01JCK8Z9V7Q4M2N6P8R0S2T4RQ"
+          },
+          "json": {
+            "error": {
+              "type": "invalid_request",
+              "code": "unknown_app",
+              "message": "This app isn't part of the programme.",
+              "param": "app_id",
+              "request_id": "req_01JCK8Z9V7Q4M2N6P8R0S2T4RQ"
+            }
+          }
+        }
+      ],
+      "steps": [
+        {
+          "call": "referrals.get_or_create_referrer",
+          "args": {
+            "program_id": "rpg_01JCK8Z9V7Q4M2N6P8R0S2T4RP",
+            "customer_id": "user-42",
+            "app_id": "app_other"
+          },
+          "expect": {
+            "error": {
+              "class": "InvalidRequestError",
+              "code": "unknown_app",
+              "param": "app_id",
+              "http_status": 422
+            }
+          }
+        }
+      ],
+      "expect": {
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/v1/referral-programs/rpg_01JCK8Z9V7Q4M2N6P8R0S2T4RP/referrers",
+            "json": {
+              "customer_user_id": "user-42",
+              "app_id": "app_other"
+            }
+          }
+        ]
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "referrals.get_or_create_referrer.program_paused",
+      "description": "A paused programme takes no new referrers: 409 program_paused is a ConflictError, never retried",
+      "client": {
+        "max_retries": 3
+      },
+      "responses": [
+        {
+          "status": 409,
+          "headers": {
+            "x-request-id": "req_01JCK8Z9V7Q4M2N6P8R0S2T4RQ"
+          },
+          "json": {
+            "error": {
+              "type": "conflict",
+              "code": "program_paused",
+              "message": "This referral program is paused.",
+              "param": "program_id",
+              "request_id": "req_01JCK8Z9V7Q4M2N6P8R0S2T4RQ"
+            }
+          }
+        }
+      ],
+      "steps": [
+        {
+          "call": "referrals.get_or_create_referrer",
+          "args": {
+            "program_id": "rpg_01JCK8Z9V7Q4M2N6P8R0S2T4RP",
+            "customer_id": "user-42"
+          },
+          "expect": {
+            "error": {
+              "class": "ConflictError",
+              "code": "program_paused",
+              "param": "program_id",
+              "http_status": 409
+            }
+          }
+        }
+      ],
+      "expect": {
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/v1/referral-programs/rpg_01JCK8Z9V7Q4M2N6P8R0S2T4RP/referrers",
+            "json": {
+              "customer_user_id": "user-42"
+            }
+          }
+        ]
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "referrals.get_or_create_referrer.program_archived",
+      "description": "An archived programme takes no new referrers: 409 program_archived is a ConflictError",
+      "client": {
+        "max_retries": 3
+      },
+      "responses": [
+        {
+          "status": 409,
+          "headers": {
+            "x-request-id": "req_01JCK8Z9V7Q4M2N6P8R0S2T4RQ"
+          },
+          "json": {
+            "error": {
+              "type": "conflict",
+              "code": "program_archived",
+              "message": "This referral program is archived.",
+              "param": null,
+              "request_id": "req_01JCK8Z9V7Q4M2N6P8R0S2T4RQ"
+            }
+          }
+        }
+      ],
+      "steps": [
+        {
+          "call": "referrals.get_or_create_referrer",
+          "args": {
+            "program_id": "rpg_01JCK8Z9V7Q4M2N6P8R0S2T4RP",
+            "customer_id": "user-42"
+          },
+          "expect": {
+            "error": {
+              "class": "ConflictError",
+              "code": "program_archived",
+              "param": null,
+              "http_status": 409
+            }
+          }
+        }
+      ],
+      "expect": {
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/v1/referral-programs/rpg_01JCK8Z9V7Q4M2N6P8R0S2T4RP/referrers"
+          }
+        ]
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "referrals.get_or_create_default_referrer",
+      "description": "get_or_create_default_referrer posts to the default programme (default in place of the ID) and returns the referrer + created",
+      "responses": [
+        {
+          "status": 201,
+          "json": {
+            "id": "rfr_01JCK8Z9V7Q4M2N6P8R0S2T4RR",
+            "object": "referrer",
+            "program_id": "rpg_01JCK8Z9V7Q4M2N6P8R0S2T4DF",
+            "customer_user_id": "user-42",
+            "display_name": "Ada",
+            "code": "ADA42",
+            "external_code": null,
+            "link_id": "lnk_01JCK8Z9V7Q4M2N6P8R0S2T4AA",
+            "url": "https://ciz.to/r/ADA42",
+            "short_url": "https://ciz.to/a",
+            "status": "active",
+            "blocked_reason": null,
+            "blocked_at": null,
+            "stats": {
+              "installs": 4,
+              "signups": 3,
+              "in_progress": 1,
+              "qualified": 2,
+              "disqualified": 1,
+              "rejected": 0,
+              "clicks": 9,
+              "referee_uninstall_rate_7d": 0.25
+            },
+            "attributes": {
+              "tier": "gold"
+            },
+            "leaderboard_opt_out": false,
+            "quality_score": null,
+            "quality_band": null,
+            "last_activity_at": "2026-10-25T10:00:00Z",
+            "created_at": "2026-10-20T09:30:00Z",
+            "updated_at": "2026-10-25T10:00:00Z",
+            "livemode": false
+          },
+          "headers": {
+            "x-request-id": "req_ok"
+          }
+        }
+      ],
+      "steps": [
+        {
+          "call": "referrals.get_or_create_default_referrer",
+          "args": {
+            "customer_id": "user-42",
+            "display_name": "Ada"
+          },
+          "expect": {
+            "result": {
+              "id": "rfr_01JCK8Z9V7Q4M2N6P8R0S2T4RR",
+              "program_id": "rpg_01JCK8Z9V7Q4M2N6P8R0S2T4DF",
+              "code": "ADA42",
+              "created": true,
+              "stats": {
+                "clicks": 9
+              }
+            }
+          }
+        }
+      ],
+      "expect": {
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/v1/referral-programs/default/referrers",
+            "query": {},
+            "json": {
+              "customer_user_id": "user-42",
+              "display_name": "Ada"
+            }
+          }
+        ]
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "referrals.get_or_create_default_referrer.app_id",
+      "description": "With app_id, the default referrer call sends app_id (that app's own default programme, and the app the link opens); 200 gives created false",
+      "responses": [
+        {
+          "status": 200,
+          "json": {
+            "id": "rfr_01JCK8Z9V7Q4M2N6P8R0S2T4RR",
+            "object": "referrer",
+            "program_id": "rpg_01JCK8Z9V7Q4M2N6P8R0S2T4DF",
+            "customer_user_id": "user-42",
+            "display_name": "Ada",
+            "code": "ADA42",
+            "external_code": null,
+            "link_id": "lnk_01JCK8Z9V7Q4M2N6P8R0S2T4AA",
+            "url": "https://ciz.to/r/ADA42",
+            "short_url": "https://ciz.to/a",
+            "status": "active",
+            "blocked_reason": null,
+            "blocked_at": null,
+            "stats": {
+              "installs": 4,
+              "signups": 3,
+              "in_progress": 1,
+              "qualified": 2,
+              "disqualified": 1,
+              "rejected": 0,
+              "clicks": 9,
+              "referee_uninstall_rate_7d": 0.25
+            },
+            "attributes": {
+              "tier": "gold"
+            },
+            "leaderboard_opt_out": false,
+            "quality_score": null,
+            "quality_band": null,
+            "last_activity_at": "2026-10-25T10:00:00Z",
+            "created_at": "2026-10-20T09:30:00Z",
+            "updated_at": "2026-10-25T10:00:00Z",
+            "livemode": false
+          },
+          "headers": {
+            "x-request-id": "req_ok"
+          }
+        }
+      ],
+      "steps": [
+        {
+          "call": "referrals.get_or_create_default_referrer",
+          "args": {
+            "customer_id": "user-42",
+            "app_id": "app_01JCK8Z9V7Q4M2N6P8R0S2T4AP",
+            "code": "ADA2026"
+          },
+          "expect": {
+            "result": {
+              "program_id": "rpg_01JCK8Z9V7Q4M2N6P8R0S2T4DF",
+              "created": false
+            }
+          }
+        }
+      ],
+      "expect": {
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/v1/referral-programs/default/referrers",
+            "json": {
+              "customer_user_id": "user-42",
+              "app_id": "app_01JCK8Z9V7Q4M2N6P8R0S2T4AP",
+              "code": "ADA2026"
+            }
+          }
+        ]
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "referrals.get_or_create_default_referrer.no_destination",
+      "description": "With neither a website nor an app, 409 no_destination is a ConflictError",
+      "client": {
+        "max_retries": 3
+      },
+      "responses": [
+        {
+          "status": 409,
+          "headers": {
+            "x-request-id": "req_01JCK8Z9V7Q4M2N6P8R0S2T4RQ"
+          },
+          "json": {
+            "error": {
+              "type": "conflict",
+              "code": "no_destination",
+              "message": "Add your website or app to start sharing referral links.",
+              "param": "program_id",
+              "request_id": "req_01JCK8Z9V7Q4M2N6P8R0S2T4RQ"
+            }
+          }
+        }
+      ],
+      "steps": [
+        {
+          "call": "referrals.get_or_create_default_referrer",
+          "args": {
+            "customer_id": "user-42"
+          },
+          "expect": {
+            "error": {
+              "class": "ConflictError",
+              "code": "no_destination",
+              "http_status": 409
+            }
+          }
+        }
+      ],
+      "expect": {
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/v1/referral-programs/default/referrers"
+          }
+        ]
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "referrals.get_or_create_default_referrer.empty_customer_id",
+      "description": "An empty customer ID is refused locally with invalid_argument",
+      "steps": [
+        {
+          "call": "referrals.get_or_create_default_referrer",
+          "args": {
+            "customer_id": ""
+          },
+          "expect": {
+            "error": {
+              "class": "InvalidRequestError",
+              "code": "invalid_argument",
+              "param": "customer_id",
+              "http_status": null
+            }
+          }
+        }
+      ],
+      "expect": {
+        "requests": []
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "referrals.get_or_create_default_referrer.empty_app_id",
+      "description": "An app_id given as an empty string is refused locally with invalid_argument",
+      "steps": [
+        {
+          "call": "referrals.get_or_create_default_referrer",
+          "args": {
+            "customer_id": "user-42",
+            "app_id": ""
+          },
+          "expect": {
+            "error": {
+              "class": "InvalidRequestError",
+              "code": "invalid_argument",
+              "param": "app_id",
+              "http_status": null
+            }
+          }
+        }
+      ],
+      "expect": {
+        "requests": []
+      },
+      "now_ms": 1793016000000
+    },
+    {
       "id": "referrals.get_or_create_referrer.empty_customer_id",
       "description": "An empty customer ID is refused locally with invalid_argument",
       "steps": [
@@ -8692,6 +9181,882 @@
             "method": "POST",
             "path": "/v1/referral-programs/rpg_01JCK8Z9V7Q4M2N6P8R0S2T4RP/referrers",
             "idempotency_key_same_as": 0
+          }
+        ]
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "referrals.pause_program",
+      "description": "pause_program posts without a body and returns the paused programme",
+      "responses": [
+        {
+          "status": 200,
+          "json": {
+            "id": "rpg_01JCK8Z9V7Q4M2N6P8R0S2T4RP",
+            "object": "referral_program",
+            "name": "Invite friends",
+            "status": "paused",
+            "app_ids": [
+              "app_01JCK8Z9V7Q4M2N6P8R0S2T4AP"
+            ],
+            "link_domain": "inv.example.com",
+            "link_domain_id": "dom_01JCK8Z9V7Q4M2N6P8R0S2T4DM",
+            "link_defaults": {
+              "deep_link_path": "/welcome"
+            },
+            "code_format": {
+              "length": 6,
+              "prefix": ""
+            },
+            "code_url_patterns": [
+              "/r/{code}"
+            ],
+            "allow_manual_code_entry": true,
+            "manual_code_entry_window_days": 7,
+            "client_link_creation": true,
+            "require_identity_token": false,
+            "allow_probabilistic": true,
+            "attribution_window_days": 7,
+            "qualification": {
+              "steps": [
+                {
+                  "goal": "first_order",
+                  "within_days": 14
+                }
+              ],
+              "hold": {
+                "days": 7
+              }
+            },
+            "fraud": {
+              "block_self_referral": true
+            },
+            "has_referrers": true,
+            "reward": {
+              "referrer": {
+                "amount_minor": 50000,
+                "currency": "NGN"
+              },
+              "referee": {
+                "description": "A free month"
+              },
+              "note": "Paid in app"
+            },
+            "is_default": false,
+            "default_for_app_id": null,
+            "locked": false,
+            "archived_at": null,
+            "created_at": "2026-10-20T09:00:00Z",
+            "updated_at": "2026-10-25T10:00:00Z",
+            "livemode": false
+          },
+          "headers": {
+            "x-request-id": "req_ok"
+          }
+        }
+      ],
+      "steps": [
+        {
+          "call": "referrals.pause_program",
+          "args": {
+            "id": "rpg_01JCK8Z9V7Q4M2N6P8R0S2T4RP"
+          },
+          "expect": {
+            "result": {
+              "id": "rpg_01JCK8Z9V7Q4M2N6P8R0S2T4RP",
+              "object": "referral_program",
+              "status": "paused"
+            }
+          }
+        }
+      ],
+      "expect": {
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/v1/referral-programs/rpg_01JCK8Z9V7Q4M2N6P8R0S2T4RP/pause",
+            "no_body": true
+          }
+        ]
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "referrals.resume_program",
+      "description": "resume_program posts without a body and returns the active programme",
+      "responses": [
+        {
+          "status": 200,
+          "json": {
+            "id": "rpg_01JCK8Z9V7Q4M2N6P8R0S2T4RP",
+            "object": "referral_program",
+            "name": "Invite friends",
+            "status": "active",
+            "app_ids": [
+              "app_01JCK8Z9V7Q4M2N6P8R0S2T4AP"
+            ],
+            "link_domain": "inv.example.com",
+            "link_domain_id": "dom_01JCK8Z9V7Q4M2N6P8R0S2T4DM",
+            "link_defaults": {
+              "deep_link_path": "/welcome"
+            },
+            "code_format": {
+              "length": 6,
+              "prefix": ""
+            },
+            "code_url_patterns": [
+              "/r/{code}"
+            ],
+            "allow_manual_code_entry": true,
+            "manual_code_entry_window_days": 7,
+            "client_link_creation": true,
+            "require_identity_token": false,
+            "allow_probabilistic": true,
+            "attribution_window_days": 7,
+            "qualification": {
+              "steps": [
+                {
+                  "goal": "first_order",
+                  "within_days": 14
+                }
+              ],
+              "hold": {
+                "days": 7
+              }
+            },
+            "fraud": {
+              "block_self_referral": true
+            },
+            "has_referrers": true,
+            "reward": {
+              "referrer": {
+                "amount_minor": 50000,
+                "currency": "NGN"
+              },
+              "referee": {
+                "description": "A free month"
+              },
+              "note": "Paid in app"
+            },
+            "is_default": false,
+            "default_for_app_id": null,
+            "locked": false,
+            "archived_at": null,
+            "created_at": "2026-10-20T09:00:00Z",
+            "updated_at": "2026-10-25T10:00:00Z",
+            "livemode": false
+          },
+          "headers": {
+            "x-request-id": "req_ok"
+          }
+        }
+      ],
+      "steps": [
+        {
+          "call": "referrals.resume_program",
+          "args": {
+            "id": "rpg_01JCK8Z9V7Q4M2N6P8R0S2T4RP"
+          },
+          "expect": {
+            "result": {
+              "status": "active"
+            }
+          }
+        }
+      ],
+      "expect": {
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/v1/referral-programs/rpg_01JCK8Z9V7Q4M2N6P8R0S2T4RP/resume",
+            "no_body": true
+          }
+        ]
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "referrals.archive_program",
+      "description": "archive_program is the API's DELETE (a programme is never deleted) and returns the archived programme, reward with amounts",
+      "responses": [
+        {
+          "status": 200,
+          "json": {
+            "id": "rpg_01JCK8Z9V7Q4M2N6P8R0S2T4RP",
+            "object": "referral_program",
+            "name": "Invite friends",
+            "status": "archived",
+            "app_ids": [
+              "app_01JCK8Z9V7Q4M2N6P8R0S2T4AP"
+            ],
+            "link_domain": "inv.example.com",
+            "link_domain_id": "dom_01JCK8Z9V7Q4M2N6P8R0S2T4DM",
+            "link_defaults": {
+              "deep_link_path": "/welcome"
+            },
+            "code_format": {
+              "length": 6,
+              "prefix": ""
+            },
+            "code_url_patterns": [
+              "/r/{code}"
+            ],
+            "allow_manual_code_entry": true,
+            "manual_code_entry_window_days": 7,
+            "client_link_creation": true,
+            "require_identity_token": false,
+            "allow_probabilistic": true,
+            "attribution_window_days": 7,
+            "qualification": {
+              "steps": [
+                {
+                  "goal": "first_order",
+                  "within_days": 14
+                }
+              ],
+              "hold": {
+                "days": 7
+              }
+            },
+            "fraud": {
+              "block_self_referral": true
+            },
+            "has_referrers": true,
+            "reward": {
+              "referrer": {
+                "amount_minor": 50000,
+                "currency": "NGN"
+              },
+              "referee": {
+                "description": "A free month"
+              },
+              "note": "Paid in app"
+            },
+            "is_default": false,
+            "default_for_app_id": null,
+            "locked": false,
+            "archived_at": "2026-11-24T10:00:00Z",
+            "created_at": "2026-10-20T09:00:00Z",
+            "updated_at": "2026-10-25T10:00:00Z",
+            "livemode": false
+          },
+          "headers": {
+            "x-request-id": "req_ok"
+          }
+        }
+      ],
+      "steps": [
+        {
+          "call": "referrals.archive_program",
+          "args": {
+            "id": "rpg_01JCK8Z9V7Q4M2N6P8R0S2T4RP"
+          },
+          "expect": {
+            "result": {
+              "id": "rpg_01JCK8Z9V7Q4M2N6P8R0S2T4RP",
+              "status": "archived",
+              "archived_at": "2026-11-24T10:00:00Z",
+              "is_default": false,
+              "default_for_app_id": null,
+              "locked": false,
+              "has_referrers": true,
+              "reward": {
+                "referrer": {
+                  "amount_minor": 50000,
+                  "currency": "NGN",
+                  "amount": "500.00"
+                },
+                "referee": {
+                  "description": "A free month",
+                  "amount": {
+                    "$absent": true
+                  }
+                },
+                "note": "Paid in app"
+              }
+            }
+          }
+        }
+      ],
+      "expect": {
+        "requests": [
+          {
+            "method": "DELETE",
+            "path": "/v1/referral-programs/rpg_01JCK8Z9V7Q4M2N6P8R0S2T4RP",
+            "query": {},
+            "no_body": true
+          }
+        ]
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "referrals.archive_program.default_program",
+      "description": "The default programme cannot be archived: 409 default_program is a ConflictError, never retried",
+      "client": {
+        "max_retries": 3
+      },
+      "responses": [
+        {
+          "status": 409,
+          "headers": {
+            "x-request-id": "req_01JCK8Z9V7Q4M2N6P8R0S2T4RQ"
+          },
+          "json": {
+            "error": {
+              "type": "conflict",
+              "code": "default_program",
+              "message": "This is your default programme. Make another programme the default first, or pause it to stop new referrals.",
+              "param": "id",
+              "request_id": "req_01JCK8Z9V7Q4M2N6P8R0S2T4RQ"
+            }
+          }
+        }
+      ],
+      "steps": [
+        {
+          "call": "referrals.archive_program",
+          "args": {
+            "id": "rpg_01JCK8Z9V7Q4M2N6P8R0S2T4DF"
+          },
+          "expect": {
+            "error": {
+              "class": "ConflictError",
+              "code": "default_program",
+              "param": "id",
+              "http_status": 409
+            }
+          }
+        }
+      ],
+      "expect": {
+        "requests": [
+          {
+            "method": "DELETE",
+            "path": "/v1/referral-programs/rpg_01JCK8Z9V7Q4M2N6P8R0S2T4DF"
+          }
+        ]
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "referrals.archive_program.owner_or_admin_required",
+      "description": "403 owner_or_admin_required is a PermissionError",
+      "responses": [
+        {
+          "status": 403,
+          "headers": {
+            "x-request-id": "req_01JCK8Z9V7Q4M2N6P8R0S2T4RQ"
+          },
+          "json": {
+            "error": {
+              "type": "permission",
+              "code": "owner_or_admin_required",
+              "message": "Only Owners and Admins can archive a referral programme.",
+              "param": null,
+              "request_id": "req_01JCK8Z9V7Q4M2N6P8R0S2T4RQ"
+            }
+          }
+        }
+      ],
+      "steps": [
+        {
+          "call": "referrals.archive_program",
+          "args": {
+            "id": "rpg_01JCK8Z9V7Q4M2N6P8R0S2T4RP"
+          },
+          "expect": {
+            "error": {
+              "class": "PermissionError",
+              "code": "owner_or_admin_required",
+              "http_status": 403
+            }
+          }
+        }
+      ],
+      "expect": {
+        "requests": [
+          {
+            "method": "DELETE",
+            "path": "/v1/referral-programs/rpg_01JCK8Z9V7Q4M2N6P8R0S2T4RP"
+          }
+        ]
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "referrals.archive_program.empty_id",
+      "description": "An empty programme ID is refused locally with invalid_argument",
+      "steps": [
+        {
+          "call": "referrals.archive_program",
+          "args": {
+            "id": ""
+          },
+          "expect": {
+            "error": {
+              "class": "InvalidRequestError",
+              "code": "invalid_argument",
+              "param": "program_id",
+              "http_status": null
+            }
+          }
+        }
+      ],
+      "expect": {
+        "requests": []
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "referrals.restore_program",
+      "description": "restore_program posts without a body; the programme comes back paused and not the default",
+      "responses": [
+        {
+          "status": 200,
+          "json": {
+            "id": "rpg_01JCK8Z9V7Q4M2N6P8R0S2T4RP",
+            "object": "referral_program",
+            "name": "Invite friends",
+            "status": "paused",
+            "app_ids": [
+              "app_01JCK8Z9V7Q4M2N6P8R0S2T4AP"
+            ],
+            "link_domain": "inv.example.com",
+            "link_domain_id": "dom_01JCK8Z9V7Q4M2N6P8R0S2T4DM",
+            "link_defaults": {
+              "deep_link_path": "/welcome"
+            },
+            "code_format": {
+              "length": 6,
+              "prefix": ""
+            },
+            "code_url_patterns": [
+              "/r/{code}"
+            ],
+            "allow_manual_code_entry": true,
+            "manual_code_entry_window_days": 7,
+            "client_link_creation": true,
+            "require_identity_token": false,
+            "allow_probabilistic": true,
+            "attribution_window_days": 7,
+            "qualification": {
+              "steps": [
+                {
+                  "goal": "first_order",
+                  "within_days": 14
+                }
+              ],
+              "hold": {
+                "days": 7
+              }
+            },
+            "fraud": {
+              "block_self_referral": true
+            },
+            "has_referrers": true,
+            "reward": {
+              "referrer": {
+                "amount_minor": 50000,
+                "currency": "NGN"
+              },
+              "referee": {
+                "description": "A free month"
+              },
+              "note": "Paid in app"
+            },
+            "is_default": false,
+            "default_for_app_id": null,
+            "locked": false,
+            "archived_at": null,
+            "created_at": "2026-10-20T09:00:00Z",
+            "updated_at": "2026-10-25T10:00:00Z",
+            "livemode": false
+          },
+          "headers": {
+            "x-request-id": "req_ok"
+          }
+        }
+      ],
+      "steps": [
+        {
+          "call": "referrals.restore_program",
+          "args": {
+            "id": "rpg_01JCK8Z9V7Q4M2N6P8R0S2T4RP"
+          },
+          "expect": {
+            "result": {
+              "status": "paused",
+              "archived_at": null,
+              "is_default": false
+            }
+          }
+        }
+      ],
+      "expect": {
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/v1/referral-programs/rpg_01JCK8Z9V7Q4M2N6P8R0S2T4RP/restore",
+            "no_body": true
+          }
+        ]
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "referrals.make_default_program",
+      "description": "make_default_program without app_id sends {} and returns the organisation default (qualification may be null: not set)",
+      "responses": [
+        {
+          "status": 200,
+          "json": {
+            "id": "rpg_01JCK8Z9V7Q4M2N6P8R0S2T4RP",
+            "object": "referral_program",
+            "name": "Invite friends",
+            "status": "active",
+            "app_ids": [
+              "app_01JCK8Z9V7Q4M2N6P8R0S2T4AP"
+            ],
+            "link_domain": "inv.example.com",
+            "link_domain_id": "dom_01JCK8Z9V7Q4M2N6P8R0S2T4DM",
+            "link_defaults": {
+              "deep_link_path": "/welcome"
+            },
+            "code_format": {
+              "length": 6,
+              "prefix": ""
+            },
+            "code_url_patterns": [
+              "/r/{code}"
+            ],
+            "allow_manual_code_entry": true,
+            "manual_code_entry_window_days": 7,
+            "client_link_creation": true,
+            "require_identity_token": false,
+            "allow_probabilistic": true,
+            "attribution_window_days": 7,
+            "qualification": null,
+            "fraud": {
+              "block_self_referral": true
+            },
+            "has_referrers": true,
+            "is_default": true,
+            "default_for_app_id": null,
+            "locked": false,
+            "archived_at": null,
+            "created_at": "2026-10-20T09:00:00Z",
+            "updated_at": "2026-10-25T10:00:00Z",
+            "livemode": false
+          },
+          "headers": {
+            "x-request-id": "req_ok"
+          }
+        }
+      ],
+      "steps": [
+        {
+          "call": "referrals.make_default_program",
+          "args": {
+            "id": "rpg_01JCK8Z9V7Q4M2N6P8R0S2T4RP"
+          },
+          "expect": {
+            "result": {
+              "id": "rpg_01JCK8Z9V7Q4M2N6P8R0S2T4RP",
+              "is_default": true,
+              "qualification": null,
+              "reward": {
+                "$absent": true
+              }
+            }
+          }
+        }
+      ],
+      "expect": {
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/v1/referral-programs/rpg_01JCK8Z9V7Q4M2N6P8R0S2T4RP/make-default",
+            "json": {}
+          }
+        ]
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "referrals.make_default_program.app_id",
+      "description": "make_default_program with app_id makes the programme that app's own default",
+      "responses": [
+        {
+          "status": 200,
+          "json": {
+            "id": "rpg_01JCK8Z9V7Q4M2N6P8R0S2T4RP",
+            "object": "referral_program",
+            "name": "Invite friends",
+            "status": "active",
+            "app_ids": [
+              "app_01JCK8Z9V7Q4M2N6P8R0S2T4AP"
+            ],
+            "link_domain": "inv.example.com",
+            "link_domain_id": "dom_01JCK8Z9V7Q4M2N6P8R0S2T4DM",
+            "link_defaults": {
+              "deep_link_path": "/welcome"
+            },
+            "code_format": {
+              "length": 6,
+              "prefix": ""
+            },
+            "code_url_patterns": [
+              "/r/{code}"
+            ],
+            "allow_manual_code_entry": true,
+            "manual_code_entry_window_days": 7,
+            "client_link_creation": true,
+            "require_identity_token": false,
+            "allow_probabilistic": true,
+            "attribution_window_days": 7,
+            "qualification": {
+              "steps": [
+                {
+                  "goal": "first_order",
+                  "within_days": 14
+                }
+              ],
+              "hold": {
+                "days": 7
+              }
+            },
+            "fraud": {
+              "block_self_referral": true
+            },
+            "has_referrers": true,
+            "reward": {
+              "referrer": {
+                "amount_minor": 50000,
+                "currency": "NGN"
+              },
+              "referee": {
+                "description": "A free month"
+              },
+              "note": "Paid in app"
+            },
+            "is_default": false,
+            "default_for_app_id": "app_01JCK8Z9V7Q4M2N6P8R0S2T4AP",
+            "locked": false,
+            "archived_at": null,
+            "created_at": "2026-10-20T09:00:00Z",
+            "updated_at": "2026-10-25T10:00:00Z",
+            "livemode": false
+          },
+          "headers": {
+            "x-request-id": "req_ok"
+          }
+        }
+      ],
+      "steps": [
+        {
+          "call": "referrals.make_default_program",
+          "args": {
+            "id": "rpg_01JCK8Z9V7Q4M2N6P8R0S2T4RP",
+            "app_id": "app_01JCK8Z9V7Q4M2N6P8R0S2T4AP"
+          },
+          "expect": {
+            "result": {
+              "is_default": false,
+              "default_for_app_id": "app_01JCK8Z9V7Q4M2N6P8R0S2T4AP"
+            }
+          }
+        }
+      ],
+      "expect": {
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/v1/referral-programs/rpg_01JCK8Z9V7Q4M2N6P8R0S2T4RP/make-default",
+            "json": {
+              "app_id": "app_01JCK8Z9V7Q4M2N6P8R0S2T4AP"
+            }
+          }
+        ]
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "referrals.make_default_program.program_archived",
+      "description": "An archived programme cannot be made the default: 409 program_archived",
+      "responses": [
+        {
+          "status": 409,
+          "headers": {
+            "x-request-id": "req_01JCK8Z9V7Q4M2N6P8R0S2T4RQ"
+          },
+          "json": {
+            "error": {
+              "type": "conflict",
+              "code": "program_archived",
+              "message": "Restore this referral program before making it the default.",
+              "param": null,
+              "request_id": "req_01JCK8Z9V7Q4M2N6P8R0S2T4RQ"
+            }
+          }
+        }
+      ],
+      "steps": [
+        {
+          "call": "referrals.make_default_program",
+          "args": {
+            "id": "rpg_01JCK8Z9V7Q4M2N6P8R0S2T4RP"
+          },
+          "expect": {
+            "error": {
+              "class": "ConflictError",
+              "code": "program_archived",
+              "http_status": 409
+            }
+          }
+        }
+      ],
+      "expect": {
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/v1/referral-programs/rpg_01JCK8Z9V7Q4M2N6P8R0S2T4RP/make-default"
+          }
+        ]
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "referrals.qualify.qualification_not_set",
+      "description": "A referral of a programme without a qualification rule cannot be qualified: 409 qualification_not_set",
+      "responses": [
+        {
+          "status": 409,
+          "headers": {
+            "x-request-id": "req_01JCK8Z9V7Q4M2N6P8R0S2T4RQ"
+          },
+          "json": {
+            "error": {
+              "type": "conflict",
+              "code": "qualification_not_set",
+              "message": "Choose a qualification rule first.",
+              "param": null,
+              "request_id": "req_01JCK8Z9V7Q4M2N6P8R0S2T4RQ"
+            }
+          }
+        }
+      ],
+      "steps": [
+        {
+          "call": "referrals.qualify",
+          "args": {
+            "id": "ref_01JCK8Z9V7Q4M2N6P8R0S2T4RL",
+            "reason": "Checked by support"
+          },
+          "expect": {
+            "error": {
+              "class": "ConflictError",
+              "code": "qualification_not_set",
+              "http_status": 409
+            }
+          }
+        }
+      ],
+      "expect": {
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/v1/referrals/ref_01JCK8Z9V7Q4M2N6P8R0S2T4RL/override",
+            "json": {
+              "action": "qualify",
+              "reason": "Checked by support"
+            }
+          }
+        ]
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "referrals.get.already_referred",
+      "description": "A referral credited in another programme first has status already_referred with winning_referral_id and winning_program_id",
+      "responses": [
+        {
+          "status": 200,
+          "json": {
+            "id": "ref_01JCK8Z9V7Q4M2N6P8R0S2T4AR",
+            "object": "referral",
+            "program_id": "rpg_01JCK8Z9V7Q4M2N6P8R0S2T4DF",
+            "referrer_id": "rfr_01JCK8Z9V7Q4M2N6P8R0S2T4RR",
+            "status": "already_referred",
+            "source": "link",
+            "match_type": "deterministic",
+            "current_step": 0,
+            "steps_completed": [],
+            "step_deadline_at": null,
+            "hold_until": null,
+            "qualified_at": null,
+            "disqualified_at": null,
+            "rejected_at": null,
+            "reason": "already_referred",
+            "reason_detail": null,
+            "reason_message": null,
+            "fraud_flags": [],
+            "referee_uninstalled_after_qualification": false,
+            "program": {
+              "id": "rpg_01JCK8Z9V7Q4M2N6P8R0S2T4RP",
+              "name": "Invite friends"
+            },
+            "referrer": {
+              "id": "rfr_01JCK8Z9V7Q4M2N6P8R0S2T4RR",
+              "customer_user_id": "user-42",
+              "code": "ADA42"
+            },
+            "referee": {
+              "install_id": "ins_01JCK8Z9V7Q4M2N6P8R0S2T4IN",
+              "installation_id": "6a1f0c2e-0000-4000-8000-000000000001",
+              "customer_user_id": "user-77"
+            },
+            "link": {
+              "id": "lnk_01JCK8Z9V7Q4M2N6P8R0S2T4AA"
+            },
+            "click_id": "clk_01JCK8Z9V7Q4M2N6P8R0S2T4W6",
+            "created_at": "2026-10-21T09:30:00Z",
+            "updated_at": "2026-10-22T10:00:00Z",
+            "livemode": false,
+            "winning_referral_id": "ref_01JCK8Z9V7Q4M2N6P8R0S2T4RL",
+            "winning_program_id": "rpg_01JCK8Z9V7Q4M2N6P8R0S2T4RP"
+          },
+          "headers": {
+            "x-request-id": "req_ok"
+          }
+        }
+      ],
+      "steps": [
+        {
+          "call": "referrals.get",
+          "args": {
+            "id": "ref_01JCK8Z9V7Q4M2N6P8R0S2T4AR"
+          },
+          "expect": {
+            "result": {
+              "id": "ref_01JCK8Z9V7Q4M2N6P8R0S2T4AR",
+              "status": "already_referred",
+              "reason": "already_referred",
+              "winning_referral_id": "ref_01JCK8Z9V7Q4M2N6P8R0S2T4RL",
+              "winning_program_id": "rpg_01JCK8Z9V7Q4M2N6P8R0S2T4RP",
+              "reward_snapshot": {
+                "$absent": true
+              }
+            }
+          }
+        }
+      ],
+      "expect": {
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/v1/referrals/ref_01JCK8Z9V7Q4M2N6P8R0S2T4AR"
           }
         ]
       },

@@ -14264,6 +14264,253 @@
         }
       }
     },
+    "/v1/apps/{app_id}/download-link": {
+      "post": {
+        "tags": [
+          "Apps"
+        ],
+        "summary": "Ensure App Download Link",
+        "description": "One shareable link per app subdomain (`https://{host}/download`): opens the app, else the App Store or Google\nPlay; computers go to the app's `website_url`, else Clikgate's store page. Safe to repeat: edits made to the\nlink are kept.",
+        "operationId": "Ensure_App_Download_Link_v1_apps__app_id__download_link_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "app_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "App Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DownloadLinkResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation error (also `reserved_domain`, `invalid_url`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request (invalid parameters, mode mismatch, ...)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, invalid or expired credentials",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Missing scope, role, feature or plan (e.g. `insufficient_scope`, `feature_disabled`, `plan_upgrade_required` with `required_plan`, `plan_limit_reached`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Resource not found (or not visible to the caller)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict (duplicate, state conflict, idempotency key reuse; `slug_conflict`, `domain_in_use`, `domain_has_links`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limited (see `Retry-After`); `usage_limit_reached` when a plan meter is used up",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "x-clikgate-auth": "api_key",
+        "x-audience": "public",
+        "x-clikgate-scopes": {
+          "all_of": [
+            "apps:manage"
+          ]
+        }
+      },
+      "get": {
+        "tags": [
+          "Apps"
+        ],
+        "summary": "Fetch App Download Link",
+        "operationId": "Fetch_App_Download_Link_v1_apps__app_id__download_link_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "app_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "App Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DownloadLinkResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation error (also `reserved_domain`, `invalid_url`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request (invalid parameters, mode mismatch, ...)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, invalid or expired credentials",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Missing scope, role, feature or plan (e.g. `insufficient_scope`, `feature_disabled`, `plan_upgrade_required` with `required_plan`, `plan_limit_reached`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Resource not found (or not visible to the caller)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict (duplicate, state conflict, idempotency key reuse; `slug_conflict`, `domain_in_use`, `domain_has_links`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limited (see `Retry-After`); `usage_limit_reached` when a plan meter is used up",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "x-clikgate-auth": "api_key",
+        "x-audience": "public",
+        "x-clikgate-scopes": {
+          "all_of": [
+            "apps:manage"
+          ]
+        }
+      }
+    },
     "/v1/apps/{app_id}/sdk-settings": {
       "patch": {
         "tags": [
@@ -25960,6 +26207,7 @@
           "Referrals"
         ],
         "summary": "Archive Referral Program",
+        "description": "Archives the programme (a programme is never deleted). Links and codes keep working, no new referrers or\nreferrals are created, in-flight referrals finish under their rules, and the programme's leaderboards are\narchived with their final standings. The default programme can't be archived (`409 default_program`).",
         "operationId": "Archive_Referral_Program_v1_referral_programs__program_id__delete",
         "security": [
           {
@@ -26225,6 +26473,273 @@
             }
           }
         ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReferralProgramInfoResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation error (also `reserved_domain`, `invalid_url`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request (invalid parameters, mode mismatch, ...)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, invalid or expired credentials",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Missing scope, role, feature or plan (e.g. `insufficient_scope`, `feature_disabled`, `plan_upgrade_required` with `required_plan`, `plan_limit_reached`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Resource not found (or not visible to the caller)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict (duplicate, state conflict, idempotency key reuse; `slug_conflict`, `domain_in_use`, `domain_has_links`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limited (see `Retry-After`); `usage_limit_reached` when a plan meter is used up",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "x-clikgate-auth": "api_key",
+        "x-audience": "public",
+        "x-clikgate-scopes": {
+          "all_of": [
+            "links:write"
+          ]
+        }
+      }
+    },
+    "/v1/referral-programs/{program_id}/restore": {
+      "post": {
+        "tags": [
+          "Referrals"
+        ],
+        "summary": "Restore Referral Program",
+        "description": "An archived programme comes back paused; resume it to take new referrals. It doesn't become the default.",
+        "operationId": "Restore_Referral_Program_v1_referral_programs__program_id__restore_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "program_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Program Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReferralProgramInfoResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation error (also `reserved_domain`, `invalid_url`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request (invalid parameters, mode mismatch, ...)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, invalid or expired credentials",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Missing scope, role, feature or plan (e.g. `insufficient_scope`, `feature_disabled`, `plan_upgrade_required` with `required_plan`, `plan_limit_reached`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Resource not found (or not visible to the caller)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict (duplicate, state conflict, idempotency key reuse; `slug_conflict`, `domain_in_use`, `domain_has_links`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limited (see `Retry-After`); `usage_limit_reached` when a plan meter is used up",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "x-clikgate-auth": "api_key",
+        "x-audience": "public",
+        "x-clikgate-scopes": {
+          "all_of": [
+            "links:write"
+          ]
+        }
+      }
+    },
+    "/v1/referral-programs/{program_id}/make-default": {
+      "post": {
+        "tags": [
+          "Referrals"
+        ],
+        "summary": "Make Referral Program Default",
+        "description": "Makes this programme the organisation's default for this mode (it then covers the website and every app), or,\nwith `app_id`, that app's own default. The previous default keeps running as a normal programme.",
+        "operationId": "Make_Referral_Program_Default_v1_referral_programs__program_id__make_default_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "program_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Program Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/MakeDefaultProgramSchema"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Default Info"
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
             "description": "Successful Response",
@@ -48762,6 +49277,119 @@
         }
       }
     },
+    "/v1/links/move-domain/targets": {
+      "get": {
+        "tags": [
+          "Links"
+        ],
+        "summary": "List Link Move Targets",
+        "operationId": "List_Link_Move_Targets_v1_links_move_domain_targets_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LinkMoveTargetListResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request (invalid parameters, mode mismatch, ...)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, invalid or expired credentials",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Missing scope, role, feature or plan (e.g. `insufficient_scope`, `feature_disabled`, `plan_upgrade_required` with `required_plan`, `plan_limit_reached`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Resource not found (or not visible to the caller)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict (duplicate, state conflict, idempotency key reuse; `slug_conflict`, `domain_in_use`, `domain_has_links`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation error (also `reserved_domain`, `invalid_url`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limited (see `Retry-After`); `usage_limit_reached` when a plan meter is used up",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "x-clikgate-auth": "api_key",
+        "x-audience": "public",
+        "x-clikgate-scopes": {
+          "all_of": [
+            "links:read"
+          ]
+        }
+      }
+    },
     "/v1/public/abuse-reports": {
       "post": {
         "tags": [
@@ -67734,6 +68362,7 @@
           "People"
         ],
         "summary": "Identify Person",
+        "description": "Link a click or an app installation to your customer, from your server (verified). Send `installation_id` with or without `app_id`: without it, Clikgate uses the one app of your organisation, in this environment, where that installation was active in the last 7 days. If several of your apps have it, the call answers `409 installation_in_several_apps` (`param: app_id`): send `app_id`. An unknown installation answers `404`, one inactive for more than 7 days `422 installation_inactive`. Call it only after your own sign-in check; `customer_id` is your signed-in user's ID, never a value read from the request.",
         "operationId": "Identify_Person_v1_people_identify_post",
         "requestBody": {
           "content": {
@@ -100641,6 +101270,18 @@
             ],
             "title": "Android Store Url"
           },
+          "website_url": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 2048
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Website Url"
+          },
           "environment": {
             "$ref": "#/components/schemas/AppEnvironment",
             "default": "production"
@@ -103873,7 +104514,14 @@
             "default": 7
           },
           "qualification": {
-            "$ref": "#/components/schemas/QualificationRules"
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/QualificationRules"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "fraud": {
             "$ref": "#/components/schemas/FraudRules"
@@ -103989,6 +104637,19 @@
               }
             ],
             "title": "Code"
+          },
+          "app_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 40
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "App Id",
+            "description": "With `default` in place of the programme ID: use this app's own default programme when it has one (else the organisation's default), and open this app from the referrer's link."
           }
         },
         "additionalProperties": false,
@@ -108184,6 +108845,17 @@
               }
             ],
             "title": "Android Store Url"
+          },
+          "website_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Website Url"
           },
           "environment": {
             "type": "string",
@@ -119458,6 +120130,89 @@
         ],
         "title": "DomainSetupSendListResponse"
       },
+      "DownloadLinkResponse": {
+        "properties": {
+          "object": {
+            "type": "string",
+            "const": "download_link",
+            "title": "Object",
+            "default": "download_link"
+          },
+          "livemode": {
+            "type": "boolean",
+            "title": "Livemode",
+            "default": true
+          },
+          "url": {
+            "type": "string",
+            "title": "Url"
+          },
+          "link_id": {
+            "type": "string",
+            "title": "Link Id"
+          },
+          "slug": {
+            "type": "string",
+            "title": "Slug"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "destination_url": {
+            "type": "string",
+            "title": "Destination Url"
+          },
+          "computer_destination": {
+            "type": "string",
+            "enum": [
+              "website",
+              "store_page",
+              "custom"
+            ],
+            "title": "Computer Destination"
+          },
+          "website_not_allowed": {
+            "type": "boolean",
+            "title": "Website Not Allowed",
+            "default": false
+          },
+          "ios_store_ready": {
+            "type": "boolean",
+            "title": "Ios Store Ready"
+          },
+          "android_ready": {
+            "type": "boolean",
+            "title": "Android Ready"
+          }
+        },
+        "type": "object",
+        "required": [
+          "url",
+          "link_id",
+          "slug",
+          "status",
+          "destination_url",
+          "computer_destination",
+          "ios_store_ready",
+          "android_ready"
+        ],
+        "title": "DownloadLinkResponse",
+        "description": "The app's download link: one shareable link that opens the app when it's installed, else sends phones to the\nApp Store or Google Play, and computers to the company website or Clikgate's store page. It's an ordinary link\n(tag `app-download`): edits made in the dashboard are kept when setup runs again.",
+        "example": {
+          "android_ready": true,
+          "computer_destination": "website",
+          "destination_url": "https://distyla.com",
+          "ios_store_ready": true,
+          "link_id": "lnk_2bW9sXk1",
+          "livemode": true,
+          "object": "download_link",
+          "slug": "download",
+          "status": "active",
+          "url": "https://distyla.ciz.to/download",
+          "website_not_allowed": false
+        }
+      },
       "DownloadQrPlacementsSchema": {
         "properties": {
           "format": {
@@ -120687,6 +121442,9 @@
               },
               {
                 "$ref": "#/components/schemas/ReceiptEventData"
+              },
+              {
+                "$ref": "#/components/schemas/ReferralAlreadyReferredEventData"
               },
               {
                 "$ref": "#/components/schemas/ReferralEventData"
@@ -131921,6 +132679,28 @@
               }
             ]
           },
+          "moved_from_link_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Moved From Link Id"
+          },
+          "moved_to_link_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Moved To Link Id"
+          },
           "warnings": {
             "items": {
               "$ref": "#/components/schemas/LinkWarningResponse"
@@ -131980,6 +132760,128 @@
           "livemode"
         ],
         "title": "LinkInfoResponse"
+      },
+      "LinkMoveTargetListResponse": {
+        "properties": {
+          "object": {
+            "type": "string",
+            "const": "list",
+            "title": "Object",
+            "default": "list"
+          },
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/LinkMoveTargetResponse"
+            },
+            "type": "array",
+            "title": "Data"
+          },
+          "has_more": {
+            "type": "boolean",
+            "title": "Has More",
+            "default": false
+          }
+        },
+        "type": "object",
+        "required": [
+          "data"
+        ],
+        "title": "LinkMoveTargetListResponse"
+      },
+      "LinkMoveTargetResponse": {
+        "properties": {
+          "object": {
+            "type": "string",
+            "const": "link_move_target",
+            "title": "Object",
+            "default": "link_move_target"
+          },
+          "domain_id": {
+            "type": "string",
+            "title": "Domain Id"
+          },
+          "hostname": {
+            "type": "string",
+            "title": "Hostname"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "paid_shared",
+              "custom",
+              "app_subdomain"
+            ],
+            "title": "Kind"
+          },
+          "app_subdomain": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "App Subdomain"
+          },
+          "available": {
+            "type": "boolean",
+            "title": "Available"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "plan_required",
+                  "over_plan_limit",
+                  "domain_not_active",
+                  "domain_retiring",
+                  "not_current_hostname"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "message": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Message"
+          },
+          "livemode": {
+            "type": "boolean",
+            "title": "Livemode",
+            "description": "true for live-environment data, false for test mode."
+          }
+        },
+        "type": "object",
+        "required": [
+          "domain_id",
+          "hostname",
+          "kind",
+          "available",
+          "livemode"
+        ],
+        "title": "LinkMoveTargetResponse",
+        "description": "A domain links may be moved to, or one the dashboard explains it can't use yet.",
+        "example": {
+          "available": false,
+          "domain_id": "dom_01JC...",
+          "hostname": "ciz.to",
+          "kind": "paid_shared",
+          "message": "Available on paid plans. A free trial counts as Free until you subscribe, or get your organisation verified in Settings \u203a Verification.",
+          "object": "link_move_target",
+          "reason": "plan_required"
+        }
       },
       "LinkPasswordResponse": {
         "properties": {
@@ -135421,6 +136323,28 @@
         "title": "MadeFor",
         "description": "Link field `made_for`: the app a link was made for. Also the values of `shared_as` besides `plain`."
       },
+      "MakeDefaultProgramSchema": {
+        "properties": {
+          "app_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 40
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "App Id",
+            "description": "Make the programme this app's own default. Omitted: the organisation's default for this environment (it then covers the website and every app)."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "MakeDefaultProgramSchema",
+        "description": "POST /v1/referral-programs/{id}/make-default.",
+        "example": {}
+      },
       "ManualSpendInfoResponse": {
         "properties": {
           "object": {
@@ -136665,6 +137589,32 @@
             "maxItems": 100,
             "minItems": 1,
             "title": "Link Ids"
+          },
+          "domain": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 253,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Domain"
+          },
+          "domain_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 64,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Domain Id"
           }
         },
         "additionalProperties": false,
@@ -136716,6 +137666,17 @@
             ],
             "title": "Short Url"
           },
+          "domain": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Domain"
+          },
           "reason": {
             "anyOf": [
               {
@@ -136726,6 +137687,14 @@
               }
             ],
             "title": "Reason"
+          },
+          "warnings": {
+            "items": {
+              "$ref": "#/components/schemas/LinkWarningResponse"
+            },
+            "type": "array",
+            "title": "Warnings",
+            "default": []
           }
         },
         "type": "object",
@@ -141783,7 +142752,8 @@
                 "type": "null"
               }
             ],
-            "title": "App Id"
+            "title": "App Id",
+            "description": "The app the installation belongs to. Optional: without it Clikgate finds the one app of your organisation, in this environment, with this installation active in the last 7 days (`409 installation_in_several_apps` when there are several). Only with `installation_id`."
           },
           "installation_id": {
             "anyOf": [
@@ -141796,7 +142766,8 @@
                 "type": "null"
               }
             ],
-            "title": "Installation Id"
+            "title": "Installation Id",
+            "description": "The SDK's installation ID, sent by your app to your server."
           },
           "customer_id": {
             "anyOf": [
@@ -141846,7 +142817,7 @@
         "additionalProperties": false,
         "type": "object",
         "title": "PeopleIdentifySchema",
-        "description": "`POST /v1/people/identify` (your server): at least one reference. With a click or installation, `customer_id`\nlinks it to that customer. Always verified (it also satisfies a referral programme's `require_identity_token`).",
+        "description": "`POST /v1/people/identify` (your server): at least one reference. With a click or installation, `customer_id`\nlinks it to that customer. Always verified (it also satisfies a referral programme's `require_identity_token`).\n\n`app_id` is optional with `installation_id`: Clikgate finds the one app of your organisation (in this environment)\nwith that installation active in the last 7 days. When several of your apps have it, the call answers\n`409 installation_in_several_apps` and you send `app_id`.",
         "example": {
           "click_id": "clk_01JAB0000000000000000000000",
           "customer_id": "user_42",
@@ -148856,6 +149827,16 @@
             ],
             "title": "History"
           },
+          "winning_referral_id": {
+            "type": "string",
+            "title": "Winning Referral Id",
+            "description": "For an `already_referred` attempt: the referral (in another programme) that got the credit. Absent otherwise."
+          },
+          "winning_program_id": {
+            "type": "string",
+            "title": "Winning Program Id",
+            "description": "For an `already_referred` attempt: the programme that got the credit. Absent otherwise."
+          },
           "created_at": {
             "type": "string",
             "title": "Created At"
@@ -148999,14 +149980,27 @@
             "title": "Attribution Window Days"
           },
           "qualification": {
-            "additionalProperties": true,
-            "type": "object",
-            "title": "Qualification"
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Qualification",
+            "description": "The reward rule. null: not set yet (referrals are recorded but never qualify)."
           },
           "fraud": {
             "additionalProperties": true,
             "type": "object",
             "title": "Fraud"
+          },
+          "has_referrers": {
+            "type": "boolean",
+            "title": "Has Referrers",
+            "description": "True once the program has at least one referrer. `app_ids` and `link_domain` can't change after that (409 `program_has_referrers`)."
           },
           "reward": {
             "anyOf": [
@@ -149018,6 +150012,41 @@
               }
             ],
             "description": "Reward information for your records. Absent when the program has none."
+          },
+          "is_default": {
+            "type": "boolean",
+            "title": "Is Default",
+            "description": "The organisation's default programme for this mode: it covers the website and every app, and is used when a referral link is requested without a programme ID. It can't be archived.",
+            "default": false
+          },
+          "default_for_app_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Default For App Id",
+            "description": "The app this programme is the default for, if any. It can't be archived."
+          },
+          "locked": {
+            "type": "boolean",
+            "title": "Locked",
+            "description": "True while the organisation's plan doesn't include referrals: the programme is kept, and its links can't be created until the plan includes them.",
+            "default": false
+          },
+          "archived_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Archived At"
           },
           "created_at": {
             "type": "string",
@@ -149052,6 +150081,7 @@
           "attribution_window_days",
           "qualification",
           "fraud",
+          "has_referrers",
           "created_at",
           "updated_at",
           "livemode"
@@ -155172,8 +156202,15 @@
       "SdkReferralLinkRequestSchema": {
         "properties": {
           "program_id": {
-            "type": "string",
-            "maxLength": 40,
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 40
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Program Id"
           },
           "display_name": {
@@ -155191,9 +156228,6 @@
         },
         "additionalProperties": false,
         "type": "object",
-        "required": [
-          "program_id"
-        ],
         "title": "SdkReferralLinkRequestSchema",
         "description": "POST /v1/sdk/referrals/link (shared/schemas/referral_link_request.schema.json)."
       },
@@ -161380,6 +162414,18 @@
             ],
             "title": "Android Store Url"
           },
+          "website_url": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 2048
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Website Url"
+          },
           "environment": {
             "anyOf": [
               {
@@ -167413,6 +168459,18 @@
               }
             ],
             "title": "Created At"
+          },
+          "winning_referral_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Winning Referral Id",
+            "description": "With status `already_referred`: the referral in another programme that got the credit. Absent otherwise."
           }
         },
         "type": "object",
@@ -169699,6 +170757,79 @@
         ],
         "title": "AlertTriggeredEvent",
         "description": "An alert opened"
+      },
+      "AlreadyReferredObject": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "object": {
+            "type": "string",
+            "const": "referral",
+            "title": "Object",
+            "default": "referral"
+          },
+          "program_id": {
+            "type": "string",
+            "title": "Program Id",
+            "description": "The programme that recorded the attempt."
+          },
+          "referrer_id": {
+            "type": "string",
+            "title": "Referrer Id"
+          },
+          "status": {
+            "type": "string",
+            "const": "already_referred",
+            "title": "Status",
+            "default": "already_referred"
+          },
+          "reason": {
+            "type": "string",
+            "const": "already_referred",
+            "title": "Reason",
+            "default": "already_referred"
+          },
+          "winning_referral_id": {
+            "type": "string",
+            "title": "Winning Referral Id",
+            "description": "The referral that got the credit."
+          },
+          "winning_program_id": {
+            "type": "string",
+            "title": "Winning Program Id",
+            "description": "The programme that got the credit."
+          },
+          "created_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Created At",
+            "description": "When the attempt was recorded (ISO 8601, UTC)."
+          },
+          "livemode": {
+            "type": "boolean",
+            "title": "Livemode",
+            "description": "true for live-environment data, false for test mode."
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "program_id",
+          "referrer_id",
+          "winning_referral_id",
+          "winning_program_id",
+          "livemode"
+        ],
+        "title": "AlreadyReferredObject",
+        "description": "An attempt recorded as `already_referred`: IDs and the status only."
       },
       "AppBannerEventData": {
         "properties": {
@@ -177378,6 +178509,77 @@
         "title": "ReceiptIssuedEvent",
         "description": "A receipt was issued for a payment"
       },
+      "ReferralAlreadyReferredEvent": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id",
+            "description": "The event's ID (`evt_`), also sent as the `Clikgate-Event-Id` header."
+          },
+          "object": {
+            "type": "string",
+            "const": "event",
+            "title": "Object"
+          },
+          "type": {
+            "type": "string",
+            "const": "referral.already_referred",
+            "title": "Type"
+          },
+          "api_version": {
+            "type": "string",
+            "title": "Api Version",
+            "description": "The API version the payload is shaped for."
+          },
+          "created_at": {
+            "type": "string",
+            "title": "Created At"
+          },
+          "organization_id": {
+            "type": "string",
+            "title": "Organization Id"
+          },
+          "livemode": {
+            "type": "boolean",
+            "title": "Livemode",
+            "description": "true for live-environment events, false for test mode."
+          },
+          "data": {
+            "$ref": "#/components/schemas/ReferralAlreadyReferredEventData"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "object",
+          "type",
+          "api_version",
+          "created_at",
+          "organization_id",
+          "livemode",
+          "data"
+        ],
+        "title": "ReferralAlreadyReferredEvent",
+        "description": "The person used this programme's link or code after another programme of the organisation was credited with them (first touch). The attempt is recorded with no reward, points or leaderboard credit. `data.object` carries IDs only: `winning_referral_id` and `winning_program_id` name the credited referral."
+      },
+      "ReferralAlreadyReferredEventData": {
+        "properties": {
+          "previous_attributes": {
+            "type": "null",
+            "title": "Previous Attributes",
+            "description": "Always null for this event type."
+          },
+          "object": {
+            "$ref": "#/components/schemas/AlreadyReferredObject"
+          }
+        },
+        "type": "object",
+        "required": [
+          "previous_attributes",
+          "object"
+        ],
+        "title": "ReferralAlreadyReferredEventData"
+      },
       "ReferralCreatedEvent": {
         "properties": {
           "id": {
@@ -180126,6 +181328,9 @@
             "$ref": "#/components/schemas/ReceiptIssuedEvent"
           },
           {
+            "$ref": "#/components/schemas/ReferralAlreadyReferredEvent"
+          },
+          {
             "$ref": "#/components/schemas/ReferralCreatedEvent"
           },
           {
@@ -180286,6 +181491,7 @@
             "person.device_changed": "#/components/schemas/PersonDeviceChangedEvent",
             "privacy.request_completed": "#/components/schemas/PrivacyRequestCompletedEvent",
             "receipt.issued": "#/components/schemas/ReceiptIssuedEvent",
+            "referral.already_referred": "#/components/schemas/ReferralAlreadyReferredEvent",
             "referral.created": "#/components/schemas/ReferralCreatedEvent",
             "referral.disqualified": "#/components/schemas/ReferralDisqualifiedEvent",
             "referral.holding": "#/components/schemas/ReferralHoldingEvent",
@@ -184272,6 +185478,57 @@
             "description": "Any 2xx status acknowledges the delivery. Other statuses, redirects and timeouts are retried with backoff."
           }
         }
+      }
+    },
+    "referral.already_referred": {
+      "post": {
+        "summary": "A new user was already referred in another programme",
+        "operationId": "webhook_referral_already_referred",
+        "parameters": [
+          {
+            "name": "Clikgate-Event-Id",
+            "in": "header",
+            "required": true,
+            "description": "The event's ID, the same as `id` in the body.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Clikgate-Event-Type",
+            "in": "header",
+            "required": true,
+            "description": "`referral.already_referred`",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Clikgate-Signature",
+            "in": "header",
+            "required": true,
+            "description": "`t=<unix seconds>,v1=<hex>`: hex is HMAC-SHA256 of `<t>.<raw body>` with the endpoint's secret. While a secret is being rotated the header carries a second `v1` (new secret first).",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReferralAlreadyReferredEvent"
+              }
+            }
+          }
+        },
+        "responses": {
+          "2XX": {
+            "description": "Any 2xx status acknowledges the delivery. Other statuses, redirects and timeouts are retried with backoff."
+          }
+        },
+        "description": "The person used this programme's link or code after another programme of the organisation was credited with them (first touch). The attempt is recorded with no reward, points or leaderboard credit. `data.object` carries IDs only: `winning_referral_id` and `winning_program_id` name the credited referral."
       }
     },
     "referral.created": {

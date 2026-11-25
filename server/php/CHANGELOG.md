@@ -3,7 +3,17 @@
 All notable changes to this package. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the package uses [semantic versioning](https://semver.org/). Deprecations are announced at least 6 months ahead, and PHP versions are dropped only after their end of life.
 
 
-## [2.1.1] - unreleased
+## [2.2.0] - unreleased
+
+### The default referral programme, programme archive and restore, one new user one programme
+
+- **Added:** `$clikgate->referrals->getOrCreateDefaultReferrer(['customerId' => …, 'appId' => …])` gets or creates the referrer in your organisation's default programme without its ID (`POST /v1/referral-programs/default/referrers`). Every organisation has a default programme in Live and one in Test, covering the website and every app. With `appId`, that app's own default programme is used when it has one, and the referrer's link opens that app.
+- **Added:** `getOrCreateReferrer()` takes `appId` (the app the referrer's link opens; one of the programme's apps).
+- **Added:** `archiveProgram($programId)` (the API's `DELETE`: a programme is never deleted), `restoreProgram()` (back paused), `pauseProgram()`, `resumeProgram()` and `makeDefaultProgram($programId, ['appId' => …])`, each returning `Clikgate\Model\ReferralProgram` (`isDefault`, `defaultForAppId`, `locked`, `archivedAt`, `qualification` that is `null` while not set, `reward` with `amount`).
+- **Added:** `Referral` gains status `already_referred` and `winningReferralId` / `winningProgramId`: a new user is credited in the first programme whose link or code they used, and a later attempt elsewhere earns nothing.
+- **Added:** the `referral.already_referred` webhook: `EventType::ReferralAlreadyReferred` and `$event->asAlreadyReferred()` → `Clikgate\Model\ReferralAlreadyReferred` (the attempt's IDs and the referral and programme that got the credit).
+- **Added:** the new error codes `program_paused`, `program_archived`, `no_destination`, `default_program`, `default_program_apps`, `qualification_not_set` (all `ConflictException`), `owner_or_admin_required` (`PermissionException`) and `unknown_app` (`InvalidRequestException`) are documented.
+- **Changed:** the generated `$clikgate->api` layer is regenerated from the current public API, which adds the operations behind the methods above.
 
 ### Your own referral code
 

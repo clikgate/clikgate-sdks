@@ -1,4 +1,4 @@
-import type { Referral, ReferrerResult, Referrer, RewardInfo, RewardSide } from './models.js';
+import type { Referral, ReferralProgram, ReferrerResult, Referrer, RewardInfo, RewardSide } from './models.js';
 
 /** ISO 4217 exponents other than 2 (the backend's list); every other code has 2. */
 const EXPONENTS: Record<string, number> = {
@@ -57,6 +57,14 @@ export function toReferral(data: unknown): Referral {
 }
 
 /** @internal A referrer with `customerId` next to `customer_user_id`. */
+/** @internal A referral programme with reward amounts. */
+export function toReferralProgram(data: unknown): ReferralProgram {
+  if (!isObject(data)) return data as ReferralProgram;
+  const out = { ...data } as ReferralProgram;
+  if (isObject(data.reward)) out.reward = rewardInfo(data.reward);
+  return out;
+}
+
 export function toReferrer(data: unknown): Referrer {
   if (!isObject(data)) return data as Referrer;
   return { ...data, customerId: data.customer_user_id } as Referrer;

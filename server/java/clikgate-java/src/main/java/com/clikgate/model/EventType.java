@@ -103,6 +103,9 @@ public final class EventType {
   /** {@code referral.created} */
   public static final String REFERRAL_CREATED = "referral.created";
 
+  /** {@code referral.already_referred}: the person was credited in another programme first. */
+  public static final String REFERRAL_ALREADY_REFERRED = "referral.already_referred";
+
   /** {@code referral.step_completed} */
   public static final String REFERRAL_STEP_COMPLETED = "referral.step_completed";
 
@@ -345,6 +348,7 @@ public final class EventType {
                   APP_REENGAGED,
                   APP_PUSH_CREDENTIALS_INVALID,
                   REFERRAL_CREATED,
+                  REFERRAL_ALREADY_REFERRED,
                   REFERRAL_STEP_COMPLETED,
                   REFERRAL_HOLDING,
                   REFERRAL_QUALIFIED,

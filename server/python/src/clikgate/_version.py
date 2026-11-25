@@ -1,3 +1,3 @@
 """The SDK version (kept equal to pyproject.toml by scripts/check_version.py)."""
 
-VERSION = "2.1.1"
+VERSION = "2.2.0"

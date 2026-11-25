@@ -404,7 +404,7 @@ public sealed class ServerSdkConfig(JsonObject? raw) : WireObject(raw)
 
 /// <summary>
 /// A webhook event. Read <c>data.object</c> typed with <see cref="AsReferral"/>, <see cref="AsReferrer"/>,
-/// <see cref="AsGoalEvent"/>, <see cref="AsInstall"/>, <see cref="AsPayment"/>, <see cref="AsConversion"/> or <see cref="AsDeviceChange"/>: each returns
+/// <see cref="AsGoalEvent"/>, <see cref="AsInstall"/>, <see cref="AsPayment"/>, <see cref="AsConversion"/>, <see cref="AsDeviceChange"/> or <see cref="AsAlreadyReferred"/>: each returns
 /// null when the event's type belongs to another family (or <c>data.object</c> isn't an object), like the <c>as</c> operator.
 /// </summary>
 /// <example><code>
@@ -454,6 +454,9 @@ public sealed class WebhookEvent(JsonObject? raw) : WireObject(raw)
 
     /// <summary>The device change of a <c>person.device_changed</c> event; null for another type.</summary>
     public DeviceChange? AsDeviceChange() => Type == EventType.PERSON_DEVICE_CHANGED ? Typed("person.device_changed", o => new DeviceChange(o)) : null;
+
+    /// <summary>The attempt of a <c>referral.already_referred</c> event: its IDs and the referral and programme that got the credit. Null for any other event type.</summary>
+    public ReferralAlreadyReferred? AsAlreadyReferred() => Type == EventType.REFERRAL_ALREADY_REFERRED ? Typed("referral.already_referred", o => new ReferralAlreadyReferred(o)) : null;
 
     private T? Typed<T>(string prefix, Func<JsonObject, T> make)
         where T : class =>

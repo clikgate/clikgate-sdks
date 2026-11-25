@@ -63,7 +63,16 @@ export type KnownErrorCode =
   | 'server_only'
   | 'invalid_customer_id'
   | 'missing_identity_secret'
-  | 'invalid_identity_secrets';
+  | 'invalid_identity_secrets'
+  | 'code_taken'
+  | 'program_paused'
+  | 'program_archived'
+  | 'no_destination'
+  | 'default_program'
+  | 'default_program_apps'
+  | 'qualification_not_set'
+  | 'owner_or_admin_required'
+  | 'unknown_app';
 
 /** Fields every Clikgate error carries. */
 export interface ClikgateErrorInit {

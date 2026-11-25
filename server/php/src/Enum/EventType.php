@@ -82,6 +82,7 @@ final class EventType
     public const PersonDeviceChanged = 'person.device_changed';
     public const PrivacyRequestCompleted = 'privacy.request_completed';
     public const ReceiptIssued = 'receipt.issued';
+    public const ReferralAlreadyReferred = 'referral.already_referred';
     public const ReferralCreated = 'referral.created';
     public const ReferralDisqualified = 'referral.disqualified';
     public const ReferralHolding = 'referral.holding';

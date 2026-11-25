@@ -281,7 +281,7 @@ if referral is not None and event.type == EventType.REFERRAL_QUALIFIED:
 - Pass the **raw** body (`request.body` in Django, `request.get_data()` in Flask, `await request.body()` in Starlette).
 - Deliveries are at-least-once: dedupe on `event.id`.
 - `event` is a `WebhookEvent`: a `dict` (`event["data"]["object"]` keeps working) with the attributes `id`, `type`, `api_version`, `created_at`, `organization_id`, `livemode` and `data`.
-- Typed accessors give `data.object` for their family of events, or `None` for any other: `as_referral()` (`referral.*`, with reward `amount`s), `as_referrer()` (`referrer.*`), `as_goal_event()` (`goal.completed`, `goal.reversed`), `as_install()` (`install.*`), `as_payment()` (`payment.*`), `as_conversion()` (`conversion.*`) and `as_device_change()` (`person.device_changed`).
+- Typed accessors give `data.object` for their family of events, or `None` for any other: `as_referral()` (`referral.*`, with reward `amount`s), `as_referrer()` (`referrer.*`), `as_goal_event()` (`goal.completed`, `goal.reversed`), `as_install()` (`install.*`), `as_payment()` (`payment.*`), `as_conversion()` (`conversion.*`), `as_device_change()` (`person.device_changed`) and `as_already_referred()` (`referral.already_referred`: the attempt's IDs and the `winning_referral_id` and `winning_program_id` that got the credit).
 - `EventType` lists every event type (`EventType.REFERRAL_QUALIFIED == "referral.qualified"`). `event.typed()` returns the event typed as the `TypedWebhookEvent` union, which mypy narrows on `e["type"] == "referral.qualified"`.
 - Use `webhooks.verify_any(body, header, [new_secret, old_secret])` while you rotate your own secrets.
 
@@ -339,7 +339,20 @@ clikgate.referrals.complete_step(referral_id, goal="first_order", occurred_at=or
 clikgate.referrals.qualify(referral_id, reason="Checked by support")   # or disqualify(...)
 jobs = clikgate.referrals.import_referrers(PROGRAM_ID, [{"customer_id": "user-42", "external_code": "ADA-OLD"}])   # batches of 1000
 clikgate.referrals.block_referrer(referrer["id"], reason="Fake installs")   # unblock_referrer, update_referrer(display_name=, external_code=, attributes=)
+
+# Your organisation's default programme, without its ID (it covers your website and every app)
+mine = clikgate.referrals.get_or_create_default_referrer(customer_id=str(user.id), app_id="app_01J…")
+
+# Programmes: archive (never deleted), restore (comes back paused), pause, resume, make the default
+program = clikgate.referrals.archive_program(PROGRAM_ID)
+clikgate.referrals.restore_program(PROGRAM_ID)
+clikgate.referrals.resume_program(PROGRAM_ID)                    # or pause_program
+clikgate.referrals.make_default_program(PROGRAM_ID)              # app_id= for one app's default
 ```
+
+- **The default programme.** Every organisation has a default referral programme in Live and one in Test (`is_default`), covering your website and every app. `get_or_create_default_referrer` puts the referrer in it; with `app_id=`, that app's own default programme is used when it has one, and the referrer's link opens that app (`get_or_create_referrer` takes `app_id=` too). A new referrer in a paused or archived programme is a `ConflictError` (`program_paused`, `program_archived`), and so is `no_destination` while your organisation has neither a website nor an app; an app outside the programme is an `InvalidRequestError` (`unknown_app`).
+- **Programmes.** `archive_program` keeps the programme's links and codes working, takes no new referrers or referrals and lets in-flight referrals finish. The default (your organisation's or an app's) can't be archived (`ConflictError`, `default_program`): make another programme the default first. `restore_program` brings it back paused. Each returns a `ReferralProgram` with `is_default`, `default_for_app_id`, `locked` (the plan doesn't include referrals), `archived_at` and `qualification` (`None` while no rule is set: referrals are recorded but never qualify, and `qualify` is a `ConflictError`, `qualification_not_set`). All of them are on `AsyncClikgate` too.
+- **One new user, one programme.** A new user is credited in the first programme whose link or code they used. A later attempt in another programme is a referral with status `already_referred`, plus `winning_referral_id` and `winning_program_id`; it earns nothing.
 
 - `get_or_create_referrer` keywords: `code=` is your own Clikgate code for a new referrer instead of a generated one. It is 3-32 letters, digits, `-` or `_`, and stored exactly as you send it. It must be unique in your organisation, ignoring case: else `ConflictError` with code `code_taken` (409). A code in another format is an `InvalidRequestError` with code `invalid_code` (422), and one that ends like a share link ending is `reserved_link_ending` (422). `external_code=` (2-64 letters, digits, `-` or `_`) is an extra code from an older referral system that keeps working alongside the Clikgate code. Both apply only when the referrer is created: an existing referrer is returned unchanged. `update_referrer(referrer_id, external_code=...)` replaces the extra code later; the Clikgate `code` can't be changed.
 - Results are typed dicts with the API's keys; your customer ID is `customer_user_id`, and the SDK adds the same value as `customer_id` on referrers and on a referral's `referrer` and `referee`. `list_page(...)` returns one page; `list(...)` iterates lazily (filters `program_id`, `referrer_id`, `referee_customer_id`, `status`, `from_`, `to`, `limit`).

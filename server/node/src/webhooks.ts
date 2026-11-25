@@ -103,6 +103,10 @@ export function withAccessors(event: Record<string, unknown>): WebhookEvent {
       const object = data && typeof data === 'object' ? data.object : null;
       return object && typeof object === 'object' && !Array.isArray(object) ? (object as unknown as ReturnType<WebhookEventAccessors['asDeviceChange']>) : null;
     },
+    asAlreadyReferred: () => {
+      if (event.type !== 'referral.already_referred') return null;
+      return objectOf(event, 'referral') as ReturnType<WebhookEventAccessors['asAlreadyReferred']>;
+    },
     typed: () => event as unknown as TypedWebhookEvent,
   };
   for (const [name, fn] of Object.entries(accessors)) Object.defineProperty(event, name, { value: fn, enumerable: false, writable: true, configurable: true });

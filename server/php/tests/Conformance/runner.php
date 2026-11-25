@@ -342,7 +342,13 @@ function runCase(string $base, array $c): array
                 'clicks.get' => $client->clicks->get((string) $a['id']),
                 'webhooks.verify' => (static fn() => \Clikgate\Webhooks::verify($a['raw_body'], $a['header'] ?? null, (string) $a['secret'], (int) $a['tolerance'], (int) $a['now']))(),
                 'webhooks.verify_any' => (static fn() => \Clikgate\Webhooks::verifyAny($a['raw_body'], $a['header'] ?? null, $a['secrets'], (int) $a['tolerance'], (int) $a['now']))(),
-                'referrals.get_or_create_referrer' => $client->referrals->getOrCreateReferrer((string) $a['program_id'], nn(['customerId' => $a['customer_id'] ?? null, 'displayName' => $a['display_name'] ?? null, 'code' => $a['code'] ?? null, 'externalCode' => $a['external_code'] ?? null]), $ro),
+                'referrals.get_or_create_referrer' => $client->referrals->getOrCreateReferrer((string) $a['program_id'], nn(['customerId' => $a['customer_id'] ?? null, 'appId' => $a['app_id'] ?? null, 'displayName' => $a['display_name'] ?? null, 'code' => $a['code'] ?? null, 'externalCode' => $a['external_code'] ?? null]), $ro),
+                'referrals.get_or_create_default_referrer' => $client->referrals->getOrCreateDefaultReferrer(nn(['customerId' => $a['customer_id'] ?? null, 'appId' => $a['app_id'] ?? null, 'displayName' => $a['display_name'] ?? null, 'code' => $a['code'] ?? null, 'externalCode' => $a['external_code'] ?? null]), $ro),
+                'referrals.pause_program' => $client->referrals->pauseProgram((string) $a['id'], $ro),
+                'referrals.resume_program' => $client->referrals->resumeProgram((string) $a['id'], $ro),
+                'referrals.archive_program' => $client->referrals->archiveProgram((string) $a['id'], $ro),
+                'referrals.restore_program' => $client->referrals->restoreProgram((string) $a['id'], $ro),
+                'referrals.make_default_program' => $client->referrals->makeDefaultProgram((string) $a['id'], nn(['appId' => $a['app_id'] ?? null]), $ro),
                 'referrals.get_referrer' => $client->referrals->getReferrer((string) $a['id']),
                 'referrals.find_referrer' => $client->referrals->findReferrer((string) $a['program_id'], nn(['customerId' => $a['customer_id'] ?? null, 'code' => $a['code'] ?? null])),
                 'referrals.get' => $client->referrals->get((string) $a['id']),
@@ -399,6 +405,7 @@ function runCase(string $base, array $c): array
                         'payment' => $event->asPayment(),
                         'conversion' => $event->asConversion(),
                         'device_change' => $event->asDeviceChange(),
+                        'already_referred' => $event->asAlreadyReferred(),
                     };
                 })(),
                 'webhooks.event_types' => (static function (): array {

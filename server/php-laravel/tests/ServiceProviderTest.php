@@ -241,6 +241,29 @@ final class ServiceProviderTest extends TestCase
         self::assertSame('user-42', $event->asReferrer()?->customerId);
     }
 
+    public function testDefaultReferrerPassesThroughTheFacade(): void
+    {
+        $requests = [];
+        $http = new class ($requests) implements \Psr\Http\Client\ClientInterface {
+            /** @param list<\Psr\Http\Message\RequestInterface> $requests */
+            public function __construct(private array &$requests) {}
+
+            public function sendRequest(\Psr\Http\Message\RequestInterface $request): \Psr\Http\Message\ResponseInterface
+            {
+                $this->requests[] = $request;
+
+                return new \GuzzleHttp\Psr7\Response(201, ['Content-Type' => 'application/json'], '{"object":"referrer","id":"rfr_1","program_id":"rpg_default","customer_user_id":"user-42","code":"ADA42"}');
+            }
+        };
+        $this->app->instance(Client::class, new Client(['apiKey' => 'cg_test_laravel000', 'httpClient' => $http, 'shutdownHooks' => false, 'privateMode' => false]));
+        $referrer = Clikgate::referrals()->getOrCreateDefaultReferrer(['customerId' => 'user-42', 'appId' => 'app_1']);
+        self::assertSame('rpg_default', $referrer->programId);
+        self::assertTrue($referrer->created);
+        self::assertCount(1, $requests);
+        self::assertSame('/v1/referral-programs/default/referrers', $requests[0]->getUri()->getPath());
+        self::assertSame(['customer_user_id' => 'user-42', 'app_id' => 'app_1'], json_decode((string) $requests[0]->getBody(), true));
+    }
+
     public function testReferrerCodePassesThroughTheFacade(): void
     {
         $bodies = [];

@@ -2,12 +2,16 @@
 
 All notable changes to this package. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the package uses [semantic versioning](https://semver.org/).
 
-## [2.1.1] - unreleased
+## [2.2.0] - unreleased
+
+### The default referral programme
+
+- **Added:** `Clikgate::referrals()->getOrCreateDefaultReferrer(['customerId' => …, 'appId' => …])`, `archiveProgram`, `restoreProgram`, `pauseProgram`, `resumeProgram`, `makeDefaultProgram` and `$event->asAlreadyReferred()` come through the facade (see `clikgate/clikgate-php` 2.2.0).
+- Requires `clikgate/clikgate-php` 2.2.0.
 
 ### Your own referral code
 
-- **Added:** `Clikgate::referrals()->getOrCreateReferrer($programId, ['customerId' => …, 'code' => …])` passes `code` through: your own exact Clikgate code for a new referrer (see `clikgate/clikgate-php` 2.1.1).
-- Requires `clikgate/clikgate-php` 2.1.1.
+- **Added:** `Clikgate::referrals()->getOrCreateReferrer($programId, ['customerId' => …, 'code' => …])` passes `code` through: your own exact Clikgate code for a new referrer.
 
 ## [2.1.0] - 2026-11-21
 

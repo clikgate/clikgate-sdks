@@ -35,7 +35,9 @@ __all__ = [
     "PersonSummary",
     "PrivacyRequest",
     "Referral",
+    "ReferralAlreadyReferred",
     "ReferralPage",
+    "ReferralProgram",
     "ReferralStep",
     "Referrer",
     "ReferrerImportRow",
@@ -189,7 +191,8 @@ class Referral(TypedDict, total=False):
     id: str
     program_id: str
     referrer_id: str
-    #: ``installed``, ``in_progress``, ``holding``, ``qualified``, ``disqualified``, ``rejected``, … (a plain string).
+    #: ``installed``, ``signed_up``, ``in_progress``, ``holding``, ``qualified``, ``disqualified``, ``rejected`` or
+    #: ``already_referred`` (credited in another programme first); a plain string, so new values can appear.
     status: str
     source: str
     match_type: Optional[str]
@@ -214,6 +217,72 @@ class Referral(TypedDict, total=False):
     reward_snapshot: Optional[RewardInfo]
     #: The referral's status changes, when the API includes them.
     history: Optional[List[ReferralStateChange]]
+    #: For an ``already_referred`` attempt: the referral (in another programme) that got the credit. Absent otherwise.
+    winning_referral_id: str
+    #: For an ``already_referred`` attempt: the programme that got the credit. Absent otherwise.
+    winning_program_id: str
+    created_at: str
+    updated_at: str
+    livemode: bool
+
+
+class ReferralAlreadyReferred(TypedDict, total=False):
+    """A new user's later referral attempt in another programme, as ``referral.already_referred`` webhooks show it.
+
+    The IDs only. A new user is credited in one programme only, the first whose link or code they used.
+    """
+
+    object: Literal["referral"]
+    #: This attempt (final, earns nothing).
+    id: str
+    program_id: str
+    referrer_id: str
+    status: Literal["already_referred"]
+    reason: Literal["already_referred"]
+    #: The referral that got the credit.
+    winning_referral_id: str
+    #: The programme that got the credit.
+    winning_program_id: str
+    created_at: Optional[str]
+
+
+class ReferralProgram(TypedDict, total=False):
+    """A referral programme. Every organisation has a default one in Live and one in Test (``is_default``).
+
+    ``reward`` sides carry ``amount`` (normal units) next to ``amount_minor``.
+    """
+
+    object: Literal["referral_program"]
+    id: str
+    name: str
+    #: ``active``, ``paused`` or ``archived`` (a plain string).
+    status: str
+    app_ids: List[str]
+    link_domain: str
+    link_domain_id: str
+    link_defaults: Dict[str, Any]
+    code_format: Dict[str, Any]
+    code_url_patterns: List[str]
+    allow_manual_code_entry: bool
+    manual_code_entry_window_days: int
+    client_link_creation: bool
+    require_identity_token: bool
+    allow_probabilistic: bool
+    attribution_window_days: int
+    #: The qualification rule; ``None`` while not set (referrals are recorded but never qualify).
+    qualification: Optional[Dict[str, Any]]
+    fraud: Dict[str, Any]
+    #: True once the programme has a referrer (``app_ids`` and ``link_domain`` can't change after that).
+    has_referrers: bool
+    #: Reward information for your records; absent or ``None`` when there is none.
+    reward: Optional[RewardInfo]
+    #: The organisation's default programme for this mode. It can't be archived.
+    is_default: bool
+    #: The app this programme is the default for, if any. It can't be archived.
+    default_for_app_id: Optional[str]
+    #: True while the organisation's plan doesn't include referrals.
+    locked: bool
+    archived_at: Optional[str]
     created_at: str
     updated_at: str
     livemode: bool

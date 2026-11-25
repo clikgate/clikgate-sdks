@@ -109,8 +109,11 @@ export interface Referral {
   id: string;
   program_id: string;
   referrer_id: string;
-  /** `installed`, `in_progress`, `holding`, `qualified`, `disqualified`, `rejected`, … (a plain string). */
-  status: string;
+  /**
+   * `installed`, `signed_up`, `in_progress`, `holding`, `qualified`, `disqualified`, `rejected` or `already_referred`
+   * (credited in another programme first); a plain string, so new values can appear.
+   */
+  status: 'installed' | 'signed_up' | 'in_progress' | 'holding' | 'qualified' | 'disqualified' | 'rejected' | 'already_referred' | (string & {});
   source: string;
   match_type: string | null;
   current_step: number;
@@ -136,9 +139,55 @@ export interface Referral {
   reward_snapshot?: RewardInfo | null;
   /** The referral's status changes, when the API includes them. */
   history?: ReferralStateChange[] | null;
+  /** For an `already_referred` attempt: the referral (in another programme) that got the credit. Absent otherwise. */
+  winning_referral_id?: string;
+  /** For an `already_referred` attempt: the programme that got the credit. Absent otherwise. */
+  winning_program_id?: string;
   created_at: string;
   updated_at: string;
   livemode: boolean;
+  [key: string]: unknown;
+}
+
+/**
+ * A new user's later referral attempt in another programme, as `referral.already_referred` webhooks show it: the IDs
+ * only. A new user is credited in one programme only, the first whose link or code they used.
+ */
+export interface ReferralAlreadyReferred {
+  object: 'referral';
+  /** `ref_…`: this attempt (final, earns nothing). */
+  id: string;
+  program_id: string;
+  referrer_id: string;
+  status: 'already_referred';
+  reason: 'already_referred';
+  /** The referral that got the credit. */
+  winning_referral_id: string;
+  /** The programme that got the credit. */
+  winning_program_id: string;
+  created_at: string | null;
+  [key: string]: unknown;
+}
+
+/**
+ * A referral programme. Every organisation has a default one in Live and one in Test (`is_default`), covering the
+ * website and every app. `reward` sides carry `amount` (normal units) next to `amount_minor`.
+ */
+export interface ReferralProgram extends Omit<Gen.ReferralProgramInfoResponse, 'reward' | 'status' | 'qualification'> {
+  object: 'referral_program';
+  /** `active`, `paused` or `archived` (a plain string: new values can appear). */
+  status: 'active' | 'paused' | 'archived' | (string & {});
+  /** The qualification rule; `null` while not set (referrals are recorded but never qualify). */
+  qualification: Record<string, unknown> | null;
+  /** Reward information for your records; absent or `null` when there is none. */
+  reward?: RewardInfo | null;
+  /** The organisation's default programme for this mode. It can't be archived. */
+  is_default: boolean;
+  /** The app this programme is the default for, if any. It can't be archived. */
+  default_for_app_id: string | null;
+  /** True while the organisation's plan doesn't include referrals. */
+  locked: boolean;
+  archived_at: string | null;
   [key: string]: unknown;
 }
 
