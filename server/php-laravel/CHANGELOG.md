@@ -8,11 +8,15 @@ All notable changes to this package. The format follows [Keep a Changelog](https
 
 - **Added:** `Clikgate::referrals()->getOrCreateDefaultReferrer(['customerId' => …, 'appId' => …])`, `archiveProgram`, `restoreProgram`, `pauseProgram`, `resumeProgram`, `makeDefaultProgram` and `$event->asAlreadyReferred()` come through the facade (see `clikgate/clikgate-php` 2.2.0).
 - Requires `clikgate/clikgate-php` 2.2.0.
+- **Note:** An existing webhook endpoint receives `referral.already_referred` only once you add it to the endpoint's subscribed events (Developers › Webhooks in the dashboard); endpoints subscribed to every event get it automatically.
 
 ### Your own referral code
 
 - **Added:** `Clikgate::referrals()->getOrCreateReferrer($programId, ['customerId' => …, 'code' => …])` passes `code` through: your own exact Clikgate code for a new referrer.
-- **Note:** An existing webhook endpoint receives `referral.already_referred` only once you add it to the endpoint's subscribed events (Developers › Webhooks in the dashboard); endpoints subscribed to every event get it automatically.
+
+### Your customer ID on confirmed payments
+
+- **Added:** `Clikgate::payments()->confirm([..., 'customerId' => …])` and the helpers' `customerId` option pass your customer ID through, so repeat payments from the same customer are recognised.
 
 ## [2.1.0] - 2026-11-21
 

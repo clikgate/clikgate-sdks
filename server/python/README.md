@@ -262,6 +262,7 @@ clikgate.payments.confirm(provider=Provider.PAYSTACK, reference="T_ref_001", sta
 - Raw JSON text is parsed with `Decimal`.
 - The helpers return `None` (and send nothing) when the response has no reference or no known status.
   `build_from_paystack(...)` and the other builders return the body without sending it.
+- `customer_id=` (on `confirm` and the `from_*` helpers): your customer ID for the customer who paid, the same ID you send to `identify_user`, so repeat payments from the same customer are recognised and their first payment is counted once. 1-128 characters; refused in private mode (`PrivateModeFieldRejectedError` before sending, `422` from the API).
 - `AsyncClikgate` has the same methods (`await`).
 - Private mode allows every field these send.
 - Payments need the Starter plan or above: on Free the API answers `403 plan_feature_unavailable` (`PermissionError`, `required_plan == "starter"`).

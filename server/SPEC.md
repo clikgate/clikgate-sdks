@@ -795,8 +795,8 @@ never take a gateway key.
 `Map` or Jackson `JsonNode`, .NET `JsonElement`) or the raw JSON text. Raw text is parsed with exact decimals
 (Python `parse_float=Decimal`, PHP `JSON_BIGINT_AS_STRING`, Java `BigDecimal`, .NET the raw number text).
 
-`options`: `goal` (a payment goal key) and `click_id` (wins over the `cg_click_id` in the gateway metadata). Both
-optional.
+`options`: `goal` (a payment goal key), `click_id` (wins over the `cg_click_id` in the gateway metadata) and
+`customer_id` (section 22.2). All optional.
 
 ### 22.2 `confirm` parameters (wire fields, section 2 casing in each language)
 
@@ -811,13 +811,14 @@ optional.
 | `occurred_at` | optional datetime or RFC 3339 string, formatted as for goals |
 | `aliases` | optional list of strings, at most 5 → else `invalid_aliases` |
 | `click_id`, `goal` (`^[a-z][a-z0-9_]{1,39}$` → else `invalid_goal_key`), `test` (boolean) | optional |
+| `customer_id` | optional string: your customer ID for the customer who paid, as sent to `identifyUser` (section 24), so repeat payments from the same customer are recognised and their first payment is counted once. Sent as given; the API checks 1–128 characters (`422`, param `customer_id`) and keeps only a keyed hash. Not on the private-mode allow-list: refused locally while the guard is on, and by the API in private mode |
 | `extra` | additional wire fields merged last (forward compatibility), subject to the guard |
 
 - `null` means unset; unset fields are omitted. `aliases: []` is omitted.
 - **Private-mode guard** (section 12.2), kind `payment_confirmation`. Allowed wire fields: `provider`, `reference`,
   `status`, `amount`, `amount_minor`, `currency`, `occurred_at`, `aliases`, `click_id`, `goal`, `test`, and the
-  structural `refund_id` and `source_plugin` (through `extra`), as the backend allows. Anything else (only possible
-  through `extra`, e.g. `order_id`) is refused with `PrivateModeFieldRejectedError` before anything is sent. In `auto`
+  structural `refund_id` and `source_plugin` (through `extra`), as the backend allows. Anything else (`customer_id`,
+  or a field sent through `extra`, e.g. `order_id`) is refused with `PrivateModeFieldRejectedError` before anything is sent. In `auto`
   mode the config is loaded first, as for conversions. References are redacted in logs while the guard is on.
 - One random `Idempotency-Key` per call, reused by its retries (section 7); retries as section 6. The `200` repeat
   (same provider, reference, status and amount) is success.

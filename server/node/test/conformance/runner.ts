@@ -101,14 +101,14 @@ function goalOptions(args: Record<string, unknown>): GoalOptions {
   return out as unknown as GoalOptions;
 }
 
-const PAY_CAMEL: Record<string, string> = { amount_minor: 'amountMinor', occurred_at: 'occurredAt', click_id: 'clickId' };
+const PAY_CAMEL: Record<string, string> = { amount_minor: 'amountMinor', occurred_at: 'occurredAt', click_id: 'clickId', customer_id: 'customerId' };
 function confirmParams(args: Record<string, unknown>): PaymentConfirmParams {
   const out: Record<string, unknown> = {};
   for (const [k, v] of Object.entries(args)) if (k !== 'idempotency_key') out[PAY_CAMEL[k] ?? k] = v;
   return out as unknown as PaymentConfirmParams;
 }
 function helperCall(client: Clikgate, a: Record<string, unknown>, send: boolean): unknown {
-  const opts: PaymentHelperOptions = { goal: a.goal as string | undefined, clickId: a.click_id as string | undefined };
+  const opts: PaymentHelperOptions = { goal: a.goal as string | undefined, clickId: a.click_id as string | undefined, customerId: a.customer_id as string | undefined };
   const p = client.payments;
   const g = a.gateway as string;
   const name = `${g[0]!.toUpperCase()}${g.slice(1)}` as 'Paystack' | 'Flutterwave' | 'Monnify' | 'Stripe';

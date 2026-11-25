@@ -192,7 +192,8 @@ class ConformanceTest {
             .rawAliases(a.get("aliases") == null ? null : list(a.get("aliases")))
             .clickId((String) a.get("click_id"))
             .goal((String) a.get("goal"))
-            .test((Boolean) a.get("test"));
+            .test((Boolean) a.get("test"))
+            .customerId((String) a.get("customer_id"));
     if (a.get("extra") != null) {
       for (Map.Entry<String, Object> e : map(a.get("extra")).entrySet()) {
         b.extra(e.getKey(), e.getValue());
@@ -529,7 +530,7 @@ class ConformanceTest {
       case "payments.from":
       case "payments.build":
         {
-          PaymentHelperOptions o = PaymentHelperOptions.builder().goal((String) a.get("goal")).clickId((String) a.get("click_id")).build();
+          PaymentHelperOptions o = PaymentHelperOptions.builder().goal((String) a.get("goal")).clickId((String) a.get("click_id")).customerId((String) a.get("customer_id")).build();
           String g = (String) a.get("gateway");
           Object r = a.get("response");
           if ("payments.build".equals(call)) {

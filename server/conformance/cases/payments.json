@@ -93,6 +93,131 @@
       "now_ms": 1793016000000
     },
     {
+      "id": "payments.confirm.customer_id",
+      "description": "customer_id (your customer ID, so repeat payments from the same customer are recognised) is sent as given",
+      "responses": [
+        {
+          "status": 200,
+          "json": {
+            "object": "payment_confirmation",
+            "id": "pcf_01JCK8Z9V7Q4M2N6P8R0S2T4PC",
+            "provider": "paystack",
+            "reference": "T_ref_001",
+            "status": "success",
+            "amount": "7500",
+            "amount_minor": 750000,
+            "currency": "NGN",
+            "occurred_at": "2026-10-28T10:00:00Z",
+            "route": "server_verified",
+            "connection_id": null,
+            "match_status": "matched",
+            "report_id": "prp_01JCK8Z9V7Q4M2N6P8R0S2T4PR",
+            "goal_event_id": "cnv_01JCK8Z9V7Q4M2N6P8R0S2T4GE",
+            "source_plugin": null,
+            "order_id": null,
+            "test": true,
+            "received_at": "2026-10-28T10:00:01Z",
+            "duplicate": false
+          },
+          "headers": {
+            "x-request-id": "req_ok"
+          }
+        }
+      ],
+      "steps": [
+        {
+          "call": "payments.confirm",
+          "args": {
+            "provider": "paystack",
+            "reference": "T_cust_1",
+            "status": "success",
+            "amount": "7500.00",
+            "currency": "NGN",
+            "customer_id": "u_10482"
+          }
+        }
+      ],
+      "expect": {
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/v1/payments/confirmations",
+            "json": {
+              "provider": "paystack",
+              "reference": "T_cust_1",
+              "status": "success",
+              "amount": "7500.00",
+              "currency": "NGN",
+              "customer_id": "u_10482"
+            }
+          }
+        ]
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "payments.confirm.customer_id_server_422",
+      "description": "A customer_id the API refuses (more than 128 characters) is its 422, an InvalidRequestError with param customer_id",
+      "client": {
+        "max_retries": 3
+      },
+      "responses": [
+        {
+          "status": 422,
+          "headers": {
+            "x-request-id": "req_01JCK8Z9V7Q4M2N6P8R0S2T4RQ"
+          },
+          "json": {
+            "error": {
+              "type": "invalid_request",
+              "code": "invalid_value",
+              "message": "customer_id must be 1-128 characters.",
+              "param": "customer_id",
+              "request_id": "req_01JCK8Z9V7Q4M2N6P8R0S2T4RQ"
+            }
+          }
+        }
+      ],
+      "steps": [
+        {
+          "call": "payments.confirm",
+          "args": {
+            "provider": "paystack",
+            "reference": "T_cust_2",
+            "status": "success",
+            "amount": "50",
+            "currency": "NGN",
+            "customer_id": "uuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuu"
+          },
+          "expect": {
+            "error": {
+              "class": "InvalidRequestError",
+              "code": "invalid_value",
+              "param": "customer_id",
+              "http_status": 422
+            }
+          }
+        }
+      ],
+      "expect": {
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/v1/payments/confirmations",
+            "json": {
+              "provider": "paystack",
+              "reference": "T_cust_2",
+              "status": "success",
+              "amount": "50",
+              "currency": "NGN",
+              "customer_id": "uuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuu"
+            }
+          }
+        ]
+      },
+      "now_ms": 1793016000000
+    },
+    {
       "id": "payments.confirm.minimal_pending",
       "description": "pending and failed may omit amount and currency; unset options are omitted",
       "responses": [
@@ -1331,6 +1456,45 @@
       "now_ms": 1793016000000
     },
     {
+      "id": "payments.confirm.private.customer_id",
+      "description": "Private mode: customer_id is refused by name before sending (the API refuses it too)",
+      "client": {
+        "private_mode": true
+      },
+      "steps": [
+        {
+          "call": "payments.confirm",
+          "args": {
+            "provider": "paystack",
+            "reference": "T_16",
+            "status": "success",
+            "amount": "50",
+            "currency": "NGN",
+            "customer_id": "u_10482"
+          },
+          "expect": {
+            "error": {
+              "class": "PrivateModeFieldRejectedError",
+              "code": "private_mode_field_rejected",
+              "field": "customer_id",
+              "param": "customer_id",
+              "http_status": null,
+              "message_excludes": [
+                "secret@example.com"
+              ]
+            }
+          }
+        }
+      ],
+      "expect": {
+        "requests": [],
+        "logs_exclude": [
+          "u_10482"
+        ]
+      },
+      "now_ms": 1793016000000
+    },
+    {
       "id": "payments.confirm.extra_off",
       "description": "Private mode off: extra fields are merged last and sent (the API decides)",
       "client": {
@@ -2030,6 +2194,79 @@
               "click_id": "clk_01JCK8Z9V7Q4M2N6P8R0S2T4W7",
               "test": true,
               "goal": "order_paid"
+            }
+          }
+        ]
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "payments.from.customer_id",
+      "description": "The customer_id option of the gateway helpers is sent as customer_id",
+      "responses": [
+        {
+          "status": 200,
+          "json": {
+            "object": "payment_confirmation",
+            "id": "pcf_01JCK8Z9V7Q4M2N6P8R0S2T4PC",
+            "provider": "paystack",
+            "reference": "T_ref_001",
+            "status": "success",
+            "amount": "7500",
+            "amount_minor": 750000,
+            "currency": "NGN",
+            "occurred_at": "2026-10-28T10:00:00Z",
+            "route": "server_verified",
+            "connection_id": null,
+            "match_status": "matched",
+            "report_id": "prp_01JCK8Z9V7Q4M2N6P8R0S2T4PR",
+            "goal_event_id": "cnv_01JCK8Z9V7Q4M2N6P8R0S2T4GE",
+            "source_plugin": null,
+            "order_id": null,
+            "test": true,
+            "received_at": "2026-10-28T10:00:01Z",
+            "duplicate": false
+          },
+          "headers": {
+            "x-request-id": "req_ok"
+          }
+        }
+      ],
+      "steps": [
+        {
+          "call": "payments.from",
+          "args": {
+            "gateway": "paystack",
+            "response": {
+              "status": true,
+              "data": {
+                "reference": "re4lyvq3s3",
+                "status": "success",
+                "amount": 40333,
+                "currency": "NGN",
+                "paid_at": "2024-08-22T09:15:02.000Z",
+                "domain": "test",
+                "metadata": ""
+              }
+            },
+            "customer_id": "u_10482"
+          }
+        }
+      ],
+      "expect": {
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/v1/payments/confirmations",
+            "json": {
+              "provider": "paystack",
+              "reference": "re4lyvq3s3",
+              "status": "success",
+              "amount": "403.33",
+              "currency": "NGN",
+              "occurred_at": "2024-08-22T09:15:02Z",
+              "test": true,
+              "customer_id": "u_10482"
             }
           }
         ]

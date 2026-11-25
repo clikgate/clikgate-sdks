@@ -240,6 +240,7 @@ clikgate.payments().confirm(PaymentConfirmParams.builder()
 - **Plans:** payment goals and confirmations need Starter or above; on Free the API answers `403 plan_feature_unavailable` (`PermissionException`, `getRequiredPlan()` is `starter`).
 - **Required:** `provider` and `reference` on a Payment goal (`422 payment_goal_needs_confirmation`, with `missing`); the SDK can't check it, because the kind lives only in the goal's settings. `conversions().create(...)` on a Payment goal is the same confirmation and answers the goal event: check `isGoalEvent()` and read `asGoalEvent()`.
 - **Pure builders:** `buildFromPaystack(...)` (and the other gateways) return the body without sending it.
+- **Your customer ID:** `PaymentConfirmParams.builder().customerId(...)` and `PaymentHelperOptions.builder().customerId(...)` send your customer ID for the customer who paid (the same ID you send to `identifyUser`), so repeat payments from the same customer are recognised and their first payment is counted once. 1-128 characters; refused in private mode (`PrivateModeFieldRejectedException` before sending, `422` from the API).
 
 ## Money
 

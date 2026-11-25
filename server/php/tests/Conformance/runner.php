@@ -179,7 +179,7 @@ function asProvider(mixed $v): mixed
     return is_string($v) ? (Provider::tryFrom($v) ?? $v) : $v;
 }
 
-const PAYMENT_CAMEL = ['amount_minor' => 'amountMinor', 'occurred_at' => 'occurredAt', 'click_id' => 'clickId'];
+const PAYMENT_CAMEL = ['amount_minor' => 'amountMinor', 'occurred_at' => 'occurredAt', 'click_id' => 'clickId', 'customer_id' => 'customerId'];
 
 /** @return array{app_id: string, installation_id: string}|null */
 function installationWire(?\Clikgate\Installation $i): ?array
@@ -201,7 +201,7 @@ function paymentOptions(array $a): array
 
 function helperOptions(array $a): array
 {
-    return array_filter(['goal' => $a['goal'] ?? null, 'clickId' => $a['click_id'] ?? null], static fn($v) => null !== $v);
+    return array_filter(['goal' => $a['goal'] ?? null, 'clickId' => $a['click_id'] ?? null, 'customerId' => $a['customer_id'] ?? null], static fn($v) => null !== $v);
 }
 
 /** The helpers take an array or JSON text; any other JSON value goes as its JSON text. */

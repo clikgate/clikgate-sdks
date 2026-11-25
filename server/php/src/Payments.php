@@ -27,10 +27,12 @@ use Clikgate\Http\Requester;
  * gateway newer than this release), `reference`, `status` (`success`, `partial`,
  * `pending`, `failed`, `refunded` or `reversed`), `amount` (normal units, a decimal string or an int) or
  * `amountMinor`, `currency`, `occurredAt` (`DateTimeInterface` or an RFC 3339 string), `aliases` (at most 5),
- * `clickId`, `goal`, `test`, `extra` (additional wire fields). The snake_case wire names are accepted too.
+ * `clickId`, `goal`, `test`, `customerId` (your customer ID for the customer who paid, 1-128 characters, so repeat
+ * payments from the same customer are recognised; refused in private mode), `extra` (additional wire fields). The
+ * snake_case wire names are accepted too.
  *
- * @phpstan-type ConfirmOptions array{provider?: Provider|string, reference?: string, status?: string, amount?: string|int|null, amountMinor?: ?int, currency?: ?string, occurredAt?: \DateTimeInterface|string|null, aliases?: ?list<string>, clickId?: ?string, goal?: ?string, test?: ?bool, extra?: ?array<string, mixed>}
- * @phpstan-type HelperOptions array{goal?: ?string, clickId?: ?string, click_id?: ?string}
+ * @phpstan-type ConfirmOptions array{provider?: Provider|string, reference?: string, status?: string, amount?: string|int|null, amountMinor?: ?int, currency?: ?string, occurredAt?: \DateTimeInterface|string|null, aliases?: ?list<string>, clickId?: ?string, goal?: ?string, test?: ?bool, customerId?: ?string, extra?: ?array<string, mixed>}
+ * @phpstan-type HelperOptions array{goal?: ?string, clickId?: ?string, click_id?: ?string, customerId?: ?string, customer_id?: ?string}
  */
 final class Payments
 {
@@ -42,6 +44,7 @@ final class Payments
         'amountMinor' => 'amount_minor', 'amount_minor' => 'amount_minor', 'currency' => 'currency',
         'occurredAt' => 'occurred_at', 'occurred_at' => 'occurred_at', 'aliases' => 'aliases',
         'clickId' => 'click_id', 'click_id' => 'click_id', 'goal' => 'goal', 'test' => 'test', 'extra' => 'extra',
+        'customerId' => 'customer_id', 'customer_id' => 'customer_id',
     ];
 
     private const PAYSTACK = [
@@ -371,6 +374,9 @@ final class Payments
         if (isset($wire['click_id']) && !\is_string($wire['click_id'])) {
             throw ErrorMapper::local('invalid_argument', 'clickId must be a string.', 'click_id');
         }
+        if (isset($wire['customer_id']) && !\is_string($wire['customer_id'])) {
+            throw ErrorMapper::local('invalid_argument', 'customerId must be a string.', 'customer_id');
+        }
 
         return $wire;
     }
@@ -386,8 +392,8 @@ final class Payments
     private static function build(string $gateway, array|string $response, array $options): array
     {
         foreach (array_keys($options) as $k) {
-            if (!\in_array($k, ['goal', 'clickId', 'click_id'], true)) {
-                throw ErrorMapper::local('invalid_argument', \sprintf('Unknown payment helper option "%s". Options: goal, clickId.', $k), (string) $k);
+            if (!\in_array($k, ['goal', 'clickId', 'click_id', 'customerId', 'customer_id'], true)) {
+                throw ErrorMapper::local('invalid_argument', \sprintf('Unknown payment helper option "%s". Options: goal, clickId, customerId.', $k), (string) $k);
             }
         }
         $root = self::map(\is_string($response) ? self::parse($response) : $response);
@@ -410,6 +416,10 @@ final class Payments
         $click = $options['clickId'] ?? $options['click_id'] ?? null;
         if (null !== $click) {
             $body['click_id'] = $click;
+        }
+        $customer = $options['customerId'] ?? $options['customer_id'] ?? null;
+        if (null !== $customer) {
+            $body['customer_id'] = $customer;
         }
 
         return [$body, false];

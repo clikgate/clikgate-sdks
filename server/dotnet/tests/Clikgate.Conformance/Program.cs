@@ -210,6 +210,7 @@ internal static class Program
             ClickId = Str(a, "click_id"),
             Goal = Str(a, "goal"),
             Test = a.TryGetValue("test", out var t) ? t as bool? : null,
+            CustomerId = Str(a, "customer_id"),
             Extra = a.TryGetValue("extra", out var ex) ? ex as Dictionary<string, object?> : null,
         };
         if (a.TryGetValue("occurred_at", out var at))
@@ -689,7 +690,7 @@ internal static class Program
             case "payments.build":
                 {
                     var gateway = Str(a, "gateway");
-                    var options = new PaymentHelperOptions { Goal = Str(a, "goal"), ClickId = Str(a, "click_id") };
+                    var options = new PaymentHelperOptions { Goal = Str(a, "goal"), ClickId = Str(a, "click_id"), CustomerId = Str(a, "customer_id") };
                     var response = rawArgs?["response"];
                     // numbers reach the helper as their raw JSON text (JsonElement), never through a double
                     var text = response is JsonValue sv && sv.TryGetValue(out string? st) ? st : null;

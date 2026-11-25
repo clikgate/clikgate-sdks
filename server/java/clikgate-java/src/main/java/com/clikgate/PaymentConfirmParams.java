@@ -38,6 +38,7 @@ public final class PaymentConfirmParams {
   final @Nullable String clickId;
   final @Nullable String goal;
   final @Nullable Boolean test;
+  final @Nullable String customerId;
   final Map<String, @Nullable Object> extra;
 
   private PaymentConfirmParams(Builder b) {
@@ -52,6 +53,7 @@ public final class PaymentConfirmParams {
     clickId = b.clickId;
     goal = b.goal;
     test = b.test;
+    customerId = b.customerId;
     extra = Collections.unmodifiableMap(new LinkedHashMap<String, @Nullable Object>(b.extra));
   }
 
@@ -72,6 +74,7 @@ public final class PaymentConfirmParams {
     private @Nullable String clickId;
     private @Nullable String goal;
     private @Nullable Boolean test;
+    private @Nullable String customerId;
     private final Map<String, @Nullable Object> extra = new LinkedHashMap<>();
 
     private Builder() {}
@@ -154,6 +157,15 @@ public final class PaymentConfirmParams {
     /** Up to 5 other references of the same payment (a Stripe {@code cs_...} next to the {@code pi_...}). */
     public Builder aliases(@Nullable List<String> aliases) {
       this.aliases = aliases;
+      return this;
+    }
+
+    /**
+     * Your customer ID for the customer who paid (1-128 characters, as you send it to {@code identifyUser}), so repeat
+     * payments from the same customer are recognised. Refused in private mode.
+     */
+    public Builder customerId(@Nullable String customerId) {
+      this.customerId = customerId;
       return this;
     }
 

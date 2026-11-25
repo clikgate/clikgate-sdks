@@ -2116,6 +2116,21 @@ add('payments', 'Payments confirmed by the business server: payments.confirm and
     },
   },
   {
+    id: 'payments.confirm.customer_id',
+    description: 'customer_id (your customer ID, so repeat payments from the same customer are recognised) is sent as given',
+    responses: [confirmed()],
+    steps: [{ call: 'payments.confirm', args: { provider: 'paystack', reference: 'T_cust_1', status: 'success', amount: '7500.00', currency: 'NGN', customer_id: 'u_10482' } }],
+    expect: { requests: [{ ...CONFIRM_POST, json: { provider: 'paystack', reference: 'T_cust_1', status: 'success', amount: '7500.00', currency: 'NGN', customer_id: 'u_10482' } }] },
+  },
+  {
+    id: 'payments.confirm.customer_id_server_422',
+    description: 'A customer_id the API refuses (more than 128 characters) is its 422, an InvalidRequestError with param customer_id',
+    client: { max_retries: 3 },
+    responses: [err(422, 'invalid_request', 'invalid_value', 'customer_id must be 1-128 characters.', 'customer_id')],
+    steps: [{ call: 'payments.confirm', args: { provider: 'paystack', reference: 'T_cust_2', status: 'success', amount: '50', currency: 'NGN', customer_id: 'u'.repeat(129) }, expect: { error: { class: 'InvalidRequestError', code: 'invalid_value', param: 'customer_id', http_status: 422 } } }],
+    expect: { requests: [{ ...CONFIRM_POST, json: { provider: 'paystack', reference: 'T_cust_2', status: 'success', amount: '50', currency: 'NGN', customer_id: 'u'.repeat(129) } }] },
+  },
+  {
     id: 'payments.confirm.minimal_pending',
     description: 'pending and failed may omit amount and currency; unset options are omitted',
     responses: [confirmed({ status: 'pending', amount: null, amount_minor: null, currency: null, match_status: 'waiting_for_report' })],
@@ -2238,6 +2253,13 @@ add('payments', 'Payments confirmed by the business server: payments.confirm and
     expect: { requests: [], logs_exclude: [PM] },
   },
   {
+    id: 'payments.confirm.private.customer_id',
+    description: 'Private mode: customer_id is refused by name before sending (the API refuses it too)',
+    client: { private_mode: true },
+    steps: [{ call: 'payments.confirm', args: { provider: 'paystack', reference: 'T_16', status: 'success', amount: '50', currency: 'NGN', customer_id: 'u_10482' }, expect: { error: guardErr('customer_id') } }],
+    expect: { requests: [], logs_exclude: ['u_10482'] },
+  },
+  {
     id: 'payments.confirm.extra_off',
     description: 'Private mode off: extra fields are merged last and sent (the API decides)',
     client: { private_mode: false },
@@ -2270,6 +2292,13 @@ add('payments', 'Payments confirmed by the business server: payments.confirm and
     responses: [confirmed({ provider: 'stripe' })],
     steps: [{ call: 'payments.from', args: { gateway: 'stripe', response: stripeVector.input, goal: 'order_paid', click_id: CLICK2 } }],
     expect: { requests: [{ ...CONFIRM_POST, json: { ...helperBody(stripeVector), goal: 'order_paid', click_id: CLICK2 } }] },
+  },
+  {
+    id: 'payments.from.customer_id',
+    description: 'The customer_id option of the gateway helpers is sent as customer_id',
+    responses: [confirmed({ provider: 'paystack' })],
+    steps: [{ call: 'payments.from', args: { gateway: 'paystack', response: paystackVector.input, customer_id: 'u_10482' } }],
+    expect: { requests: [{ ...CONFIRM_POST, json: { ...helperBody(paystackVector), customer_id: 'u_10482' } }] },
   },
   {
     id: 'payments.from.nothing_to_send',

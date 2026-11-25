@@ -156,8 +156,8 @@ Result shapes are canonical JSON, the wire objects with `snake_case` keys. Typed
 | `installations.parse_header` | `value` (the header value) | `{"value": {"app_id", "installation_id"} \| null}` (SPEC 24.1) |
 | `installations.from_request` | `request: {url, headers}` | as `installations.parse_header` |
 | `money.format` | `value` | `{"value": "<wire string>"}`. If your formatter has no logger, record `inexact_number` when it signals inexactness |
-| `payments.confirm` | the SPEC 22.2 fields in `snake_case` (`provider`, `reference`, `status`, `amount`, `amount_minor`, `currency`, `occurred_at`, `aliases`, `click_id`, `goal`, `test`, `extra`) + `idempotency_key?` | the `payment_confirmation` |
-| `payments.from` | `gateway` (`paystack` \| `flutterwave` \| `monnify` \| `stripe`), `response` (any JSON), `goal?`, `click_id?`. Call the matching `from_*` helper | the confirmation, or `null` |
+| `payments.confirm` | the SPEC 22.2 fields in `snake_case` (`provider`, `reference`, `status`, `amount`, `amount_minor`, `currency`, `occurred_at`, `aliases`, `click_id`, `goal`, `test`, `customer_id`, `extra`) + `idempotency_key?` | the `payment_confirmation` |
+| `payments.from` | `gateway` (`paystack` \| `flutterwave` \| `monnify` \| `stripe`), `response` (any JSON), `goal?`, `click_id?`, `customer_id?`. Call the matching `from_*` helper | the confirmation, or `null` |
 | `payments.build` | as `payments.from`. Call the matching pure `build_from_*` | `{"value": body \| null}` (exact) |
 | `referrals.get_or_create_referrer` | `program_id`, `customer_id`, `app_id?`, `display_name?`, `code?`, `external_code?` | the referrer + `created` (SPEC 28) |
 | `referrals.get_referrer` | `id` | the referrer |

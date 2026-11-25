@@ -16,6 +16,10 @@ All notable changes to these packages, which are released together. The format f
 - **Changed:** the generated `Api` layer is regenerated from the current public API, which adds the operations behind the methods above.
 - **Changed:** `Clikgate` and `Clikgate.AspNetCore` move to 2.2.0, with the other server SDKs.
 
+### Your customer ID on confirmed payments
+
+- **Added:** `PaymentConfirmParams.CustomerId` and `PaymentHelperOptions.CustomerId`: your customer ID, so repeat payments from the same customer are recognised and their first payment is counted once (sent as `customer_id`, 1-128 characters; refused in private mode).
+
 ## [2.1.0] - 2026-11-21
 
 ### A typed surface for referrals, webhooks, privacy, people, installs and codes

@@ -272,6 +272,7 @@ await clikgate.payments.confirm({ provider: Provider.Paystack, reference: 'T_ref
 - Amounts are exact decimals, never floats: Paystack's `750000` kobo becomes `"7500"`.
 - The helpers return `null` (and send nothing) when the response has no reference or no known status.
   `buildFromPaystack(...)` and the other builders return the body without sending it.
+- `customerId` (on `confirm` and as a helper option): your customer ID for the customer who paid, the same ID you send to `identifyUser`, so repeat payments from the same customer are recognised and their first payment is counted once. 1-128 characters; refused in private mode (`PrivateModeFieldRejectedError` before sending, `422` from the API).
 - Private mode allows every field these send.
 
 ## Webhooks

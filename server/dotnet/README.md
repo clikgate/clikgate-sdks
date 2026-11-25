@@ -216,6 +216,7 @@ await clikgate.Payments.ConfirmAsync(new PaymentConfirmParams
   They never read customer details. Amounts stay exact: they are read from the JSON text, never through `double`.
 - A helper returns null and sends nothing when the response has no reference or an unknown status. Use
   `PaymentHelpers.BuildFromPaystack(...)` to see the body without sending it.
+- `CustomerId` (on `PaymentConfirmParams` and `PaymentHelperOptions`): your customer ID for the customer who paid, the same ID you send to `IdentifyUserAsync`, so repeat payments from the same customer are recognised and their first payment is counted once. 1-128 characters; refused in private mode (`PrivateModeFieldRejectedException` before sending, `422` from the API).
 - Pass `new PaymentHelperOptions { Goal = "order_paid", ClickId = clickId }` to choose the goal or the click.
 - Private mode allows every confirmation field. Anything extra is refused before it is sent.
 
