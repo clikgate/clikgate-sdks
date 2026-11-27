@@ -63,6 +63,7 @@ export type {
   CompleteStepParams,
   ReferrerImportRow,
   ReferrerUpdateParams,
+  DefaultReferrerCreateParams,
 } from './referrals.js';
 export type { Privacy, PrivacyRequestParams, People, PeopleSearchOptions, Installs, Codes, CodeRedeemParams } from './lookups.js';
 export type { PageIterator } from './pager.js';
@@ -74,6 +75,8 @@ export type {
   ReferrerStats,
   Referral,
   ReferralStep,
+  ReferralProgram,
+  ReferralAlreadyReferred,
   RewardInfo,
   RewardSide,
   Job,

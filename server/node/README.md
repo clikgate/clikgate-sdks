@@ -272,6 +272,7 @@ await clikgate.payments.confirm({ provider: Provider.Paystack, reference: 'T_ref
 - Amounts are exact decimals, never floats: Paystack's `750000` kobo becomes `"7500"`.
 - The helpers return `null` (and send nothing) when the response has no reference or no known status.
   `buildFromPaystack(...)` and the other builders return the body without sending it.
+- `customerId` (on `confirm` and as a helper option): your customer ID for the customer who paid, the same ID you send to `identifyUser`, so repeat payments from the same customer are recognised and their first payment is counted once. 1-128 characters; refused in private mode (`PrivateModeFieldRejectedError` before sending, `422` from the API).
 - Private mode allows every field these send.
 
 ## Webhooks
@@ -286,7 +287,9 @@ app.post('/webhooks/clikgate', express.raw({ type: 'application/json' }), (req, 
 
 - Typed accessors read `event.data.object`: `asReferral()` (`referral.*`), `asReferrer()` (`referrer.*`),
   `asGoalEvent()` (`goal.completed`, `goal.reversed`), `asInstall()` (`install.*`), `asPayment()` (`payment.*`) and
-  `asConversion()` (`conversion.*`) and `asDeviceChange()` (`person.device_changed`). Each returns `null` for an event of another family, so the same handler can take
+  `asConversion()` (`conversion.*`), `asDeviceChange()` (`person.device_changed`) and `asAlreadyReferred()`
+  (`referral.already_referred`: the IDs of the attempt and the `winning_referral_id` and `winning_program_id` that got
+  the credit). Each returns `null` for an event of another family, so the same handler can take
   every event. `event.data` stays the raw payload.
 - `EventType` holds every event type as a string (`EventType.ReferralQualified === 'referral.qualified'`); `event.type`
   stays a plain string, so a type added later is never an error. `event.typed()` gives the same event as a union
@@ -342,7 +345,32 @@ await clikgate.referrals.completeStep(referralId, { goal: 'first_order', occurre
 await clikgate.referrals.qualify(referralId, { reason: 'Checked by support' });         // or disqualify
 const jobs = await clikgate.referrals.importReferrers(programId, [{ customerId: 'user-42', externalCode: 'ADA-OLD' }]);
 await clikgate.referrals.blockReferrer(referrer.id, { reason: 'Fake installs' });       // unblockReferrer, updateReferrer
+
+// Your organisation's default programme, without its ID (it covers your website and every app)
+const mine = await clikgate.referrals.getOrCreateDefaultReferrer({ customerId: user.id, appId: 'app_01J…' });
+
+// Programmes: archive (never deleted), restore (comes back paused), pause, resume, make the default
+const program = await clikgate.referrals.archiveProgram(programId);
+await clikgate.referrals.restoreProgram(programId);
+await clikgate.referrals.resumeProgram(programId);                                       // or pauseProgram
+await clikgate.referrals.makeDefaultProgram(programId);                                  // { appId } for one app's default
 ```
+
+- **The default programme.** Every organisation has a default programme in Live and one in Test (`is_default`). It
+  covers your website and every app. `getOrCreateDefaultReferrer` puts the referrer in it; with `appId`, that app's
+  own default programme is used when it has one, and the referrer's link opens that app (`getOrCreateReferrer` takes
+  `appId` too). A new referrer in a paused or archived programme is a `ConflictError` (`program_paused`,
+  `program_archived`), and so is `no_destination` while your organisation has neither a website nor an app; an app
+  that isn't in the programme is an `InvalidRequestError` (`unknown_app`).
+- **Programmes.** `archiveProgram` keeps the programme's links and codes working, takes no new referrers or referrals,
+  and lets in-flight referrals finish. The default (your organisation's or an app's) can't be archived
+  (`ConflictError`, `default_program`): make another programme the default first. `restoreProgram` brings it back
+  paused. Each returns a `ReferralProgram` with `is_default`, `default_for_app_id`, `locked` (the plan doesn't include
+  referrals), `archived_at` and `qualification` (`null` while no rule is set: referrals are recorded but never
+  qualify, and `qualify` is a `ConflictError`, `qualification_not_set`).
+- **One new user, one programme.** A new user is credited in the first programme whose link or code they used. A later
+  attempt in another programme is a referral with status `already_referred`, plus `winning_referral_id` and
+  `winning_program_id`; it earns nothing. An existing webhook endpoint receives `referral.already_referred` only once you add it to the endpoint's subscribed events (Developers › Webhooks in the dashboard); endpoints subscribed to every event get it automatically.
 
 - `getOrCreateReferrer` options: `code` is your own Clikgate code for a new referrer instead of a generated one. It is
   3-32 letters, digits, `-` or `_`, stored as you send it, and unique in your organisation ignoring case. A code
@@ -351,7 +379,7 @@ await clikgate.referrals.blockReferrer(referrer.id, { reason: 'Fake installs' })
   is an extra code from an older referral system that keeps working alongside the Clikgate code. Both apply only when
   the referrer is created: an existing referrer is returned unchanged. `updateReferrer(id, { externalCode })`
   replaces the extra code later; the Clikgate `code` can't be changed.
-- Results are typed (`Referrer`, `Referral`, `RewardInfo`, `Job`) with the API's keys. The SDK adds `customerId` next
+- Results are typed (`Referrer`, `Referral`, `ReferralProgram`, `RewardInfo`, `Job`) with the API's keys. The SDK adds `customerId` next
   to `customer_user_id` on referrers and on a referral's `referrer` and `referee`.
 - Reward sides keep `amount_minor` (minor units) and gain `amount`, the same value in normal units as a decimal string
   with the currency's digits (`50000` NGN is `"500.00"`, `1500` JPY is `"1500"`). Clikgate never pays rewards.

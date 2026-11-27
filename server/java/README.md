@@ -13,11 +13,11 @@ It supports Java 8+ (bytecode 52, for banks still on Java 8) and has one runtime
 <dependency>
   <groupId>com.clikgate</groupId>
   <artifactId>clikgate-java</artifactId>
-  <version>2.1.0</version>
+  <version>2.2.0</version>
 </dependency>
 ```
 
-Gradle: `implementation("com.clikgate:clikgate-java:2.1.0")`.
+Gradle: `implementation("com.clikgate:clikgate-java:2.2.0")`.
 
 ```java
 Clikgate clikgate = Clikgate.fromEnv();   // reads CLIKGATE_API_KEY (cg_live_… or cg_test_…)
@@ -240,6 +240,7 @@ clikgate.payments().confirm(PaymentConfirmParams.builder()
 - **Plans:** payment goals and confirmations need Starter or above; on Free the API answers `403 plan_feature_unavailable` (`PermissionException`, `getRequiredPlan()` is `starter`).
 - **Required:** `provider` and `reference` on a Payment goal (`422 payment_goal_needs_confirmation`, with `missing`); the SDK can't check it, because the kind lives only in the goal's settings. `conversions().create(...)` on a Payment goal is the same confirmation and answers the goal event: check `isGoalEvent()` and read `asGoalEvent()`.
 - **Pure builders:** `buildFromPaystack(...)` (and the other gateways) return the body without sending it.
+- **Your customer ID:** `PaymentConfirmParams.builder().customerId(...)` and `PaymentHelperOptions.builder().customerId(...)` send your customer ID for the customer who paid (the same ID you send to `identifyUser`), so repeat payments from the same customer are recognised and their first payment is counted once. 1-128 characters; refused in private mode (`PrivateModeFieldRejectedException` before sending, `422` from the API).
 
 ## Money
 
@@ -324,7 +325,7 @@ class AppController {
 
 - `getOrCreateReferrer(programId, customerId)` is the short form of `getOrCreateReferrer(programId, GetOrCreateReferrerParams.builder().customerId(…).displayName(…).externalCode(…).code(…).build())`. `referrer.isCreated()` is true when this call created it.
 - `code(…)` gives a new referrer your own referral code instead of one Clikgate makes up: 3-32 characters, letters, digits, `_` and `-`, stored as sent. It must be unique in your organisation, ignoring case. It applies only when the referrer is created; an existing referrer keeps theirs. A taken code throws `ConflictException` (`409 code_taken`), and an invalid one `InvalidRequestException` (`422 invalid_code`, or `422 reserved_link_ending` when it ends like a share link).
-- `event.asReferral()`, `asReferrer()`, `asGoalEvent()`, `asInstall()`, `asPayment()`, `asConversion()` and `asDeviceChange()` read `data.object` typed. Each returns `null` (`@Nullable`) when the event belongs to another family, never a wrong object. `EventType` constants are strings, so they also work with `equals` and in a `switch`.
+- `event.asReferral()`, `asReferrer()`, `asGoalEvent()`, `asInstall()`, `asPayment()`, `asConversion()`, `asDeviceChange()` and `asAlreadyReferred()` (`referral.already_referred`: the attempt's IDs and the referral and programme that got the credit) read `data.object` typed. Each returns `null` (`@Nullable`) when the event belongs to another family, never a wrong object. `EventType` constants are strings, so they also work with `equals` and in a `switch`.
 - Money in responses: `amountMinor` stays the wire's minor units, and `getAmount()` is the same amount as an exact `BigDecimal` in normal units (`50000` NGN is `500.00`, `1500` JPY is `1500`).
 
 ## Referrals, people, installs, codes and privacy
@@ -338,6 +339,14 @@ clikgate.referrals().completeStep(referralId, CompleteStepParams.builder().goal(
 clikgate.referrals().qualify(referralId, "Checked by support");
 List<Job> jobs = clikgate.referrals().importReferrers(PROGRAM, Arrays.asList(ReferrerImport.of("user_1"), ReferrerImport.of("user_2").displayName("Ada")));
 
+// Your organisation's default programme, without its ID (it covers your website and every app)
+Referrer mine = clikgate.referrals().getOrCreateDefaultReferrer(GetOrCreateReferrerParams.builder().customerId(user.getId()).appId("app_01J…").build());
+// Programmes: archive (never deleted), restore (comes back paused), pause, resume, make the default
+ReferralProgram program = clikgate.referrals().archiveProgram(PROGRAM);
+clikgate.referrals().restoreProgram(PROGRAM);
+clikgate.referrals().resumeProgram(PROGRAM);                         // or pauseProgram
+clikgate.referrals().makeDefaultProgram(PROGRAM);                    // makeDefaultProgram(PROGRAM, appId) for one app's default
+
 Person person = clikgate.people().setLabel("per_01J…", "Ada (VIP)");
 for (PersonSummary p : clikgate.people().search("ada")) System.out.println(p.getId());
 Install install = clikgate.installs().getByCustomer(user.getId());
@@ -346,7 +355,10 @@ PrivacyRequest erasure = clikgate.privacy().createRequest(
     CreatePrivacyRequestParams.builder().type("erasure").subjectType("customer_user").subjectId(user.getId()).build());
 ```
 
-- `referrals()`: `getOrCreateReferrer`, `getReferrer`, `findReferrer` (null on `404`), `get`, `list` (lazy) and `listPage`, `qualify`, `disqualify`, `completeStep` (`occurredAt` is required, as the API needs it), `importReferrers` (sent in batches of 1,000, one `Job` each), `blockReferrer`, `unblockReferrer`, `updateReferrer`.
+- `referrals()`: `getOrCreateReferrer`, `getReferrer`, `findReferrer` (null on `404`), `get`, `list` (lazy) and `listPage`, `qualify`, `disqualify`, `completeStep` (`occurredAt` is required, as the API needs it), `importReferrers` (sent in batches of 1,000, one `Job` each), `blockReferrer`, `unblockReferrer`, `updateReferrer`, `getOrCreateDefaultReferrer`, and for programmes `pauseProgram`, `resumeProgram`, `archiveProgram`, `restoreProgram`, `makeDefaultProgram`.
+- **The default programme.** Every organisation has a default referral programme in Live and one in Test (`is_default`), covering your website and every app (`program.isDefault()`). `getOrCreateDefaultReferrer` puts the referrer in it; with `.appId(...)`, that app's own default programme is used when it has one, and the referrer's link opens that app (`getOrCreateReferrer` takes `.appId(...)` too). A new referrer in a paused or archived programme throws `ConflictException` (`program_paused`, `program_archived`), and so does `no_destination` while your organisation has neither a website nor an app; an app outside the programme throws `InvalidRequestException` (`unknown_app`).
+- **Programmes.** `archiveProgram` keeps the programme's links and codes working, takes no new referrers or referrals and lets in-flight referrals finish. The default (your organisation's or an app's) can't be archived (`ConflictException`, `default_program`): make another programme the default first. `restoreProgram` brings it back paused. Each returns a `ReferralProgram` with `isDefault()`, `getDefaultForAppId()`, `isLocked()` (the plan doesn't include referrals), `getArchivedAt()` and `getQualification()` (null while no rule is set: referrals are recorded but never qualify, and `qualify` throws `ConflictException` `qualification_not_set`).
+- **One new user, one programme.** A new user is credited in the first programme whose link or code they used. A later attempt in another programme is a referral with status `already_referred`, plus `getWinningReferralId()` and `getWinningProgramId()`; it earns nothing. An existing webhook endpoint receives `referral.already_referred` only once you add it to the endpoint's subscribed events (Developers › Webhooks in the dashboard); endpoints subscribed to every event get it automatically.
 - `people()`: `get`, `search` (lazy) and `searchPage`, `setLabel`. `installs()`: `getByCustomer`, `getByInstallation`. `codes()`: `redeem` (with the optional `subject`, `agentId` and `location`). `privacy()`: `createRequest`, `getRequest`.
 
 ## Links and the rest of the API

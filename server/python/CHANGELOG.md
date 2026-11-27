@@ -3,12 +3,26 @@
 All notable changes to this package. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the package uses [semantic versioning](https://semver.org/). Deprecations are announced at least 6 months ahead, and Python versions are dropped only after their end of life.
 
 
-## [2.1.1] - unreleased
+## [2.2.0] - unreleased
+
+### The default referral programme, programme archive and restore, one new user one programme
+
+- **Added:** `referrals.get_or_create_default_referrer(customer_id=..., app_id=None, display_name=None, code=None, external_code=None)` (sync and async) gets or creates the referrer in your organisation's default programme without its ID (`POST /v1/referral-programs/default/referrers`). Every organisation has a default programme in Live and one in Test, covering the website and every app. With `app_id`, that app's own default programme is used when it has one, and the referrer's link opens that app.
+- **Added:** `referrals.get_or_create_referrer` takes `app_id` (the app the referrer's link opens; one of the programme's apps).
+- **Added:** `referrals.archive_program(program_id)` (the API's `DELETE`: a programme is never deleted), `restore_program` (back paused), `pause_program`, `resume_program` and `make_default_program(program_id, app_id=None)` (sync and async), each returning the typed `ReferralProgram` (`is_default`, `default_for_app_id`, `locked`, `archived_at`, `qualification` that is `None` while not set, `reward` with `amount`).
+- **Added:** `Referral` gains status `already_referred` and `winning_referral_id` / `winning_program_id`: a new user is credited in the first programme whose link or code they used, and a later attempt elsewhere earns nothing.
+- **Added:** the `referral.already_referred` webhook: `EventType.REFERRAL_ALREADY_REFERRED`, `event.as_already_referred()` → `ReferralAlreadyReferred` (the attempt's IDs and the referral and programme that got the credit), and its member of the `TypedWebhookEvent` union. An existing webhook endpoint receives `referral.already_referred` only once you add it to the endpoint's subscribed events (Developers › Webhooks in the dashboard); endpoints subscribed to every event get it automatically.
+- **Added:** the new error codes `program_paused`, `program_archived`, `no_destination`, `default_program`, `default_program_apps`, `qualification_not_set` (all `ConflictError`), `owner_or_admin_required` (`PermissionError`) and `unknown_app` (`InvalidRequestError`) are documented.
+- **Changed:** the generated `clikgate.api` layer is regenerated from the current public API, which adds the operations behind the methods above.
 
 ### Your own referral code
 
 - **Added:** `referrals.get_or_create_referrer(program_id, customer_id=..., display_name=None, code=None, external_code=None)` (sync and async) takes `code`, sent as `code`: your own exact Clikgate code for a new referrer instead of a generated one. The API needs 3-32 letters, digits, `-` or `_` (else `invalid_code`), unique in your organisation whatever the case; a code in use raises `ConflictError` with code `code_taken`. It applies only when the referrer is created: an existing referrer is returned unchanged. `external_code` stays an extra code from an older referral system that keeps working alongside the Clikgate code.
 - **Added:** `referrals.update_referrer(referrer_id, external_code=...)` (sync and async) replaces that extra code, as the Java and .NET SDKs already did. The Clikgate `code` can't be changed after creation.
+
+### Your customer ID on confirmed payments
+
+- **Added:** `payments.confirm(..., customer_id=...)` and the `customer_id=` option of `from_paystack` / `from_flutterwave` / `from_monnify` / `from_stripe` and their builders (sync and async): your customer ID, so repeat payments from the same customer are recognised and their first payment is counted once (1-128 characters; refused in private mode).
 
 ## [2.1.0] - 2026-11-21
 

@@ -8,7 +8,7 @@ import org.jspecify.annotations.Nullable;
 /**
  * A webhook event: {@code id}, {@code type} (an {@link EventType} constant), {@code data}, ... Read {@code data.object}
  * typed with {@link #asReferral()}, {@link #asReferrer()}, {@link #asGoalEvent()}, {@link #asInstall()},
- * {@link #asPayment()}, {@link #asConversion()} or {@link #asDeviceChange()}. Each one returns null when the event's
+ * {@link #asPayment()}, {@link #asConversion()}, {@link #asDeviceChange()} or {@link #asAlreadyReferred()}. Each one returns null when the event's
  * type belongs to another family (or {@code data.object} isn't an object), never a wrong object.
  *
  * <pre>{@code
@@ -104,6 +104,17 @@ public final class WebhookEvent extends WireObject {
       return null;
     }
     return typed("person.device_changed", DeviceChange::new);
+  }
+
+  /**
+   * The attempt of a {@code referral.already_referred} event: its IDs and the referral and programme that got the
+   * credit. Null for any other event type.
+   */
+  public @Nullable ReferralAlreadyReferred asAlreadyReferred() {
+    if (!EventType.REFERRAL_ALREADY_REFERRED.equals(getType())) {
+      return null;
+    }
+    return typed("referral.already_referred", ReferralAlreadyReferred::new);
   }
 
   private <T> @Nullable T typed(String prefix, Function<Map<String, ?>, T> make) {

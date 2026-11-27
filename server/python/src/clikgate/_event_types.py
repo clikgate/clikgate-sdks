@@ -82,6 +82,7 @@ class EventType(str, Enum):
     PERSON_DEVICE_CHANGED = "person.device_changed"
     PRIVACY_REQUEST_COMPLETED = "privacy.request_completed"
     RECEIPT_ISSUED = "receipt.issued"
+    REFERRAL_ALREADY_REFERRED = "referral.already_referred"
     REFERRAL_CREATED = "referral.created"
     REFERRAL_DISQUALIFIED = "referral.disqualified"
     REFERRAL_HOLDING = "referral.holding"

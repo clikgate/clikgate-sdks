@@ -101,14 +101,14 @@ function goalOptions(args: Record<string, unknown>): GoalOptions {
   return out as unknown as GoalOptions;
 }
 
-const PAY_CAMEL: Record<string, string> = { amount_minor: 'amountMinor', occurred_at: 'occurredAt', click_id: 'clickId' };
+const PAY_CAMEL: Record<string, string> = { amount_minor: 'amountMinor', occurred_at: 'occurredAt', click_id: 'clickId', customer_id: 'customerId' };
 function confirmParams(args: Record<string, unknown>): PaymentConfirmParams {
   const out: Record<string, unknown> = {};
   for (const [k, v] of Object.entries(args)) if (k !== 'idempotency_key') out[PAY_CAMEL[k] ?? k] = v;
   return out as unknown as PaymentConfirmParams;
 }
 function helperCall(client: Clikgate, a: Record<string, unknown>, send: boolean): unknown {
-  const opts: PaymentHelperOptions = { goal: a.goal as string | undefined, clickId: a.click_id as string | undefined };
+  const opts: PaymentHelperOptions = { goal: a.goal as string | undefined, clickId: a.click_id as string | undefined, customerId: a.customer_id as string | undefined };
   const p = client.payments;
   const g = a.gateway as string;
   const name = `${g[0]!.toUpperCase()}${g.slice(1)}` as 'Paystack' | 'Flutterwave' | 'Monnify' | 'Stripe';
@@ -273,7 +273,25 @@ async function runCase(c: RunnerCase): Promise<Record<string, unknown>> {
           result = client.webhooks.verifyAny(a.raw_body as string, a.header as string, a.secrets as string[], { tolerance: a.tolerance as number, now: a.now as number });
           break;
         case 'referrals.get_or_create_referrer':
-          result = await client.referrals.getOrCreateReferrer(a.program_id as string, { customerId: a.customer_id as string, displayName: a.display_name as string | undefined, code: a.code as string | undefined, externalCode: a.external_code as string | undefined }, reqOpts);
+          result = await client.referrals.getOrCreateReferrer(a.program_id as string, { customerId: a.customer_id as string, appId: a.app_id as string | undefined, displayName: a.display_name as string | undefined, code: a.code as string | undefined, externalCode: a.external_code as string | undefined }, reqOpts);
+          break;
+        case 'referrals.get_or_create_default_referrer':
+          result = await client.referrals.getOrCreateDefaultReferrer({ customerId: a.customer_id as string, appId: a.app_id as string | undefined, displayName: a.display_name as string | undefined, code: a.code as string | undefined, externalCode: a.external_code as string | undefined }, reqOpts);
+          break;
+        case 'referrals.pause_program':
+          result = await client.referrals.pauseProgram(a.id as string, reqOpts);
+          break;
+        case 'referrals.resume_program':
+          result = await client.referrals.resumeProgram(a.id as string, reqOpts);
+          break;
+        case 'referrals.archive_program':
+          result = await client.referrals.archiveProgram(a.id as string, reqOpts);
+          break;
+        case 'referrals.restore_program':
+          result = await client.referrals.restoreProgram(a.id as string, reqOpts);
+          break;
+        case 'referrals.make_default_program':
+          result = await client.referrals.makeDefaultProgram(a.id as string, { appId: a.app_id as string | undefined }, reqOpts);
           break;
         case 'referrals.get_referrer':
           result = await client.referrals.getReferrer(a.id as string);
@@ -367,6 +385,7 @@ async function runCase(c: RunnerCase): Promise<Record<string, unknown>> {
             payment: () => event.asPayment(),
             conversion: () => event.asConversion(),
             device_change: () => event.asDeviceChange(),
+            already_referred: () => event.asAlreadyReferred(),
           };
           result = (as[a.as as string] ?? (() => { throw new Error(`unknown accessor ${String(a.as)}`); }))();
           break;

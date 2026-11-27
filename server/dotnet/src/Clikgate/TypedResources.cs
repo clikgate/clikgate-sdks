@@ -10,8 +10,9 @@ using Clikgate.Internal;
 namespace Clikgate;
 
 /// <summary>
-/// Referrals: referrers (get or create, find, block, update, import) and referrals (read, list, qualify, disqualify,
-/// complete a step). Every method returns a typed record.
+/// Referrals: referrers (get or create, find, block, update, import), referrals (read, list, qualify, disqualify,
+/// complete a step) and programmes (pause, resume, archive, restore, make the default). Every method returns a typed
+/// record.
 /// </summary>
 public sealed class Referrals
 {
@@ -50,6 +51,22 @@ public sealed class Referrals
         var p = parameters ?? throw new ArgumentNullException(nameof(parameters));
         var path = ProgramPath(programId) + "/referrers";
         var (status, data) = await CallAsync(new ApiRequest("POST", path).WithBody(p.Wire()).With(requestOptions), cancellationToken).ConfigureAwait(false);
+        return new Referrer(data, status == 201);
+    }
+
+    /// <summary>
+    /// Like <see cref="GetOrCreateReferrerAsync(string, GetOrCreateReferrerParams, RequestOptions?, CancellationToken)"/>, in
+    /// your organisation's default programme, without its ID. It covers your website and every app. With
+    /// <see cref="GetOrCreateReferrerParams.AppId"/>, that app's own default programme is used when it has one, and the
+    /// referrer's link opens that app. A paused or archived programme throws a <c>ConflictException</c>
+    /// (<c>program_paused</c> / <c>program_archived</c>) for a new referrer, and so does <c>no_destination</c> while your
+    /// organisation has neither a website nor an app.
+    /// </summary>
+    /// <example><code>var referrer = await clikgate.Referrals.GetOrCreateDefaultReferrerAsync(new GetOrCreateReferrerParams { CustomerId = user.Id });</code></example>
+    public async Task<Referrer> GetOrCreateDefaultReferrerAsync(GetOrCreateReferrerParams parameters, RequestOptions? requestOptions = null, CancellationToken cancellationToken = default)
+    {
+        var p = parameters ?? throw new ArgumentNullException(nameof(parameters));
+        var (status, data) = await CallAsync(new ApiRequest("POST", "/v1/referral-programs/default/referrers").WithBody(p.Wire()).With(requestOptions), cancellationToken).ConfigureAwait(false);
         return new Referrer(data, status == 201);
     }
 
@@ -198,6 +215,49 @@ public sealed class Referrals
     {
         var p = parameters ?? throw new ArgumentNullException(nameof(parameters));
         return ReferrerAsync(new ApiRequest("PATCH", ReferrerPath(referrerId)).WithBody(p.Wire()).With(requestOptions), cancellationToken);
+    }
+
+    private async Task<ReferralProgram> ProgramAsync(ApiRequest req, CancellationToken ct) => new((await CallAsync(req, ct).ConfigureAwait(false)).Data);
+
+    /// <summary>Pauses a referral programme: its links and codes keep working, but it takes no new referrers or referrals.</summary>
+    /// <example><code>await clikgate.Referrals.PauseProgramAsync("rpg_01J…");</code></example>
+    public Task<ReferralProgram> PauseProgramAsync(string programId, RequestOptions? requestOptions = null, CancellationToken cancellationToken = default) =>
+        ProgramAsync(new ApiRequest("POST", ProgramPath(programId) + "/pause").With(requestOptions), cancellationToken);
+
+    /// <summary>Resumes a paused referral programme.</summary>
+    /// <example><code>await clikgate.Referrals.ResumeProgramAsync("rpg_01J…");</code></example>
+    public Task<ReferralProgram> ResumeProgramAsync(string programId, RequestOptions? requestOptions = null, CancellationToken cancellationToken = default) =>
+        ProgramAsync(new ApiRequest("POST", ProgramPath(programId) + "/resume").With(requestOptions), cancellationToken);
+
+    /// <summary>
+    /// Archives a referral programme (a programme is never deleted). Its links and codes keep working, it takes no new
+    /// referrers or referrals, and in-flight referrals finish. Your default programme (or an app's) can't be archived:
+    /// that throws a <c>ConflictException</c> (<c>default_program</c>).
+    /// </summary>
+    /// <example><code>var program = await clikgate.Referrals.ArchiveProgramAsync("rpg_01J…");</code></example>
+    public Task<ReferralProgram> ArchiveProgramAsync(string programId, RequestOptions? requestOptions = null, CancellationToken cancellationToken = default) =>
+        ProgramAsync(new ApiRequest("DELETE", ProgramPath(programId)).With(requestOptions), cancellationToken);
+
+    /// <summary>
+    /// Restores an archived referral programme. It comes back paused (<see cref="ResumeProgramAsync"/> makes it take
+    /// referrals again) and never becomes the default.
+    /// </summary>
+    /// <example><code>await clikgate.Referrals.RestoreProgramAsync("rpg_01J…");</code></example>
+    public Task<ReferralProgram> RestoreProgramAsync(string programId, RequestOptions? requestOptions = null, CancellationToken cancellationToken = default) =>
+        ProgramAsync(new ApiRequest("POST", ProgramPath(programId) + "/restore").With(requestOptions), cancellationToken);
+
+    /// <summary>
+    /// Makes a programme your organisation's default for its mode (it then covers your website and every app), or, with
+    /// <paramref name="appId"/>, that app's own default (the app must be one of the programme's apps). The previous
+    /// default keeps running as a normal programme.
+    /// </summary>
+    /// <example><code>var program = await clikgate.Referrals.MakeDefaultProgramAsync("rpg_01J…");
+    /// await clikgate.Referrals.MakeDefaultProgramAsync("rpg_01J…", appId: "app_01J…");</code></example>
+    public Task<ReferralProgram> MakeDefaultProgramAsync(string programId, string? appId = null, RequestOptions? requestOptions = null, CancellationToken cancellationToken = default)
+    {
+        var path = ProgramPath(programId) + "/make-default";
+        var body = appId is null ? new JsonObject() : new JsonObject { ["app_id"] = Requester.RequireId(appId, "app_id") };
+        return ProgramAsync(new ApiRequest("POST", path).WithBody(body).With(requestOptions), cancellationToken);
     }
 }
 

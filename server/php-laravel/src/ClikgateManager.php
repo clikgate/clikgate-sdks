@@ -119,6 +119,8 @@ final class ClikgateManager
      * $referrer = Clikgate::referrals()->getOrCreateReferrer('rpg_…', ['customerId' => (string) $user->id]);
      * // Your own exact code for a new referrer (409 code_taken when it is used in your organisation):
      * $referrer = Clikgate::referrals()->getOrCreateReferrer('rpg_…', ['customerId' => (string) $user->id, 'code' => 'ADA2026']);
+     * // Your organisation's default programme, without its ID:
+     * $referrer = Clikgate::referrals()->getOrCreateDefaultReferrer(['customerId' => (string) $user->id]);
      * ```
      */
     public function referrals(): Referrals

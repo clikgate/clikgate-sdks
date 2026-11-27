@@ -99,6 +99,9 @@ public static class EventType
     /// <summary><c>referral.created</c></summary>
     public const string REFERRAL_CREATED = "referral.created";
 
+    /// <summary><c>referral.already_referred</c>: the person was credited in another programme first.</summary>
+    public const string REFERRAL_ALREADY_REFERRED = "referral.already_referred";
+
     /// <summary><c>referral.step_completed</c></summary>
     public const string REFERRAL_STEP_COMPLETED = "referral.step_completed";
 
@@ -339,6 +342,7 @@ public static class EventType
         APP_REENGAGED,
         APP_PUSH_CREDENTIALS_INVALID,
         REFERRAL_CREATED,
+        REFERRAL_ALREADY_REFERRED,
         REFERRAL_STEP_COMPLETED,
         REFERRAL_HOLDING,
         REFERRAL_QUALIFIED,

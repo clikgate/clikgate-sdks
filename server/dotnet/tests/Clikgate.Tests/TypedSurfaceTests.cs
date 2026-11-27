@@ -295,4 +295,80 @@ public class TypedSurfaceTests
         await c.Privacy.GetRequestAsync("prq_1");
         Assert.Equal("/v1/privacy/requests/prq_1", s.Path(8));
     }
+
+    private const string ProgramJson =
+        "{\"object\":\"referral_program\",\"id\":\"rpg_1\",\"status\":\"active\",\"is_default\":true,\"default_for_app_id\":null,\"locked\":false,"
+        + "\"archived_at\":null,\"qualification\":null,\"reward\":{\"referrer\":{\"amount_minor\":50000,\"currency\":\"NGN\"}}}";
+
+    [Fact]
+    public async Task DefaultReferrerPostsToTheDefaultProgramme()
+    {
+        var s = new Scripted().Then(201, ReferrerJson).Then(200, ReferrerJson);
+        var c = Client(s);
+        var r = await c.Referrals.GetOrCreateDefaultReferrerAsync(new GetOrCreateReferrerParams { CustomerId = "user_42", DisplayName = "Ada" });
+        Assert.True(r.Created);
+        Assert.Equal("/v1/referral-programs/default/referrers", s.Path(0));
+        Assert.Equal("{\"customer_user_id\":\"user_42\",\"display_name\":\"Ada\"}", s.Body(0));
+        Assert.False((await c.Referrals.GetOrCreateDefaultReferrerAsync(new GetOrCreateReferrerParams { CustomerId = "user_42", AppId = "app_1" })).Created);
+        Assert.Equal("{\"customer_user_id\":\"user_42\",\"app_id\":\"app_1\"}", s.Body(1));
+    }
+
+    [Fact]
+    public async Task EmptyAppIdIsRefusedLocallyAndNoDestinationIsAConflict()
+    {
+        var s = new Scripted().Then(409, "{\"error\":{\"type\":\"conflict\",\"code\":\"no_destination\",\"message\":\"Add your website or app.\",\"param\":\"program_id\"}}");
+        var c = Client(s);
+        var local = await Assert.ThrowsAsync<InvalidRequestException>(() => c.Referrals.GetOrCreateDefaultReferrerAsync(new GetOrCreateReferrerParams { CustomerId = "user_42", AppId = string.Empty }));
+        Assert.Equal("app_id", local.Param);
+        Assert.Null(local.HttpStatus);
+        Assert.Empty(s.Requests);
+        var e = await Assert.ThrowsAsync<ConflictException>(() => c.Referrals.GetOrCreateDefaultReferrerAsync(new GetOrCreateReferrerParams { CustomerId = "user_42" }));
+        Assert.Equal("no_destination", e.Code);
+    }
+
+    [Fact]
+    public async Task ProgrammeMethods()
+    {
+        var s = new Scripted();
+        for (var i = 0; i < 6; i++)
+        {
+            s.Then(200, ProgramJson);
+        }
+        var c = Client(s);
+        var archived = await c.Referrals.ArchiveProgramAsync("rpg_1");
+        Assert.Equal(500.00m, archived.Reward!.Referrer!.Amount);
+        Assert.Null(archived.Qualification);
+        Assert.True(archived.IsDefault);
+        await c.Referrals.RestoreProgramAsync("rpg_1");
+        await c.Referrals.PauseProgramAsync("rpg_1");
+        await c.Referrals.ResumeProgramAsync("rpg_1");
+        await c.Referrals.MakeDefaultProgramAsync("rpg_1");
+        await c.Referrals.MakeDefaultProgramAsync("rpg_1", appId: "app_1");
+        var seen = s.Requests.Select(x => x.Request.Method.Method + " " + x.Request.RequestUri!.AbsolutePath + " " + x.Body).ToList();
+        Assert.Equal(
+            new[]
+            {
+                "DELETE /v1/referral-programs/rpg_1 ",
+                "POST /v1/referral-programs/rpg_1/restore ",
+                "POST /v1/referral-programs/rpg_1/pause ",
+                "POST /v1/referral-programs/rpg_1/resume ",
+                "POST /v1/referral-programs/rpg_1/make-default {}",
+                "POST /v1/referral-programs/rpg_1/make-default {\"app_id\":\"app_1\"}",
+            },
+            seen);
+    }
+
+    [Fact]
+    public void AsAlreadyReferred()
+    {
+        const string obj = "{\"id\":\"ref_2\",\"object\":\"referral\",\"program_id\":\"rpg_2\",\"referrer_id\":\"rfr_1\",\"status\":\"already_referred\","
+            + "\"reason\":\"already_referred\",\"winning_referral_id\":\"ref_1\",\"winning_program_id\":\"rpg_1\",\"created_at\":\"2026-11-24T09:00:00Z\"}";
+        var ev = new WebhookEvent(JsonNode.Parse("{\"id\":\"evt_1\",\"type\":\"referral.already_referred\",\"data\":{\"object\":" + obj + "}}") as JsonObject);
+        Assert.Equal(EventType.REFERRAL_ALREADY_REFERRED, ev.Type);
+        Assert.Equal("rpg_1", ev.AsAlreadyReferred()!.WinningProgramId);
+        Assert.Equal("ref_1", ev.AsReferral()!.WinningReferralId);
+        var other = new WebhookEvent(JsonNode.Parse("{\"id\":\"evt_2\",\"type\":\"referral.qualified\",\"data\":{\"object\":" + obj + "}}") as JsonObject);
+        Assert.Null(other.AsAlreadyReferred());
+        Assert.Contains("referral.already_referred", EventType.All);
+    }
 }

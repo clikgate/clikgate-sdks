@@ -109,6 +109,17 @@ final class WebhookEvent extends Model
         return null === $o ? null : new DeviceChange($o);
     }
 
+    /** `referral.already_referred`: the attempt's IDs and the referral and programme that got the credit; else null. */
+    public function asAlreadyReferred(): ?ReferralAlreadyReferred
+    {
+        if ('referral.already_referred' !== $this->type) {
+            return null;
+        }
+        $o = $this->objectOf('referral');
+
+        return null === $o ? null : new ReferralAlreadyReferred($o);
+    }
+
     /** @return array<string, mixed>|null */
     private function objectOf(string $family): ?array
     {

@@ -220,7 +220,11 @@ def _currency(value: Any) -> Optional[str]:
     return s.upper() if s is not None else None
 
 
-def _finish(body: Dict[str, Any], goal: Optional[str], click_id: Optional[str]) -> PaymentConfirmationBody:
+def _finish(
+    body: Dict[str, Any], goal: Optional[str], click_id: Optional[str], customer_id: Optional[str] = None
+) -> PaymentConfirmationBody:
+    if customer_id is not None:
+        body["customer_id"] = customer_id
     if click_id is not None:
         body["click_id"] = click_id
     if goal is not None:
@@ -235,7 +239,9 @@ def _lower(value: Any) -> str:
 # ---- the builders (pure) ---------------------------------------------------------------------------
 
 
-def build_from_paystack(response: Any, *, goal: Optional[str] = None, click_id: Optional[str] = None) -> Optional[PaymentConfirmationBody]:
+def build_from_paystack(
+    response: Any, *, goal: Optional[str] = None, click_id: Optional[str] = None, customer_id: Optional[str] = None
+) -> Optional[PaymentConfirmationBody]:
     """Build the confirmation body from a Paystack ``GET /transaction/verify/{reference}`` response (or its
     ``data``) without sending it. Returns None when there is nothing to send. Reads only the reference, status,
     amount (÷ 100), currency, time, ``domain`` and ``metadata.cg_click_id``.
@@ -266,11 +272,12 @@ def build_from_paystack(response: Any, *, goal: Optional[str] = None, click_id: 
         },
         goal,
         click_id,
+        customer_id,
     )
 
 
 def build_from_flutterwave(
-    response: Any, *, goal: Optional[str] = None, click_id: Optional[str] = None
+    response: Any, *, goal: Optional[str] = None, click_id: Optional[str] = None, customer_id: Optional[str] = None
 ) -> Optional[PaymentConfirmationBody]:
     """Build the confirmation body from a Flutterwave v3 verify response (``GET /v3/transactions/{id}/verify`` or
     ``verify_by_reference``, or its ``data``) without sending it. Returns None when there is nothing to send.
@@ -301,10 +308,13 @@ def build_from_flutterwave(
         },
         goal,
         click_id,
+        customer_id,
     )
 
 
-def build_from_monnify(response: Any, *, goal: Optional[str] = None, click_id: Optional[str] = None) -> Optional[PaymentConfirmationBody]:
+def build_from_monnify(
+    response: Any, *, goal: Optional[str] = None, click_id: Optional[str] = None, customer_id: Optional[str] = None
+) -> Optional[PaymentConfirmationBody]:
     """Build the confirmation body from a Monnify transaction status response (``GET /api/v2/transactions/{ref}``
     or ``.../query?paymentReference=``, or its ``responseBody``; a webhook's ``eventData`` works too) without
     sending it. Returns None when there is nothing to send.
@@ -335,6 +345,7 @@ def build_from_monnify(response: Any, *, goal: Optional[str] = None, click_id: O
         },
         goal,
         click_id,
+        customer_id,
     )
 
 
@@ -342,7 +353,9 @@ def _is_no_payment_required(obj: Optional[Obj]) -> bool:
     return obj is not None and obj.get("object") == "checkout.session" and _lower(obj.get("payment_status")) == "no_payment_required"
 
 
-def build_from_stripe(obj: Any, *, goal: Optional[str] = None, click_id: Optional[str] = None) -> Optional[PaymentConfirmationBody]:
+def build_from_stripe(
+    obj: Any, *, goal: Optional[str] = None, click_id: Optional[str] = None, customer_id: Optional[str] = None
+) -> Optional[PaymentConfirmationBody]:
     """Build the confirmation body from a Stripe PaymentIntent (``pi_...``) or Checkout Session (``cs_...``)
     object without sending it. Returns None when there is nothing to send (for example a session with
     ``payment_status: "no_payment_required"``).
@@ -376,6 +389,7 @@ def build_from_stripe(obj: Any, *, goal: Optional[str] = None, click_id: Optiona
             {"provider": Provider.STRIPE.value, "reference": reference, "status": status, "amount": _amount(amount, shift), **common},
             goal,
             click_id,
+            customer_id,
         )
     if kind == "checkout.session":
         payment_status = _lower(o.get("payment_status"))
@@ -398,6 +412,7 @@ def build_from_stripe(obj: Any, *, goal: Optional[str] = None, click_id: Optiona
             },
             goal,
             click_id,
+            customer_id,
         )
     return None
 
@@ -418,6 +433,7 @@ def build_confirm_wire(
     goal: Optional[str] = None,
     test: Optional[bool] = None,
     extra: Optional[Mapping[str, Any]] = None,
+    customer_id: Optional[str] = None,
 ) -> PaymentConfirmationBody:
     """Validate ``confirm`` parameters and build the wire body (SPEC 22.2). Raises :class:`InvalidRequestError`."""
     if isinstance(provider, Provider):
@@ -458,6 +474,7 @@ def build_confirm_wire(
         "click_id": click_id,
         "goal": goal,
         "test": test,
+        "customer_id": customer_id,
         **dict(extra or {}),
     }
     return cast(PaymentConfirmationBody, {k: v for k, v in wire.items() if v is not None})
@@ -475,7 +492,20 @@ _BUILDERS = {
 def _confirm_kwargs(body: PaymentConfirmationBody) -> Dict[str, Any]:
     b = cast(Dict[str, Any], body)
     return {
-        k: b.get(k) for k in ("provider", "reference", "status", "amount", "currency", "occurred_at", "aliases", "click_id", "goal", "test")
+        k: b.get(k)
+        for k in (
+            "provider",
+            "reference",
+            "status",
+            "amount",
+            "currency",
+            "occurred_at",
+            "aliases",
+            "click_id",
+            "goal",
+            "test",
+            "customer_id",
+        )
     }
 
 
@@ -484,29 +514,31 @@ class _Builders:
 
     @staticmethod
     def build_from_paystack(
-        response: Any, *, goal: Optional[str] = None, click_id: Optional[str] = None
+        response: Any, *, goal: Optional[str] = None, click_id: Optional[str] = None, customer_id: Optional[str] = None
     ) -> Optional[PaymentConfirmationBody]:
         """See :func:`clikgate.build_from_paystack`."""
-        return build_from_paystack(response, goal=goal, click_id=click_id)
+        return build_from_paystack(response, goal=goal, click_id=click_id, customer_id=customer_id)
 
     @staticmethod
     def build_from_flutterwave(
-        response: Any, *, goal: Optional[str] = None, click_id: Optional[str] = None
+        response: Any, *, goal: Optional[str] = None, click_id: Optional[str] = None, customer_id: Optional[str] = None
     ) -> Optional[PaymentConfirmationBody]:
         """See :func:`clikgate.build_from_flutterwave`."""
-        return build_from_flutterwave(response, goal=goal, click_id=click_id)
+        return build_from_flutterwave(response, goal=goal, click_id=click_id, customer_id=customer_id)
 
     @staticmethod
     def build_from_monnify(
-        response: Any, *, goal: Optional[str] = None, click_id: Optional[str] = None
+        response: Any, *, goal: Optional[str] = None, click_id: Optional[str] = None, customer_id: Optional[str] = None
     ) -> Optional[PaymentConfirmationBody]:
         """See :func:`clikgate.build_from_monnify`."""
-        return build_from_monnify(response, goal=goal, click_id=click_id)
+        return build_from_monnify(response, goal=goal, click_id=click_id, customer_id=customer_id)
 
     @staticmethod
-    def build_from_stripe(obj: Any, *, goal: Optional[str] = None, click_id: Optional[str] = None) -> Optional[PaymentConfirmationBody]:
+    def build_from_stripe(
+        obj: Any, *, goal: Optional[str] = None, click_id: Optional[str] = None, customer_id: Optional[str] = None
+    ) -> Optional[PaymentConfirmationBody]:
         """See :func:`clikgate.build_from_stripe`."""
-        return build_from_stripe(obj, goal=goal, click_id=click_id)
+        return build_from_stripe(obj, goal=goal, click_id=click_id, customer_id=customer_id)
 
 
 class Payments(_Builders):
@@ -530,10 +562,14 @@ class Payments(_Builders):
         goal: Optional[str] = None,
         test: Optional[bool] = None,
         extra: Optional[Mapping[str, Any]] = None,
+        customer_id: Optional[str] = None,
         request_options: Optional[RequestOptions] = None,
     ) -> PaymentConfirmation:
         """Confirm a payment your server has verified (``POST /v1/payments/confirmations``). Also for refunds
         (``status="refunded"``, ``amount`` = the refunded amount).
+
+        ``customer_id`` is your customer ID for the customer who paid (1-128 characters, as you send it to
+        ``identify_user``), so repeat payments from the same customer are recognised. It is refused in private mode.
 
         Example::
 
@@ -541,7 +577,7 @@ class Payments(_Builders):
             clikgate.payments.confirm(provider="paystack", reference="T_ref_001", status="success", amount="7500.00", currency="NGN")
         """
         body = build_confirm_wire(
-            provider, reference, status, amount, amount_minor, currency, occurred_at, aliases, click_id, goal, test, extra
+            provider, reference, status, amount, amount_minor, currency, occurred_at, aliases, click_id, goal, test, extra, customer_id
         )
         if self._core.guard_state().guard:
             guard_payload("payment_confirmation", body)
@@ -549,9 +585,15 @@ class Payments(_Builders):
         return cast(PaymentConfirmation, data)
 
     def _send(
-        self, gateway: str, response: Any, goal: Optional[str], click_id: Optional[str], request_options: Optional[RequestOptions]
+        self,
+        gateway: str,
+        response: Any,
+        goal: Optional[str],
+        click_id: Optional[str],
+        request_options: Optional[RequestOptions],
+        customer_id: Optional[str] = None,
     ) -> Optional[PaymentConfirmation]:
-        body = _BUILDERS[gateway](response, goal=goal, click_id=click_id)
+        body = _BUILDERS[gateway](response, goal=goal, click_id=click_id, customer_id=customer_id)
         if body is None:
             if not (gateway == "Stripe" and _is_no_payment_required(_as_obj(response))):
                 self._core.warn(
@@ -562,7 +604,13 @@ class Payments(_Builders):
         return self.confirm(**_confirm_kwargs(body), request_options=request_options)
 
     def from_paystack(
-        self, response: Any, *, goal: Optional[str] = None, click_id: Optional[str] = None, request_options: Optional[RequestOptions] = None
+        self,
+        response: Any,
+        *,
+        goal: Optional[str] = None,
+        click_id: Optional[str] = None,
+        customer_id: Optional[str] = None,
+        request_options: Optional[RequestOptions] = None,
     ) -> Optional[PaymentConfirmation]:
         """Send a Paystack verify response, right after your own ``GET /transaction/verify/{reference}`` call.
         Only the reference, status, amount (÷ 100), currency, time, test flag and ``metadata.cg_click_id`` are sent.
@@ -573,10 +621,16 @@ class Payments(_Builders):
             verify = paystack.get(f"/transaction/verify/{reference}").json()  # your own call, with your key
             clikgate.payments.from_paystack(verify, goal="order_paid")
         """
-        return self._send("Paystack", response, goal, click_id, request_options)
+        return self._send("Paystack", response, goal, click_id, request_options, customer_id)
 
     def from_flutterwave(
-        self, response: Any, *, goal: Optional[str] = None, click_id: Optional[str] = None, request_options: Optional[RequestOptions] = None
+        self,
+        response: Any,
+        *,
+        goal: Optional[str] = None,
+        click_id: Optional[str] = None,
+        customer_id: Optional[str] = None,
+        request_options: Optional[RequestOptions] = None,
     ) -> Optional[PaymentConfirmation]:
         """Send a Flutterwave verify response, right after your own ``GET /v3/transactions/{id}/verify`` call.
 
@@ -584,10 +638,16 @@ class Payments(_Builders):
 
             clikgate.payments.from_flutterwave(flutterwave.get(f"/v3/transactions/{tx_id}/verify").json())
         """
-        return self._send("Flutterwave", response, goal, click_id, request_options)
+        return self._send("Flutterwave", response, goal, click_id, request_options, customer_id)
 
     def from_monnify(
-        self, response: Any, *, goal: Optional[str] = None, click_id: Optional[str] = None, request_options: Optional[RequestOptions] = None
+        self,
+        response: Any,
+        *,
+        goal: Optional[str] = None,
+        click_id: Optional[str] = None,
+        customer_id: Optional[str] = None,
+        request_options: Optional[RequestOptions] = None,
     ) -> Optional[PaymentConfirmation]:
         """Send a Monnify transaction status response, right after your own ``GET /api/v2/transactions/{ref}`` call.
 
@@ -595,10 +655,16 @@ class Payments(_Builders):
 
             clikgate.payments.from_monnify(monnify.get(f"/api/v2/transactions/{quote(ref)}").json())
         """
-        return self._send("Monnify", response, goal, click_id, request_options)
+        return self._send("Monnify", response, goal, click_id, request_options, customer_id)
 
     def from_stripe(
-        self, obj: Any, *, goal: Optional[str] = None, click_id: Optional[str] = None, request_options: Optional[RequestOptions] = None
+        self,
+        obj: Any,
+        *,
+        goal: Optional[str] = None,
+        click_id: Optional[str] = None,
+        customer_id: Optional[str] = None,
+        request_options: Optional[RequestOptions] = None,
     ) -> Optional[PaymentConfirmation]:
         """Send a Stripe PaymentIntent or Checkout Session you retrieved, or received in a webhook you verified.
         A session with ``no_payment_required`` sends nothing and returns None.
@@ -607,7 +673,7 @@ class Payments(_Builders):
 
             clikgate.payments.from_stripe(stripe.PaymentIntent.retrieve(intent_id))
         """
-        return self._send("Stripe", obj, goal, click_id, request_options)
+        return self._send("Stripe", obj, goal, click_id, request_options, customer_id)
 
 
 class AsyncPayments(_Builders):
@@ -631,6 +697,7 @@ class AsyncPayments(_Builders):
         goal: Optional[str] = None,
         test: Optional[bool] = None,
         extra: Optional[Mapping[str, Any]] = None,
+        customer_id: Optional[str] = None,
         request_options: Optional[RequestOptions] = None,
     ) -> PaymentConfirmation:
         """Async :meth:`Payments.confirm`.
@@ -640,7 +707,7 @@ class AsyncPayments(_Builders):
             await clikgate.payments.confirm(provider="paystack", reference="T_ref_001", status="success", amount="7500.00", currency="NGN")
         """
         body = build_confirm_wire(
-            provider, reference, status, amount, amount_minor, currency, occurred_at, aliases, click_id, goal, test, extra
+            provider, reference, status, amount, amount_minor, currency, occurred_at, aliases, click_id, goal, test, extra, customer_id
         )
         if (await self._core.guard_state()).guard:
             guard_payload("payment_confirmation", body)
@@ -648,9 +715,15 @@ class AsyncPayments(_Builders):
         return cast(PaymentConfirmation, data)
 
     async def _send(
-        self, gateway: str, response: Any, goal: Optional[str], click_id: Optional[str], request_options: Optional[RequestOptions]
+        self,
+        gateway: str,
+        response: Any,
+        goal: Optional[str],
+        click_id: Optional[str],
+        request_options: Optional[RequestOptions],
+        customer_id: Optional[str] = None,
     ) -> Optional[PaymentConfirmation]:
-        body = _BUILDERS[gateway](response, goal=goal, click_id=click_id)
+        body = _BUILDERS[gateway](response, goal=goal, click_id=click_id, customer_id=customer_id)
         if body is None:
             if not (gateway == "Stripe" and _is_no_payment_required(_as_obj(response))):
                 self._core.warn(
@@ -661,7 +734,13 @@ class AsyncPayments(_Builders):
         return await self.confirm(**_confirm_kwargs(body), request_options=request_options)
 
     async def from_paystack(
-        self, response: Any, *, goal: Optional[str] = None, click_id: Optional[str] = None, request_options: Optional[RequestOptions] = None
+        self,
+        response: Any,
+        *,
+        goal: Optional[str] = None,
+        click_id: Optional[str] = None,
+        customer_id: Optional[str] = None,
+        request_options: Optional[RequestOptions] = None,
     ) -> Optional[PaymentConfirmation]:
         """Async :meth:`Payments.from_paystack`: right after your own Paystack verification.
 
@@ -669,10 +748,16 @@ class AsyncPayments(_Builders):
 
             await clikgate.payments.from_paystack(verify, goal="order_paid")
         """
-        return await self._send("Paystack", response, goal, click_id, request_options)
+        return await self._send("Paystack", response, goal, click_id, request_options, customer_id)
 
     async def from_flutterwave(
-        self, response: Any, *, goal: Optional[str] = None, click_id: Optional[str] = None, request_options: Optional[RequestOptions] = None
+        self,
+        response: Any,
+        *,
+        goal: Optional[str] = None,
+        click_id: Optional[str] = None,
+        customer_id: Optional[str] = None,
+        request_options: Optional[RequestOptions] = None,
     ) -> Optional[PaymentConfirmation]:
         """Async :meth:`Payments.from_flutterwave`: right after your own Flutterwave verification.
 
@@ -680,10 +765,16 @@ class AsyncPayments(_Builders):
 
             await clikgate.payments.from_flutterwave(verify)
         """
-        return await self._send("Flutterwave", response, goal, click_id, request_options)
+        return await self._send("Flutterwave", response, goal, click_id, request_options, customer_id)
 
     async def from_monnify(
-        self, response: Any, *, goal: Optional[str] = None, click_id: Optional[str] = None, request_options: Optional[RequestOptions] = None
+        self,
+        response: Any,
+        *,
+        goal: Optional[str] = None,
+        click_id: Optional[str] = None,
+        customer_id: Optional[str] = None,
+        request_options: Optional[RequestOptions] = None,
     ) -> Optional[PaymentConfirmation]:
         """Async :meth:`Payments.from_monnify`: right after your own Monnify status check.
 
@@ -691,10 +782,16 @@ class AsyncPayments(_Builders):
 
             await clikgate.payments.from_monnify(status)
         """
-        return await self._send("Monnify", response, goal, click_id, request_options)
+        return await self._send("Monnify", response, goal, click_id, request_options, customer_id)
 
     async def from_stripe(
-        self, obj: Any, *, goal: Optional[str] = None, click_id: Optional[str] = None, request_options: Optional[RequestOptions] = None
+        self,
+        obj: Any,
+        *,
+        goal: Optional[str] = None,
+        click_id: Optional[str] = None,
+        customer_id: Optional[str] = None,
+        request_options: Optional[RequestOptions] = None,
     ) -> Optional[PaymentConfirmation]:
         """Async :meth:`Payments.from_stripe`: a PaymentIntent or Checkout Session you retrieved or verified.
 
@@ -702,4 +799,4 @@ class AsyncPayments(_Builders):
 
             await clikgate.payments.from_stripe(intent)
         """
-        return await self._send("Stripe", obj, goal, click_id, request_options)
+        return await self._send("Stripe", obj, goal, click_id, request_options, customer_id)

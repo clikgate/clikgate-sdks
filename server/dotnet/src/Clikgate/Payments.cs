@@ -61,6 +61,12 @@ public sealed class PaymentConfirmParams
     /// <summary>True for a gateway test payment; must match the API key's mode.</summary>
     public bool? Test { get; set; }
 
+    /// <summary>
+    /// Your customer ID for the customer who paid (1-128 characters, as you send it to <c>IdentifyUserAsync</c>), so
+    /// repeat payments from the same customer are recognised. Refused in private mode.
+    /// </summary>
+    public string? CustomerId { get; set; }
+
     /// <summary>Additional wire fields, merged last (forward compatibility). Checked by the private-mode guard.</summary>
     public IDictionary<string, object?>? Extra { get; set; }
 }
@@ -73,6 +79,9 @@ public sealed class PaymentHelperOptions
 
     /// <summary>A click ID; wins over the <c>cg_click_id</c> in the gateway metadata.</summary>
     public string? ClickId { get; set; }
+
+    /// <summary>Your customer ID for the customer who paid, so repeat payments from the same customer are recognised. Refused in private mode.</summary>
+    public string? CustomerId { get; set; }
 }
 
 /// <summary>A payment confirmation (<c>pcf_…</c>).</summary>
@@ -300,6 +309,7 @@ public sealed class Payments
         Put("click_id", p.ClickId);
         Put("goal", p.Goal);
         Put("test", p.Test);
+        Put("customer_id", p.CustomerId);
         if (p.Extra is not null)
         {
             foreach (var kv in p.Extra)
@@ -458,6 +468,10 @@ public static class PaymentHelpers
         if (options?.ClickId is { } click)
         {
             body["click_id"] = click;
+        }
+        if (options?.CustomerId is { } customer)
+        {
+            body["customer_id"] = customer;
         }
         return (body, false);
     }

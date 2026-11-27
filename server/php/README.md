@@ -235,6 +235,7 @@ $clikgate->payments->confirm(['provider' => Provider::Paystack, 'reference' => '
 - The helpers read only the reference, status, amount, currency, time, test flag and `cg_click_id` metadata. They never read or send customer details or the whole response. The response can be the decoded array or the raw JSON text; JSON text keeps every digit exact.
 - Amounts are exact decimals in normal units, and floats are never used: Paystack `750000` (kobo) is sent as `'7500'`, and Stripe `2000` USD as `'20'`.
 - A helper returns the confirmation, or `null` when there is nothing to send (warning `unrecognised_payment_response`). `buildFromPaystack()` and the other `buildFrom*()` methods return the body without sending it.
+- `customerId` (a `confirm()` option and a helper option): your customer ID for the customer who paid, the same ID you send to `identifyUser()`, so repeat payments from the same customer are recognised and their first payment is counted once. 1-128 characters; refused in private mode (`PrivateModeFieldRejectedException` before sending, `422` from the API).
 - `confirm()` checks `provider`, `reference`, `status` (`success`, `partial`, `pending`, `failed`, `refunded`, `reversed`), `amount` or `amountMinor`, `currency`, `aliases` (at most 5), `clickId`, `goal`, `test` and `occurredAt` locally, and throws `InvalidRequestException` before anything is sent.
 - In private mode every one of those fields is allowed. Anything extra is refused.
 - Payments need the Starter plan or above: on Free the API answers `403 plan_feature_unavailable` (`PermissionException`, `getRequiredPlan()` is `starter`).
@@ -253,7 +254,7 @@ if (EventType::GoalCompleted === $event->type) {
 ```
 
 - Pass the **raw** body. Deliveries are at-least-once: dedupe on `$event->id`.
-- `$event` is a `Clikgate\Model\WebhookEvent` (`->id`, `->type`, `->apiVersion`, `->createdAt`, `->organizationId`, `->livemode`, `->data`). The typed accessors `asReferral()`, `asReferrer()`, `asGoalEvent()`, `asInstall()`, `asPayment()`, `asConversion()` and `asDeviceChange()` (`person.device_changed`) return the model for their family of events (`referral.*`, …) and `null` for any other event. `Clikgate\Enum\EventType` holds every event type as a string constant, so compare `$event->type` with it directly. Array access keeps working: `$event['type']`, `$event['data']['object']`.
+- `$event` is a `Clikgate\Model\WebhookEvent` (`->id`, `->type`, `->apiVersion`, `->createdAt`, `->organizationId`, `->livemode`, `->data`). The typed accessors `asReferral()`, `asReferrer()`, `asGoalEvent()`, `asInstall()`, `asPayment()`, `asConversion()`, `asDeviceChange()` (`person.device_changed`) and `asAlreadyReferred()` (`referral.already_referred`: the attempt's IDs and the `winningReferralId` and `winningProgramId` that got the credit) return the model for their family of events (`referral.*`, …) and `null` for any other event. `Clikgate\Enum\EventType` holds every event type as a string constant, so compare `$event->type` with it directly. Array access keeps working: `$event['type']`, `$event['data']['object']`.
 - Use `Webhooks::verifyAny($body, $header, [$newSecret, $oldSecret])` while you rotate your own secrets.
 
 ## Private mode
@@ -294,6 +295,14 @@ $clikgate->referrals->qualify('ref_01J…', ['reason' => 'Checked by support']);
 $jobs = $clikgate->referrals->importReferrers('rpg_01J…', [['customerId' => 'user-42', 'externalCode' => 'ADA-OLD']]); // batches of 1000
 $clikgate->referrals->blockReferrer($referrer->id, ['reason' => 'Fake installs']);
 
+// Your organisation's default programme, without its ID (it covers your website and every app)
+$mine = $clikgate->referrals->getOrCreateDefaultReferrer(['customerId' => (string) $user->id, 'appId' => 'app_01J…']);
+// Programmes: archive (never deleted), restore (comes back paused), pause, resume, make the default
+$program = $clikgate->referrals->archiveProgram('rpg_01J…');
+$clikgate->referrals->restoreProgram('rpg_01J…');
+$clikgate->referrals->resumeProgram('rpg_01J…');                                       // or pauseProgram
+$clikgate->referrals->makeDefaultProgram('rpg_01J…');                                  // ['appId' => …] for one app's default
+
 $request = $clikgate->privacy->createRequest(['type' => 'erasure', 'subjectType' => 'customer_user', 'subjectId' => (string) $user->id]);
 $person = $clikgate->people->setLabel('per_01J…', 'Ada (VIP)');
 foreach ($clikgate->people->search('Ada') as $match) { echo $match->id, "\n"; }
@@ -303,6 +312,9 @@ $redemption = $clikgate->codes->redeem(['externalId' => 'POS-991', 'code' => 'AD
 
 - Reward amounts: `amountMinor` is the integer the API sends (minor units); `amount` is the same amount in normal units as an exact decimal string with the currency's decimals (`50000` NGN is `'500.00'`, `1500` JPY is `'1500'`).
 - `getOrCreateReferrer()` params: `code` is your own exact Clikgate code for a new referrer instead of a generated one (3-32 letters, digits, `-` or `_`, stored exactly as you send it and unique in your organisation ignoring case: a taken code throws `ConflictException` `code_taken` (409), another format `InvalidRequestException` `invalid_code` (422), and a code that ends like a share link ending, a hyphen and one letter such as `ADA-w`, `InvalidRequestException` `reserved_link_ending` (422)); `externalCode` (2-64 characters) is an extra code from an older referral system that keeps working alongside the Clikgate code. Both apply only when the referrer is created: an existing referrer is returned unchanged. `updateReferrer($id, ['externalCode' => …])` replaces the extra code later; the Clikgate `code` can't be changed. Laravel: `Clikgate::referrals()->getOrCreateReferrer(...)` takes the same params.
+- **The default programme.** Every organisation has a default referral programme in Live and one in Test (`is_default`), covering your website and every app (`$program->isDefault`). `getOrCreateDefaultReferrer()` puts the referrer in it; with `appId`, that app's own default programme is used when it has one, and the referrer's link opens that app (`getOrCreateReferrer()` takes `appId` too). A new referrer in a paused or archived programme throws `ConflictException` (`program_paused`, `program_archived`), and so does `no_destination` while your organisation has neither a website nor an app; an app outside the programme throws `InvalidRequestException` (`unknown_app`).
+- **Programmes.** `archiveProgram()` keeps the programme's links and codes working, takes no new referrers or referrals and lets in-flight referrals finish. The default (your organisation's or an app's) can't be archived (`ConflictException`, `default_program`): make another programme the default first. `restoreProgram()` brings it back paused. Each returns a `Clikgate\Model\ReferralProgram` with `isDefault`, `defaultForAppId`, `locked` (the plan doesn't include referrals), `archivedAt` and `qualification` (`null` while no rule is set: referrals are recorded but never qualify, and `qualify()` throws `ConflictException` `qualification_not_set`).
+- **One new user, one programme.** A new user is credited in the first programme whose link or code they used. A later attempt in another programme is a referral with status `already_referred`, plus `winningReferralId` and `winningProgramId`; it earns nothing. An existing webhook endpoint receives `referral.already_referred` only once you add it to the endpoint's subscribed events (Developers › Webhooks in the dashboard); endpoints subscribed to every event get it automatically.
 - `findReferrer()` returns `null` only for a 404; every other error throws. The installs lookups currently need `appId`.
 
 ## Errors

@@ -235,7 +235,10 @@ public sealed record Referral : WireRecord
     /// <summary>The referrer.</summary>
     public string? ReferrerId => Str("referrer_id");
 
-    /// <summary><c>in_progress</c>, <c>holding</c>, <c>qualified</c>, <c>disqualified</c>, <c>rejected</c>, … (new statuses can appear).</summary>
+    /// <summary>
+    /// <c>installed</c>, <c>signed_up</c>, <c>in_progress</c>, <c>holding</c>, <c>qualified</c>, <c>disqualified</c>,
+    /// <c>rejected</c> or <c>already_referred</c> (credited in another programme first); new statuses can appear.
+    /// </summary>
     public string? Status => Str("status");
 
     /// <summary>How the referee arrived: <c>link</c>, <c>code</c>, …</summary>
@@ -300,6 +303,144 @@ public sealed record Referral : WireRecord
 
     /// <summary>The program's reward when the referral qualified (wire <c>reward_snapshot</c>); null when there was none.</summary>
     public RewardInfo? Reward => Object("reward_snapshot", o => new RewardInfo(o));
+
+    /// <summary>For an <c>already_referred</c> attempt: the referral (in another programme) that got the credit; else null.</summary>
+    public string? WinningReferralId => Str("winning_referral_id");
+
+    /// <summary>For an <c>already_referred</c> attempt: the programme that got the credit; else null.</summary>
+    public string? WinningProgramId => Str("winning_program_id");
+
+    /// <summary>Created.</summary>
+    public DateTimeOffset? CreatedAt => Time("created_at");
+
+    /// <summary>Last changed.</summary>
+    public DateTimeOffset? UpdatedAt => Time("updated_at");
+
+    /// <summary>True in live mode.</summary>
+    public bool? Livemode => Bool("livemode");
+}
+
+/// <summary>
+/// A new user's later referral attempt in another programme, as <c>referral.already_referred</c> webhooks show it
+/// (<see cref="WebhookEvent.AsAlreadyReferred"/>): the IDs only. A new user is credited in one programme only, the first
+/// whose link or code they used.
+/// </summary>
+public sealed record ReferralAlreadyReferred : WireRecord
+{
+    /// <summary>Wraps the object.</summary>
+    public ReferralAlreadyReferred(JsonObject? raw)
+        : base(raw)
+    {
+    }
+
+    /// <summary>This attempt (<c>ref_…</c>; final, it earns nothing).</summary>
+    public string? Id => Str("id");
+
+    /// <summary>The programme that recorded the attempt.</summary>
+    public string? ProgramId => Str("program_id");
+
+    /// <summary>The referrer whose link or code was used.</summary>
+    public string? ReferrerId => Str("referrer_id");
+
+    /// <summary><c>already_referred</c>.</summary>
+    public string? Status => Str("status");
+
+    /// <summary><c>already_referred</c>.</summary>
+    public string? Reason => Str("reason");
+
+    /// <summary>The referral that got the credit.</summary>
+    public string? WinningReferralId => Str("winning_referral_id");
+
+    /// <summary>The programme that got the credit.</summary>
+    public string? WinningProgramId => Str("winning_program_id");
+
+    /// <summary>When the attempt was recorded.</summary>
+    public DateTimeOffset? CreatedAt => Time("created_at");
+}
+
+/// <summary>
+/// A referral programme. Every organisation has a default one in Live and one in Test (<see cref="IsDefault"/>),
+/// covering the website and every app.
+/// </summary>
+public sealed record ReferralProgram : WireRecord
+{
+    /// <summary>Wraps a programme object.</summary>
+    public ReferralProgram(JsonObject? raw)
+        : base(raw)
+    {
+    }
+
+    /// <summary>The programme ID (<c>rpg_…</c>).</summary>
+    public string? Id => Str("id");
+
+    /// <summary>The name.</summary>
+    public string? Name => Str("name");
+
+    /// <summary><c>active</c>, <c>paused</c> or <c>archived</c> (new statuses can appear).</summary>
+    public string? Status => Str("status");
+
+    /// <summary>The programme's apps.</summary>
+    public IReadOnlyList<string> AppIds => Strings("app_ids");
+
+    /// <summary>The domain of its referral links.</summary>
+    public string? LinkDomain => Str("link_domain");
+
+    /// <summary>The ID of that domain.</summary>
+    public string? LinkDomainId => Str("link_domain_id");
+
+    /// <summary>Defaults of its referral links.</summary>
+    public JsonObject LinkDefaults => Raw["link_defaults"] as JsonObject ?? [];
+
+    /// <summary>How codes are made.</summary>
+    public JsonObject CodeFormat => Raw["code_format"] as JsonObject ?? [];
+
+    /// <summary>The URL patterns codes open with (<c>/r/{code}</c>).</summary>
+    public IReadOnlyList<string> CodeUrlPatterns => Strings("code_url_patterns");
+
+    /// <summary>True when people can type a code in the app.</summary>
+    public bool AllowManualCodeEntry => Bool("allow_manual_code_entry") ?? false;
+
+    /// <summary>How many days after install a code can be typed.</summary>
+    public long? ManualCodeEntryWindowDays => Long("manual_code_entry_window_days");
+
+    /// <summary>True when the app can create referral links.</summary>
+    public bool ClientLinkCreation => Bool("client_link_creation") ?? false;
+
+    /// <summary>True when the app must send an identity token.</summary>
+    public bool RequireIdentityToken => Bool("require_identity_token") ?? false;
+
+    /// <summary>True when probabilistic matches can create referrals.</summary>
+    public bool AllowProbabilistic => Bool("allow_probabilistic") ?? false;
+
+    /// <summary>The attribution window in days.</summary>
+    public long? AttributionWindowDays => Long("attribution_window_days");
+
+    /// <summary>The qualification rule; null while not set (referrals are recorded but never qualify).</summary>
+    public JsonObject? Qualification => Raw["qualification"] as JsonObject;
+
+    /// <summary>The fraud rules.</summary>
+    public JsonObject Fraud => Raw["fraud"] as JsonObject ?? [];
+
+    /// <summary>True once the programme has a referrer (its apps and link domain can't change after that).</summary>
+    public bool HasReferrers => Bool("has_referrers") ?? false;
+
+    /// <summary>Reward information for your records; null when there is none.</summary>
+    public RewardInfo? Reward => Object("reward", o => new RewardInfo(o));
+
+    /// <summary>The organisation's default programme for this mode. It can't be archived.</summary>
+    public bool IsDefault => Bool("is_default") ?? false;
+
+    /// <summary>The app this programme is the default for, if any. It can't be archived.</summary>
+    public string? DefaultForAppId => Str("default_for_app_id");
+
+    /// <summary>True while the organisation's plan doesn't include referrals.</summary>
+    public bool Locked => Bool("locked") ?? false;
+
+    /// <summary>False while its links have nowhere to send people (no app or website): creating one answers <c>no_destination</c>.</summary>
+    public bool HasDestination => Bool("has_destination") ?? true;
+
+    /// <summary>When it was archived, else null.</summary>
+    public DateTimeOffset? ArchivedAt => Time("archived_at");
 
     /// <summary>Created.</summary>
     public DateTimeOffset? CreatedAt => Time("created_at");

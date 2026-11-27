@@ -7,7 +7,7 @@ Signatures are shown in each language's own syntax, with comments and bodies rem
 
 ## Mobile
 
-### Flutter: `clikgate_flutter` 2.1.6
+### Flutter: `clikgate_flutter` 2.1.8
 
 `import 'package:clikgate_flutter/clikgate_flutter.dart';` Every method is static on `Clikgate`.
 
@@ -57,7 +57,7 @@ class ClikgateDeepLink {
 }
 ```
 
-### React Native and Expo: `@clikgate/react-native` 2.1.6
+### React Native and Expo: `@clikgate/react-native` 2.1.8
 
 `import { Clikgate } from '@clikgate/react-native';`
 
@@ -75,7 +75,7 @@ const Clikgate: {
   setTrackingEnabled(enabled: boolean): Promise<void>;
   setPushToken(token: string | null | undefined, options: {provider: PushProvider}): Promise<void>;
   handleUrl(url: string): Promise<boolean>;
-  getRequestContext(): Promise<ClikgateRequestContext>;
+  getRequestContext(options?: {wait?: boolean;}): Promise<ClikgateRequestContext>;
   reportServerError(code: string, feature?: string | null): Promise<void>;
   setConsent(consent: ClikgateConsentUpdate): Promise<void>;
   getConsent(): Promise<ClikgateConsent>;
@@ -137,7 +137,7 @@ type ClikgateLogLevel = 'verbose' | 'debug' | 'info' | 'warn' | 'error' | 'none'
 
 Expo config plugin props (`app.json` › `plugins` › `["@clikgate/react-native", {…}]`): `linkDomains` (live domains: the app link subdomain and custom domains, never a shared domain), `testLinkDomain` (the app test subdomain, e.g. `"yourapp.dev.ciz.to"`), `testVariants` (default `["development", "preview"]`), `uriScheme`, `enableBackgroundRemoteNotifications`, `enableWhatsAppSharing`.
 
-### Android: `com.clikgate:clikgate-android:2.1.6`
+### Android: `com.clikgate:clikgate-android:2.1.8`
 
 `import com.clikgate.Clikgate` (and `com.clikgate.ClikgateOptions`, `com.clikgate.Provider`, `com.clikgate.GoalStatus`). Every method is on the `Clikgate` object.
 
@@ -186,7 +186,7 @@ class Provider { companion object { val PAYSTACK: Provider; val FLUTTERWAVE: Pro
 data class ClikgateDeepLink(val url: String?, val path: String?, val data: Map<String, Any?>, val isDeferred: Boolean, val clickId: String?, val matchType: String?, val link: ClikgateLink?, val referral: Referral?, val blockMessage: String? = null)
 ```
 
-### iOS: pod `Clikgate` / Swift package `clikgate-ios-sdk` 2.1.6
+### iOS: pod `Clikgate` / Swift package `clikgate-ios-sdk` 2.1.8
 
 `import Clikgate`. `configure` is static; everything else is on `Clikgate.shared`.
 
@@ -264,7 +264,7 @@ Constants: `Clikgate.GoalStatus` (`COUNTED`, `WAITING`, `REFUSED`); `Clikgate.Pr
 
 ## Server
 
-### Node.js: `@clikgate/node` 2.1.1
+### Node.js: `@clikgate/node` 2.2.0
 
 `import { Clikgate, webhooks } from '@clikgate/node';` Add-ons: `@clikgate/node/express` (`clikgateMiddleware`), `@clikgate/node/fastify` (`clikgatePlugin`), `@clikgate/node/next` (`applyClikgate`, `createClikgateProxy`, `clikgateProxy`, `clikgateMiddleware`, `getClickId`, `keepRoute`, `getInstallation`).
 

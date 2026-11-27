@@ -36,6 +36,11 @@ export interface PaymentConfirmParams {
   goal?: string | null;
   /** `true` for a gateway test payment; must match the API key's mode. */
   test?: boolean | null;
+  /**
+   * Your customer ID for the customer who paid (1-128 characters, as you send it to `identifyUser`), so repeat
+   * payments from the same customer are recognised. Refused in private mode.
+   */
+  customerId?: string | null;
   /** Additional wire fields, merged last (forward compatibility). Refused in private mode. */
   extra?: Record<string, unknown>;
 }
@@ -46,6 +51,8 @@ export interface PaymentHelperOptions {
   goal?: string | null;
   /** A click ID you have yourself; wins over the `cg_click_id` in the gateway metadata. */
   clickId?: string | null;
+  /** Your customer ID for the customer who paid, so repeat payments from the same customer are recognised. Refused in private mode. */
+  customerId?: string | null;
 }
 
 /** The wire body of `POST /v1/payments/confirmations`, as the builders return it. */
@@ -61,6 +68,7 @@ export interface PaymentConfirmationBody {
   test?: boolean;
   click_id?: string;
   goal?: string;
+  customer_id?: string;
   [key: string]: unknown;
 }
 
@@ -245,6 +253,7 @@ function aliasList(reference: string, ...vs: unknown[]): string[] | undefined {
 function finish(body: Record<string, unknown>, options: PaymentHelperOptions | undefined): PaymentConfirmationBody {
   if (options?.clickId != null) body.click_id = options.clickId;
   if (options?.goal != null) body.goal = options.goal;
+  if (options?.customerId != null) body.customer_id = options.customerId;
   const out: Record<string, unknown> = {};
   for (const [k, v] of Object.entries(body)) if (v !== undefined && v !== null) out[k] = v;
   return out as PaymentConfirmationBody;
@@ -447,6 +456,7 @@ export function buildConfirmWire(core: Core | null, p: PaymentConfirmParams): Pa
     click_id: params.clickId,
     goal: params.goal,
     test: params.test,
+    customer_id: params.customerId,
     ...(params.extra ?? {}),
   };
   const out: Record<string, unknown> = {};
@@ -466,6 +476,7 @@ function bodyToParams(body: PaymentConfirmationBody): PaymentConfirmParams {
     clickId: body.click_id,
     goal: body.goal,
     test: body.test,
+    customerId: body.customer_id,
   };
 }
 

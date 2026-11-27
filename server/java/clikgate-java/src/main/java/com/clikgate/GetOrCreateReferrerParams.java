@@ -5,7 +5,8 @@ import java.util.Map;
 import org.jspecify.annotations.Nullable;
 
 /**
- * The parameters of {@link Referrals#getOrCreateReferrer(String, GetOrCreateReferrerParams)}.
+ * The parameters of {@link Referrals#getOrCreateReferrer(String, GetOrCreateReferrerParams)} and
+ * {@link Referrals#getOrCreateDefaultReferrer(GetOrCreateReferrerParams)}.
  *
  * <pre>{@code
  * GetOrCreateReferrerParams.builder().customerId(user.getId()).displayName("Ada").build();
@@ -16,12 +17,14 @@ public final class GetOrCreateReferrerParams {
   final @Nullable String displayName;
   final @Nullable String externalCode;
   final @Nullable String code;
+  final @Nullable String appId;
 
   private GetOrCreateReferrerParams(Builder b) {
     customerId = b.customerId;
     displayName = b.displayName;
     externalCode = b.externalCode;
     code = b.code;
+    appId = b.appId;
   }
 
   /** Only the customer ID. */
@@ -36,6 +39,9 @@ public final class GetOrCreateReferrerParams {
   Map<String, Object> wire() {
     Map<String, Object> m = new LinkedHashMap<>();
     m.put("customer_user_id", com.clikgate.internal.Requester.requireId(customerId, "customer_id"));
+    if (appId != null) {
+      m.put("app_id", com.clikgate.internal.Requester.requireId(appId, "app_id"));
+    }
     if (displayName != null) {
       m.put("display_name", displayName);
     }
@@ -54,8 +60,18 @@ public final class GetOrCreateReferrerParams {
     private @Nullable String displayName;
     private @Nullable String externalCode;
     private @Nullable String code;
+    private @Nullable String appId;
 
     Builder() {}
+
+    /**
+     * The app the referrer's link opens (one of the programme's apps; {@code unknown_app} otherwise). With the default
+     * programme, that app's own default programme is used when it has one.
+     */
+    public Builder appId(@Nullable String appId) {
+      this.appId = appId;
+      return this;
+    }
 
     /** The referral code to give a new referrer (default: one Clikgate makes up). An existing referrer keeps theirs. */
     public Builder code(@Nullable String code) {

@@ -215,9 +215,11 @@ public final class Clikgate implements AutoCloseable {
   }
 
   /**
-   * Referrals: {@code getOrCreateReferrer}, {@code getReferrer}, {@code findReferrer}, {@code get}, {@code list},
-   * {@code qualify}, {@code disqualify}, {@code completeStep}, {@code importReferrers}, {@code blockReferrer},
-   * {@code unblockReferrer} and {@code updateReferrer}.
+   * Referrals: {@code getOrCreateReferrer}, {@code getOrCreateDefaultReferrer}, {@code getReferrer},
+   * {@code findReferrer}, {@code get}, {@code list}, {@code qualify}, {@code disqualify}, {@code completeStep},
+   * {@code importReferrers}, {@code blockReferrer}, {@code unblockReferrer}, {@code updateReferrer}, and the
+   * programme's {@code pauseProgram}, {@code resumeProgram}, {@code archiveProgram}, {@code restoreProgram} and
+   * {@code makeDefaultProgram}.
    */
   public Referrals referrals() {
     return referrals;

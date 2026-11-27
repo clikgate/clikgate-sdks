@@ -24,7 +24,11 @@ public final class Referral extends WireObject {
     return string("referrer_id");
   }
 
-  /** {@code in_progress}, {@code holding}, {@code qualified}, {@code disqualified}, {@code rejected}, ... (a plain string: new statuses can appear). */
+  /**
+   * {@code installed}, {@code signed_up}, {@code in_progress}, {@code holding}, {@code qualified}, {@code disqualified},
+   * {@code rejected} or {@code already_referred} (credited in another programme first); a plain string: new statuses
+   * can appear.
+   */
   public @Nullable String getStatus() {
     return string("status");
   }
@@ -128,6 +132,16 @@ public final class Referral extends WireObject {
    */
   public @Nullable RewardInfo getReward() {
     return object("reward_snapshot", RewardInfo::new);
+  }
+
+  /** For an {@code already_referred} attempt: the referral (in another programme) that got the credit; else null. */
+  public @Nullable String getWinningReferralId() {
+    return string("winning_referral_id");
+  }
+
+  /** For an {@code already_referred} attempt: the programme that got the credit; else null. */
+  public @Nullable String getWinningProgramId() {
+    return string("winning_program_id");
   }
 
   public @Nullable Instant getCreatedAt() {

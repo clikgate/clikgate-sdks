@@ -8605,6 +8605,26 @@
             "description": "Clicks with this Shared as value only"
           },
           {
+            "name": "ai_source",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 40,
+                  "pattern": "^[a-z][a-z0-9_]{1,39}$"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Clicks from this AI assistant only (`chatgpt`, `perplexity`, ...)",
+              "title": "Ai Source"
+            },
+            "description": "Clicks from this AI assistant only (`chatgpt`, `perplexity`, ...)"
+          },
+          {
             "name": "limit",
             "in": "query",
             "required": false,
@@ -9276,6 +9296,26 @@
             "description": "Taps of this post link only (`pst_...`)"
           },
           {
+            "name": "ai_source",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 40,
+                  "pattern": "^[a-z][a-z0-9_]{1,39}$"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Clicks from this AI assistant only (`chatgpt`, `perplexity`, ...)",
+              "title": "Ai Source"
+            },
+            "description": "Clicks from this AI assistant only (`chatgpt`, `perplexity`, ...)"
+          },
+          {
             "name": "from",
             "in": "query",
             "required": true,
@@ -9631,6 +9671,26 @@
               "title": "Post"
             },
             "description": "Taps of this post link only (`pst_...`)"
+          },
+          {
+            "name": "ai_source",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 40,
+                  "pattern": "^[a-z][a-z0-9_]{1,39}$"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Clicks from this AI assistant only (`chatgpt`, `perplexity`, ...)",
+              "title": "Ai Source"
+            },
+            "description": "Clicks from this AI assistant only (`chatgpt`, `perplexity`, ...)"
           },
           {
             "name": "from",
@@ -14173,6 +14233,253 @@
         "responses": {
           "204": {
             "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation error (also `reserved_domain`, `invalid_url`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request (invalid parameters, mode mismatch, ...)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, invalid or expired credentials",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Missing scope, role, feature or plan (e.g. `insufficient_scope`, `feature_disabled`, `plan_upgrade_required` with `required_plan`, `plan_limit_reached`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Resource not found (or not visible to the caller)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict (duplicate, state conflict, idempotency key reuse; `slug_conflict`, `domain_in_use`, `domain_has_links`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limited (see `Retry-After`); `usage_limit_reached` when a plan meter is used up",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "x-clikgate-auth": "api_key",
+        "x-audience": "public",
+        "x-clikgate-scopes": {
+          "all_of": [
+            "apps:manage"
+          ]
+        }
+      }
+    },
+    "/v1/apps/{app_id}/download-link": {
+      "post": {
+        "tags": [
+          "Apps"
+        ],
+        "summary": "Ensure App Download Link",
+        "description": "One shareable link per app subdomain (`https://{host}/download`): opens the app, else the App Store or Google\nPlay; computers go to the app's `website_url`, else Clikgate's store page. Safe to repeat: edits made to the\nlink are kept.",
+        "operationId": "Ensure_App_Download_Link_v1_apps__app_id__download_link_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "app_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "App Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DownloadLinkResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation error (also `reserved_domain`, `invalid_url`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request (invalid parameters, mode mismatch, ...)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, invalid or expired credentials",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Missing scope, role, feature or plan (e.g. `insufficient_scope`, `feature_disabled`, `plan_upgrade_required` with `required_plan`, `plan_limit_reached`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Resource not found (or not visible to the caller)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict (duplicate, state conflict, idempotency key reuse; `slug_conflict`, `domain_in_use`, `domain_has_links`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limited (see `Retry-After`); `usage_limit_reached` when a plan meter is used up",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "x-clikgate-auth": "api_key",
+        "x-audience": "public",
+        "x-clikgate-scopes": {
+          "all_of": [
+            "apps:manage"
+          ]
+        }
+      },
+      "get": {
+        "tags": [
+          "Apps"
+        ],
+        "summary": "Fetch App Download Link",
+        "operationId": "Fetch_App_Download_Link_v1_apps__app_id__download_link_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "app_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "App Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DownloadLinkResponse"
+                }
+              }
+            }
           },
           "422": {
             "description": "Validation error (also `reserved_domain`, `invalid_url`)",
@@ -25960,6 +26267,7 @@
           "Referrals"
         ],
         "summary": "Archive Referral Program",
+        "description": "Archives the programme (a programme is never deleted). Links and codes keep working, no new referrers or\nreferrals are created, in-flight referrals finish under their rules, and the programme's leaderboards are\narchived with their final standings. The default programme can't be archived (`409 default_program`).",
         "operationId": "Archive_Referral_Program_v1_referral_programs__program_id__delete",
         "security": [
           {
@@ -26225,6 +26533,273 @@
             }
           }
         ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReferralProgramInfoResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation error (also `reserved_domain`, `invalid_url`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request (invalid parameters, mode mismatch, ...)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, invalid or expired credentials",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Missing scope, role, feature or plan (e.g. `insufficient_scope`, `feature_disabled`, `plan_upgrade_required` with `required_plan`, `plan_limit_reached`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Resource not found (or not visible to the caller)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict (duplicate, state conflict, idempotency key reuse; `slug_conflict`, `domain_in_use`, `domain_has_links`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limited (see `Retry-After`); `usage_limit_reached` when a plan meter is used up",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "x-clikgate-auth": "api_key",
+        "x-audience": "public",
+        "x-clikgate-scopes": {
+          "all_of": [
+            "links:write"
+          ]
+        }
+      }
+    },
+    "/v1/referral-programs/{program_id}/restore": {
+      "post": {
+        "tags": [
+          "Referrals"
+        ],
+        "summary": "Restore Referral Program",
+        "description": "An archived programme comes back paused; resume it to take new referrals. It doesn't become the default.",
+        "operationId": "Restore_Referral_Program_v1_referral_programs__program_id__restore_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "program_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Program Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReferralProgramInfoResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation error (also `reserved_domain`, `invalid_url`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request (invalid parameters, mode mismatch, ...)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, invalid or expired credentials",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Missing scope, role, feature or plan (e.g. `insufficient_scope`, `feature_disabled`, `plan_upgrade_required` with `required_plan`, `plan_limit_reached`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Resource not found (or not visible to the caller)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict (duplicate, state conflict, idempotency key reuse; `slug_conflict`, `domain_in_use`, `domain_has_links`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limited (see `Retry-After`); `usage_limit_reached` when a plan meter is used up",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "x-clikgate-auth": "api_key",
+        "x-audience": "public",
+        "x-clikgate-scopes": {
+          "all_of": [
+            "links:write"
+          ]
+        }
+      }
+    },
+    "/v1/referral-programs/{program_id}/make-default": {
+      "post": {
+        "tags": [
+          "Referrals"
+        ],
+        "summary": "Make Referral Program Default",
+        "description": "Makes this programme the organisation's default for this mode (it then covers the website and every app), or,\nwith `app_id`, that app's own default. The previous default keeps running as a normal programme.",
+        "operationId": "Make_Referral_Program_Default_v1_referral_programs__program_id__make_default_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "program_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Program Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/MakeDefaultProgramSchema"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Default Info"
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
             "description": "Successful Response",
@@ -48762,6 +49337,119 @@
         }
       }
     },
+    "/v1/links/move-domain/targets": {
+      "get": {
+        "tags": [
+          "Links"
+        ],
+        "summary": "List Link Move Targets",
+        "operationId": "List_Link_Move_Targets_v1_links_move_domain_targets_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LinkMoveTargetListResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request (invalid parameters, mode mismatch, ...)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, invalid or expired credentials",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Missing scope, role, feature or plan (e.g. `insufficient_scope`, `feature_disabled`, `plan_upgrade_required` with `required_plan`, `plan_limit_reached`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Resource not found (or not visible to the caller)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict (duplicate, state conflict, idempotency key reuse; `slug_conflict`, `domain_in_use`, `domain_has_links`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation error (also `reserved_domain`, `invalid_url`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limited (see `Retry-After`); `usage_limit_reached` when a plan meter is used up",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "x-clikgate-auth": "api_key",
+        "x-audience": "public",
+        "x-clikgate-scopes": {
+          "all_of": [
+            "links:read"
+          ]
+        }
+      }
+    },
     "/v1/public/abuse-reports": {
       "post": {
         "tags": [
@@ -53367,6 +54055,134 @@
                   "$ref": "#/components/schemas/LinkImportInfoResponse"
                 }
               }
+            }
+          },
+          "422": {
+            "description": "Validation error (also `reserved_domain`, `invalid_url`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request (invalid parameters, mode mismatch, ...)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, invalid or expired credentials",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Missing scope, role, feature or plan (e.g. `insufficient_scope`, `feature_disabled`, `plan_upgrade_required` with `required_plan`, `plan_limit_reached`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Resource not found (or not visible to the caller)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict (duplicate, state conflict, idempotency key reuse; `slug_conflict`, `domain_in_use`, `domain_has_links`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limited (see `Retry-After`); `usage_limit_reached` when a plan meter is used up",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "x-clikgate-auth": "api_key",
+        "x-audience": "public",
+        "x-clikgate-scopes": {
+          "any_of": [
+            "links:read",
+            "conversions:read",
+            "attribution:read",
+            "analytics:read",
+            "identity:read",
+            "privacy:read",
+            "people:read",
+            "org:manage"
+          ]
+        }
+      }
+    },
+    "/v1/migration/link-imports/{import_id}/replacements.csv": {
+      "get": {
+        "tags": [
+          "Migration"
+        ],
+        "summary": "Download Link Import Replacements",
+        "description": "After the links are created: each old link that can't keep its address next to the new Clikgate link, most-clicked first when the file had clicks. Columns: old_link, new_link, clicks, title, link_id.",
+        "operationId": "Download_Link_Import_Replacements_v1_migration_link_imports__import_id__replacements_csv_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "import_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Import Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The old and new links",
+            "content": {
+              "text/csv": {}
             }
           },
           "422": {
@@ -67734,6 +68550,7 @@
           "People"
         ],
         "summary": "Identify Person",
+        "description": "Link a click or an app installation to your customer, from your server (verified). Send `installation_id` with or without `app_id`: without it, Clikgate uses the one app of your organisation, in this environment, where that installation was active in the last 7 days. If several of your apps have it, the call answers `409 installation_in_several_apps` (`param: app_id`): send `app_id`. An unknown installation answers `404`, one inactive for more than 7 days `422 installation_inactive`. Call it only after your own sign-in check; `customer_id` is your signed-in user's ID, never a value read from the request.",
         "operationId": "Identify_Person_v1_people_identify_post",
         "requestBody": {
           "content": {
@@ -70455,6 +71272,121 @@
         }
       }
     },
+    "/v1/dashboards/widget-library": {
+      "get": {
+        "tags": [
+          "Dashboards"
+        ],
+        "summary": "List Dashboard Widget Library",
+        "description": "The default dashboards' widgets grouped Marketing, Performance and Growth, ready to add to any dashboard with Add Dashboard Panel. Each says whether you can see it (`no_access`) and whether your plan includes it (`locked`, with `required_plan`).",
+        "operationId": "List_Dashboard_Widget_Library_v1_dashboards_widget_library_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WidgetLibraryResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request (invalid parameters, mode mismatch, ...)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, invalid or expired credentials",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Missing scope, role, feature or plan (e.g. `insufficient_scope`, `feature_disabled`, `plan_upgrade_required` with `required_plan`, `plan_limit_reached`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Resource not found (or not visible to the caller)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict (duplicate, state conflict, idempotency key reuse; `slug_conflict`, `domain_in_use`, `domain_has_links`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation error (also `reserved_domain`, `invalid_url`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limited (see `Retry-After`); `usage_limit_reached` when a plan meter is used up",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "x-clikgate-auth": "api_key",
+        "x-audience": "public",
+        "x-clikgate-scopes": {
+          "any_of": [
+            "reports",
+            "analytics:read"
+          ]
+        }
+      }
+    },
     "/v1/dashboards/defaults": {
       "get": {
         "tags": [
@@ -72135,6 +73067,151 @@
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/AddPanelSchema"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DashboardInfoResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation error (also `reserved_domain`, `invalid_url`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request (invalid parameters, mode mismatch, ...)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, invalid or expired credentials",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Missing scope, role, feature or plan (e.g. `insufficient_scope`, `feature_disabled`, `plan_upgrade_required` with `required_plan`, `plan_limit_reached`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Resource not found (or not visible to the caller)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict (duplicate, state conflict, idempotency key reuse; `slug_conflict`, `domain_in_use`, `domain_has_links`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limited (see `Retry-After`); `usage_limit_reached` when a plan meter is used up",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "x-clikgate-auth": "api_key",
+        "x-audience": "public",
+        "x-clikgate-scopes": {
+          "any_of": [
+            "reports",
+            "analytics:read"
+          ]
+        }
+      }
+    },
+    "/v1/dashboards/{dashboard_id}/panels/{panel_id}/copy": {
+      "post": {
+        "tags": [
+          "Dashboards"
+        ],
+        "summary": "Copy Dashboard Panel",
+        "description": "Copy a panel, with its settings, to one of your own dashboards (`target_dashboard_id` and its `version`) or to a new dashboard (`new_dashboard_name`). The copy is independent of the original. Answers the dashboard the copy was added to.",
+        "operationId": "Copy_Dashboard_Panel_v1_dashboards__dashboard_id__panels__panel_id__copy_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "dashboard_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Dashboard Id"
+            }
+          },
+          {
+            "name": "panel_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Panel Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CopyPanelSchema"
               }
             }
           }
@@ -96223,6 +97300,480 @@
         "x-audience": "sdk"
       }
     },
+    "/v1/pricing": {
+      "get": {
+        "tags": [
+          "Pricing"
+        ],
+        "summary": "Fetch Pricing",
+        "description": "Plans, unit prices and bands, usage packs and the free allowance, from the live price list.",
+        "operationId": "Fetch_Pricing_v1_pricing_get",
+        "parameters": [
+          {
+            "name": "currency",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": [
+                "NGN",
+                "USD"
+              ],
+              "type": "string",
+              "description": "NGN or USD (no automatic conversion)",
+              "default": "NGN",
+              "title": "Currency"
+            },
+            "description": "NGN or USD (no automatic conversion)"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PricingInfoResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation error (also `reserved_domain`, `invalid_url`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request (invalid parameters, mode mismatch, ...)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, invalid or expired credentials",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Missing scope, role, feature or plan (e.g. `insufficient_scope`, `feature_disabled`, `plan_upgrade_required` with `required_plan`, `plan_limit_reached`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Resource not found (or not visible to the caller)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict (duplicate, state conflict, idempotency key reuse; `slug_conflict`, `domain_in_use`, `domain_has_links`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limited (see `Retry-After`); `usage_limit_reached` when a plan meter is used up",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "x-clikgate-auth": "public",
+        "x-audience": "public"
+      }
+    },
+    "/v1/pricing/estimate": {
+      "get": {
+        "tags": [
+          "Pricing"
+        ],
+        "summary": "Estimate Pricing",
+        "description": "A month's amounts on Growth and Pro for the usage given, itemised, before VAT.",
+        "operationId": "Estimate_Pricing_v1_pricing_estimate_get",
+        "parameters": [
+          {
+            "name": "currency",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": [
+                "NGN",
+                "USD"
+              ],
+              "type": "string",
+              "description": "NGN or USD (no automatic conversion)",
+              "default": "NGN",
+              "title": "Currency"
+            },
+            "description": "NGN or USD (no automatic conversion)"
+          },
+          {
+            "name": "installs",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 10000000000,
+              "minimum": 0,
+              "default": 0,
+              "title": "Installs"
+            }
+          },
+          {
+            "name": "goals",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 10000000000,
+              "minimum": 0,
+              "default": 0,
+              "title": "Goals"
+            }
+          },
+          {
+            "name": "clicks",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 10000000000,
+              "minimum": 0,
+              "default": 0,
+              "title": "Clicks"
+            }
+          },
+          {
+            "name": "new_paying_customers",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "maximum": 10000000000,
+                  "minimum": 0
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "New paying customers a month: first payments credited to your links, QR codes, referrals, partners or ads. Repeat payments are never charged.",
+              "title": "New Paying Customers"
+            },
+            "description": "New paying customers a month: first payments credited to your links, QR codes, referrals, partners or ads. Repeat payments are never charged."
+          },
+          {
+            "name": "confirmed_sales",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 10000000000,
+              "minimum": 0,
+              "description": "Old name of new_paying_customers.",
+              "deprecated": true,
+              "default": 0,
+              "title": "Confirmed Sales"
+            },
+            "description": "Old name of new_paying_customers.",
+            "deprecated": true
+          },
+          {
+            "name": "uninstall_tracking",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false,
+              "title": "Uninstall Tracking"
+            }
+          },
+          {
+            "name": "uninstall_checks",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 10000000000,
+              "minimum": 0,
+              "default": 0,
+              "title": "Uninstall Checks"
+            }
+          },
+          {
+            "name": "fraud_protection",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false,
+              "title": "Fraud Protection"
+            }
+          },
+          {
+            "name": "own_domains",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 1000,
+              "minimum": 0,
+              "default": 0,
+              "title": "Own Domains"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PricingEstimateResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation error (also `reserved_domain`, `invalid_url`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request (invalid parameters, mode mismatch, ...)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, invalid or expired credentials",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Missing scope, role, feature or plan (e.g. `insufficient_scope`, `feature_disabled`, `plan_upgrade_required` with `required_plan`, `plan_limit_reached`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Resource not found (or not visible to the caller)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict (duplicate, state conflict, idempotency key reuse; `slug_conflict`, `domain_in_use`, `domain_has_links`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limited (see `Retry-After`); `usage_limit_reached` when a plan meter is used up",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "x-clikgate-auth": "public",
+        "x-audience": "public"
+      }
+    },
+    "/v1/public/trial-credit-applications": {
+      "post": {
+        "tags": [
+          "Trial Credit"
+        ],
+        "summary": "Apply For Trial Credit",
+        "description": "Our team reviews each application and replies by email. One open application per company.",
+        "operationId": "Apply_For_Trial_Credit_v1_public_trial_credit_applications_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PublicTrialCreditApplicationSchema"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrialCreditApplicationReceivedResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation error (also `reserved_domain`, `invalid_url`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request (invalid parameters, mode mismatch, ...)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, invalid or expired credentials",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Missing scope, role, feature or plan (e.g. `insufficient_scope`, `feature_disabled`, `plan_upgrade_required` with `required_plan`, `plan_limit_reached`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Resource not found (or not visible to the caller)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict (duplicate, state conflict, idempotency key reuse; `slug_conflict`, `domain_in_use`, `domain_has_links`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limited (see `Retry-After`); `usage_limit_reached` when a plan meter is used up",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "x-clikgate-auth": "public",
+        "x-audience": "public"
+      }
+    },
     "/v1/sdk/config": {
       "get": {
         "tags": [
@@ -98780,6 +100331,7 @@
           "sms",
           "email",
           "google_search",
+          "ai_assistant",
           "other_site",
           "direct_or_unknown"
         ],
@@ -99743,7 +101295,7 @@
               }
             ],
             "title": "Summary",
-            "description": "What happened, e.g. 'This video brought 42 confirmed sales'"
+            "description": "What happened, e.g. 'This video brought 42 confirmed payments'"
           },
           "livemode": {
             "type": "boolean",
@@ -99782,7 +101334,7 @@
           "livemode"
         ],
         "title": "AdCreativeRow",
-        "description": "One ad and its results. Money is in the organisation's reporting currency (minor units). Results\ncount confirmed sales only (confirmed payments). `results_state = spend_only` when nothing could be\ncredited to the ad (no mapped click ID and no ad ID in the clicks' parameters): show `spend_only_message` with\n`tag_template`."
+        "description": "One ad and its results. Money is in the organisation's reporting currency (minor units). Results\ncount confirmed payments only. `results_state = spend_only` when nothing could be\ncredited to the ad (no mapped click ID and no ad ID in the clicks' parameters): show `spend_only_message` with\n`tag_template`."
       },
       "AdPlatform": {
         "type": "string",
@@ -100640,6 +102192,18 @@
               }
             ],
             "title": "Android Store Url"
+          },
+          "website_url": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 2048
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Website Url"
           },
           "environment": {
             "$ref": "#/components/schemas/AppEnvironment",
@@ -103873,7 +105437,14 @@
             "default": 7
           },
           "qualification": {
-            "$ref": "#/components/schemas/QualificationRules"
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/QualificationRules"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "fraud": {
             "$ref": "#/components/schemas/FraudRules"
@@ -103989,6 +105560,19 @@
               }
             ],
             "title": "Code"
+          },
+          "app_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 40
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "App Id",
+            "description": "With `default` in place of the programme ID: use this app's own default programme when it has one (else the organisation's default), and open this app from the referrer's link."
           }
         },
         "additionalProperties": false,
@@ -104682,6 +106266,91 @@
           "livemode"
         ],
         "title": "AgencyLeadReceivedResponse"
+      },
+      "AiAssistantClicksResponse": {
+        "properties": {
+          "ai_source": {
+            "type": "string",
+            "title": "Ai Source",
+            "examples": [
+              "chatgpt"
+            ]
+          },
+          "clicks": {
+            "type": "integer",
+            "title": "Clicks"
+          },
+          "confirmed": {
+            "type": "integer",
+            "title": "Confirmed"
+          },
+          "tagged": {
+            "type": "integer",
+            "title": "Tagged"
+          }
+        },
+        "type": "object",
+        "required": [
+          "ai_source",
+          "clicks",
+          "confirmed",
+          "tagged"
+        ],
+        "title": "AiAssistantClicksResponse",
+        "description": "One AI assistant's clicks: Confirmed by its referrer or Tagged by its link tag (never guessed)."
+      },
+      "AiRobotPageResponse": {
+        "properties": {
+          "link_id": {
+            "type": "string",
+            "title": "Link Id"
+          },
+          "visits": {
+            "type": "integer",
+            "title": "Visits"
+          },
+          "crawler_visits": {
+            "type": "integer",
+            "title": "Crawler Visits"
+          },
+          "agent_visits": {
+            "type": "integer",
+            "title": "Agent Visits"
+          }
+        },
+        "type": "object",
+        "required": [
+          "link_id",
+          "visits",
+          "crawler_visits",
+          "agent_visits"
+        ],
+        "title": "AiRobotPageResponse",
+        "description": "A link AI robots read, with their visits (counts only)."
+      },
+      "AiRobotVisitsResponse": {
+        "properties": {
+          "crawler_visits": {
+            "type": "integer",
+            "title": "Crawler Visits",
+            "default": 0
+          },
+          "agent_visits": {
+            "type": "integer",
+            "title": "Agent Visits",
+            "default": 0
+          },
+          "top_pages": {
+            "items": {
+              "$ref": "#/components/schemas/AiRobotPageResponse"
+            },
+            "type": "array",
+            "title": "Top Pages"
+          }
+        },
+        "type": "object",
+        "title": "AiRobotVisitsResponse",
+        "description": "AI crawler and agent visits, kept apart: never clicks, visitors, installs, goals or customers, and never\ncounted for billing. The links they read most come first."
       },
       "AlertBaseline": {
         "type": "string",
@@ -108185,6 +109854,17 @@
             ],
             "title": "Android Store Url"
           },
+          "website_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Website Url"
+          },
           "environment": {
             "type": "string",
             "title": "Environment"
@@ -110094,6 +111774,17 @@
         ],
         "title": "BatchResultResponse"
       },
+      "BillingModel": {
+        "type": "string",
+        "enum": [
+          "free",
+          "usage",
+          "fixed",
+          "agreed"
+        ],
+        "title": "BillingModel",
+        "description": "How a plan is paid: free, usage (pay as you go), fixed or agreed."
+      },
       "BlockReferrerSchema": {
         "properties": {
           "reason": {
@@ -110468,7 +112159,11 @@
           "product",
           "traffic_source",
           "utm_source",
-          "goal_group"
+          "goal_group",
+          "qr_placement",
+          "routing_rule",
+          "leaderboard",
+          "ai_source"
         ],
         "title": "Breakdown",
         "description": "How a panel's measure is broken down (each metric allows a subset)."
@@ -111943,6 +113638,20 @@
         ],
         "title": "ChallengeTemplateResponse"
       },
+      "Channel": {
+        "type": "string",
+        "enum": [
+          "ads",
+          "referrals",
+          "partners",
+          "influencers",
+          "whatsapp",
+          "offline",
+          "other"
+        ],
+        "title": "Channel",
+        "description": "The channels the website form offers."
+      },
       "ChannelCampaignRow": {
         "properties": {
           "key": {
@@ -112642,6 +114351,20 @@
             ],
             "title": "Post Tag Id"
           },
+          "ai_source": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ai Source",
+            "examples": [
+              "chatgpt"
+            ]
+          },
           "id": {
             "type": "string",
             "title": "Id"
@@ -112969,6 +114692,16 @@
             "type": "array",
             "title": "By Post"
           },
+          "by_ai_source": {
+            "items": {
+              "$ref": "#/components/schemas/AiAssistantClicksResponse"
+            },
+            "type": "array",
+            "title": "By Ai Source"
+          },
+          "ai_robots": {
+            "$ref": "#/components/schemas/AiRobotVisitsResponse"
+          },
           "livemode": {
             "type": "boolean",
             "title": "Livemode",
@@ -113009,6 +114742,7 @@
           "snap_ads",
           "x_ads",
           "google_search",
+          "ai_assistant",
           "other_site",
           "direct_or_unknown"
         ],
@@ -114814,6 +116548,20 @@
             ],
             "title": "Post Tag Id"
           },
+          "ai_source": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ai Source",
+            "examples": [
+              "chatgpt"
+            ]
+          },
           "id": {
             "type": "string",
             "title": "Id"
@@ -115093,6 +116841,11 @@
               }
             ],
             "title": "Warnings"
+          },
+          "completed_by_ai_agent": {
+            "type": "boolean",
+            "title": "Completed By Ai Agent",
+            "default": false
           },
           "created_at": {
             "type": "string",
@@ -115583,6 +117336,78 @@
           "data"
         ],
         "title": "ConversionValueSchemaListResponse"
+      },
+      "CopyPanelSchema": {
+        "properties": {
+          "target_dashboard_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 40
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Target Dashboard Id"
+          },
+          "version": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Version"
+          },
+          "new_dashboard_name": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 80,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "New Dashboard Name"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 80,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title"
+          },
+          "query": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PanelQuerySchema"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "CopyPanelSchema",
+        "description": "Copy a panel to one of your own dashboards (`target_dashboard_id`, with its current `version`) or to a new one\n(`new_dashboard_name`). The copy keeps the panel's settings, or the `query` given here (the same source, for\nexample another breakdown, goal, programme or Weekly / Monthly). The copy is independent of the original.",
+        "example": {
+          "target_dashboard_id": "dsh_01JD3M0Q7Q0J8X3R2Y6V1C5B9N",
+          "version": 4
+        }
       },
       "CostSpendSource": {
         "type": "string",
@@ -118049,6 +119874,42 @@
         ],
         "title": "DeepLinkResponse"
       },
+      "DefaultDashboardMenuItem": {
+        "properties": {
+          "key": {
+            "type": "string",
+            "title": "Key"
+          },
+          "default_key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Default Key"
+          },
+          "dashboard_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dashboard Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "key"
+        ],
+        "title": "DefaultDashboardMenuItem",
+        "description": "One entry of the Overview menu, in order."
+      },
       "DefaultDashboardRedirect": {
         "properties": {
           "from": {
@@ -118114,6 +119975,13 @@
             ],
             "title": "View",
             "default": "focused"
+          },
+          "menu": {
+            "items": {
+              "$ref": "#/components/schemas/DefaultDashboardMenuItem"
+            },
+            "type": "array",
+            "title": "Menu"
           },
           "livemode": {
             "type": "boolean",
@@ -119458,6 +121326,89 @@
         ],
         "title": "DomainSetupSendListResponse"
       },
+      "DownloadLinkResponse": {
+        "properties": {
+          "object": {
+            "type": "string",
+            "const": "download_link",
+            "title": "Object",
+            "default": "download_link"
+          },
+          "livemode": {
+            "type": "boolean",
+            "title": "Livemode",
+            "default": true
+          },
+          "url": {
+            "type": "string",
+            "title": "Url"
+          },
+          "link_id": {
+            "type": "string",
+            "title": "Link Id"
+          },
+          "slug": {
+            "type": "string",
+            "title": "Slug"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "destination_url": {
+            "type": "string",
+            "title": "Destination Url"
+          },
+          "computer_destination": {
+            "type": "string",
+            "enum": [
+              "website",
+              "store_page",
+              "custom"
+            ],
+            "title": "Computer Destination"
+          },
+          "website_not_allowed": {
+            "type": "boolean",
+            "title": "Website Not Allowed",
+            "default": false
+          },
+          "ios_store_ready": {
+            "type": "boolean",
+            "title": "Ios Store Ready"
+          },
+          "android_ready": {
+            "type": "boolean",
+            "title": "Android Ready"
+          }
+        },
+        "type": "object",
+        "required": [
+          "url",
+          "link_id",
+          "slug",
+          "status",
+          "destination_url",
+          "computer_destination",
+          "ios_store_ready",
+          "android_ready"
+        ],
+        "title": "DownloadLinkResponse",
+        "description": "The app's download link: one shareable link that opens the app when it's installed, else sends phones to the\nApp Store or Google Play, and computers to the company website or Clikgate's store page. It's an ordinary link\n(tag `app-download`): edits made in the dashboard are kept when setup runs again.",
+        "example": {
+          "android_ready": true,
+          "computer_destination": "website",
+          "destination_url": "https://distyla.com",
+          "ios_store_ready": true,
+          "link_id": "lnk_2bW9sXk1",
+          "livemode": true,
+          "object": "download_link",
+          "slug": "download",
+          "status": "active",
+          "url": "https://distyla.ciz.to/download",
+          "website_not_allowed": false
+        }
+      },
       "DownloadQrPlacementsSchema": {
         "properties": {
           "format": {
@@ -120512,6 +122463,44 @@
         "title": "Environment",
         "description": "The two isolated data sets every organisation has."
       },
+      "EstimateLine": {
+        "properties": {
+          "meter": {
+            "type": "string",
+            "title": "Meter"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label"
+          },
+          "units": {
+            "type": "integer",
+            "title": "Units"
+          },
+          "included_units": {
+            "type": "integer",
+            "title": "Included Units"
+          },
+          "charged_units": {
+            "type": "integer",
+            "title": "Charged Units"
+          },
+          "amount_minor": {
+            "type": "integer",
+            "title": "Amount Minor"
+          }
+        },
+        "type": "object",
+        "required": [
+          "meter",
+          "label",
+          "units",
+          "included_units",
+          "charged_units",
+          "amount_minor"
+        ],
+        "title": "EstimateLine"
+      },
       "EventInfoResponse": {
         "properties": {
           "id": {
@@ -120687,6 +122676,9 @@
               },
               {
                 "$ref": "#/components/schemas/ReceiptEventData"
+              },
+              {
+                "$ref": "#/components/schemas/ReferralAlreadyReferredEventData"
               },
               {
                 "$ref": "#/components/schemas/ReferralEventData"
@@ -121570,6 +123562,18 @@
                 "type": "null"
               }
             ]
+          },
+          "ai_source": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9_]{1,39}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ai Source"
           }
         },
         "additionalProperties": false,
@@ -124510,6 +126514,20 @@
             ],
             "title": "Post Tag Id"
           },
+          "ai_source": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ai Source",
+            "examples": [
+              "chatgpt"
+            ]
+          },
           "object": {
             "type": "string",
             "const": "goal_event",
@@ -124765,6 +126783,11 @@
                 "type": "null"
               }
             ]
+          },
+          "completed_by_ai_agent": {
+            "type": "boolean",
+            "title": "Completed By Ai Agent",
+            "default": false
           },
           "livemode": {
             "type": "boolean",
@@ -127693,6 +129716,66 @@
           ]
         }
       },
+      "ImportReplacement": {
+        "properties": {
+          "row": {
+            "type": "integer",
+            "title": "Row"
+          },
+          "old_url": {
+            "type": "string",
+            "title": "Old Url"
+          },
+          "new_url": {
+            "type": "string",
+            "title": "New Url"
+          },
+          "link_id": {
+            "type": "string",
+            "title": "Link Id"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title"
+          },
+          "clicks": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Clicks"
+          },
+          "reason": {
+            "type": "string",
+            "enum": [
+              "shared_domain",
+              "domain_not_connected"
+            ],
+            "title": "Reason"
+          }
+        },
+        "type": "object",
+        "required": [
+          "row",
+          "old_url",
+          "new_url",
+          "link_id",
+          "reason"
+        ],
+        "title": "ImportReplacement",
+        "description": "An old link that can't keep its address: share the new link wherever the old one was shared."
+      },
       "ImportResultResponse": {
         "properties": {
           "object": {
@@ -127811,6 +129894,7 @@
           "branch",
           "adjust",
           "firebase_dynamic_links",
+          "link_shortener",
           "other"
         ],
         "title": "ImportSource"
@@ -127899,6 +129983,17 @@
           "link_id": {
             "type": "string",
             "title": "Link Id"
+          },
+          "clicks": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Clicks"
           }
         },
         "type": "object",
@@ -128099,6 +130194,36 @@
             },
             "type": "array",
             "title": "App Ids"
+          },
+          "tags": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Tags"
+          },
+          "clicks": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Clicks"
+          },
+          "old_created_on": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Old Created On"
           }
         },
         "type": "object",
@@ -128432,6 +130557,20 @@
               }
             ],
             "title": "Post Tag Id"
+          },
+          "ai_source": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ai Source",
+            "examples": [
+              "chatgpt"
+            ]
           },
           "id": {
             "type": "string",
@@ -131177,6 +133316,80 @@
         ],
         "title": "LegalDocumentSummary"
       },
+      "LibraryWidgetResponse": {
+        "properties": {
+          "key": {
+            "type": "string",
+            "title": "Key"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "type": {
+            "type": "string",
+            "title": "Type"
+          },
+          "w": {
+            "type": "integer",
+            "title": "W"
+          },
+          "h": {
+            "type": "integer",
+            "title": "H"
+          },
+          "query": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Query"
+          },
+          "state": {
+            "type": "string",
+            "title": "State"
+          },
+          "feature": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Feature"
+          },
+          "required_plan": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Required Plan"
+          }
+        },
+        "type": "object",
+        "required": [
+          "key",
+          "title",
+          "type",
+          "w",
+          "h",
+          "query",
+          "state"
+        ],
+        "title": "LibraryWidgetResponse",
+        "description": "A ready-made widget: add it with `POST /v1/dashboards/{id}/panels` using its type, title, size and query."
+      },
       "LinkChangeRequestInfoResponse": {
         "properties": {
           "id": {
@@ -131499,6 +133712,13 @@
             },
             "type": "array",
             "title": "Pairs"
+          },
+          "replacements": {
+            "items": {
+              "$ref": "#/components/schemas/ImportReplacement"
+            },
+            "type": "array",
+            "title": "Replacements"
           },
           "notes": {
             "items": {
@@ -131921,6 +134141,28 @@
               }
             ]
           },
+          "moved_from_link_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Moved From Link Id"
+          },
+          "moved_to_link_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Moved To Link Id"
+          },
           "warnings": {
             "items": {
               "$ref": "#/components/schemas/LinkWarningResponse"
@@ -131980,6 +134222,128 @@
           "livemode"
         ],
         "title": "LinkInfoResponse"
+      },
+      "LinkMoveTargetListResponse": {
+        "properties": {
+          "object": {
+            "type": "string",
+            "const": "list",
+            "title": "Object",
+            "default": "list"
+          },
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/LinkMoveTargetResponse"
+            },
+            "type": "array",
+            "title": "Data"
+          },
+          "has_more": {
+            "type": "boolean",
+            "title": "Has More",
+            "default": false
+          }
+        },
+        "type": "object",
+        "required": [
+          "data"
+        ],
+        "title": "LinkMoveTargetListResponse"
+      },
+      "LinkMoveTargetResponse": {
+        "properties": {
+          "object": {
+            "type": "string",
+            "const": "link_move_target",
+            "title": "Object",
+            "default": "link_move_target"
+          },
+          "domain_id": {
+            "type": "string",
+            "title": "Domain Id"
+          },
+          "hostname": {
+            "type": "string",
+            "title": "Hostname"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "paid_shared",
+              "custom",
+              "app_subdomain"
+            ],
+            "title": "Kind"
+          },
+          "app_subdomain": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "App Subdomain"
+          },
+          "available": {
+            "type": "boolean",
+            "title": "Available"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "plan_required",
+                  "over_plan_limit",
+                  "domain_not_active",
+                  "domain_retiring",
+                  "not_current_hostname"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "message": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Message"
+          },
+          "livemode": {
+            "type": "boolean",
+            "title": "Livemode",
+            "description": "true for live-environment data, false for test mode."
+          }
+        },
+        "type": "object",
+        "required": [
+          "domain_id",
+          "hostname",
+          "kind",
+          "available",
+          "livemode"
+        ],
+        "title": "LinkMoveTargetResponse",
+        "description": "A domain links may be moved to, or one the dashboard explains it can't use yet.",
+        "example": {
+          "available": false,
+          "domain_id": "dom_01JC...",
+          "hostname": "ciz.to",
+          "kind": "paid_shared",
+          "message": "Available on paid plans. A free trial counts as Free until you subscribe, or get your organisation verified in Settings \u203a Verification.",
+          "object": "link_move_target",
+          "reason": "plan_required"
+        }
       },
       "LinkPasswordResponse": {
         "properties": {
@@ -135421,6 +137785,28 @@
         "title": "MadeFor",
         "description": "Link field `made_for`: the app a link was made for. Also the values of `shared_as` besides `plain`."
       },
+      "MakeDefaultProgramSchema": {
+        "properties": {
+          "app_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 40
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "App Id",
+            "description": "Make the programme this app's own default. Omitted: the organisation's default for this environment (it then covers the website and every app)."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "MakeDefaultProgramSchema",
+        "description": "POST /v1/referral-programs/{id}/make-default.",
+        "example": {}
+      },
       "ManualSpendInfoResponse": {
         "properties": {
           "object": {
@@ -136665,6 +139051,32 @@
             "maxItems": 100,
             "minItems": 1,
             "title": "Link Ids"
+          },
+          "domain": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 253,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Domain"
+          },
+          "domain_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 64,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Domain Id"
           }
         },
         "additionalProperties": false,
@@ -136716,6 +139128,17 @@
             ],
             "title": "Short Url"
           },
+          "domain": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Domain"
+          },
           "reason": {
             "anyOf": [
               {
@@ -136726,6 +139149,14 @@
               }
             ],
             "title": "Reason"
+          },
+          "warnings": {
+            "items": {
+              "$ref": "#/components/schemas/LinkWarningResponse"
+            },
+            "type": "array",
+            "title": "Warnings",
+            "default": []
           }
         },
         "type": "object",
@@ -138903,6 +141334,48 @@
         ],
         "title": "OwnershipCheckResponse"
       },
+      "PackTermPrice": {
+        "properties": {
+          "term": {
+            "type": "string",
+            "enum": [
+              "month",
+              "year"
+            ],
+            "title": "Term"
+          },
+          "months": {
+            "type": "integer",
+            "title": "Months"
+          },
+          "price_minor": {
+            "type": "integer",
+            "title": "Price Minor"
+          },
+          "monthly_minor": {
+            "type": "integer",
+            "title": "Monthly Minor"
+          },
+          "discount_percent": {
+            "type": "integer",
+            "title": "Discount Percent"
+          },
+          "saving_minor": {
+            "type": "integer",
+            "title": "Saving Minor"
+          }
+        },
+        "type": "object",
+        "required": [
+          "term",
+          "months",
+          "price_minor",
+          "monthly_minor",
+          "discount_percent",
+          "saving_minor"
+        ],
+        "title": "PackTermPrice"
+      },
       "PageTestSchema": {
         "properties": {
           "url": {
@@ -139408,6 +141881,55 @@
               }
             ],
             "title": "Hide Stuck"
+          },
+          "sub_measure": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 40,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sub Measure"
+          },
+          "program_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^rpg_[0-9A-HJKMNP-TV-Z]{26}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Program Id"
+          },
+          "signup_goal_key": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9_]{1,39}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Signup Goal Key"
+          },
+          "payment_goal_key": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9_]{1,39}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Payment Goal Key"
           }
         },
         "additionalProperties": false,
@@ -141178,6 +143700,11 @@
             ],
             "title": "Confirmed By"
           },
+          "completed_by_ai_agent": {
+            "type": "boolean",
+            "title": "Completed By Ai Agent",
+            "default": false
+          },
           "attribution_check": {
             "anyOf": [
               {
@@ -141294,6 +143821,20 @@
             },
             "type": "array",
             "title": "Tips"
+          },
+          "new_paying_customers": {
+            "type": "integer",
+            "title": "New Paying Customers",
+            "description": "Customers whose first confirmed payment in this period was credited to your links, QR codes, referrals, partners or ads (refunded first payments excluded). Repeat payments never count here.",
+            "default": 0
+          },
+          "confirmed_revenue_minor": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "type": "object",
+            "title": "Confirmed Revenue Minor",
+            "description": "Every confirmed payment in this period, first and repeat payments, net of refunds, in minor units by currency."
           },
           "livemode": {
             "type": "boolean",
@@ -141783,7 +144324,8 @@
                 "type": "null"
               }
             ],
-            "title": "App Id"
+            "title": "App Id",
+            "description": "The app the installation belongs to. Optional: without it Clikgate finds the one app of your organisation, in this environment, with this installation active in the last 7 days (`409 installation_in_several_apps` when there are several). Only with `installation_id`."
           },
           "installation_id": {
             "anyOf": [
@@ -141796,7 +144338,8 @@
                 "type": "null"
               }
             ],
-            "title": "Installation Id"
+            "title": "Installation Id",
+            "description": "The SDK's installation ID, sent by your app to your server."
           },
           "customer_id": {
             "anyOf": [
@@ -141846,7 +144389,7 @@
         "additionalProperties": false,
         "type": "object",
         "title": "PeopleIdentifySchema",
-        "description": "`POST /v1/people/identify` (your server): at least one reference. With a click or installation, `customer_id`\nlinks it to that customer. Always verified (it also satisfies a referral programme's `require_identity_token`).",
+        "description": "`POST /v1/people/identify` (your server): at least one reference. With a click or installation, `customer_id`\nlinks it to that customer. Always verified (it also satisfies a referral programme's `require_identity_token`).\n\n`app_id` is optional with `installation_id`: Clikgate finds the one app of your organisation (in this environment)\nwith that installation active in the last 7 days. When several of your apps have it, the call answers\n`409 installation_in_several_apps` and you send `app_id`.",
         "example": {
           "click_id": "clk_01JAB0000000000000000000000",
           "customer_id": "user_42",
@@ -142841,6 +145384,46 @@
           "pinned": true
         }
       },
+      "PlanEstimate": {
+        "properties": {
+          "plan": {
+            "type": "string",
+            "enum": [
+              "growth",
+              "pro"
+            ],
+            "title": "Plan"
+          },
+          "total_minor": {
+            "type": "integer",
+            "title": "Total Minor"
+          },
+          "fixed_price_minor": {
+            "type": "integer",
+            "title": "Fixed Price Minor"
+          },
+          "usage_minor": {
+            "type": "integer",
+            "title": "Usage Minor"
+          },
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/EstimateLine"
+            },
+            "type": "array",
+            "title": "Lines"
+          }
+        },
+        "type": "object",
+        "required": [
+          "plan",
+          "total_minor",
+          "fixed_price_minor",
+          "usage_minor",
+          "lines"
+        ],
+        "title": "PlanEstimate"
+      },
       "PlanEstimateResponse": {
         "properties": {
           "plan_key": {
@@ -143754,6 +146337,46 @@
         "type": "object",
         "title": "PlanNeeds",
         "description": "Monthly needs for the calculator; omitted = not needed."
+      },
+      "PlanPeriodPrices": {
+        "properties": {
+          "monthly": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Monthly"
+          },
+          "biannual": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Biannual"
+          },
+          "yearly": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Yearly"
+          }
+        },
+        "type": "object",
+        "title": "PlanPeriodPrices",
+        "description": "A fixed price for 1, 6 and 12 months (minor units); null when the plan has no fixed price."
       },
       "PlatformEventSuggestion": {
         "properties": {
@@ -144941,6 +147564,399 @@
         ],
         "title": "PriceCurrency",
         "description": "Currencies a plan version or add-on can carry a price in. GHS, KES and ZAR are local-currency\nprices set by Clikgate, with no automatic conversion; a plan or add-on\nwithout a price in a currency can't be bought in it."
+      },
+      "PricingBand": {
+        "properties": {
+          "from_unit": {
+            "type": "integer",
+            "title": "From Unit"
+          },
+          "up_to": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Up To"
+          },
+          "unit_price_minor": {
+            "type": "string",
+            "title": "Unit Price Minor"
+          },
+          "per": {
+            "type": "integer",
+            "title": "Per"
+          }
+        },
+        "type": "object",
+        "required": [
+          "from_unit",
+          "up_to",
+          "unit_price_minor",
+          "per"
+        ],
+        "title": "PricingBand",
+        "description": "One price band of a meter: units `from_unit` to `up_to` of the calendar month (null: no end)."
+      },
+      "PricingEstimateResponse": {
+        "properties": {
+          "object": {
+            "type": "string",
+            "const": "pricing_estimate",
+            "title": "Object",
+            "default": "pricing_estimate"
+          },
+          "currency": {
+            "type": "string",
+            "title": "Currency"
+          },
+          "price_list_version": {
+            "type": "integer",
+            "title": "Price List Version"
+          },
+          "growth": {
+            "$ref": "#/components/schemas/PlanEstimate"
+          },
+          "pro": {
+            "$ref": "#/components/schemas/PlanEstimate"
+          },
+          "lower": {
+            "type": "string",
+            "enum": [
+              "growth",
+              "pro",
+              "same"
+            ],
+            "title": "Lower"
+          },
+          "livemode": {
+            "type": "boolean",
+            "title": "Livemode",
+            "description": "true for live-environment data, false for test mode."
+          }
+        },
+        "type": "object",
+        "required": [
+          "currency",
+          "price_list_version",
+          "growth",
+          "pro",
+          "lower",
+          "livemode"
+        ],
+        "title": "PricingEstimateResponse",
+        "description": "Monthly amounts on Growth and Pro for the usage given, before VAT."
+      },
+      "PricingInfoResponse": {
+        "properties": {
+          "object": {
+            "type": "string",
+            "const": "pricing",
+            "title": "Object",
+            "default": "pricing"
+          },
+          "pricing_model": {
+            "$ref": "#/components/schemas/PricingModel"
+          },
+          "currency": {
+            "type": "string",
+            "title": "Currency"
+          },
+          "price_list_version": {
+            "type": "integer",
+            "title": "Price List Version"
+          },
+          "effective_from": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Effective From"
+          },
+          "plans": {
+            "items": {
+              "$ref": "#/components/schemas/PricingPlan"
+            },
+            "type": "array",
+            "title": "Plans"
+          },
+          "meters": {
+            "items": {
+              "$ref": "#/components/schemas/PricingMeter"
+            },
+            "type": "array",
+            "title": "Meters"
+          },
+          "packs": {
+            "items": {
+              "$ref": "#/components/schemas/PricingPack"
+            },
+            "type": "array",
+            "title": "Packs"
+          },
+          "starter_allowance": {
+            "$ref": "#/components/schemas/StarterAllowance"
+          },
+          "starter_fair_use": {
+            "$ref": "#/components/schemas/StarterFairUse"
+          },
+          "trial_own_domains_included": {
+            "type": "integer",
+            "title": "Trial Own Domains Included"
+          },
+          "wallet": {
+            "$ref": "#/components/schemas/WalletRules"
+          },
+          "price_promise_enabled": {
+            "type": "boolean",
+            "title": "Price Promise Enabled"
+          },
+          "livemode": {
+            "type": "boolean",
+            "title": "Livemode",
+            "description": "true for live-environment data, false for test mode."
+          }
+        },
+        "type": "object",
+        "required": [
+          "pricing_model",
+          "currency",
+          "price_list_version",
+          "effective_from",
+          "plans",
+          "meters",
+          "packs",
+          "starter_allowance",
+          "starter_fair_use",
+          "trial_own_domains_included",
+          "wallet",
+          "price_promise_enabled",
+          "livemode"
+        ],
+        "title": "PricingInfoResponse",
+        "description": "Everything the pricing page shows, from the live price list."
+      },
+      "PricingMeter": {
+        "properties": {
+          "meter": {
+            "type": "string",
+            "title": "Meter"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label"
+          },
+          "period": {
+            "anyOf": [
+              {
+                "type": "string",
+                "const": "month"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Period"
+          },
+          "bands": {
+            "items": {
+              "$ref": "#/components/schemas/PricingBand"
+            },
+            "type": "array",
+            "title": "Bands"
+          }
+        },
+        "type": "object",
+        "required": [
+          "meter",
+          "label",
+          "bands"
+        ],
+        "title": "PricingMeter"
+      },
+      "PricingModel": {
+        "type": "string",
+        "enum": [
+          "v20",
+          "v27"
+        ],
+        "title": "PricingModel",
+        "description": "Today's plans (`v20`) or pay as you go (`v27`)."
+      },
+      "PricingPack": {
+        "properties": {
+          "key": {
+            "type": "string",
+            "title": "Key"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "tagline": {
+            "type": "string",
+            "title": "Tagline"
+          },
+          "credit_minor": {
+            "type": "integer",
+            "title": "Credit Minor"
+          },
+          "terms": {
+            "items": {
+              "$ref": "#/components/schemas/PackTermPrice"
+            },
+            "type": "array",
+            "title": "Terms"
+          }
+        },
+        "type": "object",
+        "required": [
+          "key",
+          "name",
+          "tagline",
+          "credit_minor",
+          "terms"
+        ],
+        "title": "PricingPack"
+      },
+      "PricingPlan": {
+        "properties": {
+          "key": {
+            "type": "string",
+            "title": "Key"
+          },
+          "display_name": {
+            "type": "string",
+            "title": "Display Name"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label"
+          },
+          "billing_model": {
+            "$ref": "#/components/schemas/BillingModel"
+          },
+          "prices": {
+            "$ref": "#/components/schemas/PlanPeriodPrices"
+          },
+          "usage_discount_percent": {
+            "type": "integer",
+            "title": "Usage Discount Percent"
+          },
+          "included": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "type": "object",
+            "title": "Included"
+          },
+          "team_members": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Team Members"
+          },
+          "analytics_history_days": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Analytics History Days"
+          },
+          "own_domains_included": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Own Domains Included"
+          },
+          "own_domains_max": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Own Domains Max"
+          },
+          "links_fair_use_per_month": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Links Fair Use Per Month"
+          },
+          "links_per_month_limit": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Links Per Month Limit"
+          },
+          "features": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Features"
+          }
+        },
+        "type": "object",
+        "required": [
+          "key",
+          "display_name",
+          "label",
+          "billing_model",
+          "prices",
+          "usage_discount_percent",
+          "included",
+          "team_members",
+          "analytics_history_days",
+          "own_domains_included",
+          "own_domains_max",
+          "links_fair_use_per_month",
+          "links_per_month_limit",
+          "features"
+        ],
+        "title": "PricingPlan"
       },
       "PrivacyExportResult": {
         "properties": {
@@ -146488,6 +149504,12 @@
             "description": "Whether the website shows the company address",
             "default": true
           },
+          "price_promise_enabled": {
+            "type": "boolean",
+            "title": "Price Promise Enabled",
+            "description": "Whether the 12-month price promise is offered; when false, no page mentions it",
+            "default": false
+          },
           "livemode": {
             "type": "boolean",
             "title": "Livemode",
@@ -146502,6 +149524,7 @@
         "title": "PublicSiteConfigResponse",
         "example": {
           "object": "site_config",
+          "price_promise_enabled": false,
           "show_address": true,
           "support_chat": {
             "dashboard_enabled": true,
@@ -146616,6 +149639,123 @@
           "plans_with_live_chat"
         ],
         "title": "PublicSupportChatConfig"
+      },
+      "PublicTrialCreditApplicationSchema": {
+        "properties": {
+          "business_name": {
+            "type": "string",
+            "maxLength": 120,
+            "minLength": 2,
+            "title": "Business Name",
+            "description": "Business or app name."
+          },
+          "website": {
+            "type": "string",
+            "maxLength": 255,
+            "minLength": 3,
+            "title": "Website",
+            "description": "Website, or the App Store or Google Play link."
+          },
+          "expected_installs": {
+            "type": "integer",
+            "maximum": 1000000000.0,
+            "minimum": 0.0,
+            "title": "Expected Installs",
+            "description": "Expected attributed installs a month."
+          },
+          "expected_goals": {
+            "type": "integer",
+            "maximum": 1000000000.0,
+            "minimum": 0.0,
+            "title": "Expected Goals",
+            "description": "Expected goals a month."
+          },
+          "channels": {
+            "items": {
+              "$ref": "#/components/schemas/Channel"
+            },
+            "type": "array",
+            "maxItems": 7,
+            "minItems": 1,
+            "title": "Channels",
+            "description": "Channels planned."
+          },
+          "contact_name": {
+            "type": "string",
+            "maxLength": 120,
+            "minLength": 2,
+            "title": "Contact Name"
+          },
+          "email": {
+            "type": "string",
+            "maxLength": 254,
+            "minLength": 3,
+            "title": "Email",
+            "description": "Contact email."
+          },
+          "source": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 100
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source",
+            "description": "Where the form was sent from."
+          },
+          "submitted_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Submitted At"
+          },
+          "fax": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 200
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fax"
+          }
+        },
+        "type": "object",
+        "required": [
+          "business_name",
+          "website",
+          "expected_installs",
+          "expected_goals",
+          "channels",
+          "contact_name",
+          "email"
+        ],
+        "title": "PublicTrialCreditApplicationSchema",
+        "description": "The pricing page's \"Apply for trial credit\" form.",
+        "example": {
+          "business_name": "Bloom Foods",
+          "channels": [
+            "ads",
+            "referrals"
+          ],
+          "contact_name": "Ada Obi",
+          "email": "ada@bloomfoods.ng",
+          "expected_goals": 2400,
+          "expected_installs": 800,
+          "source": "clikgate.com/pricing",
+          "website": "https://bloomfoods.ng"
+        }
       },
       "PublishAnnouncementSchema": {
         "properties": {
@@ -148856,6 +151996,16 @@
             ],
             "title": "History"
           },
+          "winning_referral_id": {
+            "type": "string",
+            "title": "Winning Referral Id",
+            "description": "For an `already_referred` attempt: the referral (in another programme) that got the credit. Absent otherwise."
+          },
+          "winning_program_id": {
+            "type": "string",
+            "title": "Winning Program Id",
+            "description": "For an `already_referred` attempt: the programme that got the credit. Absent otherwise."
+          },
           "created_at": {
             "type": "string",
             "title": "Created At"
@@ -148999,14 +152149,27 @@
             "title": "Attribution Window Days"
           },
           "qualification": {
-            "additionalProperties": true,
-            "type": "object",
-            "title": "Qualification"
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Qualification",
+            "description": "The reward rule. null: not set yet (referrals are recorded but never qualify)."
           },
           "fraud": {
             "additionalProperties": true,
             "type": "object",
             "title": "Fraud"
+          },
+          "has_referrers": {
+            "type": "boolean",
+            "title": "Has Referrers",
+            "description": "True once the program has at least one referrer. `app_ids` and `link_domain` can't change after that (409 `program_has_referrers`)."
           },
           "reward": {
             "anyOf": [
@@ -149018,6 +152181,47 @@
               }
             ],
             "description": "Reward information for your records. Absent when the program has none."
+          },
+          "is_default": {
+            "type": "boolean",
+            "title": "Is Default",
+            "description": "The organisation's default programme for this mode: it covers the website and every app, and is used when a referral link is requested without a programme ID. It can't be archived.",
+            "default": false
+          },
+          "default_for_app_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Default For App Id",
+            "description": "The app this programme is the default for, if any. It can't be archived."
+          },
+          "locked": {
+            "type": "boolean",
+            "title": "Locked",
+            "description": "True while the organisation's plan doesn't include referrals: the programme is kept, and its links can't be created until the plan includes them.",
+            "default": false
+          },
+          "has_destination": {
+            "type": "boolean",
+            "title": "Has Destination",
+            "description": "True when its links have somewhere to send people: an app, the programme's website, an app's website or the company website given at sign-up. False: creating a link answers `no_destination`.",
+            "default": true
+          },
+          "archived_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Archived At"
           },
           "created_at": {
             "type": "string",
@@ -149052,6 +152256,7 @@
           "attribution_window_days",
           "qualification",
           "fraud",
+          "has_referrers",
           "created_at",
           "updated_at",
           "livemode"
@@ -155172,8 +158377,15 @@
       "SdkReferralLinkRequestSchema": {
         "properties": {
           "program_id": {
-            "type": "string",
-            "maxLength": 40,
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 40
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Program Id"
           },
           "display_name": {
@@ -155191,9 +158403,6 @@
         },
         "additionalProperties": false,
         "type": "object",
-        "required": [
-          "program_id"
-        ],
         "title": "SdkReferralLinkRequestSchema",
         "description": "POST /v1/sdk/referrals/link (shared/schemas/referral_link_request.schema.json)."
       },
@@ -156794,6 +160003,7 @@
           "sms",
           "email",
           "google_search",
+          "ai_assistant",
           "other_site"
         ],
         "title": "SpendChannel",
@@ -157893,6 +161103,59 @@
         ],
         "title": "SplitSchema",
         "description": "An A/B test of one destination: the default (`rule_id` null) or a rule whose `destination_type` is `split`.\nSend `id` to edit a running test (its id is kept); without it a new test starts (two to five versions, and the\nactive versions' weights add up to one hundred percent; one running test per destination)."
+      },
+      "StarterAllowance": {
+        "properties": {
+          "attributed_installs": {
+            "type": "integer",
+            "title": "Attributed Installs"
+          },
+          "goals": {
+            "type": "integer",
+            "title": "Goals"
+          },
+          "tracked_clicks": {
+            "type": "integer",
+            "title": "Tracked Clicks"
+          }
+        },
+        "type": "object",
+        "required": [
+          "attributed_installs",
+          "goals",
+          "tracked_clicks"
+        ],
+        "title": "StarterAllowance",
+        "description": "The free amounts on Starter each calendar month (the three numbers customers see)."
+      },
+      "StarterFairUse": {
+        "properties": {
+          "app_opens": {
+            "type": "integer",
+            "title": "App Opens"
+          },
+          "deferred_deep_links": {
+            "type": "integer",
+            "title": "Deferred Deep Links"
+          },
+          "api_requests": {
+            "type": "integer",
+            "title": "Api Requests"
+          },
+          "webhook_deliveries": {
+            "type": "integer",
+            "title": "Webhook Deliveries"
+          }
+        },
+        "type": "object",
+        "required": [
+          "app_opens",
+          "deferred_deep_links",
+          "api_requests",
+          "webhook_deliveries"
+        ],
+        "title": "StarterFairUse",
+        "description": "Starter's fair-use details each calendar month: passing them never charges and never moves the plan."
       },
       "StopEmailsResponse": {
         "properties": {
@@ -159860,6 +163123,31 @@
         "title": "TravelledResponse",
         "description": "How the link travelled: clicks per (Clicked on, Shared as) pair."
       },
+      "TrialCreditApplicationReceivedResponse": {
+        "properties": {
+          "object": {
+            "type": "string",
+            "const": "trial_credit_application",
+            "title": "Object",
+            "default": "trial_credit_application"
+          },
+          "received": {
+            "type": "boolean",
+            "title": "Received",
+            "default": true
+          },
+          "livemode": {
+            "type": "boolean",
+            "title": "Livemode",
+            "description": "true for live-environment data, false for test mode."
+          }
+        },
+        "type": "object",
+        "title": "TrialCreditApplicationReceivedResponse",
+        "required": [
+          "livemode"
+        ]
+      },
       "TrialOfferResponse": {
         "properties": {
           "enabled": {
@@ -161379,6 +164667,18 @@
               }
             ],
             "title": "Android Store Url"
+          },
+          "website_url": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 2048
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Website Url"
           },
           "environment": {
             "anyOf": [
@@ -166066,6 +169366,19 @@
         ],
         "title": "Visibility"
       },
+      "WalletRules": {
+        "properties": {
+          "minimum_top_up_minor": {
+            "type": "integer",
+            "title": "Minimum Top Up Minor"
+          }
+        },
+        "type": "object",
+        "required": [
+          "minimum_top_up_minor"
+        ],
+        "title": "WalletRules"
+      },
       "WebConfigResponse": {
         "properties": {
           "object": {
@@ -167154,6 +170467,60 @@
         ],
         "title": "WhatsappConversationInfoResponse"
       },
+      "WidgetGroupResponse": {
+        "properties": {
+          "key": {
+            "type": "string",
+            "title": "Key"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "widgets": {
+            "items": {
+              "$ref": "#/components/schemas/LibraryWidgetResponse"
+            },
+            "type": "array",
+            "title": "Widgets"
+          }
+        },
+        "type": "object",
+        "required": [
+          "key",
+          "title",
+          "widgets"
+        ],
+        "title": "WidgetGroupResponse"
+      },
+      "WidgetLibraryResponse": {
+        "properties": {
+          "object": {
+            "type": "string",
+            "const": "widget_library",
+            "title": "Object",
+            "default": "widget_library"
+          },
+          "groups": {
+            "items": {
+              "$ref": "#/components/schemas/WidgetGroupResponse"
+            },
+            "type": "array",
+            "title": "Groups"
+          },
+          "livemode": {
+            "type": "boolean",
+            "title": "Livemode",
+            "description": "true for live-environment data, false for test mode."
+          }
+        },
+        "type": "object",
+        "required": [
+          "groups",
+          "livemode"
+        ],
+        "title": "WidgetLibraryResponse"
+      },
       "WinnerSignalResponse": {
         "properties": {
           "status": {
@@ -167413,6 +170780,18 @@
               }
             ],
             "title": "Created At"
+          },
+          "winning_referral_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Winning Referral Id",
+            "description": "With status `already_referred`: the referral in another programme that got the credit. Absent otherwise."
           }
         },
         "type": "object",
@@ -167767,6 +171146,21 @@
             ],
             "default": null,
             "title": "Refund Id"
+          },
+          "customer_id": {
+            "anyOf": [
+              {
+                "maxLength": 128,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Your own ID for the customer who paid (as sent to identifyUser). Clikgate keeps only a keyed hash, so a customer's first payment and their repeat payments are told apart. Refused in private mode.",
+            "title": "Customer Id"
           }
         },
         "required": [
@@ -169315,6 +172709,17 @@
             ],
             "default": null,
             "title": "Web Key"
+          },
+          "visit": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/WebVisitSchema"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
           }
         },
         "required": [
@@ -169397,6 +172802,43 @@
           "click_id"
         ],
         "title": "WebIdentifySchema",
+        "type": "object"
+      },
+      "WebVisitSchema": {
+        "description": "The landing of the visit a browser goal came from: the referring site's domain (a host name only, never its\naddress or query) and the landing page's `utm_source`. Values that don't fit are ignored, never refused.",
+        "properties": {
+          "ref": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "examples": [
+              "chatgpt.com"
+            ],
+            "title": "Ref"
+          },
+          "utm_source": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "examples": [
+              "chatgpt.com"
+            ],
+            "title": "Utm Source"
+          }
+        },
+        "title": "WebVisitSchema",
         "type": "object"
       },
       "AbTestLeader": {
@@ -169699,6 +173141,79 @@
         ],
         "title": "AlertTriggeredEvent",
         "description": "An alert opened"
+      },
+      "AlreadyReferredObject": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "object": {
+            "type": "string",
+            "const": "referral",
+            "title": "Object",
+            "default": "referral"
+          },
+          "program_id": {
+            "type": "string",
+            "title": "Program Id",
+            "description": "The programme that recorded the attempt."
+          },
+          "referrer_id": {
+            "type": "string",
+            "title": "Referrer Id"
+          },
+          "status": {
+            "type": "string",
+            "const": "already_referred",
+            "title": "Status",
+            "default": "already_referred"
+          },
+          "reason": {
+            "type": "string",
+            "const": "already_referred",
+            "title": "Reason",
+            "default": "already_referred"
+          },
+          "winning_referral_id": {
+            "type": "string",
+            "title": "Winning Referral Id",
+            "description": "The referral that got the credit."
+          },
+          "winning_program_id": {
+            "type": "string",
+            "title": "Winning Program Id",
+            "description": "The programme that got the credit."
+          },
+          "created_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Created At",
+            "description": "When the attempt was recorded (ISO 8601, UTC)."
+          },
+          "livemode": {
+            "type": "boolean",
+            "title": "Livemode",
+            "description": "true for live-environment data, false for test mode."
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "program_id",
+          "referrer_id",
+          "winning_referral_id",
+          "winning_program_id",
+          "livemode"
+        ],
+        "title": "AlreadyReferredObject",
+        "description": "An attempt recorded as `already_referred`: IDs and the status only."
       },
       "AppBannerEventData": {
         "properties": {
@@ -177378,6 +180893,77 @@
         "title": "ReceiptIssuedEvent",
         "description": "A receipt was issued for a payment"
       },
+      "ReferralAlreadyReferredEvent": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id",
+            "description": "The event's ID (`evt_`), also sent as the `Clikgate-Event-Id` header."
+          },
+          "object": {
+            "type": "string",
+            "const": "event",
+            "title": "Object"
+          },
+          "type": {
+            "type": "string",
+            "const": "referral.already_referred",
+            "title": "Type"
+          },
+          "api_version": {
+            "type": "string",
+            "title": "Api Version",
+            "description": "The API version the payload is shaped for."
+          },
+          "created_at": {
+            "type": "string",
+            "title": "Created At"
+          },
+          "organization_id": {
+            "type": "string",
+            "title": "Organization Id"
+          },
+          "livemode": {
+            "type": "boolean",
+            "title": "Livemode",
+            "description": "true for live-environment events, false for test mode."
+          },
+          "data": {
+            "$ref": "#/components/schemas/ReferralAlreadyReferredEventData"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "object",
+          "type",
+          "api_version",
+          "created_at",
+          "organization_id",
+          "livemode",
+          "data"
+        ],
+        "title": "ReferralAlreadyReferredEvent",
+        "description": "The person used this programme's link or code after another programme of the organisation was credited with them (first touch). The attempt is recorded with no reward, points or leaderboard credit. `data.object` carries IDs only: `winning_referral_id` and `winning_program_id` name the credited referral."
+      },
+      "ReferralAlreadyReferredEventData": {
+        "properties": {
+          "previous_attributes": {
+            "type": "null",
+            "title": "Previous Attributes",
+            "description": "Always null for this event type."
+          },
+          "object": {
+            "$ref": "#/components/schemas/AlreadyReferredObject"
+          }
+        },
+        "type": "object",
+        "required": [
+          "previous_attributes",
+          "object"
+        ],
+        "title": "ReferralAlreadyReferredEventData"
+      },
       "ReferralCreatedEvent": {
         "properties": {
           "id": {
@@ -180126,6 +183712,9 @@
             "$ref": "#/components/schemas/ReceiptIssuedEvent"
           },
           {
+            "$ref": "#/components/schemas/ReferralAlreadyReferredEvent"
+          },
+          {
             "$ref": "#/components/schemas/ReferralCreatedEvent"
           },
           {
@@ -180286,6 +183875,7 @@
             "person.device_changed": "#/components/schemas/PersonDeviceChangedEvent",
             "privacy.request_completed": "#/components/schemas/PrivacyRequestCompletedEvent",
             "receipt.issued": "#/components/schemas/ReceiptIssuedEvent",
+            "referral.already_referred": "#/components/schemas/ReferralAlreadyReferredEvent",
             "referral.created": "#/components/schemas/ReferralCreatedEvent",
             "referral.disqualified": "#/components/schemas/ReferralDisqualifiedEvent",
             "referral.holding": "#/components/schemas/ReferralHoldingEvent",
@@ -184274,6 +187864,57 @@
         }
       }
     },
+    "referral.already_referred": {
+      "post": {
+        "summary": "A new user was already referred in another programme",
+        "operationId": "webhook_referral_already_referred",
+        "parameters": [
+          {
+            "name": "Clikgate-Event-Id",
+            "in": "header",
+            "required": true,
+            "description": "The event's ID, the same as `id` in the body.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Clikgate-Event-Type",
+            "in": "header",
+            "required": true,
+            "description": "`referral.already_referred`",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Clikgate-Signature",
+            "in": "header",
+            "required": true,
+            "description": "`t=<unix seconds>,v1=<hex>`: hex is HMAC-SHA256 of `<t>.<raw body>` with the endpoint's secret. While a secret is being rotated the header carries a second `v1` (new secret first).",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReferralAlreadyReferredEvent"
+              }
+            }
+          }
+        },
+        "responses": {
+          "2XX": {
+            "description": "Any 2xx status acknowledges the delivery. Other statuses, redirects and timeouts are retried with backoff."
+          }
+        },
+        "description": "The person used this programme's link or code after another programme of the organisation was credited with them (first touch). The attempt is recorded with no reward, points or leaderboard credit. `data.object` carries IDs only: `winning_referral_id` and `winning_program_id` name the credited referral."
+      }
+    },
     "referral.created": {
       "post": {
         "summary": "A referral was created",
@@ -185965,6 +189606,12 @@
       "name": "Known customers"
     },
     {
+      "name": "Pricing"
+    },
+    {
+      "name": "Trial Credit"
+    },
+    {
       "name": "SDK protocol: Snippet",
       "description": "> **Use the Clikgate SDK instead.** These endpoints are documented for platforms we don't have an SDK for yet. The SDKs handle install IDs, retries, offline queues, consent, deep link timing and fraud checks for you; calling these endpoints yourself can count installs wrongly, miss attribution, or get your app's traffic flagged as suspicious. Use an `cg_sdk_test_*` key until your integration passes \"See it live\".\n>\n> [See the SDKs](/docs/sdks) \u00b7 [Request an SDK](/docs/sdks#request-an-sdk)",
       "x-sdk-protocol": true
@@ -186070,7 +189717,9 @@
         "Chart Notes",
         "Targets",
         "Free Trial",
-        "Known customers"
+        "Known customers",
+        "Pricing",
+        "Trial Credit"
       ]
     },
     {

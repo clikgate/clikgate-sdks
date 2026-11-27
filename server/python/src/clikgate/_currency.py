@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any, Dict, Optional, cast
 
-from ._models import Referral, Referrer, ReferrerResult, RewardInfo
+from ._models import Referral, ReferralProgram, Referrer, ReferrerResult, RewardInfo
 
 __all__ = ["currency_exponent", "minor_to_amount"]
 
@@ -73,6 +73,16 @@ def to_referral(data: Any) -> Referral:
         if isinstance(ref, dict):
             out[k] = {**ref, "customer_id": ref.get("customer_user_id")}
     return cast(Referral, out)
+
+
+def to_referral_program(data: Any) -> ReferralProgram:
+    """A referral programme with reward amounts."""
+    if not isinstance(data, dict):
+        return cast(ReferralProgram, data)
+    out: Dict[str, Any] = dict(data)
+    if isinstance(data.get("reward"), dict):
+        out["reward"] = reward_info(data["reward"])
+    return cast(ReferralProgram, out)
 
 
 def to_referrer(data: Any) -> Referrer:

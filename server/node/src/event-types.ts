@@ -74,6 +74,7 @@ export const EventType = {
   PersonDeviceChanged: 'person.device_changed',
   PrivacyRequestCompleted: 'privacy.request_completed',
   ReceiptIssued: 'receipt.issued',
+  ReferralAlreadyReferred: 'referral.already_referred',
   ReferralCreated: 'referral.created',
   ReferralDisqualified: 'referral.disqualified',
   ReferralHolding: 'referral.holding',

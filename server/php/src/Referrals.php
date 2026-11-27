@@ -12,6 +12,7 @@ use Clikgate\Http\Requester;
 use Clikgate\Model\Job;
 use Clikgate\Model\Page;
 use Clikgate\Model\Referral;
+use Clikgate\Model\ReferralProgram;
 use Clikgate\Model\Referrer;
 
 /**
@@ -36,20 +37,52 @@ final class Referrals
      *   unique in your organisation; a `ConflictException` with code `code_taken` otherwise). Applied only when the
      *   referrer is created; an existing referrer keeps theirs.
      * - `externalCode`: an extra code from an older referral system that keeps working alongside the Clikgate code.
+     * - `appId`: the app the referrer's link opens (one of the programme's apps; `unknown_app` otherwise).
      *
      * ```php
      * $referrer = $clikgate->referrals->getOrCreateReferrer('rpg_01J…', ['customerId' => (string) $user->id, 'displayName' => $user->first_name]);
      * echo $referrer->code, ' ', $referrer->url;
      * ```
      *
-     * @param array{customerId: string, displayName?: ?string, code?: ?string, externalCode?: ?string} $params
-     * @param array<string, mixed>                                                                      $requestOptions
+     * @param array{customerId: string, appId?: ?string, displayName?: ?string, code?: ?string, externalCode?: ?string} $params
+     * @param array<string, mixed>                                                                                       $requestOptions
      */
     public function getOrCreateReferrer(string $programId, array $params, array $requestOptions = []): Referrer
     {
-        $path = '/v1/referral-programs/' . self::id($programId, 'program_id') . '/referrers';
+        return $this->createReferrer(self::id($programId, 'program_id'), $params, $requestOptions);
+    }
+
+    /**
+     * Like `getOrCreateReferrer()`, in your organisation's default programme, without its ID. It covers your website
+     * and every app. With `appId`, that app's own default programme is used when it has one, and the referrer's link
+     * opens that app. A paused or archived programme throws a `ConflictException` (`program_paused` /
+     * `program_archived`) for a new referrer, and so does `no_destination` while your organisation has neither a
+     * website nor an app.
+     *
+     * ```php
+     * $referrer = $clikgate->referrals->getOrCreateDefaultReferrer(['customerId' => (string) $user->id, 'displayName' => $user->first_name]);
+     * echo $referrer->programId, ' ', $referrer->url;
+     * ```
+     *
+     * @param array{customerId: string, appId?: ?string, displayName?: ?string, code?: ?string, externalCode?: ?string} $params
+     * @param array<string, mixed>                                                                                       $requestOptions
+     */
+    public function getOrCreateDefaultReferrer(array $params, array $requestOptions = []): Referrer
+    {
+        return $this->createReferrer('default', $params, $requestOptions);
+    }
+
+    /**
+     * @param array{customerId: string, appId?: ?string, displayName?: ?string, code?: ?string, externalCode?: ?string} $params
+     * @param array<string, mixed>                                                                                       $requestOptions
+     */
+    private function createReferrer(string $program, array $params, array $requestOptions): Referrer
+    {
+        $path = '/v1/referral-programs/' . $program . '/referrers';
+        $appId = $params['appId'] ?? null;
         $body = self::defined([
             'customer_user_id' => Requester::requireId($params['customerId'], 'customer_id'),
+            'app_id' => null === $appId ? null : Requester::requireId($appId, 'app_id'),
             'display_name' => $params['displayName'] ?? null,
             'code' => $params['code'] ?? null,
             'external_code' => $params['externalCode'] ?? null,
@@ -322,6 +355,98 @@ final class Referrals
         }
 
         return new Referrer($this->call('PATCH', '/v1/referrers/' . self::id($referrerId, 'referrer_id'), $body, $requestOptions));
+    }
+
+    /**
+     * Pause a referral programme: its links and codes keep working, but it takes no new referrers or referrals.
+     *
+     * ```php
+     * $clikgate->referrals->pauseProgram('rpg_01J…');
+     * ```
+     *
+     * @param array<string, mixed> $requestOptions
+     */
+    public function pauseProgram(string $programId, array $requestOptions = []): ReferralProgram
+    {
+        return $this->program('POST', $programId, '/pause', null, $requestOptions);
+    }
+
+    /**
+     * Resume a paused referral programme.
+     *
+     * ```php
+     * $clikgate->referrals->resumeProgram('rpg_01J…');
+     * ```
+     *
+     * @param array<string, mixed> $requestOptions
+     */
+    public function resumeProgram(string $programId, array $requestOptions = []): ReferralProgram
+    {
+        return $this->program('POST', $programId, '/resume', null, $requestOptions);
+    }
+
+    /**
+     * Archive a referral programme (a programme is never deleted). Its links and codes keep working, it takes no new
+     * referrers or referrals, and in-flight referrals finish. Your default programme (or an app's) can't be archived:
+     * that throws a `ConflictException` (`default_program`).
+     *
+     * ```php
+     * $program = $clikgate->referrals->archiveProgram('rpg_01J…');
+     * echo $program->status, ' ', $program->archivedAt;
+     * ```
+     *
+     * @param array<string, mixed> $requestOptions
+     */
+    public function archiveProgram(string $programId, array $requestOptions = []): ReferralProgram
+    {
+        return $this->program('DELETE', $programId, '', null, $requestOptions);
+    }
+
+    /**
+     * Restore an archived referral programme. It comes back paused (`resumeProgram()` makes it take referrals again)
+     * and never becomes the default.
+     *
+     * ```php
+     * $clikgate->referrals->restoreProgram('rpg_01J…');
+     * ```
+     *
+     * @param array<string, mixed> $requestOptions
+     */
+    public function restoreProgram(string $programId, array $requestOptions = []): ReferralProgram
+    {
+        return $this->program('POST', $programId, '/restore', null, $requestOptions);
+    }
+
+    /**
+     * Make a programme your organisation's default for its mode (it then covers your website and every app), or, with
+     * `appId`, that app's own default (the app must be one of the programme's apps). The previous default keeps
+     * running as a normal programme.
+     *
+     * ```php
+     * $program = $clikgate->referrals->makeDefaultProgram('rpg_01J…');
+     * $clikgate->referrals->makeDefaultProgram('rpg_01J…', ['appId' => 'app_01J…']);
+     * ```
+     *
+     * @param array{appId?: ?string} $params
+     * @param array<string, mixed>   $requestOptions
+     */
+    public function makeDefaultProgram(string $programId, array $params = [], array $requestOptions = []): ReferralProgram
+    {
+        $appId = $params['appId'] ?? null;
+        $body = self::defined(['app_id' => null === $appId ? null : Requester::requireId($appId, 'app_id')]);
+
+        return $this->program('POST', $programId, '/make-default', $body, $requestOptions);
+    }
+
+    /**
+     * @param array<string, mixed>|null $body
+     * @param array<string, mixed>      $requestOptions
+     */
+    private function program(string $method, string $programId, string $suffix, ?array $body, array $requestOptions): ReferralProgram
+    {
+        $path = '/v1/referral-programs/' . self::id($programId, 'program_id') . $suffix;
+
+        return new ReferralProgram($this->call($method, $path, $body, $requestOptions));
     }
 
     /** @param array<string, mixed> $requestOptions */

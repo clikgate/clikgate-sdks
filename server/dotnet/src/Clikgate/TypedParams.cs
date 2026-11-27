@@ -5,7 +5,7 @@ using Clikgate.Internal;
 
 namespace Clikgate;
 
-/// <summary>The parameters of <see cref="Referrals.GetOrCreateReferrerAsync(string, GetOrCreateReferrerParams, RequestOptions?, System.Threading.CancellationToken)"/>.</summary>
+/// <summary>The parameters of <see cref="Referrals.GetOrCreateReferrerAsync(string, GetOrCreateReferrerParams, RequestOptions?, System.Threading.CancellationToken)"/> and <see cref="Referrals.GetOrCreateDefaultReferrerAsync"/>.</summary>
 /// <example><code>new GetOrCreateReferrerParams { CustomerId = user.Id, DisplayName = "Ada" }</code></example>
 public sealed record GetOrCreateReferrerParams
 {
@@ -21,9 +21,19 @@ public sealed record GetOrCreateReferrerParams
     /// <summary>The referral code to give a new referrer (default: one Clikgate makes up). An existing referrer keeps theirs.</summary>
     public string? Code { get; init; }
 
+    /// <summary>
+    /// The app the referrer's link opens (one of the programme's apps; <c>unknown_app</c> otherwise). With the default
+    /// programme, that app's own default programme is used when it has one.
+    /// </summary>
+    public string? AppId { get; init; }
+
     internal JsonObject Wire()
     {
         var o = new JsonObject { ["customer_user_id"] = Requester.RequireId(CustomerId, "customer_id") };
+        if (AppId is not null)
+        {
+            o["app_id"] = Requester.RequireId(AppId, "app_id");
+        }
         if (Code is not null)
         {
             o["code"] = Code;

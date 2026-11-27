@@ -197,12 +197,21 @@ public final class Payments {
 
   private static @Nullable Map<String, Object> build(Provider gateway, @Nullable Object response, @Nullable PaymentHelperOptions options) {
     PaymentHelperOptions o = options == null ? PaymentHelperOptions.NONE : options;
-    return PaymentExtract.extract(gateway.getValue(), response, o.goal, o.clickId).body;
+    Map<String, Object> body = PaymentExtract.extract(gateway.getValue(), response, o.goal, o.clickId).body;
+    return withCustomer(body, o);
+  }
+
+  private static @Nullable Map<String, Object> withCustomer(@Nullable Map<String, Object> body, PaymentHelperOptions o) {
+    if (body != null && o.customerId != null) {
+      body.put("customer_id", o.customerId);
+    }
+    return body;
   }
 
   private @Nullable PaymentConfirmation from(Provider gateway, @Nullable Object response, @Nullable PaymentHelperOptions options) {
     PaymentHelperOptions o = options == null ? PaymentHelperOptions.NONE : options;
     PaymentExtract.Outcome outcome = PaymentExtract.extract(gateway.getValue(), response, o.goal, o.clickId);
+    withCustomer(outcome.body, o);
     if (outcome.body == null) {
       if (!outcome.silent) {
         core.warn("unrecognised_payment_response", "The " + gateway + " response isn't a transaction the helper recognises (no reference or an unknown status); nothing was sent.", null);
@@ -254,6 +263,7 @@ public final class Payments {
     w.put("click_id", p.clickId);
     w.put("goal", p.goal);
     w.put("test", p.test);
+    w.put("customer_id", p.customerId);
     w.putAll(p.extra);
     Map<String, Object> out = new LinkedHashMap<>();
     for (Map.Entry<String, @Nullable Object> e : w.entrySet()) {

@@ -192,7 +192,8 @@ class ConformanceTest {
             .rawAliases(a.get("aliases") == null ? null : list(a.get("aliases")))
             .clickId((String) a.get("click_id"))
             .goal((String) a.get("goal"))
-            .test((Boolean) a.get("test"));
+            .test((Boolean) a.get("test"))
+            .customerId((String) a.get("customer_id"));
     if (a.get("extra") != null) {
       for (Map.Entry<String, Object> e : map(a.get("extra")).entrySet()) {
         b.extra(e.getKey(), e.getValue());
@@ -215,26 +216,40 @@ class ConformanceTest {
     return o;
   }
 
+  /** The programme as wire JSON, each reward side with its typed {@code amount} (normal units) added. */
+  private static Map<String, Object> programWire(com.clikgate.model.ReferralProgram r) {
+    Map<String, Object> m = new LinkedHashMap<String, Object>(r.toMap());
+    com.clikgate.model.RewardInfo reward = r.getReward();
+    if (reward != null) {
+      m.put("reward", rewardWire(reward));
+    }
+    return m;
+  }
+
   /** The referral as wire JSON, each reward side with its typed {@code amount} (normal units) added. */
   private static Map<String, Object> referralWire(com.clikgate.model.Referral r) {
     Map<String, Object> m = new LinkedHashMap<String, Object>(r.toMap());
     com.clikgate.model.RewardInfo reward = r.getReward();
     if (reward != null) {
-      Map<String, Object> rw = new LinkedHashMap<String, Object>(reward.toMap());
-      com.clikgate.model.RewardInfo.Side[] sides = {reward.getReferrer(), reward.getReferee()};
-      String[] keys = {"referrer", "referee"};
-      for (int i = 0; i < 2; i++) {
-        if (sides[i] != null) {
-          Map<String, Object> side = new LinkedHashMap<String, Object>(sides[i].toMap());
-          if (sides[i].getAmount() != null) {
-            side.put("amount", sides[i].getAmount().toPlainString());
-          }
-          rw.put(keys[i], side);
-        }
-      }
-      m.put("reward_snapshot", rw);
+      m.put("reward_snapshot", rewardWire(reward));
     }
     return m;
+  }
+
+  private static Map<String, Object> rewardWire(com.clikgate.model.RewardInfo reward) {
+    Map<String, Object> rw = new LinkedHashMap<String, Object>(reward.toMap());
+    com.clikgate.model.RewardInfo.Side[] sides = {reward.getReferrer(), reward.getReferee()};
+    String[] keys = {"referrer", "referee"};
+    for (int i = 0; i < 2; i++) {
+      if (sides[i] != null) {
+        Map<String, Object> side = new LinkedHashMap<String, Object>(sides[i].toMap());
+        if (sides[i].getAmount() != null) {
+          side.put("amount", sides[i].getAmount().toPlainString());
+        }
+        rw.put(keys[i], side);
+      }
+    }
+    return rw;
   }
 
   private static Object canonical(Object r) {
@@ -245,6 +260,9 @@ class ConformanceTest {
     }
     if (r instanceof com.clikgate.model.Referral) {
       return referralWire((com.clikgate.model.Referral) r);
+    }
+    if (r instanceof com.clikgate.model.ReferralProgram) {
+      return programWire((com.clikgate.model.ReferralProgram) r);
     }
     if (r instanceof com.clikgate.model.Page) {
       Map<String, Object> m = new LinkedHashMap<String, Object>(((WireObject) r).toMap());
@@ -512,7 +530,7 @@ class ConformanceTest {
       case "payments.from":
       case "payments.build":
         {
-          PaymentHelperOptions o = PaymentHelperOptions.builder().goal((String) a.get("goal")).clickId((String) a.get("click_id")).build();
+          PaymentHelperOptions o = PaymentHelperOptions.builder().goal((String) a.get("goal")).clickId((String) a.get("click_id")).customerId((String) a.get("customer_id")).build();
           String g = (String) a.get("gateway");
           Object r = a.get("response");
           if ("payments.build".equals(call)) {
@@ -594,6 +612,8 @@ class ConformanceTest {
         return ev.asConversion();
       case "device_change":
         return ev.asDeviceChange();
+      case "already_referred":
+        return ev.asAlreadyReferred();
       default:
         throw new IllegalStateException("runner: unknown accessor " + as);
     }
@@ -604,7 +624,20 @@ class ConformanceTest {
     switch (call) {
       case "referrals.get_or_create_referrer":
         return client.referrals().getOrCreateReferrer(str(a, p, "program_id"),
-            GetOrCreateReferrerParams.builder().customerId(str(a, p, "customer_id", "customer_user_id")).displayName(str(a, p, "display_name")).externalCode(str(a, p, "external_code")).code(str(a, p, "code")).build(), ro);
+            GetOrCreateReferrerParams.builder().customerId(str(a, p, "customer_id", "customer_user_id")).appId(str(a, p, "app_id")).displayName(str(a, p, "display_name")).externalCode(str(a, p, "external_code")).code(str(a, p, "code")).build(), ro);
+      case "referrals.get_or_create_default_referrer":
+        return client.referrals().getOrCreateDefaultReferrer(
+            GetOrCreateReferrerParams.builder().customerId(str(a, p, "customer_id", "customer_user_id")).appId(str(a, p, "app_id")).displayName(str(a, p, "display_name")).externalCode(str(a, p, "external_code")).code(str(a, p, "code")).build(), ro);
+      case "referrals.pause_program":
+        return client.referrals().pauseProgram(str(a, p, "id"), ro);
+      case "referrals.resume_program":
+        return client.referrals().resumeProgram(str(a, p, "id"), ro);
+      case "referrals.archive_program":
+        return client.referrals().archiveProgram(str(a, p, "id"), ro);
+      case "referrals.restore_program":
+        return client.referrals().restoreProgram(str(a, p, "id"), ro);
+      case "referrals.make_default_program":
+        return client.referrals().makeDefaultProgram(str(a, p, "id"), str(a, p, "app_id"), ro);
       case "referrals.get_referrer":
         return client.referrals().getReferrer(str(a, p, "referrer_id", "id"));
       case "referrals.find_referrer":

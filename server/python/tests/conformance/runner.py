@@ -301,7 +301,7 @@ def local_step(client: Any, call: str, a: Dict[str, Any], run: Run) -> Tuple[boo
         return True, dict(hash_for_ads(email=a.get("email"), phone=a.get("phone")))
     if call == "payments.build":
         build = getattr(client.payments, f"build_from_{a['gateway']}")
-        return True, {"value": build(a.get("response"), goal=a.get("goal"), click_id=a.get("click_id"))}
+        return True, {"value": build(a.get("response"), goal=a.get("goal"), click_id=a.get("click_id"), customer_id=a.get("customer_id"))}
     if call == "goal":
         client.goal(a.get("key"), **goal_kwargs(a))
         return True, None
@@ -321,6 +321,7 @@ _CONFIRM_KEYS = (
     "goal",
     "test",
     "extra",
+    "customer_id",
 )
 
 
@@ -346,6 +347,7 @@ _ACCESSORS = {
     "payment": "as_payment",
     "conversion": "as_conversion",
     "device_change": "as_device_change",
+    "already_referred": "as_already_referred",
 }
 
 
@@ -372,6 +374,17 @@ def typed_call(client: Any, call: str, a: Dict[str, Any]) -> Optional[Tuple[Any,
             {"customer_id": a.get("customer_id"), **opt, **({"code": a["code"]} if a.get("code") is not None else {})},
             False,
         ),
+        "referrals.get_or_create_default_referrer": (
+            r.get_or_create_default_referrer,
+            (),
+            {"customer_id": a.get("customer_id"), **opt, **({"code": a["code"]} if a.get("code") is not None else {})},
+            False,
+        ),
+        "referrals.pause_program": (r.pause_program, (a.get("id"),), {}, False),
+        "referrals.resume_program": (r.resume_program, (a.get("id"),), {}, False),
+        "referrals.archive_program": (r.archive_program, (a.get("id"),), {}, False),
+        "referrals.restore_program": (r.restore_program, (a.get("id"),), {}, False),
+        "referrals.make_default_program": (r.make_default_program, (a.get("id"),), {"app_id": a.get("app_id")}, False),
         "referrals.get_referrer": (r.get_referrer, (a.get("id"),), {}, False),
         "referrals.find_referrer": (
             r.find_referrer,
@@ -473,7 +486,9 @@ def sync_step(client: Clikgate, call: str, a: Dict[str, Any]) -> Any:
     if call == "payments.confirm":
         return client.payments.confirm(request_options=ro, **confirm_kwargs(a))
     if call == "payments.from":
-        return getattr(client.payments, f"from_{a['gateway']}")(a.get("response"), goal=a.get("goal"), click_id=a.get("click_id"))
+        return getattr(client.payments, f"from_{a['gateway']}")(
+            a.get("response"), goal=a.get("goal"), click_id=a.get("click_id"), customer_id=a.get("customer_id")
+        )
     if call == "conversions.reverse":
         return client.conversions.reverse(a.get("id"), **(a.get("params") or {}))  # type: ignore[arg-type]
     if call == "links.create":
@@ -533,7 +548,9 @@ async def async_step(client: AsyncClikgate, call: str, a: Dict[str, Any]) -> Any
     if call == "payments.confirm":
         return await client.payments.confirm(request_options=ro, **confirm_kwargs(a))
     if call == "payments.from":
-        return await getattr(client.payments, f"from_{a['gateway']}")(a.get("response"), goal=a.get("goal"), click_id=a.get("click_id"))
+        return await getattr(client.payments, f"from_{a['gateway']}")(
+            a.get("response"), goal=a.get("goal"), click_id=a.get("click_id"), customer_id=a.get("customer_id")
+        )
     if call == "conversions.reverse":
         return await client.conversions.reverse(a.get("id"), **(a.get("params") or {}))  # type: ignore[arg-type]
     if call == "links.create":
