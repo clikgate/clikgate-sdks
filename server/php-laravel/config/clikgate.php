@@ -32,6 +32,26 @@ return [
     'identity_secret' => env('CLIKGATE_IDENTITY_SECRET'),
     'identity_secrets' => env('CLIKGATE_IDENTITY_SECRETS'),
 
+    // Message signing (https://clikgate.com/docs/sdks/php/laravel#message-signing): your own server signs every
+    // in-app message before it can be published. On when the keys are set, off without them. Keys go in .env (or
+    // your secrets manager), never in this file. Each key may be a list during a key change, or a key vault
+    // reference (gcp-kms://…, aws-kms://…, azure-kv://…).
+    'signing' => [
+        'enabled' => env('CLIKGATE_SIGNING_ENABLED', true),
+        'key' => env('CLIKGATE_SIGNING_KEY'),
+        'backup_key' => env('CLIKGATE_SIGNING_BACKUP_KEY'),
+        'test_key' => env('CLIKGATE_SIGNING_TEST_KEY'),
+        // The path of your settings file (clikgate-signing.yaml), or the settings as an array; none: the built-in rules
+        'rules' => env('CLIKGATE_SIGNING_RULES'),
+        // For Route::clikgateSigning() (serverless): the request key from Settings › Signing, and optionally the only
+        // addresses Clikgate may call from and how many proxies of your own stand in front
+        'request_key' => env('CLIKGATE_SIGNING_REQUEST_KEY'),
+        'allowed_ips' => env('CLIKGATE_SIGNING_ALLOWED_IPS'),
+        'trusted_proxies' => env('CLIKGATE_SIGNING_TRUSTED_PROXIES'),
+        // For mode: approval: an invokable class of yours, given the request, returning approved, refused or pending
+        'approve' => null,
+    ],
+
     // The click-ID cookie written by the "clikgate" middleware and by Route::clikgateKeep('/cg/keep') (days: 1-400)
     'cookie' => [
         'persist' => true,

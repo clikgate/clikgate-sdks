@@ -21,6 +21,7 @@ use Illuminate\Support\Facades\Facade;
  * @method static \Clikgate\Codes codes()
  * @method static \Clikgate\ClickIds clickIds()
  * @method static \Clikgate\Generated\ApiClient api()
+ * @method static \Clikgate\MessageSigning signing()
  * @method static array<string, mixed>|null config()
  * @method static bool flush(float $timeout = 10.0)
  * @method static \Clikgate\Model\WebhookEvent verifyWebhook(string $rawBody, ?string $signatureHeader, string $secret, int $tolerance = 300)

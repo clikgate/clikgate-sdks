@@ -1,6 +1,6 @@
 # clikgate/clikgate-laravel
 
-Laravel integration for [`clikgate/clikgate-php`](https://github.com/clikgate/clikgate-php): an auto-discovered service provider, the `Clikgate` facade, the `clikgate` middleware, `$request->clikgateClickId()`, `$request->clikgateInstallation()`, and queued goal sending. Laravel 12 and 13.
+Laravel integration for [`clikgate/clikgate-php`](https://github.com/clikgate/clikgate-php): an auto-discovered service provider, the `Clikgate` facade, the `clikgate` middleware, `$request->clikgateClickId()`, `$request->clikgateInstallation()`, queued goal sending and message signing. Laravel 12 and 13.
 
 ```bash
 composer require clikgate/clikgate-laravel
@@ -136,6 +136,47 @@ Set `CLIKGATE_QUEUE=redis` (any queue connection) and, optionally, `CLIKGATE_QUE
 - `Clikgate::goal()` then dispatches a `Clikgate\Laravel\Jobs\SendGoal` job, and the queue retries it on network errors, timeouts and HTTP 429, 500, 502, 503 and 504.
 - Each send uses a random `Idempotency-Key` (reused across the HTTP retries inside one attempt), and the API ignores a second event with the same goal and reference, so a queue retry never counts twice.
 - Without a queue, `goal()` uses `CLIKGATE_SEND_MODE`: `sync` (the default), `after_response` or `background`.
+
+## Message signing
+
+Your own server signs every in-app message before it can be published, and your apps show only messages your server signed. Not even Clikgate can add or change one.
+
+Put the keys you created in Settings › In-app messages › Signing in `.env`. Without them, signing stays off.
+
+```bash
+CLIKGATE_SIGNING_KEY=cgsk_live_…
+CLIKGATE_SIGNING_BACKUP_KEY=cgsk_backup_…
+CLIKGATE_SIGNING_TEST_KEY=cgsk_test_…
+```
+
+Then run the worker next to your queue workers (Supervisor, a container). It connects out to Clikgate with your API key, signs each request and sends the signature back. Nothing is opened for Clikgate to call in, and each request is signed once however many servers run it.
+
+```bash
+php artisan clikgate:signer            # until stopped; --once for the scheduler, --wait=25 for long polls
+```
+
+On a serverless host (Laravel Vapor, for example), use the signing route instead, with the request key shown once in Settings › Signing (`CLIKGATE_SIGNING_REQUEST_KEY=cgrk_…`). Requests without that key's signature are refused, and the route needs no CSRF token.
+
+```php
+// routes/web.php
+Route::clikgateSigning('/clikgate/sign');
+```
+
+`config/clikgate.php` (`signing`):
+
+| Key | |
+|---|---|
+| `key`, `backup_key`, `test_key` | The keys, from `CLIKGATE_SIGNING_KEY`, `…_BACKUP_KEY`, `…_TEST_KEY`. A list during a key change. A key vault reference works in place of a key: `gcp-kms://projects/…/cryptoKeys/…`, `aws-kms://arn:aws:kms:…`, `azure-kv://vault/key/version`; the key never leaves the vault. |
+| `rules` | The path of your settings file (`base_path('clikgate-signing.yaml')`), or the settings as an array. Default `CLIKGATE_SIGNING_RULES`, else the built-in rules (no web domain until you list one, no requests for a PIN, password or OTP, no contact details). |
+| `request_key`, `allowed_ips`, `trusted_proxies` | For `Route::clikgateSigning()`: the request key, the only addresses Clikgate may call from, and how many proxies of your own stand in front. |
+| `approve` | For `mode: approval`: an invokable class of yours, resolved from the container, given the request and returning `approved`, `refused` or `pending`. With approval links in the settings file instead, serve the review page with `Route::clikgateSigningApprovals('/clikgate/approvals')`. |
+| `enabled` | `false` (`CLIKGATE_SIGNING_ENABLED=false`) keeps signing off. |
+
+- Every decision dispatches `Clikgate\Laravel\Events\SigningDecided` (request ID, status, reason codes, key IDs, publisher; never message text), for your own audit log.
+- When signing starts, one line goes to your log: `Clikgate signing is on: live key njqwrd5z7c3fhqdz (secret key), …; keys from the environment; rules built-in; mode rules; outgoing connection`. Keys appear only as key IDs. `Clikgate::signing()->status()` returns the same.
+- **If the main key is lost or exposed:** `php artisan clikgate:signing-revoke live` (or `Clikgate::signing()->revoke('live')`) with the backup key in the environment. Apps stop trusting the main key with no app release. It can't be undone: put the backup key in `CLIKGATE_SIGNING_KEY` on every signing server.
+- A set-up problem (a key in the wrong slot, a settings file that doesn't read) throws `ConfigurationException` when the client is made, and the message never contains a key. See the PHP SDK's Message signing section for the codes and the PHP extensions it uses.
+- Rules catch harmful links, actions, requests for secrets and contact details. A misleading message that breaks no rule can still be signed: turn on `mode: approval` so a person on your team sees every message before your server signs it.
 
 ## Everything else
 

@@ -53,3 +53,7 @@ Route::post('/webhooks/clikgate', function (Request $request) {
 
     return response()->noContent(200);
 });
+
+// 5. Message signing on a serverless host: the signing route (with a long-lived server, run
+//    `php artisan clikgate:signer` instead and add no route)
+Route::clikgateSigning('/clikgate/sign');

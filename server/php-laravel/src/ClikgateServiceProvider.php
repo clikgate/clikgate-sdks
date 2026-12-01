@@ -7,8 +7,14 @@ namespace Clikgate\Laravel;
 use Clikgate\ClickIds;
 use Clikgate\Clikgate as Client;
 use Clikgate\Installation;
+use Clikgate\Laravel\Console\RevokeSigningKey;
+use Clikgate\Laravel\Console\RunSigner;
+use Clikgate\Laravel\Events\SigningDecided;
 use Clikgate\Laravel\Http\Controllers\KeepClickId;
+use Clikgate\Laravel\Http\Controllers\ReviewSigningRequest;
+use Clikgate\Laravel\Http\Controllers\SignRequest;
 use Clikgate\Laravel\Http\Middleware\CaptureClickId;
+use Clikgate\Signing\Signer;
 use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Cookie\Middleware\EncryptCookies;
 use Illuminate\Http\Request;
@@ -18,13 +24,22 @@ use Illuminate\Support\ServiceProvider;
 /**
  * Auto-discovered. Registers the client (a singleton), the `clikgate` middleware alias, the `Clikgate` facade
  * the `$request->clikgateClickId()` and `$request->clikgateInstallation()` macros and the `Route::clikgateKeep('/cg/keep')` route macro.
+ * Message signing: the `Route::clikgateSigning('/clikgate/sign')` and `Route::clikgateSigningApprovals()` route
+ * macros and the `clikgate:signer` and `clikgate:signing-revoke` commands.
  */
 final class ClikgateServiceProvider extends ServiceProvider
 {
+    /** @internal */
+    public const CSRF_MIDDLEWARE = [
+        'Illuminate\\Foundation\\Http\\Middleware\\ValidateCsrfToken',
+        'Illuminate\\Foundation\\Http\\Middleware\\VerifyCsrfToken',
+        'App\\Http\\Middleware\\VerifyCsrfToken',
+    ];
+
     public function register(): void
     {
         $this->mergeConfigFrom(__DIR__ . '/../config/clikgate.php', 'clikgate');
-        $this->app->singleton(Client::class, fn(Application $app): Client => new Client(self::clientOptions($this->config(), $app->bound('log') ? $app->make('log') : null)));
+        $this->app->singleton(Client::class, fn(Application $app): Client => new Client(self::clientOptions($this->config(), $app->bound('log') ? $app->make('log') : null, $app)));
         $this->app->singleton(ClikgateManager::class, static fn(Application $app): ClikgateManager => new ClikgateManager($app));
         $this->app->alias(ClikgateManager::class, 'clikgate');
     }
@@ -42,12 +57,22 @@ final class ClikgateServiceProvider extends ServiceProvider
         // route only, because the handler checks Sec-Fetch-Site / Origin and accepts nothing but a click ID.
         Router::macro('clikgateKeep', function (string $uri = '/cg/keep'): \Illuminate\Routing\Route {
             /** @var Router $this */
-            return $this->any($uri, KeepClickId::class)->withoutMiddleware([
-                'Illuminate\\Foundation\\Http\\Middleware\\ValidateCsrfToken',
-                'Illuminate\\Foundation\\Http\\Middleware\\VerifyCsrfToken',
-                'App\\Http\\Middleware\\VerifyCsrfToken',
-            ]);
+            return $this->any($uri, KeepClickId::class)->withoutMiddleware(ClikgateServiceProvider::CSRF_MIDDLEWARE);
         });
+        // Route::clikgateSigning('/clikgate/sign'): the signing route for serverless backends. Every method reaches the
+        // handler (it answers 405 itself); CSRF is skipped because the request key's signature proves the sender.
+        Router::macro('clikgateSigning', function (string $uri = '/clikgate/sign'): \Illuminate\Routing\Route {
+            /** @var Router $this */
+            return $this->any($uri, SignRequest::class)->withoutMiddleware(ClikgateServiceProvider::CSRF_MIDDLEWARE);
+        });
+        // Route::clikgateSigningApprovals('/clikgate/approvals'): the review page of approval links
+        Router::macro('clikgateSigningApprovals', function (string $uri = '/clikgate/approvals'): \Illuminate\Routing\Route {
+            /** @var Router $this */
+            return $this->match(['GET', 'POST'], $uri, ReviewSigningRequest::class)->withoutMiddleware(ClikgateServiceProvider::CSRF_MIDDLEWARE);
+        });
+        if ($this->app->runningInConsole()) {
+            $this->commands([RunSigner::class, RevokeSigningKey::class]);
+        }
         Request::macro('clikgateClickId', function (): ?string {
             /** @var Request $this */
             $value = $this->attributes->get(CaptureClickId::ATTRIBUTE);
@@ -79,7 +104,7 @@ final class ClikgateServiceProvider extends ServiceProvider
      *
      * @return array<string, mixed>
      */
-    public static function clientOptions(array $c, mixed $logger = null): array
+    public static function clientOptions(array $c, mixed $logger = null, ?Application $app = null): array
     {
         $privateMode = $c['private_mode'] ?? 'auto';
         if (\is_string($privateMode) && 'auto' !== $privateMode) {
@@ -99,6 +124,81 @@ final class ClikgateServiceProvider extends ServiceProvider
         ], static fn(mixed $v): bool => null !== $v && '' !== $v);
         if ($logger instanceof \Psr\Log\LoggerInterface) {
             $options['logger'] = $logger;
+        }
+        $options['signing'] = self::signingOptions(\is_array($c['signing'] ?? null) ? $c['signing'] : [], $app);
+
+        return $options;
+    }
+
+    private const SIGNING_ENV = [
+        'key' => 'CLIKGATE_SIGNING_KEY',
+        'backup_key' => 'CLIKGATE_SIGNING_BACKUP_KEY',
+        'test_key' => 'CLIKGATE_SIGNING_TEST_KEY',
+        'request_key' => 'CLIKGATE_SIGNING_REQUEST_KEY',
+        'allowed_ips' => 'CLIKGATE_SIGNING_ALLOWED_IPS',
+        'trusted_proxies' => 'CLIKGATE_SIGNING_TRUSTED_PROXIES',
+    ];
+
+    /**
+     * `clikgate.signing` as the client's `signing` option. The config file reads the `CLIKGATE_SIGNING_*`
+     * variables (and keeps working under `config:cache`), so its values are handed to the SDK as the environment:
+     * keys set there are "keys from the environment". Everything else the key vaults need (cloud credentials)
+     * still comes from the real environment.
+     *
+     * @param array<array-key, mixed> $c
+     *
+     * @return array<string, mixed>
+     */
+    public static function signingOptions(array $c, ?Application $app = null): array
+    {
+        $env = [];
+        foreach (Signer::env([]) as $name => $value) {
+            if (!str_starts_with($name, 'CLIKGATE_SIGNING_')) {
+                $env[$name] = $value;
+            }
+        }
+        foreach (self::SIGNING_ENV as $key => $name) {
+            $value = $c[$key] ?? null;
+            if (\is_array($value)) {
+                $value = implode(',', array_filter($value, '\is_string'));
+            }
+            if (\is_int($value)) {
+                $value = (string) $value;
+            }
+            if (\is_string($value) && '' !== trim($value)) {
+                $env[$name] = $value;
+            }
+        }
+        $options = ['env' => $env];
+        $rules = $c['rules'] ?? null;
+        if (\is_array($rules) && [] !== $rules) {
+            $options['rules'] = $rules;
+        } elseif (\is_string($rules) && '' !== $rules) {
+            $options['rules'] = $rules;
+        }
+        $enabled = $c['enabled'] ?? true;
+        if (false === filter_var($enabled, \FILTER_VALIDATE_BOOL, \FILTER_NULL_ON_FAILURE)) {
+            $options['enabled'] = false;
+        }
+        if (null !== $app) {
+            $approve = $c['approve'] ?? null;
+            if (\is_string($approve) && '' !== $approve) {
+                $options['approve'] = static function (array $request) use ($app, $approve): mixed {
+                    $handler = $app->make($approve);
+
+                    return \is_callable($handler) ? $handler($request) : 'pending';
+                };
+            }
+            $options['onDecision'] = static function (array $decision) use ($app): void {
+                $events = $app->bound('events') ? $app->make('events') : null;
+                if ($events instanceof \Illuminate\Contracts\Events\Dispatcher) {
+                    $record = [];
+                    foreach ($decision as $key => $value) {
+                        $record[(string) $key] = $value;
+                    }
+                    $events->dispatch(new SigningDecided($record));
+                }
+            };
         }
 
         return $options;

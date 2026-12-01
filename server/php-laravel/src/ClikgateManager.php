@@ -16,6 +16,7 @@ use Clikgate\Installs;
 use Clikgate\KnownCustomers;
 use Clikgate\Laravel\Jobs\SendGoal;
 use Clikgate\Links;
+use Clikgate\MessageSigning;
 use Clikgate\Model\WebhookEvent;
 use Clikgate\Payments;
 use Clikgate\People;
@@ -155,6 +156,19 @@ final class ClikgateManager
     public function clickIds(): ClickIds
     {
         return $this->client()->clickIds;
+    }
+
+    /**
+     * Message signing: on when the signing keys are set. The signing route is `Route::clikgateSigning()`, the
+     * worker `php artisan clikgate:signer`.
+     *
+     * ```php
+     * $notice = Clikgate::signing()->revoke('live');   // the main key is lost or exposed; can't be undone
+     * ```
+     */
+    public function signing(): MessageSigning
+    {
+        return $this->client()->signing;
     }
 
     public function api(): ApiClient

@@ -4,6 +4,13 @@ All notable changes to this package. The format follows [Keep a Changelog](https
 
 ## [2.2.0] - unreleased
 
+### Message signing
+
+- **Added:** message signing through the client (see `clikgate/clikgate-php` 2.2.0): `config/clikgate.php` gains `signing` (`key`, `backup_key`, `test_key`, `rules`, `request_key`, `allowed_ips`, `trusted_proxies`, `approve`, `enabled`), read from the `CLIKGATE_SIGNING_*` variables. Signing is on when the keys are set and off without them.
+- **Added:** `php artisan clikgate:signer`, the worker that runs the outgoing connection, and `php artisan clikgate:signing-revoke live`.
+- **Added:** `Route::clikgateSigning('/clikgate/sign')`, the signing route for serverless hosts, and `Route::clikgateSigningApprovals()`, the review page of approval links.
+- **Added:** `Clikgate::signing()` and the `Clikgate\Laravel\Events\SigningDecided` event for every decision.
+
 ### The default referral programme
 
 - **Added:** `Clikgate::referrals()->getOrCreateDefaultReferrer(['customerId' => …, 'appId' => …])`, `archiveProgram`, `restoreProgram`, `pauseProgram`, `resumeProgram`, `makeDefaultProgram` and `$event->asAlreadyReferred()` come through the facade (see `clikgate/clikgate-php` 2.2.0).
