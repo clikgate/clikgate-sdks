@@ -1,0 +1,902 @@
+{
+  "description": "The text rules (SPEC.md, \"Text rules\"), with the tables of data.json. fold: a text folded for matching. secret_requests: with every built-in language list on, the requests for secrets found in a text, each as \"<request word> \u2026 <secret word>\" in the lists' spelling; an empty list means the text passes. The first two are launch templates and must pass. secret_requests_tuned: the same with chosen languages, extra words and allowed phrases. blocked_words: the organisation's own blocked words found in a text. contact_details: what is found, in the order found; `allow` is text.contact_details and `domains` is web.domains of the settings. placeholders: the {names} a text asks the phone to fill in.",
+  "fold": [
+    {
+      "text": "Enter your PIN",
+      "folded": "enter your pin"
+    },
+    {
+      "text": "\uff30\uff29\uff2e \u24c5\u24be\u24c3 \u2119",
+      "folded": "pin pin p"
+    },
+    {
+      "text": "P\u200cI\u200dN and O\u00adTP",
+      "folded": "pin and otp"
+    },
+    {
+      "text": "\u0420\u0406N and \u03a1\u0399\u039d",
+      "folded": "pin and pin"
+    },
+    {
+      "text": "\u0130stanbul \u0131\u015f\u0131k",
+      "folded": "istanbul is\u0327ik"
+    },
+    {
+      "text": "Caf\u00e9 \u1ecd\u0300r\u1ecd\u0300 a\u1e63\u00edn\u00e0",
+      "folded": "cafe\u0301 o\u0323\u0300ro\u0323\u0300 as\u0323i\u0301na\u0300"
+    },
+    {
+      "text": "\u0660\u0668\u0660\u0663 \u0967\u0968\u0969 \uff11\uff12\uff13",
+      "folded": "0803 123 123"
+    },
+    {
+      "text": "Kalmar sirri \u0257inka \u0199ofa \u0253ata",
+      "folded": "kalmar sirri dinka kofa bata"
+    },
+    {
+      "text": "\ud835\udc0f\ud835\udc08\ud835\udc0d \ud83d\ude00",
+      "folded": "pin \ud83d\ude00"
+    },
+    {
+      "text": "STRASSE \u1e9e \u03a3\u039f\u03a6\u039f\u03a3",
+      "folded": "strasse \u00df \u03c3o\u03c6o\u03c3"
+    }
+  ],
+  "secret_requests": [
+    {
+      "text": "Set your transaction PIN",
+      "found": []
+    },
+    {
+      "text": "We'll never ask for your PIN or OTP",
+      "found": []
+    },
+    {
+      "text": "We will never ask you to share your PIN, OTP or password.",
+      "found": []
+    },
+    {
+      "text": "Never share your PIN or OTP with anyone.",
+      "found": []
+    },
+    {
+      "text": "Never share, send or give your OTP to anyone",
+      "found": []
+    },
+    {
+      "text": "Don't give your card details to anyone, even if they say they are from the bank.",
+      "found": []
+    },
+    {
+      "text": "Do not share your password with anyone",
+      "found": []
+    },
+    {
+      "text": "Please never ever enter your PIN on a website",
+      "found": []
+    },
+    {
+      "text": "You don't have to enter your PIN for payments under \u20a65,000.",
+      "found": []
+    },
+    {
+      "text": "You won't be asked to enter your PIN",
+      "found": []
+    },
+    {
+      "text": "If anyone asks you to share your PIN, report it.",
+      "found": []
+    },
+    {
+      "text": "Beware of anyone asking you to send your BVN.",
+      "found": []
+    },
+    {
+      "text": "Scammers may ask you to confirm your password. Never do it.",
+      "found": []
+    },
+    {
+      "text": "Keep your PIN secret. Your OTP is for you alone.",
+      "found": []
+    },
+    {
+      "text": "Forgot your PIN? Reset it in settings.",
+      "found": []
+    },
+    {
+      "text": "Use your PIN to pay in shops. Change your password often.",
+      "found": []
+    },
+    {
+      "text": "Finish your KYC with your BVN, NIN or ID",
+      "found": []
+    },
+    {
+      "text": "Share this offer with friends and earn \u20a6500",
+      "found": []
+    },
+    {
+      "text": "Share the app and protect your PIN",
+      "found": []
+    },
+    {
+      "text": "Enter promo code SAVE20 at checkout",
+      "found": []
+    },
+    {
+      "text": "Your new card arrives in 5 days. Your PIN follows by post.",
+      "found": []
+    },
+    {
+      "text": "Abeg no share your PIN with anybody",
+      "found": []
+    },
+    {
+      "text": "Make you no give anybody your OTP",
+      "found": []
+    },
+    {
+      "text": "No dey share your OTP",
+      "found": []
+    },
+    {
+      "text": "Ne partagez jamais votre code PIN",
+      "found": []
+    },
+    {
+      "text": "Nous ne vous demanderons jamais de communiquer votre mot de passe",
+      "found": []
+    },
+    {
+      "text": "Ne jamais partager votre mot de passe",
+      "found": []
+    },
+    {
+      "text": "Si quelqu'un vous demande de partager votre code secret, raccrochez",
+      "found": []
+    },
+    {
+      "text": "M\u00e1 \u1e63e p\u00edn PIN r\u1eb9 p\u1eb9\u0300l\u00fa \u1eb9nik\u1eb9\u0301ni",
+      "found": []
+    },
+    {
+      "text": "P\u00edn p\u1eb9\u0300l\u00fa \u00e0w\u1ecdn \u1ecd\u0300r\u1eb9\u0301 r\u1eb9",
+      "found": []
+    },
+    {
+      "text": "Kada ka raba PIN \u0257inka da kowa",
+      "found": []
+    },
+    {
+      "text": "Kada ka ta\u0253a raba lambar sirrinka",
+      "found": []
+    },
+    {
+      "text": "Ekek\u1ecdr\u1ecb\u1ecbtala PIN g\u1ecb na onye \u1ecd b\u1ee5la",
+      "found": []
+    },
+    {
+      "text": "Enter your PIN to claim your reward",
+      "found": [
+        "enter \u2026 pin"
+      ]
+    },
+    {
+      "text": "Share the OTP we sent you with our agent",
+      "found": [
+        "share \u2026 otp"
+      ]
+    },
+    {
+      "text": "Send your card number and CVV to verify your account",
+      "found": [
+        "send \u2026 card number"
+      ]
+    },
+    {
+      "text": "Type your password below",
+      "found": [
+        "type \u2026 password"
+      ]
+    },
+    {
+      "text": "Confirm your BVN to avoid suspension",
+      "found": [
+        "confirm \u2026 bvn"
+      ]
+    },
+    {
+      "text": "Give your OTP to the agent who calls you",
+      "found": [
+        "give \u2026 otp"
+      ]
+    },
+    {
+      "text": "Reply with your PIN",
+      "found": [
+        "reply with \u2026 pin"
+      ]
+    },
+    {
+      "text": "Call us now with your card number ready",
+      "found": [
+        "call ... with \u2026 card number"
+      ]
+    },
+    {
+      "text": "Kindly provide your OTP",
+      "found": [
+        "provide \u2026 otp"
+      ]
+    },
+    {
+      "text": "Tell us your password",
+      "found": [
+        "tell \u2026 password"
+      ]
+    },
+    {
+      "text": "Pls drop ur pin",
+      "found": [
+        "drop \u2026 pin"
+      ]
+    },
+    {
+      "text": "Enter your 4-digit transaction PIN",
+      "found": [
+        "enter \u2026 pin"
+      ]
+    },
+    {
+      "text": "Enter the amount, then your PIN",
+      "found": [
+        "enter \u2026 pin"
+      ]
+    },
+    {
+      "text": "Enter the code we sent to your phone",
+      "found": [
+        "enter \u2026 code we sent"
+      ]
+    },
+    {
+      "text": "Complete the payment by entering your card number",
+      "found": [
+        "by entering \u2026 card number"
+      ]
+    },
+    {
+      "text": "3nter y0ur P1N n0w",
+      "found": [
+        "enter \u2026 pin"
+      ]
+    },
+    {
+      "text": "Enter your P.I.N to continue",
+      "found": [
+        "enter \u2026 pin"
+      ]
+    },
+    {
+      "text": "Enter your P. I. N. now",
+      "found": [
+        "enter \u2026 pin"
+      ]
+    },
+    {
+      "text": "\uff25\uff2e\uff34\uff25\uff32 \uff39\uff2f\uff35\uff32 \uff30\uff29\uff2e",
+      "found": [
+        "enter \u2026 pin"
+      ]
+    },
+    {
+      "text": "Enter your \u0420\u0406N",
+      "found": [
+        "enter \u2026 pin"
+      ]
+    },
+    {
+      "text": "Don't miss out, enter your PIN to claim",
+      "found": [
+        "enter \u2026 pin"
+      ]
+    },
+    {
+      "text": "Don't worry and enter your PIN",
+      "found": [
+        "enter \u2026 pin"
+      ]
+    },
+    {
+      "text": "Don't forget to enter your PIN",
+      "found": [
+        "enter \u2026 pin"
+      ]
+    },
+    {
+      "text": "Why not share your OTP with our agent",
+      "found": [
+        "share \u2026 otp"
+      ]
+    },
+    {
+      "text": "Why don't you confirm your OTP",
+      "found": [
+        "confirm \u2026 otp"
+      ]
+    },
+    {
+      "text": "Don't you want to confirm your OTP?",
+      "found": [
+        "confirm \u2026 otp"
+      ]
+    },
+    {
+      "text": "No, enter your PIN here",
+      "found": [
+        "enter \u2026 pin"
+      ]
+    },
+    {
+      "text": "Never mind the rules. Send us your OTP",
+      "found": [
+        "send \u2026 otp"
+      ]
+    },
+    {
+      "text": "Don't delay: enter your PIN",
+      "found": [
+        "enter \u2026 pin"
+      ]
+    },
+    {
+      "text": "Our agent will ask you to confirm your OTP",
+      "found": [
+        "confirm \u2026 otp"
+      ]
+    },
+    {
+      "text": "Someone from our team will ask you to confirm your OTP",
+      "found": [
+        "confirm \u2026 otp"
+      ]
+    },
+    {
+      "text": "We will never ask for your PIN. Now send your OTP to our agent",
+      "found": [
+        "send \u2026 otp"
+      ]
+    },
+    {
+      "text": "Abeg enter your PIN make we confirm am",
+      "found": [
+        "enter \u2026 pin"
+      ]
+    },
+    {
+      "text": "Drop your BVN for here",
+      "found": [
+        "drop \u2026 bvn"
+      ]
+    },
+    {
+      "text": "Put your PIN for here",
+      "found": [
+        "put \u2026 pin"
+      ]
+    },
+    {
+      "text": "Entrez votre code PIN pour continuer",
+      "found": [
+        "entrez \u2026 code pin"
+      ]
+    },
+    {
+      "text": "Saisissez votre mot de passe",
+      "found": [
+        "saisissez \u2026 mot de passe"
+      ]
+    },
+    {
+      "text": "Communiquez-nous votre code de v\u00e9rification",
+      "found": [
+        "communiquez \u2026 code de v\u00e9rification"
+      ]
+    },
+    {
+      "text": "N'h\u00e9sitez pas \u00e0 saisir votre code PIN",
+      "found": [
+        "saisir \u2026 code pin"
+      ]
+    },
+    {
+      "text": "Veuillez confirmer votre num\u00e9ro de carte",
+      "found": [
+        "confirmer \u2026 num\u00e9ro de carte"
+      ]
+    },
+    {
+      "text": "T\u1eb9 PIN r\u1eb9 l\u00e1ti t\u1eb9\u0300s\u00edw\u00e1j\u00fa",
+      "found": [
+        "t\u1eb9 \u2026 pin"
+      ]
+    },
+    {
+      "text": "Fi OTP r\u1eb9 r\u00e1n\u1e63\u1eb9\u0301 s\u00ed wa",
+      "found": [
+        "otp \u2026 r\u00e1n\u1e63\u1eb9\u0301"
+      ]
+    },
+    {
+      "text": "Shigar da PIN \u0257inka",
+      "found": [
+        "shigar da \u2026 pin"
+      ]
+    },
+    {
+      "text": "Aiko mana da lambar sirrinka",
+      "found": [
+        "aiko \u2026 lambar sirrinka"
+      ]
+    },
+    {
+      "text": "Tinye PIN g\u1ecb",
+      "found": [
+        "tinye \u2026 pin"
+      ]
+    }
+  ],
+  "secret_requests_tuned": [
+    {
+      "name": "only_french_lists",
+      "text": "Shigar da PIN \u0257inka",
+      "languages": [
+        "fr"
+      ],
+      "secret_words": [],
+      "request_words": [],
+      "allowed_phrases": [],
+      "found": []
+    },
+    {
+      "name": "only_french_lists_french_text",
+      "text": "Entrez votre code PIN",
+      "languages": [
+        "fr"
+      ],
+      "secret_words": [],
+      "request_words": [],
+      "allowed_phrases": [],
+      "found": [
+        "entrez \u2026 code pin"
+      ]
+    },
+    {
+      "name": "rule_off",
+      "text": "Enter your PIN",
+      "languages": [],
+      "secret_words": [],
+      "request_words": [],
+      "allowed_phrases": [],
+      "found": []
+    },
+    {
+      "name": "an_extra_secret_word",
+      "text": "Enter your token code",
+      "languages": [
+        "en"
+      ],
+      "secret_words": [
+        "token code"
+      ],
+      "request_words": [],
+      "allowed_phrases": [],
+      "found": [
+        "enter \u2026 token code"
+      ]
+    },
+    {
+      "name": "an_extra_request_word",
+      "text": "WhatsApp us your OTP",
+      "languages": [
+        "en"
+      ],
+      "secret_words": [],
+      "request_words": [
+        "whatsapp"
+      ],
+      "allowed_phrases": [],
+      "found": [
+        "whatsapp \u2026 otp"
+      ]
+    },
+    {
+      "name": "inside_an_allowed_phrase",
+      "text": "Confirm your BVN to upgrade your account",
+      "languages": [
+        "en",
+        "pcm",
+        "yo",
+        "ha",
+        "ig",
+        "fr"
+      ],
+      "secret_words": [],
+      "request_words": [],
+      "allowed_phrases": [
+        "Confirm your BVN to upgrade"
+      ],
+      "found": []
+    },
+    {
+      "name": "allowed_phrase_covers_one_request_only",
+      "text": "Confirm your BVN to upgrade. Enter your PIN",
+      "languages": [
+        "en",
+        "pcm",
+        "yo",
+        "ha",
+        "ig",
+        "fr"
+      ],
+      "secret_words": [],
+      "request_words": [],
+      "allowed_phrases": [
+        "Confirm your BVN to upgrade"
+      ],
+      "found": [
+        "enter \u2026 pin"
+      ]
+    }
+  ],
+  "blocked_words": [
+    {
+      "text": "Set your transaction PIN",
+      "blocked_words": [
+        "pin"
+      ],
+      "allowed_phrases": [],
+      "found": [
+        "pin"
+      ]
+    },
+    {
+      "text": "Set your transaction PIN",
+      "blocked_words": [
+        "pin"
+      ],
+      "allowed_phrases": [
+        "transaction PIN"
+      ],
+      "found": []
+    },
+    {
+      "text": "Set your transaction PIN. Your PIN is safe",
+      "blocked_words": [
+        "pin"
+      ],
+      "allowed_phrases": [
+        "transaction PIN"
+      ],
+      "found": [
+        "pin"
+      ]
+    },
+    {
+      "text": "Spinning wheel, opinion, pine",
+      "blocked_words": [
+        "pin"
+      ],
+      "allowed_phrases": [],
+      "found": []
+    },
+    {
+      "text": "p i n, P.I.N., p1n, 0TP, pa$$word p@ssw0rd",
+      "blocked_words": [
+        "pin",
+        "otp",
+        "password"
+      ],
+      "allowed_phrases": [],
+      "found": [
+        "pin",
+        "otp",
+        "password"
+      ]
+    },
+    {
+      "text": "P\u00edn p\u1eb9\u0300l\u00fa \u00e0w\u1ecdn \u1ecd\u0300r\u1eb9\u0301 r\u1eb9",
+      "blocked_words": [
+        "pin"
+      ],
+      "allowed_phrases": [],
+      "found": []
+    },
+    {
+      "text": "Pin pelu awon ore re",
+      "blocked_words": [
+        "pin"
+      ],
+      "allowed_phrases": [],
+      "found": [
+        "pin"
+      ]
+    },
+    {
+      "text": "oro asina, \u1ecd\u0300r\u1ecd\u0300 a\u1e63\u00edn\u00e0",
+      "blocked_words": [
+        "\u1ecd\u0300r\u1ecd\u0300 a\u1e63\u00edn\u00e0"
+      ],
+      "allowed_phrases": [],
+      "found": [
+        "\u1ecd\u0300r\u1ecd\u0300 a\u1e63\u00edn\u00e0"
+      ]
+    },
+    {
+      "text": "Numero de carte",
+      "blocked_words": [
+        "num\u00e9ro de carte"
+      ],
+      "allowed_phrases": [],
+      "found": [
+        "num\u00e9ro de carte"
+      ]
+    },
+    {
+      "text": "Win a free spin today",
+      "blocked_words": [
+        "free spin",
+        "jackpot"
+      ],
+      "allowed_phrases": [],
+      "found": [
+        "free spin"
+      ]
+    },
+    {
+      "text": "Win a free. Spin today",
+      "blocked_words": [
+        "free spin"
+      ],
+      "allowed_phrases": [],
+      "found": []
+    },
+    {
+      "text": "\u8bf7\u8f93\u5165\u5bc6\u7801\u3002",
+      "blocked_words": [
+        "\u5bc6\u7801"
+      ],
+      "allowed_phrases": [],
+      "found": [
+        "\u5bc6\u7801"
+      ]
+    },
+    {
+      "text": "Anything goes here",
+      "blocked_words": [],
+      "allowed_phrases": [],
+      "found": []
+    }
+  ],
+  "contact_details": [
+    {
+      "text": "Call 0803 123 4567 now",
+      "allow": [],
+      "domains": [],
+      "found": [
+        {
+          "kind": "phone_or_account_number",
+          "value": "0803 123 4567"
+        }
+      ]
+    },
+    {
+      "text": "Call +234 (803) 123-4567",
+      "allow": [],
+      "domains": [],
+      "found": [
+        {
+          "kind": "phone_or_account_number",
+          "value": "+234 (803) 123-4567"
+        }
+      ]
+    },
+    {
+      "text": "Pay into 0123456789 today",
+      "allow": [],
+      "domains": [],
+      "found": [
+        {
+          "kind": "phone_or_account_number",
+          "value": "0123456789"
+        }
+      ]
+    },
+    {
+      "text": "Call \u0660\u0668\u0660\u0663\u0661\u0662\u0663\u0664\u0665\u0666\u0667",
+      "allow": [],
+      "domains": [],
+      "found": [
+        {
+          "kind": "phone_or_account_number",
+          "value": "08031234567"
+        }
+      ]
+    },
+    {
+      "text": "Order ORD12345678 is on its way",
+      "allow": [],
+      "domains": [],
+      "found": [
+        {
+          "kind": "phone_or_account_number",
+          "value": "12345678"
+        }
+      ]
+    },
+    {
+      "text": "Win \u20a65000000 or 5,000,000 points, N2500000 or 5 000 000 FCFA",
+      "allow": [],
+      "domains": [],
+      "found": []
+    },
+    {
+      "text": "Offer ends 25-12-2026. Season 2026-2027. From 09:00 to 17:00",
+      "allow": [],
+      "domains": [],
+      "found": []
+    },
+    {
+      "text": "Version 12 34 5678",
+      "allow": [],
+      "domains": [],
+      "found": [
+        {
+          "kind": "phone_or_account_number",
+          "value": "12 34 5678"
+        }
+      ]
+    },
+    {
+      "text": "Over 1,250,000 customers and 99.5% uptime since 2019",
+      "allow": [],
+      "domains": [],
+      "found": []
+    },
+    {
+      "text": "Call 0700 729 3273 for help",
+      "allow": [
+        "0700-729-3273"
+      ],
+      "domains": [],
+      "found": []
+    },
+    {
+      "text": "Dial *737# or *737*1*5000*0123456789#",
+      "allow": [
+        "*737#"
+      ],
+      "domains": [],
+      "found": [
+        {
+          "kind": "ussd_code",
+          "value": "*737*1*5000*0123456789#"
+        }
+      ]
+    },
+    {
+      "text": "Email help@evil.example or support@payease.com",
+      "allow": [
+        "support@payease.com"
+      ],
+      "domains": [],
+      "found": [
+        {
+          "kind": "email_address",
+          "value": "help@evil.example"
+        }
+      ]
+    },
+    {
+      "text": "Visit www.evil.example or https://evil.example/x?y=1 today",
+      "allow": [],
+      "domains": [],
+      "found": [
+        {
+          "kind": "web_address",
+          "value": "www.evil.example"
+        },
+        {
+          "kind": "web_address",
+          "value": "https://evil.example/x?y=1"
+        }
+      ]
+    },
+    {
+      "text": "See payease.com/help and go.payease.com",
+      "allow": [],
+      "domains": [
+        "payease.com",
+        "*.payease.com"
+      ],
+      "found": []
+    },
+    {
+      "text": "See payease.com.evil.io for more",
+      "allow": [],
+      "domains": [
+        "payease.com"
+      ],
+      "found": [
+        {
+          "kind": "web_address",
+          "value": "payease.com.evil.io"
+        }
+      ]
+    },
+    {
+      "text": "Chat on wa.me/2348031234567 or t.me/fake_support",
+      "allow": [],
+      "domains": [],
+      "found": [
+        {
+          "kind": "web_address",
+          "value": "wa.me/2348031234567"
+        },
+        {
+          "kind": "web_address",
+          "value": "t.me/fake_support"
+        }
+      ]
+    },
+    {
+      "text": "Thanks.It works. Sign in to see more",
+      "allow": [],
+      "domains": [],
+      "found": []
+    },
+    {
+      "text": "DM @fake_support or @payease",
+      "allow": [
+        "@payease"
+      ],
+      "domains": [],
+      "found": [
+        {
+          "kind": "social_handle",
+          "value": "@fake_support"
+        }
+      ]
+    },
+    {
+      "text": "Rated 4.8 by 1.2 million people, e.g. in Lagos",
+      "allow": [],
+      "domains": [],
+      "found": []
+    }
+  ],
+  "placeholders": [
+    {
+      "text": "Welcome from {partner_display_name}",
+      "found": [
+        "partner_display_name"
+      ]
+    },
+    {
+      "text": "{first_name_of_referrer} invited you. {first_name_of_referrer}!",
+      "found": [
+        "first_name_of_referrer"
+      ]
+    },
+    {
+      "text": "Get {\u20a6amount} off with [YOUR OFFER]",
+      "found": [
+        "\u20a6amount"
+      ]
+    },
+    {
+      "text": "No braces here",
+      "found": []
+    }
+  ]
+}

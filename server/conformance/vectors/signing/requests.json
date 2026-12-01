@@ -1,0 +1,3668 @@
+{
+  "description": "Signing requests (SPEC.md, \"Signing requests\", \"The signing route\"). cases: a signer with the vector keys named in `signer` (by slot), the settings `signer.settings` (null: the built-in rules), the approval callback's answer `signer.approve`, the clock at `signer.now`, after `signer.earlier_requests` earlier copies of the same request and after being told that `signer.revoked_key_ids` are revoked, answers `request` with exactly `response`. With `deterministic` false (ECDSA keys) the signatures differ each time: check that yours verify. `signer.sdk` and `signer.core` in a response name the implementation: here \"vectors\" and the reference core's version. startup_lines: the start-up line. route_signatures: checking a Clikgate-Signature header. route: the signing route end to end, on three set-ups: \"open\" (a request key), \"address_list\" (a request key, allowed addresses 203.0.113.0/24 and 2001:db8::/32, one trusted proxy), \"no_request_key\". addresses: whether an address is inside `address_ranges`. client_addresses: the address a request is taken to come from.",
+  "now": 1796083260,
+  "cases": [
+    {
+      "name": "signed.the_worked_example",
+      "signer": {
+        "key": [
+          "ed25519 live key 1"
+        ],
+        "backup_key": [],
+        "test_key": [],
+        "settings": "web:\n  domains: [payease.example]\napp:\n  paths:\n    - /wallet/fund?amount=\n",
+        "approve": null,
+        "revoked_key_ids": [],
+        "earlier_requests": 0,
+        "now": 1796083260
+      },
+      "request": {
+        "protocol": 1,
+        "id": "sgr_01JE0000000000000000000030",
+        "purpose": "publish",
+        "organization_id": "org_01JE0000000000000000000000",
+        "mode": "live",
+        "created_at": 1796083255,
+        "expires_at": 1796084155,
+        "publisher": {
+          "type": "user",
+          "id": "usr_01JE0000000000000000000020",
+          "email": "ada@payease.com",
+          "role": "marketing"
+        },
+        "approver": {
+          "type": "user",
+          "id": "usr_01JE0000000000000000000021",
+          "email": "tunde@payease.com",
+          "role": "admin"
+        },
+        "documents": [
+          "{\"apps\":[{\"id\":\"app_01JE0000000000000000000001\",\"identifier\":\"com.payease.app\",\"platform\":\"android\"},{\"id\":\"app_01JE0000000000000000000002\",\"identifier\":\"com.payease.app\",\"platform\":\"ios\"}],\"message\":{\"assets\":{\"ias_01JE0000000000000000000004\":{\"height\":180,\"variants\":{\"2x\":{\"bytes\":48211,\"content_type\":\"image/webp\",\"height\":360,\"sha256\":\"93f7618056883ab9d5a8b26ed898586e705b462edc4e9f599e410bccce370bbd\",\"width\":640}},\"width\":320}},\"content\":{\"design_mode\":\"custom\",\"root\":{\"children\":[{\"id\":\"h\",\"text\":\"title\",\"type\":\"heading\"},{\"alt\":\"alt\",\"asset_id\":\"ias_01JE0000000000000000000004\",\"id\":\"img\",\"type\":\"image\"},{\"action\":{\"path\":\"/wallet/fund?amount=5000\",\"type\":\"deep_link\"},\"id\":\"b1\",\"text\":\"cta\",\"type\":\"button\",\"variant\":\"primary\"},{\"action\":{\"link_id\":\"lnk_01JE0000000000000000000005\",\"type\":\"clikgate_link\"},\"id\":\"b2\",\"text\":\"more\",\"type\":\"button\",\"variant\":\"text\"}],\"direction\":\"vertical\",\"id\":\"root\",\"style\":{\"opacity\":0.95,\"padding\":[16,12]},\"type\":\"container\"},\"schema_version\":1},\"default_language\":\"en\",\"format\":\"inline_card\",\"image_overrides\":{},\"language_fallback\":\"show_default\",\"links\":{\"lnk_01JE0000000000000000000005\":{\"deep_link\":null,\"web_url\":\"https://payease.example/how-it-works\"}},\"pcm_falls_back_to_english\":false,\"place_key\":\"home_top\",\"placeholder_fallbacks\":{},\"schedule\":{\"ends_at\":\"2027-01-01T08:00:00Z\",\"starts_at\":\"2026-12-01T08:00:00Z\"},\"schema_version\":1,\"screen\":null,\"translations\":{\"en\":{\"alt\":\"A wallet\",\"cta\":\"Add money\",\"more\":\"How it works\",\"title\":\"Fund your wallet\"},\"yo\":{\"alt\":\"\u00c0p\u00f2 ow\u00f3\",\"cta\":\"Fi ow\u00f3 k\u00fan un\",\"more\":\"B\u00ed \u00f3 \u1e63e \u0144 \u1e63i\u1e63\u1eb9\u0301\",\"title\":\"Fi ow\u00f3 s\u00ed \u00e0p\u00f2 r\u1eb9\"}},\"trigger\":null},\"message_id\":\"iam_01JE0000000000000000000003\",\"mode\":\"live\",\"not_after\":1798761600,\"not_before\":1796083200,\"org\":\"org_01JE0000000000000000000000\",\"preview\":false,\"type\":\"inapp_message\",\"v\":1,\"variant\":null,\"version\":4}"
+        ],
+        "info": {
+          "message_name": "Fund your wallet"
+        }
+      },
+      "response": {
+        "protocol": 1,
+        "id": "sgr_01JE0000000000000000000030",
+        "status": "signed",
+        "signatures": [
+          [
+            {
+              "kid": "njqwrd5z7c3fhqdz",
+              "sig": "LciuR379noJ6x_9Z47T2cbvgcBBm0WhFSdhvCDbCKQd6E3LW6vjLMRpq3crj3aK7Jg3UeB2dbhqWtDHUwCc_AQ"
+            }
+          ]
+        ],
+        "signer": {
+          "core": "1.0.0",
+          "sdk": "vectors",
+          "mode": "rules",
+          "rules": "sha256:d905dd892f831993d14b450bf48efd8a7c791710f6d8e037de3fa7109885cd62"
+        }
+      },
+      "deterministic": true
+    },
+    {
+      "name": "signed.with_the_backup_key_loaded",
+      "signer": {
+        "key": [
+          "ed25519 live key 1"
+        ],
+        "backup_key": [
+          "ed25519 backup key 1"
+        ],
+        "test_key": [
+          "ed25519 test key 1"
+        ],
+        "settings": "web:\n  domains: [payease.example]\napp:\n  paths:\n    - /wallet/fund?amount=\n",
+        "approve": null,
+        "revoked_key_ids": [],
+        "earlier_requests": 0,
+        "now": 1796083260
+      },
+      "request": {
+        "protocol": 1,
+        "id": "sgr_01JE0000000000000000000030",
+        "purpose": "publish",
+        "organization_id": "org_01JE0000000000000000000000",
+        "mode": "live",
+        "created_at": 1796083255,
+        "expires_at": 1796084155,
+        "publisher": {
+          "type": "user",
+          "id": "usr_01JE0000000000000000000020",
+          "email": "ada@payease.com",
+          "role": "marketing"
+        },
+        "approver": {
+          "type": "user",
+          "id": "usr_01JE0000000000000000000021",
+          "email": "tunde@payease.com",
+          "role": "admin"
+        },
+        "documents": [
+          "{\"apps\":[{\"id\":\"app_01JE0000000000000000000001\",\"identifier\":\"com.payease.app\",\"platform\":\"android\"},{\"id\":\"app_01JE0000000000000000000002\",\"identifier\":\"com.payease.app\",\"platform\":\"ios\"}],\"message\":{\"assets\":{\"ias_01JE0000000000000000000004\":{\"height\":180,\"variants\":{\"2x\":{\"bytes\":48211,\"content_type\":\"image/webp\",\"height\":360,\"sha256\":\"93f7618056883ab9d5a8b26ed898586e705b462edc4e9f599e410bccce370bbd\",\"width\":640}},\"width\":320}},\"content\":{\"design_mode\":\"custom\",\"root\":{\"children\":[{\"id\":\"h\",\"text\":\"title\",\"type\":\"heading\"},{\"alt\":\"alt\",\"asset_id\":\"ias_01JE0000000000000000000004\",\"id\":\"img\",\"type\":\"image\"},{\"action\":{\"path\":\"/wallet/fund?amount=5000\",\"type\":\"deep_link\"},\"id\":\"b1\",\"text\":\"cta\",\"type\":\"button\",\"variant\":\"primary\"},{\"action\":{\"link_id\":\"lnk_01JE0000000000000000000005\",\"type\":\"clikgate_link\"},\"id\":\"b2\",\"text\":\"more\",\"type\":\"button\",\"variant\":\"text\"}],\"direction\":\"vertical\",\"id\":\"root\",\"style\":{\"opacity\":0.95,\"padding\":[16,12]},\"type\":\"container\"},\"schema_version\":1},\"default_language\":\"en\",\"format\":\"inline_card\",\"image_overrides\":{},\"language_fallback\":\"show_default\",\"links\":{\"lnk_01JE0000000000000000000005\":{\"deep_link\":null,\"web_url\":\"https://payease.example/how-it-works\"}},\"pcm_falls_back_to_english\":false,\"place_key\":\"home_top\",\"placeholder_fallbacks\":{},\"schedule\":{\"ends_at\":\"2027-01-01T08:00:00Z\",\"starts_at\":\"2026-12-01T08:00:00Z\"},\"schema_version\":1,\"screen\":null,\"translations\":{\"en\":{\"alt\":\"A wallet\",\"cta\":\"Add money\",\"more\":\"How it works\",\"title\":\"Fund your wallet\"},\"yo\":{\"alt\":\"\u00c0p\u00f2 ow\u00f3\",\"cta\":\"Fi ow\u00f3 k\u00fan un\",\"more\":\"B\u00ed \u00f3 \u1e63e \u0144 \u1e63i\u1e63\u1eb9\u0301\",\"title\":\"Fi ow\u00f3 s\u00ed \u00e0p\u00f2 r\u1eb9\"}},\"trigger\":null},\"message_id\":\"iam_01JE0000000000000000000003\",\"mode\":\"live\",\"not_after\":1798761600,\"not_before\":1796083200,\"org\":\"org_01JE0000000000000000000000\",\"preview\":false,\"type\":\"inapp_message\",\"v\":1,\"variant\":null,\"version\":4}"
+        ],
+        "info": {
+          "message_name": "Fund your wallet"
+        }
+      },
+      "response": {
+        "protocol": 1,
+        "id": "sgr_01JE0000000000000000000030",
+        "status": "signed",
+        "signatures": [
+          [
+            {
+              "kid": "njqwrd5z7c3fhqdz",
+              "sig": "LciuR379noJ6x_9Z47T2cbvgcBBm0WhFSdhvCDbCKQd6E3LW6vjLMRpq3crj3aK7Jg3UeB2dbhqWtDHUwCc_AQ"
+            },
+            {
+              "kid": "j4ifijqjvixs2b3h",
+              "sig": "P0_6RfWwiHRR2_BAg-KGtg1yY4YiHl5rt4LMoZ9i96Q-AOX_kvO5RtNdyiPHzh6rZqv6JPIupcLQYYU6pxwoAQ"
+            }
+          ]
+        ],
+        "signer": {
+          "core": "1.0.0",
+          "sdk": "vectors",
+          "mode": "rules",
+          "rules": "sha256:d905dd892f831993d14b450bf48efd8a7c791710f6d8e037de3fa7109885cd62"
+        }
+      },
+      "deterministic": true
+    },
+    {
+      "name": "signed.two_main_keys_during_a_key_change",
+      "signer": {
+        "key": [
+          "ed25519 live key 2",
+          "ed25519 live key 1"
+        ],
+        "backup_key": [
+          "ed25519 backup key 1"
+        ],
+        "test_key": [],
+        "settings": null,
+        "approve": null,
+        "revoked_key_ids": [],
+        "earlier_requests": 0,
+        "now": 1796083260
+      },
+      "request": {
+        "protocol": 1,
+        "id": "sgr_01JE0000000000000000000030",
+        "purpose": "publish",
+        "organization_id": "org_01JE0000000000000000000000",
+        "mode": "live",
+        "created_at": 1796083255,
+        "expires_at": 1796084155,
+        "publisher": {
+          "type": "user",
+          "id": "usr_01JE0000000000000000000020",
+          "email": "ada@payease.com",
+          "role": "marketing"
+        },
+        "approver": {
+          "type": "user",
+          "id": "usr_01JE0000000000000000000021",
+          "email": "tunde@payease.com",
+          "role": "admin"
+        },
+        "documents": [
+          "{\"apps\":\"all\",\"message\":{\"assets\":{},\"content\":{\"root\":{\"children\":[],\"id\":\"root\",\"type\":\"container\"},\"schema_version\":1},\"links\":{},\"schema_version\":1,\"translations\":{}},\"message_id\":\"iam_01JE0000000000000000000010\",\"mode\":\"live\",\"not_after\":1798675260,\"not_before\":null,\"org\":\"org_01JE0000000000000000000000\",\"preview\":false,\"type\":\"inapp_message\",\"v\":1,\"variant\":null,\"version\":1}"
+        ],
+        "info": {
+          "message_name": "Fund your wallet"
+        }
+      },
+      "response": {
+        "protocol": 1,
+        "id": "sgr_01JE0000000000000000000030",
+        "status": "signed",
+        "signatures": [
+          [
+            {
+              "kid": "epdmwjx3hpqulzil",
+              "sig": "n2EQuHT75FgUOPFsuhy0iP9mcQpk3R1dGOxwhsG3B9fVHTtR-MUSBU5YWngDYA3RzNeF_jCeWajtnJUL1GkyBA"
+            },
+            {
+              "kid": "njqwrd5z7c3fhqdz",
+              "sig": "YADav_0xsCiy3gvupmRJxrH8H4oRKc-K35FzdXn7zizyUo-kMfEzknjSV4NZmAnaU87_fgvq0SB3B9KLcbxAAw"
+            },
+            {
+              "kid": "j4ifijqjvixs2b3h",
+              "sig": "WGJ6MEyx9QO_VM6x3quCcBmWTOqJelOfWVnKV2Ej7vc6YfDTy00TS8Xy_YIyEmitnqZvktrGiyCx30jFd6diAA"
+            }
+          ]
+        ],
+        "signer": {
+          "core": "1.0.0",
+          "sdk": "vectors",
+          "mode": "rules",
+          "rules": "built-in"
+        }
+      },
+      "deterministic": true
+    },
+    {
+      "name": "signed.two_variants",
+      "signer": {
+        "key": [
+          "ed25519 live key 1"
+        ],
+        "backup_key": [],
+        "test_key": [],
+        "settings": null,
+        "approve": null,
+        "revoked_key_ids": [],
+        "earlier_requests": 0,
+        "now": 1796083260
+      },
+      "request": {
+        "protocol": 1,
+        "id": "sgr_01JE0000000000000000000030",
+        "purpose": "publish",
+        "organization_id": "org_01JE0000000000000000000000",
+        "mode": "live",
+        "created_at": 1796083255,
+        "expires_at": 1796084155,
+        "publisher": {
+          "type": "user",
+          "id": "usr_01JE0000000000000000000020",
+          "email": "ada@payease.com",
+          "role": "marketing"
+        },
+        "approver": {
+          "type": "user",
+          "id": "usr_01JE0000000000000000000021",
+          "email": "tunde@payease.com",
+          "role": "admin"
+        },
+        "documents": [
+          "{\"apps\":\"all\",\"message\":{\"assets\":{},\"content\":{\"root\":{\"children\":[],\"id\":\"root\",\"type\":\"container\"},\"schema_version\":1},\"links\":{},\"schema_version\":1,\"translations\":{}},\"message_id\":\"iam_01JE0000000000000000000010\",\"mode\":\"live\",\"not_after\":1798675260,\"not_before\":null,\"org\":\"org_01JE0000000000000000000000\",\"preview\":false,\"type\":\"inapp_message\",\"v\":1,\"variant\":null,\"version\":1}",
+          "{\"apps\":\"all\",\"message\":{\"assets\":{},\"content\":{\"root\":{\"children\":[],\"id\":\"root\",\"type\":\"container\"},\"schema_version\":1},\"links\":{},\"schema_version\":1,\"translations\":{}},\"message_id\":\"iam_01JE0000000000000000000010\",\"mode\":\"live\",\"not_after\":1798675260,\"not_before\":null,\"org\":\"org_01JE0000000000000000000000\",\"preview\":false,\"type\":\"inapp_message\",\"v\":1,\"variant\":\"b\",\"version\":1}"
+        ],
+        "info": {
+          "message_name": "Fund your wallet"
+        }
+      },
+      "response": {
+        "protocol": 1,
+        "id": "sgr_01JE0000000000000000000030",
+        "status": "signed",
+        "signatures": [
+          [
+            {
+              "kid": "njqwrd5z7c3fhqdz",
+              "sig": "YADav_0xsCiy3gvupmRJxrH8H4oRKc-K35FzdXn7zizyUo-kMfEzknjSV4NZmAnaU87_fgvq0SB3B9KLcbxAAw"
+            }
+          ],
+          [
+            {
+              "kid": "njqwrd5z7c3fhqdz",
+              "sig": "l4zjpSV6K16sx7RZJgFP3u0x8YKOKjgPic_QiAvcmwhqSCm5D5yeKkgLZ6H2aElKUKNF3AruF-RkKqQsGrq6Aw"
+            }
+          ]
+        ],
+        "signer": {
+          "core": "1.0.0",
+          "sdk": "vectors",
+          "mode": "rules",
+          "rules": "built-in"
+        }
+      },
+      "deterministic": true
+    },
+    {
+      "name": "signed.test_message",
+      "signer": {
+        "key": [
+          "ed25519 live key 1"
+        ],
+        "backup_key": [
+          "ed25519 backup key 1"
+        ],
+        "test_key": [
+          "ed25519 test key 1"
+        ],
+        "settings": null,
+        "approve": null,
+        "revoked_key_ids": [],
+        "earlier_requests": 0,
+        "now": 1796083260
+      },
+      "request": {
+        "protocol": 1,
+        "id": "sgr_01JE0000000000000000000030",
+        "purpose": "publish",
+        "organization_id": "org_01JE0000000000000000000000",
+        "mode": "test",
+        "created_at": 1796083255,
+        "expires_at": 1796084155,
+        "publisher": {
+          "type": "user",
+          "id": "usr_01JE0000000000000000000020",
+          "email": "ada@payease.com",
+          "role": "marketing"
+        },
+        "approver": {
+          "type": "user",
+          "id": "usr_01JE0000000000000000000021",
+          "email": "tunde@payease.com",
+          "role": "admin"
+        },
+        "documents": [
+          "{\"apps\":\"all\",\"message\":{\"assets\":{},\"content\":{\"root\":{\"children\":[],\"id\":\"root\",\"type\":\"container\"},\"schema_version\":1},\"links\":{},\"schema_version\":1,\"translations\":{}},\"message_id\":\"iam_01JE0000000000000000000010\",\"mode\":\"test\",\"not_after\":null,\"not_before\":null,\"org\":\"org_01JE0000000000000000000000\",\"preview\":false,\"type\":\"inapp_message\",\"v\":1,\"variant\":null,\"version\":1}"
+        ],
+        "info": {
+          "message_name": "Fund your wallet"
+        }
+      },
+      "response": {
+        "protocol": 1,
+        "id": "sgr_01JE0000000000000000000030",
+        "status": "signed",
+        "signatures": [
+          [
+            {
+              "kid": "2hiyfhg5v3ttnvud",
+              "sig": "I0YWGRXenDE3moCq3F4WR8JXcYkropIPC6ZJLuTnztUdtnwOU0D2b2sSMwlQsn3ApEXCFG8Wef1sFKHmhxqFAw"
+            }
+          ]
+        ],
+        "signer": {
+          "core": "1.0.0",
+          "sdk": "vectors",
+          "mode": "rules",
+          "rules": "built-in"
+        }
+      },
+      "deterministic": true
+    },
+    {
+      "name": "signed.preview_on_a_phone",
+      "signer": {
+        "key": [
+          "ed25519 live key 1"
+        ],
+        "backup_key": [
+          "ed25519 backup key 1"
+        ],
+        "test_key": [
+          "ed25519 test key 1"
+        ],
+        "settings": null,
+        "approve": null,
+        "revoked_key_ids": [],
+        "earlier_requests": 0,
+        "now": 1796083260
+      },
+      "request": {
+        "protocol": 1,
+        "id": "sgr_01JE0000000000000000000030",
+        "purpose": "preview",
+        "organization_id": "org_01JE0000000000000000000000",
+        "mode": "test",
+        "created_at": 1796083255,
+        "expires_at": 1796084155,
+        "publisher": {
+          "type": "user",
+          "id": "usr_01JE0000000000000000000020",
+          "email": "ada@payease.com",
+          "role": "marketing"
+        },
+        "approver": {
+          "type": "user",
+          "id": "usr_01JE0000000000000000000021",
+          "email": "tunde@payease.com",
+          "role": "admin"
+        },
+        "documents": [
+          "{\"apps\":\"all\",\"message\":{\"assets\":{},\"content\":{\"root\":{\"children\":[],\"id\":\"root\",\"type\":\"container\"},\"schema_version\":1},\"links\":{},\"schema_version\":1,\"translations\":{}},\"message_id\":\"iam_01JE0000000000000000000010\",\"mode\":\"test\",\"not_after\":null,\"not_before\":null,\"org\":\"org_01JE0000000000000000000000\",\"preview\":true,\"type\":\"inapp_message\",\"v\":1,\"variant\":null,\"version\":2}"
+        ],
+        "info": {
+          "message_name": "Fund your wallet"
+        }
+      },
+      "response": {
+        "protocol": 1,
+        "id": "sgr_01JE0000000000000000000030",
+        "status": "signed",
+        "signatures": [
+          [
+            {
+              "kid": "2hiyfhg5v3ttnvud",
+              "sig": "uucbKrkKjlFuwizBizbHGA8wzUEK9W82Le7pgQSihtugSI9NzLGGMXb_NwnSmYPDFghahlAbUU55JInQkuFZBA"
+            }
+          ]
+        ],
+        "signer": {
+          "core": "1.0.0",
+          "sdk": "vectors",
+          "mode": "rules",
+          "rules": "built-in"
+        }
+      },
+      "deterministic": true
+    },
+    {
+      "name": "signed.published_through_the_api",
+      "signer": {
+        "key": [
+          "ed25519 live key 1"
+        ],
+        "backup_key": [],
+        "test_key": [],
+        "settings": null,
+        "approve": null,
+        "revoked_key_ids": [],
+        "earlier_requests": 0,
+        "now": 1796083260
+      },
+      "request": {
+        "protocol": 1,
+        "id": "sgr_01JE0000000000000000000030",
+        "purpose": "publish",
+        "organization_id": "org_01JE0000000000000000000000",
+        "mode": "live",
+        "created_at": 1796083255,
+        "expires_at": 1796084155,
+        "publisher": {
+          "type": "api_key",
+          "api_key_prefix": "cg_live_ab12"
+        },
+        "approver": null,
+        "documents": [
+          "{\"apps\":\"all\",\"message\":{\"assets\":{},\"content\":{\"root\":{\"children\":[],\"id\":\"root\",\"type\":\"container\"},\"schema_version\":1},\"links\":{},\"schema_version\":1,\"translations\":{}},\"message_id\":\"iam_01JE0000000000000000000010\",\"mode\":\"live\",\"not_after\":1798675260,\"not_before\":null,\"org\":\"org_01JE0000000000000000000000\",\"preview\":false,\"type\":\"inapp_message\",\"v\":1,\"variant\":null,\"version\":1}"
+        ],
+        "info": {
+          "message_name": "Fund your wallet"
+        }
+      },
+      "response": {
+        "protocol": 1,
+        "id": "sgr_01JE0000000000000000000030",
+        "status": "signed",
+        "signatures": [
+          [
+            {
+              "kid": "njqwrd5z7c3fhqdz",
+              "sig": "YADav_0xsCiy3gvupmRJxrH8H4oRKc-K35FzdXn7zizyUo-kMfEzknjSV4NZmAnaU87_fgvq0SB3B9KLcbxAAw"
+            }
+          ]
+        ],
+        "signer": {
+          "core": "1.0.0",
+          "sdk": "vectors",
+          "mode": "rules",
+          "rules": "built-in"
+        }
+      },
+      "deterministic": true
+    },
+    {
+      "name": "signed.setup_check_live",
+      "signer": {
+        "key": [
+          "ed25519 live key 1"
+        ],
+        "backup_key": [
+          "ed25519 backup key 1"
+        ],
+        "test_key": [
+          "ed25519 test key 1"
+        ],
+        "settings": null,
+        "approve": null,
+        "revoked_key_ids": [],
+        "earlier_requests": 0,
+        "now": 1796083260
+      },
+      "request": {
+        "protocol": 1,
+        "id": "sgr_01JE0000000000000000000030",
+        "purpose": "setup_check",
+        "organization_id": "org_01JE0000000000000000000000",
+        "mode": "live",
+        "created_at": 1796083255,
+        "expires_at": 1796084155,
+        "publisher": {
+          "type": "user",
+          "id": "usr_01JE0000000000000000000020",
+          "email": "ada@payease.com",
+          "role": "marketing"
+        },
+        "approver": {
+          "type": "user",
+          "id": "usr_01JE0000000000000000000021",
+          "email": "tunde@payease.com",
+          "role": "admin"
+        },
+        "documents": [
+          "{\"mode\":\"live\",\"nonce\":\"0123456789abcdef0123456789abcdef\",\"org\":\"org_01JE0000000000000000000000\",\"type\":\"setup_check\",\"v\":1}"
+        ],
+        "info": {
+          "message_name": "Fund your wallet"
+        }
+      },
+      "response": {
+        "protocol": 1,
+        "id": "sgr_01JE0000000000000000000030",
+        "status": "signed",
+        "signatures": [
+          [
+            {
+              "kid": "njqwrd5z7c3fhqdz",
+              "sig": "BDa0qHtixUrdVIMaQhp0Ts3-60pix7pP4MHSyhXIyDsY-enznA7vTiWCGWQgPXegQKVLLFSJGabyHonmUbKMDQ"
+            },
+            {
+              "kid": "j4ifijqjvixs2b3h",
+              "sig": "T_1ggnQdD8NDQuJ2eMr3YsWmOHs0oycT8bxdARcRuOp41jCmBJk_C3tFtsL8Q5BSR-nnVMHRute9hf7oC63YAg"
+            }
+          ]
+        ],
+        "signer": {
+          "core": "1.0.0",
+          "sdk": "vectors",
+          "mode": "rules",
+          "rules": "built-in"
+        }
+      },
+      "deterministic": true
+    },
+    {
+      "name": "signed.setup_check_test",
+      "signer": {
+        "key": [
+          "ed25519 live key 1"
+        ],
+        "backup_key": [
+          "ed25519 backup key 1"
+        ],
+        "test_key": [
+          "ed25519 test key 1"
+        ],
+        "settings": null,
+        "approve": null,
+        "revoked_key_ids": [],
+        "earlier_requests": 0,
+        "now": 1796083260
+      },
+      "request": {
+        "protocol": 1,
+        "id": "sgr_01JE0000000000000000000030",
+        "purpose": "setup_check",
+        "organization_id": "org_01JE0000000000000000000000",
+        "mode": "test",
+        "created_at": 1796083255,
+        "expires_at": 1796084155,
+        "publisher": {
+          "type": "user",
+          "id": "usr_01JE0000000000000000000020",
+          "email": "ada@payease.com",
+          "role": "marketing"
+        },
+        "approver": {
+          "type": "user",
+          "id": "usr_01JE0000000000000000000021",
+          "email": "tunde@payease.com",
+          "role": "admin"
+        },
+        "documents": [
+          "{\"mode\":\"test\",\"nonce\":\"0123456789abcdef0123456789abcdef\",\"org\":\"org_01JE0000000000000000000000\",\"type\":\"setup_check\",\"v\":1}"
+        ],
+        "info": {
+          "message_name": "Fund your wallet"
+        }
+      },
+      "response": {
+        "protocol": 1,
+        "id": "sgr_01JE0000000000000000000030",
+        "status": "signed",
+        "signatures": [
+          [
+            {
+              "kid": "2hiyfhg5v3ttnvud",
+              "sig": "Z13B60EBGLkIDF-AXiMtvFlbbI3zBXwdRlNT4QS90JoMi6rx8eWNekHDJS_CEJHxRSv5dZ-Zodmy_7GVpDmiAw"
+            }
+          ]
+        ],
+        "signer": {
+          "core": "1.0.0",
+          "sdk": "vectors",
+          "mode": "rules",
+          "rules": "built-in"
+        }
+      },
+      "deterministic": true
+    },
+    {
+      "name": "signed.p256_keys",
+      "signer": {
+        "key": [
+          "p256 live key 1"
+        ],
+        "backup_key": [
+          "p256 backup key 1"
+        ],
+        "test_key": [],
+        "settings": null,
+        "approve": null,
+        "revoked_key_ids": [],
+        "earlier_requests": 0,
+        "now": 1796083260
+      },
+      "request": {
+        "protocol": 1,
+        "id": "sgr_01JE0000000000000000000030",
+        "purpose": "publish",
+        "organization_id": "org_01JE0000000000000000000000",
+        "mode": "live",
+        "created_at": 1796083255,
+        "expires_at": 1796084155,
+        "publisher": {
+          "type": "user",
+          "id": "usr_01JE0000000000000000000020",
+          "email": "ada@payease.com",
+          "role": "marketing"
+        },
+        "approver": {
+          "type": "user",
+          "id": "usr_01JE0000000000000000000021",
+          "email": "tunde@payease.com",
+          "role": "admin"
+        },
+        "documents": [
+          "{\"apps\":\"all\",\"message\":{\"assets\":{},\"content\":{\"root\":{\"children\":[],\"id\":\"root\",\"type\":\"container\"},\"schema_version\":1},\"links\":{},\"schema_version\":1,\"translations\":{}},\"message_id\":\"iam_01JE0000000000000000000010\",\"mode\":\"live\",\"not_after\":1798675260,\"not_before\":null,\"org\":\"org_01JE0000000000000000000000\",\"preview\":false,\"type\":\"inapp_message\",\"v\":1,\"variant\":null,\"version\":1}"
+        ],
+        "info": {
+          "message_name": "Fund your wallet"
+        }
+      },
+      "response": {
+        "protocol": 1,
+        "id": "sgr_01JE0000000000000000000030",
+        "status": "signed",
+        "signatures": [
+          [
+            {
+              "kid": "7lonzgln7ohtzive",
+              "sig": "OKm922o_ElnpMCzr8PGOuWMVQiZ1BGcmNjpVuccQX6BgZd5MNSXfaAj9TANF30P5vm5AgU5yOk61yTEvlrzcyQ"
+            },
+            {
+              "kid": "66imqd6jtkqlgpd6",
+              "sig": "2zaCV364ao7JpzFlvjMWub98tEHCm79g9YhqsMFBqCYfO4E9BfmAAesEVyu0wj9Etc0vuT6B0myNT5IcXzsOcw"
+            }
+          ]
+        ],
+        "signer": {
+          "core": "1.0.0",
+          "sdk": "vectors",
+          "mode": "rules",
+          "rules": "built-in"
+        }
+      },
+      "deterministic": false
+    },
+    {
+      "name": "signed.automatic_mode_checks_nothing_in_the_message",
+      "signer": {
+        "key": [
+          "ed25519 live key 1"
+        ],
+        "backup_key": [],
+        "test_key": [],
+        "settings": "mode: automatic\n",
+        "approve": null,
+        "revoked_key_ids": [],
+        "earlier_requests": 0,
+        "now": 1796083260
+      },
+      "request": {
+        "protocol": 1,
+        "id": "sgr_01JE0000000000000000000030",
+        "purpose": "publish",
+        "organization_id": "org_01JE0000000000000000000000",
+        "mode": "live",
+        "created_at": 1796083255,
+        "expires_at": 1796084155,
+        "publisher": {
+          "type": "user",
+          "id": "usr_01JE0000000000000000000020",
+          "email": "ada@payease.com",
+          "role": "marketing"
+        },
+        "approver": {
+          "type": "user",
+          "id": "usr_01JE0000000000000000000021",
+          "email": "tunde@payease.com",
+          "role": "admin"
+        },
+        "documents": [
+          "{\"apps\":[{\"id\":\"app_01JE0000000000000000000001\",\"identifier\":\"com.payease.app\",\"platform\":\"android\"},{\"id\":\"app_01JE0000000000000000000002\",\"identifier\":\"com.payease.app\",\"platform\":\"ios\"}],\"message\":{\"assets\":{\"ias_01JE0000000000000000000004\":{\"height\":180,\"variants\":{\"2x\":{\"bytes\":48211,\"content_type\":\"image/webp\",\"height\":360,\"sha256\":\"93f7618056883ab9d5a8b26ed898586e705b462edc4e9f599e410bccce370bbd\",\"width\":640}},\"width\":320}},\"content\":{\"design_mode\":\"custom\",\"root\":{\"children\":[{\"id\":\"h\",\"text\":\"title\",\"type\":\"heading\"},{\"alt\":\"alt\",\"asset_id\":\"ias_01JE0000000000000000000004\",\"id\":\"img\",\"type\":\"image\"},{\"action\":{\"path\":\"/wallet/fund?amount=5000\",\"type\":\"deep_link\"},\"id\":\"b1\",\"text\":\"cta\",\"type\":\"button\",\"variant\":\"primary\"},{\"action\":{\"link_id\":\"lnk_01JE0000000000000000000005\",\"type\":\"clikgate_link\"},\"id\":\"b2\",\"text\":\"more\",\"type\":\"button\",\"variant\":\"text\"}],\"direction\":\"vertical\",\"id\":\"root\",\"style\":{\"opacity\":0.95,\"padding\":[16,12]},\"type\":\"container\"},\"schema_version\":1},\"default_language\":\"en\",\"format\":\"inline_card\",\"image_overrides\":{},\"language_fallback\":\"show_default\",\"links\":{\"lnk_01JE0000000000000000000005\":{\"deep_link\":null,\"web_url\":\"https://payease.example/how-it-works\"}},\"pcm_falls_back_to_english\":false,\"place_key\":\"home_top\",\"placeholder_fallbacks\":{},\"schedule\":{\"ends_at\":\"2027-01-01T08:00:00Z\",\"starts_at\":\"2026-12-01T08:00:00Z\"},\"schema_version\":1,\"screen\":null,\"translations\":{\"en\":{\"alt\":\"A wallet\",\"cta\":\"Add money\",\"more\":\"How it works\",\"title\":\"Fund your wallet\"},\"yo\":{\"alt\":\"\u00c0p\u00f2 ow\u00f3\",\"cta\":\"Fi ow\u00f3 k\u00fan un\",\"more\":\"B\u00ed \u00f3 \u1e63e \u0144 \u1e63i\u1e63\u1eb9\u0301\",\"title\":\"Fi ow\u00f3 s\u00ed \u00e0p\u00f2 r\u1eb9\"}},\"trigger\":null},\"message_id\":\"iam_01JE0000000000000000000003\",\"mode\":\"live\",\"not_after\":1798761600,\"not_before\":1796083200,\"org\":\"org_01JE0000000000000000000000\",\"preview\":false,\"type\":\"inapp_message\",\"v\":1,\"variant\":null,\"version\":4}"
+        ],
+        "info": {
+          "message_name": "Fund your wallet"
+        }
+      },
+      "response": {
+        "protocol": 1,
+        "id": "sgr_01JE0000000000000000000030",
+        "status": "signed",
+        "signatures": [
+          [
+            {
+              "kid": "njqwrd5z7c3fhqdz",
+              "sig": "LciuR379noJ6x_9Z47T2cbvgcBBm0WhFSdhvCDbCKQd6E3LW6vjLMRpq3crj3aK7Jg3UeB2dbhqWtDHUwCc_AQ"
+            }
+          ]
+        ],
+        "signer": {
+          "core": "1.0.0",
+          "sdk": "vectors",
+          "mode": "automatic",
+          "rules": "sha256:ee3ab5038ebb163f8623dc6ec384062cc8edc36645b29193101f2883f860258b"
+        }
+      },
+      "deterministic": true
+    },
+    {
+      "name": "signed.main_key_revoked_backup_takes_over",
+      "signer": {
+        "key": [
+          "ed25519 live key 1"
+        ],
+        "backup_key": [
+          "ed25519 backup key 1"
+        ],
+        "test_key": [
+          "ed25519 test key 1"
+        ],
+        "settings": null,
+        "approve": null,
+        "revoked_key_ids": [
+          "njqwrd5z7c3fhqdz"
+        ],
+        "earlier_requests": 0,
+        "now": 1796083260
+      },
+      "request": {
+        "protocol": 1,
+        "id": "sgr_01JE0000000000000000000030",
+        "purpose": "publish",
+        "organization_id": "org_01JE0000000000000000000000",
+        "mode": "live",
+        "created_at": 1796083255,
+        "expires_at": 1796084155,
+        "publisher": {
+          "type": "user",
+          "id": "usr_01JE0000000000000000000020",
+          "email": "ada@payease.com",
+          "role": "marketing"
+        },
+        "approver": {
+          "type": "user",
+          "id": "usr_01JE0000000000000000000021",
+          "email": "tunde@payease.com",
+          "role": "admin"
+        },
+        "documents": [
+          "{\"apps\":\"all\",\"message\":{\"assets\":{},\"content\":{\"root\":{\"children\":[],\"id\":\"root\",\"type\":\"container\"},\"schema_version\":1},\"links\":{},\"schema_version\":1,\"translations\":{}},\"message_id\":\"iam_01JE0000000000000000000010\",\"mode\":\"live\",\"not_after\":1798675260,\"not_before\":null,\"org\":\"org_01JE0000000000000000000000\",\"preview\":false,\"type\":\"inapp_message\",\"v\":1,\"variant\":null,\"version\":1}"
+        ],
+        "info": {
+          "message_name": "Fund your wallet"
+        }
+      },
+      "response": {
+        "protocol": 1,
+        "id": "sgr_01JE0000000000000000000030",
+        "status": "signed",
+        "signatures": [
+          [
+            {
+              "kid": "j4ifijqjvixs2b3h",
+              "sig": "WGJ6MEyx9QO_VM6x3quCcBmWTOqJelOfWVnKV2Ej7vc6YfDTy00TS8Xy_YIyEmitnqZvktrGiyCx30jFd6diAA"
+            }
+          ]
+        ],
+        "signer": {
+          "core": "1.0.0",
+          "sdk": "vectors",
+          "mode": "rules",
+          "rules": "built-in"
+        }
+      },
+      "deterministic": true
+    },
+    {
+      "name": "signed.backup_key_in_the_main_slot_after_a_revocation",
+      "signer": {
+        "key": [
+          "ed25519 backup key 1"
+        ],
+        "backup_key": [],
+        "test_key": [],
+        "settings": null,
+        "approve": null,
+        "revoked_key_ids": [],
+        "earlier_requests": 0,
+        "now": 1796083260
+      },
+      "request": {
+        "protocol": 1,
+        "id": "sgr_01JE0000000000000000000030",
+        "purpose": "publish",
+        "organization_id": "org_01JE0000000000000000000000",
+        "mode": "live",
+        "created_at": 1796083255,
+        "expires_at": 1796084155,
+        "publisher": {
+          "type": "user",
+          "id": "usr_01JE0000000000000000000020",
+          "email": "ada@payease.com",
+          "role": "marketing"
+        },
+        "approver": {
+          "type": "user",
+          "id": "usr_01JE0000000000000000000021",
+          "email": "tunde@payease.com",
+          "role": "admin"
+        },
+        "documents": [
+          "{\"apps\":\"all\",\"message\":{\"assets\":{},\"content\":{\"root\":{\"children\":[],\"id\":\"root\",\"type\":\"container\"},\"schema_version\":1},\"links\":{},\"schema_version\":1,\"translations\":{}},\"message_id\":\"iam_01JE0000000000000000000010\",\"mode\":\"live\",\"not_after\":1798675260,\"not_before\":null,\"org\":\"org_01JE0000000000000000000000\",\"preview\":false,\"type\":\"inapp_message\",\"v\":1,\"variant\":null,\"version\":1}"
+        ],
+        "info": {
+          "message_name": "Fund your wallet"
+        }
+      },
+      "response": {
+        "protocol": 1,
+        "id": "sgr_01JE0000000000000000000030",
+        "status": "signed",
+        "signatures": [
+          [
+            {
+              "kid": "j4ifijqjvixs2b3h",
+              "sig": "WGJ6MEyx9QO_VM6x3quCcBmWTOqJelOfWVnKV2Ej7vc6YfDTy00TS8Xy_YIyEmitnqZvktrGiyCx30jFd6diAA"
+            }
+          ]
+        ],
+        "signer": {
+          "core": "1.0.0",
+          "sdk": "vectors",
+          "mode": "rules",
+          "rules": "built-in"
+        }
+      },
+      "deterministic": true
+    },
+    {
+      "name": "refused.the_worked_example_under_the_built_in_rules",
+      "signer": {
+        "key": [
+          "ed25519 live key 1"
+        ],
+        "backup_key": [],
+        "test_key": [],
+        "settings": null,
+        "approve": null,
+        "revoked_key_ids": [],
+        "earlier_requests": 0,
+        "now": 1796083260
+      },
+      "request": {
+        "protocol": 1,
+        "id": "sgr_01JE0000000000000000000030",
+        "purpose": "publish",
+        "organization_id": "org_01JE0000000000000000000000",
+        "mode": "live",
+        "created_at": 1796083255,
+        "expires_at": 1796084155,
+        "publisher": {
+          "type": "user",
+          "id": "usr_01JE0000000000000000000020",
+          "email": "ada@payease.com",
+          "role": "marketing"
+        },
+        "approver": {
+          "type": "user",
+          "id": "usr_01JE0000000000000000000021",
+          "email": "tunde@payease.com",
+          "role": "admin"
+        },
+        "documents": [
+          "{\"apps\":[{\"id\":\"app_01JE0000000000000000000001\",\"identifier\":\"com.payease.app\",\"platform\":\"android\"},{\"id\":\"app_01JE0000000000000000000002\",\"identifier\":\"com.payease.app\",\"platform\":\"ios\"}],\"message\":{\"assets\":{\"ias_01JE0000000000000000000004\":{\"height\":180,\"variants\":{\"2x\":{\"bytes\":48211,\"content_type\":\"image/webp\",\"height\":360,\"sha256\":\"93f7618056883ab9d5a8b26ed898586e705b462edc4e9f599e410bccce370bbd\",\"width\":640}},\"width\":320}},\"content\":{\"design_mode\":\"custom\",\"root\":{\"children\":[{\"id\":\"h\",\"text\":\"title\",\"type\":\"heading\"},{\"alt\":\"alt\",\"asset_id\":\"ias_01JE0000000000000000000004\",\"id\":\"img\",\"type\":\"image\"},{\"action\":{\"path\":\"/wallet/fund?amount=5000\",\"type\":\"deep_link\"},\"id\":\"b1\",\"text\":\"cta\",\"type\":\"button\",\"variant\":\"primary\"},{\"action\":{\"link_id\":\"lnk_01JE0000000000000000000005\",\"type\":\"clikgate_link\"},\"id\":\"b2\",\"text\":\"more\",\"type\":\"button\",\"variant\":\"text\"}],\"direction\":\"vertical\",\"id\":\"root\",\"style\":{\"opacity\":0.95,\"padding\":[16,12]},\"type\":\"container\"},\"schema_version\":1},\"default_language\":\"en\",\"format\":\"inline_card\",\"image_overrides\":{},\"language_fallback\":\"show_default\",\"links\":{\"lnk_01JE0000000000000000000005\":{\"deep_link\":null,\"web_url\":\"https://payease.example/how-it-works\"}},\"pcm_falls_back_to_english\":false,\"place_key\":\"home_top\",\"placeholder_fallbacks\":{},\"schedule\":{\"ends_at\":\"2027-01-01T08:00:00Z\",\"starts_at\":\"2026-12-01T08:00:00Z\"},\"schema_version\":1,\"screen\":null,\"translations\":{\"en\":{\"alt\":\"A wallet\",\"cta\":\"Add money\",\"more\":\"How it works\",\"title\":\"Fund your wallet\"},\"yo\":{\"alt\":\"\u00c0p\u00f2 ow\u00f3\",\"cta\":\"Fi ow\u00f3 k\u00fan un\",\"more\":\"B\u00ed \u00f3 \u1e63e \u0144 \u1e63i\u1e63\u1eb9\u0301\",\"title\":\"Fi ow\u00f3 s\u00ed \u00e0p\u00f2 r\u1eb9\"}},\"trigger\":null},\"message_id\":\"iam_01JE0000000000000000000003\",\"mode\":\"live\",\"not_after\":1798761600,\"not_before\":1796083200,\"org\":\"org_01JE0000000000000000000000\",\"preview\":false,\"type\":\"inapp_message\",\"v\":1,\"variant\":null,\"version\":4}"
+        ],
+        "info": {
+          "message_name": "Fund your wallet"
+        }
+      },
+      "response": {
+        "protocol": 1,
+        "id": "sgr_01JE0000000000000000000030",
+        "status": "refused",
+        "reasons": [
+          {
+            "code": "domain_not_allowed",
+            "message": "Link not on your allowed domains: payease.example",
+            "document": 0,
+            "path": "/message/links/lnk_01JE0000000000000000000005/web_url",
+            "value": "payease.example"
+          },
+          {
+            "code": "parameter_not_allowed",
+            "message": "The app page /wallet/fund can't carry \"amount\"",
+            "document": 0,
+            "path": "/message/content/root/children/2/action/path",
+            "value": "amount"
+          }
+        ],
+        "signer": {
+          "core": "1.0.0",
+          "sdk": "vectors",
+          "mode": "rules",
+          "rules": "built-in"
+        }
+      },
+      "deterministic": true
+    },
+    {
+      "name": "refused.one_variant_breaks_a_rule",
+      "signer": {
+        "key": [
+          "ed25519 live key 1"
+        ],
+        "backup_key": [],
+        "test_key": [],
+        "settings": null,
+        "approve": null,
+        "revoked_key_ids": [],
+        "earlier_requests": 0,
+        "now": 1796083260
+      },
+      "request": {
+        "protocol": 1,
+        "id": "sgr_01JE0000000000000000000030",
+        "purpose": "publish",
+        "organization_id": "org_01JE0000000000000000000000",
+        "mode": "live",
+        "created_at": 1796083255,
+        "expires_at": 1796084155,
+        "publisher": {
+          "type": "user",
+          "id": "usr_01JE0000000000000000000020",
+          "email": "ada@payease.com",
+          "role": "marketing"
+        },
+        "approver": {
+          "type": "user",
+          "id": "usr_01JE0000000000000000000021",
+          "email": "tunde@payease.com",
+          "role": "admin"
+        },
+        "documents": [
+          "{\"apps\":\"all\",\"message\":{\"assets\":{},\"content\":{\"root\":{\"children\":[],\"id\":\"root\",\"type\":\"container\"},\"schema_version\":1},\"links\":{},\"schema_version\":1,\"translations\":{}},\"message_id\":\"iam_01JE0000000000000000000010\",\"mode\":\"live\",\"not_after\":1798675260,\"not_before\":null,\"org\":\"org_01JE0000000000000000000000\",\"preview\":false,\"type\":\"inapp_message\",\"v\":1,\"variant\":null,\"version\":1}",
+          "{\"apps\":\"all\",\"message\":{\"assets\":{},\"content\":{\"root\":{\"children\":[],\"id\":\"root\",\"type\":\"container\"},\"schema_version\":1},\"links\":{},\"schema_version\":1,\"translations\":{\"en\":{\"body\":\"Enter your PIN\"}}},\"message_id\":\"iam_01JE0000000000000000000010\",\"mode\":\"live\",\"not_after\":1796169660,\"not_before\":null,\"org\":\"org_01JE0000000000000000000000\",\"preview\":false,\"type\":\"inapp_message\",\"v\":1,\"variant\":\"b\",\"version\":1}"
+        ],
+        "info": {
+          "message_name": "Fund your wallet"
+        }
+      },
+      "response": {
+        "protocol": 1,
+        "id": "sgr_01JE0000000000000000000030",
+        "status": "refused",
+        "reasons": [
+          {
+            "code": "secret_request",
+            "message": "The English text asks for a PIN, password or other secret: \"enter \u2026 pin\"",
+            "document": 1,
+            "path": "/message/translations/en/body",
+            "language": "en",
+            "value": "enter \u2026 pin"
+          }
+        ],
+        "signer": {
+          "core": "1.0.0",
+          "sdk": "vectors",
+          "mode": "rules",
+          "rules": "built-in"
+        }
+      },
+      "deterministic": true
+    },
+    {
+      "name": "refused.publisher_from_another_email_domain",
+      "signer": {
+        "key": [
+          "ed25519 live key 1"
+        ],
+        "backup_key": [],
+        "test_key": [],
+        "settings": "# clikgate-signing.yaml\nversion: 1\nmode: rules\norganization: org_01JE0000000000000000000000\n\nweb:\n  domains: [payease.com, \"*.payease.com\"]\n  parameters: [ref]\n\napp:\n  schemes: [payease]\n  paths:\n    - /wallet/fund?amount=\n    - /offers/*\n    - /product/*?ref=&size=\n  other_paths: refuse\n\ncustom_actions:\n  - open_kyc\n  - open_offer?offer_id=\n\ntext:\n  secret_requests:\n    languages: [en, pcm, fr]\n    secret_words: [\"token code\"]\n  blocked_words: [\"jackpot\"]\n  allowed_phrases: [\"Confirm your BVN to upgrade\"]\n  contact_details: [\"0700 729 3273\", \"help@payease.com\", \"*737#\", \"@payease\"]\n  placeholders: [campaign_name, first_name_of_referrer]\n\nlanguages: [en, yo, fr]\n\npublishers:\n  email_domains: [payease.com]\n  roles: [owner, admin, marketing]\n\nlimits:\n  requests_per_hour: 600\n",
+        "approve": null,
+        "revoked_key_ids": [],
+        "earlier_requests": 0,
+        "now": 1796083260
+      },
+      "request": {
+        "protocol": 1,
+        "id": "sgr_01JE0000000000000000000030",
+        "purpose": "publish",
+        "organization_id": "org_01JE0000000000000000000000",
+        "mode": "live",
+        "created_at": 1796083255,
+        "expires_at": 1796084155,
+        "publisher": {
+          "type": "user",
+          "id": "usr_01JE0000000000000000000020",
+          "email": "ada@gmail.example",
+          "role": "marketing"
+        },
+        "approver": {
+          "type": "user",
+          "id": "usr_01JE0000000000000000000021",
+          "email": "tunde@payease.com",
+          "role": "admin"
+        },
+        "documents": [
+          "{\"apps\":\"all\",\"message\":{\"assets\":{},\"content\":{\"root\":{\"children\":[],\"id\":\"root\",\"type\":\"container\"},\"schema_version\":1},\"links\":{},\"schema_version\":1,\"translations\":{}},\"message_id\":\"iam_01JE0000000000000000000010\",\"mode\":\"live\",\"not_after\":1798675260,\"not_before\":null,\"org\":\"org_01JE0000000000000000000000\",\"preview\":false,\"type\":\"inapp_message\",\"v\":1,\"variant\":null,\"version\":1}"
+        ],
+        "info": {
+          "message_name": "Fund your wallet"
+        }
+      },
+      "response": {
+        "protocol": 1,
+        "id": "sgr_01JE0000000000000000000030",
+        "status": "refused",
+        "reasons": [
+          {
+            "code": "publisher_not_allowed",
+            "message": "Your signing rules don't let this account publish in-app messages"
+          }
+        ],
+        "signer": {
+          "core": "1.0.0",
+          "sdk": "vectors",
+          "mode": "rules",
+          "rules": "sha256:1a94986dc297c321548c83745031bf1bd8686b2707f5437b16eeca7e5cb78572"
+        }
+      },
+      "deterministic": true
+    },
+    {
+      "name": "refused.publisher_role_not_listed",
+      "signer": {
+        "key": [
+          "ed25519 live key 1"
+        ],
+        "backup_key": [],
+        "test_key": [],
+        "settings": "# clikgate-signing.yaml\nversion: 1\nmode: rules\norganization: org_01JE0000000000000000000000\n\nweb:\n  domains: [payease.com, \"*.payease.com\"]\n  parameters: [ref]\n\napp:\n  schemes: [payease]\n  paths:\n    - /wallet/fund?amount=\n    - /offers/*\n    - /product/*?ref=&size=\n  other_paths: refuse\n\ncustom_actions:\n  - open_kyc\n  - open_offer?offer_id=\n\ntext:\n  secret_requests:\n    languages: [en, pcm, fr]\n    secret_words: [\"token code\"]\n  blocked_words: [\"jackpot\"]\n  allowed_phrases: [\"Confirm your BVN to upgrade\"]\n  contact_details: [\"0700 729 3273\", \"help@payease.com\", \"*737#\", \"@payease\"]\n  placeholders: [campaign_name, first_name_of_referrer]\n\nlanguages: [en, yo, fr]\n\npublishers:\n  email_domains: [payease.com]\n  roles: [owner, admin, marketing]\n\nlimits:\n  requests_per_hour: 600\n",
+        "approve": null,
+        "revoked_key_ids": [],
+        "earlier_requests": 0,
+        "now": 1796083260
+      },
+      "request": {
+        "protocol": 1,
+        "id": "sgr_01JE0000000000000000000030",
+        "purpose": "publish",
+        "organization_id": "org_01JE0000000000000000000000",
+        "mode": "live",
+        "created_at": 1796083255,
+        "expires_at": 1796084155,
+        "publisher": {
+          "type": "user",
+          "id": "usr_01JE0000000000000000000020",
+          "email": "ada@payease.com",
+          "role": "viewer"
+        },
+        "approver": {
+          "type": "user",
+          "id": "usr_01JE0000000000000000000021",
+          "email": "tunde@payease.com",
+          "role": "admin"
+        },
+        "documents": [
+          "{\"apps\":\"all\",\"message\":{\"assets\":{},\"content\":{\"root\":{\"children\":[],\"id\":\"root\",\"type\":\"container\"},\"schema_version\":1},\"links\":{},\"schema_version\":1,\"translations\":{}},\"message_id\":\"iam_01JE0000000000000000000010\",\"mode\":\"live\",\"not_after\":1798675260,\"not_before\":null,\"org\":\"org_01JE0000000000000000000000\",\"preview\":false,\"type\":\"inapp_message\",\"v\":1,\"variant\":null,\"version\":1}"
+        ],
+        "info": {
+          "message_name": "Fund your wallet"
+        }
+      },
+      "response": {
+        "protocol": 1,
+        "id": "sgr_01JE0000000000000000000030",
+        "status": "refused",
+        "reasons": [
+          {
+            "code": "publisher_not_allowed",
+            "message": "Your signing rules don't let this account publish in-app messages"
+          }
+        ],
+        "signer": {
+          "core": "1.0.0",
+          "sdk": "vectors",
+          "mode": "rules",
+          "rules": "sha256:1a94986dc297c321548c83745031bf1bd8686b2707f5437b16eeca7e5cb78572"
+        }
+      },
+      "deterministic": true
+    },
+    {
+      "name": "refused.api_key_when_roles_are_listed",
+      "signer": {
+        "key": [
+          "ed25519 live key 1"
+        ],
+        "backup_key": [],
+        "test_key": [],
+        "settings": "# clikgate-signing.yaml\nversion: 1\nmode: rules\norganization: org_01JE0000000000000000000000\n\nweb:\n  domains: [payease.com, \"*.payease.com\"]\n  parameters: [ref]\n\napp:\n  schemes: [payease]\n  paths:\n    - /wallet/fund?amount=\n    - /offers/*\n    - /product/*?ref=&size=\n  other_paths: refuse\n\ncustom_actions:\n  - open_kyc\n  - open_offer?offer_id=\n\ntext:\n  secret_requests:\n    languages: [en, pcm, fr]\n    secret_words: [\"token code\"]\n  blocked_words: [\"jackpot\"]\n  allowed_phrases: [\"Confirm your BVN to upgrade\"]\n  contact_details: [\"0700 729 3273\", \"help@payease.com\", \"*737#\", \"@payease\"]\n  placeholders: [campaign_name, first_name_of_referrer]\n\nlanguages: [en, yo, fr]\n\npublishers:\n  email_domains: [payease.com]\n  roles: [owner, admin, marketing]\n\nlimits:\n  requests_per_hour: 600\n",
+        "approve": null,
+        "revoked_key_ids": [],
+        "earlier_requests": 0,
+        "now": 1796083260
+      },
+      "request": {
+        "protocol": 1,
+        "id": "sgr_01JE0000000000000000000030",
+        "purpose": "publish",
+        "organization_id": "org_01JE0000000000000000000000",
+        "mode": "live",
+        "created_at": 1796083255,
+        "expires_at": 1796084155,
+        "publisher": {
+          "type": "api_key",
+          "api_key_prefix": "cg_live_ab12"
+        },
+        "approver": {
+          "type": "user",
+          "id": "usr_01JE0000000000000000000021",
+          "email": "tunde@payease.com",
+          "role": "admin"
+        },
+        "documents": [
+          "{\"apps\":\"all\",\"message\":{\"assets\":{},\"content\":{\"root\":{\"children\":[],\"id\":\"root\",\"type\":\"container\"},\"schema_version\":1},\"links\":{},\"schema_version\":1,\"translations\":{}},\"message_id\":\"iam_01JE0000000000000000000010\",\"mode\":\"live\",\"not_after\":1798675260,\"not_before\":null,\"org\":\"org_01JE0000000000000000000000\",\"preview\":false,\"type\":\"inapp_message\",\"v\":1,\"variant\":null,\"version\":1}"
+        ],
+        "info": {
+          "message_name": "Fund your wallet"
+        }
+      },
+      "response": {
+        "protocol": 1,
+        "id": "sgr_01JE0000000000000000000030",
+        "status": "refused",
+        "reasons": [
+          {
+            "code": "publisher_not_allowed",
+            "message": "Your signing rules don't let this account publish in-app messages"
+          }
+        ],
+        "signer": {
+          "core": "1.0.0",
+          "sdk": "vectors",
+          "mode": "rules",
+          "rules": "sha256:1a94986dc297c321548c83745031bf1bd8686b2707f5437b16eeca7e5cb78572"
+        }
+      },
+      "deterministic": true
+    },
+    {
+      "name": "refused.another_organisation_than_the_settings_name",
+      "signer": {
+        "key": [
+          "ed25519 live key 1"
+        ],
+        "backup_key": [],
+        "test_key": [],
+        "settings": "organization: org_other\n",
+        "approve": null,
+        "revoked_key_ids": [],
+        "earlier_requests": 0,
+        "now": 1796083260
+      },
+      "request": {
+        "protocol": 1,
+        "id": "sgr_01JE0000000000000000000030",
+        "purpose": "publish",
+        "organization_id": "org_01JE0000000000000000000000",
+        "mode": "live",
+        "created_at": 1796083255,
+        "expires_at": 1796084155,
+        "publisher": {
+          "type": "user",
+          "id": "usr_01JE0000000000000000000020",
+          "email": "ada@payease.com",
+          "role": "marketing"
+        },
+        "approver": {
+          "type": "user",
+          "id": "usr_01JE0000000000000000000021",
+          "email": "tunde@payease.com",
+          "role": "admin"
+        },
+        "documents": [
+          "{\"apps\":\"all\",\"message\":{\"assets\":{},\"content\":{\"root\":{\"children\":[],\"id\":\"root\",\"type\":\"container\"},\"schema_version\":1},\"links\":{},\"schema_version\":1,\"translations\":{}},\"message_id\":\"iam_01JE0000000000000000000010\",\"mode\":\"live\",\"not_after\":1798675260,\"not_before\":null,\"org\":\"org_01JE0000000000000000000000\",\"preview\":false,\"type\":\"inapp_message\",\"v\":1,\"variant\":null,\"version\":1}"
+        ],
+        "info": {
+          "message_name": "Fund your wallet"
+        }
+      },
+      "response": {
+        "protocol": 1,
+        "id": "sgr_01JE0000000000000000000030",
+        "status": "refused",
+        "reasons": [
+          {
+            "code": "organization_mismatch",
+            "message": "This request is for another organisation"
+          }
+        ],
+        "signer": {
+          "core": "1.0.0",
+          "sdk": "vectors",
+          "mode": "rules",
+          "rules": "sha256:deb9cd6c60dda0d3ea58c7e15f7482261e5beec08af107c030bf5ce9472f6711"
+        }
+      },
+      "deterministic": true
+    },
+    {
+      "name": "refused.too_many_requests",
+      "signer": {
+        "key": [
+          "ed25519 live key 1"
+        ],
+        "backup_key": [],
+        "test_key": [],
+        "settings": "limits:\n  requests_per_hour: 1\n",
+        "approve": null,
+        "revoked_key_ids": [],
+        "earlier_requests": 1,
+        "now": 1796083260
+      },
+      "request": {
+        "protocol": 1,
+        "id": "sgr_01JE0000000000000000000030",
+        "purpose": "publish",
+        "organization_id": "org_01JE0000000000000000000000",
+        "mode": "live",
+        "created_at": 1796083255,
+        "expires_at": 1796084155,
+        "publisher": {
+          "type": "user",
+          "id": "usr_01JE0000000000000000000020",
+          "email": "ada@payease.com",
+          "role": "marketing"
+        },
+        "approver": {
+          "type": "user",
+          "id": "usr_01JE0000000000000000000021",
+          "email": "tunde@payease.com",
+          "role": "admin"
+        },
+        "documents": [
+          "{\"apps\":\"all\",\"message\":{\"assets\":{},\"content\":{\"root\":{\"children\":[],\"id\":\"root\",\"type\":\"container\"},\"schema_version\":1},\"links\":{},\"schema_version\":1,\"translations\":{}},\"message_id\":\"iam_01JE0000000000000000000010\",\"mode\":\"live\",\"not_after\":1798675260,\"not_before\":null,\"org\":\"org_01JE0000000000000000000000\",\"preview\":false,\"type\":\"inapp_message\",\"v\":1,\"variant\":null,\"version\":1}"
+        ],
+        "info": {
+          "message_name": "Fund your wallet"
+        }
+      },
+      "response": {
+        "protocol": 1,
+        "id": "sgr_01JE0000000000000000000030",
+        "status": "refused",
+        "reasons": [
+          {
+            "code": "rate_limited",
+            "message": "Your signing service is receiving too many requests. Try again later"
+          }
+        ],
+        "signer": {
+          "core": "1.0.0",
+          "sdk": "vectors",
+          "mode": "rules",
+          "rules": "sha256:2843448b479969da4d5dddb703a14417b00f68c4831dd2a2f5e52d40b7817ddd"
+        }
+      },
+      "deterministic": true
+    },
+    {
+      "name": "refused.document_not_canonical",
+      "signer": {
+        "key": [
+          "ed25519 live key 1"
+        ],
+        "backup_key": [],
+        "test_key": [],
+        "settings": null,
+        "approve": null,
+        "revoked_key_ids": [],
+        "earlier_requests": 0,
+        "now": 1796083260
+      },
+      "request": {
+        "protocol": 1,
+        "id": "sgr_01JE0000000000000000000030",
+        "purpose": "publish",
+        "organization_id": "org_01JE0000000000000000000000",
+        "mode": "live",
+        "created_at": 1796083255,
+        "expires_at": 1796084155,
+        "publisher": {
+          "type": "user",
+          "id": "usr_01JE0000000000000000000020",
+          "email": "ada@payease.com",
+          "role": "marketing"
+        },
+        "approver": {
+          "type": "user",
+          "id": "usr_01JE0000000000000000000021",
+          "email": "tunde@payease.com",
+          "role": "admin"
+        },
+        "documents": [
+          "{\"v\":1,\"type\":\"inapp_message\",\"org\":\"org_01JE0000000000000000000000\",\"mode\":\"live\",\"apps\":\"all\",\"message_id\":\"iam_01JE0000000000000000000010\",\"version\":1,\"variant\":null,\"preview\":false,\"not_before\":null,\"not_after\":null,\"message\":{\"schema_version\":1,\"content\":{\"schema_version\":1,\"root\":{\"id\":\"root\",\"type\":\"container\",\"children\":[]}},\"translations\":{},\"assets\":{},\"links\":{}}}"
+        ],
+        "info": {
+          "message_name": "Fund your wallet"
+        }
+      },
+      "response": {
+        "protocol": 1,
+        "id": "sgr_01JE0000000000000000000030",
+        "status": "refused",
+        "reasons": [
+          {
+            "code": "not_canonical",
+            "message": "Clikgate sent a message the signing service can't read exactly",
+            "document": 0
+          }
+        ],
+        "signer": {
+          "core": "1.0.0",
+          "sdk": "vectors",
+          "mode": "rules",
+          "rules": "built-in"
+        }
+      },
+      "deterministic": true
+    },
+    {
+      "name": "refused.document_of_a_later_version",
+      "signer": {
+        "key": [
+          "ed25519 live key 1"
+        ],
+        "backup_key": [],
+        "test_key": [],
+        "settings": null,
+        "approve": null,
+        "revoked_key_ids": [],
+        "earlier_requests": 0,
+        "now": 1796083260
+      },
+      "request": {
+        "protocol": 1,
+        "id": "sgr_01JE0000000000000000000030",
+        "purpose": "publish",
+        "organization_id": "org_01JE0000000000000000000000",
+        "mode": "live",
+        "created_at": 1796083255,
+        "expires_at": 1796084155,
+        "publisher": {
+          "type": "user",
+          "id": "usr_01JE0000000000000000000020",
+          "email": "ada@payease.com",
+          "role": "marketing"
+        },
+        "approver": {
+          "type": "user",
+          "id": "usr_01JE0000000000000000000021",
+          "email": "tunde@payease.com",
+          "role": "admin"
+        },
+        "documents": [
+          "{\"apps\":\"all\",\"message\":{\"assets\":{},\"content\":{\"root\":{\"children\":[],\"id\":\"root\",\"type\":\"container\"},\"schema_version\":1},\"links\":{},\"schema_version\":1,\"translations\":{}},\"message_id\":\"iam_01JE0000000000000000000010\",\"mode\":\"live\",\"not_after\":null,\"not_before\":null,\"org\":\"org_01JE0000000000000000000000\",\"preview\":false,\"type\":\"inapp_message\",\"v\":2,\"variant\":null,\"version\":1}"
+        ],
+        "info": {
+          "message_name": "Fund your wallet"
+        }
+      },
+      "response": {
+        "protocol": 1,
+        "id": "sgr_01JE0000000000000000000030",
+        "status": "refused",
+        "reasons": [
+          {
+            "code": "unsupported_document",
+            "message": "This message needs a newer version of the signing service",
+            "document": 0,
+            "path": "/v"
+          }
+        ],
+        "signer": {
+          "core": "1.0.0",
+          "sdk": "vectors",
+          "mode": "rules",
+          "rules": "built-in"
+        }
+      },
+      "deterministic": true
+    },
+    {
+      "name": "refused.document_for_another_organisation",
+      "signer": {
+        "key": [
+          "ed25519 live key 1"
+        ],
+        "backup_key": [],
+        "test_key": [],
+        "settings": null,
+        "approve": null,
+        "revoked_key_ids": [],
+        "earlier_requests": 0,
+        "now": 1796083260
+      },
+      "request": {
+        "protocol": 1,
+        "id": "sgr_01JE0000000000000000000030",
+        "purpose": "publish",
+        "organization_id": "org_01JE0000000000000000000000",
+        "mode": "live",
+        "created_at": 1796083255,
+        "expires_at": 1796084155,
+        "publisher": {
+          "type": "user",
+          "id": "usr_01JE0000000000000000000020",
+          "email": "ada@payease.com",
+          "role": "marketing"
+        },
+        "approver": {
+          "type": "user",
+          "id": "usr_01JE0000000000000000000021",
+          "email": "tunde@payease.com",
+          "role": "admin"
+        },
+        "documents": [
+          "{\"apps\":\"all\",\"message\":{\"assets\":{},\"content\":{\"root\":{\"children\":[],\"id\":\"root\",\"type\":\"container\"},\"schema_version\":1},\"links\":{},\"schema_version\":1,\"translations\":{}},\"message_id\":\"iam_01JE0000000000000000000010\",\"mode\":\"live\",\"not_after\":null,\"not_before\":null,\"org\":\"org_other\",\"preview\":false,\"type\":\"inapp_message\",\"v\":1,\"variant\":null,\"version\":1}"
+        ],
+        "info": {
+          "message_name": "Fund your wallet"
+        }
+      },
+      "response": {
+        "protocol": 1,
+        "id": "sgr_01JE0000000000000000000030",
+        "status": "refused",
+        "reasons": [
+          {
+            "code": "organization_mismatch",
+            "message": "This request is for another organisation",
+            "document": 0,
+            "path": "/org"
+          }
+        ],
+        "signer": {
+          "core": "1.0.0",
+          "sdk": "vectors",
+          "mode": "rules",
+          "rules": "built-in"
+        }
+      },
+      "deterministic": true
+    },
+    {
+      "name": "refused.test_document_in_a_live_request",
+      "signer": {
+        "key": [
+          "ed25519 live key 1"
+        ],
+        "backup_key": [
+          "ed25519 backup key 1"
+        ],
+        "test_key": [
+          "ed25519 test key 1"
+        ],
+        "settings": null,
+        "approve": null,
+        "revoked_key_ids": [],
+        "earlier_requests": 0,
+        "now": 1796083260
+      },
+      "request": {
+        "protocol": 1,
+        "id": "sgr_01JE0000000000000000000030",
+        "purpose": "publish",
+        "organization_id": "org_01JE0000000000000000000000",
+        "mode": "live",
+        "created_at": 1796083255,
+        "expires_at": 1796084155,
+        "publisher": {
+          "type": "user",
+          "id": "usr_01JE0000000000000000000020",
+          "email": "ada@payease.com",
+          "role": "marketing"
+        },
+        "approver": {
+          "type": "user",
+          "id": "usr_01JE0000000000000000000021",
+          "email": "tunde@payease.com",
+          "role": "admin"
+        },
+        "documents": [
+          "{\"apps\":\"all\",\"message\":{\"assets\":{},\"content\":{\"root\":{\"children\":[],\"id\":\"root\",\"type\":\"container\"},\"schema_version\":1},\"links\":{},\"schema_version\":1,\"translations\":{}},\"message_id\":\"iam_01JE0000000000000000000010\",\"mode\":\"test\",\"not_after\":null,\"not_before\":null,\"org\":\"org_01JE0000000000000000000000\",\"preview\":false,\"type\":\"inapp_message\",\"v\":1,\"variant\":null,\"version\":1}"
+        ],
+        "info": {
+          "message_name": "Fund your wallet"
+        }
+      },
+      "response": {
+        "protocol": 1,
+        "id": "sgr_01JE0000000000000000000030",
+        "status": "refused",
+        "reasons": [
+          {
+            "code": "mode_mismatch",
+            "message": "A Test message and a Live message can't be signed as each other",
+            "document": 0,
+            "path": "/mode"
+          }
+        ],
+        "signer": {
+          "core": "1.0.0",
+          "sdk": "vectors",
+          "mode": "rules",
+          "rules": "built-in"
+        }
+      },
+      "deterministic": true
+    },
+    {
+      "name": "refused.preview_document_in_a_publish_request",
+      "signer": {
+        "key": [
+          "ed25519 live key 1"
+        ],
+        "backup_key": [
+          "ed25519 backup key 1"
+        ],
+        "test_key": [
+          "ed25519 test key 1"
+        ],
+        "settings": null,
+        "approve": null,
+        "revoked_key_ids": [],
+        "earlier_requests": 0,
+        "now": 1796083260
+      },
+      "request": {
+        "protocol": 1,
+        "id": "sgr_01JE0000000000000000000030",
+        "purpose": "publish",
+        "organization_id": "org_01JE0000000000000000000000",
+        "mode": "test",
+        "created_at": 1796083255,
+        "expires_at": 1796084155,
+        "publisher": {
+          "type": "user",
+          "id": "usr_01JE0000000000000000000020",
+          "email": "ada@payease.com",
+          "role": "marketing"
+        },
+        "approver": {
+          "type": "user",
+          "id": "usr_01JE0000000000000000000021",
+          "email": "tunde@payease.com",
+          "role": "admin"
+        },
+        "documents": [
+          "{\"apps\":\"all\",\"message\":{\"assets\":{},\"content\":{\"root\":{\"children\":[],\"id\":\"root\",\"type\":\"container\"},\"schema_version\":1},\"links\":{},\"schema_version\":1,\"translations\":{}},\"message_id\":\"iam_01JE0000000000000000000010\",\"mode\":\"test\",\"not_after\":null,\"not_before\":null,\"org\":\"org_01JE0000000000000000000000\",\"preview\":true,\"type\":\"inapp_message\",\"v\":1,\"variant\":null,\"version\":2}"
+        ],
+        "info": {
+          "message_name": "Fund your wallet"
+        }
+      },
+      "response": {
+        "protocol": 1,
+        "id": "sgr_01JE0000000000000000000030",
+        "status": "refused",
+        "reasons": [
+          {
+            "code": "invalid_document",
+            "message": "Clikgate sent a message with a part the signing service can't accept",
+            "document": 0,
+            "path": "/preview"
+          }
+        ],
+        "signer": {
+          "core": "1.0.0",
+          "sdk": "vectors",
+          "mode": "rules",
+          "rules": "built-in"
+        }
+      },
+      "deterministic": true
+    },
+    {
+      "name": "refused.message_already_ended",
+      "signer": {
+        "key": [
+          "ed25519 live key 1"
+        ],
+        "backup_key": [],
+        "test_key": [],
+        "settings": null,
+        "approve": null,
+        "revoked_key_ids": [],
+        "earlier_requests": 0,
+        "now": 1796083260
+      },
+      "request": {
+        "protocol": 1,
+        "id": "sgr_01JE0000000000000000000030",
+        "purpose": "publish",
+        "organization_id": "org_01JE0000000000000000000000",
+        "mode": "live",
+        "created_at": 1796083255,
+        "expires_at": 1796084155,
+        "publisher": {
+          "type": "user",
+          "id": "usr_01JE0000000000000000000020",
+          "email": "ada@payease.com",
+          "role": "marketing"
+        },
+        "approver": {
+          "type": "user",
+          "id": "usr_01JE0000000000000000000021",
+          "email": "tunde@payease.com",
+          "role": "admin"
+        },
+        "documents": [
+          "{\"apps\":\"all\",\"message\":{\"assets\":{},\"content\":{\"root\":{\"children\":[],\"id\":\"root\",\"type\":\"container\"},\"schema_version\":1},\"links\":{},\"schema_version\":1,\"translations\":{}},\"message_id\":\"iam_01JE0000000000000000000010\",\"mode\":\"live\",\"not_after\":1796083259,\"not_before\":null,\"org\":\"org_01JE0000000000000000000000\",\"preview\":false,\"type\":\"inapp_message\",\"v\":1,\"variant\":null,\"version\":1}"
+        ],
+        "info": {
+          "message_name": "Fund your wallet"
+        }
+      },
+      "response": {
+        "protocol": 1,
+        "id": "sgr_01JE0000000000000000000030",
+        "status": "refused",
+        "reasons": [
+          {
+            "code": "already_ended",
+            "message": "This message's end date has already passed",
+            "document": 0,
+            "path": "/not_after"
+          }
+        ],
+        "signer": {
+          "core": "1.0.0",
+          "sdk": "vectors",
+          "mode": "rules",
+          "rules": "built-in"
+        }
+      },
+      "deterministic": true
+    },
+    {
+      "name": "refused.setup_check_among_messages",
+      "signer": {
+        "key": [
+          "ed25519 live key 1"
+        ],
+        "backup_key": [],
+        "test_key": [],
+        "settings": null,
+        "approve": null,
+        "revoked_key_ids": [],
+        "earlier_requests": 0,
+        "now": 1796083260
+      },
+      "request": {
+        "protocol": 1,
+        "id": "sgr_01JE0000000000000000000030",
+        "purpose": "publish",
+        "organization_id": "org_01JE0000000000000000000000",
+        "mode": "live",
+        "created_at": 1796083255,
+        "expires_at": 1796084155,
+        "publisher": {
+          "type": "user",
+          "id": "usr_01JE0000000000000000000020",
+          "email": "ada@payease.com",
+          "role": "marketing"
+        },
+        "approver": {
+          "type": "user",
+          "id": "usr_01JE0000000000000000000021",
+          "email": "tunde@payease.com",
+          "role": "admin"
+        },
+        "documents": [
+          "{\"apps\":\"all\",\"message\":{\"assets\":{},\"content\":{\"root\":{\"children\":[],\"id\":\"root\",\"type\":\"container\"},\"schema_version\":1},\"links\":{},\"schema_version\":1,\"translations\":{}},\"message_id\":\"iam_01JE0000000000000000000010\",\"mode\":\"live\",\"not_after\":1798675260,\"not_before\":null,\"org\":\"org_01JE0000000000000000000000\",\"preview\":false,\"type\":\"inapp_message\",\"v\":1,\"variant\":null,\"version\":1}",
+          "{\"mode\":\"live\",\"nonce\":\"0123456789abcdef0123456789abcdef\",\"org\":\"org_01JE0000000000000000000000\",\"type\":\"setup_check\",\"v\":1}"
+        ],
+        "info": {
+          "message_name": "Fund your wallet"
+        }
+      },
+      "response": {
+        "protocol": 1,
+        "id": "sgr_01JE0000000000000000000030",
+        "status": "refused",
+        "reasons": [
+          {
+            "code": "invalid_document",
+            "message": "Clikgate sent a message with a part the signing service can't accept",
+            "document": 1,
+            "path": "/type"
+          }
+        ],
+        "signer": {
+          "core": "1.0.0",
+          "sdk": "vectors",
+          "mode": "rules",
+          "rules": "built-in"
+        }
+      },
+      "deterministic": true
+    },
+    {
+      "name": "refused.message_in_a_setup_check",
+      "signer": {
+        "key": [
+          "ed25519 live key 1"
+        ],
+        "backup_key": [],
+        "test_key": [],
+        "settings": null,
+        "approve": null,
+        "revoked_key_ids": [],
+        "earlier_requests": 0,
+        "now": 1796083260
+      },
+      "request": {
+        "protocol": 1,
+        "id": "sgr_01JE0000000000000000000030",
+        "purpose": "setup_check",
+        "organization_id": "org_01JE0000000000000000000000",
+        "mode": "live",
+        "created_at": 1796083255,
+        "expires_at": 1796084155,
+        "publisher": {
+          "type": "user",
+          "id": "usr_01JE0000000000000000000020",
+          "email": "ada@payease.com",
+          "role": "marketing"
+        },
+        "approver": {
+          "type": "user",
+          "id": "usr_01JE0000000000000000000021",
+          "email": "tunde@payease.com",
+          "role": "admin"
+        },
+        "documents": [
+          "{\"apps\":\"all\",\"message\":{\"assets\":{},\"content\":{\"root\":{\"children\":[],\"id\":\"root\",\"type\":\"container\"},\"schema_version\":1},\"links\":{},\"schema_version\":1,\"translations\":{}},\"message_id\":\"iam_01JE0000000000000000000010\",\"mode\":\"live\",\"not_after\":1798675260,\"not_before\":null,\"org\":\"org_01JE0000000000000000000000\",\"preview\":false,\"type\":\"inapp_message\",\"v\":1,\"variant\":null,\"version\":1}"
+        ],
+        "info": {
+          "message_name": "Fund your wallet"
+        }
+      },
+      "response": {
+        "protocol": 1,
+        "id": "sgr_01JE0000000000000000000030",
+        "status": "refused",
+        "reasons": [
+          {
+            "code": "unsupported_document",
+            "message": "This message needs a newer version of the signing service",
+            "document": 0,
+            "path": "/type"
+          }
+        ],
+        "signer": {
+          "core": "1.0.0",
+          "sdk": "vectors",
+          "mode": "rules",
+          "rules": "built-in"
+        }
+      },
+      "deterministic": true
+    },
+    {
+      "name": "refused.request_expired",
+      "signer": {
+        "key": [
+          "ed25519 live key 1"
+        ],
+        "backup_key": [],
+        "test_key": [],
+        "settings": null,
+        "approve": null,
+        "revoked_key_ids": [],
+        "earlier_requests": 0,
+        "now": 1796083260
+      },
+      "request": {
+        "protocol": 1,
+        "id": "sgr_01JE0000000000000000000030",
+        "purpose": "publish",
+        "organization_id": "org_01JE0000000000000000000000",
+        "mode": "live",
+        "created_at": 1796081260,
+        "expires_at": 1796083259,
+        "publisher": {
+          "type": "user",
+          "id": "usr_01JE0000000000000000000020",
+          "email": "ada@payease.com",
+          "role": "marketing"
+        },
+        "approver": {
+          "type": "user",
+          "id": "usr_01JE0000000000000000000021",
+          "email": "tunde@payease.com",
+          "role": "admin"
+        },
+        "documents": [
+          "{\"apps\":\"all\",\"message\":{\"assets\":{},\"content\":{\"root\":{\"children\":[],\"id\":\"root\",\"type\":\"container\"},\"schema_version\":1},\"links\":{},\"schema_version\":1,\"translations\":{}},\"message_id\":\"iam_01JE0000000000000000000010\",\"mode\":\"live\",\"not_after\":1798675260,\"not_before\":null,\"org\":\"org_01JE0000000000000000000000\",\"preview\":false,\"type\":\"inapp_message\",\"v\":1,\"variant\":null,\"version\":1}"
+        ],
+        "info": {
+          "message_name": "Fund your wallet"
+        }
+      },
+      "response": {
+        "protocol": 1,
+        "id": "sgr_01JE0000000000000000000030",
+        "status": "refused",
+        "reasons": [
+          {
+            "code": "request_expired",
+            "message": "This signing request is too old. Publish again"
+          }
+        ],
+        "signer": {
+          "core": "1.0.0",
+          "sdk": "vectors",
+          "mode": "rules",
+          "rules": "built-in"
+        }
+      },
+      "deterministic": true
+    },
+    {
+      "name": "refused.no_test_key",
+      "signer": {
+        "key": [
+          "ed25519 live key 1"
+        ],
+        "backup_key": [],
+        "test_key": [],
+        "settings": null,
+        "approve": null,
+        "revoked_key_ids": [],
+        "earlier_requests": 0,
+        "now": 1796083260
+      },
+      "request": {
+        "protocol": 1,
+        "id": "sgr_01JE0000000000000000000030",
+        "purpose": "publish",
+        "organization_id": "org_01JE0000000000000000000000",
+        "mode": "test",
+        "created_at": 1796083255,
+        "expires_at": 1796084155,
+        "publisher": {
+          "type": "user",
+          "id": "usr_01JE0000000000000000000020",
+          "email": "ada@payease.com",
+          "role": "marketing"
+        },
+        "approver": {
+          "type": "user",
+          "id": "usr_01JE0000000000000000000021",
+          "email": "tunde@payease.com",
+          "role": "admin"
+        },
+        "documents": [
+          "{\"apps\":\"all\",\"message\":{\"assets\":{},\"content\":{\"root\":{\"children\":[],\"id\":\"root\",\"type\":\"container\"},\"schema_version\":1},\"links\":{},\"schema_version\":1,\"translations\":{}},\"message_id\":\"iam_01JE0000000000000000000010\",\"mode\":\"test\",\"not_after\":null,\"not_before\":null,\"org\":\"org_01JE0000000000000000000000\",\"preview\":false,\"type\":\"inapp_message\",\"v\":1,\"variant\":null,\"version\":1}"
+        ],
+        "info": {
+          "message_name": "Fund your wallet"
+        }
+      },
+      "response": {
+        "protocol": 1,
+        "id": "sgr_01JE0000000000000000000030",
+        "status": "refused",
+        "reasons": [
+          {
+            "code": "no_key_for_mode",
+            "message": "Your signing service has no test key",
+            "value": "test"
+          }
+        ],
+        "signer": {
+          "core": "1.0.0",
+          "sdk": "vectors",
+          "mode": "rules",
+          "rules": "built-in"
+        }
+      },
+      "deterministic": true
+    },
+    {
+      "name": "refused.no_live_key",
+      "signer": {
+        "key": [],
+        "backup_key": [],
+        "test_key": [
+          "ed25519 test key 1"
+        ],
+        "settings": null,
+        "approve": null,
+        "revoked_key_ids": [],
+        "earlier_requests": 0,
+        "now": 1796083260
+      },
+      "request": {
+        "protocol": 1,
+        "id": "sgr_01JE0000000000000000000030",
+        "purpose": "publish",
+        "organization_id": "org_01JE0000000000000000000000",
+        "mode": "live",
+        "created_at": 1796083255,
+        "expires_at": 1796084155,
+        "publisher": {
+          "type": "user",
+          "id": "usr_01JE0000000000000000000020",
+          "email": "ada@payease.com",
+          "role": "marketing"
+        },
+        "approver": {
+          "type": "user",
+          "id": "usr_01JE0000000000000000000021",
+          "email": "tunde@payease.com",
+          "role": "admin"
+        },
+        "documents": [
+          "{\"apps\":\"all\",\"message\":{\"assets\":{},\"content\":{\"root\":{\"children\":[],\"id\":\"root\",\"type\":\"container\"},\"schema_version\":1},\"links\":{},\"schema_version\":1,\"translations\":{}},\"message_id\":\"iam_01JE0000000000000000000010\",\"mode\":\"live\",\"not_after\":1798675260,\"not_before\":null,\"org\":\"org_01JE0000000000000000000000\",\"preview\":false,\"type\":\"inapp_message\",\"v\":1,\"variant\":null,\"version\":1}"
+        ],
+        "info": {
+          "message_name": "Fund your wallet"
+        }
+      },
+      "response": {
+        "protocol": 1,
+        "id": "sgr_01JE0000000000000000000030",
+        "status": "refused",
+        "reasons": [
+          {
+            "code": "no_key_for_mode",
+            "message": "Your signing service has no live key",
+            "value": "live"
+          }
+        ],
+        "signer": {
+          "core": "1.0.0",
+          "sdk": "vectors",
+          "mode": "rules",
+          "rules": "built-in"
+        }
+      },
+      "deterministic": true
+    },
+    {
+      "name": "refused.main_key_revoked_and_no_backup",
+      "signer": {
+        "key": [
+          "ed25519 live key 1"
+        ],
+        "backup_key": [],
+        "test_key": [],
+        "settings": null,
+        "approve": null,
+        "revoked_key_ids": [
+          "njqwrd5z7c3fhqdz"
+        ],
+        "earlier_requests": 0,
+        "now": 1796083260
+      },
+      "request": {
+        "protocol": 1,
+        "id": "sgr_01JE0000000000000000000030",
+        "purpose": "publish",
+        "organization_id": "org_01JE0000000000000000000000",
+        "mode": "live",
+        "created_at": 1796083255,
+        "expires_at": 1796084155,
+        "publisher": {
+          "type": "user",
+          "id": "usr_01JE0000000000000000000020",
+          "email": "ada@payease.com",
+          "role": "marketing"
+        },
+        "approver": {
+          "type": "user",
+          "id": "usr_01JE0000000000000000000021",
+          "email": "tunde@payease.com",
+          "role": "admin"
+        },
+        "documents": [
+          "{\"apps\":\"all\",\"message\":{\"assets\":{},\"content\":{\"root\":{\"children\":[],\"id\":\"root\",\"type\":\"container\"},\"schema_version\":1},\"links\":{},\"schema_version\":1,\"translations\":{}},\"message_id\":\"iam_01JE0000000000000000000010\",\"mode\":\"live\",\"not_after\":1798675260,\"not_before\":null,\"org\":\"org_01JE0000000000000000000000\",\"preview\":false,\"type\":\"inapp_message\",\"v\":1,\"variant\":null,\"version\":1}"
+        ],
+        "info": {
+          "message_name": "Fund your wallet"
+        }
+      },
+      "response": {
+        "protocol": 1,
+        "id": "sgr_01JE0000000000000000000030",
+        "status": "refused",
+        "reasons": [
+          {
+            "code": "signing_key_revoked",
+            "message": "Your signing key was replaced. Ask your engineers to finish the key change on the signing server"
+          }
+        ],
+        "signer": {
+          "core": "1.0.0",
+          "sdk": "vectors",
+          "mode": "rules",
+          "rules": "built-in"
+        }
+      },
+      "deterministic": true
+    },
+    {
+      "name": "refused.later_protocol",
+      "signer": {
+        "key": [
+          "ed25519 live key 1"
+        ],
+        "backup_key": [],
+        "test_key": [],
+        "settings": null,
+        "approve": null,
+        "revoked_key_ids": [],
+        "earlier_requests": 0,
+        "now": 1796083260
+      },
+      "request": {
+        "protocol": 2,
+        "id": "sgr_01JE0000000000000000000030",
+        "purpose": "publish",
+        "organization_id": "org_01JE0000000000000000000000",
+        "mode": "live",
+        "created_at": 1796083255,
+        "expires_at": 1796084155,
+        "publisher": {
+          "type": "user",
+          "id": "usr_01JE0000000000000000000020",
+          "email": "ada@payease.com",
+          "role": "marketing"
+        },
+        "approver": {
+          "type": "user",
+          "id": "usr_01JE0000000000000000000021",
+          "email": "tunde@payease.com",
+          "role": "admin"
+        },
+        "documents": [
+          "{\"apps\":\"all\",\"message\":{\"assets\":{},\"content\":{\"root\":{\"children\":[],\"id\":\"root\",\"type\":\"container\"},\"schema_version\":1},\"links\":{},\"schema_version\":1,\"translations\":{}},\"message_id\":\"iam_01JE0000000000000000000010\",\"mode\":\"live\",\"not_after\":1798675260,\"not_before\":null,\"org\":\"org_01JE0000000000000000000000\",\"preview\":false,\"type\":\"inapp_message\",\"v\":1,\"variant\":null,\"version\":1}"
+        ],
+        "info": {
+          "message_name": "Fund your wallet"
+        }
+      },
+      "response": {
+        "protocol": 1,
+        "id": "sgr_01JE0000000000000000000030",
+        "status": "refused",
+        "reasons": [
+          {
+            "code": "unsupported_protocol",
+            "message": "This request needs a newer version of the signing service"
+          }
+        ],
+        "signer": {
+          "core": "1.0.0",
+          "sdk": "vectors",
+          "mode": "rules",
+          "rules": "built-in"
+        }
+      },
+      "deterministic": true
+    },
+    {
+      "name": "refused.no_publisher",
+      "signer": {
+        "key": [
+          "ed25519 live key 1"
+        ],
+        "backup_key": [],
+        "test_key": [],
+        "settings": null,
+        "approve": null,
+        "revoked_key_ids": [],
+        "earlier_requests": 0,
+        "now": 1796083260
+      },
+      "request": {
+        "protocol": 1,
+        "id": "sgr_01JE0000000000000000000030",
+        "purpose": "publish",
+        "organization_id": "org_01JE0000000000000000000000",
+        "mode": "live",
+        "created_at": 1796083255,
+        "expires_at": 1796084155,
+        "approver": {
+          "type": "user",
+          "id": "usr_01JE0000000000000000000021",
+          "email": "tunde@payease.com",
+          "role": "admin"
+        },
+        "documents": [
+          "{\"apps\":\"all\",\"message\":{\"assets\":{},\"content\":{\"root\":{\"children\":[],\"id\":\"root\",\"type\":\"container\"},\"schema_version\":1},\"links\":{},\"schema_version\":1,\"translations\":{}},\"message_id\":\"iam_01JE0000000000000000000010\",\"mode\":\"live\",\"not_after\":1798675260,\"not_before\":null,\"org\":\"org_01JE0000000000000000000000\",\"preview\":false,\"type\":\"inapp_message\",\"v\":1,\"variant\":null,\"version\":1}"
+        ],
+        "info": {
+          "message_name": "Fund your wallet"
+        }
+      },
+      "response": {
+        "protocol": 1,
+        "id": "sgr_01JE0000000000000000000030",
+        "status": "refused",
+        "reasons": [
+          {
+            "code": "invalid_request",
+            "message": "Clikgate sent a signing request the signing service can't read"
+          }
+        ],
+        "signer": {
+          "core": "1.0.0",
+          "sdk": "vectors",
+          "mode": "rules",
+          "rules": "built-in"
+        }
+      },
+      "deterministic": true
+    },
+    {
+      "name": "refused.eleven_documents",
+      "signer": {
+        "key": [
+          "ed25519 live key 1"
+        ],
+        "backup_key": [],
+        "test_key": [],
+        "settings": null,
+        "approve": null,
+        "revoked_key_ids": [],
+        "earlier_requests": 0,
+        "now": 1796083260
+      },
+      "request": {
+        "protocol": 1,
+        "id": "sgr_01JE0000000000000000000030",
+        "purpose": "publish",
+        "organization_id": "org_01JE0000000000000000000000",
+        "mode": "live",
+        "created_at": 1796083255,
+        "expires_at": 1796084155,
+        "publisher": {
+          "type": "user",
+          "id": "usr_01JE0000000000000000000020",
+          "email": "ada@payease.com",
+          "role": "marketing"
+        },
+        "approver": {
+          "type": "user",
+          "id": "usr_01JE0000000000000000000021",
+          "email": "tunde@payease.com",
+          "role": "admin"
+        },
+        "documents": [
+          "{\"apps\":\"all\",\"message\":{\"assets\":{},\"content\":{\"root\":{\"children\":[],\"id\":\"root\",\"type\":\"container\"},\"schema_version\":1},\"links\":{},\"schema_version\":1,\"translations\":{}},\"message_id\":\"iam_01JE0000000000000000000010\",\"mode\":\"live\",\"not_after\":1798675260,\"not_before\":null,\"org\":\"org_01JE0000000000000000000000\",\"preview\":false,\"type\":\"inapp_message\",\"v\":1,\"variant\":null,\"version\":1}",
+          "{\"apps\":\"all\",\"message\":{\"assets\":{},\"content\":{\"root\":{\"children\":[],\"id\":\"root\",\"type\":\"container\"},\"schema_version\":1},\"links\":{},\"schema_version\":1,\"translations\":{}},\"message_id\":\"iam_01JE0000000000000000000010\",\"mode\":\"live\",\"not_after\":1798675260,\"not_before\":null,\"org\":\"org_01JE0000000000000000000000\",\"preview\":false,\"type\":\"inapp_message\",\"v\":1,\"variant\":null,\"version\":1}",
+          "{\"apps\":\"all\",\"message\":{\"assets\":{},\"content\":{\"root\":{\"children\":[],\"id\":\"root\",\"type\":\"container\"},\"schema_version\":1},\"links\":{},\"schema_version\":1,\"translations\":{}},\"message_id\":\"iam_01JE0000000000000000000010\",\"mode\":\"live\",\"not_after\":1798675260,\"not_before\":null,\"org\":\"org_01JE0000000000000000000000\",\"preview\":false,\"type\":\"inapp_message\",\"v\":1,\"variant\":null,\"version\":1}",
+          "{\"apps\":\"all\",\"message\":{\"assets\":{},\"content\":{\"root\":{\"children\":[],\"id\":\"root\",\"type\":\"container\"},\"schema_version\":1},\"links\":{},\"schema_version\":1,\"translations\":{}},\"message_id\":\"iam_01JE0000000000000000000010\",\"mode\":\"live\",\"not_after\":1798675260,\"not_before\":null,\"org\":\"org_01JE0000000000000000000000\",\"preview\":false,\"type\":\"inapp_message\",\"v\":1,\"variant\":null,\"version\":1}",
+          "{\"apps\":\"all\",\"message\":{\"assets\":{},\"content\":{\"root\":{\"children\":[],\"id\":\"root\",\"type\":\"container\"},\"schema_version\":1},\"links\":{},\"schema_version\":1,\"translations\":{}},\"message_id\":\"iam_01JE0000000000000000000010\",\"mode\":\"live\",\"not_after\":1798675260,\"not_before\":null,\"org\":\"org_01JE0000000000000000000000\",\"preview\":false,\"type\":\"inapp_message\",\"v\":1,\"variant\":null,\"version\":1}",
+          "{\"apps\":\"all\",\"message\":{\"assets\":{},\"content\":{\"root\":{\"children\":[],\"id\":\"root\",\"type\":\"container\"},\"schema_version\":1},\"links\":{},\"schema_version\":1,\"translations\":{}},\"message_id\":\"iam_01JE0000000000000000000010\",\"mode\":\"live\",\"not_after\":1798675260,\"not_before\":null,\"org\":\"org_01JE0000000000000000000000\",\"preview\":false,\"type\":\"inapp_message\",\"v\":1,\"variant\":null,\"version\":1}",
+          "{\"apps\":\"all\",\"message\":{\"assets\":{},\"content\":{\"root\":{\"children\":[],\"id\":\"root\",\"type\":\"container\"},\"schema_version\":1},\"links\":{},\"schema_version\":1,\"translations\":{}},\"message_id\":\"iam_01JE0000000000000000000010\",\"mode\":\"live\",\"not_after\":1798675260,\"not_before\":null,\"org\":\"org_01JE0000000000000000000000\",\"preview\":false,\"type\":\"inapp_message\",\"v\":1,\"variant\":null,\"version\":1}",
+          "{\"apps\":\"all\",\"message\":{\"assets\":{},\"content\":{\"root\":{\"children\":[],\"id\":\"root\",\"type\":\"container\"},\"schema_version\":1},\"links\":{},\"schema_version\":1,\"translations\":{}},\"message_id\":\"iam_01JE0000000000000000000010\",\"mode\":\"live\",\"not_after\":1798675260,\"not_before\":null,\"org\":\"org_01JE0000000000000000000000\",\"preview\":false,\"type\":\"inapp_message\",\"v\":1,\"variant\":null,\"version\":1}",
+          "{\"apps\":\"all\",\"message\":{\"assets\":{},\"content\":{\"root\":{\"children\":[],\"id\":\"root\",\"type\":\"container\"},\"schema_version\":1},\"links\":{},\"schema_version\":1,\"translations\":{}},\"message_id\":\"iam_01JE0000000000000000000010\",\"mode\":\"live\",\"not_after\":1798675260,\"not_before\":null,\"org\":\"org_01JE0000000000000000000000\",\"preview\":false,\"type\":\"inapp_message\",\"v\":1,\"variant\":null,\"version\":1}",
+          "{\"apps\":\"all\",\"message\":{\"assets\":{},\"content\":{\"root\":{\"children\":[],\"id\":\"root\",\"type\":\"container\"},\"schema_version\":1},\"links\":{},\"schema_version\":1,\"translations\":{}},\"message_id\":\"iam_01JE0000000000000000000010\",\"mode\":\"live\",\"not_after\":1798675260,\"not_before\":null,\"org\":\"org_01JE0000000000000000000000\",\"preview\":false,\"type\":\"inapp_message\",\"v\":1,\"variant\":null,\"version\":1}",
+          "{\"apps\":\"all\",\"message\":{\"assets\":{},\"content\":{\"root\":{\"children\":[],\"id\":\"root\",\"type\":\"container\"},\"schema_version\":1},\"links\":{},\"schema_version\":1,\"translations\":{}},\"message_id\":\"iam_01JE0000000000000000000010\",\"mode\":\"live\",\"not_after\":1798675260,\"not_before\":null,\"org\":\"org_01JE0000000000000000000000\",\"preview\":false,\"type\":\"inapp_message\",\"v\":1,\"variant\":null,\"version\":1}"
+        ],
+        "info": {
+          "message_name": "Fund your wallet"
+        }
+      },
+      "response": {
+        "protocol": 1,
+        "id": "sgr_01JE0000000000000000000030",
+        "status": "refused",
+        "reasons": [
+          {
+            "code": "invalid_request",
+            "message": "Clikgate sent a signing request the signing service can't read"
+          }
+        ],
+        "signer": {
+          "core": "1.0.0",
+          "sdk": "vectors",
+          "mode": "rules",
+          "rules": "built-in"
+        }
+      },
+      "deterministic": true
+    },
+    {
+      "name": "refused.document_not_text",
+      "signer": {
+        "key": [
+          "ed25519 live key 1"
+        ],
+        "backup_key": [],
+        "test_key": [],
+        "settings": null,
+        "approve": null,
+        "revoked_key_ids": [],
+        "earlier_requests": 0,
+        "now": 1796083260
+      },
+      "request": {
+        "protocol": 1,
+        "id": "sgr_01JE0000000000000000000030",
+        "purpose": "publish",
+        "organization_id": "org_01JE0000000000000000000000",
+        "mode": "live",
+        "created_at": 1796083255,
+        "expires_at": 1796084155,
+        "publisher": {
+          "type": "user",
+          "id": "usr_01JE0000000000000000000020",
+          "email": "ada@payease.com",
+          "role": "marketing"
+        },
+        "approver": {
+          "type": "user",
+          "id": "usr_01JE0000000000000000000021",
+          "email": "tunde@payease.com",
+          "role": "admin"
+        },
+        "documents": [
+          {
+            "v": 1,
+            "type": "inapp_message",
+            "org": "org_01JE0000000000000000000000",
+            "mode": "live",
+            "apps": "all",
+            "message_id": "iam_01JE0000000000000000000010",
+            "version": 1,
+            "variant": null,
+            "preview": false,
+            "not_before": null,
+            "not_after": null,
+            "message": {
+              "schema_version": 1,
+              "content": {
+                "schema_version": 1,
+                "root": {
+                  "id": "root",
+                  "type": "container",
+                  "children": []
+                }
+              },
+              "translations": {},
+              "assets": {},
+              "links": {}
+            }
+          }
+        ],
+        "info": {
+          "message_name": "Fund your wallet"
+        }
+      },
+      "response": {
+        "protocol": 1,
+        "id": "sgr_01JE0000000000000000000030",
+        "status": "refused",
+        "reasons": [
+          {
+            "code": "invalid_request",
+            "message": "Clikgate sent a signing request the signing service can't read"
+          }
+        ],
+        "signer": {
+          "core": "1.0.0",
+          "sdk": "vectors",
+          "mode": "rules",
+          "rules": "built-in"
+        }
+      },
+      "deterministic": true
+    },
+    {
+      "name": "refused.not_an_object",
+      "signer": {
+        "key": [
+          "ed25519 live key 1"
+        ],
+        "backup_key": [],
+        "test_key": [],
+        "settings": null,
+        "approve": null,
+        "revoked_key_ids": [],
+        "earlier_requests": 0,
+        "now": 1796083260
+      },
+      "request": "sign this",
+      "response": {
+        "protocol": 1,
+        "id": "",
+        "status": "refused",
+        "reasons": [
+          {
+            "code": "invalid_request",
+            "message": "Clikgate sent a signing request the signing service can't read"
+          }
+        ],
+        "signer": {
+          "core": "1.0.0",
+          "sdk": "vectors",
+          "mode": "rules",
+          "rules": "built-in"
+        }
+      },
+      "deterministic": true
+    },
+    {
+      "name": "approval.approved_by_the_callback",
+      "signer": {
+        "key": [
+          "ed25519 live key 1"
+        ],
+        "backup_key": [],
+        "test_key": [],
+        "settings": "mode: approval\n",
+        "approve": "approved",
+        "revoked_key_ids": [],
+        "earlier_requests": 0,
+        "now": 1796083260
+      },
+      "request": {
+        "protocol": 1,
+        "id": "sgr_01JE0000000000000000000030",
+        "purpose": "publish",
+        "organization_id": "org_01JE0000000000000000000000",
+        "mode": "live",
+        "created_at": 1796083255,
+        "expires_at": 1796084155,
+        "publisher": {
+          "type": "user",
+          "id": "usr_01JE0000000000000000000020",
+          "email": "ada@payease.com",
+          "role": "marketing"
+        },
+        "approver": {
+          "type": "user",
+          "id": "usr_01JE0000000000000000000021",
+          "email": "tunde@payease.com",
+          "role": "admin"
+        },
+        "documents": [
+          "{\"apps\":\"all\",\"message\":{\"assets\":{},\"content\":{\"root\":{\"children\":[],\"id\":\"root\",\"type\":\"container\"},\"schema_version\":1},\"links\":{},\"schema_version\":1,\"translations\":{}},\"message_id\":\"iam_01JE0000000000000000000010\",\"mode\":\"live\",\"not_after\":1798675260,\"not_before\":null,\"org\":\"org_01JE0000000000000000000000\",\"preview\":false,\"type\":\"inapp_message\",\"v\":1,\"variant\":null,\"version\":1}"
+        ],
+        "info": {
+          "message_name": "Fund your wallet"
+        }
+      },
+      "response": {
+        "protocol": 1,
+        "id": "sgr_01JE0000000000000000000030",
+        "status": "signed",
+        "signatures": [
+          [
+            {
+              "kid": "njqwrd5z7c3fhqdz",
+              "sig": "YADav_0xsCiy3gvupmRJxrH8H4oRKc-K35FzdXn7zizyUo-kMfEzknjSV4NZmAnaU87_fgvq0SB3B9KLcbxAAw"
+            }
+          ]
+        ],
+        "signer": {
+          "core": "1.0.0",
+          "sdk": "vectors",
+          "mode": "approval",
+          "rules": "sha256:1993476b030f765dc65fb46bbcf00d76a06cbd7f5ec81f49ff40b5548c9b541a"
+        }
+      },
+      "deterministic": true
+    },
+    {
+      "name": "approval.refused_by_the_callback",
+      "signer": {
+        "key": [
+          "ed25519 live key 1"
+        ],
+        "backup_key": [],
+        "test_key": [],
+        "settings": "mode: approval\n",
+        "approve": "refused",
+        "revoked_key_ids": [],
+        "earlier_requests": 0,
+        "now": 1796083260
+      },
+      "request": {
+        "protocol": 1,
+        "id": "sgr_01JE0000000000000000000030",
+        "purpose": "publish",
+        "organization_id": "org_01JE0000000000000000000000",
+        "mode": "live",
+        "created_at": 1796083255,
+        "expires_at": 1796084155,
+        "publisher": {
+          "type": "user",
+          "id": "usr_01JE0000000000000000000020",
+          "email": "ada@payease.com",
+          "role": "marketing"
+        },
+        "approver": {
+          "type": "user",
+          "id": "usr_01JE0000000000000000000021",
+          "email": "tunde@payease.com",
+          "role": "admin"
+        },
+        "documents": [
+          "{\"apps\":\"all\",\"message\":{\"assets\":{},\"content\":{\"root\":{\"children\":[],\"id\":\"root\",\"type\":\"container\"},\"schema_version\":1},\"links\":{},\"schema_version\":1,\"translations\":{}},\"message_id\":\"iam_01JE0000000000000000000010\",\"mode\":\"live\",\"not_after\":1798675260,\"not_before\":null,\"org\":\"org_01JE0000000000000000000000\",\"preview\":false,\"type\":\"inapp_message\",\"v\":1,\"variant\":null,\"version\":1}"
+        ],
+        "info": {
+          "message_name": "Fund your wallet"
+        }
+      },
+      "response": {
+        "protocol": 1,
+        "id": "sgr_01JE0000000000000000000030",
+        "status": "refused",
+        "reasons": [
+          {
+            "code": "refused_by_approver",
+            "message": "Refused by your organisation's approver"
+          }
+        ],
+        "signer": {
+          "core": "1.0.0",
+          "sdk": "vectors",
+          "mode": "approval",
+          "rules": "sha256:1993476b030f765dc65fb46bbcf00d76a06cbd7f5ec81f49ff40b5548c9b541a"
+        }
+      },
+      "deterministic": true
+    },
+    {
+      "name": "approval.pending",
+      "signer": {
+        "key": [
+          "ed25519 live key 1"
+        ],
+        "backup_key": [],
+        "test_key": [],
+        "settings": "mode: approval\n",
+        "approve": "pending",
+        "revoked_key_ids": [],
+        "earlier_requests": 0,
+        "now": 1796083260
+      },
+      "request": {
+        "protocol": 1,
+        "id": "sgr_01JE0000000000000000000030",
+        "purpose": "publish",
+        "organization_id": "org_01JE0000000000000000000000",
+        "mode": "live",
+        "created_at": 1796083255,
+        "expires_at": 1796084155,
+        "publisher": {
+          "type": "user",
+          "id": "usr_01JE0000000000000000000020",
+          "email": "ada@payease.com",
+          "role": "marketing"
+        },
+        "approver": {
+          "type": "user",
+          "id": "usr_01JE0000000000000000000021",
+          "email": "tunde@payease.com",
+          "role": "admin"
+        },
+        "documents": [
+          "{\"apps\":\"all\",\"message\":{\"assets\":{},\"content\":{\"root\":{\"children\":[],\"id\":\"root\",\"type\":\"container\"},\"schema_version\":1},\"links\":{},\"schema_version\":1,\"translations\":{}},\"message_id\":\"iam_01JE0000000000000000000010\",\"mode\":\"live\",\"not_after\":1798675260,\"not_before\":null,\"org\":\"org_01JE0000000000000000000000\",\"preview\":false,\"type\":\"inapp_message\",\"v\":1,\"variant\":null,\"version\":1}"
+        ],
+        "info": {
+          "message_name": "Fund your wallet"
+        }
+      },
+      "response": {
+        "protocol": 1,
+        "id": "sgr_01JE0000000000000000000030",
+        "status": "held",
+        "hold": {
+          "code": "waiting_for_approval",
+          "message": "Waiting for approval in your organisation's system",
+          "retry_after": 30
+        },
+        "signer_state": "eyJkb2N1bWVudHNfc2hhMjU2IjoiZTI3Y2I1MGIwOWI3ZWYzOGE1YWI3YjQ4Y2JmZWEyNWM5ZjY3MTFhYTU0OTAxNmMxYjZiZmIxYWIzYTQwYjc3MiIsImhlbGRfc2luY2UiOjE3OTYwODMyNjAsIm5vdGlmaWVkIjpmYWxzZSwicmVxdWVzdF9pZCI6InNncl8wMUpFMDAwMDAwMDAwMDAwMDAwMDAwMDAzMCIsInR5cGUiOiJhcHByb3ZhbF9zdGF0ZSIsInYiOjF9.njqwrd5z7c3fhqdz.S57s5RcKOiSOui75gZTkfsFCs2K1iQhxmhKQ0x7xHpOghrZzpk9vOna-ZsCc62O-CYXWV2cOC4pQUY0yk9nTBA",
+        "signer": {
+          "core": "1.0.0",
+          "sdk": "vectors",
+          "mode": "approval",
+          "rules": "sha256:1993476b030f765dc65fb46bbcf00d76a06cbd7f5ec81f49ff40b5548c9b541a"
+        }
+      },
+      "deterministic": true
+    },
+    {
+      "name": "approval.rules_come_first",
+      "signer": {
+        "key": [
+          "ed25519 live key 1"
+        ],
+        "backup_key": [],
+        "test_key": [],
+        "settings": "mode: approval\n",
+        "approve": "approved",
+        "revoked_key_ids": [],
+        "earlier_requests": 0,
+        "now": 1796083260
+      },
+      "request": {
+        "protocol": 1,
+        "id": "sgr_01JE0000000000000000000030",
+        "purpose": "publish",
+        "organization_id": "org_01JE0000000000000000000000",
+        "mode": "live",
+        "created_at": 1796083255,
+        "expires_at": 1796084155,
+        "publisher": {
+          "type": "user",
+          "id": "usr_01JE0000000000000000000020",
+          "email": "ada@payease.com",
+          "role": "marketing"
+        },
+        "approver": {
+          "type": "user",
+          "id": "usr_01JE0000000000000000000021",
+          "email": "tunde@payease.com",
+          "role": "admin"
+        },
+        "documents": [
+          "{\"apps\":[{\"id\":\"app_01JE0000000000000000000001\",\"identifier\":\"com.payease.app\",\"platform\":\"android\"},{\"id\":\"app_01JE0000000000000000000002\",\"identifier\":\"com.payease.app\",\"platform\":\"ios\"}],\"message\":{\"assets\":{\"ias_01JE0000000000000000000004\":{\"height\":180,\"variants\":{\"2x\":{\"bytes\":48211,\"content_type\":\"image/webp\",\"height\":360,\"sha256\":\"93f7618056883ab9d5a8b26ed898586e705b462edc4e9f599e410bccce370bbd\",\"width\":640}},\"width\":320}},\"content\":{\"design_mode\":\"custom\",\"root\":{\"children\":[{\"id\":\"h\",\"text\":\"title\",\"type\":\"heading\"},{\"alt\":\"alt\",\"asset_id\":\"ias_01JE0000000000000000000004\",\"id\":\"img\",\"type\":\"image\"},{\"action\":{\"path\":\"/wallet/fund?amount=5000\",\"type\":\"deep_link\"},\"id\":\"b1\",\"text\":\"cta\",\"type\":\"button\",\"variant\":\"primary\"},{\"action\":{\"link_id\":\"lnk_01JE0000000000000000000005\",\"type\":\"clikgate_link\"},\"id\":\"b2\",\"text\":\"more\",\"type\":\"button\",\"variant\":\"text\"}],\"direction\":\"vertical\",\"id\":\"root\",\"style\":{\"opacity\":0.95,\"padding\":[16,12]},\"type\":\"container\"},\"schema_version\":1},\"default_language\":\"en\",\"format\":\"inline_card\",\"image_overrides\":{},\"language_fallback\":\"show_default\",\"links\":{\"lnk_01JE0000000000000000000005\":{\"deep_link\":null,\"web_url\":\"https://payease.example/how-it-works\"}},\"pcm_falls_back_to_english\":false,\"place_key\":\"home_top\",\"placeholder_fallbacks\":{},\"schedule\":{\"ends_at\":\"2027-01-01T08:00:00Z\",\"starts_at\":\"2026-12-01T08:00:00Z\"},\"schema_version\":1,\"screen\":null,\"translations\":{\"en\":{\"alt\":\"A wallet\",\"cta\":\"Add money\",\"more\":\"How it works\",\"title\":\"Fund your wallet\"},\"yo\":{\"alt\":\"\u00c0p\u00f2 ow\u00f3\",\"cta\":\"Fi ow\u00f3 k\u00fan un\",\"more\":\"B\u00ed \u00f3 \u1e63e \u0144 \u1e63i\u1e63\u1eb9\u0301\",\"title\":\"Fi ow\u00f3 s\u00ed \u00e0p\u00f2 r\u1eb9\"}},\"trigger\":null},\"message_id\":\"iam_01JE0000000000000000000003\",\"mode\":\"live\",\"not_after\":1798761600,\"not_before\":1796083200,\"org\":\"org_01JE0000000000000000000000\",\"preview\":false,\"type\":\"inapp_message\",\"v\":1,\"variant\":null,\"version\":4}"
+        ],
+        "info": {
+          "message_name": "Fund your wallet"
+        }
+      },
+      "response": {
+        "protocol": 1,
+        "id": "sgr_01JE0000000000000000000030",
+        "status": "refused",
+        "reasons": [
+          {
+            "code": "domain_not_allowed",
+            "message": "Link not on your allowed domains: payease.example",
+            "document": 0,
+            "path": "/message/links/lnk_01JE0000000000000000000005/web_url",
+            "value": "payease.example"
+          },
+          {
+            "code": "parameter_not_allowed",
+            "message": "The app page /wallet/fund can't carry \"amount\"",
+            "document": 0,
+            "path": "/message/content/root/children/2/action/path",
+            "value": "amount"
+          }
+        ],
+        "signer": {
+          "core": "1.0.0",
+          "sdk": "vectors",
+          "mode": "approval",
+          "rules": "sha256:1993476b030f765dc65fb46bbcf00d76a06cbd7f5ec81f49ff40b5548c9b541a"
+        }
+      },
+      "deterministic": true
+    },
+    {
+      "name": "approval.test_messages_are_not_held",
+      "signer": {
+        "key": [
+          "ed25519 live key 1"
+        ],
+        "backup_key": [
+          "ed25519 backup key 1"
+        ],
+        "test_key": [
+          "ed25519 test key 1"
+        ],
+        "settings": "mode: approval\n",
+        "approve": "pending",
+        "revoked_key_ids": [],
+        "earlier_requests": 0,
+        "now": 1796083260
+      },
+      "request": {
+        "protocol": 1,
+        "id": "sgr_01JE0000000000000000000030",
+        "purpose": "publish",
+        "organization_id": "org_01JE0000000000000000000000",
+        "mode": "test",
+        "created_at": 1796083255,
+        "expires_at": 1796084155,
+        "publisher": {
+          "type": "user",
+          "id": "usr_01JE0000000000000000000020",
+          "email": "ada@payease.com",
+          "role": "marketing"
+        },
+        "approver": {
+          "type": "user",
+          "id": "usr_01JE0000000000000000000021",
+          "email": "tunde@payease.com",
+          "role": "admin"
+        },
+        "documents": [
+          "{\"apps\":\"all\",\"message\":{\"assets\":{},\"content\":{\"root\":{\"children\":[],\"id\":\"root\",\"type\":\"container\"},\"schema_version\":1},\"links\":{},\"schema_version\":1,\"translations\":{}},\"message_id\":\"iam_01JE0000000000000000000010\",\"mode\":\"test\",\"not_after\":null,\"not_before\":null,\"org\":\"org_01JE0000000000000000000000\",\"preview\":false,\"type\":\"inapp_message\",\"v\":1,\"variant\":null,\"version\":1}"
+        ],
+        "info": {
+          "message_name": "Fund your wallet"
+        }
+      },
+      "response": {
+        "protocol": 1,
+        "id": "sgr_01JE0000000000000000000030",
+        "status": "signed",
+        "signatures": [
+          [
+            {
+              "kid": "2hiyfhg5v3ttnvud",
+              "sig": "I0YWGRXenDE3moCq3F4WR8JXcYkropIPC6ZJLuTnztUdtnwOU0D2b2sSMwlQsn3ApEXCFG8Wef1sFKHmhxqFAw"
+            }
+          ]
+        ],
+        "signer": {
+          "core": "1.0.0",
+          "sdk": "vectors",
+          "mode": "approval",
+          "rules": "sha256:1993476b030f765dc65fb46bbcf00d76a06cbd7f5ec81f49ff40b5548c9b541a"
+        }
+      },
+      "deterministic": true
+    },
+    {
+      "name": "approval.test_messages_held_when_asked",
+      "signer": {
+        "key": [
+          "ed25519 live key 1"
+        ],
+        "backup_key": [
+          "ed25519 backup key 1"
+        ],
+        "test_key": [
+          "ed25519 test key 1"
+        ],
+        "settings": "mode: approval\napproval:\n  test_messages: true\n",
+        "approve": "pending",
+        "revoked_key_ids": [],
+        "earlier_requests": 0,
+        "now": 1796083260
+      },
+      "request": {
+        "protocol": 1,
+        "id": "sgr_01JE0000000000000000000030",
+        "purpose": "publish",
+        "organization_id": "org_01JE0000000000000000000000",
+        "mode": "test",
+        "created_at": 1796083255,
+        "expires_at": 1796084155,
+        "publisher": {
+          "type": "user",
+          "id": "usr_01JE0000000000000000000020",
+          "email": "ada@payease.com",
+          "role": "marketing"
+        },
+        "approver": {
+          "type": "user",
+          "id": "usr_01JE0000000000000000000021",
+          "email": "tunde@payease.com",
+          "role": "admin"
+        },
+        "documents": [
+          "{\"apps\":\"all\",\"message\":{\"assets\":{},\"content\":{\"root\":{\"children\":[],\"id\":\"root\",\"type\":\"container\"},\"schema_version\":1},\"links\":{},\"schema_version\":1,\"translations\":{}},\"message_id\":\"iam_01JE0000000000000000000010\",\"mode\":\"test\",\"not_after\":null,\"not_before\":null,\"org\":\"org_01JE0000000000000000000000\",\"preview\":false,\"type\":\"inapp_message\",\"v\":1,\"variant\":null,\"version\":1}"
+        ],
+        "info": {
+          "message_name": "Fund your wallet"
+        }
+      },
+      "response": {
+        "protocol": 1,
+        "id": "sgr_01JE0000000000000000000030",
+        "status": "held",
+        "hold": {
+          "code": "waiting_for_approval",
+          "message": "Waiting for approval in your organisation's system",
+          "retry_after": 30
+        },
+        "signer_state": "eyJkb2N1bWVudHNfc2hhMjU2IjoiODJlYWEyNDQwZWNlYTRkNjczNjczMmI1MDVmZWM0ZWJiMWZiNTRjYmVkNTQ2ZDA1YWQwOTQ5YzM2ZDBhMzI5MyIsImhlbGRfc2luY2UiOjE3OTYwODMyNjAsIm5vdGlmaWVkIjpmYWxzZSwicmVxdWVzdF9pZCI6InNncl8wMUpFMDAwMDAwMDAwMDAwMDAwMDAwMDAzMCIsInR5cGUiOiJhcHByb3ZhbF9zdGF0ZSIsInYiOjF9.2hiyfhg5v3ttnvud.5ljCLwRYSxUIORs71ufATYkbQWx98kFZopWp0OBLlZ3Ag17bCXHRt32PScP8tKmw5t-1GOR7VV5DrCQGDnblDQ",
+        "signer": {
+          "core": "1.0.0",
+          "sdk": "vectors",
+          "mode": "approval",
+          "rules": "sha256:6d14090ce0e69eb733ac75e6c024d52a863d4a081cdc61986fa84e5c9ec1b76b"
+        }
+      },
+      "deterministic": true
+    },
+    {
+      "name": "approval.setup_check_is_never_held",
+      "signer": {
+        "key": [
+          "ed25519 live key 1"
+        ],
+        "backup_key": [
+          "ed25519 backup key 1"
+        ],
+        "test_key": [
+          "ed25519 test key 1"
+        ],
+        "settings": "mode: approval\n",
+        "approve": "pending",
+        "revoked_key_ids": [],
+        "earlier_requests": 0,
+        "now": 1796083260
+      },
+      "request": {
+        "protocol": 1,
+        "id": "sgr_01JE0000000000000000000030",
+        "purpose": "setup_check",
+        "organization_id": "org_01JE0000000000000000000000",
+        "mode": "live",
+        "created_at": 1796083255,
+        "expires_at": 1796084155,
+        "publisher": {
+          "type": "user",
+          "id": "usr_01JE0000000000000000000020",
+          "email": "ada@payease.com",
+          "role": "marketing"
+        },
+        "approver": {
+          "type": "user",
+          "id": "usr_01JE0000000000000000000021",
+          "email": "tunde@payease.com",
+          "role": "admin"
+        },
+        "documents": [
+          "{\"mode\":\"live\",\"nonce\":\"0123456789abcdef0123456789abcdef\",\"org\":\"org_01JE0000000000000000000000\",\"type\":\"setup_check\",\"v\":1}"
+        ],
+        "info": {
+          "message_name": "Fund your wallet"
+        }
+      },
+      "response": {
+        "protocol": 1,
+        "id": "sgr_01JE0000000000000000000030",
+        "status": "signed",
+        "signatures": [
+          [
+            {
+              "kid": "njqwrd5z7c3fhqdz",
+              "sig": "BDa0qHtixUrdVIMaQhp0Ts3-60pix7pP4MHSyhXIyDsY-enznA7vTiWCGWQgPXegQKVLLFSJGabyHonmUbKMDQ"
+            },
+            {
+              "kid": "j4ifijqjvixs2b3h",
+              "sig": "T_1ggnQdD8NDQuJ2eMr3YsWmOHs0oycT8bxdARcRuOp41jCmBJk_C3tFtsL8Q5BSR-nnVMHRute9hf7oC63YAg"
+            }
+          ]
+        ],
+        "signer": {
+          "core": "1.0.0",
+          "sdk": "vectors",
+          "mode": "approval",
+          "rules": "sha256:1993476b030f765dc65fb46bbcf00d76a06cbd7f5ec81f49ff40b5548c9b541a"
+        }
+      },
+      "deterministic": true
+    },
+    {
+      "name": "approval.decision_token_handed_in",
+      "signer": {
+        "key": [
+          "ed25519 live key 1"
+        ],
+        "backup_key": [],
+        "test_key": [],
+        "settings": "mode: approval\n",
+        "approve": "pending",
+        "revoked_key_ids": [],
+        "earlier_requests": 0,
+        "now": 1796083260
+      },
+      "request": {
+        "protocol": 1,
+        "id": "sgr_01JE0000000000000000000030",
+        "purpose": "publish",
+        "organization_id": "org_01JE0000000000000000000000",
+        "mode": "live",
+        "created_at": 1796083255,
+        "expires_at": 1796084155,
+        "publisher": {
+          "type": "user",
+          "id": "usr_01JE0000000000000000000020",
+          "email": "ada@payease.com",
+          "role": "marketing"
+        },
+        "approver": {
+          "type": "user",
+          "id": "usr_01JE0000000000000000000021",
+          "email": "tunde@payease.com",
+          "role": "admin"
+        },
+        "documents": [
+          "{\"apps\":\"all\",\"message\":{\"assets\":{},\"content\":{\"root\":{\"children\":[],\"id\":\"root\",\"type\":\"container\"},\"schema_version\":1},\"links\":{},\"schema_version\":1,\"translations\":{}},\"message_id\":\"iam_01JE0000000000000000000010\",\"mode\":\"live\",\"not_after\":1798675260,\"not_before\":null,\"org\":\"org_01JE0000000000000000000000\",\"preview\":false,\"type\":\"inapp_message\",\"v\":1,\"variant\":null,\"version\":1}"
+        ],
+        "info": {
+          "message_name": "Fund your wallet"
+        },
+        "approvals": [
+          "eyJhcHByb3ZlciI6Im5nb3ppQHBheWVhc2UuY29tIiwiZGVjaWRlZF9hdCI6MTc5NjA4MzIwMCwiZGVjaXNpb24iOiJhcHByb3ZlZCIsImRvY3VtZW50c19zaGEyNTYiOiJlMjdjYjUwYjA5YjdlZjM4YTVhYjdiNDhjYmZlYTI1YzlmNjcxMWFhNTQ5MDE2YzFiNmJmYjFhYjNhNDBiNzcyIiwiZXhwaXJlc19hdCI6MTc5NjE2OTYwMCwicmVxdWVzdF9pZCI6InNncl8wMUpFMDAwMDAwMDAwMDAwMDAwMDAwMDAzMCIsInR5cGUiOiJhcHByb3ZhbCIsInYiOjF9.njqwrd5z7c3fhqdz.eDtjjRafPAkmWYwPlV1chRT27bHf25aNAgnrVcrHvhBl8aJ5tIhgH9TI3Kuei5RIn_kqNo1xw1F4xCSc0wXgBA"
+        ]
+      },
+      "response": {
+        "protocol": 1,
+        "id": "sgr_01JE0000000000000000000030",
+        "status": "signed",
+        "signatures": [
+          [
+            {
+              "kid": "njqwrd5z7c3fhqdz",
+              "sig": "YADav_0xsCiy3gvupmRJxrH8H4oRKc-K35FzdXn7zizyUo-kMfEzknjSV4NZmAnaU87_fgvq0SB3B9KLcbxAAw"
+            }
+          ]
+        ],
+        "signer": {
+          "core": "1.0.0",
+          "sdk": "vectors",
+          "mode": "approval",
+          "rules": "sha256:1993476b030f765dc65fb46bbcf00d76a06cbd7f5ec81f49ff40b5548c9b541a"
+        }
+      },
+      "deterministic": true
+    },
+    {
+      "name": "approval.decision_token_for_other_documents",
+      "signer": {
+        "key": [
+          "ed25519 live key 1"
+        ],
+        "backup_key": [],
+        "test_key": [],
+        "settings": "mode: approval\n",
+        "approve": "pending",
+        "revoked_key_ids": [],
+        "earlier_requests": 0,
+        "now": 1796083260
+      },
+      "request": {
+        "protocol": 1,
+        "id": "sgr_01JE0000000000000000000030",
+        "purpose": "publish",
+        "organization_id": "org_01JE0000000000000000000000",
+        "mode": "live",
+        "created_at": 1796083255,
+        "expires_at": 1796084155,
+        "publisher": {
+          "type": "user",
+          "id": "usr_01JE0000000000000000000020",
+          "email": "ada@payease.com",
+          "role": "marketing"
+        },
+        "approver": {
+          "type": "user",
+          "id": "usr_01JE0000000000000000000021",
+          "email": "tunde@payease.com",
+          "role": "admin"
+        },
+        "documents": [
+          "{\"apps\":\"all\",\"message\":{\"assets\":{},\"content\":{\"root\":{\"children\":[],\"id\":\"root\",\"type\":\"container\"},\"schema_version\":1},\"links\":{},\"schema_version\":1,\"translations\":{}},\"message_id\":\"iam_01JE0000000000000000000010\",\"mode\":\"live\",\"not_after\":1798675260,\"not_before\":null,\"org\":\"org_01JE0000000000000000000000\",\"preview\":false,\"type\":\"inapp_message\",\"v\":1,\"variant\":null,\"version\":1}"
+        ],
+        "info": {
+          "message_name": "Fund your wallet"
+        },
+        "approvals": [
+          "eyJhcHByb3ZlciI6Im5nb3ppQHBheWVhc2UuY29tIiwiZGVjaWRlZF9hdCI6MTc5NjA4MzIwMCwiZGVjaXNpb24iOiJhcHByb3ZlZCIsImRvY3VtZW50c19zaGEyNTYiOiIxMzU5OTNjMDdhYmQzYWE2YmUyMDRjN2QyMjQ2Y2ExMjNhN2JhZWUzOGNjNjg1MGJlYTAzMzY1NjUzZWEzYjMxIiwiZXhwaXJlc19hdCI6MTc5NjE2OTYwMCwicmVxdWVzdF9pZCI6InNncl8wMUpFMDAwMDAwMDAwMDAwMDAwMDAwMDAzMCIsInR5cGUiOiJhcHByb3ZhbCIsInYiOjF9.njqwrd5z7c3fhqdz.OD1UFQWvA0Wkr5f8mDagqE6oRV-CleWl0scEgxytVV7mEzfmn_QhWi8Wlh6gKbz5hRF79NOp2F2nOh1zCPXkAA"
+        ]
+      },
+      "response": {
+        "protocol": 1,
+        "id": "sgr_01JE0000000000000000000030",
+        "status": "held",
+        "hold": {
+          "code": "waiting_for_approval",
+          "message": "Waiting for approval in your organisation's system",
+          "retry_after": 30
+        },
+        "signer_state": "eyJkb2N1bWVudHNfc2hhMjU2IjoiZTI3Y2I1MGIwOWI3ZWYzOGE1YWI3YjQ4Y2JmZWEyNWM5ZjY3MTFhYTU0OTAxNmMxYjZiZmIxYWIzYTQwYjc3MiIsImhlbGRfc2luY2UiOjE3OTYwODMyNjAsIm5vdGlmaWVkIjpmYWxzZSwicmVxdWVzdF9pZCI6InNncl8wMUpFMDAwMDAwMDAwMDAwMDAwMDAwMDAzMCIsInR5cGUiOiJhcHByb3ZhbF9zdGF0ZSIsInYiOjF9.njqwrd5z7c3fhqdz.S57s5RcKOiSOui75gZTkfsFCs2K1iQhxmhKQ0x7xHpOghrZzpk9vOna-ZsCc62O-CYXWV2cOC4pQUY0yk9nTBA",
+        "signer": {
+          "core": "1.0.0",
+          "sdk": "vectors",
+          "mode": "approval",
+          "rules": "sha256:1993476b030f765dc65fb46bbcf00d76a06cbd7f5ec81f49ff40b5548c9b541a"
+        }
+      },
+      "deterministic": true
+    },
+    {
+      "name": "approval.decision_token_signed_by_a_stranger",
+      "signer": {
+        "key": [
+          "ed25519 live key 1"
+        ],
+        "backup_key": [],
+        "test_key": [],
+        "settings": "mode: approval\n",
+        "approve": "pending",
+        "revoked_key_ids": [],
+        "earlier_requests": 0,
+        "now": 1796083260
+      },
+      "request": {
+        "protocol": 1,
+        "id": "sgr_01JE0000000000000000000030",
+        "purpose": "publish",
+        "organization_id": "org_01JE0000000000000000000000",
+        "mode": "live",
+        "created_at": 1796083255,
+        "expires_at": 1796084155,
+        "publisher": {
+          "type": "user",
+          "id": "usr_01JE0000000000000000000020",
+          "email": "ada@payease.com",
+          "role": "marketing"
+        },
+        "approver": {
+          "type": "user",
+          "id": "usr_01JE0000000000000000000021",
+          "email": "tunde@payease.com",
+          "role": "admin"
+        },
+        "documents": [
+          "{\"apps\":\"all\",\"message\":{\"assets\":{},\"content\":{\"root\":{\"children\":[],\"id\":\"root\",\"type\":\"container\"},\"schema_version\":1},\"links\":{},\"schema_version\":1,\"translations\":{}},\"message_id\":\"iam_01JE0000000000000000000010\",\"mode\":\"live\",\"not_after\":1798675260,\"not_before\":null,\"org\":\"org_01JE0000000000000000000000\",\"preview\":false,\"type\":\"inapp_message\",\"v\":1,\"variant\":null,\"version\":1}"
+        ],
+        "info": {
+          "message_name": "Fund your wallet"
+        },
+        "approvals": [
+          "eyJhcHByb3ZlciI6Im1hbGxvcnkiLCJkZWNpZGVkX2F0IjoxNzk2MDgzMjAwLCJkZWNpc2lvbiI6ImFwcHJvdmVkIiwiZG9jdW1lbnRzX3NoYTI1NiI6ImUyN2NiNTBiMDliN2VmMzhhNWFiN2I0OGNiZmVhMjVjOWY2NzExYWE1NDkwMTZjMWI2YmZiMWFiM2E0MGI3NzIiLCJleHBpcmVzX2F0IjoxNzk2MTY5NjAwLCJyZXF1ZXN0X2lkIjoic2dyXzAxSkUwMDAwMDAwMDAwMDAwMDAwMDAwMDMwIiwidHlwZSI6ImFwcHJvdmFsIiwidiI6MX0.ts6m5oxvfqqlidri.i6qcuS991X_5Z4QLZ3Essez0UWFNcI6mO3Px6EtqPQU8UK5-NYPj0pZ1UuCxpmq1bQJFqTM3pCJ17r3JwyOECg"
+        ]
+      },
+      "response": {
+        "protocol": 1,
+        "id": "sgr_01JE0000000000000000000030",
+        "status": "held",
+        "hold": {
+          "code": "waiting_for_approval",
+          "message": "Waiting for approval in your organisation's system",
+          "retry_after": 30
+        },
+        "signer_state": "eyJkb2N1bWVudHNfc2hhMjU2IjoiZTI3Y2I1MGIwOWI3ZWYzOGE1YWI3YjQ4Y2JmZWEyNWM5ZjY3MTFhYTU0OTAxNmMxYjZiZmIxYWIzYTQwYjc3MiIsImhlbGRfc2luY2UiOjE3OTYwODMyNjAsIm5vdGlmaWVkIjpmYWxzZSwicmVxdWVzdF9pZCI6InNncl8wMUpFMDAwMDAwMDAwMDAwMDAwMDAwMDAzMCIsInR5cGUiOiJhcHByb3ZhbF9zdGF0ZSIsInYiOjF9.njqwrd5z7c3fhqdz.S57s5RcKOiSOui75gZTkfsFCs2K1iQhxmhKQ0x7xHpOghrZzpk9vOna-ZsCc62O-CYXWV2cOC4pQUY0yk9nTBA",
+        "signer": {
+          "core": "1.0.0",
+          "sdk": "vectors",
+          "mode": "approval",
+          "rules": "sha256:1993476b030f765dc65fb46bbcf00d76a06cbd7f5ec81f49ff40b5548c9b541a"
+        }
+      },
+      "deterministic": true
+    },
+    {
+      "name": "approval.decision_token_expired",
+      "signer": {
+        "key": [
+          "ed25519 live key 1"
+        ],
+        "backup_key": [],
+        "test_key": [],
+        "settings": "mode: approval\n",
+        "approve": "pending",
+        "revoked_key_ids": [],
+        "earlier_requests": 0,
+        "now": 1796173260
+      },
+      "request": {
+        "protocol": 1,
+        "id": "sgr_01JE0000000000000000000030",
+        "purpose": "publish",
+        "organization_id": "org_01JE0000000000000000000000",
+        "mode": "live",
+        "created_at": 1796083255,
+        "expires_at": 1796191260,
+        "publisher": {
+          "type": "user",
+          "id": "usr_01JE0000000000000000000020",
+          "email": "ada@payease.com",
+          "role": "marketing"
+        },
+        "approver": {
+          "type": "user",
+          "id": "usr_01JE0000000000000000000021",
+          "email": "tunde@payease.com",
+          "role": "admin"
+        },
+        "documents": [
+          "{\"apps\":\"all\",\"message\":{\"assets\":{},\"content\":{\"root\":{\"children\":[],\"id\":\"root\",\"type\":\"container\"},\"schema_version\":1},\"links\":{},\"schema_version\":1,\"translations\":{}},\"message_id\":\"iam_01JE0000000000000000000010\",\"mode\":\"live\",\"not_after\":1798675260,\"not_before\":null,\"org\":\"org_01JE0000000000000000000000\",\"preview\":false,\"type\":\"inapp_message\",\"v\":1,\"variant\":null,\"version\":1}"
+        ],
+        "info": {
+          "message_name": "Fund your wallet"
+        },
+        "approvals": [
+          "eyJhcHByb3ZlciI6Im5nb3ppQHBheWVhc2UuY29tIiwiZGVjaWRlZF9hdCI6MTc5NjA4MzIwMCwiZGVjaXNpb24iOiJhcHByb3ZlZCIsImRvY3VtZW50c19zaGEyNTYiOiJlMjdjYjUwYjA5YjdlZjM4YTVhYjdiNDhjYmZlYTI1YzlmNjcxMWFhNTQ5MDE2YzFiNmJmYjFhYjNhNDBiNzcyIiwiZXhwaXJlc19hdCI6MTc5NjE2OTYwMCwicmVxdWVzdF9pZCI6InNncl8wMUpFMDAwMDAwMDAwMDAwMDAwMDAwMDAzMCIsInR5cGUiOiJhcHByb3ZhbCIsInYiOjF9.njqwrd5z7c3fhqdz.eDtjjRafPAkmWYwPlV1chRT27bHf25aNAgnrVcrHvhBl8aJ5tIhgH9TI3Kuei5RIn_kqNo1xw1F4xCSc0wXgBA"
+        ]
+      },
+      "response": {
+        "protocol": 1,
+        "id": "sgr_01JE0000000000000000000030",
+        "status": "held",
+        "hold": {
+          "code": "waiting_for_approval",
+          "message": "Waiting for approval in your organisation's system",
+          "retry_after": 30
+        },
+        "signer_state": "eyJkb2N1bWVudHNfc2hhMjU2IjoiZTI3Y2I1MGIwOWI3ZWYzOGE1YWI3YjQ4Y2JmZWEyNWM5ZjY3MTFhYTU0OTAxNmMxYjZiZmIxYWIzYTQwYjc3MiIsImhlbGRfc2luY2UiOjE3OTYxNzMyNjAsIm5vdGlmaWVkIjpmYWxzZSwicmVxdWVzdF9pZCI6InNncl8wMUpFMDAwMDAwMDAwMDAwMDAwMDAwMDAzMCIsInR5cGUiOiJhcHByb3ZhbF9zdGF0ZSIsInYiOjF9.njqwrd5z7c3fhqdz.vcOJdqKAQX5Cu8K0-22rXMNqUZ8qfTmoL9cQ3s8NbJ8Mn2p_0Nv2dFz8cYiFra0CBPyLA7ry85XvCQLP5zFWAw",
+        "signer": {
+          "core": "1.0.0",
+          "sdk": "vectors",
+          "mode": "approval",
+          "rules": "sha256:1993476b030f765dc65fb46bbcf00d76a06cbd7f5ec81f49ff40b5548c9b541a"
+        }
+      },
+      "deterministic": true
+    },
+    {
+      "name": "approval.held_too_long",
+      "signer": {
+        "key": [
+          "ed25519 live key 1"
+        ],
+        "backup_key": [],
+        "test_key": [],
+        "settings": "mode: approval\n",
+        "approve": "pending",
+        "revoked_key_ids": [],
+        "earlier_requests": 0,
+        "now": 1796083260
+      },
+      "request": {
+        "protocol": 1,
+        "id": "sgr_01JE0000000000000000000030",
+        "purpose": "publish",
+        "organization_id": "org_01JE0000000000000000000000",
+        "mode": "live",
+        "created_at": 1796083255,
+        "expires_at": 1796084155,
+        "publisher": {
+          "type": "user",
+          "id": "usr_01JE0000000000000000000020",
+          "email": "ada@payease.com",
+          "role": "marketing"
+        },
+        "approver": {
+          "type": "user",
+          "id": "usr_01JE0000000000000000000021",
+          "email": "tunde@payease.com",
+          "role": "admin"
+        },
+        "documents": [
+          "{\"apps\":\"all\",\"message\":{\"assets\":{},\"content\":{\"root\":{\"children\":[],\"id\":\"root\",\"type\":\"container\"},\"schema_version\":1},\"links\":{},\"schema_version\":1,\"translations\":{}},\"message_id\":\"iam_01JE0000000000000000000010\",\"mode\":\"live\",\"not_after\":1798675260,\"not_before\":null,\"org\":\"org_01JE0000000000000000000000\",\"preview\":false,\"type\":\"inapp_message\",\"v\":1,\"variant\":null,\"version\":1}"
+        ],
+        "info": {
+          "message_name": "Fund your wallet"
+        },
+        "signer_state": "eyJkb2N1bWVudHNfc2hhMjU2IjoiZTI3Y2I1MGIwOWI3ZWYzOGE1YWI3YjQ4Y2JmZWEyNWM5ZjY3MTFhYTU0OTAxNmMxYjZiZmIxYWIzYTQwYjc3MiIsImhlbGRfc2luY2UiOjE3OTU4MjA0NjAsIm5vdGlmaWVkIjpmYWxzZSwicmVxdWVzdF9pZCI6InNncl8wMUpFMDAwMDAwMDAwMDAwMDAwMDAwMDAzMCIsInR5cGUiOiJhcHByb3ZhbF9zdGF0ZSIsInYiOjF9.njqwrd5z7c3fhqdz.fAQlsxeASmjbUqTRkfN6LXTC6fvH0Vd62wR6FtkDi6Av7P-jZco_MZvNUtfNlUTOvJ9iDTqVWPrmiUTaOL5CDw"
+      },
+      "response": {
+        "protocol": 1,
+        "id": "sgr_01JE0000000000000000000030",
+        "status": "refused",
+        "reasons": [
+          {
+            "code": "approval_timed_out",
+            "message": "Nobody in your organisation approved this message in time"
+          }
+        ],
+        "signer": {
+          "core": "1.0.0",
+          "sdk": "vectors",
+          "mode": "approval",
+          "rules": "sha256:1993476b030f765dc65fb46bbcf00d76a06cbd7f5ec81f49ff40b5548c9b541a"
+        }
+      },
+      "deterministic": true
+    },
+    {
+      "name": "approval.callback_answers_nonsense",
+      "signer": {
+        "key": [
+          "ed25519 live key 1"
+        ],
+        "backup_key": [],
+        "test_key": [],
+        "settings": "mode: approval\n",
+        "approve": "maybe",
+        "revoked_key_ids": [],
+        "earlier_requests": 0,
+        "now": 1796083260
+      },
+      "request": {
+        "protocol": 1,
+        "id": "sgr_01JE0000000000000000000030",
+        "purpose": "publish",
+        "organization_id": "org_01JE0000000000000000000000",
+        "mode": "live",
+        "created_at": 1796083255,
+        "expires_at": 1796084155,
+        "publisher": {
+          "type": "user",
+          "id": "usr_01JE0000000000000000000020",
+          "email": "ada@payease.com",
+          "role": "marketing"
+        },
+        "approver": {
+          "type": "user",
+          "id": "usr_01JE0000000000000000000021",
+          "email": "tunde@payease.com",
+          "role": "admin"
+        },
+        "documents": [
+          "{\"apps\":\"all\",\"message\":{\"assets\":{},\"content\":{\"root\":{\"children\":[],\"id\":\"root\",\"type\":\"container\"},\"schema_version\":1},\"links\":{},\"schema_version\":1,\"translations\":{}},\"message_id\":\"iam_01JE0000000000000000000010\",\"mode\":\"live\",\"not_after\":1798675260,\"not_before\":null,\"org\":\"org_01JE0000000000000000000000\",\"preview\":false,\"type\":\"inapp_message\",\"v\":1,\"variant\":null,\"version\":1}"
+        ],
+        "info": {
+          "message_name": "Fund your wallet"
+        }
+      },
+      "response": {
+        "protocol": 1,
+        "id": "sgr_01JE0000000000000000000030",
+        "status": "held",
+        "hold": {
+          "code": "waiting_for_approval",
+          "message": "Waiting for approval in your organisation's system",
+          "retry_after": 30
+        },
+        "signer_state": "eyJkb2N1bWVudHNfc2hhMjU2IjoiZTI3Y2I1MGIwOWI3ZWYzOGE1YWI3YjQ4Y2JmZWEyNWM5ZjY3MTFhYTU0OTAxNmMxYjZiZmIxYWIzYTQwYjc3MiIsImhlbGRfc2luY2UiOjE3OTYwODMyNjAsIm5vdGlmaWVkIjpmYWxzZSwicmVxdWVzdF9pZCI6InNncl8wMUpFMDAwMDAwMDAwMDAwMDAwMDAwMDAzMCIsInR5cGUiOiJhcHByb3ZhbF9zdGF0ZSIsInYiOjF9.njqwrd5z7c3fhqdz.S57s5RcKOiSOui75gZTkfsFCs2K1iQhxmhKQ0x7xHpOghrZzpk9vOna-ZsCc62O-CYXWV2cOC4pQUY0yk9nTBA",
+        "signer": {
+          "core": "1.0.0",
+          "sdk": "vectors",
+          "mode": "approval",
+          "rules": "sha256:1993476b030f765dc65fb46bbcf00d76a06cbd7f5ec81f49ff40b5548c9b541a"
+        }
+      },
+      "deterministic": true
+    }
+  ],
+  "startup_lines": [
+    {
+      "signer": {
+        "key": [
+          "ed25519 live key 1"
+        ],
+        "backup_key": [
+          "ed25519 backup key 1"
+        ],
+        "test_key": [
+          "ed25519 test key 1"
+        ],
+        "settings": null
+      },
+      "transport": "outgoing connection",
+      "line": "Clikgate signing is on: live key njqwrd5z7c3fhqdz (secret key), backup key j4ifijqjvixs2b3h (secret key), test key 2hiyfhg5v3ttnvud (secret key); keys from code; rules built-in; mode rules; outgoing connection"
+    },
+    {
+      "signer": {
+        "key": [
+          "ed25519 live key 2",
+          "ed25519 live key 1"
+        ],
+        "backup_key": [],
+        "test_key": [],
+        "settings": "mode: automatic\n"
+      },
+      "transport": "signing route",
+      "line": "Clikgate signing is on: live key epdmwjx3hpqulzil (secret key), live key njqwrd5z7c3fhqdz (secret key), no backup key, no test key; keys from code; rules code; mode automatic; signing route"
+    },
+    {
+      "signer": {
+        "key": [],
+        "backup_key": [],
+        "test_key": [
+          "p256 test key 1"
+        ],
+        "settings": null
+      },
+      "transport": null,
+      "line": "Clikgate signing is on: no live key, no backup key, test key vsdzfifgvomztp5m (secret key); keys from code; rules built-in; mode rules"
+    }
+  ],
+  "route_request_key": "cgrk_kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk",
+  "route_signatures": [
+    {
+      "name": "good",
+      "body": "{\"protocol\":1,\"id\":\"sgr_01JE0000000000000000000030\",\"purpose\":\"publish\",\"organization_id\":\"org_01JE0000000000000000000000\",\"mode\":\"live\",\"created_at\":1796083255,\"expires_at\":1796084155,\"publisher\":{\"type\":\"user\",\"id\":\"usr_01JE0000000000000000000020\",\"email\":\"ada@payease.com\",\"role\":\"marketing\"},\"approver\":{\"type\":\"user\",\"id\":\"usr_01JE0000000000000000000021\",\"email\":\"tunde@payease.com\",\"role\":\"admin\"},\"documents\":[\"{\\\"apps\\\":\\\"all\\\",\\\"message\\\":{\\\"assets\\\":{},\\\"content\\\":{\\\"root\\\":{\\\"children\\\":[],\\\"id\\\":\\\"root\\\",\\\"type\\\":\\\"container\\\"},\\\"schema_version\\\":1},\\\"links\\\":{},\\\"schema_version\\\":1,\\\"translations\\\":{}},\\\"message_id\\\":\\\"iam_01JE0000000000000000000010\\\",\\\"mode\\\":\\\"live\\\",\\\"not_after\\\":1798675260,\\\"not_before\\\":null,\\\"org\\\":\\\"org_01JE0000000000000000000000\\\",\\\"preview\\\":false,\\\"type\\\":\\\"inapp_message\\\",\\\"v\\\":1,\\\"variant\\\":null,\\\"version\\\":1}\"],\"info\":{\"message_name\":\"Fund your wallet\"}}",
+      "header": "t=1796083260,v1=89af0823f845e6d7f5d624a41e2d1b18fa8c81084bf2385ef5eb987b6c6cff4c",
+      "request_key": "cgrk_kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk",
+      "now": 1796083260,
+      "problem": null
+    },
+    {
+      "name": "at_the_edge_of_the_window",
+      "body": "{\"protocol\":1,\"id\":\"sgr_01JE0000000000000000000030\",\"purpose\":\"publish\",\"organization_id\":\"org_01JE0000000000000000000000\",\"mode\":\"live\",\"created_at\":1796083255,\"expires_at\":1796084155,\"publisher\":{\"type\":\"user\",\"id\":\"usr_01JE0000000000000000000020\",\"email\":\"ada@payease.com\",\"role\":\"marketing\"},\"approver\":{\"type\":\"user\",\"id\":\"usr_01JE0000000000000000000021\",\"email\":\"tunde@payease.com\",\"role\":\"admin\"},\"documents\":[\"{\\\"apps\\\":\\\"all\\\",\\\"message\\\":{\\\"assets\\\":{},\\\"content\\\":{\\\"root\\\":{\\\"children\\\":[],\\\"id\\\":\\\"root\\\",\\\"type\\\":\\\"container\\\"},\\\"schema_version\\\":1},\\\"links\\\":{},\\\"schema_version\\\":1,\\\"translations\\\":{}},\\\"message_id\\\":\\\"iam_01JE0000000000000000000010\\\",\\\"mode\\\":\\\"live\\\",\\\"not_after\\\":1798675260,\\\"not_before\\\":null,\\\"org\\\":\\\"org_01JE0000000000000000000000\\\",\\\"preview\\\":false,\\\"type\\\":\\\"inapp_message\\\",\\\"v\\\":1,\\\"variant\\\":null,\\\"version\\\":1}\"],\"info\":{\"message_name\":\"Fund your wallet\"}}",
+      "header": "t=1796083260,v1=89af0823f845e6d7f5d624a41e2d1b18fa8c81084bf2385ef5eb987b6c6cff4c",
+      "request_key": "cgrk_kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk",
+      "now": 1796083560,
+      "problem": null
+    },
+    {
+      "name": "clock_ahead_at_the_edge",
+      "body": "{\"protocol\":1,\"id\":\"sgr_01JE0000000000000000000030\",\"purpose\":\"publish\",\"organization_id\":\"org_01JE0000000000000000000000\",\"mode\":\"live\",\"created_at\":1796083255,\"expires_at\":1796084155,\"publisher\":{\"type\":\"user\",\"id\":\"usr_01JE0000000000000000000020\",\"email\":\"ada@payease.com\",\"role\":\"marketing\"},\"approver\":{\"type\":\"user\",\"id\":\"usr_01JE0000000000000000000021\",\"email\":\"tunde@payease.com\",\"role\":\"admin\"},\"documents\":[\"{\\\"apps\\\":\\\"all\\\",\\\"message\\\":{\\\"assets\\\":{},\\\"content\\\":{\\\"root\\\":{\\\"children\\\":[],\\\"id\\\":\\\"root\\\",\\\"type\\\":\\\"container\\\"},\\\"schema_version\\\":1},\\\"links\\\":{},\\\"schema_version\\\":1,\\\"translations\\\":{}},\\\"message_id\\\":\\\"iam_01JE0000000000000000000010\\\",\\\"mode\\\":\\\"live\\\",\\\"not_after\\\":1798675260,\\\"not_before\\\":null,\\\"org\\\":\\\"org_01JE0000000000000000000000\\\",\\\"preview\\\":false,\\\"type\\\":\\\"inapp_message\\\",\\\"v\\\":1,\\\"variant\\\":null,\\\"version\\\":1}\"],\"info\":{\"message_name\":\"Fund your wallet\"}}",
+      "header": "t=1796083260,v1=89af0823f845e6d7f5d624a41e2d1b18fa8c81084bf2385ef5eb987b6c6cff4c",
+      "request_key": "cgrk_kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk",
+      "now": 1796082960,
+      "problem": null
+    },
+    {
+      "name": "too_old",
+      "body": "{\"protocol\":1,\"id\":\"sgr_01JE0000000000000000000030\",\"purpose\":\"publish\",\"organization_id\":\"org_01JE0000000000000000000000\",\"mode\":\"live\",\"created_at\":1796083255,\"expires_at\":1796084155,\"publisher\":{\"type\":\"user\",\"id\":\"usr_01JE0000000000000000000020\",\"email\":\"ada@payease.com\",\"role\":\"marketing\"},\"approver\":{\"type\":\"user\",\"id\":\"usr_01JE0000000000000000000021\",\"email\":\"tunde@payease.com\",\"role\":\"admin\"},\"documents\":[\"{\\\"apps\\\":\\\"all\\\",\\\"message\\\":{\\\"assets\\\":{},\\\"content\\\":{\\\"root\\\":{\\\"children\\\":[],\\\"id\\\":\\\"root\\\",\\\"type\\\":\\\"container\\\"},\\\"schema_version\\\":1},\\\"links\\\":{},\\\"schema_version\\\":1,\\\"translations\\\":{}},\\\"message_id\\\":\\\"iam_01JE0000000000000000000010\\\",\\\"mode\\\":\\\"live\\\",\\\"not_after\\\":1798675260,\\\"not_before\\\":null,\\\"org\\\":\\\"org_01JE0000000000000000000000\\\",\\\"preview\\\":false,\\\"type\\\":\\\"inapp_message\\\",\\\"v\\\":1,\\\"variant\\\":null,\\\"version\\\":1}\"],\"info\":{\"message_name\":\"Fund your wallet\"}}",
+      "header": "t=1796083260,v1=89af0823f845e6d7f5d624a41e2d1b18fa8c81084bf2385ef5eb987b6c6cff4c",
+      "request_key": "cgrk_kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk",
+      "now": 1796083561,
+      "problem": "timestamp_outside_tolerance"
+    },
+    {
+      "name": "from_the_future",
+      "body": "{\"protocol\":1,\"id\":\"sgr_01JE0000000000000000000030\",\"purpose\":\"publish\",\"organization_id\":\"org_01JE0000000000000000000000\",\"mode\":\"live\",\"created_at\":1796083255,\"expires_at\":1796084155,\"publisher\":{\"type\":\"user\",\"id\":\"usr_01JE0000000000000000000020\",\"email\":\"ada@payease.com\",\"role\":\"marketing\"},\"approver\":{\"type\":\"user\",\"id\":\"usr_01JE0000000000000000000021\",\"email\":\"tunde@payease.com\",\"role\":\"admin\"},\"documents\":[\"{\\\"apps\\\":\\\"all\\\",\\\"message\\\":{\\\"assets\\\":{},\\\"content\\\":{\\\"root\\\":{\\\"children\\\":[],\\\"id\\\":\\\"root\\\",\\\"type\\\":\\\"container\\\"},\\\"schema_version\\\":1},\\\"links\\\":{},\\\"schema_version\\\":1,\\\"translations\\\":{}},\\\"message_id\\\":\\\"iam_01JE0000000000000000000010\\\",\\\"mode\\\":\\\"live\\\",\\\"not_after\\\":1798675260,\\\"not_before\\\":null,\\\"org\\\":\\\"org_01JE0000000000000000000000\\\",\\\"preview\\\":false,\\\"type\\\":\\\"inapp_message\\\",\\\"v\\\":1,\\\"variant\\\":null,\\\"version\\\":1}\"],\"info\":{\"message_name\":\"Fund your wallet\"}}",
+      "header": "t=1796083260,v1=89af0823f845e6d7f5d624a41e2d1b18fa8c81084bf2385ef5eb987b6c6cff4c",
+      "request_key": "cgrk_kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk",
+      "now": 1796082959,
+      "problem": "timestamp_outside_tolerance"
+    },
+    {
+      "name": "body_changed",
+      "body": "{\"protocol\":1,\"id\":\"sgr_01JE0000000000000000000030\",\"purpose\":\"publish\",\"organization_id\":\"org_01JE0000000000000000000000\",\"mode\":\"live\",\"created_at\":1796083255,\"expires_at\":1796084155,\"publisher\":{\"type\":\"user\",\"id\":\"usr_01JE0000000000000000000020\",\"email\":\"ada@payease.com\",\"role\":\"marketing\"},\"approver\":{\"type\":\"user\",\"id\":\"usr_01JE0000000000000000000021\",\"email\":\"tunde@payease.com\",\"role\":\"admin\"},\"documents\":[\"{\\\"apps\\\":\\\"all\\\",\\\"message\\\":{\\\"assets\\\":{},\\\"content\\\":{\\\"root\\\":{\\\"children\\\":[],\\\"id\\\":\\\"root\\\",\\\"type\\\":\\\"container\\\"},\\\"schema_version\\\":1},\\\"links\\\":{},\\\"schema_version\\\":1,\\\"translations\\\":{}},\\\"message_id\\\":\\\"iam_01JE0000000000000000000010\\\",\\\"mode\\\":\\\"live\\\",\\\"not_after\\\":1798675260,\\\"not_before\\\":null,\\\"org\\\":\\\"org_01JE0000000000000000000000\\\",\\\"preview\\\":false,\\\"type\\\":\\\"inapp_message\\\",\\\"v\\\":1,\\\"variant\\\":null,\\\"version\\\":1}\"],\"info\":{\"message_name\":\"Fund your wallet\"}} ",
+      "header": "t=1796083260,v1=89af0823f845e6d7f5d624a41e2d1b18fa8c81084bf2385ef5eb987b6c6cff4c",
+      "request_key": "cgrk_kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk",
+      "now": 1796083260,
+      "problem": "no_matching_signature"
+    },
+    {
+      "name": "another_key",
+      "body": "{\"protocol\":1,\"id\":\"sgr_01JE0000000000000000000030\",\"purpose\":\"publish\",\"organization_id\":\"org_01JE0000000000000000000000\",\"mode\":\"live\",\"created_at\":1796083255,\"expires_at\":1796084155,\"publisher\":{\"type\":\"user\",\"id\":\"usr_01JE0000000000000000000020\",\"email\":\"ada@payease.com\",\"role\":\"marketing\"},\"approver\":{\"type\":\"user\",\"id\":\"usr_01JE0000000000000000000021\",\"email\":\"tunde@payease.com\",\"role\":\"admin\"},\"documents\":[\"{\\\"apps\\\":\\\"all\\\",\\\"message\\\":{\\\"assets\\\":{},\\\"content\\\":{\\\"root\\\":{\\\"children\\\":[],\\\"id\\\":\\\"root\\\",\\\"type\\\":\\\"container\\\"},\\\"schema_version\\\":1},\\\"links\\\":{},\\\"schema_version\\\":1,\\\"translations\\\":{}},\\\"message_id\\\":\\\"iam_01JE0000000000000000000010\\\",\\\"mode\\\":\\\"live\\\",\\\"not_after\\\":1798675260,\\\"not_before\\\":null,\\\"org\\\":\\\"org_01JE0000000000000000000000\\\",\\\"preview\\\":false,\\\"type\\\":\\\"inapp_message\\\",\\\"v\\\":1,\\\"variant\\\":null,\\\"version\\\":1}\"],\"info\":{\"message_name\":\"Fund your wallet\"}}",
+      "header": "t=1796083260,v1=3ac9ac44c70c45b66f1e977746e0ef2f8bcbeaab62b83722f2778385fe2a9c2b",
+      "request_key": "cgrk_kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk",
+      "now": 1796083260,
+      "problem": "no_matching_signature"
+    },
+    {
+      "name": "timestamp_changed",
+      "body": "{\"protocol\":1,\"id\":\"sgr_01JE0000000000000000000030\",\"purpose\":\"publish\",\"organization_id\":\"org_01JE0000000000000000000000\",\"mode\":\"live\",\"created_at\":1796083255,\"expires_at\":1796084155,\"publisher\":{\"type\":\"user\",\"id\":\"usr_01JE0000000000000000000020\",\"email\":\"ada@payease.com\",\"role\":\"marketing\"},\"approver\":{\"type\":\"user\",\"id\":\"usr_01JE0000000000000000000021\",\"email\":\"tunde@payease.com\",\"role\":\"admin\"},\"documents\":[\"{\\\"apps\\\":\\\"all\\\",\\\"message\\\":{\\\"assets\\\":{},\\\"content\\\":{\\\"root\\\":{\\\"children\\\":[],\\\"id\\\":\\\"root\\\",\\\"type\\\":\\\"container\\\"},\\\"schema_version\\\":1},\\\"links\\\":{},\\\"schema_version\\\":1,\\\"translations\\\":{}},\\\"message_id\\\":\\\"iam_01JE0000000000000000000010\\\",\\\"mode\\\":\\\"live\\\",\\\"not_after\\\":1798675260,\\\"not_before\\\":null,\\\"org\\\":\\\"org_01JE0000000000000000000000\\\",\\\"preview\\\":false,\\\"type\\\":\\\"inapp_message\\\",\\\"v\\\":1,\\\"variant\\\":null,\\\"version\\\":1}\"],\"info\":{\"message_name\":\"Fund your wallet\"}}",
+      "header": "t=1796083261,v1=89af0823f845e6d7f5d624a41e2d1b18fa8c81084bf2385ef5eb987b6c6cff4c",
+      "request_key": "cgrk_kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk",
+      "now": 1796083260,
+      "problem": "no_matching_signature"
+    },
+    {
+      "name": "two_signatures_one_good",
+      "body": "{\"protocol\":1,\"id\":\"sgr_01JE0000000000000000000030\",\"purpose\":\"publish\",\"organization_id\":\"org_01JE0000000000000000000000\",\"mode\":\"live\",\"created_at\":1796083255,\"expires_at\":1796084155,\"publisher\":{\"type\":\"user\",\"id\":\"usr_01JE0000000000000000000020\",\"email\":\"ada@payease.com\",\"role\":\"marketing\"},\"approver\":{\"type\":\"user\",\"id\":\"usr_01JE0000000000000000000021\",\"email\":\"tunde@payease.com\",\"role\":\"admin\"},\"documents\":[\"{\\\"apps\\\":\\\"all\\\",\\\"message\\\":{\\\"assets\\\":{},\\\"content\\\":{\\\"root\\\":{\\\"children\\\":[],\\\"id\\\":\\\"root\\\",\\\"type\\\":\\\"container\\\"},\\\"schema_version\\\":1},\\\"links\\\":{},\\\"schema_version\\\":1,\\\"translations\\\":{}},\\\"message_id\\\":\\\"iam_01JE0000000000000000000010\\\",\\\"mode\\\":\\\"live\\\",\\\"not_after\\\":1798675260,\\\"not_before\\\":null,\\\"org\\\":\\\"org_01JE0000000000000000000000\\\",\\\"preview\\\":false,\\\"type\\\":\\\"inapp_message\\\",\\\"v\\\":1,\\\"variant\\\":null,\\\"version\\\":1}\"],\"info\":{\"message_name\":\"Fund your wallet\"}}",
+      "header": "t=1796083260,v1=0000000000000000000000000000000000000000000000000000000000000000,v1=89af0823f845e6d7f5d624a41e2d1b18fa8c81084bf2385ef5eb987b6c6cff4c",
+      "request_key": "cgrk_kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk",
+      "now": 1796083260,
+      "problem": null
+    },
+    {
+      "name": "spaces_after_commas",
+      "body": "{\"protocol\":1,\"id\":\"sgr_01JE0000000000000000000030\",\"purpose\":\"publish\",\"organization_id\":\"org_01JE0000000000000000000000\",\"mode\":\"live\",\"created_at\":1796083255,\"expires_at\":1796084155,\"publisher\":{\"type\":\"user\",\"id\":\"usr_01JE0000000000000000000020\",\"email\":\"ada@payease.com\",\"role\":\"marketing\"},\"approver\":{\"type\":\"user\",\"id\":\"usr_01JE0000000000000000000021\",\"email\":\"tunde@payease.com\",\"role\":\"admin\"},\"documents\":[\"{\\\"apps\\\":\\\"all\\\",\\\"message\\\":{\\\"assets\\\":{},\\\"content\\\":{\\\"root\\\":{\\\"children\\\":[],\\\"id\\\":\\\"root\\\",\\\"type\\\":\\\"container\\\"},\\\"schema_version\\\":1},\\\"links\\\":{},\\\"schema_version\\\":1,\\\"translations\\\":{}},\\\"message_id\\\":\\\"iam_01JE0000000000000000000010\\\",\\\"mode\\\":\\\"live\\\",\\\"not_after\\\":1798675260,\\\"not_before\\\":null,\\\"org\\\":\\\"org_01JE0000000000000000000000\\\",\\\"preview\\\":false,\\\"type\\\":\\\"inapp_message\\\",\\\"v\\\":1,\\\"variant\\\":null,\\\"version\\\":1}\"],\"info\":{\"message_name\":\"Fund your wallet\"}}",
+      "header": "t=1796083260, v1=89af0823f845e6d7f5d624a41e2d1b18fa8c81084bf2385ef5eb987b6c6cff4c",
+      "request_key": "cgrk_kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk",
+      "now": 1796083260,
+      "problem": null
+    },
+    {
+      "name": "capital_hex",
+      "body": "{\"protocol\":1,\"id\":\"sgr_01JE0000000000000000000030\",\"purpose\":\"publish\",\"organization_id\":\"org_01JE0000000000000000000000\",\"mode\":\"live\",\"created_at\":1796083255,\"expires_at\":1796084155,\"publisher\":{\"type\":\"user\",\"id\":\"usr_01JE0000000000000000000020\",\"email\":\"ada@payease.com\",\"role\":\"marketing\"},\"approver\":{\"type\":\"user\",\"id\":\"usr_01JE0000000000000000000021\",\"email\":\"tunde@payease.com\",\"role\":\"admin\"},\"documents\":[\"{\\\"apps\\\":\\\"all\\\",\\\"message\\\":{\\\"assets\\\":{},\\\"content\\\":{\\\"root\\\":{\\\"children\\\":[],\\\"id\\\":\\\"root\\\",\\\"type\\\":\\\"container\\\"},\\\"schema_version\\\":1},\\\"links\\\":{},\\\"schema_version\\\":1,\\\"translations\\\":{}},\\\"message_id\\\":\\\"iam_01JE0000000000000000000010\\\",\\\"mode\\\":\\\"live\\\",\\\"not_after\\\":1798675260,\\\"not_before\\\":null,\\\"org\\\":\\\"org_01JE0000000000000000000000\\\",\\\"preview\\\":false,\\\"type\\\":\\\"inapp_message\\\",\\\"v\\\":1,\\\"variant\\\":null,\\\"version\\\":1}\"],\"info\":{\"message_name\":\"Fund your wallet\"}}",
+      "header": "t=1796083260,v1=89AF0823F845E6D7F5D624A41E2D1B18FA8C81084BF2385EF5EB987B6C6CFF4C",
+      "request_key": "cgrk_kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk",
+      "now": 1796083260,
+      "problem": "no_matching_signature"
+    },
+    {
+      "name": "no_header",
+      "body": "{\"protocol\":1,\"id\":\"sgr_01JE0000000000000000000030\",\"purpose\":\"publish\",\"organization_id\":\"org_01JE0000000000000000000000\",\"mode\":\"live\",\"created_at\":1796083255,\"expires_at\":1796084155,\"publisher\":{\"type\":\"user\",\"id\":\"usr_01JE0000000000000000000020\",\"email\":\"ada@payease.com\",\"role\":\"marketing\"},\"approver\":{\"type\":\"user\",\"id\":\"usr_01JE0000000000000000000021\",\"email\":\"tunde@payease.com\",\"role\":\"admin\"},\"documents\":[\"{\\\"apps\\\":\\\"all\\\",\\\"message\\\":{\\\"assets\\\":{},\\\"content\\\":{\\\"root\\\":{\\\"children\\\":[],\\\"id\\\":\\\"root\\\",\\\"type\\\":\\\"container\\\"},\\\"schema_version\\\":1},\\\"links\\\":{},\\\"schema_version\\\":1,\\\"translations\\\":{}},\\\"message_id\\\":\\\"iam_01JE0000000000000000000010\\\",\\\"mode\\\":\\\"live\\\",\\\"not_after\\\":1798675260,\\\"not_before\\\":null,\\\"org\\\":\\\"org_01JE0000000000000000000000\\\",\\\"preview\\\":false,\\\"type\\\":\\\"inapp_message\\\",\\\"v\\\":1,\\\"variant\\\":null,\\\"version\\\":1}\"],\"info\":{\"message_name\":\"Fund your wallet\"}}",
+      "header": null,
+      "request_key": "cgrk_kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk",
+      "now": 1796083260,
+      "problem": "missing_signature"
+    },
+    {
+      "name": "empty_header",
+      "body": "{\"protocol\":1,\"id\":\"sgr_01JE0000000000000000000030\",\"purpose\":\"publish\",\"organization_id\":\"org_01JE0000000000000000000000\",\"mode\":\"live\",\"created_at\":1796083255,\"expires_at\":1796084155,\"publisher\":{\"type\":\"user\",\"id\":\"usr_01JE0000000000000000000020\",\"email\":\"ada@payease.com\",\"role\":\"marketing\"},\"approver\":{\"type\":\"user\",\"id\":\"usr_01JE0000000000000000000021\",\"email\":\"tunde@payease.com\",\"role\":\"admin\"},\"documents\":[\"{\\\"apps\\\":\\\"all\\\",\\\"message\\\":{\\\"assets\\\":{},\\\"content\\\":{\\\"root\\\":{\\\"children\\\":[],\\\"id\\\":\\\"root\\\",\\\"type\\\":\\\"container\\\"},\\\"schema_version\\\":1},\\\"links\\\":{},\\\"schema_version\\\":1,\\\"translations\\\":{}},\\\"message_id\\\":\\\"iam_01JE0000000000000000000010\\\",\\\"mode\\\":\\\"live\\\",\\\"not_after\\\":1798675260,\\\"not_before\\\":null,\\\"org\\\":\\\"org_01JE0000000000000000000000\\\",\\\"preview\\\":false,\\\"type\\\":\\\"inapp_message\\\",\\\"v\\\":1,\\\"variant\\\":null,\\\"version\\\":1}\"],\"info\":{\"message_name\":\"Fund your wallet\"}}",
+      "header": "  ",
+      "request_key": "cgrk_kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk",
+      "now": 1796083260,
+      "problem": "missing_signature"
+    },
+    {
+      "name": "no_timestamp",
+      "body": "{\"protocol\":1,\"id\":\"sgr_01JE0000000000000000000030\",\"purpose\":\"publish\",\"organization_id\":\"org_01JE0000000000000000000000\",\"mode\":\"live\",\"created_at\":1796083255,\"expires_at\":1796084155,\"publisher\":{\"type\":\"user\",\"id\":\"usr_01JE0000000000000000000020\",\"email\":\"ada@payease.com\",\"role\":\"marketing\"},\"approver\":{\"type\":\"user\",\"id\":\"usr_01JE0000000000000000000021\",\"email\":\"tunde@payease.com\",\"role\":\"admin\"},\"documents\":[\"{\\\"apps\\\":\\\"all\\\",\\\"message\\\":{\\\"assets\\\":{},\\\"content\\\":{\\\"root\\\":{\\\"children\\\":[],\\\"id\\\":\\\"root\\\",\\\"type\\\":\\\"container\\\"},\\\"schema_version\\\":1},\\\"links\\\":{},\\\"schema_version\\\":1,\\\"translations\\\":{}},\\\"message_id\\\":\\\"iam_01JE0000000000000000000010\\\",\\\"mode\\\":\\\"live\\\",\\\"not_after\\\":1798675260,\\\"not_before\\\":null,\\\"org\\\":\\\"org_01JE0000000000000000000000\\\",\\\"preview\\\":false,\\\"type\\\":\\\"inapp_message\\\",\\\"v\\\":1,\\\"variant\\\":null,\\\"version\\\":1}\"],\"info\":{\"message_name\":\"Fund your wallet\"}}",
+      "header": "v1=89af0823f845e6d7f5d624a41e2d1b18fa8c81084bf2385ef5eb987b6c6cff4c",
+      "request_key": "cgrk_kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk",
+      "now": 1796083260,
+      "problem": "malformed_signature"
+    },
+    {
+      "name": "no_signature",
+      "body": "{\"protocol\":1,\"id\":\"sgr_01JE0000000000000000000030\",\"purpose\":\"publish\",\"organization_id\":\"org_01JE0000000000000000000000\",\"mode\":\"live\",\"created_at\":1796083255,\"expires_at\":1796084155,\"publisher\":{\"type\":\"user\",\"id\":\"usr_01JE0000000000000000000020\",\"email\":\"ada@payease.com\",\"role\":\"marketing\"},\"approver\":{\"type\":\"user\",\"id\":\"usr_01JE0000000000000000000021\",\"email\":\"tunde@payease.com\",\"role\":\"admin\"},\"documents\":[\"{\\\"apps\\\":\\\"all\\\",\\\"message\\\":{\\\"assets\\\":{},\\\"content\\\":{\\\"root\\\":{\\\"children\\\":[],\\\"id\\\":\\\"root\\\",\\\"type\\\":\\\"container\\\"},\\\"schema_version\\\":1},\\\"links\\\":{},\\\"schema_version\\\":1,\\\"translations\\\":{}},\\\"message_id\\\":\\\"iam_01JE0000000000000000000010\\\",\\\"mode\\\":\\\"live\\\",\\\"not_after\\\":1798675260,\\\"not_before\\\":null,\\\"org\\\":\\\"org_01JE0000000000000000000000\\\",\\\"preview\\\":false,\\\"type\\\":\\\"inapp_message\\\",\\\"v\\\":1,\\\"variant\\\":null,\\\"version\\\":1}\"],\"info\":{\"message_name\":\"Fund your wallet\"}}",
+      "header": "t=1796083260",
+      "request_key": "cgrk_kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk",
+      "now": 1796083260,
+      "problem": "malformed_signature"
+    },
+    {
+      "name": "timestamp_not_a_number",
+      "body": "{\"protocol\":1,\"id\":\"sgr_01JE0000000000000000000030\",\"purpose\":\"publish\",\"organization_id\":\"org_01JE0000000000000000000000\",\"mode\":\"live\",\"created_at\":1796083255,\"expires_at\":1796084155,\"publisher\":{\"type\":\"user\",\"id\":\"usr_01JE0000000000000000000020\",\"email\":\"ada@payease.com\",\"role\":\"marketing\"},\"approver\":{\"type\":\"user\",\"id\":\"usr_01JE0000000000000000000021\",\"email\":\"tunde@payease.com\",\"role\":\"admin\"},\"documents\":[\"{\\\"apps\\\":\\\"all\\\",\\\"message\\\":{\\\"assets\\\":{},\\\"content\\\":{\\\"root\\\":{\\\"children\\\":[],\\\"id\\\":\\\"root\\\",\\\"type\\\":\\\"container\\\"},\\\"schema_version\\\":1},\\\"links\\\":{},\\\"schema_version\\\":1,\\\"translations\\\":{}},\\\"message_id\\\":\\\"iam_01JE0000000000000000000010\\\",\\\"mode\\\":\\\"live\\\",\\\"not_after\\\":1798675260,\\\"not_before\\\":null,\\\"org\\\":\\\"org_01JE0000000000000000000000\\\",\\\"preview\\\":false,\\\"type\\\":\\\"inapp_message\\\",\\\"v\\\":1,\\\"variant\\\":null,\\\"version\\\":1}\"],\"info\":{\"message_name\":\"Fund your wallet\"}}",
+      "header": "t=now,v1=89af0823f845e6d7f5d624a41e2d1b18fa8c81084bf2385ef5eb987b6c6cff4c",
+      "request_key": "cgrk_kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk",
+      "now": 1796083260,
+      "problem": "malformed_signature"
+    },
+    {
+      "name": "another_scheme_only",
+      "body": "{\"protocol\":1,\"id\":\"sgr_01JE0000000000000000000030\",\"purpose\":\"publish\",\"organization_id\":\"org_01JE0000000000000000000000\",\"mode\":\"live\",\"created_at\":1796083255,\"expires_at\":1796084155,\"publisher\":{\"type\":\"user\",\"id\":\"usr_01JE0000000000000000000020\",\"email\":\"ada@payease.com\",\"role\":\"marketing\"},\"approver\":{\"type\":\"user\",\"id\":\"usr_01JE0000000000000000000021\",\"email\":\"tunde@payease.com\",\"role\":\"admin\"},\"documents\":[\"{\\\"apps\\\":\\\"all\\\",\\\"message\\\":{\\\"assets\\\":{},\\\"content\\\":{\\\"root\\\":{\\\"children\\\":[],\\\"id\\\":\\\"root\\\",\\\"type\\\":\\\"container\\\"},\\\"schema_version\\\":1},\\\"links\\\":{},\\\"schema_version\\\":1,\\\"translations\\\":{}},\\\"message_id\\\":\\\"iam_01JE0000000000000000000010\\\",\\\"mode\\\":\\\"live\\\",\\\"not_after\\\":1798675260,\\\"not_before\\\":null,\\\"org\\\":\\\"org_01JE0000000000000000000000\\\",\\\"preview\\\":false,\\\"type\\\":\\\"inapp_message\\\",\\\"v\\\":1,\\\"variant\\\":null,\\\"version\\\":1}\"],\"info\":{\"message_name\":\"Fund your wallet\"}}",
+      "header": "t=1796083260,v0=89af0823f845e6d7f5d624a41e2d1b18fa8c81084bf2385ef5eb987b6c6cff4c",
+      "request_key": "cgrk_kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk",
+      "now": 1796083260,
+      "problem": "malformed_signature"
+    }
+  ],
+  "route": [
+    {
+      "name": "signed",
+      "route": "open",
+      "request": {
+        "method": "POST",
+        "headers": {
+          "Clikgate-Signature": "t=1796083260,v1=89af0823f845e6d7f5d624a41e2d1b18fa8c81084bf2385ef5eb987b6c6cff4c"
+        },
+        "body": "{\"protocol\":1,\"id\":\"sgr_01JE0000000000000000000030\",\"purpose\":\"publish\",\"organization_id\":\"org_01JE0000000000000000000000\",\"mode\":\"live\",\"created_at\":1796083255,\"expires_at\":1796084155,\"publisher\":{\"type\":\"user\",\"id\":\"usr_01JE0000000000000000000020\",\"email\":\"ada@payease.com\",\"role\":\"marketing\"},\"approver\":{\"type\":\"user\",\"id\":\"usr_01JE0000000000000000000021\",\"email\":\"tunde@payease.com\",\"role\":\"admin\"},\"documents\":[\"{\\\"apps\\\":\\\"all\\\",\\\"message\\\":{\\\"assets\\\":{},\\\"content\\\":{\\\"root\\\":{\\\"children\\\":[],\\\"id\\\":\\\"root\\\",\\\"type\\\":\\\"container\\\"},\\\"schema_version\\\":1},\\\"links\\\":{},\\\"schema_version\\\":1,\\\"translations\\\":{}},\\\"message_id\\\":\\\"iam_01JE0000000000000000000010\\\",\\\"mode\\\":\\\"live\\\",\\\"not_after\\\":1798675260,\\\"not_before\\\":null,\\\"org\\\":\\\"org_01JE0000000000000000000000\\\",\\\"preview\\\":false,\\\"type\\\":\\\"inapp_message\\\",\\\"v\\\":1,\\\"variant\\\":null,\\\"version\\\":1}\"],\"info\":{\"message_name\":\"Fund your wallet\"}}",
+        "remote_address": "198.51.100.7"
+      },
+      "status": 200,
+      "error": null,
+      "response_status": "signed"
+    },
+    {
+      "name": "header_name_in_lower_case",
+      "route": "open",
+      "request": {
+        "method": "post",
+        "headers": {
+          "clikgate-signature": "t=1796083260,v1=89af0823f845e6d7f5d624a41e2d1b18fa8c81084bf2385ef5eb987b6c6cff4c"
+        },
+        "body": "{\"protocol\":1,\"id\":\"sgr_01JE0000000000000000000030\",\"purpose\":\"publish\",\"organization_id\":\"org_01JE0000000000000000000000\",\"mode\":\"live\",\"created_at\":1796083255,\"expires_at\":1796084155,\"publisher\":{\"type\":\"user\",\"id\":\"usr_01JE0000000000000000000020\",\"email\":\"ada@payease.com\",\"role\":\"marketing\"},\"approver\":{\"type\":\"user\",\"id\":\"usr_01JE0000000000000000000021\",\"email\":\"tunde@payease.com\",\"role\":\"admin\"},\"documents\":[\"{\\\"apps\\\":\\\"all\\\",\\\"message\\\":{\\\"assets\\\":{},\\\"content\\\":{\\\"root\\\":{\\\"children\\\":[],\\\"id\\\":\\\"root\\\",\\\"type\\\":\\\"container\\\"},\\\"schema_version\\\":1},\\\"links\\\":{},\\\"schema_version\\\":1,\\\"translations\\\":{}},\\\"message_id\\\":\\\"iam_01JE0000000000000000000010\\\",\\\"mode\\\":\\\"live\\\",\\\"not_after\\\":1798675260,\\\"not_before\\\":null,\\\"org\\\":\\\"org_01JE0000000000000000000000\\\",\\\"preview\\\":false,\\\"type\\\":\\\"inapp_message\\\",\\\"v\\\":1,\\\"variant\\\":null,\\\"version\\\":1}\"],\"info\":{\"message_name\":\"Fund your wallet\"}}",
+        "remote_address": "198.51.100.7"
+      },
+      "status": 200,
+      "error": null,
+      "response_status": "signed"
+    },
+    {
+      "name": "get",
+      "route": "open",
+      "request": {
+        "method": "GET",
+        "headers": {},
+        "body": "",
+        "remote_address": "198.51.100.7"
+      },
+      "status": 405,
+      "error": "method_not_allowed",
+      "response_status": null
+    },
+    {
+      "name": "no_signature",
+      "route": "open",
+      "request": {
+        "method": "POST",
+        "headers": {},
+        "body": "{\"protocol\":1,\"id\":\"sgr_01JE0000000000000000000030\",\"purpose\":\"publish\",\"organization_id\":\"org_01JE0000000000000000000000\",\"mode\":\"live\",\"created_at\":1796083255,\"expires_at\":1796084155,\"publisher\":{\"type\":\"user\",\"id\":\"usr_01JE0000000000000000000020\",\"email\":\"ada@payease.com\",\"role\":\"marketing\"},\"approver\":{\"type\":\"user\",\"id\":\"usr_01JE0000000000000000000021\",\"email\":\"tunde@payease.com\",\"role\":\"admin\"},\"documents\":[\"{\\\"apps\\\":\\\"all\\\",\\\"message\\\":{\\\"assets\\\":{},\\\"content\\\":{\\\"root\\\":{\\\"children\\\":[],\\\"id\\\":\\\"root\\\",\\\"type\\\":\\\"container\\\"},\\\"schema_version\\\":1},\\\"links\\\":{},\\\"schema_version\\\":1,\\\"translations\\\":{}},\\\"message_id\\\":\\\"iam_01JE0000000000000000000010\\\",\\\"mode\\\":\\\"live\\\",\\\"not_after\\\":1798675260,\\\"not_before\\\":null,\\\"org\\\":\\\"org_01JE0000000000000000000000\\\",\\\"preview\\\":false,\\\"type\\\":\\\"inapp_message\\\",\\\"v\\\":1,\\\"variant\\\":null,\\\"version\\\":1}\"],\"info\":{\"message_name\":\"Fund your wallet\"}}",
+        "remote_address": "198.51.100.7"
+      },
+      "status": 401,
+      "error": "missing_signature",
+      "response_status": null
+    },
+    {
+      "name": "wrong_signature",
+      "route": "open",
+      "request": {
+        "method": "POST",
+        "headers": {
+          "Clikgate-Signature": "t=1796083260,v1=0000000000000000000000000000000000000000000000000000000000000000"
+        },
+        "body": "{\"protocol\":1,\"id\":\"sgr_01JE0000000000000000000030\",\"purpose\":\"publish\",\"organization_id\":\"org_01JE0000000000000000000000\",\"mode\":\"live\",\"created_at\":1796083255,\"expires_at\":1796084155,\"publisher\":{\"type\":\"user\",\"id\":\"usr_01JE0000000000000000000020\",\"email\":\"ada@payease.com\",\"role\":\"marketing\"},\"approver\":{\"type\":\"user\",\"id\":\"usr_01JE0000000000000000000021\",\"email\":\"tunde@payease.com\",\"role\":\"admin\"},\"documents\":[\"{\\\"apps\\\":\\\"all\\\",\\\"message\\\":{\\\"assets\\\":{},\\\"content\\\":{\\\"root\\\":{\\\"children\\\":[],\\\"id\\\":\\\"root\\\",\\\"type\\\":\\\"container\\\"},\\\"schema_version\\\":1},\\\"links\\\":{},\\\"schema_version\\\":1,\\\"translations\\\":{}},\\\"message_id\\\":\\\"iam_01JE0000000000000000000010\\\",\\\"mode\\\":\\\"live\\\",\\\"not_after\\\":1798675260,\\\"not_before\\\":null,\\\"org\\\":\\\"org_01JE0000000000000000000000\\\",\\\"preview\\\":false,\\\"type\\\":\\\"inapp_message\\\",\\\"v\\\":1,\\\"variant\\\":null,\\\"version\\\":1}\"],\"info\":{\"message_name\":\"Fund your wallet\"}}",
+        "remote_address": "198.51.100.7"
+      },
+      "status": 401,
+      "error": "no_matching_signature",
+      "response_status": null
+    },
+    {
+      "name": "signed_but_not_json",
+      "route": "open",
+      "request": {
+        "method": "POST",
+        "headers": {
+          "Clikgate-Signature": "t=1796083260,v1=149477f94fa3b5eb8ca05f6b6db1c1425342166c223adfaf6d256e7c781b2a56"
+        },
+        "body": "not json",
+        "remote_address": "198.51.100.7"
+      },
+      "status": 400,
+      "error": "invalid_json",
+      "response_status": null
+    },
+    {
+      "name": "no_request_key_set",
+      "route": "no_request_key",
+      "request": {
+        "method": "POST",
+        "headers": {
+          "Clikgate-Signature": "t=1796083260,v1=89af0823f845e6d7f5d624a41e2d1b18fa8c81084bf2385ef5eb987b6c6cff4c"
+        },
+        "body": "{\"protocol\":1,\"id\":\"sgr_01JE0000000000000000000030\",\"purpose\":\"publish\",\"organization_id\":\"org_01JE0000000000000000000000\",\"mode\":\"live\",\"created_at\":1796083255,\"expires_at\":1796084155,\"publisher\":{\"type\":\"user\",\"id\":\"usr_01JE0000000000000000000020\",\"email\":\"ada@payease.com\",\"role\":\"marketing\"},\"approver\":{\"type\":\"user\",\"id\":\"usr_01JE0000000000000000000021\",\"email\":\"tunde@payease.com\",\"role\":\"admin\"},\"documents\":[\"{\\\"apps\\\":\\\"all\\\",\\\"message\\\":{\\\"assets\\\":{},\\\"content\\\":{\\\"root\\\":{\\\"children\\\":[],\\\"id\\\":\\\"root\\\",\\\"type\\\":\\\"container\\\"},\\\"schema_version\\\":1},\\\"links\\\":{},\\\"schema_version\\\":1,\\\"translations\\\":{}},\\\"message_id\\\":\\\"iam_01JE0000000000000000000010\\\",\\\"mode\\\":\\\"live\\\",\\\"not_after\\\":1798675260,\\\"not_before\\\":null,\\\"org\\\":\\\"org_01JE0000000000000000000000\\\",\\\"preview\\\":false,\\\"type\\\":\\\"inapp_message\\\",\\\"v\\\":1,\\\"variant\\\":null,\\\"version\\\":1}\"],\"info\":{\"message_name\":\"Fund your wallet\"}}",
+        "remote_address": "198.51.100.7"
+      },
+      "status": 401,
+      "error": "request_key_not_set",
+      "response_status": null
+    },
+    {
+      "name": "address_on_the_list",
+      "route": "address_list",
+      "request": {
+        "method": "POST",
+        "headers": {
+          "Clikgate-Signature": "t=1796083260,v1=89af0823f845e6d7f5d624a41e2d1b18fa8c81084bf2385ef5eb987b6c6cff4c",
+          "X-Forwarded-For": "203.0.113.9"
+        },
+        "body": "{\"protocol\":1,\"id\":\"sgr_01JE0000000000000000000030\",\"purpose\":\"publish\",\"organization_id\":\"org_01JE0000000000000000000000\",\"mode\":\"live\",\"created_at\":1796083255,\"expires_at\":1796084155,\"publisher\":{\"type\":\"user\",\"id\":\"usr_01JE0000000000000000000020\",\"email\":\"ada@payease.com\",\"role\":\"marketing\"},\"approver\":{\"type\":\"user\",\"id\":\"usr_01JE0000000000000000000021\",\"email\":\"tunde@payease.com\",\"role\":\"admin\"},\"documents\":[\"{\\\"apps\\\":\\\"all\\\",\\\"message\\\":{\\\"assets\\\":{},\\\"content\\\":{\\\"root\\\":{\\\"children\\\":[],\\\"id\\\":\\\"root\\\",\\\"type\\\":\\\"container\\\"},\\\"schema_version\\\":1},\\\"links\\\":{},\\\"schema_version\\\":1,\\\"translations\\\":{}},\\\"message_id\\\":\\\"iam_01JE0000000000000000000010\\\",\\\"mode\\\":\\\"live\\\",\\\"not_after\\\":1798675260,\\\"not_before\\\":null,\\\"org\\\":\\\"org_01JE0000000000000000000000\\\",\\\"preview\\\":false,\\\"type\\\":\\\"inapp_message\\\",\\\"v\\\":1,\\\"variant\\\":null,\\\"version\\\":1}\"],\"info\":{\"message_name\":\"Fund your wallet\"}}",
+        "remote_address": "10.0.0.1"
+      },
+      "status": 200,
+      "error": null,
+      "response_status": "signed"
+    },
+    {
+      "name": "address_not_on_the_list",
+      "route": "address_list",
+      "request": {
+        "method": "POST",
+        "headers": {
+          "Clikgate-Signature": "t=1796083260,v1=89af0823f845e6d7f5d624a41e2d1b18fa8c81084bf2385ef5eb987b6c6cff4c",
+          "X-Forwarded-For": "198.51.100.7"
+        },
+        "body": "{\"protocol\":1,\"id\":\"sgr_01JE0000000000000000000030\",\"purpose\":\"publish\",\"organization_id\":\"org_01JE0000000000000000000000\",\"mode\":\"live\",\"created_at\":1796083255,\"expires_at\":1796084155,\"publisher\":{\"type\":\"user\",\"id\":\"usr_01JE0000000000000000000020\",\"email\":\"ada@payease.com\",\"role\":\"marketing\"},\"approver\":{\"type\":\"user\",\"id\":\"usr_01JE0000000000000000000021\",\"email\":\"tunde@payease.com\",\"role\":\"admin\"},\"documents\":[\"{\\\"apps\\\":\\\"all\\\",\\\"message\\\":{\\\"assets\\\":{},\\\"content\\\":{\\\"root\\\":{\\\"children\\\":[],\\\"id\\\":\\\"root\\\",\\\"type\\\":\\\"container\\\"},\\\"schema_version\\\":1},\\\"links\\\":{},\\\"schema_version\\\":1,\\\"translations\\\":{}},\\\"message_id\\\":\\\"iam_01JE0000000000000000000010\\\",\\\"mode\\\":\\\"live\\\",\\\"not_after\\\":1798675260,\\\"not_before\\\":null,\\\"org\\\":\\\"org_01JE0000000000000000000000\\\",\\\"preview\\\":false,\\\"type\\\":\\\"inapp_message\\\",\\\"v\\\":1,\\\"variant\\\":null,\\\"version\\\":1}\"],\"info\":{\"message_name\":\"Fund your wallet\"}}",
+        "remote_address": "10.0.0.1"
+      },
+      "status": 403,
+      "error": "address_not_allowed",
+      "response_status": null
+    },
+    {
+      "name": "forged_first_entry",
+      "route": "address_list",
+      "request": {
+        "method": "POST",
+        "headers": {
+          "Clikgate-Signature": "t=1796083260,v1=89af0823f845e6d7f5d624a41e2d1b18fa8c81084bf2385ef5eb987b6c6cff4c",
+          "X-Forwarded-For": "203.0.113.9, 198.51.100.7"
+        },
+        "body": "{\"protocol\":1,\"id\":\"sgr_01JE0000000000000000000030\",\"purpose\":\"publish\",\"organization_id\":\"org_01JE0000000000000000000000\",\"mode\":\"live\",\"created_at\":1796083255,\"expires_at\":1796084155,\"publisher\":{\"type\":\"user\",\"id\":\"usr_01JE0000000000000000000020\",\"email\":\"ada@payease.com\",\"role\":\"marketing\"},\"approver\":{\"type\":\"user\",\"id\":\"usr_01JE0000000000000000000021\",\"email\":\"tunde@payease.com\",\"role\":\"admin\"},\"documents\":[\"{\\\"apps\\\":\\\"all\\\",\\\"message\\\":{\\\"assets\\\":{},\\\"content\\\":{\\\"root\\\":{\\\"children\\\":[],\\\"id\\\":\\\"root\\\",\\\"type\\\":\\\"container\\\"},\\\"schema_version\\\":1},\\\"links\\\":{},\\\"schema_version\\\":1,\\\"translations\\\":{}},\\\"message_id\\\":\\\"iam_01JE0000000000000000000010\\\",\\\"mode\\\":\\\"live\\\",\\\"not_after\\\":1798675260,\\\"not_before\\\":null,\\\"org\\\":\\\"org_01JE0000000000000000000000\\\",\\\"preview\\\":false,\\\"type\\\":\\\"inapp_message\\\",\\\"v\\\":1,\\\"variant\\\":null,\\\"version\\\":1}\"],\"info\":{\"message_name\":\"Fund your wallet\"}}",
+        "remote_address": "10.0.0.1"
+      },
+      "status": 403,
+      "error": "address_not_allowed",
+      "response_status": null
+    },
+    {
+      "name": "no_forwarded_header",
+      "route": "address_list",
+      "request": {
+        "method": "POST",
+        "headers": {
+          "Clikgate-Signature": "t=1796083260,v1=89af0823f845e6d7f5d624a41e2d1b18fa8c81084bf2385ef5eb987b6c6cff4c"
+        },
+        "body": "{\"protocol\":1,\"id\":\"sgr_01JE0000000000000000000030\",\"purpose\":\"publish\",\"organization_id\":\"org_01JE0000000000000000000000\",\"mode\":\"live\",\"created_at\":1796083255,\"expires_at\":1796084155,\"publisher\":{\"type\":\"user\",\"id\":\"usr_01JE0000000000000000000020\",\"email\":\"ada@payease.com\",\"role\":\"marketing\"},\"approver\":{\"type\":\"user\",\"id\":\"usr_01JE0000000000000000000021\",\"email\":\"tunde@payease.com\",\"role\":\"admin\"},\"documents\":[\"{\\\"apps\\\":\\\"all\\\",\\\"message\\\":{\\\"assets\\\":{},\\\"content\\\":{\\\"root\\\":{\\\"children\\\":[],\\\"id\\\":\\\"root\\\",\\\"type\\\":\\\"container\\\"},\\\"schema_version\\\":1},\\\"links\\\":{},\\\"schema_version\\\":1,\\\"translations\\\":{}},\\\"message_id\\\":\\\"iam_01JE0000000000000000000010\\\",\\\"mode\\\":\\\"live\\\",\\\"not_after\\\":1798675260,\\\"not_before\\\":null,\\\"org\\\":\\\"org_01JE0000000000000000000000\\\",\\\"preview\\\":false,\\\"type\\\":\\\"inapp_message\\\",\\\"v\\\":1,\\\"variant\\\":null,\\\"version\\\":1}\"],\"info\":{\"message_name\":\"Fund your wallet\"}}",
+        "remote_address": "203.0.113.9"
+      },
+      "status": 403,
+      "error": "address_not_allowed",
+      "response_status": null
+    },
+    {
+      "name": "ipv6_on_the_list",
+      "route": "address_list",
+      "request": {
+        "method": "POST",
+        "headers": {
+          "Clikgate-Signature": "t=1796083260,v1=89af0823f845e6d7f5d624a41e2d1b18fa8c81084bf2385ef5eb987b6c6cff4c",
+          "X-Forwarded-For": "2001:db8::1"
+        },
+        "body": "{\"protocol\":1,\"id\":\"sgr_01JE0000000000000000000030\",\"purpose\":\"publish\",\"organization_id\":\"org_01JE0000000000000000000000\",\"mode\":\"live\",\"created_at\":1796083255,\"expires_at\":1796084155,\"publisher\":{\"type\":\"user\",\"id\":\"usr_01JE0000000000000000000020\",\"email\":\"ada@payease.com\",\"role\":\"marketing\"},\"approver\":{\"type\":\"user\",\"id\":\"usr_01JE0000000000000000000021\",\"email\":\"tunde@payease.com\",\"role\":\"admin\"},\"documents\":[\"{\\\"apps\\\":\\\"all\\\",\\\"message\\\":{\\\"assets\\\":{},\\\"content\\\":{\\\"root\\\":{\\\"children\\\":[],\\\"id\\\":\\\"root\\\",\\\"type\\\":\\\"container\\\"},\\\"schema_version\\\":1},\\\"links\\\":{},\\\"schema_version\\\":1,\\\"translations\\\":{}},\\\"message_id\\\":\\\"iam_01JE0000000000000000000010\\\",\\\"mode\\\":\\\"live\\\",\\\"not_after\\\":1798675260,\\\"not_before\\\":null,\\\"org\\\":\\\"org_01JE0000000000000000000000\\\",\\\"preview\\\":false,\\\"type\\\":\\\"inapp_message\\\",\\\"v\\\":1,\\\"variant\\\":null,\\\"version\\\":1}\"],\"info\":{\"message_name\":\"Fund your wallet\"}}",
+        "remote_address": "10.0.0.1"
+      },
+      "status": 200,
+      "error": null,
+      "response_status": "signed"
+    }
+  ],
+  "address_ranges": [
+    "203.0.113.0/24",
+    "198.51.100.7",
+    "2001:db8::/32",
+    "10.0.0.0/8"
+  ],
+  "addresses": [
+    {
+      "address": "203.0.113.1",
+      "allowed": true
+    },
+    {
+      "address": "203.0.113.255",
+      "allowed": true
+    },
+    {
+      "address": "203.0.114.1",
+      "allowed": false
+    },
+    {
+      "address": "198.51.100.7",
+      "allowed": true
+    },
+    {
+      "address": "198.51.100.8",
+      "allowed": false
+    },
+    {
+      "address": "10.255.255.255",
+      "allowed": true
+    },
+    {
+      "address": "11.0.0.0",
+      "allowed": false
+    },
+    {
+      "address": "2001:db8::1",
+      "allowed": true
+    },
+    {
+      "address": "2001:0db8:ffff:ffff:ffff:ffff:ffff:ffff",
+      "allowed": true
+    },
+    {
+      "address": "2001:db9::1",
+      "allowed": false
+    },
+    {
+      "address": "::ffff:203.0.113.5",
+      "allowed": true
+    },
+    {
+      "address": "[2001:db8::1]",
+      "allowed": true
+    },
+    {
+      "address": "::1",
+      "allowed": false
+    },
+    {
+      "address": "203.0.113.01",
+      "allowed": false
+    },
+    {
+      "address": "203.0.113",
+      "allowed": false
+    },
+    {
+      "address": "203.0.113.256",
+      "allowed": false
+    },
+    {
+      "address": "not an address",
+      "allowed": false
+    },
+    {
+      "address": "2001:db8:::1",
+      "allowed": false
+    },
+    {
+      "address": "",
+      "allowed": false
+    }
+  ],
+  "invalid_address_ranges": [
+    "203.0.113.0/33",
+    "2001:db8::/129",
+    "203.0.113.0/",
+    "example.com",
+    "/24"
+  ],
+  "client_addresses": [
+    {
+      "remote_address": "198.51.100.7",
+      "forwarded_for": "203.0.113.9",
+      "trusted_proxies": 0,
+      "address": "198.51.100.7"
+    },
+    {
+      "remote_address": "10.0.0.1",
+      "forwarded_for": "203.0.113.9",
+      "trusted_proxies": 1,
+      "address": "203.0.113.9"
+    },
+    {
+      "remote_address": "10.0.0.1",
+      "forwarded_for": "1.2.3.4, 203.0.113.9",
+      "trusted_proxies": 1,
+      "address": "203.0.113.9"
+    },
+    {
+      "remote_address": "10.0.0.1",
+      "forwarded_for": "1.2.3.4, 203.0.113.9, 10.0.0.2",
+      "trusted_proxies": 2,
+      "address": "203.0.113.9"
+    },
+    {
+      "remote_address": "10.0.0.1",
+      "forwarded_for": "203.0.113.9",
+      "trusted_proxies": 2,
+      "address": null
+    },
+    {
+      "remote_address": "10.0.0.1",
+      "forwarded_for": null,
+      "trusted_proxies": 1,
+      "address": null
+    }
+  ]
+}
