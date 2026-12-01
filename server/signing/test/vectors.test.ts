@@ -316,7 +316,7 @@ test('verification.json and revocations.json', () => {
   const app = { keys: trustedKeys(['ed25519 live key 1', 'ed25519 backup key 1', 'ed25519 test key 1'].map((name) => key(name).publicKey.text)), mode: 'live' as const, platform: 'android' as const, identifier: 'com.payease.app' };
   const state = newAppState();
   for (const item of file.manifests) {
-    assert.deepEqual(verifyManifest(item.manifest, app, state, vectors('requests.json').now).map(resultAs), item.results, item.name);
+    assert.deepEqual(verifyManifest(item.manifest, app, state, item.now).map(resultAs), item.results, item.name);
     assert.deepEqual(stateAs(state), item.state_after, item.name);
   }
   for (const item of file.placeholder_values) assert.equal(acceptPlaceholderValue(item.name, item.value), item.accepted, `${item.name}: ${item.value}`);

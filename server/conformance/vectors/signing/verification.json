@@ -1,5 +1,5 @@
 {
-  "description": "Checking a message in the app (SPEC.md, \"Checking a message in the app\"). cases: an app that trusts `app.signing_keys`, in `app.mode`, on `app.platform` with the identifier `app.identifier`, holding `state`, at the time `now` (Unix seconds), checks `entry` (`paired`: the message was asked for by a paired test phone) and gets `result`; its state is then `state_after`. Every failure is reported as signature_invalid; `failure` is the detail. manifests: one app (the first three vector keys, live mode, android, com.payease.app) receives these manifests in order, keeping its state: revocations first, then each message. placeholder_values: whether an app may put a value it was sent at delivery into a signed text (such values are not signed); when it may not, the app uses the signed fallback text.",
+  "description": "Checking a message in the app (SPEC.md, \"Checking a message in the app\"). cases: an app that trusts `app.signing_keys`, in `app.mode`, on `app.platform` with the identifier `app.identifier`, holding `state`, at the time `now` (Unix seconds), checks `entry` (`paired`: the message was asked for by a paired test phone) and gets `result`; its state is then `state_after`. Every failure is reported as signature_invalid; `failure` is the detail. manifests: one app (the first three vector keys, live mode, android, com.payease.app) receives these manifests in order, each at its time `now`, keeping its state from one to the next: revocations first, then each message. placeholder_values: whether an app may put a value it was sent at delivery into a signed text (such values are not signed); when it may not, the app uses the signed fallback text.",
   "cases": [
     {
       "name": "accepted.the_worked_example",
@@ -1574,6 +1574,7 @@
   "manifests": [
     {
       "name": "first_manifest",
+      "now": 1796083260,
       "manifest": {
         "messages": [
           {
@@ -1626,6 +1627,7 @@
     },
     {
       "name": "the_main_key_is_revoked",
+      "now": 1796083260,
       "manifest": {
         "revocations": [
           {
@@ -1691,6 +1693,7 @@
     },
     {
       "name": "the_notice_is_withheld_later",
+      "now": 1796083260,
       "manifest": {
         "messages": [
           {
@@ -1745,6 +1748,7 @@
     },
     {
       "name": "signed_again_with_the_backup_key",
+      "now": 1796083260,
       "manifest": {
         "revocations": [
           {
@@ -1810,6 +1814,7 @@
     },
     {
       "name": "an_old_version_comes_back",
+      "now": 1796083260,
       "manifest": {
         "messages": [
           {
@@ -1881,7 +1886,42 @@
     },
     {
       "name": "first_name_of_referrer",
+      "value": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+      "accepted": true
+    },
+    {
+      "name": "first_name_of_referrer",
       "value": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+      "accepted": false
+    },
+    {
+      "name": "first_name_of_referrer",
+      "value": "\ud801\udc00\ud801\udc00\ud801\udc00\ud801\udc00\ud801\udc00\ud801\udc00\ud801\udc00\ud801\udc00\ud801\udc00\ud801\udc00\ud801\udc00\ud801\udc00\ud801\udc00\ud801\udc00\ud801\udc00\ud801\udc00\ud801\udc00\ud801\udc00\ud801\udc00\ud801\udc00\ud801\udc00\ud801\udc00\ud801\udc00\ud801\udc00\ud801\udc00\ud801\udc00\ud801\udc00\ud801\udc00\ud801\udc00\ud801\udc00\ud801\udc00\ud801\udc00\ud801\udc00\ud801\udc00\ud801\udc00\ud801\udc00\ud801\udc00\ud801\udc00\ud801\udc00\ud801\udc00",
+      "accepted": true
+    },
+    {
+      "name": "first_name_of_referrer",
+      "value": "\ud801\udc00\ud801\udc00\ud801\udc00\ud801\udc00\ud801\udc00\ud801\udc00\ud801\udc00\ud801\udc00\ud801\udc00\ud801\udc00\ud801\udc00\ud801\udc00\ud801\udc00\ud801\udc00\ud801\udc00\ud801\udc00\ud801\udc00\ud801\udc00\ud801\udc00\ud801\udc00\ud801\udc00\ud801\udc00\ud801\udc00\ud801\udc00\ud801\udc00\ud801\udc00\ud801\udc00\ud801\udc00\ud801\udc00\ud801\udc00\ud801\udc00\ud801\udc00\ud801\udc00\ud801\udc00\ud801\udc00\ud801\udc00\ud801\udc00\ud801\udc00\ud801\udc00\ud801\udc00\ud801\udc00",
+      "accepted": false
+    },
+    {
+      "name": "first_name_of_referrer",
+      "value": "e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301",
+      "accepted": true
+    },
+    {
+      "name": "first_name_of_referrer",
+      "value": "e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301",
+      "accepted": false
+    },
+    {
+      "name": "first_name_of_referrer",
+      "value": "Ngozi\u00a0Ada",
+      "accepted": false
+    },
+    {
+      "name": "first_name_of_referrer",
+      "value": "Dr. Ada",
       "accepted": false
     },
     {
@@ -1926,7 +1966,57 @@
     },
     {
       "name": "partner_display_name",
+      "value": "G.U.O. Motors",
+      "accepted": true
+    },
+    {
+      "name": "partner_display_name",
+      "value": "A.B.C Transport Ltd.",
+      "accepted": true
+    },
+    {
+      "name": "partner_display_name",
+      "value": "St. Mary\u2019s 24/7",
+      "accepted": true
+    },
+    {
+      "name": "campaign_name",
+      "value": "Earn 2.5% cashback",
+      "accepted": true
+    },
+    {
+      "name": "partner_display_name",
       "value": "visit www.evil.example",
+      "accepted": false
+    },
+    {
+      "name": "partner_display_name",
+      "value": "Visit WWW.1234",
+      "accepted": false
+    },
+    {
+      "name": "partner_display_name",
+      "value": "Verify at evil.example/gt",
+      "accepted": false
+    },
+    {
+      "name": "partner_display_name",
+      "value": "Go to bit.ly/x1",
+      "accepted": false
+    },
+    {
+      "name": "campaign_name",
+      "value": "Pay at t.co",
+      "accepted": false
+    },
+    {
+      "name": "campaign_name",
+      "value": "Win at \u043f\u0440\u0438\u0437.\u0440\u0444",
+      "accepted": false
+    },
+    {
+      "name": "partner_display_name",
+      "value": "evil\uff0eexample",
       "accepted": false
     },
     {
@@ -1951,7 +2041,22 @@
     },
     {
       "name": "partner_display_name",
+      "value": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+      "accepted": true
+    },
+    {
+      "name": "partner_display_name",
       "value": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+      "accepted": false
+    },
+    {
+      "name": "campaign_name",
+      "value": "123456 Sale",
+      "accepted": true
+    },
+    {
+      "name": "campaign_name",
+      "value": "1234567 Sale",
       "accepted": false
     },
     {
@@ -1978,6 +2083,46 @@
       "name": "reward_amount",
       "value": "5 000 FCFA",
       "accepted": true
+    },
+    {
+      "name": "reward_amount",
+      "value": "5\u00a0000 FCFA",
+      "accepted": true
+    },
+    {
+      "name": "reward_amount",
+      "value": "5\u202f000 FCFA",
+      "accepted": true
+    },
+    {
+      "name": "reward_amount",
+      "value": "5\u2009000 FCFA",
+      "accepted": false
+    },
+    {
+      "name": "reward_amount",
+      "value": "Rs.500",
+      "accepted": true
+    },
+    {
+      "name": "reward_amount",
+      "value": "1.5k",
+      "accepted": true
+    },
+    {
+      "name": "reward_amount",
+      "value": "10 NGNX\u20a6",
+      "accepted": false
+    },
+    {
+      "name": "reward_amount",
+      "value": "5.ng",
+      "accepted": false
+    },
+    {
+      "name": "reward_amount",
+      "value": "\u0665\u0660\u0660",
+      "accepted": false
     },
     {
       "name": "reward_amount",

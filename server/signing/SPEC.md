@@ -81,6 +81,11 @@ MUST refuse everything else, with the first problem from the left:
 | `unsorted_keys` | a key that sorts before the one before it |
 | `too_deep` | more than 32 levels |
 
+A number starts at `-` or a digit and takes in every following character from `0-9`, `+`, `-`, `.`, `e` and
+`E`; that whole run must be a number of this profile. So `01`, `1e5`, `1.50` and a lone `-` are
+`invalid_number`, while `+1` and `.5`, which can't start a value, are `unexpected_character`. A key is compared
+with the key before it only.
+
 Who needs which half:
 
 | | Writer | Strict reader |
@@ -120,8 +125,9 @@ characters outside the alphabet, a length no encoder produces, and unused bits t
 - The checksum covers the prefix, so a key relabelled by hand (`cgsk_test_` into `cgsk_live_`) fails with
   `invalid_checksum`.
 - Errors, in the order checked: `not_a_key` (not `cg(sk|pk)_<role>_` followed by base32 characters),
-  `secret_key_expected` / `public_key_expected`, `invalid_encoding`, `invalid_checksum`, `unknown_algorithm`,
-  `invalid_length`, `invalid_key`.
+  `secret_key_expected` / `public_key_expected`, `invalid_encoding` (not base32 as above, or fewer than 5
+  bytes), `invalid_checksum`, `unknown_algorithm`, `invalid_length`, `invalid_key` (a P-256 scalar outside 1 to
+  n − 1, or a point that isn't on the curve).
 - **No error message, log line or exception text may contain a key or part of one.**
 
 ### 2.2 Key ID
@@ -196,9 +202,10 @@ Purpose `inapp-message`. A canonical JSON object with **exactly** these twelve k
 | `message` | object | everything the app draws and does |
 
 IDs are 1 to 64 characters from `A-Z a-z 0-9 _ -`; identifiers 1 to 255 from `A-Z a-z 0-9 . _ -`; a variant 1
-to 20 from `a-z 0-9 _`; times are from 0 to 253402300799; when both times are set, `not_before` is earlier.
+to 20 from `a-z 0-9 _`; `version` is from 1 to 2147483647; times are from 0 to 253402300799; when both times
+are set, `not_before` is earlier. A number here is a JSON integer: `true`, `"1"` and `1.5` are not.
 
-`message` MUST hold an integer `schema_version`. A signer looks at these parts of it; the rest is signed as it
+`message` MUST hold an integer `schema_version` from 1 to 2147483647. A signer looks at these parts of it; the rest is signed as it
 is:
 
 | Key | |
@@ -218,7 +225,10 @@ often, and whether it is paused. Stopping a message never needs a signature.
 
 Reading a document reports the first problem, in this order: the text isn't canonical (`not_canonical`, with the
 reader's code); it isn't an object (`invalid_document`); `v` or `type` (`unsupported_document`); the set of keys;
-then each key in the table's order (`invalid_document`, with a JSON pointer to the key).
+then each key in the table's order (`invalid_document`, with a JSON pointer to the key). Inside `apps` the
+pointer is `/apps` for the list itself, `/apps/<index>` for an entry that isn't an object with exactly its three
+keys, then `/apps/<index>/id`, `/platform` and `/identifier`. A window that doesn't end after it starts is
+reported at `/not_after`, and `schema_version` at `/message/schema_version`.
 
 Whoever makes a document MUST put into it everything the app will open, as it will be opened: tracking
 parameters are written into web addresses before signing, and a Clikgate link is listed under `links` with the
@@ -311,12 +321,19 @@ fallback text otherwise, and writes a value into an address only percent-encoded
 | Placeholder | Accepted |
 |---|---|
 | `first_name_of_referrer` | 1 to 40 characters, each a letter, a combining mark, a space, `-`, `'` or `’`; at least one letter |
-| `campaign_name`, `partner_display_name` | 1 to 60 characters, each a letter, a combining mark, an ASCII digit, a space or one of `- ' ’ . , & ( ) / + ! % #`; at least one letter or digit; fewer than 7 digits; no `www.` |
-| `reward_amount` | 1 to 24 characters, each an ASCII digit, `.`, `,`, a space, a letter or a currency sign; at least one digit; at most 4 letters and currency signs |
+| `campaign_name`, `partner_display_name` | 1 to 60 characters, each a letter, a combining mark, an ASCII digit, a space or one of `- ' ’ . , & ( ) / + ! % #`; at least one letter or digit; fewer than 7 digits; no `www.` in any letter case; no `.` with two letters straight after it |
+| `reward_amount` | 1 to 24 characters, each an ASCII digit, `.`, `,`, a space, a no-break space (U+00A0, U+202F), a letter or a currency sign; at least one digit; at most 4 letters and currency signs; no `.` with two letters straight after it |
 | `goal_progress` | made by the app from its own numbers; never taken from outside |
 | any other name | never |
 
-So a value can't carry a line break, an `@`, a `:`, a link or a phone number into a signed text.
+- A character is a code point: not a UTF-16 unit, and not what a reader sees as one letter. A space is U+0020.
+- A letter, a combining mark and a currency sign are the Unicode general categories L, M and Sc, as the
+  platform knows them. A digit is `0` to `9` only.
+- A `.` with two letters straight after it is how every web address ends (`example.com`, `bit.ly`). Initials
+  and numbers (`G.U.O. Motors`, `2.5%`, `St. Mary’s`) aren't that.
+
+So a value can't carry a line break, an `@`, a `:`, a web address or a phone number into a signed text. It can
+still carry words (section 19).
 
 Vectors: `verification.json`.
 
@@ -379,8 +396,9 @@ are fixed (`src/reasons.ts`; the vectors hold every sentence):
 ### 7.4 Setup check
 
 A request with purpose `setup_check` carries one document
-`{"mode":"…","nonce":"<16 to 64 characters>","org":"…","type":"setup_check","v":1}`. The signer signs it with
-purpose `setup-check`, with every key for that mode, without rules or approval.
+`{"mode":"…","nonce":"…","org":"…","type":"setup_check","v":1}`, whose `nonce` is 16 to 64 characters from
+`A-Z a-z 0-9 _ -`. The signer signs it with purpose `setup-check`, with every key for that mode, without rules
+or approval.
 
 Vectors: `requests.json`.
 
@@ -770,7 +788,10 @@ The handler, in this order:
 | a key couldn't sign | 503 `signing_unavailable` |
 | otherwise | 200 with the answer of section 7.2, whether signed, refused or held |
 
-- Signatures are compared in constant time. Several `v1` values may be given; one match is enough.
+- The header is read as in webhook verification: split at `,`, each part trimmed and split at its first `=`;
+  `t` is 1 to 12 decimal digits; every `v1` value is a candidate; other parts are ignored.
+- Signatures are compared in constant time, as lowercase hex text. Several `v1` values may be given; one match
+  is enough.
 - The caller's address is the connection's. With `trusted_proxies: n`, it is the n-th entry from the right of
   `X-Forwarded-For`; when there aren't that many, there is no address and the request is refused. Ranges are
   IPv4 or IPv6, as an address or `address/bits`.
@@ -797,7 +818,9 @@ A reference stands wherever a key does; the key never leaves the vault.
 | Azure Key Vault | not offered | `ES256` over the digest; the answer is R then S |
 
 An adapter reads the key's public half from the vault when the signer starts, takes ECDSA answers out of DER
-(strict DER only) and writes the smaller S. Every answer is verified before it is used (section 3). When the
+and writes the smaller S. Only strict DER is read: `30 L 02 Lr R 02 Ls S` and nothing after it, every length
+in one byte, each integer positive and in its shortest form (one leading zero byte exactly when the byte
+after it is `0x80` or more), with at most 32 bytes left once that zero is taken off. Every answer is verified before it is used (section 3). When the
 settings list `public_keys`, a vault key that isn't one of them stops the start.
 
 The reference adapters call the vaults' REST APIs directly and sign in with what the process runs as: for

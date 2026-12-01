@@ -417,6 +417,7 @@ function documents() {
     ['message.smallest', message()],
     ['message.test_preview', message({ mode: 'test', preview: true, version: 7 })],
     ['message.variant_b', message({ variant: 'b', version: 3, not_after: 1798761600 })],
+    ['message.largest_version_and_times', message({ version: 2147483647, not_before: 0, not_after: 253402300799 })],
     ['message.fifty_apps', message({ apps: Array.from({ length: 50 }, (_, index) => ({ id: `app_${index}`, platform: index % 2 === 0 ? 'android' : 'ios', identifier: `com.example.app${index}` })) })],
     ['message.extra_fields_in_message', message({}, { format: 'dialog', future_field: { a: [1, 2.5, 'x'] } })],
   ].map(([name, document]) => {
@@ -445,14 +446,19 @@ function documents() {
     ['message_id_empty', core.canonicalize(message({ message_id: '' })), { code: 'invalid_document', path: '/message_id' }],
     ['version_zero', core.canonicalize(message({ version: 0 })), { code: 'invalid_document', path: '/version' }],
     ['version_not_whole', core.canonicalize(message({ version: 1.5 })), { code: 'invalid_document', path: '/version' }],
+    ['version_too_large', core.canonicalize(message({ version: 2147483648 })), { code: 'invalid_document', path: '/version' }],
     ['variant_capitals', core.canonicalize(message({ variant: 'B' })), { code: 'invalid_document', path: '/variant' }],
     ['preview_as_text', core.canonicalize(message({ preview: 'false' })), { code: 'invalid_document', path: '/preview' }],
     ['preview_in_live', core.canonicalize(message({ preview: true })), { code: 'invalid_document', path: '/preview' }],
     ['not_before_as_text', core.canonicalize(message({ not_before: '2026-12-01T08:00:00Z' })), { code: 'invalid_document', path: '/not_before' }],
     ['not_after_negative', core.canonicalize(message({ not_after: -1 })), { code: 'invalid_document', path: '/not_after' }],
+    ['not_after_too_large', core.canonicalize(message({ not_after: 253402300800 })), { code: 'invalid_document', path: '/not_after' }],
+    ['window_of_no_length', core.canonicalize(message({ not_before: 100, not_after: 100 })), { code: 'invalid_document', path: '/not_after' }],
     ['window_ends_before_it_starts', core.canonicalize(message({ not_before: 200, not_after: 100 })), { code: 'invalid_document', path: '/not_after' }],
     ['message_not_an_object', core.canonicalize({ ...message(), message: [] }), { code: 'invalid_document', path: '/message' }],
     ['schema_version_missing', core.canonicalize({ ...message(), message: { content: {} } }), { code: 'invalid_document', path: '/message/schema_version' }],
+    ['schema_version_zero', core.canonicalize({ ...message(), message: { ...message().message, schema_version: 0 } }), { code: 'invalid_document', path: '/message/schema_version' }],
+    ['version_as_true', core.canonicalize(message({ version: true })), { code: 'invalid_document', path: '/version' }],
   ].map(([name, text, problem]) => {
     const read = core.readMessageDocument(text);
     expectEqual(read.ok ? 'accepted' : read.problem, problem, `invalid document ${name}`);

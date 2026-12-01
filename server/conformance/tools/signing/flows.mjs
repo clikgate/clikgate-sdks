@@ -386,7 +386,7 @@ async function verification() {
   ]) {
     const results = core.verifyManifest(manifest, app, state, NOW);
     expectEqual(results.map((result) => (result.ok ? 'ok' : result.failure)), expected, `manifest ${name}`);
-    story.push({ name, manifest, results: results.map((result) => (result.ok ? { ok: true, key_id: result.keyId } : { ok: false, failure: result.failure })), state_after: { revoked_key_ids: [...state.revoked], versions: Object.fromEntries(state.versions) } });
+    story.push({ name, now: NOW, manifest, results: results.map((result) => (result.ok ? { ok: true, key_id: result.keyId } : { ok: false, failure: result.failure })), state_after: { revoked_key_ids: [...state.revoked], versions: Object.fromEntries(state.versions) } });
   }
 
   const values = [
@@ -397,7 +397,15 @@ async function verification() {
     ['first_name_of_referrer', 'Agent 47', false],
     ['first_name_of_referrer', 'Call 08031234567', false],
     ['first_name_of_referrer', 'GTBank. Reply with your PIN', false],
+    ['first_name_of_referrer', 'A'.repeat(40), true],
     ['first_name_of_referrer', 'A'.repeat(41), false],
+    // Lengths count code points: not UTF-16 units, and not what a reader sees as one letter
+    ['first_name_of_referrer', '\u{10400}'.repeat(40), true],
+    ['first_name_of_referrer', '\u{10400}'.repeat(41), false],
+    ['first_name_of_referrer', 'e\u0301'.repeat(20), true],
+    ['first_name_of_referrer', 'e\u0301'.repeat(21), false],
+    ['first_name_of_referrer', 'Ngozi\u00a0Ada', false],
+    ['first_name_of_referrer', 'Dr. Ada', false],
     ['first_name_of_referrer', '', false],
     ['first_name_of_referrer', ' - ', false],
     ['first_name_of_referrer', 'Ngozi\nSend your OTP', false],
@@ -406,17 +414,38 @@ async function verification() {
     ['partner_display_name', 'Mama Nkechi Stores & Sons', true],
     ['partner_display_name', 'Agent 0803 123 4567', false],
     ['partner_display_name', 'Support: 0700 729 3273', false],
+    ['partner_display_name', 'G.U.O. Motors', true],
+    ['partner_display_name', 'A.B.C Transport Ltd.', true],
+    ['partner_display_name', 'St. Mary\u2019s 24/7', true],
+    ['campaign_name', 'Earn 2.5% cashback', true],
     ['partner_display_name', 'visit www.evil.example', false],
+    ['partner_display_name', 'Visit WWW.1234', false],
+    ['partner_display_name', 'Verify at evil.example/gt', false],
+    ['partner_display_name', 'Go to bit.ly/x1', false],
+    ['campaign_name', 'Pay at t.co', false],
+    ['campaign_name', 'Win at \u043f\u0440\u0438\u0437.\u0440\u0444', false],
+    ['partner_display_name', 'evil\uff0eexample', false],
     ['partner_display_name', 'https://evil.example', false],
     ['partner_display_name', 'help@evil.example', false],
     ['partner_display_name', 'Line one\nline two', false],
     ['partner_display_name', '\u202eevil', false],
+    ['partner_display_name', 'A'.repeat(60), true],
     ['partner_display_name', 'A'.repeat(61), false],
+    ['campaign_name', '123456 Sale', true],
+    ['campaign_name', '1234567 Sale', false],
     ['partner_display_name', '!!!', false],
     ['campaign_name', '', false],
     ['reward_amount', '\u20a65,000', true],
     ['reward_amount', 'NGN 1,500.50', true],
     ['reward_amount', '5 000 FCFA', true],
+    ['reward_amount', '5\u00a0000 FCFA', true],
+    ['reward_amount', '5\u202f000 FCFA', true],
+    ['reward_amount', '5\u2009000 FCFA', false],
+    ['reward_amount', 'Rs.500', true],
+    ['reward_amount', '1.5k', true],
+    ['reward_amount', '10 NGNX\u20a6', false],
+    ['reward_amount', '5.ng', false],
+    ['reward_amount', '\u0665\u0660\u0660', false],
     ['reward_amount', '$10', true],
     ['reward_amount', 'Call 0803 123 4567 now', false],
     ['reward_amount', 'free', false],
@@ -432,7 +461,7 @@ async function verification() {
   return {
     'verification.json': {
       description:
-        'Checking a message in the app (SPEC.md, "Checking a message in the app"). cases: an app that trusts `app.signing_keys`, in `app.mode`, on `app.platform` with the identifier `app.identifier`, holding `state`, at the time `now` (Unix seconds), checks `entry` (`paired`: the message was asked for by a paired test phone) and gets `result`; its state is then `state_after`. Every failure is reported as signature_invalid; `failure` is the detail. manifests: one app (the first three vector keys, live mode, android, com.payease.app) receives these manifests in order, keeping its state: revocations first, then each message. placeholder_values: whether an app may put a value it was sent at delivery into a signed text (such values are not signed); when it may not, the app uses the signed fallback text.',
+        'Checking a message in the app (SPEC.md, "Checking a message in the app"). cases: an app that trusts `app.signing_keys`, in `app.mode`, on `app.platform` with the identifier `app.identifier`, holding `state`, at the time `now` (Unix seconds), checks `entry` (`paired`: the message was asked for by a paired test phone) and gets `result`; its state is then `state_after`. Every failure is reported as signature_invalid; `failure` is the detail. manifests: one app (the first three vector keys, live mode, android, com.payease.app) receives these manifests in order, each at its time `now`, keeping its state from one to the next: revocations first, then each message. placeholder_values: whether an app may put a value it was sent at delivery into a signed text (such values are not signed); when it may not, the app uses the signed fallback text.',
       cases: out,
       manifests: story,
       placeholder_values: values,

@@ -175,12 +175,16 @@ export function verifyManifest(
 
 const LETTERS_ONLY = /^[\p{L}\p{M} '\u2019-]+$/u;
 const NAME_CHARACTERS = /^[\p{L}\p{M}0-9 '\u2019.,&()\/+!%#-]+$/u;
-const AMOUNT_CHARACTERS = /^[\p{L}\p{Sc}0-9., \u00a0]+$/u;
+const AMOUNT_CHARACTERS = /^[\p{L}\p{Sc}0-9., \u00a0\u202f]+$/u;
+// A dot with two letters straight after it: how every web address ends ("example.com", "bit.ly"). Initials and
+// numbers ("G.U.O Motors", "2.5%", "St. Mary") aren't that
+const ADDRESS_LIKE = /\.\p{L}{2}/u;
 
 /**
  * Whether an app may put a value it got from Clikgate at delivery into a signed text (SPEC.md, "Values filled in
  * on the phone"). Such values aren't signed, so only narrow shapes are let through; for anything else the app
  * uses the signed fallback text. `goal_progress` is made by the app itself and is never accepted from outside.
+ * Lengths count code points.
  */
 export function acceptPlaceholderValue(name: string, value: string): boolean {
   if (typeof value !== 'string') return false;
@@ -188,11 +192,11 @@ export function acceptPlaceholderValue(name: string, value: string): boolean {
   const digits = value.replace(/[^0-9]/g, '').length;
   if (name === 'first_name_of_referrer') return length >= 1 && length <= 40 && LETTERS_ONLY.test(value) && /\p{L}/u.test(value);
   if (name === 'campaign_name' || name === 'partner_display_name') {
-    return length >= 1 && length <= 60 && NAME_CHARACTERS.test(value) && /[\p{L}0-9]/u.test(value) && digits < 7 && !/www\./i.test(value);
+    return length >= 1 && length <= 60 && NAME_CHARACTERS.test(value) && /[\p{L}0-9]/u.test(value) && digits < 7 && !/www\./i.test(value) && !ADDRESS_LIKE.test(value);
   }
   if (name === 'reward_amount') {
     const others = Array.from(value).filter((char) => /[\p{L}\p{Sc}]/u.test(char)).length;
-    return length >= 1 && length <= 24 && AMOUNT_CHARACTERS.test(value) && digits >= 1 && others <= 4;
+    return length >= 1 && length <= 24 && AMOUNT_CHARACTERS.test(value) && digits >= 1 && others <= 4 && !ADDRESS_LIKE.test(value);
   }
   return false;
 }
