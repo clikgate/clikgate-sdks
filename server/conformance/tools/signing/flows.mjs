@@ -91,6 +91,8 @@ async function requests() {
   const otherRequestToken = await core.decisionToken(liveKey, 'sgr_01JE0000000000000000000099', 'live', digest, 'approved', 'ngozi@payease.com', NOW - 60);
   const state = (change = {}) => core.makeToken(liveKey, { v: 1, type: 'approval_state', request_id: ID, mode: 'live', documents_sha256: digest, held_since: NOW - 3600, notified: true, ...change });
   const oldState = await state({ held_since: NOW - 73 * 3600, notified: false });
+  const lastSecondState = await state({ held_since: NOW - 72 * 3600 });
+  const timedOutState = await state({ held_since: NOW - 72 * 3600 - 1 });
   const waitingState = await state();
   const futureState = await state({ held_since: NOW + 3600 });
   const otherRequestState = await state({ request_id: 'sgr_01JE0000000000000000000099' });
@@ -244,7 +246,13 @@ async function requests() {
     ['approval.state_of_another_request_starts_the_wait_again', { ...live, settings: approval(), approve: 'pending' }, request([small], { signer_state: otherRequestState }), 'held', []],
     ['approval.state_from_the_future_starts_the_wait_again', { ...live, settings: approval(), approve: 'pending' }, request([small], { signer_state: futureState }), 'held', []],
     ['approval.decision_token_expired', { ...live, settings: approval(), approve: 'pending', now: NOW + 25 * 3600 }, request([small], { approvals: [approvedToken], expires_at: NOW + 30 * 3600 }), 'held', []],
+    // A decision counts up to and in the second it expires in: 86,400 seconds after it was made
+    ['approval.decision_token_in_its_last_second', { ...live, settings: approval(), approve: 'pending', now: NOW - 60 + 86400 }, request([small], { approvals: [approvedToken], expires_at: NOW + 30 * 3600 }), 'signed', []],
+    ['approval.decision_token_a_second_after_its_last', { ...live, settings: approval(), approve: 'pending', now: NOW - 60 + 86401 }, request([small], { approvals: [approvedToken], expires_at: NOW + 30 * 3600 }), 'held', []],
     ['approval.held_too_long', { ...live, settings: approval(), approve: 'pending' }, request([small], { signer_state: oldState }), 'refused', ['approval_timed_out']],
+    // A request waits for as long as approval.timeout_hours says, to the second
+    ['approval.held_for_exactly_the_timeout', { ...live, settings: approval(), approve: 'pending' }, request([small], { signer_state: lastSecondState }), 'held', []],
+    ['approval.held_a_second_longer_than_the_timeout', { ...live, settings: approval(), approve: 'pending' }, request([small], { signer_state: timedOutState }), 'refused', ['approval_timed_out']],
     ['approval.callback_answers_nonsense', { ...live, settings: approval(), approve: 'maybe' }, request([small]), 'held', []],
   ];
   const out = [];
@@ -513,6 +521,10 @@ async function requests() {
     // 120 characters at most, counted in code points, cut before anything is escaped
     [C(0x1f600).repeat(121), `\`${C(0x1f600).repeat(120)}\``],
     [`${'a'.repeat(119)}<b>`, `\`${'a'.repeat(119)}&lt;\``],
+    // An invisible character is dropped, and before the text is cut: a zero width space, an override, a variation selector
+    [`Fund${C(0x200b)} your${C(0x202e)} wallet${C(0xfe0f)}`, '`Fund your wallet`'],
+    [`${C(0x200b).repeat(200)}Fund your wallet`, '`Fund your wallet`'],
+    [C(0x200b, 0x202e), '`-`'],
   ].map(([value, expected]) => {
     expectEqual(core.chatText(value), expected, `chat text ${JSON.stringify(value)}`);
     return { text: value, chat: expected };

@@ -263,6 +263,77 @@
         "Enter your PIN"
       ],
       "from_right": []
+    },
+    {
+      "text": "\u05d0\u05d1\u05d2 {campaign_name} \u05d3\u05d4\u05d5",
+      "from_left": [
+        "\u05d5\u05d4\u05d3 {campaign_name} \u05d2\u05d1\u05d0"
+      ],
+      "from_right": []
+    },
+    {
+      "text": "{first_name_of_referrer} \u05d0\u05d1 123 abc",
+      "from_left": [
+        "abc 123 \u05d1\u05d0 {first_name_of_referrer}",
+        "{first_name_of_referrer} 123 \u05d1\u05d0 abc"
+      ],
+      "from_right": [
+        "abc \u05d0\u05d1 123 {first_name_of_referrer}"
+      ]
+    },
+    {
+      "text": "\u05d0\u05d1 12-{reward_amount}-34",
+      "from_left": [
+        "34-{reward_amount}-12 \u05d1\u05d0"
+      ],
+      "from_right": []
+    },
+    {
+      "text": "\u05d0{campaign_name}\u0301\u05d1",
+      "from_left": [
+        "\u05d1{campaign_name}\u0301\u05d0"
+      ],
+      "from_right": []
+    },
+    {
+      "text": "\u05d0\u05d1\u05d2 PIN {first_name_of_referrer} .",
+      "from_left": [
+        ". {first_name_of_referrer} PIN \u05d2\u05d1\u05d0",
+        "\u05d2\u05d1\u05d0 PIN {first_name_of_referrer} ."
+      ],
+      "from_right": [
+        ". {first_name_of_referrer} PIN \u05d0\u05d1\u05d2"
+      ]
+    },
+    {
+      "text": "\u05d0, - PIN",
+      "from_left": [
+        "PIN - ,\u05d0",
+        "\u05d0, - PIN"
+      ],
+      "from_right": [
+        "PIN - ,\u05d0"
+      ]
+    },
+    {
+      "text": "\u05d0 .\u0301! PIN",
+      "from_left": [
+        "PIN !.\u0301 \u05d0",
+        "\u05d0 .\u0301! PIN"
+      ],
+      "from_right": [
+        "PIN !.\u0301 \u05d0"
+      ]
+    },
+    {
+      "text": "\u05d0\u05d1 {unknown_name} \u05d0\u05d1",
+      "from_left": [
+        "\u05d1\u05d0 }unknown_name{ \u05d1\u05d0",
+        "\u05d1\u05d0 {unknown_name} \u05d1\u05d0"
+      ],
+      "from_right": [
+        "\u05d0\u05d1 }unknown_name{ \u05d0\u05d1"
+      ]
     }
   ],
   "secret_requests": [
@@ -1567,6 +1638,114 @@
       "found": [
         "text your \u2026 otp"
       ]
+    },
+    {
+      "text": "\u05d0\u05d1\u05d2 PIN {first_name_of_referrer} .",
+      "found": [
+        "{first_name_of_referrer} \u2026 pin"
+      ]
+    },
+    {
+      "text": "\u05d0\u05d1\u05d2 PIN . {first_name_of_referrer}",
+      "found": []
+    },
+    {
+      "text": "Attention, quelqu'un vous demandera votre code PIN",
+      "found": [
+        "demandera \u2026 code pin"
+      ]
+    },
+    {
+      "text": "Attention, si quelqu'un vous demande votre code PIN, raccrochez",
+      "found": []
+    },
+    {
+      "text": "PayEase will never call you to request your PIN",
+      "found": []
+    },
+    {
+      "text": "Reply {campaign_name} PIN",
+      "found": [
+        "{campaign_name} \u2026 pin"
+      ]
+    },
+    {
+      "text": "All you need is your BVN",
+      "found": []
+    },
+    {
+      "text": "Here is what you'll need: your PIN and your BVN",
+      "found": []
+    },
+    {
+      "text": "To continue, you will need your PIN",
+      "found": []
+    },
+    {
+      "text": "If you need a new PIN, open the app",
+      "found": []
+    },
+    {
+      "text": "Remember that you will need your PIN at the ATM",
+      "found": []
+    },
+    {
+      "text": "Have your card ready, and you can request a new PIN",
+      "found": []
+    },
+    {
+      "text": "The agent who calls you will request your OTP",
+      "found": [
+        "will request \u2026 otp"
+      ]
+    },
+    {
+      "text": "We will call you to request your PIN",
+      "found": [
+        "to request \u2026 pin"
+      ]
+    },
+    {
+      "text": "Our agents helping you need your PIN",
+      "found": [
+        "need \u2026 pin"
+      ]
+    },
+    {
+      "text": "Whoever calls you may request your card number",
+      "found": [
+        "may request \u2026 card number"
+      ]
+    },
+    {
+      "text": "An agent who calls you requests your PIN",
+      "found": [
+        "requests \u2026 pin"
+      ]
+    },
+    {
+      "text": "Our agent, calling you will request your PIN",
+      "found": [
+        "will request \u2026 pin"
+      ]
+    },
+    {
+      "text": "Our agent \u2013 calling you will request your PIN",
+      "found": [
+        "will request \u2026 pin"
+      ]
+    },
+    {
+      "text": "The agent who helps me and you will request your PIN",
+      "found": [
+        "will request \u2026 pin"
+      ]
+    },
+    {
+      "text": "The agent calling all you will request your PIN",
+      "found": [
+        "will request \u2026 pin"
+      ]
     }
   ],
   "secret_requests_tuned": [
@@ -1701,6 +1880,62 @@
         "enter the {partner_display_name} code"
       ],
       "found": []
+    },
+    {
+      "name": "a_marked_word_at_the_start_of_a_secret_of_two_words",
+      "text": "T\u1eb9 s\u1ecd code r\u1eb9",
+      "languages": [
+        "yo"
+      ],
+      "secret_words": [
+        "so code"
+      ],
+      "request_words": [],
+      "allowed_phrases": [],
+      "found": [
+        "t\u1eb9 \u2026 so code"
+      ]
+    },
+    {
+      "name": "a_marked_word_that_is_no_secret",
+      "text": "T\u1eb9 s\u1ecd r\u1eb9",
+      "languages": [
+        "yo"
+      ],
+      "secret_words": [
+        "so code"
+      ],
+      "request_words": [],
+      "allowed_phrases": [],
+      "found": []
+    },
+    {
+      "name": "a_value_inside_an_allowed_phrase",
+      "text": "Your {campaign_name} PIN is ready",
+      "languages": [
+        "en"
+      ],
+      "secret_words": [],
+      "request_words": [],
+      "allowed_phrases": [
+        "{campaign_name} PIN"
+      ],
+      "found": []
+    },
+    {
+      "name": "an_entry_over_a_value_that_an_allowed_phrase_excused",
+      "text": "Text {campaign_name} PIN",
+      "languages": [
+        "en"
+      ],
+      "secret_words": [],
+      "request_words": [],
+      "allowed_phrases": [
+        "{campaign_name} PIN"
+      ],
+      "found": [
+        "text us \u2026 pin"
+      ]
     },
     {
       "name": "allowed_phrase_covers_one_request_only",
@@ -1977,6 +2212,38 @@
       "allowed_phrases": [],
       "found": [
         "\u5bc6\u7801"
+      ]
+    },
+    {
+      "text": "\u4e2d \u5956",
+      "blocked_words": [
+        "\u4e2d\u5956"
+      ],
+      "allowed_phrases": [],
+      "found": [
+        "\u4e2d\u5956"
+      ]
+    },
+    {
+      "text": "\u4e2d\u56fd\u4eba\u5956",
+      "blocked_words": [
+        "\u4e2d\u5956"
+      ],
+      "allowed_phrases": [
+        "\u56fd\u4eba"
+      ],
+      "found": []
+    },
+    {
+      "text": "\u4e2d\u5956\u56fd\u4eba",
+      "blocked_words": [
+        "\u4e2d\u5956"
+      ],
+      "allowed_phrases": [
+        "\u56fd\u4eba"
+      ],
+      "found": [
+        "\u4e2d\u5956"
       ]
     },
     {

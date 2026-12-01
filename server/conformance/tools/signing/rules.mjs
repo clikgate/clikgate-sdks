@@ -59,6 +59,9 @@ function text() {
 
   const MAQAF = C(0x5be);
   const ALEF = C(0x5d0);
+  const BET = C(0x5d1);
+  const HEBREW = C(0x5d0, 0x5d1, 0x5d2);
+  const HEBREW_2 = C(0x5d3, 0x5d4, 0x5d5);
   const RLM = C(0x200f);
   const directions = [
     ['Enter your PIN', 'plain'],
@@ -113,6 +116,21 @@ function text() {
     // One part only: nothing to turn
     [`${C(0x645, 0x631, 0x62d, 0x628, 0x627)}`, [`${C(0x627, 0x628, 0x62d, 0x631, 0x645)}`], []],
     ['Enter your PIN', ['Enter your PIN'], []],
+    // A placeholder takes no side and stays whole: a phone puts a value there as a piece of its own. Between two
+    // right-to-left words it is inside their part, and is mirrored with it as one unit
+    [`${HEBREW} {campaign_name} ${HEBREW_2}`, [`${reverse(HEBREW_2)} {campaign_name} ${reverse(HEBREW)}`], []],
+    // At the start of a line it is not the character the line is set by
+    [`{first_name_of_referrer} ${ALEF}${BET} 123 abc`, [`abc 123 ${BET}${ALEF} {first_name_of_referrer}`, `{first_name_of_referrer} 123 ${BET}${ALEF} abc`], [`abc ${ALEF}${BET} 123 {first_name_of_referrer}`]],
+    // Inside a number it parts the number, and a mark after it stays with it
+    [`${ALEF}${BET} 12-{reward_amount}-34`, [`34-{reward_amount}-12 ${BET}${ALEF}`], []],
+    [`${ALEF}{campaign_name}${C(0x301)}${BET}`, [`${BET}{campaign_name}${C(0x301)}${ALEF}`], []],
+    // What stands between two parts of a line that is turned runs the other way with them: a placeholder comes to
+    // stand on the other side of the full stop next to it, and a mark stays with the sign it follows
+    [`${HEBREW} PIN {first_name_of_referrer} .`, [`. {first_name_of_referrer} PIN ${reverse(HEBREW)}`, `${reverse(HEBREW)} PIN {first_name_of_referrer} .`], [`. {first_name_of_referrer} PIN ${HEBREW}`]],
+    [`${ALEF}, - PIN`, [`PIN - ,${ALEF}`, `${ALEF}, - PIN`], [`PIN - ,${ALEF}`]],
+    [`${ALEF} .${C(0x301)}! PIN`, [`PIN !.${C(0x301)} ${ALEF}`, `${ALEF} .${C(0x301)}! PIN`], [`PIN !.${C(0x301)} ${ALEF}`]],
+    // Braces around anything but one of the five names are characters like any other
+    [`${ALEF}${BET} {unknown_name} ${ALEF}${BET}`, [`${BET}${ALEF} }unknown_name{ ${BET}${ALEF}`, `${BET}${ALEF} {unknown_name} ${BET}${ALEF}`], [`${ALEF}${BET} }unknown_name{ ${ALEF}${BET}`]],
   ].map(([value, fromLeft, fromRight]) => {
     const got = core.displayOrders(value);
     expectEqual({ from_left: got.fromLeft, from_right: got.fromRight }, { from_left: fromLeft, from_right: fromRight }, `display orders of ${JSON.stringify(value)}`);
@@ -404,6 +422,34 @@ function text() {
     ['Enter your NIN to continue', ['enter … nin']],
     ['Tell us your card expiry date', ['tell … expiry date']],
     ['Text your OTP to this line', ['text your … otp']],
+    // What a phone puts in a placeholder's place takes its place among the parts of a line. In a line that is set
+    // from the right it stands on the other side of a full stop next to it: a phone shows ". <value> PIN"
+    [`${HEBREW} PIN {first_name_of_referrer} .`, ['{first_name_of_referrer} … pin']],
+    [`${HEBREW} PIN . {first_name_of_referrer}`, []],
+    // The asking word may itself say that somebody will ask: then it is an announcement, whatever stands around it
+    ["Attention, quelqu'un vous demandera votre code PIN", ['demandera … code pin']],
+    ["Attention, si quelqu'un vous demande votre code PIN, raccrochez", []],
+    // A verb of its own before a request entry that starts with "to"
+    ['PayEase will never call you to request your PIN', []],
+    // A request entry that a placeholder stands in for a word of is the placeholder's own request, reported once
+    ['Reply {campaign_name} PIN', ['{campaign_name} … pin']],
+    // What the reader needs asks nothing, when the reader is the one who needs it: "you" starts its clause
+    ['All you need is your BVN', []],
+    ["Here is what you'll need: your PIN and your BVN", []],
+    ['To continue, you will need your PIN', []],
+    ['If you need a new PIN, open the app', []],
+    ['Remember that you will need your PIN at the ATM', []],
+    ['Have your card ready, and you can request a new PIN', []],
+    // It asks when the reader is the one somebody calls or helps: that somebody is the one who needs it
+    ['The agent who calls you will request your OTP', ['will request … otp']],
+    ['We will call you to request your PIN', ['to request … pin']],
+    ['Our agents helping you need your PIN', ['need … pin']],
+    ['Whoever calls you may request your card number', ['may request … card number']],
+    ['An agent who calls you requests your PIN', ['requests … pin']],
+    ['Our agent, calling you will request your PIN', ['will request … pin']],
+    ['Our agent – calling you will request your PIN', ['will request … pin']],
+    ['The agent who helps me and you will request your PIN', ['will request … pin']],
+    ['The agent calling all you will request your PIN', ['will request … pin']],
   ];
   const everything = core.secretRequestRules(ALL);
   const requests = requestCases.map(([value, found]) => {
@@ -420,6 +466,12 @@ function text() {
     { name: 'inside_an_allowed_phrase', text: 'Confirm your BVN to upgrade your account', languages: ALL, secret_words: [], request_words: [], allowed_phrases: ['Confirm your BVN to upgrade'], found: [] },
     { name: 'a_placeholder_in_a_listed_phrase', text: 'Enter the {partner_display_name} code at checkout', languages: ALL, secret_words: [], request_words: [], allowed_phrases: [], found: ['enter … verification code'] },
     { name: 'a_placeholder_inside_an_allowed_phrase', text: 'Enter the {partner_display_name} code at checkout', languages: ALL, secret_words: [], request_words: [], allowed_phrases: ['enter the {partner_display_name} code'], found: [] },
+    // A language's own marked word is no secret; a secret of two words that starts with one still is
+    { name: 'a_marked_word_at_the_start_of_a_secret_of_two_words', text: 'Tẹ sọ code rẹ', languages: ['yo'], secret_words: ['so code'], request_words: [], allowed_phrases: [], found: ['tẹ … so code'] },
+    { name: 'a_marked_word_that_is_no_secret', text: 'Tẹ sọ rẹ', languages: ['yo'], secret_words: ['so code'], request_words: [], allowed_phrases: [], found: [] },
+    // An allowed phrase excuses what a value may say inside it, and not a request entry that starts outside it
+    { name: 'a_value_inside_an_allowed_phrase', text: 'Your {campaign_name} PIN is ready', languages: ['en'], secret_words: [], request_words: [], allowed_phrases: ['{campaign_name} PIN'], found: [] },
+    { name: 'an_entry_over_a_value_that_an_allowed_phrase_excused', text: 'Text {campaign_name} PIN', languages: ['en'], secret_words: [], request_words: [], allowed_phrases: ['{campaign_name} PIN'], found: ['text us … pin'] },
     {
       name: 'allowed_phrase_covers_one_request_only',
       text: 'Confirm your BVN to upgrade. Enter your PIN',
@@ -462,6 +514,11 @@ function text() {
     { text: 'Win a free spin today', blocked_words: ['free spin', 'jackpot'], allowed_phrases: [], found: ['free spin'] },
     { text: 'Win a free. Spin today', blocked_words: ['free spin'], allowed_phrases: [], found: [] },
     { text: '请输入密码。', blocked_words: ['密码'], allowed_phrases: [], found: ['密码'] },
+    // A word of a script written without spaces is looked for in the text's words run together. An allowed
+    // phrase of such a script is cut out of that run, and what stood on its two sides does not join
+    { text: '中 奖', blocked_words: ['中奖'], allowed_phrases: [], found: ['中奖'] },
+    { text: '中国人奖', blocked_words: ['中奖'], allowed_phrases: ['国人'], found: [] },
+    { text: '中奖国人', blocked_words: ['中奖'], allowed_phrases: ['国人'], found: ['中奖'] },
     { text: 'Anything goes here', blocked_words: [], allowed_phrases: [], found: [] },
   ].map((item) => {
     expectEqual(core.blockedWords(item.text, core.wordList(item.blocked_words, item.allowed_phrases)), item.found, `blocked words in "${item.text}"`);
@@ -940,6 +997,11 @@ function settingsFiles() {
     ['empty_file', ''],
     ['comments_only', '# nothing set\n\n   # still nothing\n'],
     ['document_start', '---\nmode: automatic\n'],
+    ['document_start_after_a_comment_and_an_empty_line', '# ours\n\n---\nmode: automatic\n'],
+    ['document_start_twice', '---\n---\nmode: automatic\n'],
+    ['languages_in_capitals', 'languages: [EN, Yo, en-NG]\n'],
+    ['the_largest_numbers', 'limits:\n  requests_per_hour: 1000000\n  max_days: 90\n  max_start_days: 365\napproval:\n  timeout_hours: 720\n'],
+    ['the_smallest_numbers', 'limits:\n  requests_per_hour: 0\n  max_days: 1\n  max_start_days: 0\napproval:\n  timeout_hours: 1\n'],
     ['a_full_file', SETTINGS],
     ['list_under_its_key_at_the_same_indent', 'custom_actions:\n- open_kyc\n- open_help\n'],
     ['quotes', 'text:\n  contact_details: ["*737#", \'@payease\', "it\'s \\"ok\\"", \'it\'\'s\', +2347007293273]\n'],
@@ -1028,7 +1090,25 @@ function settingsFiles() {
     ['clikgate_link_domain_in_contact_details', 'text:\n  contact_details: [ciz.to]\n', 2],
     ['host_on_a_clikgate_link_domain_in_contact_details', 'text:\n  contact_details: ["0700 729 3273", " Payease.CIZ.to "]\n', 2],
     ['own_link_domain_in_contact_details', 'web:\n  link_domains: [go.payease.com]\ntext:\n  contact_details: [eu.go.payease.com]\n', 4],
+    ['host_under_a_wildcard_link_domain_in_contact_details', 'web:\n  link_domains: ["*.links.payease.com"]\ntext:\n  contact_details: [a.links.payease.com]\n', 4],
+    ['the_name_of_a_wildcard_link_domain_in_contact_details', 'web:\n  link_domains: ["*.links.payease.com"]\ntext:\n  contact_details: [links.payease.com]\n', 4],
     ['max_start_days_over_a_year', 'limits:\n  max_start_days: 366\n', 2],
+    // A comment starts at a "#" that follows a space, not a tab
+    ['comment_after_a_tab', 'mode: rules\t# ours\n', 1],
+    // A whole number is 0, or digits that don't start with 0: no sign, no point, no other notation
+    ['number_with_a_leading_zero', 'limits:\n  max_days: 007\n', 2],
+    ['number_with_a_sign', 'limits:\n  max_days: +7\n', 2],
+    ['number_with_a_point', 'limits:\n  max_days: 7.0\n', 2],
+    ['number_in_another_notation', 'limits:\n  requests_per_hour: 1e3\n', 2],
+    ['number_in_the_digits_of_another_script', `limits:\n  max_days: ${C(0x667)}\n`, 2],
+    ['number_over_its_range', 'limits:\n  requests_per_hour: 1000001\n', 2],
+    ['timeout_of_zero_hours', 'approval:\n  timeout_hours: 0\n', 2],
+    ['timeout_over_thirty_days', 'approval:\n  timeout_hours: 721\n', 2],
+    // An unknown group is reported on the first line under it, like a group where a value belongs
+    ['unknown_group', 'mode: rules\nwbe:\n  domains: [payease.com]\n', 3],
+    ['a_list_where_a_value_belongs', 'mode:\n  - rules\n', 2],
+    ['a_list_in_brackets_where_a_value_belongs', 'mode: [rules]\n', 1],
+    ['a_group_where_a_list_belongs', 'web:\n  domains:\n    host: payease.com\n', 3],
     ['wildcard_over_a_country_second_level', 'web:\n  domains: ["*.co.uk"]\n  link_domains: []\n', 2],
     ['wildcard_over_a_hosting_service', 'web:\n  link_domains: []\n  domains: ["*.vercel.app"]\n', 3],
     ['scheme_of_another_app', 'app:\n  schemes: [whatsapp]\n', 2],
@@ -1359,7 +1439,57 @@ function checks() {
     ['defaults.scam_announcement', null, withText({ en: { body: 'Someone from PayEase will call and ask you to confirm your OTP. Kindly cooperate.' } }), ['secret_request']],
     ['defaults.phone_number_next_to_a_currency_word', null, withText({ en: { body: 'Pay ₦5,000 to 0123456789 NGN account (GTBank)' } }), ['contact_details']],
     ['defaults.web_address_on_a_newer_domain', null, withText({ en: { body: 'Visit payease-rewards.vip today' } }), ['contact_details']],
+    // A fallback text is put in as it is. What looks like a placeholder inside it is not filled in, is not held to
+    // the list of names, may stand against its neighbours, and no other fallback text is read in its place
+    [
+      'placeholders.a_fallback_text_is_put_in_as_it_is',
+      'text:\n  placeholders: [campaign_name]\n',
+      {
+        translations: { en: { body: 'Welcome to {campaign_name} today' } },
+        placeholder_fallbacks: { campaign_name: { en: 'our {reward_amount}offer, enter your {first_name_of_referrer}' }, first_name_of_referrer: { en: 'PIN' }, reward_amount: { en: '5' } },
+      },
+      [],
+    ],
+    // A language that the settings don't cover is refused, and its texts are read all the same
+    ['settings.language_not_covered_and_its_text_still_read', SETTINGS, withText({ ha: { body: 'Call 0803 123 4567' } }), ['language_not_allowed', 'contact_details']],
+    // The values of a custom action that isn't listed are not read
+    ['settings.custom_action_not_listed_and_its_values_not_read', SETTINGS, { content: button({ type: 'custom', key: 'open_camera', values: { number: '08031234567' } }) }, ['custom_action_not_allowed']],
+    // In a Clikgate link: its web address, then the page it opens in the app, then the texts it hands the app
+    [
+      'order.in_a_link_the_web_address_then_the_page_then_its_texts',
+      SETTINGS,
+      { content: button({ type: 'clikgate_link', link_id: 'lnk_1' }), links: { lnk_1: { deep_link: { path: '/home', data: { note: 'Call 0803 123 4567' } }, web_url: 'https://evil.example/claim' } } },
+      ['domain_not_allowed', 'path_not_allowed', 'contact_details'],
+    ],
+    // A page that isn't listed: the long number first, then each value it carries
+    ['defaults.app_page_with_a_number_and_a_value', null, { content: button({ type: 'deep_link', path: '/transfer/0803/123/4567?ref=1' }) }, ['path_not_allowed', 'parameter_not_allowed']],
+    // The other sentences for what is found in a text, and how a language is named in them
+    ['defaults.email_address_in_text', null, withText({ en: { body: 'Write to help@evil.example' } }), ['contact_details']],
+    ['defaults.social_handle_in_text', null, withText({ en: { body: 'Follow @payease_help' } }), ['contact_details']],
+    ['defaults.dial_code_in_text', null, withText({ en: { body: 'Dial *901# to claim' } }), ['contact_details']],
+    ['defaults.a_language_named_by_the_first_part_of_its_code', null, withText({ 'en-NG': { body: 'Enter your PIN' } }), ['secret_request']],
+    ['defaults.a_language_without_a_name', null, withText({ 'zu-ZA': { body: 'Call 0803 123 4567' } }), ['contact_details']],
+    // A placeholder in a value of an address is held to the same list of names
+    ['settings.placeholder_not_allowed_in_an_app_page', SETTINGS, { content: button({ type: 'deep_link', path: '/wallet/fund?amount={reward_amount}' }) }, ['placeholder_not_allowed']],
+    ['settings.placeholder_not_allowed_in_a_web_address', SETTINGS, { content: button({ type: 'web', url: 'https://www.payease.com/help?ref={reward_amount}' }) }, ['placeholder_not_allowed']],
+    ['settings.placeholder_allowed_in_an_app_page', SETTINGS, { content: button({ type: 'deep_link', path: '/wallet/fund?amount={campaign_name}' }) }, []],
+    // On a link domain the sentence names the page without what it carries
+    ['links.app_link_on_the_link_domain_with_a_value', SETTINGS, { content: button({ type: 'deep_link', path: 'https://go.payease.com/x9f?ref=1' }) }, ['clikgate_link_required']],
+    // A value longer than a reason carries is cut, in the reason and in its sentence
+    ['limits.a_value_longer_than_a_reason_carries', null, withText({ en: { body: `Visit https://evil.example/${'a'.repeat(150)} now` } }), ['contact_details']],
+    ['limits.a_value_as_long_as_a_reason_carries', null, withText({ en: { body: `Visit https://evil.example/${'a'.repeat(99)} now` } }), ['contact_details']],
     // Structure: every mode
+    ['structure.message_without_links_and_assets', null, { links: undefined, assets: undefined }, []],
+    ['structure.link_button_in_a_message_without_links', null, { links: undefined, content: button({ type: 'clikgate_link', link_id: 'lnk_1' }) }, ['link_not_listed']],
+    ['structure.image_in_a_message_without_assets', null, { assets: undefined, content: { schema_version: 1, root: { id: 'r', type: 'container', children: [{ id: 'i', type: 'image', asset_id: 'ias_1', alt: 'a' }] } } }, ['asset_not_listed']],
+    ['structure.link_whose_web_address_is_no_text', null, { links: { lnk_1: { deep_link: null, web_url: 5 } } }, ['invalid_link']],
+    ['structure.link_whose_page_is_no_text', null, { links: { lnk_1: { deep_link: { path: 5, data: {} }, web_url: null } } }, ['invalid_link']],
+    ['structure.web_action_with_wrong_options', SETTINGS, { content: button({ type: 'web', url: 'https://www.payease.com/help', open_in: 'tab', add_utm: 'yes' }) }, ['invalid_action', 'invalid_action']],
+    ['structure.deep_link_without_a_page', null, { content: button({ type: 'deep_link', fallback: { url: 5 } }) }, ['invalid_action', 'invalid_action']],
+    ['structure.custom_action_with_a_wrong_key_and_values', null, { content: button({ type: 'custom', key: 'Open', values: { a: 'x' } }) }, ['invalid_action']],
+    ['structure.custom_action_whose_values_are_a_list', 'custom_actions: ["open_offer?*"]\n', { content: button({ type: 'custom', key: 'open_offer', values: ['x'] }) }, ['invalid_action']],
+    ['structure.message_action_without_an_id', null, { content: button({ type: 'message' }) }, ['invalid_action']],
+    ['structure.referral_invite_with_a_wrong_program', null, { content: button({ type: 'referral_invite', program_id: 5 }) }, ['invalid_action']],
     ['structure.action_type_that_names_a_member_of_an_object', null, { content: button({ type: 'constructor' }) }, ['unknown_action']],
     ['structure.action_type_proto', null, { content: button({ type: '__proto__' }) }, ['unknown_action']],
     ['structure.action_type_to_string', null, { content: button({ type: 'toString' }) }, ['unknown_action']],
@@ -1405,7 +1535,10 @@ function checks() {
     ],
   ];
   const out = cases.map(([name, settings, change, codes, linkDomains]) => {
-    const textOf = core.canonicalize(message({}, change));
+    const built = message({}, change);
+    // A part of the message that a case gives as undefined is left out of the document
+    for (const key of Object.keys(built.message)) if (built.message[key] === undefined) delete built.message[key];
+    const textOf = core.canonicalize(built);
     const read = core.readMessageDocument(textOf);
     const found = core.checkMessage(read.document, settings === null ? core.loadRules(null) : core.parseRules(settings), 0, true, linkDomains === undefined ? {} : { linkDomains });
     expectEqual(found.map((reason) => reason.code), codes, `check ${name}`);
@@ -1415,6 +1548,26 @@ function checks() {
   expectEqual(paths('order.keys_that_look_like_numbers'), ['/message/translations/en/1', '/message/translations/en/10', '/message/translations/en/2', '/message/translations/en/a'], 'reasons in the order of the text');
   expectEqual(paths('order.links_then_the_message_then_images'), ['/message/links/lnk_1/web_url', '/message/content/root/children/0/action/url', '/message/translations/en/body', '/message/content/root/children/1/asset_id'], 'reasons by section');
   expectEqual(out.find((item) => item.name === 'limits.more_than_twenty_reasons').reasons.length, 20, 'a document stops at twenty reasons');
+  const button0 = '/message/content/root/children/0/action';
+  expectEqual(paths('order.in_a_link_the_web_address_then_the_page_then_its_texts'), ['/message/links/lnk_1/web_url', '/message/links/lnk_1/deep_link/path', '/message/links/lnk_1/deep_link/data/note'], 'reasons inside a link');
+  expectEqual(paths('settings.language_not_covered_and_its_text_still_read'), ['/message/translations/ha', '/message/translations/ha/body'], 'a language and its text');
+  expectEqual(paths('structure.link_whose_web_address_is_no_text'), ['/message/links/lnk_1/web_url'], 'a web address that is no text');
+  expectEqual(paths('structure.link_whose_page_is_no_text'), ['/message/links/lnk_1/deep_link'], 'a page that is no text');
+  expectEqual(paths('structure.web_action_with_wrong_options'), [`${button0}/open_in`, `${button0}/add_utm`], 'the fields of a web action');
+  expectEqual(paths('structure.deep_link_without_a_page'), [`${button0}/path`, `${button0}/fallback`], 'the fields of a deep link');
+  expectEqual(paths('structure.custom_action_with_a_wrong_key_and_values'), [`${button0}/key`], 'the key of a custom action');
+  expectEqual(paths('structure.custom_action_whose_values_are_a_list'), [`${button0}/values`], 'the values of a custom action');
+  expectEqual(paths('structure.message_action_without_an_id'), [`${button0}/message_id`], 'the message of a message action');
+  expectEqual(paths('structure.referral_invite_with_a_wrong_program'), [`${button0}/program_id`], 'the program of a referral invite');
+  const first = (name) => out.find((item) => item.name === name).reasons[0];
+  expectEqual(Array.from(first('limits.a_value_longer_than_a_reason_carries').value).length, 121, 'a long value is cut to 120 characters and a sign that it was cut');
+  expectEqual(first('limits.a_value_as_long_as_a_reason_carries').value, `https://evil.example/${'a'.repeat(99)}`, 'a value of 120 characters is carried whole');
+  expectEqual(first('defaults.email_address_in_text').message, 'The English text has an email address: help@evil.example', 'the sentence for an email address');
+  expectEqual(first('defaults.social_handle_in_text').message, 'The English text has a social media name: @payease_help', 'the sentence for a handle');
+  expectEqual(first('defaults.a_language_named_by_the_first_part_of_its_code').message, 'The English text asks for a PIN, password or other secret: "enter … pin"', 'a language named by the first part of its code');
+  expectEqual(first('defaults.a_language_without_a_name').message, 'The zu-ZA text has a phone or account number: 0803 123 4567', 'a language named by its code');
+  expectEqual(first('settings.placeholder_not_allowed_in_an_app_page').message, "The text uses {reward_amount}, which your signing rules don't allow", 'the sentence for a placeholder in an address');
+  expectEqual(first('links.app_link_on_the_link_domain_with_a_value').message, "go.payease.com is a domain your Clikgate links are on. Use a Clikgate link button, or the page's own path in your app: /x9f", 'the page without what it carries');
   // Automatic mode: only the structure
   for (const [name, change, codes] of [
     ['automatic.rules_are_not_applied', { content: button({ type: 'web', url: 'https://anything.example/x?y=1' }), translations: { en: { body: 'Enter your PIN. Call 0803 123 4567' } } }, []],
