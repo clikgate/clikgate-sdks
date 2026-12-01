@@ -383,5 +383,6 @@ Network errors, timeouts and HTTP 429, 500, 502, 503 and 504 are retried up to `
 
 - With the built-in transport (ext-curl), `timeout` and `proxy` apply, and libcurl reads `https_proxy`/`HTTPS_PROXY`/`NO_PROXY`.
 - With your own PSR-18 client, configure its timeout and proxy on that client.
+- Message signing bounds every answer it reads from Clikgate, an approval tool or an image host (a lease answer is at most 4 MiB for each request asked for and 64 KiB more, other answers 1 MiB). The built-in curl transport stops receiving at the bound. With your own PSR-18 client the SDK reads the body stream in chunks and stops at the bound, which keeps memory bounded only when the client streams bodies (Symfony's `Psr18Client` does, Guzzle does with `'stream' => true`); a client that buffers whole bodies has read the answer before the SDK sees it, and a too-large answer is then refused but was held in memory.
 
 Licence: MIT. Security: report vulnerabilities to support@clikgate.com; see the [trust centre](https://clikgate.com/trust).

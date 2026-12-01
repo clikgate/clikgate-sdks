@@ -7,6 +7,7 @@ namespace Clikgate\Tests\Unit\Signing;
 use Clikgate\Clikgate;
 use Clikgate\ErrorLogLogger;
 use Clikgate\Exception\ConfigurationException;
+use Clikgate\MessageSigning;
 use Clikgate\Signing\RulesFile;
 use Clikgate\Signing\Signatures;
 use PHPUnit\Framework\TestCase;
@@ -14,6 +15,12 @@ use PHPUnit\Framework\TestCase;
 /** The seven options of message signing, through the client: environment, keys in code, rules, the route, revocation, the start-up line. */
 final class OptionsTest extends TestCase
 {
+    protected function setUp(): void
+    {
+        // The start-up line is logged once per process; each test here stands for a process of its own
+        MessageSigning::resetStartupLine();
+    }
+
     /**
      * @param array<string, mixed> $signing
      */
@@ -166,6 +173,15 @@ final class OptionsTest extends TestCase
         foreach (self::env() as $secret) {
             self::assertStringNotContainsString(substr($secret, 11, 24), $logger->text());
         }
+    }
+
+    public function testTheStartupLineIsLoggedOncePerProcessForTwoClients(): void
+    {
+        $logger = Fixtures::logger();
+        self::client(['env' => self::env()], $logger)->signing->worker();
+        self::client(['env' => self::env(), 'rules' => ['mode' => 'automatic']], $logger)->signing->worker();
+        self::client(['env' => self::env() + ['CLIKGATE_SIGNING_REQUEST_KEY' => 'cgrk_' . str_repeat('a', 52)]], $logger)->signing->handler();
+        self::assertCount(1, array_filter($logger->lines, static fn(array $line): bool => 'signing_on' === $line['code']));
     }
 
     public function testTheDefaultLoggerShowsTheStartupLine(): void

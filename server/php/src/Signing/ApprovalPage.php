@@ -211,7 +211,7 @@ final class ApprovalPage
             if (null === $this->http) {
                 throw new \RuntimeException('no HTTP client');
             }
-            $response = $this->http->request('GET', $address, [], null, 10.0);
+            $response = Bounded::request($this->http, 'GET', $address, [], null, 10.0, self::MAX_PICTURE_BYTES);
             $bytes = 200 === $response->status ? $response->body : null;
             // Only the bytes with the signed checksum are the picture phones will show
             if (null === $bytes || \strlen($bytes) > self::MAX_PICTURE_BYTES || hash('sha256', $bytes) !== $checksum) {

@@ -15,7 +15,7 @@ use Psr\Http\Message\StreamFactoryInterface;
  * @internal Sends through any PSR-18 client (Guzzle, Symfony HttpClient, …). PSR-18 has no timeout or proxy
  * settings: configure them on the client you pass (the SDK's `timeout` and `proxy` don't apply to it).
  */
-final class Psr18Transport implements Transport
+final class Psr18Transport implements BoundedTransport
 {
     public function __construct(
         private readonly ClientInterface $client,
@@ -24,6 +24,16 @@ final class Psr18Transport implements Transport
     ) {}
 
     public function send(string $method, string $url, array $headers, ?string $body, float $timeout): RawResponse
+    {
+        return $this->sendBounded($method, $url, $headers, $body, $timeout, null);
+    }
+
+    /**
+     * The body is read from its stream in chunks, and reading stops as soon as it is larger than `$maxBytes`. Memory
+     * stays bounded when the client streams bodies (Symfony's Psr18Client does; Guzzle does with `'stream' => true`);
+     * a client that buffers the whole body before it returns has already read it.
+     */
+    public function sendBounded(string $method, string $url, array $headers, ?string $body, float $timeout, ?int $maxBytes): RawResponse
     {
         $request = $this->requests->createRequest($method, $url);
         foreach ($headers as $k => $v) {
@@ -45,6 +55,27 @@ final class Psr18Transport implements Transport
             $out[strtolower((string) $k)] = implode(', ', $values);
         }
 
-        return new RawResponse($response->getStatusCode(), $out, (string) $response->getBody());
+        $stream = $response->getBody();
+        if (null === $maxBytes) {
+            return new RawResponse($response->getStatusCode(), $out, (string) $stream);
+        }
+        $read = '';
+        try {
+            while (!$stream->eof()) {
+                $read .= $stream->read(65_536);
+                if (\strlen($read) > $maxBytes) {
+                    throw new ResponseTooLargeException($response->getStatusCode());
+                }
+            }
+        } catch (\RuntimeException $e) {
+            if ($e instanceof ResponseTooLargeException) {
+                $stream->close();
+
+                throw $e;
+            }
+            throw new ClikgateNetworkException('Could not read the answer of the Clikgate API.', 'network_error', previous: $e);
+        }
+
+        return new RawResponse($response->getStatusCode(), $out, $read);
     }
 }

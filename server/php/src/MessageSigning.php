@@ -43,8 +43,8 @@ final class MessageSigning
     /** The options of `['signing' => […]]`. */
     public const OPTIONS = ['key', 'backupKey', 'testKey', 'rules', 'enabled', 'approve', 'onDecision', 'requestKey', 'allowedIps', 'trustedProxies', 'vault', 'env'];
 
-    /** @var array<string, true> the set-ups whose start-up line this process has logged: once each, when it first takes requests */
-    private static array $announced = [];
+    /** Whether this process has logged the start-up line: once per process, when it first takes requests. */
+    private static bool $announced = false;
     private readonly ?Signer $signer;
     private ?HttpApi $api = null;
 
@@ -137,11 +137,20 @@ final class MessageSigning
         if (null === $this->signer) {
             return;
         }
-        $setUp = $this->signer->startupLine();
-        if (!isset(self::$announced[$setUp])) {
-            self::$announced[$setUp] = true;
+        if (!self::$announced) {
+            self::$announced = true;
             $this->signer->announce($transport);
         }
+    }
+
+    /**
+     * Tests only: lets the next signer of this process log the start-up line again.
+     *
+     * @internal
+     */
+    public static function resetStartupLine(): void
+    {
+        self::$announced = false;
     }
 
     /**

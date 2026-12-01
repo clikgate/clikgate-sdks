@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Clikgate\Signing;
 
+use Clikgate\Http\ResponseTooLargeException;
+
 /** {@see ClikgateApi} over {@see Http}, with the server API key. */
 final class HttpApi implements ClikgateApi
 {
@@ -54,9 +56,11 @@ final class HttpApi implements ClikgateApi
             $headers['Content-Type'] = 'application/json';
             $text = JsonObject::encode($body);
         }
-        $response = $this->http->request($method, $this->base . $path, $headers, $text, $timeout);
-        if (\strlen($response->body) > $maxBytes) {
-            throw new ApiException($response->status, 'response_too_large');
+        try {
+            // An answer is never read past its bound, when the transport can stop early
+            $response = Bounded::request($this->http, $method, $this->base . $path, $headers, $text, $timeout, $maxBytes);
+        } catch (ResponseTooLargeException $e) {
+            throw new ApiException($e->status, 'response_too_large');
         }
 
         return ['status' => $response->status, 'json' => $response->json(), 'text' => $response->body];

@@ -11,7 +11,7 @@ use Clikgate\Exception\ClikgateTimeoutException;
  * @internal The built-in transport (ext-curl): keep-alive, per-attempt timeout, explicit or system proxy
  * (libcurl reads `https_proxy`/`HTTPS_PROXY`/`NO_PROXY`), HTTPS CONNECT tunnelling, never follows redirects.
  */
-final class CurlTransport implements Transport
+final class CurlTransport implements BoundedTransport
 {
     private ?\CurlHandle $handle = null;
 
@@ -21,6 +21,12 @@ final class CurlTransport implements Transport
     public function __construct(private readonly string|false|null $proxy = null) {}
 
     public function send(string $method, string $url, array $headers, ?string $body, float $timeout): RawResponse
+    {
+        return $this->sendBounded($method, $url, $headers, $body, $timeout, null);
+    }
+
+    /** With `$maxBytes`, curl stops receiving as soon as the answer is larger: it is never held whole. */
+    public function sendBounded(string $method, string $url, array $headers, ?string $body, float $timeout, ?int $maxBytes): RawResponse
     {
         if ('' === $url || '' === $method) {
             throw new ClikgateNetworkException('Empty URL or method.', 'network_error');
@@ -60,6 +66,21 @@ final class CurlTransport implements Transport
         if (null !== $body) {
             $options[\CURLOPT_POSTFIELDS] = $body;
         }
+        $received = '';
+        $tooLarge = false;
+        if (null !== $maxBytes) {
+            // Receiving stops at the bound: curl ends the transfer when fewer bytes are taken than it handed over
+            $options[\CURLOPT_WRITEFUNCTION] = static function ($_ch, string $chunk) use (&$received, &$tooLarge, $maxBytes): int {
+                if (\strlen($received) + \strlen($chunk) > $maxBytes) {
+                    $tooLarge = true;
+
+                    return 0;
+                }
+                $received .= $chunk;
+
+                return \strlen($chunk);
+            };
+        }
         if (false === $this->proxy) {
             $options[\CURLOPT_PROXY] = '';
         } elseif (\is_string($this->proxy)) {
@@ -68,6 +89,12 @@ final class CurlTransport implements Transport
         }
         curl_setopt_array($h, $options);
         $result = curl_exec($h);
+        if ($tooLarge) {
+            throw new ResponseTooLargeException((int) curl_getinfo($h, \CURLINFO_RESPONSE_CODE));
+        }
+        if (null !== $maxBytes && true === $result) {
+            $result = $received;
+        }
         if (false === $result || !\is_string($result)) {
             $errno = curl_errno($h);
             if (\CURLE_OPERATION_TIMEDOUT === $errno) {

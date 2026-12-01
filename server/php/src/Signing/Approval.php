@@ -174,12 +174,7 @@ final class Approval
      */
     private static function post(ApprovalContext $context, string $url, array $headers, string $body): HttpResponse
     {
-        $response = $context->http->request('POST', $url, $headers, $body, self::WEBHOOK_TIMEOUT_SECONDS);
-        if (\strlen($response->body) > self::WEBHOOK_MAX_BYTES) {
-            throw new \RuntimeException('the answer is too large');
-        }
-
-        return $response;
+        return Bounded::request($context->http, 'POST', $url, $headers, $body, self::WEBHOOK_TIMEOUT_SECONDS, self::WEBHOOK_MAX_BYTES);
     }
 
     /**
