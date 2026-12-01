@@ -14,6 +14,7 @@ Licence: [MIT](LICENSE).
 - `server/SPEC.md`: the contract shared by all five server SDKs.
 - `server/conformance/`: cross-language cases and the mock server.
 - `server/codegen/`: the generated `api.*` layer (OpenAPI Generator, custom templates).
+- `server/signing/`: message signing. `SPEC.md` (the specification), `@clikgate/signing` (the reference implementation, the standalone Clikgate Signing Service and the browser key module), and the vectors in `server/conformance/vectors/signing/`.
 - `server/node/`: `@clikgate/node`. Install it with `npm install @clikgate/node`.
 - `server/python/`: `clikgate`. Install it with `pip install clikgate`, plus the extras `[django]`, `[flask]` and `[fastapi]`.
 - `server/php/` and `server/php-laravel/`: install them with `composer require clikgate/clikgate-php` or `composer require clikgate/clikgate-laravel`. Both are split into their own repositories on release.
@@ -28,6 +29,7 @@ CI:
 - `server-java.yml` / `server-java-release.yml`: Java 8-27; Maven Central with GPG signatures.
 - `server-dotnet.yml` / `server-dotnet-release.yml`: .NET 8 and 10, and .NET Framework 4.7.2; NuGet trusted publishing.
 - `server-codegen.yml`: the drift check for every generated layer.
+- `server-signing.yml`: the signing core on Node 18-26, its vectors and the browser key module.
 
 The five SDK workflows run on Linux and Windows with the conformance suite, and every release attaches a CycloneDX SBOM.
 

@@ -41,6 +41,7 @@ Contents:
 30. [Privacy requests: `clikgate.privacy`](#30-privacy-requests-clikgateprivacy)
 31. [Links: typed inputs, the full model and more methods](#31-links-typed-inputs-the-full-model-and-more-methods)
 32. [People, installs and codes](#32-people-installs-and-codes)
+33. [Message signing: `clikgate.signing`](#33-message-signing-clikgatesigning)
 
 ---
 
@@ -1562,3 +1563,80 @@ Conformance suite `links_more`: `links.archive` / `links.pause` / `links.resume`
   (`q`, `max_items?`; `{"items": […]}`), `people.search_page` (`q`, `cursor?`, `limit?`), `installs.get_by_customer`
   (`customer_id`, `app_id?`), `installs.get_by_installation` (`installation_id`, `app_id?`), `codes.redeem` (the fields
   above, `agent_id` in snake case).
+
+## 33. Message signing: `clikgate.signing`
+
+A business's own server signs every in-app message before it can be published; its app shows only messages that
+server signed. The formats, the rules, the request checks and the vectors are **[`signing/SPEC.md`](signing/SPEC.md)**
+(the reference is `@clikgate/signing`, in `server/signing/`). This section is what every server SDK adds on top: the
+same seven options, with the same names in each language's style. Section numbers below are of `signing/SPEC.md`.
+
+### 33.1 The seven options
+
+| # | Option | Canonical name | Environment |
+|---|---|---|---|
+| 1 | Signing turns on by itself when keys are set | | `CLIKGATE_SIGNING_KEY`, `CLIKGATE_SIGNING_BACKUP_KEY`, `CLIKGATE_SIGNING_TEST_KEY` |
+| 2 | Keys in code or configuration | `signing.key`, `signing.backup_key`, `signing.test_key` (one key or a list) | |
+| 3 | Key vault references in place of keys | the same three, holding `gcp-kms://…`, `aws-kms://…`, `azure-kv://…` | the same three variables |
+| 4 | Rules | `signing.rules`: the path of the settings file or the settings as an object; none: the built-in rules | `CLIKGATE_SIGNING_RULES`, only when `rules` isn't given |
+| 5 | The signing route | `signing.handler()`; `signing.request_key`, `signing.allowed_ips`, `signing.trusted_proxies` | `CLIKGATE_SIGNING_REQUEST_KEY`, `CLIKGATE_SIGNING_ALLOWED_IPS` |
+| 6 | Revocation | `signing.revoke('live')` | |
+| 7 | One start-up line | | |
+
+- **Environment variables are used only when no key is passed in code.** If any of `key`, `backup_key`, `test_key`
+  is given, none of the three variables is read. The order is: the options, then the settings file's `keys`, then
+  the environment; the first that has any key provides all of them (13).
+- **Without keys, signing stays off:** no connection, no route, no log line above debug level.
+- **With keys, signing is on with no other code:** the client opens the outgoing connection (14) with its own API
+  key, base URL, proxy, User-Agent and logger. It opens no port and adds no route.
+- `signing.enabled: false` keeps signing off whatever is set.
+- Also: `signing.approve` (the approval callback, 12), `signing.on_decision`, `signing.status()`,
+  `signing.approvals.handler()` (the review page, 12).
+
+### 33.2 Names per language
+
+| Canonical | Node / TypeScript | Python | PHP | Laravel | Java | Spring Boot | .NET |
+|---|---|---|---|---|---|---|---|
+| `signing.key` | `signing: { key }` | `signing={"key": …}` | `'signing' => ['key' => …]` | `clikgate.signing.key` | `.signing(s -> s.key(…))` | `clikgate.signing.key` | `Signing.Key` |
+| `signing.backup_key` | `backupKey` | `backup_key` | `backupKey` | `backup_key` | `backupKey(…)` | `backup-key` | `BackupKey` |
+| `signing.test_key` | `testKey` | `test_key` | `testKey` | `test_key` | `testKey(…)` | `test-key` | `TestKey` |
+| `signing.rules` | `rules` | `rules` | `rules` | `rules` | `rules(…)` | `rules` | `Rules` |
+| `signing.request_key` | `requestKey` | `request_key` | `requestKey` | `request_key` | `requestKey(…)` | `request-key` | `RequestKey` |
+| `signing.allowed_ips` | `allowedIps` | `allowed_ips` | `allowedIps` | `allowed_ips` | `allowedIps(…)` | `allowed-ips` | `AllowedIps` |
+| `signing.handler()` | `clikgate.signing.handler()` (Fetch handler, with `.express` and `.node`) | `clikgate.signing.handler()` (plus Django, Flask and Starlette views) | `$clikgate->signing->handler()` (PSR-15) | `Route::clikgateSigning('/clikgate/sign')` | `clikgate.signing().handler()` (a servlet) | a controller at `clikgate.signing.path` | `app.MapClikgateSigning("/clikgate/sign")` |
+| `signing.revoke('live')` | `clikgate.signing.revoke('live')` | `clikgate.signing.revoke("live")` | `$clikgate->signing->revoke('live')` | `Clikgate::signing()->revoke('live')` | `clikgate.signing().revoke(SigningKeyRole.LIVE)` | the bean's `signing().revoke(…)` | `client.Signing.RevokeAsync(SigningKeyRole.Live)` |
+
+```ts
+// Node: nothing to write when the three variables are set. To change the rules:
+const clikgate = new Clikgate({ signing: { rules: './clikgate-signing.yaml' } });
+// A backend without a long-lived process uses the route instead:
+app.post('/clikgate/sign', clikgate.signing.handler().express);
+```
+
+### 33.3 Rules for every port
+
+- **Port the core as it is.** Canonical JSON, key text, signatures, documents, the settings file reader, the rules,
+  the request checks and the refusal sentences behave exactly as the reference, and the port runs **every** vector
+  file of `conformance/vectors/signing/` in its unit tests (`signing/SPEC.md` 20; `signing/test/vectors.test.ts` is
+  the runner to copy). The same cases pass in every SDK and in the standalone service.
+- **Keep it apart.** The signing code depends on nothing else in the SDK except the HTTP transport, the logger and
+  the clock, so it can be read and audited on its own.
+- **Use the platform's own audited crypto**, never a hand-written signer: Node `node:crypto`; Python the
+  `cryptography` package (the extra `clikgate[signing]`); PHP `ext-sodium` and `ext-openssl`; Java the JDK
+  (Ed25519 from Java 15; on Java 8 to 14, Bouncy Castle when it is on the classpath); .NET `ECDsa` for P-256 and a
+  maintained library for Ed25519, in a signing assembly of its own. When the library a key needs is missing,
+  construction fails with `ConfigurationError` `signing_unavailable`, which names what to install.
+- **Errors** are `ConfigurationError` at construction (5), with these codes: `signing_key_invalid`,
+  `signing_key_wrong_slot`, `signing_key_not_listed`, `signing_rules_invalid`, `signing_approval_not_set_up`,
+  `signing_request_key_invalid`, `signing_allowed_ips_invalid`, `signing_vault_unavailable`, `signing_unavailable`.
+  A message never contains a key.
+- **Never logged:** secret keys, the request key, vault credentials, documents, message text.
+- **The outgoing connection** uses the SDK's request function (16), so there is no second HTTP stack; a poll never
+  keeps the process alive (9.3); `close()` stops it.
+- **PHP** has no long-lived process under FPM: the outgoing connection runs from a worker command
+  (`vendor/bin/clikgate-signer`, `php artisan clikgate:signer`) that polls; the route is the other way.
+- **The start-up line** (13) is logged once at info level, and the SDK's default logger shows it even though it
+  otherwise shows warnings and above (15): it is the proof that signing is on.
+- **Key vaults:** an SDK may call the vault through the cloud's own client library as an optional dependency, or
+  through its REST API as the reference does; either way the adapter passes `vaults.json` and verifies every
+  signature it gets back.
