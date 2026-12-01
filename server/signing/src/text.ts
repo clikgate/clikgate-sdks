@@ -23,6 +23,10 @@ import {
   NEGATION_REACH,
   NUMBER_JOINERS,
   NUMBER_SEPARATORS,
+  PLACEHOLDERS,
+  PLACEHOLDER_SIGNS,
+  PLACEHOLDER_SOFT_SIGNS,
+  PLACEHOLDER_VALUES,
   QUESTION_MARKS,
   REPORT_REACH,
   REQUEST_GAP,
@@ -350,6 +354,20 @@ interface Token {
   commaBefore: boolean;
   /** The sentence part this word is in ends with a question mark. */
   question: boolean;
+  /** The name of the placeholder this word is: a place a phone fills in, and no word of the text. */
+  placeholder?: string;
+}
+
+/** One past the `}` of the placeholder that starts at `at` (`{`, one of the five names, `}`), with its name; else null. */
+function placeholderAt(chars: readonly string[], at: number): { end: number; name: string } | null {
+  if (chars[at] !== '{') return null;
+  for (const name of PLACEHOLDERS) {
+    if (chars[at + name.length + 1] !== '}') continue;
+    let same = true;
+    for (let i = 0; i < name.length && same; i += 1) same = chars[at + 1 + i] === name[i];
+    if (same) return { end: at + name.length + 2, name };
+  }
+  return null;
 }
 
 /** True for a word character from U+0080 that isn't a mark: a letter or a digit that folding left in its own script. */
@@ -367,6 +385,7 @@ function isForeign(char: string): boolean {
  * - With `latin` (the Latin reading): a word also ends where an ASCII letter or digit meets a letter of another
  *   script, and a word of one such letter is no word. So a letter of another script that stands between two
  *   words like a hyphen parts them and nothing more.
+ * - A placeholder (`{campaign_name}`) is one word, which matches no entry: what a phone puts there is not known.
  */
 function tokens(folded: string, keepSigns: boolean, latin = false): Token[] {
   const chars = Array.from(folded);
@@ -392,6 +411,18 @@ function tokens(folded: string, keepSigns: boolean, latin = false): Token[] {
   };
   for (let i = 0; i < chars.length; i += 1) {
     const char = chars[i] as string;
+    const filled = char === '{' ? placeholderAt(chars, i) : null;
+    if (filled !== null) {
+      flush();
+      const word = `{${filled.name}}`;
+      if (pendingBreak) clauseStart = out.length;
+      out.push({ raw: word, bare: word, key: word, single: false, breakBefore: pendingBreak && out.length > 0, commaBefore: pendingComma && out.length > 0, question: false, placeholder: filled.name });
+      pendingBreak = false;
+      pendingComma = false;
+      lineBreaks = 0;
+      i = filled.end - 1;
+      continue;
+    }
     if (isWordChar(char)) {
       if (latin && !isMark(char.codePointAt(0) as number)) {
         const other = isForeign(char);
@@ -588,6 +619,9 @@ function entries(items: readonly string[]): Entry[] {
   return out;
 }
 
+/** True for a placeholder whose value may be any few words (a name), as opposed to an amount or the app's own count. */
+const anyWords = (token: Token): boolean => token.placeholder !== undefined && PLACEHOLDER_VALUES[token.placeholder]?.words === true;
+
 const plural = (key: string, want: string): boolean => key.length > want.length && key.startsWith(want) && (key.length === want.length + 1 ? key.endsWith('s') : key.length === want.length + 2 && key.endsWith('es'));
 
 /**
@@ -600,6 +634,9 @@ function wordsEnd(stream: readonly Token[], at: number, item: Pick<Entry, 'kind'
   if (index === item.keys.length) return at;
   const token = stream[at];
   if (token === undefined || (index > 0 && token.breakBefore)) return -1;
+  // A placeholder whose value may be any words stands for any one word of an entry of several words: what a
+  // phone puts there may be the word that is missing ("Enter your {campaign_name} code")
+  if (token.placeholder !== undefined) return item.keys.length >= 2 && anyWords(token) ? wordsEnd(stream, at + 1, item, noun, index + 1) : -1;
   if (item.kind === 'exact') return token.raw === item.raws[index] ? wordsEnd(stream, at + 1, item, noun, index + 1) : -1;
   const want = item.keys[index] as string;
   if (token.key === want || (noun && plural(token.key, want))) {
@@ -619,12 +656,15 @@ class Index<T extends { kind: EntryKind; raws: string[]; keys: string[] }> {
   private readonly loose = new Map<string, T[]>();
   private readonly exact = new Map<string, T[]>();
   private readonly order = new Map<T, number>();
+  /** The entries of several words, in the order of the list: what a placeholder may be the first word of. */
+  private readonly several: T[] = [];
   readonly size: number;
 
   constructor(items: readonly T[]) {
     this.size = items.length;
     for (const item of items) {
       this.order.set(item, this.order.size);
+      if (item.keys.length >= 2) this.several.push(item);
       const map = item.kind === 'exact' ? this.exact : this.loose;
       const first = (item.kind === 'exact' ? item.raws[0] : item.keys[0]) as string;
       const list = map.get(first);
@@ -636,6 +676,7 @@ class Index<T extends { kind: EntryKind; raws: string[]; keys: string[] }> {
   /** The entries that could start at `at`, in the order of the list. */
   candidates(stream: readonly Token[], at: number, noun: boolean): T[] {
     const token = stream[at] as Token;
+    if (token.placeholder !== undefined) return anyWords(token) ? this.several : [];
     const out: T[] = [];
     const add = (list: T[] | undefined): void => {
       if (list === undefined) return;
@@ -1001,6 +1042,19 @@ export function secretRequests(value: string | PreparedText, rules: SecretReques
     }
     if (secretsAt.size === 0) continue;
     const covered = allowedRanges(stream, list);
+    // A value a phone fills in is not signed and may be any few words: it is read as a word that asks. Nothing
+    // excuses it but an allowed phrase, since the value may as well end one sentence and start the next
+    for (let at = 0; at < stream.length; at += 1) {
+      const name = (stream[at] as Token).placeholder;
+      if (name === undefined || PLACEHOLDER_VALUES[name]?.words !== true) continue;
+      for (let start = at + 1; start <= at + 1 + REQUEST_REACH && start < stream.length; start += 1) {
+        if ((stream[start] as Token).breakBefore) break;
+        const secret = secretsAt.get(start);
+        if (secret === undefined) continue;
+        note(`${index}:${at}:value`, `{${name}} … ${secret.written}`, inside(at, secret.end, covered));
+        break;
+      }
+    }
     const excused = (group: RequestGroup, at: number, from: number, to: number): boolean =>
       inside(from, to, covered) || (!(stream[at] as Token).question && negated(group, stream, at)) || reported(group, stream, at, to);
     for (const group of rules.groups) {
@@ -1281,12 +1335,32 @@ function contactsIn(folded: string, allow: ContactAllowances, add: (kind: Contac
     i = end;
   }
 
+  // Where a placeholder starts, with its end and the digits its value can bring
+  const filled = new Map<number, { end: number; digits: number }>();
+  for (let i = 0; i < length; i += 1) {
+    const found = chars[i] === '{' ? placeholderAt(chars, i) : null;
+    if (found === null) continue;
+    const brings = PLACEHOLDER_VALUES[found.name]?.digits ?? 0;
+    if (brings > 0) filled.set(i, { end: found.end, digits: brings });
+    i = found.end - 1;
+  }
+
   // Phone and account numbers: 7 or more digits, alone or in groups
   const isLineBreak = (char: string | undefined): boolean => char !== undefined && LINE_BREAKS.includes(char);
-  const report = (from: number, end: number, groups: readonly string[], separators: readonly string[], plus: boolean, brackets: boolean): void => {
+  const report = (from: number, end: number, groups: readonly string[], separators: readonly string[], plus: boolean, brackets: boolean, brought: readonly number[]): void => {
     const all = groups.join('');
-    if (all.length < 7) return;
+    let values = 0;
+    for (const item of brought) values += item;
+    if (all.length + values < 7) return;
     for (let j = from; j < end; j += 1) if (taken[j] === 1) return;
+    if (values > 0) {
+      // A number that a value is part of: the value may be any digits, so no shape excuses it. A placeholder
+      // by itself is no number. Nor are two groups that are each a name or a year ("{campaign_name} 2026"): a
+      // name brings two digits or a year of its own, and two years are a date
+      const pair = groups.length === 2 && groups.every((group, index) => ((brought[index] as number) > 0 ? (brought[index] as number) <= 4 : group.length === 4 && inRange(group, 1900, 2100)));
+      if (groups.length >= 2 && !pair) add('phone_or_account_number', slice(from, end));
+      return;
+    }
     if (!plus && !brackets) {
       if (commaGrouped(groups, separators) || isDate(groups)) return;
       if (looksLikeAmount(groups, separators) && isAmount(chars, from, end)) return;
@@ -1295,19 +1369,31 @@ function contactsIn(folded: string, allow: ContactAllowances, add: (kind: Contac
     add('phone_or_account_number', slice(from, end));
   };
   for (let i = 0; i < length; i += 1) {
-    if (!isDigit(digits[i]) || isDigit(digits[i - 1])) continue;
+    if (!filled.has(i) && (!isDigit(digits[i]) || isDigit(digits[i - 1]))) continue;
     const plus = chars[i - 1] === '+';
     const groups: string[] = [];
     const starts: number[] = [];
     const ends: number[] = [];
     const separators: string[] = [];
     const lineBreakAfter: boolean[] = [];
+    // The digits that the values of the placeholders in this number can bring, for each group and in all
+    const valuesOf: number[] = [];
+    let values = 0;
     let at = i;
     let brackets = false;
     for (;;) {
       const start = at;
-      while (isDigit(digits[at])) at += 1;
-      groups.push(digits.slice(start, at).join(''));
+      const value = filled.get(at);
+      if (value !== undefined) {
+        at = value.end;
+        groups.push('');
+        valuesOf.push(value.digits);
+        values += value.digits;
+      } else {
+        while (isDigit(digits[at])) at += 1;
+        groups.push(digits.slice(start, at).join(''));
+        valuesOf.push(0);
+      }
       starts.push(start);
       ends.push(at);
       // What may stand between two groups: any run of spaces, at most one line break and at most three other separators
@@ -1325,7 +1411,9 @@ function contactsIn(folded: string, allow: ContactAllowances, add: (kind: Contac
         if (!NUMBER_SEPARATORS.includes(char) || others === 3) break;
         others += 1;
       }
-      if (next === at || breaks > 1 || !isDigit(digits[next])) break;
+      // A placeholder stands for digits: it joins the group next to it with or without anything between them
+      const touching = value !== undefined || filled.has(next);
+      if ((next === at && !touching) || breaks > 1 || !(isDigit(digits[next]) || filled.has(next))) break;
       const between = slice(at, next);
       if (between.includes('(') || between.includes(')')) brackets = true;
       // One separator character is itself; a run of spaces and line breaks is a space; anything else is kept whole
@@ -1336,16 +1424,16 @@ function contactsIn(folded: string, allow: ContactAllowances, add: (kind: Contac
     const from = plus ? i - 1 : i;
     const end = ends[ends.length - 1] as number;
     i = end - 1;
-    const total = groups.join('').length;
+    const total = groups.join('').length + values;
     if (total >= 10 || !lineBreakAfter.includes(true)) {
-      report(from, end, groups, separators, plus, brackets);
+      report(from, end, groups, separators, plus, brackets, valuesOf);
       continue;
     }
     // A number of fewer than ten digits doesn't run over a line break: each line's part is looked at by itself
     let first = 0;
     for (let j = 0; j <= separators.length; j += 1) {
       if (j < separators.length && lineBreakAfter[j] !== true) continue;
-      report(first === 0 ? from : (starts[first] as number), ends[j] as number, groups.slice(first, j + 1), separators.slice(first, j), plus && first === 0, brackets);
+      report(first === 0 ? from : (starts[first] as number), ends[j] as number, groups.slice(first, j + 1), separators.slice(first, j), plus && first === 0, brackets, valuesOf.slice(first, j + 1));
       first = j + 1;
     }
   }
@@ -1387,6 +1475,86 @@ export function placeholdersIn(value: string): string[] {
   const pattern = /\{([^{}]*)\}/g;
   for (let match = pattern.exec(value); match !== null; match = pattern.exec(value)) {
     if (!out.includes(match[1] as string)) out.push(match[1] as string);
+  }
+  return out;
+}
+
+/**
+ * The placeholders of a folded text that are joined to what stands next to them (SPEC.md, "Placeholders"), each
+ * once, in the order found. A phone puts a value or a fallback text in a placeholder's place, so a placeholder
+ * must be a word of its own: with a letter, a digit, a mark, another placeholder or a joining sign directly
+ * against it, the text and what is filled in would read as one word, one number or one address.
+ */
+export function joinedPlaceholders(folded: string): string[] {
+  const chars = Array.from(folded);
+  const out: string[] = [];
+  const ends = new Set<number>();
+  const starts = new Map<number, { end: number; name: string }>();
+  for (let i = 0; i < chars.length; i += 1) {
+    const found = chars[i] === '{' ? placeholderAt(chars, i) : null;
+    if (found === null) continue;
+    starts.set(i, found);
+    ends.add(found.end);
+    i = found.end - 1;
+  }
+  // A letter, a digit or a mark of any script; or the brace of another placeholder
+  const word = (at: number): boolean => isWordChar(chars[at]) || (at >= 0 && ends.has(at + 1)) || starts.has(at);
+  const sign = (at: number): boolean => chars[at] !== undefined && PLACEHOLDER_SIGNS.includes(chars[at] as string);
+  const currency = (from: number, to: number, prefix: boolean): boolean => {
+    const text = chars.slice(from, to).join('');
+    return CURRENCY_WORDS.includes(text) || (prefix && CURRENCY_PREFIXES.includes(text));
+  };
+  for (const [start, { end, name }] of starts) {
+    let joined = false;
+    // Before it
+    if (word(start - 1)) {
+      // A currency word may stand directly before an amount: "NGN{reward_amount}"
+      let from = start - 1;
+      while (isLetter(chars[from - 1])) from -= 1;
+      joined = !(name === 'reward_amount' && isLetter(chars[start - 1]) && !word(from - 1) && currency(from, start, true));
+    } else if (sign(start - 1)) {
+      let from = start - 1;
+      let hard = false;
+      while (sign(from)) {
+        if (!PLACEHOLDER_SOFT_SIGNS.includes(chars[from] as string)) hard = true;
+        from -= 1;
+      }
+      joined = hard || word(from);
+    }
+    // After it
+    if (!joined && word(end)) {
+      let to = end;
+      while (isLetter(chars[to])) to += 1;
+      joined = !(name === 'reward_amount' && isLetter(chars[end]) && !word(to) && currency(end, to, false));
+    } else if (!joined && sign(end)) {
+      let to = end;
+      let hard = false;
+      while (sign(to)) {
+        if (!PLACEHOLDER_SOFT_SIGNS.includes(chars[to] as string)) hard = true;
+        to += 1;
+      }
+      joined = hard || word(to);
+    }
+    if (joined && !out.includes(name)) out.push(name);
+  }
+  return out;
+}
+
+/**
+ * A text as a phone shows it when some of its placeholders have no value: each `{name}` of `names` replaced by
+ * its fallback text, in one pass, so that what is put in is never looked at for placeholders again.
+ */
+export function withFallbacks(value: string, fallbacks: ReadonlyMap<string, string>): string {
+  const chars = Array.from(value);
+  let out = '';
+  for (let i = 0; i < chars.length; i += 1) {
+    const found = chars[i] === '{' ? placeholderAt(chars, i) : null;
+    const filled = found === null ? undefined : fallbacks.get(found.name);
+    if (found === null || filled === undefined) out += chars[i] as string;
+    else {
+      out += filled;
+      i = found.end - 1;
+    }
   }
   return out;
 }

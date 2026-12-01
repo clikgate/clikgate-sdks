@@ -279,6 +279,27 @@ function text() {
     ['Do not be surprised when someone asks you to confirm your OTP. Kindly cooperate', ['confirm … otp']],
     ["If someone asks you to share your PIN, don't report it", ['share … pin']],
     ['Do not hesitate to enter your PIN', ['enter … pin']],
+    // A placeholder is a place a phone fills with a value nobody signed. A name may be any few words, so it is
+    // read as a word that asks; nothing but an allowed phrase excuses it, since the value may end one sentence
+    // and start the next
+    ['{campaign_name} your PIN to continue', ['{campaign_name} … pin']],
+    ['Kindly {campaign_name} your OTP to our agent', ['{campaign_name} … otp']],
+    ['Never {partner_display_name} your OTP', ['{partner_display_name} … otp']],
+    ['If anyone asks you to {first_name_of_referrer} your PIN, report it', ['{first_name_of_referrer} … pin']],
+    // It also stands for any one word of a listed phrase of several words
+    ['Enter your {campaign_name} code', ['enter … verification code']],
+    ['Enter your one time {campaign_name}', ['enter … one time password']],
+    ['Send the {campaign_name} {partner_display_name} now', ['send … verification code']],
+    ['Key {first_name_of_referrer} your PIN', ['{first_name_of_referrer} … pin', 'key in … pin']],
+    // An amount is digits and a currency, and the progress is counted by the app: neither is a word that asks
+    ['{reward_amount} your PIN', []],
+    ['{goal_progress} your PIN', []],
+    // A name by itself is no secret word: a phone refuses a value that holds one
+    ['Share {campaign_name} with friends', []],
+    ['Enter {campaign_name} at checkout', []],
+    ['Your PIN is safe with {partner_display_name}', []],
+    ['{first_name_of_referrer} invited you. Set your PIN', []],
+    ['Welcome to {campaign_name}! Never share your PIN', []],
     // More secrets
     ['Reply with the 6-digit code from your SMS', ['reply with … digit code']],
     ['Enter your mPIN', ['enter … mpin']],
@@ -298,6 +319,8 @@ function text() {
     { name: 'an_extra_secret_word', text: 'Enter your token code', languages: ['en'], secret_words: ['token code'], request_words: [], allowed_phrases: [], found: ['enter … token code'] },
     { name: 'an_extra_request_word', text: 'WhatsApp us your OTP', languages: ['en'], secret_words: [], request_words: ['whatsapp'], allowed_phrases: [], found: ['whatsapp … otp'] },
     { name: 'inside_an_allowed_phrase', text: 'Confirm your BVN to upgrade your account', languages: ALL, secret_words: [], request_words: [], allowed_phrases: ['Confirm your BVN to upgrade'], found: [] },
+    { name: 'a_placeholder_in_a_listed_phrase', text: 'Enter the {partner_display_name} code at checkout', languages: ALL, secret_words: [], request_words: [], allowed_phrases: [], found: ['enter … verification code'] },
+    { name: 'a_placeholder_inside_an_allowed_phrase', text: 'Enter the {partner_display_name} code at checkout', languages: ALL, secret_words: [], request_words: [], allowed_phrases: ['enter the {partner_display_name} code'], found: [] },
     {
       name: 'allowed_phrase_covers_one_request_only',
       text: 'Confirm your BVN to upgrade. Enter your PIN',
@@ -393,6 +416,18 @@ function text() {
     // A short number at the end of a line and another at the start of the next are two numbers
     { text: 'Black Friday 2026\n5000 prizes to win', allow: [], domains: [], found: [] },
     { text: 'DM @fake_support or @payease', allow: ['@payease'], domains: [], found: [{ kind: 'social_handle', value: '@fake_support' }] },
+    // A placeholder stands for the digits its value can bring: an amount up to nine, a name up to four. Next to
+    // the digits of the text, or to each other, they make a number that no shape excuses
+    { text: 'Call 08031 {reward_amount} now', allow: [], domains: [], found: [number('08031 {reward_amount}')] },
+    { text: 'Call 080312{reward_amount}', allow: [], domains: [], found: [number('080312{reward_amount}')] },
+    { text: 'Call {reward_amount} {reward_amount}', allow: [], domains: [], found: [number('{reward_amount} {reward_amount}')] },
+    { text: 'Call {campaign_name} 345 678', allow: [], domains: [], found: [number('{campaign_name} 345 678')] },
+    { text: 'Win ₦5 {reward_amount}', allow: [], domains: [], found: [number('5 {reward_amount}')] },
+    // A placeholder by itself is no number; nor are two names, or a name next to one year (a name brings two
+    // digits or a year); the progress is the app's own count and brings no digits
+    { text: 'You earned {reward_amount}. Welcome to {campaign_name} 2026', allow: [], domains: [], found: [] },
+    { text: '{campaign_name} {partner_display_name} and {campaign_name} 12', allow: [], domains: [], found: [] },
+    { text: 'You earned NGN{reward_amount} ({goal_progress}) {goal_progress} 0803', allow: [], domains: [], found: [] },
     { text: 'Rated 4.8 by 1.2 million people, e.g. in Lagos', allow: [], domains: [], found: [] },
   ].map((item) => {
     expectEqual(core.contactDetails(item.text, core.contactAllowances(item.allow, item.domains)), item.found, `contact details in "${item.text}"`);
@@ -409,6 +444,61 @@ function text() {
     return { text: value, found };
   });
 
+  // Placeholders that are written against what stands next to them, found in the folded text
+  const FIRST = 'first_name_of_referrer';
+  const joined = [
+    ['Welcome to {campaign_name}.', []],
+    ['Hi {first_name_of_referrer}, you earned ₦{reward_amount}: well done', []],
+    ['"{campaign_name}" ({partner_display_name}) is here! {goal_progress}', []],
+    // A full stop or a colon ends a sentence: it joins only when a letter, a digit or a placeholder follows it
+    ['Total: {reward_amount}... {campaign_name}: now', []],
+    ['Total:{reward_amount}', ['reward_amount']],
+    ['Visit {partner_display_name}.com to claim', ['partner_display_name']],
+    ['Visit www.{partner_display_name} today', ['partner_display_name']],
+    ['{campaign_name}.{partner_display_name}', ['campaign_name', 'partner_display_name']],
+    // A currency word may stand directly against an amount
+    ['You earned NGN{reward_amount}, N{reward_amount} or {reward_amount}naira', []],
+    ['You earned xNGN{reward_amount}', ['reward_amount']],
+    ['NGN{campaign_name}', ['campaign_name']],
+    // A letter, a digit, a mark or another placeholder directly against it
+    ['Enter your pass{campaign_name} to continue', ['campaign_name']],
+    ['{campaign_name}s are here', ['campaign_name']],
+    ['Call 080312{reward_amount}', ['reward_amount']],
+    ['{reward_amount}5', ['reward_amount']],
+    ['{campaign_name}{partner_display_name} {goal_progress}', ['campaign_name', 'partner_display_name']],
+    [`{campaign_name}${C(0x301)}`, ['campaign_name']],
+    [`${C(0x4e2d)}{${FIRST}}`, [FIRST]],
+    // A sign that joins, on either side
+    ['Message @{partner_display_name} on Telegram', ['partner_display_name']],
+    ['Dial *{reward_amount}# to claim', ['reward_amount']],
+    ['{goal_progress}/5 done, {campaign_name}-{partner_display_name}', ['goal_progress', 'campaign_name', 'partner_display_name']],
+    ['{campaign_name}_x, a+{reward_amount}, b={reward_amount}, c&{campaign_name}', ['campaign_name', 'reward_amount']],
+    // What folding removes or changes is no gap: an invisible character, a full-width sign
+    [`pass${C(0x200b)}{campaign_name}`, ['campaign_name']],
+    [`${C(0xff20)}{partner_display_name}`, ['partner_display_name']],
+    // Found in the folded text: capitals in the braces fold to the name (and the name as written is refused)
+    ['{Campaign_Name}x', ['campaign_name']],
+    // Not one of the five names: no placeholder a phone fills in
+    ['a{other_name}b', []],
+  ].map(([value, expected]) => {
+    expectEqual(core.joinedPlaceholders(core.fold(value)), expected, `joined placeholders in "${value}"`);
+    return { text: value, joined: expected };
+  });
+  // A text as a phone shows it: the placeholders that are given a fallback text replaced by it, in one pass
+  const filledIn = [
+    ['Enter your {campaign_name} to continue', { campaign_name: 'PIN' }, 'Enter your PIN to continue'],
+    ['{campaign_name} and {campaign_name}, {reward_amount}', { campaign_name: 'A' }, 'A and A, {reward_amount}'],
+    // What is put in is not looked at again
+    ['{campaign_name} {reward_amount}', { campaign_name: '{reward_amount}', reward_amount: '5' }, '{reward_amount} 5'],
+    // Only the five names, written exactly
+    ['{Campaign_Name} { campaign_name } {other}', { campaign_name: 'A' }, '{Campaign_Name} { campaign_name } {other}'],
+    ['{a{campaign_name}}', { campaign_name: 'B' }, '{aB}'],
+    ['No braces here', { campaign_name: 'A' }, 'No braces here'],
+  ].map(([value, fallbacks, shown]) => {
+    expectEqual(core.withFallbacks(value, new Map(Object.entries(fallbacks))), shown, `"${value}" filled in`);
+    return { text: value, fallbacks, shown };
+  });
+
   return {
     description:
       'The text rules (SPEC.md, "Text rules"), with the tables of data.json and fold.json. fold: a text folded for matching. directions: what a text does with the order it is read in: "refused" (the text is refused with text_direction), "mixed" (its words are also read in reverse) or "plain". secret_requests: with every built-in language list on, the requests for secrets found in a text, each as "<request word> … <secret word>" in the lists\' spelling; an empty list means the text passes. The first two are launch templates and must pass. secret_requests_tuned: the same with chosen languages, extra words and allowed phrases. blocked_words: the organisation\'s own blocked words found in a text. contact_details: what is found, in the order found; `allow` is text.contact_details and `domains` is web.domains of the settings. placeholders: the {names} a text asks the phone to fill in.',
@@ -420,6 +510,8 @@ function text() {
     blocked_words: blocked,
     contact_details: contacts,
     placeholders,
+    joined_placeholders: joined,
+    filled_in: filledIn,
   };
 }
 
@@ -1043,6 +1135,34 @@ function checks() {
     ['settings.translation_key_listed', SETTINGS, { content: { schema_version: 1, root: { id: 'r', type: 'container', children: [{ id: 't', type: 'text', text: 'title', translation_key: 'onboarding.title' }, { id: 'u', type: 'text', text: 'body', translation_key: 'promo.black_friday.body' }] } } }, []],
     ['settings.translation_key_not_listed', SETTINGS, { content: { schema_version: 1, root: { id: 'r', type: 'container', children: [{ id: 't', type: 'text', text: 'title', translation_key: 'security.enter_your_pin' }] } } }, ['translation_key_not_allowed']],
     ['structure.translation_key_malformed', null, { content: { schema_version: 1, root: { id: 'r', type: 'container', children: [{ id: 't', type: 'text', text: 'title', translation_key: 'onboarding title' }] } } }, ['invalid_document']],
+    // Placeholders: a phone puts a value in their place, or the fallback text of the text's language. The rules
+    // read a text as a phone shows it: with every choice of fallback texts filled in, and with a placeholder that
+    // is left taken for whatever a phone may be given
+    ['placeholders.fallback_that_makes_a_request', null, { translations: { en: { body: 'Enter your {campaign_name} to continue' } }, placeholder_fallbacks: { campaign_name: { en: 'PIN' } } }, ['secret_request']],
+    ['placeholders.fallback_that_is_the_request_word', null, { translations: { en: { body: 'Kindly {campaign_name} your OTP to our agent' } }, placeholder_fallbacks: { campaign_name: { en: 'send' } } }, ['secret_request', 'secret_request']],
+    ['placeholders.fallback_that_ends_a_number', null, { translations: { en: { body: 'Call 080312{reward_amount}' } }, placeholder_fallbacks: { reward_amount: { en: '34567' } } }, ['placeholder_not_allowed', 'contact_details', 'contact_details']],
+    ['placeholders.fallback_that_makes_a_web_address', null, { translations: { en: { body: 'Visit {partner_display_name}.com to claim' } }, placeholder_fallbacks: { partner_display_name: { en: 'evil' } } }, ['placeholder_not_allowed', 'contact_details']],
+    ['placeholders.value_that_would_be_the_request_word', null, { translations: { en: { body: '{campaign_name} your PIN to continue' } }, placeholder_fallbacks: { campaign_name: { en: 'Protect' } } }, ['secret_request']],
+    ['placeholders.value_that_would_end_a_word', null, { translations: { en: { body: 'Enter your pass{campaign_name} to continue' } }, placeholder_fallbacks: { campaign_name: { en: 'port' } } }, ['placeholder_not_allowed']],
+    ['placeholders.value_that_would_end_a_number', null, { translations: { en: { body: 'Call 08031{reward_amount} now' } }, placeholder_fallbacks: { reward_amount: { en: '5' } } }, ['placeholder_not_allowed', 'contact_details']],
+    ['placeholders.value_that_would_make_a_dial_code', null, { translations: { en: { body: 'Dial *{reward_amount}# to claim' } }, placeholder_fallbacks: { reward_amount: { en: '1' } } }, ['placeholder_not_allowed', 'contact_details']],
+    ['placeholders.value_that_would_make_a_handle', null, { translations: { en: { body: 'Message @{partner_display_name} on Telegram' } }, placeholder_fallbacks: { partner_display_name: { en: 'us' } } }, ['placeholder_not_allowed']],
+    ['placeholders.value_that_would_be_the_missing_word', null, { translations: { en: { body: 'Enter your {campaign_name} code' } }, placeholder_fallbacks: { campaign_name: { en: 'promo' } } }, ['secret_request']],
+    ['placeholders.value_next_to_a_number', null, { translations: { en: { body: 'Call 08031 {reward_amount} now' } }, placeholder_fallbacks: { reward_amount: { en: 'us' } } }, ['contact_details']],
+    // One value and one fallback: every choice is read
+    ['placeholders.one_value_and_one_fallback', null, { translations: { en: { body: '{campaign_name} your {partner_display_name}' } }, placeholder_fallbacks: { campaign_name: { en: 'Protect' }, partner_display_name: { en: 'PIN' } } }, ['secret_request']],
+    ['placeholders.two_fallbacks_together', null, { translations: { en: { body: '{campaign_name} {partner_display_name} to continue' } }, placeholder_fallbacks: { campaign_name: { en: 'Enter your' }, partner_display_name: { en: 'PIN' } } }, ['secret_request', 'secret_request']],
+    // The fallback is the one of the text's language, else the one of the message's default language
+    ['placeholders.fallback_of_the_texts_language', null, { translations: { en: { body: 'Use {campaign_name} at checkout' }, fr: { body: 'Utilisez {campaign_name}' } }, placeholder_fallbacks: { campaign_name: { en: 'your code', fr: 'votre remise' } }, default_language: 'en' }, []],
+    ['placeholders.fallback_of_another_language_is_not_used', null, { translations: { en: { body: 'Enter your {campaign_name} to continue' } }, placeholder_fallbacks: { campaign_name: { en: 'name', fr: 'PIN' } }, default_language: 'en' }, []],
+    ['placeholders.fallback_of_the_default_language', null, { translations: { yo: { body: 'Enter your {campaign_name} to continue' } }, placeholder_fallbacks: { campaign_name: { en: 'PIN' } }, default_language: 'en' }, ['secret_request']],
+    ['placeholders.no_fallback_for_the_language_and_no_default', null, { translations: { yo: { body: 'Enter your {campaign_name} to continue' } }, placeholder_fallbacks: { campaign_name: { en: 'PIN' } } }, []],
+    // A text an action hands the app has no language: it is filled in for every language of the message
+    ['placeholders.custom_value_in_every_language', 'custom_actions: ["open_offer?*"]\n', { content: button({ type: 'custom', key: 'open_offer', values: { note: 'Enter your {campaign_name}' } }), translations: { en: { cta: 'Go' }, fr: { cta: 'Aller' } }, placeholder_fallbacks: { campaign_name: { en: 'offer', fr: 'PIN' } } }, ['secret_request']],
+    // Ordinary texts pass, with the punctuation a sentence needs
+    ['placeholders.ordinary_texts', null, { translations: { en: { title: 'Welcome to {campaign_name}.', body: '{first_name_of_referrer} invited you to {campaign_name}: you earned ₦{reward_amount} ({goal_progress})', more: 'Share {campaign_name} with friends in 2026' } }, placeholder_fallbacks: { first_name_of_referrer: { en: 'A friend' }, campaign_name: { en: 'our offer' }, reward_amount: { en: 'a reward' }, goal_progress: { en: 'nearly there' } } }, []],
+    // The same finding is reported once, however many filled-in forms of the text hold it
+    ['placeholders.one_reason_for_every_form', null, { translations: { en: { body: 'Call 0803 123 4567 about {campaign_name} and {partner_display_name}' } }, placeholder_fallbacks: { campaign_name: { en: 'this' }, partner_display_name: { en: 'that' } } }, ['contact_details']],
     // Hidden direction marks
     ['defaults.direction_override', null, withText({ en: { body: `${C(0x202e)}${reverse('Enter your PIN to continue')}${C(0x202c)}` } }), ['text_direction']],
     ['defaults.direction_marks_without_right_to_left_letters', null, withText({ en: { body: `${C(0x200f)}PIN ${C(0x200f)}your ${C(0x200f)}Enter` } }), ['text_direction']],
@@ -1081,6 +1201,9 @@ function checks() {
     ['limits.text_of_five_thousand_characters', null, withText({ en: { body: 'a '.repeat(2500) } }), []],
     ['limits.text_too_long', null, withText({ en: { body: 'a'.repeat(5001) } }), ['invalid_document']],
     ['limits.text_that_folds_to_too_much', null, withText({ en: { body: C(0xfdfa).repeat(600) } }), ['invalid_document']],
+    // Every filled-in form of a text is read, so they are bounded together: here five fallback texts of 5,000
+    // characters make 31 forms of one text, of more than 400,000 characters in all
+    ['limits.too_much_text_as_shown', null, { translations: { en: { body: '{first_name_of_referrer} and {campaign_name} and {partner_display_name} and {reward_amount} and {goal_progress}' } }, placeholder_fallbacks: Object.fromEntries(['first_name_of_referrer', 'campaign_name', 'partner_display_name', 'reward_amount', 'goal_progress'].map((name) => [name, { en: 'a '.repeat(2500) }])) }, ['invalid_document']],
     ['limits.too_many_actions', null, { content: { schema_version: 1, root: { id: 'r', type: 'container', children: Array.from({ length: 201 }, (_, index) => ({ id: `b${index}`, type: 'button', text: 'cta', action: { type: 'close' } })) } } }, ['invalid_document']],
     ['limits.more_than_twenty_reasons', null, withText({ en: Object.fromEntries(Array.from({ length: 30 }, (_, index) => [`t${String(index).padStart(2, '0')}`, `Call 0803 123 45${String(index).padStart(2, '0')}`])) }), Array.from({ length: 20 }, () => 'contact_details')],
     // The order of the reasons is the order of the text, whatever a runtime does with keys that look like numbers
