@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <!-- Ed25519 for message signing: .NET has no Ed25519 in its base library, so it comes from Bouncy Castle here, in an
+         assembly of its own, and the Clikgate package keeps its dependency list. -->
+    <TargetFrameworks>netstandard2.0;net8.0;net10.0</TargetFrameworks>
+    <RootNamespace>Clikgate.Signing</RootNamespace>
+    <PackageId>Clikgate.Signing</PackageId>
+    <Description>Ed25519 for message signing in the Clikgate .NET SDK, from Bouncy Castle (BouncyCastle.Cryptography). Install it next to Clikgate when your signing keys are Ed25519; the client finds it by itself. ECDSA P-256 keys need nothing more than Clikgate.</Description>
+    <PackageTags>clikgate;signing;ed25519;in-app-messages</PackageTags>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <IsTrimmable Condition="'$(TargetFramework)' != 'netstandard2.0'">true</IsTrimmable>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="BouncyCastle.Cryptography" Version="2.5.1" />
+    <ProjectReference Include="../Clikgate/Clikgate.csproj" />
+    <None Include="README.md" Pack="true" PackagePath="/" />
+  </ItemGroup>
+</Project>

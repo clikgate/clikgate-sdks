@@ -1,9 +1,20 @@
-# Changelog: Clikgate and Clikgate.AspNetCore (.NET)
+# Changelog: Clikgate, Clikgate.AspNetCore and Clikgate.Signing (.NET)
 
 All notable changes to these packages, which are released together. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the packages use [semantic versioning](https://semver.org/). Deprecations are announced at least 6 months ahead, and .NET versions are dropped only after their end of support.
 
 
 ## [2.2.0] - unreleased
+
+### Message signing
+
+Your own server signs every in-app message before it can be published; your app shows only messages that carry a signature from your keys. This SDK carries the signing core (`Clikgate.Signing` namespace) and passes every file of the shared signing vectors.
+
+- **Added:** signing turns on by itself when `CLIKGATE_SIGNING_KEY`, `CLIKGATE_SIGNING_BACKUP_KEY` and `CLIKGATE_SIGNING_TEST_KEY` are set: the client signs over an outgoing connection with its own API key and `HttpClient`, and each request is signed once with several servers running. Without keys nothing changes.
+- **Added:** `ClikgateOptions.Signing`: `Key`, `BackupKey`, `TestKey` (secret keys or key vault references `gcp-kms://`, `aws-kms://`, `azure-kv://`), `Rules` (the settings file's path, a dictionary, or `SigningRules`), `RequestKey`, `AllowedIps`, `TrustedProxies`, `Approve`, `OnDecision` and `Enabled`. Keys in code win over the environment.
+- **Added:** `ClikgateClient.Signing`: `Handler()` (the signing route), `ApprovalsHandler()`, `RevokeAsync(SigningKeyRole.Live)`, `Status()` and `IsOn`.
+- **Added:** `Clikgate.AspNetCore`: `app.MapClikgateSigning("/clikgate/sign")`, `app.MapClikgateSigningApprovals(…)`, and the `Clikgate:Signing:*` configuration.
+- **Added:** the `Clikgate.Signing` package: Ed25519 from Bouncy Castle (`BouncyCastle.Cryptography`), which the client finds by itself. The `Clikgate` package's own dependencies don't change; ECDSA P-256 uses `ECDsa`.
+- **Added:** `ClikgateLogLevel.Info`, used only for the signing start-up line (`signing_on`, key IDs only); the default `Trace` logger writes it with `TraceInformation`. `ServerSdkConfig.OrganizationId`.
 
 ### The default referral programme, programme archive and restore, one new user one programme
 

@@ -173,7 +173,20 @@ public sealed class ClikgateClient : IClikgateClient
         var rng = new Random();
         var random = options.Random ?? (() => rng.NextDouble());
         var requester = new Requester(apiKey!, baseUrl, options.Timeout, options.MaxRetries, UserAgent.Current(), http, _clock, random);
-        _core = new Core(requester, options.Logger ?? TraceLogger.Instance, options.PrivateMode, options.OnError);
+        var logger = options.Logger ?? TraceLogger.Instance;
+        _core = new Core(requester, logger, options.PrivateMode, options.OnError);
+        var forConfig = _core;
+        // Message signing: on by itself when signing keys are set (configuration errors are thrown here)
+        Signing = Clikgate.Signing.ClikgateSigning.Start(
+            options.Signing,
+            apiKey!,
+            baseUrl,
+            http,
+            logger,
+            _clock.NowMilliseconds,
+            UserAgent.Current(),
+            "clikgate-dotnet/" + SdkVersion.Value,
+            async ct => (await forConfig.ConfigAsync(ct).ConfigureAwait(false))?.OrganizationId);
         _sendMode = options.SendMode;
         _identitySecret = options.IdentitySecret;
         _identitySecrets = options.IdentitySecrets is null ? null : new Dictionary<string, string>(options.IdentitySecrets, StringComparer.Ordinal);
@@ -246,6 +259,14 @@ public sealed class ClikgateClient : IClikgateClient
 
     /// <inheritdoc/>
     public Api.ApiClient Api { get; }
+
+    /// <summary>
+    /// Message signing: your own server signs every in-app message before it can be published. On by itself when
+    /// <c>CLIKGATE_SIGNING_KEY</c> (and the backup and test keys) are set, or keys are given in
+    /// <see cref="ClikgateOptions.Signing"/>; off otherwise.
+    /// </summary>
+    /// <example><code>await clikgate.Signing.RevokeAsync(SigningKeyRole.Live);   // the main key leaked: switch to the backup key</code></example>
+    public Clikgate.Signing.ClikgateSigning Signing { get; }
 
     private IReadOnlyList<GoalRef> Shown(string? key, GoalOptions? options) => Core.One(key ?? string.Empty, _core.ShownReference(options?.Reference));
 
@@ -446,6 +467,7 @@ public sealed class ClikgateClient : IClikgateClient
         {
             AppDomain.CurrentDomain.ProcessExit -= _exitHandler;
         }
+        await Signing.StopAsync().ConfigureAwait(false);
         var done = await FlushAsync(timeout).ConfigureAwait(false);
         _sender.Stop();
         _ownHttp?.Dispose();

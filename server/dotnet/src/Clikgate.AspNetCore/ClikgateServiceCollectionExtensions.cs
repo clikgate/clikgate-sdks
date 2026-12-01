@@ -94,6 +94,7 @@ public static class ClikgateServiceCollectionExtensions
         {
             o.MaxQueueSize = mq;
         }
+        BindSigning(c.GetSection("Signing"), o.Signing);
         // Identity tokens: "Clikgate:IdentitySecret", and "Clikgate:IdentitySecrets:app_…" for several apps.
         // Unset, the client reads CLIKGATE_IDENTITY_SECRET / CLIKGATE_IDENTITY_SECRETS.
         o.IdentitySecret = c["IdentitySecret"] ?? o.IdentitySecret;
@@ -101,6 +102,40 @@ public static class ClikgateServiceCollectionExtensions
         if (perApp.Count > 0)
         {
             o.IdentitySecrets = perApp;
+        }
+    }
+
+    /// <summary>
+    /// <c>Clikgate:Signing:Key</c>, <c>BackupKey</c>, <c>TestKey</c>, <c>Rules</c> (a path), <c>RequestKey</c>,
+    /// <c>AllowedIps</c> (a list), <c>TrustedProxies</c> and <c>Enabled</c>. Without them the client reads
+    /// <c>CLIKGATE_SIGNING_KEY</c> and the rest from the environment itself.
+    /// </summary>
+    internal static void BindSigning(IConfiguration c, Clikgate.Signing.SigningOptions s)
+    {
+        s.Key = c["Key"] ?? s.Key;
+        s.BackupKey = c["BackupKey"] ?? s.BackupKey;
+        s.TestKey = c["TestKey"] ?? s.TestKey;
+        if (c["Rules"] is { Length: > 0 } rules)
+        {
+            s.Rules = rules;
+        }
+        s.RequestKey = c["RequestKey"] ?? s.RequestKey;
+        var ips = c.GetSection("AllowedIps").GetChildren().Select(x => x.Value).Where(v => !string.IsNullOrEmpty(v)).Select(v => v!).ToList();
+        if (ips.Count > 0)
+        {
+            s.AllowedIps = ips;
+        }
+        else if (c["AllowedIps"] is { Length: > 0 } list)
+        {
+            s.AllowedIps = list.Split([',', ' '], StringSplitOptions.RemoveEmptyEntries);
+        }
+        if (int.TryParse(c["TrustedProxies"], out var proxies))
+        {
+            s.TrustedProxies = proxies;
+        }
+        if (bool.TryParse(c["Enabled"], out var enabled))
+        {
+            s.Enabled = enabled;
         }
     }
 
@@ -112,6 +147,7 @@ public static class ClikgateServiceCollectionExtensions
             {
                 ClikgateLogLevel.Error => LogLevel.Error,
                 ClikgateLogLevel.Warning => LogLevel.Warning,
+                ClikgateLogLevel.Info => LogLevel.Information,
                 _ => LogLevel.Debug,
             };
             if (logger.IsEnabled(l))
