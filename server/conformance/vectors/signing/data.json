@@ -6045,6 +6045,45 @@
     "reward_amount",
     "goal_progress"
   ],
+  "placeholder_values": {
+    "first_name_of_referrer": {
+      "words": true,
+      "digits": 4
+    },
+    "campaign_name": {
+      "words": true,
+      "digits": 4
+    },
+    "partner_display_name": {
+      "words": true,
+      "digits": 4
+    },
+    "reward_amount": {
+      "words": false,
+      "digits": 9
+    },
+    "goal_progress": {
+      "words": false,
+      "digits": 0
+    }
+  },
+  "placeholder_signs": [
+    ".",
+    "@",
+    "/",
+    ":",
+    "#",
+    "*",
+    "+",
+    "-",
+    "_",
+    "=",
+    "&"
+  ],
+  "placeholder_soft_signs": [
+    ".",
+    ":"
+  ],
   "utm_parameters": [
     "utm_source",
     "utm_medium",
@@ -6071,6 +6110,7 @@
   "max_document_text_code_points": 100000,
   "max_texts": 2000,
   "max_actions": 200,
+  "max_shown_text_code_points": 400000,
   "value_shapes": {
     "first_name_of_referrer": {
       "max_characters": 30,

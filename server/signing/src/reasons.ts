@@ -175,9 +175,14 @@ export const reasons = {
     make('contact_details', `${textOf(where.language)} has ${CONTACT_WORDS[kind]}: ${cut(value)}`, where, { value, kind }),
   placeholderNotAllowed: (where: Where, name: string): Reason =>
     make('placeholder_not_allowed', `${textOf(where.language)} uses {${cut(name)}}, which your signing rules don't allow`, where, { value: name }),
+  placeholderJoined: (where: Where, name: string): Reason =>
+    make('placeholder_not_allowed', `${textOf(where.language)} has {${cut(name)}} written against the text next to it. Leave a space on both sides of it`, where, { value: name }),
   translationKeyNotAllowed: (where: Where, key: string): Reason =>
     make('translation_key_not_allowed', `This message shows one of your app's own texts, which your signing rules don't list: ${cut(key)}`, where, { value: key }),
   languageNotAllowed: (where: Where, code: string): Reason => make('language_not_allowed', `Your signing rules don't cover this language: ${cut(code)}`, where, { value: code }),
+
+  /** The same reason for a text as a phone shows it when a placeholder has no value: with its fallback text in its place. */
+  asShown: (reason: Reason): Reason => ({ ...reason, message: `${reason.message} (with a fallback text filled in)` }),
 
   refusedByApprover: (): Reason => make('refused_by_approver', "Refused by your organisation's approver", {}),
   approvalTimedOut: (): Reason => make('approval_timed_out', 'Nobody in your organisation approved this message in time', {}),

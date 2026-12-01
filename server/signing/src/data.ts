@@ -167,6 +167,29 @@ export const UNICODE_TOP_LEVEL_DOMAINS: readonly string[] = UNICODE_TLDS_TEXT.tr
 /** The values a text may be filled with on the phone. */
 export const PLACEHOLDERS: readonly string[] = ['first_name_of_referrer', 'campaign_name', 'partner_display_name', 'reward_amount', 'goal_progress'];
 
+/**
+ * What a signer takes a filled-in value for, since a value is not signed: `words` is true for a value that may
+ * be any few words (a rule then reads it as a word that asks, and as any one word of a listed phrase), and
+ * `digits` is the most digits it can bring next to the digits of the text. A name brings at most two digits or
+ * one year; an amount up to nine digits; the progress is counted by the app itself and brings none.
+ */
+export const PLACEHOLDER_VALUES: Readonly<Record<string, { readonly words: boolean; readonly digits: number }>> = {
+  first_name_of_referrer: { words: true, digits: 4 },
+  campaign_name: { words: true, digits: 4 },
+  partner_display_name: { words: true, digits: 4 },
+  reward_amount: { words: false, digits: 9 },
+  goal_progress: { words: false, digits: 0 },
+};
+
+/**
+ * Signs that join a placeholder to what stands on their other side (`{x}.com`, `@{x}`, `*{x}#`). A text is
+ * refused when one stands directly against a placeholder; of `PLACEHOLDER_SOFT_SIGNS` (a full stop, a colon)
+ * only when a letter, a digit, a mark or another placeholder stands on its other side, since those two also end
+ * a sentence.
+ */
+export const PLACEHOLDER_SIGNS = '.@/:#*+-_=&';
+export const PLACEHOLDER_SOFT_SIGNS = '.:';
+
 /** Query parameters every web address may carry. */
 export const UTM_PARAMETERS: readonly string[] = ['utm_source', 'utm_medium', 'utm_campaign', 'utm_term', 'utm_content'];
 
@@ -737,6 +760,11 @@ export const MAX_DOCUMENT_TEXT_CODE_POINTS = 100_000;
 export const MAX_TEXTS = 2000;
 /** The most actions one document may hold. */
 export const MAX_ACTIONS = 200;
+/**
+ * The most code points a signer reads of the texts of one document as a phone shows them: each text once more
+ * for every way its placeholders can be filled in with their fallback texts.
+ */
+export const MAX_SHOWN_TEXT_CODE_POINTS = 400_000;
 
 /** A readable name for a language in a refusal, when the code is one of these. */
 export const LANGUAGE_NAMES: Readonly<Record<string, string>> = {

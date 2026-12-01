@@ -1031,6 +1031,83 @@
       ]
     },
     {
+      "text": "{campaign_name} your PIN to continue",
+      "found": [
+        "{campaign_name} \u2026 pin"
+      ]
+    },
+    {
+      "text": "Kindly {campaign_name} your OTP to our agent",
+      "found": [
+        "{campaign_name} \u2026 otp"
+      ]
+    },
+    {
+      "text": "Never {partner_display_name} your OTP",
+      "found": [
+        "{partner_display_name} \u2026 otp"
+      ]
+    },
+    {
+      "text": "If anyone asks you to {first_name_of_referrer} your PIN, report it",
+      "found": [
+        "{first_name_of_referrer} \u2026 pin"
+      ]
+    },
+    {
+      "text": "Enter your {campaign_name} code",
+      "found": [
+        "enter \u2026 verification code"
+      ]
+    },
+    {
+      "text": "Enter your one time {campaign_name}",
+      "found": [
+        "enter \u2026 one time password"
+      ]
+    },
+    {
+      "text": "Send the {campaign_name} {partner_display_name} now",
+      "found": [
+        "send \u2026 verification code"
+      ]
+    },
+    {
+      "text": "Key {first_name_of_referrer} your PIN",
+      "found": [
+        "{first_name_of_referrer} \u2026 pin",
+        "key in \u2026 pin"
+      ]
+    },
+    {
+      "text": "{reward_amount} your PIN",
+      "found": []
+    },
+    {
+      "text": "{goal_progress} your PIN",
+      "found": []
+    },
+    {
+      "text": "Share {campaign_name} with friends",
+      "found": []
+    },
+    {
+      "text": "Enter {campaign_name} at checkout",
+      "found": []
+    },
+    {
+      "text": "Your PIN is safe with {partner_display_name}",
+      "found": []
+    },
+    {
+      "text": "{first_name_of_referrer} invited you. Set your PIN",
+      "found": []
+    },
+    {
+      "text": "Welcome to {campaign_name}! Never share your PIN",
+      "found": []
+    },
+    {
       "text": "Reply with the 6-digit code from your SMS",
       "found": [
         "reply with \u2026 digit code"
@@ -1140,6 +1217,42 @@
       "request_words": [],
       "allowed_phrases": [
         "Confirm your BVN to upgrade"
+      ],
+      "found": []
+    },
+    {
+      "name": "a_placeholder_in_a_listed_phrase",
+      "text": "Enter the {partner_display_name} code at checkout",
+      "languages": [
+        "en",
+        "pcm",
+        "yo",
+        "ha",
+        "ig",
+        "fr"
+      ],
+      "secret_words": [],
+      "request_words": [],
+      "allowed_phrases": [],
+      "found": [
+        "enter \u2026 verification code"
+      ]
+    },
+    {
+      "name": "a_placeholder_inside_an_allowed_phrase",
+      "text": "Enter the {partner_display_name} code at checkout",
+      "languages": [
+        "en",
+        "pcm",
+        "yo",
+        "ha",
+        "ig",
+        "fr"
+      ],
+      "secret_words": [],
+      "request_words": [],
+      "allowed_phrases": [
+        "enter the {partner_display_name} code"
       ],
       "found": []
     },
@@ -1864,6 +1977,79 @@
       ]
     },
     {
+      "text": "Call 08031 {reward_amount} now",
+      "allow": [],
+      "domains": [],
+      "found": [
+        {
+          "kind": "phone_or_account_number",
+          "value": "08031 {reward_amount}"
+        }
+      ]
+    },
+    {
+      "text": "Call 080312{reward_amount}",
+      "allow": [],
+      "domains": [],
+      "found": [
+        {
+          "kind": "phone_or_account_number",
+          "value": "080312{reward_amount}"
+        }
+      ]
+    },
+    {
+      "text": "Call {reward_amount} {reward_amount}",
+      "allow": [],
+      "domains": [],
+      "found": [
+        {
+          "kind": "phone_or_account_number",
+          "value": "{reward_amount} {reward_amount}"
+        }
+      ]
+    },
+    {
+      "text": "Call {campaign_name} 345 678",
+      "allow": [],
+      "domains": [],
+      "found": [
+        {
+          "kind": "phone_or_account_number",
+          "value": "{campaign_name} 345 678"
+        }
+      ]
+    },
+    {
+      "text": "Win \u20a65 {reward_amount}",
+      "allow": [],
+      "domains": [],
+      "found": [
+        {
+          "kind": "phone_or_account_number",
+          "value": "5 {reward_amount}"
+        }
+      ]
+    },
+    {
+      "text": "You earned {reward_amount}. Welcome to {campaign_name} 2026",
+      "allow": [],
+      "domains": [],
+      "found": []
+    },
+    {
+      "text": "{campaign_name} {partner_display_name} and {campaign_name} 12",
+      "allow": [],
+      "domains": [],
+      "found": []
+    },
+    {
+      "text": "You earned NGN{reward_amount} ({goal_progress}) {goal_progress} 0803",
+      "allow": [],
+      "domains": [],
+      "found": []
+    },
+    {
       "text": "Rated 4.8 by 1.2 million people, e.g. in Lagos",
       "allow": [],
       "domains": [],
@@ -1892,6 +2078,202 @@
     {
       "text": "No braces here",
       "found": []
+    }
+  ],
+  "joined_placeholders": [
+    {
+      "text": "Welcome to {campaign_name}.",
+      "joined": []
+    },
+    {
+      "text": "Hi {first_name_of_referrer}, you earned \u20a6{reward_amount}: well done",
+      "joined": []
+    },
+    {
+      "text": "\"{campaign_name}\" ({partner_display_name}) is here! {goal_progress}",
+      "joined": []
+    },
+    {
+      "text": "Total: {reward_amount}... {campaign_name}: now",
+      "joined": []
+    },
+    {
+      "text": "Total:{reward_amount}",
+      "joined": [
+        "reward_amount"
+      ]
+    },
+    {
+      "text": "Visit {partner_display_name}.com to claim",
+      "joined": [
+        "partner_display_name"
+      ]
+    },
+    {
+      "text": "Visit www.{partner_display_name} today",
+      "joined": [
+        "partner_display_name"
+      ]
+    },
+    {
+      "text": "{campaign_name}.{partner_display_name}",
+      "joined": [
+        "campaign_name",
+        "partner_display_name"
+      ]
+    },
+    {
+      "text": "You earned NGN{reward_amount}, N{reward_amount} or {reward_amount}naira",
+      "joined": []
+    },
+    {
+      "text": "You earned xNGN{reward_amount}",
+      "joined": [
+        "reward_amount"
+      ]
+    },
+    {
+      "text": "NGN{campaign_name}",
+      "joined": [
+        "campaign_name"
+      ]
+    },
+    {
+      "text": "Enter your pass{campaign_name} to continue",
+      "joined": [
+        "campaign_name"
+      ]
+    },
+    {
+      "text": "{campaign_name}s are here",
+      "joined": [
+        "campaign_name"
+      ]
+    },
+    {
+      "text": "Call 080312{reward_amount}",
+      "joined": [
+        "reward_amount"
+      ]
+    },
+    {
+      "text": "{reward_amount}5",
+      "joined": [
+        "reward_amount"
+      ]
+    },
+    {
+      "text": "{campaign_name}{partner_display_name} {goal_progress}",
+      "joined": [
+        "campaign_name",
+        "partner_display_name"
+      ]
+    },
+    {
+      "text": "{campaign_name}\u0301",
+      "joined": [
+        "campaign_name"
+      ]
+    },
+    {
+      "text": "\u4e2d{first_name_of_referrer}",
+      "joined": [
+        "first_name_of_referrer"
+      ]
+    },
+    {
+      "text": "Message @{partner_display_name} on Telegram",
+      "joined": [
+        "partner_display_name"
+      ]
+    },
+    {
+      "text": "Dial *{reward_amount}# to claim",
+      "joined": [
+        "reward_amount"
+      ]
+    },
+    {
+      "text": "{goal_progress}/5 done, {campaign_name}-{partner_display_name}",
+      "joined": [
+        "goal_progress",
+        "campaign_name",
+        "partner_display_name"
+      ]
+    },
+    {
+      "text": "{campaign_name}_x, a+{reward_amount}, b={reward_amount}, c&{campaign_name}",
+      "joined": [
+        "campaign_name",
+        "reward_amount"
+      ]
+    },
+    {
+      "text": "pass\u200b{campaign_name}",
+      "joined": [
+        "campaign_name"
+      ]
+    },
+    {
+      "text": "\uff20{partner_display_name}",
+      "joined": [
+        "partner_display_name"
+      ]
+    },
+    {
+      "text": "{Campaign_Name}x",
+      "joined": [
+        "campaign_name"
+      ]
+    },
+    {
+      "text": "a{other_name}b",
+      "joined": []
+    }
+  ],
+  "filled_in": [
+    {
+      "text": "Enter your {campaign_name} to continue",
+      "fallbacks": {
+        "campaign_name": "PIN"
+      },
+      "shown": "Enter your PIN to continue"
+    },
+    {
+      "text": "{campaign_name} and {campaign_name}, {reward_amount}",
+      "fallbacks": {
+        "campaign_name": "A"
+      },
+      "shown": "A and A, {reward_amount}"
+    },
+    {
+      "text": "{campaign_name} {reward_amount}",
+      "fallbacks": {
+        "campaign_name": "{reward_amount}",
+        "reward_amount": "5"
+      },
+      "shown": "{reward_amount} 5"
+    },
+    {
+      "text": "{Campaign_Name} { campaign_name } {other}",
+      "fallbacks": {
+        "campaign_name": "A"
+      },
+      "shown": "{Campaign_Name} { campaign_name } {other}"
+    },
+    {
+      "text": "{a{campaign_name}}",
+      "fallbacks": {
+        "campaign_name": "B"
+      },
+      "shown": "{aB}"
+    },
+    {
+      "text": "No braces here",
+      "fallbacks": {
+        "campaign_name": "A"
+      },
+      "shown": "No braces here"
     }
   ]
 }

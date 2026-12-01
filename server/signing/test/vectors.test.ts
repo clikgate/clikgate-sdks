@@ -33,6 +33,7 @@ import {
   isClikgateLinkHost,
   isEmail,
   isSharedSuffix,
+  joinedPlaceholders,
   loadRules,
   lowS,
   localSigningKey,
@@ -77,6 +78,7 @@ import {
   verifyDocument,
   verifyManifest,
   verifyMessage,
+  withFallbacks,
   wordList,
   type CanonicalValue,
 } from '../src/index.js';
@@ -256,6 +258,10 @@ test('data.json and fold.json', () => {
     [file.shared_second_levels, data.SHARED_SECOND_LEVELS],
     [file.unsafe_schemes, data.UNSAFE_SCHEMES],
     [file.placeholders, data.PLACEHOLDERS],
+    [file.placeholder_values, data.PLACEHOLDER_VALUES],
+    [file.placeholder_signs, Array.from(data.PLACEHOLDER_SIGNS)],
+    [file.placeholder_soft_signs, Array.from(data.PLACEHOLDER_SOFT_SIGNS)],
+    [file.max_shown_text_code_points, data.MAX_SHOWN_TEXT_CODE_POINTS],
     [file.utm_parameters, data.UTM_PARAMETERS],
     [file.schema_versions, data.SCHEMA_VERSIONS],
     [file.language_names, data.LANGUAGE_NAMES],
@@ -297,6 +303,8 @@ test('text.json', () => {
   for (const item of file.blocked_words) assert.deepEqual(blockedWords(item.text, wordList(item.blocked_words, item.allowed_phrases)), item.found, item.text);
   for (const item of file.contact_details) assert.deepEqual(contactDetails(item.text, contactAllowances(item.allow, item.domains)), item.found, item.text);
   for (const item of file.placeholders) assert.deepEqual(placeholdersIn(item.text), item.found);
+  for (const item of file.joined_placeholders) assert.deepEqual(joinedPlaceholders(fold(item.text)), item.joined, item.text);
+  for (const item of file.filled_in) assert.equal(withFallbacks(item.text, new Map(Object.entries(item.fallbacks as Record<string, string>))), item.shown, item.text);
 });
 
 test('addresses.json', () => {
