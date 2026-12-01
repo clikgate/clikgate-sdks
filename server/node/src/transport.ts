@@ -13,6 +13,8 @@ export interface TransportRequest {
   timeoutMs: number;
   /** A waiting request (the signing long poll) must never keep the process alive. */
   unref?: boolean;
+  /** The largest answer this call takes: a larger one ends the call as soon as it is passed, without being kept. */
+  maxBytes?: number;
 }
 
 /** @internal The raw answer of one attempt. Header names are lowercase. */
@@ -30,7 +32,42 @@ export type FetchLike = (input: string, init: { method: string; headers: Record<
   status: number;
   headers: { forEach(cb: (value: string, key: string) => void): void };
   arrayBuffer(): Promise<ArrayBuffer>;
+  /** The body as a stream, when the fetch gives one: then an answer is read only up to its bound. */
+  body?: { getReader(): { read(): Promise<{ done: boolean; value?: Uint8Array }>; cancel(): Promise<void> } } | null;
 }>;
+
+const tooLarge = () => new NetworkError({ message: 'The answer was larger than this call accepts.', code: 'response_too_large' });
+
+/** Reads a fetch answer's body, up to `limit` bytes when one is given. */
+async function readFetchBody(res: Awaited<ReturnType<FetchLike>>, limit: number | undefined): Promise<Uint8Array> {
+  if (limit === undefined) return new Uint8Array(await res.arrayBuffer());
+  if (res.body === undefined || res.body === null) {
+    // A fetch without a stream hands over the whole answer: the bound is applied once it is here
+    const whole = new Uint8Array(await res.arrayBuffer());
+    if (whole.length > limit) throw tooLarge();
+    return whole;
+  }
+  const reader = res.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done || value === undefined) break;
+    size += value.length;
+    if (size > limit) {
+      await reader.cancel().catch(() => undefined);
+      throw tooLarge();
+    }
+    chunks.push(value);
+  }
+  const out = new Uint8Array(size);
+  let at = 0;
+  for (const chunk of chunks) {
+    out.set(chunk, at);
+    at += chunk.length;
+  }
+  return out;
+}
 
 const timeoutError = (ms: number) => new TimeoutError({ message: `The request timed out after ${ms} ms.`, code: 'timeout' });
 const networkError = (cause: unknown) =>
@@ -55,10 +92,11 @@ export function fetchTransport(fetchFn: FetchLike): Transport {
       res.headers.forEach((v, k) => {
         headers[k.toLowerCase()] = v;
       });
-      const body = new Uint8Array(await res.arrayBuffer());
+      const body = await readFetchBody(res, req.maxBytes);
       return { status: res.status, headers, body };
     } catch (err) {
       if (timedOut) throw timeoutError(req.timeoutMs);
+      if (err instanceof NetworkError) throw err;
       throw networkError(err);
     } finally {
       clearTimeout(timer);
@@ -166,7 +204,15 @@ export function nodeTransport(proxyOption?: string | false): Transport {
         }
         const r = (isHttps && !socket ? https : http).request(options, (res) => {
           const chunks: Buffer[] = [];
-          res.on('data', (c: Buffer) => chunks.push(c));
+          let size = 0;
+          res.on('data', (c: Buffer) => {
+            size += c.length;
+            // Past the bound nothing more is kept or waited for
+            if (req.maxBytes !== undefined && size > req.maxBytes) {
+              r.destroy();
+              fail(tooLarge());
+            } else chunks.push(c);
+          });
           res.on('end', () => {
             if (settled) return;
             settled = true;

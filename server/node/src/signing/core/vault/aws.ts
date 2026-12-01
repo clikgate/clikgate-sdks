@@ -1,6 +1,6 @@
 // AWS KMS (SPEC.md, "Key vaults"). The key stays in KMS; this sends it the signing input (Ed25519) or its SHA-256
 // (P-256) and reads the signature back. Plain HTTPS calls with AWS Signature Version 4, no client library.
-import { hexEncode, hmacSha256, sha256, utf8 } from '../bytes.js';
+import { asciiLower, hexEncode, hmacSha256, sha256, trimSpaces, utf8 } from '../bytes.js';
 import type { KeyRole, SigningKey } from '../keys.js';
 import { base64, cached, fromBase64, json, vaultKey, VaultError, type VaultSeams } from './shared.js';
 import { readSpki } from './spki.js';
@@ -33,7 +33,8 @@ export function signAwsRequest(request: {
   const headers: Record<string, string> = { ...request.headers, 'x-amz-date': stamp };
   if (request.credentials.sessionToken !== undefined) headers['x-amz-security-token'] = request.credentials.sessionToken;
   const signed: Record<string, string> = { host: url.host };
-  for (const [name, value] of Object.entries(headers)) signed[name.toLowerCase()] = value.trim().replace(/\s+/g, ' ');
+  // Header names in lowercase and values with their spaces drawn together: ASCII only, as everywhere in the core
+  for (const [name, value] of Object.entries(headers)) signed[asciiLower(name)] = trimSpaces(value).replace(/[ \t]+/g, ' ');
   const names = Object.keys(signed).sort();
   const query = [...url.searchParams.entries()]
     .map(([name, value]) => `${encodeURIComponent(name)}=${encodeURIComponent(value)}`)

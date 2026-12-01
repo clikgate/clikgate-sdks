@@ -16,16 +16,25 @@ import {
   FOLD_MAP,
   FOLD_REMOVE,
   INNER_SIGNS,
+  JOINED_MIDDLE,
+  LEFT_TO_RIGHT_MARK,
   LINE_BREAKS,
+  LINE_ENDS,
   MARKS,
   NEGATION_REACH,
-  NUMBER_SEPARATORS,
+  NUMBER_JOINERS,
+  PLACEHOLDERS,
+  PLACEHOLDER_SIGNS,
+  PLACEHOLDER_SOFT_SIGNS,
+  PLACEHOLDER_VALUES,
   QUESTION_MARKS,
   REPORT_REACH,
   REQUEST_GAP,
+  REQUEST_LANGUAGES,
   REQUEST_REACH,
   REQUEST_WORDS,
   RIGHT_TO_LEFT,
+  RIGHT_TO_LEFT_MARKS,
   SECRET_WORDS,
   SEPARATORS,
   SKELETON,
@@ -33,6 +42,7 @@ import {
   TOP_LEVEL_DOMAINS,
   UNICODE_TOP_LEVEL_DOMAINS,
   UNSPACED_SCRIPTS,
+  VALUE_CONTACT_WORDS,
   WARNING_REACH,
   inRanges,
 } from './data.js';
@@ -110,9 +120,9 @@ function skeleton(bare: string): string {
 export type TextDirection = 'plain' | 'mixed' | 'refused';
 
 /**
- * What a text does with the order it is read in (SPEC.md, "Hidden direction marks"): `refused` when it holds a
- * direction override, or a direction mark and no right-to-left letter; `mixed` when it holds direction marks next
- * to right-to-left letters (its words are then also read in reverse); `plain` otherwise.
+ * What a text does with the order it is shown in (SPEC.md, "The order a screen shows"): `refused` when it holds
+ * an embedding, an override or an isolate, or a direction mark and no right-to-left character; `mixed` when it
+ * holds a right-to-left character (it is then also read in the orders a screen shows it in); `plain` otherwise.
  */
 export function textDirection(value: string): TextDirection {
   let marks = false;
@@ -124,8 +134,198 @@ export function textDirection(value: string): TextDirection {
     if (DIRECTION_MARKS.includes(codePoint)) marks = true;
     else if (inRanges(codePoint, RIGHT_TO_LEFT)) rightToLeft = true;
   }
-  if (!marks) return 'plain';
-  return rightToLeft ? 'mixed' : 'refused';
+  if (rightToLeft) return 'mixed';
+  return marks ? 'refused' : 'plain';
+}
+
+// THE ORDER A SCREEN SHOWS
+
+const NEUTRAL = 0;
+const LEFT = 1;
+const RIGHT = 2;
+const DIGIT = 3;
+type Kind = typeof NEUTRAL | typeof LEFT | typeof RIGHT | typeof DIGIT;
+
+const kinds = new Map<number, Kind>();
+
+const digitLikes = new Map<number, boolean>();
+
+/** True when the code point is read as digits and nothing else (`7`, a digit of any script, a circled digit). */
+function digitLike(codePoint: number): boolean {
+  if (codePoint < 0x80) return codePoint >= 0x30 && codePoint <= 0x39;
+  const known = digitLikes.get(codePoint);
+  if (known !== undefined) return known;
+  const folded = fold(String.fromCodePoint(codePoint));
+  let digits = folded !== '';
+  for (const char of folded) if (char < '0' || char > '9') digits = false;
+  digitLikes.set(codePoint, digits);
+  return digits;
+}
+
+/**
+ * How a screen sets one code point: from the left (a letter, or anything that is read as one), from the right
+ * (the right-to-left characters), as a digit (which follows what stands before it), or with whatever stands
+ * around it (spaces, punctuation and signs).
+ */
+function kindOf(codePoint: number): Kind {
+  if (codePoint < 0x80) {
+    if ((codePoint >= 0x41 && codePoint <= 0x5a) || (codePoint >= 0x61 && codePoint <= 0x7a)) return LEFT;
+    return codePoint >= 0x30 && codePoint <= 0x39 ? DIGIT : NEUTRAL;
+  }
+  const known = kinds.get(codePoint);
+  if (known !== undefined) return known;
+  let kind: Kind = NEUTRAL;
+  if (codePoint === LEFT_TO_RIGHT_MARK) kind = LEFT;
+  else if (RIGHT_TO_LEFT_MARKS.includes(codePoint) || inRanges(codePoint, RIGHT_TO_LEFT)) kind = RIGHT;
+  else {
+    // By what it is read as: a letter of any script is set from the left, and so is a sign that is read as one
+    let letter = false;
+    let digits = true;
+    let any = false;
+    for (const char of fold(String.fromCodePoint(codePoint))) {
+      any = true;
+      const point = char.codePointAt(0) as number;
+      if (char < '0' || char > '9') digits = false;
+      if ((char >= 'a' && char <= 'z') || (point >= 0x80 && !inRanges(point, SEPARATORS) && !isMark(point))) letter = true;
+    }
+    kind = !any ? NEUTRAL : letter ? LEFT : digits ? DIGIT : NEUTRAL;
+  }
+  kinds.set(codePoint, kind);
+  return kind;
+}
+
+interface Segment {
+  from: number;
+  to: number;
+  /** `LEFT` or `RIGHT` for a part, `NEUTRAL` for what stands between two parts or at an end of the line. */
+  side: Kind;
+}
+
+/**
+ * One line cut into its parts (SPEC.md, "The order a screen shows"). Every character has a side: a letter the
+ * left, a right-to-left character the right, a digit the side of the last letter or right-to-left character
+ * before it (of the first one of the line when none stands before it; the left when the line has none), and a
+ * mark the side of what it stands on. A part is a longest run of characters of one side, with what stands between
+ * them. What stands between two parts, and at the ends of the line, belongs to neither.
+ */
+function segmentsOf(line: readonly number[], neutral: Uint8Array | null, offset: number): { segments: Segment[]; first: Kind; parts: number } {
+  const sides = new Uint8Array(line.length);
+  let first: Kind = NEUTRAL;
+  for (let i = 0; i < line.length; i += 1) {
+    const kind = neutral !== null && neutral[offset + i] === 1 ? NEUTRAL : kindOf(line[i] as number);
+    sides[i] = kind;
+    if (first === NEUTRAL && (kind === LEFT || kind === RIGHT)) first = kind;
+  }
+  let last: Kind = first === NEUTRAL ? LEFT : first;
+  for (let i = 0; i < line.length; i += 1) {
+    const point = line[i] as number;
+    if (i > 0 && point >= 0x300 && isMark(point)) sides[i] = sides[i - 1] as number;
+    else if (sides[i] === DIGIT) sides[i] = last;
+    else if (sides[i] !== NEUTRAL) last = sides[i] as Kind;
+  }
+  const segments: Segment[] = [];
+  let parts = 0;
+  let at = 0;
+  while (at < line.length) {
+    if (sides[at] === NEUTRAL) {
+      let end = at;
+      while (end < line.length && sides[end] === NEUTRAL) end += 1;
+      segments.push({ from: at, to: end, side: NEUTRAL });
+      at = end;
+      continue;
+    }
+    const side = sides[at] as Kind;
+    let end = at + 1;
+    for (let next = end; next < line.length; next += 1) {
+      if (sides[next] === NEUTRAL) continue;
+      if (sides[next] !== side) break;
+      end = next + 1;
+    }
+    segments.push({ from: at, to: end, side });
+    parts += 1;
+    at = end;
+  }
+  return { segments, first, parts };
+}
+
+/**
+ * A right-to-left part as a screen sets it, read from the left: its characters in reverse, with every number
+ * kept as it is. A number is a run of digits, with any one of `+ - , . / :` that has a digit directly on both
+ * sides; a mark and an invisible character stay with what they follow.
+ */
+function mirrored(part: readonly number[]): number[] {
+  const units: Array<{ points: number[]; digit: boolean; joiner: boolean }> = [];
+  for (const point of part) {
+    const tail = units[units.length - 1];
+    if (tail !== undefined && point >= 0x80 && (isMark(point) || inRanges(point, FOLD_REMOVE))) tail.points.push(point);
+    else units.push({ points: [point], digit: digitLike(point), joiner: point < 0x80 && NUMBER_JOINERS.includes(String.fromCodePoint(point)) });
+  }
+  const atoms: number[][] = [];
+  for (let i = 0; i < units.length; i += 1) {
+    const unit = units[i] as (typeof units)[number];
+    const before = units[i - 1];
+    const tail = atoms[atoms.length - 1];
+    const joins =
+      (unit.digit && before !== undefined && (before.digit || (before.joiner && units[i - 2]?.digit === true))) || (unit.joiner && before?.digit === true && units[i + 1]?.digit === true);
+    if (joins && tail !== undefined) tail.push(...unit.points);
+    else atoms.push([...unit.points]);
+  }
+  const out: number[] = [];
+  for (let i = atoms.length - 1; i >= 0; i -= 1) out.push(...(atoms[i] as number[]));
+  return out;
+}
+
+/** The orders a text with right-to-left characters is read in besides the one it was sent in. */
+export interface DisplayOrders {
+  /**
+   * The text as an eye reads it from the left: with every line set from its first letter or right-to-left
+   * character, with every line set from the left, and with every line set from the right. Those that differ.
+   */
+  readonly fromLeft: readonly string[];
+  /** The text as an eye reads it from the right, where that differs from the order it was sent in. */
+  readonly fromRight: readonly string[];
+}
+
+/**
+ * The orders a screen shows a text in (SPEC.md, "The order a screen shows"). A screen sets every line by
+ * itself. In a line set from the right, the parts that run from the left stand in reverse order; in a line set
+ * from the left, an eye that reads from the right meets the parts in reverse order. `neutral` marks characters
+ * that take no side (the placeholders, which a phone fills in as a piece of their own).
+ */
+export function displayOrders(value: string, neutral: Uint8Array | null = null): DisplayOrders {
+  const points = Array.from(value, (char) => char.codePointAt(0) as number);
+  // 0: from the left, each line from its first strong character; 1: every line from the left; 2: every line
+  // from the right; 3: from the right, each line from its first strong character; 4: from the right, every line
+  // from the left
+  const out: number[][] = [[], [], [], [], []];
+  let start = 0;
+  for (let at = 0; at <= points.length; at += 1) {
+    const end = at === points.length || LINE_ENDS.includes(String.fromCodePoint(points[at] as number));
+    if (!end) continue;
+    const line = points.slice(start, at);
+    const { segments, first, parts } = segmentsOf(line, neutral, start);
+    const piece = (segment: Segment, mirror: boolean): number[] => {
+      const part = line.slice(segment.from, segment.to);
+      return mirror && segment.side === RIGHT ? mirrored(part) : part;
+    };
+    const write = (target: number[], turn: boolean, mirror: boolean): void => {
+      if (turn && parts >= 2) for (let i = segments.length - 1; i >= 0; i -= 1) target.push(...piece(segments[i] as Segment, mirror));
+      else for (const segment of segments) target.push(...piece(segment, mirror));
+    };
+    write(out[0] as number[], first === RIGHT, true);
+    write(out[1] as number[], false, true);
+    write(out[2] as number[], true, true);
+    write(out[3] as number[], first === LEFT, false);
+    write(out[4] as number[], true, false);
+    if (at < points.length) for (const target of out) target.push(points[at] as number);
+    start = at + 1;
+  }
+  const texts = out.map((item) => text(item));
+  const fromLeft: string[] = [];
+  for (const item of texts.slice(0, 3)) if (!fromLeft.includes(item)) fromLeft.push(item);
+  const fromRight: string[] = [];
+  for (const item of texts.slice(3)) if (item !== value && !fromRight.includes(item)) fromRight.push(item);
+  return { fromLeft, fromRight };
 }
 
 // WORDS
@@ -156,6 +356,26 @@ interface Token {
   commaBefore: boolean;
   /** The sentence part this word is in ends with a question mark. */
   question: boolean;
+  /** The name of the placeholder this word is: a place a phone fills in, and no word of the text. */
+  placeholder?: string;
+}
+
+/** One past the `}` of the placeholder that starts at `at` (`{`, one of the five names, `}`), with its name; else null. */
+function placeholderAt(chars: readonly string[], at: number): { end: number; name: string } | null {
+  if (chars[at] !== '{') return null;
+  for (const name of PLACEHOLDERS) {
+    if (chars[at + name.length + 1] !== '}') continue;
+    let same = true;
+    for (let i = 0; i < name.length && same; i += 1) same = chars[at + 1 + i] === name[i];
+    if (same) return { end: at + name.length + 2, name };
+  }
+  return null;
+}
+
+/** True for a word character from U+0080 that isn't a mark: a letter or a digit that folding left in its own script. */
+function isForeign(char: string): boolean {
+  const codePoint = char.codePointAt(0) as number;
+  return codePoint >= 0x80 && !inRanges(codePoint, SEPARATORS) && !isMark(codePoint);
 }
 
 /**
@@ -164,11 +384,16 @@ interface Token {
  * - With `keepSigns`, a run of `@ $ ! |` with an ASCII letter or digit on both sides is part of the word.
  * - A sentence part ends at a character of `CLAUSE_ENDS` that doesn't have a word character directly on both
  *   sides, and at a blank line. One line break is a space.
+ * - With `latin` (the Latin reading): a word also ends where an ASCII letter or digit meets a letter of another
+ *   script, and a word of one such letter is no word. So a letter of another script that stands between two
+ *   words like a hyphen parts them and nothing more.
+ * - A placeholder (`{campaign_name}`) is one word, which matches no entry: what a phone puts there is not known.
  */
-function tokens(folded: string, keepSigns: boolean): Token[] {
+function tokens(folded: string, keepSigns: boolean, latin = false): Token[] {
   const chars = Array.from(folded);
   const out: Token[] = [];
   let current = '';
+  let foreign = false;
   let pendingBreak = false;
   let pendingComma = false;
   let clauseStart = 0;
@@ -176,7 +401,9 @@ function tokens(folded: string, keepSigns: boolean): Token[] {
   const flush = (): void => {
     if (current === '') return;
     const bare = withoutMarks(current);
-    if (bare !== '') {
+    let length = 0;
+    for (const _ of bare) length += 1;
+    if (bare !== '' && !(latin && foreign && length === 1)) {
       if (pendingBreak) clauseStart = out.length;
       out.push({ raw: current, bare, key: skeleton(bare), single: bare.length === 1 && isAsciiWord(bare), breakBefore: pendingBreak && out.length > 0, commaBefore: pendingComma && out.length > 0, question: false });
       pendingBreak = false;
@@ -186,7 +413,24 @@ function tokens(folded: string, keepSigns: boolean): Token[] {
   };
   for (let i = 0; i < chars.length; i += 1) {
     const char = chars[i] as string;
+    const filled = char === '{' ? placeholderAt(chars, i) : null;
+    if (filled !== null) {
+      flush();
+      const word = `{${filled.name}}`;
+      if (pendingBreak) clauseStart = out.length;
+      out.push({ raw: word, bare: word, key: word, single: false, breakBefore: pendingBreak && out.length > 0, commaBefore: pendingComma && out.length > 0, question: false, placeholder: filled.name });
+      pendingBreak = false;
+      pendingComma = false;
+      lineBreaks = 0;
+      i = filled.end - 1;
+      continue;
+    }
     if (isWordChar(char)) {
+      if (latin && !isMark(char.codePointAt(0) as number)) {
+        const other = isForeign(char);
+        if (current !== '' && other !== foreign) flush();
+        foreign = other;
+      }
       current += char;
       lineBreaks = 0;
       continue;
@@ -245,25 +489,9 @@ function joinedSingles(plain: readonly Token[]): Token[] | null {
   return joined ? out : null;
 }
 
-/** The same words in reverse order: how a line set from right to left shows them. */
-function reversed(stream: readonly Token[]): Token[] {
-  const out: Token[] = [];
-  for (let i = stream.length - 1; i >= 0; i -= 1) {
-    const after = stream[i + 1];
-    out.push({ ...(stream[i] as Token), breakBefore: i < stream.length - 1 && (after as Token).breakBefore, commaBefore: i < stream.length - 1 && (after as Token).commaBefore });
-  }
-  return out;
-}
-
-/**
- * Every way a text's words are read: as they are; with `@ $ ! |` between letters as separators instead of
- * letters, when that differs; each of those with runs of single characters joined, when there are any; and, for a
- * text that mixes directions, all of these in reverse.
- */
-function streamsOf(prepared: PreparedText): Token[][] {
-  if (prepared.streams !== null) return prepared.streams as Token[][];
-  const folded = prepared.folded;
-  const kept = tokens(folded, true);
+/** The readings of one folded text: with the signs inside words kept and as separators, each with single characters joined. */
+function readingsOf(folded: string, latin: boolean, into: Token[][]): void {
+  const kept = tokens(folded, true, latin);
   const base: Token[][] = [kept];
   let signs = false;
   for (const token of kept) {
@@ -271,16 +499,53 @@ function streamsOf(prepared: PreparedText): Token[][] {
       if (token.raw.includes(sign)) signs = true;
     }
   }
-  if (signs) base.push(tokens(folded, false));
-  const streams: Token[][] = [];
+  if (signs) base.push(tokens(folded, false, latin));
   for (const stream of base) {
-    streams.push(stream);
+    into.push(stream);
     const joined = joinedSingles(stream);
-    if (joined !== null) streams.push(joined);
+    if (joined !== null) into.push(joined);
   }
-  if (prepared.direction === 'mixed') for (const stream of [...streams]) streams.push(reversed(stream));
+}
+
+/** True when a folded text holds a letter or a digit of a script other than the Latin one. */
+function hasForeign(folded: string): boolean {
+  for (const char of folded) if (char >= '\u0080' && isForeign(char)) return true;
+  return false;
+}
+
+/**
+ * Every way a text's words are read (SPEC.md, "Readings"):
+ * - as the text was sent: with `@ $ ! |` between letters as letters, and as separators when that differs; each
+ *   of those with runs of single characters joined, when there are any;
+ * - the same in the Latin reading, for a text that holds a letter of another script;
+ * - for a text with right-to-left characters, the same for every order a screen shows it in: the orders an eye
+ *   reads from the left in the Latin reading, the orders an eye reads from the right in full.
+ */
+function streamsOf(prepared: PreparedText): Token[][] {
+  if (prepared.streams !== null) return prepared.streams as Token[][];
+  const streams: Token[][] = [];
+  readingsOf(prepared.folded, false, streams);
+  if (prepared.direction === 'mixed') {
+    const orders = ordersOf(prepared);
+    for (const folded of orders.fromLeft) readingsOf(folded, true, streams);
+    for (const folded of orders.fromRight) readingsOf(folded, false, streams);
+  } else if (hasForeign(prepared.folded)) {
+    readingsOf(prepared.folded, true, streams);
+  }
   prepared.streams = streams;
   return streams;
+}
+
+/** The orders a screen shows a text in, each folded. Empty for a text without right-to-left characters. */
+function ordersOf(prepared: PreparedText): DisplayOrders {
+  if (prepared.orders === null) {
+    if (prepared.direction !== 'mixed') prepared.orders = { fromLeft: [], fromRight: [] };
+    else {
+      const orders = displayOrders(prepared.value);
+      prepared.orders = { fromLeft: orders.fromLeft.map(fold), fromRight: orders.fromRight.map(fold) };
+    }
+  }
+  return prepared.orders;
 }
 
 /** A text folded once, for the three rules that look at it. */
@@ -292,13 +557,15 @@ export interface PreparedText {
   readonly foldedLength: number;
   /** @internal */
   streams: unknown[] | null;
+  /** @internal */
+  orders: DisplayOrders | null;
 }
 
 export function prepareText(value: string): PreparedText {
   const folded = fold(value);
   let foldedLength = 0;
   for (const _ of folded) foldedLength += 1;
-  return { value, folded, direction: textDirection(value), foldedLength, streams: null };
+  return { value, folded, direction: textDirection(value), foldedLength, streams: null, orders: null };
 }
 
 const prepared = (value: string | PreparedText): PreparedText => (typeof value === 'string' ? prepareText(value) : value);
@@ -354,18 +621,25 @@ function entries(items: readonly string[]): Entry[] {
   return out;
 }
 
+/** True for a placeholder whose value may be any few words (a name), as opposed to an amount or the app's own count. */
+const anyWords = (token: Token): boolean => token.placeholder !== undefined && PLACEHOLDER_VALUES[token.placeholder]?.words === true;
+
 const plural = (key: string, want: string): boolean => key.length > want.length && key.startsWith(want) && (key.length === want.length + 1 ? key.endsWith('s') : key.length === want.length + 2 && key.endsWith('es'));
 
 /**
  * One past the last word when the words of an entry stand at `at`, inside one sentence part; else -1.
  * A loose word matches a text word with the same letters once marks are set aside and look-alikes are read as
- * letters; it may also be two neighbouring text words run together (`pass word`). With `noun`, a final `s` or
- * `es` on the text word is allowed. An exact word matches only itself, marks included.
+ * letters; it may also be two neighbouring text words run together (`pass word`), or three when the middle one
+ * is short (`pass wo rd`). With `noun`, a final `s` or `es` on the text word is allowed. An exact word matches
+ * only itself, marks included.
  */
 function wordsEnd(stream: readonly Token[], at: number, item: Pick<Entry, 'kind' | 'raws' | 'keys'>, noun: boolean, index = 0): number {
   if (index === item.keys.length) return at;
   const token = stream[at];
   if (token === undefined || (index > 0 && token.breakBefore)) return -1;
+  // A placeholder whose value may be any words stands for any one word of an entry of several words: what a
+  // phone puts there may be the word that is missing ("Enter your {campaign_name} code")
+  if (token.placeholder !== undefined) return item.keys.length >= 2 && anyWords(token) ? wordsEnd(stream, at + 1, item, noun, index + 1) : -1;
   if (item.kind === 'exact') return token.raw === item.raws[index] ? wordsEnd(stream, at + 1, item, noun, index + 1) : -1;
   const want = item.keys[index] as string;
   if (token.key === want || (noun && plural(token.key, want))) {
@@ -373,11 +647,30 @@ function wordsEnd(stream: readonly Token[], at: number, item: Pick<Entry, 'kind'
     if (end >= 0) return end;
   }
   const next = stream[at + 1];
-  if (next !== undefined && !next.breakBefore && !next.commaBefore) {
+  if (next !== undefined && !next.breakBefore && !next.commaBefore && next.placeholder === undefined) {
     const key = token.key + next.key;
-    if (key === want || (noun && plural(key, want))) return wordsEnd(stream, at + 2, item, noun, index + 1);
+    if (key === want || (noun && plural(key, want))) {
+      const end = wordsEnd(stream, at + 2, item, noun, index + 1);
+      if (end >= 0) return end;
+    }
+    // Three neighbouring words, when the middle one is short: "pass wo rd"
+    const third = joinsThree(stream, at) ? (stream[at + 2] as Token) : undefined;
+    if (third !== undefined) {
+      const three = key + third.key;
+      if (three === want || (noun && plural(three, want))) return wordsEnd(stream, at + 3, item, noun, index + 1);
+    }
   }
   return -1;
+}
+
+/** True when the words at `at`, `at + 1` and `at + 2` may be read as one: no sentence end, comma or placeholder between or among them, and a middle word of at most `JOINED_MIDDLE` characters. */
+function joinsThree(stream: readonly Token[], at: number): boolean {
+  const middle = stream[at + 1];
+  const last = stream[at + 2];
+  if (middle === undefined || last === undefined || last.breakBefore || last.commaBefore || last.placeholder !== undefined) return false;
+  let length = 0;
+  for (const _ of middle.bare) length += 1;
+  return length <= JOINED_MIDDLE;
 }
 
 /** Entries by their first word, so a text is walked once whatever the length of the list. */
@@ -385,12 +678,15 @@ class Index<T extends { kind: EntryKind; raws: string[]; keys: string[] }> {
   private readonly loose = new Map<string, T[]>();
   private readonly exact = new Map<string, T[]>();
   private readonly order = new Map<T, number>();
+  /** The entries of several words, in the order of the list: what a placeholder may be the first word of. */
+  private readonly several: T[] = [];
   readonly size: number;
 
   constructor(items: readonly T[]) {
     this.size = items.length;
     for (const item of items) {
       this.order.set(item, this.order.size);
+      if (item.keys.length >= 2) this.several.push(item);
       const map = item.kind === 'exact' ? this.exact : this.loose;
       const first = (item.kind === 'exact' ? item.raws[0] : item.keys[0]) as string;
       const list = map.get(first);
@@ -402,6 +698,7 @@ class Index<T extends { kind: EntryKind; raws: string[]; keys: string[] }> {
   /** The entries that could start at `at`, in the order of the list. */
   candidates(stream: readonly Token[], at: number, noun: boolean): T[] {
     const token = stream[at] as Token;
+    if (token.placeholder !== undefined) return anyWords(token) ? this.several : [];
     const out: T[] = [];
     const add = (list: T[] | undefined): void => {
       if (list === undefined) return;
@@ -410,7 +707,10 @@ class Index<T extends { kind: EntryKind; raws: string[]; keys: string[] }> {
     add(this.exact.get(token.raw));
     const keys = [token.key];
     const next = stream[at + 1];
-    if (next !== undefined && !next.breakBefore && !next.commaBefore) keys.push(token.key + next.key);
+    if (next !== undefined && !next.breakBefore && !next.commaBefore && next.placeholder === undefined) {
+      keys.push(token.key + next.key);
+      if (joinsThree(stream, at)) keys.push(token.key + next.key + (stream[at + 2] as Token).key);
+    }
     for (const key of keys) {
       add(this.loose.get(key));
       if (noun && key.endsWith('s')) {
@@ -558,21 +858,34 @@ function patternEnd(stream: readonly Token[], item: Pattern, at: number): number
 
 interface RequestGroup {
   requests: Index<Pattern>;
-  /** Every single word of every request entry, for "share, send or give". */
-  requestKeys: Set<string>;
-  requestRaws: Set<string>;
   after: Index<Entry>;
+  own: WordSet;
+  secondPerson: WordSet;
   negations: Entry[];
-  bridges: WordSet;
+  subjectNegations: Entry[];
+  prepositions: WordSet;
+  determiners: WordSet;
+  pronouns: WordSet;
+  auxiliaries: WordSet;
+  linked: WordSet;
+  particles: WordSet;
+  conjunctions: WordSet;
+  softeners: WordSet;
+  emphasis: WordSet;
   voidBefore: WordSet;
   conditions: Entry[];
   ask: WordSet;
   objects: WordSet;
   to: WordSet;
+  askingForms: WordSet;
+  announcing: WordSet;
   hostile: WordSet;
   neutral: WordSet;
   warnings: WordSet;
-  voidAfter: WordSet;
+  verdicts: WordSet;
+  being: WordSet;
+  articles: WordSet;
+  refusals: WordSet;
   firstPerson: WordSet;
   /**
    * This language's own words that are written with a mark and would otherwise read as a secret word without it
@@ -599,38 +912,43 @@ export function secretRequestRules(languages: readonly string[], extraSecrets: r
     if (words === undefined) continue;
     secretWords.push(...(SECRET_WORDS[language] ?? []));
     const requests = [...words.requests, ...extraRequests].map(pattern).filter((item): item is Pattern => item !== null);
-    const requestKeys = new Set<string>();
-    const requestRaws = new Set<string>();
     const ownMarked = new Set<string>();
-    for (const item of requests) {
-      for (const part of item.parts) {
-        for (let i = 0; i < part.keys.length; i += 1) {
-          if (part.kind === 'exact') requestRaws.add(part.raws[i] as string);
-          else requestKeys.add(part.keys[i] as string);
-        }
-      }
-    }
-    for (const list of [words.requests, words.after, words.negations, words.bridges, words.conditions]) {
+    for (const list of [words.requests, words.after, words.negations, words.auxiliaries, words.linked, words.conjunctions, words.softeners, words.conditions]) {
       for (const item of entries(list)) {
         if (item.kind === 'exact' && item.raws.length === 1 && item.raws[0] !== item.bares[0]) ownMarked.add(item.raws[0] as string);
       }
     }
+    const several = (list: readonly string[]): Entry[] => entries(list).filter((item) => item.kind !== 'unspaced');
     groups.push({
       requests: new Index(requests),
-      requestKeys,
-      requestRaws,
-      after: new Index(entries(words.after).filter((item) => item.kind !== 'unspaced')),
-      negations: entries(words.negations).filter((item) => item.kind !== 'unspaced'),
-      bridges: new WordSet(words.bridges),
+      after: new Index(several(words.after)),
+      own: new WordSet(words.own),
+      secondPerson: new WordSet(words.secondPerson),
+      negations: several(words.negations),
+      subjectNegations: several(words.subjectNegations),
+      prepositions: new WordSet(words.prepositions),
+      determiners: new WordSet(words.determiners),
+      pronouns: new WordSet(words.pronouns),
+      auxiliaries: new WordSet(words.auxiliaries),
+      linked: new WordSet(words.linked),
+      particles: new WordSet(words.particles),
+      conjunctions: new WordSet(words.conjunctions),
+      softeners: new WordSet(words.softeners),
+      emphasis: new WordSet(words.emphasis),
       voidBefore: new WordSet(words.voidBefore),
-      conditions: entries(words.conditions).filter((item) => item.kind !== 'unspaced'),
+      conditions: several(words.conditions),
       ask: new WordSet(words.ask),
       objects: new WordSet(words.objects),
       to: new WordSet(words.to),
+      askingForms: new WordSet(words.askingForms),
+      announcing: new WordSet(words.announcing),
       hostile: new WordSet(words.hostile),
       neutral: new WordSet(words.neutral),
       warnings: new WordSet(words.warnings),
-      voidAfter: new WordSet(words.voidAfter),
+      verdicts: new WordSet(words.verdicts),
+      being: new WordSet(words.being),
+      articles: new WordSet(words.articles),
+      refusals: new WordSet(words.refusals),
       firstPerson: new WordSet(words.firstPerson),
       ownMarked,
     });
@@ -638,24 +956,124 @@ export function secretRequestRules(languages: readonly string[], extraSecrets: r
   return { groups, secrets: new Index(groups.length === 0 ? [] : entries([...secretWords, ...extraSecrets]).filter((item) => item.kind !== 'unspaced')) };
 }
 
-const isRequestWord = (group: RequestGroup, token: Token): boolean => group.requestKeys.has(token.key) || group.requestRaws.has(token.raw);
+/**
+ * The request entries of one group as they stand in one reading: for each word, one past the last word of the
+ * longest request entry that starts there (0: none), and for each word that such an entry ends on, where the
+ * entry starts (-1: none; the longest entry when several end there).
+ */
+interface Requests {
+  ends: Int32Array;
+  startOf: Int32Array;
+  entries: Array<Pattern | null>;
+}
 
-/** Where a negation that reaches the word at `at` starts, or -1: see {@link negated}. */
-function negationBefore(group: RequestGroup, stream: readonly Token[], at: number): number {
-  for (let i = at - 1, steps = 0; i >= 0 && steps < NEGATION_REACH; i -= 1, steps += 1) {
+function requestsOf(group: RequestGroup, stream: readonly Token[]): Requests {
+  const ends = new Int32Array(stream.length);
+  const startOf = new Int32Array(stream.length).fill(-1);
+  const found: Array<Pattern | null> = new Array<Pattern | null>(stream.length).fill(null);
+  for (let at = 0; at < stream.length; at += 1) {
+    let best: Pattern | null = null;
+    let bestEnd = -1;
+    for (const request of group.requests.candidates(stream, at, false)) {
+      const end = patternEnd(stream, request, at);
+      if (end >= 0 && (best === null || request.words > best.words)) {
+        best = request;
+        bestEnd = end;
+      }
+    }
+    if (best === null) continue;
+    ends[at] = bestEnd;
+    found[at] = best;
+    if (startOf[bestEnd - 1] === -1) startOf[bestEnd - 1] = at;
+  }
+  return { ends, startOf, entries: found };
+}
+
+/** Where a negation that ends on the word at `end` starts, or -1. A negation right after a word of `voidBefore` is none ("why not"). */
+function negationEnding(group: RequestGroup, stream: readonly Token[], end: number): number {
+  for (const negation of group.negations) {
+    const start = end - negation.bares.length + 1;
+    if (!strictAt(stream, start, negation)) continue;
+    const voided = start > 0 && !(stream[start] as Token).breakBefore && group.voidBefore.has(stream[start - 1]);
+    if (!voided) return start;
+  }
+  return -1;
+}
+
+/**
+ * Where a negation that reaches the word at `at` starts, or -1 (SPEC.md, "It is negated"). Going left from the
+ * word, inside its sentence part, a negation must be reached through the words of one verb group:
+ * - a word of `auxiliaries`;
+ * - a word of `linked` (an object or a verb of its own), when what follows it, after any more of them and any
+ *   `particles`, is a word of `to` or of `conjunctions`;
+ * - a word of `conjunctions`, directly before a request entry or a word of `ask`;
+ * - a word of `softeners`, directly after a negation, a word of `auxiliaries` or a word of `to`;
+ * - a whole request entry, when a comma or a word of `conjunctions` follows it ("never share, send or give").
+ * A comma is crossed only after such a request entry, and between a negation and a word of `emphasis` ("never,
+ * ever"). A negation that is the one who acts (`no`, `nobody`) may be parted from the verb group by its noun.
+ */
+function negationBefore(group: RequestGroup, stream: readonly Token[], at: number, requests: Requests): number {
+  let i = at - 1;
+  for (let steps = 0; i >= 0 && steps < NEGATION_REACH; steps += 1) {
     const next = stream[i + 1] as Token;
     const current = stream[i] as Token;
     if (next.breakBefore) return -1;
-    if (next.commaBefore && !isRequestWord(group, current)) return -1;
-    for (const negation of group.negations) {
-      const start = i - negation.bares.length + 1;
-      if (!strictAt(stream, start, negation)) continue;
-      // "why not", "why don't you": a suggestion, not a negation
-      const voided = start > 0 && !(stream[start] as Token).breakBefore && group.voidBefore.has(stream[start - 1]);
-      if (!voided) return start;
+    const start = negationEnding(group, stream, i);
+    const entryStart = requests.startOf[i] as number;
+    const coordinated = entryStart >= 0 && (next.commaBefore || group.conjunctions.has(next));
+    if (next.commaBefore && !coordinated && !(start >= 0 && group.emphasis.has(next))) return -1;
+    if (start >= 0) return start;
+    if (coordinated) {
+      i = entryStart - 1;
+      continue;
     }
-    if (!group.bridges.has(current) && !isRequestWord(group, current)) return -1;
+    if (group.auxiliaries.has(current)) {
+      i -= 1;
+      continue;
+    }
+    if (group.linked.has(current)) {
+      let j = i + 1;
+      while (j < at && !(stream[j] as Token).breakBefore && (group.linked.has(stream[j]) || group.particles.has(stream[j]))) j += 1;
+      if (j < at && (group.to.has(stream[j]) || group.conjunctions.has(stream[j]))) {
+        i -= 1;
+        continue;
+      }
+    }
+    if (group.conjunctions.has(current) && ((requests.ends[i + 1] as number) > 0 || group.ask.has(next))) {
+      i -= 1;
+      continue;
+    }
+    if (group.softeners.has(current) && i > 0 && !current.breakBefore && (negationEnding(group, stream, i - 1) >= 0 || group.auxiliaries.has(stream[i - 1]) || group.to.has(stream[i - 1]))) {
+      i -= 1;
+      continue;
+    }
+    // The noun of a negation that is the one who acts, directly before the first auxiliary of the verb group:
+    // "no agent will ask", "no one from our team will ask"
+    if (!group.auxiliaries.has(next) || current.commaBefore) return -1;
+    return subjectNegation(group, stream, i);
   }
+  return -1;
+}
+
+/** Where the negation starts whose noun is the word at `noun`, or -1: see {@link negationBefore}. */
+function subjectNegation(group: RequestGroup, stream: readonly Token[], noun: number): number {
+  // A pronoun is no noun: "no we will ask you" is "no", and then a sentence of its own
+  if (group.pronouns.has(stream[noun]) || group.firstPerson.has(stream[noun])) return -1;
+  const ending = (end: number): number => {
+    if (end < 0 || (stream[end + 1] as Token).breakBefore || (stream[end + 1] as Token).commaBefore) return -1;
+    for (const negation of group.subjectNegations) {
+      const start = end - negation.bares.length + 1;
+      if (strictAt(stream, start, negation)) return start;
+    }
+    return -1;
+  };
+  // "no agent will"
+  const direct = ending(noun - 1);
+  if (direct >= 0) return direct;
+  // "no one from PayEase will", "nobody at the bank will"
+  let before = noun - 1;
+  if (before >= 1 && !(stream[noun] as Token).breakBefore && !(stream[noun] as Token).commaBefore && group.determiners.has(stream[before])) before -= 1;
+  if (before >= 1 && !(stream[before + 1] as Token).breakBefore && !(stream[before + 1] as Token).commaBefore && group.prepositions.has(stream[before])) return ending(before - 1);
   return -1;
 }
 
@@ -672,75 +1090,126 @@ function conditionBefore(group: RequestGroup, stream: readonly Token[], before: 
 }
 
 /**
- * True when the word at `at` is negated: going left through bridge words and other request words only, inside the
- * sentence part, a negation is reached. A comma may be crossed only right after a request word ("never share,
- * send or give"). A negation with a condition word to its left and no comma between is a threat, not a negation
- * ("if you don't verify your BVN, …").
+ * True when the word at `at` is negated: a negation reaches it (see {@link negationBefore}), and no condition
+ * word stands left of that negation with no comma between ("if you don't verify your BVN, …" is a threat).
  */
-function negated(group: RequestGroup, stream: readonly Token[], at: number): boolean {
-  const start = negationBefore(group, stream, at);
+function negated(group: RequestGroup, stream: readonly Token[], at: number, requests: Requests): boolean {
+  const start = negationBefore(group, stream, at, requests);
   return start >= 0 && !conditionBefore(group, stream, start);
 }
 
-/** True when a warning stands in the words `from` up to `to`: a warning word that isn't negated, or a negation that isn't followed by a word of `voidAfter`. */
+/**
+ * True when a warning stands in the words `from` up to `to` (SPEC.md, "A warning"):
+ * - a word of `warnings` ("report", "ignore") with no negation before it among these words;
+ * - a word of `verdicts` ("scam", "a scammer") directly after a word of `being`, or after one and a word of
+ *   `articles` ("it is a scam");
+ * - a negation followed by a word of `refusals` ("do not respond", "never share"), with at most two words of
+ *   `auxiliaries` and `softeners` between them and no comma.
+ */
 function warningIn(group: RequestGroup, stream: readonly Token[], from: number, to: number): boolean {
-  for (let i = Math.max(0, from); i < to && i < stream.length; i += 1) {
+  let negation = false;
+  const first = Math.max(0, from);
+  for (let i = first; i < to && i < stream.length; i += 1) {
     const token = stream[i] as Token;
-    if (group.warnings.has(token)) {
-      const before = i > 0 && !token.breakBefore ? negationEndingAt(group, stream, i - 1) : false;
-      if (!before) return true;
+    if (group.warnings.has(token) && !negation) return true;
+    if (group.verdicts.has(token) && i > first && !token.breakBefore && !token.commaBefore) {
+      const one = stream[i - 1] as Token;
+      if (group.being.has(one)) return true;
+      if (group.articles.has(one) && i - 1 > first && !one.breakBefore && !one.commaBefore && group.being.has(stream[i - 2])) return true;
     }
-    for (const negation of group.negations) {
-      if (!strictAt(stream, i, negation)) continue;
-      const end = i + negation.bares.length;
-      const one = stream[end];
-      const two = stream[end + 1];
-      const voided = (one !== undefined && !one.breakBefore && group.voidAfter.has(one)) || (one !== undefined && two !== undefined && !one.breakBefore && !two.breakBefore && group.voidAfter.has(two));
-      if (!voided) return true;
+    for (const entry of group.negations) {
+      if (!strictAt(stream, i, entry)) continue;
+      negation = true;
+      let next = i + entry.bares.length;
+      const open = (index: number): boolean => index < stream.length && !(stream[index] as Token).breakBefore && !(stream[index] as Token).commaBefore;
+      for (let passed = 0; passed < 2 && open(next) && (group.auxiliaries.has(stream[next]) || group.softeners.has(stream[next])); passed += 1) next += 1;
+      if (open(next) && group.refusals.has(stream[next])) return true;
     }
   }
   return false;
 }
 
-function negationEndingAt(group: RequestGroup, stream: readonly Token[], end: number): boolean {
-  return group.negations.some((negation) => strictAt(stream, end - negation.bares.length + 1, negation));
+/**
+ * True when the hostile word at `subject` is the one who asks with the word at `ask`: between them stand only
+ * words of `auxiliaries`, and then, at most, a verb of its own (a word of `neutral`: "call", "text") with up to
+ * three more words and a word of `conjunctions` directly before the asking word ("scammers may text you a link
+ * and ask …"); no comma stands anywhere between. "To stop fraudsters, an agent may ask" names nobody who asks.
+ */
+function asksWith(group: RequestGroup, stream: readonly Token[], subject: number, ask: number): boolean {
+  for (let k = subject + 1; k <= ask; k += 1) if ((stream[k] as Token).commaBefore) return false;
+  let k = subject + 1;
+  while (k < ask && group.auxiliaries.has(stream[k])) k += 1;
+  if (k === ask) return true;
+  if (!group.neutral.has(stream[k]) || !group.conjunctions.has(stream[ask - 1]) || ask - 1 - (k + 1) > 3) return false;
+  for (let j = k + 1; j < ask - 1; j += 1) if (group.firstPerson.has(stream[j])) return false;
+  return true;
 }
 
 /**
- * True when the request at `at` is someone else's, reported in a warning: "if anyone asks you to share your PIN,
- * report it". Left of the request word: the `to` word, then who is asked, then the asking word; and within
- * `REPORT_REACH` words before that, who asks, with no first-person word anywhere in between. A subject of
- * `hostile` ("scammers") is a warning by itself. A subject of `neutral` ("anyone", "a call") is one only when the
- * text says so: a warning stands before the subject, or a condition word stands before it and a warning after
- * the secret, all inside the sentence part.
+ * True when the request that starts at `at` and ends before `end` is someone else's, reported in a warning
+ * (SPEC.md, "It is someone else's, in a warning"): "if anyone asks you to share your PIN, report it".
  */
-function reported(group: RequestGroup, stream: readonly Token[], at: number, secretEnd: number): boolean {
-  if (at < 2 || (stream[at] as Token).breakBefore || !group.to.has(stream[at - 1])) return false;
-  let i = at - 2;
-  const skippable = (token: Token | undefined): boolean => group.objects.has(token) || group.bridges.has(token);
-  while (i >= 0 && !(stream[i + 1] as Token).breakBefore && !group.ask.has(stream[i]) && skippable(stream[i])) i -= 1;
-  if (i < 0 || (stream[i + 1] as Token).breakBefore || !group.ask.has(stream[i])) return false;
-  for (let j = i + 1; j < at; j += 1) if (group.firstPerson.has(stream[j])) return false;
-  for (let j = i - 1; j >= 0 && j >= i - REPORT_REACH; j -= 1) {
-    if ((stream[j + 1] as Token).breakBefore || group.firstPerson.has(stream[j])) return false;
-    if (group.hostile.has(stream[j])) return true;
-    if (!group.neutral.has(stream[j])) continue;
+function reported(group: RequestGroup, stream: readonly Token[], at: number, end: number, secretEnd: number): boolean {
+  // The asking word: one of the request entry's own words ("asks you for"), or the one left of the `to` word
+  // before the request ("asks you to share")
+  let ask = -1;
+  for (let j = at; j < end && ask < 0; j += 1) if (group.ask.has(stream[j])) ask = j;
+  if (ask < 0) {
+    if (at < 2 || (stream[at] as Token).breakBefore || !group.to.has(stream[at - 1])) return false;
+    const skippable = (token: Token | undefined): boolean =>
+      group.objects.has(token) || group.auxiliaries.has(token) || group.linked.has(token) || group.conjunctions.has(token) || group.softeners.has(token);
+    let i = at - 2;
+    while (i >= 0 && !(stream[i + 1] as Token).breakBefore && !group.ask.has(stream[i]) && skippable(stream[i])) i -= 1;
+    if (i < 0 || (stream[i + 1] as Token).breakBefore || !group.ask.has(stream[i])) return false;
+    for (let j = i + 1; j < at; j += 1) if (group.firstPerson.has(stream[j])) return false;
+    ask = i;
+  }
+  // Who asks: looked for up to `REPORT_REACH` words left of the asking word
+  let announced = false;
+  for (let j = ask - 1; j >= 0 && j >= ask - REPORT_REACH; j -= 1) {
+    const token = stream[j] as Token;
+    if ((stream[j + 1] as Token).breakBefore || group.firstPerson.has(token)) return false;
+    if (group.announcing.has(token)) announced = true;
+    if (group.hostile.has(token)) {
+      if (asksWith(group, stream, j, ask)) return true;
+      continue;
+    }
+    if (!group.neutral.has(token)) continue;
+    // Right after an auxiliary it is a verb ("may call", "will text"), and who asks stands further left
+    if (j > 0 && !token.breakBefore && group.auxiliaries.has(stream[j - 1])) continue;
+    // Somebody will ask: an announcement, whatever is said around it
+    if (announced) return false;
     // The start of the sentence part the subject is in
     let partStart = j;
     while (partStart > 0 && !(stream[partStart] as Token).breakBefore) partStart -= 1;
     if (warningIn(group, stream, Math.max(partStart, j - WARNING_REACH), j)) return true;
     let partEnd = secretEnd;
     while (partEnd < stream.length && !(stream[partEnd] as Token).breakBefore) partEnd += 1;
-    return conditionBefore(group, stream, j) && warningIn(group, stream, secretEnd, Math.min(partEnd, secretEnd + WARNING_REACH));
+    const general = group.askingForms.has(stream[ask]) || conditionBefore(group, stream, j);
+    return general && warningIn(group, stream, secretEnd, Math.min(partEnd, secretEnd + WARNING_REACH));
   }
   return false;
 }
 
 /**
+ * True when the request that starts at `at` and ends before `end` says what the reader needs, and so asks
+ * nothing: one of its words is a word of `own` ("need", "request") and, left of it through words of
+ * `auxiliaries` only, stands a word of `secondPerson` ("you'll need your PIN to pay", "you can request a new PIN").
+ */
+function readersOwn(group: RequestGroup, stream: readonly Token[], at: number, end: number): boolean {
+  let own = false;
+  for (let j = at; j < end; j += 1) if (group.own.has(stream[j])) own = true;
+  if (!own) return false;
+  let i = at - 1;
+  while (i >= 0 && !(stream[i + 1] as Token).breakBefore && !(stream[i + 1] as Token).commaBefore && group.auxiliaries.has(stream[i])) i -= 1;
+  return i >= 0 && !(stream[i + 1] as Token).breakBefore && !(stream[i + 1] as Token).commaBefore && group.secondPerson.has(stream[i]);
+}
+
+/**
  * The requests for secrets in a text (SPEC.md, "Requests for secrets"): a request word followed, within
  * `REQUEST_REACH` words and inside one sentence part, by a secret word; unless the request is negated, is someone
- * else's reported in a warning, or stands inside an allowed phrase. Each is returned once, as
- * `<request word> … <secret word>` in the lists' own spelling. Plain mentions of a secret are not requests.
+ * else's reported in a warning, says what the reader needs, or stands inside an allowed phrase. Each is returned
+ * once, as `<request word> … <secret word>` in the lists' own spelling. Plain mentions of a secret are not requests.
  */
 export function secretRequests(value: string | PreparedText, rules: SecretRequestRules, list: WordList): string[] {
   if (rules.groups.length === 0) return [];
@@ -767,26 +1236,39 @@ export function secretRequests(value: string | PreparedText, rules: SecretReques
     }
     if (secretsAt.size === 0) continue;
     const covered = allowedRanges(stream, list);
-    const excused = (group: RequestGroup, at: number, from: number, to: number): boolean =>
-      inside(from, to, covered) || (!(stream[at] as Token).question && negated(group, stream, at)) || reported(group, stream, at, to);
+    // A value a phone fills in is not signed and may be any few words: it is read as a word that asks. Nothing
+    // excuses it but an allowed phrase, since the value may as well end one sentence and start the next
+    for (let at = 0; at < stream.length; at += 1) {
+      const name = (stream[at] as Token).placeholder;
+      if (name === undefined || PLACEHOLDER_VALUES[name]?.words !== true) continue;
+      for (let start = at + 1; start <= at + 1 + REQUEST_REACH && start < stream.length; start += 1) {
+        if ((stream[start] as Token).breakBefore) break;
+        const secret = secretsAt.get(start);
+        if (secret === undefined) continue;
+        note(`${index}:${at}:value`, `{${name}} … ${secret.written}`, inside(at, secret.end, covered));
+        break;
+      }
+    }
     for (const group of rules.groups) {
+      const requests = requestsOf(group, stream);
+      // `at` to `end` is the request entry (for a request that follows its secret: the secret), `to` the end of
+      // everything the request is made of
+      const excused = (at: number, end: number, to: number): boolean =>
+        inside(at, to, covered) || (!(stream[at] as Token).question && negated(group, stream, at, requests)) || reported(group, stream, at, end, to) || readersOwn(group, stream, at, end);
       for (let at = 0; at < stream.length; at += 1) {
-        // The longest request entry that starts here
-        let best: Pattern | null = null;
-        let bestEnd = -1;
-        for (const request of group.requests.candidates(stream, at, false)) {
-          const end = patternEnd(stream, request, at);
-          if (end >= 0 && (best === null || request.words > best.words)) {
-            best = request;
-            bestEnd = end;
-          }
-        }
-        if (best === null) continue;
+        const bestEnd = requests.ends[at] as number;
+        const best = requests.entries[at];
+        if (best === null || best === undefined) continue;
+        // An entry that a placeholder stands in for a word of is the same request as the placeholder's own,
+        // when that was found
+        let known = false;
+        for (let j = at; j < bestEnd && !known; j += 1) known = (stream[j] as Token).placeholder !== undefined && found.has(`${index}:${j}:value`);
+        if (known) continue;
         for (let start = bestEnd; start <= bestEnd + REQUEST_REACH && start < stream.length; start += 1) {
           if (start > at && (stream[start] as Token).breakBefore) break;
           const secret = secretsAt.get(start);
           if (secret === undefined || (secret.marked !== null && group.ownMarked.has(secret.marked))) continue;
-          note(`${index}:${at}`, `${best.written} … ${secret.written}`, excused(group, at, at, secret.end));
+          note(`${index}:${at}`, `${best.written} … ${secret.written}`, excused(at, bestEnd, secret.end));
           break;
         }
       }
@@ -805,7 +1287,7 @@ export function secretRequests(value: string | PreparedText, rules: SecretReques
             }
           }
           if (matched === null) continue;
-          note(`${index}:${start}:after`, `${secret.written} … ${matched.written}`, excused(group, start, start, end));
+          note(`${index}:${start}:after`, `${secret.written} … ${matched.written}`, excused(start, secret.end, end));
           break;
         }
       }
@@ -871,6 +1353,30 @@ function isDate(groups: readonly string[]): boolean {
   return year(a) && short(b) && short(c) && inRange(b, 1, 12) && inRange(c, 1, 31);
 }
 
+/** `8:00`, `08:00`, `23:59:59`: an hour of one or two digits, then minutes, then perhaps seconds, joined by colons and nothing else. */
+function isTime(groups: readonly string[], separators: readonly string[]): boolean {
+  if (groups.length !== 2 && groups.length !== 3) return false;
+  const [hour, ...rest] = groups as [string, ...string[]];
+  if (hour.length > 2 || !inRange(hour, 0, 23)) return false;
+  return rest.every((group) => group.length === 2 && inRange(group, 0, 59)) && separators.every((separator) => separator === ':');
+}
+
+/**
+ * A date, a time, or two of them side by side: `2026-12-31 23:59`, `08:00-17:00`, `01/12/2026 - 31/12/2026`.
+ * The groups are parted into one piece of two or three groups, or into two such pieces; each piece is a date or
+ * a time, and what stands between the two pieces may be anything a number allows.
+ */
+function isDatesAndTimes(groups: readonly string[], separators: readonly string[]): boolean {
+  const piece = (from: number, to: number): boolean => isDate(groups.slice(from, to)) || isTime(groups.slice(from, to), separators.slice(from, to - 1));
+  const sizes = [2, 3];
+  for (const first of sizes) {
+    if (first > groups.length || !piece(0, first)) continue;
+    if (first === groups.length) return true;
+    if (sizes.includes(groups.length - first) && piece(first, groups.length)) return true;
+  }
+  return false;
+}
+
 /** The groups without a decimal part: `1,500.50` is `1`, `500`; `1500,5` is `1500`. */
 function wholePart(groups: readonly string[], separators: readonly string[]): { groups: string[]; separators: string[] } {
   const last = separators[separators.length - 1];
@@ -889,17 +1395,21 @@ function grouped(groups: readonly string[], separators: readonly string[], by: r
   return groups.slice(1).every((group) => group.length === 3);
 }
 
-/** `5,000,000`: a count written with commas, never a phone number. */
+/** The most digits a count or an amount holds before its decimal part: a longer number is taken for a phone or account number. */
+const MAX_AMOUNT_DIGITS = 9;
+
+/** `5,000,000`: a count written with commas, of at most nine digits. */
 function commaGrouped(groups: readonly string[], separators: readonly string[]): boolean {
   const whole = wholePart(groups, separators);
-  return grouped(whole.groups, whole.separators, [',']);
+  return whole.groups.join('').length <= MAX_AMOUNT_DIGITS && grouped(whole.groups, whole.separators, [',']);
 }
 
-/** No leading zero, and either at most nine digits in one group or thousands in threes. */
+/** No leading zero and at most nine digits: in one group, or with its thousands in threes. */
 function looksLikeAmount(groups: readonly string[], separators: readonly string[]): boolean {
   const whole = wholePart(groups, separators);
   const first = whole.groups[0] as string;
-  if (whole.groups.length === 1) return first.length <= 9 && (first === '0' || !first.startsWith('0'));
+  if (whole.groups.join('').length > MAX_AMOUNT_DIGITS) return false;
+  if (whole.groups.length === 1) return first === '0' || !first.startsWith('0');
   return grouped(whole.groups, whole.separators, [',', '.', ' ']);
 }
 
@@ -909,8 +1419,7 @@ function looksLikeAmount(groups: readonly string[], separators: readonly string[
  * accents count.
  */
 export function contactDetails(value: string | PreparedText, allow: ContactAllowances): ContactFinding[] {
-  const chars = Array.from(withoutMarks(prepared(value).folded));
-  const length = chars.length;
+  const text = prepared(value);
   const found: ContactFinding[] = [];
   const seen = new Set<string>();
   const add = (kind: ContactKind, item: string): void => {
@@ -920,6 +1429,16 @@ export function contactDetails(value: string | PreparedText, allow: ContactAllow
       found.push({ kind, value: item });
     }
   };
+  // The text as it was sent, then as a screen shows it to an eye that reads from the left
+  contactsIn(text.folded, allow, add);
+  for (const folded of ordersOf(text).fromLeft) contactsIn(folded, allow, add);
+  return found;
+}
+
+/** The contact details of one folded text. */
+function contactsIn(folded: string, allow: ContactAllowances, add: (kind: ContactKind, item: string) => void): void {
+  const chars = Array.from(withoutMarks(folded));
+  const length = chars.length;
   const slice = (from: number, to: number): string => chars.slice(from, to).join('');
   const allowedText = (item: string): boolean => allow.entries.includes(item);
   // Positions already explained as part of an email, a web address or a dial code
@@ -978,12 +1497,15 @@ export function contactDetails(value: string | PreparedText, allow: ContactAllow
       i = end;
       continue;
     }
-    if (!isLabel(chars[i]) || isLabel(before) || before === '.' || before === '@') continue;
+    // A dot before it hides nothing: ".evil.com" is looked at like "evil.com"
+    if (!isLabel(chars[i]) || isLabel(before) || before === '@') continue;
     const target = host(i);
     const last = target.labels[target.labels.length - 1] as string;
     const second = target.labels[target.labels.length - 2];
     const path = chars[target.end] === '/';
-    const isAddress = target.labels.length >= 2 && second !== undefined && /[^0-9-]/.test(second) && !isLabel(chars[target.end]) && (target.labels[0] === 'www' || TLDS.has(last));
+    // "5.am" and "10.pm" are times of day, and the only numbers before a top-level domain that are no address
+    const hour = target.labels.length === 2 && second !== undefined && /^[0-9]{1,2}$/.test(second) && (last === 'am' || last === 'pm');
+    const isAddress = target.labels.length >= 2 && !hour && !isLabel(chars[target.end]) && (target.labels[0] === 'www' || TLDS.has(last));
     if (isAddress) {
       const end = path ? untilSpace(target.end) : target.end;
       take(i, end);
@@ -1001,21 +1523,6 @@ export function contactDetails(value: string | PreparedText, allow: ContactAllow
     if (end - i - 1 < 3) continue;
     const item = slice(i, end);
     if (!allowedText(item)) add('social_handle', item);
-  }
-
-  // Dial codes: *123#, *123*4*5#, #123#
-  for (let i = 0; i < length; i += 1) {
-    if ((chars[i] !== '*' && chars[i] !== '#') || !isDigit(chars[i + 1])) continue;
-    let at = i;
-    while ((chars[at] === '*' || chars[at] === '#') && isDigit(chars[at + 1])) {
-      at += 1;
-      while (isDigit(chars[at])) at += 1;
-    }
-    if (chars[at] !== '#') continue;
-    const item = slice(i, at + 1);
-    take(i, at + 1);
-    if (!allowedText(item)) add('ussd_code', item);
-    i = at;
   }
 
   // Letters written for digits inside a run of digits: "O8O3 l23 4567"
@@ -1038,36 +1545,97 @@ export function contactDetails(value: string | PreparedText, allow: ContactAllow
     i = end;
   }
 
+  // Dial codes: *123#, *123*4*5#, #123#, with spaces or without ("* 901 #"), and with letters read as digits ("*9O1#")
+  const pastSpaces = (from: number): number => {
+    let at = from;
+    while (chars[at] !== undefined && SPACES.includes(chars[at] as string)) at += 1;
+    return at;
+  };
+  for (let i = 0; i < length; i += 1) {
+    if ((chars[i] !== '*' && chars[i] !== '#') || taken[i] === 1) continue;
+    let at = i;
+    let spaced = false;
+    for (;;) {
+      const from = pastSpaces(at + 1);
+      let to = from;
+      while (isDigit(digits[to])) to += 1;
+      const sign = pastSpaces(to);
+      if (to === from || (chars[sign] !== '*' && chars[sign] !== '#')) break;
+      if (from !== at + 1 || sign !== to) spaced = true;
+      at = sign;
+    }
+    // A code ends with "#". Written with spaces, it is one only when no letter or digit follows it ("* 500 #winners")
+    if (at === i || chars[at] !== '#' || (spaced && isAsciiWord(chars[at + 1]))) continue;
+    const item = slice(i, at + 1);
+    take(i, at + 1);
+    if (!allowedText(item)) add('ussd_code', item);
+    i = at;
+  }
+
+  // Where a placeholder starts, with its end and the digits its value can bring
+  const filled = new Map<number, { end: number; digits: number }>();
+  for (let i = 0; i < length; i += 1) {
+    const found = chars[i] === '{' ? placeholderAt(chars, i) : null;
+    if (found === null) continue;
+    const brings = PLACEHOLDER_VALUES[found.name]?.digits ?? 0;
+    if (brings > 0) filled.set(i, { end: found.end, digits: brings });
+    i = found.end - 1;
+  }
+
   // Phone and account numbers: 7 or more digits, alone or in groups
   const isLineBreak = (char: string | undefined): boolean => char !== undefined && LINE_BREAKS.includes(char);
-  const report = (from: number, end: number, groups: readonly string[], separators: readonly string[], plus: boolean, brackets: boolean): void => {
+  const report = (from: number, end: number, groups: readonly string[], separators: readonly string[], plus: boolean, brackets: boolean, brought: readonly number[]): void => {
     const all = groups.join('');
-    if (all.length < 7) return;
+    let values = 0;
+    for (const item of brought) values += item;
+    if (all.length + values < 7) return;
     for (let j = from; j < end; j += 1) if (taken[j] === 1) return;
+    if (values > 0) {
+      // A number that a value is part of: the value may be any digits, so no shape excuses it. A placeholder
+      // by itself is no number. Nor are two groups that are each a name or a year ("{campaign_name} 2026"): a
+      // name brings two digits or a year of its own, and two years are a date
+      const pair = groups.length === 2 && groups.every((group, index) => ((brought[index] as number) > 0 ? (brought[index] as number) <= 4 : group.length === 4 && inRange(group, 1900, 2100)));
+      if (groups.length >= 2 && !pair) add('phone_or_account_number', slice(from, end));
+      return;
+    }
     if (!plus && !brackets) {
-      if (commaGrouped(groups, separators) || isDate(groups)) return;
+      if (commaGrouped(groups, separators) || isDatesAndTimes(groups, separators)) return;
       if (looksLikeAmount(groups, separators) && isAmount(chars, from, end)) return;
     }
     if (allow.entries.some((item) => digitsOf(item).length >= 7 && digitsOf(item) === all)) return;
     add('phone_or_account_number', slice(from, end));
   };
   for (let i = 0; i < length; i += 1) {
-    if (!isDigit(digits[i]) || isDigit(digits[i - 1])) continue;
+    if (!filled.has(i) && (!isDigit(digits[i]) || isDigit(digits[i - 1]))) continue;
     const plus = chars[i - 1] === '+';
     const groups: string[] = [];
     const starts: number[] = [];
     const ends: number[] = [];
     const separators: string[] = [];
     const lineBreakAfter: boolean[] = [];
+    // The digits that the values of the placeholders in this number can bring, for each group and in all
+    const valuesOf: number[] = [];
+    let values = 0;
     let at = i;
     let brackets = false;
     for (;;) {
       const start = at;
-      while (isDigit(digits[at])) at += 1;
-      groups.push(digits.slice(start, at).join(''));
+      const value = filled.get(at);
+      if (value !== undefined) {
+        at = value.end;
+        groups.push('');
+        valuesOf.push(value.digits);
+        values += value.digits;
+      } else {
+        while (isDigit(digits[at])) at += 1;
+        groups.push(digits.slice(start, at).join(''));
+        valuesOf.push(0);
+      }
       starts.push(start);
       ends.push(at);
-      // What may stand between two groups: any run of spaces, at most one line break and at most three other separators
+      // What may stand between two groups: any run of spaces, at most one line break, and at most three other
+      // characters that are no letters, no digits and no currency signs. Whatever sign it is, a reader reads
+      // the groups as one number
       let next = at;
       let others = 0;
       let breaks = 0;
@@ -1079,10 +1647,12 @@ export function contactDetails(value: string | PreparedText, allow: ContactAllow
           if (breaks > 1) break;
           continue;
         }
-        if (!NUMBER_SEPARATORS.includes(char) || others === 3) break;
+        if (isWordChar(char) || CURRENCY_SIGNS.includes(char) || filled.has(next) || others === 3) break;
         others += 1;
       }
-      if (next === at || breaks > 1 || !isDigit(digits[next])) break;
+      // A placeholder stands for digits: it joins the group next to it with or without anything between them
+      const touching = value !== undefined || filled.has(next);
+      if ((next === at && !touching) || breaks > 1 || !(isDigit(digits[next]) || filled.has(next))) break;
       const between = slice(at, next);
       if (between.includes('(') || between.includes(')')) brackets = true;
       // One separator character is itself; a run of spaces and line breaks is a space; anything else is kept whole
@@ -1093,20 +1663,19 @@ export function contactDetails(value: string | PreparedText, allow: ContactAllow
     const from = plus ? i - 1 : i;
     const end = ends[ends.length - 1] as number;
     i = end - 1;
-    const total = groups.join('').length;
+    const total = groups.join('').length + values;
     if (total >= 10 || !lineBreakAfter.includes(true)) {
-      report(from, end, groups, separators, plus, brackets);
+      report(from, end, groups, separators, plus, brackets, valuesOf);
       continue;
     }
     // A number of fewer than ten digits doesn't run over a line break: each line's part is looked at by itself
     let first = 0;
     for (let j = 0; j <= separators.length; j += 1) {
       if (j < separators.length && lineBreakAfter[j] !== true) continue;
-      report(first === 0 ? from : (starts[first] as number), ends[j] as number, groups.slice(first, j + 1), separators.slice(first, j), plus && first === 0, brackets);
+      report(first === 0 ? from : (starts[first] as number), ends[j] as number, groups.slice(first, j + 1), separators.slice(first, j), plus && first === 0, brackets, valuesOf.slice(first, j + 1));
       first = j + 1;
     }
   }
-  return found;
 }
 
 /**
@@ -1145,6 +1714,114 @@ export function placeholdersIn(value: string): string[] {
   const pattern = /\{([^{}]*)\}/g;
   for (let match = pattern.exec(value); match !== null; match = pattern.exec(value)) {
     if (!out.includes(match[1] as string)) out.push(match[1] as string);
+  }
+  return out;
+}
+
+/**
+ * The placeholders of a folded text that are joined to what stands next to them (SPEC.md, "Placeholders"), each
+ * once, in the order found. A phone puts a value or a fallback text in a placeholder's place, so a placeholder
+ * must be a word of its own: with a letter, a digit, a mark, another placeholder or a joining sign directly
+ * against it, the text and what is filled in would read as one word, one number or one address.
+ */
+export function joinedPlaceholders(folded: string): string[] {
+  const chars = Array.from(folded);
+  const out: string[] = [];
+  const ends = new Set<number>();
+  const starts = new Map<number, { end: number; name: string }>();
+  for (let i = 0; i < chars.length; i += 1) {
+    const found = chars[i] === '{' ? placeholderAt(chars, i) : null;
+    if (found === null) continue;
+    starts.set(i, found);
+    ends.add(found.end);
+    i = found.end - 1;
+  }
+  // A letter, a digit or a mark of any script; or the brace of another placeholder
+  const word = (at: number): boolean => isWordChar(chars[at]) || (at >= 0 && ends.has(at + 1)) || starts.has(at);
+  const sign = (at: number): boolean => chars[at] !== undefined && PLACEHOLDER_SIGNS.includes(chars[at] as string);
+  const currency = (from: number, to: number, prefix: boolean): boolean => {
+    const text = chars.slice(from, to).join('');
+    return CURRENCY_WORDS.includes(text) || (prefix && CURRENCY_PREFIXES.includes(text));
+  };
+  for (const [start, { end, name }] of starts) {
+    let joined = false;
+    // Before it
+    if (word(start - 1)) {
+      // A currency word may stand directly before an amount: "NGN{reward_amount}"
+      let from = start - 1;
+      while (isLetter(chars[from - 1])) from -= 1;
+      joined = !(name === 'reward_amount' && isLetter(chars[start - 1]) && !word(from - 1) && currency(from, start, true));
+    } else if (sign(start - 1)) {
+      let from = start - 1;
+      let hard = false;
+      while (sign(from)) {
+        if (!PLACEHOLDER_SOFT_SIGNS.includes(chars[from] as string)) hard = true;
+        from -= 1;
+      }
+      joined = hard || word(from);
+    }
+    // After it
+    if (!joined && word(end)) {
+      let to = end;
+      while (isLetter(chars[to])) to += 1;
+      joined = !(name === 'reward_amount' && isLetter(chars[end]) && !word(to) && currency(end, to, false));
+    } else if (!joined && sign(end)) {
+      let to = end;
+      let hard = false;
+      while (sign(to)) {
+        if (!PLACEHOLDER_SOFT_SIGNS.includes(chars[to] as string)) hard = true;
+        to += 1;
+      }
+      joined = hard || word(to);
+    }
+    if (joined && !out.includes(name)) out.push(name);
+  }
+  return out;
+}
+
+/**
+ * A text as a phone shows it when some of its placeholders have no value: each `{name}` of `names` replaced by
+ * its fallback text, in one pass, so that what is put in is never looked at for placeholders again.
+ */
+export function withFallbacks(value: string, fallbacks: ReadonlyMap<string, string>): string {
+  const chars = Array.from(value);
+  let out = '';
+  for (let i = 0; i < chars.length; i += 1) {
+    const found = chars[i] === '{' ? placeholderAt(chars, i) : null;
+    const filled = found === null ? undefined : fallbacks.get(found.name);
+    if (found === null || filled === undefined) out += chars[i] as string;
+    else {
+      out += filled;
+      i = found.end - 1;
+    }
+  }
+  return out;
+}
+
+/**
+ * The built-in request words of one word as a phone compares them, in every language: what a value of several
+ * words may not hold. An entry written with `=` isn't one of them: it is a word only with its own marks, which a
+ * value's words are compared without.
+ */
+export function valueRequestWords(): string[] {
+  const out: string[] = [];
+  for (const language of REQUEST_LANGUAGES) {
+    const words = REQUEST_WORDS[language];
+    if (words === undefined) continue;
+    for (const item of entries([...words.requests, ...words.after])) {
+      const word = item.keys[0] as string;
+      if (item.kind === 'loose' && item.keys.length === 1 && /^[a-z0-9]+$/.test(word) && !out.includes(word)) out.push(word);
+    }
+  }
+  return out;
+}
+
+/** The contact words as a phone compares them. */
+export function valueContactWords(): string[] {
+  const out: string[] = [];
+  for (const item of entries(VALUE_CONTACT_WORDS)) {
+    const word = item.keys[0] as string;
+    if (item.keys.length === 1 && !out.includes(word)) out.push(word);
   }
   return out;
 }

@@ -27,6 +27,8 @@ import {
   createSigner,
   vaultResolver,
   type FetchLike,
+  deepLinkTarget,
+  displayOrders,
   documentsDigest,
   domainAllowed,
   ecdsaDerToRaw,
@@ -36,6 +38,7 @@ import {
   isClikgateLinkHost,
   isEmail,
   isSharedSuffix,
+  joinedPlaceholders,
   loadRules,
   lowS,
   localSigningKey,
@@ -50,6 +53,7 @@ import {
   parseSecretKey,
   pathParameters,
   placeholdersIn,
+  previewWithEnd,
   publicKeyOf,
   readActionPattern,
   readAddressRange,
@@ -76,10 +80,13 @@ import {
   textDirection,
   trustedKeys,
   valueLetterBase,
+  valueContactWords,
+  valueRequestWords,
   valueSecretWords,
   verifyDocument,
   verifyManifest,
   verifyMessage,
+  withFallbacks,
   wordList,
   type CanonicalValue,
 } from '../../../src/signing/core/index.js';
@@ -187,6 +194,11 @@ test('documents.json', () => {
     const read = readMessageDocument(item.text);
     assert.deepEqual(read.ok ? null : read.problem, item.problem, item.name);
   }
+  for (const item of file.request_messages) {
+    const read = readMessageDocument(item.text, 'request');
+    assert.deepEqual(read.ok ? null : read.problem, item.problem, item.name);
+  }
+  for (const item of file.signed_previews) assert.equal(previewWithEnd(item.text, item.not_after), item.signed);
   for (const item of file.revocations) {
     const read = readRevocationNotice(item.text);
     assert.deepEqual(read.ok ? null : read.problem, item.problem, item.name);
@@ -242,8 +254,13 @@ test('data.json and fold.json', () => {
     [file.right_to_left, data.RIGHT_TO_LEFT],
     [file.direction_overrides, data.DIRECTION_OVERRIDES],
     [file.direction_marks, data.DIRECTION_MARKS],
+    [file.right_to_left_marks, data.RIGHT_TO_LEFT_MARKS],
+    [file.left_to_right_mark, data.LEFT_TO_RIGHT_MARK],
+    [file.line_ends, Array.from(data.LINE_ENDS)],
+    [file.number_joiners, Array.from(data.NUMBER_JOINERS)],
     [file.skeleton, data.SKELETON],
     [file.inner_signs, Array.from(data.INNER_SIGNS)],
+    [file.joined_middle, data.JOINED_MIDDLE],
     [file.unspaced_scripts, data.UNSPACED_SCRIPTS],
     [file.clause_ends, Array.from(data.CLAUSE_ENDS)],
     [file.question_marks, Array.from(data.QUESTION_MARKS)],
@@ -258,7 +275,6 @@ test('data.json and fold.json', () => {
     [file.currency_signs, Array.from(data.CURRENCY_SIGNS)],
     [file.currency_words, data.CURRENCY_WORDS],
     [file.currency_prefixes, data.CURRENCY_PREFIXES],
-    [file.number_separators, Array.from(data.NUMBER_SEPARATORS)],
     [file.digit_letters, data.DIGIT_LETTERS],
     [file.tld_list_version, data.TLD_LIST_VERSION],
     [file.top_level_domains, data.TOP_LEVEL_DOMAINS],
@@ -268,6 +284,10 @@ test('data.json and fold.json', () => {
     [file.shared_second_levels, data.SHARED_SECOND_LEVELS],
     [file.unsafe_schemes, data.UNSAFE_SCHEMES],
     [file.placeholders, data.PLACEHOLDERS],
+    [file.placeholder_values, data.PLACEHOLDER_VALUES],
+    [file.placeholder_signs, Array.from(data.PLACEHOLDER_SIGNS)],
+    [file.placeholder_soft_signs, Array.from(data.PLACEHOLDER_SOFT_SIGNS)],
+    [file.max_shown_text_code_points, data.MAX_SHOWN_TEXT_CODE_POINTS],
     [file.utm_parameters, data.UTM_PARAMETERS],
     [file.schema_versions, data.SCHEMA_VERSIONS],
     [file.language_names, data.LANGUAGE_NAMES],
@@ -275,10 +295,14 @@ test('data.json and fold.json', () => {
     [file.value_marks, data.VALUE_MARKS],
     [file.value_max_marks, data.VALUE_MAX_MARKS],
     [file.value_secret_words, valueSecretWords()],
+    [file.value_request_words, valueRequestWords()],
+    [file.value_contact_words, valueContactWords()],
+    [file.value_years, data.VALUE_YEARS],
+    [file.value_abbreviations, data.VALUE_ABBREVIATIONS],
   ];
   for (const [fromFile, fromCore] of same) assert.deepEqual(fromFile, plain(fromCore));
   for (const [name, shape] of Object.entries(data.VALUE_SHAPES)) {
-    assert.deepEqual(file.value_shapes[name], { max_characters: shape.maxCharacters, max_words: shape.maxWords, max_digits: shape.maxDigits, punctuation: Array.from(shape.punctuation) });
+    assert.deepEqual(file.value_shapes[name], { max_characters: shape.maxCharacters, max_words: shape.maxWords, max_digits: shape.maxDigits, year: shape.year, phrase: shape.phrase, punctuation: Array.from(shape.punctuation) });
   }
   // What a phone reads each letter of a value as
   file.value_letters.forEach((script: any, index: number) => {
@@ -296,6 +320,10 @@ test('text.json', () => {
   const file = vectors('text.json');
   for (const item of file.fold) assert.equal(fold(item.text), item.folded);
   for (const item of file.directions) assert.equal(textDirection(item.text), item.direction, JSON.stringify(item.text));
+  for (const item of file.display_orders) {
+    const orders = displayOrders(item.text);
+    assert.deepEqual({ from_left: orders.fromLeft, from_right: orders.fromRight }, { from_left: item.from_left, from_right: item.from_right }, JSON.stringify(item.text));
+  }
   const everything = secretRequestRules(vectors('data.json').request_languages);
   const none = wordList([], []);
   for (const item of file.secret_requests) assert.deepEqual(secretRequests(item.text, everything, none), item.found, item.text);
@@ -305,6 +333,36 @@ test('text.json', () => {
   for (const item of file.blocked_words) assert.deepEqual(blockedWords(item.text, wordList(item.blocked_words, item.allowed_phrases)), item.found, item.text);
   for (const item of file.contact_details) assert.deepEqual(contactDetails(item.text, contactAllowances(item.allow, item.domains)), item.found, item.text);
   for (const item of file.placeholders) assert.deepEqual(placeholdersIn(item.text), item.found);
+  for (const item of file.joined_placeholders) assert.deepEqual(joinedPlaceholders(fold(item.text)), item.joined, item.text);
+  for (const item of file.filled_in) assert.equal(withFallbacks(item.text, new Map(Object.entries(item.fallbacks as Record<string, string>))), item.shown, item.text);
+});
+
+test('corpus.json', () => {
+  const file = vectors('corpus.json');
+  const settings = file.settings;
+  const requests = secretRequestRules(settings.languages, settings.secret_words, settings.request_words);
+  const lists = wordList(settings.blocked_words, settings.allowed_phrases);
+  const allow = contactAllowances(settings.contact_details, settings.domains);
+  for (const item of file.texts) {
+    const direction = textDirection(item.text);
+    assert.equal(direction, item.direction, JSON.stringify(item.text));
+    assert.deepEqual(joinedPlaceholders(fold(item.text)), item.joined_placeholders, JSON.stringify(item.text));
+    // A text that hides the order it is read in is refused, and no other rule looks at it
+    if (direction === 'refused') continue;
+    assert.deepEqual(secretRequests(item.text, requests, lists), item.secret_requests, JSON.stringify(item.text));
+    assert.deepEqual(blockedWords(item.text, lists), item.blocked_words, JSON.stringify(item.text));
+    assert.deepEqual(contactDetails(item.text, allow), item.contact_details, JSON.stringify(item.text));
+  }
+  for (const item of file.values) assert.equal(acceptPlaceholderValue(item.name, item.value), item.accepted, `${item.name} ${JSON.stringify(item.value)}`);
+  const everything = secretRequestRules(vectors('data.json').request_languages);
+  const none = wordList([], []);
+  const nothing = contactAllowances([], []);
+  for (const item of file.edges) {
+    if (item.rule === 'secret_requests') assert.deepEqual(secretRequests(item.text, everything, none), item.found, item.name);
+    else if (item.rule === 'blocked_words') assert.deepEqual(blockedWords(item.text, wordList(item.blocked_words, [])), item.found, item.name);
+    else if (item.rule === 'contact_details') assert.deepEqual(contactDetails(item.text, nothing), item.found, item.name);
+    else assert.fail(`an edge of an unknown rule: ${item.rule}`);
+  }
 });
 
 test('addresses.json', () => {
@@ -371,7 +429,7 @@ const summary = (settings: ReturnType<typeof loadRules>) => {
               max_per_hour: settings.approval.links.maxPerHour,
             },
     },
-    limits: { requests_per_hour: settings.limits.requestsPerHour, max_days: settings.limits.maxDays },
+    limits: { requests_per_hour: settings.limits.requestsPerHour, max_days: settings.limits.maxDays, max_start_days: settings.limits.maxStartDays },
     keys: settings.keys,
     public_keys: settings.publicKeys.map((item) => item.text),
   };
@@ -435,6 +493,7 @@ test('requests.json', async () => {
     signer.noteRevoked(item.signer.revoked_key_ids);
     const options = item.signer.modes === null ? {} : { modes: item.signer.modes };
     for (const id of item.signer.earlier_request_ids) await signer.handle({ ...item.request, id }, options);
+    for (const documents of item.signer.earlier_documents) await signer.handle({ ...item.request, documents }, options);
     const response = plain(await signer.handle(item.request, options)) as any;
     if (item.deterministic) {
       assert.deepEqual(response, item.response, item.name);
@@ -445,7 +504,9 @@ test('requests.json', async () => {
         signatures.forEach((list: any[], index: number) => {
           for (const signature of list) {
             const publicKey = signer.publicKeys().find((candidate) => candidate.keyId === signature.kid);
-            assert.ok(publicKey !== undefined && verifyDocument(publicKey, 'inapp-message', utf8(item.request.documents[index]), signature), item.name);
+            // For a preview the signatures are for the text the answer carries: the document with its end written in
+            const signedText = (response.signed_documents ?? item.request.documents)[index];
+            assert.ok(publicKey !== undefined && verifyDocument(publicKey, 'inapp-message', utf8(signedText), signature), item.name);
           }
         });
       }
@@ -453,7 +514,9 @@ test('requests.json', async () => {
   }
   for (const item of file.startup_lines) {
     const pick = (names: string[]) => names.map((name) => key(name).signingKey);
-    const signer = await createSigner({ key: pick(item.signer.key), backupKey: pick(item.signer.backup_key), testKey: pick(item.signer.test_key), ...(item.signer.settings === null ? {} : { rules: parseRules(item.signer.settings) }), env: {}, logger: { warn() {}, error() {} } });
+    // Settings read from a file are named by the file's path; settings given as text here stand for settings in code
+    const rules = item.signer.settings === null ? {} : item.signer.settings_path === undefined ? { rules: parseRules(item.signer.settings) } : { rules: item.signer.settings_path as string, readFile: () => item.signer.settings as string };
+    const signer = await createSigner({ key: pick(item.signer.key), backupKey: pick(item.signer.backup_key), testKey: pick(item.signer.test_key), ...rules, env: {}, logger: { warn() {}, error() {} } });
     assert.equal(signer?.startupLine(item.transport ?? undefined), item.line);
   }
   assert.match(file.route_request_key, new RegExp(`^${file.request_key_pattern}$`));
@@ -486,9 +549,11 @@ test('requests.json', async () => {
 });
 
 /** What the approval callback of a case answers: see the description of requests.json. */
-function approvalAnswer(answer: string, view: { approve(approver?: string): unknown; refuse(approver?: string): unknown }): any {
-  if (answer === 'approved') return view.approve('ngozi@payease.com');
-  if (answer === 'refused') return view.refuse('ngozi@payease.com');
+function approvalAnswer(answer: string, view: { documents_sha256: string; approve(documentsSha256: string, approver?: string): unknown; refuse(documentsSha256: string, approver?: string): unknown }): any {
+  if (answer === 'approved') return view.approve(view.documents_sha256, 'ngozi@payease.com');
+  if (answer === 'refused') return view.refuse(view.documents_sha256, 'ngozi@payease.com');
+  if (answer === 'approved_earlier_for_other_documents') return view.approve('0'.repeat(64), 'ngozi@payease.com');
+  if (answer === 'approved_with_no_hash') return view.approve(undefined as unknown as string, 'ngozi@payease.com');
   if (answer === 'approved_without_the_documents') return 'approved';
   if (answer === 'approved_for_other_documents') return { decision: 'approved', documents_sha256: '0'.repeat(64) };
   return answer;
@@ -521,6 +586,7 @@ test('verification.json and revocations.json', () => {
     assert.deepEqual(stateAs(state), item.state_after, item.name);
   }
   for (const item of file.placeholder_values) assert.equal(acceptPlaceholderValue(item.name, item.value), item.accepted, `${item.name}: ${item.value}`);
+  for (const item of file.deep_links) assert.deepEqual(plain(deepLinkTarget(item.path, item.app_schemes)), item.open, item.path);
   for (const item of vectors('revocations.json').notices) {
     const fresh = newAppState();
     const trust = { keys: trustedKeys(item.signing_keys), mode: 'live' as const, platform: 'android' as const, identifier: 'com.payease.app' };

@@ -12,6 +12,7 @@ import {
   pathParameters,
   readAppLink,
   readAppPath,
+  readHttpsAppLink,
   readWebAddress,
   schemeOf,
   type AppPath,
@@ -19,13 +20,13 @@ import {
   type Parameter,
   type Read,
 } from './address.js';
-import { codePointLength } from './bytes.js';
+import { asciiLower, codePointLength } from './bytes.js';
 import { entriesOf, isCanonicalObject, keysOf, type CanonicalObject, type CanonicalValue } from './canonical.js';
-import { MAX_ACTIONS, MAX_DOCUMENT_TEXT_CODE_POINTS, MAX_TEXTS, MAX_TEXT_CODE_POINTS, PLACEHOLDERS, SCHEMA_VERSIONS, UTM_PARAMETERS } from './data.js';
+import { MAX_ACTIONS, MAX_DOCUMENT_TEXT_CODE_POINTS, MAX_SHOWN_TEXT_CODE_POINTS, MAX_TEXTS, MAX_TEXT_CODE_POINTS, PLACEHOLDERS, SCHEMA_VERSIONS, UTM_PARAMETERS } from './data.js';
 import { pointer, type MessageDocument } from './document.js';
 import { MAX_REASONS, reasons, type Reason } from './reasons.js';
 import type { Rules } from './rules-file.js';
-import { blockedWords, contactDetails, placeholdersIn, prepareText, secretRequests } from './text.js';
+import { blockedWords, contactDetails, joinedPlaceholders, placeholdersIn, prepareText, secretRequests, withFallbacks } from './text.js';
 
 const ID = /^[A-Za-z0-9_-]{1,64}$/;
 const SHA256 = /^[0-9a-f]{64}$/;
@@ -51,6 +52,47 @@ const ACTION_FIELDS = new Map<string, readonly string[]>([
   ['close', ['type']],
 ]);
 
+/** What a phone fills placeholders with when it is given no value: the fallback texts of a message, and the languages they are looked up by. */
+export interface Fills {
+  /** The fallback texts: placeholder, then language. */
+  readonly fallbacks: ReadonlyMap<string, ReadonlyMap<string, string>>;
+  /** The language a phone takes a fallback text from when the text's own language has none. */
+  readonly defaultLanguage: string | null;
+  /** The languages of the message's texts, in canonical order. */
+  readonly languages: readonly string[];
+}
+
+/** Reads the fallback texts of a message as a phone uses them. */
+export function fillsOf(message: CanonicalObject): Fills {
+  const fallbacks = new Map<string, Map<string, string>>();
+  const given = message.placeholder_fallbacks;
+  for (const [name, texts] of isCanonicalObject(given) ? entriesOf(given) : []) {
+    if (!PLACEHOLDERS.includes(name) || !isCanonicalObject(texts)) continue;
+    const byLanguage = new Map<string, string>();
+    for (const [language, text] of entriesOf(texts)) if (typeof text === 'string') byLanguage.set(language, text);
+    fallbacks.set(name, byLanguage);
+  }
+  return {
+    fallbacks,
+    defaultLanguage: typeof message.default_language === 'string' ? message.default_language : null,
+    languages: isCanonicalObject(message.translations) ? keysOf(message.translations).filter((code) => LANGUAGE.test(code)) : [],
+  };
+}
+
+/**
+ * The fallback text of each placeholder for a text in `language`: the one written for that language, else the
+ * one written for the message's default language. A placeholder with neither isn't in the answer.
+ */
+export function fallbacksFor(fills: Fills, language: string): Map<string, string> {
+  const out = new Map<string, string>();
+  for (const name of PLACEHOLDERS) {
+    const texts = fills.fallbacks.get(name);
+    const text = texts?.get(language) ?? (fills.defaultLanguage === null ? undefined : texts?.get(fills.defaultLanguage));
+    if (text !== undefined) out.set(name, text);
+  }
+  return out;
+}
+
 /** What a request adds to the settings for one check. */
 export interface CheckContext {
   /** The organisation's Clikgate link domains as Clikgate reports them. They can only add refusals. */
@@ -64,8 +106,11 @@ class Check {
   readonly found: Reason[] = [];
   private texts = 0;
   private textCodePoints = 0;
+  private shownCodePoints = 0;
   private actions = 0;
   private readonly linkHosts: readonly string[];
+  /** What a phone fills placeholders with when it has no value. */
+  private fills: Fills = { fallbacks: new Map(), defaultLanguage: null, languages: [] };
 
   constructor(
     private readonly rules: Rules,
@@ -89,6 +134,74 @@ class Check {
 
   // TEXT
 
+  /** Takes in what a phone fills placeholders with when it has no value: the fallback texts and their languages. */
+  filledBy(message: CanonicalObject): void {
+    this.fills = fillsOf(message);
+  }
+
+  /**
+   * A text as a phone shows it when placeholders have no value (SPEC.md, "Placeholders"): once for every choice
+   * of its placeholders that have a fallback text, with those replaced by it and the others left as they are.
+   * The fallback is the one written for the text's language, else for the message's `default_language`. A text
+   * without a language (a value an action hands the app) is filled in for every language of the message.
+   */
+  private shown(value: string, language: string | undefined): string[] {
+    const names = PLACEHOLDERS.filter((name) => value.includes(`{${name}}`));
+    if (names.length === 0) return [];
+    const { languages: all, defaultLanguage } = this.fills;
+    const languages = language !== undefined ? [language] : all.length > 0 ? all : defaultLanguage !== null ? [defaultLanguage] : [];
+    const out: string[] = [];
+    for (const code of languages) {
+      const fallbacks = fallbacksFor(this.fills, code);
+      const resolved: Array<[string, string]> = [];
+      for (const name of names) {
+        const text = fallbacks.get(name);
+        if (text !== undefined) resolved.push([name, text]);
+      }
+      // Every choice but the empty one, counted up in binary with the first name as the lowest digit
+      for (let mask = 1; mask < 1 << resolved.length; mask += 1) {
+        const chosen = new Map<string, string>();
+        resolved.forEach(([name, text], index) => {
+          if ((mask & (1 << index)) !== 0) chosen.set(name, text);
+        });
+        const filled = withFallbacks(value, chosen);
+        if (filled !== value && !out.includes(filled)) out.push(filled);
+      }
+    }
+    return out;
+  }
+
+  /**
+   * Applies the text rules to one text. `found` holds what this text has been refused for already, so that the
+   * same finding is reported once, however many of its filled-in forms hold it. Returns false when the text
+   * wasn't looked at to the end.
+   */
+  private read(value: string, path: string, language: string | undefined, joins: boolean, found: Set<string>, filled: boolean): boolean {
+    const where = this.at(path, language);
+    const report = (reason: Reason): void => {
+      const key = `${reason.code}\n${reason.kind ?? ''}\n${reason.value ?? ''}`;
+      if (found.has(key)) return;
+      found.add(key);
+      this.add(filled ? reasons.asShown(reason) : reason);
+    };
+    const prepared = prepareText(value);
+    // (A filled-in form is as long as its fallback texts make it: those are bounded together, where they are made)
+    if (!filled && prepared.foldedLength > MAX_TEXT_CODE_POINTS * MAX_FOLDED_GROWTH) {
+      report(reasons.invalidDocument(this.at(path)));
+      return false;
+    }
+    // A text that hides the order it is read in isn't looked at any further: what the rules read is not what is shown
+    if (prepared.direction === 'refused') {
+      report(reasons.textDirection(where));
+      return false;
+    }
+    if (joins) for (const name of joinedPlaceholders(prepared.folded)) report(reasons.placeholderJoined(where, name));
+    for (const words of secretRequests(prepared, this.rules.text.requests, this.rules.text.words)) report(reasons.secretRequest(where, words));
+    for (const word of blockedWords(prepared, this.rules.text.words)) report(reasons.blockedWord(where, word));
+    for (const item of contactDetails(prepared, this.rules.text.contacts)) report(reasons.contactDetails(where, item.kind, item.value));
+    return true;
+  }
+
   text(value: string, path: string, language: string | undefined, placeholders: boolean): void {
     // What a text may cost is bounded before anything looks at it
     this.texts += 1;
@@ -111,25 +224,25 @@ class Check {
         if (!this.rules.text.placeholders.includes(name)) this.add(reasons.placeholderNotAllowed(where, name));
       }
     }
-    const prepared = prepareText(value);
-    if (prepared.foldedLength > MAX_TEXT_CODE_POINTS * MAX_FOLDED_GROWTH) {
-      this.add(reasons.invalidDocument(this.at(path)));
-      return;
+    const found = new Set<string>();
+    // The text as it is written: a placeholder in it stands for whatever a phone may be given to put there
+    if (!this.read(value, path, language, placeholders, found, false) || !placeholders) return;
+    // And as a phone shows it when it is given nothing: with the fallback texts in their places
+    for (const filled of this.shown(value, language)) {
+      this.shownCodePoints += codePointLength(filled);
+      if (this.shownCodePoints > MAX_SHOWN_TEXT_CODE_POINTS) {
+        // More than a signer reads: one reason, and the document's check ends
+        this.found.push(reasons.invalidDocument(this.at(path)));
+        throw new Enough();
+      }
+      this.read(filled, path, language, false, found, true);
     }
-    // A text that hides the order it is read in isn't looked at any further: what the rules read is not what is shown
-    if (prepared.direction === 'refused') {
-      this.add(reasons.textDirection(where));
-      return;
-    }
-    for (const words of secretRequests(prepared, this.rules.text.requests, this.rules.text.words)) this.add(reasons.secretRequest(where, words));
-    for (const word of blockedWords(prepared, this.rules.text.words)) this.add(reasons.blockedWord(where, word));
-    for (const item of contactDetails(prepared, this.rules.text.contacts)) this.add(reasons.contactDetails(where, item.kind, item.value));
   }
 
   private languageAllowed(code: string): boolean {
     const allowed = this.rules.languages;
     if (allowed === null) return true;
-    const lower = code.toLowerCase();
+    const lower = asciiLower(code);
     return allowed.some((item) => lower === item || lower.startsWith(`${item}-`));
   }
 
@@ -179,7 +292,28 @@ class Check {
     return isClikgateLinkHost(host) || linkDomain(host, this.rules.web.linkDomains) || this.linkHosts.some((item) => host === item || host.endsWith(`.${item}`));
   }
 
-  /** The host of an https address must be one of the organisation's own. Returns false after adding the reason. */
+  /**
+   * The host of an app link in its web form (`https://host/page`). A phone opens the page by its path and asks
+   * nothing of the host, so the host only has to be one the organisation calls its own:
+   * - one of `web.domains`; or
+   * - one of its own link domains (`web.link_domains`), for a page it listed under `app.paths`. Anything else on
+   *   a domain that Clikgate serves links on is taken for a Clikgate link, and belongs in a Clikgate link button.
+   * Returns false after adding the reason.
+   */
+  private appLinkHost(host: string, segments: readonly string[], path: string): boolean {
+    if (this.linkHost(host)) {
+      if (linkDomain(host, this.rules.web.linkDomains) && pathParameters(segments, this.rules.app.paths) !== null) return true;
+      this.add(reasons.appLinkOnLinkDomain(this.at(path), host, `/${segments.join('/')}`));
+      return false;
+    }
+    if (!domainAllowed(host, this.rules.web.domains)) {
+      this.add(reasons.domainNotAllowed(this.at(path), host));
+      return false;
+    }
+    return true;
+  }
+
+  /** The host of a web page must be one of the organisation's own. Returns false after adding the reason. */
   private host(host: string, path: string): boolean {
     if (this.linkHost(host)) {
       this.add(reasons.clikgateLinkRequired(this.at(path), host));
@@ -230,9 +364,15 @@ class Check {
     this.placeholders(value.parameters, path);
   }
 
-  /** A deep link: an app path, an app link on the app's own scheme, or an https link on an allowed domain. */
+  /**
+   * A deep link: a page of the app, written as an app path, as an app link on the app's own scheme, or as an app
+   * link in its web form (`https://host/page`). In all three the app is handed a path and its parameters, so
+   * those follow the app path rules whichever way they are written.
+   */
   deepLink(address: string, path: string, extra: readonly Parameter[] = []): void {
     let read: Read<AppPath>;
+    // The host of an app link in its web form
+    let host: string | null = null;
     if (address.startsWith('/')) {
       read = readAppPath(address);
     } else if (address.startsWith('https://')) {
@@ -241,10 +381,11 @@ class Check {
         this.add(reasons.invalidWebAddress(this.at(path), address, web.problem));
         return;
       }
-      if (this.enforce && !this.host(web.value.host, path)) return;
-      // The phone hands the link to the app, so its path and parameters follow the app path rules too
-      const query = web.value.parameters.map((item) => `${item.name}=${item.value}`).join('&');
-      read = web.value.fragment === null ? readAppPath(`${web.value.path === '' ? '/' : web.value.path}${query === '' ? '' : `?${query}`}`) : { ok: false, problem: 'fragment' };
+      // A phone opens the page by the path and parameters of the address, and never asks anybody where the
+      // address leads: so it must read as an app path, and it is checked as one
+      const link = readHttpsAppLink(address);
+      read = link.ok ? { ok: true, value: link.value.app } : { ok: false, problem: link.problem };
+      host = web.value.host;
     } else {
       const scheme = schemeOf(address);
       if (scheme === null) {
@@ -269,6 +410,7 @@ class Check {
       }
       all.push(parameter);
     }
+    if (host !== null && this.enforce && !this.appLinkHost(host, read.value.segments, path)) return;
     this.appPath({ segments: read.value.segments, parameters: all }, path);
   }
 
@@ -476,7 +618,10 @@ class Check {
         }
         if (!fine) this.add(reasons.invalidLink(this.at(pointer(deepPath, 'data')), id));
         else {
-          this.deepLink((deep as CanonicalObject).path as string, pointer(deepPath, 'path'), extra);
+          // What a Clikgate link opens in the app is a path of the app: never another link
+          const page = (deep as CanonicalObject).path as string;
+          if (!page.startsWith('/')) this.add(reasons.invalidAppAddress(this.at(pointer(deepPath, 'path')), page));
+          else this.deepLink(page, pointer(deepPath, 'path'), extra);
           // The texts among them are read by the app like a custom action's values
           for (const [item, itemPath] of texts) this.value(item, itemPath);
         }
@@ -501,6 +646,7 @@ export function checkMessage(document: MessageDocument, rules: Rules, index: num
     return [reasons.unsupportedSchemaVersion({ document: index, path: '/message/schema_version' })];
   }
   try {
+    check.filledBy(message);
     const links = check.links(message.links);
     const used: Array<[string, string]> = [];
     for (const [key, value] of entriesOf(message)) {

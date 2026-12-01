@@ -45,7 +45,7 @@ export interface SigningOptions {
   rules?: string | RulesInput | Rules;
   /** `false` keeps signing off whatever keys are set. */
   enabled?: boolean;
-  /** Approval mode: your own answer for each request: `request.approve()`, `request.refuse()`, or `'pending'`. */
+  /** Approval mode: your own answer for each request: `request.approve(storedHash)`, `request.refuse(storedHash)` with the `documents_sha256` your tool kept, or `'pending'`. */
   approve?: ApprovalCallback;
   /** Called with every decision, for your own audit log. It never receives message text. */
   onDecision?: (decision: DecisionRecord) => void;
@@ -118,6 +118,7 @@ function transportFetch(transport: Transport, unref: boolean): FetchLike {
       headers: init.headers,
       ...(init.body === undefined ? {} : { body: new TextEncoder().encode(init.body) }),
       timeoutMs: init.timeoutMs ?? 10_000,
+      ...(init.maxBytes === undefined ? {} : { maxBytes: init.maxBytes }),
       unref,
     });
     return { status: response.status, headers: response.headers, text: () => Promise.resolve(new TextDecoder().decode(response.body)), bytes: () => Promise.resolve(response.body) };

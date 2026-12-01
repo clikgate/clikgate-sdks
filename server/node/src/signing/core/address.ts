@@ -188,6 +188,24 @@ export function readAppLink(text: string): Read<AppPath> {
   return readPathAndQuery(`/${rest}`);
 }
 
+/**
+ * Reads an app link in its web form, `https://host/a/b?x=1`: a page of the app, named by the path and parameters
+ * of the address. What the app is handed is `path`: the address after its host, `/` when nothing stands there,
+ * and `/` before the parameters when only parameters do. That path must read as an app path, so an address with
+ * a fragment, or with a path only a web page could have, is not an app link. The host plays no part in what is
+ * opened: nothing is ever asked of it.
+ */
+export function readHttpsAppLink(text: string): Read<{ host: string; path: string; app: AppPath }> {
+  const web = readWebAddress(text);
+  if (!web.ok) return web;
+  if (web.value.fragment !== null) return fail('fragment');
+  const rest = text.slice('https://'.length + web.value.host.length);
+  const path = rest === '' ? '/' : rest.startsWith('?') ? `/${rest}` : rest;
+  const app = readAppPath(path);
+  if (!app.ok) return app;
+  return { ok: true, value: { host: web.value.host, path, app: app.value } };
+}
+
 /** `payease.com` (that host only) or `*.payease.com` (every host under it, not the name itself). */
 export interface DomainPattern {
   host: string;

@@ -11,11 +11,11 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { inspect } from 'node:util';
 import express from 'express';
-import { Clikgate, ConfigurationError, type ClikgateOptions, type Logger, type SigningOptions } from '../../../src/index.js';
+import { Clikgate, ConfigurationError, NetworkError, type ClikgateOptions, type Logger, type SigningOptions } from '../../../src/index.js';
+import { fetchTransport, nodeTransport } from '../../../src/transport.js';
 import { AUTOMATIC_WARNING } from '../../../src/signing/core/engine.js';
 import { resetStartupLine } from '../../../src/signing/index.js';
 import { requestSignature } from '../../../src/signing/core/request.js';
-import { redact } from '../../../src/signing/core/rules-file.js';
 import { verifyDocument } from '../../../src/signing/core/signature.js';
 import { FakeClikgate, ORG, messageDocument, signingRequest } from './fake-clikgate.js';
 import { key } from './helpers.js';
@@ -185,8 +185,8 @@ test('rules from a file, from the environment and in automatic mode', async () =
     const logger = memoryLogger();
     const clikgate = client(signing, { logger });
     await clikgate.signing.ready();
-    // The path goes through the same redaction as every message, so a long one is shortened
-    assert.ok((logger.lines[0]?.message ?? '').endsWith(`; rules ${redact(path)}; mode automatic; outgoing connection`));
+    // The settings file is named by its whole path
+    assert.ok((logger.lines[0]?.message ?? '').endsWith(`; rules ${path}; mode automatic; outgoing connection`));
     assert.deepEqual(logger.lines[1], { level: 'warn', message: AUTOMATIC_WARNING, code: 'signing_automatic_mode' });
     await clikgate.close();
   }
@@ -471,4 +471,33 @@ test('a request with every check refused comes back refused, with the same sente
   assert.equal(json.status, 'refused');
   assert.deepEqual(json.reasons.map((reason) => [reason.code, reason.path]), [['secret_request', '/message/translations/en/body']]);
   await clikgate.close();
+});
+
+test('an answer is read only up to its bound, by the built-in transport and by a fetch', async () => {
+  const big = createServer((_request, response) => {
+    response.writeHead(200, { 'content-type': 'application/octet-stream' });
+    const chunk = Buffer.alloc(65_536, 97);
+    let sent = 0;
+    const more = (): void => {
+      while (sent < 64) {
+        sent += 1;
+        if (!response.write(chunk)) {
+          response.once('drain', more);
+          return;
+        }
+      }
+      response.end();
+    };
+    more();
+  });
+  await new Promise<void>((resolve) => big.listen(0, '127.0.0.1', resolve));
+  const url = `http://127.0.0.1:${(big.address() as AddressInfo).port}/`;
+  try {
+    for (const transport of [nodeTransport(false), fetchTransport(fetch as never)]) {
+      await assert.rejects(() => transport({ method: 'GET', url, headers: {}, timeoutMs: 10_000, maxBytes: 1_048_576 }), (error: unknown) => error instanceof NetworkError && error.code === 'response_too_large');
+      assert.equal((await transport({ method: 'GET', url, headers: {}, timeoutMs: 10_000, maxBytes: 8 * 1_048_576 })).body.length, 64 * 65_536);
+    }
+  } finally {
+    await new Promise((resolve) => big.close(resolve));
+  }
 });

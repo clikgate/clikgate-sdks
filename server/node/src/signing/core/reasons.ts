@@ -1,6 +1,7 @@
 // Why a request isn't signed (SPEC.md, "Refusals"). Each reason has a fixed code and one plain sentence for the
 // person who pressed Publish. The sentences are part of the contract: every port writes the same words, and the
 // vectors check them.
+import { asciiLower } from './bytes.js';
 import { LANGUAGE_NAMES } from './data.js';
 import type { AddressProblem } from './address.js';
 import type { ContactKind } from './text.js';
@@ -23,7 +24,7 @@ export type ReasonCode =
   | 'mode_mismatch'
   | 'already_ended'
   | 'window_too_long'
-  | 'preview_too_long'
+  | 'start_too_far'
   | 'unsupported_schema_version'
   | 'asset_not_listed'
   | 'invalid_asset'
@@ -81,7 +82,7 @@ const cut = (value: string): string => {
 export function languageName(code: string): string {
   // Only the table's own entries: a code is text from a request, and must never find a member of an object
   const name = (key: string): string | undefined => (Object.prototype.hasOwnProperty.call(LANGUAGE_NAMES, key) ? LANGUAGE_NAMES[key] : undefined);
-  return name(code.toLowerCase()) ?? name((code.split('-')[0] as string).toLowerCase()) ?? code;
+  return name(asciiLower(code)) ?? name(asciiLower(code.split('-')[0] as string)) ?? code;
 }
 
 const textOf = (language: string | undefined): string => (language === undefined ? 'The text' : `The ${languageName(language)} text`);
@@ -126,6 +127,8 @@ export const reasons = {
   alreadyEnded: (where: Where): Reason => make('already_ended', "This message's end date has already passed", where),
   windowTooLong: (where: Where, days: number): Reason =>
     make('window_too_long', `Your signing service signs a message for at most ${days} days at a time. Clikgate asks again before they are over`, where, { value: String(days) }),
+  startTooFar: (where: Where, days: number): Reason =>
+    make('start_too_far', `Your signing service signs a message at most ${days} days before it starts. Clikgate asks again nearer the time`, where, { value: String(days) }),
   unsupportedSchemaVersion: (where: Where): Reason =>
     make('unsupported_schema_version', 'This message uses a newer layout than the signing service knows. Update the Clikgate SDK on your signing server', where),
   assetNotListed: (where: Where, id: string): Reason => make('asset_not_listed', `An image in this message has no checksum to sign: ${cut(id)}`, where, { value: id }),
@@ -133,10 +136,16 @@ export const reasons = {
   linkNotListed: (where: Where, id: string): Reason => make('link_not_listed', `A Clikgate link in this message has no destination to sign: ${cut(id)}`, where, { value: id }),
   invalidLink: (where: Where, id: string): Reason => make('invalid_link', `A Clikgate link's destination can't be signed: ${cut(id)}`, where, { value: id }),
 
-  previewTooLong: (where: Where): Reason => make('preview_too_long', 'A preview on a phone is signed for 30 minutes at most', where),
   domainNotAllowed: (where: Where, host: string): Reason => make('domain_not_allowed', `Link not on your allowed domains: ${cut(host)}`, where, { value: host }),
   clikgateLinkRequired: (where: Where, host: string): Reason =>
     make('clikgate_link_required', `Use a Clikgate link button for ${cut(host)}, so that where it leads is signed with the message`, where, { value: host }),
+  appLinkOnLinkDomain: (where: Where, host: string, page: string): Reason =>
+    make(
+      'clikgate_link_required',
+      `${cut(host)} is a domain your Clikgate links are on. Use a Clikgate link button, or the page's own path in your app: ${cut(page)}`,
+      where,
+      { value: host },
+    ),
   invalidWebAddress: (where: Where, address: string, problem: AddressProblem): Reason =>
     make(
       'invalid_address',
@@ -167,9 +176,14 @@ export const reasons = {
     make('contact_details', `${textOf(where.language)} has ${CONTACT_WORDS[kind]}: ${cut(value)}`, where, { value, kind }),
   placeholderNotAllowed: (where: Where, name: string): Reason =>
     make('placeholder_not_allowed', `${textOf(where.language)} uses {${cut(name)}}, which your signing rules don't allow`, where, { value: name }),
+  placeholderJoined: (where: Where, name: string): Reason =>
+    make('placeholder_not_allowed', `${textOf(where.language)} has {${cut(name)}} written against the text next to it. Leave a space on both sides of it`, where, { value: name }),
   translationKeyNotAllowed: (where: Where, key: string): Reason =>
     make('translation_key_not_allowed', `This message shows one of your app's own texts, which your signing rules don't list: ${cut(key)}`, where, { value: key }),
   languageNotAllowed: (where: Where, code: string): Reason => make('language_not_allowed', `Your signing rules don't cover this language: ${cut(code)}`, where, { value: code }),
+
+  /** The same reason for a text as a phone shows it when a placeholder has no value: with its fallback text in its place. */
+  asShown: (reason: Reason): Reason => ({ ...reason, message: `${reason.message} (with a fallback text filled in)` }),
 
   refusedByApprover: (): Reason => make('refused_by_approver', "Refused by your organisation's approver", {}),
   approvalTimedOut: (): Reason => make('approval_timed_out', 'Nobody in your organisation approved this message in time', {}),

@@ -3,7 +3,7 @@
 // organisation's request key signature (and, when a list is set, comes from an allowed address).
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { SigningUnavailableError, type Signer } from './engine.js';
-import { trimSpaces } from './bytes.js';
+import { asciiLower, trimSpaces, utf8Decode } from './bytes.js';
 import { MAX_REQUEST_BYTES, addressAllowed, clientAddress, isUnicodeJson } from './request.js';
 
 /** A request to the route, whatever framework received it. */
@@ -25,7 +25,7 @@ export interface RouteResponse {
 
 const header = (headers: RouteRequest['headers'], name: string): string | undefined => {
   for (const [key, value] of Object.entries(headers)) {
-    if (key.toLowerCase() === name) return Array.isArray(value) ? value.join(', ') : value;
+    if (asciiLower(key) === name) return Array.isArray(value) ? value.join(', ') : value;
   }
   return undefined;
 };
@@ -46,7 +46,7 @@ const NOT_SIGNED = 'The request is not signed with this organisation’s request
  * is set. Returns the refusal, or null to go on.
  */
 export function routePrecheck(signer: Signer | null, request: Omit<RouteRequest, 'body'>): RouteResponse | null {
-  if (request.method.toUpperCase() !== 'POST') return refuse(405, 'method_not_allowed', 'Use POST', { Allow: 'POST' });
+  if (asciiLower(request.method) !== 'post') return refuse(405, 'method_not_allowed', 'Use POST', { Allow: 'POST' });
   // The route exists wherever the application mounted it. With signing off it says so, to every caller
   if (signer === null) return refuse(503, 'signing_off', 'Signing is off on this server: no signing keys are set');
   // Without a request key nobody can prove they are Clikgate, so nobody is answered
@@ -96,7 +96,10 @@ export function routeHandler(signer: Signer | null): (request: RouteRequest) => 
     if (problem !== null) return refuse(401, problem, NOT_SIGNED);
     let value: unknown;
     try {
-      value = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(request.body));
+      // Strict UTF-8, with a byte order mark kept: a body that starts with one is not JSON, and doesn't parse
+      const text = utf8Decode(request.body);
+      if (text === null) return refuse(400, 'invalid_json', 'The request body is not JSON');
+      value = JSON.parse(text);
     } catch {
       return refuse(400, 'invalid_json', 'The request body is not JSON');
     }

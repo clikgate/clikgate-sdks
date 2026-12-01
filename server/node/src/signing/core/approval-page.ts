@@ -5,15 +5,17 @@
 // Opening the link never decides anything: only the form's POST does, so link previews and scanners are harmless.
 // When something that would be signed can't be shown (an image that can't be fetched, a part that can't be read),
 // the page says so and offers no approval: nobody approves what they couldn't see.
-import { domainAllowed, readWebAddress } from './address.js';
+import { domainAllowed, readHttpsAppLink, readWebAddress } from './address.js';
 import { nodeFetch, type ClikgateApi } from './api.js';
 import { decisionToken, readSignedToken, type FetchLike } from './approval.js';
-import { firstCodePoints, hexEncode, sha256 } from './bytes.js';
-import { entriesOf, isCanonicalObject, type CanonicalObject, type CanonicalValue } from './canonical.js';
+import { asciiLower, firstCodePoints, hexEncode, sha256 } from './bytes.js';
+import { entriesOf, isCanonicalObject, keysOf, type CanonicalObject, type CanonicalValue } from './canonical.js';
 import { documentsDigest, readMessageDocument, type MessageDocument, type Mode } from './document.js';
 import type { Signer } from './engine.js';
 import type { RouteRequest, RouteResponse } from './handler.js';
 import { readRequest, type SigningRequest } from './request.js';
+import { fallbacksFor, fillsOf, type Fills } from './rules.js';
+import { displayOrders, placeholdersIn, textDirection, withFallbacks } from './text.js';
 
 const escape = (value: string): string =>
   value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
@@ -30,7 +32,9 @@ const HEADERS = {
 const STYLE =
   'body{font:16px/1.5 system-ui,sans-serif;margin:0 auto;max-width:760px;padding:16px;color:#111;background:#fff}h1{font-size:22px}h2{font-size:18px;margin-top:28px}' +
   'table{border-collapse:collapse;width:100%}td,th{border:1px solid #ccc;padding:6px 8px;text-align:left;vertical-align:top;word-break:break-word}' +
-  'code,pre{font-size:14px}pre{white-space:pre-wrap;word-break:break-all}img{max-width:240px;max-height:240px;display:block}.warn{color:#a40000}button{font-size:16px;padding:10px 18px;margin-right:12px}input{font-size:16px;padding:8px;width:100%;box-sizing:border-box}';
+  'code,pre{font-size:14px}pre{white-space:pre-wrap;word-break:break-all}img{max-width:240px;max-height:240px;display:block}.warn{color:#a40000}button{font-size:16px;padding:10px 18px;margin-right:12px}input{font-size:16px;padding:8px;width:100%;box-sizing:border-box}' +
+  // A text of the message is set as a phone sets it: every line from its first letter, with its line breaks
+  '.t{unicode-bidi:plaintext;white-space:pre-wrap;text-align:start;margin:0 0 4px}.l{color:#555;font-size:13px;margin-top:6px}.n{color:#555;font-size:14px;margin:0 0 6px}';
 
 const page = (status: number, title: string, body: string): RouteResponse => ({
   status,
@@ -43,52 +47,53 @@ const row = (name: string, value: string): string => `<tr><th>${escape(name)}</t
 const code = (value: string): string => `<code>${escape(value)}</code>`;
 const json = (value: CanonicalValue | undefined): string => (value === undefined ? '' : JSON.stringify(value));
 
-/** Every action in a layout, with where it is. */
-function actions(value: CanonicalValue, path: string, out: Array<{ path: string; action: CanonicalObject }>): void {
-  if (Array.isArray(value)) value.forEach((item, index) => actions(item, `${path}/${index}`, out));
-  else if (isCanonicalObject(value)) {
-    for (const [key, item] of entriesOf(value)) {
-      if ((key === 'action' || key === 'tap_action') && isCanonicalObject(item)) out.push({ path: `${path}/${key}`, action: item });
-      else actions(item, `${path}/${key}`, out);
-    }
-  }
-}
+/** A part of an action as the page prints it: the text itself, and never the word a missing value turns into. */
+const said = (value: CanonicalValue | undefined): string => (typeof value === 'string' ? value : '(not given)');
 
-/** Every text of the app's own that a layout names (`translation_key`), with where it is. */
-function translationKeys(value: CanonicalValue, path: string, out: Array<{ path: string; key: string }>): void {
-  if (Array.isArray(value)) value.forEach((item, index) => translationKeys(item, `${path}/${index}`, out));
-  else if (isCanonicalObject(value)) {
-    for (const [key, item] of entriesOf(value)) {
-      if (key === 'translation_key' && typeof item === 'string') out.push({ path: `${path}/${key}`, key: item });
-      else translationKeys(item, `${path}/${key}`, out);
-    }
+/**
+ * A page of the app as a button names it. An app link in its web form opens the page that its path and parameters
+ * name, whatever its host: the page says both, so nobody takes it for a web page.
+ */
+function appPage(value: CanonicalValue | undefined): string {
+  if (typeof value !== 'string') return 'an app page (not given)';
+  if (value.startsWith('https://')) {
+    const link = readHttpsAppLink(value);
+    return link.ok ? `the app page ${link.value.path} (written as the app link ${value})` : `the app link ${value}`;
   }
+  return `the app page ${value}`;
 }
 
 function describe(action: CanonicalObject, links: CanonicalValue | undefined): string {
-  const type = String(action.type);
+  const type = said(action.type);
   if (type === 'deep_link') {
-    const fallback = isCanonicalObject(action.fallback) ? ` (if the app doesn't know it: ${String(action.fallback.path ?? action.fallback.url)})` : '';
-    return `Opens the app page ${String(action.path)}${fallback}`;
+    const other = isCanonicalObject(action.fallback) ? action.fallback : null;
+    const fallback = other === null ? '' : ` (if the app doesn't know it: ${typeof other.url === 'string' ? `the web page ${other.url}` : appPage(other.path)})`;
+    return `Opens ${appPage(action.path)}${fallback}`;
   }
-  if (type === 'web') return `Opens the web page ${String(action.url)}`;
+  if (type === 'web') return `Opens the web page ${said(action.url)}`;
   if (type === 'clikgate_link') {
-    const link = isCanonicalObject(links) ? links[String(action.link_id)] : undefined;
-    const deep = isCanonicalObject(link) && isCanonicalObject(link.deep_link) ? `the app page ${String(link.deep_link.path)} with ${json(link.deep_link.data)}` : null;
+    const link = isCanonicalObject(links) ? links[said(action.link_id)] : undefined;
+    const data = isCanonicalObject(link) && isCanonicalObject(link.deep_link) && isCanonicalObject(link.deep_link.data) ? link.deep_link.data : null;
+    const deep = isCanonicalObject(link) && isCanonicalObject(link.deep_link) ? `${appPage(link.deep_link.path)}${data === null || keysOf(data).length === 0 ? '' : ` with ${json(data)}`}` : null;
     const web = isCanonicalObject(link) && typeof link.web_url === 'string' ? `the web page ${link.web_url}` : null;
     return `Opens a Clikgate link: ${[deep, web].filter((item) => item !== null).join(', or ') || 'no destination listed'}`;
   }
-  if (type === 'custom') return `Runs your app's own action ${String(action.key)} with ${json(action.values ?? {})}`;
-  if (type === 'message') return `Shows another in-app message (${String(action.message_id)})`;
+  if (type === 'custom') return `Runs your app's own action ${said(action.key)} with ${json(action.values ?? {})}`;
+  if (type === 'message') return `Shows another in-app message (${said(action.message_id)})`;
   if (type === 'referral_invite') return 'Opens the referral share sheet. What it shares is decided by Clikgate when it is tapped, and is not signed';
   if (type === 'close') return 'Closes the message';
   return `Unknown action: ${type}`;
 }
 
 const IMAGE_TYPES = ['image/png', 'image/webp', 'image/jpeg', 'image/gif'];
-/** The most pictures one page fetches, and the most bytes it reads for each. */
-const MAX_PICTURES = 12;
+/**
+ * The most pictures one page fetches, the most bytes it reads for each, and for all of them together. They bound
+ * what a page costs and are far above what a message holds (a carousel of eight slides in three sizes is 24
+ * pictures), so they never stand between a real message and its approval.
+ */
+const MAX_PICTURES = 60;
 const MAX_PICTURE_BYTES = 1_048_576;
+const MAX_PAGE_PICTURE_BYTES = 20_971_520;
 
 interface Shown {
   html: string;
@@ -100,6 +105,7 @@ interface Shown {
 class Pictures {
   private readonly done = new Map<string, string>();
   private fetched = 0;
+  private bytes = 0;
   complete = true;
 
   constructor(
@@ -122,11 +128,12 @@ class Pictures {
     if (!read.ok || !domainAllowed(read.value.host, hosts)) {
       return this.missing(`its address is not on a host listed under approval.links.image_hosts in your signing settings${read.ok ? ` (${read.value.host})` : ''}.`);
     }
-    if (this.fetched >= MAX_PICTURES) return this.missing(`this page shows at most ${MAX_PICTURES} pictures.`);
+    if (this.fetched >= MAX_PICTURES || this.bytes >= MAX_PAGE_PICTURE_BYTES) return this.missing(`this page shows at most ${MAX_PICTURES} pictures, of 20 MB together.`);
     this.fetched += 1;
     try {
       const response = await this.fetch(address, { method: 'GET', headers: {}, timeoutMs: 10_000, maxBytes: MAX_PICTURE_BYTES });
       const bytes = response.status === 200 && response.bytes !== undefined ? await response.bytes() : null;
+      this.bytes += bytes?.length ?? 0;
       // Only the bytes with the signed checksum are the picture phones will show
       if (bytes === null || bytes.length > MAX_PICTURE_BYTES || hexEncode(sha256(bytes)) !== checksum) return this.missing('what was served for this picture does not match the checksum that would be signed.');
       return `<img alt="" src="data:${type};base64,${Buffer.from(bytes).toString('base64')}">`;
@@ -174,6 +181,75 @@ const KNOWN_PARTS = ['assets', 'content', 'image_overrides', 'links', 'placehold
 /** The most characters of a document's own text the page prints. */
 const MAX_RAW_CHARACTERS = 200_000;
 
+/** A text of the message in a cell: set as a phone sets it, each line from its first letter. */
+const cell = (value: string): string => `<div class="t" dir="auto">${escape(value)}</div>`;
+
+/**
+ * One text as the page shows it: the way a phone draws it when it is given no values (its placeholders replaced
+ * by the fallback texts of its language), the text as it is written when that differs, and, for a text that
+ * mixes writing directions, the order a phone shows it in.
+ */
+function words(value: string, fills: Fills, language: string | null): string {
+  const names = placeholdersIn(value);
+  const shown = language === null ? value : withFallbacks(value, fallbacksFor(fills, language));
+  let html = cell(shown);
+  if (shown !== value) html += `<div class="n">As it is written: ${code(value)}</div>`;
+  const left = placeholdersIn(shown).filter((name) => names.includes(name));
+  if (left.length > 0) {
+    html += `<div class="n">${left.map((name) => code(`{${name}}`)).join(', ')}: filled in on the phone with a value that Clikgate sends when the message is delivered. Nobody signs that value.</div>`;
+  } else if (shown !== value) {
+    html += '<div class="n">Shown here with its fallback texts. On a phone each name in braces may instead be a value that Clikgate sends when the message is delivered. Nobody signs that value.</div>';
+  }
+  if (textDirection(shown) === 'mixed') {
+    const order = displayOrders(shown).fromLeft[0] ?? shown;
+    html += `<div class="n">This text holds both writing directions, so a phone may show its parts in another order than they were typed in. Read from the left, it shows: <bdo dir="ltr">${escape(order)}</bdo></div>`;
+  }
+  return html;
+}
+
+interface OutlineRow {
+  depth: number;
+  /** The block's type and ID, or where the part stands in the layout. */
+  label: string;
+  /** The texts the part shows: the field that names each, and the text's ID. */
+  texts: Array<{ field: string; id: string }>;
+  image: string | null;
+  taps: Array<{ field: string; action: CanonicalObject }>;
+  ownText: string | null;
+}
+
+/**
+ * The layout as an outline, in its own order: every block, and every other part that shows a text, an image or
+ * does something when it is tapped. A field of a part names a text when its value is the ID of a text of the
+ * message.
+ */
+function outline(value: CanonicalValue, path: string, depth: number, textIds: ReadonlySet<string>, rows: OutlineRow[]): void {
+  if (Array.isArray(value)) {
+    value.forEach((item, index) => outline(item, `${path}/${index}`, depth, textIds, rows));
+    return;
+  }
+  if (!isCanonicalObject(value)) return;
+  const block = typeof value.type === 'string';
+  const row: OutlineRow = {
+    depth,
+    label: block ? `${said(value.type)}${typeof value.id === 'string' ? ` ${value.id}` : ''}` : path === '' ? 'the whole message' : path,
+    texts: [],
+    image: null,
+    taps: [],
+    ownText: null,
+  };
+  for (const [key, item] of entriesOf(value)) {
+    if ((key === 'action' || key === 'tap_action') && isCanonicalObject(item)) row.taps.push({ field: key, action: item });
+    else if ((key === 'asset_id' || key === 'image') && typeof item === 'string') row.image = item;
+    else if (key === 'translation_key' && typeof item === 'string') row.ownText = item;
+    else if (key !== 'type' && key !== 'id' && typeof item === 'string' && textIds.has(item)) row.texts.push({ field: key, id: item });
+  }
+  if (block || row.texts.length > 0 || row.image !== null || row.taps.length > 0 || row.ownText !== null) rows.push(row);
+  for (const [key, item] of entriesOf(value)) {
+    if (key !== 'action' && key !== 'tap_action') outline(item, `${path}/${key}`, block ? depth + 1 : depth, textIds, rows);
+  }
+}
+
 async function summary(request: SigningRequest, mode: Mode, pictures: Pictures): Promise<Shown> {
   const who = request.publisher.type === 'user' ? `${request.publisher.email ?? ''} (${request.publisher.role ?? ''})` : `API key ${request.publisher.api_key_prefix ?? ''}`;
   const approved = request.approver === null ? 'nobody' : `${request.approver.email ?? request.approver.api_key_prefix ?? ''} (${request.approver.role ?? ''})`;
@@ -182,7 +258,7 @@ async function summary(request: SigningRequest, mode: Mode, pictures: Pictures):
   let html = `<table>${row('Message, as Clikgate names it', escape(name))}${row('Published in Clikgate by', escape(who))}${row('Approved in Clikgate by', escape(approved))}</table><p>The three lines above are what Clikgate reports. Everything below is read from what would be signed.</p>`;
   for (let index = 0; index < request.documents.length; index += 1) {
     const text = request.documents[index] as string;
-    const read = readMessageDocument(text);
+    const read = readMessageDocument(text, 'request');
     if (!read.ok || read.document.mode !== mode) {
       complete = false;
       html += `<h2>Part ${index + 1}</h2><p class="warn">This part can't be read, or isn't a ${escape(mode)} message. It would not be signed.</p>`;
@@ -191,39 +267,73 @@ async function summary(request: SigningRequest, mode: Mode, pictures: Pictures):
     const d = read.document;
     const message = d.message;
     const apps = d.apps === 'all' ? 'every app of the organisation' : d.apps.map((app) => `${app.identifier} (${app.platform})`).join(', ');
-    html += `<h2>${escape(d.variant === null ? 'The message' : `Variant ${d.variant}`)}</h2><table>${row('Message ID', code(d.message_id))}${row('Version', escape(String(d.version)))}${row('Mode', escape(d.mode))}${row('Shows in', escape(apps))}${row('From', escape(time(d.not_before)))}${row('Until', escape(time(d.not_after)))}${row('Preview', d.preview === false ? 'no' : `yes, on the one paired phone ${code(d.preview.device)}`)}</table>`;
+    const until = d.preview === false ? time(d.not_after) : 'half an hour after it is signed';
+    html += `<h2>${escape(d.variant === null ? 'The message' : `Variant ${d.variant}`)}</h2><table>${row('Message ID', code(d.message_id))}${row('Version', escape(String(d.version)))}${row('Mode', escape(d.mode))}${row('Shows in', escape(apps))}${row('From', escape(time(d.not_before)))}${row('Until', escape(until))}${row('Preview', d.preview === false ? 'no' : `yes, on the one paired phone ${code(d.preview.device)}`)}</table>`;
     const other = entriesOf(message).filter(([key]) => !KNOWN_PARTS.includes(key));
     html += `<h2>Format, place and timing</h2>${other.length === 0 ? '<p>None.</p>' : `<table>${other.map(([key, value]) => row(key, code(json(value)))).join('')}</table>`}`;
+
+    // The layout, block by block: its words in every language, its image, and what a tap does
+    const fills = fillsOf(message);
     const translations = isCanonicalObject(message.translations) ? message.translations : {};
-    for (const [language, texts] of entriesOf(translations)) {
-      const rows = isCanonicalObject(texts) ? entriesOf(texts).map(([id, item]) => `<tr><td>${code(id)}</td><td>${escape(String(item))}</td></tr>`) : [];
-      html += `<h2>Text: ${escape(language)}</h2><table>${rows.join('')}</table>`;
+    const languages = entriesOf(translations).filter((entry): entry is [string, CanonicalObject] => isCanonicalObject(entry[1]));
+    const textIds = new Set<string>();
+    for (const [, texts] of languages) for (const [id] of entriesOf(texts)) textIds.add(id);
+    const rows: OutlineRow[] = [];
+    outline(message.content ?? null, '', 0, textIds, rows);
+    const used = new Set<string>();
+    const assets = isCanonicalObject(message.assets) ? message.assets : null;
+    const lines: string[] = [];
+    for (const item of rows) {
+      const parts: string[] = [];
+      for (const shown of item.texts) {
+        used.add(shown.id);
+        parts.push(`<div class="l">${shown.field === 'text' ? 'Words' : `Words (${escape(shown.field)})`}, text ${code(shown.id)}</div>`);
+        for (const [language, texts] of languages) {
+          const value = texts[shown.id];
+          parts.push(`<div class="l">${escape(language)}</div>${typeof value === 'string' ? words(value, fills, language) : '<div class="n">No text in this language.</div>'}`);
+        }
+      }
+      if (item.ownText !== null) parts.push(`<div class="l">A text of your own app</div><div class="n">${code(item.ownText)}: built into your app. It is not part of the message and is not shown here.</div>`);
+      if (item.image !== null) {
+        // The picture of the first size here; every size is under "Images"
+        const asset = assets === null ? undefined : assets[item.image];
+        const variants = isCanonicalObject(asset) && isCanonicalObject(asset.variants) ? entriesOf(asset.variants) : [];
+        const first = variants[0]?.[1];
+        const checksum = isCanonicalObject(first) && typeof first.sha256 === 'string' ? first.sha256 : null;
+        const type = isCanonicalObject(first) && typeof first.content_type === 'string' && IMAGE_TYPES.includes(first.content_type) ? first.content_type : null;
+        parts.push(`<div class="l">Image ${code(item.image)}</div>${checksum === null ? '<div class="n">Not among the images of this message.</div>' : await pictures.show(checksum, type)}`);
+      }
+      for (const tap of item.taps) parts.push(`<div class="l">${tap.field === 'action' ? 'When it is tapped' : 'When the message is tapped'}</div><div class="n">${escape(describe(tap.action, message.links))}</div>`);
+      lines.push(`<tr><td>${'&nbsp;&nbsp;&nbsp;'.repeat(Math.min(item.depth, 12))}${code(item.label)}</td><td>${parts.length === 0 ? '<div class="n">Shows nothing of its own.</div>' : parts.join('')}</td></tr>`);
     }
+    html += `<h2>What people see and can tap, block by block</h2>${lines.length === 0 ? '<p>The layout has no blocks.</p>' : `<table><tr><th>Block</th><th>Its words, its image and what a tap does</th></tr>${lines.join('')}</table>`}`;
+
+    // Every other text of the message: signed too, though no block names it
+    const unused: string[] = [];
+    for (const [language, texts] of languages) {
+      for (const [id, item] of entriesOf(texts)) {
+        if (!used.has(id)) unused.push(`<tr><td>${escape(language)}</td><td>${code(id)}</td><td>${typeof item === 'string' ? words(item, fills, language) : escape(json(item))}</td></tr>`);
+      }
+    }
+    if (unused.length > 0) html += `<h2>Texts that no block names</h2><table><tr><th>Language</th><th>Text</th><th>Words</th></tr>${unused.join('')}</table>`;
+
     const fallbacks = isCanonicalObject(message.placeholder_fallbacks) ? entriesOf(message.placeholder_fallbacks) : [];
     html += '<h2>Shown when a value can&#39;t be filled in</h2>';
     if (fallbacks.length === 0) html += '<p>Nothing.</p>';
     else {
-      const rows: string[] = [];
+      const filled: string[] = [];
       for (const [placeholder, byLanguage] of fallbacks) {
-        for (const [language, item] of isCanonicalObject(byLanguage) ? entriesOf(byLanguage) : []) rows.push(`<tr><td>${code(`{${placeholder}}`)}</td><td>${escape(language)}</td><td>${escape(String(item))}</td></tr>`);
+        for (const [language, item] of isCanonicalObject(byLanguage) ? entriesOf(byLanguage) : []) filled.push(`<tr><td>${code(`{${placeholder}}`)}</td><td>${escape(language)}</td><td>${typeof item === 'string' ? words(item, fills, null) : escape(json(item))}</td></tr>`);
       }
-      html += `<table><tr><th>In place of</th><th>Language</th><th>Text</th></tr>${rows.join('')}</table>`;
+      html += `<table><tr><th>In place of</th><th>Language</th><th>Text</th></tr>${filled.join('')}</table>`;
     }
-    const keys: Array<{ path: string; key: string }> = [];
-    translationKeys(message.content ?? null, '', keys);
-    if (keys.length > 0) {
-      html += `<h2>Texts of your own app</h2><p>These blocks show a text that is built into your app. It is not part of the message and is not shown here.</p><table>${keys.map((item) => `<tr><td>${code(item.path)}</td><td>${code(item.key)}</td></tr>`).join('')}</table>`;
-    }
-    const found: Array<{ path: string; action: CanonicalObject }> = [];
-    actions(message.content ?? null, '', found);
-    html += `<h2>Buttons and taps</h2>${found.length === 0 ? '<p>None.</p>' : `<table>${found.map((item) => `<tr><td>${code(item.path)}</td><td>${escape(describe(item.action, message.links))}</td></tr>`).join('')}</table>`}`;
     html += `<h2>Images</h2>${await images(d, pictures)}`;
     if (isCanonicalObject(message.image_overrides) && entriesOf(message.image_overrides).length > 0) {
-      const rows: string[] = [];
+      const overrides: string[] = [];
       for (const [language, blocks] of entriesOf(message.image_overrides)) {
-        for (const [block, asset] of isCanonicalObject(blocks) ? entriesOf(blocks) : []) rows.push(`<tr><td>${escape(language)}</td><td>${code(block)}</td><td>${code(String(asset))}</td></tr>`);
+        for (const [block, asset] of isCanonicalObject(blocks) ? entriesOf(blocks) : []) overrides.push(`<tr><td>${escape(language)}</td><td>${code(block)}</td><td>${code(String(asset))}</td></tr>`);
       }
-      html += `<h2>Images that differ by language</h2><table><tr><th>Language</th><th>Block</th><th>Image</th></tr>${rows.join('')}</table>`;
+      html += `<h2>Images that differ by language</h2><table><tr><th>Language</th><th>Block</th><th>Image</th></tr>${overrides.join('')}</table>`;
     }
     const cut = text.length > MAX_RAW_CHARACTERS;
     html += `<details><summary>The exact text that would be signed${cut ? ' (the first part)' : ''}</summary><pre>${escape(cut ? firstCodePoints(text, MAX_RAW_CHARACTERS) : text)}</pre></details>`;
@@ -258,7 +368,7 @@ export interface PageRequest extends RouteRequest {
 export function approvalPage(signer: Signer, api: ClikgateApi, fetch?: FetchLike): (request: PageRequest) => Promise<RouteResponse> {
   const get = fetch ?? nodeFetch();
   return async (request) => {
-    const method = request.method.toUpperCase();
+    const method = asciiLower(request.method) === 'get' ? 'GET' : asciiLower(request.method) === 'post' ? 'POST' : '';
     if (method !== 'GET' && method !== 'POST') return { ...page(405, 'Not available', ''), headers: { ...HEADERS, Allow: 'GET, POST' } };
     const knownApprover = typeof request.approver === 'string' && request.approver !== '' ? request.approver : null;
     const form = method === 'POST' ? query(new TextDecoder().decode(request.body.subarray(0, 16_384))) : {};
