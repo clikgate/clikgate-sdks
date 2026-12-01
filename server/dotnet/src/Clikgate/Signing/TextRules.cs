@@ -257,13 +257,14 @@ public static class TextRules
     }
 
     /// <summary>One line cut into its parts, with the side of its first strong character and the number of parts.</summary>
-    private static (List<Segment> Segments, int First, int Parts) SegmentsOf(List<int> line, bool[]? neutral, int offset)
+    private static (List<Segment> Segments, int First, int Parts) SegmentsOf(List<int> line, byte[] spans, int offset)
     {
         var sides = new int[line.Count];
         var first = Neutral;
         for (var i = 0; i < line.Count; i++)
         {
-            var kind = neutral is not null && neutral[offset + i] ? Neutral : KindOf(line[i]);
+            // A placeholder takes no side: a phone puts something there as a piece of its own
+            var kind = spans[offset + i] != 0 ? Neutral : KindOf(line[i]);
             sides[i] = kind;
             if (first == Neutral && (kind == Left || kind == Right))
             {
@@ -333,23 +334,44 @@ public static class TextRules
         public bool Joiner { get; set; }
     }
 
-    /// <summary>A right-to-left part as a screen sets it, read from the left: its characters in reverse, with every number kept as it is.</summary>
-    private static List<int> Mirrored(List<int> part)
+    /// <summary>
+    /// A stretch of a line cut into units: a placeholder whole, and every other character with the marks and the
+    /// invisible characters that follow it. <paramref name="spans"/> marks the placeholders (1 for a <c>{</c>, 2 for
+    /// what follows it), from <paramref name="offset"/>.
+    /// </summary>
+    private static List<(List<int> Points, bool Placeholder)> UnitsOf(List<int> stretch, byte[] spans, int offset)
     {
-        var units = new List<Unit>();
-        foreach (var point in part)
+        var units = new List<(List<int> Points, bool Placeholder)>();
+        for (var i = 0; i < stretch.Count; i++)
         {
-            var tail = units.Count > 0 ? units[units.Count - 1] : null;
-            if (tail is not null && point >= 0x80 && (IsMark(point) || TextData.InRanges(point, Data.FoldRemove)))
+            var point = stretch[i];
+            var span = spans[offset + i];
+            if (span == 1)
             {
-                tail.Points.Add(point);
+                units.Add(([point], true));
+            }
+            else if (units.Count > 0 && (span == 2 || (point >= 0x80 && (IsMark(point) || TextData.InRanges(point, Data.FoldRemove)))))
+            {
+                units[units.Count - 1].Points.Add(point);
             }
             else
             {
-                var unit = new Unit { Digit = DigitLike(point), Joiner = point < 0x80 && Data.NumberJoiners.Contains(((char)point).ToString()) };
-                unit.Points.Add(point);
-                units.Add(unit);
+                units.Add(([point], false));
             }
+        }
+        return units;
+    }
+
+    /// <summary>A right-to-left part as a screen sets it, read from the left: its units in reverse, with every number kept as it is.</summary>
+    private static List<int> Mirrored(List<int> part, byte[] spans, int offset)
+    {
+        var units = new List<Unit>();
+        foreach (var (points, placeholder) in UnitsOf(part, spans, offset))
+        {
+            var point = points[0];
+            var unit = new Unit { Digit = !placeholder && DigitLike(point), Joiner = !placeholder && point < 0x80 && Data.NumberJoiners.Contains(((char)point).ToString()) };
+            unit.Points.AddRange(points);
+            units.Add(unit);
         }
         var atoms = new List<List<int>>();
         for (var i = 0; i < units.Count; i++)
@@ -377,6 +399,18 @@ public static class TextRules
         return output;
     }
 
+    /// <summary>What stands between two parts of a line that is set from the other side: its units stand in reverse order.</summary>
+    private static List<int> TurnedGap(List<int> gap, byte[] spans, int offset)
+    {
+        var units = UnitsOf(gap, spans, offset);
+        var output = new List<int>(gap.Count);
+        for (var i = units.Count - 1; i >= 0; i--)
+        {
+            output.AddRange(units[i].Points);
+        }
+        return output;
+    }
+
     /// <summary>The orders a text with right-to-left characters is read in besides the one it was sent in.</summary>
     public sealed class DisplayOrders(List<string> fromLeft, List<string> fromRight)
     {
@@ -398,12 +432,29 @@ public static class TextRules
     }
 
     /// <summary>
-    /// The orders a screen shows a text in. A screen sets every line by itself. <paramref name="neutral"/> marks
-    /// characters that take no side (by code point index).
+    /// The orders a screen shows a text in. A screen sets every line by itself. What stands between the parts of a
+    /// turned line runs the other way with them. A placeholder takes no side and stays whole.
     /// </summary>
-    public static DisplayOrders ShownOrders(string value, bool[]? neutral = null)
+    public static DisplayOrders ShownOrders(string value)
     {
         var points = CodePoints(value);
+        var chars = Js.Chars(value);
+        // For each character: 0, or 1 for the `{` of a placeholder and 2 for the rest of it
+        var spans = new byte[points.Count];
+        for (var i = 0; i < chars.Count; i++)
+        {
+            var found = chars[i] == "{" ? PlaceholderAt(chars, i) : null;
+            if (found is not { } p)
+            {
+                continue;
+            }
+            spans[i] = 1;
+            for (var j = i + 1; j < p.End; j++)
+            {
+                spans[j] = 2;
+            }
+            i = p.End - 1;
+        }
         var output = new List<int>[] { [], [], [], [], [] };
         var start = 0;
         for (var at = 0; at <= points.Count; at++)
@@ -414,11 +465,15 @@ public static class TextRules
                 continue;
             }
             var line = points.GetRange(start, at - start);
-            var (segments, first, parts) = SegmentsOf(line, neutral, start);
-            List<int> Piece(Segment segment, bool mirror)
+            var (segments, first, parts) = SegmentsOf(line, spans, start);
+            List<int> Piece(Segment segment, bool turn, bool mirror)
             {
-                var part = line.GetRange(segment.From, segment.To - segment.From);
-                return mirror && segment.Side == Right ? Mirrored(part) : part;
+                var stretch = line.GetRange(segment.From, segment.To - segment.From);
+                if (segment.Side == Neutral)
+                {
+                    return turn ? TurnedGap(stretch, spans, start + segment.From) : stretch;
+                }
+                return mirror && segment.Side == Right ? Mirrored(stretch, spans, start + segment.From) : stretch;
             }
             void Write(List<int> target, bool turn, bool mirror)
             {
@@ -426,14 +481,14 @@ public static class TextRules
                 {
                     for (var i = segments.Count - 1; i >= 0; i--)
                     {
-                        target.AddRange(Piece(segments[i], mirror));
+                        target.AddRange(Piece(segments[i], true, mirror));
                     }
                 }
                 else
                 {
                     foreach (var segment in segments)
                     {
-                        target.AddRange(Piece(segment, mirror));
+                        target.AddRange(Piece(segment, false, mirror));
                     }
                 }
             }
@@ -876,7 +931,7 @@ public static class TextRules
     private static Entry? MakeEntry(string written)
     {
         var exact = written.StartsWith("=", StringComparison.Ordinal);
-        var shown = exact ? written.Substring(1) : written;
+        var shown = SigningText.TrimSpaces(exact ? written.Substring(1) : written);
         var folded = Fold(shown);
         var words = Tokens(folded, true);
         if (words.Count == 0)
@@ -1274,11 +1329,11 @@ public static class TextRules
             return null;
         }
         var parts = pieces.Select(p => p!).ToList();
-        return new Pattern { Written = body, Kind = parts[0].Kind, Raws = parts[0].Raws, Keys = parts[0].Keys, Parts = parts, Words = parts.Sum(p => p.Keys.Count) };
+        return new Pattern { Written = SigningText.TrimSpaces(body), Kind = parts[0].Kind, Raws = parts[0].Raws, Keys = parts[0].Keys, Parts = parts, Words = parts.Sum(p => p.Keys.Count) };
     }
 
     /// <summary>One past the last word of the pattern when it stands at <paramref name="at"/>, else -1.</summary>
-    private static int PatternEnd(List<Token> stream, Pattern item, int at)
+    private static int PatternEnd(List<Token> stream, Pattern item, int at, List<(int From, int To)>? pieces = null)
     {
         var end = at;
         for (var index = 0; index < item.Parts.Count; index++)
@@ -1296,6 +1351,7 @@ public static class TextRules
                 if (partEnd >= 0)
                 {
                     found = partEnd;
+                    pieces?.Add((start, partEnd));
                     break;
                 }
             }
@@ -1330,7 +1386,7 @@ public static class TextRules
 
     private static readonly string[] WordSetNames =
     [
-        "own", "secondPerson", "prepositions", "determiners", "pronouns", "auxiliaries", "linked", "particles", "conjunctions", "softeners", "emphasis", "voidBefore",
+        "own", "secondPerson", "subordinators", "openers", "prepositions", "determiners", "pronouns", "auxiliaries", "linked", "particles", "conjunctions", "softeners", "emphasis", "voidBefore",
         "ask", "objects", "to", "askingForms", "announcing", "hostile", "neutral", "warnings", "verdicts", "being", "articles", "refusals", "firstPerson",
     ];
 
@@ -1406,6 +1462,9 @@ public static class TextRules
         public int[] StartOf { get; } = Enumerable.Repeat(-1, length).ToArray();
 
         public Pattern?[] Found { get; } = new Pattern?[length];
+
+        /// <summary>For each word that an entry starts at: where the pieces of that entry stand.</summary>
+        public List<(int From, int To)>?[] Pieces { get; } = new List<(int From, int To)>?[length];
     }
 
     private static Requests RequestsOf(RequestGroup group, List<Token> stream)
@@ -1415,13 +1474,16 @@ public static class TextRules
         {
             Pattern? best = null;
             var bestEnd = -1;
+            List<(int From, int To)> bestPieces = [];
             foreach (var request in group.Requests.Candidates(stream, at, false))
             {
-                var end = PatternEnd(stream, request, at);
+                var stands = new List<(int From, int To)>();
+                var end = PatternEnd(stream, request, at, stands);
                 if (end >= 0 && (best is null || request.Words > best.Words))
                 {
                     best = request;
                     bestEnd = end;
+                    bestPieces = stands;
                 }
             }
             if (best is null)
@@ -1430,6 +1492,7 @@ public static class TextRules
             }
             output.Ends[at] = bestEnd;
             output.Found[at] = best;
+            output.Pieces[at] = bestPieces;
             if (output.StartOf[bestEnd - 1] == -1)
             {
                 output.StartOf[bestEnd - 1] = at;
@@ -1497,7 +1560,8 @@ public static class TextRules
                 {
                     j++;
                 }
-                if (j < at && (group["to"].Has(stream[j]) || group["conjunctions"].Has(stream[j])))
+                // What follows it, up to and with the request's first word ("never ask you to request …")
+                if (!stream[j].BreakBefore && (group["to"].Has(stream[j]) || group["conjunctions"].Has(stream[j])))
                 {
                     i--;
                     continue;
@@ -1674,16 +1738,19 @@ public static class TextRules
         return true;
     }
 
-    /// <summary>True when the request that starts at <paramref name="at"/> and ends before <paramref name="end"/> is someone else's, reported in a warning.</summary>
-    private static bool Reported(RequestGroup group, List<Token> stream, int at, int end, int secretEnd)
+    /// <summary>True when the request that starts at <paramref name="at"/> (its entry's own words: <paramref name="words"/>) is someone else's, reported in a warning.</summary>
+    private static bool Reported(RequestGroup group, List<Token> stream, int at, List<(int From, int To)> words, int secretEnd)
     {
         // The asking word: one of the request entry's own words, or the one left of the `to` word before the request
         var ask = -1;
-        for (var j = at; j < end && ask < 0; j++)
+        foreach (var (from, to) in words)
         {
-            if (group["ask"].Has(stream[j]))
+            for (var j = from; j < to && ask < 0; j++)
             {
-                ask = j;
+                if (group["ask"].Has(stream[j]))
+                {
+                    ask = j;
+                }
             }
         }
         if (ask < 0)
@@ -1713,7 +1780,8 @@ public static class TextRules
             ask = i;
         }
         // Who asks: looked for up to a few words left of the asking word
-        var announced = false;
+        // The asking word itself may say that somebody will ask ("demandera")
+        var announced = group["announcing"].Has(stream[ask]);
         for (var j = ask - 1; j >= 0 && j >= ask - Data.ReportReach; j--)
         {
             var token = stream[j];
@@ -1768,14 +1836,17 @@ public static class TextRules
     }
 
     /// <summary>True when the request says what the reader needs, and so asks nothing ("you'll need your PIN to pay").</summary>
-    private static bool ReadersOwn(RequestGroup group, List<Token> stream, int at, int end)
+    private static bool ReadersOwn(RequestGroup group, List<Token> stream, int at, List<(int From, int To)> words)
     {
         var own = false;
-        for (var j = at; j < end; j++)
+        foreach (var (from, to) in words)
         {
-            if (group["own"].Has(stream[j]))
+            for (var j = from; j < to; j++)
             {
-                own = true;
+                if (group["own"].Has(stream[j]))
+                {
+                    own = true;
+                }
             }
         }
         if (!own)
@@ -1787,7 +1858,29 @@ public static class TextRules
         {
             i--;
         }
-        return i >= 0 && !stream[i + 1].BreakBefore && !stream[i + 1].CommaBefore && group["secondPerson"].Has(stream[i]);
+        if (i < 0 || stream[i + 1].BreakBefore || stream[i + 1].CommaBefore || !group["secondPerson"].Has(stream[i]))
+        {
+            return false;
+        }
+        // The reader must start its clause: the one who needs, not the one somebody calls
+        var reader = stream[i];
+        if (i == 0 || reader.BreakBefore || reader.CommaBefore)
+        {
+            return true;
+        }
+        var before = stream[i - 1];
+        if (group["subordinators"].Has(before))
+        {
+            return true;
+        }
+        foreach (var condition in group.Conditions)
+        {
+            if (StrictAt(stream, i - condition.Bares.Count, condition))
+            {
+                return true;
+            }
+        }
+        return (group["openers"].Has(before) || group["conjunctions"].Has(before)) && (i == 1 || before.BreakBefore || before.CommaBefore);
     }
 
     private sealed class Found(string value, bool excused)
@@ -1887,8 +1980,10 @@ public static class TextRules
             foreach (RequestGroup group in rules.Groups)
             {
                 var requests = RequestsOf(group, stream);
-                bool Excused(int at, int end, int to) =>
-                    Inside(at, to, covered) || (!stream[at].Question && Negated(group, stream, at, requests)) || Reported(group, stream, at, end, to) || ReadersOwn(group, stream, at, end);
+                // `at` is where the request starts, `words` the words of its entry (for a request that follows its secret:
+                // of the secret, and the reader's own need is then no excuse), `to` the end of everything it is made of
+                bool Excused(int at, List<(int From, int To)> words, int to, bool entry) =>
+                    Inside(at, to, covered) || (!stream[at].Question && Negated(group, stream, at, requests)) || Reported(group, stream, at, words, to) || (entry && ReadersOwn(group, stream, at, words));
                 for (var at = 0; at < stream.Count; at++)
                 {
                     var bestEnd = requests.Ends[at];
@@ -1901,7 +1996,7 @@ public static class TextRules
                     var known = false;
                     for (var j = at; j < bestEnd && !known; j++)
                     {
-                        known = stream[j].Placeholder is not null && found.ContainsKey(index + ":" + j + ":value");
+                        known = stream[j].Placeholder is not null && found.TryGetValue(index + ":" + j + ":value", out var own) && !own.Excused;
                     }
                     if (known)
                     {
@@ -1917,7 +2012,7 @@ public static class TextRules
                         {
                             continue;
                         }
-                        Note(index + ":" + at, best.Written + Ellipsis + secret.Written, Excused(at, bestEnd, secret.End));
+                        Note(index + ":" + at, best.Written + Ellipsis + secret.Written, Excused(at, requests.Pieces[at] ?? [(at, bestEnd)], secret.End, true));
                         break;
                     }
                 }
@@ -1954,7 +2049,7 @@ public static class TextRules
                         {
                             continue;
                         }
-                        Note(index + ":" + start + ":after", secret.Written + Ellipsis + matched.Written, Excused(start, secret.End, end));
+                        Note(index + ":" + start + ":after", secret.Written + Ellipsis + matched.Written, Excused(start, [(start, secret.End)], end, false));
                         break;
                     }
                 }
@@ -2500,10 +2595,10 @@ public static class TextRules
             var ends = new List<int>();
             var separators = new List<string>();
             var lineBreakAfter = new List<bool>();
+            var bracketAfter = new List<bool>();
             var valuesOf = new List<int>();
             var values = 0;
             var at = i;
-            var brackets = false;
             while (true)
             {
                 var start = at;
@@ -2563,10 +2658,7 @@ public static class TextRules
                     break;
                 }
                 var between = Slice(chars, at, next);
-                if (between.IndexOf('(') >= 0 || between.IndexOf(')') >= 0)
-                {
-                    brackets = true;
-                }
+                bracketAfter.Add(between.IndexOf('(') >= 0 || between.IndexOf(')') >= 0);
                 // One separator character is itself; a run of spaces and line breaks is a space; anything else is kept whole
                 separators.Add(between.Length == 1 && !IsLineBreak(between)
                     ? between
@@ -2580,7 +2672,7 @@ public static class TextRules
             var total = string.Concat(groups).Length + values;
             if (total >= 10 || !lineBreakAfter.Contains(true))
             {
-                Report(numberFrom, last, groups, separators, plus, brackets, valuesOf);
+                Report(numberFrom, last, groups, separators, plus, bracketAfter.Contains(true), valuesOf);
                 continue;
             }
             // A number of fewer than ten digits doesn't run over a line break: each line's part is looked at by itself
@@ -2591,7 +2683,10 @@ public static class TextRules
                 {
                     continue;
                 }
-                Report(first == 0 ? numberFrom : starts[first], ends[j], groups.GetRange(first, j + 1 - first), separators.GetRange(first, j - first), plus && first == 0, brackets, valuesOf.GetRange(first, j + 1 - first));
+                // A "+" directly before a line's first group belongs to that line's part, as it does to a number
+                var partStart = starts[first];
+                var partPlus = first == 0 ? plus : At(chars, partStart - 1) == "+";
+                Report(partPlus ? partStart - 1 : partStart, ends[j], groups.GetRange(first, j + 1 - first), separators.GetRange(first, j - first), partPlus, bracketAfter.GetRange(first, j - first).Contains(true), valuesOf.GetRange(first, j + 1 - first));
                 first = j + 1;
             }
         }
