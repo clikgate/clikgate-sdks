@@ -628,6 +628,7 @@ function tables() {
     left_to_right_mark: data.LEFT_TO_RIGHT_MARK,
     skeleton: data.SKELETON,
     inner_signs: Array.from(data.INNER_SIGNS),
+    joined_middle: data.JOINED_MIDDLE,
     unspaced_scripts: data.UNSPACED_SCRIPTS,
     clause_ends: Array.from(data.CLAUSE_ENDS),
     question_marks: Array.from(data.QUESTION_MARKS),

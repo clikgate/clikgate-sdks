@@ -83,12 +83,32 @@ const chars = (...codePoints: number[]): string => String.fromCodePoint(...codeP
 
 /**
  * Characters read as the letter they stand in for when a word is compared with a list entry. Both sides go through
- * it, so `l`, `1`, `|` and `!` are one letter, and so are `o` and `0`.
+ * it, so `l`, `1`, `|` and `!` are one letter, and so are `o`, `0` and an empty pair of brackets (`passw()rd`);
+ * `8` is a `b`, and `w` is the two `v` it is drawn as (`CW` for `CVV`).
  */
-export const SKELETON: Readonly<Record<string, string>> = { '0': 'o', '1': 'i', '3': 'e', '4': 'a', '5': 's', '7': 't', '@': 'a', $: 's', l: 'i', '|': 'i', '!': 'i' };
+export const SKELETON: Readonly<Record<string, string>> = {
+  '0': 'o',
+  '1': 'i',
+  '3': 'e',
+  '4': 'a',
+  '5': 's',
+  '7': 't',
+  '8': 'b',
+  '@': 'a',
+  $: 's',
+  l: 'i',
+  '|': 'i',
+  '!': 'i',
+  '(': 'o',
+  ')': '',
+  w: 'vv',
+};
 
-/** Signs that count as part of a word when an ASCII letter or digit stands on both sides (`p@ss`, `P!N`). */
-export const INNER_SIGNS = '@$!|';
+/** Signs that count as part of a word when an ASCII letter or digit stands on both sides (`p@ss`, `P!N`, `passw()rd`). */
+export const INNER_SIGNS = '@$!|()';
+
+/** The most characters the middle one of three words may have for the three to be read as one (`pass wo rd`). */
+export const JOINED_MIDDLE = 3;
 
 /** Scripts written without spaces between words: an entry in one of them is looked for anywhere in the text. */
 export const UNSPACED_SCRIPTS: readonly Range[] = [
