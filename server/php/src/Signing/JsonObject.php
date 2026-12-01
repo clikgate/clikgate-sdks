@@ -8,8 +8,9 @@ namespace Clikgate\Signing;
  * A JSON object with text keys, as the strict reader returns it. PHP arrays turn keys such as "10" into integers
  * and can't tell `{}` from `[]`, so objects get their own type; lists stay PHP lists.
  *
- * Iterating yields the keys as text, in the order every implementation of the core uses: keys that are array
- * indexes ("0", "1", "10") first, in numeric order, then the others in the order they were added.
+ * Iterating yields the keys as text, in canonical order (the order of their UTF-8 bytes, which for the keys a
+ * canonical document can hold is the order of their code points): every implementation of the core walks objects
+ * in this order, never in the order a runtime keeps keys in.
  *
  * @implements \IteratorAggregate<string, mixed>
  * @implements \ArrayAccess<string, mixed>
@@ -45,25 +46,16 @@ final class JsonObject implements \IteratorAggregate, \ArrayAccess, \Countable
     }
 
     /**
-     * The keys, in iteration order.
+     * The keys, in canonical order.
      *
      * @return list<string>
      */
     public function keys(): array
     {
-        $indexes = [];
-        $others = [];
-        foreach (array_keys($this->items) as $key) {
-            $key = (string) $key;
-            if (1 === preg_match('/^(0|[1-9][0-9]{0,9})$/D', $key) && (int) $key < 4294967295) {
-                $indexes[] = $key;
-            } else {
-                $others[] = $key;
-            }
-        }
-        usort($indexes, static fn(string $a, string $b): int => (int) $a <=> (int) $b);
+        $keys = array_map('strval', array_keys($this->items));
+        sort($keys, \SORT_STRING);
 
-        return [...$indexes, ...$others];
+        return $keys;
     }
 
     /** @return \Generator<string, mixed> */

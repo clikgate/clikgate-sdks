@@ -104,6 +104,9 @@ final class FakeClikgate implements Http
         if ('POST' === $method && '/v1/signing/revocations' === $path) {
             return $this->revocation($json);
         }
+        if ('GET' === $method && '/v1/server-sdk/config' === $path) {
+            return [200, ['private_mode' => false, 'organization_id' => \Clikgate\Tests\Unit\Signing\Fixtures::ORG]];
+        }
 
         return [404, ['error' => ['code' => 'not_found', 'message' => 'no']]];
     }

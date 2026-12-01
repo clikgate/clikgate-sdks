@@ -9,14 +9,27 @@ namespace Clikgate\Signing;
  * keeps nothing between requests: what it must remember travels in tokens that it signs with its own key, which
  * Clikgate stores and sends back but can't make or change.
  *
- * The approval callback is `function (array $view): string|array`, returning `approved`, `refused` or `pending`,
- * or `['decision' => …, 'approver' => …]`. `$view` is the request as Clikgate sent it, with `documents_sha256`.
+ * Every decision, however it arrives, names the exact documents it is for (`documents_sha256`). A decision that
+ * doesn't is no decision: whoever controls Clikgate could otherwise send a harmless message, wait for the
+ * approval, and offer the same request ID again with other documents.
+ *
+ * The approval callback is `function (ApprovalRequest $request): array|string`. It answers
+ * `$request->approve($who)`, `$request->refuse($who)`, `['decision' => …, 'documents_sha256' => …, 'approver' => …]`
+ * or `pending`.
+ *
+ * @phpstan-import-type ApprovalLinks from Rules
  *
  * @phpstan-type Outcome array{outcome: string, approver?: ?string, state?: string, retryAfter?: int}
+ * @phpstan-type Answer array{decision: string, documents_sha256?: string, approver?: string}
  */
 final class Approval
 {
     private const LINK_HOURS = 168;
+    /** The longest an approval tool may take to answer, in seconds, and the most it may answer with, in bytes. */
+    private const WEBHOOK_TIMEOUT_SECONDS = 10.0;
+    private const WEBHOOK_MAX_BYTES = 65_536;
+
+    // TOKENS
 
     /** `<base64url of canonical JSON>.<key ID>.<signature>`, signed for the purpose `approval`. */
     public static function makeToken(SigningKey $key, mixed $payload): string
@@ -28,11 +41,14 @@ final class Approval
     }
 
     /**
-     * The payload of a token, only when one of `$keys` signed it for the purpose `approval`. Never throws.
+     * The payload of a token and the key that signed it, only when one of `$keys` did, for the purpose `approval`.
+     * Never throws.
      *
      * @param list<PublicKey> $keys
+     *
+     * @return array{payload: JsonObject, keyId: string}|null
      */
-    public static function readToken(string $token, array $keys): ?JsonObject
+    public static function readSignedToken(string $token, array $keys): ?array
     {
         $parts = explode('.', $token);
         if (3 !== \count($parts)) {
@@ -58,11 +74,21 @@ final class Approval
             return null;
         }
 
-        return $value instanceof JsonObject && 1 === $value->get('v') ? $value : null;
+        return $value instanceof JsonObject && 1 === $value->get('v') ? ['payload' => $value, 'keyId' => $key->keyId] : null;
     }
 
     /**
-     * What an approver is asked about.
+     * The payload of a token, only when one of `$keys` signed it for the purpose `approval`. Never throws.
+     *
+     * @param list<PublicKey> $keys
+     */
+    public static function readToken(string $token, array $keys): ?JsonObject
+    {
+        return self::readSignedToken($token, $keys)['payload'] ?? null;
+    }
+
+    /**
+     * What an approver is asked about, as the webhooks are sent it.
      *
      * @return array<string, mixed>
      */
@@ -81,21 +107,58 @@ final class Approval
         ];
     }
 
-    /** @return array{decision: string, approver?: string} */
-    private static function normalise(mixed $answer): array
+    /** The request as an approval callback gets it, with the two answers tied to these documents. */
+    public static function callbackView(SigningRequest $request, string $digest): ApprovalRequest
     {
-        if ('approved' === $answer || 'refused' === $answer || 'pending' === $answer) {
-            return ['decision' => $answer];
+        return new ApprovalRequest($request->id, $request->purpose, $request->mode, $request->organizationId, $request->publisher, $request->approver, $request->info->toArray(), $request->documents, $digest);
+    }
+
+    /** A name as it is kept: control characters as spaces, and at most 200 code points. */
+    private static function approverName(string $value): string
+    {
+        return Bytes::firstCodePoints((string) preg_replace('/[\x00-\x1f\x7f]/', ' ', $value), 200);
+    }
+
+    /**
+     * An answer as the step uses it. Anything that isn't a decision is `pending`, and so is a decision that doesn't
+     * name the documents in front of the signer.
+     *
+     * @param callable(string, string): void $warn
+     *
+     * @return Answer
+     */
+    private static function normalise(mixed $answer, string $digest, callable $warn): array
+    {
+        if ('pending' === $answer) {
+            return ['decision' => 'pending'];
+        }
+        if ('approved' === $answer || 'refused' === $answer) {
+            $warn('approval_answer_not_tied', "an approval answer said \"{$answer}\" without documents_sha256: it doesn't count. Answer with the hash of the documents it is for");
+
+            return ['decision' => 'pending'];
+        }
+        if (!\is_array($answer) && !$answer instanceof JsonObject && !$answer instanceof \stdClass) {
+            return ['decision' => 'pending'];
         }
         $decision = Signatures::field($answer, 'decision');
-        if ('approved' === $decision || 'refused' === $decision || 'pending' === $decision) {
-            $approver = Signatures::field($answer, 'approver');
-
-            return \is_string($approver) ? ['decision' => $decision, 'approver' => Bytes::utf16Slice($approver, 200)] : ['decision' => $decision];
+        if ('approved' !== $decision && 'refused' !== $decision) {
+            return ['decision' => 'pending'];
         }
+        $given = Signatures::field($answer, 'documents_sha256');
+        if ($given !== $digest) {
+            $warn(
+                'approval_answer_not_tied',
+                \is_string($given)
+                    ? "an approval answer said \"{$decision}\" for other documents than the ones in this request: it doesn't count"
+                    : "an approval answer said \"{$decision}\" without documents_sha256: it doesn't count. Answer with the hash of the documents it is for",
+            );
 
-        // Anything else is not a yes
-        return ['decision' => 'pending'];
+            return ['decision' => 'pending'];
+        }
+        $approver = Signatures::field($answer, 'approver');
+        $out = ['decision' => $decision, 'documents_sha256' => $digest];
+
+        return \is_string($approver) && Bytes::isUtf8($approver) ? $out + ['approver' => self::approverName($approver)] : $out;
     }
 
     /** The header an approval webhook can check: `t=<unix seconds>,v1=<hex HMAC-SHA256(secret, "<t>." + body)>`. */
@@ -105,33 +168,49 @@ final class Approval
     }
 
     /**
+     * One call to an approval tool: the whole call within 10 seconds, the answer at most 64 KiB, no redirects.
+     *
+     * @param array<string, string> $headers
+     */
+    private static function post(ApprovalContext $context, string $url, array $headers, string $body): HttpResponse
+    {
+        $response = $context->http->request('POST', $url, $headers, $body, self::WEBHOOK_TIMEOUT_SECONDS);
+        if (\strlen($response->body) > self::WEBHOOK_MAX_BYTES) {
+            throw new \RuntimeException('the answer is too large');
+        }
+
+        return $response;
+    }
+
+    /**
      * @param array{url: string, secretEnv: string} $webhook
      *
-     * @return array{decision: string, approver?: string}
+     * @return Answer
      */
     private static function askWebhook(ApprovalContext $context, array $webhook): array
     {
-        $secret = $context->env()[$webhook['secretEnv']] ?? null;
-        if (null === $secret || '' === $secret) {
+        $secret = $context->secret($webhook['secretEnv']);
+        if (null === $secret) {
             ($context->warn)('approval_webhook_secret_missing', "the approval webhook's secret ({$webhook['secretEnv']}) isn't set: nothing can be approved");
 
             return ['decision' => 'pending'];
         }
         $body = JsonObject::encode(['type' => 'clikgate.signing.approval_request', 'request' => self::view($context->request, $context->digest)]);
         try {
-            $response = $context->http->request('POST', $webhook['url'], ['Content-Type' => 'application/json', 'Clikgate-Signing-Signature' => self::webhookSignature($body, $secret, $context->nowSeconds)], $body);
+            $response = self::post($context, $webhook['url'], ['Content-Type' => 'application/json', 'Clikgate-Signing-Signature' => self::webhookSignature($body, $secret, $context->nowSeconds)], $body);
             if (200 !== $response->status) {
                 ($context->warn)('approval_webhook_failed', "the approval webhook answered {$response->status}");
 
                 return ['decision' => 'pending'];
             }
-
-            return self::normalise(JsonObject::decode($response->body));
+            $answer = JsonObject::decode($response->body);
         } catch (\Throwable) {
             ($context->warn)('approval_webhook_failed', "the approval webhook couldn't be reached or didn't answer JSON");
 
             return ['decision' => 'pending'];
         }
+
+        return self::normalise($answer, $context->digest, $context->warn);
     }
 
     /**
@@ -145,6 +224,7 @@ final class Approval
             'v' => 1,
             'type' => 'approval_link',
             'request_id' => $request->id,
+            'mode' => $request->mode,
             'documents_sha256' => $digest,
             'expires_at' => $nowSeconds + self::LINK_HOURS * 3600,
         ]);
@@ -158,33 +238,59 @@ final class Approval
         return strtr(rawurlencode($text), ['%21' => '!', '%2A' => '*', '%27' => "'", '%28' => '(', '%29' => ')']);
     }
 
-    /** @param array{baseUrl: string, slackWebhookEnv: ?string, notifyWebhook: ?string} $links */
+    /**
+     * Text from Clikgate for a chat message: no control characters, no backtick, and none of the three characters
+     * a chat tool reads as markup (`<https://…|Review it>`, `<!channel>`). It is then shown as code, not as a
+     * message. A text of spaces only is `-`.
+     */
+    public static function chatText(string $value): string
+    {
+        $clean = Bytes::firstCodePoints(Bytes::isUtf8($value) ? (string) preg_replace('/[\x00-\x1f\x7f`]/', ' ', $value) : '', 120);
+        if ('' === str_replace(' ', '', $clean)) {
+            return '`-`';
+        }
+
+        return '`' . str_replace(['&', '<', '>'], ['&amp;', '&lt;', '&gt;'], $clean) . '`';
+    }
+
+    /** @param ApprovalLinks $links */
     private static function sendLinks(ApprovalContext $context, array $links): bool
     {
         $request = $context->request;
         $url = self::reviewUrl($request, $context->digest, $context->keys, $context->nowSeconds, $links['baseUrl']);
         $messageName = $request->info->get('message_name');
-        $name = \is_string($messageName) ? Bytes::utf16Slice($messageName, 120) : $request->id;
+        $name = \is_string($messageName) ? $messageName : $request->id;
         $who = $request->publisher['email'] ?? ('API key ' . ($request->publisher['api_key_prefix'] ?? ''));
         try {
             if (null !== $links['slackWebhookEnv']) {
-                $hook = $context->env()[$links['slackWebhookEnv']] ?? null;
-                if (null === $hook || '' === $hook) {
+                $hook = $context->secret($links['slackWebhookEnv']);
+                if (null === $hook) {
                     ($context->warn)('approval_notify_failed', "{$links['slackWebhookEnv']} isn't set: the approval link can't be sent");
 
                     return false;
                 }
-                $text = "An in-app message is waiting for your approval before it is signed: \"{$name}\" ({$request->mode}), published in Clikgate by {$who}. Review it: {$url}";
-                $response = $context->http->request('POST', $hook, ['Content-Type' => 'application/json'], JsonObject::encode(['text' => $text]));
+                if (!Address::readServiceAddress($hook)['ok']) {
+                    ($context->warn)('approval_notify_failed', "{$links['slackWebhookEnv']} isn't an https address: the approval link can't be sent");
+
+                    return false;
+                }
+                $text = 'An in-app message is waiting for your approval before it is signed: ' . self::chatText($name) . " ({$request->mode}), published in Clikgate by " . self::chatText($who) . ". Review it: {$url}";
+                $response = self::post($context, $hook, ['Content-Type' => 'application/json'], JsonObject::encode(['text' => $text]));
                 if ($response->status < 200 || $response->status >= 300) {
                     throw new \RuntimeException((string) $response->status);
                 }
             }
             if (null !== $links['notifyWebhook']) {
+                $secret = null === $links['notifySecretEnv'] ? null : $context->secret($links['notifySecretEnv']);
+                if (null === $secret) {
+                    ($context->warn)('approval_notify_failed', "the notify webhook's secret (" . ($links['notifySecretEnv'] ?? '') . ") isn't set: the approval link can't be sent");
+
+                    return false;
+                }
                 $view = self::view($request, $context->digest);
                 unset($view['documents']);
                 $body = JsonObject::encode(['type' => 'clikgate.signing.approval_requested', 'request' => $view, 'review_url' => $url]);
-                $response = $context->http->request('POST', $links['notifyWebhook'], ['Content-Type' => 'application/json'], $body);
+                $response = self::post($context, $links['notifyWebhook'], ['Content-Type' => 'application/json', 'Clikgate-Signing-Signature' => self::webhookSignature($body, $secret, $context->nowSeconds)], $body);
                 if ($response->status < 200 || $response->status >= 300) {
                     throw new \RuntimeException((string) $response->status);
                 }
@@ -199,6 +305,25 @@ final class Approval
     }
 
     /**
+     * True when a state token of this signer says this request, with these documents, is already on hold.
+     *
+     * @param list<SigningKey> $keys
+     */
+    public static function isHeldAlready(SigningRequest $request, string $digest, array $keys): bool
+    {
+        if (null === $request->signerState) {
+            return false;
+        }
+        $token = self::readToken($request->signerState, array_map(static fn(SigningKey $key): PublicKey => $key->publicKey(), $keys));
+
+        return null !== $token
+            && 'approval_state' === $token->get('type')
+            && $token->get('request_id') === $request->id
+            && $token->get('mode') === $request->mode
+            && $token->get('documents_sha256') === $digest;
+    }
+
+    /**
      * One pass of the approval step for a request that passed the rules.
      *
      * @return Outcome
@@ -207,9 +332,11 @@ final class Approval
     {
         $publicKeys = array_map(static fn(SigningKey $key): PublicKey => $key->publicKey(), $context->keys);
         $request = $context->request;
+        // A token counts only for this request, this mode and these exact documents
         $mine = static fn(?JsonObject $token, string $type): bool => null !== $token
             && $token->get('type') === $type
             && $token->get('request_id') === $request->id
+            && $token->get('mode') === $request->mode
             && $token->get('documents_sha256') === $context->digest;
 
         $heldSince = $context->nowSeconds;
@@ -242,9 +369,7 @@ final class Approval
         $retryAfter = 30;
         if (null !== $context->callback) {
             try {
-                $view = self::view($request, $context->digest);
-                $view['info'] = $request->info->toArray();
-                $answer = self::normalise(($context->callback)($view));
+                $answer = self::normalise(($context->callback)(self::callbackView($request, $context->digest)), $context->digest, $context->warn);
             } catch (\Throwable) {
                 ($context->warn)('approval_callback_failed', 'the approval callback threw: the request stays on hold');
                 $answer = ['decision' => 'pending'];
@@ -258,8 +383,23 @@ final class Approval
                 return ['outcome' => $answer['decision'], 'approver' => $answer['approver'] ?? null];
             }
         } elseif (null !== $context->links) {
+            // One link per request and content from this process, however often Clikgate offers the request
+            $key = "{$request->id}:{$context->digest}";
+            $memory = $context->notified;
+            if (!$notified && null !== $memory && ($memory->has)($key)) {
+                $notified = true;
+            }
             if (!$notified) {
-                $notified = self::sendLinks($context, $context->links);
+                // Whoever controls Clikgate can make up requests without end. The approvers' channel gets only so
+                // many links an hour; a request over that waits, and gets its link when there is room
+                if (null !== $memory && ($memory->sentInTheLastHour)($context->nowSeconds) >= $context->links['maxPerHour']) {
+                    ($context->warn)('approval_links_limit', "more than {$context->links['maxPerHour']} approval links in an hour: this request waits for its link (approval.links.max_per_hour)");
+                } else {
+                    $notified = self::sendLinks($context, $context->links);
+                    if ($notified && null !== $memory) {
+                        ($memory->add)($key, $context->nowSeconds);
+                    }
+                }
             }
             // Clikgate offers the request again as soon as a decision is handed in; this is only the fallback
             $retryAfter = $notified ? 300 : 60;
@@ -268,6 +408,7 @@ final class Approval
             'v' => 1,
             'type' => 'approval_state',
             'request_id' => $request->id,
+            'mode' => $request->mode,
             'documents_sha256' => $context->digest,
             'held_since' => $heldSince,
             'notified' => $notified,
@@ -287,16 +428,17 @@ final class Approval
     }
 
     /** A decision made on the review page, as a token for Clikgate to carry back to a signer. */
-    public static function decisionToken(SigningKey $key, string $requestId, string $digest, string $decision, string $approver, int $nowSeconds): string
+    public static function decisionToken(SigningKey $key, string $requestId, string $mode, string $digest, string $decision, string $approver, int $nowSeconds): string
     {
         return self::makeToken($key, [
             'v' => 1,
             'type' => 'approval',
             'request_id' => $requestId,
+            'mode' => $mode,
             'documents_sha256' => $digest,
             'decision' => $decision,
             // A name typed into a form: control characters have no place in it
-            'approver' => Bytes::utf16Slice((string) preg_replace('/[\x00-\x1f]/', ' ', $approver), 200),
+            'approver' => self::approverName(Bytes::isUtf8($approver) ? $approver : ''),
             'decided_at' => $nowSeconds,
             'expires_at' => $nowSeconds + 24 * 3600,
         ]);

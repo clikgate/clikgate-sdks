@@ -106,14 +106,26 @@ final class Worker
             'max_requests' => $this->maxRequests,
             'modes' => $this->modes(),
             'keys' => $keys,
-            'signer' => ['core' => Signer::VERSION, 'sdk' => $this->sdk ?? $info['sdk'], 'mode' => $status['mode'], 'rules' => $status['rules_digest']],
+            'signer' => ['core' => Signer::VERSION, 'sdk' => $this->sdk ?? $info['sdk'], 'mode' => $status['mode'], 'rules' => $status['rules_digest'], 'tables' => $status['tables']],
         ];
     }
 
-    /** @param array{lease_id: string, lease_seconds: int, request: mixed} $leased */
+    /**
+     * The modes this server's API key covers: a live API key both, a test API key only Test.
+     *
+     * @return list<string>
+     */
+    private function served(): array
+    {
+        return 'live' === $this->api->mode() ? ['live', 'test'] : ['test'];
+    }
+
+    /** @param array{lease_id: string, lease_seconds: int|float, request?: mixed} $leased */
     private function answer(array $leased): void
     {
-        $response = $this->signer->handle($leased['request']);
+        // Only the modes this server's API key covers: Clikgate is told which they are, and isn't taken at its word.
+        // (Whether a key is loaded for the mode is the signer's own answer: no_key_for_mode, signing_key_revoked.)
+        $response = $this->signer->handle($leased['request'] ?? null, ['modes' => $this->served()]);
         $id = \is_string($response['id'] ?? null) ? $response['id'] : '';
         $taken = $this->api->result($id, $leased['lease_id'], $response);
         if ('signature_rejected' === $taken) {
@@ -137,7 +149,9 @@ final class Worker
         }
         $lease = $this->api->lease($this->leaseBody());
         $this->signer->noteRevoked($lease['revoked_key_ids']);
-        foreach ($lease['requests'] as $leased) {
+        // At most what was asked for, one after another: a poll never costs more than its requests
+        $requests = \array_slice($lease['requests'], 0, $this->maxRequests);
+        foreach ($requests as $leased) {
             try {
                 $this->answer($leased);
             } catch (\Throwable) {
@@ -146,7 +160,7 @@ final class Worker
             }
         }
 
-        return \count($lease['requests']);
+        return \count($requests);
     }
 
     /**
@@ -158,6 +172,9 @@ final class Worker
      */
     public function run(?callable $shouldStop = null, ?int $maxPolls = null): void
     {
+        if ('test' === $this->api->mode() && [] !== $this->signer->signingKeys('live')) {
+            $this->logger?->warning('Clikgate signing: this server holds a live signing key but is connected with a test API key. It takes Test requests only; a Live request is refused here', ['clikgate_code' => 'signing_test_api_key']);
+        }
         $this->running = true;
         $failures = 0;
         $polls = 0;

@@ -212,7 +212,7 @@ final class Clikgate
             throw self::invalid('signing', 'signing must be an array of signing options.');
         }
         /** @var array<string, mixed> $signing */
-        $this->signing = new MessageSigning($signing, $apiKey, $baseUrl, $transport, $logger, $clock);
+        $this->signing = new MessageSigning($signing, $apiKey, $baseUrl, $transport, $logger, $clock, fn(): ?array => $this->core->config());
     }
 
     /**

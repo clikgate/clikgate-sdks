@@ -63,7 +63,7 @@ final class RulesYaml
             if (!self::isItem($line['text'])) {
                 break;
             }
-            $value = Text::jsTrim(substr($line['text'], 1));
+            $value = Bytes::trimSpaces(substr($line['text'], 1));
             if ('' === $value) {
                 throw new RulesException('a list has an empty value', $line['number']);
             }
@@ -100,7 +100,7 @@ final class RulesYaml
             if (\array_key_exists($key, $entries)) {
                 throw new RulesException("\"{$key}\" is set twice", $line['number']);
             }
-            $value = Text::jsTrim($match[2] ?? '');
+            $value = Bytes::trimSpaces($match[2] ?? '');
             ++$this->at;
             if ('' !== $value) {
                 $entries[$key] = str_starts_with($value, '[') ? RulesFile::flowNode($value, $line['number']) : RulesFile::scalarNode($value, $line['number']);

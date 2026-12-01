@@ -30,7 +30,7 @@ use Psr\Log\LoggerInterface;
  *   process, asks Clikgate for requests with your server API key and answers them. Nothing is opened for Clikgate
  *   to call in;
  * - **the signing route**, for serverless backends: `$clikgate->signing->handler()` (PSR-15), with the request key
- *   from the dashboard.
+ *   from the dashboard. Mounting it never fails: while signing is off it answers `503 signing_off`.
  *
  * ```php
  * $clikgate = new \Clikgate\Clikgate(['signing' => ['rules' => __DIR__ . '/clikgate-signing.yaml']]);
@@ -43,7 +43,7 @@ final class MessageSigning
     /** The options of `['signing' => […]]`. */
     public const OPTIONS = ['key', 'backupKey', 'testKey', 'rules', 'enabled', 'approve', 'onDecision', 'requestKey', 'allowedIps', 'trustedProxies', 'vault', 'env'];
 
-    /** @var array<string, true> start-up lines already logged by this process */
+    /** @var array<string, true> the set-ups whose start-up line this process has logged: once each, when it first takes requests */
     private static array $announced = [];
     private readonly ?Signer $signer;
     private ?HttpApi $api = null;
@@ -64,8 +64,13 @@ final class MessageSigning
         private readonly Transport $transport,
         private readonly LoggerInterface $logger,
         private readonly Clock $clock,
+        #[\SensitiveParameter]
+        ?\Closure $config = null,
     ) {
         Hidden::set($this, 'apiKey', $apiKey);
+        // Reads the organisation's server SDK config through the client, which holds the API key: kept outside the
+        // object's properties
+        Hidden::set($this, 'config', $config);
         foreach (array_keys($options) as $name) {
             if (!\in_array($name, self::OPTIONS, true)) {
                 throw new ConfigurationException(\sprintf('Unknown signing option "%s". See https://clikgate.com/docs/sdks/php#message-signing.', $name), 'invalid_option', param: 'signing');
@@ -98,7 +103,7 @@ final class MessageSigning
      * What is loaded: keys (by key ID, never the key), where they came from, the mode and the rules. Null when
      * signing is off.
      *
-     * @return array{keys: list<array{key_id: string, role: string, algorithm: string, source: string, revoked: bool}>, keys_from: string, mode: string, rules: string, rules_digest: string}|null
+     * @return array{keys: list<array{key_id: string, role: string, algorithm: string, source: string, revoked: bool}>, keys_from: string, mode: string, rules: string, rules_digest: string, tables: string}|null
      */
     public function status(): ?array
     {
@@ -122,20 +127,27 @@ final class MessageSigning
         return $this->api ??= new HttpApi(Hidden::string($this, 'apiKey'), $this->baseUrl, new TransportHttp($this->transport), UserAgent::build());
     }
 
-    /** Logs the start-up line once per process for each way in. */
+    /**
+     * Logs the start-up line, once per process, when the process first starts taking requests: when it starts to
+     * poll, or, in a process that doesn't poll (PHP-FPM), when the route's handler is first made. Never while
+     * signing is off.
+     */
     public function announce(string $transport): void
     {
-        $signer = $this->required();
-        $line = $signer->startupLine($transport);
-        if (!isset(self::$announced[$line])) {
-            self::$announced[$line] = true;
-            $signer->announce($transport);
+        if (null === $this->signer) {
+            return;
+        }
+        $setUp = $this->signer->startupLine();
+        if (!isset(self::$announced[$setUp])) {
+            self::$announced[$setUp] = true;
+            $this->signer->announce($transport);
         }
     }
 
     /**
      * The signing route as a PSR-15 request handler, for serverless backends: Clikgate posts each signing request
      * to it with your request key's signature (`CLIKGATE_SIGNING_REQUEST_KEY`). Needs `psr/http-server-handler`.
+     * It never fails because signing is off: the route then answers `503 signing_off`.
      *
      * ```php
      * $app->post('/clikgate/sign', $clikgate->signing->handler());
@@ -146,24 +158,35 @@ final class MessageSigning
         return new Psr15\SigningHandler($this->route(), $responseFactory);
     }
 
-    /** The framework-neutral signing route: `handle($method, $headers, $body, $remoteAddress)`. */
+    /**
+     * The framework-neutral signing route: `handle($method, $headers, $body, $remoteAddress)`. While signing is off
+     * it answers every POST `503 signing_off`.
+     */
     public function route(): RouteHandler
     {
-        $this->announce('signing route');
+        if (null !== $this->signer && $this->signer->hasRequestKey()) {
+            $this->announce('signing route');
+        }
 
-        return new RouteHandler($this->required());
+        return new RouteHandler($this->signer);
     }
 
     /**
      * The review page for approval links (`approval.links` in the settings), as a PSR-15 request handler at the
      * address in `approval.links.base_url`.
      */
-    public function approvalsHandler(?ResponseFactoryInterface $responseFactory = null): Psr15\ApprovalPageHandler
+    /**
+     * Serve it behind your own sign-in: `$approver` gives the signed-in person's name for a request, and the
+     * decision carries it.
+     *
+     * @param (callable(\Psr\Http\Message\ServerRequestInterface): ?string)|null $approver
+     */
+    public function approvalsHandler(?ResponseFactoryInterface $responseFactory = null, ?callable $approver = null): Psr15\ApprovalPageHandler
     {
-        return new Psr15\ApprovalPageHandler($this->approvalPage(), $responseFactory);
+        return new Psr15\ApprovalPageHandler($this->approvalPage(), $responseFactory, $approver);
     }
 
-    /** The framework-neutral review page: `handle($method, $pathAndQuery, $formBody)`. */
+    /** The framework-neutral review page: `handle($method, $pathAndQuery, $formBody, $approver)`. */
     public function approvalPage(): ApprovalPage
     {
         return new ApprovalPage($this->required(), $this->api(), new TransportHttp($this->transport));
@@ -177,7 +200,7 @@ final class MessageSigning
      */
     public function worker(int $waitSeconds = 0): Worker
     {
-        $this->announce('outgoing connection');
+        $this->announce($this->required()->hasRequestKey() ? 'outgoing connection and signing route' : 'outgoing connection');
 
         return new Worker($this->required(), $this->api(), $waitSeconds, 4, $this->logger, 'clikgate-php/' . Version::VERSION, $this->clock);
     }
@@ -188,12 +211,22 @@ final class MessageSigning
      * it to every app. It can't be undone. Put the backup key in `CLIKGATE_SIGNING_KEY` on your other signing
      * servers. Returns the notice; when it couldn't be sent, send it again with {@see submitRevocation()}.
      *
+     * The organisation in the notice is the first of: `$organization`, `organization` of the signing settings, the
+     * organisation of this client's API key as Clikgate reports it (`GET /v1/server-sdk/config`).
+     *
      * @return array{signed: string, signatures: list<array{kid: string, sig: string}>, revoked_kid: string, sent: bool}
      */
     public function revoke(string $which = 'live', ?string $organization = null): array
     {
+        $signer = $this->required();
+        $fetch = Hidden::get($this, 'config');
+        if (null === $organization && null === $signer->rules->organization && $fetch instanceof \Closure) {
+            $config = $fetch();
+            $reported = \is_array($config) ? ($config['organization_id'] ?? null) : null;
+            $organization = \is_string($reported) && '' !== $reported ? $reported : null;
+        }
         try {
-            $notice = $this->required()->revoke($which, $organization);
+            $notice = $signer->revoke($which, $organization);
         } catch (SigningConfigurationException $e) {
             throw new ConfigurationException($e->getMessage(), $e->errorCode, param: 'signing');
         }

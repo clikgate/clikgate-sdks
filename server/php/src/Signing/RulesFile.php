@@ -8,7 +8,8 @@ namespace Clikgate\Signing;
  * The settings file, `clikgate-signing.yaml`: a small, strict subset of YAML read by this parser and no other,
  * then checked against the one schema. A policy file has to mean the same thing to every SDK, and YAML libraries
  * disagree with each other (`no`, `on`, `010`, anchors, tags), so nothing here is left to a library and nothing
- * is guessed: an unknown setting or a construct outside the subset stops the load, with the line.
+ * is guessed: an unknown setting or a construct outside the subset stops the load, with the line. The file is
+ * read as bytes, and bytes that aren't UTF-8 stop the load.
  *
  * Nodes: `['scalar', value, line]`, `['list', items, line]`, `['map', entries, line]`.
  *
@@ -17,6 +18,24 @@ namespace Clikgate\Signing;
 final class RulesFile
 {
     private const KEY = '/^([A-Za-z_][A-Za-z0-9_]*):(?: ([^\r\n\x{2028}\x{2029}]*))?$/Du';
+
+    /**
+     * Takes anything that could be a key out of a message: a secret key or a request key, whole or in part, and
+     * any unbroken run of more than 60 characters. Every configuration error goes through this, so a key put into
+     * the wrong setting or variable is never repeated in an error, a log line or a crash report.
+     */
+    public static function redact(string $message): string
+    {
+        $message = (string) preg_replace('/cg(sk|rk)_[A-Za-z0-9_]*/', "cg\$1_\u{2026}", $message);
+        // A run ends at a space, a tab, a line break or a quote mark, and its length is counted in code points
+        $unicode = Bytes::isUtf8($message);
+
+        return (string) preg_replace_callback(
+            $unicode ? '/[^ \t\r\n"\'`]{61,}/u' : '/[^ \t\r\n"\'`]{61,}/',
+            static fn(array $run): string => ($unicode ? Bytes::firstCodePoints($run[0], 12) : substr($run[0], 0, 12)) . "\u{2026}",
+            $message,
+        );
+    }
 
     /** Cuts a comment off a line: `#` at the start, or after a space, outside quotes. */
     private static function withoutComment(string $text, int $number): string
@@ -41,7 +60,7 @@ final class RulesFile
                 }
             } elseif ('"' === $char || "'" === $char) {
                 // A quote opens a quoted value only where a value can start
-                $before = self::trimEnd(substr($text, 0, $i));
+                $before = rtrim(substr($text, 0, $i), " \t");
                 if ('' === $before || 1 === preg_match('/[:,\[-]$/D', $before)) {
                     $quote = $char;
                 }
@@ -60,27 +79,24 @@ final class RulesFile
     private static function lines(string $source): array
     {
         $out = [];
-        if (!Bytes::isUtf8($source)) {
-            throw new RulesException('the settings must be UTF-8 text');
-        }
+        // A byte order mark at the very start is passed over
         if (str_starts_with($source, "\u{FEFF}")) {
             $source = substr($source, 3);
         }
-        $raw = explode("\n", $source);
-        foreach ($raw as $i => $whole) {
+        foreach (explode("\n", $source) as $i => $whole) {
             $number = $i + 1;
             if (str_ends_with($whole, "\r")) {
                 $whole = substr($whole, 0, -1);
             }
-            $leading = substr($whole, 0, \strlen($whole) - \strlen(self::trimStart($whole)));
-            // Indentation is counted the way every implementation counts it: in UTF-16 code units
-            $indent = Bytes::utf16Length($leading);
-            if (str_contains($leading, "\t")) {
-                throw new RulesException('indent with spaces, not tabs', $number);
-            }
-            $text = self::trimEnd(self::withoutComment(substr($whole, \strlen($leading)), $number));
+            $indent = strspn($whole, ' ');
+            $text = rtrim(self::withoutComment(substr($whole, $indent), $number), " \t");
             if ('' === $text) {
                 continue;
+            }
+            // Only U+0020 indents. A tab, or any other kind of space, at the start of a line stops the load
+            $first = Bytes::codePoint($text);
+            if (0x09 === $first || Bytes::inRanges($first, Data::OTHER_SPACES)) {
+                throw new RulesException('indent with spaces, not tabs or other kinds of space', $number);
             }
             if ('---' === $text) {
                 if ([] !== $out) {
@@ -97,25 +113,12 @@ final class RulesFile
         return $out;
     }
 
-    private const WHITE = '[\s\x{00a0}\x{1680}\x{2000}-\x{200a}\x{2028}\x{2029}\x{202f}\x{205f}\x{3000}\x{feff}]';
-
-    /** JavaScript's `trimStart()`. */
-    public static function trimStart(string $text): string
-    {
-        return (string) preg_replace('/^' . self::WHITE . '+/u', '', $text);
-    }
-
-    /** JavaScript's `trimEnd()`. */
-    public static function trimEnd(string $text): string
-    {
-        return (string) preg_replace('/' . self::WHITE . '+$/Du', '', $text);
-    }
-
     private static function quoted(string $text, int $number): string
     {
         if (str_starts_with($text, "'")) {
             $end = \strlen($text) - 1;
             $body = substr($text, 1, max(0, $end - 1));
+            // Inside single quotes a quote is written twice; a single one would end the value early
             if ("'" !== $text[$end] || 0 === $end || str_contains(str_replace("''", '', $body), "'")) {
                 throw new RulesException('a quoted value must end with its quote and nothing after it', $number);
             }
@@ -124,11 +127,22 @@ final class RulesFile
         }
         $out = '';
         $length = \strlen($text);
+        // An escape for the first half of a pair waits for an escape for its second half; anything else breaks it
+        $high = null;
+        $broken = false;
         $i = 1;
         for (; $i < $length; ++$i) {
             $char = $text[$i];
             if ('"' === $char) {
                 break;
+            }
+            $unit = null;
+            if ('\\' === $char && 'u' === ($text[$i + 1] ?? null) && 1 === preg_match('/^[0-9A-Fa-f]{4}$/D', substr($text, $i + 2, 4))) {
+                $unit = (int) hexdec(substr($text, $i + 2, 4));
+            }
+            if (null !== $high && (null === $unit || $unit < 0xDC00 || $unit > 0xDFFF)) {
+                $broken = true;
+                $high = null;
             }
             if ('\\' !== $char) {
                 $out .= $char;
@@ -141,10 +155,17 @@ final class RulesFile
                 $out .= "\n";
             } elseif ('t' === $next) {
                 $out .= "\t";
-            } elseif ('u' === $next && 1 === preg_match('/^[0-9A-Fa-f]{4}$/D', substr($text, $i + 2, 4))) {
-                $unit = (int) hexdec(substr($text, $i + 2, 4));
-                // A lone surrogate has no UTF-8 form: it becomes U+FFFD, as it would when the text is encoded
-                $out .= $unit >= 0xD800 && $unit <= 0xDFFF ? "\u{FFFD}" : Bytes::fromCodePoint($unit);
+            } elseif (null !== $unit) {
+                if (null !== $high) {
+                    $out .= Bytes::fromCodePoint(0x10000 + (($high - 0xD800) << 10) + ($unit - 0xDC00));
+                    $high = null;
+                } elseif ($unit >= 0xD800 && $unit <= 0xDBFF) {
+                    $high = $unit;
+                } elseif ($unit >= 0xDC00 && $unit <= 0xDFFF) {
+                    $broken = true;
+                } else {
+                    $out .= Bytes::fromCodePoint($unit);
+                }
                 $i += 4;
             } else {
                 throw new RulesException('in double quotes use only \\" \\\\ \\/ \\n \\t and \\uXXXX', $number);
@@ -153,6 +174,9 @@ final class RulesFile
         }
         if ($i !== $length - 1) {
             throw new RulesException('a quoted value must end with its quote and nothing after it', $number);
+        }
+        if ($broken || null !== $high) {
+            throw new RulesException('a \\uXXXX escape for half of a pair needs its other half', $number);
         }
 
         return $out;
@@ -193,7 +217,7 @@ final class RulesFile
         if (!str_ends_with($text, ']')) {
             throw new RulesException('a list in brackets must close on the same line', $number);
         }
-        $inner = Text::jsTrim(substr($text, 1, -1));
+        $inner = Bytes::trimSpaces(substr($text, 1, -1));
         $items = [];
         if ('' === $inner) {
             return ['kind' => 'list', 'items' => $items, 'line' => $number];
@@ -231,7 +255,7 @@ final class RulesFile
             } else {
                 $comma = strpos($inner, ',', $at);
                 $end = false === $comma ? $length : $comma;
-                $item = Text::jsTrim(substr($inner, $at, $end - $at));
+                $item = Bytes::trimSpaces(substr($inner, $at, $end - $at));
                 if ('' === $item) {
                     throw new RulesException('a list has an empty value', $number);
                 }
@@ -241,7 +265,7 @@ final class RulesFile
                 break;
             }
             $at = $end + 1;
-            if ('' === Text::jsTrim(substr($inner, $at))) {
+            if ('' === Bytes::trimSpaces(substr($inner, $at))) {
                 throw new RulesException('a list has an empty value', $number);
             }
         }
@@ -250,22 +274,28 @@ final class RulesFile
     }
 
     /**
-     * Parses the text of a settings file. Throws {@see RulesException} with the line of the first problem.
+     * Parses a settings file from its bytes. Throws {@see RulesException} with the line of the first problem; bytes
+     * that aren't UTF-8 stop the load.
      */
     public static function parse(string $yaml): Rules
     {
+        if (!Bytes::isUtf8($yaml)) {
+            throw new RulesException('the settings must be UTF-8 text');
+        }
         $parser = new RulesYaml(self::lines($yaml));
 
         return RulesSchema::build($parser->document(), 'sha256:' . hash('sha256', $yaml));
     }
 
     /**
-     * The settings in use: from the text of a file, from an array of the same shape, or the built-in rules when
-     * nothing is given.
+     * The settings in use: from the text of a file, from settings given in code (an array, a `stdClass` or a
+     * {@see JsonObject} of the file's shape), or the built-in rules when nothing is given. In settings given in
+     * code a value that is null is a setting that wasn't given. Their name is `sha256:` and the SHA-256 of their
+     * canonical JSON, without what is null, so the same settings have the same name in every SDK.
      *
-     * @param string|array<string, mixed>|null $input
+     * @param string|array<array-key, mixed>|\stdClass|JsonObject|null $input
      */
-    public static function load(string|array|null $input): Rules
+    public static function load(string|array|\stdClass|JsonObject|null $input): Rules
     {
         if (null === $input) {
             return RulesSchema::build(['kind' => 'map', 'entries' => [], 'line' => 0], 'built-in');
@@ -273,8 +303,19 @@ final class RulesFile
         if (\is_string($input)) {
             return self::parse($input);
         }
+        // An empty array is an empty group of settings
+        $given = [] === $input ? new JsonObject() : JsonObject::from($input);
+        // Checked first, so that the digest is only ever made of settings that read; then named by the canonical
+        // JSON of what was given, which is the same text in every SDK
+        $tree = self::fromValue($given, '');
+        RulesSchema::build($tree, '');
+        try {
+            $written = Canonical::canonicalize(self::given($given));
+        } catch (CanonicalException) {
+            throw new RulesException('the settings hold a value that has no canonical form (a control character, or half of a pair)');
+        }
 
-        return RulesSchema::build(self::fromArray($input, ''), 'sha256:' . hash('sha256', JsonObject::encode($input)));
+        return RulesSchema::build($tree, 'sha256:' . hash('sha256', $written));
     }
 
     /** The built-in rules: what applies when no settings file is given. */
@@ -283,12 +324,45 @@ final class RulesFile
         return self::load(null);
     }
 
+    /** A whole number, from an integer or a float that holds one (JSON can't tell them apart). */
+    private static function wholeNumber(mixed $value): ?int
+    {
+        if (\is_int($value)) {
+            return abs($value) <= Canonical::MAX_INTEGER ? $value : null;
+        }
+        if (\is_float($value) && is_finite($value) && floor($value) === $value && abs($value) <= Canonical::MAX_INTEGER) {
+            return (int) $value;
+        }
+
+        return null;
+    }
+
+    /** Settings given in code without what wasn't given. */
+    private static function given(mixed $value): mixed
+    {
+        if ($value instanceof JsonObject) {
+            $out = new JsonObject();
+            foreach ($value as $key => $item) {
+                if (null !== $item) {
+                    $out->set($key, self::given($item));
+                }
+            }
+
+            return $out;
+        }
+        if (\is_array($value)) {
+            return array_values(array_map(self::given(...), array_filter($value, static fn(mixed $item): bool => null !== $item)));
+        }
+
+        return self::wholeNumber($value) ?? $value;
+    }
+
     /**
      * Turns settings given in code into the same tree the file parser makes.
      *
      * @return array<string, mixed>
      */
-    private static function fromArray(mixed $value, string $path): array
+    private static function fromValue(mixed $value, string $path): array
     {
         if (\is_string($value)) {
             return ['kind' => 'scalar', 'value' => $value, 'line' => 0];
@@ -296,23 +370,24 @@ final class RulesFile
         if (\is_bool($value)) {
             return ['kind' => 'scalar', 'value' => $value ? 'true' : 'false', 'line' => 0];
         }
-        if (\is_int($value) && abs($value) <= Canonical::MAX_INTEGER) {
-            return ['kind' => 'scalar', 'value' => (string) $value, 'line' => 0];
+        $number = self::wholeNumber($value);
+        if (null !== $number) {
+            return ['kind' => 'scalar', 'value' => (string) $number, 'line' => 0];
         }
-        if (\is_array($value) && array_is_list($value)) {
+        if (\is_array($value)) {
             $items = [];
-            foreach ($value as $index => $item) {
-                $items[] = self::fromArray($item, "{$path}[{$index}]");
+            foreach (array_values(array_filter($value, static fn(mixed $item): bool => null !== $item)) as $index => $item) {
+                $items[] = self::fromValue($item, "{$path}[{$index}]");
             }
 
             return ['kind' => 'list', 'items' => $items, 'line' => 0];
         }
-        if (\is_array($value) || $value instanceof \stdClass || $value instanceof JsonObject) {
+        if ($value instanceof JsonObject) {
             $entries = [];
-            foreach ($value instanceof JsonObject ? $value : (array) $value as $key => $item) {
+            foreach ($value as $key => $item) {
+                // A setting that is null is a setting that wasn't given
                 if (null !== $item) {
-                    $key = (string) $key;
-                    $entries[$key] = self::fromArray($item, '' === $path ? $key : "{$path}.{$key}");
+                    $entries[$key] = self::fromValue($item, '' === $path ? $key : "{$path}.{$key}");
                 }
             }
 

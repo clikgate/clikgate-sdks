@@ -332,7 +332,7 @@ CLIKGATE_SIGNING_TEST_KEY=cgsk_test_…
 Without keys, signing stays off and nothing changes. Clikgate's signing requests then reach your server one of two ways:
 
 - **The worker (recommended).** PHP-FPM has no long-lived process, so run `vendor/bin/clikgate-signer` next to your app (systemd, Supervisor, a container), with the same environment. It connects out to Clikgate with your server API key, signs each request and sends the signature back. Nothing is opened for Clikgate to call in. Run it on as many servers as you like: each request is signed once. `--once` polls once (for a scheduler); `--wait=25` makes each poll wait up to 25 seconds for work.
-- **The signing route**, for serverless backends: a PSR-15 handler that Clikgate calls with the request key shown once in Settings › Signing (`CLIKGATE_SIGNING_REQUEST_KEY`, `cgrk_…`). Requests without that key's signature are refused.
+- **The signing route**, for serverless backends: a PSR-15 handler that Clikgate calls with the request key shown once in Settings › Signing (`CLIKGATE_SIGNING_REQUEST_KEY`, `cgrk_…`). Requests without that key's signature are refused. Mounting it never fails: while signing is off it answers `503 signing_off`.
 
 ```php
 $clikgate = new \Clikgate\Clikgate();                                  // reads the keys from the environment
@@ -343,11 +343,11 @@ Options, all under `'signing' => [...]`:
 
 | Option | |
 |---|---|
-| `key`, `backupKey`, `testKey` | The keys in code, for example from your secrets manager: one key or a list (during a key change). When any is given, none of the `CLIKGATE_SIGNING_*_KEY` variables is read. |
+| `key`, `backupKey`, `testKey` | The keys in code, for example from your secrets manager: one key, several in one text (separated by commas, spaces or line breaks, as in the variables) or a list (during a key change). When any is given, none of the `CLIKGATE_SIGNING_*_KEY` variables is read. |
 | the same three | Key vault references instead of keys: `gcp-kms://projects/…/cryptoKeys/…`, `aws-kms://arn:aws:kms:…`, `azure-kv://vault/key/version`. The key never leaves the vault; the SDK signs in with what the process runs as (a service account file or the metadata server, AWS's usual credentials, an Azure managed identity or client secret). |
-| `rules` | The path of your settings file (`clikgate-signing.yaml`), or the settings as an array. Default: `CLIKGATE_SIGNING_RULES`, else the built-in rules (no web domain allowed until you list one; app paths without parameters; no requests for a PIN, password or OTP; no phone numbers or other contact details). |
+| `rules` | The path of your settings file (`clikgate-signing.yaml`), or the settings as an array of the same shape (a `null` value is a setting you didn't give). Default: `CLIKGATE_SIGNING_RULES`, else the built-in rules (no web domain allowed until you list one; app paths without parameters; no requests for a PIN, password or OTP; no phone numbers or other contact details; a signature lets a message show for at most 90 days, `limits.max_days`). |
 | `requestKey`, `allowedIps`, `trustedProxies` | For the signing route: the request key, the only addresses Clikgate may call from (`203.0.113.0/24`), and how many proxies of your own stand in front (for `X-Forwarded-For`). Default: `CLIKGATE_SIGNING_REQUEST_KEY`, `CLIKGATE_SIGNING_ALLOWED_IPS`, `CLIKGATE_SIGNING_TRUSTED_PROXIES`. |
-| `approve` | For `mode: approval`: `fn (array $request): string` returning `approved`, `refused` or `pending` (or `['decision' => …, 'approver' => …]`). The settings file can name an approval webhook or approval links instead; `$clikgate->signing->approvalsHandler()` serves the review page for links. |
+| `approve` | For `mode: approval`: `fn (ApprovalRequest $request): array\|string` returning `$request->approve($who)`, `$request->refuse($who)` or `'pending'`. Every decision names the exact documents it is for (`documents_sha256`): keep your decisions by that hash, never by the request ID alone. A bare `'approved'` counts for nothing. The settings file can name an approval webhook or approval links instead; `$clikgate->signing->approvalsHandler()` serves the review page for links (serve it behind your own sign-in, and pass a callable that names who is signed in). |
 | `onDecision` | Called with every decision (request ID, status, reason codes, key IDs, publisher), for your own audit log. Never with message text. |
 | `enabled` | `false` keeps signing off whatever is set. |
 
@@ -357,7 +357,7 @@ When signing is on, the SDK logs one line, even with the default logger, which o
 Clikgate signing is on: live key njqwrd5z7c3fhqdz (secret key), backup key j4ifijqjvixs2b3h (secret key), test key 2hiyfhg5v3ttnvud (secret key); keys from the environment; rules built-in; mode rules; outgoing connection
 ```
 
-Keys appear only as key IDs, never as keys. `$clikgate->signing->status()` returns the same as an array.
+Keys appear only as key IDs, never as keys. `$clikgate->signing->status()` returns the same as an array. The line is logged once per process, when it starts taking requests: when the worker starts (`outgoing connection`, or `outgoing connection and signing route` when a request key is set), or when the route's handler is first made under PHP-FPM (`signing route`).
 
 **If the main key is lost or exposed**, revoke it with the backup key loaded. Apps stop trusting the main key with no app release, and this server signs with the backup key from then on. It can't be undone: put the backup key in `CLIKGATE_SIGNING_KEY` on your other signing servers.
 
@@ -365,7 +365,9 @@ Keys appear only as key IDs, never as keys. `$clikgate->signing->status()` retur
 $notice = $clikgate->signing->revoke('live');      // or: vendor/bin/clikgate-signer revoke live
 ```
 
-- Needs `ext-sodium` for Ed25519 keys, `ext-openssl` for P-256 keys and `ext-intl` for the rules (Unicode normalisation). They ship with most PHP builds; when one is missing, the constructor throws `ConfigurationException` `signing_unavailable` naming it.
+The notice names your organisation: the one you pass (`revoke('live', 'org_…')`), else `organization` of your signing settings, else the one Clikgate reports for your API key. It is sent to Clikgate at once; when that fails, `$notice['sent']` is false and `$clikgate->signing->submitRevocation($notice)` sends it again.
+
+- Needs `ext-sodium` for Ed25519 keys and `ext-openssl` for P-256 keys. They ship with most PHP builds; when one is missing, the constructor throws `ConfigurationException` `signing_unavailable` naming it. The rules read text with their own fixed tables (the same in every Clikgate SDK), never with the runtime's Unicode data, so `ext-intl` isn't needed.
 - Set-up problems throw `ConfigurationException` from the constructor, never later: `signing_key_invalid`, `signing_key_wrong_slot`, `signing_key_not_listed`, `signing_rules_invalid`, `signing_approval_not_set_up`, `signing_request_key_invalid`, `signing_allowed_ips_invalid`, `signing_vault_unavailable`, `signing_unavailable`. A message never contains a key.
 - Rules catch harmful links, actions, requests for secrets and contact details. A misleading message that breaks no rule can still be signed: turn on `mode: approval` so a person on your team sees every message before your server signs it.
 

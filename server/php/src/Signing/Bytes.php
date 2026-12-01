@@ -174,37 +174,71 @@ final class Bytes
         return \chr((0xF0 | ($codePoint >> 18)) & 0xFF) . \chr(0x80 | (($codePoint >> 12) & 0x3F)) . \chr(0x80 | (($codePoint >> 6) & 0x3F)) . \chr(0x80 | ($codePoint & 0x3F));
     }
 
-    /** The length of a UTF-8 text in UTF-16 code units, the way JavaScript counts `length`. */
-    public static function utf16Length(string $text): int
+    /** The number of code points in a UTF-8 text: how every length in characters is counted. */
+    public static function codePointLength(string $text): int
     {
         $length = 0;
         $bytes = \strlen($text);
         for ($i = 0; $i < $bytes; ++$i) {
-            $byte = \ord($text[$i]);
-            if (0x80 === ($byte & 0xC0)) {
-                continue;
+            if (0x80 !== (\ord($text[$i]) & 0xC0)) {
+                ++$length;
             }
-            $length += $byte >= 0xF0 ? 2 : 1;
         }
 
         return $length;
     }
 
-    /** The first `$units` UTF-16 code units of a text (never splitting a character), as `slice(0, n)` would. */
-    public static function utf16Slice(string $text, int $units): string
+    /** The first `$count` code points of a UTF-8 text. */
+    public static function firstCodePoints(string $text, int $count): string
     {
-        $out = '';
-        $count = 0;
-        foreach (self::chars($text) as $char) {
-            $width = \strlen($char) >= 4 ? 2 : 1;
-            if ($count + $width > $units) {
-                break;
+        $seen = 0;
+        $bytes = \strlen($text);
+        for ($i = 0; $i < $bytes; ++$i) {
+            if (0x80 !== (\ord($text[$i]) & 0xC0)) {
+                if ($seen === $count) {
+                    return substr($text, 0, $i);
+                }
+                ++$seen;
             }
-            $out .= $char;
-            $count += $width;
         }
 
-        return $out;
+        return $text;
+    }
+
+    /**
+     * True when the code point is inside one of the ranges, which are sorted and don't overlap.
+     *
+     * @param array<int, array<int, int>> $ranges inclusive pairs of code points
+     */
+    public static function inRanges(int $codePoint, array $ranges): bool
+    {
+        $low = 0;
+        $high = \count($ranges) - 1;
+        while ($low <= $high) {
+            $middle = ($low + $high) >> 1;
+            $range = $ranges[$middle];
+            if ($codePoint < $range[0]) {
+                $high = $middle - 1;
+            } elseif ($codePoint > $range[1]) {
+                $low = $middle + 1;
+            } else {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /** `A` to `Z` as `a` to `z`, and nothing else: never a locale's or the runtime's own case mapping. */
+    public static function asciiLower(string $text): string
+    {
+        return strtr($text, 'ABCDEFGHIJKLMNOPQRSTUVWXYZ', 'abcdefghijklmnopqrstuvwxyz');
+    }
+
+    /** Without the spaces (U+0020) and tabs (U+0009) at its ends: only these two. */
+    public static function trimSpaces(string $text): string
+    {
+        return trim($text, " \t");
     }
 
     /** Big-endian unsigned comparison of two byte strings of the same length: -1, 0 or 1. */

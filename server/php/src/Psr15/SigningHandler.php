@@ -27,18 +27,24 @@ final class SigningHandler implements RequestHandlerInterface
 
     public function handle(ServerRequestInterface $request): ResponseInterface
     {
-        $body = '';
-        $stream = $request->getBody();
-        // One byte over the limit is enough to refuse the request
-        while (!$stream->eof() && \strlen($body) <= Request::MAX_BYTES) {
-            $chunk = $stream->read(Request::MAX_BYTES + 1 - \strlen($body));
-            if ('' === $chunk) {
-                break;
-            }
-            $body .= $chunk;
-        }
         $remote = $request->getServerParams()['REMOTE_ADDR'] ?? null;
-        $out = $this->route->handle($request->getMethod(), $request->getHeaders(), $body, \is_string($remote) ? $remote : null);
+        $remote = \is_string($remote) ? $remote : null;
+        $length = $request->getHeaderLine('Content-Length');
+        // Everything that can be said without the body is said before a byte of it is read
+        $out = $this->route->beforeBody($request->getMethod(), $request->getHeaders(), $remote, 1 === preg_match('/^[0-9]{1,15}$/D', $length) ? (int) $length : null);
+        if (null === $out) {
+            $body = '';
+            $stream = $request->getBody();
+            // One byte over the limit is enough to refuse the request
+            while (!$stream->eof() && \strlen($body) <= Request::MAX_BYTES) {
+                $chunk = $stream->read(Request::MAX_BYTES + 1 - \strlen($body));
+                if ('' === $chunk) {
+                    break;
+                }
+                $body .= $chunk;
+            }
+            $out = $this->route->handle($request->getMethod(), $request->getHeaders(), $body, $remote);
+        }
         $factory = $this->responseFactory ?? Psr17FactoryDiscovery::findResponseFactory();
         $response = $factory->createResponse($out->status);
         foreach ($out->headers as $name => $value) {

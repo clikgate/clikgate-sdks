@@ -26,7 +26,12 @@ final class Fixtures
         return Vectors::key($name)['publicKey']->text;
     }
 
-    /** @param array<string, mixed> $message */
+    /**
+     * A message document that ends a week after {@see NOW} (a signature is good for a limited time), or a preview for
+     * one phone that ends ten minutes after it.
+     *
+     * @param array<string, mixed> $message
+     */
     public static function document(string $mode = 'live', int $version = 1, string $id = 'iam_01JE0000000000000000000010', array $message = [], bool $preview = false): string
     {
         return Canonical::canonicalize([
@@ -38,9 +43,9 @@ final class Fixtures
             'message_id' => $id,
             'version' => $version,
             'variant' => null,
-            'preview' => $preview,
+            'preview' => $preview ? ['device' => 'phone_0123456789abcdef'] : false,
             'not_before' => null,
-            'not_after' => null,
+            'not_after' => self::NOW + ($preview ? 600 : 7 * 86_400),
             'message' => $message + [
                 'schema_version' => 1,
                 'content' => ['schema_version' => 1, 'root' => ['id' => 'root', 'type' => 'container', 'children' => []]],

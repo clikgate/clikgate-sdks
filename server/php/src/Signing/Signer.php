@@ -13,13 +13,16 @@ use Psr\Log\LoggerInterface;
  *
  * Options (all optional):
  * - `key`, `backupKey`, `testKey`: a secret key (`cgsk_…`), a key vault reference (`gcp-kms://…`, `aws-kms://…`,
- *   `azure-kv://…`), a {@see SigningKey}, or a list of them. When any is given, no environment variable is read.
- * - `rules`: the path of the settings file, the settings as an array, or {@see Rules}. None: `CLIKGATE_SIGNING_RULES`,
- *   else the built-in rules.
+ *   `azure-kv://…`), several of them in one text (separated by commas, spaces, tabs or line breaks), a
+ *   {@see SigningKey}, or a list of these. When any is given, no environment variable is read.
+ * - `rules`: the path of the settings file, the settings as an array (null values are settings that weren't given),
+ *   or {@see Rules}. None: `CLIKGATE_SIGNING_RULES`, else the built-in rules.
  * - `enabled`: `false` keeps signing off whatever is set.
- * - `approve`: `function (array $request): string|array` for approval mode.
+ * - `approve`: `function (ApprovalRequest $request): array|string` for approval mode: answer `$request->approve()`,
+ *   `$request->refuse()` or `'pending'`.
  * - `onDecision`: `function (array $decision): void`, called with every decision (never with message text).
- * - `requestKey`, `allowedIps`, `trustedProxies`: for the signing route.
+ * - `requestKey`, `allowedIps`, `trustedProxies`: for the signing route (`CLIKGATE_SIGNING_REQUEST_KEY`,
+ *   `CLIKGATE_SIGNING_ALLOWED_IPS`, `CLIKGATE_SIGNING_TRUSTED_PROXIES` when not given).
  * - `sdk`: the SDK this runs in, for the answer's `signer.sdk`.
  * - Seams: `env` (array), `logger` (PSR-3), `now` (callable returning milliseconds), `readFile` (callable),
  *   `vault` (callable(string $reference, string $role): SigningKey), `http` ({@see Http}).
@@ -32,6 +35,12 @@ final class Signer
 {
     public const VERSION = '1.0.0';
     public const AUTOMATIC_WARNING = 'Clikgate signing is in automatic mode: every request from Clikgate is signed without being checked. That protects you from attacks on the network, not from misuse of a Clikgate account or of Clikgate itself.';
+    /** The warning a start carries while any app page may be opened and none is listed. */
+    public const OPEN_PATHS_WARNING = 'Clikgate signing: your signing settings list no app pages, so a message may open any page of your app, with whatever its path holds. If a page of your app takes a value from its path (a recipient, an amount), list your pages under "app.paths" and set "app.other_paths: refuse".';
+    /** The Unicode version and the version of the tables the text rules use, as every answer names them. */
+    public const TABLES = Data::UNICODE_VERSION . '-' . Data::TABLE_VERSION;
+    /** How many requests a process remembers having sent an approval link for. */
+    private const MAX_NOTIFIED = 10_000;
     private const SLOT_NAME = ['live' => 'key', 'backup' => 'backup_key', 'test' => 'test_key'];
     private const SLOT_ROLES = ['live' => ['live', 'backup'], 'backup' => ['backup'], 'test' => ['test']];
     /** The options a signer takes. */
@@ -39,8 +48,10 @@ final class Signer
 
     /** @var array<string, true> */
     private array $revoked = [];
-    /** @var list<int> */
+    /** @var array<string, int> request IDs counted against the hourly limit, with the second each was first seen */
     private array $recent = [];
+    /** @var array<string, int> requests an approval link was sent for by this process, with the second each was sent */
+    private array $notified = [];
     private readonly LoggerInterface $logger;
 
     /**
@@ -158,8 +169,10 @@ final class Signer
                     }
                 }
                 $listed = $loaded['rules']->publicKeys;
-                if ([] !== $listed && [] === array_filter($listed, static fn(PublicKey $item): bool => $item->keyId === $id)) {
-                    throw new SigningConfigurationException('signing_key_not_listed', 'signing.' . self::SLOT_NAME[$role] . ": key {$id} isn't one of \"public_keys\" in the signing settings");
+                $keyRole = $key->publicKey()->role;
+                // A listed key is listed with its role: a key listed as a test key can't be loaded as a live one
+                if ([] !== $listed && [] === array_filter($listed, static fn(PublicKey $item): bool => $item->keyId === $id && $item->role === $keyRole)) {
+                    throw new SigningConfigurationException('signing_key_not_listed', 'signing.' . self::SLOT_NAME[$role] . ": key {$id} isn't one of \"public_keys\" in the signing settings as a {$keyRole} key");
                 }
                 $slots[$role][] = $key;
             }
@@ -273,19 +286,36 @@ final class Signer
         $items = \is_array($value) ? array_values($value) : [$value];
         $out = [];
         foreach ($items as $item) {
-            if (!\is_string($item) && !$item instanceof SigningKey) {
+            if (\is_string($item)) {
+                // One text may hold several keys
+                foreach (self::splitKeyList($item) as $key) {
+                    $out[] = $key;
+                }
+            } elseif ($item instanceof SigningKey) {
+                $out[] = $item;
+            } elseif (null !== $item) {
                 throw new SigningConfigurationException('signing_key_invalid', "signing.{$name}: give a secret key, a key vault reference or a list of them");
             }
-            $out[] = $item;
         }
 
         return $out;
     }
 
+    /**
+     * The keys in one text: several may stand in it, separated by commas, spaces, tabs and line breaks, in any
+     * number, and by nothing else.
+     *
+     * @return list<string>
+     */
+    public static function splitKeyList(#[\SensitiveParameter] string $value): array
+    {
+        return array_values(array_filter(preg_split('/[ \t\r\n,]+/', $value) ?: [], static fn(string $item): bool => '' !== $item));
+    }
+
     /** @return list<string> */
     private static function fromEnv(#[\SensitiveParameter] ?string $value): array
     {
-        return array_values(array_filter(preg_split('/[\s,]+/', $value ?? '') ?: [], static fn(string $item): bool => '' !== $item));
+        return self::splitKeyList($value ?? '');
     }
 
     /**
@@ -300,8 +330,7 @@ final class Signer
             if ($given instanceof Rules) {
                 return ['rules' => $given, 'name' => 'built-in' === $given->source ? 'built-in' : 'code'];
             }
-            if (\is_array($given)) {
-                /** @var array<string, mixed> $given */
+            if (\is_array($given) || $given instanceof \stdClass || $given instanceof JsonObject) {
                 return ['rules' => RulesFile::load($given), 'name' => 'code'];
             }
             $path = \is_string($given) ? $given : (self::env($options)['CLIKGATE_SIGNING_RULES'] ?? null);
@@ -309,12 +338,13 @@ final class Signer
                 return ['rules' => RulesFile::defaults(), 'name' => 'built-in'];
             }
             try {
-                $text = self::fileReader($options)($path);
+                // The file's bytes, so that a file that isn't UTF-8 stops the load instead of being read with repairs
+                $bytes = self::fileReader($options)($path);
             } catch (\Throwable) {
                 throw new SigningConfigurationException('signing_rules_invalid', "The signing settings file can't be read: {$path}");
             }
 
-            return ['rules' => RulesFile::parse($text), 'name' => $path];
+            return ['rules' => RulesFile::parse($bytes), 'name' => RulesFile::redact($path)];
         } catch (RulesException $e) {
             throw new SigningConfigurationException('signing_rules_invalid', $e->getMessage(), $e);
         }
@@ -373,7 +403,7 @@ final class Signer
             return null;
         }
         try {
-            $secret = Keys::parseSecretKey(Text::jsTrim($input));
+            $secret = Keys::parseSecretKey($input);
         } catch (KeyException $e) {
             // The key's own text never reaches the message
             throw new SigningConfigurationException('signing_key_invalid', 'signing.' . self::SLOT_NAME[$slot] . ': ' . $e->getMessage());
@@ -449,16 +479,38 @@ final class Signer
         return intdiv(self::clock($this->options())(), 1000);
     }
 
-    public function requestKey(): ?string
+    /** True when a request key is set, which turns the signing route on. */
+    public function hasRequestKey(): bool
     {
-        return self::requestKeyOf($this->options());
+        return null !== self::requestKeyOf($this->options());
     }
 
+    /**
+     * Checks the `Clikgate-Signature` header of a request to the signing route against this signer's request key.
+     * Returns null when it is good, else why not. The key itself never leaves the signer.
+     */
+    public function routeSignatureProblem(string $body, ?string $header): ?string
+    {
+        $key = self::requestKeyOf($this->options());
+
+        return null === $key ? 'no_matching_signature' : Request::checkSignature($body, $header, $key, $this->nowSeconds());
+    }
+
+    /**
+     * How many proxies of the organisation's own stand in front of the route: the option (a whole number from 0
+     * to 9), else `CLIKGATE_SIGNING_TRUSTED_PROXIES` (one digit). Anything else is 0.
+     */
     public function trustedProxies(): int
     {
-        $value = $this->options()['trustedProxies'] ?? (self::env($this->options())['CLIKGATE_SIGNING_TRUSTED_PROXIES'] ?? 0);
+        $options = $this->options();
+        if (\array_key_exists('trustedProxies', $options) && null !== $options['trustedProxies']) {
+            $value = $options['trustedProxies'];
 
-        return is_numeric($value) ? max(0, (int) $value) : 0;
+            return \is_int($value) && $value >= 0 && $value <= 9 ? $value : 0;
+        }
+        $text = self::env($options)['CLIKGATE_SIGNING_TRUSTED_PROXIES'] ?? '';
+
+        return 1 === preg_match('/^[0-9]$/D', $text) ? (int) $text : 0;
     }
 
     public function logger(): LoggerInterface
@@ -542,7 +594,7 @@ final class Signer
     /**
      * What is loaded: keys (by key ID), where they came from, the mode and the rules. Never a key.
      *
-     * @return array{keys: list<array{key_id: string, role: string, algorithm: string, source: string, revoked: bool}>, keys_from: string, mode: string, rules: string, rules_digest: string}
+     * @return array{keys: list<array{key_id: string, role: string, algorithm: string, source: string, revoked: bool}>, keys_from: string, mode: string, rules: string, rules_digest: string, tables: string}
      */
     public function status(): array
     {
@@ -554,12 +606,12 @@ final class Signer
             }
         }
 
-        return ['keys' => $keys, 'keys_from' => $this->keysFrom, 'mode' => $this->rules->mode, 'rules' => $this->rulesName, 'rules_digest' => $this->rules->source];
+        return ['keys' => $keys, 'keys_from' => $this->keysFrom, 'mode' => $this->rules->mode, 'rules' => $this->rulesName, 'rules_digest' => $this->rules->source, 'tables' => self::TABLES];
     }
 
     /**
      * The start-up line: signing is on, which keys (by key ID, never the key) and which rules. `$transport` says
-     * how requests arrive: `outgoing connection`, `signing route`.
+     * how requests arrive: `outgoing connection`, `signing route`, or `outgoing connection and signing route`.
      */
     public function startupLine(?string $transport = null): string
     {
@@ -576,21 +628,26 @@ final class Signer
         return null === $transport ? $line : "{$line}; {$transport}";
     }
 
-    /** Logs the start-up line (and, in automatic mode, its warning). Called once by whatever starts the signer. */
+    /**
+     * Logs the start-up line, and the warnings a set-up carries: automatic mode, and app pages left open. Called
+     * once per process by whatever starts the signer, when the first way for requests to arrive starts.
+     */
     public function announce(?string $transport = null): void
     {
         $this->logger->info($this->startupLine($transport), ['clikgate_code' => 'signing_on']);
         if ('automatic' === $this->rules->mode) {
             $this->logger->warning(self::AUTOMATIC_WARNING, ['clikgate_code' => 'signing_automatic_mode']);
+        } elseif ([] === $this->rules->paths && 'allow' === $this->rules->otherPaths) {
+            $this->logger->warning(self::OPEN_PATHS_WARNING, ['clikgate_code' => 'signing_app_paths_open']);
         }
     }
 
-    /** @return array{core: string, sdk: string, mode: string, rules: string} */
+    /** @return array{core: string, sdk: string, mode: string, rules: string, tables: string} */
     public function info(): array
     {
         $sdk = $this->options()['sdk'] ?? null;
 
-        return ['core' => self::VERSION, 'sdk' => \is_string($sdk) ? $sdk : 'clikgate-signing/' . self::VERSION, 'mode' => $this->rules->mode, 'rules' => $this->rules->source];
+        return ['core' => self::VERSION, 'sdk' => \is_string($sdk) ? $sdk : 'clikgate-signing/' . self::VERSION, 'mode' => $this->rules->mode, 'rules' => $this->rules->source, 'tables' => self::TABLES];
     }
 
     /**
@@ -635,7 +692,8 @@ final class Signer
             'key_ids' => $keyIds,
             'documents' => null === $request ? 0 : \count($request->documents),
         ];
-        $this->logger->debug("Clikgate signing: request {$record['request_id']} {$record['status']}", $record + ['clikgate_code' => 'signing_decision']);
+        // A log line carries internal IDs only: the publisher's email goes to onDecision, not to the log
+        $this->logger->debug("Clikgate signing: request {$record['request_id']} {$record['status']}", ['publisher' => null === $request ? '' : ($request->publisher['id'] ?? '')] + $record + ['clikgate_code' => 'signing_decision']);
         $callback = $this->options()['onDecision'] ?? null;
         if (\is_callable($callback)) {
             try {
@@ -652,13 +710,14 @@ final class Signer
         $roles = $this->rules->roles;
         $publisher = $request->publisher;
         if ('api_key' === $publisher['type']) {
-            return null === $roles || \in_array('api_key', $roles, true);
+            return null === $roles ? null === $emailDomains : \in_array('api_key', $roles, true);
         }
         if (null !== $roles && !\in_array($publisher['role'] ?? '', $roles, true)) {
             return false;
         }
         if (null !== $emailDomains) {
-            $email = strtolower($publisher['email'] ?? '');
+            // The part after the "@", with A to Z as a to z and nothing else changed: never a locale's case mapping
+            $email = Bytes::asciiLower($publisher['email'] ?? '');
             $at = strrpos($email, '@');
 
             return \in_array(false === $at ? $email : substr($email, $at + 1), $emailDomains, true);
@@ -667,19 +726,29 @@ final class Signer
         return true;
     }
 
-    private function withinLimit(int $nowSeconds): bool
+    /**
+     * The hourly limit counts requests, not offers: a request that was counted, or that comes back with this
+     * signer's own state token because it is waiting for approval, is never counted again.
+     */
+    private function withinLimit(SigningRequest $request, int $nowSeconds, bool $waiting): bool
     {
         $limit = $this->rules->requestsPerHour;
         if (0 === $limit) {
             return true;
         }
-        while ([] !== $this->recent && $this->recent[0] <= $nowSeconds - 3600) {
-            array_shift($this->recent);
+        foreach ($this->recent as $id => $seen) {
+            if ($seen > $nowSeconds - 3600) {
+                break;
+            }
+            unset($this->recent[$id]);
+        }
+        if ($waiting || isset($this->recent[$request->id])) {
+            return true;
         }
         if (\count($this->recent) >= $limit) {
             return false;
         }
-        $this->recent[] = $nowSeconds;
+        $this->recent[$request->id] = $nowSeconds;
 
         return true;
     }
@@ -705,9 +774,14 @@ final class Signer
      * every document with every key for its mode, or says why not. Never throws for anything in the request;
      * throws {@see SigningUnavailableException} only when a key couldn't sign.
      *
+     * `$options['modes']`: the modes this caller takes requests for. The outgoing connection passes what its API
+     * key covers, so a server connected with a test API key never signs a Live request, whatever it is handed.
+     *
+     * @param array{modes?: list<string>} $options
+     *
      * @return array<string, mixed> the answer: `status` is `signed`, `refused` or `held`
      */
-    public function handle(mixed $value): array
+    public function handle(mixed $value, array $options = []): array
     {
         $read = Request::read($value);
         if (!$read['ok']) {
@@ -716,14 +790,18 @@ final class Signer
 
             return $response;
         }
-        $response = $this->decide($read['request']);
+        $response = $this->decide($read['request'], $options['modes'] ?? null);
         $this->record($read['request'], $response);
 
         return $response;
     }
 
-    /** @return array<string, mixed> */
-    private function decide(SigningRequest $request): array
+    /**
+     * @param list<string>|null $modes
+     *
+     * @return array<string, mixed>
+     */
+    private function decide(SigningRequest $request, ?array $modes): array
     {
         $now = $this->nowSeconds();
         $enforce = 'automatic' !== $this->rules->mode;
@@ -733,10 +811,15 @@ final class Signer
         if (null !== $this->rules->organization && $request->organizationId !== $this->rules->organization) {
             return $this->refused($request->id, [Reasons::organizationMismatch()]);
         }
+        if (null !== $modes && !\in_array($request->mode, $modes, true)) {
+            return $this->refused($request->id, [Reasons::modeNotServed($request->mode)]);
+        }
         if ($enforce && 'setup_check' !== $request->purpose && !$this->publisherAllowed($request)) {
             return $this->refused($request->id, [Reasons::publisherNotAllowed()]);
         }
-        if (!$this->withinLimit($now)) {
+        $keys = $this->signingKeys($request->mode);
+        $digest = Documents::documentsDigest($request->documents);
+        if (!$this->withinLimit($request, $now, Approval::isHeldAlready($request, $digest, $keys))) {
             return $this->refused($request->id, [Reasons::rateLimited()]);
         }
 
@@ -755,7 +838,13 @@ final class Signer
                 $found[] = Reasons::modeMismatch(['document' => 0, 'path' => '/mode']);
             }
         } else {
+            $given = $request->info->get('link_domains');
+            $linkDomains = \array_slice(array_values(array_filter(\is_array($given) ? $given : [], 'is_string')), 0, 50);
+            $maxSeconds = $this->rules->maxDays * 86_400;
             foreach ($request->documents as $index => $text) {
+                if (\count($found) >= Reasons::MAX_REASONS) {
+                    break;
+                }
                 $document = Documents::readMessageDocument($text);
                 if (!$document['ok']) {
                     // A setup check where a message belongs is a request that doesn't hold together
@@ -764,16 +853,25 @@ final class Signer
                 }
                 $d = $document['document'];
                 $notAfter = $d->get('not_after');
+                $notBefore = $d->get('not_before');
+                $preview = false !== $d->get('preview');
+                $where = ['document' => $index, 'path' => '/not_after'];
                 if ($d->get('org') !== $request->organizationId) {
                     $found[] = Reasons::organizationMismatch(['document' => $index, 'path' => '/org']);
                 } elseif ($d->get('mode') !== $request->mode) {
                     $found[] = Reasons::modeMismatch(['document' => $index, 'path' => '/mode']);
-                } elseif ($d->get('preview') !== ('preview' === $request->purpose)) {
+                } elseif ($preview !== ('preview' === $request->purpose)) {
                     $found[] = Reasons::invalidDocument(['document' => $index, 'path' => '/preview']);
                 } elseif (\is_int($notAfter) && $notAfter <= $now) {
-                    $found[] = Reasons::alreadyEnded(['document' => $index, 'path' => '/not_after']);
+                    $found[] = Reasons::alreadyEnded($where);
+                } elseif ($preview && 'live' === $d->get('mode') && \is_int($notAfter) && $notAfter - $now > Documents::LIVE_PREVIEW_SECONDS + Documents::LIVE_PREVIEW_CLOCK_SECONDS) {
+                    // A preview in a Live app is for one phone and half an hour, in every mode: that is what makes it a preview
+                    $found[] = Reasons::previewTooLong($where);
+                } elseif ($enforce && (!\is_int($notAfter) || $notAfter - max($now, \is_int($notBefore) ? $notBefore : $now) > $maxSeconds)) {
+                    // A signature is good for a limited time: a message with no end, or a longer one, is asked for again
+                    $found[] = Reasons::windowTooLong($where, $this->rules->maxDays);
                 } else {
-                    foreach (MessageCheck::check($d, $this->rules, $index, $enforce) as $reason) {
+                    foreach (MessageCheck::check($d, $this->rules, $index, $enforce, ['linkDomains' => $linkDomains]) as $reason) {
                         $found[] = $reason;
                     }
                 }
@@ -783,7 +881,6 @@ final class Signer
             return $this->refused($request->id, $found);
         }
 
-        $keys = $this->signingKeys($request->mode);
         if ([] === $keys) {
             $revoked = false;
             if ('live' === $request->mode) {
@@ -797,12 +894,15 @@ final class Signer
             return $this->refused($request->id, [$revoked ? Reasons::signingKeyRevoked() : Reasons::noKeyForMode($request->mode)]);
         }
 
-        if ('approval' === $this->rules->mode && 'setup_check' !== $request->purpose && ('live' === $request->mode || $this->rules->approvalTestMessages)) {
+        // What waits for a person: Live messages; previews in a Live app unless the settings say otherwise; Test
+        // messages only when the settings ask for it
+        $waits = 'test' === $request->mode ? $this->rules->approvalTestMessages : ('preview' !== $request->purpose || $this->rules->approvalLivePreviews);
+        if ('approval' === $this->rules->mode && 'setup_check' !== $request->purpose && $waits) {
             $approve = $this->options()['approve'] ?? null;
             $http = $this->options()['http'] ?? null;
             $outcome = Approval::step(new ApprovalContext(
                 $request,
-                Documents::documentsDigest($request->documents),
+                $digest,
                 $keys,
                 $now,
                 $this->rules->approvalTimeoutHours,
@@ -812,6 +912,7 @@ final class Signer
                 self::env($this->options()),
                 $http instanceof Http ? $http : new NoHttp(),
                 fn(string $code, string $message) => $this->logger->warning("Clikgate signing: {$message}", ['clikgate_code' => $code]),
+                $this->notifiedMemory(),
             ));
             if ('refused' === $outcome['outcome']) {
                 return $this->refused($request->id, [Reasons::refusedByApprover()]);
@@ -841,15 +942,40 @@ final class Signer
                 $signatures[] = $forDocument;
             }
         } catch (MissingExtensionException $e) {
-            throw new SigningUnavailableException($e->getMessage(), 0, $e);
+            throw new SigningUnavailableException(RulesFile::redact($e->getMessage()), 0, $e);
         } catch (\Throwable $e) {
             // The key (a vault, usually) couldn't sign. That is not a refusal: the request stays open and is tried again
-            $this->logger->error("Clikgate signing: request {$request->id} could not be signed: {$e->getMessage()}", ['clikgate_code' => 'signing_failed', 'request_id' => $request->id]);
+            $why = RulesFile::redact($e->getMessage());
+            $this->logger->error("Clikgate signing: request {$request->id} could not be signed: {$why}", ['clikgate_code' => 'signing_failed', 'request_id' => $request->id]);
 
-            throw new SigningUnavailableException($e->getMessage(), 0, $e);
+            throw new SigningUnavailableException($why, 0, $e);
         }
 
         return ['protocol' => 1, 'id' => $request->id, 'status' => 'signed', 'signatures' => $signatures, 'signer' => $this->info()];
+    }
+
+    /** What this process remembers of the approval links it sent: which requests, and when. */
+    private function notifiedMemory(): NotifiedMemory
+    {
+        return new NotifiedMemory(
+            fn(string $key): bool => isset($this->notified[$key]),
+            function (string $key, int $nowSeconds): void {
+                if (\count($this->notified) >= self::MAX_NOTIFIED) {
+                    $this->notified = [];
+                }
+                $this->notified[$key] = $nowSeconds;
+            },
+            function (int $nowSeconds): int {
+                $count = 0;
+                foreach ($this->notified as $sent) {
+                    if ($sent > $nowSeconds - 3600) {
+                        ++$count;
+                    }
+                }
+
+                return $count;
+            },
+        );
     }
 
     /**

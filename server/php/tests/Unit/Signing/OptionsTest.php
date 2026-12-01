@@ -7,6 +7,7 @@ namespace Clikgate\Tests\Unit\Signing;
 use Clikgate\Clikgate;
 use Clikgate\ErrorLogLogger;
 use Clikgate\Exception\ConfigurationException;
+use Clikgate\Signing\RulesFile;
 use Clikgate\Signing\Signatures;
 use PHPUnit\Framework\TestCase;
 
@@ -135,9 +136,10 @@ final class OptionsTest extends TestCase
         file_put_contents($file, "mode: automatic\nweb:\n  domains: [payease.com]\n");
         try {
             $fromFile = self::client(['key' => Fixtures::secret('ed25519 live key 1'), 'rules' => $file, 'env' => []])->signing->status();
-            self::assertSame([$file, 'automatic'], [$fromFile['rules'] ?? null, $fromFile['mode'] ?? null]);
+            // The path is named as every configuration text is: a long one is cut
+            self::assertSame([RulesFile::redact($file), 'automatic'], [$fromFile['rules'] ?? null, $fromFile['mode'] ?? null]);
             $fromEnv = self::client(['env' => self::env() + ['CLIKGATE_SIGNING_RULES' => $file]])->signing->status();
-            self::assertSame($file, $fromEnv['rules'] ?? null);
+            self::assertSame(RulesFile::redact($file), $fromEnv['rules'] ?? null);
             $fromCode = self::client(['key' => Fixtures::secret('ed25519 live key 1'), 'rules' => ['mode' => 'automatic'], 'env' => ['CLIKGATE_SIGNING_RULES' => '/nowhere']])->signing->status();
             self::assertSame(['code', 'automatic'], [$fromCode['rules'] ?? null, $fromCode['mode'] ?? null]);
         } finally {
@@ -197,5 +199,25 @@ final class OptionsTest extends TestCase
         $keys = $clikgate->signing->signer()?->signingKeys('live') ?? [];
         self::assertSame(['j4ifijqjvixs2b3h'], array_map(static fn($key): string => $key->publicKey()->keyId, $keys));
         self::assertSame('signing_no_keys', self::codeOf(static fn() => self::client(['key' => Fixtures::secret('ed25519 live key 1'), 'rules' => ['organization' => Fixtures::ORG], 'env' => []])->signing->revoke('live')));
+    }
+
+    public function testRevokeTakesTheOrganisationFromClikgateWhenNoneIsGiven(): void
+    {
+        $fake = new FakeClikgate([Fixtures::publicText('ed25519 live key 1'), Fixtures::publicText('ed25519 backup key 1')], [], static fn(): int => Fixtures::NOW);
+        $notice = self::client(['env' => self::env()], null, $fake)->signing->revoke('live');
+        self::assertTrue($notice['sent']);
+        $read = json_decode($notice['signed'], true);
+        self::assertSame(Fixtures::ORG, $read['org'] ?? null);
+        self::assertContains('GET /v1/server-sdk/config', $fake->state['calls']);
+    }
+
+    public function testTrustedProxiesFromTheEnvironment(): void
+    {
+        $signer = self::client(['env' => self::env() + ['CLIKGATE_SIGNING_TRUSTED_PROXIES' => '2']])->signing->signer();
+        self::assertSame(2, $signer?->trustedProxies());
+        foreach (['10', 'x', '-1', ''] as $text) {
+            self::assertSame(0, self::client(['env' => self::env() + ['CLIKGATE_SIGNING_TRUSTED_PROXIES' => $text]])->signing->signer()?->trustedProxies(), $text);
+        }
+        self::assertSame(3, self::client(['env' => self::env() + ['CLIKGATE_SIGNING_TRUSTED_PROXIES' => '2'], 'trustedProxies' => 3])->signing->signer()?->trustedProxies());
     }
 }

@@ -106,22 +106,33 @@ final class Vectors
     /** @return array<string, mixed> */
     public static function settingsSummary(Rules $rules): array
     {
+        $domain = static fn(array $item): string => ($item['subdomains'] ? '*.' : '') . $item['host'];
+
         return [
             'mode' => $rules->mode,
             'organization' => $rules->organization,
-            'web' => ['domains' => array_map(static fn(array $item): string => ($item['subdomains'] ? '*.' : '') . $item['host'], $rules->domains), 'parameters' => $rules->webParameters],
+            'web' => ['domains' => array_map($domain, $rules->domains), 'link_domains' => array_map($domain, $rules->linkDomains), 'parameters' => $rules->webParameters],
             'app' => ['schemes' => $rules->schemes, 'paths' => $rules->paths, 'other_paths' => $rules->otherPaths],
             'custom_actions' => $rules->customActions,
             'placeholders' => $rules->placeholders,
+            'translation_keys' => $rules->translationKeys,
             'languages' => $rules->languages,
             'publishers' => ['email_domains' => $rules->emailDomains, 'roles' => $rules->roles],
             'approval' => [
                 'test_messages' => $rules->approvalTestMessages,
+                'live_previews' => $rules->approvalLivePreviews,
                 'timeout_hours' => $rules->approvalTimeoutHours,
                 'webhook' => null === $rules->webhook ? null : ['url' => $rules->webhook['url'], 'secret_env' => $rules->webhook['secretEnv']],
-                'links' => null === $rules->links ? null : ['base_url' => $rules->links['baseUrl'], 'slack_webhook_env' => $rules->links['slackWebhookEnv'], 'notify_webhook' => $rules->links['notifyWebhook']],
+                'links' => null === $rules->links ? null : [
+                    'base_url' => $rules->links['baseUrl'],
+                    'slack_webhook_env' => $rules->links['slackWebhookEnv'],
+                    'notify_webhook' => $rules->links['notifyWebhook'],
+                    'notify_secret_env' => $rules->links['notifySecretEnv'],
+                    'image_hosts' => array_map($domain, $rules->links['imageHosts']),
+                    'max_per_hour' => $rules->links['maxPerHour'],
+                ],
             ],
-            'limits' => ['requests_per_hour' => $rules->requestsPerHour],
+            'limits' => ['requests_per_hour' => $rules->requestsPerHour, 'max_days' => $rules->maxDays],
             'keys' => $rules->keys,
             'public_keys' => array_map(static fn(PublicKey $key): string => $key->text, $rules->publicKeys),
         ];

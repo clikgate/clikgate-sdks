@@ -8,21 +8,24 @@ namespace Clikgate\Signing;
  * What one pass of the approval step works with.
  *
  * @internal
+ *
+ * @phpstan-import-type ApprovalLinks from Rules
  */
 final class ApprovalContext
 {
     /** @var \Closure(string, string): void */
     public readonly \Closure $warn;
-    /** @var (\Closure(array<string, mixed>): mixed)|null */
+    /** @var (\Closure(ApprovalRequest): mixed)|null */
     public readonly ?\Closure $callback;
 
     /**
-     * @param list<SigningKey>                                                     $keys    the keys this request would be signed with: the first signs tokens
-     * @param array<string, string>                                                $env
-     * @param array{url: string, secretEnv: string}|null                           $webhook
-     * @param array{baseUrl: string, slackWebhookEnv: ?string, notifyWebhook: ?string}|null $links
-     * @param callable(string, string): void                                       $warn
-     * @param callable(array<string, mixed>): mixed|null                           $callback
+     * @param list<SigningKey>                            $keys     the keys this request would be signed with: the first signs tokens, any of them verifies one
+     * @param array<string, string>                       $env
+     * @param array{url: string, secretEnv: string}|null  $webhook
+     * @param ApprovalLinks|null                          $links
+     * @param callable(string, string): void              $warn
+     * @param callable(ApprovalRequest): mixed|null       $callback
+     * @param NotifiedMemory|null                         $notified requests a link was already sent for, by this process
      */
     public function __construct(
         public readonly SigningRequest $request,
@@ -37,6 +40,7 @@ final class ApprovalContext
         array $env,
         public readonly Http $http,
         callable $warn,
+        public readonly ?NotifiedMemory $notified = null,
     ) {
         // The environment holds the webhook secrets: kept outside the object's properties
         Hidden::set($this, 'env', $env);
@@ -51,6 +55,20 @@ final class ApprovalContext
         $env = Hidden::get($this, 'env') ?? [];
 
         return $env;
+    }
+
+    /** Reads a secret by the name of its environment variable. */
+    public function secret(string $name): ?string
+    {
+        $value = $this->env()[$name] ?? null;
+
+        return null === $value || '' === $value ? null : $value;
+    }
+
+    /** @return array<string, mixed> */
+    public function __debugInfo(): array
+    {
+        return ['request' => $this->request->id, 'digest' => $this->digest];
     }
 
     /** @return array<string, mixed> */

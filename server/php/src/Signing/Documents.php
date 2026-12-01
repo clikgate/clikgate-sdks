@@ -20,12 +20,17 @@ final class Documents
     public const MAX_APPS = 50;
     public const MAX_TIME = 253_402_300_799;
     public const MAX_VERSION = 2_147_483_647;
+    /** How long a preview in a Live app may last after it is signed, in seconds, and what a signer allows for clocks that differ. */
+    public const LIVE_PREVIEW_SECONDS = 1800;
+    public const LIVE_PREVIEW_CLOCK_SECONDS = 60;
 
     private const ID = '/^[A-Za-z0-9_-]{1,64}$/D';
     private const IDENTIFIER = '/^[A-Za-z0-9._-]{1,255}$/D';
     private const VARIANT = '/^[a-z0-9_]{1,20}$/D';
     private const KEY_ID = '/^[a-z2-7]{16}$/D';
     private const NONCE = '/^[A-Za-z0-9_-]{16,64}$/D';
+    /** A paired phone's preview ID. */
+    private const PREVIEW_DEVICE = '/^[A-Za-z0-9_-]{16,64}$/D';
     private const MESSAGE_KEYS = ['apps', 'message', 'message_id', 'mode', 'not_after', 'not_before', 'org', 'preview', 'type', 'v', 'variant', 'version'];
     private const REVOCATION_KEYS = ['issued_at', 'org', 'revoked_kid', 'type', 'v'];
     private const SETUP_CHECK_KEYS = ['mode', 'nonce', 'org', 'type', 'v'];
@@ -157,13 +162,15 @@ final class Documents
         if (null !== $variant && !self::matches($variant, self::VARIANT)) {
             return self::bad('/variant');
         }
+        // false, or the one phone a preview is for
         $preview = $d->get('preview');
-        if (!\is_bool($preview)) {
-            return self::bad('/preview');
-        }
-        // A preview is a Test document: it never exists in Live
-        if ($preview && 'test' !== $mode) {
-            return self::bad('/preview');
+        if (false !== $preview) {
+            if (!$preview instanceof JsonObject || !self::hasExactly($preview, ['device'])) {
+                return self::bad('/preview');
+            }
+            if (!self::matches($preview->get('device'), self::PREVIEW_DEVICE)) {
+                return self::bad('/preview/device');
+            }
         }
         $notBefore = $d->get('not_before');
         $notAfter = $d->get('not_after');
@@ -174,6 +181,13 @@ final class Documents
             return self::bad('/not_after');
         }
         if (\is_int($notBefore) && \is_int($notAfter) && $notBefore >= $notAfter) {
+            return self::bad('/not_after');
+        }
+        // A preview is shown at once and always ends: it has no start, and it has an end
+        if (false !== $preview && null !== $notBefore) {
+            return self::bad('/not_before');
+        }
+        if (false !== $preview && null === $notAfter) {
             return self::bad('/not_after');
         }
         $message = $d->get('message');

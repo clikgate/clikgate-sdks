@@ -8,16 +8,31 @@ namespace Clikgate\Signing;
  * What an app does with a signed message, written out as a reference (the mobile SDKs and Clikgate's delivery are
  * held to the same steps). Useful to check, on your own server, what your apps will accept. Nothing here signs.
  *
- * Failures: `malformed`, `unknown_key`, `key_revoked`, `wrong_mode`, `bad_signature`, `wrong_app`, `expired`,
- * `older_version`.
+ * Failures: `malformed`, `unknown_key`, `key_revoked`, `wrong_mode`, `bad_signature`, `wrong_app`, `wrong_device`,
+ * `expired`, `older_version`.
+ *
+ * Options of a check: `paired` (the message was asked for by a paired test phone, "Show now") and `previewId`
+ * (this phone's own preview ID, when it is paired for previews).
  *
  * @phpstan-type Trust array{keys: list<PublicKey>, mode: string, platform: string, identifier: string}
  * @phpstan-type Result array{ok: true, document: JsonObject, keyId: string}|array{ok: false, failure: string}
+ * @phpstan-type VerifyOptions array{paired?: bool, previewId?: ?string}
  */
 final class Verify
 {
     public const MAX_SIGNATURES = 8;
     public const MAX_TRUSTED_KEYS = 8;
+    /** The spaces an amount may hold: U+0020, U+00A0 and U+202F. */
+    private const VALUE_SPACES = [0x20, 0xA0, 0x202F];
+    /** From this many digits on, a number could be a phone or account number (the same count the text rules use). */
+    private const LONG_NUMBER_DIGITS = 7;
+
+    /** @var list<list<string>>|null */
+    private static ?array $valueSecrets = null;
+    /** @var array<string, true>|null */
+    private static ?array $currencySigns = null;
+    /** @var array<string, true>|null */
+    private static ?array $currencyWords = null;
 
     /**
      * Reads the keys given at setup. A text that isn't a public key is left out, and at most eight are kept.
@@ -112,13 +127,17 @@ final class Verify
 
     /**
      * Checks one message of a manifest (`id`, `version`, `variant`, `signed`, `signatures`), in the order every
-     * app follows. On success the version is remembered (previews aren't). Never throws.
+     * app follows: the bytes, the first signature by a trusted key that isn't revoked and fits the mode, the
+     * document's shape, its mode, its apps, its ID, version and variant, a preview only on the phone it names, the
+     * end of its window, and that it isn't older than a version already seen. On success the version is remembered
+     * (previews aren't). Never throws.
      *
-     * @param Trust $trust
+     * @param Trust         $trust
+     * @param VerifyOptions $options
      *
      * @return Result
      */
-    public static function verifyMessage(mixed $entry, array $trust, AppState $state, int $nowSeconds, bool $paired = false): array
+    public static function verifyMessage(mixed $entry, array $trust, AppState $state, int $nowSeconds, array $options = []): array
     {
         $fail = static fn(string $failure): array => ['ok' => false, 'failure' => $failure];
         $signed = Signatures::field($entry, 'signed');
@@ -190,17 +209,20 @@ final class Verify
         if ($document->get('message_id') !== Signatures::field($entry, 'id') || $document->get('version') !== Signatures::field($entry, 'version') || $document->get('variant') !== $variant) {
             return $fail('malformed');
         }
-        $preview = true === $document->get('preview');
-        if ($preview && ('test' !== $trust['mode'] || !$paired)) {
-            return $fail('malformed');
+        // A preview is for one phone: the one whose preview ID it names
+        $preview = $document->get('preview');
+        $previewId = $options['previewId'] ?? null;
+        if ($preview instanceof JsonObject && (!\is_string($previewId) || $previewId !== $preview->get('device'))) {
+            return $fail('wrong_device');
         }
-        // A paired test phone may be shown a Test message outside its window; nothing else may
-        $outsideWindowAllowed = 'test' === $trust['mode'] && $paired;
+        // A paired test phone may be shown a Test message outside its window ("Show now"); a preview, and anything
+        // in a Live app, never
+        $outsideWindowAllowed = 'test' === $trust['mode'] && true === ($options['paired'] ?? false) && false === $preview;
         $notAfter = $document->get('not_after');
         if (!$outsideWindowAllowed && \is_int($notAfter) && $nowSeconds >= $notAfter) {
             return $fail('expired');
         }
-        if (!$preview) {
+        if (false === $preview) {
             $id = $document->get('message_id');
             $version = $document->get('version');
             if (!\is_string($id) || !\is_int($version)) {
@@ -219,11 +241,12 @@ final class Verify
     /**
      * One manifest (`revocations`, `messages`): the revocations first, then every message, in order.
      *
-     * @param Trust $trust
+     * @param Trust         $trust
+     * @param VerifyOptions $options
      *
      * @return list<Result>
      */
-    public static function verifyManifest(mixed $manifest, array $trust, AppState $state, int $nowSeconds): array
+    public static function verifyManifest(mixed $manifest, array $trust, AppState $state, int $nowSeconds, array $options = []): array
     {
         $revocations = Signatures::field($manifest, 'revocations');
         foreach (\is_array($revocations) ? $revocations : [] as $notice) {
@@ -232,48 +255,384 @@ final class Verify
         $messages = Signatures::field($manifest, 'messages');
         $out = [];
         foreach (\is_array($messages) ? $messages : [] as $entry) {
-            $out[] = self::verifyMessage($entry, $trust, $state, $nowSeconds);
+            $out[] = self::verifyMessage($entry, $trust, $state, $nowSeconds, $options);
         }
 
         return $out;
     }
 
     /**
-     * Whether an app may put a value it got from Clikgate at delivery into a signed text. Such values aren't
-     * signed, so only narrow shapes are let through. Lengths count code points.
+     * Whether an app may show a verified message at this moment: not before its start, by the app's own clock. A
+     * paired test phone may be shown a Test message outside its window; a preview follows its window like any
+     * other.
+     *
+     * @param Trust         $trust
+     * @param VerifyOptions $options
+     */
+    public static function mayShowNow(JsonObject $document, array $trust, int $nowSeconds, array $options = []): bool
+    {
+        if ('test' === $trust['mode'] && true === ($options['paired'] ?? false) && false === $document->get('preview')) {
+            return true;
+        }
+        $notBefore = $document->get('not_before');
+
+        return !\is_int($notBefore) || $nowSeconds >= $notBefore;
+    }
+
+    // VALUES FILLED IN ON THE PHONE
+
+    /** @return array{name: string, ranges: list<array{0: int, 1: int}>, marks: list<array{0: int, 1: int}>}|null */
+    private static function scriptOf(int $codePoint): ?array
+    {
+        foreach (Data::VALUE_SCRIPTS as $script) {
+            if (Bytes::inRanges($codePoint, $script['ranges'])) {
+                return $script;
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * What a letter of a value is read as when the value is searched for secret words: its Latin letter or letters
+     * (`É` is `e`, Cyrillic `Р` is `p`, `ß` is `ss`), or `.` for a letter with no Latin reading. A phone takes this
+     * from the `value_letters` table of data.json, which is made the same way.
+     */
+    public static function valueLetterBase(int $codePoint): string
+    {
+        $folded = Text::fold(Bytes::fromCodePoint($codePoint));
+        $letters = '';
+        $length = \strlen($folded);
+        for ($i = 0; $i < $length; ++$i) {
+            $byte = $folded[$i];
+            if ($byte >= 'a' && $byte <= 'z') {
+                $letters .= $byte;
+            }
+        }
+
+        return '' === $letters ? '.' : $letters;
+    }
+
+    /** @return list<list<string>> */
+    private static function valueSecrets(): array
+    {
+        return self::$valueSecrets ??= array_map(static fn(string $item): array => explode(' ', $item), Text::valueSecretWords());
+    }
+
+    private static function sameOrPlural(string $unit, string $word): bool
+    {
+        return $unit === $word || $unit === "{$word}s" || $unit === "{$word}es";
+    }
+
+    private static function skeleton(string $char): string
+    {
+        $skeleton = Data::SKELETON;
+
+        return isset($skeleton[$char]) ? (string) $skeleton[$char] : $char;
+    }
+
+    /**
+     * True when the words of a value, as a phone reads them, hold one of the built-in secret words.
+     *
+     * @param list<string> $units
+     */
+    private static function holdsSecret(array $units): bool
+    {
+        $count = \count($units);
+        foreach ($units as $i => $unit) {
+            $pair = $i + 1 < $count ? $unit . $units[$i + 1] : null;
+            // A run of single characters reads as one word: "P I N", "O.T.P"
+            $run = '';
+            if (1 === \strlen($unit) && (0 === $i || 1 !== \strlen($units[$i - 1]))) {
+                for ($j = $i; $j < $count && 1 === \strlen($units[$j]); ++$j) {
+                    $run .= $units[$j];
+                }
+            }
+            foreach (self::valueSecrets() as $secret) {
+                if (1 === \count($secret)) {
+                    $word = $secret[0];
+                    if (self::sameOrPlural($unit, $word) || (null !== $pair && self::sameOrPlural($pair, $word)) || (\strlen($run) >= 2 && self::sameOrPlural($run, $word))) {
+                        return true;
+                    }
+                } elseif ($i + \count($secret) <= $count) {
+                    $all = true;
+                    foreach ($secret as $index => $word) {
+                        if (!self::sameOrPlural($units[$i + $index], $word)) {
+                            $all = false;
+                            break;
+                        }
+                    }
+                    if ($all) {
+                        return true;
+                    }
+                }
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * Ends the unit being read, if any.
+     *
+     * @param list<string> $units
+     */
+    private static function endUnit(array &$units, string &$unit, int &$capitals, string &$lastCase): void
+    {
+        if ('' !== $unit) {
+            $units[] = $unit;
+        }
+        $unit = '';
+        $capitals = 0;
+        $lastCase = 'none';
+    }
+
+    /**
+     * A name: letters of one script with their marks, spaces between words, and the punctuation its kind allows.
+     *
+     * @param array{max_characters: int, max_words: int, max_digits: int, punctuation: list<string>} $shape
+     */
+    private static function acceptName(string $value, array $shape): bool
+    {
+        if (!Bytes::isUtf8($value)) {
+            return false;
+        }
+        $chars = Bytes::chars($value);
+        if (\count($chars) < 1 || \count($chars) > $shape['max_characters']) {
+            return false;
+        }
+        $script = null;
+        $letters = 0;
+        $digits = 0;
+        $words = 1;
+        $marks = 0;
+        $previous = 'start';
+        // For the address shapes: one character per code point, marks left out
+        $plain = '';
+        // For the secret words: the value's words as a phone reads them. A word also ends where its case changes
+        $units = [];
+        $unit = '';
+        // How many capital letters the unit ends with, and the case of its last letter (ASCII letters only)
+        $capitals = 0;
+        $lastCase = 'none';
+        foreach ($chars as $char) {
+            $point = Bytes::codePoint($char);
+            if (0x20 === $point) {
+                if ('start' === $previous || 'space' === $previous) {
+                    return false;
+                }
+                ++$words;
+                $plain .= ' ';
+                self::endUnit($units, $unit, $capitals, $lastCase);
+                $previous = 'space';
+            } elseif ($point >= 0x30 && $point <= 0x39) {
+                ++$digits;
+                $plain .= $char;
+                $unit .= self::skeleton($char);
+                $capitals = 0;
+                $lastCase = 'none';
+                $previous = 'digit';
+            } elseif (\in_array($char, $shape['punctuation'], true)) {
+                $plain .= $char;
+                self::endUnit($units, $unit, $capitals, $lastCase);
+                $previous = 'punctuation';
+            } elseif (Bytes::inRanges($point, Data::VALUE_MARKS) || (null !== $script && Bytes::inRanges($point, $script['marks']))) {
+                // A mark stands on a letter, and a letter carries only a few
+                if ('letter' !== $previous && 'mark' !== $previous) {
+                    return false;
+                }
+                ++$marks;
+                if ($marks > Data::VALUE_MAX_MARKS) {
+                    return false;
+                }
+                $previous = 'mark';
+            } else {
+                $own = self::scriptOf($point);
+                // Every letter of a value is of one script: a look-alike from another script has no place in it
+                if (null === $own || (null !== $script && $own['name'] !== $script['name'])) {
+                    return false;
+                }
+                $script = $own;
+                ++$letters;
+                $marks = 0;
+                $base = self::valueLetterBase($point);
+                $letterCase = $point >= 0x41 && $point <= 0x5A ? 'upper' : ($point >= 0x61 && $point <= 0x7A ? 'lower' : 'none');
+                if ('lower' === $lastCase && 'upper' === $letterCase) {
+                    // A capital after a small letter starts a word: "EnterPIN" is "Enter", "PIN"
+                    self::endUnit($units, $unit, $capitals, $lastCase);
+                } elseif ('lower' === $letterCase && $capitals >= 2) {
+                    // After a run of capitals, the last capital may end that word or start the next, so it stands
+                    // alone: "PINcode" is "PI", "N", "code". Neighbours are also read together
+                    $last = substr($unit, -1);
+                    $unit = substr($unit, 0, -1);
+                    self::endUnit($units, $unit, $capitals, $lastCase);
+                    $units[] = $last;
+                }
+                $length = \strlen($base);
+                for ($i = 0; $i < $length; ++$i) {
+                    $unit .= self::skeleton($base[$i]);
+                }
+                $capitals = 'upper' === $letterCase ? $capitals + 1 : 0;
+                $lastCase = $letterCase;
+                $plain .= '.' === $base ? 'x' : $base[0];
+                $previous = 'letter';
+            }
+        }
+        self::endUnit($units, $unit, $capitals, $lastCase);
+        if ('space' === $previous || $letters < 1 || $digits > $shape['max_digits'] || $words > $shape['max_words']) {
+            return false;
+        }
+        // How a web address is written: "www." in any case; a "." with two letters straight after it; or a "."
+        // between a letter and two characters that read as letters ("help.c0m", "help.1o")
+        if (str_contains($plain, 'www.') || 1 === preg_match('/\.[a-z]{2}/', $plain) || 1 === preg_match('/[a-z]\.[a-z013457]{2}/', $plain)) {
+            return false;
+        }
+
+        return !self::holdsSecret($units);
+    }
+
+    private static function currencyWord(string $word): bool
+    {
+        self::$currencyWords ??= array_fill_keys(Data::CURRENCY_WORDS, true);
+
+        return isset(self::$currencyWords[Bytes::asciiLower($word)]);
+    }
+
+    /**
+     * An amount: a number, with a currency before it, after it or both. The number has no leading zero, at most
+     * nine digits before its decimal mark, thousands in threes when it is grouped, and at most two digits after the
+     * mark. Letters appear only as a currency word. Seven or more digits are an amount only next to a currency or
+     * with their thousands grouped by commas: a bare run of digits, or groups set apart by spaces or dots, is how a
+     * phone number is written.
+     */
+    private static function acceptAmount(string $value): bool
+    {
+        if (!Bytes::isUtf8($value)) {
+            return false;
+        }
+        $chars = Bytes::chars($value);
+        $points = array_map(Bytes::codePoint(...), $chars);
+        $count = \count($points);
+        if ($count < 1 || $count > 24) {
+            return false;
+        }
+        self::$currencySigns ??= array_fill_keys(Data::CURRENCY_SIGNS, true);
+        $signs = self::$currencySigns;
+        $at = 0;
+        $isLetter = static fn(?int $point): bool => null !== $point && (($point >= 0x41 && $point <= 0x5A) || ($point >= 0x61 && $point <= 0x7A));
+        $isDigit = static fn(?int $point): bool => null !== $point && $point >= 0x30 && $point <= 0x39;
+        $sign = static function () use (&$at, $chars, $signs): bool {
+            if (isset($chars[$at]) && isset($signs[$chars[$at]])) {
+                ++$at;
+
+                return true;
+            }
+
+            return false;
+        };
+        $word = static function () use (&$at, $points, $chars, $isLetter): string {
+            $end = $at;
+            while ($isLetter($points[$end] ?? null)) {
+                ++$end;
+            }
+            $text = implode('', \array_slice($chars, $at, $end - $at));
+            $at = $end;
+
+            return $text;
+        };
+        $space = static function () use (&$at, $points): bool {
+            if (isset($points[$at]) && \in_array($points[$at], self::VALUE_SPACES, true)) {
+                ++$at;
+
+                return true;
+            }
+
+            return false;
+        };
+        // Before the number: a sign, a currency word, or a prefix letter straight before the digits ("N5,000")
+        $currency = false;
+        if ($sign()) {
+            $space();
+            $currency = true;
+        } elseif ($isLetter($points[$at] ?? null)) {
+            $text = $word();
+            $spaced = $space();
+            if (!(self::currencyWord($text) || (!$spaced && \in_array(Bytes::asciiLower($text), Data::CURRENCY_PREFIXES, true)))) {
+                return false;
+            }
+            $currency = true;
+        }
+        // The number
+        $digitsFrom = $at;
+        while ($isDigit($points[$at] ?? null)) {
+            ++$at;
+        }
+        $whole = $at - $digitsFrom;
+        if ($whole < 1) {
+            return false;
+        }
+        $first = $whole;
+        if (0x30 === ($points[$digitsFrom] ?? null) && $first > 1) {
+            return false;
+        }
+        $three = static fn(int $from): bool => $isDigit($points[$from] ?? null) && $isDigit($points[$from + 1] ?? null) && $isDigit($points[$from + 2] ?? null) && !$isDigit($points[$from + 3] ?? null);
+        $separator = $points[$at] ?? null;
+        $grouped = false;
+        if ($first <= 3 && 0x30 !== ($points[$digitsFrom] ?? null) && null !== $separator && \in_array($separator, [0x2C, 0x2E, 0x20, 0xA0, 0x202F], true)) {
+            while (($points[$at] ?? null) === $separator && $three($at + 1)) {
+                $at += 4;
+                $whole += 3;
+                $grouped = true;
+            }
+        }
+        if ($whole > 9) {
+            return false;
+        }
+        // The decimal part: a mark that isn't the grouping separator, then one or two digits
+        $mark = $points[$at] ?? null;
+        if ((0x2E === $mark || 0x2C === $mark) && !($grouped && $mark === $separator) && $isDigit($points[$at + 1] ?? null)) {
+            $decimals = $isDigit($points[$at + 2] ?? null) ? 2 : 1;
+            if ($isDigit($points[$at + 1 + $decimals] ?? null)) {
+                return false;
+            }
+            $at += 1 + $decimals;
+        }
+        // After the number: nothing, or a currency with at most one space before it
+        $spaced = $space();
+        if ($sign()) {
+            $currency = true;
+        } elseif ($isLetter($points[$at] ?? null)) {
+            if (!self::currencyWord($word())) {
+                return false;
+            }
+            $currency = true;
+        } elseif ($spaced) {
+            return false;
+        }
+        if ($at !== $count) {
+            return false;
+        }
+
+        // A long number is an amount only when something says so: a currency next to it, or commas between its thousands
+        return $whole < self::LONG_NUMBER_DIGITS || $currency || ($grouped && 0x2C === $separator);
+    }
+
+    /**
+     * Whether an app may put a value it got from Clikgate at delivery into a signed text. Such values aren't signed,
+     * so only narrow shapes are let through; for anything else the app uses the signed fallback text.
+     * `goal_progress` is made by the app itself and is never accepted from outside. Everything here is decided by
+     * the tables of data.json: nothing asks the platform about Unicode.
      */
     public static function acceptPlaceholderValue(string $name, mixed $value): bool
     {
-        if (!\is_string($value) || !Bytes::isUtf8($value)) {
+        if (!\is_string($value)) {
             return false;
         }
-        $length = \count(Bytes::chars($value));
-        $digits = \strlen((string) preg_replace('/[^0-9]/', '', $value));
-        $addressLike = 1 === preg_match('/\.\p{L}{2}/u', $value);
-        if ('first_name_of_referrer' === $name) {
-            return $length >= 1 && $length <= 40 && 1 === preg_match("/^[\\p{L}\\p{M} '\u{2019}-]+$/Du", $value) && 1 === preg_match('/\p{L}/u', $value);
-        }
-        if ('campaign_name' === $name || 'partner_display_name' === $name) {
-            return $length >= 1 && $length <= 60
-                && 1 === preg_match("/^[\\p{L}\\p{M}0-9 '\u{2019}.,&()\\/+!%#-]+$/Du", $value)
-                && 1 === preg_match('/[\p{L}0-9]/u', $value)
-                && $digits < 7
-                && 1 !== preg_match('/www\./i', $value)
-                && !$addressLike;
-        }
         if ('reward_amount' === $name) {
-            $others = 0;
-            foreach (Bytes::chars($value) as $char) {
-                if (1 === preg_match('/^[\p{L}\p{Sc}]$/Du', $char)) {
-                    ++$others;
-                }
-            }
-
-            return $length >= 1 && $length <= 24
-                && 1 === preg_match("/^[\\p{L}\\p{Sc}0-9., \u{00a0}\u{202f}]+$/Du", $value)
-                && $digits >= 1
-                && $others <= 4
-                && !$addressLike;
+            return self::acceptAmount($value);
+        }
+        if ('first_name_of_referrer' === $name || 'campaign_name' === $name || 'partner_display_name' === $name) {
+            return self::acceptName($value, Data::VALUE_SHAPES[$name]);
         }
 
         return false;

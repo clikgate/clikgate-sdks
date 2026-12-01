@@ -11,8 +11,8 @@ namespace Clikgate\Signing;
  */
 final class RulesSchema
 {
-    private const VAULT_REFERENCE = '/^(gcp-kms|aws-kms|azure-kv):\/\/\S+$/D';
-    private const UNSAFE_SCHEMES = ['http', 'https', 'javascript', 'data', 'file', 'vbscript', 'about', 'blob', 'content', 'intent', 'tel', 'sms', 'smsto', 'mailto', 'geo', 'market', 'itms', 'itms-apps', 'ws', 'wss', 'ftp'];
+    private const VAULT_REFERENCE = '/^(gcp-kms|aws-kms|azure-kv):\/\/[\x21-\x7e]+$/D';
+    private const TRANSLATION_KEY = '/^[A-Za-z0-9_.-]{1,120}\*?$/D';
     private const LANGUAGE = '/^[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8})*$/D';
     private const PARAMETER = '/^[A-Za-z0-9._~-]{1,100}$/D';
     private const ENV_NAME = '/^[A-Z][A-Z0-9_]{0,99}$/D';
@@ -42,7 +42,7 @@ final class RulesSchema
             $key = (string) $key;
             if (!\in_array($key, $known, true)) {
                 $near = null;
-                $squeezed = strtolower(str_replace(['_', '-'], '', $key));
+                $squeezed = Bytes::asciiLower(str_replace(['_', '-'], '', $key));
                 foreach ($known as $item) {
                     if (str_replace('_', '', $item) === $squeezed) {
                         $near = $item;
@@ -182,9 +182,10 @@ final class RulesSchema
         return null === $node ? null : self::map($node, $this->name($key), $known);
     }
 
+    /** An entry of a word list: 1 to 200 code points, and not only spaces and tabs. */
     private static function words(string $value, int $line, string $name): string
     {
-        if ('' === Text::jsTrim($value) || Bytes::utf16Length($value) > 200) {
+        if ('' === Bytes::trimSpaces($value) || Bytes::codePointLength($value) > 200) {
             throw new RulesException("\"{$name}\" entries are 1 to 200 characters", $line);
         }
 
@@ -193,12 +194,9 @@ final class RulesSchema
 
     private static function httpsUrl(string $value, int $line, string $name): string
     {
-        $parts = 1 === preg_match('/^[A-Za-z][A-Za-z0-9+.-]*:/', $value) ? parse_url($value) : false;
-        if (!\is_array($parts) || !isset($parts['scheme'])) {
-            throw new RulesException("\"{$name}\" must be an https address", $line);
-        }
-        if ('https' !== strtolower($parts['scheme']) || ($parts['user'] ?? '') !== '' || ($parts['pass'] ?? '') !== '' || !isset($parts['host'])) {
-            throw new RulesException("\"{$name}\" must be an https address without a user name", $line);
+        // The core's own address reader, so every SDK accepts and refuses the same addresses
+        if (!Address::readServiceAddress($value)['ok']) {
+            throw new RulesException("\"{$name}\" must be an https address: a host name, an optional port and a path, without a user name", $line);
         }
 
         return $value;
@@ -230,11 +228,30 @@ final class RulesSchema
             throw new RulesException('"organization" must be your organisation ID (org_…)', $organization['line']);
         }
 
-        $web = $top->group('web', ['domains', 'parameters']);
-        $domains = $web?->list('domains', static function (string $value, int $line): array {
+        $web = $top->group('web', ['domains', 'link_domains', 'parameters']);
+        $domainPattern = static function (string $value, int $line): array {
             $pattern = Address::readDomainPattern($value);
             if (null === $pattern) {
                 throw new RulesException("\"{$value}\" isn't a domain: write it in lowercase, like payease.com or \"*.payease.com\" (punycode for other scripts)", $line);
+            }
+            if ($pattern['subdomains'] && Address::isSharedSuffix($pattern['host'])) {
+                throw new RulesException("\"{$value}\" would cover every site under {$pattern['host']}, which anybody can get a name on. List the hosts themselves", $line);
+            }
+
+            return $pattern;
+        };
+        $linkDomains = $web?->list('link_domains', $domainPattern) ?? [];
+        $domains = $web?->list('domains', static function (string $value, int $line) use ($domainPattern, $linkDomains): array {
+            $pattern = $domainPattern($value, $line);
+            // Where a link on a Clikgate link domain leads is decided by Clikgate when it is opened
+            if (Address::isClikgateLinkHost($pattern['host'])) {
+                throw new RulesException("\"{$value}\" is a Clikgate link domain. Its links go into a message as Clikgate link buttons, whose destination is signed; it can't be an allowed web domain", $line);
+            }
+            // The same host can't be both. A wildcard may reach over a link domain: the link domain then wins
+            foreach ($linkDomains as $item) {
+                if ($item['host'] === $pattern['host'] && $item['subdomains'] === $pattern['subdomains']) {
+                    throw new RulesException("\"{$value}\" is in \"web.link_domains\" too. A domain is either one whose pages you serve yourself or one that Clikgate serves links on", $line);
+                }
             }
 
             return $pattern;
@@ -252,7 +269,7 @@ final class RulesSchema
             if (1 !== preg_match('/^[a-z][a-z0-9+.-]{0,31}$/D', $value)) {
                 throw new RulesException("\"{$value}\" isn't an app link scheme: write it like payease", $line);
             }
-            if (\in_array($value, self::UNSAFE_SCHEMES, true)) {
+            if (\in_array($value, Data::UNSAFE_SCHEMES, true)) {
                 throw new RulesException("\"{$value}\" can't be listed as your app's scheme", $line);
             }
 
@@ -277,7 +294,7 @@ final class RulesSchema
             return $pattern;
         }) ?? [];
 
-        $text = $top->group('text', ['secret_requests', 'blocked_words', 'allowed_phrases', 'contact_details', 'placeholders']);
+        $text = $top->group('text', ['secret_requests', 'blocked_words', 'allowed_phrases', 'contact_details', 'placeholders', 'translation_keys']);
         $requests = $text?->group('secret_requests', ['languages', 'secret_words', 'request_words']);
         $requestLanguages = $requests?->list('languages', static function (string $value, int $line): string {
             if (!\in_array($value, Data::REQUEST_LANGUAGES, true)) {
@@ -299,13 +316,20 @@ final class RulesSchema
 
             return $value;
         }) ?? Data::PLACEHOLDERS;
+        $translationKeys = $text?->list('translation_keys', static function (string $value, int $line): string {
+            if (1 !== preg_match(self::TRANSLATION_KEY, $value)) {
+                throw new RulesException("\"{$value}\" isn't a text key of your app: write it like onboarding.title, or onboarding.* for every key that starts so", $line);
+            }
+
+            return $value;
+        }) ?? [];
 
         $languages = $top->list('languages', static function (string $value, int $line): string {
             if (1 !== preg_match(self::LANGUAGE, $value)) {
                 throw new RulesException("\"{$value}\" isn't a language code: write it like en, yo or en-NG", $line);
             }
 
-            return strtolower($value);
+            return Bytes::asciiLower($value);
         });
 
         $publishers = $top->group('publishers', ['email_domains', 'roles']);
@@ -324,9 +348,9 @@ final class RulesSchema
             return $value;
         });
 
-        $approval = $top->group('approval', ['test_messages', 'timeout_hours', 'webhook', 'links']);
+        $approval = $top->group('approval', ['test_messages', 'live_previews', 'timeout_hours', 'webhook', 'links']);
         $webhookGroup = $approval?->group('webhook', ['url', 'secret_env']);
-        $linksGroup = $approval?->group('links', ['base_url', 'slack_webhook_env', 'notify_webhook']);
+        $linksGroup = $approval?->group('links', ['base_url', 'slack_webhook_env', 'notify_webhook', 'notify_secret_env', 'image_hosts', 'max_per_hour']);
         $required = static function (self $group, string $key, string $where): array {
             $found = $group->text($key);
             if (null === $found) {
@@ -346,20 +370,27 @@ final class RulesSchema
             $base = $required($linksGroup, 'base_url', 'approval.links');
             $slack = $linksGroup->text('slack_webhook_env');
             $notify = $linksGroup->text('notify_webhook');
+            $notifySecret = $linksGroup->text('notify_secret_env');
             if (null === $slack && null === $notify) {
                 throw new RulesException('"approval.links" needs "slack_webhook_env" or "notify_webhook": where the links are sent');
+            }
+            if (null !== $notify && null === $notifySecret) {
+                throw new RulesException('"approval.links.notify_webhook" needs "notify_secret_env": the variable that holds the secret its calls are signed with', $notify['line']);
             }
             $links = [
                 'baseUrl' => self::httpsUrl($base['value'], $base['line'], 'approval.links.base_url'),
                 'slackWebhookEnv' => null === $slack ? null : $envName($slack, 'approval.links.slack_webhook_env'),
                 'notifyWebhook' => null === $notify ? null : self::httpsUrl($notify['value'], $notify['line'], 'approval.links.notify_webhook'),
+                'notifySecretEnv' => null === $notifySecret ? null : $envName($notifySecret, 'approval.links.notify_secret_env'),
+                'imageHosts' => $linksGroup->list('image_hosts', $domainPattern) ?? [],
+                'maxPerHour' => $linksGroup->whole('max_per_hour', 1, 1000, 30),
             ];
         }
         if (null !== $webhook && null !== $links) {
             throw new RulesException('"approval" takes "webhook" or "links", not both');
         }
 
-        $limits = $top->group('limits', ['requests_per_hour']);
+        $limits = $top->group('limits', ['requests_per_hour', 'max_days']);
 
         $keysGroup = $top->group('keys', ['live', 'backup', 'test']);
         $reference = static function (string $value, int $line, string $name): string {
@@ -386,33 +417,39 @@ final class RulesSchema
         }) ?? [];
 
         $testMessages = $approval?->flag('test_messages', false) ?? false;
+        $livePreviews = $approval?->flag('live_previews', true) ?? true;
         $timeoutHours = $approval?->whole('timeout_hours', 1, 720, 72) ?? 72;
         $requestsPerHour = $limits?->whole('requests_per_hour', 0, 1_000_000, 0) ?? 0;
+        $maxDays = $limits?->whole('max_days', 1, 90, 90) ?? 90;
 
         return new Rules(
-            $mode,
-            $organization['value'] ?? null,
-            $domains,
-            $webParameters,
-            $schemes,
-            $paths,
-            $otherPaths,
-            $customActions,
-            Text::secretRequestRules($requestLanguages, $secretWords, $requestWords),
-            Text::wordList($blockedList, $allowedPhrases),
-            Text::contactAllowances($contacts, array_map(static fn(array $pattern): string => ($pattern['subdomains'] ? '*.' : '') . $pattern['host'], $domains)),
-            $placeholders,
-            $languages,
-            $emailDomains,
-            $roles,
-            $testMessages,
-            $timeoutHours,
-            $webhook,
-            $links,
-            $requestsPerHour,
-            $keys,
-            $publicKeys,
-            $source,
+            mode: $mode,
+            organization: $organization['value'] ?? null,
+            domains: $domains,
+            linkDomains: $linkDomains,
+            webParameters: $webParameters,
+            schemes: $schemes,
+            paths: $paths,
+            otherPaths: $otherPaths,
+            customActions: $customActions,
+            requests: Text::secretRequestRules($requestLanguages, $secretWords, $requestWords),
+            words: Text::wordList($blockedList, $allowedPhrases),
+            contacts: Text::contactAllowances($contacts, array_map(static fn(array $pattern): string => ($pattern['subdomains'] ? '*.' : '') . $pattern['host'], $domains)),
+            placeholders: $placeholders,
+            translationKeys: $translationKeys,
+            languages: $languages,
+            emailDomains: $emailDomains,
+            roles: $roles,
+            approvalTestMessages: $testMessages,
+            approvalLivePreviews: $livePreviews,
+            approvalTimeoutHours: $timeoutHours,
+            webhook: $webhook,
+            links: $links,
+            requestsPerHour: $requestsPerHour,
+            maxDays: $maxDays,
+            keys: $keys,
+            publicKeys: $publicKeys,
+            source: $source,
         );
     }
 }

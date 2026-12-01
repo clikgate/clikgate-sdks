@@ -24,6 +24,7 @@ Security fixes go to the latest minor version of each supported major version.
 - **Private mode.** Fields other than the private-mode allow-list are refused **before** anything is sent. When the SDK can't confirm the organisation's setting, it assumes private mode is on.
 - **Webhooks** are verified with HMAC-SHA256 and a constant-time comparison, within a 5-minute replay window.
 - **HTTPS only.** `http://` is accepted only for `localhost`. Redirects are never followed.
+- **Message signing.** Signing keys, the request key and key vault sign-ins never appear in a log line, an error, a dump, an export, a cast or a serialisation; configuration errors have anything that could be a key taken out. The text rules read text with fixed tables, never the runtime's Unicode data, so every Clikgate SDK decides the same way. Every approval names the exact documents it is for.
 - **Runtime dependencies:** PSR interfaces and `php-http/discovery` only.
 - **Releases** are published from GitHub Actions from tags in the read-only repositories `clikgate/clikgate-php` and `clikgate/clikgate-laravel` (split by CI from `clikgate/clikgate-sdks`), with a CycloneDX SBOM attached to each GitHub release. Packagist reads those tags.
 

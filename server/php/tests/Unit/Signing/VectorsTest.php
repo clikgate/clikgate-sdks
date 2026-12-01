@@ -5,10 +5,16 @@ declare(strict_types=1);
 namespace Clikgate\Tests\Unit\Signing;
 
 use Clikgate\Signing\Address;
+use Clikgate\Signing\Approval;
+use Clikgate\Signing\ApprovalRequest;
 use Clikgate\Signing\AppState;
+use Clikgate\Signing\Bytes;
 use Clikgate\Signing\Canonical;
 use Clikgate\Signing\CanonicalException;
+use Clikgate\Signing\ClikgateApi;
+use Clikgate\Signing\Data;
 use Clikgate\Signing\Documents;
+use Clikgate\Signing\HttpApi;
 use Clikgate\Signing\HttpResponse;
 use Clikgate\Signing\KeyException;
 use Clikgate\Signing\Keys;
@@ -29,8 +35,9 @@ use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
 
 /**
- * Runs every applicable file of the shared signing vectors against the PHP port, the way every Clikgate SDK does.
- * Each test checks every case of its file and lists every case that disagrees.
+ * Runs every section of every file of the shared signing vectors against the PHP port, the way every Clikgate SDK
+ * does (server/signing/test/vectors.test.ts is the runner this copies). Each test checks every case of its file
+ * and lists every case that disagrees.
  */
 final class VectorsTest extends TestCase
 {
@@ -43,6 +50,7 @@ final class VectorsTest extends TestCase
     {
         $report = getenv('CLIKGATE_SIGNING_VECTOR_REPORT');
         if (\is_string($report) && '' !== $report) {
+            ksort(self::$tally);
             file_put_contents($report, json_encode(self::$tally, \JSON_PRETTY_PRINT) . "\n");
         }
     }
@@ -64,7 +72,7 @@ final class VectorsTest extends TestCase
         $expected = Vectors::plain($expected);
         $actual = Vectors::plain($actual);
         if ($expected !== $actual) {
-            throw new \RuntimeException($what . ' expected ' . json_encode($expected, \JSON_UNESCAPED_UNICODE | \JSON_UNESCAPED_SLASHES) . ' got ' . json_encode($actual, \JSON_UNESCAPED_UNICODE | \JSON_UNESCAPED_SLASHES));
+            throw new \RuntimeException($what . ' expected ' . json_encode($expected, \JSON_UNESCAPED_UNICODE | \JSON_UNESCAPED_SLASHES | \JSON_PARTIAL_OUTPUT_ON_ERROR) . ' got ' . json_encode($actual, \JSON_UNESCAPED_UNICODE | \JSON_UNESCAPED_SLASHES | \JSON_PARTIAL_OUTPUT_ON_ERROR));
         }
     }
 
@@ -106,6 +114,9 @@ final class VectorsTest extends TestCase
         }
         foreach ($file->sizes as $item) {
             $this->check('canonical.json', $item->name, static fn() => self::same($item->error ?? 'accepted', self::codeOf(static fn() => Canonical::parse('"' . str_repeat($item->unit, $item->times) . '"'))));
+        }
+        foreach ($file->byte_sizes as $item) {
+            $this->check('canonical.json', $item->name, static fn() => self::same($item->error, self::codeOf(static fn() => Canonical::parse(str_repeat(\chr($item->byte), $item->times)))));
         }
         foreach ($file->numbers as $item) {
             $this->check('canonical.json', $item->literal, static fn() => self::same($item->canonical, Canonical::isCanonicalNumber($item->literal)));
@@ -191,6 +202,9 @@ final class VectorsTest extends TestCase
             $this->check('signatures.json', $item->name, static function () use ($item): void {
                 $raw = Signatures::ecdsaDerToRaw((string) hex2bin($item->der_hex));
                 self::same($item->raw_hex, null === $raw ? null : bin2hex($raw));
+                if (null !== $raw) {
+                    self::same($item->der_hex, bin2hex(Signatures::ecdsaRawToDer($raw)), 'back to DER');
+                }
             });
         }
         foreach ($file->low_s as $index => $item) {
@@ -255,15 +269,61 @@ final class VectorsTest extends TestCase
         $this->done();
     }
 
-    public function testData(): void
+    /** The tables the port uses are these two files: every table of Data is held to them, one by one. */
+    public function testDataAndFold(): void
     {
         $file = Vectors::file('data.json');
-        $tables = (new \ReflectionClass(\Clikgate\Signing\Data::class))->getConstants();
+        $tables = (new \ReflectionClass(Data::class))->getConstants();
         foreach (get_object_vars($file) as $name => $value) {
             if ('description' === $name) {
                 continue;
             }
-            $this->check('data.json', $name, static fn() => self::same($value, $tables[strtoupper($name)] ?? null));
+            $this->check('data.json', $name, static function () use ($name, $value, $tables): void {
+                if ('value_secret_words' === $name) {
+                    self::same($value, Text::valueSecretWords());
+
+                    return;
+                }
+                if ('value_letters' !== $name) {
+                    self::same($value, $tables[strtoupper($name)] ?? null);
+
+                    return;
+                }
+                // What a phone reads each letter of a value as: the same as folding reads it
+                foreach ($value as $index => $script) {
+                    $own = Data::VALUE_SCRIPTS[$index] ?? null;
+                    self::same($script->script, $own['name'] ?? null, 'script');
+                    self::same($script->marks, $own['marks'] ?? null, "{$script->script} marks");
+                    self::same(array_map(static fn(mixed $range): array => [$range->from, $range->to], $script->ranges), $own['ranges'] ?? null, "{$script->script} ranges");
+                    foreach ($script->ranges as $range) {
+                        $bases = $range->bases ?? null;
+                        for ($point = $range->from; $point <= $range->to; ++$point) {
+                            $expected = null === $bases ? '.' : $bases[$point - $range->from];
+                            if (Verify::valueLetterBase($point) !== $expected) {
+                                self::same($expected, Verify::valueLetterBase($point), \sprintf('U+%04X', $point));
+                            }
+                        }
+                    }
+                }
+            });
+        }
+        $fold = Vectors::file('fold.json');
+        $this->check('fold.json', 'unicode_version', static fn() => self::same([$file->unicode_version, $file->unicode_version], [$fold->unicode_version, Data::UNICODE_VERSION]));
+        $this->check('fold.json', 'table_version', static fn() => self::same([$file->table_version, $file->table_version], [$fold->table_version, Data::TABLE_VERSION]));
+        $this->check('fold.json', 'remove', static fn() => self::same($fold->remove, Data::FOLD_REMOVE));
+        $this->check('fold.json', 'map', static function () use ($fold): void {
+            $map = get_object_vars($fold->map);
+            self::same(\count($map), \count(Data::FOLD_MAP), 'size');
+            foreach ($map as $from => $to) {
+                $expected = implode('', array_map(static fn(string $item): string => Bytes::fromCodePoint((int) hexdec($item)), explode(' ', $to)));
+                $code = (int) hexdec((string) $from);
+                self::same($expected, Data::FOLD_MAP[$code] ?? null, (string) $from);
+                // Folding a folded text changes nothing
+                self::same($expected, Text::fold($expected), "{$from} folded again");
+            }
+        });
+        foreach ($fold->samples as $index => $item) {
+            $this->check('fold.json', "sample {$index}", static fn() => self::same($item->folded, Text::fold($item->text)));
         }
         $this->done();
     }
@@ -273,6 +333,9 @@ final class VectorsTest extends TestCase
         $file = Vectors::file('text.json');
         foreach ($file->fold as $index => $item) {
             $this->check('text.json', "fold {$index}", static fn() => self::same($item->folded, Text::fold($item->text)));
+        }
+        foreach ($file->directions as $index => $item) {
+            $this->check('text.json', "direction {$index}", static fn() => self::same($item->direction, Text::textDirection($item->text)));
         }
         $everything = Text::secretRequestRules(Vectors::file('data.json')->request_languages);
         $none = Text::wordList([], []);
@@ -336,6 +399,18 @@ final class VectorsTest extends TestCase
         foreach ($file->action_patterns as $item) {
             $this->check('addresses.json', "action pattern {$item->pattern}", static fn() => self::same($item->read, Address::readActionPattern($item->pattern)));
         }
+        foreach ($file->service_addresses as $item) {
+            $this->check('addresses.json', "service address {$item->address}", static function () use ($item): void {
+                $read = Address::readServiceAddress($item->address);
+                self::same($item->read, $read['ok'] ? ['host' => $read['value']['host'], 'port' => $read['value']['port'], 'path' => $read['value']['path']] : null);
+            });
+        }
+        foreach ($file->shared_suffixes as $item) {
+            $this->check('addresses.json', "shared suffix {$item->host}", static fn() => self::same($item->shared, Address::isSharedSuffix($item->host)));
+        }
+        foreach ($file->clikgate_link_hosts as $item) {
+            $this->check('addresses.json', "clikgate link host {$item->host}", static fn() => self::same($item->clikgate_link_host, Address::isClikgateLinkHost($item->host)));
+        }
         $this->done();
     }
 
@@ -344,6 +419,41 @@ final class VectorsTest extends TestCase
         $file = Vectors::file('rules.json');
         foreach ($file->settings as $item) {
             $this->check('rules.json', $item->name, static fn() => self::same($item->settings, Vectors::settingsSummary(RulesFile::parse($item->yaml))));
+        }
+        $this->check('rules.json', 'defaults', static fn() => self::same($file->defaults, Vectors::settingsSummary(RulesFile::load(null))));
+        foreach ($file->invalid_settings_bytes as $item) {
+            $this->check('rules.json', $item->name, static function () use ($item): void {
+                $line = null;
+                try {
+                    RulesFile::parse((string) base64_decode($item->bytes_base64));
+                } catch (RulesException $e) {
+                    $line = $e->settingsLine;
+                } catch (\Throwable) {
+                    $line = -1;
+                }
+                self::same($item->error_line, $line);
+            });
+        }
+        foreach ($file->settings_in_code as $item) {
+            $this->check('rules.json', $item->name, static function () use ($item): void {
+                $read = RulesFile::load($item->settings);
+                self::same($item->digest, $read->source, 'digest');
+                self::same($item->read, Vectors::settingsSummary($read));
+            });
+        }
+        foreach ($file->invalid_settings_in_code as $item) {
+            $this->check('rules.json', $item->name, static function () use ($item): void {
+                $settings = isset($item->settings->keys->live_parts) ? (object) ['keys' => (object) ['live' => implode('', $item->settings->keys->live_parts)]] : $item->settings;
+                try {
+                    RulesFile::load($settings);
+                    self::same($item->error, 'accepted');
+                } catch (RulesException $e) {
+                    self::same($item->error, $e->getMessage());
+                }
+            });
+        }
+        foreach ($file->redacted_messages as $index => $item) {
+            $this->check('rules.json', "redacted {$index}", static fn() => self::same($item->redacted, RulesFile::redact(implode('', $item->message_parts))));
         }
         foreach ($file->invalid_settings as $item) {
             $this->check('rules.json', $item->name, static function () use ($item): void {
@@ -356,14 +466,13 @@ final class VectorsTest extends TestCase
                 }
             });
         }
-        $this->check('rules.json', 'defaults', static fn() => self::same($file->defaults, Vectors::settingsSummary(RulesFile::defaults())));
         foreach ($file->checks as $item) {
             $this->check('rules.json', $item->name, static function () use ($item): void {
                 $read = Documents::readMessageDocument($item->document);
                 self::same(true, $read['ok'], 'reads');
                 $rules = null === $item->settings ? RulesFile::load(null) : RulesFile::parse($item->settings);
                 if ($read['ok']) {
-                    self::same($item->reasons, MessageCheck::check($read['document'], $rules, 0, $item->enforce));
+                    self::same($item->reasons, MessageCheck::check($read['document'], $rules, 0, $item->enforce, ['linkDomains' => $item->link_domains]));
                 }
             });
         }
@@ -378,6 +487,18 @@ final class VectorsTest extends TestCase
     private static function pick(array $names): array
     {
         return array_map(static fn(string $name) => Vectors::key($name)['signingKey'], $names);
+    }
+
+    /** What the approval callback of a case answers: see the description of requests.json. */
+    private static function approvalAnswer(string $answer, ApprovalRequest $request): mixed
+    {
+        return match ($answer) {
+            'approved' => $request->approve('ngozi@payease.com'),
+            'refused' => $request->refuse('ngozi@payease.com'),
+            'approved_without_the_documents' => 'approved',
+            'approved_for_other_documents' => ['decision' => 'approved', 'documents_sha256' => str_repeat('0', 64)],
+            default => $answer,
+        };
     }
 
     public function testRequests(): void
@@ -398,17 +519,18 @@ final class VectorsTest extends TestCase
                     $options['rules'] = RulesFile::parse($item->signer->settings);
                 }
                 if (null !== $item->signer->approve) {
-                    $answer = Vectors::plain($item->signer->approve);
-                    $options['approve'] = static fn(): mixed => $answer;
+                    $answer = $item->signer->approve;
+                    $options['approve'] = static fn(ApprovalRequest $request): mixed => self::approvalAnswer($answer, $request);
                 }
                 $signer = Signer::create($options);
                 self::same(true, null !== $signer, 'signer');
                 \assert(null !== $signer);
                 $signer->noteRevoked($item->signer->revoked_key_ids);
-                for ($i = 0; $i < $item->signer->earlier_requests; ++$i) {
-                    $signer->handle($item->request);
+                $handle = null === $item->signer->modes ? [] : ['modes' => $item->signer->modes];
+                foreach ($item->signer->earlier_request_ids as $id) {
+                    $signer->handle(['id' => $id] + get_object_vars($item->request), $handle);
                 }
-                $response = $signer->handle($item->request);
+                $response = $signer->handle($item->request, $handle);
                 if ($item->deterministic) {
                     self::same($item->response, $response);
 
@@ -442,6 +564,7 @@ final class VectorsTest extends TestCase
                 self::same($item->line, Signer::create($options)?->startupLine($item->transport));
             });
         }
+        $this->check('requests.json', 'request_key_pattern', static fn() => self::same(1, preg_match('/^' . $file->request_key_pattern . '$/D', $file->route_request_key)));
         foreach ($file->route_signatures as $item) {
             $this->check('requests.json', $item->name, static fn() => self::same($item->problem, Request::checkSignature($item->body, $item->header, $item->request_key, $item->now)));
         }
@@ -450,15 +573,20 @@ final class VectorsTest extends TestCase
             'open' => Signer::create($base + ['requestKey' => $file->route_request_key]),
             'address_list' => Signer::create($base + ['requestKey' => $file->route_request_key, 'allowedIps' => ['203.0.113.0/24', '2001:db8::/32'], 'trustedProxies' => 1]),
             'no_request_key' => Signer::create($base),
+            // Signing is off: no keys anywhere
+            'off' => Signer::create(['env' => [], 'logger' => new NullLogger()]),
         ];
+        $this->check('requests.json', 'route off', static fn() => self::same(null, $routes['off']));
         foreach ($file->route as $item) {
             $this->check('requests.json', "route {$item->name}", static function () use ($item, $routes): void {
-                $signer = $routes[$item->route];
-                \assert(null !== $signer);
-                $answer = (new RouteHandler($signer))->handle($item->request->method, (array) $item->request->headers, $item->request->body, $item->request->remote_address);
-                $body = json_decode($answer->body, true);
-                \assert(\is_array($body));
-                self::same([$item->status, $item->error, $item->response_status], [$answer->status, $body['error']['code'] ?? null, 200 === $answer->status ? $body['status'] : null]);
+                $request = $item->request;
+                $body = isset($request->body_filler)
+                    ? str_repeat(\chr($request->body_filler->byte), $request->body_filler->times)
+                    : (isset($request->body_base64) ? (string) base64_decode($request->body_base64) : $request->body);
+                $answer = (new RouteHandler($routes[$item->route]))->handle($request->method, (array) $request->headers, $body, $request->remote_address);
+                $read = json_decode($answer->body, true);
+                \assert(\is_array($read));
+                self::same([$item->status, $item->error, $item->response_status], [$answer->status, $read['error']['code'] ?? null, 200 === $answer->status ? $read['status'] : null]);
                 self::same('no-store', $answer->headers['Cache-Control'] ?? null, 'cache');
             });
         }
@@ -471,6 +599,15 @@ final class VectorsTest extends TestCase
         }
         foreach ($file->client_addresses as $index => $item) {
             $this->check('requests.json', "client_address {$index}", static fn() => self::same($item->address, Request::clientAddress($item->remote_address, $item->forwarded_for ?? null, $item->trusted_proxies)));
+        }
+        foreach ($file->key_lists as $index => $item) {
+            $this->check('requests.json', "key_list {$index}", static fn() => self::same($item->items, Signer::splitKeyList($item->value)));
+        }
+        foreach ($file->emails as $index => $item) {
+            $this->check('requests.json', "email {$index}", static fn() => self::same($item->accepted, Request::isEmail($item->email)));
+        }
+        foreach ($file->chat_texts as $index => $item) {
+            $this->check('requests.json', "chat_text {$index}", static fn() => self::same($item->chat, Approval::chatText($item->text)));
         }
         $this->done();
     }
@@ -494,7 +631,7 @@ final class VectorsTest extends TestCase
         return $made;
     }
 
-    /** @return array{revoked_key_ids: list<string>, versions: array<string, int>} */
+    /** @return array{revoked_key_ids: list<string>, versions: object} */
     private static function stateAs(AppState $state): array
     {
         $versions = [];
@@ -502,7 +639,7 @@ final class VectorsTest extends TestCase
             $versions[(string) $id] = $version;
         }
 
-        return ['revoked_key_ids' => array_map('strval', array_keys($state->revoked)), 'versions' => $versions];
+        return ['revoked_key_ids' => array_map('strval', array_keys($state->revoked)), 'versions' => (object) $versions];
     }
 
     public function testVerificationAndRevocations(): void
@@ -512,9 +649,11 @@ final class VectorsTest extends TestCase
             $this->check('verification.json', $item->name, static function () use ($item): void {
                 $state = self::stateOf($item->state);
                 $trust = ['keys' => Verify::trustedKeys($item->app->signing_keys), 'mode' => $item->app->mode, 'platform' => $item->app->platform, 'identifier' => $item->app->identifier];
-                self::same($item->result, self::resultOf(Verify::verifyMessage($item->entry, $trust, $state, $item->now, true === ($item->paired ?? false))));
-                $after = self::stateAs($state);
-                self::same($item->state_after, ['revoked_key_ids' => $after['revoked_key_ids'], 'versions' => (object) $after['versions']], 'state');
+                $options = ['paired' => true === $item->paired, 'previewId' => $item->preview_id];
+                $result = Verify::verifyMessage($item->entry, $trust, $state, $item->now, $options);
+                self::same($item->result, self::resultOf($result), 'result');
+                self::same($item->may_show, $result['ok'] ? Verify::mayShowNow($result['document'], $trust, $item->now, $options) : false, 'may show');
+                self::same($item->state_after, self::stateAs($state), 'state');
             });
         }
         $trust = ['keys' => Verify::trustedKeys(array_map(static fn(string $name): string => Vectors::key($name)['publicKey']->text, ['ed25519 live key 1', 'ed25519 backup key 1', 'ed25519 test key 1'])), 'mode' => 'live', 'platform' => 'android', 'identifier' => 'com.payease.app'];
@@ -522,8 +661,7 @@ final class VectorsTest extends TestCase
         foreach ($file->manifests as $item) {
             $this->check('verification.json', $item->name, static function () use ($item, $trust, $state): void {
                 self::same($item->results, array_map(self::resultOf(...), Verify::verifyManifest($item->manifest, $trust, $state, $item->now)));
-                $after = self::stateAs($state);
-                self::same($item->state_after, ['revoked_key_ids' => $after['revoked_key_ids'], 'versions' => (object) $after['versions']], 'state');
+                self::same($item->state_after, self::stateAs($state), 'state');
             });
         }
         foreach ($file->placeholder_values as $item) {
@@ -546,7 +684,11 @@ final class VectorsTest extends TestCase
         foreach ($file->backoff as $index => $item) {
             $this->check('transport.json', "backoff {$index}", static fn() => self::same($item->wait_ms, Worker::backoffMs($item->failures_in_a_row, (float) $item->random)));
         }
-        $signer = Signer::create(['key' => self::pick(['ed25519 live key 1']), 'backupKey' => self::pick(['ed25519 backup key 1']), 'testKey' => self::pick(['ed25519 test key 1']), 'env' => [], 'logger' => new NullLogger(), 'sdk' => 'vectors']);
+        foreach ($file->lease_answers as $item) {
+            $this->check('transport.json', "lease_answer {$item->name}", static fn() => self::same($item->read, HttpApi::readLeaseAnswer($item->body, $item->max_requests)));
+        }
+        $keys = ['key' => self::pick(['ed25519 live key 1']), 'backupKey' => self::pick(['ed25519 backup key 1']), 'testKey' => self::pick(['ed25519 test key 1']), 'env' => [], 'logger' => new NullLogger(), 'sdk' => 'vectors'];
+        $signer = Signer::create($keys);
         \assert(null !== $signer);
         foreach ($file->lease_bodies as $item) {
             $this->check('transport.json', "lease_body {$item->api_key_mode}", static function () use ($item, $signer): void {
@@ -557,12 +699,59 @@ final class VectorsTest extends TestCase
                 self::same($item->body, ['worker_id' => $item->body->worker_id] + $sent);
             });
         }
+        $clocked = Signer::create($keys + ['now' => static fn(): int => Vectors::file('requests.json')->now * 1000]);
+        \assert(null !== $clocked);
+        foreach ($file->polls as $item) {
+            $this->check('transport.json', "poll {$item->name}", static function () use ($item, $clocked): void {
+                $api = new class ($item->api_key_mode, $item->offered) implements ClikgateApi {
+                    /** @var list<array{id: string, status: string, reason: ?string}> */
+                    public array $answers = [];
+
+                    /** @param list<mixed> $offered */
+                    public function __construct(private readonly string $mode, private readonly array $offered) {}
+
+                    public function mode(): string
+                    {
+                        return $this->mode;
+                    }
+
+                    public function lease(array $body): array
+                    {
+                        $requests = [];
+                        foreach ($this->offered as $index => $request) {
+                            $requests[] = ['lease_id' => "lse_{$index}", 'lease_seconds' => 30, 'request' => $request];
+                        }
+
+                        return ['requests' => $requests, 'revoked_key_ids' => []];
+                    }
+
+                    public function result(string $requestId, string $leaseId, array $response): string
+                    {
+                        $reasons = $response['reasons'] ?? [];
+                        $this->answers[] = ['id' => $requestId, 'status' => $response['status'], 'reason' => 'refused' === $response['status'] ? ($reasons[0]['code'] ?? null) : null];
+
+                        return 'accepted';
+                    }
+
+                    public function getRequest(string $requestId): mixed
+                    {
+                        return null;
+                    }
+
+                    public function submitApproval(string $requestId, string $token): void {}
+
+                    public function submitRevocation(array $notice): void {}
+                };
+                (new Worker($clocked, $api, 0, $item->max_requests, sdk: 'vectors'))->pollOnce();
+                self::same($item->answers, $api->answers);
+            });
+        }
         // What each answer to a result means, through the HTTP client
         foreach ($file->result_answers as $item) {
             $this->check('transport.json', "result_answer {$item->status} {$item->code}", static function () use ($item): void {
                 $body = null === $item->code ? '{"status":"accepted"}' : json_encode(['error' => ['code' => $item->code, 'message' => 'x']]);
                 $http = new FakeHttp(static fn(): HttpResponse => new HttpResponse($item->status, (string) $body));
-                $api = new \Clikgate\Signing\HttpApi('cg_live_vectors', 'https://api.clikgate.com', $http, 'vectors');
+                $api = new HttpApi('cg_live_vectors', 'https://api.clikgate.com', $http, 'vectors');
                 self::same($item->code ?? 'accepted', $api->result('sgr_x', 'lse_x', ['status' => 'signed']));
                 [$method, $url] = $http->calls[0];
                 self::same('POST https://api.clikgate.com/v1/signing/requests/sgr_x/result', "{$method} {$url}", 'endpoint');

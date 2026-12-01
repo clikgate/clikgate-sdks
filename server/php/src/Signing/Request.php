@@ -17,14 +17,74 @@ final class Request
     /** The largest request body, in bytes. */
     public const MAX_BYTES = 4_194_304;
     public const MAX_DOCUMENTS = 10;
+    /** How old or how far ahead the timestamp of a request to the signing route may be, in seconds. */
+    public const ROUTE_TOLERANCE_SECONDS = 300;
+    /** The most code points an approval token or a state token holds. */
     private const MAX_TOKEN_LENGTH = 4096;
+    /** The most code points an email address holds. */
+    private const MAX_EMAIL_LENGTH = 254;
     private const ID = '/^[A-Za-z0-9_-]{1,64}$/D';
     private const ROLE = '/^[a-z][a-z0-9_]{0,39}$/D';
-    private const NOT_SPACE_OR_AT = '[^\s\x{00a0}\x{1680}\x{2000}-\x{200a}\x{2028}\x{2029}\x{202f}\x{205f}\x{3000}\x{feff}@]';
 
     private static function isTime(mixed $value): bool
     {
         return \is_int($value) && $value >= 0 && $value <= Documents::MAX_TIME;
+    }
+
+    /**
+     * An email address as a request may carry it: 3 to 254 code points, one `@` with something on both sides, and
+     * no character that a log, a chat message or a page can't show as it is: nothing below U+0021, nothing from
+     * U+007F to U+009F, no other kind of space, and no invisible character (the `remove` ranges of the folding
+     * table). The tables decide, never the runtime's idea of a space.
+     */
+    public static function isEmail(string $value): bool
+    {
+        if (!Bytes::isUtf8($value)) {
+            return false;
+        }
+        $length = 0;
+        $at = -1;
+        foreach (Bytes::chars($value) as $char) {
+            $codePoint = Bytes::codePoint($char);
+            if ($codePoint < 0x21 || ($codePoint >= 0x7F && $codePoint <= 0x9F)) {
+                return false;
+            }
+            if ($codePoint >= 0x80 && (Bytes::inRanges($codePoint, Data::OTHER_SPACES) || Bytes::inRanges($codePoint, Data::FOLD_REMOVE))) {
+                return false;
+            }
+            if (0x40 === $codePoint) {
+                if ($at >= 0) {
+                    return false;
+                }
+                $at = $length;
+            }
+            ++$length;
+        }
+
+        return $length <= self::MAX_EMAIL_LENGTH && $at > 0 && $at < $length - 1;
+    }
+
+    /**
+     * True when every text in a parsed JSON value is valid Unicode. A request that holds one that isn't (from an
+     * escape for half of a surrogate pair) is refused.
+     */
+    public static function isUnicodeJson(mixed $value, int $depth = 0): bool
+    {
+        if (\is_string($value)) {
+            return Bytes::isUtf8($value);
+        }
+        if ($depth > 64) {
+            return false;
+        }
+        if ($value instanceof JsonObject || $value instanceof \stdClass || \is_array($value)) {
+            foreach ($value instanceof \stdClass ? get_object_vars($value) : $value as $key => $item) {
+                if (!Bytes::isUtf8((string) $key) || !self::isUnicodeJson($item, $depth + 1)) {
+                    return false;
+                }
+            }
+        }
+
+        return true;
     }
 
     /** @return Person|null */
@@ -47,7 +107,8 @@ final class Request
         }
         if ('user' === $type) {
             $email = $value->get('email');
-            if (!\is_string($email) || Bytes::utf16Length($email) > 254 || 1 !== preg_match('/^' . self::NOT_SPACE_OR_AT . '+@' . self::NOT_SPACE_OR_AT . '+$/Du', $email)) {
+            // Printable characters only: an email goes into logs, chat messages and pages
+            if (!\is_string($email) || !self::isEmail($email)) {
                 return null;
             }
             $role = $value->get('role');
@@ -79,7 +140,7 @@ final class Request
         $rawId = $value instanceof JsonObject ? $value->get('id') : null;
         $id = \is_string($rawId) && 1 === preg_match(self::ID, $rawId) ? $rawId : '';
         $invalid = ['ok' => false, 'id' => $id, 'reason' => Reasons::invalidRequest()];
-        if (!$value instanceof JsonObject || '' === $id) {
+        if (!$value instanceof JsonObject || '' === $id || !self::isUnicodeJson($value)) {
             return $invalid;
         }
         $protocol = $value->get('protocol');
@@ -120,8 +181,8 @@ final class Request
         }
         $texts = [];
         foreach ($documents as $text) {
-            // A longer text is refused later, as a document that isn't canonical; here only the type matters
-            if (!\is_string($text) || Bytes::utf16Length($text) > Canonical::MAX_BYTES) {
+            // Only the type matters here: a text that is too long is refused as a document that isn't canonical
+            if (!\is_string($text)) {
                 return $invalid;
             }
             $texts[] = $text;
@@ -136,13 +197,13 @@ final class Request
         }
         $tokens = [];
         foreach ($approvals as $token) {
-            if (!\is_string($token) || Bytes::utf16Length($token) > self::MAX_TOKEN_LENGTH) {
+            if (!\is_string($token) || Bytes::codePointLength($token) > self::MAX_TOKEN_LENGTH) {
                 return $invalid;
             }
             $tokens[] = $token;
         }
         $state = $value->get('signer_state');
-        if (null !== $state && (!\is_string($state) || Bytes::utf16Length($state) > self::MAX_TOKEN_LENGTH)) {
+        if (null !== $state && (!\is_string($state) || Bytes::codePointLength($state) > self::MAX_TOKEN_LENGTH)) {
             return $invalid;
         }
 
@@ -160,17 +221,18 @@ final class Request
     /**
      * Checks the `Clikgate-Signature` header of a request to the signing route: the same scheme as Clikgate's
      * webhooks. Returns null when the signature is good, else `missing_signature`, `malformed_signature`,
-     * `timestamp_outside_tolerance` or `no_matching_signature`.
+     * `timestamp_outside_tolerance` or `no_matching_signature`. The five minutes either way are fixed.
      */
-    public static function checkSignature(string $body, ?string $header, #[\SensitiveParameter] string $requestKey, int $nowSeconds, int $tolerance = 300): ?string
+    public static function checkSignature(string $body, ?string $header, #[\SensitiveParameter] string $requestKey, int $nowSeconds): ?string
     {
-        if (null === $header || '' === Text::jsTrim($header)) {
+        // Spaces and tabs only: what may stand around a part of a header never depends on the runtime
+        if (null === $header || '' === Bytes::trimSpaces($header)) {
             return 'missing_signature';
         }
         $timestamp = null;
         $candidates = [];
         foreach (explode(',', $header) as $part) {
-            $trimmed = Text::jsTrim($part);
+            $trimmed = Bytes::trimSpaces($part);
             $equals = strpos($trimmed, '=');
             if (false === $equals) {
                 continue;
@@ -186,7 +248,7 @@ final class Request
         if (null === $timestamp || 1 !== preg_match('/^[0-9]{1,12}$/D', $timestamp) || [] === $candidates) {
             return 'malformed_signature';
         }
-        if ($tolerance > 0 && abs($nowSeconds - (int) $timestamp) > $tolerance) {
+        if (abs($nowSeconds - (int) $timestamp) > self::ROUTE_TOLERANCE_SECONDS) {
             return 'timestamp_outside_tolerance';
         }
         $expected = hash_hmac('sha256', "{$timestamp}." . $body, $requestKey);
@@ -203,7 +265,7 @@ final class Request
     /** An IP address as bytes: 4 for IPv4, 16 for IPv6. An IPv6 address that wraps an IPv4 one comes back as IPv4. */
     public static function readIpAddress(string $text): ?string
     {
-        if (1 === preg_match('/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/D', $text, $v4)) {
+        if (1 === preg_match('/^([0-9]{1,3})\.([0-9]{1,3})\.([0-9]{1,3})\.([0-9]{1,3})$/D', $text, $v4)) {
             $bytes = '';
             for ($i = 1; $i <= 4; ++$i) {
                 $part = $v4[$i];
@@ -334,7 +396,7 @@ final class Request
         if ($trustedProxies <= 0) {
             return $remoteAddress;
         }
-        $entries = array_values(array_filter(array_map(Text::jsTrim(...), explode(',', $forwardedFor ?? '')), static fn(string $item): bool => '' !== $item));
+        $entries = array_values(array_filter(array_map(Bytes::trimSpaces(...), explode(',', $forwardedFor ?? '')), static fn(string $item): bool => '' !== $item));
 
         return $entries[\count($entries) - $trustedProxies] ?? null;
     }

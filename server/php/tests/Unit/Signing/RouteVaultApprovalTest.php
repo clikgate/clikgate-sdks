@@ -8,6 +8,7 @@ use Clikgate\Clikgate;
 use Clikgate\Exception\ConfigurationException;
 use Clikgate\Signing\Approval;
 use Clikgate\Signing\ApprovalPage;
+use Clikgate\Signing\ApprovalRequest;
 use Clikgate\Signing\HttpApi;
 use Clikgate\Signing\HttpResponse;
 use Clikgate\Signing\Request;
@@ -63,12 +64,25 @@ final class RouteVaultApprovalTest extends TestCase
         self::assertSame(403, $route->handle('POST', ['clikgate-signature' => $header, 'X-Forwarded-For' => '203.0.113.50, 198.51.100.1'], $body, '10.0.0.2')->status);
     }
 
+    public function testTheRouteAnswersSigningOffWithoutKeys(): void
+    {
+        $clikgate = new Clikgate(['apiKey' => 'cg_live_route', 'clock' => Fixtures::clock(), 'logger' => Fixtures::logger(), 'signing' => ['env' => []]]);
+        self::assertFalse($clikgate->signing->enabled());
+        $response = $clikgate->signing->handler(new Psr17Factory())->handle(new ServerRequest('POST', 'https://payease.example/clikgate/sign', [], '{}'));
+        self::assertSame(503, $response->getStatusCode());
+        self::assertSame('signing_off', json_decode((string) $response->getBody(), true)['error']['code'] ?? null);
+        self::assertSame('no-store', $response->getHeaderLine('Cache-Control'));
+    }
+
     public function testRequestsTooLargeOrNotJsonAreRefused(): void
     {
         $signer = Signer::create(['key' => Fixtures::secret('ed25519 live key 1'), 'requestKey' => self::REQUEST_KEY, 'env' => [], 'now' => static fn(): int => Fixtures::NOW * 1000, 'logger' => Fixtures::logger()]);
         self::assertNotNull($signer);
         $route = new RouteHandler($signer);
-        self::assertSame(413, $route->handle('POST', [], str_repeat('x', Request::MAX_BYTES + 1))->status);
+        // Nothing is read for a caller who sent no signature at all
+        self::assertSame(401, $route->handle('POST', [], str_repeat('x', Request::MAX_BYTES + 1))->status);
+        self::assertSame(413, $route->handle('POST', ['Clikgate-Signature' => 't=1,v1=00'], str_repeat('x', Request::MAX_BYTES + 1))->status);
+        self::assertSame(413, $route->beforeBody('POST', ['Clikgate-Signature' => 't=1,v1=00'], null, Request::MAX_BYTES + 1)?->status);
         $text = '{"not json';
         self::assertSame(400, $route->handle('POST', ['Clikgate-Signature' => Request::requestSignature($text, self::REQUEST_KEY, Fixtures::NOW)], $text)->status);
     }
@@ -152,26 +166,35 @@ final class RouteVaultApprovalTest extends TestCase
         }, 'logger' => Fixtures::logger()];
         $request = Fixtures::request('sgr_01JE0000000000000000000045');
 
-        // A callback in your own code
-        $decision = 'pending';
-        $signer = Signer::create($base + ['rules' => ['mode' => 'approval'], 'approve' => static function (array $view) use (&$decision): string {
-            self::assertSame(64, \strlen((string) $view['documents_sha256']));
+        // A callback in your own code, which answers with the ready answers for exactly these documents
+        $decision = new \ArrayObject(['answer' => 'pending']);
+        $signer = Signer::create($base + ['rules' => ['mode' => 'approval'], 'approve' => static function (ApprovalRequest $view) use ($decision): array|string {
+            self::assertSame(64, \strlen($view->documentsSha256));
+            self::assertSame($view->documentsSha256, $view['documents_sha256']);
 
-            return $decision;
+            return match ($decision['answer']) {
+                'approved' => $view->approve('Tunde'),
+                'refused' => $view->refuse('Tunde'),
+                default => (string) $decision['answer'],
+            };
         }]);
         self::assertNotNull($signer);
         $held = $signer->handle($request);
         self::assertSame('held', $held['status']);
-        $decision = 'approved';
+        // A bare word names no documents: it counts for nothing
+        $decision['answer'] = 'approved_as_a_bare_word';
+        self::assertSame('held', $signer->handle($request)['status']);
+        $decision['answer'] = 'approved';
         self::assertSame('signed', $signer->handle(array_merge($request, ['signer_state' => $held['signer_state']]))['status']);
-        $decision = 'refused';
+        $decision['answer'] = 'refused';
         self::assertSame('refused_by_approver', $signer->handle($request)['reasons'][0]['code']);
 
         // A webhook, signed with your secret
         $http = new FakeHttp(static function (string $method, string $url, array $headers, ?string $body): HttpResponse {
             self::assertSame(Approval::webhookSignature((string) $body, 'shh', Fixtures::NOW), $headers['Clikgate-Signing-Signature'] ?? null);
+            $sent = json_decode((string) $body, true);
 
-            return new HttpResponse(200, '{"decision":"approved","approver":"tunde@payease.com"}');
+            return new HttpResponse(200, (string) json_encode(['decision' => 'approved', 'documents_sha256' => $sent['request']['documents_sha256'], 'approver' => 'tunde@payease.com']));
         });
         $signer = Signer::create($base + ['rules' => RulesFile::parse("mode: approval\napproval:\n  webhook:\n    url: https://admin.payease.example/approvals\n    secret_env: APPROVAL_SECRET\n"), 'http' => $http]);
         self::assertSame('signed', $signer?->handle($request)['status']);

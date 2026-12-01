@@ -38,7 +38,7 @@ final class Reasons
     {
         $names = Data::LANGUAGE_NAMES;
 
-        return $names[strtolower($code)] ?? $names[strtolower(explode('-', $code)[0])] ?? $code;
+        return $names[Bytes::asciiLower($code)] ?? $names[Bytes::asciiLower(explode('-', $code)[0])] ?? $code;
     }
 
     /** @param Where $where */
@@ -121,6 +121,12 @@ final class Reasons
     }
 
     /** @return Reason */
+    public static function modeNotServed(string $mode): array
+    {
+        return self::make('mode_not_served', "This signing server doesn't take {$mode} requests: it is connected to Clikgate with a key for the other mode", [], $mode);
+    }
+
+    /** @return Reason */
     public static function signingKeyRevoked(): array
     {
         return self::make('signing_key_revoked', 'Your signing key was replaced. Ask your engineers to finish the key change on the signing server');
@@ -181,6 +187,26 @@ final class Reasons
      *
      * @return Reason
      */
+    public static function windowTooLong(array $where, int $days): array
+    {
+        return self::make('window_too_long', "Your signing service signs a message for at most {$days} days at a time. Clikgate asks again before they are over", $where, (string) $days);
+    }
+
+    /**
+     * @param Where $where
+     *
+     * @return Reason
+     */
+    public static function previewTooLong(array $where): array
+    {
+        return self::make('preview_too_long', 'A preview on a phone is signed for 30 minutes at most', $where);
+    }
+
+    /**
+     * @param Where $where
+     *
+     * @return Reason
+     */
     public static function unsupportedSchemaVersion(array $where): array
     {
         return self::make('unsupported_schema_version', 'This message uses a newer layout than the signing service knows. Update the Clikgate SDK on your signing server', $where);
@@ -234,6 +260,16 @@ final class Reasons
     public static function domainNotAllowed(array $where, string $host): array
     {
         return self::make('domain_not_allowed', 'Link not on your allowed domains: ' . self::cut($host), $where, $host);
+    }
+
+    /**
+     * @param Where $where
+     *
+     * @return Reason
+     */
+    public static function clikgateLinkRequired(array $where, string $host): array
+    {
+        return self::make('clikgate_link_required', 'Use a Clikgate link button for ' . self::cut($host) . ', so that where it leads is signed with the message', $where, $host);
     }
 
     /**
@@ -366,6 +402,16 @@ final class Reasons
      *
      * @return Reason
      */
+    public static function textDirection(array $where): array
+    {
+        return self::make('text_direction', self::textOf($where) . ' has hidden marks that change the order it is read in', $where);
+    }
+
+    /**
+     * @param Where $where
+     *
+     * @return Reason
+     */
     public static function secretRequest(array $where, string $words): array
     {
         return self::make('secret_request', self::textOf($where) . ' asks for a PIN, password or other secret: "' . self::cut($words) . '"', $where, $words);
@@ -399,6 +445,16 @@ final class Reasons
     public static function placeholderNotAllowed(array $where, string $name): array
     {
         return self::make('placeholder_not_allowed', self::textOf($where) . ' uses {' . self::cut($name) . "}, which your signing rules don't allow", $where, $name);
+    }
+
+    /**
+     * @param Where $where
+     *
+     * @return Reason
+     */
+    public static function translationKeyNotAllowed(array $where, string $key): array
+    {
+        return self::make('translation_key_not_allowed', "This message shows one of your app's own texts, which your signing rules don't list: " . self::cut($key), $where, $key);
     }
 
     /**

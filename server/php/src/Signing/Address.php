@@ -100,11 +100,12 @@ final class Address
     }
 
     /**
-     * `name=value&name=value`: each name once, names from the unreserved characters.
+     * `name=value&name=value`: each name once, names from the unreserved characters. `$notEscaped` are the
+     * characters an escape in a value may not stand for.
      *
      * @return list<Parameter>|null
      */
-    private static function parameters(string $query, string $plainValue): ?array
+    private static function parameters(string $query, string $plainValue, string $notEscaped): ?array
     {
         if ('' === $query) {
             return null;
@@ -118,7 +119,7 @@ final class Address
             if (1 !== preg_match(self::NAME, $name) || isset($names[$name])) {
                 return null;
             }
-            if (!self::component($value, $plainValue, true, '')) {
+            if (!self::component($value, $plainValue, true, $notEscaped)) {
                 return null;
             }
             $names[$name] = true;
@@ -135,11 +136,12 @@ final class Address
      */
     public static function readWebAddress(string $text): array
     {
-        if (Bytes::utf16Length($text) > self::MAX_LENGTH) {
-            return self::fail('too_long');
-        }
+        // Printable ASCII only, checked before the length, so that the length is counted of ASCII characters
         if (!self::printable($text) || str_contains($text, '\\')) {
             return self::fail('characters');
+        }
+        if (\strlen($text) > self::MAX_LENGTH) {
+            return self::fail('too_long');
         }
         if (!str_starts_with($text, 'https://')) {
             return self::fail('not_https');
@@ -169,7 +171,7 @@ final class Address
         $list = [];
         $question = strpos($tail, '?');
         if (false !== $question) {
-            $parsed = self::parameters(substr($tail, $question + 1), self::WEB_VALUE_CHAR);
+            $parsed = self::parameters(substr($tail, $question + 1), self::WEB_VALUE_CHAR, '');
             if (null === $parsed) {
                 return self::fail('parameters');
             }
@@ -180,8 +182,11 @@ final class Address
             if (!self::component($tail, self::WEB_PATH_CHAR, false, '/\\.')) {
                 return self::fail('path');
             }
-            foreach (explode('/', $tail) as $segment) {
-                if ('.' === $segment || '..' === $segment) {
+            $segments = explode('/', $tail);
+            $last = \count($segments) - 1;
+            foreach ($segments as $index => $segment) {
+                // No empty segment but a last one: "//host" at the start of a path is how an open redirect is written
+                if ('.' === $segment || '..' === $segment || ('' === $segment && 0 !== $index && $index !== $last)) {
                     return self::fail('path');
                 }
             }
@@ -197,7 +202,8 @@ final class Address
         $path = false === $question ? $text : substr($text, 0, $question);
         $list = [];
         if (false !== $question) {
-            $parsed = self::parameters(substr($text, $question + 1), self::APP_VALUE_CHAR);
+            // An app that decodes a value before it splits the query must not find a second parameter in it
+            $parsed = self::parameters(substr($text, $question + 1), self::APP_VALUE_CHAR, '&=#?/%');
             if (null === $parsed) {
                 return self::fail('parameters');
             }
@@ -223,11 +229,11 @@ final class Address
      */
     public static function readAppPath(string $text): array
     {
-        if (Bytes::utf16Length($text) > self::MAX_LENGTH) {
-            return self::fail('too_long');
-        }
         if (!self::printable($text) || str_contains($text, '\\') || str_contains($text, '#')) {
             return self::fail('characters');
+        }
+        if (\strlen($text) > self::MAX_LENGTH) {
+            return self::fail('too_long');
         }
 
         return self::readPathAndQuery($text);
@@ -246,11 +252,11 @@ final class Address
      */
     public static function readAppLink(string $text): array
     {
-        if (Bytes::utf16Length($text) > self::MAX_LENGTH) {
-            return self::fail('too_long');
-        }
         if (!self::printable($text) || str_contains($text, '\\') || str_contains($text, '#')) {
             return self::fail('characters');
+        }
+        if (\strlen($text) > self::MAX_LENGTH) {
+            return self::fail('too_long');
         }
         $scheme = self::schemeOf($text);
         if (null === $scheme) {
@@ -287,6 +293,68 @@ final class Address
         }
 
         return false;
+    }
+
+    /** True when `$host` is `$domain` or a host under it. */
+    public static function underDomain(string $host, string $domain): bool
+    {
+        return $host === $domain || str_ends_with($host, '.' . $domain);
+    }
+
+    /**
+     * True for a name under which anybody can get a host of their own: a hosting service's domain (`vercel.app`),
+     * or a second level that a country hands out (`co.uk`, `com.ng`). A wildcard over one would allow every site there.
+     */
+    public static function isSharedSuffix(string $host): bool
+    {
+        if (\in_array($host, Data::SHARED_SUFFIXES, true)) {
+            return true;
+        }
+        $labels = explode('.', $host);
+
+        return 2 === \count($labels) && 2 === \strlen($labels[1]) && \in_array($labels[0], Data::SHARED_SECOND_LEVELS, true);
+    }
+
+    /** True for a host on one of the domains Clikgate itself serves links on. */
+    public static function isClikgateLinkHost(string $host): bool
+    {
+        foreach (Data::CLIKGATE_LINK_DOMAINS as $domain) {
+            if (self::underDomain($host, $domain)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * Reads the address of a service the settings name (an approval webhook, the review page): `https://`, a
+     * host, an optional port from 1 to 65535, then a path and parameters as in a web address. No user name, no
+     * fragment.
+     *
+     * @return array{ok: true, value: array{host: string, path: string, parameters: list<Parameter>, fragment: string|null, port: int|null}}|array{ok: false, problem: string}
+     */
+    public static function readServiceAddress(string $text): array
+    {
+        if (1 !== preg_match('/^(https:\/\/[^\/?#:]*)(?::([0-9]{1,5}))?([\/?#].*)?$/D', $text, $match)) {
+            $whole = self::readWebAddress($text);
+
+            return $whole['ok'] ? self::fail('host') : $whole;
+        }
+        $portText = $match[2] ?? '';
+        $port = '' === $portText ? null : (int) $portText;
+        if (null !== $port && ($port < 1 || $port > 65535 || str_starts_with($portText, '0'))) {
+            return self::fail('port');
+        }
+        $read = self::readWebAddress($match[1] . ($match[3] ?? ''));
+        if (!$read['ok']) {
+            return $read;
+        }
+        if (null !== $read['value']['fragment']) {
+            return self::fail('fragment');
+        }
+
+        return ['ok' => true, 'value' => $read['value'] + ['port' => $port]];
     }
 
     /** @return list<string>|null */
@@ -407,9 +475,9 @@ final class Address
         return ['key' => $key, 'values' => $values];
     }
 
-    /** The number of digits in a path segment: seven or more looks like a phone or account number. */
-    public static function digitCount(string $segment): int
+    /** The number of digits in a text. Seven or more in a path look like a phone or account number. */
+    public static function digitCount(string $text): int
     {
-        return \strlen((string) preg_replace('/[^0-9]/', '', $segment));
+        return \strlen((string) preg_replace('/[^0-9]/', '', $text));
     }
 }

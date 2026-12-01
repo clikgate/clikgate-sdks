@@ -7,7 +7,7 @@ namespace Clikgate\Signing;
 /**
  * The signing calls of Clikgate's API, made over the outgoing connection with the server API key.
  *
- * @phpstan-type Leased array{lease_id: string, lease_seconds: int, request: mixed}
+ * @phpstan-type Leased array{lease_id: string, lease_seconds: int|float, request?: mixed}
  * @phpstan-type LeaseAnswer array{requests: list<Leased>, revoked_key_ids: list<string>}
  */
 interface ClikgateApi
