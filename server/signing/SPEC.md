@@ -633,23 +633,85 @@ arrived. Then, for each document:
 
 A reason is `{"code", "message", "document"?, "path"?, "language"?, "value"?, "kind"?}`. `message` is one plain
 sentence for the person who published the message, and Clikgate shows it as it is. It names the part that was
-refused and never the organisation's lists. A `value`, and every part of a request repeated in a sentence, is
-cut to its first 120 characters followed by `…`. An answer carries at most 20 reasons. The codes and the
-sentences are fixed (`src/reasons.ts`; the vectors hold every sentence):
+refused and never the organisation's lists. An answer carries at most 20 reasons.
 
-| | Codes |
-|---|---|
-| The request | `invalid_request`, `unsupported_protocol`, `request_expired`, `organization_mismatch`, `mode_not_served`, `publisher_not_allowed`, `rate_limited`, `no_key_for_mode`, `signing_key_revoked` |
-| The document | `not_canonical`, `unsupported_document`, `invalid_document`, `mode_mismatch`, `already_ended`, `window_too_long`, `start_too_far`, `unsupported_schema_version`, `asset_not_listed`, `invalid_asset`, `link_not_listed`, `invalid_link` |
-| The rules | `domain_not_allowed`, `clikgate_link_required`, `invalid_address`, `parameter_not_allowed`, `path_not_allowed`, `scheme_not_allowed`, `custom_action_not_allowed`, `unknown_action`, `invalid_action`, `address_outside_action`, `text_direction`, `secret_request`, `blocked_word`, `contact_details`, `placeholder_not_allowed`, `translation_key_not_allowed`, `language_not_allowed` |
-| Approval | `refused_by_approver`, `approval_timed_out` |
+The codes and the sentences are fixed, and every implementation writes the same words. `<…>` is a part that is
+filled in, and is the reason's `value` where the last column says so:
 
-`placeholder_not_allowed` and `clikgate_link_required` each have two sentences, for their two cases (11.7,
-10.3). A reason that was found only in a text as a phone shows it, with a fallback text in the place of a
-placeholder (11.7), ends in ` (with a fallback text filled in)`.
+| Code | Sentence | `value` |
+|---|---|---|
+| `invalid_request` | Clikgate sent a signing request the signing service can't read | |
+| `unsupported_protocol` | This request needs a newer version of the signing service | |
+| `request_expired` | This signing request is too old. Publish again | |
+| `organization_mismatch` | This request is for another organisation | |
+| `mode_not_served` | This signing server doesn't take `<mode>` requests: it is connected to Clikgate with a key for the other mode | the mode |
+| `publisher_not_allowed` | Your signing rules don't let this account publish in-app messages | |
+| `rate_limited` | Your signing service is receiving too many requests. Try again later | |
+| `no_key_for_mode` | Your signing service has no `<mode>` key | the mode |
+| `signing_key_revoked` | Your signing key was replaced. Ask your engineers to finish the key change on the signing server | |
+| `not_canonical` | Clikgate sent a message the signing service can't read exactly | |
+| `unsupported_document` | This message needs a newer version of the signing service | |
+| `invalid_document` | Clikgate sent a message with a part the signing service can't accept | |
+| `mode_mismatch` | A Test message and a Live message can't be signed as each other | |
+| `already_ended` | This message's end date has already passed | |
+| `window_too_long` | Your signing service signs a message for at most `<days>` days at a time. Clikgate asks again before they are over | the days, as text (`"90"`) |
+| `start_too_far` | Your signing service signs a message at most `<days>` days before it starts. Clikgate asks again nearer the time | the days, as text |
+| `unsupported_schema_version` | This message uses a newer layout than the signing service knows. Update the Clikgate SDK on your signing server | |
+| `asset_not_listed` | An image in this message has no checksum to sign: `<ID>` | the text that names the asset |
+| `invalid_asset` | An image's details can't be signed: `<ID>` | the asset's ID |
+| `link_not_listed` | A Clikgate link in this message has no destination to sign: `<ID>` | the link ID |
+| `invalid_link` | A Clikgate link's destination can't be signed: `<ID>` | the link's ID |
+| `domain_not_allowed` | Link not on your allowed domains: `<host>` | the host |
+| `clikgate_link_required` | where a browser would open it: Use a Clikgate link button for `<host>`, so that where it leads is signed with the message | the host |
+| | as an app link in its web form: `<host>` is a domain your Clikgate links are on. Use a Clikgate link button, or the page's own path in your app: `<path>` (the path without its parameters) | the host |
+| `invalid_address` | an address that is read as a web address (10.1) and doesn't start with `https://` (the reader's `not_https`): Only https web addresses can be used: `<address>` | the address |
+| | an address that is read as a web address and doesn't read for another reason, an app link in its web form among them: This web address can't be used: `<address>` | the address |
+| | an app path or an app link that doesn't read (10.2); an app link in its web form that reads as a web address and not as an app path; a link's page that isn't an app path, or that carries a name of `data` itself: This app page can't be used: `<address>` | the address |
+| `parameter_not_allowed` | The web address on `<host>` can't carry "`<name>`" | the name |
+| | The app page `<path>` can't carry "`<name>`" (the path without its parameters) | the name |
+| | The custom action `<key>` can't carry "`<name>`" | the name |
+| `path_not_allowed` | a path that isn't listed, where those are refused: App page not on your allowed paths: `<path>` | the path, without its parameters |
+| | seven or more digits: This app page carries a long number, which your signing rules don't allow: `<path>` | the path, without its parameters |
+| `scheme_not_allowed` | Only your own app's links can be used: `<scheme>`:// | the scheme |
+| `custom_action_not_allowed` | Custom action not on your allowed list: `<key>` | the key |
+| `unknown_action` | This button has an action the signing service doesn't know: `<type>` | the type |
+| `invalid_action` | This button's action isn't set up correctly | |
+| `address_outside_action` | An address was found outside a button's action: `<text>` | the text |
+| `text_direction` | `<The text>` has hidden marks that change the order it is read in | |
+| `secret_request` | `<The text>` asks for a PIN, password or other secret: "`<words>`" | the words (11.4) |
+| `blocked_word` | `<The text>` has a blocked word: "`<word>`" | the entry (11.5) |
+| `contact_details` | `<The text>` has `<a kind>`: `<what was found>` | what was found (11.6); `kind` says which |
+| `placeholder_not_allowed` | a name that isn't allowed: `<The text>` uses {`<name>`}, which your signing rules don't allow | the name |
+| | written against its neighbours (11.7): `<The text>` has {`<name>`} written against the text next to it. Leave a space on both sides of it | the name |
+| `translation_key_not_allowed` | This message shows one of your app's own texts, which your signing rules don't list: `<key>` | the key |
+| `language_not_allowed` | Your signing rules don't cover this language: `<code>` | the code, as written |
+| `refused_by_approver` | Refused by your organisation's approver | |
+| `approval_timed_out` | Nobody in your organisation approved this message in time | |
 
-In a sentence, a language is named in English when its code, in lowercase, or the part of it before the first
-`-`, is in `language_names` (`data.json`); otherwise by its code.
+- **`<The text>`** is `The text` for a reason without a `language`, and `The <language> text` for one with:
+  the language is named in English when its code, in lowercase, or the part of that before the first `-`, is
+  in `language_names` (`data.json`), and by its code as written otherwise (`The English text`, `The zu-ZA
+  text`).
+- **`<a kind>`** is, for the `kind` `phone_or_account_number`, `a phone or account number`; for `ussd_code`,
+  `a dial code`; for `email_address`, `an email address`; for `web_address`, `a web address`; for
+  `social_handle`, `a social media name`.
+- A reason that was found only in a text as a phone shows it, with a fallback text in the place of a
+  placeholder (11.7), has ` (with a fallback text filled in)` after its sentence.
+- **A `value`, and every filled-in part of a sentence, that is longer than 120 characters is cut** to its
+  first 120 characters followed by `…` (U+2026).
+
+**What else a reason carries.**
+
+- `document`: which document of the request, from 0. The reasons of steps 1 to 6, 8 and 9 of section 8, and
+  a setup check that isn't alone in its request, carry neither `document` nor `path`.
+- `path`: a JSON pointer (RFC 6901) into that document. For a document that doesn't read, the pointer of
+  section 4 (`not_canonical` has none); for the steps of section 8, the pointer named there; for the message
+  checks, the text, the address, the action or the field that is refused (section 8).
+- `language`: for a text of `translations` or of `placeholder_fallbacks`, the language it stands under, as
+  written, on the reasons `text_direction`, `secret_request`, `blocked_word`, `contact_details` and
+  `placeholder_not_allowed`; and on `language_not_allowed`. A text that an action hands the app, an address,
+  and a text that is refused for its size have none.
+- `kind`: on `contact_details` only.
 
 ### 7.4 Setup check
 
@@ -703,7 +765,8 @@ In this order; the first step that refuses ends the request:
    signer whose clock is a little behind must not refuse it.
 
    For a `setup_check` instead: exactly one document (`invalid_request`), which reads as a setup check and
-   whose `org` and `mode` are the request's.
+   whose `org` and `mode` are the request's (`organization_mismatch` at `/org`, `mode_mismatch` at `/mode`, of
+   document 0).
 8. A key is loaded for the mode: `no_key_for_mode`, or `signing_key_revoked` when the mode is Live and a main
    key of this signer was revoked.
 9. In `approval` mode: the approval (section 12). A Live request waits. A Live preview waits unless
@@ -716,7 +779,14 @@ In this order; the first step that refuses ends the request:
 
 **The message checks,** in this order: the layout version is one the signer knows (`schema_versions` of
 `data.json`; otherwise `unsupported_schema_version` at `/message/schema_version`, and nothing else is checked);
-`links`; then the other keys of `message` in canonical order; then `assets`.
+`links`; then the other keys of `message` in canonical order; then `assets`. Inside each of them, objects are
+gone through in canonical key order and lists in their own.
+
+- **In a link:** its `web_url`; then the page it opens in the app (`deep_link/path`, with the names of `data`
+  as its parameters); then the text values of `data`.
+- **In the last step:** every listed asset, and then every asset in use that isn't listed, in the order the
+  uses were met (`content` before `image_overrides`). So `asset_not_listed` comes after everything else.
+- `links` and `assets` may be absent: then no link and no asset is listed.
 
 **What a document may cost.** A signer MUST bound its work for a request, and these bounds hold in every mode:
 
@@ -764,6 +834,16 @@ Checked in **every** mode:
   `geo`, `market`, in letters of either case, and `:`. A letter that only looks like one of these (a long s, a
   Kelvin sign) is not one.
 
+**Where a reason about an action or a link points.** `invalid_action` is reported at the action when it isn't
+an object, has no text `type`, or has a field outside its type's list; otherwise at the field that is wrong:
+`/path`, `/fallback` (a fallback that isn't an object with one key, or whose `path` or `url` isn't a text),
+`/url`, `/open_in`, `/add_utm`, `/link_id`, `/message_id`, `/program_id`, `/key`, `/values` (not an object) and
+`/values/<name>` (a name or a value of the wrong kind). `unknown_action` is at `/type`, `link_not_listed` at
+`/link_id`, `custom_action_not_allowed` at `/key`, a custom value's `parameter_not_allowed` at
+`/values/<name>`. An address is reported where it stands: `/path`, `/url`, `/fallback/path`, `/fallback/url`.
+In a link, `invalid_link` is at the link, at `/web_url` (not a text), at `/deep_link` or at `/deep_link/data`;
+its addresses at `/web_url` and `/deep_link/path`; a text of its data at `/deep_link/data/<name>`.
+
 Checked in `rules` and `approval` mode, with the organisation's settings (section 9): where every address
 leads (section 10), custom actions, every text (section 11), and:
 
@@ -775,14 +855,15 @@ leads (section 10), custom actions, every text (section 11), and:
   (`placeholder_not_allowed`). In those texts a placeholder stands by itself, and each of them is read as a
   phone shows it: with its placeholders taken for whatever a phone may be given, and with every choice of
   fallback texts filled in (11.7). A fallback text is put in as it is, so a placeholder inside one is never
-  filled in; it is also read as a text of its own.
+  filled in: there it is not held to the list of names, may stand against its neighbours, and is read with no
+  fallback text in its place. A fallback text is also read as a text of its own, by the same three rules.
 
 | Action `type` | Fields | Rule |
 |---|---|---|
 | `deep_link` | `path` (a text); optional `fallback`: null, `{"path"}` or `{"url"}`, one key only | 10.2; a fallback `path` like the path, a fallback `url` like a `web` action's |
 | `web` | `url` (a text); optional `open_in` (`in_app`, `browser`) and `add_utm` (true, false) | 10.1 |
 | `clikgate_link` | `link_id` (an ID) | the link's destinations follow 10.1 and 10.2 |
-| `custom` | `key`; optional `values`: null, or an object of names to texts of at most 500 characters, numbers, true or false | a `key` and a name are a letter `a` to `z` and up to 59 of `a-z 0-9 _`. The key must be listed (`custom_action_not_allowed`), and each name unless the entry allows any (`parameter_not_allowed`); text values follow section 11 |
+| `custom` | `key`; optional `values`: null, or an object of names to texts of at most 500 characters, numbers, true or false | a `key` and a name are a letter `a` to `z` and up to 59 of `a-z 0-9 _`. The key must be listed (`custom_action_not_allowed`; its values are then not looked at), and each name unless the entry allows any (`parameter_not_allowed`; that value is then not read); the other text values follow section 11 |
 | `message` | `message_id` (an ID) | |
 | `referral_invite` | optional `program_id`: null or an ID | |
 | `close` | | |
@@ -799,17 +880,36 @@ thing in every SDK and in the standalone service:
 - the file is UTF-8. It is read as bytes, and bytes that aren't UTF-8 stop the load. Lines end with a line feed,
   with or without a carriage return before it. A byte order mark at the start is passed over;
 - settings as `name: value`, grouped by indentation. Only spaces (U+0020) indent;
-- lists as `- value` lines, or `[a, b]` on one line; a single value where a list is expected is a list of one;
+- lists as `- value` lines, or `[a, b]` on one line; a single value where a list is expected is a list of one.
+  The `- value` lines of a list stand deeper than its name, or at the name's own indentation;
 - values plain, in single quotes (`''` for a quote) or in double quotes (`\"`, `\\`, `\/`, `\n`, `\t`,
   `\uXXXX`; two `\uXXXX` may form a pair). Spaces and tabs at the end of a line are dropped;
-- comments from `#` at the start of a line or after a space; an optional first line `---`.
+- comments from `#` at the start of a line or after a space (U+0020: a `#` after a tab is part of the value);
+- a line `---` is passed over when no setting stands before it, however many there are.
 
 Everything else stops the load, with the line: a line that starts, after its indentation, with a tab or with a
 character of `other_spaces` (`data.json`); anchors, aliases, tags, text over several lines, mappings in braces,
 lists of groups, a second document, a setting given twice, an escape for half of a pair, and **any setting the
 schema doesn't know**. Values have the type the schema gives them, not the type they look like: `no` in a list
-of words is the word "no". A whole number is `0`, or up to nine digits that don't start with `0`. A flag is
-`true` or `false`.
+of words is the word "no". A whole number is `0`, or one to nine of the digits `0` to `9` that don't start
+with `0`: no sign, no point, no other notation, no digit of another script. A flag is `true` or `false`.
+
+**The line of an error.** A reader stops at the first problem it finds and names its line, counted from 1.
+Which problem is found first in a file that has several is not fixed; the vectors hold files with one each.
+
+- A value that is wrong: the line it stands on. For an entry of a list, that entry's line.
+- A group or a `- value` list where a single value belongs, a group where a list belongs, and a setting or a
+  group that the schema doesn't know: the first line under its name (the name's own line when the value
+  stands on it).
+- A name with nothing after it and nothing under it, and a setting given twice (its second line): that line.
+- A setting that is missing, and two that can't both be set: line 0, since no single line is at fault
+  (`approval.webhook` without `url` or `secret_env`; `approval.links` without `base_url` or without a way to
+  send; `webhook` together with `links`). `notify_webhook` without `notify_secret_env` is reported on the line
+  of `notify_webhook`.
+- A rule about two settings: the line of the entry that is refused (the entry of `web.domains` that is in
+  `web.link_domains` too, the wildcard without `web.link_domains`, the entry of `text.contact_details` on a
+  link domain).
+- Bytes that aren't UTF-8: line 0.
 
 ```yaml
 version: 1
@@ -880,16 +980,16 @@ What each setting takes:
 | `app.paths`, `custom_actions` | patterns (10.2, section 8) |
 | `text.secret_requests.languages` | codes of `request_languages` |
 | `secret_words`, `request_words`, `blocked_words`, `allowed_phrases`, `contact_details` | entries of 1 to 200 characters that aren't only spaces and tabs |
-| `text.contact_details` | also: an entry that, trimmed and in lowercase, is a host name can't be, or lie under, one of Clikgate's own link domains or a domain of `web.link_domains`. A link there goes into a message as a Clikgate link, and is no more allowed in text than as a web domain |
+| `text.contact_details` | also: an entry that, trimmed and in lowercase, is a host name can't be, or lie under, one of Clikgate's own link domains or a domain of `web.link_domains` (with or without a wildcard: the name itself and every host under it). A link there goes into a message as a Clikgate link, and is no more allowed in text than as a web domain |
 | `text.placeholders` | names of `placeholders` |
 | `text.translation_keys` | 1 to 120 characters from `A-Z a-z 0-9 _ . -`, with an optional `*` at the end |
-| `languages` | language codes (section 8), kept in lowercase |
+| `languages` | language codes (section 8), in letters of either case; they are kept, and compared, in lowercase |
 | `publishers.email_domains`, `publishers.roles` | host names; role names (7.1) |
 | `approval.timeout_hours` | 1 to 720 |
 | `approval.webhook` | `url` and `secret_env` |
 | `approval.links` | `base_url`, and `slack_webhook_env` or `notify_webhook` or both; `notify_webhook` needs `notify_secret_env`; optional `image_hosts` and `max_per_hour` (1 to 1000, default 30). `webhook` and `links` can't both be set |
 | `limits.requests_per_hour`, `limits.max_days`, `limits.max_start_days` | 0 to 1,000,000; 1 to 90; 0 to 365 (default 30) |
-| `keys.live`, `keys.backup`, `keys.test` | key vault references (section 16). A text that starts with `cgsk_` stops the load |
+| `keys.live`, `keys.backup`, `keys.test` | key vault references: here, `gcp-kms://`, `aws-kms://` or `azure-kv://` followed by one or more printable ASCII characters (U+0021 to U+007E). What follows is read when the signer starts (section 16). A text that starts with `cgsk_` stops the load |
 | `public_keys` | public keys. When listed, every key the signer loads must be one of them, with the same role |
 
 A `url` is a service address (10.4). A name ending in `_env` is the name of an environment variable (a capital
@@ -988,9 +1088,10 @@ segment `**` for one or more; after `?` come the parameter names the path may ca
 `=`, or `*` for any. A path may carry the names of every pattern it matches. A listed custom action is the same
 with a key in place of the path: `open_offer?offer_id=`.
 
-- A path that matches no pattern: with `other_paths: refuse` it is refused (`path_not_allowed`). Otherwise it
-  may carry no parameter (`parameter_not_allowed`) and, counted over the whole path, fewer than seven digits
-  (`path_not_allowed`).
+- A path that matches no pattern: with `other_paths: refuse` it is refused (`path_not_allowed`), and nothing
+  more is said about it. Otherwise it may hold, counted over the whole path, fewer than seven digits
+  (`path_not_allowed`), and may carry no parameter (`parameter_not_allowed`, once for each): reported in that
+  order.
 - A path that matches: each parameter name must be one the patterns give it (`parameter_not_allowed`), and
   every placeholder in a value must be allowed.
 - The data a Clikgate link hands the app next to its path counts as parameters of that path.
@@ -1058,7 +1159,8 @@ A text is looked at in this order: its length (section 8); the names of its plac
 (11.1), and a text that folds to more than 10,000 characters is refused (`invalid_document`); its direction
 (11.2), which may end the check; placeholders that are written against their neighbours (11.7); requests for
 secrets (11.4); blocked words (11.5); contact details (11.6). Then every form of the text as a phone shows it
-(11.7) is looked at in the same way, from its direction on.
+(11.7) is looked at in the same way, from its direction on, without the placeholders that are written against
+their neighbours: those are looked for in the text as it was written.
 
 ### 11.1 Folding
 
@@ -1115,8 +1217,11 @@ these that holds:
 4. its folded form isn't empty and holds nothing but `0` to `9`: a *digit*;
 5. otherwise *neutral*.
 
-Every character of a placeholder (11.3) is neutral whatever it is: a phone puts something there as a piece of
-its own.
+**A placeholder** here is `{`, one of the five names of `placeholders`, and `}`, in the text as it was sent.
+Every character of it is neutral whatever it is, and it stays whole wherever a line is taken apart: a phone
+puts a value there as a piece of its own (6.5), which takes no side, is passed over when the first strong
+character is looked for, and is never set in another order than its own. Braces around anything else are
+characters like any other.
 
 The **first strong character** of a line is its first left or right character. Going through the line from
 its start, every character gets a **side**: a left character the left; a right character the right; a digit
@@ -1126,17 +1231,26 @@ side of the character before it (which may be none); every other neutral charact
 
 A **part** is a longest stretch that starts and ends with a character that has a side, and in which every
 character that has a side has the same one. What stands before the first part, between two parts and after the
-last one is a **gap**. To **turn** a line is to put its parts and gaps in reverse order, each as it is. A line
+last one is a **gap**.
+
+A part or a gap is cut into **units**: a placeholder is one unit; every other character is a unit, together
+with the characters of `marks` and of the `remove` ranges that follow it. Such a character directly after a
+placeholder goes with the placeholder, and one that starts the stretch is a unit by itself.
+
+To **turn** a line is to put its parts and gaps in reverse order, and the units of each gap in reverse order
+too: what stands between two parts runs the other way with them. (A part keeps its own order, or is mirrored,
+as the table below says.) So in a line that is turned, a placeholder that was sent after a word and before a
+full stop stands after that full stop and before the word, which is where a phone shows the value. A line
 with fewer than two parts is never turned.
 
 **A right part, mirrored.** For an eye that reads from the left, a right part is taken as a screen sets it.
-Cut it into units: each character with the characters of `marks` and of the `remove` ranges that follow it. A
-unit is a digit when its first character is a digit of any script (its folded form isn't empty and holds
-nothing but `0` to `9`), and a joiner when its first character is one of `number_joiners` (`+ - , . / :`).
-Cut the units into pieces: a digit unit goes with the piece before it when the unit before it is a digit, or
-is a joiner with a digit unit before it; a joiner goes with the piece before it when a digit unit stands
-directly before and directly after it; every other unit starts a piece. So a number stays whole, with the
-signs inside it. The mirrored part is its pieces in reverse order.
+Take its units. A unit is a digit when it is no placeholder and its first character is a digit of any script
+(its folded form isn't empty and holds nothing but `0` to `9`), and a joiner when it is no placeholder and
+its first character is one of `number_joiners` (`+ - , . / :`). Cut the units into pieces: a digit unit goes
+with the piece before it when the unit before it is a digit, or is a joiner with a digit unit before it; a
+joiner goes with the piece before it when a digit unit stands directly before and directly after it; every
+other unit starts a piece. So a number stays whole, with the signs inside it, and a placeholder parts a
+number. The mirrored part is its pieces in reverse order.
 
 **The orders.** A `mixed` text is read as it was sent, and in these orders, each made line by line:
 
@@ -1164,14 +1278,18 @@ through `skeleton` (`key`). `skeleton` reads a character as no, one or two chara
 `p|n` are all `pin`, `passw()rd` and `passvvord` are both what `password` is, and `cw` is what `cvv` is.
 
 **A placeholder** is `{`, one of the five names of `placeholders`, and `}`, found in the folded text. It is a
-word of its own whatever stands next to it, with `{name}` as all three of its forms, and it is no word of any
-list: see below and 11.7.
+word of its own whatever stands next to it, with `{name}` as all three of its forms. No word of a list matches
+it by its spelling, with one exception: in the lists that are compared strictly (below), an entry word that is
+a placeholder matches the same placeholder in a text, so an allowed phrase may hold one (`enter the
+{partner_display_name} code`). What else a placeholder stands for is below ("a placeholder for a word") and in
+11.7.
 
 **Between words.**
 
 - A character of `clause_ends` ends a **sentence part**, unless a word character stands directly before and
-  directly after it (`3.5`, `U.S.A`, `your.pin`). When that character is one of `question_marks`, every word of
-  the part it ends is in a question.
+  directly after it (`3.5`, `U.S.A`, `your.pin`). Every such character up to the next word ends the same part,
+  and when any of them is one of `question_marks`, every word of that part is in a question (`PIN!?` as much as
+  `PIN?!`).
 - Two or more line breaks (`line_breaks`; a carriage return and its line feed are one) with nothing but spaces
   and tabs between them end a sentence part. One line break is a space.
 - A character of `commas` puts a comma between the words around it.
@@ -1203,7 +1321,8 @@ Each of them is read in up to four ways, in this order:
 **List entries.** An entry is folded and split into words like a text in full, in its first way, so a sign
 between two letters belongs to the entry's word. An entry without a word is ignored, and of two entries with
 the same words the first counts. Written with a leading `=` it is **exact**; otherwise, when it holds a
-character of `unspaced_scripts`, **unspaced**; otherwise **loose**.
+character of `unspaced_scripts`, **unspaced**; otherwise **loose**. Where an entry is reported, it is reported
+as it is written in its list, without that `=`.
 
 An entry matches at a word when each of its words matches in turn, all inside one sentence part:
 
@@ -1236,7 +1355,7 @@ the order the languages are chosen, then the organisation's `secret_words`. Each
 | List | Holds |
 |---|---|
 | `requests` (with the organisation's `request_words` added), `after` | words that ask, before the secret and after it. In a request entry `...` parts the entry into pieces, between which up to `request_gap` other words may stand, all in one sentence part |
-| `own`, `secondPerson` | request words that say what somebody needs; the reader |
+| `own`, `secondPerson`, `subordinators`, `openers` | request words that say what somebody needs, in the form the reader is the subject of; the reader; words after which a clause starts, wherever they stand and only where they stand first |
 | `negations`, `subjectNegations`, `prepositions`, `determiners`, `pronouns` | words that say the opposite; those of them that are the one who acts ("no", "nobody"), and what may stand between such a one and its verb |
 | `auxiliaries`, `linked`, `particles`, `conjunctions`, `softeners`, `emphasis`, `voidBefore`, `conditions` | what may stand between a negation and the request, and what undoes a negation |
 | `ask`, `objects`, `to`, `askingForms`, `announcing`, `hostile`, `neutral`, `firstPerson` | somebody asks the reader to do it: the asking word, who is asked, who asks |
@@ -1257,8 +1376,11 @@ other list holds single words, and an entry of several words in one of them is i
 2. For each group, at each word: take the request entry with the most words that matches there (of two with
    as many, the first in the list). A secret that starts 0 to `request_reach` words after its end, in the same
    sentence part, makes a request; the nearest one counts. It is reported as `<request entry> … <secret
-   word>`, in the lists' own spelling. An entry that a placeholder stands in for a word of is passed over when
-   point 1 found a request at that placeholder in this reading.
+   word>`, each as it is written in its list. One exception: when a placeholder stands among the words from
+   the entry's first to its last, and point 1 found a request at that placeholder in this reading that no
+   allowed phrase excused, the entry is that same request, which is reported already: nothing is looked for at
+   this word, not with a shorter entry either. When an allowed phrase excused the placeholder's own request,
+   the entry counts like any other.
 3. For each group and each secret: an entry of `after` that starts 0 to `request_gap` words after the secret's
    end, in the same sentence part, makes a request; the nearest one counts, and of two entries that match
    there the first in the list. It is reported as `<secret word> … <entry>`.
@@ -1266,8 +1388,9 @@ other list holds single words, and an entry of several words in one of them is i
 **A language's own marked words.** A language may have a word that is written with a mark and would read as a
 secret word without it: Yoruba `pín`, "share". Such words are the one-word exact entries with a mark in the
 group's `requests`, `after`, `negations`, `auxiliaries`, `linked`, `conjunctions`, `softeners` and
-`conditions`. In points 2 and 3, for that group, a text word that is exactly one of them is not a secret. So
-"Tẹ ibí láti pín" passes, and "Enter your pín", an English request, doesn't.
+`conditions`. In points 2 and 3, for that group, a secret that is matched by one text word alone doesn't count
+when that word, marks and all, is one of them. A secret of several words that starts at such a word still
+counts. So "Tẹ ibí láti pín" passes, and "Enter your pín", an English request, doesn't.
 
 **Excuses.** A request of point 2 or 3 passes when a group that found it, at the same word of the same
 reading, finds one of the four excuses. Below, the request **starts** at the first word of its request entry
@@ -1294,9 +1417,10 @@ the word before the request's start and repeat, at most `negation_reach` times:
 - a coordinated request ends here: go to the word before that request entry's first word;
 - this word is a word of `auxiliaries`: go one word left;
 - it is a word of `linked` (an object or a verb of its own: "you", "us", "call", "ask"), and the first word
-  after it that is neither of `linked` nor of `particles`, looking no further than the request's start and not
-  beyond the sentence part, is a word of `to` or of `conjunctions` ("never ask you to share", "never call and
-  ask"): go one word left;
+  after it that is neither of `linked` nor of `particles`, looking no further than the first word of the
+  request and not beyond the sentence part, is a word of `to` or of `conjunctions` ("never ask you to share",
+  "never call and ask", and "never call you to request", where `to request` is the request entry): go one word
+  left;
 - it is a word of `conjunctions`, and a request entry was found at the next word or the next word is a word of
   `ask`: go one word left;
 - it is a word of `softeners` ("just", "please"), isn't the first word of its sentence part, and directly
@@ -1334,8 +1458,9 @@ word, the first of these that holds:
   hostile word that isn't the one who asks is passed over ("to stop fraudsters, an agent may ask …");
 - it is a word of `neutral` ("anyone", "a call") that directly follows a word of `auxiliaries` in its sentence
   part: it is a verb ("may call"), and is passed over;
-- it is a word of `neutral`: the search ends here. No excuse when a word of `announcing` ("will", "may") was
-  passed on the way from the asking word: somebody will ask, whatever is said around it. Excused when a warning
+- it is a word of `neutral`: the search ends here. No excuse when the asking word itself, or a word that was
+  passed on the way from it, is a word of `announcing` ("will", "may", French "demandera"): somebody will ask,
+  whatever is said around it. Excused when a warning
   stands in the up to `warning_reach` words before it, inside its sentence part. Excused when the asking word
   is a word of `askingForms` ("anyone asking you to …") or a condition stands left of this word (as for a
   negation), and a warning stands in the up to `warning_reach` words after the request's end, inside the
@@ -1356,7 +1481,21 @@ A word of `announcing` is remembered when it is passed, whatever else it is.
 
 **It says what the reader needs.** One of the words of the request entry as it stands in the text is a word of
 `own` ("need", "request"), and, going left from the request's start over words of `auxiliaries` only, with no
-sentence end and no comma on the way, a word of `secondPerson` is reached: "you'll need your PIN to pay".
+sentence end and no comma on the way, a word of `secondPerson` is reached: "you'll need your PIN to pay". That
+word must be the one who needs, and not the one somebody calls or helps ("the agent who calls you will request
+your PIN" is that agent's request). So it must start its clause, which it does when one of these holds:
+
+- it is the first word of its sentence part, or a comma stands before it ("to pay, you will need your PIN");
+- the word before it is a word of `subordinators` ("what you need", "remember that you will need"), or the
+  last word of an entry of `conditions` that stands there ("if you need a new PIN");
+- the word before it is a word of `openers` or of `conjunctions`, and that word is the first of its sentence
+  part or has a comma before it ("all you need is your BVN"; "…, and you can request a new PIN"). Inside a
+  clause such a word proves nothing: "the agent calling all you will request", "whoever helps me and you will
+  request".
+
+`own` holds no form that the reader is never the subject of ("needs", "requests"). A sentence that says what
+the reader needs in another way ("remember you will need your PIN", with nothing before "you" that starts a
+clause) is refused, and belongs among the allowed phrases.
 
 Each request that isn't excused is reported once, in the order found: the readings in their order; in a
 reading the requests of point 1, then for each group those of point 2 and those of point 3, each by where
@@ -1372,8 +1511,9 @@ spread over two texts, or phrased in a way the lists don't know: see section 19.
 `text.blocked_words` are the organisation's own entries that may never appear, matched as in 11.3 in every
 reading. An occurrence whose words lie inside one match of an allowed phrase doesn't count; other occurrences
 in the same text do. An unspaced entry is looked for anywhere in the words of the first reading of the text
-as it was sent (without their marks) run together, after every unspaced allowed phrase has been cut out of
-that run. The entries found are reported in the order of the list, each once.
+as it was sent (without their marks) run together, after every occurrence of each unspaced allowed phrase,
+taken in list order, has been replaced in that run by a space: what stood on the two sides of an allowed
+phrase does not join. The entries found are reported in the order of the list, each once.
 
 A plain entry also matches a word that carries marks. To block `pin` in a text that may hold the Yoruba verb,
 write `=pin`, or allow `=pín` among the phrases.
@@ -1388,10 +1528,12 @@ Used below: a **label character** is `a` to `z`, a digit, `-`, or a word charact
 place is the longest run of labels joined by single dots. The **top-level domains** are `top_level_domains`
 and each of `unicode_top_level_domains`, folded and without marks. A host is **allowed** when it matches a
 pattern of `web.domains`, or is, or lies under, an entry that is itself a host name. **Up to the next space**
-means up to the next space, tab, line break or U+2029, and at most 200 characters.
+means up to the next space, tab, line break or U+2029, and at most 200 characters from where the search for
+that space starts: the character after `://`, or the `/` that follows a host.
 
-Looked for in this order. What is found as an email address, a web address or a dial code is taken, and a
-number isn't looked for in it.
+Looked for in this order, each point over the whole text before the next one starts (every email address,
+then every web address, and so on; the two forms of a web address are found in one pass from the start). What
+is found as an email address, a web address or a dial code is taken, and a number isn't looked for in it.
 
 1. **`email_address`:** at each `@`, the run of `a-z 0-9 . _ % + -` before it and the host after it, when the
    run isn't empty, the host has two or more labels, and its last label is a top-level domain or two or more
@@ -1421,26 +1563,31 @@ number isn't looked for in it.
    that brings digits (11.7). Between two groups may stand any number of spaces and tabs, at most one line
    break, and at most three other characters, each of which is no word character, no character of
    `currency_signs` and not the start of a placeholder that brings digits: whatever sign it is, a reader reads
-   one number. Something must stand between two groups of digits; a placeholder joins the group next to it
-   with or without anything between. A `+` directly before the first group belongs to the number. A number
-   of fewer than 10 digits doesn't run over a line break: each line's part is looked at by itself. A number
-   is found when it has seven or more digits, no part of it is taken, and none of this holds:
-   - it has no `+` and no bracket between its groups, and is **comma-grouped** (`5,000,000`): at most nine
-     digits, a first group of one to three digits that doesn't start with `0`, then groups of exactly three,
-     all parted by commas;
+   one number. A carriage return and the line feed after it are one line break. Something must stand between
+   two groups of digits; a placeholder joins the group next to it with or without anything between. A `+`
+   directly before the first group belongs to the number. A number of fewer than 10 digits doesn't run over a
+   line break: each line's part is looked at by itself, as a number of its own. A number is found when it has
+   seven or more digits, no part of it is taken, and none of this holds:
+   - it has no `+` and no bracket, and is **comma-grouped** (`5,000,000`): at most nine digits, a first group
+     of one to three digits that doesn't start with `0`, then groups of exactly three, all parted by commas.
+     A number **has a bracket** when a `(` or a `)` stands between two of its groups; one before its first
+     group or after its last one doesn't count;
    - it has no `+` and no bracket, and is **made of dates and times**: its groups are one piece of two or
      three groups, or two such pieces, and each piece is a date or a time. A date is two years (four digits,
      1900 to 2100); or a day and a month in either order (one or two digits each, 1 to 31 and 1 to 12) and a
-     year; or a year, a month and a day. A time is an hour of one or two digits from 0 to 23, then minutes,
+     year; or a year, a month and a day. Whatever may part two groups of a number may stand between the
+     groups of a date, and between two pieces. A time is an hour of one or two digits from 0 to 23, then minutes,
      then perhaps seconds, of exactly two digits from 00 to 59, with a `:` and nothing else between them
      (`08:00-17:00`, `2026-12-31 23:59`);
    - it has no `+` and no bracket, is **shaped like an amount** and stands **next to a currency**. Shaped like
      an amount: at most nine digits, in one group without a leading zero, or in groups of three after a first
      group of one to three digits that doesn't start with `0`, all parted by the same one of `,`, `.` and a
-     space. Next to a currency: directly before it, or one space before it, stands a character of
-     `currency_signs`, or a word of letters `a` to `z` that is one of `currency_words` and has no digit
-     directly before it; or a word of `currency_prefixes` directly before the digits (`n2500000`); or the same
-     after it, without the prefixes;
+     space. Next to a currency, before the number: directly before it, or before one space (U+0020) that
+     stands directly before it, stands a character of `currency_signs`; or the run of letters `a` to `z` that
+     ends there is one of `currency_words`, or, with no space, one of `currency_prefixes` (`n2500000`), and
+     no digit stands directly before that run. After the number: directly after it, or after one space,
+     stands a character of `currency_signs`, or a run of letters `a` to `z` that is one of `currency_words`
+     with no digit directly after it;
    - its digits are exactly the digits of an entry that has seven or more.
 
    A placeholder counts with the digits it brings, and **a number that a placeholder is part of is excused by
@@ -1453,8 +1600,8 @@ number isn't looked for in it.
    after a `.` or a `,` is set aside as a decimal part, when the number has two groups or its first separator
    is a different one.
 
-In each text every kind and value is reported once, in the order found, with the folded text as its value;
-what the text as sent gave is not reported again for an order.
+In each text every kind and value is reported once, in the order found, with the piece of the folded text
+(without its marks) as its value; what the text as sent gave is not reported again for an order.
 
 ### 11.7 Placeholders, and texts of the app's own
 
@@ -1463,8 +1610,9 @@ what the text as sent gave is not reported again for an order.
   reported once.
 - **`placeholder_not_allowed`, written against its neighbours:** a phone puts a value or a fallback text in a
   placeholder's place, so a placeholder must be a word of its own. This is looked at in every text in which
-  placeholders are filled in (not in a fallback text). In the folded text, at each placeholder (11.3), first
-  what stands before it:
+  placeholders are filled in (not in a fallback text), in the text as it was written and not in its forms: a
+  form puts nothing against a placeholder that the text didn't. In the folded text, at each placeholder
+  (11.3), first what stands before it:
   - the character directly before its `{` is a word character, or the `}` of another placeholder: it is
     joined. The one exception: the placeholder is `{reward_amount}`, that character is a letter `a` to `z`,
     and the run of such letters that ends there is a word of `currency_words` or `currency_prefixes` with no
@@ -1545,8 +1693,10 @@ The signer logs a warning when an answer was a decision without the right `docum
 name has its control characters (U+0000 to U+001F, U+007F) turned into spaces and is cut to 200 characters.
 
 **The signer keeps nothing between requests.** What it must remember travels in tokens,
-`<base64url of canonical JSON>.<key ID>.<signature>`, signed with purpose `approval` by the first key the
-request would be signed with. Clikgate stores them and sends them back but can't make or change one. A token
+`<base64url of canonical JSON>.<key ID>.<signature>`: the UTF-8 bytes of the payload's canonical JSON in
+base64url without padding; the key ID; and the signature of those bytes as a document, with purpose
+`approval`, in the form of `sig` (section 3), by the first key the request would be signed with. Clikgate
+stores them and sends them back but can't make or change one. A token
 counts only when a key that signs the request's mode in this signer made it, and it names this request, this
 mode and these documents. So a token made with the test key never counts for a Live request.
 
@@ -1559,9 +1709,11 @@ mode and these documents. So a token made with the test key never counts for a L
 One pass, in this order:
 
 1. The wait began at `held_since` of a state token that counts and isn't from the future; otherwise it begins
-   now. A wait longer than `timeout_hours` is refused (`approval_timed_out`).
+   now. Such a token's `notified` is carried over too; otherwise it is false. A wait of more than
+   `timeout_hours × 3,600` seconds is refused (`approval_timed_out`); a wait of exactly that many goes on.
 2. Of `approvals`, in order, the first decision token that counts and hasn't expired decides: `approved` goes on
-   to signing, `refused` is `refused_by_approver`.
+   to signing, `refused` is `refused_by_approver`. A token has expired when now is later than its
+   `expires_at`; in that second it still counts.
 3. The callback when there is one, else the webhook, else the links.
 4. No decision: `held`, with a new state token. `retry_after` is how many seconds Clikgate waits before it
    offers the request again: 30; with links, 300 once the link is sent and 60 until then.
@@ -1573,10 +1725,11 @@ the link token, percent-encoded.
   is waiting for your approval before it is signed: <name> (<mode>), published in Clikgate by <who>. Review it:
   <link>"}`. `<name>` is `info.message_name` when it is a text, else the request's ID; `<who>` is the
   publisher's email, or `API key` and the prefix. Both are Clikgate's words, and go in as **chat text**:
-  every character of the `remove` ranges of `fold.json` is dropped (invisible characters, and the marks that
-  turn a line around), control characters (U+0000 to U+001F, U+007F) and backticks become spaces, the text is
-  cut to 120 characters, `&`, `<` and `>` become `&amp;`, `&lt;` and `&gt;`, and the result stands between backticks (a
-  text of spaces only is `-`). So nothing Clikgate reports is read as a link or a mention.
+  in this order, every character of the `remove` ranges of `fold.json` is dropped (invisible characters, and
+  the marks that turn a line around), control characters (U+0000 to U+001F, U+007F) and backticks become
+  spaces, the text is cut to its first 120 characters, `&`, `<` and `>` become `&amp;`, `&lt;` and `&gt;`,
+  and the result stands between backticks (a text that is empty or holds spaces only is `-`). So nothing
+  Clikgate reports is read as a link or a mention.
 - To `notify_webhook`: `{"type": "clikgate.signing.approval_requested", "request": {…without documents},
   "review_url"}`, signed like the approval webhook with the secret named by `notify_secret_env`.
 - A link counts as sent when every way that is set up answered 2xx; `notified` in the state says so. A process
@@ -1828,6 +1981,25 @@ A reference stands wherever a key does; the key never leaves the vault.
 | `aws-kms://<key or alias ARN>`, `aws-kms://REGION/KEY-ID`, `aws-kms://REGION/alias/NAME` | AWS KMS |
 | `azure-kv://VAULT.vault.azure.net/keys/NAME/VERSION`, `azure-kv://VAULT/NAME/VERSION` | Azure Key Vault and Managed HSM. The version is required |
 
+A reference is read whole, from its first character to its last, and one that doesn't read is no reference:
+
+- **Google:** `P`, `L`, `R` and `K` are each one or more of `A-Z a-z 0-9 _ -`; `N` is digits that don't start
+  with `0`. It is read as the vault `gcp-kms` and the key's `name`, the reference without `gcp-kms://` and
+  with `/cryptoKeyVersions/N` (`1` when it was left out).
+- **AWS, an ARN:** `arn:`, a partition (`aws`, `aws-cn` or `aws-us-gov`), `:kms:`, a region of `a-z 0-9 -`,
+  `:`, twelve digits, `:`, `key/` or `alias/`, and one or more of `A-Z a-z 0-9 / _ -`. **Short:** a region
+  (two letters `a` to `z`, one or more of `-` and letters, `-` and one digit: `eu-west-1`, `us-gov-west-1`),
+  `/`, and a key ID or `alias/NAME` of one or more of `A-Z a-z 0-9 / _ -`. It is read as the vault `aws-kms`,
+  the `region`, the `keyId` (the whole ARN, or what follows the region's `/`) and the `partition`: the ARN's
+  own, or for the short form `aws-cn` for a region that starts with `cn-`, `aws-us-gov` for one that starts
+  with `us-gov-`, and `aws` otherwise.
+- **Azure, in full:** a host of two or more labels of `a-z 0-9 -` that ends in `.vault.azure.net`,
+  `.managedhsm.azure.net`, `.vault.azure.cn`, `.vault.usgovcloudapi.net` or `.vault.microsoftazure.de`; then
+  `/keys/`, a name of 1 to 127 of `A-Z a-z 0-9 -`, `/`, and a version of 32 lowercase hex digits. **Short:** a
+  vault name of 3 to 24 of `a-z 0-9 -`, `/`, the name, `/`, the version. It is read as the vault `azure-kv`,
+  the `vaultUrl` (`https://` and the host; for the short form the vault name and `.vault.azure.net`), the
+  `name`, the `version`, and `managedHsm`: true when the host holds `.managedhsm.`.
+
 | Vault | Ed25519 | P-256 |
 |---|---|---|
 | Google Cloud KMS | `EC_SIGN_ED25519`: the signing input as `data` | `EC_SIGN_P256_SHA256`: its SHA-256 as `digest.sha256`; the answer is DER |
@@ -1965,6 +2137,10 @@ phone shows them, in most of the ways letters can be dressed. They don't find:
 - a request that is phrased in a way the lists don't know, or written in a language without lists. The lists
   of excuses are lists too: a sentence that announces somebody's request in words they don't hold, and adds
   what reads to them as a warning, passes. `blocked_words` forbids a word whatever the sentence;
+- a sentence that asks for nothing and prepares the one that will: "when our agent calls, you will need your
+  OTP" says what the reader needs, and passes. The other way round, a sentence about the reader's own need
+  that doesn't start with the reader ("remember you will need your PIN") is refused: add it to the allowed
+  phrases;
 - a look-alike that no table lists; a word cut into four pieces or more, or into three with a middle piece of
   more than three characters; a letter of another script used as a hyphen between words when it stands by
   itself between spaces and is longer than one character;
@@ -1974,7 +2150,9 @@ phone shows them, in most of the ways letters can be dressed. They don't find:
   ("Telegram payeasehelp"). The other way round, a list of short numbers ("sizes 36, 38, 40, 42") and a year
   followed by a count ("2026: 500 prizes") are read as one number: put a word between them;
 - what a screen shows when a line breaks: a signer reads every line whole, in the orders of 11.2, which are
-  those of a phone that follows 6.4.
+  those of a phone that follows 6.4. Those orders say where the letters, the digits and the filled-in values
+  of a line stand. They don't say on which side of a word a bracket or another sign that a screen mirrors is
+  drawn: such a sign stays with the part or the gap it was sent in.
 
 The Yoruba, Hausa and Igbo lists are starter lists and need a native speaker's review, and so do the English
 and French lists of who asks and what a warning is. A word that a language writes with a mark, and that is a
