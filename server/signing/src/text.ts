@@ -16,9 +16,12 @@ import {
   FOLD_MAP,
   FOLD_REMOVE,
   INNER_SIGNS,
+  LEFT_TO_RIGHT_MARK,
   LINE_BREAKS,
+  LINE_ENDS,
   MARKS,
   NEGATION_REACH,
+  NUMBER_JOINERS,
   NUMBER_SEPARATORS,
   QUESTION_MARKS,
   REPORT_REACH,
@@ -26,6 +29,7 @@ import {
   REQUEST_REACH,
   REQUEST_WORDS,
   RIGHT_TO_LEFT,
+  RIGHT_TO_LEFT_MARKS,
   SECRET_WORDS,
   SEPARATORS,
   SKELETON,
@@ -110,9 +114,9 @@ function skeleton(bare: string): string {
 export type TextDirection = 'plain' | 'mixed' | 'refused';
 
 /**
- * What a text does with the order it is read in (SPEC.md, "Hidden direction marks"): `refused` when it holds a
- * direction override, or a direction mark and no right-to-left letter; `mixed` when it holds direction marks next
- * to right-to-left letters (its words are then also read in reverse); `plain` otherwise.
+ * What a text does with the order it is shown in (SPEC.md, "The order a screen shows"): `refused` when it holds
+ * an embedding, an override or an isolate, or a direction mark and no right-to-left character; `mixed` when it
+ * holds a right-to-left character (it is then also read in the orders a screen shows it in); `plain` otherwise.
  */
 export function textDirection(value: string): TextDirection {
   let marks = false;
@@ -124,8 +128,198 @@ export function textDirection(value: string): TextDirection {
     if (DIRECTION_MARKS.includes(codePoint)) marks = true;
     else if (inRanges(codePoint, RIGHT_TO_LEFT)) rightToLeft = true;
   }
-  if (!marks) return 'plain';
-  return rightToLeft ? 'mixed' : 'refused';
+  if (rightToLeft) return 'mixed';
+  return marks ? 'refused' : 'plain';
+}
+
+// THE ORDER A SCREEN SHOWS
+
+const NEUTRAL = 0;
+const LEFT = 1;
+const RIGHT = 2;
+const DIGIT = 3;
+type Kind = typeof NEUTRAL | typeof LEFT | typeof RIGHT | typeof DIGIT;
+
+const kinds = new Map<number, Kind>();
+
+const digitLikes = new Map<number, boolean>();
+
+/** True when the code point is read as digits and nothing else (`7`, a digit of any script, a circled digit). */
+function digitLike(codePoint: number): boolean {
+  if (codePoint < 0x80) return codePoint >= 0x30 && codePoint <= 0x39;
+  const known = digitLikes.get(codePoint);
+  if (known !== undefined) return known;
+  const folded = fold(String.fromCodePoint(codePoint));
+  let digits = folded !== '';
+  for (const char of folded) if (char < '0' || char > '9') digits = false;
+  digitLikes.set(codePoint, digits);
+  return digits;
+}
+
+/**
+ * How a screen sets one code point: from the left (a letter, or anything that is read as one), from the right
+ * (the right-to-left characters), as a digit (which follows what stands before it), or with whatever stands
+ * around it (spaces, punctuation and signs).
+ */
+function kindOf(codePoint: number): Kind {
+  if (codePoint < 0x80) {
+    if ((codePoint >= 0x41 && codePoint <= 0x5a) || (codePoint >= 0x61 && codePoint <= 0x7a)) return LEFT;
+    return codePoint >= 0x30 && codePoint <= 0x39 ? DIGIT : NEUTRAL;
+  }
+  const known = kinds.get(codePoint);
+  if (known !== undefined) return known;
+  let kind: Kind = NEUTRAL;
+  if (codePoint === LEFT_TO_RIGHT_MARK) kind = LEFT;
+  else if (RIGHT_TO_LEFT_MARKS.includes(codePoint) || inRanges(codePoint, RIGHT_TO_LEFT)) kind = RIGHT;
+  else {
+    // By what it is read as: a letter of any script is set from the left, and so is a sign that is read as one
+    let letter = false;
+    let digits = true;
+    let any = false;
+    for (const char of fold(String.fromCodePoint(codePoint))) {
+      any = true;
+      const point = char.codePointAt(0) as number;
+      if (char < '0' || char > '9') digits = false;
+      if ((char >= 'a' && char <= 'z') || (point >= 0x80 && !inRanges(point, SEPARATORS) && !isMark(point))) letter = true;
+    }
+    kind = !any ? NEUTRAL : letter ? LEFT : digits ? DIGIT : NEUTRAL;
+  }
+  kinds.set(codePoint, kind);
+  return kind;
+}
+
+interface Segment {
+  from: number;
+  to: number;
+  /** `LEFT` or `RIGHT` for a part, `NEUTRAL` for what stands between two parts or at an end of the line. */
+  side: Kind;
+}
+
+/**
+ * One line cut into its parts (SPEC.md, "The order a screen shows"). Every character has a side: a letter the
+ * left, a right-to-left character the right, a digit the side of the last letter or right-to-left character
+ * before it (of the first one of the line when none stands before it; the left when the line has none), and a
+ * mark the side of what it stands on. A part is a longest run of characters of one side, with what stands between
+ * them. What stands between two parts, and at the ends of the line, belongs to neither.
+ */
+function segmentsOf(line: readonly number[], neutral: Uint8Array | null, offset: number): { segments: Segment[]; first: Kind; parts: number } {
+  const sides = new Uint8Array(line.length);
+  let first: Kind = NEUTRAL;
+  for (let i = 0; i < line.length; i += 1) {
+    const kind = neutral !== null && neutral[offset + i] === 1 ? NEUTRAL : kindOf(line[i] as number);
+    sides[i] = kind;
+    if (first === NEUTRAL && (kind === LEFT || kind === RIGHT)) first = kind;
+  }
+  let last: Kind = first === NEUTRAL ? LEFT : first;
+  for (let i = 0; i < line.length; i += 1) {
+    const point = line[i] as number;
+    if (i > 0 && point >= 0x300 && isMark(point)) sides[i] = sides[i - 1] as number;
+    else if (sides[i] === DIGIT) sides[i] = last;
+    else if (sides[i] !== NEUTRAL) last = sides[i] as Kind;
+  }
+  const segments: Segment[] = [];
+  let parts = 0;
+  let at = 0;
+  while (at < line.length) {
+    if (sides[at] === NEUTRAL) {
+      let end = at;
+      while (end < line.length && sides[end] === NEUTRAL) end += 1;
+      segments.push({ from: at, to: end, side: NEUTRAL });
+      at = end;
+      continue;
+    }
+    const side = sides[at] as Kind;
+    let end = at + 1;
+    for (let next = end; next < line.length; next += 1) {
+      if (sides[next] === NEUTRAL) continue;
+      if (sides[next] !== side) break;
+      end = next + 1;
+    }
+    segments.push({ from: at, to: end, side });
+    parts += 1;
+    at = end;
+  }
+  return { segments, first, parts };
+}
+
+/**
+ * A right-to-left part as a screen sets it, read from the left: its characters in reverse, with every number
+ * kept as it is. A number is a run of digits, with any one of `+ - , . / :` that has a digit directly on both
+ * sides; a mark and an invisible character stay with what they follow.
+ */
+function mirrored(part: readonly number[]): number[] {
+  const units: Array<{ points: number[]; digit: boolean; joiner: boolean }> = [];
+  for (const point of part) {
+    const tail = units[units.length - 1];
+    if (tail !== undefined && point >= 0x80 && (isMark(point) || inRanges(point, FOLD_REMOVE))) tail.points.push(point);
+    else units.push({ points: [point], digit: digitLike(point), joiner: point < 0x80 && NUMBER_JOINERS.includes(String.fromCodePoint(point)) });
+  }
+  const atoms: number[][] = [];
+  for (let i = 0; i < units.length; i += 1) {
+    const unit = units[i] as (typeof units)[number];
+    const before = units[i - 1];
+    const tail = atoms[atoms.length - 1];
+    const joins =
+      (unit.digit && before !== undefined && (before.digit || (before.joiner && units[i - 2]?.digit === true))) || (unit.joiner && before?.digit === true && units[i + 1]?.digit === true);
+    if (joins && tail !== undefined) tail.push(...unit.points);
+    else atoms.push([...unit.points]);
+  }
+  const out: number[] = [];
+  for (let i = atoms.length - 1; i >= 0; i -= 1) out.push(...(atoms[i] as number[]));
+  return out;
+}
+
+/** The orders a text with right-to-left characters is read in besides the one it was sent in. */
+export interface DisplayOrders {
+  /**
+   * The text as an eye reads it from the left: with every line set from its first letter or right-to-left
+   * character, with every line set from the left, and with every line set from the right. Those that differ.
+   */
+  readonly fromLeft: readonly string[];
+  /** The text as an eye reads it from the right, where that differs from the order it was sent in. */
+  readonly fromRight: readonly string[];
+}
+
+/**
+ * The orders a screen shows a text in (SPEC.md, "The order a screen shows"). A screen sets every line by
+ * itself. In a line set from the right, the parts that run from the left stand in reverse order; in a line set
+ * from the left, an eye that reads from the right meets the parts in reverse order. `neutral` marks characters
+ * that take no side (the placeholders, which a phone fills in as a piece of their own).
+ */
+export function displayOrders(value: string, neutral: Uint8Array | null = null): DisplayOrders {
+  const points = Array.from(value, (char) => char.codePointAt(0) as number);
+  // 0: from the left, each line from its first strong character; 1: every line from the left; 2: every line
+  // from the right; 3: from the right, each line from its first strong character; 4: from the right, every line
+  // from the left
+  const out: number[][] = [[], [], [], [], []];
+  let start = 0;
+  for (let at = 0; at <= points.length; at += 1) {
+    const end = at === points.length || LINE_ENDS.includes(String.fromCodePoint(points[at] as number));
+    if (!end) continue;
+    const line = points.slice(start, at);
+    const { segments, first, parts } = segmentsOf(line, neutral, start);
+    const piece = (segment: Segment, mirror: boolean): number[] => {
+      const part = line.slice(segment.from, segment.to);
+      return mirror && segment.side === RIGHT ? mirrored(part) : part;
+    };
+    const write = (target: number[], turn: boolean, mirror: boolean): void => {
+      if (turn && parts >= 2) for (let i = segments.length - 1; i >= 0; i -= 1) target.push(...piece(segments[i] as Segment, mirror));
+      else for (const segment of segments) target.push(...piece(segment, mirror));
+    };
+    write(out[0] as number[], first === RIGHT, true);
+    write(out[1] as number[], false, true);
+    write(out[2] as number[], true, true);
+    write(out[3] as number[], first === LEFT, false);
+    write(out[4] as number[], true, false);
+    if (at < points.length) for (const target of out) target.push(points[at] as number);
+    start = at + 1;
+  }
+  const texts = out.map((item) => text(item));
+  const fromLeft: string[] = [];
+  for (const item of texts.slice(0, 3)) if (!fromLeft.includes(item)) fromLeft.push(item);
+  const fromRight: string[] = [];
+  for (const item of texts.slice(3)) if (item !== value && !fromRight.includes(item)) fromRight.push(item);
+  return { fromLeft, fromRight };
 }
 
 // WORDS
@@ -158,17 +352,27 @@ interface Token {
   question: boolean;
 }
 
+/** True for a word character from U+0080 that isn't a mark: a letter or a digit that folding left in its own script. */
+function isForeign(char: string): boolean {
+  const codePoint = char.codePointAt(0) as number;
+  return codePoint >= 0x80 && !inRanges(codePoint, SEPARATORS) && !isMark(codePoint);
+}
+
 /**
  * The words of a folded text, with what stands between them.
  * - A word is a run of ASCII letters and digits and of characters from U+0080 that aren't in `SEPARATORS`.
  * - With `keepSigns`, a run of `@ $ ! |` with an ASCII letter or digit on both sides is part of the word.
  * - A sentence part ends at a character of `CLAUSE_ENDS` that doesn't have a word character directly on both
  *   sides, and at a blank line. One line break is a space.
+ * - With `latin` (the Latin reading): a word also ends where an ASCII letter or digit meets a letter of another
+ *   script, and a word of one such letter is no word. So a letter of another script that stands between two
+ *   words like a hyphen parts them and nothing more.
  */
-function tokens(folded: string, keepSigns: boolean): Token[] {
+function tokens(folded: string, keepSigns: boolean, latin = false): Token[] {
   const chars = Array.from(folded);
   const out: Token[] = [];
   let current = '';
+  let foreign = false;
   let pendingBreak = false;
   let pendingComma = false;
   let clauseStart = 0;
@@ -176,7 +380,9 @@ function tokens(folded: string, keepSigns: boolean): Token[] {
   const flush = (): void => {
     if (current === '') return;
     const bare = withoutMarks(current);
-    if (bare !== '') {
+    let length = 0;
+    for (const _ of bare) length += 1;
+    if (bare !== '' && !(latin && foreign && length === 1)) {
       if (pendingBreak) clauseStart = out.length;
       out.push({ raw: current, bare, key: skeleton(bare), single: bare.length === 1 && isAsciiWord(bare), breakBefore: pendingBreak && out.length > 0, commaBefore: pendingComma && out.length > 0, question: false });
       pendingBreak = false;
@@ -187,6 +393,11 @@ function tokens(folded: string, keepSigns: boolean): Token[] {
   for (let i = 0; i < chars.length; i += 1) {
     const char = chars[i] as string;
     if (isWordChar(char)) {
+      if (latin && !isMark(char.codePointAt(0) as number)) {
+        const other = isForeign(char);
+        if (current !== '' && other !== foreign) flush();
+        foreign = other;
+      }
       current += char;
       lineBreaks = 0;
       continue;
@@ -245,25 +456,9 @@ function joinedSingles(plain: readonly Token[]): Token[] | null {
   return joined ? out : null;
 }
 
-/** The same words in reverse order: how a line set from right to left shows them. */
-function reversed(stream: readonly Token[]): Token[] {
-  const out: Token[] = [];
-  for (let i = stream.length - 1; i >= 0; i -= 1) {
-    const after = stream[i + 1];
-    out.push({ ...(stream[i] as Token), breakBefore: i < stream.length - 1 && (after as Token).breakBefore, commaBefore: i < stream.length - 1 && (after as Token).commaBefore });
-  }
-  return out;
-}
-
-/**
- * Every way a text's words are read: as they are; with `@ $ ! |` between letters as separators instead of
- * letters, when that differs; each of those with runs of single characters joined, when there are any; and, for a
- * text that mixes directions, all of these in reverse.
- */
-function streamsOf(prepared: PreparedText): Token[][] {
-  if (prepared.streams !== null) return prepared.streams as Token[][];
-  const folded = prepared.folded;
-  const kept = tokens(folded, true);
+/** The readings of one folded text: with the signs inside words kept and as separators, each with single characters joined. */
+function readingsOf(folded: string, latin: boolean, into: Token[][]): void {
+  const kept = tokens(folded, true, latin);
   const base: Token[][] = [kept];
   let signs = false;
   for (const token of kept) {
@@ -271,16 +466,53 @@ function streamsOf(prepared: PreparedText): Token[][] {
       if (token.raw.includes(sign)) signs = true;
     }
   }
-  if (signs) base.push(tokens(folded, false));
-  const streams: Token[][] = [];
+  if (signs) base.push(tokens(folded, false, latin));
   for (const stream of base) {
-    streams.push(stream);
+    into.push(stream);
     const joined = joinedSingles(stream);
-    if (joined !== null) streams.push(joined);
+    if (joined !== null) into.push(joined);
   }
-  if (prepared.direction === 'mixed') for (const stream of [...streams]) streams.push(reversed(stream));
+}
+
+/** True when a folded text holds a letter or a digit of a script other than the Latin one. */
+function hasForeign(folded: string): boolean {
+  for (const char of folded) if (char >= '\u0080' && isForeign(char)) return true;
+  return false;
+}
+
+/**
+ * Every way a text's words are read (SPEC.md, "Readings"):
+ * - as the text was sent: with `@ $ ! |` between letters as letters, and as separators when that differs; each
+ *   of those with runs of single characters joined, when there are any;
+ * - the same in the Latin reading, for a text that holds a letter of another script;
+ * - for a text with right-to-left characters, the same for every order a screen shows it in: the orders an eye
+ *   reads from the left in the Latin reading, the orders an eye reads from the right in full.
+ */
+function streamsOf(prepared: PreparedText): Token[][] {
+  if (prepared.streams !== null) return prepared.streams as Token[][];
+  const streams: Token[][] = [];
+  readingsOf(prepared.folded, false, streams);
+  if (prepared.direction === 'mixed') {
+    const orders = ordersOf(prepared);
+    for (const folded of orders.fromLeft) readingsOf(folded, true, streams);
+    for (const folded of orders.fromRight) readingsOf(folded, false, streams);
+  } else if (hasForeign(prepared.folded)) {
+    readingsOf(prepared.folded, true, streams);
+  }
   prepared.streams = streams;
   return streams;
+}
+
+/** The orders a screen shows a text in, each folded. Empty for a text without right-to-left characters. */
+function ordersOf(prepared: PreparedText): DisplayOrders {
+  if (prepared.orders === null) {
+    if (prepared.direction !== 'mixed') prepared.orders = { fromLeft: [], fromRight: [] };
+    else {
+      const orders = displayOrders(prepared.value);
+      prepared.orders = { fromLeft: orders.fromLeft.map(fold), fromRight: orders.fromRight.map(fold) };
+    }
+  }
+  return prepared.orders;
 }
 
 /** A text folded once, for the three rules that look at it. */
@@ -292,13 +524,15 @@ export interface PreparedText {
   readonly foldedLength: number;
   /** @internal */
   streams: unknown[] | null;
+  /** @internal */
+  orders: DisplayOrders | null;
 }
 
 export function prepareText(value: string): PreparedText {
   const folded = fold(value);
   let foldedLength = 0;
   for (const _ of folded) foldedLength += 1;
-  return { value, folded, direction: textDirection(value), foldedLength, streams: null };
+  return { value, folded, direction: textDirection(value), foldedLength, streams: null, orders: null };
 }
 
 const prepared = (value: string | PreparedText): PreparedText => (typeof value === 'string' ? prepareText(value) : value);
@@ -909,8 +1143,7 @@ function looksLikeAmount(groups: readonly string[], separators: readonly string[
  * accents count.
  */
 export function contactDetails(value: string | PreparedText, allow: ContactAllowances): ContactFinding[] {
-  const chars = Array.from(withoutMarks(prepared(value).folded));
-  const length = chars.length;
+  const text = prepared(value);
   const found: ContactFinding[] = [];
   const seen = new Set<string>();
   const add = (kind: ContactKind, item: string): void => {
@@ -920,6 +1153,16 @@ export function contactDetails(value: string | PreparedText, allow: ContactAllow
       found.push({ kind, value: item });
     }
   };
+  // The text as it was sent, then as a screen shows it to an eye that reads from the left
+  contactsIn(text.folded, allow, add);
+  for (const folded of ordersOf(text).fromLeft) contactsIn(folded, allow, add);
+  return found;
+}
+
+/** The contact details of one folded text. */
+function contactsIn(folded: string, allow: ContactAllowances, add: (kind: ContactKind, item: string) => void): void {
+  const chars = Array.from(withoutMarks(folded));
+  const length = chars.length;
   const slice = (from: number, to: number): string => chars.slice(from, to).join('');
   const allowedText = (item: string): boolean => allow.entries.includes(item);
   // Positions already explained as part of an email, a web address or a dial code
@@ -1106,7 +1349,6 @@ export function contactDetails(value: string | PreparedText, allow: ContactAllow
       first = j + 1;
     }
   }
-  return found;
 }
 
 /**

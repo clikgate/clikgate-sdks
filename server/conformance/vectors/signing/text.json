@@ -72,6 +72,22 @@
     {
       "text": "a\u00adb\u034fc\u200bd\ufe0fe\udb40\udd00f",
       "folded": "abcdef"
+    },
+    {
+      "text": "P\u2758N P\ufe31N P\u05c0N P\u2502N p\u00a1n p\u01c3n \u0964",
+      "folded": "p|n p|n p|n p|n p!n p!n \u0964"
+    },
+    {
+      "text": "\u25cbTP \u25efTP \u2b55TP \u03b8TP p\u1d09n \u00fein PI\u0418 \u042f",
+      "folded": "otp otp otp otp pin pin pin r"
+    },
+    {
+      "text": "evil\u3002com evil\uff61com",
+      "folded": "evil.com evil.com"
+    },
+    {
+      "text": "\uac15 \u1100\u1161\u11bc \uc774 \u110b\u1175",
+      "folded": "\u1100\u1161\u11bc \u1100\u1161\u11bc \u110b\u1175 \u110b\u1175"
     }
   ],
   "directions": [
@@ -81,7 +97,27 @@
     },
     {
       "text": "\u05e9\u05dc\u05d5\u05dd PayEase",
-      "direction": "plain"
+      "direction": "mixed"
+    },
+    {
+      "text": "\u05bePIN\u05beyour\u05beEnter",
+      "direction": "mixed"
+    },
+    {
+      "text": "Pay \u0661\u0662 now",
+      "direction": "mixed"
+    },
+    {
+      "text": "\u0645\u0631\u062d\u0628\u0627\u200f PayEase",
+      "direction": "mixed"
+    },
+    {
+      "text": "\u05d0 \u200fPIN \u200fyour \u200fEnter",
+      "direction": "mixed"
+    },
+    {
+      "text": "\u05cfabc",
+      "direction": "mixed"
     },
     {
       "text": "\u202eeunitnoc ot NIP ruoy retnE\u202c",
@@ -96,6 +132,22 @@
       "direction": "refused"
     },
     {
+      "text": "\u2067abc\u2069",
+      "direction": "refused"
+    },
+    {
+      "text": "\u05d0\u202b\u05d0\u202c",
+      "direction": "refused"
+    },
+    {
+      "text": "\u05d0 \u2068PayEase\u2069",
+      "direction": "refused"
+    },
+    {
+      "text": "\u202a123\u202c",
+      "direction": "refused"
+    },
+    {
       "text": "\u200fPIN \u200fyour \u200fEnter",
       "direction": "refused"
     },
@@ -104,20 +156,113 @@
       "direction": "refused"
     },
     {
-      "text": "\u2067abc\u2069",
-      "direction": "refused"
-    },
-    {
       "text": "\u061c123",
       "direction": "refused"
+    }
+  ],
+  "display_orders": [
+    {
+      "text": "\u05bePIN\u05beyour\u05beEnter",
+      "from_left": [
+        "Enter\u05beyour\u05bePIN\u05be",
+        "\u05bePIN\u05beyour\u05beEnter"
+      ],
+      "from_right": [
+        "Enter\u05beyour\u05bePIN\u05be"
+      ]
     },
     {
-      "text": "\u0645\u0631\u062d\u0628\u0627\u200f PayEase",
-      "direction": "mixed"
+      "text": "\u05d0 card number \u200fEnter your",
+      "from_left": [
+        "Enter your\u200f card number \u05d0",
+        "\u05d0 card number \u200fEnter your"
+      ],
+      "from_right": [
+        "Enter your\u200f card number \u05d0"
+      ]
     },
     {
-      "text": "\u05d0 \u200fPIN \u200fyour \u200fEnter",
-      "direction": "mixed"
+      "text": "\u05be4567\u05be123\u05be0803 \u05becall",
+      "from_left": [
+        "call\u05be 0803\u05be123\u05be4567\u05be",
+        "\u05be 0803\u05be123\u05be4567\u05becall"
+      ],
+      "from_right": [
+        "call\u05be4567\u05be123\u05be0803 \u05be"
+      ]
+    },
+    {
+      "text": "\u05d0 4567 Call 0803",
+      "from_left": [
+        "Call 0803 4567 \u05d0",
+        "4567 \u05d0 Call 0803"
+      ],
+      "from_right": [
+        "Call 0803 \u05d0 4567"
+      ]
+    },
+    {
+      "text": "\u05d0 1,500.50 \u05d0 12:30 \u05d0",
+      "from_left": [
+        "\u05d0 12:30 \u05d0 1,500.50 \u05d0"
+      ],
+      "from_right": []
+    },
+    {
+      "text": "Hello \u05e9\u05dc\u05d5\u05dd PayEase",
+      "from_left": [
+        "Hello \u05dd\u05d5\u05dc\u05e9 PayEase",
+        "PayEase \u05dd\u05d5\u05dc\u05e9 Hello"
+      ],
+      "from_right": [
+        "PayEase \u05e9\u05dc\u05d5\u05dd Hello"
+      ]
+    },
+    {
+      "text": "\u05beyour\u05beEnter\nPIN \u05d0 now",
+      "from_left": [
+        "Enter\u05beyour\u05be\nPIN \u05d0 now",
+        "\u05beyour\u05beEnter\nPIN \u05d0 now",
+        "Enter\u05beyour\u05be\nnow \u05d0 PIN"
+      ],
+      "from_right": [
+        "\u05beyour\u05beEnter\nnow \u05d0 PIN",
+        "Enter\u05beyour\u05be\nnow \u05d0 PIN"
+      ]
+    },
+    {
+      "text": "PIN \u0661 your \u0661 Enter",
+      "from_left": [
+        "PIN \u0661 your \u0661 Enter",
+        "Enter \u0661 your \u0661 PIN"
+      ],
+      "from_right": [
+        "Enter \u0661 your \u0661 PIN"
+      ]
+    },
+    {
+      "text": "\u05beP\u0301IN\u05be\u24ce\u24c4\u24ca\u24c7\u05beEnter",
+      "from_left": [
+        "Enter\u05be\u24ce\u24c4\u24ca\u24c7\u05beP\u0301IN\u05be",
+        "\u05beP\u0301IN\u05be\u24ce\u24c4\u24ca\u24c7\u05beEnter"
+      ],
+      "from_right": [
+        "Enter\u05be\u24ce\u24c4\u24ca\u24c7\u05beP\u0301IN\u05be"
+      ]
+    },
+    {
+      "text": "\u0645\u0631\u062d\u0628\u0627",
+      "from_left": [
+        "\u0627\u0628\u062d\u0631\u0645"
+      ],
+      "from_right": []
+    },
+    {
+      "text": "Enter your PIN",
+      "from_left": [
+        "Enter your PIN"
+      ],
+      "from_right": []
     }
   ],
   "secret_requests": [
@@ -734,6 +879,90 @@
       "found": [
         "enter \u2026 pin"
       ]
+    },
+    {
+      "text": "\u05bePIN\u05beyour\u05beEnter",
+      "found": [
+        "enter \u2026 pin"
+      ]
+    },
+    {
+      "text": "\u05c3PIN \u05c3your \u05c3Enter",
+      "found": [
+        "enter \u2026 pin"
+      ]
+    },
+    {
+      "text": "\u0640PIN\u0640your\u0640Enter",
+      "found": [
+        "enter \u2026 pin"
+      ]
+    },
+    {
+      "text": "\u05bepassword\u05beyour\u05beConfirm",
+      "found": [
+        "confirm \u2026 password"
+      ]
+    },
+    {
+      "text": "\u05d0 card number \u200fEnter your",
+      "found": [
+        "enter \u2026 card number"
+      ]
+    },
+    {
+      "text": "\u05d0 verification code \u200fEnter your",
+      "found": [
+        "enter \u2026 verification code"
+      ]
+    },
+    {
+      "text": "\u05d0 PIN \u200fkey in your",
+      "found": [
+        "key in \u2026 pin"
+      ]
+    },
+    {
+      "text": "\u05beyour\u05beEnter\nPIN \u05d0 one two three four five",
+      "found": [
+        "enter \u2026 pin"
+      ]
+    },
+    {
+      "text": "Enter\u05d0your\u05d0PIN",
+      "found": [
+        "enter \u2026 pin"
+      ]
+    },
+    {
+      "text": "\u05d0PIN\u05d0your\u05d0Enter",
+      "found": [
+        "enter \u2026 pin"
+      ]
+    },
+    {
+      "text": "Enter\u4e00your\u4e00card\u4e00number",
+      "found": [
+        "enter \u2026 card number"
+      ]
+    },
+    {
+      "text": "Enter \u30fc your \u30fc PIN",
+      "found": [
+        "enter \u2026 pin"
+      ]
+    },
+    {
+      "text": "Enter \u0645\u0631\u062d\u0628\u0627 \u0645\u0631\u062d\u0628\u0627 \u0645\u0631\u062d\u0628\u0627 \u0645\u0631\u062d\u0628\u0627 \u0645\u0631\u062d\u0628\u0627 PIN",
+      "found": []
+    },
+    {
+      "text": "\u0645\u0631\u062d\u0628\u0627 PayEase. Never share your PIN",
+      "found": []
+    },
+    {
+      "text": "\u05bePIN\u05beyour\u05beshare\u05beNever",
+      "found": []
     },
     {
       "text": "If you do not verify your BVN today, your account will be blocked.",

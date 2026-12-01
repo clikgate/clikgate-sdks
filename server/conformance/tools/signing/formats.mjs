@@ -624,6 +624,8 @@ function tables() {
     right_to_left: pairs(data.RIGHT_TO_LEFT),
     direction_overrides: data.DIRECTION_OVERRIDES,
     direction_marks: data.DIRECTION_MARKS,
+    right_to_left_marks: data.RIGHT_TO_LEFT_MARKS,
+    left_to_right_mark: data.LEFT_TO_RIGHT_MARK,
     skeleton: data.SKELETON,
     inner_signs: Array.from(data.INNER_SIGNS),
     unspaced_scripts: data.UNSPACED_SCRIPTS,
@@ -631,6 +633,8 @@ function tables() {
     question_marks: Array.from(data.QUESTION_MARKS),
     commas: Array.from(data.COMMAS),
     line_breaks: Array.from(data.LINE_BREAKS),
+    line_ends: Array.from(data.LINE_ENDS),
+    number_joiners: Array.from(data.NUMBER_JOINERS),
     spaces: Array.from(data.SPACES),
     other_spaces: pairs(data.OTHER_SPACES),
     request_reach: data.REQUEST_REACH,
@@ -674,8 +678,21 @@ function tables() {
 function foldTable() {
   const map = {};
   for (const [point, folded] of [...data.FOLD_MAP].sort((a, b) => a[0] - b[0])) map[hexOf(point)] = Array.from(folded, (char) => hexOf(char.codePointAt(0))).join(' ');
-  // Two texts that must fold the same with any correct table, and one made of a letter from after older Unicode versions
-  const samples = ['Entér your PÍN', String.fromCodePoint(0x1cce5, 0x1ccde, 0x1cce3), String.fromCodePoint(0xd55c, 0xae00)].map((text) => ({ text, folded: core.fold(text) }));
+  // Two texts that must fold the same with any correct table, one made of a letter from after older Unicode
+  // versions, and two Hangul syllables in both of their spellings (whole, and letter by letter): each pair folds
+  // to the same letters, and folding what they fold to changes nothing
+  const samples = [
+    'Entér your PÍN',
+    String.fromCodePoint(0x1cce5, 0x1ccde, 0x1cce3),
+    String.fromCodePoint(0xd55c, 0xae00),
+    String.fromCodePoint(0xac15, 0x20, 0x1100, 0x1161, 0x11bc),
+    String.fromCodePoint(0xc774, 0x20, 0x110b, 0x1175),
+  ].map((text) => ({ text, folded: core.fold(text) }));
+  for (const sample of samples.slice(3)) {
+    const [whole, letters] = sample.folded.split(' ');
+    expectEqual(whole, letters, 'a Hangul syllable and its letters fold alike');
+    expectEqual(core.fold(sample.folded), sample.folded, 'folding a folded Hangul syllable changes nothing');
+  }
   return {
     description:
       'The folding table of the text rules (SPEC.md, "Folding"), made once from the Unicode Character Database of `unicode_version` and then fixed: an implementation reads it from here and never from its runtime. remove: ranges of code points that are dropped. map: for a code point (hex), the code points it is replaced by (hex, separated by spaces). A code point in neither stays as it is. A Hangul syllable (U+AC00 to U+D7A3) is not in the map: it comes apart by arithmetic. After that, every run of marks (data.json `marks`) is put in ascending order. samples: a few texts with what they fold to; text.json has more.',

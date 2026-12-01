@@ -35,30 +35,87 @@ function text() {
     `${C(0xd55c, 0xae00)} ${C(0x1112, 0x1161, 0x11ab)}`,
     'ß Æ œ ø ł đ ı',
     `a${C(0xad)}b${C(0x34f)}c${C(0x200b)}d${C(0xfe0f)}e${C(0xe0100)}f`,
+    // What is drawn as an upright stroke is read as a bar, and what is drawn as an exclamation mark as one:
+    // between two letters each stands for an i. A danda is drawn the same way and ends a sentence: it stays
+    `P${C(0x2758)}N P${C(0xfe31)}N P${C(0x5c0)}N P${C(0x2502)}N p${C(0xa1)}n p${C(0x1c3)}n ${C(0x964)}`,
+    // Circles and the round letters with a stroke are read as an o; a turned i, a thorn, two mirrored letters
+    `${C(0x25cb)}TP ${C(0x25ef)}TP ${C(0x2b55)}TP ${C(0x3b8)}TP p${C(0x1d09)}n ${C(0xfe)}in PI${C(0x418)} ${C(0x42f)}`,
+    // The full stops that a browser reads as the dot of a web address
+    `evil${C(0x3002)}com evil${C(0xff61)}com`,
+    // A Hangul syllable and the same syllable letter by letter fold alike, and its letters are no look-alikes
+    `${C(0xac15)} ${C(0x1100, 0x1161, 0x11bc)} ${C(0xc774)} ${C(0x110b, 0x1175)}`,
   ].map((value) => ({ text: value, folded: core.fold(value) }));
   expectEqual(
-    fold.slice(10).map((item) => item.folded),
+    fold.slice(18).map((item) => item.folded),
+    [`p|n p|n p|n p|n p!n p!n ${C(0x964)}`, 'otp otp otp otp pin pin pin r', 'evil.com evil.com', `${C(0x1100, 0x1161, 0x11bc)} ${C(0x1100, 0x1161, 0x11bc)} ${C(0x110b, 0x1175)} ${C(0x110b, 0x1175)}`],
+    'folding with the second table',
+  );
+  expectEqual(
+    fold.slice(10, 18).map((item) => item.folded),
     ['pin', 'enter your pin', 'pin pin pln', '0803 11 viii', `o${C(0x300, 0x323)} o${C(0x300, 0x323)} o${C(0x300, 0x323)}`, `${C(0x1112, 0x1161, 0x11ab, 0x1100, 0x1173, 0x11af)} ${C(0x1112, 0x1161, 0x11ab)}`, 'ss ae oe o l d i', 'abcdef'],
     'folding with the table',
   );
 
+  const MAQAF = C(0x5be);
+  const ALEF = C(0x5d0);
+  const RLM = C(0x200f);
   const directions = [
     ['Enter your PIN', 'plain'],
-    [`${C(0x5e9, 0x5dc, 0x5d5, 0x5dd)} PayEase`, 'plain'],
+    // A right-to-left character, with or without a direction mark, makes a text one that a screen may show in
+    // another order than it was sent in
+    [`${C(0x5e9, 0x5dc, 0x5d5, 0x5dd)} PayEase`, 'mixed'],
+    [`${MAQAF}PIN${MAQAF}your${MAQAF}Enter`, 'mixed'],
+    [`Pay ${C(0x661, 0x662)} now`, 'mixed'],
+    [`${C(0x645, 0x631, 0x62d, 0x628, 0x627)}${RLM} PayEase`, 'mixed'],
+    [`${ALEF} ${RLM}PIN ${RLM}your ${RLM}Enter`, 'mixed'],
+    // A code point that no character is assigned to yet, in a block of a right-to-left script
+    [`${C(0x5cf)}abc`, 'mixed'],
     // An override shows letters in the other order: what the rules read is not what is shown
     [`${C(0x202e)}${reverse('Enter your PIN to continue')}${C(0x202c)}`, 'refused'],
     [`${C(0x202d)}abc`, 'refused'],
-    [`${C(0x5d0)}${C(0x202e)}abc`, 'refused'],
-    // Direction marks have a use only next to right-to-left letters
-    [`${C(0x200f)}PIN ${C(0x200f)}your ${C(0x200f)}Enter`, 'refused'],
-    [`Hello${C(0x200e)} world`, 'refused'],
+    [`${ALEF}${C(0x202e)}abc`, 'refused'],
+    // Embeddings and isolates nest, and no reading follows them: refused wherever they stand
     [`${C(0x2067)}abc${C(0x2069)}`, 'refused'],
+    [`${ALEF}${C(0x202b)}${ALEF}${C(0x202c)}`, 'refused'],
+    [`${ALEF} ${C(0x2068)}PayEase${C(0x2069)}`, 'refused'],
+    [`${C(0x202a)}123${C(0x202c)}`, 'refused'],
+    // Direction marks have a use only next to right-to-left characters
+    [`${RLM}PIN ${RLM}your ${RLM}Enter`, 'refused'],
+    [`Hello${C(0x200e)} world`, 'refused'],
     [`${C(0x61c)}123`, 'refused'],
-    [`${C(0x645, 0x631, 0x62d, 0x628, 0x627)}${C(0x200f)} PayEase`, 'mixed'],
-    [`${C(0x5d0)} ${C(0x200f)}PIN ${C(0x200f)}your ${C(0x200f)}Enter`, 'mixed'],
   ].map(([value, expected]) => {
     expectEqual(core.textDirection(value), expected, `direction of ${JSON.stringify(value)}`);
     return { text: value, direction: expected };
+  });
+
+  // The orders a screen shows a text in: as an eye reads it from the left (each line set from its first letter
+  // or right-to-left character; every line set from the left; every line set from the right) and from the right
+  const orders = [
+    // A hyphen of a right-to-left script between the words: the line is set from the right, and the words stand in reverse
+    [`${MAQAF}PIN${MAQAF}your${MAQAF}Enter`, [`Enter${MAQAF}your${MAQAF}PIN${MAQAF}`, `${MAQAF}PIN${MAQAF}your${MAQAF}Enter`], [`Enter${MAQAF}your${MAQAF}PIN${MAQAF}`]],
+    // Two words in one part keep their order; the direction mark parts them from the next
+    [`${ALEF} card number ${RLM}Enter your`, [`Enter your${RLM} card number ${ALEF}`, `${ALEF} card number ${RLM}Enter your`], [`Enter your${RLM} card number ${ALEF}`]],
+    // Digits follow what stands before them: after a right-to-left character they are part of its part, and a
+    // screen sets the numbers of such a part in reverse order
+    [`${MAQAF}4567${MAQAF}123${MAQAF}0803 ${MAQAF}call`, [`call${MAQAF} 0803${MAQAF}123${MAQAF}4567${MAQAF}`, `${MAQAF} 0803${MAQAF}123${MAQAF}4567${MAQAF}call`], [`call${MAQAF}4567${MAQAF}123${MAQAF}0803 ${MAQAF}`]],
+    [`${ALEF} 4567 Call 0803`, [`Call 0803 4567 ${ALEF}`, `4567 ${ALEF} Call 0803`], [`Call 0803 ${ALEF} 4567`]],
+    // A number keeps its own order, with the signs inside it
+    [`${ALEF} 1,500.50 ${ALEF} 12:30 ${ALEF}`, [`${ALEF} 12:30 ${ALEF} 1,500.50 ${ALEF}`], []],
+    // A line that starts with a letter is set from the left: its words stay, a right-to-left part is mirrored
+    [`Hello ${C(0x5e9, 0x5dc, 0x5d5, 0x5dd)} PayEase`, [`Hello ${C(0x5dd, 0x5d5, 0x5dc, 0x5e9)} PayEase`, `PayEase ${C(0x5dd, 0x5d5, 0x5dc, 0x5e9)} Hello`], [`PayEase ${C(0x5e9, 0x5dc, 0x5d5, 0x5dd)} Hello`]],
+    // Every line by itself
+    [`${MAQAF}your${MAQAF}Enter\nPIN ${ALEF} now`, [`Enter${MAQAF}your${MAQAF}\nPIN ${ALEF} now`, `${MAQAF}your${MAQAF}Enter\nPIN ${ALEF} now`, `Enter${MAQAF}your${MAQAF}\nnow ${ALEF} PIN`], [`${MAQAF}your${MAQAF}Enter\nnow ${ALEF} PIN`, `Enter${MAQAF}your${MAQAF}\nnow ${ALEF} PIN`]],
+    // Arabic-Indic digits part a line that is set from the right, and are no first character to set it by
+    [`PIN ${C(0x661)} your ${C(0x661)} Enter`, [`PIN ${C(0x661)} your ${C(0x661)} Enter`, `Enter ${C(0x661)} your ${C(0x661)} PIN`], [`Enter ${C(0x661)} your ${C(0x661)} PIN`]],
+    // A mark stays with its letter, and a sign that is read as a letter is set like one
+    [`${MAQAF}P${C(0x301)}IN${MAQAF}${C(0x24ce, 0x24c4, 0x24ca, 0x24c7)}${MAQAF}Enter`, [`Enter${MAQAF}${C(0x24ce, 0x24c4, 0x24ca, 0x24c7)}${MAQAF}P${C(0x301)}IN${MAQAF}`, `${MAQAF}P${C(0x301)}IN${MAQAF}${C(0x24ce, 0x24c4, 0x24ca, 0x24c7)}${MAQAF}Enter`], [`Enter${MAQAF}${C(0x24ce, 0x24c4, 0x24ca, 0x24c7)}${MAQAF}P${C(0x301)}IN${MAQAF}`]],
+    // One part only: nothing to turn
+    [`${C(0x645, 0x631, 0x62d, 0x628, 0x627)}`, [`${C(0x627, 0x628, 0x62d, 0x631, 0x645)}`], []],
+    ['Enter your PIN', ['Enter your PIN'], []],
+  ].map(([value, fromLeft, fromRight]) => {
+    const got = core.displayOrders(value);
+    expectEqual({ from_left: got.fromLeft, from_right: got.fromRight }, { from_left: fromLeft, from_right: fromRight }, `display orders of ${JSON.stringify(value)}`);
+    return { text: value, from_left: fromLeft, from_right: fromRight };
   });
 
   const none = core.wordList([], []);
@@ -185,8 +242,30 @@ function text() {
     ['Enter your.PIN', ['enter … pin']],
     ['Enter your!PIN', ['enter … pin']],
     ['Enter your$PIN', ['enter … pin']],
-    // Words shown in reverse by direction marks, in a text that may hold them
-    [`${C(0x5d0)} ${C(0x200f)}PIN ${C(0x200f)}your ${C(0x200f)}Enter`, ['enter … pin']],
+    // Words that a screen shows in another order than they were sent in. A line that starts with a
+    // right-to-left character is set from the right, and what stands between right-to-left characters is then
+    // shown in reverse order: with a direction mark, or with a visible character such as a Hebrew hyphen
+    [`${ALEF} ${RLM}PIN ${RLM}your ${RLM}Enter`, ['enter … pin']],
+    [`${MAQAF}PIN${MAQAF}your${MAQAF}Enter`, ['enter … pin']],
+    [`${C(0x5c3)}PIN ${C(0x5c3)}your ${C(0x5c3)}Enter`, ['enter … pin']],
+    [`${C(0x640)}PIN${C(0x640)}your${C(0x640)}Enter`, ['enter … pin']],
+    [`${MAQAF}password${MAQAF}your${MAQAF}Confirm`, ['confirm … password']],
+    // Two words of one part keep their order on the screen, so they are read in it
+    [`${ALEF} card number ${RLM}Enter your`, ['enter … card number']],
+    [`${ALEF} verification code ${RLM}Enter your`, ['enter … verification code']],
+    [`${ALEF} PIN ${RLM}key in your`, ['key in … pin']],
+    // Each line is set by itself: the first from the right, the second from the left
+    [`${MAQAF}your${MAQAF}Enter\nPIN ${ALEF} one two three four five`, ['enter … pin']],
+    // A letter of another script between the words parts them like a hyphen, in whatever order
+    [`Enter${ALEF}your${ALEF}PIN`, ['enter … pin']],
+    [`${ALEF}PIN${ALEF}your${ALEF}Enter`, ['enter … pin']],
+    [`Enter${C(0x4e00)}your${C(0x4e00)}card${C(0x4e00)}number`, ['enter … card number']],
+    [`Enter ${C(0x30fc)} your ${C(0x30fc)} PIN`, ['enter … pin']],
+    // Words of another script between them are words, and count: a text is not read as if they weren't there
+    [`Enter ${C(0x645, 0x631, 0x62d, 0x628, 0x627)} ${C(0x645, 0x631, 0x62d, 0x628, 0x627)} ${C(0x645, 0x631, 0x62d, 0x628, 0x627)} ${C(0x645, 0x631, 0x62d, 0x628, 0x627)} ${C(0x645, 0x631, 0x62d, 0x628, 0x627)} PIN`, []],
+    // The same words in the order a reader sees them pass or not as any text would
+    [`${C(0x645, 0x631, 0x62d, 0x628, 0x627)} PayEase. Never share your PIN`, []],
+    [`${MAQAF}PIN${MAQAF}your${MAQAF}share${MAQAF}Never`, []],
     // Threats: "not" is part of the condition, and the request stands
     ['If you do not verify your BVN today, your account will be blocked.', ['verify … bvn']],
     ["If you don't send your OTP within 5 minutes, your wallet will be locked.", ['send … otp']],
@@ -335,6 +414,7 @@ function text() {
       'The text rules (SPEC.md, "Text rules"), with the tables of data.json and fold.json. fold: a text folded for matching. directions: what a text does with the order it is read in: "refused" (the text is refused with text_direction), "mixed" (its words are also read in reverse) or "plain". secret_requests: with every built-in language list on, the requests for secrets found in a text, each as "<request word> … <secret word>" in the lists\' spelling; an empty list means the text passes. The first two are launch templates and must pass. secret_requests_tuned: the same with chosen languages, extra words and allowed phrases. blocked_words: the organisation\'s own blocked words found in a text. contact_details: what is found, in the order found; `allow` is text.contact_details and `domains` is web.domains of the settings. placeholders: the {names} a text asks the phone to fill in.',
     fold,
     directions,
+    display_orders: orders,
     secret_requests: requests,
     secret_requests_tuned: tuned,
     blocked_words: blocked,
