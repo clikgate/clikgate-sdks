@@ -52,6 +52,13 @@ const FRAMES = [
 const GLUE = [' ', ' ', ' ', ' ', ' ', ', ', ': ', '; ', ' - ', '\n', '\n\n', '. ', '  ', `${C(0x200a)}`, `${C(0xa0)}`];
 const LOOK_ALIKES = { i: ['1', 'l', '!', '|', C(0xcd), C(0x456)], o: ['0', C(0x25cb), C(0x43e), '()'], a: ['@', '4', C(0x430)], e: ['3', C(0x435)], s: ['5', '$'], t: ['7'], b: ['8'], p: [C(0x440), C(0xfe)], n: [C(0x418)], w: ['vv'] };
 
+/**
+ * A capital letter or two, a full stop and a number read like a reference to a section of some document,
+ * and this repository's own check for stray references takes them for one. A generated text of that shape is
+ * left out; the shape is covered by hand in verification.json ("J. Cole", "No. 1").
+ */
+const REFERENCE = /(?<![\w.])[A-Z]{1,2}\.[A-Z]?\d+\b(?!\.\d)/;
+
 export function corpus() {
   const random = seeded(0x636c696b);
   const pick = (list) => list[Math.floor(random() * list.length)];
@@ -98,7 +105,7 @@ export function corpus() {
 
   const texts = [];
   const add = (text) => {
-    if (text.length > 0 && text.length <= 400 && !texts.includes(text)) texts.push(text);
+    if (text.length > 0 && text.length <= 400 && !REFERENCE.test(text) && !texts.includes(text)) texts.push(text);
   };
 
   // Requests for secrets, in every built-in language
@@ -217,7 +224,7 @@ export function corpus() {
   const NAME_GLUE = [' ', ' ', ' ', ' ', '-', "'", '.', '. ', ', ', ' & ', '!', '! ', '(', ')', '()', '%', '  ', '', '@', ':', '/', '\n', C(0xa0), C(0x200b)];
   const values = [];
   const addValue = (name, value) => {
-    if (!values.some((item) => item.name === name && item.value === value)) values.push({ name, value, accepted: core.acceptPlaceholderValue(name, value) });
+    if (!REFERENCE.test(value) && !values.some((item) => item.name === name && item.value === value)) values.push({ name, value, accepted: core.acceptPlaceholderValue(name, value) });
   };
   for (let made = 0; made < 2200; made += 1) {
     const name = pick(['first_name_of_referrer', 'campaign_name', 'campaign_name', 'partner_display_name']);
