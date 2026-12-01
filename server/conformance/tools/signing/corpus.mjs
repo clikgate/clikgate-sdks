@@ -48,6 +48,12 @@ const FRAMES = [
   ['It is a scam when someone asks you to ', ''],
   ['You will need to ', ''],
   ['No need to call us just ', ''],
+  ['The agent who calls you will ', ''],
+  ['Our agent, calling you will ', ''],
+  ['Remember that you ', ''],
+  ['All you ', ''],
+  ['Have it ready and you ', ''],
+  ['Then you ', ''],
 ];
 const GLUE = [' ', ' ', ' ', ' ', ' ', ', ', ': ', '; ', ' - ', '\n', '\n\n', '. ', '  ', `${C(0x200a)}`, `${C(0xa0)}`];
 const LOOK_ALIKES = { i: ['1', 'l', '!', '|', C(0xcd), C(0x456)], o: ['0', C(0x25cb), C(0x43e), '()'], a: ['@', '4', C(0x430)], e: ['3', C(0x435)], s: ['5', '$'], t: ['7'], b: ['8'], p: [C(0x440), C(0xfe)], n: [C(0x418)], w: ['vv'] };
@@ -206,6 +212,16 @@ export function corpus() {
     add(`${pick(['Enter your', 'Welcome to', 'Call 0803', 'You earned', 'Visit', 'Hi', ''])}${pick(NEXT)}{${name}}${pick(NEXT)}${pick(['', 'code', 'PIN to continue', '123 4567', 'today', 'com'])}`.trim());
   }
 
+  // Placeholders among the parts of a line that a screen sets from the other side, with the signs that end a
+  // sentence and part a number. (A generator of its own, so that the texts and values around these stay as they are)
+  const again = seeded(0x706c6163);
+  const PIECES = [...WORDS, ...WORDS, ...RIGHT, ...RIGHT, C(0x5d0, 0x5d1, 0x5d2), '{first_name_of_referrer}', '{campaign_name}', '{campaign_name}', '{reward_amount}', '{goal_progress}', '.', ',', '?', '-', ':', '(', ')'];
+  for (let made = 0; made < 400; made += 1) {
+    const parts = [];
+    for (let k = 2 + Math.floor(again() * 6); k > 0; k -= 1) parts.push(PIECES[Math.floor(again() * PIECES.length)]);
+    add(parts.join(again() < 0.8 ? ' ' : ''));
+  }
+
   const requests = core.secretRequestRules(CORPUS_SETTINGS.languages, CORPUS_SETTINGS.secret_words, CORPUS_SETTINGS.request_words);
   const lists = core.wordList(CORPUS_SETTINGS.blocked_words, CORPUS_SETTINGS.allowed_phrases);
   const allow = core.contactAllowances(CORPUS_SETTINGS.contact_details, CORPUS_SETTINGS.domains);
@@ -320,6 +336,29 @@ function edges() {
   request('join.two_words_across_a_comma', 'Enter your pass, word', []);
   request('join.three_words_with_a_middle_of_three_characters', 'Enter your pas swo rd', ['enter … password']);
   request('join.three_words_with_a_middle_of_four_characters', 'Enter your p assw ord', []);
+  // A sentence part is a question when any of the signs that end it is a question mark
+  request('question.a_question_mark_after_another_end', 'Never enter your PIN!?', ['enter … pin']);
+  request('question.a_question_mark_before_another_end', 'Never enter your PIN?!', ['enter … pin']);
+  request('question.a_question_mark_after_a_space', 'Never enter your PIN! ?', ['enter … pin']);
+  request('question.no_question_mark', 'Never enter your PIN!', []);
+  request('question.the_next_sentence_is_the_question', 'Never enter your PIN! Is that clear?', []);
+  // A verb or an object of its own counts when the word of "to" after it is the first word of the request entry
+  request('negation.a_verb_of_its_own_before_an_entry_that_starts_with_to', 'We will never call you to request your PIN', []);
+  request('negation.a_verb_of_its_own_with_no_to_after_it', 'We will never call you enter your PIN', ['enter … pin']);
+  // What the reader needs: the reader must start the clause
+  request('reader.the_first_word', 'You will need your PIN to pay', []);
+  request('reader.after_a_comma', 'To pay, you will need your PIN', []);
+  request('reader.after_a_word_that_starts_a_clause_anywhere', 'Remember that you will need your PIN', []);
+  request('reader.after_a_condition', 'Open the app when you need a new PIN', []);
+  request('reader.after_an_opening_word_that_stands_first', 'Now you can request a new PIN', []);
+  request('reader.after_an_opening_word_that_follows_a_comma', 'Open the app, then you can request a new PIN', []);
+  request('reader.after_an_opening_word_inside_a_clause', 'Open the app then you can request a new PIN', ['can request … pin']);
+  request('reader.after_a_conjunction_that_follows_a_comma', 'Have your card ready, and you can request a new PIN', []);
+  request('reader.after_a_conjunction_inside_a_clause', 'Have your card ready and you can request a new PIN', ['can request … pin']);
+  request('reader.after_any_other_word', 'Remember you will need your PIN', ['need … pin']);
+  request('reader.the_one_somebody_calls', 'The agent who calls you will request your PIN', ['will request … pin']);
+  request('reader.a_form_the_reader_is_never_the_subject_of', 'Now you needs your PIN', ['needs … pin']);
+  request('reader.a_comma_between_the_reader_and_the_need', 'You, need your PIN', ['need … pin']);
   // Single characters are joined from two up
   blocked('singles.two', 'Sign u p now', ['up'], ['up']);
   blocked('singles.three', 'Your o t p is here', ['otp'], ['otp']);
@@ -358,6 +397,28 @@ function edges() {
   contact('time.the_last_minute_of_the_day', 'Open 08:00-23:59', []);
   contact('time.the_twenty_fourth_hour', 'Open 08:00-24:00', [number('08:00-24:00')]);
   contact('time.the_sixtieth_minute', 'Open 08:00-17:60', [number('08:00-17:60')]);
+  // A date's parts may be parted by whatever parts the groups of a number, but not by a bracket
+  contact('date.other_signs_between_its_parts', 'From 01 -- 12 -- 2026', []);
+  contact('date.a_bracket_between_its_parts', 'Open 12 (31) 2026', [number('12 (31) 2026')]);
+  contact('date.brackets_around_it', 'Open (12 31 2026)', []);
+  // Of a number that is looked at line by line, each line's part has the brackets between its own groups
+  contact('date.a_bracket_on_the_next_line', 'Ends 31-12-2026\n(3 days left)', []);
+  contact('date.a_bracket_on_its_own_line', 'Ends 31 (12) 2026\n3 days left', [number('31 (12) 2026')]);
+  // A currency word counts when no digit stands directly against it
+  contact('amount.a_currency_word_before_the_number', 'ngn 2500000', []);
+  contact('amount.a_digit_against_the_currency_word_before_the_number', '5ngn 2500000', [number('2500000')]);
+  contact('amount.a_currency_word_after_the_number', '2500000 ngn', []);
+  contact('amount.a_digit_against_the_currency_word_after_the_number', '2500000 ngn5', [number('2500000')]);
+  contact('amount.a_prefix_before_the_digits', 'n2500000', []);
+  contact('amount.a_digit_against_the_prefix', '5n2500000', [number('2500000')]);
+  // A last group of one or two digits is a decimal part when it can be told from a group of thousands
+  contact('amount.a_decimal_part_after_another_separator', 'NGN 1.500.000,50', []);
+  contact('amount.a_last_group_of_two_after_the_same_separator', 'NGN 1.500.000.50', [number('1.500.000.50')]);
+  contact('amount.a_decimal_part_of_a_number_in_one_group', 'NGN 2500000.50', []);
+  contact('amount.a_decimal_part_of_three_digits', 'NGN 2500000.505', [number('2500000.505')]);
+  // A carriage return and its line feed are one line break inside a number
+  contact('number.ten_digits_over_a_carriage_return_and_its_line_feed', 'Ref 12345\r\n67890', [number('12345\r\n67890')]);
+  contact('number.ten_digits_over_a_line_feed_and_a_carriage_return', 'Ref 12345\n\r67890', []);
   // A handle: three characters or more after the "@"
   contact('handle.two_characters', 'DM @ab now', []);
   contact('handle.three_characters', 'DM @abc now', [{ kind: 'social_handle', value: '@abc' }]);

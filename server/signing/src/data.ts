@@ -463,12 +463,24 @@ export interface RequestWords {
   /** Words that ask and come after the secret (`is required`, Yoruba `fi … ránṣẹ́`). */
   readonly after: readonly string[];
   /**
-   * Words of `requests` that say what somebody needs (`need`, `requires`, `request`). With the reader as the one
-   * who needs (a word of `secondPerson` before it), such a word asks nothing: "you'll need your PIN to pay".
+   * Words of `requests` that say what somebody needs (`need`, `require`, `request`), in the form the reader
+   * takes as their subject. With the reader as the one who needs (a word of `secondPerson` before it, at the
+   * start of its clause), such a word asks nothing: "you'll need your PIN to pay".
    */
   readonly own: readonly string[];
   /** The reader: `you`. */
   readonly secondPerson: readonly string[];
+  /**
+   * Words after which a clause starts wherever they stand (`that`, `what`, `because`): the reader named right
+   * after one of them is the one who acts, not the one somebody calls. "The agent who calls you will request
+   * your PIN" has none.
+   */
+  readonly subordinators: readonly string[];
+  /**
+   * Words that start a clause only where they stand first (`all`, `now`, `then`): "all you need is your BVN",
+   * but not "the agent calling all you will request your PIN". The words of `conjunctions` count with them.
+   */
+  readonly openers: readonly string[];
   /** Words that say the opposite: `never`, `do not`. */
   readonly negations: readonly string[];
   /**
@@ -603,7 +615,10 @@ const EN_REQUESTS = [
   'by verifying',
 ];
 const EN_AFTER = ['is required', 'are required', 'is needed', 'are needed'];
-const EN_OWN = ['need', 'needs', 'require', 'requires', 'request', 'requests'];
+// (Not `needs`, `requires`, `requests`: the reader is never their subject)
+const EN_OWN = ['need', 'require', 'request'];
+const EN_SUBORDINATORS = ['that', 'what', 'whatever', 'everything', 'because', 'since', 'while', 'so'];
+const EN_OPENERS = ['all', 'now', 'then', 'here', 'also', 'today', 'but', 'first', 'next', 'finally', 'soon', 'later', 'tomorrow'];
 const EN_NEGATIONS = [
   'never',
   'not',
@@ -654,6 +669,8 @@ const ENGLISH: RequestWords = {
   after: EN_AFTER,
   own: EN_OWN,
   secondPerson: ['you', 'u'],
+  subordinators: EN_SUBORDINATORS,
+  openers: EN_OPENERS,
   negations: EN_NEGATIONS,
   subjectNegations: ['no', 'nobody', 'no one'],
   prepositions: ['from', 'at', 'in', 'of'],
@@ -686,6 +703,8 @@ const ENGLISH: RequestWords = {
 const starter = (words: Pick<RequestWords, 'requests' | 'after' | 'negations' | 'auxiliaries' | 'conditions'>): RequestWords => ({
   own: [],
   secondPerson: [],
+  subordinators: [],
+  openers: [],
   subjectNegations: [],
   prepositions: [],
   determiners: [],
@@ -722,6 +741,7 @@ export const REQUEST_WORDS: Readonly<Record<string, RequestWords>> = {
     ...ENGLISH,
     requests: [...EN_REQUESTS, 'put'],
     secondPerson: ['you', 'u', 'una'],
+    subordinators: [...EN_SUBORDINATORS, 'wetin', 'say'],
     auxiliaries: [...EN_AUXILIARIES, 'dey', 'go', 'fit', 'make'],
     linked: [...EN_LINKED, 'una'],
     softeners: [...EN_SOFTENERS, 'abeg'],
@@ -790,6 +810,8 @@ export const REQUEST_WORDS: Readonly<Record<string, RequestWords>> = {
     after: ['est requis', 'est nécessaire', 'sont requis'],
     own: [],
     secondPerson: [],
+    subordinators: [],
+    openers: [],
     negations: ['ne', 'n', 'sans', 'évitez de', 'éviter de', 'interdit de'],
     subjectNegations: [],
     prepositions: [],
