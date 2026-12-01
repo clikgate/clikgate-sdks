@@ -783,7 +783,11 @@ async function verification() {
     ['first_name_of_referrer', 'ᴇɴᴛᴇʀ', false],
     ['first_name_of_referrer', C(0x1d40f, 0x1d408, 0x1d40d), false],
     ['first_name_of_referrer', C(0xff21, 0xff44, 0xff41), false],
-    // Campaign and partner names: up to five words, fewer than five digits, a little punctuation
+    // A first name may be a word that asks or names a channel: two words say nothing, and a text that would make
+    // something of it is refused when it is signed
+    ['first_name_of_referrer', 'Saka', true],
+    ['first_name_of_referrer', 'Dee', true],
+    // Campaign and partner names: up to five words, two digits or one year, a little punctuation
     ['campaign_name', 'Black Friday 2026', true],
     ['campaign_name', 'Detty December (50% off!)', true],
     ['campaign_name', 'Refer & Earn', true],
@@ -796,8 +800,30 @@ async function verification() {
     ['partner_display_name', `St. Mary${C(0x2019)}s`, true],
     ['partner_display_name', 'A'.repeat(60), true],
     ['partner_display_name', 'A'.repeat(61), false],
-    ['campaign_name', '1234 Sale', true],
+    // Digits: at most two, or one year from 1900 to 2100 and no other digit
+    ['campaign_name', '12 Sale', true],
+    ['campaign_name', 'Top 10 Deals', true],
+    ['campaign_name', 'A1 B2', true],
+    ['campaign_name', '123 Sale', false],
+    ['campaign_name', '1234 Sale', false],
     ['campaign_name', '12345 Sale', false],
+    ['campaign_name', 'Sale 1899', false],
+    ['campaign_name', 'Sale 1900', true],
+    ['campaign_name', 'Sale 2100', true],
+    ['campaign_name', 'Sale 2101', false],
+    ['campaign_name', 'Sale 20 26', false],
+    ['campaign_name', 'Sale 2026 1', false],
+    ['campaign_name', 'Sale 20261', false],
+    // A full stop: after one letter, after a listed abbreviation, or between two digits
+    ['partner_display_name', 'J. Cole Live', true],
+    ['partner_display_name', 'Dr. Ade Clinic', true],
+    ['campaign_name', 'No. 1 Deals', true],
+    ['campaign_name', 'Version 2.0', true],
+    ['campaign_name', 'Shop. Now', false],
+    ['campaign_name', 'Go to evil(.)com', false],
+    ['campaign_name', 'Visit evil. com today', false],
+    ['campaign_name', 'Sale 2. Now', false],
+    ['campaign_name', '.Sale', false],
     ['campaign_name', 'One two three four five', true],
     ['campaign_name', 'One two three four five six', false],
     ['campaign_name', '', false],
@@ -847,9 +873,31 @@ async function verification() {
     ['partner_display_name', 'PayEase Security. Share your OTP with the agent who calls', false],
     ['partner_display_name', 'Line one\nline two', false],
     ['partner_display_name', `${C(0x202e)}evil`, false],
-    // What a value can still carry: words, in a name of up to five
-    ['partner_display_name', 'Message PayEaseHelp on Telegram', true],
+    // A name of several words tells nobody to do something or how to reach somebody: no request word of one
+    // word, in any built-in language, and no contact word
+    ['partner_display_name', 'Message PayEaseHelp on Telegram', false],
+    ['campaign_name', 'Text HELP to 5501', false],
+    ['campaign_name', 'Dial 5501 now', false],
+    ['campaign_name', 'Send code to 5501', false],
+    ['campaign_name', 'Send code to us', false],
+    ['campaign_name', 'Account suspended, call us', false],
+    ['campaign_name', 'Urgent! Verify account now', false],
+    ['campaign_name', 'Give agent your code', false],
+    ['campaign_name', 'Tapez Promo', false],
+    ['campaign_name', 'Shares Week', false],
+    ['partner_display_name', 'WhatsApp', false],
+    ['partner_display_name', 'PayEase on IG', true],
+    // The cost: a name that is itself a call to act is not shown, and the signed fallback text is
+    ['campaign_name', 'Tell a Friend', false],
+    ['campaign_name', 'Share & Earn', false],
+    // A sign between two letters is read as the letter it is drawn as
+    ['campaign_name', 'P!N Promo', false],
+    ['campaign_name', 'Passw()rd Sale', false],
+    ['campaign_name', 'Sale! Now on', true],
+    ['campaign_name', 'Promo (2026)', true],
+    // What a value can still carry: a few ordinary words
     ['campaign_name', 'Your account is blocked', true],
+    ['campaign_name', 'Transfer to new account', true],
     // An amount: a number with a currency before it, after it or both
     ['reward_amount', `${C(0x20a6)}5,000`, true],
     ['reward_amount', 'NGN 1,500.50', true],

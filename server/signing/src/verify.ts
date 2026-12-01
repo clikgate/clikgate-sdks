@@ -4,10 +4,25 @@ import { readAppLink, readAppPath, readHttpsAppLink, schemeOf } from './address.
 import { asciiLower, utf8 } from './bytes.js';
 import { MAX_CANONICAL_BYTES } from './canonical.js';
 import { readMessageDocument, readRevocationNotice, type MessageDocument, type Mode } from './document.js';
-import { CURRENCY_PREFIXES, CURRENCY_SIGNS, CURRENCY_WORDS, SKELETON, UNSAFE_SCHEMES, VALUE_MARKS, VALUE_MAX_MARKS, VALUE_SCRIPTS, VALUE_SHAPES, inRanges, type ValueScript } from './data.js';
+import {
+  CURRENCY_PREFIXES,
+  CURRENCY_SIGNS,
+  CURRENCY_WORDS,
+  INNER_SIGNS,
+  SKELETON,
+  UNSAFE_SCHEMES,
+  VALUE_ABBREVIATIONS,
+  VALUE_MARKS,
+  VALUE_MAX_MARKS,
+  VALUE_SCRIPTS,
+  VALUE_SHAPES,
+  VALUE_YEARS,
+  inRanges,
+  type ValueScript,
+} from './data.js';
 import { parsePublicKey, type PublicKey } from './keys.js';
 import { verifyDocument, type Signature } from './signature.js';
-import { fold, valueSecretWords } from './text.js';
+import { fold, valueContactWords, valueRequestWords, valueSecretWords } from './text.js';
 
 /** The most signatures a message or a notice carries. */
 export const MAX_SIGNATURES = 8;
@@ -231,12 +246,14 @@ export function valueLetterBase(codePoint: number): string {
 }
 
 const VALUE_SECRETS: readonly string[][] = valueSecretWords().map((item) => item.split(' '));
+/** What a name of several words may not hold: the request words of one word and the contact words. */
+const VALUE_PHRASE_WORDS: readonly string[][] = [...valueRequestWords(), ...valueContactWords()].map((item) => [item]);
 const VALUE_SPACES = [0x20, 0xa0, 0x202f];
 const isAsciiDigit = (codePoint: number | undefined): boolean => codePoint !== undefined && codePoint >= 0x30 && codePoint <= 0x39;
 const sameOrPlural = (unit: string, word: string): boolean => unit === word || unit === `${word}s` || unit === `${word}es`;
 
-/** True when the words of a value, as a phone reads them, hold one of the built-in secret words. */
-function holdsSecret(units: readonly string[]): boolean {
+/** True when the words of a value, as a phone reads them, hold one of `words` (each a list of one or more words). */
+function holdsWord(units: readonly string[], words: readonly string[][]): boolean {
   for (let i = 0; i < units.length; i += 1) {
     const unit = units[i] as string;
     const pair = i + 1 < units.length ? unit + (units[i + 1] as string) : null;
@@ -245,7 +262,7 @@ function holdsSecret(units: readonly string[]): boolean {
     if (unit.length === 1 && (i === 0 || (units[i - 1] as string).length !== 1)) {
       for (let j = i; j < units.length && (units[j] as string).length === 1; j += 1) run += units[j] as string;
     }
-    for (const secret of VALUE_SECRETS) {
+    for (const secret of words) {
       if (secret.length === 1) {
         const word = secret[0] as string;
         if (sameOrPlural(unit, word) || (pair !== null && sameOrPlural(pair, word)) || (run.length >= 2 && sameOrPlural(run, word))) return true;
@@ -261,6 +278,8 @@ interface NameShape {
   readonly maxCharacters: number;
   readonly maxWords: number;
   readonly maxDigits: number;
+  readonly year: boolean;
+  readonly phrase: boolean;
   readonly punctuation: string;
 }
 
@@ -270,9 +289,10 @@ function acceptName(value: string, shape: NameShape): boolean {
   if (points.length < 1 || points.length > shape.maxCharacters) return false;
   let script: ValueScript | null = null;
   let letters = 0;
-  let digits = 0;
   let words = 1;
   let marks = 0;
+  // The runs of digits, for the limit on digits and the one year
+  const runs: string[] = [];
   let previous: 'start' | 'letter' | 'mark' | 'digit' | 'space' | 'punctuation' = 'start';
   // For the address shapes: one character per code point, marks left out
   let plain = '';
@@ -282,13 +302,18 @@ function acceptName(value: string, shape: NameShape): boolean {
   // How many capital letters the unit ends with, and the case of its last letter (ASCII letters only)
   let capitals = 0;
   let lastCase: 'upper' | 'lower' | 'none' = 'none';
+  // The letters since the last character that wasn't a letter or a mark: how many, and what they are read as
+  let run = 0;
+  let runBase = '';
   const endUnit = (): void => {
     if (unit !== '') units.push(unit);
     unit = '';
     capitals = 0;
     lastCase = 'none';
   };
-  for (const point of points) {
+  const isLetterOrDigit = (point: number | undefined): boolean => point !== undefined && (isAsciiDigit(point) || scriptOf(point) !== null);
+  for (let i = 0; i < points.length; i += 1) {
+    const point = points[i] as number;
     const char = String.fromCodePoint(point);
     if (point === 0x20) {
       if (previous === 'start' || previous === 'space') return false;
@@ -297,16 +322,39 @@ function acceptName(value: string, shape: NameShape): boolean {
       endUnit();
       previous = 'space';
     } else if (isAsciiDigit(point)) {
-      digits += 1;
+      if (previous === 'digit') runs[runs.length - 1] += char;
+      else runs.push(char);
       plain += char;
       unit += SKELETON[char] ?? char;
       capitals = 0;
       lastCase = 'none';
       previous = 'digit';
     } else if (shape.punctuation.includes(char)) {
-      plain += char;
-      endUnit();
-      previous = 'punctuation';
+      // A sign between two letters or digits is read as the letter it is drawn as: "P!N", "passw()rd"
+      let end = i;
+      while (end < points.length && INNER_SIGNS.includes(String.fromCodePoint(points[end] as number)) && shape.punctuation.includes(String.fromCodePoint(points[end] as number))) end += 1;
+      if (end > i && (previous === 'letter' || previous === 'mark' || previous === 'digit') && isLetterOrDigit(points[end])) {
+        for (let j = i; j < end; j += 1) {
+          const sign = String.fromCodePoint(points[j] as number);
+          unit += SKELETON[sign] ?? '';
+          plain += sign;
+        }
+        capitals = 0;
+        lastCase = 'none';
+        previous = 'punctuation';
+        i = end - 1;
+      } else {
+        // A full stop ends an abbreviation or stands inside a number: after one letter ("J."), after a listed
+        // abbreviation ("Ltd."), or between two digits ("2.5")
+        if (char === '.') {
+          const decimal = previous === 'digit' && isAsciiDigit(points[i + 1]);
+          const short = (previous === 'letter' || previous === 'mark') && (run === 1 || VALUE_ABBREVIATIONS.includes(runBase));
+          if (!decimal && !short) return false;
+        }
+        plain += char;
+        endUnit();
+        previous = 'punctuation';
+      }
     } else if (inRanges(point, VALUE_MARKS) || (script !== null && inRanges(point, script.marks))) {
       // A mark stands on a letter, and a letter carries only a few
       if (previous !== 'letter' && previous !== 'mark') return false;
@@ -337,15 +385,27 @@ function acceptName(value: string, shape: NameShape): boolean {
       capitals = letterCase === 'upper' ? capitals + 1 : 0;
       lastCase = letterCase;
       plain += base === '.' ? 'x' : (base[0] as string);
+      if (previous !== 'letter' && previous !== 'mark') {
+        run = 0;
+        runBase = '';
+      }
+      run += 1;
+      runBase += base;
       previous = 'letter';
     }
   }
   endUnit();
-  if (previous === 'space' || letters < 1 || digits > shape.maxDigits || words > shape.maxWords) return false;
+  if (previous === 'space' || letters < 1 || words > shape.maxWords) return false;
+  // Digits: a few, or one year and nothing else
+  const digits = runs.join('').length;
+  const year = shape.year && runs.length === 1 && digits === 4 && Number(runs[0]) >= VALUE_YEARS[0] && Number(runs[0]) <= VALUE_YEARS[1];
+  if (digits > shape.maxDigits && !year) return false;
   // How a web address is written: "www." in any case; a "." with two letters straight after it; or a "." between
   // a letter and two characters that read as letters ("help.c0m", "help.1o")
   if (plain.includes('www.') || /\.[a-z]{2}/.test(plain) || /[a-z]\.[a-z013457]{2}/.test(plain)) return false;
-  return !holdsSecret(units);
+  if (holdsWord(units, VALUE_SECRETS)) return false;
+  // A name of several words may not tell the reader to do something, or how to reach somebody
+  return !(shape.phrase && holdsWord(units, VALUE_PHRASE_WORDS));
 }
 
 const currencyWord = (word: string): boolean => CURRENCY_WORDS.includes(asciiLower(word));
