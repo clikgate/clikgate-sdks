@@ -670,11 +670,17 @@ function tables() {
     max_texts: data.MAX_TEXTS,
     max_actions: data.MAX_ACTIONS,
     max_shown_text_code_points: data.MAX_SHOWN_TEXT_CODE_POINTS,
-    value_shapes: Object.fromEntries(Object.entries(data.VALUE_SHAPES).map(([name, shape]) => [name, { max_characters: shape.maxCharacters, max_words: shape.maxWords, max_digits: shape.maxDigits, punctuation: Array.from(shape.punctuation) }])),
+    value_shapes: Object.fromEntries(
+      Object.entries(data.VALUE_SHAPES).map(([name, shape]) => [name, { max_characters: shape.maxCharacters, max_words: shape.maxWords, max_digits: shape.maxDigits, year: shape.year, phrase: shape.phrase, punctuation: Array.from(shape.punctuation) }]),
+    ),
+    value_years: data.VALUE_YEARS,
+    value_abbreviations: data.VALUE_ABBREVIATIONS,
     value_marks: pairs(data.VALUE_MARKS),
     value_max_marks: data.VALUE_MAX_MARKS,
     value_letters: valueLetters(),
     value_secret_words: core.valueSecretWords(),
+    value_request_words: core.valueRequestWords(),
+    value_contact_words: core.valueContactWords(),
   };
 }
 

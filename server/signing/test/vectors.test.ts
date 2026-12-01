@@ -74,6 +74,8 @@ import {
   textDirection,
   trustedKeys,
   valueLetterBase,
+  valueContactWords,
+  valueRequestWords,
   valueSecretWords,
   verifyDocument,
   verifyManifest,
@@ -269,10 +271,14 @@ test('data.json and fold.json', () => {
     [file.value_marks, data.VALUE_MARKS],
     [file.value_max_marks, data.VALUE_MAX_MARKS],
     [file.value_secret_words, valueSecretWords()],
+    [file.value_request_words, valueRequestWords()],
+    [file.value_contact_words, valueContactWords()],
+    [file.value_years, data.VALUE_YEARS],
+    [file.value_abbreviations, data.VALUE_ABBREVIATIONS],
   ];
   for (const [fromFile, fromCore] of same) assert.deepEqual(fromFile, plain(fromCore));
   for (const [name, shape] of Object.entries(data.VALUE_SHAPES)) {
-    assert.deepEqual(file.value_shapes[name], { max_characters: shape.maxCharacters, max_words: shape.maxWords, max_digits: shape.maxDigits, punctuation: Array.from(shape.punctuation) });
+    assert.deepEqual(file.value_shapes[name], { max_characters: shape.maxCharacters, max_words: shape.maxWords, max_digits: shape.maxDigits, year: shape.year, phrase: shape.phrase, punctuation: Array.from(shape.punctuation) });
   }
   // What a phone reads each letter of a value as
   file.value_letters.forEach((script: any, index: number) => {

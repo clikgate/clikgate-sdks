@@ -3452,6 +3452,16 @@
       "accepted": false
     },
     {
+      "name": "first_name_of_referrer",
+      "value": "Saka",
+      "accepted": true
+    },
+    {
+      "name": "first_name_of_referrer",
+      "value": "Dee",
+      "accepted": true
+    },
+    {
       "name": "campaign_name",
       "value": "Black Friday 2026",
       "accepted": true
@@ -3513,12 +3523,112 @@
     },
     {
       "name": "campaign_name",
-      "value": "1234 Sale",
+      "value": "12 Sale",
       "accepted": true
     },
     {
       "name": "campaign_name",
+      "value": "Top 10 Deals",
+      "accepted": true
+    },
+    {
+      "name": "campaign_name",
+      "value": "A1 B2",
+      "accepted": true
+    },
+    {
+      "name": "campaign_name",
+      "value": "123 Sale",
+      "accepted": false
+    },
+    {
+      "name": "campaign_name",
+      "value": "1234 Sale",
+      "accepted": false
+    },
+    {
+      "name": "campaign_name",
       "value": "12345 Sale",
+      "accepted": false
+    },
+    {
+      "name": "campaign_name",
+      "value": "Sale 1899",
+      "accepted": false
+    },
+    {
+      "name": "campaign_name",
+      "value": "Sale 1900",
+      "accepted": true
+    },
+    {
+      "name": "campaign_name",
+      "value": "Sale 2100",
+      "accepted": true
+    },
+    {
+      "name": "campaign_name",
+      "value": "Sale 2101",
+      "accepted": false
+    },
+    {
+      "name": "campaign_name",
+      "value": "Sale 20 26",
+      "accepted": false
+    },
+    {
+      "name": "campaign_name",
+      "value": "Sale 2026 1",
+      "accepted": false
+    },
+    {
+      "name": "campaign_name",
+      "value": "Sale 20261",
+      "accepted": false
+    },
+    {
+      "name": "partner_display_name",
+      "value": "J. Cole Live",
+      "accepted": true
+    },
+    {
+      "name": "partner_display_name",
+      "value": "Dr. Ade Clinic",
+      "accepted": true
+    },
+    {
+      "name": "campaign_name",
+      "value": "No. 1 Deals",
+      "accepted": true
+    },
+    {
+      "name": "campaign_name",
+      "value": "Version 2.0",
+      "accepted": true
+    },
+    {
+      "name": "campaign_name",
+      "value": "Shop. Now",
+      "accepted": false
+    },
+    {
+      "name": "campaign_name",
+      "value": "Go to evil(.)com",
+      "accepted": false
+    },
+    {
+      "name": "campaign_name",
+      "value": "Visit evil. com today",
+      "accepted": false
+    },
+    {
+      "name": "campaign_name",
+      "value": "Sale 2. Now",
+      "accepted": false
+    },
+    {
+      "name": "campaign_name",
+      "value": ".Sale",
       "accepted": false
     },
     {
@@ -3754,11 +3864,101 @@
     {
       "name": "partner_display_name",
       "value": "Message PayEaseHelp on Telegram",
+      "accepted": false
+    },
+    {
+      "name": "campaign_name",
+      "value": "Text HELP to 5501",
+      "accepted": false
+    },
+    {
+      "name": "campaign_name",
+      "value": "Dial 5501 now",
+      "accepted": false
+    },
+    {
+      "name": "campaign_name",
+      "value": "Send code to 5501",
+      "accepted": false
+    },
+    {
+      "name": "campaign_name",
+      "value": "Send code to us",
+      "accepted": false
+    },
+    {
+      "name": "campaign_name",
+      "value": "Account suspended, call us",
+      "accepted": false
+    },
+    {
+      "name": "campaign_name",
+      "value": "Urgent! Verify account now",
+      "accepted": false
+    },
+    {
+      "name": "campaign_name",
+      "value": "Give agent your code",
+      "accepted": false
+    },
+    {
+      "name": "campaign_name",
+      "value": "Tapez Promo",
+      "accepted": false
+    },
+    {
+      "name": "campaign_name",
+      "value": "Shares Week",
+      "accepted": false
+    },
+    {
+      "name": "partner_display_name",
+      "value": "WhatsApp",
+      "accepted": false
+    },
+    {
+      "name": "partner_display_name",
+      "value": "PayEase on IG",
+      "accepted": true
+    },
+    {
+      "name": "campaign_name",
+      "value": "Tell a Friend",
+      "accepted": false
+    },
+    {
+      "name": "campaign_name",
+      "value": "Share & Earn",
+      "accepted": false
+    },
+    {
+      "name": "campaign_name",
+      "value": "P!N Promo",
+      "accepted": false
+    },
+    {
+      "name": "campaign_name",
+      "value": "Passw()rd Sale",
+      "accepted": false
+    },
+    {
+      "name": "campaign_name",
+      "value": "Sale! Now on",
+      "accepted": true
+    },
+    {
+      "name": "campaign_name",
+      "value": "Promo (2026)",
       "accepted": true
     },
     {
       "name": "campaign_name",
       "value": "Your account is blocked",
+      "accepted": true
+    },
+    {
+      "name": "campaign_name",
+      "value": "Transfer to new account",
       "accepted": true
     },
     {

@@ -346,12 +346,32 @@ export const VALUE_MARKS: readonly Range[] = [
   [0x350, 0x36f],
 ];
 
-/** Limits of each value. `punctuation` may stand between or after its letters. */
+/**
+ * Limits of each value. `punctuation` may stand between or after its letters. `maxDigits` is the most digits it
+ * may hold; with `year`, it may instead hold one run of four digits that is a year from `VALUE_YEARS`, and no
+ * other digit. With `phrase` it is long enough to say something, so it may hold none of `value_request_words`
+ * and `value_contact_words`.
+ */
 export const VALUE_SHAPES = {
-  first_name_of_referrer: { maxCharacters: 30, maxWords: 2, maxDigits: 0, punctuation: `-'${chars(0x2019)}` },
-  campaign_name: { maxCharacters: 60, maxWords: 5, maxDigits: 4, punctuation: `-'${chars(0x2019)}.,&()!%` },
-  partner_display_name: { maxCharacters: 60, maxWords: 5, maxDigits: 4, punctuation: `-'${chars(0x2019)}.,&()!%` },
+  first_name_of_referrer: { maxCharacters: 30, maxWords: 2, maxDigits: 0, year: false, phrase: false, punctuation: `-'${chars(0x2019)}` },
+  campaign_name: { maxCharacters: 60, maxWords: 5, maxDigits: 2, year: true, phrase: true, punctuation: `-'${chars(0x2019)}.,&()!%` },
+  partner_display_name: { maxCharacters: 60, maxWords: 5, maxDigits: 2, year: true, phrase: true, punctuation: `-'${chars(0x2019)}.,&()!%` },
 } as const;
+
+/** The years a name may hold as its one run of four digits. */
+export const VALUE_YEARS: readonly [number, number] = [1900, 2100];
+
+/** What a full stop may follow in a name, besides a single letter and a digit before another digit: `St.`, `Ltd.` (lowercase). */
+export const VALUE_ABBREVIATIONS: readonly string[] = ['st', 'dr', 'mr', 'mrs', 'ms', 'inc', 'ltd', 'co', 'no'];
+
+/**
+ * Words that tell a reader how to reach somebody: a name of several words may hold none of them, so that a
+ * value can't be "Message PayEaseHelp on Telegram" or "Text HELP to 5501".
+ */
+export const VALUE_CONTACT_WORDS: readonly string[] = [
+  'call', 'dial', 'text', 'sms', 'email', 'mail', 'message', 'dm', 'inbox', 'chat', 'whatsapp', 'telegram', 'instagram', 'facebook', 'messenger', 'twitter', 'tiktok', 'snapchat', 'signal', 'viber', 'imo', 'wechat',
+  'skype', 'gmail', 'yahoo', 'hotmail', 'outlook', 'ussd',
+];
 
 /** The most combining marks one letter of a value may carry. */
 export const VALUE_MAX_MARKS = 3;

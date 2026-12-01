@@ -63,6 +63,8 @@ export {
   secretRequestRules,
   secretRequests,
   textDirection,
+  valueContactWords,
+  valueRequestWords,
   valueSecretWords,
   withFallbacks,
   wordList,

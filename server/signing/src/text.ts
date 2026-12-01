@@ -30,6 +30,7 @@ import {
   QUESTION_MARKS,
   REPORT_REACH,
   REQUEST_GAP,
+  REQUEST_LANGUAGES,
   REQUEST_REACH,
   REQUEST_WORDS,
   RIGHT_TO_LEFT,
@@ -41,6 +42,7 @@ import {
   TOP_LEVEL_DOMAINS,
   UNICODE_TOP_LEVEL_DOMAINS,
   UNSPACED_SCRIPTS,
+  VALUE_CONTACT_WORDS,
   WARNING_REACH,
   inRanges,
 } from './data.js';
@@ -1792,6 +1794,34 @@ export function withFallbacks(value: string, fallbacks: ReadonlyMap<string, stri
       out += filled;
       i = found.end - 1;
     }
+  }
+  return out;
+}
+
+/**
+ * The built-in request words of one word as a phone compares them, in every language: what a value of several
+ * words may not hold. An entry written with `=` isn't one of them: it is a word only with its own marks, which a
+ * value's words are compared without.
+ */
+export function valueRequestWords(): string[] {
+  const out: string[] = [];
+  for (const language of REQUEST_LANGUAGES) {
+    const words = REQUEST_WORDS[language];
+    if (words === undefined) continue;
+    for (const item of entries([...words.requests, ...words.after])) {
+      const word = item.keys[0] as string;
+      if (item.kind === 'loose' && item.keys.length === 1 && /^[a-z0-9]+$/.test(word) && !out.includes(word)) out.push(word);
+    }
+  }
+  return out;
+}
+
+/** The contact words as a phone compares them. */
+export function valueContactWords(): string[] {
+  const out: string[] = [];
+  for (const item of entries(VALUE_CONTACT_WORDS)) {
+    const word = item.keys[0] as string;
+    if (item.keys.length === 1 && !out.includes(word)) out.push(word);
   }
   return out;
 }
