@@ -38,7 +38,7 @@
           "sdk": "vectors",
           "mode": "rules",
           "rules": "built-in",
-          "tables": "18.0.0-1"
+          "tables": "18.0.0-2"
         }
       }
     },
@@ -71,7 +71,7 @@
           "sdk": "vectors",
           "mode": "rules",
           "rules": "built-in",
-          "tables": "18.0.0-1"
+          "tables": "18.0.0-2"
         }
       }
     }

@@ -23,6 +23,7 @@ import {
   contactDetails,
   createSigner,
   deepLinkTarget,
+  displayOrders,
   documentsDigest,
   domainAllowed,
   ecdsaDerToRaw,
@@ -225,6 +226,10 @@ test('data.json and fold.json', () => {
     [file.right_to_left, data.RIGHT_TO_LEFT],
     [file.direction_overrides, data.DIRECTION_OVERRIDES],
     [file.direction_marks, data.DIRECTION_MARKS],
+    [file.right_to_left_marks, data.RIGHT_TO_LEFT_MARKS],
+    [file.left_to_right_mark, data.LEFT_TO_RIGHT_MARK],
+    [file.line_ends, Array.from(data.LINE_ENDS)],
+    [file.number_joiners, Array.from(data.NUMBER_JOINERS)],
     [file.skeleton, data.SKELETON],
     [file.inner_signs, Array.from(data.INNER_SIGNS)],
     [file.unspaced_scripts, data.UNSPACED_SCRIPTS],
@@ -279,6 +284,10 @@ test('text.json', () => {
   const file = vectors('text.json');
   for (const item of file.fold) assert.equal(fold(item.text), item.folded);
   for (const item of file.directions) assert.equal(textDirection(item.text), item.direction, JSON.stringify(item.text));
+  for (const item of file.display_orders) {
+    const orders = displayOrders(item.text);
+    assert.deepEqual({ from_left: orders.fromLeft, from_right: orders.fromRight }, { from_left: item.from_left, from_right: item.from_right }, JSON.stringify(item.text));
+  }
   const everything = secretRequestRules(vectors('data.json').request_languages);
   const none = wordList([], []);
   for (const item of file.secret_requests) assert.deepEqual(secretRequests(item.text, everything, none), item.found, item.text);

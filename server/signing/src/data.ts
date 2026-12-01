@@ -52,17 +52,29 @@ export const MARKS: readonly Range[] = readRanges(MARKS_TEXT);
 /** Characters from U+0080 up that end a word. Below U+0080 everything but the letters and digits does. */
 export const SEPARATORS: readonly Range[] = readRanges(SEPARATORS_TEXT);
 
-/** Letters of scripts written from right to left. */
+/**
+ * What a screen sets from right to left, or what parts a line that is set so: every code point of bidirectional
+ * class R, AL or AN, punctuation and the code points nobody is assigned to yet included. The direction marks are
+ * not in it. A text that holds one of these is read in the order it was sent and in the orders a screen shows it.
+ */
 export const RIGHT_TO_LEFT: readonly Range[] = readRanges(RIGHT_TO_LEFT_TEXT);
 
-/** Characters that force the order a text is shown in. A text that holds one is refused. */
-export const DIRECTION_OVERRIDES: readonly number[] = [0x202d, 0x202e];
+/**
+ * Invisible characters that set the order of what follows them: the embeddings, the overrides and the isolates.
+ * They nest, and no reading follows them. A text that holds one is refused.
+ */
+export const DIRECTION_OVERRIDES: readonly number[] = [0x202a, 0x202b, 0x202c, 0x202d, 0x202e, 0x2066, 0x2067, 0x2068, 0x2069];
 
 /**
- * Characters that change the order a text is shown in. They have a use only next to right-to-left letters: a text
- * that holds one and no such letter is refused, and a text with both is also read with its words in reverse.
+ * Invisible characters with a direction of their own: U+200E is set from the left, U+061C and U+200F from the
+ * right. They have a use only in a text with right-to-left characters: a text that holds one and no such
+ * character is refused. Where they are allowed they count like a visible character of their direction.
  */
-export const DIRECTION_MARKS: readonly number[] = [0x061c, 0x200e, 0x200f, 0x202a, 0x202b, 0x202c, 0x2066, 0x2067, 0x2068, 0x2069];
+export const DIRECTION_MARKS: readonly number[] = [0x061c, 0x200e, 0x200f];
+/** The direction marks that are set from the right. */
+export const RIGHT_TO_LEFT_MARKS: readonly number[] = [0x061c, 0x200f];
+/** The direction mark that is set from the left. */
+export const LEFT_TO_RIGHT_MARK = 0x200e;
 
 // WORDS
 
@@ -100,6 +112,10 @@ export const QUESTION_MARKS = `?${chars(0x061f)}`;
 export const COMMAS = `,${chars(0x060c, 0x3001)}`;
 /** Line breaks. One is a space; two or more with only spaces between them end a sentence part. */
 export const LINE_BREAKS = chars(0x0a, 0x0d, 0x0b, 0x0c, 0x85, 0x2028);
+/** What ends a line on a screen: the line breaks and the paragraph separator. Each line is set by itself. */
+export const LINE_ENDS = chars(0x0a, 0x0d, 0x0b, 0x0c, 0x85, 0x2028, 0x2029);
+/** A sign that belongs to a number when a digit stands directly on both sides of it (`1,500.50`, `12:30`). */
+export const NUMBER_JOINERS = '+-,./:';
 /** Spaces inside a line. */
 export const SPACES = chars(0x20, 0x09);
 /**
