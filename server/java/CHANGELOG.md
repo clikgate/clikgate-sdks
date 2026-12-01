@@ -5,6 +5,18 @@ All notable changes to these artifacts, which are released together. The format 
 
 ## [2.2.0] - unreleased
 
+### Message signing
+
+Your own server signs every in-app message before it can be published; your app shows only messages that carry a signature from your keys. This SDK carries the signing core (`com.clikgate.signing`) and passes every file of the shared signing vectors.
+
+- **Added:** signing turns on by itself when `CLIKGATE_SIGNING_KEY`, `CLIKGATE_SIGNING_BACKUP_KEY` and `CLIKGATE_SIGNING_TEST_KEY` are set: the client signs over an outgoing connection with its own API key, on a daemon thread that never keeps the JVM alive, and each request is signed once with several servers running. Without keys nothing changes.
+- **Added:** `Clikgate.builder().signing(s -> …)`: `key`, `backupKey`, `testKey` (secret keys, key vault references `gcp-kms://`, `aws-kms://`, `azure-kv://`, or your own `SigningKey`), `rules` (the settings file's path, a map, or `SigningRules`), `requestKey`, `allowedIps`, `trustedProxies`, `approve`, `onDecision` and `enabled(false)`. Keys in code win over the environment.
+- **Added:** `clikgate.signing()`: `handler()` (the signing route), `approvalsHandler()` (the review page of approval links), `revoke(SigningKeyRole.LIVE)`, `status()` and `isOn()`.
+- **Added:** `ClikgateSigningServlet` in `clikgate-servlet-jakarta` and `clikgate-servlet-javax`.
+- **Added:** one start-up line at INFO (`signing_on`) with the key IDs, never a key; `ClikgateLogger.info(code, message)`, which by default goes to `warn` so a logger that only shows warnings still shows it.
+- **Added:** `ServerSdkConfig.getOrganizationId()`.
+- **Note:** ECDSA P-256 keys work on every Java version. Ed25519 keys use the JDK on Java 15 and later; on Java 8 to 14 they need Bouncy Castle (`org.bouncycastle:bcprov-jdk18on`, an optional dependency) on the classpath, and without it `build()` fails with `signing_unavailable`.
+
 ### The default referral programme, programme archive and restore, one new user one programme
 
 - **Added:** `referrals().getOrCreateDefaultReferrer(GetOrCreateReferrerParams)` gets or creates the referrer in your organisation's default programme without its ID (`POST /v1/referral-programs/default/referrers`). Every organisation has a default programme in Live and one in Test, covering the website and every app. With `.appId(...)`, that app's own default programme is used when it has one, and the referrer's link opens that app.

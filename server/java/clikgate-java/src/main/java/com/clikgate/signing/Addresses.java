@@ -1,0 +1,429 @@
+package com.clikgate.signing;
+
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+import org.jspecify.annotations.Nullable;
+
+/**
+ * Addresses: one strict reader for web addresses, app paths and app links, and the patterns the rules file lists. Only
+ * a narrow, unambiguous form is accepted, so the signer and every phone agree on what the host, the path and the
+ * parameters of an address are. Anything else is refused, never repaired.
+ */
+public final class Addresses {
+  public static final int MAX_LENGTH = 2000;
+
+  private static final Pattern UNRESERVED = Pattern.compile("[A-Za-z0-9._~-]+");
+  private static final Pattern PLACEHOLDER = Pattern.compile("^\\{[a-z_]{1,40}\\}");
+  private static final Pattern LABEL = Pattern.compile("[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?");
+  private static final Pattern LAST_LABEL = Pattern.compile("[a-z]([a-z0-9-]{0,61}[a-z0-9])?");
+  private static final Pattern NAME = Pattern.compile("[A-Za-z0-9._~-]{1,100}");
+  private static final Pattern WEB_PATH_CHAR = Pattern.compile("[A-Za-z0-9._~!$&'()*+,;=:@/-]");
+  private static final Pattern WEB_VALUE_CHAR = Pattern.compile("[A-Za-z0-9._~!$'()*+,;:@/?-]");
+  private static final Pattern APP_VALUE_CHAR = Pattern.compile("[A-Za-z0-9._~+-]");
+  private static final Pattern SCHEME = Pattern.compile("^([a-z][a-z0-9+.-]{0,31})://");
+  static final Pattern CUSTOM_ACTION_KEY = Pattern.compile("[a-z][a-z0-9_]{0,59}");
+
+  private Addresses() {}
+
+  /** A parameter of an address: {@code name=value}. */
+  public static final class Parameter {
+    final String name;
+    final String value;
+
+    Parameter(String name, String value) {
+      this.name = name;
+      this.value = value;
+    }
+
+    public String getName() {
+      return name;
+    }
+
+    public String getValue() {
+      return value;
+    }
+
+    Map<String, @Nullable Object> toMap() {
+      Map<String, @Nullable Object> out = new LinkedHashMap<>();
+      out.put("name", name);
+      out.put("value", value);
+      return out;
+    }
+  }
+
+  /** A web address as read: host, path (with its leading {@code /}, or empty), parameters and fragment. */
+  public static final class WebAddress {
+    final String host;
+    final String path;
+    final List<Parameter> parameters;
+    final @Nullable String fragment;
+
+    WebAddress(String host, String path, List<Parameter> parameters, @Nullable String fragment) {
+      this.host = host;
+      this.path = path;
+      this.parameters = parameters;
+      this.fragment = fragment;
+    }
+
+    public String getHost() {
+      return host;
+    }
+
+    Map<String, @Nullable Object> toMap() {
+      Map<String, @Nullable Object> out = new LinkedHashMap<>();
+      out.put("host", host);
+      out.put("path", path);
+      out.put("parameters", maps(parameters));
+      out.put("fragment", fragment);
+      return out;
+    }
+  }
+
+  /** An app path as read: segments and parameters. */
+  public static final class AppPath {
+    final List<String> segments;
+    final List<Parameter> parameters;
+
+    AppPath(List<String> segments, List<Parameter> parameters) {
+      this.segments = segments;
+      this.parameters = parameters;
+    }
+
+    Map<String, @Nullable Object> toMap() {
+      Map<String, @Nullable Object> out = new LinkedHashMap<>();
+      out.put("segments", new ArrayList<Object>(segments));
+      out.put("parameters", maps(parameters));
+      return out;
+    }
+  }
+
+  private static List<Object> maps(List<Parameter> parameters) {
+    List<Object> out = new ArrayList<>();
+    for (Parameter p : parameters) out.add(p.toMap());
+    return out;
+  }
+
+  /** An address that was read, or why not: {@code too_long}, {@code characters}, {@code not_https}, … */
+  public static final class Read<T> {
+    final @Nullable T value;
+    final @Nullable String problem;
+
+    private Read(@Nullable T value, @Nullable String problem) {
+      this.value = value;
+      this.problem = problem;
+    }
+
+    boolean ok() {
+      return problem == null;
+    }
+
+    T value() {
+      return value;
+    }
+
+    public @Nullable String getProblem() {
+      return problem;
+    }
+  }
+
+  private static <T> Read<T> fail(String problem) {
+    return new Read<>(null, problem);
+  }
+
+  private static <T> Read<T> ok(T value) {
+    return new Read<>(value, null);
+  }
+
+  /** A host name: lowercase ASCII labels joined by dots, at least two, the last one not a number. No IP addresses. */
+  public static boolean isHost(String host) {
+    if (host.length() < 1 || host.length() > 253) return false;
+    String[] labels = host.split("\\.", -1);
+    if (labels.length < 2) return false;
+    for (int i = 0; i < labels.length; i++) {
+      Pattern pattern = i == labels.length - 1 ? LAST_LABEL : LABEL;
+      if (!pattern.matcher(labels[i]).matches()) return false;
+    }
+    return true;
+  }
+
+  private static boolean isHex(char c) {
+    return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F');
+  }
+
+  /** Checks a piece of an address one character at a time: the plain characters, percent-escapes and placeholders. */
+  private static boolean component(String text, Pattern plain, boolean placeholders, String notEscaped) {
+    List<Byte> bytes = new ArrayList<>();
+    for (int i = 0; i < text.length(); ) {
+      char c = text.charAt(i);
+      if (c == '%') {
+        if (i + 3 > text.length() || !isHex(text.charAt(i + 1)) || !isHex(text.charAt(i + 2))) return false;
+        int value = Integer.parseInt(text.substring(i + 1, i + 3), 16);
+        if (value < 0x20 || value == 0x7f || (value < 0x80 && notEscaped.indexOf((char) value) >= 0)) return false;
+        bytes.add((byte) value);
+        i += 3;
+      } else if (c == '{' && placeholders) {
+        Matcher match = PLACEHOLDER.matcher(text.substring(i));
+        if (!match.find()) return false;
+        bytes.add((byte) 0x78);
+        i += match.group().length();
+      } else if (plain.matcher(String.valueOf(c)).matches()) {
+        bytes.add((byte) c);
+        i += 1;
+      } else {
+        return false;
+      }
+    }
+    byte[] raw = new byte[bytes.size()];
+    for (int i = 0; i < raw.length; i++) raw[i] = bytes.get(i);
+    return Bytes.utf8Decode(raw) != null;
+  }
+
+  /** {@code name=value&name=value}: each name once, names from the unreserved characters. */
+  private static @Nullable List<Parameter> parameters(String query, Pattern plainValue) {
+    if (query.isEmpty()) return null;
+    List<Parameter> out = new ArrayList<>();
+    for (String pair : query.split("&", -1)) {
+      int equals = pair.indexOf('=');
+      String name = equals < 0 ? pair : pair.substring(0, equals);
+      String value = equals < 0 ? "" : pair.substring(equals + 1);
+      if (!NAME.matcher(name).matches()) return null;
+      for (Parameter item : out) {
+        if (item.name.equals(name)) return null;
+      }
+      if (!component(value, plainValue, true, "")) return null;
+      out.add(new Parameter(name, value));
+    }
+    return out;
+  }
+
+  private static boolean printable(String text) {
+    for (int i = 0; i < text.length(); i++) {
+      char c = text.charAt(i);
+      if (c < 0x21 || c > 0x7e) return false;
+    }
+    return true;
+  }
+
+  /**
+   * Reads a web address: {@code https://} + a host name + optional {@code /path}, {@code ?name=value&…} and
+   * {@code #fragment}, at most 2,000 characters.
+   */
+  public static Read<WebAddress> readWebAddress(String text) {
+    if (text.length() > MAX_LENGTH) return fail("too_long");
+    if (!printable(text) || text.contains("\\")) return fail("characters");
+    if (!text.startsWith("https://")) return fail("not_https");
+    String rest = text.substring(8);
+    int hostEnd = -1;
+    for (int i = 0; i < rest.length(); i++) {
+      char c = rest.charAt(i);
+      if (c == '/' || c == '?' || c == '#') {
+        hostEnd = i;
+        break;
+      }
+    }
+    String authority = hostEnd < 0 ? rest : rest.substring(0, hostEnd);
+    if (authority.contains("@")) return fail("user");
+    if (authority.contains(":")) return fail("port");
+    if (!isHost(authority)) return fail("host");
+    String tail = hostEnd < 0 ? "" : rest.substring(hostEnd);
+    String fragment = null;
+    int hash = tail.indexOf('#');
+    if (hash >= 0) {
+      fragment = tail.substring(hash + 1);
+      tail = tail.substring(0, hash);
+      if (!fragment.isEmpty() && !UNRESERVED.matcher(fragment).matches()) return fail("fragment");
+    }
+    List<Parameter> list = new ArrayList<>();
+    int question = tail.indexOf('?');
+    if (question >= 0) {
+      List<Parameter> parsed = parameters(tail.substring(question + 1), WEB_VALUE_CHAR);
+      if (parsed == null) return fail("parameters");
+      list = parsed;
+      tail = tail.substring(0, question);
+    }
+    if (!tail.isEmpty()) {
+      if (!component(tail, WEB_PATH_CHAR, false, "/\\.")) return fail("path");
+      for (String segment : tail.split("/", -1)) {
+        if (segment.equals(".") || segment.equals("..")) return fail("path");
+      }
+    }
+    return ok(new WebAddress(authority, tail, list, fragment));
+  }
+
+  private static Read<AppPath> readPathAndQuery(String text) {
+    int question = text.indexOf('?');
+    String path = question < 0 ? text : text.substring(0, question);
+    List<Parameter> list = new ArrayList<>();
+    if (question >= 0) {
+      List<Parameter> parsed = parameters(text.substring(question + 1), APP_VALUE_CHAR);
+      if (parsed == null) return fail("parameters");
+      list = parsed;
+    }
+    if (!path.startsWith("/")) return fail("path");
+    List<String> segments = path.equals("/") ? Collections.<String>emptyList() : java.util.Arrays.asList(path.substring(1).split("/", -1));
+    for (String segment : segments) {
+      if (!UNRESERVED.matcher(segment).matches() || segment.equals(".") || segment.equals("..")) return fail("path");
+    }
+    return ok(new AppPath(segments, list));
+  }
+
+  /** Reads an app path: {@code /segment/segment?name=value&…}. */
+  public static Read<AppPath> readAppPath(String text) {
+    if (text.length() > MAX_LENGTH) return fail("too_long");
+    if (!printable(text) || text.contains("\\") || text.contains("#")) return fail("characters");
+    return readPathAndQuery(text);
+  }
+
+  /** The scheme of {@code scheme://…}, or null when the text doesn't start with one. */
+  public static @Nullable String schemeOf(String text) {
+    Matcher match = SCHEME.matcher(text);
+    return match.find() ? match.group(1) : null;
+  }
+
+  /** Reads an app link {@code scheme://a/b?x=1} as the app path {@code /a/b?x=1}. The caller checks the scheme. */
+  public static Read<AppPath> readAppLink(String text) {
+    if (text.length() > MAX_LENGTH) return fail("too_long");
+    if (!printable(text) || text.contains("\\") || text.contains("#")) return fail("characters");
+    String scheme = schemeOf(text);
+    if (scheme == null) return fail("scheme");
+    String rest = text.substring(scheme.length() + 3);
+    if (rest.isEmpty() || rest.startsWith("/") || rest.startsWith("?")) return fail("path");
+    return readPathAndQuery("/" + rest);
+  }
+
+  /** {@code payease.com} (that host only) or {@code *.payease.com} (every host under it, not the name itself). */
+  public static final class DomainPattern {
+    final String host;
+    final boolean subdomains;
+
+    DomainPattern(String host, boolean subdomains) {
+      this.host = host;
+      this.subdomains = subdomains;
+    }
+
+    @Override
+    public String toString() {
+      return subdomains ? "*." + host : host;
+    }
+  }
+
+  public static @Nullable DomainPattern readDomainPattern(String text) {
+    boolean subdomains = text.startsWith("*.");
+    String host = subdomains ? text.substring(2) : text;
+    return isHost(host) ? new DomainPattern(host, subdomains) : null;
+  }
+
+  public static boolean domainAllowed(String host, List<DomainPattern> patterns) {
+    for (DomainPattern pattern : patterns) {
+      if (pattern.subdomains ? host.endsWith("." + pattern.host) : host.equals(pattern.host)) return true;
+    }
+    return false;
+  }
+
+  /** A listed app path: {@code /wallet/fund?amount=&source=}; {@code *} is one segment, a last {@code **} one or more. */
+  public static final class PathPattern {
+    final List<String> segments;
+    final List<String> parameters;
+
+    PathPattern(List<String> segments, List<String> parameters) {
+      this.segments = segments;
+      this.parameters = parameters;
+    }
+  }
+
+  private static @Nullable List<String> readNames(String text) {
+    if (text.equals("*")) return Collections.singletonList("*");
+    List<String> names = new ArrayList<>();
+    for (String part : text.split("&", -1)) {
+      String name = part.endsWith("=") ? part.substring(0, part.length() - 1) : part;
+      if (!NAME.matcher(name).matches() || names.contains(name)) return null;
+      names.add(name);
+    }
+    return names;
+  }
+
+  public static @Nullable PathPattern readPathPattern(String text) {
+    int question = text.indexOf('?');
+    String path = question < 0 ? text : text.substring(0, question);
+    List<String> names = question < 0 ? Collections.<String>emptyList() : readNames(text.substring(question + 1));
+    if (names == null || !path.startsWith("/")) return null;
+    List<String> segments = path.equals("/") ? Collections.<String>emptyList() : java.util.Arrays.asList(path.substring(1).split("/", -1));
+    for (int i = 0; i < segments.size(); i++) {
+      String segment = segments.get(i);
+      if (segment.equals("**")) {
+        if (i != segments.size() - 1) return null;
+      } else if (!segment.equals("*") && (!UNRESERVED.matcher(segment).matches() || segment.equals(".") || segment.equals(".."))) {
+        return null;
+      }
+    }
+    return new PathPattern(segments, names);
+  }
+
+  private static boolean pathMatches(List<String> segments, PathPattern pattern) {
+    String last = pattern.segments.isEmpty() ? null : pattern.segments.get(pattern.segments.size() - 1);
+    if ("**".equals(last)) {
+      if (segments.size() < pattern.segments.size()) return false;
+    } else if (segments.size() != pattern.segments.size()) {
+      return false;
+    }
+    for (int i = 0; i < pattern.segments.size(); i++) {
+      String expected = pattern.segments.get(i);
+      if (expected.equals("**")) return true;
+      if (!expected.equals("*") && !expected.equals(segments.get(i))) return false;
+    }
+    return true;
+  }
+
+  /** The parameter names a path may carry, from every listed pattern it matches; null when it matches none. */
+  public static @Nullable List<String> pathParameters(List<String> segments, List<PathPattern> patterns) {
+    List<String> names = null;
+    for (PathPattern pattern : patterns) {
+      if (!pathMatches(segments, pattern)) continue;
+      if (names == null) names = new ArrayList<>();
+      for (String name : pattern.parameters) {
+        if (!names.contains(name)) names.add(name);
+      }
+    }
+    return names;
+  }
+
+  /** A listed custom action: {@code open_kyc}, or {@code open_offer?offer_id=} with the value names it may carry. */
+  public static final class ActionPattern {
+    final String key;
+    final List<String> values;
+
+    ActionPattern(String key, List<String> values) {
+      this.key = key;
+      this.values = values;
+    }
+
+    Map<String, @Nullable Object> toMap() {
+      Map<String, @Nullable Object> out = new LinkedHashMap<>();
+      out.put("key", key);
+      out.put("values", new ArrayList<Object>(values));
+      return out;
+    }
+  }
+
+  public static @Nullable ActionPattern readActionPattern(String text) {
+    int question = text.indexOf('?');
+    String key = question < 0 ? text : text.substring(0, question);
+    List<String> values = question < 0 ? Collections.<String>emptyList() : readNames(text.substring(question + 1));
+    if (values == null || !CUSTOM_ACTION_KEY.matcher(key).matches()) return null;
+    return new ActionPattern(key, values);
+  }
+
+  /** The number of digits in a path segment: seven or more looks like a phone or account number. */
+  static int digitCount(String segment) {
+    int count = 0;
+    for (int i = 0; i < segment.length(); i++) {
+      if (segment.charAt(i) >= '0' && segment.charAt(i) <= '9') count++;
+    }
+    return count;
+  }
+}

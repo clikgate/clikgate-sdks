@@ -186,6 +186,7 @@ Other properties:
 - `clikgate.batch-size`, `clikgate.flush-interval`, `clikgate.max-queue-size`;
 - `clikgate.cookie.persist`, `clikgate.cookie.domain`, `clikgate.filter.enabled`, `clikgate.filter.order`;
 - `clikgate.keep-route.enabled` (default false), `clikgate.keep-route.path` (`/cg/keep`), `clikgate.keep-route.secure` (true): the `/cg/keep` route above;
+- `clikgate.signing.key`, `clikgate.signing.backup-key`, `clikgate.signing.test-key`, `clikgate.signing.rules`, `clikgate.signing.request-key`, `clikgate.signing.allowed-ips`, `clikgate.signing.enabled`, and `clikgate.signing.path` for the signing route (see Message signing);
 - `clikgate.enabled=false` turns the auto-configuration off.
 
 An `OnError` bean, if you define one, receives background failures. The full example is in `examples/spring-boot`.
@@ -257,6 +258,63 @@ WebhookEvent event = Webhooks.verify(rawBody, request.getHeader("Clikgate-Signat
 - Pass the **raw** body bytes (`@RequestBody byte[]` in Spring).
 - Deliveries are at-least-once: dedupe on `event.getId()`.
 - Use `Webhooks.verifyAny(body, header, Arrays.asList(newSecret, oldSecret))` while you rotate your own secrets.
+
+## Message signing (in-app messages)
+
+Your own server signs every in-app message before it can be published, and your app shows only messages that carry a signature from your keys. Clikgate stores and delivers signed messages but holds no signing key, so only messages your own server signed can appear in your app. Turn on approval in the settings file so a person on your team sees every message before your server signs it.
+
+**1. On by itself.** Put the three secret keys from Settings › In-app messages › Signing in the environment of the server that already runs this SDK. Nothing else to write: the client signs over an outgoing connection with its own API key, and opens no port and no route.
+
+```bash
+CLIKGATE_SIGNING_KEY=cgsk_live_…
+CLIKGATE_SIGNING_BACKUP_KEY=cgsk_backup_…
+CLIKGATE_SIGNING_TEST_KEY=cgsk_test_…
+```
+
+With several servers running, each request is signed once. Without these keys, signing stays off.
+
+**2. Keys in code**, for example from your own secrets manager. Keys given in code win, and then no key variable is read:
+
+```java
+Clikgate clikgate = Clikgate.builder()
+    .signing(s -> s.key(secrets.get("live")).backupKey(secrets.get("backup")).testKey(secrets.get("test")))
+    .build();
+```
+
+**3. Key vault references** in place of keys, in the same three variables or slots: `gcp-kms://projects/…/cryptoKeys/…`, `aws-kms://<key ARN>` or `aws-kms://REGION/alias/NAME`, `azure-kv://<vault>/keys/<name>/<version>`. The key never leaves the vault: the SDK sends it a digest and checks every signature it returns. It signs in with what the process runs as (a service account file or the metadata server; the AWS environment, web identity, container or instance credentials; an Azure managed identity, workload identity or client secret).
+
+**4. Rules.** Without a settings file the built-in rules apply (no web domain, app paths without parameters, no custom action; requests for a PIN, OTP or password and contact details are refused). Give your own `clikgate-signing.yaml` with `CLIKGATE_SIGNING_RULES` or in code:
+
+```java
+Clikgate.builder().signing(s -> s.rules("./clikgate-signing.yaml")).build();
+```
+
+In approval mode, `s.approve(request -> …)` answers from your own approval tool (`ApprovalAnswer.approved("ada@payease.com")`, `refused(…)` or `pending()`), or the settings file's `approval.webhook` / `approval.links` ask your people; `clikgate.signing().approvalsHandler()` serves the review page of the links.
+
+**5. The signing route**, for a backend without a long-lived process. Set `CLIKGATE_SIGNING_REQUEST_KEY` (the request key from Settings › Signing; `CLIKGATE_SIGNING_ALLOWED_IPS` optionally limits the callers) and mount the route:
+
+```java
+servletContext.addServlet("clikgate-sign", new ClikgateSigningServlet(clikgate)).addMapping("/clikgate/sign");
+```
+
+`ClikgateSigningServlet` is in `clikgate-servlet-jakarta` and `clikgate-servlet-javax`; elsewhere call `clikgate.signing().handler().handle(…)` with the method, headers, raw body and caller address. The route answers only requests signed with the request key.
+
+**6. Revocation.** If the main key leaks, revoke it where the backup key is loaded. The backup key takes over at once, with no app release; then put the backup key in `CLIKGATE_SIGNING_KEY` on every signing server:
+
+```java
+clikgate.signing().revoke(SigningKeyRole.LIVE);
+```
+
+**7. One start-up line** at INFO says signing is on and which keys and rules are loaded, by key ID, never the key:
+
+```
+Clikgate signing is on: live key njqwrd5z7c3fhqdz (secret key), backup key j4ifijqjvixs2b3h (secret key), test key 2hiyfhg5v3ttnvud (secret key); keys from the environment; rules built-in; mode rules; outgoing connection
+```
+
+- `clikgate.signing().status()` lists the loaded keys by key ID, where they came from, the rules and the mode; `s.onDecision(record -> …)` receives every decision for your own audit log (never the message text); `s.enabled(false)` keeps signing off.
+- A set-up that can't work fails at `build()` with a `ConfigurationException` (`signing_key_invalid`, `signing_key_wrong_slot`, `signing_rules_invalid`, `signing_request_key_invalid`, `signing_allowed_ips_invalid`, `signing_approval_not_set_up`, `signing_vault_unavailable`, `signing_unavailable`, …). No message or log line ever contains a key.
+- Keys are Ed25519 or ECDSA P-256. ECDSA works on every Java version; Ed25519 uses the JDK's own provider on Java 15 and later, and on Java 8 to 14 needs Bouncy Castle (`org.bouncycastle:bcprov-jdk18on`) on the classpath. The SDK never adds a dependency for it.
+- The formats, the settings file and the rules are in [`../signing/SPEC.md`](../signing/SPEC.md); this SDK passes every file of [`../conformance/vectors/signing`](../conformance/vectors/signing).
 
 ## Private mode
 

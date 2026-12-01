@@ -20,6 +20,11 @@ public final class ServerSdkConfig extends WireObject {
     return string("click_id_param");
   }
 
+  /** The organisation's ID ({@code org_…}). */
+  public @Nullable String getOrganizationId() {
+    return string("organization_id");
+  }
+
   public @Nullable String getMode() {
     return string("mode");
   }

@@ -23,6 +23,15 @@ public interface ClikgateLogger {
    */
   default void debug(String code, String message) {}
 
+  /**
+   * An info-level line. The SDK logs only one: the message signing start-up line ({@code signing_on}), which says
+   * signing is on and which keys (by key ID) and rules are loaded. The default sends it to {@link #warn}, so a logger
+   * that only shows warnings still shows it.
+   */
+  default void info(String code, String message) {
+    warn(code, message);
+  }
+
   /** The default: SLF4J if present, else java.util.logging. */
   static ClikgateLogger standard() {
     try {
@@ -50,6 +59,11 @@ public interface ClikgateLogger {
       @Override
       public void debug(String code, String message) {
         log(Level.FINE, code, message);
+      }
+
+      @Override
+      public void info(String code, String message) {
+        log(Level.INFO, code, message);
       }
 
       private void log(Level level, String code, String message) {
@@ -85,6 +99,16 @@ public interface ClikgateLogger {
           org.slf4j.MDC.put("clikgate_code", code);
           try {
             logger.error("{} ({})", message, code);
+          } finally {
+            org.slf4j.MDC.remove("clikgate_code");
+          }
+        }
+
+        @Override
+        public void info(String code, String message) {
+          org.slf4j.MDC.put("clikgate_code", code);
+          try {
+            logger.info("{} ({})", message, code);
           } finally {
             org.slf4j.MDC.remove("clikgate_code");
           }

@@ -15,6 +15,8 @@ import com.clikgate.internal.UserAgent;
 import com.clikgate.model.PersonIdentified;
 import com.clikgate.model.ServerSdkConfig;
 import com.clikgate.model.WebhookEvent;
+import com.clikgate.signing.ClikgateSigning;
+import com.clikgate.signing.SigningOptions;
 import java.net.URI;
 import java.time.Duration;
 import java.time.Instant;
@@ -25,6 +27,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.WeakHashMap;
 import java.util.concurrent.ThreadLocalRandom;
+import java.util.function.Consumer;
 import java.util.function.DoubleSupplier;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -68,6 +71,7 @@ public final class Clikgate implements AutoCloseable {
   private final @Nullable SocketTransport ownTransport;
   private final @Nullable String identitySecret;
   private final @Nullable Map<String, String> identitySecrets;
+  private final ClikgateSigning signing;
   private volatile boolean closed;
 
   private Clikgate(Builder b) {
@@ -135,7 +139,25 @@ public final class Clikgate implements AutoCloseable {
     this.ownTransport = own;
     this.clock = b.clock;
     Requester requester = new Requester(apiKey, baseUrl, b.timeout, b.maxRetries, UserAgent.current(), transport, b.clock, b.random);
-    this.core = new Core(requester, b.logger != null ? b.logger : ClikgateLogger.standard(), b.privateMode, b.onError);
+    ClikgateLogger logger = b.logger != null ? b.logger : ClikgateLogger.standard();
+    this.core = new Core(requester, logger, b.privateMode, b.onError);
+    Core forConfig = this.core;
+    Clock clockForSigning = b.clock;
+    // Message signing: on by itself when signing keys are set (configuration errors are thrown here)
+    this.signing =
+        ClikgateSigning.start(
+            b.signing,
+            apiKey,
+            baseUrl,
+            transport,
+            logger,
+            clockForSigning::nowMillis,
+            UserAgent.current(),
+            "clikgate-java/" + Version.VERSION,
+            () -> {
+              ServerSdkConfig cfg = forConfig.config();
+              return cfg == null ? null : cfg.getOrganizationId();
+            });
     this.sendMode = b.sendMode;
     this.sender = new GoalSender(core, b.batchSize, b.maxQueueSize, b.flushInterval);
     this.goals = new Goals(core);
@@ -248,6 +270,20 @@ public final class Clikgate implements AutoCloseable {
   /** Click-ID helpers using this client's {@code clickIdParam} (or the organisation's, from config). */
   public ClickIds clickIds() {
     return clickIds;
+  }
+
+  /**
+   * Message signing: your own server signs every in-app message before it can be published. On by itself when
+   * {@code CLIKGATE_SIGNING_KEY} (and the backup and test keys) are set, or keys are given with
+   * {@link Builder#signing(Consumer)}; off otherwise.
+   *
+   * <pre>{@code
+   * clikgate.signing().status();                          // which keys and rules are loaded (key IDs only)
+   * clikgate.signing().revoke(SigningKeyRole.LIVE);       // the main key leaked: switch to the backup key
+   * }</pre>
+   */
+  public ClikgateSigning signing() {
+    return signing;
   }
 
   /** Every API-key operation, generated from openapi.json ("advanced"). */
@@ -452,6 +488,7 @@ public final class Clikgate implements AutoCloseable {
     }
     closed = true;
     CLIENTS.remove(this);
+    signing.close();
     boolean done = flush(timeout);
     sender.stop();
     if (ownTransport != null) {
@@ -537,6 +574,7 @@ public final class Clikgate implements AutoCloseable {
     private @Nullable Map<String, String> identitySecrets;
     private Clock clock = Clock.SYSTEM;
     private DoubleSupplier random = () -> ThreadLocalRandom.current().nextDouble();
+    private @Nullable SigningOptions signing;
 
     private Builder() {}
 
@@ -659,6 +697,28 @@ public final class Clikgate implements AutoCloseable {
     /** Advanced (tests): the random source for backoff jitter, in [0, 1). */
     public Builder random(DoubleSupplier random) {
       this.random = random;
+      return this;
+    }
+
+    /**
+     * Message signing. Nothing is needed when the signing keys are in the environment; use this to change the rules or
+     * to give the keys from your own secrets manager (keys given here win over the environment).
+     *
+     * <pre>{@code
+     * Clikgate.builder().signing(s -> s.rules("./clikgate-signing.yaml")).build();
+     * Clikgate.builder().signing(s -> s.key(vault.get("live")).backupKey(vault.get("backup")).testKey(vault.get("test"))).build();
+     * }</pre>
+     */
+    public Builder signing(Consumer<SigningOptions> configure) {
+      SigningOptions options = this.signing != null ? this.signing : new SigningOptions();
+      configure.accept(options);
+      this.signing = options;
+      return this;
+    }
+
+    /** {@link #signing(Consumer)} with options made beforehand. */
+    public Builder signing(SigningOptions options) {
+      this.signing = options;
       return this;
     }
 
