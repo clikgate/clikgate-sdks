@@ -9,6 +9,8 @@ server/node/sbom.cdx.json
 server/node/*.tgz
 server/node/examples/nextjs/.next/
 server/node/examples/nextjs/next-env.d.ts
+server/signing/dist/
+server/signing/.test-dist/
 server/codegen/.cache/
 server/python/.venv/
 server/python/dist/

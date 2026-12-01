@@ -31,7 +31,7 @@ export const RULES = [
   {
     id: 'internal-url',
     binary: true,
-    re: /\bhttps?:\/\/(?:localhost|127\.0\.0\.1|\[::1\]):(?:7010|7020|8000|8100|5432|5433|6379)\b|\bhttps?:\/\/[a-z0-9.-]+\.(?:internal|local|lan|corp)\b|\b(?:staff|admin|internal|staging|stage|ops)\.clikgate\.com\b|\bclikgate\.com\/staff\b|\bhttp:\/\/(?:[a-z0-9-]+\.)*clikgate\.com\b/i,
+    re: /\bhttps?:\/\/(?:localhost|127\.0\.0\.1|\[::1\]):(?:7010|7020|8000|8100|5432|5433|6379)\b|\bhttps?:\/\/(?!metadata\.google\.internal\b)[a-z0-9.-]+\.(?:internal|local|lan|corp)\b|\b(?:staff|admin|internal|staging|stage|ops)\.clikgate\.com\b|\bclikgate\.com\/staff\b|\bhttp:\/\/(?:[a-z0-9-]+\.)*clikgate\.com\b/i,
     why: 'an internal URL (local services, internal hosts, the staff console)',
   },
   { id: 'staff', binary: true, re: /\/v1\/staff\b|\bstaff[ -](?:console|only|tool(?:s|ing)?|route)s?\b/i, why: 'a staff-only reference' },
@@ -189,6 +189,7 @@ function selfTest() {
     ['a.md', '(backend contract C11 B2.1)'],
     ['a.md', 'added in change 09 X.E15'],
     ['a.md', 'http://api.clikgate.com'],
+    ['a.ts', "const url = 'https://build.corp/x';"],
   ];
   const good = [
     ['a.ts', ' * console.log(link.short_url); // a doc example'],
@@ -200,6 +201,8 @@ function selfTest() {
     ['a.md', "runner: 'staff' (a value of the API)"],
     ['a.md', 'Exchange 09 rates'],
     ['a.md', 'cs_live_XXXX'],
+    // The metadata server of Google Cloud is a public, documented address, not one of ours
+    ['a.ts', "const METADATA = 'http://metadata.google.internal/computeMetadata/v1/instance/service-accounts/default/token';"],
   ];
   const fails = [];
   for (const [n, t] of bad) if (scanContent(n, Buffer.from(t)).length === 0) fails.push(`missed: ${n}: ${t}`);
