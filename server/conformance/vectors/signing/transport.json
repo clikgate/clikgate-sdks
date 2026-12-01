@@ -218,6 +218,12 @@
       "body": "{\"requests\":[],\"revoked_key_ids\":[],\"wait\":NaN}",
       "max_requests": 4,
       "read": null
+    },
+    {
+      "name": "a_byte_order_mark_before_the_answer",
+      "body": "\ufeff{\"requests\":[],\"revoked_key_ids\":[]}",
+      "max_requests": 4,
+      "read": null
     }
   ],
   "polls": [

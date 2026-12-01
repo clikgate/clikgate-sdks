@@ -436,7 +436,9 @@ test('requests.json', async () => {
   }
   for (const item of file.startup_lines) {
     const pick = (names: string[]) => names.map((name) => key(name).signingKey);
-    const signer = await createSigner({ key: pick(item.signer.key), backupKey: pick(item.signer.backup_key), testKey: pick(item.signer.test_key), ...(item.signer.settings === null ? {} : { rules: parseRules(item.signer.settings) }), env: {}, logger: { warn() {}, error() {} } });
+    // Settings read from a file are named by the file's path; settings given as text here stand for settings in code
+    const rules = item.signer.settings === null ? {} : item.signer.settings_path === undefined ? { rules: parseRules(item.signer.settings) } : { rules: item.signer.settings_path as string, readFile: () => item.signer.settings as string };
+    const signer = await createSigner({ key: pick(item.signer.key), backupKey: pick(item.signer.backup_key), testKey: pick(item.signer.test_key), ...rules, env: {}, logger: { warn() {}, error() {} } });
     assert.equal(signer?.startupLine(item.transport ?? undefined), item.line);
   }
   assert.match(file.route_request_key, new RegExp(`^${file.request_key_pattern}$`));

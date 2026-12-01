@@ -20,7 +20,7 @@ import {
   type Parameter,
   type Read,
 } from './address.js';
-import { codePointLength } from './bytes.js';
+import { asciiLower, codePointLength } from './bytes.js';
 import { entriesOf, isCanonicalObject, keysOf, type CanonicalObject, type CanonicalValue } from './canonical.js';
 import { MAX_ACTIONS, MAX_DOCUMENT_TEXT_CODE_POINTS, MAX_TEXTS, MAX_TEXT_CODE_POINTS, PLACEHOLDERS, SCHEMA_VERSIONS, UTM_PARAMETERS } from './data.js';
 import { pointer, type MessageDocument } from './document.js';
@@ -130,7 +130,7 @@ class Check {
   private languageAllowed(code: string): boolean {
     const allowed = this.rules.languages;
     if (allowed === null) return true;
-    const lower = code.toLowerCase();
+    const lower = asciiLower(code);
     return allowed.some((item) => lower === item || lower.startsWith(`${item}-`));
   }
 

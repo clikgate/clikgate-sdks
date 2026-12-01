@@ -3,7 +3,7 @@
 // SDK and to the standalone service, and YAML libraries disagree with each other (`no`, `on`, `010`, anchors, tags),
 // so nothing here is left to a library and nothing is guessed: an unknown setting or a construct outside the subset
 // stops the load, with the line.
-import { codePointLength, firstCodePoints, hexEncode, isWellFormed, sha256, trimSpaces, utf8, utf8Decode } from './bytes.js';
+import { asciiLower, codePointLength, firstCodePoints, hexEncode, isWellFormed, sha256, trimSpaces, utf8, utf8Decode } from './bytes.js';
 import {
   CUSTOM_ACTION_KEY,
   isClikgateLinkHost,
@@ -29,7 +29,16 @@ import { contactAllowances, secretRequestRules, wordList, type ContactAllowances
  */
 export function redact(message: string): string {
   // A run ends at a space, a tab, a line break or a quote mark, and its length is counted in code points
-  return message.replace(/cg(sk|rk)_[A-Za-z0-9_]*/g, 'cg$1_…').replace(/[^ \t\r\n"'`]{61,}/gu, (run) => `${firstCodePoints(run, 12)}…`);
+  return redactKeys(message).replace(/[^ \t\r\n"'`]{61,}/gu, (run) => `${firstCodePoints(run, 12)}…`);
+}
+
+/**
+ * The first half of {@link redact}: a secret key or a request key, whole or in part, becomes its prefix and `…`.
+ * For a text that is known not to be a key, such as the path of a settings file that was read: a path is not a
+ * secret, and is shown whole however long it is.
+ */
+export function redactKeys(text: string): string {
+  return text.replace(/cg(sk|rk)_[A-Za-z0-9_]*/g, 'cg$1_…');
 }
 
 /** A problem in the settings: what is wrong and on which line (0 when the settings came from code). */
@@ -346,7 +355,7 @@ class Reader {
     if (node.kind !== 'map') throw new RulesError(`"${where}" must be a group of settings`, node.line);
     for (const [key, child] of node.entries) {
       if (!known.includes(key)) {
-        const near = known.find((item) => item.replace(/_/g, '') === key.replace(/[_-]/g, '').toLowerCase());
+        const near = known.find((item) => item.replace(/_/g, '') === asciiLower(key.replace(/[_-]/g, '')));
         throw new RulesError(`unknown setting "${where === '' ? key : `${where}.${key}`}"${near === undefined ? '' : ` (did you mean "${near}"?)`}`, child.line || node.line);
       }
     }
@@ -496,7 +505,7 @@ function build(root: Node, source: string): Rules {
 
   const languages = top.list('languages', (value, line) => {
     if (!LANGUAGE.test(value)) throw new RulesError(`"${value}" isn't a language code: write it like en, yo or en-NG`, line);
-    return value.toLowerCase();
+    return asciiLower(value);
   });
 
   const publishers = top.group('publishers', ['email_domains', 'roles']);

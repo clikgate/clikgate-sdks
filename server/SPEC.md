@@ -1643,8 +1643,9 @@ app.post('/clikgate/sign', clikgate.signing.handler().express);
 - **Lengths are counted in code points,** and objects are walked in canonical key order, whatever the language's
   own strings and maps do.
 - **A request is JSON read by value** (7.1): `1.0` is the integer 1, the last of two equal keys counts, and `NaN`,
-  `Infinity` and an escape for half of a surrogate pair are refused. A port whose JSON library differs on any of
-  these puts its own reader in front.
+  `Infinity`, an escape for half of a surrogate pair and a byte order mark before the text are refused. A port
+  whose JSON library differs on any of these puts its own reader in front. The method and header names of the
+  route are compared with `A` to `Z` read as `a` to `z` only (15), never with the runtime's own case mapping.
 - **Keep it apart.** The signing code depends on nothing else in the SDK except the HTTP transport, the logger and
   the clock, so it can be read and audited on its own.
 - **Use the platform's own audited crypto**, never a hand-written signer: Node `node:crypto`; Python the

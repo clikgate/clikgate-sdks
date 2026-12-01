@@ -268,6 +268,16 @@ async function requests() {
     const signer = await signerFor(config);
     lines.push({ signer: { key: config.key ?? [], backup_key: config.backup_key ?? [], test_key: config.test_key ?? [], settings: config.settings ?? null }, transport: transport ?? null, line: signer.startupLine(transport) });
   }
+  // Settings read from a file: the line names the file by its path, whole, however long it is. A path is not a secret
+  {
+    const settingsPath = '/var/folders/zz/0123456789abcdefghijklmnopqrstuvwxyz/T/payease-production/config/clikgate-signing.yaml';
+    const settings = 'mode: rules\n';
+    const signer = await core.createSigner({ key: [KEYS['ed25519 live key 1'].signingKey], rules: settingsPath, readFile: () => settings, now: () => NOW * 1000, env: {}, logger: quiet, sdk: 'vectors' });
+    const line = signer.startupLine('outgoing connection');
+    expectEqual(line.includes(`; rules ${settingsPath}; mode rules; outgoing connection`), true, 'the start-up line names the settings file by its whole path');
+    expectEqual(signer.status().rules, settingsPath, 'the status names the settings file by its whole path');
+    lines.push({ signer: { key: ['ed25519 live key 1'], backup_key: [], test_key: [], settings, settings_path: settingsPath }, transport: 'outgoing connection', line });
+  }
 
   // The signing route's own checks
   const routeKey = `cgrk_${'k'.repeat(52)}`;
@@ -312,6 +322,7 @@ async function requests() {
   const noKeySigner = await core.createSigner({ key: [KEYS['ed25519 live key 1'].signingKey], now: () => NOW * 1000, env: {}, logger: quiet, sdk: 'vectors' });
   const route = [];
   const signedCall = (text) => ({ method: 'POST', headers: { 'Clikgate-Signature': core.requestSignature(utf8(text), routeKey, NOW) }, body: text, remote_address: '198.51.100.7' });
+  const withMark = new Uint8Array(Buffer.concat([Buffer.from([0xef, 0xbb, 0xbf]), Buffer.from(body, 'utf8')]));
   for (const [name, signer, which, call, status, code] of [
     ['signed', openSigner, 'open', { method: 'POST', headers: { 'Clikgate-Signature': header }, body, remote_address: '198.51.100.7' }, 200, null],
     ['header_name_in_lower_case', openSigner, 'open', { method: 'post', headers: { 'clikgate-signature': header }, body, remote_address: '198.51.100.7' }, 200, null],
@@ -338,6 +349,13 @@ async function requests() {
     ['a_key_given_twice', openSigner, 'open', signedCall(body.replace('{"protocol":1,', '{"mode":"test","protocol":1,')), 200, null],
     // An escape for half of a pair is not text every JSON reader accepts: the body is refused as not JSON
     ['an_escape_for_half_of_a_pair', openSigner, 'open', signedCall(body.replace('"Fund your wallet"', '"Fund \\ud83d your wallet"')), 400, 'invalid_json'],
+    // The method is compared with A to Z read as a to z and no other letter changed: a long s is not an "s",
+    // whatever a runtime's own upper-casing makes of it
+    ['a_method_in_mixed_case', openSigner, 'open', { method: 'Post', headers: { 'Clikgate-Signature': header }, body, remote_address: '198.51.100.7' }, 200, null],
+    ['a_method_that_only_looks_like_post', openSigner, 'open', { method: `po${C(0x17f)}t`, headers: { 'Clikgate-Signature': header }, body, remote_address: '198.51.100.7' }, 405, 'method_not_allowed'],
+    ['a_method_that_only_looks_like_post_while_signing_is_off', null, 'off', { method: `PO${C(0x17f)}T`, headers: { 'Clikgate-Signature': header }, body, remote_address: '198.51.100.7' }, 405, 'method_not_allowed'],
+    // A byte order mark before the body is not JSON either, however well the body is signed
+    ['a_byte_order_mark_before_the_body', openSigner, 'open', { method: 'POST', headers: { 'Clikgate-Signature': core.requestSignature(withMark, routeKey, NOW) }, body_base64: Buffer.from(withMark).toString('base64'), remote_address: '198.51.100.7' }, 400, 'invalid_json'],
     // NaN and Infinity are not JSON
     ['a_number_that_is_not_json', openSigner, 'open', signedCall(body.replace(`"created_at":${NOW - 5},`, '"created_at":NaN,')), 400, 'invalid_json'],
     ['bytes_that_are_not_utf8', openSigner, 'open', { method: 'POST', headers: { 'Clikgate-Signature': core.requestSignature(new Uint8Array([0x7b, 0xff, 0x7d]), routeKey, NOW) }, body_base64: 'e/99', remote_address: '198.51.100.7' }, 400, 'invalid_json'],
@@ -451,7 +469,7 @@ async function requests() {
 
   return {
     description:
-      'Signing requests (SPEC.md, "Signing requests", "Checks before signing", "Approval", "The signing route"). cases: a signer with the vector keys named in `signer` (by slot), the settings `signer.settings` (null: the built-in rules), the approval callback\'s answer `signer.approve`, the clock at `signer.now`, taking requests for `signer.modes` (null: both; a server connected with a test API key takes ["test"]), after it handled copies of this request under each of `signer.earlier_request_ids` and after being told that `signer.revoked_key_ids` are revoked, answers `request` with exactly `response`. `signer.approve`: "approved" and "refused" are answers for exactly the request\'s documents (they carry its documents_sha256, and the approver "ngozi@payease.com"); "approved_without_the_documents" is the bare word "approved"; "approved_for_other_documents" is {"decision": "approved", "documents_sha256": 64 zeros}; any other word is returned as it is. With `deterministic` false (ECDSA keys) the signatures differ each time: check that yours verify. `signer.sdk` and `signer.core` in a response name the implementation: here "vectors" and the reference core\'s version; `signer.tables` names the tables of data.json and fold.json. startup_lines: the start-up line. route_signatures: checking a Clikgate-Signature header. route: the signing route end to end, on four set-ups: "open" (a request key), "address_list" (a request key, allowed addresses 203.0.113.0/24 and 2001:db8::/32, one trusted proxy), "no_request_key" (keys but no request key) and "off" (signing is off: no keys). A request\'s body is `body` (text), `body_base64` (bytes) or `body_filler` (the byte `byte` repeated `times` times). The clock is `now` and the request key `route_request_key` (not a real key; every request key matches `request_key_pattern`, a pattern for secret scanning). addresses, address_ranges, client_addresses: the address list. key_lists: one text may hold several keys, separated by commas, spaces, tabs or line breaks, and by nothing else. emails: whether a text is an email address a request may carry. chat_texts: a text from Clikgate as it is put into a chat message.',
+      'Signing requests (SPEC.md, "Signing requests", "Checks before signing", "Approval", "The signing route"). cases: a signer with the vector keys named in `signer` (by slot), the settings `signer.settings` (null: the built-in rules), the approval callback\'s answer `signer.approve`, the clock at `signer.now`, taking requests for `signer.modes` (null: both; a server connected with a test API key takes ["test"]), after it handled copies of this request under each of `signer.earlier_request_ids` and after being told that `signer.revoked_key_ids` are revoked, answers `request` with exactly `response`. `signer.approve`: "approved" and "refused" are answers for exactly the request\'s documents (they carry its documents_sha256, and the approver "ngozi@payease.com"); "approved_without_the_documents" is the bare word "approved"; "approved_for_other_documents" is {"decision": "approved", "documents_sha256": 64 zeros}; any other word is returned as it is. With `deterministic` false (ECDSA keys) the signatures differ each time: check that yours verify. `signer.sdk` and `signer.core` in a response name the implementation: here "vectors" and the reference core\'s version; `signer.tables` names the tables of data.json and fold.json. startup_lines: the start-up line; with `signer.settings_path`, the settings were read from the file at that path, which the line shows whole. route_signatures: checking a Clikgate-Signature header. route: the signing route end to end, on four set-ups: "open" (a request key), "address_list" (a request key, allowed addresses 203.0.113.0/24 and 2001:db8::/32, one trusted proxy), "no_request_key" (keys but no request key) and "off" (signing is off: no keys). A request\'s body is `body` (text), `body_base64` (bytes) or `body_filler` (the byte `byte` repeated `times` times). The clock is `now` and the request key `route_request_key` (not a real key; every request key matches `request_key_pattern`, a pattern for secret scanning). addresses, address_ranges, client_addresses: the address list. key_lists: one text may hold several keys, separated by commas, spaces, tabs or line breaks, and by nothing else. emails: whether a text is an email address a request may carry. chat_texts: a text from Clikgate as it is put into a chat message.',
     now: NOW,
     cases: out,
     startup_lines: lines,
@@ -1048,6 +1066,7 @@ async function transport() {
     ['null', 'null', 4, null],
     ['an_escape_for_half_of_a_pair', '{"requests":[{"lease_id":"lse_1","lease_seconds":30,"request":{"id":"sgr_\\ud83d"}}]}', 4, null],
     ['a_number_that_is_not_json', '{"requests":[],"revoked_key_ids":[],"wait":NaN}', 4, null],
+    ['a_byte_order_mark_before_the_answer', `${C(0xfeff)}{"requests":[],"revoked_key_ids":[]}`, 4, null],
   ].map(([name, body, max, expected]) => {
     expectEqual(core.readLeaseAnswer(body, max), expected, `lease answer ${name}`);
     return { name, body, max_requests: max, read: expected };

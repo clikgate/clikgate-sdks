@@ -420,6 +420,28 @@ test('the review page says what every button opens: an app link by the page it n
   assert.ok((await show(button({ type: 'clikgate_link', link_id: 'lnk_9' }))).includes('Opens a Clikgate link: no destination listed'));
 });
 
+test('the review page takes GET and POST, in letters of either case, and no word that only looks like one', async () => {
+  const { signer, fetch } = await linkSetup();
+  const text = document();
+  const token = await makeToken(live.signingKey, { v: 1, type: 'approval_link', request_id: 'sgr_1', mode: 'live', documents_sha256: documentsDigest([text]), expires_at: NOW + 3600 });
+  const handed: string[] = [];
+  const page = approvalPage(signer, apiFor({ request: request([text]) }, handed), fetch);
+  const call = async (method: string) => {
+    const post = method.length === 4;
+    return page({ method, url: post ? '/approvals' : `/approvals?token=${encodeURIComponent(token)}`, headers: {}, body: post ? form({ token, decision: 'refused', approver: 'x' }) : new Uint8Array(0) });
+  };
+  assert.equal((await call('get')).status, 200);
+  assert.equal((await call('Get')).status, 200);
+  // A long s is not an "s": a runtime's own upper-casing would make this word "POST"
+  const lookAlike = await call(`po${String.fromCodePoint(0x17f)}t`);
+  assert.equal(lookAlike.status, 405);
+  assert.equal(lookAlike.headers.Allow, 'GET, POST');
+  assert.equal(handed.length, 0, 'nothing was decided');
+  assert.equal((await call('pOsT')).status, 200);
+  assert.equal(handed.length, 1);
+  assert.equal((await call('PUT')).status, 405);
+});
+
 test('the review page refuses links it did not make, expired links and a part it cannot read', async () => {
   const { signer, fetch } = await linkSetup();
   const text = document();

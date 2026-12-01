@@ -1,6 +1,7 @@
 // Why a request isn't signed (SPEC.md, "Refusals"). Each reason has a fixed code and one plain sentence for the
 // person who pressed Publish. The sentences are part of the contract: every port writes the same words, and the
 // vectors check them.
+import { asciiLower } from './bytes.js';
 import { LANGUAGE_NAMES } from './data.js';
 import type { AddressProblem } from './address.js';
 import type { ContactKind } from './text.js';
@@ -81,7 +82,7 @@ const cut = (value: string): string => {
 export function languageName(code: string): string {
   // Only the table's own entries: a code is text from a request, and must never find a member of an object
   const name = (key: string): string | undefined => (Object.prototype.hasOwnProperty.call(LANGUAGE_NAMES, key) ? LANGUAGE_NAMES[key] : undefined);
-  return name(code.toLowerCase()) ?? name((code.split('-')[0] as string).toLowerCase()) ?? code;
+  return name(asciiLower(code)) ?? name(asciiLower(code.split('-')[0] as string)) ?? code;
 }
 
 const textOf = (language: string | undefined): string => (language === undefined ? 'The text' : `The ${languageName(language)} text`);

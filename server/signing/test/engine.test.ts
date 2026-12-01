@@ -164,6 +164,25 @@ test('while no app page is listed and any may be opened, every start says so', a
   }
 });
 
+test('the settings file is named by its whole path, however long: a path is not a secret', async () => {
+  const long = '/var/folders/zz/0123456789abcdefghijklmnopqrstuvwxyz/T/payease-production/config/clikgate-signing.yaml';
+  assert.ok(long.length > 60);
+  const logger = memoryLogger();
+  const signer = await createSigner(base({ key: live.secretText, rules: long, readFile: () => 'mode: rules\n', logger }));
+  assert.ok(signer);
+  assert.equal(signer.status().rules, long);
+  signer.announce('outgoing connection');
+  assert.ok(logger.lines[0]?.message.includes(`; rules ${long}; mode rules; outgoing connection`), logger.lines[0]?.message);
+  // A file that can't be read is another matter: what stands in that variable may be a key, and the error cuts it
+  const unreadable = await createSigner(base({ key: live.secretText, rules: long, readFile: () => { throw new Error('ENOENT'); } })).then(() => '', (error: Error) => error.message);
+  assert.ok(unreadable.includes('/var/folders…') && !unreadable.includes('clikgate-signing.yaml'), unreadable);
+  // And a path that holds what could be a key never shows it, in the line or in the status
+  const withKey = `/etc/${backup.secretText}/clikgate-signing.yaml`;
+  const odd = await createSigner(base({ key: live.secretText, rules: withKey, readFile: () => 'mode: rules\n' }));
+  assert.equal(odd?.status().rules, '/etc/cgsk_…/clikgate-signing.yaml');
+  assert.ok(!(odd?.startupLine() ?? '').includes(backup.secretText.slice(12, 40)));
+});
+
 test('a signer never shows a key: not as JSON, not printed, not inspected, not in an error', async () => {
   const requestKey = `cgrk_${'k'.repeat(52)}`;
   const env = { APPROVAL_SECRET: 'whsec_do_not_print_this_secret_value', CLIKGATE_SIGNING_KEY: other.secretText };

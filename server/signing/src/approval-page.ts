@@ -8,7 +8,7 @@
 import { domainAllowed, readHttpsAppLink, readWebAddress } from './address.js';
 import { nodeFetch, type ClikgateApi } from './api.js';
 import { decisionToken, readSignedToken, type FetchLike } from './approval.js';
-import { firstCodePoints, hexEncode, sha256 } from './bytes.js';
+import { asciiLower, firstCodePoints, hexEncode, sha256 } from './bytes.js';
 import { entriesOf, isCanonicalObject, keysOf, type CanonicalObject, type CanonicalValue } from './canonical.js';
 import { documentsDigest, readMessageDocument, type MessageDocument, type Mode } from './document.js';
 import type { Signer } from './engine.js';
@@ -276,7 +276,7 @@ export interface PageRequest extends RouteRequest {
 export function approvalPage(signer: Signer, api: ClikgateApi, fetch?: FetchLike): (request: PageRequest) => Promise<RouteResponse> {
   const get = fetch ?? nodeFetch();
   return async (request) => {
-    const method = request.method.toUpperCase();
+    const method = asciiLower(request.method) === 'get' ? 'GET' : asciiLower(request.method) === 'post' ? 'POST' : '';
     if (method !== 'GET' && method !== 'POST') return { ...page(405, 'Not available', ''), headers: { ...HEADERS, Allow: 'GET, POST' } };
     const knownApprover = typeof request.approver === 'string' && request.approver !== '' ? request.approver : null;
     const form = method === 'POST' ? query(new TextDecoder().decode(request.body.subarray(0, 16_384))) : {};
