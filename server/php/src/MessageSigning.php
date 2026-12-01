@@ -157,7 +157,13 @@ final class MessageSigning
      */
     public function approvalsHandler(?ResponseFactoryInterface $responseFactory = null): Psr15\ApprovalPageHandler
     {
-        return new Psr15\ApprovalPageHandler(new ApprovalPage($this->required(), $this->api(), new TransportHttp($this->transport)), $responseFactory);
+        return new Psr15\ApprovalPageHandler($this->approvalPage(), $responseFactory);
+    }
+
+    /** The framework-neutral review page: `handle($method, $pathAndQuery, $formBody)`. */
+    public function approvalPage(): ApprovalPage
+    {
+        return new ApprovalPage($this->required(), $this->api(), new TransportHttp($this->transport));
     }
 
     /**
