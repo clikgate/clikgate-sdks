@@ -319,6 +319,34 @@ test('text.json', () => {
   for (const item of file.filled_in) assert.equal(withFallbacks(item.text, new Map(Object.entries(item.fallbacks as Record<string, string>))), item.shown, item.text);
 });
 
+test('corpus.json', () => {
+  const file = vectors('corpus.json');
+  const settings = file.settings;
+  const requests = secretRequestRules(settings.languages, settings.secret_words, settings.request_words);
+  const lists = wordList(settings.blocked_words, settings.allowed_phrases);
+  const allow = contactAllowances(settings.contact_details, settings.domains);
+  for (const item of file.texts) {
+    const direction = textDirection(item.text);
+    assert.equal(direction, item.direction, JSON.stringify(item.text));
+    assert.deepEqual(joinedPlaceholders(fold(item.text)), item.joined_placeholders, JSON.stringify(item.text));
+    // A text that hides the order it is read in is refused, and no other rule looks at it
+    if (direction === 'refused') continue;
+    assert.deepEqual(secretRequests(item.text, requests, lists), item.secret_requests, JSON.stringify(item.text));
+    assert.deepEqual(blockedWords(item.text, lists), item.blocked_words, JSON.stringify(item.text));
+    assert.deepEqual(contactDetails(item.text, allow), item.contact_details, JSON.stringify(item.text));
+  }
+  for (const item of file.values) assert.equal(acceptPlaceholderValue(item.name, item.value), item.accepted, `${item.name} ${JSON.stringify(item.value)}`);
+  const everything = secretRequestRules(vectors('data.json').request_languages);
+  const none = wordList([], []);
+  const nothing = contactAllowances([], []);
+  for (const item of file.edges) {
+    if (item.rule === 'secret_requests') assert.deepEqual(secretRequests(item.text, everything, none), item.found, item.name);
+    else if (item.rule === 'blocked_words') assert.deepEqual(blockedWords(item.text, wordList(item.blocked_words, [])), item.found, item.name);
+    else if (item.rule === 'contact_details') assert.deepEqual(contactDetails(item.text, nothing), item.found, item.name);
+    else assert.fail(`an edge of an unknown rule: ${item.rule}`);
+  }
+});
+
 test('addresses.json', () => {
   const file = vectors('addresses.json');
   for (const item of file.web) {

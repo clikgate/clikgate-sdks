@@ -1,6 +1,7 @@
 // Vectors for the rules: text folding, requests for secrets, blocked words, contact details, addresses, the
 // settings file and the checks a message goes through before it is signed.
 import { core, data, expectEqual } from './common.mjs';
+import { corpus } from './corpus.mjs';
 import { message } from './formats.mjs';
 
 const ALL = data.REQUEST_LANGUAGES;
@@ -1145,6 +1146,35 @@ const name = (message, expected) => ({ message_parts: message.split(/(?<=cgsk_|c
 const button = (action) => ({ schema_version: 1, root: { id: 'root', type: 'container', children: [{ id: 'b', type: 'button', text: 'cta', action }] } });
 const withText = (translations) => ({ translations });
 
+/**
+ * A message with one text of all five placeholders, and fallback texts of such a length that the 31 forms a
+ * phone can show the text in hold exactly 400,000 characters together. `more` is added to the text.
+ */
+function shown(more) {
+  const names = data.PLACEHOLDERS;
+  const start = `${names.map((name) => `{${name}}`).join(' and ')} `;
+  // Every form but the text as written: a form has the fallback in place of each placeholder it fills in
+  const total = (text, fallback) => {
+    let sum = 0;
+    for (let mask = 1; mask < 1 << names.length; mask += 1) {
+      sum += text.length;
+      names.forEach((name, index) => {
+        if ((mask & (1 << index)) !== 0) sum += fallback.length - (name.length + 2);
+      });
+    }
+    return sum;
+  };
+  // 80 fallbacks are filled in over the 31 forms: their length is what brings the sum to the bound. The text
+  // ends in a word that is as long as it takes for that length to be a whole number
+  let body = start;
+  for (let pad = 1; pad <= 80 && (data.MAX_SHOWN_TEXT_CODE_POINTS - total(body, '')) % 80 !== 0; pad += 1) body = `${start}${'z'.repeat(pad)}`;
+  const rest = data.MAX_SHOWN_TEXT_CODE_POINTS - total(body, '');
+  expectEqual(rest % 80, 0, 'the text of the bound case fits the bound exactly');
+  const fallback = 'a '.repeat(rest / 80 / 2).slice(0, rest / 80);
+  expectEqual(total(body, fallback), data.MAX_SHOWN_TEXT_CODE_POINTS, 'the forms of the bound case hold exactly as much as a signer reads');
+  return { translations: { en: { body: `${body}${more}` } }, placeholder_fallbacks: Object.fromEntries(names.map((name) => [name, { en: fallback }])) };
+}
+
 function checks() {
   const cases = [
     // The built-in rules
@@ -1355,9 +1385,10 @@ function checks() {
     ['limits.text_of_five_thousand_characters', null, withText({ en: { body: 'a '.repeat(2500) } }), []],
     ['limits.text_too_long', null, withText({ en: { body: 'a'.repeat(5001) } }), ['invalid_document']],
     ['limits.text_that_folds_to_too_much', null, withText({ en: { body: C(0xfdfa).repeat(600) } }), ['invalid_document']],
-    // Every filled-in form of a text is read, so they are bounded together: here five fallback texts of 5,000
-    // characters make 31 forms of one text, of more than 400,000 characters in all
-    ['limits.too_much_text_as_shown', null, { translations: { en: { body: '{first_name_of_referrer} and {campaign_name} and {partner_display_name} and {reward_amount} and {goal_progress}' } }, placeholder_fallbacks: Object.fromEntries(['first_name_of_referrer', 'campaign_name', 'partner_display_name', 'reward_amount', 'goal_progress'].map((name) => [name, { en: 'a '.repeat(2500) }])) }, ['invalid_document']],
+    // Every filled-in form of a text is read, so they are bounded together: here five fallback texts make 31
+    // forms of one text, of exactly 400,000 characters in all, and of 31 more with one more character in the text
+    ['limits.text_as_shown_at_the_bound', null, shown(''), []],
+    ['limits.too_much_text_as_shown', null, shown('!'), ['invalid_document']],
     ['limits.too_many_actions', null, { content: { schema_version: 1, root: { id: 'r', type: 'container', children: Array.from({ length: 201 }, (_, index) => ({ id: `b${index}`, type: 'button', text: 'cta', action: { type: 'close' } })) } } }, ['invalid_document']],
     ['limits.more_than_twenty_reasons', null, withText({ en: Object.fromEntries(Array.from({ length: 30 }, (_, index) => [`t${String(index).padStart(2, '0')}`, `Call 0803 123 45${String(index).padStart(2, '0')}`])) }), Array.from({ length: 20 }, () => 'contact_details')],
     // The order of the reasons is the order of the text, whatever a runtime does with keys that look like numbers
@@ -1406,6 +1437,11 @@ export async function rules() {
   const files = settingsFiles();
   return {
     'text.json': text(),
+    'corpus.json': {
+      description:
+        'A corpus for the text rules and for the values a phone fills in (SPEC.md, "Text rules", "Values filled in on the phone"), made by a seeded generator from the word lists of data.json: it says nothing about what a good text is, and exactly where each rule stops. settings: what every text of `texts` is read with (the built-in lists of every language, with these words added; `contact_details` and `domains` are what is allowed in text). texts: for each text, its `direction`, and, unless that is "refused", the requests for secrets, the blocked words and the contact details found in it, in the forms text.json describes; `joined_placeholders` are the placeholders written against what stands next to them, found in the folded text. values: whether a phone may put `value` into a text in place of the placeholder `name`. edges: one named case at each edge of a rule, read with the built-in lists of every language and nothing added: `rule` is secret_requests, blocked_words (with `blocked_words` as the list) or contact_details (nothing allowed), and `found` is the answer.',
+      ...corpus(),
+    },
     'addresses.json': addresses(),
     'rules.json': {
       description:

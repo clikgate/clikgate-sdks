@@ -184,6 +184,16 @@ async function requests() {
     ['refused.test_document_in_a_live_request', all, request([testDoc]), 'refused', ['mode_mismatch']],
     ['refused.preview_document_in_a_publish_request', all, request([previewDoc], { mode: 'test' }), 'refused', ['invalid_document']],
     ['refused.message_already_ended', live, request([core.canonicalize(message({ not_after: NOW - 1 }))]), 'refused', ['already_ended']],
+    // The end is the first second a message is no longer shown: one that ends this second has ended
+    ['refused.message_that_ends_this_second', live, request([core.canonicalize(message({ not_after: NOW }))]), 'refused', ['already_ended']],
+    ['signed.message_that_ends_in_a_second', live, request([core.canonicalize(message({ not_after: NOW + 1 }))]), 'signed', []],
+    // A request is good up to and in the second it expires
+    ['signed.request_that_expires_this_second', live, request([small], { created_at: NOW - 900, expires_at: NOW }), 'signed', []],
+    // What Clikgate reports about the organisation's link domains: a list of at most 50
+    ['signed.fifty_link_domains', live, request([small], { info: { link_domains: Array.from({ length: 50 }, (_, index) => `go${index}.payease.com`) } }), 'signed', []],
+    ['refused.fifty_one_link_domains', live, request([small], { info: { link_domains: Array.from({ length: 51 }, (_, index) => `go${index}.payease.com`) } }), 'refused', ['invalid_request']],
+    ['refused.link_domains_that_are_no_list', live, request([small], { info: { link_domains: 'go.payease.com' } }), 'refused', ['invalid_request']],
+    ['signed.link_domains_given_as_null', live, request([small], { info: { link_domains: null } }), 'signed', []],
     ['refused.setup_check_among_messages', live, request([small, check('live')]), 'refused', ['invalid_document']],
     ['refused.message_in_a_setup_check', live, request([small], { purpose: 'setup_check' }), 'refused', ['unsupported_document']],
     ['refused.request_expired', live, request([small], { created_at: NOW - 2000, expires_at: NOW - 1 }), 'refused', ['request_expired']],
@@ -584,6 +594,9 @@ async function verification() {
     ['accepted.the_worked_example', trust('live', liveKeys), {}, NOW, {}, example, 'ok'],
     ['accepted.on_ios', trust('live', liveKeys, 'ios'), {}, NOW, {}, example, 'ok'],
     ['accepted.before_its_start', trust('live', liveKeys), {}, 1796083200 - 3600, {}, example, 'ok'],
+    // The start is the first second a message may be shown, and the end the first second it may not
+    ['accepted.one_second_before_its_start', trust('live', liveKeys), {}, 1796083200 - 1, {}, example, 'ok'],
+    ['accepted.at_its_start', trust('live', liveKeys), {}, 1796083200, {}, example, 'ok'],
     ['accepted.apps_all', trust('live', liveKeys, 'ios', 'ng.anything.app'), {}, NOW, {}, await entryOf(v(1), ['ed25519 live key 1']), 'ok'],
     ['accepted.signed_by_the_backup_key', trust('live', liveKeys), {}, NOW, {}, await entryOf(v(1), ['ed25519 backup key 1']), 'ok'],
     ['accepted.second_signature_is_the_trusted_one', trust('live', liveKeys), {}, NOW, {}, await entryOf(v(1), ['ed25519 live key 9', 'ed25519 live key 1']), 'ok'],
@@ -666,7 +679,7 @@ async function verification() {
     expectEqual(result.ok ? 'ok' : result.failure, expected, `verification ${name}`);
     // A message that passed is shown only from its start, by the app's own clock; a paired test phone may see it earlier
     const mayShow = result.ok ? core.mayShowNow(result.document, app, now, options) : false;
-    if (result.ok) expectEqual(mayShow, name !== 'accepted.before_its_start', `${name}: may be shown now`);
+    if (result.ok) expectEqual(mayShow, name !== 'accepted.before_its_start' && name !== 'accepted.one_second_before_its_start', `${name}: may be shown now`);
     out.push({
       name,
       app: { signing_keys: who.keys.map((key) => KEYS[key].publicKey.text), mode: who.mode, platform: who.platform, identifier: who.identifier },
@@ -1003,6 +1016,9 @@ async function verification() {
     ['reward_amount', C(0x20a6), false],
     ['reward_amount', 'NGN', false],
     ['reward_amount', '1'.repeat(25), false],
+    // 24 characters at most: the longest amount there is, and the same with one letter more
+    ['reward_amount', 'USD 123,456,789.50 naira', true],
+    ['reward_amount', 'USD 123,456,789.50 dollar', false],
     // Made by the app itself, or not a value at all
     ['goal_progress', '2 of 3', false],
     ['customer_name', 'Ada', false],

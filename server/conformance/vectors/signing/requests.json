@@ -4540,6 +4540,560 @@
       "deterministic": true
     },
     {
+      "name": "refused.message_that_ends_this_second",
+      "signer": {
+        "key": [
+          "ed25519 live key 1"
+        ],
+        "backup_key": [],
+        "test_key": [],
+        "settings": null,
+        "approve": null,
+        "revoked_key_ids": [],
+        "earlier_request_ids": [],
+        "earlier_documents": [],
+        "modes": null,
+        "now": 1796083260
+      },
+      "request": {
+        "protocol": 1,
+        "id": "sgr_01JE0000000000000000000030",
+        "purpose": "publish",
+        "organization_id": "org_01JE0000000000000000000000",
+        "mode": "live",
+        "created_at": 1796083255,
+        "expires_at": 1796084155,
+        "publisher": {
+          "type": "user",
+          "id": "usr_01JE0000000000000000000020",
+          "email": "ada@payease.com",
+          "role": "marketing"
+        },
+        "approver": {
+          "type": "user",
+          "id": "usr_01JE0000000000000000000021",
+          "email": "tunde@payease.com",
+          "role": "admin"
+        },
+        "documents": [
+          "{\"apps\":\"all\",\"message\":{\"assets\":{},\"content\":{\"root\":{\"children\":[],\"id\":\"root\",\"type\":\"container\"},\"schema_version\":1},\"links\":{},\"schema_version\":1,\"translations\":{}},\"message_id\":\"iam_01JE0000000000000000000010\",\"mode\":\"live\",\"not_after\":1796083260,\"not_before\":null,\"org\":\"org_01JE0000000000000000000000\",\"preview\":false,\"type\":\"inapp_message\",\"v\":1,\"variant\":null,\"version\":1}"
+        ],
+        "info": {
+          "message_name": "Fund your wallet"
+        }
+      },
+      "response": {
+        "protocol": 1,
+        "id": "sgr_01JE0000000000000000000030",
+        "status": "refused",
+        "reasons": [
+          {
+            "code": "already_ended",
+            "message": "This message's end date has already passed",
+            "document": 0,
+            "path": "/not_after"
+          }
+        ],
+        "signer": {
+          "core": "1.0.0",
+          "sdk": "vectors",
+          "mode": "rules",
+          "rules": "built-in",
+          "tables": "18.0.0-2"
+        }
+      },
+      "deterministic": true
+    },
+    {
+      "name": "signed.message_that_ends_in_a_second",
+      "signer": {
+        "key": [
+          "ed25519 live key 1"
+        ],
+        "backup_key": [],
+        "test_key": [],
+        "settings": null,
+        "approve": null,
+        "revoked_key_ids": [],
+        "earlier_request_ids": [],
+        "earlier_documents": [],
+        "modes": null,
+        "now": 1796083260
+      },
+      "request": {
+        "protocol": 1,
+        "id": "sgr_01JE0000000000000000000030",
+        "purpose": "publish",
+        "organization_id": "org_01JE0000000000000000000000",
+        "mode": "live",
+        "created_at": 1796083255,
+        "expires_at": 1796084155,
+        "publisher": {
+          "type": "user",
+          "id": "usr_01JE0000000000000000000020",
+          "email": "ada@payease.com",
+          "role": "marketing"
+        },
+        "approver": {
+          "type": "user",
+          "id": "usr_01JE0000000000000000000021",
+          "email": "tunde@payease.com",
+          "role": "admin"
+        },
+        "documents": [
+          "{\"apps\":\"all\",\"message\":{\"assets\":{},\"content\":{\"root\":{\"children\":[],\"id\":\"root\",\"type\":\"container\"},\"schema_version\":1},\"links\":{},\"schema_version\":1,\"translations\":{}},\"message_id\":\"iam_01JE0000000000000000000010\",\"mode\":\"live\",\"not_after\":1796083261,\"not_before\":null,\"org\":\"org_01JE0000000000000000000000\",\"preview\":false,\"type\":\"inapp_message\",\"v\":1,\"variant\":null,\"version\":1}"
+        ],
+        "info": {
+          "message_name": "Fund your wallet"
+        }
+      },
+      "response": {
+        "protocol": 1,
+        "id": "sgr_01JE0000000000000000000030",
+        "status": "signed",
+        "signatures": [
+          [
+            {
+              "kid": "njqwrd5z7c3fhqdz",
+              "sig": "nNYJUYEI0g91Ql5MlXeyKn2sbSyMuIBGVT4s-o9TqY_dNe35csu5guf7aiJPJ5Ul7BJD-CAFhHn1xt9EzIttAA"
+            }
+          ]
+        ],
+        "signer": {
+          "core": "1.0.0",
+          "sdk": "vectors",
+          "mode": "rules",
+          "rules": "built-in",
+          "tables": "18.0.0-2"
+        }
+      },
+      "deterministic": true
+    },
+    {
+      "name": "signed.request_that_expires_this_second",
+      "signer": {
+        "key": [
+          "ed25519 live key 1"
+        ],
+        "backup_key": [],
+        "test_key": [],
+        "settings": null,
+        "approve": null,
+        "revoked_key_ids": [],
+        "earlier_request_ids": [],
+        "earlier_documents": [],
+        "modes": null,
+        "now": 1796083260
+      },
+      "request": {
+        "protocol": 1,
+        "id": "sgr_01JE0000000000000000000030",
+        "purpose": "publish",
+        "organization_id": "org_01JE0000000000000000000000",
+        "mode": "live",
+        "created_at": 1796082360,
+        "expires_at": 1796083260,
+        "publisher": {
+          "type": "user",
+          "id": "usr_01JE0000000000000000000020",
+          "email": "ada@payease.com",
+          "role": "marketing"
+        },
+        "approver": {
+          "type": "user",
+          "id": "usr_01JE0000000000000000000021",
+          "email": "tunde@payease.com",
+          "role": "admin"
+        },
+        "documents": [
+          "{\"apps\":\"all\",\"message\":{\"assets\":{},\"content\":{\"root\":{\"children\":[],\"id\":\"root\",\"type\":\"container\"},\"schema_version\":1},\"links\":{},\"schema_version\":1,\"translations\":{}},\"message_id\":\"iam_01JE0000000000000000000010\",\"mode\":\"live\",\"not_after\":1798675260,\"not_before\":null,\"org\":\"org_01JE0000000000000000000000\",\"preview\":false,\"type\":\"inapp_message\",\"v\":1,\"variant\":null,\"version\":1}"
+        ],
+        "info": {
+          "message_name": "Fund your wallet"
+        }
+      },
+      "response": {
+        "protocol": 1,
+        "id": "sgr_01JE0000000000000000000030",
+        "status": "signed",
+        "signatures": [
+          [
+            {
+              "kid": "njqwrd5z7c3fhqdz",
+              "sig": "YADav_0xsCiy3gvupmRJxrH8H4oRKc-K35FzdXn7zizyUo-kMfEzknjSV4NZmAnaU87_fgvq0SB3B9KLcbxAAw"
+            }
+          ]
+        ],
+        "signer": {
+          "core": "1.0.0",
+          "sdk": "vectors",
+          "mode": "rules",
+          "rules": "built-in",
+          "tables": "18.0.0-2"
+        }
+      },
+      "deterministic": true
+    },
+    {
+      "name": "signed.fifty_link_domains",
+      "signer": {
+        "key": [
+          "ed25519 live key 1"
+        ],
+        "backup_key": [],
+        "test_key": [],
+        "settings": null,
+        "approve": null,
+        "revoked_key_ids": [],
+        "earlier_request_ids": [],
+        "earlier_documents": [],
+        "modes": null,
+        "now": 1796083260
+      },
+      "request": {
+        "protocol": 1,
+        "id": "sgr_01JE0000000000000000000030",
+        "purpose": "publish",
+        "organization_id": "org_01JE0000000000000000000000",
+        "mode": "live",
+        "created_at": 1796083255,
+        "expires_at": 1796084155,
+        "publisher": {
+          "type": "user",
+          "id": "usr_01JE0000000000000000000020",
+          "email": "ada@payease.com",
+          "role": "marketing"
+        },
+        "approver": {
+          "type": "user",
+          "id": "usr_01JE0000000000000000000021",
+          "email": "tunde@payease.com",
+          "role": "admin"
+        },
+        "documents": [
+          "{\"apps\":\"all\",\"message\":{\"assets\":{},\"content\":{\"root\":{\"children\":[],\"id\":\"root\",\"type\":\"container\"},\"schema_version\":1},\"links\":{},\"schema_version\":1,\"translations\":{}},\"message_id\":\"iam_01JE0000000000000000000010\",\"mode\":\"live\",\"not_after\":1798675260,\"not_before\":null,\"org\":\"org_01JE0000000000000000000000\",\"preview\":false,\"type\":\"inapp_message\",\"v\":1,\"variant\":null,\"version\":1}"
+        ],
+        "info": {
+          "link_domains": [
+            "go0.payease.com",
+            "go1.payease.com",
+            "go2.payease.com",
+            "go3.payease.com",
+            "go4.payease.com",
+            "go5.payease.com",
+            "go6.payease.com",
+            "go7.payease.com",
+            "go8.payease.com",
+            "go9.payease.com",
+            "go10.payease.com",
+            "go11.payease.com",
+            "go12.payease.com",
+            "go13.payease.com",
+            "go14.payease.com",
+            "go15.payease.com",
+            "go16.payease.com",
+            "go17.payease.com",
+            "go18.payease.com",
+            "go19.payease.com",
+            "go20.payease.com",
+            "go21.payease.com",
+            "go22.payease.com",
+            "go23.payease.com",
+            "go24.payease.com",
+            "go25.payease.com",
+            "go26.payease.com",
+            "go27.payease.com",
+            "go28.payease.com",
+            "go29.payease.com",
+            "go30.payease.com",
+            "go31.payease.com",
+            "go32.payease.com",
+            "go33.payease.com",
+            "go34.payease.com",
+            "go35.payease.com",
+            "go36.payease.com",
+            "go37.payease.com",
+            "go38.payease.com",
+            "go39.payease.com",
+            "go40.payease.com",
+            "go41.payease.com",
+            "go42.payease.com",
+            "go43.payease.com",
+            "go44.payease.com",
+            "go45.payease.com",
+            "go46.payease.com",
+            "go47.payease.com",
+            "go48.payease.com",
+            "go49.payease.com"
+          ]
+        }
+      },
+      "response": {
+        "protocol": 1,
+        "id": "sgr_01JE0000000000000000000030",
+        "status": "signed",
+        "signatures": [
+          [
+            {
+              "kid": "njqwrd5z7c3fhqdz",
+              "sig": "YADav_0xsCiy3gvupmRJxrH8H4oRKc-K35FzdXn7zizyUo-kMfEzknjSV4NZmAnaU87_fgvq0SB3B9KLcbxAAw"
+            }
+          ]
+        ],
+        "signer": {
+          "core": "1.0.0",
+          "sdk": "vectors",
+          "mode": "rules",
+          "rules": "built-in",
+          "tables": "18.0.0-2"
+        }
+      },
+      "deterministic": true
+    },
+    {
+      "name": "refused.fifty_one_link_domains",
+      "signer": {
+        "key": [
+          "ed25519 live key 1"
+        ],
+        "backup_key": [],
+        "test_key": [],
+        "settings": null,
+        "approve": null,
+        "revoked_key_ids": [],
+        "earlier_request_ids": [],
+        "earlier_documents": [],
+        "modes": null,
+        "now": 1796083260
+      },
+      "request": {
+        "protocol": 1,
+        "id": "sgr_01JE0000000000000000000030",
+        "purpose": "publish",
+        "organization_id": "org_01JE0000000000000000000000",
+        "mode": "live",
+        "created_at": 1796083255,
+        "expires_at": 1796084155,
+        "publisher": {
+          "type": "user",
+          "id": "usr_01JE0000000000000000000020",
+          "email": "ada@payease.com",
+          "role": "marketing"
+        },
+        "approver": {
+          "type": "user",
+          "id": "usr_01JE0000000000000000000021",
+          "email": "tunde@payease.com",
+          "role": "admin"
+        },
+        "documents": [
+          "{\"apps\":\"all\",\"message\":{\"assets\":{},\"content\":{\"root\":{\"children\":[],\"id\":\"root\",\"type\":\"container\"},\"schema_version\":1},\"links\":{},\"schema_version\":1,\"translations\":{}},\"message_id\":\"iam_01JE0000000000000000000010\",\"mode\":\"live\",\"not_after\":1798675260,\"not_before\":null,\"org\":\"org_01JE0000000000000000000000\",\"preview\":false,\"type\":\"inapp_message\",\"v\":1,\"variant\":null,\"version\":1}"
+        ],
+        "info": {
+          "link_domains": [
+            "go0.payease.com",
+            "go1.payease.com",
+            "go2.payease.com",
+            "go3.payease.com",
+            "go4.payease.com",
+            "go5.payease.com",
+            "go6.payease.com",
+            "go7.payease.com",
+            "go8.payease.com",
+            "go9.payease.com",
+            "go10.payease.com",
+            "go11.payease.com",
+            "go12.payease.com",
+            "go13.payease.com",
+            "go14.payease.com",
+            "go15.payease.com",
+            "go16.payease.com",
+            "go17.payease.com",
+            "go18.payease.com",
+            "go19.payease.com",
+            "go20.payease.com",
+            "go21.payease.com",
+            "go22.payease.com",
+            "go23.payease.com",
+            "go24.payease.com",
+            "go25.payease.com",
+            "go26.payease.com",
+            "go27.payease.com",
+            "go28.payease.com",
+            "go29.payease.com",
+            "go30.payease.com",
+            "go31.payease.com",
+            "go32.payease.com",
+            "go33.payease.com",
+            "go34.payease.com",
+            "go35.payease.com",
+            "go36.payease.com",
+            "go37.payease.com",
+            "go38.payease.com",
+            "go39.payease.com",
+            "go40.payease.com",
+            "go41.payease.com",
+            "go42.payease.com",
+            "go43.payease.com",
+            "go44.payease.com",
+            "go45.payease.com",
+            "go46.payease.com",
+            "go47.payease.com",
+            "go48.payease.com",
+            "go49.payease.com",
+            "go50.payease.com"
+          ]
+        }
+      },
+      "response": {
+        "protocol": 1,
+        "id": "sgr_01JE0000000000000000000030",
+        "status": "refused",
+        "reasons": [
+          {
+            "code": "invalid_request",
+            "message": "Clikgate sent a signing request the signing service can't read"
+          }
+        ],
+        "signer": {
+          "core": "1.0.0",
+          "sdk": "vectors",
+          "mode": "rules",
+          "rules": "built-in",
+          "tables": "18.0.0-2"
+        }
+      },
+      "deterministic": true
+    },
+    {
+      "name": "refused.link_domains_that_are_no_list",
+      "signer": {
+        "key": [
+          "ed25519 live key 1"
+        ],
+        "backup_key": [],
+        "test_key": [],
+        "settings": null,
+        "approve": null,
+        "revoked_key_ids": [],
+        "earlier_request_ids": [],
+        "earlier_documents": [],
+        "modes": null,
+        "now": 1796083260
+      },
+      "request": {
+        "protocol": 1,
+        "id": "sgr_01JE0000000000000000000030",
+        "purpose": "publish",
+        "organization_id": "org_01JE0000000000000000000000",
+        "mode": "live",
+        "created_at": 1796083255,
+        "expires_at": 1796084155,
+        "publisher": {
+          "type": "user",
+          "id": "usr_01JE0000000000000000000020",
+          "email": "ada@payease.com",
+          "role": "marketing"
+        },
+        "approver": {
+          "type": "user",
+          "id": "usr_01JE0000000000000000000021",
+          "email": "tunde@payease.com",
+          "role": "admin"
+        },
+        "documents": [
+          "{\"apps\":\"all\",\"message\":{\"assets\":{},\"content\":{\"root\":{\"children\":[],\"id\":\"root\",\"type\":\"container\"},\"schema_version\":1},\"links\":{},\"schema_version\":1,\"translations\":{}},\"message_id\":\"iam_01JE0000000000000000000010\",\"mode\":\"live\",\"not_after\":1798675260,\"not_before\":null,\"org\":\"org_01JE0000000000000000000000\",\"preview\":false,\"type\":\"inapp_message\",\"v\":1,\"variant\":null,\"version\":1}"
+        ],
+        "info": {
+          "link_domains": "go.payease.com"
+        }
+      },
+      "response": {
+        "protocol": 1,
+        "id": "sgr_01JE0000000000000000000030",
+        "status": "refused",
+        "reasons": [
+          {
+            "code": "invalid_request",
+            "message": "Clikgate sent a signing request the signing service can't read"
+          }
+        ],
+        "signer": {
+          "core": "1.0.0",
+          "sdk": "vectors",
+          "mode": "rules",
+          "rules": "built-in",
+          "tables": "18.0.0-2"
+        }
+      },
+      "deterministic": true
+    },
+    {
+      "name": "signed.link_domains_given_as_null",
+      "signer": {
+        "key": [
+          "ed25519 live key 1"
+        ],
+        "backup_key": [],
+        "test_key": [],
+        "settings": null,
+        "approve": null,
+        "revoked_key_ids": [],
+        "earlier_request_ids": [],
+        "earlier_documents": [],
+        "modes": null,
+        "now": 1796083260
+      },
+      "request": {
+        "protocol": 1,
+        "id": "sgr_01JE0000000000000000000030",
+        "purpose": "publish",
+        "organization_id": "org_01JE0000000000000000000000",
+        "mode": "live",
+        "created_at": 1796083255,
+        "expires_at": 1796084155,
+        "publisher": {
+          "type": "user",
+          "id": "usr_01JE0000000000000000000020",
+          "email": "ada@payease.com",
+          "role": "marketing"
+        },
+        "approver": {
+          "type": "user",
+          "id": "usr_01JE0000000000000000000021",
+          "email": "tunde@payease.com",
+          "role": "admin"
+        },
+        "documents": [
+          "{\"apps\":\"all\",\"message\":{\"assets\":{},\"content\":{\"root\":{\"children\":[],\"id\":\"root\",\"type\":\"container\"},\"schema_version\":1},\"links\":{},\"schema_version\":1,\"translations\":{}},\"message_id\":\"iam_01JE0000000000000000000010\",\"mode\":\"live\",\"not_after\":1798675260,\"not_before\":null,\"org\":\"org_01JE0000000000000000000000\",\"preview\":false,\"type\":\"inapp_message\",\"v\":1,\"variant\":null,\"version\":1}"
+        ],
+        "info": {
+          "link_domains": null
+        }
+      },
+      "response": {
+        "protocol": 1,
+        "id": "sgr_01JE0000000000000000000030",
+        "status": "signed",
+        "signatures": [
+          [
+            {
+              "kid": "njqwrd5z7c3fhqdz",
+              "sig": "YADav_0xsCiy3gvupmRJxrH8H4oRKc-K35FzdXn7zizyUo-kMfEzknjSV4NZmAnaU87_fgvq0SB3B9KLcbxAAw"
+            }
+          ]
+        ],
+        "signer": {
+          "core": "1.0.0",
+          "sdk": "vectors",
+          "mode": "rules",
+          "rules": "built-in",
+          "tables": "18.0.0-2"
+        }
+      },
+      "deterministic": true
+    },
+    {
       "name": "refused.setup_check_among_messages",
       "signer": {
         "key": [
