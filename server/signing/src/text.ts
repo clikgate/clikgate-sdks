@@ -22,7 +22,6 @@ import {
   MARKS,
   NEGATION_REACH,
   NUMBER_JOINERS,
-  NUMBER_SEPARATORS,
   PLACEHOLDERS,
   PLACEHOLDER_SIGNS,
   PLACEHOLDER_SOFT_SIGNS,
@@ -1328,6 +1327,30 @@ function isDate(groups: readonly string[]): boolean {
   return year(a) && short(b) && short(c) && inRange(b, 1, 12) && inRange(c, 1, 31);
 }
 
+/** `8:00`, `08:00`, `23:59:59`: an hour of one or two digits, then minutes, then perhaps seconds, joined by colons and nothing else. */
+function isTime(groups: readonly string[], separators: readonly string[]): boolean {
+  if (groups.length !== 2 && groups.length !== 3) return false;
+  const [hour, ...rest] = groups as [string, ...string[]];
+  if (hour.length > 2 || !inRange(hour, 0, 23)) return false;
+  return rest.every((group) => group.length === 2 && inRange(group, 0, 59)) && separators.every((separator) => separator === ':');
+}
+
+/**
+ * A date, a time, or two of them side by side: `2026-12-31 23:59`, `08:00-17:00`, `01/12/2026 - 31/12/2026`.
+ * The groups are parted into one piece of two or three groups, or into two such pieces; each piece is a date or
+ * a time, and what stands between the two pieces may be anything a number allows.
+ */
+function isDatesAndTimes(groups: readonly string[], separators: readonly string[]): boolean {
+  const piece = (from: number, to: number): boolean => isDate(groups.slice(from, to)) || isTime(groups.slice(from, to), separators.slice(from, to - 1));
+  const sizes = [2, 3];
+  for (const first of sizes) {
+    if (first > groups.length || !piece(0, first)) continue;
+    if (first === groups.length) return true;
+    if (sizes.includes(groups.length - first) && piece(first, groups.length)) return true;
+  }
+  return false;
+}
+
 /** The groups without a decimal part: `1,500.50` is `1`, `500`; `1500,5` is `1500`. */
 function wholePart(groups: readonly string[], separators: readonly string[]): { groups: string[]; separators: string[] } {
   const last = separators[separators.length - 1];
@@ -1346,17 +1369,21 @@ function grouped(groups: readonly string[], separators: readonly string[], by: r
   return groups.slice(1).every((group) => group.length === 3);
 }
 
-/** `5,000,000`: a count written with commas, never a phone number. */
+/** The most digits a count or an amount holds before its decimal part: a longer number is taken for a phone or account number. */
+const MAX_AMOUNT_DIGITS = 9;
+
+/** `5,000,000`: a count written with commas, of at most nine digits. */
 function commaGrouped(groups: readonly string[], separators: readonly string[]): boolean {
   const whole = wholePart(groups, separators);
-  return grouped(whole.groups, whole.separators, [',']);
+  return whole.groups.join('').length <= MAX_AMOUNT_DIGITS && grouped(whole.groups, whole.separators, [',']);
 }
 
-/** No leading zero, and either at most nine digits in one group or thousands in threes. */
+/** No leading zero and at most nine digits: in one group, or with its thousands in threes. */
 function looksLikeAmount(groups: readonly string[], separators: readonly string[]): boolean {
   const whole = wholePart(groups, separators);
   const first = whole.groups[0] as string;
-  if (whole.groups.length === 1) return first.length <= 9 && (first === '0' || !first.startsWith('0'));
+  if (whole.groups.join('').length > MAX_AMOUNT_DIGITS) return false;
+  if (whole.groups.length === 1) return first === '0' || !first.startsWith('0');
   return grouped(whole.groups, whole.separators, [',', '.', ' ']);
 }
 
@@ -1444,12 +1471,15 @@ function contactsIn(folded: string, allow: ContactAllowances, add: (kind: Contac
       i = end;
       continue;
     }
-    if (!isLabel(chars[i]) || isLabel(before) || before === '.' || before === '@') continue;
+    // A dot before it hides nothing: ".evil.com" is looked at like "evil.com"
+    if (!isLabel(chars[i]) || isLabel(before) || before === '@') continue;
     const target = host(i);
     const last = target.labels[target.labels.length - 1] as string;
     const second = target.labels[target.labels.length - 2];
     const path = chars[target.end] === '/';
-    const isAddress = target.labels.length >= 2 && second !== undefined && /[^0-9-]/.test(second) && !isLabel(chars[target.end]) && (target.labels[0] === 'www' || TLDS.has(last));
+    // "5.am" and "10.pm" are times of day, and the only numbers before a top-level domain that are no address
+    const hour = target.labels.length === 2 && second !== undefined && /^[0-9]{1,2}$/.test(second) && (last === 'am' || last === 'pm');
+    const isAddress = target.labels.length >= 2 && !hour && !isLabel(chars[target.end]) && (target.labels[0] === 'www' || TLDS.has(last));
     if (isAddress) {
       const end = path ? untilSpace(target.end) : target.end;
       take(i, end);
@@ -1467,21 +1497,6 @@ function contactsIn(folded: string, allow: ContactAllowances, add: (kind: Contac
     if (end - i - 1 < 3) continue;
     const item = slice(i, end);
     if (!allowedText(item)) add('social_handle', item);
-  }
-
-  // Dial codes: *123#, *123*4*5#, #123#
-  for (let i = 0; i < length; i += 1) {
-    if ((chars[i] !== '*' && chars[i] !== '#') || !isDigit(chars[i + 1])) continue;
-    let at = i;
-    while ((chars[at] === '*' || chars[at] === '#') && isDigit(chars[at + 1])) {
-      at += 1;
-      while (isDigit(chars[at])) at += 1;
-    }
-    if (chars[at] !== '#') continue;
-    const item = slice(i, at + 1);
-    take(i, at + 1);
-    if (!allowedText(item)) add('ussd_code', item);
-    i = at;
   }
 
   // Letters written for digits inside a run of digits: "O8O3 l23 4567"
@@ -1502,6 +1517,33 @@ function contactsIn(folded: string, allow: ContactAllowances, add: (kind: Contac
       for (let j = i; j < end; j += 1) digits[j] = DIGIT_LETTERS[chars[j] as string] ?? (chars[j] as string);
     }
     i = end;
+  }
+
+  // Dial codes: *123#, *123*4*5#, #123#, with spaces or without ("* 901 #"), and with letters read as digits ("*9O1#")
+  const pastSpaces = (from: number): number => {
+    let at = from;
+    while (chars[at] !== undefined && SPACES.includes(chars[at] as string)) at += 1;
+    return at;
+  };
+  for (let i = 0; i < length; i += 1) {
+    if ((chars[i] !== '*' && chars[i] !== '#') || taken[i] === 1) continue;
+    let at = i;
+    let spaced = false;
+    for (;;) {
+      const from = pastSpaces(at + 1);
+      let to = from;
+      while (isDigit(digits[to])) to += 1;
+      const sign = pastSpaces(to);
+      if (to === from || (chars[sign] !== '*' && chars[sign] !== '#')) break;
+      if (from !== at + 1 || sign !== to) spaced = true;
+      at = sign;
+    }
+    // A code ends with "#". Written with spaces, it is one only when no letter or digit follows it ("* 500 #winners")
+    if (at === i || chars[at] !== '#' || (spaced && isAsciiWord(chars[at + 1]))) continue;
+    const item = slice(i, at + 1);
+    take(i, at + 1);
+    if (!allowedText(item)) add('ussd_code', item);
+    i = at;
   }
 
   // Where a placeholder starts, with its end and the digits its value can bring
@@ -1531,7 +1573,7 @@ function contactsIn(folded: string, allow: ContactAllowances, add: (kind: Contac
       return;
     }
     if (!plus && !brackets) {
-      if (commaGrouped(groups, separators) || isDate(groups)) return;
+      if (commaGrouped(groups, separators) || isDatesAndTimes(groups, separators)) return;
       if (looksLikeAmount(groups, separators) && isAmount(chars, from, end)) return;
     }
     if (allow.entries.some((item) => digitsOf(item).length >= 7 && digitsOf(item) === all)) return;
@@ -1565,7 +1607,9 @@ function contactsIn(folded: string, allow: ContactAllowances, add: (kind: Contac
       }
       starts.push(start);
       ends.push(at);
-      // What may stand between two groups: any run of spaces, at most one line break and at most three other separators
+      // What may stand between two groups: any run of spaces, at most one line break, and at most three other
+      // characters that are no letters, no digits and no currency signs. Whatever sign it is, a reader reads
+      // the groups as one number
       let next = at;
       let others = 0;
       let breaks = 0;
@@ -1577,7 +1621,7 @@ function contactsIn(folded: string, allow: ContactAllowances, add: (kind: Contac
           if (breaks > 1) break;
           continue;
         }
-        if (!NUMBER_SEPARATORS.includes(char) || others === 3) break;
+        if (isWordChar(char) || CURRENCY_SIGNS.includes(char) || filled.has(next) || others === 3) break;
         others += 1;
       }
       // A placeholder stands for digits: it joins the group next to it with or without anything between them

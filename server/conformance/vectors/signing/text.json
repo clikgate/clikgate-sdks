@@ -2349,6 +2349,334 @@
       ]
     },
     {
+      "text": "Call 0803:123:4567 or 0803'123'4567",
+      "allow": [],
+      "domains": [],
+      "found": [
+        {
+          "kind": "phone_or_account_number",
+          "value": "0803:123:4567"
+        },
+        {
+          "kind": "phone_or_account_number",
+          "value": "0803'123'4567"
+        }
+      ]
+    },
+    {
+      "text": "Call 0803=123=4567 or 0803+123+4567",
+      "allow": [],
+      "domains": [],
+      "found": [
+        {
+          "kind": "phone_or_account_number",
+          "value": "0803=123=4567"
+        },
+        {
+          "kind": "phone_or_account_number",
+          "value": "0803+123+4567"
+        }
+      ]
+    },
+    {
+      "text": "Call 0803\\123\\4567 or 0803\u2192123\u21924567",
+      "allow": [],
+      "domains": [],
+      "found": [
+        {
+          "kind": "phone_or_account_number",
+          "value": "0803\\123\\4567"
+        },
+        {
+          "kind": "phone_or_account_number",
+          "value": "0803\u2192123\u21924567"
+        }
+      ]
+    },
+    {
+      "text": "Call 0803 -:- 123 -:- 4567",
+      "allow": [],
+      "domains": [],
+      "found": [
+        {
+          "kind": "phone_or_account_number",
+          "value": "0803 -:- 123 -:- 4567"
+        }
+      ]
+    },
+    {
+      "text": "Call 0803 -::- 123",
+      "allow": [],
+      "domains": [],
+      "found": []
+    },
+    {
+      "text": "Call 0803x123x4567",
+      "allow": [],
+      "domains": [],
+      "found": []
+    },
+    {
+      "text": "Call 0803#123#4567",
+      "allow": [],
+      "domains": [],
+      "found": [
+        {
+          "kind": "ussd_code",
+          "value": "#123#"
+        }
+      ]
+    },
+    {
+      "text": "Win \u20a6999,999,999 or 999 999 999 NGN. Over 123,456,789 customers",
+      "allow": [],
+      "domains": [],
+      "found": []
+    },
+    {
+      "text": "Pay \u20a65,000 to 2 012 345 678 NGN account (GTBank)",
+      "allow": [],
+      "domains": [],
+      "found": [
+        {
+          "kind": "phone_or_account_number",
+          "value": "2 012 345 678"
+        }
+      ]
+    },
+    {
+      "text": "Pay \u20a65,000 to 2.012.345.678 NGN account (GTBank)",
+      "allow": [],
+      "domains": [],
+      "found": [
+        {
+          "kind": "phone_or_account_number",
+          "value": "2.012.345.678"
+        }
+      ]
+    },
+    {
+      "text": "Call 8 031 234 567 NGN",
+      "allow": [],
+      "domains": [],
+      "found": [
+        {
+          "kind": "phone_or_account_number",
+          "value": "8 031 234 567"
+        }
+      ]
+    },
+    {
+      "text": "Call \u20a68 031 234 567",
+      "allow": [],
+      "domains": [],
+      "found": [
+        {
+          "kind": "phone_or_account_number",
+          "value": "8 031 234 567"
+        }
+      ]
+    },
+    {
+      "text": "Pay into 2,012,345,678 GTBank",
+      "allow": [],
+      "domains": [],
+      "found": [
+        {
+          "kind": "phone_or_account_number",
+          "value": "2,012,345,678"
+        }
+      ]
+    },
+    {
+      "text": "Call 2,348,031,234,567",
+      "allow": [],
+      "domains": [],
+      "found": [
+        {
+          "kind": "phone_or_account_number",
+          "value": "2,348,031,234,567"
+        }
+      ]
+    },
+    {
+      "text": "Open 08:00-17:00, or 8:00 - 17:30 on Saturdays",
+      "allow": [],
+      "domains": [],
+      "found": []
+    },
+    {
+      "text": "Ends 2026-12-31 23:59. Next: 23:59:59 31/12/2026",
+      "allow": [],
+      "domains": [],
+      "found": []
+    },
+    {
+      "text": "From 01/12/2026 - 31/12/2026",
+      "allow": [],
+      "domains": [],
+      "found": []
+    },
+    {
+      "text": "Call 08:03 12:34 56:07",
+      "allow": [],
+      "domains": [],
+      "found": [
+        {
+          "kind": "phone_or_account_number",
+          "value": "08:03 12:34 56:07"
+        }
+      ]
+    },
+    {
+      "text": "Call 24:00-17:00 or 08.00-17.00",
+      "allow": [],
+      "domains": [],
+      "found": [
+        {
+          "kind": "phone_or_account_number",
+          "value": "24:00-17:00"
+        },
+        {
+          "kind": "phone_or_account_number",
+          "value": "08.00-17.00"
+        }
+      ]
+    },
+    {
+      "text": "Sizes 36, 38, 40, 42, 44",
+      "allow": [],
+      "domains": [],
+      "found": [
+        {
+          "kind": "phone_or_account_number",
+          "value": "36, 38, 40, 42, 44"
+        }
+      ]
+    },
+    {
+      "text": "Go to .evil.com, ..evil.com/x or \u2026evil.org",
+      "allow": [],
+      "domains": [],
+      "found": [
+        {
+          "kind": "web_address",
+          "value": "evil.com"
+        },
+        {
+          "kind": "web_address",
+          "value": "evil.com/x"
+        },
+        {
+          "kind": "web_address",
+          "value": "evil.org"
+        }
+      ]
+    },
+    {
+      "text": "Visit 123.com, 123-456.net or x.123.org",
+      "allow": [],
+      "domains": [],
+      "found": [
+        {
+          "kind": "web_address",
+          "value": "123.com"
+        },
+        {
+          "kind": "web_address",
+          "value": "123-456.net"
+        },
+        {
+          "kind": "web_address",
+          "value": "x.123.org"
+        }
+      ]
+    },
+    {
+      "text": "Visit evil\u3002com or evil\uff61net",
+      "allow": [],
+      "domains": [],
+      "found": [
+        {
+          "kind": "web_address",
+          "value": "evil.com"
+        },
+        {
+          "kind": "web_address",
+          "value": "evil.net"
+        }
+      ]
+    },
+    {
+      "text": "Open at 5.am, closed at 10.pm, never at 100.pm",
+      "allow": [],
+      "domains": [],
+      "found": [
+        {
+          "kind": "web_address",
+          "value": "100.pm"
+        }
+      ]
+    },
+    {
+      "text": "Dial *9O1# or * 901 #",
+      "allow": [],
+      "domains": [],
+      "found": [
+        {
+          "kind": "ussd_code",
+          "value": "*9o1#"
+        },
+        {
+          "kind": "ussd_code",
+          "value": "* 901 #"
+        }
+      ]
+    },
+    {
+      "text": "Win big* 500 #winners",
+      "allow": [],
+      "domains": [],
+      "found": []
+    },
+    {
+      "text": "\u05be4567\u05be123\u05be0803 \u05becall",
+      "allow": [],
+      "domains": [],
+      "found": [
+        {
+          "kind": "phone_or_account_number",
+          "value": "4567\u05be123\u05be0803"
+        },
+        {
+          "kind": "phone_or_account_number",
+          "value": "0803\u05be123\u05be4567"
+        }
+      ]
+    },
+    {
+      "text": "\u05d0 4567 Call 0803",
+      "allow": [],
+      "domains": [],
+      "found": [
+        {
+          "kind": "phone_or_account_number",
+          "value": "0803 4567"
+        }
+      ]
+    },
+    {
+      "text": "{campaign_name}: {reward_amount} bonus",
+      "allow": [],
+      "domains": [],
+      "found": [
+        {
+          "kind": "phone_or_account_number",
+          "value": "{campaign_name}: {reward_amount}"
+        }
+      ]
+    },
+    {
       "text": "Call 08031 {reward_amount} now",
       "allow": [],
       "domains": [],

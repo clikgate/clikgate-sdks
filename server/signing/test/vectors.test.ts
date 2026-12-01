@@ -248,7 +248,6 @@ test('data.json and fold.json', () => {
     [file.currency_signs, Array.from(data.CURRENCY_SIGNS)],
     [file.currency_words, data.CURRENCY_WORDS],
     [file.currency_prefixes, data.CURRENCY_PREFIXES],
-    [file.number_separators, Array.from(data.NUMBER_SEPARATORS)],
     [file.digit_letters, data.DIGIT_LETTERS],
     [file.tld_list_version, data.TLD_LIST_VERSION],
     [file.top_level_domains, data.TOP_LEVEL_DOMAINS],

@@ -150,9 +150,6 @@ export const CURRENCY_WORDS: readonly string[] = [
 /** The same, for a word that counts only when it stands straight before the digits (`N2500000`). */
 export const CURRENCY_PREFIXES: readonly string[] = ['n'];
 
-/** What may stand between the groups of digits of one number, besides spaces and line breaks. */
-export const NUMBER_SEPARATORS = `-.()/_*|~,${chars(0x2010, 0x2012, 0x2013, 0x2014, 0x2015, 0x2212, 0x2022, 0x00b7, 0x2219)}`;
-
 /** Letters read as digits inside a run of digits (`O8O3 l23 4567`). */
 export const DIGIT_LETTERS: Readonly<Record<string, string>> = { o: '0', i: '1', l: '1' };
 
