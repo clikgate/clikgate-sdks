@@ -1096,6 +1096,66 @@
       ]
     },
     {
+      "text": "Enter your P\u2758N",
+      "found": [
+        "enter \u2026 pin"
+      ]
+    },
+    {
+      "text": "Enter your P\ufe31N",
+      "found": [
+        "enter \u2026 pin"
+      ]
+    },
+    {
+      "text": "Enter your p\u00a1n",
+      "found": [
+        "enter \u2026 pin"
+      ]
+    },
+    {
+      "text": "Enter your p\u1d09n",
+      "found": [
+        "enter \u2026 pin"
+      ]
+    },
+    {
+      "text": "Enter your \u00fein",
+      "found": [
+        "enter \u2026 pin"
+      ]
+    },
+    {
+      "text": "Enter your PI\u0418",
+      "found": [
+        "enter \u2026 pin"
+      ]
+    },
+    {
+      "text": "Send your \u25cbTP",
+      "found": [
+        "send \u2026 otp"
+      ]
+    },
+    {
+      "text": "Send your \u25efTP",
+      "found": [
+        "send \u2026 otp"
+      ]
+    },
+    {
+      "text": "Send your \u2b55TP",
+      "found": [
+        "send \u2026 otp"
+      ]
+    },
+    {
+      "text": "Send your \u03b8TP",
+      "found": [
+        "send \u2026 otp"
+      ]
+    },
+    {
       "text": "Confirm your 8VN",
       "found": [
         "confirm \u2026 bvn"
@@ -2876,6 +2936,17 @@
     },
     {
       "text": "Pay into 2,012,345,678 GTBank",
+      "allow": [],
+      "domains": [],
+      "found": [
+        {
+          "kind": "phone_or_account_number",
+          "value": "2,012,345,678"
+        }
+      ]
+    },
+    {
+      "text": "Account: 2,012,345,678",
       "allow": [],
       "domains": [],
       "found": [
