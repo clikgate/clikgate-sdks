@@ -785,14 +785,17 @@ gone through in canonical key order and lists in their own, with two exceptions:
 fields of an action have an order of their own.
 
 - **In a link:** its `web_url`; then the page it opens in the app (`deep_link/path`, with the names of `data`
-  as its parameters); then the text values of `data`, in canonical order of their names. A `web_url` that is
+  as its parameters: after those the path names itself, as written, the names of `data` in canonical order);
+  then the text values of `data`, in canonical order of their names. A `web_url` that is
   refused, for whatever reason, doesn't stop the page from being looked at, and the texts are read whether or
   not the page is refused. A `deep_link` or a `data` that is `invalid_link` ends the look at that link.
 - **In an action:** its fields in the order of its row in the table below (`path`, `fallback`; `url`,
   `open_in`, `add_utm`; `key`, `values`), each held to its rule whatever the others are: a `web` action with a
-  wrong `open_in` still has its `url` checked. One exception: a custom action whose `key` isn't a key, whose
-  `values` is neither null nor an object, or whose key isn't listed is reported for that, and nothing more of
-  it is looked at. The values of a custom action are gone through in canonical order of their names.
+  wrong `open_in` still has its `url` checked. One exception, a custom action. It is looked at in this order,
+  and the first of these that fails is reported and ends the look at it: its `key` is a key; its `values` is
+  null or an object; its key is listed. Then its values, in canonical order of their names, each in this
+  order: its name is a name and its value of an allowed kind (`invalid_action`); its name is one the entry
+  allows (`parameter_not_allowed`); a text value is read (section 11).
 - **In the last step:** every listed asset, and then every asset in use that isn't listed, in the order the
   uses were met (`content` before `image_overrides`). So `asset_not_listed` comes after everything else.
 - `links` and `assets` may be absent: then no link and no asset is listed.
@@ -1386,7 +1389,9 @@ other list holds single words, and an entry of several words in one of them is i
 2. For each group, at each word: take the request entry with the most words that matches there (of two with
    as many, the first in the list). A secret that starts 0 to `request_reach` words after its end, in the same
    sentence part, makes a request; the nearest one counts. It is reported as `<request entry> … <secret
-   word>`, each as it is written in its list. One exception: when a placeholder stands among the words from
+   word>`, each as it is written in its list. **The words of an entry as it stands in the text** are the words
+   that its pieces match; what stands between two pieces of `call ... with` is no word of the entry, and makes
+   no excuse below. One exception: when a placeholder stands among the words from
    the entry's first to its last, and point 1 found a request at that placeholder in this reading that no
    allowed phrase excused, the entry is that same request, which is reported already: nothing is looked for at
    this word, not with a shorter entry either. When an allowed phrase excused the placeholder's own request,
@@ -1492,8 +1497,9 @@ A word of `announcing` is remembered when it is passed, whatever else it is.
   any of these. The word of `refusals` may stand after the run.
 
 **It says what the reader needs.** For a request of point 2 only (a request of point 3 has no request entry).
-One of the words of the request entry as it stands in the text is a word of `own` ("need", "request"), and, going left from the request's start over words of `auxiliaries` only, with no
-sentence end and no comma on the way, a word of `secondPerson` is reached: "you'll need your PIN to pay". That
+One of the words of the request entry as it stands in the text is a word of `own` ("need", "request"), and,
+going left from the request's start over words of `auxiliaries` only, with no sentence end and no comma on
+the way, a word of `secondPerson` is reached: "you'll need your PIN to pay". That
 word must be the one who needs, and not the one somebody calls or helps ("the agent who calls you will request
 your PIN" is that agent's request). So it must start its clause, which it does when one of these holds:
 
@@ -1578,13 +1584,14 @@ is found as an email address, a web address or a dial code is taken, and a numbe
    one number. A carriage return and the line feed after it are one line break. Something must stand between
    two groups of digits; a placeholder joins the group next to it with or without anything between. A `+`
    directly before the first group belongs to the number. A number of fewer than 10 digits doesn't run over a
-   line break: each line's part is looked at by itself, as a number of its own. A number is found when it has
-   seven or more digits, no part of it is taken, and none of this holds:
+   line break: each line's part is looked at by itself, as a number of its own, and a `+` directly before the
+   first group of a line's part belongs to that part. A number is found when it has seven or more digits, no
+   part of it is taken, and none of this holds:
    - it has no `+` and no bracket, and is **comma-grouped** (`5,000,000`): at most nine digits, a first group
      of one to three digits that doesn't start with `0`, then groups of exactly three, all parted by commas.
      A number **has a `+`** when one stands directly before its first group; a `+` between two groups is a
      sign like any other. A number **has a bracket** when a `(` or a `)` stands between two of its groups;
-     one before its first group or after its last one doesn't count;
+     one before its first group or after its last one doesn't count, and no other kind of bracket does;
    - it has no `+` and no bracket, and is **made of dates and times**: its groups are one piece of two or
      three groups, or two such pieces, and each piece is a date or a time. A date is two years (four digits,
      1900 to 2100); or a day and a month in either order (one or two digits each, 1 to 31 and 1 to 12) and a
