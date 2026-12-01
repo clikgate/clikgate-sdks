@@ -326,6 +326,16 @@
       ]
     },
     {
+      "text": "\u0301\u0302 PIN \u05d0\u05d1",
+      "from_left": [
+        "\u0301\u0302 PIN \u05d1\u05d0",
+        "\u05d1\u05d0 PIN \u0301\u0302"
+      ],
+      "from_right": [
+        "\u05d0\u05d1 PIN \u0301\u0302"
+      ]
+    },
+    {
       "text": "\u05d0\u05d1 {unknown_name} \u05d0\u05d1",
       "from_left": [
         "\u05d1\u05d0 }unknown_name{ \u05d1\u05d0",
@@ -1670,6 +1680,12 @@
       ]
     },
     {
+      "text": "Call {campaign_name} with your card number",
+      "found": [
+        "{campaign_name} \u2026 card number"
+      ]
+    },
+    {
       "text": "All you need is your BVN",
       "found": []
     },
@@ -1908,6 +1924,36 @@
       "request_words": [],
       "allowed_phrases": [],
       "found": []
+    },
+    {
+      "name": "a_marked_word_that_a_later_secret_of_two_words_starts_with",
+      "text": "T\u1eb9 p\u00edn koodu r\u1eb9",
+      "languages": [
+        "yo"
+      ],
+      "secret_words": [
+        "pin koodu"
+      ],
+      "request_words": [],
+      "allowed_phrases": [],
+      "found": []
+    },
+    {
+      "name": "entries_written_with_spaces_at_their_ends",
+      "text": "Beam us your wallet key",
+      "languages": [
+        "en"
+      ],
+      "secret_words": [
+        " wallet key "
+      ],
+      "request_words": [
+        "\tbeam "
+      ],
+      "allowed_phrases": [],
+      "found": [
+        "beam \u2026 wallet key"
+      ]
     },
     {
       "name": "a_value_inside_an_allowed_phrase",
@@ -2244,6 +2290,16 @@
       ],
       "found": [
         "\u4e2d\u5956"
+      ]
+    },
+    {
+      "text": "Hit the jackpot",
+      "blocked_words": [
+        " jackpot "
+      ],
+      "allowed_phrases": [],
+      "found": [
+        "jackpot"
       ]
     },
     {

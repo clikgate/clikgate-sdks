@@ -614,7 +614,7 @@ const prepared = (value: string | PreparedText): PreparedText => (typeof value =
 type EntryKind = 'loose' | 'exact' | 'unspaced';
 
 interface Entry {
-  /** The entry as it was written (reported in refusals), without a leading `=`. */
+  /** The entry as it was written (reported in refusals), without a leading `=` and without the spaces and tabs at its ends. */
   written: string;
   kind: EntryKind;
   /** The entry's words as folded, marks included (what an exact entry is compared by). */
@@ -633,7 +633,7 @@ interface Entry {
  */
 function entry(written: string): Entry | null {
   const exact = written.startsWith('=');
-  const shown = exact ? written.slice(1) : written;
+  const shown = trimSpaces(exact ? written.slice(1) : written);
   const folded = fold(shown);
   const words = tokens(folded, true);
   if (words.length === 0) return null;
@@ -871,7 +871,7 @@ function pattern(written: string): Pattern | null {
   if (pieces.length === 0 || pieces.some((piece) => piece === null || piece.kind === 'unspaced')) return null;
   const parts = pieces as Entry[];
   const first = parts[0] as Entry;
-  return { written: exact ? written.slice(1) : written, kind: first.kind, raws: first.raws, keys: first.keys, parts, words: parts.reduce((sum, part) => sum + part.keys.length, 0) };
+  return { written: trimSpaces(exact ? written.slice(1) : written), kind: first.kind, raws: first.raws, keys: first.keys, parts, words: parts.reduce((sum, part) => sum + part.keys.length, 0) };
 }
 
 /** One past the last word of `item` when it stands at `at`, else -1. */

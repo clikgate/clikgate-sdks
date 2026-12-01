@@ -81453,6 +81453,34 @@
       ]
     },
     {
+      "name": "number.a_plus_between_the_groups_of_a_date",
+      "rule": "contact_details",
+      "text": "On 12+31+2026",
+      "found": []
+    },
+    {
+      "name": "number.a_plus_before_the_first_group_of_a_date",
+      "rule": "contact_details",
+      "text": "On +12 31 2026",
+      "found": [
+        {
+          "kind": "phone_or_account_number",
+          "value": "+12 31 2026"
+        }
+      ]
+    },
+    {
+      "name": "amount.a_prefix_and_a_space_before_the_digits",
+      "rule": "contact_details",
+      "text": "n 2500000",
+      "found": [
+        {
+          "kind": "phone_or_account_number",
+          "value": "2500000"
+        }
+      ]
+    },
+    {
       "name": "number.ten_digits_over_a_carriage_return_and_its_line_feed",
       "rule": "contact_details",
       "text": "Ref 12345\r\n67890",
