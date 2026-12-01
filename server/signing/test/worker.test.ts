@@ -33,7 +33,7 @@ class Hub {
   private counter = 0;
 
   add(id: string, mode: 'live' | 'test' = 'live'): void {
-    const text = canonicalize({ v: 1, type: 'inapp_message', org: ORG, mode, apps: 'all', message_id: `iam_${id}`, version: 1, variant: null, preview: false, not_before: null, not_after: null, message: { schema_version: 1 } });
+    const text = canonicalize({ v: 1, type: 'inapp_message', org: ORG, mode, apps: 'all', message_id: `iam_${id}`, version: 1, variant: null, preview: false, not_before: null, not_after: NOW + 86400, message: { schema_version: 1 } });
     const request = { protocol: 1, id, purpose: 'publish', organization_id: ORG, mode, created_at: NOW, expires_at: NOW + 900, publisher: { type: 'user', email: 'ada@payease.com', role: 'marketing' }, approver: null, documents: [text] };
     this.queue.set(id, { request, state: 'pending', leaseId: null, leasedTo: null, leases: 0, results: [] });
   }

@@ -1,185 +1,82 @@
 // The fixed tables of the text and address rules (SPEC.md, "Text rules"). Every port uses these same tables, from
-// `server/conformance/vectors/signing/data.json`, and never its own runtime's Unicode data, so one text gets one
-// answer in every language. Ranges are inclusive pairs of code points.
+// `server/conformance/vectors/signing/data.json` and `fold.json`, and never asks its own runtime about Unicode, so
+// one text gets one answer in every language and on every runtime. Ranges are inclusive pairs of code points.
+import { TLDS_TEXT, TLD_LIST_VERSION, UNICODE_TLDS_TEXT } from './tlds.js';
+import { FOLD_MAP_TEXT, FOLD_REMOVE_TEXT, MARKS_TEXT, RIGHT_TO_LEFT_TEXT, SEPARATORS_TEXT, TABLE_VERSION, UNICODE_VERSION } from './unicode-data.js';
+
+export { TABLE_VERSION, TLD_LIST_VERSION, UNICODE_VERSION };
 
 export type Range = readonly [number, number];
 
-/** Characters removed before anything is matched: invisible, zero-width and direction marks, variation selectors, tags. */
-export const IGNORABLE: readonly Range[] = [
-  [0x00ad, 0x00ad],
-  [0x034f, 0x034f],
-  [0x061c, 0x061c],
-  [0x115f, 0x1160],
-  [0x17b4, 0x17b5],
-  [0x180b, 0x180f],
-  [0x200b, 0x200f],
-  [0x202a, 0x202e],
-  [0x2060, 0x206f],
-  [0x3164, 0x3164],
-  [0xfe00, 0xfe0f],
-  [0xfeff, 0xfeff],
-  [0xffa0, 0xffa0],
-  [0x1bca0, 0x1bca3],
-  [0x1d173, 0x1d17a],
-  [0xe0000, 0xe0fff],
-];
+const readRanges = (text: string): Range[] =>
+  text
+    .trim()
+    .split(' ')
+    .map((item) => {
+      const [low, high] = item.split('-') as [string, string | undefined];
+      return [parseInt(low, 16), parseInt(high ?? low, 16)] as const;
+    });
 
-/** Accents, tone marks and vowel signs: kept in the text, removed when a word list entry is matched loosely. */
-export const MARKS: readonly Range[] = [
-  [0x0300, 0x036f],
-  [0x0483, 0x0489],
-  [0x0591, 0x05bd],
-  [0x05bf, 0x05bf],
-  [0x05c1, 0x05c2],
-  [0x05c4, 0x05c5],
-  [0x05c7, 0x05c7],
-  [0x0610, 0x061a],
-  [0x064b, 0x065f],
-  [0x0670, 0x0670],
-  [0x06d6, 0x06dc],
-  [0x06df, 0x06e4],
-  [0x06e7, 0x06e8],
-  [0x06ea, 0x06ed],
-  [0x1ab0, 0x1aff],
-  [0x1dc0, 0x1dff],
-  [0x20d0, 0x20ff],
-  [0xfe20, 0xfe2f],
-];
+/** True when the code point is inside one of the ranges, which are sorted and don't overlap. */
+export function inRanges(codePoint: number, ranges: readonly Range[]): boolean {
+  let low = 0;
+  let high = ranges.length - 1;
+  while (low <= high) {
+    const middle = (low + high) >> 1;
+    const range = ranges[middle] as Range;
+    if (codePoint < range[0]) high = middle - 1;
+    else if (codePoint > range[1]) low = middle + 1;
+    else return true;
+  }
+  return false;
+}
 
-/**
- * Where the runtime's locale-independent lowercase mapping is applied, one code point at a time. These blocks have
- * had the same case mappings since Unicode 6.0; everything outside them is left as it is.
- */
-export const LOWERCASE: readonly Range[] = [
-  [0x0041, 0x005a],
-  [0x00c0, 0x00d6],
-  [0x00d8, 0x00de],
-  [0x0100, 0x024f],
-  [0x0386, 0x03ab],
-  [0x0400, 0x042f],
-  [0x0460, 0x0527],
-  [0x1e00, 0x1eff],
-  [0x1f00, 0x1fff],
-];
+// FOLDING (generated: unicode-data.ts)
 
-/** The zero of every run of ten decimal digits; a digit's value is its distance from its zero. */
-export const DIGIT_ZEROS: readonly number[] = [
-  0x30, 0x660, 0x6f0, 0x7c0, 0x966, 0x9e6, 0xa66, 0xae6, 0xb66, 0xbe6, 0xc66, 0xce6, 0xd66, 0xde6, 0xe50, 0xed0, 0xf20, 0x1040, 0x1090,
-  0x17e0, 0x1810, 0x1946, 0x19d0, 0x1a80, 0x1a90, 0x1b50, 0x1bb0, 0x1c40, 0x1c50, 0xa620, 0xa8d0, 0xa900, 0xa9d0, 0xa9f0, 0xaa50, 0xabf0,
-  0xff10, 0x104a0, 0x10d30, 0x10d40, 0x11066, 0x110f0, 0x11136, 0x111d0, 0x112f0, 0x11450, 0x114d0, 0x11650, 0x116c0, 0x116d0, 0x116da,
-  0x11730, 0x118e0, 0x11950, 0x11bf0, 0x11c50, 0x11d50, 0x11da0, 0x11de0, 0x11f50, 0x16130, 0x16a60, 0x16ac0, 0x16b50, 0x16d70, 0x1ccf0,
-  0x1d7ce, 0x1d7d8, 0x1d7e2, 0x1d7ec, 0x1d7f6, 0x1e140, 0x1e2f0, 0x1e4f0, 0x1e5f1, 0x1e950, 0x1fbf0,
-];
+/** Code points dropped by folding: invisible characters, direction marks, variation selectors, tags. */
+export const FOLD_REMOVE: readonly Range[] = readRanges(FOLD_REMOVE_TEXT);
 
-/**
- * Letters read as the Latin letter they look like or stand for: Cyrillic and Greek look-alikes (capitals to
- * capitals, small letters to small letters), dotted and dotless I, and the hooked and open letters of Hausa,
- * Yoruba, Igbo and their neighbours. Applied before lowercasing. Used for matching only; the text itself is never
- * changed.
- */
-export const LOOKALIKES: Readonly<Record<string, string>> = {
-  // Latin
-  'İ': 'I',
-  'ı': 'i',
-  'ɑ': 'a',
-  'ɡ': 'g',
-  'Ɓ': 'B',
-  'ɓ': 'b',
-  'Ɗ': 'D',
-  'ɗ': 'd',
-  'Ƙ': 'K',
-  'ƙ': 'k',
-  'Ƴ': 'Y',
-  'ƴ': 'y',
-  'Ɛ': 'E',
-  'ɛ': 'e',
-  'Ɔ': 'O',
-  'ɔ': 'o',
-  'Ŋ': 'N',
-  'ŋ': 'n',
-  'Ǝ': 'E',
-  'ǝ': 'e',
-  // Cyrillic capitals
-  'А': 'A',
-  'В': 'B',
-  'Е': 'E',
-  'К': 'K',
-  'М': 'M',
-  'Н': 'H',
-  'О': 'O',
-  'Р': 'P',
-  'С': 'C',
-  'Т': 'T',
-  'У': 'Y',
-  'Х': 'X',
-  'Ѕ': 'S',
-  'І': 'I',
-  'Ј': 'J',
-  // Cyrillic small letters
-  'а': 'a',
-  'е': 'e',
-  'о': 'o',
-  'р': 'p',
-  'с': 'c',
-  'у': 'y',
-  'х': 'x',
-  'ѕ': 's',
-  'і': 'i',
-  'ј': 'j',
-  'һ': 'h',
-  'ӏ': 'l',
-  'ԁ': 'd',
-  'ԛ': 'q',
-  'ԝ': 'w',
-  // Greek capitals
-  'Α': 'A',
-  'Β': 'B',
-  'Ε': 'E',
-  'Ζ': 'Z',
-  'Η': 'H',
-  'Ι': 'I',
-  'Κ': 'K',
-  'Μ': 'M',
-  'Ν': 'N',
-  'Ο': 'O',
-  'Ρ': 'P',
-  'Τ': 'T',
-  'Υ': 'Y',
-  'Χ': 'X',
-  // Greek small letters
-  'α': 'a',
-  'ι': 'i',
-  'κ': 'k',
-  'ν': 'v',
-  'ο': 'o',
-  'ρ': 'p',
-  'τ': 't',
-  'υ': 'u',
-  'ϲ': 'c',
-  'ϳ': 'j',
-};
+/** What every other code point is read as. A code point that isn't here stays as it is. */
+export const FOLD_MAP: ReadonlyMap<number, string> = new Map(
+  FOLD_MAP_TEXT.trim()
+    .split(' ')
+    .map((pair) => {
+      const [from, to] = pair.split('=') as [string, string];
+      return [parseInt(from, 16), String.fromCodePoint(...to.split('+').map((item) => parseInt(item, 16)))] as const;
+    }),
+);
 
-/** Digits and signs read as the letters they stand in for, when a plain ASCII word list entry is matched. */
-export const LEET: Readonly<Record<string, string>> = { '0': 'o', '1': 'i', '3': 'e', '4': 'a', '5': 's', '7': 't', '@': 'a', $: 's' };
+/** Accents, tone marks and enclosing marks: kept in a folded text, set aside when a word is compared. */
+export const MARKS: readonly Range[] = readRanges(MARKS_TEXT);
 
 /** Characters from U+0080 up that end a word. Below U+0080 everything but the letters and digits does. */
-export const SEPARATORS: readonly Range[] = [
-  [0x0080, 0x00bf],
-  [0x00d7, 0x00d7],
-  [0x00f7, 0x00f7],
-  [0x2000, 0x2bff],
-  [0x2e00, 0x2e7f],
-  [0x3000, 0x303f],
-  [0xe000, 0xf8ff],
-  [0xfe10, 0xfe1f],
-  [0xfe30, 0xfe6f],
-  [0xff00, 0xff0f],
-  [0xff1a, 0xff20],
-  [0xff3b, 0xff40],
-  [0xff5b, 0xff65],
-  [0xfff0, 0xffff],
-  [0x1f000, 0x1faff],
-];
+export const SEPARATORS: readonly Range[] = readRanges(SEPARATORS_TEXT);
+
+/** Letters of scripts written from right to left. */
+export const RIGHT_TO_LEFT: readonly Range[] = readRanges(RIGHT_TO_LEFT_TEXT);
+
+/** Characters that force the order a text is shown in. A text that holds one is refused. */
+export const DIRECTION_OVERRIDES: readonly number[] = [0x202d, 0x202e];
+
+/**
+ * Characters that change the order a text is shown in. They have a use only next to right-to-left letters: a text
+ * that holds one and no such letter is refused, and a text with both is also read with its words in reverse.
+ */
+export const DIRECTION_MARKS: readonly number[] = [0x061c, 0x200e, 0x200f, 0x202a, 0x202b, 0x202c, 0x2066, 0x2067, 0x2068, 0x2069];
+
+// WORDS
+
+/** Text from code points, so no editor or tool can change a character that looks like another. */
+const chars = (...codePoints: number[]): string => String.fromCodePoint(...codePoints);
+
+/**
+ * Characters read as the letter they stand in for when a word is compared with a list entry. Both sides go through
+ * it, so `l`, `1`, `|` and `!` are one letter, and so are `o` and `0`.
+ */
+export const SKELETON: Readonly<Record<string, string>> = { '0': 'o', '1': 'i', '3': 'e', '4': 'a', '5': 's', '7': 't', '@': 'a', $: 's', l: 'i', '|': 'i', '!': 'i' };
+
+/** Signs that count as part of a word when an ASCII letter or digit stands on both sides (`p@ss`, `P!N`). */
+export const INNER_SIGNS = '@$!|';
 
 /** Scripts written without spaces between words: an entry in one of them is looked for anywhere in the text. */
 export const UNSPACED_SCRIPTS: readonly Range[] = [
@@ -194,51 +91,62 @@ export const UNSPACED_SCRIPTS: readonly Range[] = [
   [0x20000, 0x2fa1f],
 ];
 
-/** A long number right after one of these signs is an amount of money, not a phone or account number. */
+/**
+ * Characters that end a sentence part, unless a word character stands directly on both sides (`3.5`, `U.S.A`,
+ * `your.PIN`). A colon doesn't end one: what follows it belongs to what came before.
+ */
+export const CLAUSE_ENDS = `.!?;${chars(0x00b7, 0x2022, 0x2023, 0x2043, 0x2219, 0x25e6, 0x2013, 0x2014, 0x2015, 0x2029, 0x3002, 0x061f, 0x061b, 0x06d4, 0x0964, 0x0965)}`;
+export const QUESTION_MARKS = `?${chars(0x061f)}`;
+export const COMMAS = `,${chars(0x060c, 0x3001)}`;
+/** Line breaks. One is a space; two or more with only spaces between them end a sentence part. */
+export const LINE_BREAKS = chars(0x0a, 0x0d, 0x0b, 0x0c, 0x85, 0x2028);
+/** Spaces inside a line. */
+export const SPACES = chars(0x20, 0x09);
+/**
+ * Every other space and line separator: what a settings line may not start with, and what an email address in a
+ * request may not hold. Sorted ranges.
+ */
+export const OTHER_SPACES: readonly Range[] = [
+  [0x0b, 0x0c],
+  [0x85, 0x85],
+  [0xa0, 0xa0],
+  [0x1680, 0x1680],
+  [0x2000, 0x200a],
+  [0x2028, 0x2029],
+  [0x202f, 0x202f],
+  [0x205f, 0x205f],
+  [0x3000, 0x3000],
+  [0xfeff, 0xfeff],
+];
+
+// CONTACT DETAILS
+
+/** A long number right after or before one of these signs is an amount of money, not a phone or account number. */
 export const CURRENCY_SIGNS = '₦$£€¥₵₹₱¢';
 
 /** A long number right before or after one of these words (already lowercase) is an amount of money. */
 export const CURRENCY_WORDS: readonly string[] = [
-  'n',
-  'ngn',
-  'naira',
-  'usd',
-  'eur',
-  'gbp',
-  'ghs',
-  'kes',
-  'zar',
-  'ugx',
-  'tzs',
-  'rwf',
-  'xof',
-  'xaf',
-  'cfa',
-  'fcfa',
-  'egp',
-  'mad',
-  'dollars',
-  'euros',
-  'pounds',
-  'cedis',
-  'shillings',
-  'rand',
-  'francs',
+  'ngn', 'naira', 'kobo', 'usd', 'eur', 'gbp', 'ghs', 'ghc', 'kes', 'ksh', 'zar', 'ugx', 'ush', 'tzs', 'tsh', 'rwf', 'xof', 'xaf', 'cfa', 'fcfa', 'egp', 'mad', 'etb', 'zmw', 'bwp',
+  'mwk', 'aoa', 'cdf', 'mzn', 'sll', 'gmd', 'lrd', 'nad', 'dzd', 'tnd', 'sdg', 'inr', 'aed', 'cad', 'aud', 'cny', 'jpy', 'dollar', 'dollars', 'euro', 'euros', 'pound', 'pounds',
+  'cedi', 'cedis', 'shilling', 'shillings', 'rand', 'franc', 'francs',
 ];
 
-/** The top-level domains that make `word.word` in a text a web address. */
-export const TOP_LEVEL_DOMAINS: readonly string[] = [
-  'com', 'net', 'org', 'io', 'co', 'app', 'dev', 'ly', 'link', 'info', 'biz', 'xyz', 'online', 'site', 'store', 'shop', 'tech', 'page',
-  'live', 'top', 'club', 'click', 'africa', 'ng', 'gh', 'ke', 'za', 'ug', 'tz', 'rw', 'cm', 'ci', 'sn', 'bj', 'tg', 'ml', 'bf', 'ne',
-  'eg', 'ma', 'et', 'zm', 'zw', 'uk', 'ca', 'de', 'fr', 'es', 'nl', 'pt', 'ru', 'cn', 'br', 'au', 'ae', 'cc', 'tv', 'ai', 'gg', 'sh',
-  'gle',
-];
+/** The same, for a word that counts only when it stands straight before the digits (`N2500000`). */
+export const CURRENCY_PREFIXES: readonly string[] = ['n'];
 
-/**
- * Top-level domains that are also everyday words: `word.me` counts as a web address only when a `/` follows
- * (`wa.me/…`), so a missing space after a full stop ("Thanks.It works") isn't taken for one.
- */
-export const WORD_LIKE_DOMAINS: readonly string[] = ['me', 'to', 'in', 'it', 'us', 'is', 'so', 'am', 'at', 'be', 'by', 'do', 'my', 'no'];
+/** What may stand between the groups of digits of one number, besides spaces and line breaks. */
+export const NUMBER_SEPARATORS = `-.()/_*|~,${chars(0x2010, 0x2012, 0x2013, 0x2014, 0x2015, 0x2212, 0x2022, 0x00b7, 0x2219)}`;
+
+/** Letters read as digits inside a run of digits (`O8O3 l23 4567`). */
+export const DIGIT_LETTERS: Readonly<Record<string, string>> = { o: '0', i: '1', l: '1' };
+
+const TLD_LIST: readonly string[] = TLDS_TEXT.trim().split(' ');
+/** Every top-level domain, lowercase, in its ASCII form. */
+export const TOP_LEVEL_DOMAINS: readonly string[] = TLD_LIST;
+/** The top-level domains of other scripts, in their own letters (as the list has them, before folding). */
+export const UNICODE_TOP_LEVEL_DOMAINS: readonly string[] = UNICODE_TLDS_TEXT.trim().split(' ');
+
+// MESSAGES
 
 /** The values a text may be filled with on the phone. */
 export const PLACEHOLDERS: readonly string[] = ['first_name_of_referrer', 'campaign_name', 'partner_display_name', 'reward_amount', 'goal_progress'];
@@ -250,26 +158,181 @@ export const UTM_PARAMETERS: readonly string[] = ['utm_source', 'utm_medium', 'u
 export const SCHEMA_VERSIONS: readonly number[] = [1];
 
 /**
+ * Domains that Clikgate itself serves links on, with every host under them. Where such a link leads is decided
+ * by Clikgate when it is opened, so an address on one of them is never signed as a web address or a deep link:
+ * it goes into a message as a Clikgate link, whose destination is signed with it.
+ */
+export const CLIKGATE_LINK_DOMAINS: readonly string[] = ['ciz.to', 'ciz.ng', 'clikgate.page'];
+
+/**
+ * Names under which anybody can get a host of their own: country-code second levels and hosting services. A
+ * wildcard over one of them (`*.co.uk`, `*.vercel.app`) would allow every site there, so it can't be listed.
+ */
+export const SHARED_SUFFIXES: readonly string[] = [
+  'vercel.app', 'netlify.app', 'web.app', 'firebaseapp.com', 'github.io', 'gitlab.io', 'pages.dev', 'workers.dev', 'herokuapp.com', 'onrender.com', 'fly.dev', 'azurewebsites.net',
+  'cloudfront.net', 'amazonaws.com', 'appspot.com', 'blogspot.com', 'wordpress.com', 'wixsite.com', 'glitch.me', 'repl.co', 'ngrok.io', 'ngrok.app', 'surge.sh', 'weebly.com',
+  'myshopify.com', 'webflow.io', 'framer.app', 'carrd.co', 'notion.site', 'sites.google.com', 'r2.dev', 's3.amazonaws.com', 'storage.googleapis.com', 'web.core.windows.net',
+];
+/** Second-level names that many countries hand out under their own code: `co.uk`, `com.ng`, `org.za`. */
+export const SHARED_SECOND_LEVELS: readonly string[] = ['co', 'com', 'net', 'org', 'gov', 'edu', 'ac', 'or', 'ne', 'go', 'mil', 'sch', 'gob', 'nom', 'biz', 'info', 'name', 'mobi', 'ltd', 'plc'];
+
+/** App link schemes that open another app or a system feature, and so can't be listed as the app's own. */
+export const UNSAFE_SCHEMES: readonly string[] = [
+  'http', 'https', 'javascript', 'data', 'file', 'vbscript', 'about', 'blob', 'content', 'intent', 'tel', 'sms', 'smsto', 'mms', 'mailto', 'geo', 'market', 'itms', 'itms-apps',
+  'itms-services', 'ws', 'wss', 'ftp', 'whatsapp', 'tg', 'telegram', 'fb', 'fb-messenger', 'instagram', 'twitter', 'viber', 'skype', 'facetime', 'facetime-audio', 'maps', 'comgooglemaps',
+  'callto', 'sip', 'signal', 'snapchat', 'tiktok', 'line', 'weixin', 'wechat', 'zoomus',
+];
+
+// VALUES FILLED IN ON THE PHONE (SPEC.md, "Values filled in on the phone")
+
+/** The letters a value may hold, by script. `marks` are the combining marks that script may carry besides U+0300 to U+036F. */
+export interface ValueScript {
+  readonly name: string;
+  readonly ranges: readonly Range[];
+  readonly marks: readonly Range[];
+}
+
+export const VALUE_SCRIPTS: readonly ValueScript[] = [
+  {
+    name: 'latin',
+    ranges: [
+      [0x41, 0x5a],
+      [0x61, 0x7a],
+      [0xc0, 0xd6],
+      [0xd8, 0xf6],
+      [0xf8, 0x24f],
+      [0x253, 0x254],
+      [0x256, 0x257],
+      [0x259, 0x259],
+      [0x25b, 0x25b],
+      [0x263, 0x263],
+      [0x28b, 0x28b],
+      [0x1e00, 0x1eff],
+    ],
+    marks: [],
+  },
+  {
+    name: 'greek',
+    ranges: [
+      [0x386, 0x386],
+      [0x388, 0x38a],
+      [0x38c, 0x38c],
+      [0x38e, 0x3a1],
+      [0x3a3, 0x3ce],
+    ],
+    marks: [],
+  },
+  {
+    name: 'cyrillic',
+    ranges: [
+      [0x400, 0x481],
+      [0x48a, 0x4ff],
+    ],
+    marks: [],
+  },
+  {
+    name: 'armenian',
+    ranges: [
+      [0x531, 0x556],
+      [0x561, 0x586],
+    ],
+    marks: [],
+  },
+  { name: 'hebrew', ranges: [[0x5d0, 0x5ea]], marks: [] },
+  {
+    name: 'arabic',
+    ranges: [
+      [0x621, 0x63a],
+      [0x641, 0x64a],
+      [0x671, 0x6d3],
+      [0x6d5, 0x6d5],
+    ],
+    marks: [[0x653, 0x655]],
+  },
+  { name: 'nko', ranges: [[0x7ca, 0x7ea]], marks: [] },
+  { name: 'georgian', ranges: [[0x10d0, 0x10fa]], marks: [] },
+  { name: 'ethiopic', ranges: [[0x1200, 0x135a]], marks: [] },
+  {
+    name: 'hangul',
+    ranges: [
+      [0x1100, 0x1112],
+      [0x1161, 0x1175],
+      [0x11a8, 0x11c2],
+      [0xac00, 0xd7a3],
+    ],
+    marks: [],
+  },
+  { name: 'tifinagh', ranges: [[0x2d30, 0x2d67]], marks: [] },
+  {
+    name: 'kana',
+    ranges: [
+      [0x3041, 0x3096],
+      [0x30a1, 0x30fa],
+      [0x30fc, 0x30fc],
+    ],
+    marks: [[0x3099, 0x309a]],
+  },
+  {
+    name: 'han',
+    ranges: [
+      [0x3400, 0x4dbf],
+      [0x4e00, 0x9fff],
+    ],
+    marks: [],
+  },
+  { name: 'vai', ranges: [[0xa500, 0xa60c]], marks: [] },
+  { name: 'adlam', ranges: [[0x1e900, 0x1e943]], marks: [] },
+];
+
+/** The combining marks any value letter may carry: U+0300 to U+036F without U+034F, which is invisible. */
+export const VALUE_MARKS: readonly Range[] = [
+  [0x300, 0x34e],
+  [0x350, 0x36f],
+];
+
+/** Limits of each value. `punctuation` may stand between or after its letters. */
+export const VALUE_SHAPES = {
+  first_name_of_referrer: { maxCharacters: 30, maxWords: 2, maxDigits: 0, punctuation: `-'${chars(0x2019)}` },
+  campaign_name: { maxCharacters: 60, maxWords: 5, maxDigits: 4, punctuation: `-'${chars(0x2019)}.,&()!%` },
+  partner_display_name: { maxCharacters: 60, maxWords: 5, maxDigits: 4, punctuation: `-'${chars(0x2019)}.,&()!%` },
+} as const;
+
+/** The most combining marks one letter of a value may carry. */
+export const VALUE_MAX_MARKS = 3;
+
+// REQUESTS FOR SECRETS
+
+/**
  * Secret words: what nobody should be asked for in a message. `all` is used whatever languages are listed (these
  * names are used as they are in every language); the others are chosen by `text.secret_requests.languages`.
  *
  * How an entry is matched (the same for every list below):
- * - written in plain ASCII (`pin`, `mot de passe`): matches only a word that is plain ASCII once folded, with
- *   `0 1 3 4 5 7 @ $` also read as `o i e a s t a s`;
- * - written with any other character (`ọ̀rọ̀ aṣínà`): matches with accents and tone marks ignored on both sides;
- * - starting with `=` (`=pín`): matches only with exactly these accents and tone marks.
+ * - written plainly (`pin`, `mot de passe`, `ọ̀rọ̀ aṣínà`): it matches a word whatever accents and tone marks the
+ *   word carries, with look-alike signs read as letters (`P1N`, `PlN`, `p@ssword`), with a final `s` or `es`
+ *   (secret words and blocked words only), and split in two (`pass word`);
+ * - starting with `=` (`=pín`): it matches only this word with exactly these accents and tone marks.
  */
 export const SECRET_WORDS: Readonly<Record<string, readonly string[]>> = {
-  all: ['pin', 'otp', 'cvv', 'cvc', 'cvv2', 'bvn', 'password', 'passcode'],
+  all: ['pin', 'otp', 'cvv', 'cvc', 'cvv2', 'bvn', 'nin', 'mpin', 'tpin', 'password', 'passcode', 'passphrase'],
   en: [
     'one time password',
     'one time pin',
     'one time code',
     'verification code',
+    'confirmation code',
+    'activation code',
+    'authentication code',
     'security code',
     'secret code',
+    'login code',
+    'access code',
+    'sms code',
+    'digit code',
     'card number',
     'card details',
+    'expiry date',
+    'security answer',
+    'maiden name',
     'code we sent',
     'code sent',
   ],
@@ -298,6 +361,7 @@ export const SECRET_WORDS: Readonly<Record<string, readonly string[]>> = {
     'code secret',
     'code confidentiel',
     'code de vérification',
+    'code de confirmation',
     'code de sécurité',
     'code à usage unique',
     'numéro de carte',
@@ -319,12 +383,20 @@ export interface RequestWords {
   readonly bridges: readonly string[];
   /** A negation right after one of these is no negation (`why not`). */
   readonly voidBefore: readonly string[];
+  /** A negation with one of these to its left, and no comma between, is part of a threat (`if you don't …`). */
+  readonly conditions: readonly string[];
   /** "… asks you to …": the asking word, who is asked, and the word before the request. */
   readonly ask: readonly string[];
   readonly objects: readonly string[];
   readonly to: readonly string[];
-  /** Who a warning is about: `anyone`, `scammers`. */
-  readonly thirdParty: readonly string[];
+  /** Who a warning is about, by name: `scammers`. Their request is always a warning. */
+  readonly hostile: readonly string[];
+  /** Who a warning may be about: `anyone`, `a call`. Their request is a warning only when the text says so. */
+  readonly neutral: readonly string[];
+  /** Words that make a sentence about someone else's request a warning: `report`, `ignore`, `scam`. */
+  readonly warnings: readonly string[];
+  /** A negation followed by one of these is no warning (`don't hesitate`, `don't worry`). */
+  readonly voidAfter: readonly string[];
   /** Words that make it the sender's own request after all: `we`, `our`. */
   readonly firstPerson: readonly string[];
 }
@@ -340,16 +412,26 @@ const EN_REQUESTS = [
   'submit',
   'tell',
   'input',
+  'insert',
   'key in',
   'punch in',
+  'fill in',
+  'read out',
   'forward',
   'disclose',
   'reveal',
   'supply',
   'verify',
+  'quote',
   'drop',
   'inbox',
   'dm',
+  'text',
+  'sms',
+  'email',
+  'whatsapp',
+  'reply',
+  'respond',
   'reply with',
   'respond with',
   'call ... with',
@@ -361,6 +443,7 @@ const EN_REQUESTS = [
   'by giving',
   'by providing',
   'by submitting',
+  'by verifying',
 ];
 const EN_NEGATIONS = [
   'never',
@@ -390,6 +473,8 @@ const EN_NEGATIONS = [
 ];
 const EN_BRIDGES = [
   'ever',
+  'and',
+  'call',
   'you',
   'to',
   'be',
@@ -426,9 +511,13 @@ const EN_BRIDGES = [
   'nor',
   're',
 ];
+const EN_CONDITIONS = ['if', 'unless', 'until', 'till', 'when', 'whenever', 'once', 'otherwise'];
 const EN_ASK = ['ask', 'asks', 'asked', 'asking', 'tell', 'tells', 'told', 'telling', 'want', 'wants', 'wanted', 'request', 'requests', 'requested', 'requesting', 'urge', 'urges', 'urging'];
 const EN_OBJECTS = ['you', 'me', 'him', 'her', 'them', 'anyone', 'people', 'customers', 'users'];
-const EN_THIRD_PARTY = ['anyone', 'someone', 'anybody', 'somebody', 'whoever', 'scammer', 'scammers', 'fraudster', 'fraudsters', 'stranger', 'strangers', 'impostor', 'impostors', 'criminals', 'thieves'];
+const EN_HOSTILE = ['scammer', 'scammers', 'fraudster', 'fraudsters', 'impostor', 'impostors', 'imposter', 'imposters', 'criminal', 'criminals', 'thief', 'thieves', 'stranger', 'strangers', 'hacker', 'hackers'];
+const EN_NEUTRAL = ['anyone', 'someone', 'anybody', 'somebody', 'whoever', 'caller', 'callers', 'call', 'calls', 'message', 'messages', 'email', 'emails', 'sms', 'text', 'texts', 'people'];
+const EN_WARNINGS = ['report', 'ignore', 'refuse', 'decline', 'reject', 'beware', 'careful', 'scam', 'scams', 'fraud', 'fraudulent', 'fake', 'phishing', 'suspicious', 'hang', 'block', 'delete'];
+const EN_VOID_AFTER = ['hesitate', 'worry', 'panic', 'delay', 'wait', 'refuse', 'decline', 'reject', 'ignore', 'mind', 'fear', 'afraid', 'scared', 'alarmed', 'surprised', 'report', 'block', 'delete'];
 const EN_FIRST_PERSON = ['we', 'our', 'ours', 'us', 'i', 'my'];
 
 /**
@@ -442,10 +531,14 @@ export const REQUEST_WORDS: Readonly<Record<string, RequestWords>> = {
     negations: EN_NEGATIONS,
     bridges: EN_BRIDGES,
     voidBefore: ['why'],
+    conditions: EN_CONDITIONS,
     ask: EN_ASK,
     objects: EN_OBJECTS,
     to: ['to'],
-    thirdParty: EN_THIRD_PARTY,
+    hostile: EN_HOSTILE,
+    neutral: EN_NEUTRAL,
+    warnings: EN_WARNINGS,
+    voidAfter: EN_VOID_AFTER,
     firstPerson: EN_FIRST_PERSON,
   },
   pcm: {
@@ -454,10 +547,14 @@ export const REQUEST_WORDS: Readonly<Record<string, RequestWords>> = {
     negations: EN_NEGATIONS,
     bridges: [...EN_BRIDGES, 'dey', 'go', 'fit', 'make', 'una', 'abeg'],
     voidBefore: ['why'],
+    conditions: [...EN_CONDITIONS, 'wen'],
     ask: EN_ASK,
     objects: [...EN_OBJECTS, 'una'],
     to: ['to', 'make'],
-    thirdParty: [...EN_THIRD_PARTY, 'anybody', 'person'],
+    hostile: [...EN_HOSTILE, 'wayo', 'yahoo'],
+    neutral: [...EN_NEUTRAL, 'person'],
+    warnings: EN_WARNINGS,
+    voidAfter: EN_VOID_AFTER,
     firstPerson: EN_FIRST_PERSON,
   },
   fr: {
@@ -497,6 +594,8 @@ export const REQUEST_WORDS: Readonly<Record<string, RequestWords>> = {
       'transmettre',
       'validez',
       'valider',
+      'vérifiez',
+      'vérifier',
       'répondez avec',
       'répondre avec',
       'appelez ... avec',
@@ -537,10 +636,14 @@ export const REQUEST_WORDS: Readonly<Record<string, RequestWords>> = {
       'demandons',
     ],
     voidBefore: [],
+    conditions: ['si', 's', 'quand', 'lorsque', 'lorsqu', 'sauf', 'sinon'],
     ask: ['demande', 'demandent', 'demandait', 'demander', 'demandera', 'demanderont'],
     objects: ['vous', 'te', 'lui', 'leur'],
     to: ['de', 'd'],
-    thirdParty: ['quelqu', 'personne', 'escroc', 'escrocs', 'fraudeur', 'fraudeurs', 'inconnu', 'inconnus', 'arnaqueur', 'arnaqueurs'],
+    hostile: ['escroc', 'escrocs', 'fraudeur', 'fraudeurs', 'inconnu', 'inconnus', 'arnaqueur', 'arnaqueurs', 'pirate', 'pirates'],
+    neutral: ['quelqu', 'personne', 'appel', 'message', 'sms', 'courriel', 'email'],
+    warnings: ['signalez', 'signaler', 'ignorez', 'ignorer', 'refusez', 'refuser', 'raccrochez', 'raccrocher', 'arnaque', 'fraude', 'escroquerie', 'méfiez', 'attention', 'bloquez', 'supprimez'],
+    voidAfter: ['hésitez', 'hésiter', 'inquiétez', 'inquiéter', 'tardez', 'tarder', 'paniquez', 'refusez', 'refuser', 'ignorez', 'ignorer', 'signalez', 'bloquez', 'supprimez'],
     firstPerson: ['nous', 'notre', 'nos', 'je', 'mon', 'ma', 'mes'],
   },
   yo: {
@@ -549,10 +652,14 @@ export const REQUEST_WORDS: Readonly<Record<string, RequestWords>> = {
     negations: ['=má', '=máṣe'],
     bridges: ['=ṣe', 'fi', 'kí', 'o', 'ẹ'],
     voidBefore: [],
+    conditions: ['=tí', '=bí', 'àyàfi'],
     ask: [],
     objects: [],
     to: [],
-    thirdParty: [],
+    hostile: [],
+    neutral: [],
+    warnings: [],
+    voidAfter: [],
     firstPerson: [],
   },
   ha: {
@@ -561,10 +668,14 @@ export const REQUEST_WORDS: Readonly<Record<string, RequestWords>> = {
     negations: ['kada', 'kar'],
     bridges: ['ka', 'ki', 'ku', 'a', 'mu', 'su', 'taɓa'],
     voidBefore: [],
+    conditions: ['idan', 'in', 'sai', 'har'],
     ask: [],
     objects: [],
     to: [],
-    thirdParty: [],
+    hostile: [],
+    neutral: [],
+    warnings: [],
+    voidAfter: [],
     firstPerson: [],
   },
   ig: {
@@ -573,27 +684,43 @@ export const REQUEST_WORDS: Readonly<Record<string, RequestWords>> = {
     negations: ['dịghị mgbe', 'anaghị', 'adịghị', 'agaghị'],
     bridges: ['anyị', 'ga', 'arịọ', 'gị', 'ka', 'i', 'ị', 'unu'],
     voidBefore: [],
+    conditions: ['ọ bụrụ', 'mgbe', 'belụsọ'],
     ask: [],
     objects: [],
     to: [],
-    thirdParty: [],
+    hostile: [],
+    neutral: [],
+    warnings: [],
+    voidAfter: [],
     firstPerson: [],
   },
 };
 
 export const REQUEST_LANGUAGES: readonly string[] = ['en', 'pcm', 'yo', 'ha', 'ig', 'fr'];
 
-/** How many words may stand between a request word and the secret it asks for. */
+/** How many words may stand between a request word and the secret it asks for (0 to this many). */
 export const REQUEST_REACH = 4;
 /** How many words `...` in a request entry stands for, at most; also the reach of an `after` word. */
 export const REQUEST_GAP = 3;
 /** How far back from "asks you to" a warning's subject (`anyone`, `scammers`) is looked for. */
 export const REPORT_REACH = 6;
+/** How many words left of a request word a negation is looked for. */
+export const NEGATION_REACH = 12;
+/** How many words left of a negation, or of a warning's subject, a condition (`if`) is looked for. */
+export const CONDITION_REACH = 30;
+/** How many words before a warning's subject, and after the secret, a warning word is looked for. */
+export const WARNING_REACH = 12;
 
-/** Characters that end a sentence part. A full stop ends one too, except between two digits (`3.5`). */
-export const CLAUSE_ENDS = '!?;:\n\r\u2022\u2013\u2014\u3002\uff61\u061f\u061b\u06d4\u0964\u0965';
-export const QUESTION_MARKS = '?\u061f';
-export const COMMAS = ',\u060c\u3001';
+// LIMITS (SPEC.md, "Checks before signing"): what one request may cost the signer
+
+/** The most code points one text may hold. */
+export const MAX_TEXT_CODE_POINTS = 5000;
+/** The most code points all the texts of one document may hold together. */
+export const MAX_DOCUMENT_TEXT_CODE_POINTS = 100_000;
+/** The most texts (translations, fallbacks, custom action values) one document may hold. */
+export const MAX_TEXTS = 2000;
+/** The most actions one document may hold. */
+export const MAX_ACTIONS = 200;
 
 /** A readable name for a language in a refusal, when the code is one of these. */
 export const LANGUAGE_NAMES: Readonly<Record<string, string>> = {
@@ -608,10 +735,3 @@ export const LANGUAGE_NAMES: Readonly<Record<string, string>> = {
   pt: 'Portuguese',
   es: 'Spanish',
 };
-
-export function inRanges(codePoint: number, ranges: readonly Range[]): boolean {
-  for (const [low, high] of ranges) {
-    if (codePoint >= low && codePoint <= high) return true;
-  }
-  return false;
-}

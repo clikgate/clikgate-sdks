@@ -2,6 +2,7 @@
 // the rules file lists. Only a narrow, unambiguous form is accepted, so the signer and every phone agree on what
 // the host, the path and the parameters of an address are. Anything else is refused, never repaired.
 import { utf8Decode } from './bytes.js';
+import { CLIKGATE_LINK_DOMAINS, SHARED_SECOND_LEVELS, SHARED_SUFFIXES } from './data.js';
 
 export interface Parameter {
   name: string;
@@ -76,8 +77,11 @@ function component(text: string, plain: RegExp, placeholders: boolean, notEscape
 
 const NAME = /^[A-Za-z0-9._~-]{1,100}$/;
 
-/** `name=value&name=value`: each name once, names from the unreserved characters. */
-function parameters(query: string, plainValue: RegExp): Parameter[] | null {
+/**
+ * `name=value&name=value`: each name once, names from the unreserved characters. `notEscaped` are the characters
+ * an escape in a value may not stand for.
+ */
+function parameters(query: string, plainValue: RegExp, notEscaped: string): Parameter[] | null {
   if (query === '') return null;
   const out: Parameter[] = [];
   for (const pair of query.split('&')) {
@@ -85,7 +89,7 @@ function parameters(query: string, plainValue: RegExp): Parameter[] | null {
     const name = equals < 0 ? pair : pair.slice(0, equals);
     const value = equals < 0 ? '' : pair.slice(equals + 1);
     if (!NAME.test(name) || out.some((item) => item.name === name)) return null;
-    if (!component(value, plainValue, true, '')) return null;
+    if (!component(value, plainValue, true, notEscaped)) return null;
     out.push({ name, value });
   }
   return out;
@@ -98,13 +102,14 @@ const APP_VALUE_CHAR = /^[A-Za-z0-9._~+-]$/;
 /**
  * Reads a web address. Accepted: `https://` + a host name + optional `/path`, `?name=value&…` and `#fragment`.
  * Refused: any other scheme, a user name or password, a port, an IP address or single-word host, capital letters
- * or non-ASCII characters in the host, spaces, backslashes, control characters, `.` or `..` in the path, a
- * repeated parameter, and anything over 2,000 characters.
+ * or non-ASCII characters in the host, spaces, backslashes, control characters, `.` or `..` or an empty segment
+ * in the path, a repeated parameter, and anything over 2,000 characters.
  */
 export function readWebAddress(text: string): Read<WebAddress> {
-  if (text.length > MAX_ADDRESS_LENGTH) return fail('too_long');
-  // Printable ASCII only; in particular no space, control character or backslash anywhere
+  // Printable ASCII only; in particular no space, control character or backslash anywhere. Checked before the
+  // length, so that the length is counted of ASCII characters and is the same number in every runtime
   if (!/^[\x21-\x7e]*$/.test(text) || text.includes('\\')) return fail('characters');
+  if (text.length > MAX_ADDRESS_LENGTH) return fail('too_long');
   if (!text.startsWith('https://')) return fail('not_https');
   const rest = text.slice(8);
   const hostEnd = rest.search(/[/?#]/);
@@ -123,14 +128,16 @@ export function readWebAddress(text: string): Read<WebAddress> {
   let list: Parameter[] = [];
   const question = tail.indexOf('?');
   if (question >= 0) {
-    const parsed = parameters(tail.slice(question + 1), WEB_VALUE_CHAR);
+    const parsed = parameters(tail.slice(question + 1), WEB_VALUE_CHAR, '');
     if (parsed === null) return fail('parameters');
     list = parsed;
     tail = tail.slice(0, question);
   }
   if (tail !== '') {
     if (!component(tail, WEB_PATH_CHAR, false, '/\\.')) return fail('path');
-    if (tail.split('/').some((segment) => segment === '.' || segment === '..')) return fail('path');
+    const segments = tail.split('/');
+    // No empty segment but a last one: "//host" at the start of a path is how an open redirect is written
+    if (segments.some((segment, index) => segment === '.' || segment === '..' || (segment === '' && index !== 0 && index !== segments.length - 1))) return fail('path');
   }
   return { ok: true, value: { host: authority, path: tail, parameters: list, fragment } };
 }
@@ -140,7 +147,8 @@ function readPathAndQuery(text: string): Read<AppPath> {
   const path = question < 0 ? text : text.slice(0, question);
   let list: Parameter[] = [];
   if (question >= 0) {
-    const parsed = parameters(text.slice(question + 1), APP_VALUE_CHAR);
+    // An app that decodes a value before it splits the query must not find a second parameter in it
+    const parsed = parameters(text.slice(question + 1), APP_VALUE_CHAR, '&=#?/%');
     if (parsed === null) return fail('parameters');
     list = parsed;
   }
@@ -153,11 +161,11 @@ function readPathAndQuery(text: string): Read<AppPath> {
 /**
  * Reads an app path: `/segment/segment?name=value&…`. Segments and names use letters, digits, `.`, `_`, `~`, `-`;
  * values may also hold `+`, percent-escapes and `{placeholders}`. No empty segment, no `.` or `..`, no fragment,
- * no repeated parameter.
+ * no repeated parameter, and no escape in a value that stands for `&`, `=`, `#`, `?`, `/` or `%`.
  */
 export function readAppPath(text: string): Read<AppPath> {
-  if (text.length > MAX_ADDRESS_LENGTH) return fail('too_long');
   if (!/^[\x21-\x7e]*$/.test(text) || text.includes('\\') || text.includes('#')) return fail('characters');
+  if (text.length > MAX_ADDRESS_LENGTH) return fail('too_long');
   return readPathAndQuery(text);
 }
 
@@ -171,8 +179,8 @@ export function schemeOf(text: string): string | null {
 
 /** Reads an app link `scheme://a/b?x=1` as the app path `/a/b?x=1`. The caller checks the scheme. */
 export function readAppLink(text: string): Read<AppPath> {
-  if (text.length > MAX_ADDRESS_LENGTH) return fail('too_long');
   if (!/^[\x21-\x7e]*$/.test(text) || text.includes('\\') || text.includes('#')) return fail('characters');
+  if (text.length > MAX_ADDRESS_LENGTH) return fail('too_long');
   const scheme = schemeOf(text);
   if (scheme === null) return fail('scheme');
   const rest = text.slice(scheme.length + 3);
@@ -194,6 +202,40 @@ export function readDomainPattern(text: string): DomainPattern | null {
 
 export function domainAllowed(host: string, patterns: readonly DomainPattern[]): boolean {
   return patterns.some((pattern) => (pattern.subdomains ? host.endsWith(`.${pattern.host}`) : host === pattern.host));
+}
+
+/** True when `host` is `domain` or a host under it. */
+export const underDomain = (host: string, domain: string): boolean => host === domain || host.endsWith(`.${domain}`);
+
+/**
+ * True for a name under which anybody can get a host of their own: a hosting service's domain (`vercel.app`), or
+ * a second level that a country hands out (`co.uk`, `com.ng`). A wildcard over one would allow every site there.
+ */
+export function isSharedSuffix(host: string): boolean {
+  if (SHARED_SUFFIXES.includes(host)) return true;
+  const labels = host.split('.');
+  return labels.length === 2 && (labels[1] as string).length === 2 && SHARED_SECOND_LEVELS.includes(labels[0] as string);
+}
+
+/** True for a host on one of the domains Clikgate itself serves links on. */
+export const isClikgateLinkHost = (host: string): boolean => CLIKGATE_LINK_DOMAINS.some((domain) => underDomain(host, domain));
+
+/**
+ * Reads the address of a service the settings name (an approval webhook, the review page): `https://`, a host,
+ * an optional port from 1 to 65535, then a path and parameters as in a web address. No user name, no fragment.
+ */
+export function readServiceAddress(text: string): Read<WebAddress & { port: number | null }> {
+  const match = /^(https:\/\/[^/?#:]*)(?::([0-9]{1,5}))?([/?#].*)?$/.exec(text);
+  if (match === null) {
+    const whole = readWebAddress(text);
+    return whole.ok ? fail('host') : whole;
+  }
+  const port = match[2] === undefined ? null : Number(match[2]);
+  if (port !== null && (port < 1 || port > 65535 || (match[2] as string).startsWith('0'))) return fail('port');
+  const read = readWebAddress(`${match[1] as string}${match[3] ?? ''}`);
+  if (!read.ok) return read;
+  if (read.value.fragment !== null) return fail('fragment');
+  return { ok: true, value: { ...read.value, port } };
 }
 
 /**
@@ -280,7 +322,7 @@ export function readActionPattern(text: string): ActionPattern | null {
   return { key, values };
 }
 
-/** The number of digits in a path segment: seven or more looks like a phone or account number. */
-export function digitCount(segment: string): number {
-  return segment.replace(/[^0-9]/g, '').length;
+/** The number of digits in a text. Seven or more in a path look like a phone or account number. */
+export function digitCount(text: string): number {
+  return text.replace(/[^0-9]/g, '').length;
 }

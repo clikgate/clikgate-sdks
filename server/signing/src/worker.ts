@@ -63,7 +63,9 @@ export class SigningWorker {
   }
 
   private async answer(leased: LeasedRequest): Promise<void> {
-    const response = await this.signer.handle(leased.request);
+    // Only the modes this server's API key covers: Clikgate is told which they are, and isn't taken at its word.
+    // (Whether a key is loaded for the mode is the signer's own answer: no_key_for_mode, signing_key_revoked.)
+    const response = await this.signer.handle(leased.request, { modes: this.api.mode === 'live' ? ['live', 'test'] : ['test'] });
     const taken = await this.api.result(response.id, leased.lease_id, response);
     if (taken === 'signature_rejected') {
       this.logger?.error("Clikgate signing: Clikgate didn't accept this server's signature. The public keys in Settings › Signing don't match the keys loaded here", {
@@ -89,26 +91,35 @@ export class SigningWorker {
     const modes = this.modes();
     if (modes.length === 0) return 0;
     const status = this.signer.status();
+    const max = Math.max(1, Math.min(10, this.options.maxRequests ?? 4));
     const lease = await this.api.lease({
       protocol: 1,
       worker_id: this.workerId,
       wait_seconds: Math.max(0, Math.min(25, this.options.waitSeconds ?? 25)),
-      max_requests: Math.max(1, Math.min(10, this.options.maxRequests ?? 4)),
+      max_requests: max,
       modes,
       keys: status.keys.filter((key) => !key.revoked).map((key) => ({ kid: key.key_id, role: key.role })),
-      signer: { core: VERSION, sdk: this.options.sdk ?? `clikgate-signing/${VERSION}`, mode: status.mode, rules: status.rules_digest },
+      signer: { core: VERSION, sdk: this.options.sdk ?? `clikgate-signing/${VERSION}`, mode: status.mode, rules: status.rules_digest, tables: status.tables },
     });
     this.signer.noteRevoked(lease.revoked_key_ids);
-    const results = await Promise.allSettled(lease.requests.map((leased) => this.answer(leased)));
-    for (const result of results) {
-      if (result.status === 'rejected') this.logger?.warn("Clikgate signing: an answer couldn't be sent; Clikgate will offer the request again", { code: 'signing_result_failed' });
+    // At most what was asked for, one after another: a poll never costs more than its requests, and never all at once
+    const requests = lease.requests.slice(0, max);
+    for (const leased of requests) {
+      try {
+        await this.answer(leased);
+      } catch {
+        this.logger?.warn("Clikgate signing: an answer couldn't be sent; Clikgate will offer the request again", { code: 'signing_result_failed' });
+      }
     }
-    return lease.requests.length;
+    return requests.length;
   }
 
   /** Starts polling in the background. It never throws and never keeps the process alive. */
   start(): void {
     if (this.running) return;
+    if (this.api.mode === 'test' && this.signer.signingKeys('live').length > 0) {
+      this.logger?.warn('Clikgate signing: this server holds a live signing key but is connected with a test API key. It takes Test requests only; a Live request is refused here', { code: 'signing_test_api_key' });
+    }
     this.running = true;
     this.loop = this.run();
   }

@@ -12,9 +12,11 @@
 //   PORT                              default 8080
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import { createApi, type ClikgateApi } from '../api.js';
+import { trimSpaces } from '../bytes.js';
 import { approvalPage } from '../approval-page.js';
 import { createSigner, type Signer, type SignerOptions, type SigningLogger } from '../engine.js';
 import { nodeRoute, readBody, routeHandler, type RouteRequest, type RouteResponse } from '../handler.js';
+import { redact } from '../rules-file.js';
 import { VERSION } from '../version.js';
 import { SigningWorker } from '../worker.js';
 
@@ -63,7 +65,7 @@ async function prepare(options: ServiceOptions): Promise<Prepared> {
   }
   const apiKey = options.apiKey ?? env.CLIKGATE_API_KEY;
   const api = options.api ?? (apiKey === undefined || apiKey === '' ? null : createApi({ apiKey, ...(options.baseUrl ?? env.CLIKGATE_BASE_URL ? { baseUrl: (options.baseUrl ?? env.CLIKGATE_BASE_URL) as string } : {}), userAgent: `${SDK} (node ${process.versions.node}; ${process.platform} ${process.arch})`, ...(options.fetch ? { fetch: options.fetch } : {}) }));
-  const route = signer.requestKey === null ? null : routeHandler(signer);
+  const route = signer.hasRequestKey ? routeHandler(signer) : null;
   if (api === null && route === null) {
     throw new Error('The signing service has no way to receive requests. Set CLIKGATE_API_KEY (it connects out to Clikgate) or CLIKGATE_SIGNING_REQUEST_KEY (Clikgate calls POST /sign).');
   }
@@ -186,7 +188,7 @@ export function lambdaHandler(options: ServiceOptions = {}): (event: LambdaEvent
       else if (prepared.route !== null) answer = await prepared.route(request);
       else answer = plain(401, { error: { code: 'request_key_not_set', message: 'This signing route has no request key set' } });
     } catch (error) {
-      console.error(error instanceof Error ? error.message : 'the signing service could not start');
+      console.error(redact(error instanceof Error ? error.message : 'the signing service could not start'));
       answer = plain(500, { error: { code: 'internal_error', message: 'The signing service could not answer' } });
     }
     return { statusCode: answer.status, headers: answer.headers, body: answer.body };
@@ -217,9 +219,9 @@ export function azureHandler(options: ServiceOptions = {}): (context: AzureConte
       const prepared = await once(options);
       const headers = request.headers ?? {};
       const forwarded = Object.entries(headers).find(([name]) => name.toLowerCase() === 'x-forwarded-for')?.[1] ?? '';
-      const last = forwarded.split(',').pop()?.trim() ?? '';
+      const last = trimSpaces(forwarded.split(',').pop() ?? '');
       // The platform writes IPv4 callers as address:port
-      const remoteAddress = /^\d+\.\d+\.\d+\.\d+:\d+$/.test(last) ? last.slice(0, last.lastIndexOf(':')) : last;
+      const remoteAddress = /^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+:[0-9]+$/.test(last) ? last.slice(0, last.lastIndexOf(':')) : last;
       const body = request.bufferBody ?? new Uint8Array(Buffer.from(request.rawBody ?? '', 'utf8'));
       const url = request.url ?? '/';
       const path = new URL(url, 'https://localhost').pathname;
@@ -229,7 +231,7 @@ export function azureHandler(options: ServiceOptions = {}): (context: AzureConte
       else if (prepared.route !== null) answer = await prepared.route(route);
       else answer = plain(401, { error: { code: 'request_key_not_set', message: 'This signing route has no request key set' } });
     } catch (error) {
-      context.log?.error?.(error instanceof Error ? error.message : 'the signing service could not start');
+      context.log?.error?.(redact(error instanceof Error ? error.message : 'the signing service could not start'));
       answer = plain(500, { error: { code: 'internal_error', message: 'The signing service could not answer' } });
     }
     context.res = { status: answer.status, headers: answer.headers, body: answer.body };

@@ -1,7 +1,12 @@
 // Approval (SPEC.md, "Approval"): in approval mode a request waits until a person in the organisation's own system
 // says yes. The signer keeps nothing between requests: what it must remember travels in tokens that it signs with
 // its own key, which Clikgate stores and sends back but can't make or change.
-import { base64UrlDecode, base64UrlEncode, hexEncode, hmacSha256, utf8, utf8Decode } from './bytes.js';
+//
+// Every decision, however it arrives, names the exact documents it is for (`documents_sha256`). A decision that
+// doesn't is no decision: whoever controls Clikgate could otherwise send a harmless message, wait for the
+// approval, and offer the same request ID again with other documents.
+import { readServiceAddress } from './address.js';
+import { base64UrlDecode, base64UrlEncode, firstCodePoints, hexEncode, hmacSha256, isWellFormed, utf8, utf8Decode } from './bytes.js';
 import { CanonicalError, canonicalize, isCanonicalObject, parseCanonical, type CanonicalObject } from './canonical.js';
 import type { PublicKey, SigningKey } from './keys.js';
 import type { Person, RequestPurpose, SigningRequest } from './request.js';
@@ -12,6 +17,8 @@ export type ApprovalDecision = 'approved' | 'refused' | 'pending';
 
 export interface ApprovalAnswer {
   decision: ApprovalDecision;
+  /** The hash of the documents the decision is for. Without it, `approved` and `refused` count as `pending`. */
+  documents_sha256?: string;
   /** Who decided, for the organisation's own records. */
   approver?: string;
 }
@@ -31,16 +38,28 @@ export interface ApprovalView {
   documents_sha256: string;
 }
 
+/** The view a callback gets: the same, with the two answers that are tied to these documents ready to return. */
+export interface ApprovalCallbackView extends ApprovalView {
+  /** `{decision: 'approved', documents_sha256}` for exactly these documents. */
+  approve(approver?: string): ApprovalAnswer;
+  /** `{decision: 'refused', documents_sha256}` for exactly these documents. */
+  refuse(approver?: string): ApprovalAnswer;
+}
+
 /**
  * The organisation's own answer for a request: look it up in, or add it to, your own approval tool. Called each
- * time the request is offered, so answer `pending` until a person has decided.
+ * time the request is offered, so answer `pending` until a person has decided. Keep what was approved by
+ * `documents_sha256`, never by the request's ID alone, and answer with `request.approve()` or `request.refuse()`.
  */
-export type ApprovalCallback = (request: ApprovalView) => ApprovalDecision | ApprovalAnswer | Promise<ApprovalDecision | ApprovalAnswer>;
+export type ApprovalCallback = (request: ApprovalCallbackView) => ApprovalDecision | ApprovalAnswer | Promise<ApprovalDecision | ApprovalAnswer>;
 
-/** The one HTTP call the core needs. `timeoutMs` covers the whole call; redirects are never followed. */
+/**
+ * The one HTTP call the core needs. `timeoutMs` covers the whole call and `maxBytes` the whole answer; redirects
+ * are never followed.
+ */
 export type FetchLike = (
   url: string,
-  init: { method: string; headers: Record<string, string>; body?: string; timeoutMs?: number },
+  init: { method: string; headers: Record<string, string>; body?: string; timeoutMs?: number; maxBytes?: number },
 ) => Promise<{ status: number; headers?: Record<string, string>; text(): Promise<string>; bytes?(): Promise<Uint8Array> }>;
 
 // TOKENS
@@ -52,8 +71,8 @@ export async function makeToken(key: SigningKey, payload: Record<string, unknown
   return `${base64UrlEncode(text)}.${signature.kid}.${signature.sig}`;
 }
 
-/** The payload of a token, only when one of `keys` signed it for the purpose `approval`. Never throws. */
-export function readToken(token: string, keys: readonly PublicKey[]): CanonicalObject | null {
+/** The payload of a token and the key that signed it, only when one of `keys` did, for the purpose `approval`. Never throws. */
+export function readSignedToken(token: string, keys: readonly PublicKey[]): { payload: CanonicalObject; keyId: string } | null {
   const parts = token.split('.');
   if (parts.length !== 3) return null;
   const bytes = base64UrlDecode(parts[0] as string);
@@ -62,11 +81,16 @@ export function readToken(token: string, keys: readonly PublicKey[]): CanonicalO
   if (!verifyDocument(key, 'approval', bytes, { kid: parts[1] as string, sig: parts[2] as string })) return null;
   try {
     const value = parseCanonical(utf8Decode(bytes) ?? '');
-    return isCanonicalObject(value) && value.v === 1 ? value : null;
+    return isCanonicalObject(value) && value.v === 1 ? { payload: value, keyId: key.keyId } : null;
   } catch (error) {
     if (error instanceof CanonicalError) return null;
     throw error;
   }
+}
+
+/** The payload of a token, only when one of `keys` signed it for the purpose `approval`. Never throws. */
+export function readToken(token: string, keys: readonly PublicKey[]): CanonicalObject | null {
+  return readSignedToken(token, keys)?.payload ?? null;
 }
 
 export const view = (request: SigningRequest, digest: string): ApprovalView => ({
@@ -83,6 +107,14 @@ export const view = (request: SigningRequest, digest: string): ApprovalView => (
 
 // THE STEP
 
+/** What the signer remembers inside one process: which requests it already sent a link for, and when. */
+export interface NotifiedMemory {
+  has(key: string): boolean;
+  add(key: string, nowSeconds: number): void;
+  /** How many links this process sent in the hour before `nowSeconds`. */
+  sentInTheLastHour(nowSeconds: number): number;
+}
+
 export interface ApprovalContext {
   request: SigningRequest;
   digest: string;
@@ -93,9 +125,12 @@ export interface ApprovalContext {
   callback: ApprovalCallback | undefined;
   webhook: ApprovalWebhook | null;
   links: ApprovalLinks | null;
-  env: Record<string, string | undefined>;
+  /** Reads a secret by the name of its environment variable. */
+  secret: (name: string) => string | undefined;
   fetch: FetchLike;
   warn: (code: string, message: string) => void;
+  /** Requests a link was already sent for, by this process. */
+  notified?: NotifiedMemory;
 }
 
 export type ApprovalOutcome =
@@ -105,15 +140,38 @@ export type ApprovalOutcome =
   | { outcome: 'held'; state: string; retryAfter: number };
 
 const LINK_HOURS = 168;
+/** The longest an approval tool may take to answer, and the most it may answer with. */
+const WEBHOOK_TIMEOUT_MS = 10_000;
+const WEBHOOK_MAX_BYTES = 65_536;
 
-function normalise(answer: ApprovalDecision | ApprovalAnswer | null | undefined): ApprovalAnswer {
-  if (answer === 'approved' || answer === 'refused' || answer === 'pending') return { decision: answer };
-  if (typeof answer === 'object' && answer !== null && (answer.decision === 'approved' || answer.decision === 'refused' || answer.decision === 'pending')) {
-    return typeof answer.approver === 'string' ? { decision: answer.decision, approver: answer.approver.slice(0, 200) } : { decision: answer.decision };
+/**
+ * An answer as the step uses it. Anything that isn't a decision is `pending`, and so is a decision that doesn't
+ * name the documents in front of the signer.
+ */
+function normalise(answer: unknown, digest: string, warn: ApprovalContext['warn']): ApprovalAnswer {
+  if (answer === 'pending') return { decision: 'pending' };
+  if (answer === 'approved' || answer === 'refused') {
+    warn('approval_answer_not_tied', `an approval answer said "${answer}" without documents_sha256: it doesn't count. Answer with the hash of the documents it is for`);
+    return { decision: 'pending' };
   }
-  // Anything else is not a yes
-  return { decision: 'pending' };
+  if (typeof answer !== 'object' || answer === null) return { decision: 'pending' };
+  const given = answer as { decision?: unknown; documents_sha256?: unknown; approver?: unknown };
+  if (given.decision !== 'approved' && given.decision !== 'refused') return { decision: 'pending' };
+  if (given.documents_sha256 !== digest) {
+    warn(
+      'approval_answer_not_tied',
+      typeof given.documents_sha256 === 'string'
+        ? `an approval answer said "${given.decision}" for other documents than the ones in this request: it doesn't count`
+        : `an approval answer said "${given.decision}" without documents_sha256: it doesn't count. Answer with the hash of the documents it is for`,
+    );
+    return { decision: 'pending' };
+  }
+  const approver = typeof given.approver === 'string' && isWellFormed(given.approver) ? approverName(given.approver) : undefined;
+  return approver === undefined ? { decision: given.decision, documents_sha256: digest } : { decision: given.decision, documents_sha256: digest, approver };
 }
+
+/** A name as it is kept: control characters as spaces, and at most 200 code points. */
+const approverName = (value: string): string => firstCodePoints(value.replace(/[\u0000-\u001f\u007f]/g, ' '), 200);
 
 /** The header an approval webhook can check: `t=<unix seconds>,v1=<hex HMAC-SHA256(secret, "<t>." + body)>`. */
 export function webhookSignature(body: string, secret: string, timestamp: number): string {
@@ -121,7 +179,7 @@ export function webhookSignature(body: string, secret: string, timestamp: number
 }
 
 async function askWebhook(context: ApprovalContext, webhook: ApprovalWebhook): Promise<ApprovalAnswer> {
-  const secret = context.env[webhook.secretEnv];
+  const secret = context.secret(webhook.secretEnv);
   if (secret === undefined || secret === '') {
     context.warn('approval_webhook_secret_missing', `the approval webhook's secret (${webhook.secretEnv}) isn't set: nothing can be approved`);
     return { decision: 'pending' };
@@ -132,12 +190,14 @@ async function askWebhook(context: ApprovalContext, webhook: ApprovalWebhook): P
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'Clikgate-Signing-Signature': webhookSignature(body, secret, context.nowSeconds) },
       body,
+      timeoutMs: WEBHOOK_TIMEOUT_MS,
+      maxBytes: WEBHOOK_MAX_BYTES,
     });
     if (response.status !== 200) {
       context.warn('approval_webhook_failed', `the approval webhook answered ${response.status}`);
       return { decision: 'pending' };
     }
-    return normalise(JSON.parse(await response.text()) as ApprovalAnswer);
+    return normalise(JSON.parse(await response.text()), context.digest, context.warn);
   } catch {
     context.warn('approval_webhook_failed', "the approval webhook couldn't be reached or didn't answer JSON");
     return { decision: 'pending' };
@@ -150,30 +210,57 @@ export async function reviewUrl(context: Pick<ApprovalContext, 'request' | 'dige
     v: 1,
     type: 'approval_link',
     request_id: context.request.id,
+    mode: context.request.mode,
     documents_sha256: context.digest,
     expires_at: context.nowSeconds + LINK_HOURS * 3600,
   });
   return `${baseUrl}${baseUrl.includes('?') ? '&' : '?'}token=${encodeURIComponent(token)}`;
 }
 
+/**
+ * Text from Clikgate for a chat message: no control characters, no backtick, and none of the three characters a
+ * chat tool reads as markup (`<https://…|Review it>`, `<!channel>`). It is then shown as code, not as a message.
+ */
+export function chatText(value: string): string {
+  const clean = firstCodePoints(isWellFormed(value) ? value.replace(/[\u0000-\u001f\u007f`]/g, ' ') : '', 120);
+  // Nothing but spaces is shown as a dash
+  if (clean.replace(/ /g, '') === '') return '`-`';
+  return `\`${clean.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')}\``;
+}
+
 async function sendLinks(context: ApprovalContext, links: ApprovalLinks): Promise<boolean> {
   const url = await reviewUrl(context, links.baseUrl);
-  const name = typeof context.request.info.message_name === 'string' ? context.request.info.message_name.slice(0, 120) : context.request.id;
+  const name = typeof context.request.info.message_name === 'string' ? context.request.info.message_name : context.request.id;
   const who = context.request.publisher.email ?? `API key ${context.request.publisher.api_key_prefix ?? ''}`;
   try {
     if (links.slackWebhookEnv !== null) {
-      const hook = context.env[links.slackWebhookEnv];
+      const hook = context.secret(links.slackWebhookEnv);
       if (hook === undefined || hook === '') {
         context.warn('approval_notify_failed', `${links.slackWebhookEnv} isn't set: the approval link can't be sent`);
         return false;
       }
-      const text = `An in-app message is waiting for your approval before it is signed: "${name}" (${context.request.mode}), published in Clikgate by ${who}. Review it: ${url}`;
-      const response = await context.fetch(hook, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text }) });
+      if (!readServiceAddress(hook).ok) {
+        context.warn('approval_notify_failed', `${links.slackWebhookEnv} isn't an https address: the approval link can't be sent`);
+        return false;
+      }
+      const text = `An in-app message is waiting for your approval before it is signed: ${chatText(name)} (${context.request.mode}), published in Clikgate by ${chatText(who)}. Review it: ${url}`;
+      const response = await context.fetch(hook, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text }), timeoutMs: WEBHOOK_TIMEOUT_MS, maxBytes: WEBHOOK_MAX_BYTES });
       if (response.status < 200 || response.status >= 300) throw new Error(String(response.status));
     }
     if (links.notifyWebhook !== null) {
+      const secret = links.notifySecretEnv === null ? undefined : context.secret(links.notifySecretEnv);
+      if (secret === undefined || secret === '') {
+        context.warn('approval_notify_failed', `the notify webhook's secret (${links.notifySecretEnv ?? ''}) isn't set: the approval link can't be sent`);
+        return false;
+      }
       const body = JSON.stringify({ type: 'clikgate.signing.approval_requested', request: { ...view(context.request, context.digest), documents: undefined }, review_url: url });
-      const response = await context.fetch(links.notifyWebhook, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body });
+      const response = await context.fetch(links.notifyWebhook, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'Clikgate-Signing-Signature': webhookSignature(body, secret, context.nowSeconds) },
+        body,
+        timeoutMs: WEBHOOK_TIMEOUT_MS,
+        maxBytes: WEBHOOK_MAX_BYTES,
+      });
       if (response.status < 200 || response.status >= 300) throw new Error(String(response.status));
     }
     return true;
@@ -183,11 +270,22 @@ async function sendLinks(context: ApprovalContext, links: ApprovalLinks): Promis
   }
 }
 
+/** True when a state token of this signer says this request, with these documents, is already on hold. */
+export function isHeldAlready(request: SigningRequest, digest: string, keys: readonly SigningKey[]): boolean {
+  if (request.signer_state === null) return false;
+  const token = readToken(
+    request.signer_state,
+    keys.map((key) => key.publicKey),
+  );
+  return token !== null && token.type === 'approval_state' && token.request_id === request.id && token.mode === request.mode && token.documents_sha256 === digest;
+}
+
 /** One pass of the approval step for a request that passed the rules. */
 export async function approvalStep(context: ApprovalContext): Promise<ApprovalOutcome> {
   const publicKeys = context.keys.map((key) => key.publicKey);
+  // A token counts only for this request, this mode and these exact documents
   const mine = (token: CanonicalObject | null, type: string): token is CanonicalObject =>
-    token !== null && token.type === type && token.request_id === context.request.id && token.documents_sha256 === context.digest;
+    token !== null && token.type === type && token.request_id === context.request.id && token.mode === context.request.mode && token.documents_sha256 === context.digest;
 
   let heldSince = context.nowSeconds;
   let notified = false;
@@ -211,7 +309,10 @@ export async function approvalStep(context: ApprovalContext): Promise<ApprovalOu
   if (context.callback !== undefined) {
     let answer: ApprovalAnswer;
     try {
-      answer = normalise(await context.callback(view(context.request, context.digest)));
+      const seen = view(context.request, context.digest);
+      const tied = (decision: 'approved' | 'refused', approver?: string): ApprovalAnswer =>
+        approver === undefined ? { decision, documents_sha256: context.digest } : { decision, documents_sha256: context.digest, approver };
+      answer = normalise(await context.callback({ ...seen, approve: (approver) => tied('approved', approver), refuse: (approver) => tied('refused', approver) }), context.digest, context.warn);
     } catch {
       context.warn('approval_callback_failed', 'the approval callback threw: the request stays on hold');
       answer = { decision: 'pending' };
@@ -221,7 +322,19 @@ export async function approvalStep(context: ApprovalContext): Promise<ApprovalOu
     const answer = await askWebhook(context, context.webhook);
     if (answer.decision !== 'pending') return { outcome: answer.decision, approver: answer.approver ?? null };
   } else if (context.links !== null) {
-    if (!notified) notified = await sendLinks(context, context.links);
+    // One link per request and content from this process, however often Clikgate offers the request
+    const key = `${context.request.id}:${context.digest}`;
+    if (!notified && context.notified?.has(key) === true) notified = true;
+    if (!notified) {
+      // Whoever controls Clikgate can make up requests without end. The approvers' channel gets only so many
+      // links an hour; a request over that waits, and gets its link when there is room
+      if (context.notified !== undefined && context.notified.sentInTheLastHour(context.nowSeconds) >= context.links.maxPerHour) {
+        context.warn('approval_links_limit', `more than ${context.links.maxPerHour} approval links in an hour: this request waits for its link (approval.links.max_per_hour)`);
+      } else {
+        notified = await sendLinks(context, context.links);
+        if (notified) context.notified?.add(key, context.nowSeconds);
+      }
+    }
     // Clikgate offers the request again as soon as a decision is handed in; this is only the fallback
     retryAfter = notified ? 300 : 60;
   }
@@ -229,6 +342,7 @@ export async function approvalStep(context: ApprovalContext): Promise<ApprovalOu
     v: 1,
     type: 'approval_state',
     request_id: context.request.id,
+    mode: context.request.mode,
     documents_sha256: context.digest,
     held_since: heldSince,
     notified,
@@ -237,15 +351,24 @@ export async function approvalStep(context: ApprovalContext): Promise<ApprovalOu
 }
 
 /** A decision made on the review page, as a token for Clikgate to carry back to a signer. */
-export async function decisionToken(key: SigningKey, requestId: string, digest: string, decision: 'approved' | 'refused', approver: string, nowSeconds: number): Promise<string> {
+export async function decisionToken(
+  key: SigningKey,
+  requestId: string,
+  mode: 'live' | 'test',
+  digest: string,
+  decision: 'approved' | 'refused',
+  approver: string,
+  nowSeconds: number,
+): Promise<string> {
   return makeToken(key, {
     v: 1,
     type: 'approval',
     request_id: requestId,
+    mode,
     documents_sha256: digest,
     decision,
     // A name typed into a form: control characters have no place in it
-    approver: approver.replace(/[\u0000-\u001f]/g, ' ').slice(0, 200),
+    approver: approverName(isWellFormed(approver) ? approver : ''),
     decided_at: nowSeconds,
     expires_at: nowSeconds + 24 * 3600,
   });

@@ -22,12 +22,17 @@ Resources:
       CodeUri: .
       MemorySize: 256
       Timeout: 15
+      # The address is public, and every call starts the function before its signature can be checked. A ceiling
+      # on how many run at once is a ceiling on what callers without the request key can cost
+      ReservedConcurrentExecutions: 10
       FunctionUrlConfig:
         AuthType: NONE
       Environment:
         Variables:
           CLIKGATE_SIGNING_KEY: !Sub "aws-kms://${LiveKeyArn}"
           CLIKGATE_SIGNING_TEST_KEY: !Sub "aws-kms://${TestKeyArn}"
+          # Resolved when the stack is deployed, so the request key is in the function's configuration from then on:
+          # limit who may read that configuration (lambda:GetFunctionConfiguration) as you limit who may read the secret
           CLIKGATE_SIGNING_REQUEST_KEY: !Sub "{{resolve:secretsmanager:${RequestKeySecretArn}}}"
           CLIKGATE_SIGNING_RULES: /var/task/clikgate-signing.yaml
       Policies:

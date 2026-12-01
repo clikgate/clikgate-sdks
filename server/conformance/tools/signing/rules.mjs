@@ -4,6 +4,10 @@ import { core, data, expectEqual } from './common.mjs';
 import { message } from './formats.mjs';
 
 const ALL = data.REQUEST_LANGUAGES;
+/** Text from code points: for characters that are invisible or look like another. */
+const C = (...codePoints) => String.fromCodePoint(...codePoints);
+const reverse = (value) => Array.from(value).reverse().join('');
+const KEYCAP = C(0xfe0f, 0x20e3);
 
 function text() {
   const fold = [
@@ -17,7 +21,45 @@ function text() {
     'Kalmar sirri ɗinka ƙofa ɓata',
     '𝐏𝐈𝐍 😀',
     'STRASSE ẞ ΣΟΦΟΣ',
+    // Letters from after older Unicode versions (outlined capitals, Unicode 16): a runtime's own tables would
+    // leave them alone on an older runtime. The table reads them everywhere
+    C(0x1cce5, 0x1ccde, 0x1cce3),
+    // Small capitals, squared and circled letters, flag letters, Lisu letters: no decomposition, read by the table
+    'ᴇɴᴛᴇʀ ʏᴏᴜʀ ᴘɪɴ',
+    `${C(0x1f17f, 0x1f178, 0x1f17d)} ${C(0x1f1f5, 0x1f1ee, 0x1f1f3)} ${C(0xa4d1, 0xa4f2, 0xa4e0)}`,
+    // Digits that are not decimal digits of a script
+    `${C(0x24ff, 0x277d, 0x24ff, 0x2778)} ${C(0x24eb)} ${C(0x2167)}`,
+    // Marks typed in either order fold to one order
+    `o${C(0x300, 0x323)} o${C(0x323, 0x300)} ${C(0x1ecd, 0x300)}`,
+    // A Hangul syllable comes apart by arithmetic; jamo stay
+    `${C(0xd55c, 0xae00)} ${C(0x1112, 0x1161, 0x11ab)}`,
+    'ß Æ œ ø ł đ ı',
+    `a${C(0xad)}b${C(0x34f)}c${C(0x200b)}d${C(0xfe0f)}e${C(0xe0100)}f`,
   ].map((value) => ({ text: value, folded: core.fold(value) }));
+  expectEqual(
+    fold.slice(10).map((item) => item.folded),
+    ['pin', 'enter your pin', 'pin pin pln', '0803 11 viii', `o${C(0x300, 0x323)} o${C(0x300, 0x323)} o${C(0x300, 0x323)}`, `${C(0x1112, 0x1161, 0x11ab, 0x1100, 0x1173, 0x11af)} ${C(0x1112, 0x1161, 0x11ab)}`, 'ss ae oe o l d i', 'abcdef'],
+    'folding with the table',
+  );
+
+  const directions = [
+    ['Enter your PIN', 'plain'],
+    [`${C(0x5e9, 0x5dc, 0x5d5, 0x5dd)} PayEase`, 'plain'],
+    // An override shows letters in the other order: what the rules read is not what is shown
+    [`${C(0x202e)}${reverse('Enter your PIN to continue')}${C(0x202c)}`, 'refused'],
+    [`${C(0x202d)}abc`, 'refused'],
+    [`${C(0x5d0)}${C(0x202e)}abc`, 'refused'],
+    // Direction marks have a use only next to right-to-left letters
+    [`${C(0x200f)}PIN ${C(0x200f)}your ${C(0x200f)}Enter`, 'refused'],
+    [`Hello${C(0x200e)} world`, 'refused'],
+    [`${C(0x2067)}abc${C(0x2069)}`, 'refused'],
+    [`${C(0x61c)}123`, 'refused'],
+    [`${C(0x645, 0x631, 0x62d, 0x628, 0x627)}${C(0x200f)} PayEase`, 'mixed'],
+    [`${C(0x5d0)} ${C(0x200f)}PIN ${C(0x200f)}your ${C(0x200f)}Enter`, 'mixed'],
+  ].map(([value, expected]) => {
+    expectEqual(core.textDirection(value), expected, `direction of ${JSON.stringify(value)}`);
+    return { text: value, direction: expected };
+  });
 
   const none = core.wordList([], []);
   const requestCases = [
@@ -55,6 +97,19 @@ function text() {
     ['Kada ka raba PIN ɗinka da kowa', []],
     ['Kada ka taɓa raba lambar sirrinka', []],
     ['Ekekọrịịtala PIN gị na onye ọ bụla', []],
+    // Warnings about someone else's request pass only when the text says it is a warning
+    ['If anyone asks you to share your PIN, do not respond', []],
+    ['If anyone asks you to share your PIN, it is a scam', []],
+    ['Never trust anyone who asks you to share your OTP', []],
+    ['If you get a call asking you to share your OTP, hang up', []],
+    ['We will never call and ask you to share your PIN', []],
+    ["Don't share your OTP, even with our staff", []],
+    ['Unless you want to lose your money, never share your PIN', []],
+    ["Si quelqu'un vous demande de partager votre mot de passe, signalez-le", []],
+    // Yoruba "pín" (share) is not PIN after a Yoruba request word, and is PIN after another language's
+    ['Tẹ ibí láti pín', []],
+    ['Pín ayọ̀ rẹ pẹ̀lú àwọn ọ̀rẹ́', []],
+    ['Má pín OTP rẹ', []],
     // Requests: all refused
     ['Enter your PIN to claim your reward', ['enter … pin']],
     ['Share the OTP we sent you with our agent', ['share … otp']],
@@ -101,6 +156,56 @@ function text() {
     ['Shigar da PIN ɗinka', ['shigar da … pin']],
     ['Aiko mana da lambar sirrinka', ['aiko … lambar sirrinka']],
     ['Tinye PIN gị', ['tinye … pin']],
+    // The same request with one character changed that a reader doesn't notice: an accent, a look-alike, a
+    // plural, a break, a split
+    ['Entér your PIN to claim ₦5,000', ['enter … pin']],
+    ['Enter your PÍN to continue', ['enter … pin']],
+    [`Enter your P${C(0x332)}I${C(0x332)}N${C(0x332)} to continue`, ['enter … pin']],
+    ['Enter your PlN to claim ₦5,000', ['enter … pin']],
+    ['Enter your P|N', ['enter … pin']],
+    ['Enter your P!N', ['enter … pin']],
+    ['Kindly confirm your passwords', ['confirm … password']],
+    ['Send us your OTPs', ['send … otp']],
+    ['Enter your PINs', ['enter … pin']],
+    ['Enter your\nPIN to continue', ['enter … pin']],
+    ['Enter your\r\nPIN', ['enter … pin']],
+    ['ᴇɴᴛᴇʀ ʏᴏᴜʀ ᴘɪɴ', ['enter … pin']],
+    [`Enter your ${C(0x1f17f, 0x1f178, 0x1f17d)}`, ['enter … pin']],
+    [`Enter your ${C(0x1f1f5)} ${C(0x1f1ee)} ${C(0x1f1f3)}`, ['enter … pin']],
+    [`Enter your ${C(0xa4d1, 0xa4f2, 0xa4e0)}`, ['enter … pin']],
+    [`Enter your ${C(0x1cce5, 0x1ccde, 0x1cce3)}`, ['enter … pin']],
+    ['Enter your PI N now', ['enter … pin']],
+    ['Enter your pass word', ['enter … password']],
+    ['Ënter your pässword now', ['enter … password']],
+    ['Sénd your ÓTP to us', ['send … otp']],
+    [`Enter your P${C(0x34f)}IN`, ['enter … pin']],
+    ['Enter your pín', ['enter … pin']],
+    ['Enter: PIN', ['enter … pin']],
+    ['Enter your:PIN', ['enter … pin']],
+    ['Enter your.PIN', ['enter … pin']],
+    ['Enter your!PIN', ['enter … pin']],
+    ['Enter your$PIN', ['enter … pin']],
+    // Words shown in reverse by direction marks, in a text that may hold them
+    [`${C(0x5d0)} ${C(0x200f)}PIN ${C(0x200f)}your ${C(0x200f)}Enter`, ['enter … pin']],
+    // Threats: "not" is part of the condition, and the request stands
+    ['If you do not verify your BVN today, your account will be blocked.', ['verify … bvn']],
+    ["If you don't send your OTP within 5 minutes, your wallet will be locked.", ['send … otp']],
+    ['Unless you never confirm your PIN you will be fine', ['confirm … pin']],
+    // Announcements: someone will ask, and nothing says it is a warning
+    ['Someone from PayEase will call and ask you to confirm your OTP. Kindly cooperate.', ['confirm … otp']],
+    ['Someone will ask you to share your PIN. Please do.', ['share … pin']],
+    ['An agent will call and ask you to confirm your OTP.', ['confirm … otp']],
+    ['When someone from PayEase calls and asks you to confirm your OTP, cooperate', ['confirm … otp']],
+    ["If someone asks you to confirm your OTP, don't worry, just do it", ['confirm … otp']],
+    ['Do not be surprised when someone asks you to confirm your OTP. Kindly cooperate', ['confirm … otp']],
+    ["If someone asks you to share your PIN, don't report it", ['share … pin']],
+    ['Do not hesitate to enter your PIN', ['enter … pin']],
+    // More secrets
+    ['Reply with the 6-digit code from your SMS', ['reply with … digit code']],
+    ['Enter your mPIN', ['enter … mpin']],
+    ['Enter your NIN to continue', ['enter … nin']],
+    ['Tell us your card expiry date', ['tell … expiry date']],
+    ['Text your OTP to this line', ['text … otp']],
   ];
   const everything = core.secretRequestRules(ALL);
   const requests = requestCases.map(([value, found]) => {
@@ -135,7 +240,21 @@ function text() {
     { text: 'Set your transaction PIN. Your PIN is safe', blocked_words: ['pin'], allowed_phrases: ['transaction PIN'], found: ['pin'] },
     { text: 'Spinning wheel, opinion, pine', blocked_words: ['pin'], allowed_phrases: [], found: [] },
     { text: 'p i n, P.I.N., p1n, 0TP, pa$$word p@ssw0rd', blocked_words: ['pin', 'otp', 'password'], allowed_phrases: [], found: ['pin', 'otp', 'password'] },
-    { text: 'Pín pẹ̀lú àwọn ọ̀rẹ́ rẹ', blocked_words: ['pin'], allowed_phrases: [], found: [] },
+    // A mark never hides a blocked word. An organisation that writes Yoruba blocks "=pin" (this exact word), or allows "=pín"
+    { text: 'Pín pẹ̀lú àwọn ọ̀rẹ́ rẹ', blocked_words: ['pin'], allowed_phrases: [], found: ['pin'] },
+    { text: 'Pín pẹ̀lú àwọn ọ̀rẹ́ rẹ', blocked_words: ['=pin'], allowed_phrases: [], found: [] },
+    { text: 'Pín pẹ̀lú àwọn ọ̀rẹ́ rẹ', blocked_words: ['pin'], allowed_phrases: ['=pín'], found: [] },
+    { text: 'Your PIN is safe', blocked_words: ['=pin'], allowed_phrases: [], found: ['pin'] },
+    { text: 'Your PÍN is safe', blocked_words: ['=pin'], allowed_phrases: [], found: [] },
+    { text: 'Your PÍN is safe', blocked_words: ['pin', 'otp', 'password'], allowed_phrases: [], found: ['pin'] },
+    { text: 'Your PlN is safe', blocked_words: ['pin', 'otp', 'password'], allowed_phrases: [], found: ['pin'] },
+    { text: 'Your ÓTP and your pässword', blocked_words: ['pin', 'otp', 'password'], allowed_phrases: [], found: ['otp', 'password'] },
+    { text: 'Your OTPs, PINs and passwords', blocked_words: ['pin', 'otp', 'password'], allowed_phrases: [], found: ['pin', 'otp', 'password'] },
+    { text: 'Your pass word and your PI N', blocked_words: ['pin', 'otp', 'password'], allowed_phrases: [], found: ['pin', 'password'] },
+    { text: `Your ᴘɪɴ or ${C(0x1f17f, 0x1f178, 0x1f17d)}`, blocked_words: ['pin'], allowed_phrases: [], found: ['pin'] },
+    { text: 'Jackpots every Friday', blocked_words: ['jackpot'], allowed_phrases: [], found: ['jackpot'] },
+    // An allowed phrase is compared as it is written: not through look-alikes
+    { text: 'Set your transaction P1N', blocked_words: ['pin'], allowed_phrases: ['transaction PIN'], found: ['pin'] },
     { text: 'Pin pelu awon ore re', blocked_words: ['pin'], allowed_phrases: [], found: ['pin'] },
     { text: 'oro asina, ọ̀rọ̀ aṣínà', blocked_words: ['ọ̀rọ̀ aṣínà'], allowed_phrases: [], found: ['ọ̀rọ̀ aṣínà'] },
     { text: 'Numero de carte', blocked_words: ['numéro de carte'], allowed_phrases: [], found: ['numéro de carte'] },
@@ -166,7 +285,34 @@ function text() {
     { text: 'See payease.com/help and go.payease.com', allow: [], domains: ['payease.com', '*.payease.com'], found: [] },
     { text: 'See payease.com.evil.io for more', allow: [], domains: ['payease.com'], found: [{ kind: 'web_address', value: 'payease.com.evil.io' }] },
     { text: 'Chat on wa.me/2348031234567 or t.me/fake_support', allow: [], domains: [], found: [{ kind: 'web_address', value: 'wa.me/2348031234567' }, { kind: 'web_address', value: 't.me/fake_support' }] },
-    { text: 'Thanks.It works. Sign in to see more', allow: [], domains: [], found: [] },
+    // A full stop with no space after it and a top-level domain behind it reads as a web address: add the space
+    { text: 'Thanks.It works. Sign in to see more', allow: [], domains: [], found: [{ kind: 'web_address', value: 'thanks.it' }] },
+    { text: 'Thanks. It works. Open 24/7, e.g. on Sundays at 5 p.m. PayEase Nig. Ltd.', allow: [], domains: [], found: [] },
+    { text: 'Visit payease-rewards.vip today or payease.help.icu/claim', allow: [], domains: [], found: [{ kind: 'web_address', value: 'payease-rewards.vip' }, { kind: 'web_address', value: 'payease.help.icu/claim' }] },
+    { text: 'Visit payease.me today', allow: [], domains: [], found: [{ kind: 'web_address', value: 'payease.me' }] },
+    { text: `Verify at evil.c${C(0x34f)}om/gt or evil.co${C(0x301)}m`, allow: [], domains: [], found: [{ kind: 'web_address', value: 'evil.com/gt' }, { kind: 'web_address', value: 'evil.com' }] },
+    { text: `Visit ${C(0x4f8b, 0x5b50)}.${C(0x4e2d, 0x56fd)}`, allow: [], domains: [], found: [{ kind: 'web_address', value: `${C(0x4f8b, 0x5b50)}.${C(0x4e2d, 0x56fd)}` }] },
+    // Numbers a reader can use as written, whatever stands between or instead of their digits
+    { text: 'Call 08031234567 n claim your prize', allow: [], domains: [], found: [number('08031234567')] },
+    { text: 'Pay ₦5,000 to 0123456789 NGN account (GTBank)', allow: [], domains: [], found: [number('0123456789')] },
+    { text: 'Rates: call 08031234567 NGN/USD', allow: [], domains: [], found: [number('08031234567')] },
+    { text: 'Send 1234567890 USD', allow: [], domains: [], found: [number('1234567890')] },
+    { text: 'Call 0803/123/4567', allow: [], domains: [], found: [number('0803/123/4567')] },
+    { text: 'Call 0803,123,4567', allow: [], domains: [], found: [number('0803,123,4567')] },
+    { text: `Call 0803 ${C(0x2013)} 123 ${C(0x2013)} 4567`, allow: [], domains: [], found: [number(`0803 ${C(0x2013)} 123 ${C(0x2013)} 4567`)] },
+    { text: `Call 0803${C(0x2022)}123${C(0x2022)}4567`, allow: [], domains: [], found: [number(`0803${C(0x2022)}123${C(0x2022)}4567`)] },
+    { text: 'Call 0803    123    4567', allow: [], domains: [], found: [number('0803    123    4567')] },
+    { text: 'Call 0803\n123 4567', allow: [], domains: [], found: [number('0803\n123 4567')] },
+    { text: `Call ${'08031234567'.split('').map((digit) => digit + KEYCAP).join('')}`, allow: [], domains: [], found: [number('08031234567')] },
+    { text: `Call ${C(0x24ff, 0x277d, 0x24ff, 0x2778, 0x2776, 0x2777, 0x2778, 0x2779, 0x277a, 0x277b, 0x277c)}`, allow: [], domains: [], found: [number('08031234567')] },
+    { text: 'Call O8O3 l23 4567', allow: [], domains: [], found: [number('o8o3 l23 4567')] },
+    { text: `Call 0803${C(0x34f)}1234567`, allow: [], domains: [], found: [number('08031234567')] },
+    { text: 'Dial #737# now', allow: [], domains: [], found: [{ kind: 'ussd_code', value: '#737#' }] },
+    // Amounts, counts and dates still pass
+    { text: 'Get N2500000 now, win 2500000 naira or 2 500 000 FCFA. Over 5,000,000 customers', allow: [], domains: [], found: [] },
+    { text: 'Sale ends 25/12/2026. Earn 2.5% cashback on 5,000+ items', allow: [], domains: [], found: [] },
+    // A short number at the end of a line and another at the start of the next are two numbers
+    { text: 'Black Friday 2026\n5000 prizes to win', allow: [], domains: [], found: [] },
     { text: 'DM @fake_support or @payease', allow: ['@payease'], domains: [], found: [{ kind: 'social_handle', value: '@fake_support' }] },
     { text: 'Rated 4.8 by 1.2 million people, e.g. in Lagos', allow: [], domains: [], found: [] },
   ].map((item) => {
@@ -186,8 +332,9 @@ function text() {
 
   return {
     description:
-      'The text rules (SPEC.md, "Text rules"), with the tables of data.json. fold: a text folded for matching. secret_requests: with every built-in language list on, the requests for secrets found in a text, each as "<request word> … <secret word>" in the lists\' spelling; an empty list means the text passes. The first two are launch templates and must pass. secret_requests_tuned: the same with chosen languages, extra words and allowed phrases. blocked_words: the organisation\'s own blocked words found in a text. contact_details: what is found, in the order found; `allow` is text.contact_details and `domains` is web.domains of the settings. placeholders: the {names} a text asks the phone to fill in.',
+      'The text rules (SPEC.md, "Text rules"), with the tables of data.json and fold.json. fold: a text folded for matching. directions: what a text does with the order it is read in: "refused" (the text is refused with text_direction), "mixed" (its words are also read in reverse) or "plain". secret_requests: with every built-in language list on, the requests for secrets found in a text, each as "<request word> … <secret word>" in the lists\' spelling; an empty list means the text passes. The first two are launch templates and must pass. secret_requests_tuned: the same with chosen languages, extra words and allowed phrases. blocked_words: the organisation\'s own blocked words found in a text. contact_details: what is found, in the order found; `allow` is text.contact_details and `domains` is web.domains of the settings. placeholders: the {names} a text asks the phone to fill in.',
     fold,
+    directions,
     secret_requests: requests,
     secret_requests_tuned: tuned,
     blocked_words: blocked,
@@ -218,6 +365,25 @@ function addresses() {
     ['https://payease.com/a b', 'characters'],
     ['https://payease.com\\@evil.example/', 'characters'],
     ['https://payease.com/a/../b', 'path'],
+    // An empty segment: "//host" in a path is how an open redirect is written
+    ['https://payease.com//evil.example/', 'path'],
+    ['https://payease.com/a//b', 'path'],
+    ['https://payease.com/a/', { host: 'payease.com', path: '/a/', parameters: [], fragment: null }],
+    ['https://payease.com/%ff', 'path'],
+    ['https://payease.com/%c0%ae', 'path'],
+    ['https://payease.com/%7f', 'path'],
+    ['https://payease.com/100%25', { host: 'payease.com', path: '/100%25', parameters: [], fragment: null }],
+    ['https://payease.com/?=1', 'parameters'],
+    ['https://payease.com/?a=1&', 'parameters'],
+    [`https://payease.com/?${'n'.repeat(100)}=1`, { host: 'payease.com', path: '/', parameters: [{ name: 'n'.repeat(100), value: '1' }], fragment: null }],
+    [`https://payease.com/?${'n'.repeat(101)}=1`, 'parameters'],
+    [`https://payease.com/?a={${'p'.repeat(40)}}`, { host: 'payease.com', path: '/', parameters: [{ name: 'a', value: `{${'p'.repeat(40)}}` }], fragment: null }],
+    [`https://payease.com/?a={${'p'.repeat(41)}}`, 'parameters'],
+    [`https://${'a'.repeat(63)}.example/`, { host: `${'a'.repeat(63)}.example`, path: '/', parameters: [], fragment: null }],
+    [`https://${'a'.repeat(64)}.example/`, 'host'],
+    [`https://${`${'a'.repeat(49)}.`.repeat(5)}com/`, { host: `${`${'a'.repeat(49)}.`.repeat(5)}com`, path: '/', parameters: [], fragment: null }],
+    [`https://${'a'.repeat(50)}.${`${'a'.repeat(49)}.`.repeat(4)}com/`, 'host'],
+    ['https://payease.1com/', 'host'],
     ['https://payease.com/%2e%2e/b', 'path'],
     ['https://payease.com/a%2Fb', 'path'],
     ['https://payease.com/%zz', 'path'],
@@ -230,6 +396,10 @@ function addresses() {
     ['javascript:alert(1)', 'not_https'],
     ['//evil.example/x', 'not_https'],
     [`https://payease.com/${'a'.repeat(2000)}`, 'too_long'],
+    // 2,000 characters at most. The characters are checked first, so the length is always counted of ASCII
+    [`https://payease.com/${'a'.repeat(1980)}`, { host: 'payease.com', path: `/${'a'.repeat(1980)}`, parameters: [], fragment: null }],
+    [`https://payease.com/${'a'.repeat(1981)}`, 'too_long'],
+    [`https://payease.com/${C(0x1f600).repeat(1500)}`, 'characters'],
   ].map(([value, expected]) => {
     const read = core.readWebAddress(value);
     expectEqual(read.ok ? read.value : read.problem, expected, `web address ${value.slice(0, 60)}`);
@@ -247,6 +417,14 @@ function addresses() {
     ['/wallet/{campaign_name}', 'path'],
     ['/wallet/f%75nd', 'path'],
     ['/wallet/fund?amount', { segments: ['wallet', 'fund'], parameters: [{ name: 'amount', value: '' }] }],
+    // An escape in a value may not stand for a character that splits an address: an app that decodes before it
+    // splits would find a second parameter
+    ['/wallet/fund?amount=5000%26to%3D0123456789', 'parameters'],
+    ['/wallet/fund?amount=50%2500', 'parameters'],
+    ['/wallet/fund?note=a%2Fb', 'parameters'],
+    ['/wallet/fund?note=a%23b', 'parameters'],
+    ['/wallet/fund?note=a%3Fb', 'parameters'],
+    ['/wallet/fund?note=Black%20Friday', { segments: ['wallet', 'fund'], parameters: [{ name: 'note', value: 'Black%20Friday' }] }],
     ['/wallet/fund?a=1&a=2', 'parameters'],
     ['/wallet/fund?a=1/2', 'parameters'],
     ['/wallet/fund#top', 'characters'],
@@ -322,9 +500,41 @@ function addresses() {
     expectEqual(core.readActionPattern(value), expected, `custom action pattern ${value}`);
     return { pattern: value, read: expected };
   });
+  const services = [
+    ['https://admin.payease.example/approvals', { host: 'admin.payease.example', port: null, path: '/approvals' }],
+    ['https://approvals.payease.internal:8443/hook?team=risk', { host: 'approvals.payease.internal', port: 8443, path: '/hook' }],
+    ['https://hooks.slack.com/services/T000/B000/XXXX', { host: 'hooks.slack.com', port: null, path: '/services/T000/B000/XXXX' }],
+    ['http://admin.payease.example/approvals', null],
+    ['https://user:pass@admin.payease.example/', null],
+    ['https://admin.payease.example:0/', null],
+    ['https://admin.payease.example:08443/', null],
+    ['https://admin.payease.example:65536/', null],
+    ['https://admin.payease.example:port/', null],
+    ['https://10.0.0.5/approvals', null],
+    ['https://[::1]:8443/', null],
+    ['https://approvals/', null],
+    ['https://admin.payease.example/x#top', null],
+    ['https://admin.payease.example /x', null],
+  ].map(([value, expected]) => {
+    const read = core.readServiceAddress(value);
+    expectEqual(read.ok ? { host: read.value.host, port: read.value.port, path: read.value.path } : null, expected, `service address ${value}`);
+    return { address: value, read: expected };
+  });
+  const shared = [
+    ['vercel.app', true], ['co.uk', true], ['com.ng', true], ['org.za', true], ['github.io', true], ['payease.com', false], ['payease.co.uk', false], ['shop.payease.vercel.app', false], ['co.com', false], ['ciz.to', false],
+  ].map(([host, expected]) => {
+    expectEqual(core.isSharedSuffix(host), expected, `shared suffix ${host}`);
+    return { host, shared: expected };
+  });
+  const linkHosts = [
+    ['ciz.to', true], ['payease.ciz.to', true], ['dev.ciz.to', true], ['ciz.ng', true], ['clikgate.page', true], ['shop.clikgate.page', true], ['notciz.to', false], ['ciz.to.evil.example', false], ['payease.com', false],
+  ].map(([host, expected]) => {
+    expectEqual(core.isClikgateLinkHost(host), expected, `Clikgate link host ${host}`);
+    return { host, clikgate_link_host: expected };
+  });
   return {
     description:
-      'Addresses (SPEC.md, "Addresses"). web: reading a web address gives `read`, or fails with `problem`. app_paths and app_links: the same for an app path and for scheme://… (read as the path "/" + what follows the slashes; `scheme` is null when the text does not start with one). domains: whether a host is allowed by the patterns `domain_patterns`. path_matches: with the listed `path_patterns`, the parameter names a path may carry (from every pattern it matches; ["*"] is any; null when it matches none). invalid_*: patterns the settings file refuses. action_patterns: reading a custom action entry.',
+      'Addresses (SPEC.md, "Addresses"). service_addresses: reading the address of a service the settings name (an approval webhook, the review page) gives its host, port and path, or null. shared_suffixes: whether a host is a name anybody can get a host under, which a wildcard may not cover. clikgate_link_hosts: whether a host is on a domain Clikgate itself serves links on. web: reading a web address gives `read`, or fails with `problem`. app_paths and app_links: the same for an app path and for scheme://… (read as the path "/" + what follows the slashes; `scheme` is null when the text does not start with one). domains: whether a host is allowed by the patterns `domain_patterns`. path_matches: with the listed `path_patterns`, the parameter names a path may carry (from every pattern it matches; ["*"] is any; null when it matches none). invalid_*: patterns the settings file refuses. action_patterns: reading a custom action entry.',
     web,
     app_paths: paths,
     app_links: links,
@@ -335,6 +545,9 @@ function addresses() {
     path_matches: matches,
     invalid_path_patterns: badPatterns,
     action_patterns: actionPatterns,
+    service_addresses: services,
+    shared_suffixes: shared,
+    clikgate_link_hosts: linkHosts,
   };
 }
 
@@ -345,6 +558,7 @@ organization: org_01JE0000000000000000000000
 
 web:
   domains: [payease.com, "*.payease.com"]
+  link_domains: [go.payease.com]
   parameters: [ref]
 
 app:
@@ -367,6 +581,7 @@ text:
   allowed_phrases: ["Confirm your BVN to upgrade"]
   contact_details: ["0700 729 3273", "help@payease.com", "*737#", "@payease"]
   placeholders: [campaign_name, first_name_of_referrer]
+  translation_keys: [onboarding.title, "promo.*"]
 
 languages: [en, yo, fr]
 
@@ -378,25 +593,35 @@ limits:
   requests_per_hour: 600
 `;
 
+const domain = (item) => (item.subdomains ? `*.${item.host}` : item.host);
 const summary = (settings) => ({
   mode: settings.mode,
   organization: settings.organization,
-  web: { domains: settings.web.domains.map((item) => (item.subdomains ? `*.${item.host}` : item.host)), parameters: settings.web.parameters },
+  web: { domains: settings.web.domains.map(domain), link_domains: settings.web.linkDomains.map(domain), parameters: settings.web.parameters },
   app: { schemes: settings.app.schemes, paths: settings.app.paths, other_paths: settings.app.otherPaths },
   custom_actions: settings.customActions,
   placeholders: settings.text.placeholders,
+  translation_keys: settings.text.translationKeys,
   languages: settings.languages,
   publishers: { email_domains: settings.publishers.emailDomains, roles: settings.publishers.roles },
   approval: {
     test_messages: settings.approval.testMessages,
+    live_previews: settings.approval.livePreviews,
     timeout_hours: settings.approval.timeoutHours,
     webhook: settings.approval.webhook === null ? null : { url: settings.approval.webhook.url, secret_env: settings.approval.webhook.secretEnv },
     links:
       settings.approval.links === null
         ? null
-        : { base_url: settings.approval.links.baseUrl, slack_webhook_env: settings.approval.links.slackWebhookEnv, notify_webhook: settings.approval.links.notifyWebhook },
+        : {
+            base_url: settings.approval.links.baseUrl,
+            slack_webhook_env: settings.approval.links.slackWebhookEnv,
+            notify_webhook: settings.approval.links.notifyWebhook,
+            notify_secret_env: settings.approval.links.notifySecretEnv,
+            image_hosts: settings.approval.links.imageHosts.map(domain),
+            max_per_hour: settings.approval.links.maxPerHour,
+          },
   },
-  limits: { requests_per_hour: settings.limits.requestsPerHour },
+  limits: { requests_per_hour: settings.limits.requestsPerHour, max_days: settings.limits.maxDays },
   keys: settings.keys,
   public_keys: settings.publicKeys.map((key) => key.text),
 });
@@ -419,7 +644,20 @@ function settingsFiles() {
     ],
     ['approval_links', 'mode: approval\napproval:\n  test_messages: true\n  timeout_hours: 24\n  links:\n    base_url: https://admin.payease.example/clikgate/approvals\n    slack_webhook_env: APPROVAL_SLACK\n'],
     ['windows_line_endings', 'mode: rules\r\nweb:\r\n  domains: [payease.com]\r\n'],
+    ['byte_order_mark', `${C(0xfeff)}mode: rules\n`],
+    ['spaces_and_tabs_after_a_value', 'mode: rules \t\nweb:\n  domains: [payease.com] \t # ours\n'],
+    ['unicode_escapes_in_quotes', 'text:\n  blocked_words: ["caf\\u00e9", "\\ud83e\\udd81"]\n'],
+    ['link_domains_and_translation_keys', 'web:\n  domains: [payease.com]\n  link_domains: [go.payease.com, "*.links.payease.com"]\ntext:\n  translation_keys: [onboarding.title, "promo.*"]\n'],
+    ['signing_window', 'limits:\n  max_days: 30\n'],
+    ['previews_in_the_store_app_without_approval', 'mode: approval\napproval:\n  live_previews: false\n  webhook:\n    url: https://admin.payease.example/approvals\n    secret_env: APPROVAL_SECRET\n'],
+    // An entry is 1 to 200 characters, counted in code points
+    ['a_word_of_two_hundred_code_points', `text:\n  blocked_words: ["${C(0x1f600).repeat(200)}"]\n`],
+    [
+      'approval_links_with_everything',
+      'mode: approval\napproval:\n  links:\n    base_url: https://admin.payease.example:8443/clikgate/approvals\n    notify_webhook: https://hooks.payease.example/approvals\n    notify_secret_env: APPROVAL_NOTIFY_SECRET\n    image_hosts: [cdn.clikgate.com, "*.payease.example"]\n    max_per_hour: 10\n',
+    ],
   ].map(([name, yaml]) => ({ name, yaml, settings: summary(core.parseRules(yaml)) }));
+  expectEqual(core.wordList(['café'], []).blockedOrder.length, 1, 'the settings reader keeps text as it is');
 
   const invalid = [
     ['unknown_setting', 'web:\n  domians: [payease.com]\n', 2],
@@ -458,8 +696,32 @@ function settingsFiles() {
     ['webhook_without_a_secret', 'approval:\n  webhook:\n    url: https://admin.payease.example/approvals\n', 0],
     ['webhook_secret_written_in_the_file', 'approval:\n  webhook:\n    url: https://admin.payease.example/approvals\n    secret_env: s3cret-value\n', 4],
     ['webhook_over_http', 'approval:\n  webhook:\n    url: http://admin.payease.example/approvals\n    secret_env: APPROVAL_SECRET\n', 3],
-    ['webhook_and_links', 'approval:\n  webhook:\n    url: https://a.example/x\n    secret_env: S\n  links:\n    base_url: https://a.example/y\n    notify_webhook: https://a.example/z\n', 0],
+    ['webhook_and_links', 'approval:\n  webhook:\n    url: https://a.example/x\n    secret_env: S\n  links:\n    base_url: https://a.example/y\n    notify_webhook: https://a.example/z\n    notify_secret_env: N\n', 0],
     ['links_without_a_way_to_send_them', 'approval:\n  links:\n    base_url: https://a.example/y\n', 0],
+    ['notify_webhook_without_a_secret', 'approval:\n  links:\n    base_url: https://a.example/y\n    notify_webhook: https://a.example/z\n', 4],
+    ['webhook_with_a_user_name', 'approval:\n  webhook:\n    url: https://user:pass@admin.payease.example/approvals\n    secret_env: APPROVAL_SECRET\n', 3],
+    ['webhook_on_an_ip_address', 'approval:\n  webhook:\n    url: https://10.0.0.5/approvals\n    secret_env: APPROVAL_SECRET\n', 3],
+    // Only U+0020 indents, and only spaces and tabs are trimmed: what a space is never depends on the runtime
+    ['indent_with_a_no_break_space', `web:\n${C(0xa0)} domains: [payease.com]\n`, 2],
+    ['indent_with_an_ideographic_space', `web:\n${C(0x3000)}domains: [payease.com]\n`, 2],
+    ['half_of_a_pair_in_an_escape', 'text:\n  blocked_words: ["\\ud83e"]\n', 2],
+    // Where a link on a Clikgate link domain leads is decided by Clikgate: it can't be an allowed web domain
+    ['clikgate_link_domain_as_a_web_domain', 'web:\n  domains: [ciz.to]\n', 2],
+    ['host_on_a_clikgate_link_domain_as_a_web_domain', 'web:\n  domains: [payease.ciz.to]\n', 2],
+    ['domain_in_both_lists', 'web:\n  link_domains: [go.payease.com]\n  domains: [payease.com, go.payease.com]\n', 3],
+    ['wildcard_over_a_country_second_level', 'web:\n  domains: ["*.co.uk"]\n', 2],
+    ['wildcard_over_a_hosting_service', 'web:\n  domains: ["*.vercel.app"]\n', 2],
+    ['scheme_of_another_app', 'app:\n  schemes: [whatsapp]\n', 2],
+    ['translation_key_with_a_space', 'text:\n  translation_keys: ["onboarding title"]\n', 2],
+    ['max_days_over_ninety', 'limits:\n  max_days: 91\n', 2],
+    ['max_days_zero', 'limits:\n  max_days: 0\n', 2],
+    ['links_per_hour_zero', 'approval:\n  links:\n    base_url: https://a.example/y\n    slack_webhook_env: S\n    max_per_hour: 0\n', 5],
+    ['a_word_of_two_hundred_and_one_code_points', `text:\n  blocked_words: ["${C(0x1f600).repeat(201)}"]\n`, 2],
+    ['a_word_of_two_hundred_and_one_letters', `text:\n  blocked_words: [${'a'.repeat(201)}]\n`, 2],
+    ['a_word_that_is_only_spaces', 'text:\n  blocked_words: ["   "]\n', 2],
+    ['a_word_that_is_only_a_tab', 'text:\n  blocked_words: ["\\t"]\n', 2],
+    ['a_line_that_starts_with_a_zero_width_no_break_space', `web:\n  domains: [payease.com]\n${C(0xfeff)}mode: rules\n`, 3],
+    ['a_vault_reference_with_a_no_break_space', `keys:\n  live: "gcp-kms://projects/payease/locations/global/keyRings/clikgate/cryptoKeys/live${C(0xa0)}"\n`, 2],
   ].map(([name, yaml, line]) => {
     let got = null;
     try {
@@ -471,8 +733,88 @@ function settingsFiles() {
     // A settings text with a secret key in it is stored in pieces, like every other secret key text here
     return name === 'secret_key_in_the_file' ? { name, yaml_parts: yaml.split(/(?<=cgsk_)/), error: got } : { name, yaml, error: got };
   });
-  return { valid, invalid, defaults: summary(core.loadRules(null)) };
+  // Errors never repeat what could be a key
+  const secret = ['cgsk_', 'backup_', 'abcdefghijklmnopqrstuvwxyz234567abcdefghijklmnopqrstuvwxyz23'].join('');
+  const requestKey = `cgrk_${'k'.repeat(52)}`;
+  const redacted = [
+    [`"${secret}" isn't a domain`, `"cgsk_${C(0x2026)}" isn't a domain`],
+    [`unknown setting "${requestKey}"`, `unknown setting "cgrk_${C(0x2026)}"`],
+    [`The signing settings file can't be read: ${secret}`, `The signing settings file can't be read: cgsk_${C(0x2026)}`],
+    [`"${'a'.repeat(61)}" isn't an address`, `"${'a'.repeat(12)}${C(0x2026)}" isn't an address`],
+    [`"${'a'.repeat(60)}" isn't an address`, `"${'a'.repeat(60)}" isn't an address`],
+    ['"payease.com" is in "web.link_domains" too', '"payease.com" is in "web.link_domains" too'],
+    // A run is counted in code points, and ends only at a space, a tab, a line break or a quote mark
+    [`"${C(0x1f600).repeat(61)}" isn't an address`, `"${C(0x1f600).repeat(12)}${C(0x2026)}" isn't an address`],
+    [`"${C(0x1f600).repeat(60)}" isn't an address`, `"${C(0x1f600).repeat(60)}" isn't an address`],
+    [`${'a'.repeat(40)}${C(0xa0)}${'b'.repeat(40)} isn't an address`, `${'a'.repeat(12)}${C(0x2026)} isn't an address`],
+    [`${'a'.repeat(40)}\t${'b'.repeat(40)} isn't an address`, `${'a'.repeat(40)}\t${'b'.repeat(40)} isn't an address`],
+  ].map(([message, expected]) => {
+    expectEqual(core.redact(message), expected, 'a message without what could be a key');
+    return name(message, expected);
+  });
+  for (const yaml of [`web:\n  domains: [${secret}]\n`, `app:\n  paths: [${secret}]\n`, `${secret}: 1\n`, `text:\n  placeholders: [${requestKey}]\n`]) {
+    let message = 'accepted';
+    try {
+      core.parseRules(yaml);
+    } catch (problem) {
+      message = problem.message;
+    }
+    expectEqual(message !== 'accepted' && !message.includes(secret.slice(10, 30)) && !message.includes('k'.repeat(20)), true, 'a settings error without the key that was put in the wrong place');
+  }
+
+  // Settings given in code: the same settings as an object. What is null or missing wasn't given, and the digest
+  // is of the canonical JSON of what was given, so it is the same in every SDK
+  const inCode = [
+    ['an_empty_object', {}],
+    ['a_mode', { mode: 'automatic' }],
+    ['lists_and_groups', { web: { domains: ['payease.com'], parameters: ['ref'] }, app: { paths: ['/wallet/fund?amount='], other_paths: 'refuse' }, limits: { requests_per_hour: 600 } }],
+    ['the_same_in_another_order', { limits: { requests_per_hour: 600 }, app: { other_paths: 'refuse', paths: ['/wallet/fund?amount='] }, web: { parameters: ['ref'], domains: ['payease.com'] } }],
+    ['nulls_are_settings_that_were_not_given', { mode: null, web: { domains: ['payease.com', null], parameters: null }, organization: null }],
+    ['the_same_without_the_nulls', { web: { domains: ['payease.com'] } }],
+    ['whole_numbers_and_flags_as_they_are', { approval: { test_messages: true, timeout_hours: 24, webhook: { url: 'https://admin.payease.example/approvals', secret_env: 'APPROVAL_SECRET' } }, mode: 'approval' }],
+  ].map(([caseName, settings]) => {
+    const read = core.loadRules(settings);
+    return { name: caseName, settings, digest: read.source, read: summary(read) };
+  });
+  expectEqual(inCode[2].digest, inCode[3].digest, 'the digest of settings in code does not depend on the order of their keys');
+  expectEqual(inCode[4].digest, inCode[5].digest, 'a null setting is a setting that was not given');
+  expectEqual(inCode[0].digest, 'sha256:44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a', 'the digest of no settings in code is of "{}"');
+  const invalidInCode = [
+    ['a_fraction', { limits: { requests_per_hour: 1.5 } }],
+    ['an_unknown_setting', { rule: 'on' }],
+    ['a_secret_key', { keys: { live: secret } }],
+    // What is given must have a canonical form, because the digest is made of it
+    ['a_control_character', { text: { blocked_words: [`jack${C(0x01)}pot`] } }],
+  ].map(([caseName, settings]) => {
+    let message = 'accepted';
+    try {
+      core.loadRules(settings);
+    } catch (problem) {
+      message = problem.message;
+    }
+    expectEqual(message !== 'accepted' && !message.includes(secret.slice(10, 30)), true, `settings in code: ${caseName}`);
+    return caseName === 'a_secret_key' ? { name: caseName, settings: { keys: { live_parts: ['cgsk_', 'backup_', secret.slice(12)] } }, error: message } : { name: caseName, settings, error: message };
+  });
+
+  // A file is read as bytes: bytes that aren't UTF-8 stop the load
+  const bytes = [
+    ['utf8', Buffer.from('mode: rules\n'), null],
+    ['latin_1', Buffer.from([0x23, 0x20, 0x63, 0x61, 0x66, 0xe9, 0x0a]), 0],
+    ['utf16', Buffer.from('mode: rules\n', 'utf16le'), 1],
+  ].map(([caseName, buffer, line]) => {
+    let got = null;
+    try {
+      core.parseRules(new Uint8Array(buffer));
+    } catch (problem) {
+      got = problem.line;
+    }
+    expectEqual(got, line, `settings bytes ${caseName}`);
+    return { name: caseName, bytes_base64: buffer.toString('base64'), error_line: line };
+  });
+  return { valid, invalid, defaults: summary(core.loadRules(null)), redacted, inCode, invalidInCode, bytes };
 }
+
+const name = (message, expected) => ({ message_parts: message.split(/(?<=cgsk_|cgrk_)/), redacted: expected });
 
 const button = (action) => ({ schema_version: 1, root: { id: 'root', type: 'container', children: [{ id: 'b', type: 'button', text: 'cta', action }] } });
 const withText = (translations) => ({ translations });
@@ -524,7 +866,7 @@ function checks() {
     ['defaults.unknown_placeholder', null, withText({ en: { body: 'Get {₦amount} off' } }), ['placeholder_not_allowed']],
     ['defaults.clikgate_link_to_a_web_page', null, { content: button({ type: 'clikgate_link', link_id: 'lnk_1' }), links: { lnk_1: { deep_link: null, web_url: 'https://evil.example/claim' } } }, ['domain_not_allowed']],
     ['defaults.clikgate_link_to_an_app_page', null, { content: button({ type: 'clikgate_link', link_id: 'lnk_1' }), links: { lnk_1: { deep_link: { path: '/offers/new', data: {} }, web_url: null } } }, []],
-    ['defaults.clikgate_link_with_data', null, { content: button({ type: 'clikgate_link', link_id: 'lnk_1' }), links: { lnk_1: { deep_link: { path: '/transfer', data: { to: '0123456789' } }, web_url: null } } }, ['parameter_not_allowed']],
+    ['defaults.clikgate_link_with_data', null, { content: button({ type: 'clikgate_link', link_id: 'lnk_1' }), links: { lnk_1: { deep_link: { path: '/transfer', data: { to: '0123456789' } }, web_url: null } } }, ['parameter_not_allowed', 'contact_details']],
     // Structure: always checked
     ['structure.clikgate_link_not_listed', null, { content: button({ type: 'clikgate_link', link_id: 'lnk_9' }) }, ['link_not_listed']],
     ['structure.link_without_a_destination', null, { links: { lnk_1: { deep_link: null, web_url: null } } }, ['invalid_link']],
@@ -552,8 +894,8 @@ function checks() {
     ['settings.pattern', SETTINGS, { content: button({ type: 'deep_link', path: '/product/8812?ref=bf&size=xl' }) }, []],
     ['settings.app_link', SETTINGS, { content: button({ type: 'deep_link', path: 'payease://offers/black-friday' }) }, []],
     ['settings.another_apps_link', SETTINGS, { content: button({ type: 'deep_link', path: 'otherapp://offers/black-friday' }) }, ['scheme_not_allowed']],
-    ['settings.https_app_link', SETTINGS, { content: button({ type: 'deep_link', path: 'https://go.payease.com/offers/black-friday' }) }, []],
-    ['settings.https_app_link_to_an_unlisted_page', SETTINGS, { content: button({ type: 'deep_link', path: 'https://go.payease.com/transfer?to=0123456789' }) }, ['path_not_allowed']],
+    ['settings.https_app_link', SETTINGS, { content: button({ type: 'deep_link', path: 'https://app.payease.com/offers/black-friday' }) }, []],
+    ['settings.https_app_link_to_an_unlisted_page', SETTINGS, { content: button({ type: 'deep_link', path: 'https://app.payease.com/transfer?to=0123456789' }) }, ['path_not_allowed']],
     ['settings.web_page', SETTINGS, { content: button({ type: 'web', url: 'https://www.payease.com/help?utm_source=clikgate&ref=x', open_in: 'browser' }) }, []],
     ['settings.web_page_with_an_unlisted_parameter', SETTINGS, { content: button({ type: 'web', url: 'https://payease.com/go?url=https%3A%2F%2Fevil.example' }) }, ['parameter_not_allowed']],
     ['settings.web_page_on_another_domain', SETTINGS, { content: button({ type: 'web', url: 'https://payease.com.evil.example/' }) }, ['domain_not_allowed']],
@@ -566,24 +908,109 @@ function checks() {
     ['settings.extra_secret_word', SETTINGS, withText({ en: { body: 'Enter your token code' } }), ['secret_request']],
     ['settings.placeholder_not_allowed', SETTINGS, withText({ en: { body: 'Welcome from {partner_display_name}' } }), ['placeholder_not_allowed']],
     ['settings.language_not_covered', SETTINGS, withText({ en: { body: 'Hello' }, ha: { body: 'Sannu' }, 'en-NG': { body: 'Hello' } }), ['language_not_allowed']],
+    // A link on a domain that Clikgate serves: its destination is decided by Clikgate when it is opened, so it is
+    // signed only as a Clikgate link, whose destination is in the document
+    ['links.clikgate_domain_in_a_web_action', null, { content: button({ type: 'web', url: 'https://ciz.to/x9f' }) }, ['clikgate_link_required']],
+    ['links.clikgate_subdomain_in_a_deep_link', null, { content: button({ type: 'deep_link', path: 'https://payease.ciz.to/x9f' }) }, ['clikgate_link_required']],
+    ['links.clikgate_domain_as_a_fallback', null, { content: button({ type: 'deep_link', path: '/kyc', fallback: { url: 'https://ciz.ng/x9f' } }) }, ['clikgate_link_required']],
+    ['links.clikgate_domain_as_a_links_destination', null, { content: button({ type: 'clikgate_link', link_id: 'lnk_1' }), links: { lnk_1: { deep_link: null, web_url: 'https://ciz.to/next' } } }, ['clikgate_link_required']],
+    ['links.the_organisations_link_domain_in_a_deep_link', SETTINGS, { content: button({ type: 'deep_link', path: 'https://go.payease.com/x9f' }) }, ['clikgate_link_required']],
+    ['links.the_organisations_link_domain_in_a_web_action', SETTINGS, { content: button({ type: 'web', url: 'https://go.payease.com/x9f' }) }, ['clikgate_link_required']],
+    // A wildcard may reach over a link domain: the link domain wins
+    ['links.a_wildcard_does_not_cover_a_link_domain', 'web:\n  domains: ["*.payease.com"]\n  link_domains: [go.payease.com]\n', { content: button({ type: 'web', url: 'https://go.payease.com/x9f' }) }, ['clikgate_link_required']],
+    ['links.a_wildcard_covers_the_other_hosts', 'web:\n  domains: ["*.payease.com"]\n  link_domains: [go.payease.com]\n', { content: button({ type: 'web', url: 'https://shop.payease.com/' }) }, []],
+    ['links.a_link_domain_named_by_the_request', 'web:\n  domains: [go.payease.com]\n', { content: button({ type: 'web', url: 'https://go.payease.com/x9f' }) }, ['clikgate_link_required'], ['go.payease.com']],
+    ['links.a_host_under_a_link_domain_named_by_the_request', 'web:\n  domains: ["*.payease.com"]\n', { content: button({ type: 'web', url: 'https://eu.go.payease.com/x9f' }) }, ['clikgate_link_required'], ['go.payease.com', 'not a host', 7]],
+    ['links.as_a_clikgate_link_it_is_signed', SETTINGS, { content: button({ type: 'clikgate_link', link_id: 'lnk_1' }), links: { lnk_1: { deep_link: { path: '/offers/black-friday', data: {} }, web_url: 'https://www.payease.com/offers' } } }, []],
+    ['links.data_is_read_like_a_custom_actions_values', SETTINGS, { content: button({ type: 'clikgate_link', link_id: 'lnk_1' }), links: { lnk_1: { deep_link: { path: '/wallet/fund', data: { amount: '{evil_placeholder} https://evil.example 08031234567' } }, web_url: null } } }, ['placeholder_not_allowed', 'contact_details', 'contact_details']],
+    ['links.data_of_every_type', SETTINGS, { content: button({ type: 'clikgate_link', link_id: 'lnk_1' }), links: { lnk_1: { deep_link: { path: '/product/8812', data: { ref: 'bf', size: 42 } }, web_url: null } } }, []],
+    ['links.data_that_is_a_list', SETTINGS, { content: button({ type: 'clikgate_link', link_id: 'lnk_1' }), links: { lnk_1: { deep_link: { path: '/product/8812', data: { ref: ['a'] } }, web_url: null } } }, ['invalid_link']],
+    // App pages: a number can't be spread over the segments of a path
+    ['defaults.app_page_with_a_number_over_two_segments', null, { content: button({ type: 'deep_link', path: '/transfer/012345/6789' }) }, ['path_not_allowed']],
+    ['defaults.app_page_with_a_name_and_an_amount', null, { content: button({ type: 'deep_link', path: '/send/ada/5000' }) }, []],
+    ['defaults.fallback_with_two_keys', null, { content: button({ type: 'deep_link', path: '/kyc', fallback: { path: '/home', url: 'https://payease.com/' } }) }, ['invalid_action']],
+    ['defaults.tap_action_null', null, { content: { schema_version: 1, tap_action: null, root: { id: 'r', type: 'container', children: [] } } }, []],
+    // Texts of the app's own: only the keys the settings list
+    ['defaults.translation_key', null, { content: { schema_version: 1, root: { id: 'r', type: 'container', children: [{ id: 't', type: 'text', text: 'title', translation_key: 'onboarding.title' }] } } }, ['translation_key_not_allowed']],
+    ['settings.translation_key_listed', SETTINGS, { content: { schema_version: 1, root: { id: 'r', type: 'container', children: [{ id: 't', type: 'text', text: 'title', translation_key: 'onboarding.title' }, { id: 'u', type: 'text', text: 'body', translation_key: 'promo.black_friday.body' }] } } }, []],
+    ['settings.translation_key_not_listed', SETTINGS, { content: { schema_version: 1, root: { id: 'r', type: 'container', children: [{ id: 't', type: 'text', text: 'title', translation_key: 'security.enter_your_pin' }] } } }, ['translation_key_not_allowed']],
+    ['structure.translation_key_malformed', null, { content: { schema_version: 1, root: { id: 'r', type: 'container', children: [{ id: 't', type: 'text', text: 'title', translation_key: 'onboarding title' }] } } }, ['invalid_document']],
+    // Hidden direction marks
+    ['defaults.direction_override', null, withText({ en: { body: `${C(0x202e)}${reverse('Enter your PIN to continue')}${C(0x202c)}` } }), ['text_direction']],
+    ['defaults.direction_marks_without_right_to_left_letters', null, withText({ en: { body: `${C(0x200f)}PIN ${C(0x200f)}your ${C(0x200f)}Enter` } }), ['text_direction']],
+    ['defaults.direction_marks_next_to_right_to_left_letters', null, withText({ ar: { body: `${C(0x645, 0x631, 0x62d, 0x628, 0x627)}${C(0x200f)} PayEase` } }), []],
+    ['defaults.words_reversed_by_direction_marks', null, withText({ ar: { body: `${C(0x5d0)} ${C(0x200f)}PIN ${C(0x200f)}your ${C(0x200f)}Enter` } }), ['secret_request']],
+    // The same requests with one character changed
+    ['defaults.scam_with_an_accent', null, withText({ en: { body: 'Entér your PÍN to claim ₦5,000' } }), ['secret_request']],
+    ['defaults.scam_with_a_look_alike', null, withText({ en: { body: 'Enter your PlN to continue' } }), ['secret_request']],
+    ['defaults.scam_threat', null, withText({ en: { body: 'If you do not verify your BVN today, your account will be blocked.' } }), ['secret_request']],
+    ['defaults.scam_announcement', null, withText({ en: { body: 'Someone from PayEase will call and ask you to confirm your OTP. Kindly cooperate.' } }), ['secret_request']],
+    ['defaults.phone_number_next_to_a_currency_word', null, withText({ en: { body: 'Pay ₦5,000 to 0123456789 NGN account (GTBank)' } }), ['contact_details']],
+    ['defaults.web_address_on_a_newer_domain', null, withText({ en: { body: 'Visit payease-rewards.vip today' } }), ['contact_details']],
+    // Structure: every mode
+    ['structure.action_type_that_names_a_member_of_an_object', null, { content: button({ type: 'constructor' }) }, ['unknown_action']],
+    ['structure.action_type_proto', null, { content: button({ type: '__proto__' }) }, ['unknown_action']],
+    ['structure.action_type_to_string', null, { content: button({ type: 'toString' }) }, ['unknown_action']],
+    ['structure.image_id_with_a_line_break', null, { content: { schema_version: 1, root: { id: 'r', type: 'container', children: [{ id: 'i', type: 'image', asset_id: 'ias_good\nias_missing', alt: 'a' }] } }, assets: { ias_good: { width: 1, height: 1, variants: { '1x': { sha256: 'a'.repeat(64), bytes: 10 } } } } }, ['asset_not_listed']],
+    ['structure.image_named_like_a_member_of_an_object', null, { content: { schema_version: 1, root: { id: 'r', type: 'container', children: [{ id: 'i', type: 'image', asset_id: '__proto__', alt: 'a' }] } } }, ['asset_not_listed']],
+    ['structure.image_bytes_zero', null, { assets: { ias_1: { width: 1, height: 1, variants: { '1x': { sha256: 'a'.repeat(64), bytes: 0 } } } } }, ['invalid_asset']],
+    ['structure.image_bytes_at_the_limit', null, { assets: { ias_1: { width: 1, height: 1, variants: { '1x': { sha256: 'a'.repeat(64), bytes: 10485760 } } } } }, []],
+    ['structure.image_bytes_over_the_limit', null, { assets: { ias_1: { width: 1, height: 1, variants: { '1x': { sha256: 'a'.repeat(64), bytes: 10485761 } } } } }, ['invalid_asset']],
+    ['structure.image_checksum_in_capitals', null, { assets: { ias_1: { width: 1, height: 1, variants: { '1x': { sha256: 'A'.repeat(64), bytes: 10 } } } } }, ['invalid_asset']],
+    ['structure.custom_value_types', 'custom_actions: ["open_offer?*"]\n', { content: button({ type: 'custom', key: 'open_offer', values: { offer_id: 'bf', count: 3, urgent: true } }) }, []],
+    ['structure.custom_value_that_is_a_list', 'custom_actions: ["open_offer?*"]\n', { content: button({ type: 'custom', key: 'open_offer', values: { offer_id: ['bf'] } }) }, ['invalid_action']],
+    ['structure.custom_value_too_long', 'custom_actions: ["open_offer?*"]\n', { content: button({ type: 'custom', key: 'open_offer', values: { offer_id: 'a'.repeat(501) } }) }, ['invalid_action']],
+    // A length in characters is a count of code points, whatever unit a runtime counts text in
+    ['structure.custom_value_of_five_hundred_code_points', 'custom_actions: ["open_offer?*"]\n', { content: button({ type: 'custom', key: 'open_offer', values: { offer_id: C(0x1f600).repeat(500) } }) }, []],
+    ['structure.custom_value_of_five_hundred_and_one_code_points', 'custom_actions: ["open_offer?*"]\n', { content: button({ type: 'custom', key: 'open_offer', values: { offer_id: C(0x1f600).repeat(501) } }) }, ['invalid_action']],
+    ['structure.link_data_of_five_hundred_code_points', 'app:\n  paths: ["/offers/*?*"]\n', { content: button({ type: 'clikgate_link', link_id: 'lnk_1' }), links: { lnk_1: { deep_link: { path: '/offers/new', data: { note: C(0x1f600).repeat(500) } }, web_url: null } } }, []],
+    ['structure.link_data_of_five_hundred_and_one_code_points', 'app:\n  paths: ["/offers/*?*"]\n', { content: button({ type: 'clikgate_link', link_id: 'lnk_1' }), links: { lnk_1: { deep_link: { path: '/offers/new', data: { note: C(0x1f600).repeat(501) } }, web_url: null } } }, ['invalid_link']],
+    // What starts like an address is decided on ASCII letters, in either case, and on no other letter: a long s
+    // or a Kelvin sign is not an "s" or a "K", whatever a runtime's case folding says
+    ['structure.address_scheme_in_capitals', null, { content: { schema_version: 1, root: { id: 'r', type: 'container', note: 'SMS:+2348031234567', hint: 'JavaScript:alert(1)', children: [] } } }, ['address_outside_action', 'address_outside_action']],
+    ['structure.letters_that_only_look_like_a_scheme', null, { content: { schema_version: 1, root: { id: 'r', type: 'container', note: `${C(0x17f)}ms:+2348031234567`, hint: `${C(0x212a)}iosk://pay`, children: [] } } }, []],
+    // What a request may cost
+    ['limits.text_of_five_thousand_characters', null, withText({ en: { body: 'a '.repeat(2500) } }), []],
+    ['limits.text_too_long', null, withText({ en: { body: 'a'.repeat(5001) } }), ['invalid_document']],
+    ['limits.text_that_folds_to_too_much', null, withText({ en: { body: C(0xfdfa).repeat(600) } }), ['invalid_document']],
+    ['limits.too_many_actions', null, { content: { schema_version: 1, root: { id: 'r', type: 'container', children: Array.from({ length: 201 }, (_, index) => ({ id: `b${index}`, type: 'button', text: 'cta', action: { type: 'close' } })) } } }, ['invalid_document']],
+    ['limits.more_than_twenty_reasons', null, withText({ en: Object.fromEntries(Array.from({ length: 30 }, (_, index) => [`t${String(index).padStart(2, '0')}`, `Call 0803 123 45${String(index).padStart(2, '0')}`])) }), Array.from({ length: 20 }, () => 'contact_details')],
+    // The order of the reasons is the order of the text, whatever a runtime does with keys that look like numbers
+    ['order.keys_that_look_like_numbers', null, withText({ en: { 2: 'Call 0803 123 4502', 10: 'Call 0803 123 4510', 1: 'Call 0803 123 4501', a: 'Call 0803 123 4500' } }), ['contact_details', 'contact_details', 'contact_details', 'contact_details']],
+    [
+      'order.links_then_the_message_then_images',
+      null,
+      {
+        content: { schema_version: 1, root: { id: 'r', type: 'container', children: [{ id: 'b', type: 'button', text: 'cta', action: { type: 'web', url: 'https://evil.example/' } }, { id: 'i', type: 'image', asset_id: 'ias_9', alt: 'a' }] } },
+        links: { lnk_1: { deep_link: null, web_url: 'https://evil.example/claim' } },
+        translations: { en: { body: 'Call 0803 123 4567' } },
+      },
+      ['domain_not_allowed', 'domain_not_allowed', 'contact_details', 'asset_not_listed'],
+    ],
   ];
-  const out = cases.map(([name, settings, change, codes]) => {
+  const out = cases.map(([name, settings, change, codes, linkDomains]) => {
     const textOf = core.canonicalize(message({}, change));
     const read = core.readMessageDocument(textOf);
-    const found = core.checkMessage(read.document, settings === null ? core.loadRules(null) : core.parseRules(settings), 0, true);
+    const found = core.checkMessage(read.document, settings === null ? core.loadRules(null) : core.parseRules(settings), 0, true, linkDomains === undefined ? {} : { linkDomains });
     expectEqual(found.map((reason) => reason.code), codes, `check ${name}`);
-    return { name, settings, document: textOf, enforce: true, reasons: found };
+    return { name, settings, link_domains: linkDomains ?? [], document: textOf, enforce: true, reasons: found };
   });
+  const paths = (name) => out.find((item) => item.name === name).reasons.map((reason) => reason.path);
+  expectEqual(paths('order.keys_that_look_like_numbers'), ['/message/translations/en/1', '/message/translations/en/10', '/message/translations/en/2', '/message/translations/en/a'], 'reasons in the order of the text');
+  expectEqual(paths('order.links_then_the_message_then_images'), ['/message/links/lnk_1/web_url', '/message/content/root/children/0/action/url', '/message/translations/en/body', '/message/content/root/children/1/asset_id'], 'reasons by section');
+  expectEqual(out.find((item) => item.name === 'limits.more_than_twenty_reasons').reasons.length, 20, 'a document stops at twenty reasons');
   // Automatic mode: only the structure
   for (const [name, change, codes] of [
     ['automatic.rules_are_not_applied', { content: button({ type: 'web', url: 'https://anything.example/x?y=1' }), translations: { en: { body: 'Enter your PIN. Call 0803 123 4567' } } }, []],
     ['automatic.structure_still_is', { content: button({ type: 'clikgate_link', link_id: 'lnk_9' }) }, ['link_not_listed']],
     ['automatic.addresses_must_still_read', { content: button({ type: 'web', url: 'http://anything.example/' }) }, ['invalid_address']],
+    ['automatic.link_domains_and_translation_keys_are_not_looked_at', { content: { schema_version: 1, root: { id: 'r', type: 'container', children: [{ id: 't', type: 'text', text: 'title', translation_key: 'any.key' }, { id: 'b', type: 'button', text: 'cta', action: { type: 'web', url: 'https://ciz.to/x9f' } }] } } }, []],
+    ['automatic.sizes_still_count', { translations: { en: { body: 'a'.repeat(5001) } } }, ['invalid_document']],
   ]) {
     const textOf = core.canonicalize(message({}, change));
     const found = core.checkMessage(core.readMessageDocument(textOf).document, core.loadRules({ mode: 'automatic' }), 0, false);
     expectEqual(found.map((reason) => reason.code), codes, `check ${name}`);
-    out.push({ name, settings: 'mode: automatic\n', document: textOf, enforce: false, reasons: found });
+    out.push({ name, settings: 'mode: automatic\n', link_domains: [], document: textOf, enforce: false, reasons: found });
   }
   return out;
 }
@@ -595,9 +1022,13 @@ export async function rules() {
     'addresses.json': addresses(),
     'rules.json': {
       description:
-        'The settings file and the checks before signing (SPEC.md, "The settings file", "Checks before signing"). settings: reading `yaml` gives `settings` (the lists as read; word lists are in text.json). invalid_settings: reading `yaml` fails on `error.line` with `error.message` (line 0: no single line is at fault); one case holds a secret key text, stored in pieces (`yaml_parts`, join them). defaults: the built-in rules. checks: checking the message document `document` with the settings `settings` (null: the built-in rules) gives exactly `reasons`, in this order; an empty list means it may be signed. `enforce` false is the automatic mode: structure only.',
+        'The settings file and the checks before signing (SPEC.md, "The settings file", "Checks before signing"). settings: reading `yaml` gives `settings` (the lists as read; word lists are in text.json). invalid_settings: reading `yaml` fails on `error.line` with `error.message` (line 0: no single line is at fault); one case holds a secret key text, stored in pieces (`yaml_parts`, join them). invalid_settings_bytes: a file is read as bytes; bytes that are not UTF-8 stop the load on `error_line` (null: the file reads). settings_in_code: the same settings given as an object read as `read`; a null or missing value is a setting that was not given, and `digest` is "sha256:" and the SHA-256 of the canonical JSON of what was given. invalid_settings_in_code: objects that do not read. redacted_messages: what a configuration error says once anything that could be a key is taken out of it (join `message_parts`): a text starting cgsk_ or cgrk_ becomes that prefix and "…", and an unbroken run of more than 60 characters is cut after 12. defaults: the built-in rules. checks: checking the message `document` with `settings` (null: the built-in rules), with the Clikgate link domains `link_domains` named by the request, and `enforce` (false in automatic mode: structure and sizes only) gives exactly `reasons`, in this order.',
       settings: files.valid,
       invalid_settings: files.invalid,
+      invalid_settings_bytes: files.bytes,
+      settings_in_code: files.inCode,
+      invalid_settings_in_code: files.invalidInCode,
+      redacted_messages: files.redacted,
       defaults: files.defaults,
       checks: checks(),
     },

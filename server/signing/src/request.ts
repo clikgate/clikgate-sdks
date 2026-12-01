@@ -1,7 +1,7 @@
 // Signing requests and answers (SPEC.md, "Signing requests"), and the two checks the signing route makes before it
 // reads one: the request key's signature and, optionally, where the request came from.
-import { constantTimeEqual, hexEncode, hmacSha256, utf8 } from './bytes.js';
-import { MAX_CANONICAL_BYTES } from './canonical.js';
+import { codePointLength, constantTimeEqual, hexEncode, hmacSha256, isWellFormed, trimSpaces, utf8 } from './bytes.js';
+import { FOLD_REMOVE, OTHER_SPACES, inRanges } from './data.js';
 import { MAX_TIME, type Mode } from './document.js';
 import { reasons, type Reason } from './reasons.js';
 import type { Signature } from './signature.js';
@@ -10,7 +10,12 @@ export const PROTOCOL = 1;
 /** The largest request body, in bytes. */
 export const MAX_REQUEST_BYTES = 4_194_304;
 export const MAX_DOCUMENTS = 10;
+/** How old or how far ahead the timestamp of a request to the signing route may be, in seconds. */
+export const ROUTE_TOLERANCE_SECONDS = 300;
+/** The most code points an approval token or a state token holds. */
 const MAX_TOKEN_LENGTH = 4096;
+/** The most code points an email address holds. */
+const MAX_EMAIL_LENGTH = 254;
 
 export type RequestPurpose = 'publish' | 'preview' | 'setup_check';
 
@@ -55,6 +60,8 @@ export interface SignerInfo {
   mode: 'rules' | 'approval' | 'automatic';
   /** `built-in`, or `sha256:<hex>` of the settings. */
   rules: string;
+  /** The Unicode version and the version of the tables the text rules use: `18.0.0-1`. */
+  tables: string;
 }
 
 export interface SignedResponse {
@@ -92,6 +99,29 @@ const ROLE = /^[a-z][a-z0-9_]{0,39}$/;
 const isObject = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
 const isTime = (value: unknown): value is number => typeof value === 'number' && Number.isInteger(value) && value >= 0 && value <= MAX_TIME;
 
+/**
+ * An email address as a request may carry it: 3 to 254 code points, one `@` with something on both sides, and no
+ * character that a log, a chat message or a page can't show as it is: nothing below U+0021, nothing from U+007F
+ * to U+009F, no other kind of space, and no invisible character (the `remove` ranges of the folding table). The
+ * tables decide, never the runtime's idea of a space.
+ */
+export function isEmail(value: string): boolean {
+  if (!isWellFormed(value)) return false;
+  let length = 0;
+  let at = -1;
+  for (const char of value) {
+    const codePoint = char.codePointAt(0) as number;
+    if (codePoint < 0x21 || (codePoint >= 0x7f && codePoint <= 0x9f)) return false;
+    if (codePoint >= 0x80 && (inRanges(codePoint, OTHER_SPACES) || inRanges(codePoint, FOLD_REMOVE))) return false;
+    if (codePoint === 0x40) {
+      if (at >= 0) return false;
+      at = length;
+    }
+    length += 1;
+  }
+  return length <= MAX_EMAIL_LENGTH && at > 0 && at < length - 1;
+}
+
 function readPerson(value: unknown): Person | null {
   if (!isObject(value)) return null;
   const person: Person = { type: value.type === 'api_key' ? 'api_key' : 'user' };
@@ -101,7 +131,8 @@ function readPerson(value: unknown): Person | null {
     person.id = value.id;
   }
   if (person.type === 'user') {
-    if (typeof value.email !== 'string' || value.email.length > 254 || !/^[^\s@]+@[^\s@]+$/.test(value.email)) return null;
+    // Printable characters only: an email goes into logs, chat messages and pages
+    if (typeof value.email !== 'string' || !isEmail(value.email)) return null;
     if (typeof value.role !== 'string' || !ROLE.test(value.role)) return null;
     person.email = value.email;
     person.role = value.role;
@@ -114,11 +145,23 @@ function readPerson(value: unknown): Person | null {
 
 export type RequestRead = { ok: true; request: SigningRequest } | { ok: false; id: string; reason: Reason };
 
+/**
+ * True when every text in a parsed JSON value is valid Unicode. A lone surrogate can only come from an escape
+ * (`"\ud800"`), which some JSON readers accept and others refuse: a request that holds one is refused by all.
+ */
+export function isUnicodeJson(value: unknown, depth = 0): boolean {
+  if (typeof value === 'string') return isWellFormed(value);
+  if (typeof value !== 'object' || value === null) return true;
+  if (depth > 64) return false;
+  if (Array.isArray(value)) return value.every((item) => isUnicodeJson(item, depth + 1));
+  return Object.entries(value).every(([key, item]) => isWellFormed(key) && isUnicodeJson(item, depth + 1));
+}
+
 /** Reads a signing request from parsed JSON. Anything missing or of the wrong type is `invalid_request`. */
 export function readRequest(value: unknown): RequestRead {
   const id = isObject(value) && typeof value.id === 'string' && ID.test(value.id) ? value.id : '';
   const invalid: RequestRead = { ok: false, id, reason: reasons.invalidRequest() };
-  if (!isObject(value) || id === '') return invalid;
+  if (!isObject(value) || id === '' || !isUnicodeJson(value)) return invalid;
   if (value.protocol !== PROTOCOL) {
     return typeof value.protocol === 'number' && Number.isInteger(value.protocol) && value.protocol > PROTOCOL ? { ok: false, id, reason: reasons.unsupportedProtocol() } : invalid;
   }
@@ -133,14 +176,14 @@ export function readRequest(value: unknown): RequestRead {
   const documents = value.documents;
   if (!Array.isArray(documents) || documents.length < 1 || documents.length > MAX_DOCUMENTS) return invalid;
   for (const text of documents) {
-    // A longer text is refused later, as a document that isn't canonical; here only the type matters
-    if (typeof text !== 'string' || text.length > MAX_CANONICAL_BYTES) return invalid;
+    // Only the type matters here: a text that is too long is refused as a document that isn't canonical
+    if (typeof text !== 'string') return invalid;
   }
   if (value.info !== undefined && !isObject(value.info)) return invalid;
   const approvals = value.approvals ?? [];
-  if (!Array.isArray(approvals) || approvals.length > 5 || approvals.some((token) => typeof token !== 'string' || token.length > MAX_TOKEN_LENGTH)) return invalid;
+  if (!Array.isArray(approvals) || approvals.length > 5 || approvals.some((token) => typeof token !== 'string' || codePointLength(token) > MAX_TOKEN_LENGTH)) return invalid;
   const state = value.signer_state ?? null;
-  if (state !== null && (typeof state !== 'string' || state.length > MAX_TOKEN_LENGTH)) return invalid;
+  if (state !== null && (typeof state !== 'string' || codePointLength(state) > MAX_TOKEN_LENGTH)) return invalid;
   return {
     ok: true,
     request: {
@@ -175,12 +218,15 @@ export function requestSignature(body: Uint8Array, requestKey: string, timestamp
  * Checks the `Clikgate-Signature` header of a request to the signing route: the same scheme as Clikgate's webhooks.
  * The key is the UTF-8 bytes of the whole request key. Returns null when the signature is good, else why not.
  */
-export function checkRequestSignature(body: Uint8Array, header: string | undefined | null, requestKey: string, nowSeconds: number, tolerance = 300): RouteSignatureProblem | null {
-  if (header === undefined || header === null || header.trim() === '') return 'missing_signature';
+export function checkRequestSignature(body: Uint8Array, header: string | undefined | null, requestKey: string, nowSeconds: number): RouteSignatureProblem | null {
+  // Five minutes either way, always: the time check can't be turned off
+  const tolerance = ROUTE_TOLERANCE_SECONDS;
+  // Spaces and tabs only: what may stand around a part of a header never depends on the runtime
+  if (header === undefined || header === null || trimSpaces(header) === '') return 'missing_signature';
   let timestamp: string | null = null;
   const candidates: string[] = [];
   for (const part of header.split(',')) {
-    const trimmed = part.trim();
+    const trimmed = trimSpaces(part);
     const equals = trimmed.indexOf('=');
     if (equals < 0) continue;
     const name = trimmed.slice(0, equals);
@@ -189,7 +235,7 @@ export function checkRequestSignature(body: Uint8Array, header: string | undefin
     else if (name === 'v1') candidates.push(value);
   }
   if (timestamp === null || !/^[0-9]{1,12}$/.test(timestamp) || candidates.length === 0) return 'malformed_signature';
-  if (tolerance > 0 && Math.abs(nowSeconds - Number(timestamp)) > tolerance) return 'timestamp_outside_tolerance';
+  if (Math.abs(nowSeconds - Number(timestamp)) > tolerance) return 'timestamp_outside_tolerance';
   const expected = utf8(hexEncode(hmacSha256(utf8(requestKey), Buffer.concat([utf8(`${timestamp}.`), body]))));
   let match = false;
   for (const candidate of candidates) {
@@ -200,7 +246,7 @@ export function checkRequestSignature(body: Uint8Array, header: string | undefin
 
 /** An IP address as bytes: 4 for IPv4, 16 for IPv6. An IPv6 address that wraps an IPv4 one comes back as IPv4. */
 export function readIpAddress(text: string): Uint8Array | null {
-  const v4 = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(text);
+  const v4 = /^([0-9]{1,3})\.([0-9]{1,3})\.([0-9]{1,3})\.([0-9]{1,3})$/.exec(text);
   if (v4 !== null) {
     const bytes = v4.slice(1).map(Number);
     if (bytes.some((byte, index) => byte > 255 || (v4[index + 1] as string).length > 1 && (v4[index + 1] as string).startsWith('0'))) return null;
@@ -285,7 +331,7 @@ export function clientAddress(remoteAddress: string | undefined, forwardedFor: s
   if (trustedProxies <= 0) return remoteAddress ?? null;
   const entries = (forwardedFor ?? '')
     .split(',')
-    .map((item) => item.trim())
+    .map((item) => trimSpaces(item))
     .filter((item) => item !== '');
   return entries[entries.length - trustedProxies] ?? null;
 }

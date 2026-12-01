@@ -42,6 +42,11 @@ function canonical() {
     ['integers', [0, 1, -1, 42, 9007199254740991, -9007199254740991]],
     ['decimals', [1.5, -0.25, 0.1, 100.5, 0.000001, 123456789012.345, 0.95, -1234.5678]],
     ['arrays_keep_their_order', [3, 1, 2, [true, null], { b: 1, a: [] }]],
+    // Keys that look like numbers are text like any other: "10" comes before "2". (A JavaScript object lists
+    // them first and in number order, and PHP turns them into integers: neither is the order of the text.)
+    ['keys_that_look_like_numbers', { 2: 'two', 10: 'ten', 1: 'one', a: 'a', '01': 'zero one', '-1': 'minus one' }],
+    // Characters that some JSON writers escape by themselves, each written as itself
+    ['characters_other_writers_escape', { text: `' + \` = < > & / ${String.fromCodePoint(0x7f, 0x85, 0xa0, 0x2028, 0x2029, 0xfeff, 0xffff)}` }],
     ['deepest_nesting', nested(32)],
   ].map(([name, value]) => ({ name, value: encodeValue(value), text: core.canonicalize(value) }));
   for (const item of valid) core.parseCanonical(item.text);
@@ -52,7 +57,12 @@ function canonical() {
     ['newline_after', '{}\n', 'unexpected_character'],
     ['space_in_array', '[1, 2]', 'unexpected_character'],
     ['keys_out_of_order', '{"b":1,"a":2}', 'unsorted_keys'],
+    ['number_like_keys_in_number_order', '{"2":1,"10":2}', 'unsorted_keys'],
     ['key_twice', '{"a":1,"a":2}', 'duplicate_key'],
+    ['key_twice_but_not_next_to_itself', '{"a":1,"b":2,"a":3}', 'unsorted_keys'],
+    // The first problem from the left is the one reported: the key, before the number after it is looked at
+    ['a_bad_value_after_a_bad_key', '{"b":1,"a":01}', 'unsorted_keys'],
+    ['a_bad_key_after_a_bad_value', '{"b":01,"a":1}', 'invalid_number'],
     ['number_trailing_zero', '{"a":1.0}', 'invalid_number'],
     ['number_exponent', '{"a":1e2}', 'invalid_number'],
     ['number_minus_zero', '{"a":-0}', 'invalid_number'],
@@ -112,6 +122,20 @@ function canonical() {
     expectEqual(got, error, `canonical bytes case ${name}`);
     return { name, bytes_base64: buffer.toString('base64'), error };
   });
+  // The size is checked before anything else, so bytes that are both too many and not UTF-8 are too large
+  const byteSizes = [
+    { name: 'too_large_and_not_utf8', byte: 255, times: 1048577, error: 'too_large' },
+    { name: 'not_utf8_at_the_limit', byte: 255, times: 1048576, error: 'invalid_unicode' },
+  ];
+  for (const item of byteSizes) {
+    let got = null;
+    try {
+      core.parseCanonical(new Uint8Array(item.times).fill(item.byte));
+    } catch (problem) {
+      got = problem.code;
+    }
+    expectEqual(got, item.error, `canonical byte size case ${item.name}`);
+  }
   const sizes = [
     { name: 'largest_text', unit: 'a', times: 1048574, error: null },
     { name: 'one_byte_too_large', unit: 'a', times: 1048575, error: 'too_large' },
@@ -154,11 +178,12 @@ function canonical() {
   expectEqual(refused.map((item) => item.error), ['invalid_number', 'invalid_number', 'invalid_number', 'invalid_number', 'invalid_number', 'invalid_string', 'invalid_string'], 'canonical writer refusals');
   return {
     description:
-      'Canonical JSON (SPEC.md, "Canonical JSON"). valid: writing `value` gives exactly `text`, and reading `text` succeeds. In `value`, a number that is not a whole number is written {"$decimal": "<text>"}: carry it as that decimal text, never as a float. invalid: reading `text` fails with `error` (the first problem from the left). invalid_bytes: the same for raw bytes (base64). sizes: the text is a JSON string of `unit` repeated `times` times, in quotes. numbers: whether a literal is a canonical number. writer_refuses: values the writer must refuse ({"$special": …} stands for a float no canonical text exists for).',
+      'Canonical JSON (SPEC.md, "Canonical JSON"). valid: writing `value` gives exactly `text`, and reading `text` succeeds. In `value`, a number that is not a whole number is written {"$decimal": "<text>"}: carry it as that decimal text, never as a float. invalid: reading `text` fails with `error` (the first problem from the left). invalid_bytes: the same for raw bytes (base64). sizes: the text is a JSON string of `unit` repeated `times` times, in quotes. byte_sizes: the input is the byte `byte` repeated `times` times (the size is checked before anything else). numbers: whether a literal is a canonical number. writer_refuses: values the writer must refuse ({"$special": …} stands for a float no canonical text exists for).',
     valid,
     invalid,
     invalid_bytes: bytes,
     sizes,
+    byte_sizes: byteSizes,
     numbers,
     writer_refuses: refused,
   };
@@ -190,6 +215,10 @@ function keys() {
     ['capital_letters', `cgsk_live_${secretBody.toUpperCase()}`, 'not_a_key'],
     ['character_outside_base32', `cgsk_live_${secretBody.slice(0, -1)}1`, 'not_a_key'],
     ['space_at_the_end', `${ed.secretText} `, 'not_a_key'],
+    // A pattern written with "$" accepts this one in some languages: the whole text must be the key
+    ['line_break_at_the_end', `${ed.secretText}\n`, 'not_a_key'],
+    // The last character holds four bits that no key uses. They must be zero, so every key has one spelling
+    ['unused_bits_set', `${ed.secretText.slice(0, -1)}${'abcdefghijklmnopqrstuvwxyz234567'['abcdefghijklmnopqrstuvwxyz234567'.indexOf(ed.secretText.slice(-1)) + 1]}`, 'invalid_encoding'],
     ['a_public_key', ed.publicKey.text, 'secret_key_expected'],
     ['cut_short', ed.secretText.slice(0, -3), 'invalid_encoding'],
     ['too_short_to_hold_a_key', 'cgsk_live_aaaa', 'invalid_encoding'],
@@ -210,6 +239,8 @@ function keys() {
     ['ed25519_key_with_p256_length', craft('cgpk_live_', 1, ec.publicKey.bytes), 'invalid_length'],
     ['unknown_algorithm', craft('cgpk_test_', 0, ed.publicKey.bytes), 'unknown_algorithm'],
     ['cut_short', ec.publicKey.text.slice(0, -1), 'invalid_encoding'],
+    ['line_break_at_the_end', `${ed.publicKey.text}\n`, 'not_a_key'],
+    ['unused_bits_set', `${ed.publicKey.text.slice(0, -1)}${'abcdefghijklmnopqrstuvwxyz234567'['abcdefghijklmnopqrstuvwxyz234567'.indexOf(ed.publicKey.text.slice(-1)) + 1]}`, 'invalid_encoding'],
   ];
   const run = (cases, parse, kind) =>
     cases.map(([name, text, error]) => {
@@ -358,6 +389,8 @@ async function signatures() {
     ['ed25519_s_not_reduced', ed.key, ed.purpose, ed.document, { kid: ed.signature.kid, sig: text(sPlusL) }, false],
     ['ed25519_signature_under_a_p256_key', ec.key, ed.purpose, ed.document, { kid: ec.signature.kid, sig: ed.signature.sig }, false],
     ['p256_r_is_zero', ec.key, ec.purpose, ec.document, { kid: ec.signature.kid, sig: text(zeroR) }, false],
+    ['p256_r_is_the_group_order', ec.key, ec.purpose, ec.document, { kid: ec.signature.kid, sig: text(Buffer.concat([Buffer.from('ffffffff00000000ffffffffffffffffbce6faada7179e84f3b9cac2fc632551', 'hex'), raw(ec.signature).subarray(32)])) }, false],
+    ['p256_r_is_all_ones', ec.key, ec.purpose, ec.document, { kid: ec.signature.kid, sig: text(Buffer.concat([Buffer.alloc(32, 0xff), raw(ec.signature).subarray(32)])) }, false],
     ['p256_s_is_the_group_order', ec.key, ec.purpose, ec.document, { kid: ec.signature.kid, sig: text(orderS) }, false],
   ].map(([name, keyName, purpose, document, signature, valid]) => {
     expectEqual(core.verifyDocument(KEYS[keyName].publicKey, purpose, utf8(document), signature), valid, `verification case ${name}`);
@@ -366,6 +399,8 @@ async function signatures() {
 
   const der = [
     ['short_r_and_s', '3006020101020102'],
+    // Zero is an integer DER can write. It is read, and the signature then fails to verify
+    ['r_is_zero', '3006020100020101'],
     ['r_needs_a_leading_zero', `3026022100${'ff'.repeat(32)}020101`],
     ['full_length', `3044${'0220' + '7f'.repeat(32)}${'0220' + '01'.repeat(32)}`],
     ['both_need_a_leading_zero', `3046${'022100' + '80'.repeat(32)}${'022100' + 'f0'.repeat(32)}`],
@@ -384,9 +419,13 @@ async function signatures() {
     if (out !== null) expectEqual(hex(core.ecdsaRawToDer(out)), derHex, `DER round trip ${name}`);
     return { name, der_hex: derHex, raw_hex: out === null ? null : hex(out) };
   });
-  expectEqual(der.map((item) => item.raw_hex !== null), [true, true, true, true, false, false, false, false, false, false, false, false, false, false], 'DER cases');
-  const lowS = [raw(ec.signature), Buffer.from(otherS(new Uint8Array(raw(ec.signature))))].map((bytes) => ({ signature_hex: hex(bytes), low_s_hex: hex(core.lowS(new Uint8Array(bytes))) }));
+  expectEqual(der.map((item) => item.raw_hex !== null), [true, true, true, true, true, false, false, false, false, false, false, false, false, false, false], 'DER cases');
+  // The two values of S on either side of the middle: (n - 1) / 2 is the largest that stays, (n + 1) / 2 the smallest that is replaced
+  const order = 0xffffffff00000000ffffffffffffffffbce6faada7179e84f3b9cac2fc632551n;
+  const withS = (value) => Buffer.concat([raw(ec.signature).subarray(0, 32), Buffer.from(value.toString(16).padStart(64, '0'), 'hex')]);
+  const lowS = [raw(ec.signature), Buffer.from(otherS(new Uint8Array(raw(ec.signature)))), withS((order - 1n) / 2n), withS((order + 1n) / 2n)].map((bytes) => ({ signature_hex: hex(bytes), low_s_hex: hex(core.lowS(new Uint8Array(bytes))) }));
   expectEqual(lowS[0].low_s_hex, lowS[1].low_s_hex, 'low-S forms');
+  expectEqual([lowS[2].low_s_hex === lowS[2].signature_hex, lowS[3].low_s_hex === lowS[2].signature_hex], [true, true], 'S at the middle');
 
   return {
     description:
@@ -415,7 +454,10 @@ function documents() {
   const valid = [
     ['message.inline_card_two_languages', EXAMPLE],
     ['message.smallest', message()],
-    ['message.test_preview', message({ mode: 'test', preview: true, version: 7 })],
+    // A preview of a draft is for the one paired phone it names, in a test build (the test key) and in the
+    // store app (the live key), and always ends
+    ['message.test_preview', message({ mode: 'test', preview: { device: 'pvd_01JE0000000000000000000060' }, version: 7, not_after: 1796169660 })],
+    ['message.live_preview', message({ preview: { device: 'pvd_01JE0000000000000000000060' }, version: 7, not_after: 1796085060 })],
     ['message.variant_b', message({ variant: 'b', version: 3, not_after: 1798761600 })],
     ['message.largest_version_and_times', message({ version: 2147483647, not_before: 0, not_after: 253402300799 })],
     ['message.fifty_apps', message({ apps: Array.from({ length: 50 }, (_, index) => ({ id: `app_${index}`, platform: index % 2 === 0 ? 'android' : 'ios', identifier: `com.example.app${index}` })) })],
@@ -449,7 +491,17 @@ function documents() {
     ['version_too_large', core.canonicalize(message({ version: 2147483648 })), { code: 'invalid_document', path: '/version' }],
     ['variant_capitals', core.canonicalize(message({ variant: 'B' })), { code: 'invalid_document', path: '/variant' }],
     ['preview_as_text', core.canonicalize(message({ preview: 'false' })), { code: 'invalid_document', path: '/preview' }],
-    ['preview_in_live', core.canonicalize(message({ preview: true })), { code: 'invalid_document', path: '/preview' }],
+    ['preview_as_true', core.canonicalize(message({ mode: 'test', preview: true, not_after: 1796169660 })), { code: 'invalid_document', path: '/preview' }],
+    ['preview_as_null', core.canonicalize(message({ preview: null })), { code: 'invalid_document', path: '/preview' }],
+    ['preview_without_a_phone', core.canonicalize(message({ preview: {}, not_after: 1796085060 })), { code: 'invalid_document', path: '/preview' }],
+    ['preview_with_another_key', core.canonicalize(message({ preview: { device: 'pvd_01JE0000000000000000000060', all: true }, not_after: 1796085060 })), { code: 'invalid_document', path: '/preview' }],
+    ['preview_phone_id_too_short', core.canonicalize(message({ preview: { device: 'pvd_1' }, not_after: 1796085060 })), { code: 'invalid_document', path: '/preview/device' }],
+    ['preview_phone_id_with_a_space', core.canonicalize(message({ preview: { device: 'pvd 01JE000000000000000000' }, not_after: 1796085060 })), { code: 'invalid_document', path: '/preview/device' }],
+    ['preview_phone_id_not_text', core.canonicalize(message({ preview: { device: 1234567890123456 }, not_after: 1796085060 })), { code: 'invalid_document', path: '/preview/device' }],
+    ['preview_without_an_end', core.canonicalize(message({ preview: { device: 'pvd_01JE0000000000000000000060' } })), { code: 'invalid_document', path: '/not_after' }],
+    // A preview is shown at once: it has no start
+    ['preview_with_a_start', core.canonicalize(message({ preview: { device: 'pvd_01JE0000000000000000000060' }, not_before: 1796083200, not_after: 1796085060 })), { code: 'invalid_document', path: '/not_before' }],
+    ['preview_with_a_start_and_no_end', core.canonicalize(message({ preview: { device: 'pvd_01JE0000000000000000000060' }, not_before: 1796083200 })), { code: 'invalid_document', path: '/not_before' }],
     ['not_before_as_text', core.canonicalize(message({ not_before: '2026-12-01T08:00:00Z' })), { code: 'invalid_document', path: '/not_before' }],
     ['not_after_negative', core.canonicalize(message({ not_after: -1 })), { code: 'invalid_document', path: '/not_after' }],
     ['not_after_too_large', core.canonicalize(message({ not_after: 253402300800 })), { code: 'invalid_document', path: '/not_after' }],
@@ -544,35 +596,94 @@ async function browserKeygen() {
   };
 }
 
+const pairs = (ranges) => ranges.map(([low, high]) => [low, high]);
+const hexOf = (codePoint) => codePoint.toString(16).toUpperCase().padStart(4, '0');
+
+/** The letters a value may hold, as a phone needs them: each range with what its letters are read as. */
+function valueLetters() {
+  return data.VALUE_SCRIPTS.map((script) => ({
+    script: script.name,
+    marks: pairs(script.marks),
+    ranges: script.ranges.map(([low, high]) => {
+      const bases = [];
+      for (let point = low; point <= high; point += 1) bases.push(core.valueLetterBase(point));
+      // A range whose letters all read as themselves and nothing Latin is written without its readings
+      return bases.every((base) => base === '.') ? { from: low, to: high } : { from: low, to: high, bases };
+    }),
+  }));
+}
+
 function tables() {
   return {
     description:
-      'The fixed tables of the text and address rules (SPEC.md, "Text rules"). Every port uses these, never its own runtime\'s Unicode data, so a text gets the same answer everywhere. Ranges are inclusive pairs of code points. In the word lists an entry in plain ASCII matches only plain ASCII words (with LEET applied), an entry with any other character matches with MARKS removed on both sides, and an entry that starts with "=" matches only with exactly its marks. The yo, ha and ig lists are starter lists.',
-    ignorable: data.IGNORABLE,
-    marks: data.MARKS,
-    lowercase: data.LOWERCASE,
-    digit_zeros: data.DIGIT_ZEROS,
-    lookalikes: data.LOOKALIKES,
-    leet: data.LEET,
-    separators: data.SEPARATORS,
+      'The fixed tables of the text and address rules (SPEC.md, "Text rules", "Values filled in on the phone"). Every port uses these and fold.json, never its own runtime\'s Unicode data, so a text gets the same answer everywhere. Ranges are inclusive pairs of code points; marks, separators and right_to_left are sorted and do not overlap. unicode_version and table_version name the tables: a signer reports them as "<unicode_version>-<table_version>". In the word lists an entry matches whatever accents its word carries in a text, with look-alikes read as letters; an entry that starts with "=" matches only with exactly its own marks. value_letters: for a phone, every letter a filled-in value may hold, by script; `bases` gives, for each code point of a range in order, what that letter is read as when the value is searched for secret words ("." is a letter with no Latin reading); a range without `bases` is all ".". value_secret_words: the built-in secret words as a phone compares them. other_spaces: every space and line separator besides U+0020, tab, carriage return and line feed (what a settings line may not start with, and what an email address in a request may not hold).',
+    unicode_version: data.UNICODE_VERSION,
+    table_version: data.TABLE_VERSION,
+    marks: pairs(data.MARKS),
+    separators: pairs(data.SEPARATORS),
+    right_to_left: pairs(data.RIGHT_TO_LEFT),
+    direction_overrides: data.DIRECTION_OVERRIDES,
+    direction_marks: data.DIRECTION_MARKS,
+    skeleton: data.SKELETON,
+    inner_signs: Array.from(data.INNER_SIGNS),
     unspaced_scripts: data.UNSPACED_SCRIPTS,
     clause_ends: Array.from(data.CLAUSE_ENDS),
     question_marks: Array.from(data.QUESTION_MARKS),
     commas: Array.from(data.COMMAS),
+    line_breaks: Array.from(data.LINE_BREAKS),
+    spaces: Array.from(data.SPACES),
+    other_spaces: pairs(data.OTHER_SPACES),
     request_reach: data.REQUEST_REACH,
     request_gap: data.REQUEST_GAP,
     report_reach: data.REPORT_REACH,
+    negation_reach: data.NEGATION_REACH,
+    condition_reach: data.CONDITION_REACH,
+    warning_reach: data.WARNING_REACH,
     secret_words: data.SECRET_WORDS,
     request_words: data.REQUEST_WORDS,
     request_languages: data.REQUEST_LANGUAGES,
     currency_signs: Array.from(data.CURRENCY_SIGNS),
     currency_words: data.CURRENCY_WORDS,
+    currency_prefixes: data.CURRENCY_PREFIXES,
+    number_separators: Array.from(data.NUMBER_SEPARATORS),
+    digit_letters: data.DIGIT_LETTERS,
+    tld_list_version: data.TLD_LIST_VERSION,
     top_level_domains: data.TOP_LEVEL_DOMAINS,
-    word_like_domains: data.WORD_LIKE_DOMAINS,
+    unicode_top_level_domains: data.UNICODE_TOP_LEVEL_DOMAINS,
+    clikgate_link_domains: data.CLIKGATE_LINK_DOMAINS,
+    shared_suffixes: data.SHARED_SUFFIXES,
+    shared_second_levels: data.SHARED_SECOND_LEVELS,
+    unsafe_schemes: data.UNSAFE_SCHEMES,
     placeholders: data.PLACEHOLDERS,
     utm_parameters: data.UTM_PARAMETERS,
     schema_versions: data.SCHEMA_VERSIONS,
     language_names: data.LANGUAGE_NAMES,
+    max_text_code_points: data.MAX_TEXT_CODE_POINTS,
+    max_document_text_code_points: data.MAX_DOCUMENT_TEXT_CODE_POINTS,
+    max_texts: data.MAX_TEXTS,
+    max_actions: data.MAX_ACTIONS,
+    value_shapes: Object.fromEntries(Object.entries(data.VALUE_SHAPES).map(([name, shape]) => [name, { max_characters: shape.maxCharacters, max_words: shape.maxWords, max_digits: shape.maxDigits, punctuation: Array.from(shape.punctuation) }])),
+    value_marks: pairs(data.VALUE_MARKS),
+    value_max_marks: data.VALUE_MAX_MARKS,
+    value_letters: valueLetters(),
+    value_secret_words: core.valueSecretWords(),
+  };
+}
+
+/** The folding table as every port reads it: what is dropped, and what each other code point is read as. */
+function foldTable() {
+  const map = {};
+  for (const [point, folded] of [...data.FOLD_MAP].sort((a, b) => a[0] - b[0])) map[hexOf(point)] = Array.from(folded, (char) => hexOf(char.codePointAt(0))).join(' ');
+  // Two texts that must fold the same with any correct table, and one made of a letter from after older Unicode versions
+  const samples = ['Entér your PÍN', String.fromCodePoint(0x1cce5, 0x1ccde, 0x1cce3), String.fromCodePoint(0xd55c, 0xae00)].map((text) => ({ text, folded: core.fold(text) }));
+  return {
+    description:
+      'The folding table of the text rules (SPEC.md, "Folding"), made once from the Unicode Character Database of `unicode_version` and then fixed: an implementation reads it from here and never from its runtime. remove: ranges of code points that are dropped. map: for a code point (hex), the code points it is replaced by (hex, separated by spaces). A code point in neither stays as it is. A Hangul syllable (U+AC00 to U+D7A3) is not in the map: it comes apart by arithmetic. After that, every run of marks (data.json `marks`) is put in ascending order. samples: a few texts with what they fold to; text.json has more.',
+    unicode_version: data.UNICODE_VERSION,
+    table_version: data.TABLE_VERSION,
+    remove: pairs(data.FOLD_REMOVE),
+    map,
+    samples,
   };
 }
 
@@ -584,5 +695,6 @@ export async function formats() {
     'documents.json': documents(),
     'browser-keygen.json': await browserKeygen(),
     'data.json': tables(),
+    'fold.json': foldTable(),
   };
 }

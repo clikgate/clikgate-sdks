@@ -5,33 +5,63 @@ import { request as httpRequest } from 'node:http';
 import { request as httpsRequest } from 'node:https';
 import type { FetchLike } from './approval.js';
 import type { KeyRole } from './keys.js';
-import type { SignerInfo, SigningResponse } from './request.js';
+import { isUnicodeJson, type SignerInfo, type SigningResponse } from './request.js';
 import type { Signature } from './signature.js';
 import { VERSION } from './version.js';
 
+/** The most bytes an answer may hold when the caller names no limit. */
+export const DEFAULT_MAX_RESPONSE_BYTES = 1_048_576;
+
 /**
- * A plain HTTPS client on node:http(s): one request, no redirects, a timeout for the whole call. With `unref`,
- * a waiting request doesn't keep the process alive (an SDK's long poll must never stop an app from exiting).
+ * A plain HTTPS client on node:http(s): one request, no redirects, a deadline for the whole call (`timeoutMs`,
+ * from the first byte sent to the last byte read) and a limit on the answer (`maxBytes`): a larger answer ends
+ * the call as soon as the limit is passed, without being kept. With `unref`, a waiting request doesn't keep the
+ * process alive (an SDK's long poll must never stop an app from exiting).
  */
 export function nodeFetch(options: { unref?: boolean } = {}): FetchLike {
   return (url, init) =>
     new Promise((resolve, reject) => {
       const target = new URL(url);
       const send = target.protocol === 'http:' ? httpRequest : httpsRequest;
+      const limit = init.maxBytes ?? DEFAULT_MAX_RESPONSE_BYTES;
+      let settled = false;
+      const fail = (error: Error): void => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(deadline);
+        reject(error);
+      };
       const request = send(target, { method: init.method, headers: init.headers }, (response) => {
         const chunks: Buffer[] = [];
-        response.on('data', (chunk: Buffer) => chunks.push(chunk));
-        response.on('error', reject);
+        let size = 0;
+        response.on('data', (chunk: Buffer) => {
+          size += chunk.length;
+          if (size > limit) {
+            request.destroy();
+            fail(new Error('response too large'));
+          } else chunks.push(chunk);
+        });
+        response.on('error', fail);
         response.on('end', () => {
+          if (settled) return;
+          settled = true;
+          clearTimeout(deadline);
           const headers: Record<string, string> = {};
           for (const [name, value] of Object.entries(response.headers)) headers[name] = Array.isArray(value) ? value.join(', ') : (value ?? '');
           const body = Buffer.concat(chunks);
           resolve({ status: response.statusCode ?? 0, headers, text: () => Promise.resolve(body.toString('utf8')), bytes: () => Promise.resolve(new Uint8Array(body)) });
         });
       });
-      request.on('error', reject);
-      request.setTimeout(init.timeoutMs ?? 10_000, () => request.destroy(new Error('timeout')));
-      if (options.unref === true) request.on('socket', (socket) => socket.unref());
+      // One deadline for the whole call: a server that sends a byte now and then can't hold it open
+      const deadline = setTimeout(() => {
+        request.destroy();
+        fail(new Error('timeout'));
+      }, init.timeoutMs ?? 10_000);
+      if (options.unref === true) {
+        deadline.unref();
+        request.on('socket', (socket) => socket.unref());
+      }
+      request.on('error', fail);
       request.end(init.body);
     });
 }
@@ -94,7 +124,36 @@ export interface ApiOptions {
   userAgent?: string;
 }
 
+/**
+ * Reads the body of a lease answer. Null when it isn't a JSON object that every JSON reader accepts (not JSON, not
+ * an object, or an escape for half of a pair anywhere in it): the poll then counts as failed. `requests` holds the
+ * entries that are objects with a text `lease_id`, at most `maxRequests` of them; `revoked_key_ids` the texts.
+ * Anything else in either list is passed over, and a missing list is an empty one.
+ */
+export function readLeaseAnswer(body: string, maxRequests: number): LeaseAnswer | null {
+  let json: unknown;
+  try {
+    json = JSON.parse(body);
+  } catch {
+    return null;
+  }
+  if (typeof json !== 'object' || json === null || Array.isArray(json) || !isUnicodeJson(json)) return null;
+  const given = json as { requests?: unknown; revoked_key_ids?: unknown };
+  const requests: LeasedRequest[] = [];
+  for (const item of Array.isArray(given.requests) ? given.requests : []) {
+    if (requests.length === maxRequests) break;
+    if (typeof item !== 'object' || item === null || Array.isArray(item)) continue;
+    const entry = item as { lease_id?: unknown; lease_seconds?: unknown; request?: unknown };
+    if (typeof entry.lease_id !== 'string') continue;
+    requests.push({ lease_id: entry.lease_id, lease_seconds: typeof entry.lease_seconds === 'number' ? entry.lease_seconds : 0, request: entry.request });
+  }
+  const revoked = Array.isArray(given.revoked_key_ids) ? given.revoked_key_ids.filter((item): item is string => typeof item === 'string') : [];
+  return { requests, revoked_key_ids: revoked };
+}
+
 const RESULT_PROBLEMS: readonly string[] = ['lease_expired', 'already_completed', 'signature_rejected', 'key_revoked'];
+/** The largest signing request, in bytes: the same limit the signing route has. */
+const MAX_LEASED_REQUEST_BYTES = 4_194_304;
 
 export function createApi(options: ApiOptions): ClikgateApi {
   const mode = options.apiKey.startsWith('cg_live_') ? 'live' : options.apiKey.startsWith('cg_test_') ? 'test' : null;
@@ -108,8 +167,8 @@ export function createApi(options: ApiOptions): ClikgateApi {
     Accept: 'application/json',
     ...(body ? { 'Content-Type': 'application/json' } : {}),
   });
-  const call = async (method: string, path: string, body: unknown, timeoutMs: number): Promise<{ status: number; json: unknown }> => {
-    const response = await send(`${base}${path}`, { method, headers: headers(body !== undefined), ...(body === undefined ? {} : { body: JSON.stringify(body) }), timeoutMs });
+  const call = async (method: string, path: string, body: unknown, timeoutMs: number, maxBytes = DEFAULT_MAX_RESPONSE_BYTES): Promise<{ status: number; json: unknown; text: string }> => {
+    const response = await send(`${base}${path}`, { method, headers: headers(body !== undefined), ...(body === undefined ? {} : { body: JSON.stringify(body) }), timeoutMs, maxBytes });
     const text = await response.text();
     let json: unknown = null;
     try {
@@ -117,7 +176,7 @@ export function createApi(options: ApiOptions): ClikgateApi {
     } catch {
       json = null;
     }
-    return { status: response.status, json };
+    return { status: response.status, json, text };
   };
   const code = (json: unknown, status: number): string => {
     const error = typeof json === 'object' && json !== null ? (json as { error?: { code?: unknown } }).error : undefined;
@@ -130,11 +189,14 @@ export function createApi(options: ApiOptions): ClikgateApi {
   return {
     mode,
     async lease(body) {
-      // The call may wait as long as it asked to, and a little more for the network
-      const json = ok(await call('POST', '/v1/signing/requests/lease', body, (body.wait_seconds + 10) * 1000)) as Partial<LeaseAnswer> | null;
-      const requests = Array.isArray(json?.requests) ? json.requests.filter((item) => typeof item?.lease_id === 'string') : [];
-      const revoked = Array.isArray(json?.revoked_key_ids) ? json.revoked_key_ids.filter((item): item is string => typeof item === 'string') : [];
-      return { requests, revoked_key_ids: revoked };
+      // The call may wait as long as it asked to, and a little more for the network. Its answer holds at most
+      // the requests that were asked for, each at most as large as a request may be
+      const answer = await call('POST', '/v1/signing/requests/lease', body, (body.wait_seconds + 10) * 1000, MAX_LEASED_REQUEST_BYTES * body.max_requests + 65_536);
+      ok(answer);
+      // An answer nobody can read is a failed poll, not an empty one: the worker waits longer before it asks again
+      const read = readLeaseAnswer(answer.text, body.max_requests);
+      if (read === null) throw new ApiError(answer.status, 'invalid_response');
+      return read;
     },
     async result(requestId, leaseId, response) {
       const answer = await call('POST', `/v1/signing/requests/${encodeURIComponent(requestId)}/result`, { lease_id: leaseId, response }, 10_000);
@@ -144,7 +206,7 @@ export function createApi(options: ApiOptions): ClikgateApi {
       throw new ApiError(answer.status, problem);
     },
     async getRequest(requestId) {
-      return ok(await call('GET', `/v1/signing/requests/${encodeURIComponent(requestId)}`, undefined, 10_000));
+      return ok(await call('GET', `/v1/signing/requests/${encodeURIComponent(requestId)}`, undefined, 10_000, MAX_LEASED_REQUEST_BYTES + 65_536));
     },
     async submitApproval(requestId, token) {
       ok(await call('POST', `/v1/signing/requests/${encodeURIComponent(requestId)}/approval`, { token }, 10_000));

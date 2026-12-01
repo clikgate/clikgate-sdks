@@ -2,8 +2,12 @@
 // line, and what it tells the organisation's own log.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { inspect } from 'node:util';
 import { canonicalize } from '../src/canonical.js';
-import { AUTOMATIC_WARNING, SigningConfigurationError, checkSignerOptions, createSigner, type DecisionRecord, type SignerOptions } from '../src/engine.js';
+import { AUTOMATIC_WARNING, OPEN_PATHS_WARNING, SigningConfigurationError, checkSignerOptions, createSigner, type DecisionRecord, type SignerOptions } from '../src/engine.js';
+import { parseSecretKey } from '../src/keys.js';
+import type { SigningResponse } from '../src/request.js';
+import { RulesError, parseRules } from '../src/rules-file.js';
 import { verifyDocument } from '../src/signature.js';
 import { acceptRevocation, newAppState, trustedKeys } from '../src/verify.js';
 import { NOW, ORG, key, memoryLogger } from './helpers.js';
@@ -15,7 +19,7 @@ const other = key('ed25519 live key 2');
 const utf8 = (text: string): Uint8Array => new TextEncoder().encode(text);
 
 const document = (change: Record<string, unknown> = {}) =>
-  canonicalize({ v: 1, type: 'inapp_message', org: ORG, mode: 'live', apps: 'all', message_id: 'iam_1', version: 1, variant: null, preview: false, not_before: null, not_after: null, message: { schema_version: 1 }, ...change });
+  canonicalize({ v: 1, type: 'inapp_message', org: ORG, mode: 'live', apps: 'all', message_id: 'iam_1', version: 1, variant: null, preview: false, not_before: null, not_after: NOW + 30 * 86400, message: { schema_version: 1 }, ...change });
 const request = (documents: string[], change: Record<string, unknown> = {}) => ({
   protocol: 1,
   id: 'sgr_1',
@@ -84,7 +88,10 @@ test('each slot takes only the keys that belong in it, and says so without showi
 test('several keys in one slot (a key change): from a list, or from one variable', async () => {
   const fromList = await createSigner(base({ key: [other.secretText, live.secretText] }));
   const fromEnv = await createSigner(base({ env: { CLIKGATE_SIGNING_KEY: `${other.secretText}, ${live.secretText}` } }));
-  for (const signer of [fromList, fromEnv]) {
+  // In code a slot takes one key, several in one text (as the variables do), or a list of either
+  const fromText = await createSigner(base({ key: `${other.secretText} ${live.secretText}` }));
+  const fromMixedList = await createSigner(base({ key: [`${other.secretText},`, ` ${live.secretText}\n`] }));
+  for (const signer of [fromList, fromEnv, fromText, fromMixedList]) {
     assert.deepEqual(signer?.signingKeys('live').map((item) => item.publicKey.keyId), [other.publicKey.keyId, live.publicKey.keyId]);
   }
   const response = await fromList?.handle(request([document()]));
@@ -118,6 +125,10 @@ test('public_keys in the settings file must list every key that is loaded', asyn
   const listed = { public_keys: [live.publicKey.text, backup.publicKey.text] };
   assert.ok(await createSigner(base({ key: live.secretText, backupKey: backup.secretText, rules: listed })));
   assert.equal(await code(() => createSigner(base({ key: other.secretText, rules: listed }))), 'signing_key_not_listed');
+  // A key is listed with its role: the backup key listed as such can't be loaded as anything else
+  const { makePublicKey } = await import('../src/keys.js');
+  const asTest = makePublicKey('test', 'ed25519', live.publicKey.bytes).text;
+  assert.equal(await code(() => createSigner(base({ key: live.secretText, rules: { public_keys: [asTest] } }))), 'signing_key_not_listed');
 });
 
 test('the start-up line names keys by key ID only, and automatic mode warns at every start', async () => {
@@ -126,6 +137,7 @@ test('the start-up line names keys by key ID only, and automatic mode warns at e
   signer?.announce('outgoing connection');
   assert.equal(logger.lines.length, 2);
   assert.deepEqual(logger.lines.map((line) => [line.level, line.code]), [['info', 'signing_on'], ['warn', 'signing_automatic_mode']]);
+  assert.equal(signer?.startupLine('outgoing connection and signing route').endsWith('; outgoing connection and signing route'), true);
   const line = logger.lines[0]?.message ?? '';
   assert.equal(
     line,
@@ -135,8 +147,113 @@ test('the start-up line names keys by key ID only, and automatic mode warns at e
   for (const item of [live, backup, testKey]) assert.ok(!line.includes(item.secretText.slice(10)), 'a key is in the start-up line');
   // A logger without an info level still gets the line
   const warnOnly = { lines: [] as string[], warn(message: string) { this.lines.push(message); }, error() {} };
-  (await createSigner(base({ key: live.secretText, logger: warnOnly })))?.announce();
+  (await createSigner(base({ key: live.secretText, rules: { app: { other_paths: 'refuse' } }, logger: warnOnly })))?.announce('signing route');
   assert.equal(warnOnly.lines.length, 1);
+  assert.match(warnOnly.lines[0] ?? '', /; signing route$/);
+});
+
+test('while no app page is listed and any may be opened, every start says so', async () => {
+  const open = memoryLogger();
+  (await createSigner(base({ key: live.secretText, logger: open })))?.announce('outgoing connection');
+  assert.deepEqual(open.lines.map((line) => [line.level, line.code]), [['info', 'signing_on'], ['warn', 'signing_app_paths_open']]);
+  assert.equal(open.lines[1]?.message, OPEN_PATHS_WARNING);
+  for (const rules of [{ app: { paths: ['/offers/*'] } }, { app: { other_paths: 'refuse' } }]) {
+    const listed = memoryLogger();
+    (await createSigner(base({ key: live.secretText, rules, logger: listed })))?.announce();
+    assert.deepEqual(listed.lines.map((line) => line.code), ['signing_on']);
+  }
+});
+
+test('a signer never shows a key: not as JSON, not printed, not inspected, not in an error', async () => {
+  const requestKey = `cgrk_${'k'.repeat(52)}`;
+  const env = { APPROVAL_SECRET: 'whsec_do_not_print_this_secret_value', CLIKGATE_SIGNING_KEY: other.secretText };
+  const signer = await createSigner(base({ key: live.secretText, backupKey: backup.secretText, testKey: testKey.secretText, requestKey, env, rules: { mode: 'approval', approval: { webhook: { url: 'https://admin.payease.example/approvals', secret_env: 'APPROVAL_SECRET' } } } }));
+  assert.ok(signer);
+  const secrets = [live.secretText, backup.secretText, testKey.secretText, other.secretText, requestKey, env.APPROVAL_SECRET, Buffer.from(live.secret).toString('hex'), Buffer.from(live.secret).toString('base64')];
+  const shown = [
+    JSON.stringify(signer),
+    JSON.stringify({ clikgate: { signing: signer } }),
+    inspect(signer),
+    inspect(signer, { depth: 12, showHidden: true }),
+    inspect({ client: { signer } }, { depth: 12 }),
+    String(signer),
+    `${Object.keys(signer).join(',')} ${Object.getOwnPropertyNames(signer).join(',')}`,
+    JSON.stringify(signer.status()),
+    JSON.stringify(signer.signingKeys('live')),
+    inspect(signer.signingKeys('live'), { depth: 12, showHidden: true }),
+    inspect(signer.rules, { depth: 12 }),
+  ];
+  for (const text of shown) for (const secret of secrets) assert.ok(!text.includes(secret.slice(8, 28)), `a secret is in: ${text.slice(0, 80)}`);
+  // What it does show: key IDs
+  assert.match(JSON.stringify(signer), new RegExp(live.publicKey.keyId));
+  // A secret key by itself
+  const parsed = parseSecretKey(live.secretText);
+  for (const text of [JSON.stringify(parsed), inspect(parsed), inspect(parsed, { showHidden: true, depth: 5 }), String(parsed), JSON.stringify({ ...parsed }), Object.keys(parsed).join(',')]) {
+    assert.ok(!text.includes(Buffer.from(live.secret).toString('hex').slice(0, 16)) && !/\b180,|\b209,/.test(text), `key bytes are in: ${text}`);
+  }
+  assert.equal(JSON.stringify(parsed), '{"role":"live","algorithm":"ed25519"}');
+  assert.equal(parsed.bytes.length, 32);
+});
+
+test('a key put into the wrong setting or variable is never repeated in the error', async () => {
+  const secret = backup.secretText;
+  const requestKey = `cgrk_${'k'.repeat(52)}`;
+  const readFile = (): string => {
+    throw new Error('ENOENT');
+  };
+  const wrong: Array<() => Promise<unknown> | unknown> = [
+    () => createSigner(base({ env: { CLIKGATE_SIGNING_KEY: live.secretText, CLIKGATE_SIGNING_ALLOWED_IPS: secret } })),
+    () => createSigner(base({ env: { CLIKGATE_SIGNING_KEY: live.secretText, CLIKGATE_SIGNING_RULES: secret }, readFile })),
+    () => createSigner(base({ env: { CLIKGATE_SIGNING_KEY: live.secretText, CLIKGATE_SIGNING_REQUEST_KEY: secret } })),
+    () => createSigner(base({ env: { CLIKGATE_SIGNING_KEY: requestKey } })),
+    () => createSigner(base({ env: { CLIKGATE_SIGNING_KEY: `${secret}x` } })),
+    () => createSigner(base({ env: { CLIKGATE_SIGNING_TEST_KEY: secret } })),
+    () => createSigner(base({ key: live.secretText, allowedIps: [requestKey] })),
+    () => createSigner(base({ key: live.secretText, rules: { web: { domains: [secret] } } })),
+    () => createSigner(base({ key: live.secretText, rules: { app: { paths: [secret], schemes: [requestKey] } } })),
+    () => createSigner(base({ key: live.secretText, rules: { [secret]: true } })),
+    () => createSigner(base({ key: live.secretText, rules: { organization: secret } })),
+    () => createSigner(base({ key: live.secretText, rules: { public_keys: [secret] } })),
+    () => createSigner(base({ key: live.secretText, rules: { keys: { live: secret } } })),
+    () => parseRules(`web:\n  domains: [${secret}]\n`),
+    () => parseRules(`${secret}: 1\n`),
+    () => parseRules(`mode: ${requestKey}\n`),
+    () => parseRules(`text:\n  placeholders: ["${secret}"]\n`),
+    () => parseRules(`approval:\n  webhook:\n    url: https://${secret}.example/\n    secret_env: ${requestKey}\n`),
+  ];
+  for (const run of wrong) {
+    let message = '';
+    try {
+      await run();
+    } catch (error) {
+      assert.ok(error instanceof SigningConfigurationError || error instanceof RulesError, String(error));
+      message = `${error.message} ${inspect(error)} ${JSON.stringify(error)}`;
+    }
+    assert.notEqual(message, '', 'no error was raised');
+    for (const text of [secret, requestKey]) assert.ok(!message.includes(text.slice(10, 30)), `a key is in: ${message.slice(0, 160)}`);
+  }
+});
+
+test('the settings file is read as bytes, and bytes that are not UTF-8 stop the start', async () => {
+  const readFile = (): Uint8Array => Uint8Array.from([0x6d, 0x6f, 0x64, 0x65, 0x3a, 0x20, 0xe9, 0x0a]);
+  assert.equal(await code(() => createSigner(base({ key: live.secretText, rules: '/etc/latin1.yaml', readFile }))), 'signing_rules_invalid');
+  const good = await createSigner(base({ key: live.secretText, rules: '/etc/ok.yaml', readFile: () => new TextEncoder().encode('mode: automatic\n') }));
+  assert.equal(good?.status().mode, 'automatic');
+});
+
+test('how many proxies stand in front comes from the option, else from the variable', async () => {
+  const withEnv = await createSigner(base({ env: { CLIKGATE_SIGNING_KEY: live.secretText, CLIKGATE_SIGNING_TRUSTED_PROXIES: '2' } }));
+  assert.equal(withEnv?.trustedProxies, 2);
+  assert.equal((await createSigner(base({ key: live.secretText, trustedProxies: 1, env: { CLIKGATE_SIGNING_TRUSTED_PROXIES: '2' } })))?.trustedProxies, 1);
+  assert.equal((await createSigner(base({ env: { CLIKGATE_SIGNING_KEY: live.secretText, CLIKGATE_SIGNING_TRUSTED_PROXIES: 'two' } })))?.trustedProxies, 0);
+});
+
+test('a server takes only the modes its connection covers', async () => {
+  const signer = await createSigner(base({ key: live.secretText, testKey: testKey.secretText }));
+  const refused = await signer?.handle(request([document()]), { modes: ['test'] });
+  assert.deepEqual(refused?.status === 'refused' ? refused.reasons.map((reason) => reason.code) : null, ['mode_not_served']);
+  assert.equal((await signer?.handle(request([document()])))?.status, 'signed');
+  assert.equal((await signer?.handle(request([document({ mode: 'test' })], { mode: 'test' }), { modes: ['test'] }))?.status, 'signed');
 });
 
 test('every decision reaches onDecision without message text, and a throwing callback changes nothing', async () => {
@@ -188,14 +305,40 @@ test('the starter settings file is the built-in rules, written out', async () =>
   assert.deepEqual({ ...starter, source: '' }, { ...loadRules(null), source: '' });
 });
 
-test('the hourly limit counts requests in the last hour only', async () => {
+test('the hourly limit counts requests, not offers, in the last hour only', async () => {
   let now = NOW;
   const signer = await createSigner(base({ key: live.secretText, rules: { limits: { requests_per_hour: 2 } }, now: () => now * 1000 }));
   const statuses: string[] = [];
-  for (const step of [0, 1, 2, 3600, 3601, 3602]) {
+  const offer = async (id: string, step: number): Promise<void> => {
     now = NOW + step;
-    const response = await signer?.handle(request([document()], { expires_at: now + 900 }));
+    const response = await signer?.handle(request([document()], { id, expires_at: now + 900 }));
     statuses.push(response?.status === 'refused' ? (response.reasons[0]?.code ?? '') : (response?.status ?? ''));
+  };
+  await offer('sgr_1', 0);
+  await offer('sgr_2', 1);
+  await offer('sgr_3', 2);
+  // The same request offered again is the same request
+  await offer('sgr_1', 3);
+  await offer('sgr_2', 4);
+  await offer('sgr_4', 3600);
+  await offer('sgr_5', 3601);
+  await offer('sgr_6', 3602);
+  assert.deepEqual(statuses, ['signed', 'signed', 'rate_limited', 'signed', 'signed', 'signed', 'signed', 'rate_limited']);
+});
+
+test('a request that is waiting for approval is offered again as often as it takes, whatever the limit', async () => {
+  let now = NOW;
+  const signer = await createSigner(base({ key: live.secretText, rules: { mode: 'approval', limits: { requests_per_hour: 1 } }, approve: () => 'pending', now: () => now * 1000 }));
+  let state: string | null = null;
+  const statuses: string[] = [];
+  for (let minute = 0; minute < 15; minute += 1) {
+    now = NOW + minute * 60;
+    const response: SigningResponse | undefined = await signer?.handle(request([document()], { expires_at: now + 900, signer_state: state }));
+    statuses.push(response?.status ?? '');
+    if (response?.status === 'held') state = response.signer_state;
   }
-  assert.deepEqual(statuses, ['signed', 'signed', 'rate_limited', 'signed', 'signed', 'rate_limited']);
+  assert.deepEqual([...new Set(statuses)], ['held']);
+  // Another request is one too many
+  const second = await signer?.handle(request([document()], { id: 'sgr_2', expires_at: now + 900 }));
+  assert.deepEqual(second?.status === 'refused' ? second.reasons.map((reason) => reason.code) : null, ['rate_limited']);
 });

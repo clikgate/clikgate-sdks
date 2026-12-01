@@ -1,5 +1,5 @@
 {
-  "description": "Canonical JSON (SPEC.md, \"Canonical JSON\"). valid: writing `value` gives exactly `text`, and reading `text` succeeds. In `value`, a number that is not a whole number is written {\"$decimal\": \"<text>\"}: carry it as that decimal text, never as a float. invalid: reading `text` fails with `error` (the first problem from the left). invalid_bytes: the same for raw bytes (base64). sizes: the text is a JSON string of `unit` repeated `times` times, in quotes. numbers: whether a literal is a canonical number. writer_refuses: values the writer must refuse ({\"$special\": \u2026} stands for a float no canonical text exists for).",
+  "description": "Canonical JSON (SPEC.md, \"Canonical JSON\"). valid: writing `value` gives exactly `text`, and reading `text` succeeds. In `value`, a number that is not a whole number is written {\"$decimal\": \"<text>\"}: carry it as that decimal text, never as a float. invalid: reading `text` fails with `error` (the first problem from the left). invalid_bytes: the same for raw bytes (base64). sizes: the text is a JSON string of `unit` repeated `times` times, in quotes. byte_sizes: the input is the byte `byte` repeated `times` times (the size is checked before anything else). numbers: whether a literal is a canonical number. writer_refuses: values the writer must refuse ({\"$special\": \u2026} stands for a float no canonical text exists for).",
   "valid": [
     {
       "name": "empty_object",
@@ -143,6 +143,25 @@
       "text": "[3,1,2,[true,null],{\"a\":[],\"b\":1}]"
     },
     {
+      "name": "keys_that_look_like_numbers",
+      "value": {
+        "1": "one",
+        "2": "two",
+        "10": "ten",
+        "a": "a",
+        "01": "zero one",
+        "-1": "minus one"
+      },
+      "text": "{\"-1\":\"minus one\",\"01\":\"zero one\",\"1\":\"one\",\"10\":\"ten\",\"2\":\"two\",\"a\":\"a\"}"
+    },
+    {
+      "name": "characters_other_writers_escape",
+      "value": {
+        "text": "' + ` = < > & / \u007f\u0085\u00a0\u2028\u2029\ufeff\uffff"
+      },
+      "text": "{\"text\":\"' + ` = < > & / \u007f\u0085\u00a0\u2028\u2029\ufeff\uffff\"}"
+    },
+    {
       "name": "deepest_nesting",
       "value": [
         [
@@ -237,9 +256,29 @@
       "error": "unsorted_keys"
     },
     {
+      "name": "number_like_keys_in_number_order",
+      "text": "{\"2\":1,\"10\":2}",
+      "error": "unsorted_keys"
+    },
+    {
       "name": "key_twice",
       "text": "{\"a\":1,\"a\":2}",
       "error": "duplicate_key"
+    },
+    {
+      "name": "key_twice_but_not_next_to_itself",
+      "text": "{\"a\":1,\"b\":2,\"a\":3}",
+      "error": "unsorted_keys"
+    },
+    {
+      "name": "a_bad_value_after_a_bad_key",
+      "text": "{\"b\":1,\"a\":01}",
+      "error": "unsorted_keys"
+    },
+    {
+      "name": "a_bad_key_after_a_bad_value",
+      "text": "{\"b\":01,\"a\":1}",
+      "error": "invalid_number"
     },
     {
       "name": "number_trailing_zero",
@@ -446,6 +485,20 @@
       "unit": "a",
       "times": 1048575,
       "error": "too_large"
+    }
+  ],
+  "byte_sizes": [
+    {
+      "name": "too_large_and_not_utf8",
+      "byte": 255,
+      "times": 1048577,
+      "error": "too_large"
+    },
+    {
+      "name": "not_utf8_at_the_limit",
+      "byte": 255,
+      "times": 1048576,
+      "error": "invalid_unicode"
     }
   ],
   "numbers": [
