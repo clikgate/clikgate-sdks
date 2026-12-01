@@ -302,6 +302,9 @@ function text() {
     [`Enter your P${C(0x5c0)}N`, ['enter … pin']],
     [`Send your ${C(0x25cb)}TP, ${C(0x25ef)}TP, ${C(0x2b55)}TP or ${C(0x3b8)}TP`, ['send … otp']],
     [`Enter your p${C(0xa1)}n, p${C(0x1d09)}n, ${C(0xfe)}in or PI${C(0x418)}`, ['enter … pin']],
+    // Each of these spellings by itself: a text that holds several of them is refused for the first one alone
+    ...[`P${C(0x2758)}N`, `P${C(0xfe31)}N`, `p${C(0xa1)}n`, `p${C(0x1d09)}n`, `${C(0xfe)}in`, `PI${C(0x418)}`].map((word) => [`Enter your ${word}`, ['enter … pin']]),
+    ...[C(0x25cb), C(0x25ef), C(0x2b55), C(0x3b8)].map((circle) => [`Send your ${circle}TP`, ['send … otp']]),
     ['Confirm your 8VN', ['confirm … bvn']],
     ['Send your CW now', ['send … cvv']],
     ['Enter your passw()rd', ['enter … password']],
@@ -599,6 +602,7 @@ function text() {
     { text: 'Call 8 031 234 567 NGN', allow: [], domains: [], found: [number('8 031 234 567')] },
     { text: 'Call ₦8 031 234 567', allow: [], domains: [], found: [number('8 031 234 567')] },
     { text: 'Pay into 2,012,345,678 GTBank', allow: [], domains: [], found: [number('2,012,345,678')] },
+    { text: 'Account: 2,012,345,678', allow: [], domains: [], found: [number('2,012,345,678')] },
     { text: 'Call 2,348,031,234,567', allow: [], domains: [], found: [number('2,348,031,234,567')] },
     // Times and dates, alone or two side by side
     { text: 'Open 08:00-17:00, or 8:00 - 17:30 on Saturdays', allow: [], domains: [], found: [] },
