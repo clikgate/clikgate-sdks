@@ -14,6 +14,7 @@ export type ReasonCode =
   | 'publisher_not_allowed'
   | 'rate_limited'
   | 'no_key_for_mode'
+  | 'mode_not_served'
   | 'signing_key_revoked'
   // the document
   | 'not_canonical'
@@ -21,6 +22,8 @@ export type ReasonCode =
   | 'invalid_document'
   | 'mode_mismatch'
   | 'already_ended'
+  | 'window_too_long'
+  | 'preview_too_long'
   | 'unsupported_schema_version'
   | 'asset_not_listed'
   | 'invalid_asset'
@@ -28,6 +31,7 @@ export type ReasonCode =
   | 'invalid_link'
   // the rules
   | 'domain_not_allowed'
+  | 'clikgate_link_required'
   | 'invalid_address'
   | 'parameter_not_allowed'
   | 'path_not_allowed'
@@ -36,10 +40,12 @@ export type ReasonCode =
   | 'unknown_action'
   | 'invalid_action'
   | 'address_outside_action'
+  | 'text_direction'
   | 'secret_request'
   | 'blocked_word'
   | 'contact_details'
   | 'placeholder_not_allowed'
+  | 'translation_key_not_allowed'
   | 'language_not_allowed'
   // approval
   | 'refused_by_approver'
@@ -73,7 +79,9 @@ const cut = (value: string): string => {
 
 /** "English", "Yoruba", or the code itself for a language without a listed name. */
 export function languageName(code: string): string {
-  return LANGUAGE_NAMES[code.toLowerCase()] ?? LANGUAGE_NAMES[(code.split('-')[0] as string).toLowerCase()] ?? code;
+  // Only the table's own entries: a code is text from a request, and must never find a member of an object
+  const name = (key: string): string | undefined => (Object.prototype.hasOwnProperty.call(LANGUAGE_NAMES, key) ? LANGUAGE_NAMES[key] : undefined);
+  return name(code.toLowerCase()) ?? name((code.split('-')[0] as string).toLowerCase()) ?? code;
 }
 
 const textOf = (language: string | undefined): string => (language === undefined ? 'The text' : `The ${languageName(language)} text`);
@@ -107,6 +115,8 @@ export const reasons = {
   publisherNotAllowed: (): Reason => make('publisher_not_allowed', "Your signing rules don't let this account publish in-app messages", {}),
   rateLimited: (): Reason => make('rate_limited', 'Your signing service is receiving too many requests. Try again later', {}),
   noKeyForMode: (mode: string): Reason => make('no_key_for_mode', `Your signing service has no ${mode} key`, {}, { value: mode }),
+  modeNotServed: (mode: string): Reason =>
+    make('mode_not_served', `This signing server doesn't take ${mode} requests: it is connected to Clikgate with a key for the other mode`, {}, { value: mode }),
   signingKeyRevoked: (): Reason => make('signing_key_revoked', 'Your signing key was replaced. Ask your engineers to finish the key change on the signing server', {}),
 
   notCanonical: (where: Where): Reason => make('not_canonical', "Clikgate sent a message the signing service can't read exactly", where),
@@ -114,6 +124,8 @@ export const reasons = {
   invalidDocument: (where: Where): Reason => make('invalid_document', "Clikgate sent a message with a part the signing service can't accept", where),
   modeMismatch: (where: Where): Reason => make('mode_mismatch', "A Test message and a Live message can't be signed as each other", where),
   alreadyEnded: (where: Where): Reason => make('already_ended', "This message's end date has already passed", where),
+  windowTooLong: (where: Where, days: number): Reason =>
+    make('window_too_long', `Your signing service signs a message for at most ${days} days at a time. Clikgate asks again before they are over`, where, { value: String(days) }),
   unsupportedSchemaVersion: (where: Where): Reason =>
     make('unsupported_schema_version', 'This message uses a newer layout than the signing service knows. Update the Clikgate SDK on your signing server', where),
   assetNotListed: (where: Where, id: string): Reason => make('asset_not_listed', `An image in this message has no checksum to sign: ${cut(id)}`, where, { value: id }),
@@ -121,7 +133,10 @@ export const reasons = {
   linkNotListed: (where: Where, id: string): Reason => make('link_not_listed', `A Clikgate link in this message has no destination to sign: ${cut(id)}`, where, { value: id }),
   invalidLink: (where: Where, id: string): Reason => make('invalid_link', `A Clikgate link's destination can't be signed: ${cut(id)}`, where, { value: id }),
 
+  previewTooLong: (where: Where): Reason => make('preview_too_long', 'A preview on a phone is signed for 30 minutes at most', where),
   domainNotAllowed: (where: Where, host: string): Reason => make('domain_not_allowed', `Link not on your allowed domains: ${cut(host)}`, where, { value: host }),
+  clikgateLinkRequired: (where: Where, host: string): Reason =>
+    make('clikgate_link_required', `Use a Clikgate link button for ${cut(host)}, so that where it leads is signed with the message`, where, { value: host }),
   invalidWebAddress: (where: Where, address: string, problem: AddressProblem): Reason =>
     make(
       'invalid_address',
@@ -144,6 +159,7 @@ export const reasons = {
   unknownAction: (where: Where, type: string): Reason => make('unknown_action', `This button has an action the signing service doesn't know: ${cut(type)}`, where, { value: type }),
   invalidAction: (where: Where): Reason => make('invalid_action', "This button's action isn't set up correctly", where),
   addressOutsideAction: (where: Where, value: string): Reason => make('address_outside_action', `An address was found outside a button's action: ${cut(value)}`, where, { value }),
+  textDirection: (where: Where): Reason => make('text_direction', `${textOf(where.language)} has hidden marks that change the order it is read in`, where),
   secretRequest: (where: Where, words: string): Reason =>
     make('secret_request', `${textOf(where.language)} asks for a PIN, password or other secret: "${cut(words)}"`, where, { value: words }),
   blockedWord: (where: Where, word: string): Reason => make('blocked_word', `${textOf(where.language)} has a blocked word: "${cut(word)}"`, where, { value: word }),
@@ -151,6 +167,8 @@ export const reasons = {
     make('contact_details', `${textOf(where.language)} has ${CONTACT_WORDS[kind]}: ${cut(value)}`, where, { value, kind }),
   placeholderNotAllowed: (where: Where, name: string): Reason =>
     make('placeholder_not_allowed', `${textOf(where.language)} uses {${cut(name)}}, which your signing rules don't allow`, where, { value: name }),
+  translationKeyNotAllowed: (where: Where, key: string): Reason =>
+    make('translation_key_not_allowed', `This message shows one of your app's own texts, which your signing rules don't list: ${cut(key)}`, where, { value: key }),
   languageNotAllowed: (where: Where, code: string): Reason => make('language_not_allowed', `Your signing rules don't cover this language: ${cut(code)}`, where, { value: code }),
 
   refusedByApprover: (): Reason => make('refused_by_approver', "Refused by your organisation's approver", {}),

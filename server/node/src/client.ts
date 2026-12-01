@@ -229,7 +229,7 @@ export class Clikgate {
     this.sendMode = sendMode;
     this.identitySource = { identitySecret: options.identitySecret ?? null, identitySecrets: options.identitySecrets ? { ...options.identitySecrets } : null };
     this.queue = new GoalQueue(this.core, { batchSize, flushIntervalMs, maxQueueSize });
-    this.signing = new ClikgateSigning(options.signing, { apiKey, baseUrl, transport, userAgent: userAgent(), logger, clock });
+    this.signing = new ClikgateSigning(options.signing, { apiKey, baseUrl, transport, userAgent: userAgent(), logger, clock, organization: async () => (await configCache.get())?.organization_id ?? null });
 
     this.goals = new Goals(this.core);
     this.conversions = new Conversions(this.core);

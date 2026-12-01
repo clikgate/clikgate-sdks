@@ -13,7 +13,7 @@ import { consoleLogger, type Logger } from '../logger.js';
 import type { Transport } from '../transport.js';
 import { VERSION } from '../version.js';
 import { createApi, type ClikgateApi } from './core/api.js';
-import { approvalPage } from './core/approval-page.js';
+import { approvalPage, type PageRequest } from './core/approval-page.js';
 import type { ApprovalCallback, FetchLike } from './core/approval.js';
 import {
   SigningConfigurationError,
@@ -27,7 +27,7 @@ import {
   type SigningLogger,
   type VaultResolver,
 } from './core/engine.js';
-import { readBody, routeHandler, type RouteRequest, type RouteResponse } from './core/handler.js';
+import { fetchRoute, nodeRoute, readBody, routeHandler, routePrecheck, type RouteRequest, type RouteResponse } from './core/handler.js';
 import type { RulesInput, Rules } from './core/rules-file.js';
 import { MAX_REQUEST_BYTES } from './core/request.js';
 import type { Signature } from './core/signature.js';
@@ -45,7 +45,7 @@ export interface SigningOptions {
   rules?: string | RulesInput | Rules;
   /** `false` keeps signing off whatever keys are set. */
   enabled?: boolean;
-  /** Approval mode: your own answer for each request (`approved`, `refused` or `pending`). */
+  /** Approval mode: your own answer for each request: `request.approve()`, `request.refuse()`, or `'pending'`. */
   approve?: ApprovalCallback;
   /** Called with every decision, for your own audit log. It never receives message text. */
   onDecision?: (decision: DecisionRecord) => void;
@@ -85,7 +85,15 @@ export type ApprovalsHandler = SigningHandler;
 const OPTION_NAMES = new Set(['key', 'backupKey', 'testKey', 'rules', 'enabled', 'approve', 'onDecision', 'requestKey', 'allowedIps', 'trustedProxies', 'vault', 'env']);
 const JSON_HEADERS = { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' };
 const refuse = (status: number, code: string, message: string): RouteResponse => ({ status, headers: { ...JSON_HEADERS }, body: JSON.stringify({ error: { code, message } }) });
-const NOT_ON = refuse(503, 'signing_unavailable', 'Signing is not on for this server');
+const UNAVAILABLE = refuse(503, 'signing_unavailable', 'The signing service cannot sign right now');
+
+// The start-up line is logged once per process, when the process first starts taking requests
+let announced = false;
+
+/** @internal Tests only: lets the next signer of this process log the start-up line again. */
+export function resetStartupLine(): void {
+  announced = false;
+}
 
 /** @internal What the client hands to signing. */
 export interface SigningDeps {
@@ -95,6 +103,8 @@ export interface SigningDeps {
   userAgent: string;
   logger: Logger;
   clock: Clock;
+  /** The organisation of the API key, as Clikgate reports it (`GET /v1/server-sdk/config`); null when unknown. */
+  organization?: () => Promise<string | null>;
 }
 
 const configurationError = (error: SigningConfigurationError): ConfigurationError => new ConfigurationError({ message: error.message, code: error.code, param: 'signing' });
@@ -152,10 +162,10 @@ const send = (response: ServerResponse, answer: RouteResponse): void => {
 };
 
 /** Builds the three forms of one route. */
-function forms(route: () => Promise<((request: RouteRequest & { url: string }) => Promise<RouteResponse>) | null>): SigningHandler {
+function forms(route: () => Promise<((request: RouteRequest & { url: string }) => Promise<RouteResponse>) | null>, off: RouteResponse): SigningHandler {
   const answer = async (request: RouteRequest & { url: string }): Promise<RouteResponse> => {
     const handle = await route();
-    return handle === null ? NOT_ON : handle(request);
+    return handle === null ? off : handle(request);
   };
   const fetchForm = (async (request: Request, remoteAddress?: string): Promise<Response> => {
     const headers: Record<string, string> = {};
@@ -256,7 +266,10 @@ export class ClikgateSigning {
     }
     if (signer === null || this.#closed) return signer;
     this.#signer = signer;
-    signer.announce(signer.requestKey === null ? 'outgoing connection' : 'outgoing connection and signing route');
+    if (!announced) {
+      announced = true;
+      signer.announce(signer.hasRequestKey ? 'outgoing connection and signing route' : 'outgoing connection');
+    }
     this.#worker = new SigningWorker(signer, this.api(), { logger: this.#options.logger as SigningLogger, sdk: this.#options.sdk as string });
     this.#worker.start();
     return signer;
@@ -302,20 +315,69 @@ export class ClikgateSigning {
    * export const POST = (request: Request) => clikgate.signing.handler()(request);   // Next.js route handler
    */
   handler(): SigningHandler {
-    return forms(async () => {
-      const signer = await this.#ready.catch(() => null);
-      return signer === null ? null : routeHandler(signer);
-    });
+    // With signing off the route still exists, and answers every POST 503 signing_off. With keys whose loading
+    // failed (a key vault that can't be used) it answers 503 signing_unavailable
+    const loaded = async (): Promise<Signer | null | 'unavailable'> => (this.#on ? ((await this.#ready.catch(() => null)) ?? 'unavailable') : null);
+    const unavailable = (request: Omit<RouteRequest, 'body'>): RouteResponse => (request.method.toUpperCase() === 'POST' ? UNAVAILABLE : (routePrecheck(null, request) as RouteResponse));
+    const fetchForm = (async (request: Request, remoteAddress?: string): Promise<Response> => {
+      const signer = await loaded();
+      if (signer === 'unavailable') {
+        const reply = unavailable({ method: request.method, headers: {} });
+        return new Response(reply.body, { status: reply.status, headers: reply.headers });
+      }
+      return fetchRoute(signer)(request, remoteAddress);
+    }) as SigningHandler;
+    fetchForm.node = (request, response) => {
+      void loaded().then(
+        (signer) => (signer === 'unavailable' ? send(response, unavailable({ method: request.method ?? '', headers: request.headers })) : nodeRoute(signer)(request, response)),
+        () => send(response, refuse(500, 'internal_error', 'The signing route could not answer')),
+      );
+    };
+    fetchForm.express = (request, response) => {
+      // Express may already have read the body (express.raw(), or a parser that left it as text or parsed it)
+      const body = request.body;
+      if (!(body instanceof Uint8Array) && typeof body !== 'string' && !(body !== undefined && body !== null && typeof body === 'object' && Object.keys(body).length > 0) && !request.readableEnded) {
+        fetchForm.node(request, response);
+        return;
+      }
+      void (async () => {
+        let reply: RouteResponse;
+        try {
+          const signer = await loaded();
+          const head = { method: request.method ?? '', headers: request.headers, remoteAddress: request.socket?.remoteAddress };
+          if (signer === 'unavailable') reply = unavailable(head);
+          else {
+            const read = await expressBody(request);
+            if (read === 'parsed') reply = routePrecheck(signer, head) ?? refuse(400, 'raw_body_required', 'The signing route needs the raw request body: mount it before express.json(), or use express.raw({ type: "application/json" })');
+            else if (read === null) reply = refuse(413, 'request_too_large', 'The request is too large');
+            else reply = await routeHandler(signer)({ ...head, body: read });
+          }
+        } catch {
+          reply = refuse(500, 'internal_error', 'The signing route could not answer');
+        }
+        send(response, reply);
+      })();
+    };
+    return fetchForm;
   }
 
   /** The review page for approval links (`approval.links` in the settings), in the same forms as `handler()`. */
   readonly approvals = {
-    handler: (): ApprovalsHandler =>
+    /**
+     * Pass `approver` to name the person your own sign-in let through: the decision then carries that name, and
+     * the page doesn't ask for one.
+     */
+    handler: (options: { approver?: (request: RouteRequest & { url: string }) => string | null | undefined | Promise<string | null | undefined> } = {}): ApprovalsHandler =>
       forms(async () => {
         const signer = await this.#ready.catch(() => null);
         if (signer === null || signer.rules.approval.links === null) return null;
-        return approvalPage(signer, this.api(), this.#options.fetch);
-      }),
+        const page = approvalPage(signer, this.api(), this.#options.fetch);
+        return async (request) => {
+          const approver = options.approver === undefined ? undefined : await options.approver(request);
+          const pageRequest: PageRequest = typeof approver === 'string' && approver !== '' ? { ...request, approver } : request;
+          return page(pageRequest);
+        };
+      }, refuse(503, 'signing_unavailable', 'Approval links are not set up on this server')),
   };
 
   /**
@@ -328,7 +390,9 @@ export class ClikgateSigning {
     if (signer === null) throw new ConfigurationError({ message: 'Message signing is off: set CLIKGATE_SIGNING_KEY and CLIKGATE_SIGNING_BACKUP_KEY, or pass the keys in the signing option.', code: 'signing_no_keys', param: 'signing' });
     let notice: { signed: string; signatures: Signature[]; revoked_kid: string };
     try {
-      notice = await signer.revoke(which, organization);
+      // The organisation: the one given, else the settings', else the one Clikgate reports for this API key
+      const org = organization ?? signer.rules.organization ?? (this.#deps.organization === undefined ? undefined : ((await this.#deps.organization().catch(() => null)) ?? undefined));
+      notice = await signer.revoke(which, org);
     } catch (error) {
       if (error instanceof SigningConfigurationError) throw configurationError(error);
       throw error;

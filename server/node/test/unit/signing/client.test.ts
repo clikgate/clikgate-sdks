@@ -13,7 +13,9 @@ import { inspect } from 'node:util';
 import express from 'express';
 import { Clikgate, ConfigurationError, type ClikgateOptions, type Logger, type SigningOptions } from '../../../src/index.js';
 import { AUTOMATIC_WARNING } from '../../../src/signing/core/engine.js';
+import { resetStartupLine } from '../../../src/signing/index.js';
 import { requestSignature } from '../../../src/signing/core/request.js';
+import { redact } from '../../../src/signing/core/rules-file.js';
 import { verifyDocument } from '../../../src/signing/core/signature.js';
 import { FakeClikgate, ORG, messageDocument, signingRequest } from './fake-clikgate.js';
 import { key } from './helpers.js';
@@ -41,6 +43,8 @@ function memoryLogger(): Logger & { lines: Line[] } {
 }
 
 function client(signing: SigningOptions | undefined, extra: ClikgateOptions = {}): Clikgate {
+  // The start-up line is logged once per process; each test here stands for a process of its own
+  resetStartupLine();
   return new Clikgate({ apiKey: API_KEY, baseUrl: 'http://127.0.0.1:9', privateMode: false, shutdownHooks: false, logger: memoryLogger(), ...extra, ...(signing === undefined ? {} : { signing }) });
 }
 
@@ -118,6 +122,7 @@ test('the default logger shows the start-up line', async () => {
   const original = console.info;
   console.info = (message: string) => shown.push(message);
   try {
+    resetStartupLine();
     const clikgate = new Clikgate({ apiKey: API_KEY, baseUrl: 'http://127.0.0.1:9', shutdownHooks: false, privateMode: false, signing: { env: ENV } });
     await clikgate.signing.ready();
     await clikgate.close();
@@ -180,7 +185,8 @@ test('rules from a file, from the environment and in automatic mode', async () =
     const logger = memoryLogger();
     const clikgate = client(signing, { logger });
     await clikgate.signing.ready();
-    assert.match(logger.lines[0]?.message ?? '', new RegExp(`; rules ${path.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}; mode automatic; outgoing connection$`));
+    // The path goes through the same redaction as every message, so a long one is shortened
+    assert.ok((logger.lines[0]?.message ?? '').endsWith(`; rules ${redact(path)}; mode automatic; outgoing connection`));
     assert.deepEqual(logger.lines[1], { level: 'warn', message: AUTOMATIC_WARNING, code: 'signing_automatic_mode' });
     await clikgate.close();
   }
@@ -376,6 +382,36 @@ test('revoke("live"): the notice is signed with the backup key, sent to Clikgate
   const noBackup = client({ env: { CLIKGATE_SIGNING_KEY: live.secretText } });
   await assert.rejects(() => noBackup.signing.revoke('live', ORG), (error: unknown) => error instanceof ConfigurationError && error.code === 'signing_no_keys');
   await noBackup.close();
+});
+
+test('revoke("live") without an organisation takes the one Clikgate reports for the API key', async () => {
+  const fake = await new FakeClikgate([live.publicKey, backup.publicKey]).start();
+  fake.serverConfig = { organization_id: ORG, private_mode: false, click_id_param: 'cgid', goals: [] };
+  const clikgate = client({ env: { CLIKGATE_SIGNING_KEY: live.secretText, CLIKGATE_SIGNING_BACKUP_KEY: backup.secretText } }, { baseUrl: fake.baseUrl });
+  const notice = await clikgate.signing.revoke('live');
+  assert.equal(notice.sent, true);
+  assert.equal((JSON.parse(notice.signed) as { org: string }).org, ORG);
+  await clikgate.close();
+  await fake.stop();
+});
+
+test('the start-up line is logged once per process', async () => {
+  const logger = memoryLogger();
+  const first = client({ env: ENV }, { logger });
+  await first.signing.ready();
+  const second = new Clikgate({ apiKey: API_KEY, baseUrl: 'http://127.0.0.1:9', privateMode: false, shutdownHooks: false, logger, signing: { env: ENV } });
+  await second.signing.ready();
+  assert.equal(logger.lines.filter((line) => line.code === 'signing_on').length, 1);
+  await first.close();
+  await second.close();
+});
+
+test('the route answers 503 signing_off while signing is off, and 405 to anything but POST', async () => {
+  const off = client({ env: {} });
+  const post = await off.signing.handler()(new Request('https://example.com/clikgate/sign', { method: 'POST', body: '{}' }));
+  const get = await off.signing.handler()(new Request('https://example.com/clikgate/sign'));
+  assert.deepEqual([post.status, ((await post.json()) as { error: { code: string } }).error.code, get.status], [503, 'signing_off', 405]);
+  await off.close();
 });
 
 test('no key shows in inspection, JSON or the status', async () => {

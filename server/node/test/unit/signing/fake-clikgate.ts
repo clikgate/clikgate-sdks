@@ -22,7 +22,7 @@ export interface Queued {
 const utf8 = (text: string): Uint8Array => new TextEncoder().encode(text);
 
 export function messageDocument(id: string, mode: 'live' | 'test' = 'live', message: Record<string, unknown> = { schema_version: 1 }): string {
-  return canonicalize({ v: 1, type: 'inapp_message', org: ORG, mode, apps: 'all', message_id: `iam_${id}`, version: 1, variant: null, preview: false, not_before: null, not_after: null, message });
+  return canonicalize({ v: 1, type: 'inapp_message', org: ORG, mode, apps: 'all', message_id: `iam_${id}`, version: 1, variant: null, preview: false, not_before: null, not_after: Math.floor(Date.now() / 1000) + 30 * 86_400, message });
 }
 
 export function signingRequest(id: string, mode: 'live' | 'test' = 'live', documents: string[] = [messageDocument(id, mode)], now = Math.floor(Date.now() / 1000)) {
@@ -33,6 +33,8 @@ export class FakeClikgate {
   readonly queue = new Map<string, Queued>();
   readonly polls: Array<{ auth: string; body: Record<string, unknown>; userAgent: string }> = [];
   readonly revocations: unknown[] = [];
+  /** What `GET /v1/server-sdk/config` answers; null: 404. */
+  serverConfig: Record<string, unknown> | null = null;
   readonly resultCalls: Array<{ id: string; status: number }> = [];
   revokedKeyIds: string[] = [];
   /** API keys answered with 401. */
@@ -118,6 +120,7 @@ export class FakeClikgate {
       this.resultCalls.push({ id, status: status[0] });
       return answer(status[0], status[1]);
     }
+    if (path === '/v1/server-sdk/config' && this.serverConfig !== null) return answer(200, this.serverConfig);
     if (path === '/v1/signing/revocations') {
       this.revocations.push(body);
       return answer(200, { status: 'accepted' });

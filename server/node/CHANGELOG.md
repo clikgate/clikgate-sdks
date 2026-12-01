@@ -13,6 +13,9 @@ All notable changes to this package. The format follows [Keep a Changelog](https
 - **Added:** `clikgate.signing.revoke('live')`, `submitRevocation()`, `status()`, `ready()` and `enabled`. One start-up line says signing is on and which keys (by key ID) and rules are loaded; the default logger shows it.
 - **Added:** set-up problems are `ConfigurationError`s from the constructor with the codes `signing_key_invalid`, `signing_key_wrong_slot`, `signing_key_not_listed`, `signing_rules_invalid`, `signing_approval_not_set_up`, `signing_request_key_invalid`, `signing_allowed_ips_invalid` and `signing_vault_unavailable`. No key appears in an error, a log line, `console.log` or `JSON.stringify`.
 - The signing code is the `@clikgate/signing` core, built in: no new dependency. Every message signing vector file runs in this package's tests.
+- The text rules read a text with fixed tables and never the runtime's Unicode data; a preview is for one paired phone; a signature lets a message show for at most `limits.max_days` days; a link on a Clikgate link domain is signed only as a Clikgate link; a server connected with a test API key never signs a Live message.
+- `approve` answers with `request.approve()` or `request.refuse()`, which name the documents they are for; a bare word counts as pending. `approvals.handler({ approver })` takes the person your own sign-in let through.
+- `handler()` answers `503 signing_off` while signing is off, and `500 internal_error` for its own faults. `revoke('live')` falls back to the organisation of the API key when neither the argument nor the settings name one.
 
 ### The default referral programme, programme archive and restore, one new user one programme
 

@@ -337,11 +337,13 @@ Options, all in `signing: { … }`:
 | the same three | Key vault references instead of keys: `gcp-kms://projects/…/cryptoKeys/…`, `aws-kms://arn:aws:kms:…`, `azure-kv://vault/key/version`. The key never leaves the vault; the SDK signs in with what the process runs as (a service account file or the metadata server, AWS's usual credentials, an Azure managed identity or client secret). `vault` takes a function of your own instead. `await clikgate.signing.ready()` waits until vault keys are read. |
 | `rules` | The path of your settings file (`clikgate-signing.yaml`), or the settings as an object. Default: `CLIKGATE_SIGNING_RULES`, else the built-in rules (no web domain allowed until you list one; app paths without parameters; no requests for a PIN, password or OTP; no phone numbers or other contact details). |
 | `requestKey`, `allowedIps`, `trustedProxies` | For the signing route: the request key, the only addresses Clikgate may call from (`203.0.113.0/24`), and how many proxies of your own stand in front (for `X-Forwarded-For`). Default: `CLIKGATE_SIGNING_REQUEST_KEY`, `CLIKGATE_SIGNING_ALLOWED_IPS`, `CLIKGATE_SIGNING_TRUSTED_PROXIES`. |
-| `approve` | For `mode: approval`: a function of the request returning `'approved'`, `'refused'` or `'pending'` (or `{ decision, approver }`). The settings file can name an approval webhook or approval links instead; `clikgate.signing.approvals.handler()` serves the review page for links, in the same three forms. |
+| `approve` | For `mode: approval`: a function of the request that returns `request.approve(approver?)`, `request.refuse(approver?)` or `'pending'`. Those two answers name the exact documents in front of the signer (`documents_sha256`), so a bare `'approved'` counts as pending. The settings file can name an approval webhook or approval links instead; `clikgate.signing.approvals.handler({ approver })` serves the review page for links, in the same three forms; put it behind your own sign-in and pass `approver` to name who is signed in. |
 | `onDecision` | Called with every decision (request ID, status, reason codes, key IDs, publisher), for your own audit log. Never with message text. |
 | `enabled` | `false` keeps signing off whatever is set. |
 
-When signing is on, the SDK logs one line, even with the default logger, which otherwise shows warnings only:
+`handler()` can be mounted whether or not keys are set: with signing off it answers every POST `503 signing_off`.
+
+When signing is on, the SDK logs one line once per process, even with the default logger, which otherwise shows warnings only:
 
 ```
 Clikgate signing is on: live key njqwrd5z7c3fhqdz (secret key), backup key j4ifijqjvixs2b3h (secret key), test key 2hiyfhg5v3ttnvud (secret key); keys from the environment; rules built-in; mode rules; outgoing connection
@@ -354,6 +356,8 @@ Keys appear only as key IDs, never as keys, here and in every error, log line, `
 ```ts
 const notice = await clikgate.signing.revoke('live');   // sent to Clikgate; notice.sent is false if it couldn't be
 ```
+
+The notice names your organisation: the one you pass (`revoke('live', 'org_…')`), else `organization` of your settings, else the organisation of your API key as Clikgate reports it.
 
 - Set-up problems throw `ConfigurationError` from the constructor, never later: `signing_key_invalid`, `signing_key_wrong_slot`, `signing_key_not_listed`, `signing_rules_invalid`, `signing_approval_not_set_up`, `signing_request_key_invalid`, `signing_allowed_ips_invalid`. A key vault key that can't be used is `signing_vault_unavailable`, from `ready()` and in the log. A message never contains a key.
 - Rules catch harmful links, actions, requests for secrets and contact details. A misleading message that breaks no rule can still be signed: turn on `mode: approval` so a person on your team sees every message before your server signs it.
