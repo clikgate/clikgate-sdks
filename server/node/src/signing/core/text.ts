@@ -208,11 +208,12 @@ interface Segment {
  * mark the side of what it stands on. A part is a longest run of characters of one side, with what stands between
  * them. What stands between two parts, and at the ends of the line, belongs to neither.
  */
-function segmentsOf(line: readonly number[], neutral: Uint8Array | null, offset: number): { segments: Segment[]; first: Kind; parts: number } {
+function segmentsOf(line: readonly number[], spans: Uint8Array, offset: number): { segments: Segment[]; first: Kind; parts: number } {
   const sides = new Uint8Array(line.length);
   let first: Kind = NEUTRAL;
   for (let i = 0; i < line.length; i += 1) {
-    const kind = neutral !== null && neutral[offset + i] === 1 ? NEUTRAL : kindOf(line[i] as number);
+    // A placeholder takes no side: a phone puts something there as a piece of its own
+    const kind = spans[offset + i] !== 0 ? NEUTRAL : kindOf(line[i] as number);
     sides[i] = kind;
     if (first === NEUTRAL && (kind === LEFT || kind === RIGHT)) first = kind;
   }
@@ -249,17 +250,31 @@ function segmentsOf(line: readonly number[], neutral: Uint8Array | null, offset:
 }
 
 /**
- * A right-to-left part as a screen sets it, read from the left: its characters in reverse, with every number
- * kept as it is. A number is a run of digits, with any one of `+ - , . / :` that has a digit directly on both
- * sides; a mark and an invisible character stay with what they follow.
+ * A stretch of a line cut into units: a placeholder whole, and every other character with the marks and the
+ * invisible characters that follow it. `spans` marks the placeholders of the stretch (1 for a `{`, 2 for what
+ * follows it).
  */
-function mirrored(part: readonly number[]): number[] {
-  const units: Array<{ points: number[]; digit: boolean; joiner: boolean }> = [];
-  for (const point of part) {
+function unitsOf(stretch: readonly number[], spans: Uint8Array): Array<{ points: number[]; placeholder: boolean }> {
+  const units: Array<{ points: number[]; placeholder: boolean }> = [];
+  for (let i = 0; i < stretch.length; i += 1) {
+    const point = stretch[i] as number;
     const tail = units[units.length - 1];
-    if (tail !== undefined && point >= 0x80 && (isMark(point) || inRanges(point, FOLD_REMOVE))) tail.points.push(point);
-    else units.push({ points: [point], digit: digitLike(point), joiner: point < 0x80 && NUMBER_JOINERS.includes(String.fromCodePoint(point)) });
+    if (spans[i] === 1) units.push({ points: [point], placeholder: true });
+    else if (tail !== undefined && (spans[i] === 2 || (point >= 0x80 && (isMark(point) || inRanges(point, FOLD_REMOVE))))) tail.points.push(point);
+    else units.push({ points: [point], placeholder: false });
   }
+  return units;
+}
+
+/**
+ * A right-to-left part as a screen sets it, read from the left: its units in reverse, with every number kept as
+ * it is. A number is a run of digits, with any one of `+ - , . / :` that has a digit directly on both sides.
+ */
+function mirrored(part: readonly number[], spans: Uint8Array): number[] {
+  const units = unitsOf(part, spans).map((unit) => {
+    const point = unit.points[0] as number;
+    return { points: unit.points, digit: !unit.placeholder && digitLike(point), joiner: !unit.placeholder && point < 0x80 && NUMBER_JOINERS.includes(String.fromCodePoint(point)) };
+  });
   const atoms: number[][] = [];
   for (let i = 0; i < units.length; i += 1) {
     const unit = units[i] as (typeof units)[number];
@@ -272,6 +287,17 @@ function mirrored(part: readonly number[]): number[] {
   }
   const out: number[] = [];
   for (let i = atoms.length - 1; i >= 0; i -= 1) out.push(...(atoms[i] as number[]));
+  return out;
+}
+
+/**
+ * What stands between two parts of a line that is set from the other side: it runs the other way too, so its
+ * units stand in reverse order. That puts a placeholder on the other side of a full stop next to it.
+ */
+function turnedGap(gap: readonly number[], spans: Uint8Array): number[] {
+  const units = unitsOf(gap, spans);
+  const out: number[] = [];
+  for (let i = units.length - 1; i >= 0; i -= 1) out.push(...(units[i] as (typeof units)[number]).points);
   return out;
 }
 
@@ -289,11 +315,22 @@ export interface DisplayOrders {
 /**
  * The orders a screen shows a text in (SPEC.md, "The order a screen shows"). A screen sets every line by
  * itself. In a line set from the right, the parts that run from the left stand in reverse order; in a line set
- * from the left, an eye that reads from the right meets the parts in reverse order. `neutral` marks characters
- * that take no side (the placeholders, which a phone fills in as a piece of their own).
+ * from the left, an eye that reads from the right meets the parts in reverse order. What stands between the
+ * parts of such a line runs the other way with them. A placeholder (`{`, one of the five names, `}`, as the text
+ * was sent) takes no side and stays whole: a phone puts something there as a piece of its own.
  */
-export function displayOrders(value: string, neutral: Uint8Array | null = null): DisplayOrders {
-  const points = Array.from(value, (char) => char.codePointAt(0) as number);
+export function displayOrders(value: string): DisplayOrders {
+  const chars = Array.from(value);
+  const points = chars.map((char) => char.codePointAt(0) as number);
+  // For each character: 0, or 1 for the `{` of a placeholder and 2 for the rest of it
+  const spans = new Uint8Array(points.length);
+  for (let i = 0; i < chars.length; i += 1) {
+    const found = chars[i] === '{' ? placeholderAt(chars, i) : null;
+    if (found === null) continue;
+    spans[i] = 1;
+    spans.fill(2, i + 1, found.end);
+    i = found.end - 1;
+  }
   // 0: from the left, each line from its first strong character; 1: every line from the left; 2: every line
   // from the right; 3: from the right, each line from its first strong character; 4: from the right, every line
   // from the left
@@ -303,14 +340,16 @@ export function displayOrders(value: string, neutral: Uint8Array | null = null):
     const end = at === points.length || LINE_ENDS.includes(String.fromCodePoint(points[at] as number));
     if (!end) continue;
     const line = points.slice(start, at);
-    const { segments, first, parts } = segmentsOf(line, neutral, start);
-    const piece = (segment: Segment, mirror: boolean): number[] => {
-      const part = line.slice(segment.from, segment.to);
-      return mirror && segment.side === RIGHT ? mirrored(part) : part;
+    const { segments, first, parts } = segmentsOf(line, spans, start);
+    const piece = (segment: Segment, turn: boolean, mirror: boolean): number[] => {
+      const stretch = line.slice(segment.from, segment.to);
+      const marked = spans.subarray(start + segment.from, start + segment.to);
+      if (segment.side === NEUTRAL) return turn ? turnedGap(stretch, marked) : stretch;
+      return mirror && segment.side === RIGHT ? mirrored(stretch, marked) : stretch;
     };
     const write = (target: number[], turn: boolean, mirror: boolean): void => {
-      if (turn && parts >= 2) for (let i = segments.length - 1; i >= 0; i -= 1) target.push(...piece(segments[i] as Segment, mirror));
-      else for (const segment of segments) target.push(...piece(segment, mirror));
+      if (turn && parts >= 2) for (let i = segments.length - 1; i >= 0; i -= 1) target.push(...piece(segments[i] as Segment, true, mirror));
+      else for (const segment of segments) target.push(...piece(segment, false, mirror));
     };
     write(out[0] as number[], first === RIGHT, true);
     write(out[1] as number[], false, true);
@@ -575,7 +614,7 @@ const prepared = (value: string | PreparedText): PreparedText => (typeof value =
 type EntryKind = 'loose' | 'exact' | 'unspaced';
 
 interface Entry {
-  /** The entry as it was written (reported in refusals), without a leading `=`. */
+  /** The entry as it was written (reported in refusals), without a leading `=` and without the spaces and tabs at its ends. */
   written: string;
   kind: EntryKind;
   /** The entry's words as folded, marks included (what an exact entry is compared by). */
@@ -594,7 +633,7 @@ interface Entry {
  */
 function entry(written: string): Entry | null {
   const exact = written.startsWith('=');
-  const shown = exact ? written.slice(1) : written;
+  const shown = trimSpaces(exact ? written.slice(1) : written);
   const folded = fold(shown);
   const words = tokens(folded, true);
   if (words.length === 0) return null;
@@ -832,11 +871,17 @@ function pattern(written: string): Pattern | null {
   if (pieces.length === 0 || pieces.some((piece) => piece === null || piece.kind === 'unspaced')) return null;
   const parts = pieces as Entry[];
   const first = parts[0] as Entry;
-  return { written: exact ? written.slice(1) : written, kind: first.kind, raws: first.raws, keys: first.keys, parts, words: parts.reduce((sum, part) => sum + part.keys.length, 0) };
+  return { written: trimSpaces(exact ? written.slice(1) : written), kind: first.kind, raws: first.raws, keys: first.keys, parts, words: parts.reduce((sum, part) => sum + part.keys.length, 0) };
 }
 
-/** One past the last word of `item` when it stands at `at`, else -1. */
-function patternEnd(stream: readonly Token[], item: Pattern, at: number): number {
+/** The words `from` up to `to` of a reading. */
+type Span = readonly [from: number, to: number];
+
+/**
+ * One past the last word of `item` when it stands at `at`, else -1. `pieces` is given where each piece of the
+ * entry stands: the words between two pieces are no words of the entry.
+ */
+function patternEnd(stream: readonly Token[], item: Pattern, at: number, pieces: Span[] = []): number {
   let end = at;
   for (let index = 0; index < item.parts.length; index += 1) {
     const part = item.parts[index] as Entry;
@@ -847,6 +892,7 @@ function patternEnd(stream: readonly Token[], item: Pattern, at: number): number
       const partEnd = wordsEnd(stream, start, part, false);
       if (partEnd >= 0) {
         found = partEnd;
+        pieces.push([start, partEnd]);
         break;
       }
     }
@@ -861,6 +907,8 @@ interface RequestGroup {
   after: Index<Entry>;
   own: WordSet;
   secondPerson: WordSet;
+  subordinators: WordSet;
+  openers: WordSet;
   negations: Entry[];
   subjectNegations: Entry[];
   prepositions: WordSet;
@@ -924,6 +972,8 @@ export function secretRequestRules(languages: readonly string[], extraSecrets: r
       after: new Index(several(words.after)),
       own: new WordSet(words.own),
       secondPerson: new WordSet(words.secondPerson),
+      subordinators: new WordSet(words.subordinators),
+      openers: new WordSet(words.openers),
       negations: several(words.negations),
       subjectNegations: several(words.subjectNegations),
       prepositions: new WordSet(words.prepositions),
@@ -965,28 +1015,35 @@ interface Requests {
   ends: Int32Array;
   startOf: Int32Array;
   entries: Array<Pattern | null>;
+  /** For each word that an entry starts at: where the pieces of that entry stand. */
+  pieces: Array<Span[] | null>;
 }
 
 function requestsOf(group: RequestGroup, stream: readonly Token[]): Requests {
   const ends = new Int32Array(stream.length);
   const startOf = new Int32Array(stream.length).fill(-1);
   const found: Array<Pattern | null> = new Array<Pattern | null>(stream.length).fill(null);
+  const pieces: Array<Span[] | null> = new Array<Span[] | null>(stream.length).fill(null);
   for (let at = 0; at < stream.length; at += 1) {
     let best: Pattern | null = null;
     let bestEnd = -1;
+    let bestPieces: Span[] = [];
     for (const request of group.requests.candidates(stream, at, false)) {
-      const end = patternEnd(stream, request, at);
+      const stands: Span[] = [];
+      const end = patternEnd(stream, request, at, stands);
       if (end >= 0 && (best === null || request.words > best.words)) {
         best = request;
         bestEnd = end;
+        bestPieces = stands;
       }
     }
     if (best === null) continue;
     ends[at] = bestEnd;
     found[at] = best;
+    pieces[at] = bestPieces;
     if (startOf[bestEnd - 1] === -1) startOf[bestEnd - 1] = at;
   }
-  return { ends, startOf, entries: found };
+  return { ends, startOf, entries: found, pieces };
 }
 
 /** Where a negation that ends on the word at `end` starts, or -1. A negation right after a word of `voidBefore` is none ("why not"). */
@@ -1005,7 +1062,7 @@ function negationEnding(group: RequestGroup, stream: readonly Token[], end: numb
  * word, inside its sentence part, a negation must be reached through the words of one verb group:
  * - a word of `auxiliaries`;
  * - a word of `linked` (an object or a verb of its own), when what follows it, after any more of them and any
- *   `particles`, is a word of `to` or of `conjunctions`;
+ *   `particles` and no further than the request's first word, is a word of `to` or of `conjunctions`;
  * - a word of `conjunctions`, directly before a request entry or a word of `ask`;
  * - a word of `softeners`, directly after a negation, a word of `auxiliaries` or a word of `to`;
  * - a whole request entry, when a comma or a word of `conjunctions` follows it ("never share, send or give").
@@ -1032,9 +1089,10 @@ function negationBefore(group: RequestGroup, stream: readonly Token[], at: numbe
       continue;
     }
     if (group.linked.has(current)) {
+      // What follows it, up to and with the request's first word ("never ask you to request …")
       let j = i + 1;
       while (j < at && !(stream[j] as Token).breakBefore && (group.linked.has(stream[j]) || group.particles.has(stream[j]))) j += 1;
-      if (j < at && (group.to.has(stream[j]) || group.conjunctions.has(stream[j]))) {
+      if (!(stream[j] as Token).breakBefore && (group.to.has(stream[j]) || group.conjunctions.has(stream[j]))) {
         i -= 1;
         continue;
       }
@@ -1146,14 +1204,15 @@ function asksWith(group: RequestGroup, stream: readonly Token[], subject: number
 }
 
 /**
- * True when the request that starts at `at` and ends before `end` is someone else's, reported in a warning
- * (SPEC.md, "It is someone else's, in a warning"): "if anyone asks you to share your PIN, report it".
+ * True when the request that starts at `at` is someone else's, reported in a warning (SPEC.md, "It is someone
+ * else's, in a warning"): "if anyone asks you to share your PIN, report it". `words` are the words of the
+ * request entry as it stands in the text, without what stands between its pieces.
  */
-function reported(group: RequestGroup, stream: readonly Token[], at: number, end: number, secretEnd: number): boolean {
+function reported(group: RequestGroup, stream: readonly Token[], at: number, words: readonly Span[], secretEnd: number): boolean {
   // The asking word: one of the request entry's own words ("asks you for"), or the one left of the `to` word
   // before the request ("asks you to share")
   let ask = -1;
-  for (let j = at; j < end && ask < 0; j += 1) if (group.ask.has(stream[j])) ask = j;
+  for (const [from, to] of words) for (let j = from; j < to && ask < 0; j += 1) if (group.ask.has(stream[j])) ask = j;
   if (ask < 0) {
     if (at < 2 || (stream[at] as Token).breakBefore || !group.to.has(stream[at - 1])) return false;
     const skippable = (token: Token | undefined): boolean =>
@@ -1164,8 +1223,9 @@ function reported(group: RequestGroup, stream: readonly Token[], at: number, end
     for (let j = i + 1; j < at; j += 1) if (group.firstPerson.has(stream[j])) return false;
     ask = i;
   }
-  // Who asks: looked for up to `REPORT_REACH` words left of the asking word
-  let announced = false;
+  // Who asks: looked for up to `REPORT_REACH` words left of the asking word. The asking word itself may say that
+  // somebody will ask ("demandera")
+  let announced = group.announcing.has(stream[ask]);
   for (let j = ask - 1; j >= 0 && j >= ask - REPORT_REACH; j -= 1) {
     const token = stream[j] as Token;
     if ((stream[j + 1] as Token).breakBefore || group.firstPerson.has(token)) return false;
@@ -1192,17 +1252,28 @@ function reported(group: RequestGroup, stream: readonly Token[], at: number, end
 }
 
 /**
- * True when the request that starts at `at` and ends before `end` says what the reader needs, and so asks
- * nothing: one of its words is a word of `own` ("need", "request") and, left of it through words of
- * `auxiliaries` only, stands a word of `secondPerson` ("you'll need your PIN to pay", "you can request a new PIN").
+ * True when the request that starts at `at` says what the reader needs, and so asks nothing: one of the words
+ * of its entry (`words`: not what stands between its pieces) is a word of `own` ("need", "request") and, left
+ * of it through words of
+ * `auxiliaries` only, stands a word of `secondPerson` ("you'll need your PIN to pay", "you can request a new
+ * PIN"). That word must be the one who needs, not the one somebody calls ("the agent who calls you will request
+ * your PIN"): it starts its clause. It is the first word of its sentence part or follows a comma; or it follows
+ * a word of `subordinators` or a condition ("what you need", "if you need"); or it follows a word of `openers`
+ * or of `conjunctions` that itself is the first word of its sentence part or follows a comma ("all you need").
  */
-function readersOwn(group: RequestGroup, stream: readonly Token[], at: number, end: number): boolean {
+function readersOwn(group: RequestGroup, stream: readonly Token[], at: number, words: readonly Span[]): boolean {
   let own = false;
-  for (let j = at; j < end; j += 1) if (group.own.has(stream[j])) own = true;
+  for (const [from, to] of words) for (let j = from; j < to; j += 1) if (group.own.has(stream[j])) own = true;
   if (!own) return false;
   let i = at - 1;
   while (i >= 0 && !(stream[i + 1] as Token).breakBefore && !(stream[i + 1] as Token).commaBefore && group.auxiliaries.has(stream[i])) i -= 1;
-  return i >= 0 && !(stream[i + 1] as Token).breakBefore && !(stream[i + 1] as Token).commaBefore && group.secondPerson.has(stream[i]);
+  if (i < 0 || (stream[i + 1] as Token).breakBefore || (stream[i + 1] as Token).commaBefore || !group.secondPerson.has(stream[i])) return false;
+  const reader = stream[i] as Token;
+  if (i === 0 || reader.breakBefore || reader.commaBefore) return true;
+  const before = stream[i - 1] as Token;
+  if (group.subordinators.has(before)) return true;
+  for (const condition of group.conditions) if (strictAt(stream, i - condition.bares.length, condition)) return true;
+  return (group.openers.has(before) || group.conjunctions.has(before)) && (i === 1 || before.breakBefore || before.commaBefore);
 }
 
 /**
@@ -1251,24 +1322,25 @@ export function secretRequests(value: string | PreparedText, rules: SecretReques
     }
     for (const group of rules.groups) {
       const requests = requestsOf(group, stream);
-      // `at` to `end` is the request entry (for a request that follows its secret: the secret), `to` the end of
-      // everything the request is made of
-      const excused = (at: number, end: number, to: number): boolean =>
-        inside(at, to, covered) || (!(stream[at] as Token).question && negated(group, stream, at, requests)) || reported(group, stream, at, end, to) || readersOwn(group, stream, at, end);
+      // `at` is where the request starts, `words` the words of its entry (for a request that follows its secret:
+      // of the secret, and the reader's own need is then no excuse), `to` the end of everything it is made of
+      const excused = (at: number, words: readonly Span[], to: number, entry: boolean): boolean =>
+        inside(at, to, covered) || (!(stream[at] as Token).question && negated(group, stream, at, requests)) || reported(group, stream, at, words, to) || (entry && readersOwn(group, stream, at, words));
       for (let at = 0; at < stream.length; at += 1) {
         const bestEnd = requests.ends[at] as number;
         const best = requests.entries[at];
         if (best === null || best === undefined) continue;
-        // An entry that a placeholder stands in for a word of is the same request as the placeholder's own,
-        // when that was found
+        // An entry with a placeholder among its words is the same request as the placeholder's own, when that
+        // one is reported: nothing more is looked for at this word. When an allowed phrase excused the
+        // placeholder's own, the entry counts like any other
         let known = false;
-        for (let j = at; j < bestEnd && !known; j += 1) known = (stream[j] as Token).placeholder !== undefined && found.has(`${index}:${j}:value`);
+        for (let j = at; j < bestEnd && !known; j += 1) known = (stream[j] as Token).placeholder !== undefined && found.get(`${index}:${j}:value`)?.excused === false;
         if (known) continue;
         for (let start = bestEnd; start <= bestEnd + REQUEST_REACH && start < stream.length; start += 1) {
           if (start > at && (stream[start] as Token).breakBefore) break;
           const secret = secretsAt.get(start);
           if (secret === undefined || (secret.marked !== null && group.ownMarked.has(secret.marked))) continue;
-          note(`${index}:${at}`, `${best.written} … ${secret.written}`, excused(at, bestEnd, secret.end));
+          note(`${index}:${at}`, `${best.written} … ${secret.written}`, excused(at, requests.pieces[at] ?? [[at, bestEnd]], secret.end, true));
           break;
         }
       }
@@ -1287,7 +1359,7 @@ export function secretRequests(value: string | PreparedText, rules: SecretReques
             }
           }
           if (matched === null) continue;
-          note(`${index}:${start}:after`, `${secret.written} … ${matched.written}`, excused(start, secret.end, end));
+          note(`${index}:${start}:after`, `${secret.written} … ${matched.written}`, excused(start, [[start, secret.end]], end, false));
           break;
         }
       }
@@ -1613,11 +1685,11 @@ function contactsIn(folded: string, allow: ContactAllowances, add: (kind: Contac
     const ends: number[] = [];
     const separators: string[] = [];
     const lineBreakAfter: boolean[] = [];
+    const bracketAfter: boolean[] = [];
     // The digits that the values of the placeholders in this number can bring, for each group and in all
     const valuesOf: number[] = [];
     let values = 0;
     let at = i;
-    let brackets = false;
     for (;;) {
       const start = at;
       const value = filled.get(at);
@@ -1654,7 +1726,7 @@ function contactsIn(folded: string, allow: ContactAllowances, add: (kind: Contac
       const touching = value !== undefined || filled.has(next);
       if ((next === at && !touching) || breaks > 1 || !(isDigit(digits[next]) || filled.has(next))) break;
       const between = slice(at, next);
-      if (between.includes('(') || between.includes(')')) brackets = true;
+      bracketAfter.push(between.includes('(') || between.includes(')'));
       // One separator character is itself; a run of spaces and line breaks is a space; anything else is kept whole
       separators.push(between.length === 1 && !isLineBreak(between) ? between : Array.from(between).every((item) => SPACES.includes(item) || isLineBreak(item)) ? ' ' : between);
       lineBreakAfter.push(breaks > 0);
@@ -1665,14 +1737,18 @@ function contactsIn(folded: string, allow: ContactAllowances, add: (kind: Contac
     i = end - 1;
     const total = groups.join('').length + values;
     if (total >= 10 || !lineBreakAfter.includes(true)) {
-      report(from, end, groups, separators, plus, brackets, valuesOf);
+      report(from, end, groups, separators, plus, bracketAfter.includes(true), valuesOf);
       continue;
     }
-    // A number of fewer than ten digits doesn't run over a line break: each line's part is looked at by itself
+    // A number of fewer than ten digits doesn't run over a line break: each line's part is looked at by itself,
+    // with the brackets that stand between its own groups
     let first = 0;
     for (let j = 0; j <= separators.length; j += 1) {
       if (j < separators.length && lineBreakAfter[j] !== true) continue;
-      report(first === 0 ? from : (starts[first] as number), ends[j] as number, groups.slice(first, j + 1), separators.slice(first, j), plus && first === 0, brackets, valuesOf.slice(first, j + 1));
+      // A "+" directly before a line's first group belongs to that line's part, as it does to a number
+      const partStart = starts[first] as number;
+      const partPlus = first === 0 ? plus : chars[partStart - 1] === '+';
+      report(partPlus ? partStart - 1 : partStart, ends[j] as number, groups.slice(first, j + 1), separators.slice(first, j), partPlus, bracketAfter.slice(first, j).includes(true), valuesOf.slice(first, j + 1));
       first = j + 1;
     }
   }
