@@ -1,0 +1,340 @@
+#!/usr/bin/env node
+// Builds the two generated data files of the signing core from pinned public data:
+//
+//   server/signing/src/unicode-data.ts   the folding table and the character classes of the text rules
+//   server/signing/src/tlds.ts           the top-level domains
+//
+// The text rules must give one answer for one text in every language and on every runtime, so nothing in them
+// asks the runtime about Unicode. Everything comes from these tables, which are made once, here, from one
+// version of the Unicode Character Database, and then checked in. A port takes them from
+// conformance/vectors/signing/fold.json and data.json and never from its own runtime.
+//
+//   node build-unicode-tables.mjs --download          fetch the pinned files into a temporary folder and build
+//   node build-unicode-tables.mjs --ucd <folder>      build from files already fetched
+//   node build-unicode-tables.mjs --ucd <folder> --check   fail when the checked-in files differ
+//
+// This is not part of `npm run vectors`: the tables change only when someone decides to move to a newer Unicode
+// version or a newer list of top-level domains, and then every port takes the new tables with the new vectors.
+import { createHash } from 'node:crypto';
+import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import { domainToUnicode, fileURLToPath } from 'node:url';
+
+export const UNICODE_VERSION = '18.0.0';
+/** Raised whenever the tables change. A signer reports it, so servers on different tables can be told apart. */
+export const TABLE_VERSION = 1;
+
+const SOURCES = {
+  'UnicodeData.txt': { url: `https://www.unicode.org/Public/${UNICODE_VERSION}/ucd/UnicodeData.txt`, sha256: '0736451de439ae7baf1425136617da495e09ee5afbe6e394374db7009ea08950' },
+  'CaseFolding.txt': { url: `https://www.unicode.org/Public/${UNICODE_VERSION}/ucd/CaseFolding.txt`, sha256: 'a004797658a457bec4dc11683e39f69249ea3b595b752dbea6721c4c9f587b0d' },
+  'DerivedCoreProperties.txt': { url: `https://www.unicode.org/Public/${UNICODE_VERSION}/ucd/DerivedCoreProperties.txt`, sha256: '09c928886a178fcafd93c29e4bd59073a058e5a100b716d425cb563ab50f68c9' },
+  'confusables.txt': { url: `https://www.unicode.org/Public/${UNICODE_VERSION}/security/confusables.txt`, sha256: '6ed3ee967c9dfdf6677d563c9985182fbc50a2efb7d6059cd57b2e2ce18f5b92' },
+  // The root zone's list changes every few weeks; this is the one the tables were made from
+  'tlds-alpha-by-domain.txt': { url: 'https://data.iana.org/TLD/tlds-alpha-by-domain.txt', sha256: '8a75afeecd1e96babfe10927e11340f268f766c95fe54e5a26b4fc05297bd638' },
+};
+
+const args = process.argv.slice(2);
+const check = args.includes('--check');
+let folder = args.includes('--ucd') ? args[args.indexOf('--ucd') + 1] : null;
+if (folder === null || folder === undefined) {
+  if (!args.includes('--download')) {
+    console.error('Give --ucd <folder with the pinned files> or --download.');
+    process.exit(2);
+  }
+  folder = mkdtempSync(join(tmpdir(), 'clikgate-ucd-'));
+  for (const [name, source] of Object.entries(SOURCES)) {
+    const response = await fetch(source.url);
+    if (!response.ok) throw new Error(`${source.url} answered ${response.status}`);
+    writeFileSync(join(folder, name), Buffer.from(await response.arrayBuffer()));
+  }
+}
+const read = (name) => {
+  const path = join(folder, name);
+  if (!existsSync(path)) throw new Error(`${name} is missing from ${folder}`);
+  const bytes = readFileSync(path);
+  const digest = createHash('sha256').update(bytes).digest('hex');
+  if (digest !== SOURCES[name].sha256) throw new Error(`${name} is not the pinned file (sha256 ${digest})`);
+  return bytes.toString('utf8');
+};
+const lines = (text) => text.split('\n').map((line) => line.replace(/#.*$/, '').trim()).filter((line) => line !== '');
+const hex = (codePoint) => codePoint.toString(16).toUpperCase().padStart(4, '0');
+
+// THE CHARACTER DATABASE
+
+/** code point -> { name, gc, bidi, decomposition (code points, compatibility tag dropped), digit, numeric } */
+const characters = new Map();
+{
+  let first = null;
+  for (const line of read('UnicodeData.txt').split('\n')) {
+    if (line === '') continue;
+    const fields = line.split(';');
+    const codePoint = parseInt(fields[0], 16);
+    const name = fields[1];
+    if (name.endsWith(', First>')) {
+      first = codePoint;
+      continue;
+    }
+    const entry = {
+      name,
+      gc: fields[2],
+      bidi: fields[4],
+      decomposition: fields[5] === '' ? null : fields[5].replace(/^<[^>]+>\s*/, '').split(' ').map((item) => parseInt(item, 16)),
+      decimal: fields[6],
+      digit: fields[7],
+      numeric: fields[8],
+    };
+    if (name.endsWith(', Last>')) {
+      // A range (ideographs, Hangul syllables, private use, surrogates): the same properties for every code point
+      for (let point = first; point <= codePoint; point += 1) characters.set(point, { ...entry, name: name.replace(', Last>', '').replace('<', ''), decomposition: null });
+      first = null;
+    } else {
+      characters.set(codePoint, entry);
+    }
+  }
+}
+
+const ignorable = new Set();
+for (const line of lines(read('DerivedCoreProperties.txt'))) {
+  const [range, property] = line.split(';').map((item) => item.trim());
+  if (property !== 'Default_Ignorable_Code_Point') continue;
+  const [low, high] = range.split('..').map((item) => parseInt(item, 16));
+  for (let point = low; point <= (high ?? low); point += 1) ignorable.add(point);
+}
+
+/** Full case folding (statuses C and F): what "the same letter, whatever its case" means. */
+const caseFolding = new Map();
+for (const line of lines(read('CaseFolding.txt'))) {
+  const [source, status, target] = line.split(';').map((item) => item.trim());
+  if (status === 'C' || status === 'F') caseFolding.set(parseInt(source, 16), target.split(' ').map((item) => parseInt(item, 16)));
+}
+
+/** Look-alikes (Unicode's confusables): only a single character that stands for one ASCII letter or digit. */
+const confusable = new Map();
+for (const line of lines(read('confusables.txt'))) {
+  const [source, target] = line.split(';').map((item) => item.trim());
+  const from = source.split(' ').map((item) => parseInt(item, 16));
+  const to = target.split(' ').map((item) => parseInt(item, 16));
+  if (from.length !== 1 || to.length !== 1 || from[0] < 0x80) continue;
+  const letter = String.fromCodePoint(to[0]);
+  if (!/^[A-Za-z0-9]$/.test(letter)) continue;
+  const gc = characters.get(from[0])?.gc ?? 'Cn';
+  // Punctuation, spaces, controls and currency signs keep their own job in a text (a danda ends a sentence, a
+  // naira sign marks an amount); letters, marks, numbers and the other symbols are read as what they look like
+  if (/^(P|Z|C)/.test(gc) || gc === 'Sc') continue;
+  confusable.set(from[0], to);
+}
+
+// WHAT THE DATABASE DOESN'T SAY
+
+const cp = (text) => Array.from(text, (char) => char.codePointAt(0));
+/** Letters that stand for a Latin letter in the languages this is used for, and have no decomposition. */
+const CURATED = new Map(
+  Object.entries({
+    'ı': 'i', 'ȷ': 'j', 'ɑ': 'a', 'ɡ': 'g', 'ŋ': 'n', 'Ŋ': 'n', 'ǝ': 'e', 'Ǝ': 'e', 'ə': 'e', 'Ə': 'e', 'ɛ': 'e', 'Ɛ': 'e', 'ɔ': 'o', 'Ɔ': 'o',
+    'ɓ': 'b', 'Ɓ': 'b', 'ɗ': 'd', 'Ɗ': 'd', 'ƙ': 'k', 'Ƙ': 'k', 'ƴ': 'y', 'Ƴ': 'y', 'ɣ': 'g', 'Ɣ': 'g', 'ɖ': 'd', 'Ɖ': 'd', 'ʋ': 'v', 'Ʋ': 'v',
+    'æ': 'ae', 'Æ': 'ae', 'œ': 'oe', 'Œ': 'oe', 'ð': 'd', 'Ð': 'd', 'þ': 'th', 'Þ': 'th',
+    // Greek and Cyrillic letters that read as Latin ones where the look-alike data keeps them apart
+    'α': 'a', 'ι': 'i', 'κ': 'k', 'ν': 'v', 'τ': 't', 'υ': 'u', 'Η': 'h', 'Κ': 'k', 'Μ': 'm', 'Ν': 'n', 'Τ': 't', 'Χ': 'x', 'Β': 'b', 'Ζ': 'z',
+    'В': 'b', 'К': 'k', 'М': 'm', 'Н': 'h', 'Т': 't', 'Х': 'x', 'У': 'y', 'һ': 'h',
+  }).map(([from, to]) => [from.codePointAt(0), cp(to)]),
+);
+
+const LETTER = /^LATIN (?:SMALL|CAPITAL) LETTER (?:(?:OPEN|SCRIPT|DOTLESS|REVERSED) )?([A-Z])(?: WITH .+)?$/;
+const SMALL_CAPITAL = /^LATIN LETTER SMALL CAPITAL ([A-Z])$/;
+const ENCLOSED = /^(?:NEGATIVE )?(?:CIRCLED|SQUARED|PARENTHESIZED) LATIN (?:SMALL|CAPITAL) LETTER ([A-Z])$/;
+const REGIONAL = /^REGIONAL INDICATOR SYMBOL LETTER ([A-Z])$/;
+function byName(name) {
+  const match = LETTER.exec(name) ?? SMALL_CAPITAL.exec(name) ?? ENCLOSED.exec(name) ?? REGIONAL.exec(name);
+  return match === null ? null : [match[1].toLowerCase().codePointAt(0)];
+}
+
+// THE FOLDING TABLE
+
+/** One step for one code point; null when nothing applies. */
+function step(point) {
+  if (point < 0x80) return point >= 0x41 && point <= 0x5a ? [point + 0x20] : null;
+  if (ignorable.has(point)) return [];
+  const entry = characters.get(point);
+  if (entry === undefined) return null;
+  // Hangul syllables come apart by arithmetic, in the folding itself
+  if (point >= 0xac00 && point <= 0xd7a3) return null;
+  if (entry.decomposition !== null) return entry.decomposition;
+  if (entry.decimal !== '') return [0x30 + Number(entry.decimal)];
+  if (CURATED.has(point)) return CURATED.get(point);
+  if (entry.digit !== '') return [0x30 + Number(entry.digit)];
+  if ((entry.gc === 'No' || entry.gc === 'Nl') && /^[0-9]{1,2}$/.test(entry.numeric)) return cp(entry.numeric);
+  if (confusable.has(point)) return confusable.get(point);
+  const named = byName(entry.name);
+  if (named !== null) return named;
+  if (caseFolding.has(point)) return caseFolding.get(point);
+  return null;
+}
+
+function foldOne(point) {
+  let current = [point];
+  for (let round = 0; round < 12; round += 1) {
+    let changed = false;
+    const next = [];
+    for (const item of current) {
+      const mapped = step(item);
+      if (mapped === null) next.push(item);
+      else {
+        changed = true;
+        next.push(...mapped);
+      }
+    }
+    current = next;
+    if (!changed) return current;
+  }
+  throw new Error(`folding U+${hex(point)} does not settle`);
+}
+
+const isMark = (point) => {
+  const entry = characters.get(point);
+  return entry !== undefined && (entry.gc === 'Mn' || entry.gc === 'Me') && !ignorable.has(point);
+};
+/** Every run of marks in ascending order, as folding leaves a text: the order marks were typed in never matters. */
+function sortMarks(points) {
+  const out = [...points];
+  for (let i = 0; i < out.length; ) {
+    if (!isMark(out[i])) {
+      i += 1;
+      continue;
+    }
+    let end = i;
+    while (end < out.length && isMark(out[end])) end += 1;
+    out.splice(i, end - i, ...out.slice(i, end).sort((a, b) => a - b));
+    i = end;
+  }
+  return out;
+}
+
+const map = new Map();
+for (const point of [...characters.keys()].sort((a, b) => a - b)) {
+  if (point >= 0xd800 && point <= 0xdfff) continue;
+  if (ignorable.has(point)) continue;
+  const folded = sortMarks(foldOne(point));
+  if (folded.length !== 1 || folded[0] !== point) map.set(point, folded);
+}
+// Folding a folded text changes nothing
+for (const [point, folded] of map) {
+  for (const item of folded) {
+    const again = foldOne(item);
+    if (again.length !== 1 || again[0] !== item) throw new Error(`U+${hex(point)} folds to U+${hex(item)}, which folds again`);
+  }
+}
+
+// CLASSES
+
+function ranges(test) {
+  const out = [];
+  let low = -1;
+  let last = -1;
+  for (const point of [...characters.keys()].sort((a, b) => a - b)) {
+    if (point < 0x80 || !test(point, characters.get(point))) continue;
+    if (point === last + 1) last = point;
+    else {
+      if (low >= 0) out.push([low, last]);
+      low = point;
+      last = point;
+    }
+  }
+  if (low >= 0) out.push([low, last]);
+  return out;
+}
+const setRanges = (set) => {
+  const out = [];
+  for (const point of [...set].sort((a, b) => a - b)) {
+    const tail = out[out.length - 1];
+    if (tail !== undefined && tail[1] === point - 1) tail[1] = point;
+    else out.push([point, point]);
+  }
+  return out;
+};
+
+const remove = setRanges(ignorable);
+// Accents, tone marks and enclosing marks: kept in a folded text, set aside when a word is compared
+const marks = ranges((point, entry) => (entry.gc === 'Mn' || entry.gc === 'Me') && !ignorable.has(point));
+// What ends a word, from U+0080 up: punctuation, symbols, spaces, controls. Letters, marks and numbers don't
+const separators = ranges((point, entry) => /^(P|S|Z)/.test(entry.gc) || entry.gc === 'Cc' || entry.gc === 'Cf' || entry.gc === 'Co');
+// Letters of scripts written from right to left
+const rightToLeft = ranges((point, entry) => (entry.bidi === 'R' || entry.bidi === 'AL') && /^L/.test(entry.gc));
+
+// TOP-LEVEL DOMAINS
+
+const tldLines = read('tlds-alpha-by-domain.txt').split('\n');
+const tldVersion = /Version (\d+)/.exec(tldLines[0])?.[1] ?? '';
+const tlds = tldLines
+  .slice(1)
+  .map((line) => line.trim().toLowerCase())
+  .filter((line) => line !== '');
+// A name in another script is in the list in its ASCII form (xn--…); a text shows it in its own letters
+const unicodeTlds = tlds.filter((name) => name.startsWith('xn--')).map((name) => domainToUnicode(name)).filter((name) => name !== '' && !name.startsWith('xn--'));
+
+// WRITE
+
+const pairs = (list) => list.map(([low, high]) => (low === high ? hex(low) : `${hex(low)}-${hex(high)}`)).join(' ');
+const mapText = [...map].map(([point, folded]) => `${hex(point)}=${folded.map(hex).join('+')}`).join(' ');
+const wrap = (text, width = 116) => {
+  const out = [];
+  let line = '';
+  for (const word of text.split(' ')) {
+    if (line !== '' && line.length + 1 + word.length > width) {
+      out.push(line);
+      line = word;
+    } else line = line === '' ? word : `${line} ${word}`;
+  }
+  if (line !== '') out.push(line);
+  return out;
+};
+const constant = (name, comment, text) => `/** ${comment} */\nexport const ${name} =\n${wrap(text).map((line) => `  '${line} ' +`).join('\n')}\n  '';\n`;
+
+const unicodeFile = `// GENERATED by server/conformance/tools/signing/build-unicode-tables.mjs from the Unicode Character Database
+// ${UNICODE_VERSION} (UnicodeData, CaseFolding, DerivedCoreProperties, confusables). Do not edit: change the tool, run it,
+// and raise TABLE_VERSION. Every port reads the same tables from conformance/vectors/signing/fold.json and
+// data.json; none asks its runtime about Unicode.
+
+export const UNICODE_VERSION = '${UNICODE_VERSION}';
+/** Raised whenever a table changes. */
+export const TABLE_VERSION = ${TABLE_VERSION};
+
+${constant('FOLD_REMOVE_TEXT', 'Code points that are dropped (hex ranges): invisible characters, direction marks, variation selectors, tags.', pairs(remove))}
+${constant(
+  'FOLD_MAP_TEXT',
+  'What each other code point is read as: `code point=code point+code point`. Decomposed, look-alikes to the Latin letter or digit they stand for, lowercase, digits of every script to 0-9. A code point that isn’t listed stays as it is.',
+  mapText,
+)}
+${constant('MARKS_TEXT', 'Accents, tone marks and enclosing marks (hex ranges).', pairs(marks))}
+${constant('SEPARATORS_TEXT', 'What ends a word, from U+0080 up (hex ranges): punctuation, symbols, spaces and controls.', pairs(separators))}
+${constant('RIGHT_TO_LEFT_TEXT', 'Letters of scripts written from right to left (hex ranges).', pairs(rightToLeft))}
+`;
+
+const tldFile = `// GENERATED by server/conformance/tools/signing/build-unicode-tables.mjs from the root zone's list of top-level
+// domains (https://data.iana.org/TLD/tlds-alpha-by-domain.txt), version ${tldVersion}. Do not edit.
+
+/** The version of the list these were taken from (its date and serial). */
+export const TLD_LIST_VERSION = '${tldVersion}';
+
+${constant('TLDS_TEXT', 'Every top-level domain, lowercase, in its ASCII form.', tlds.join(' '))}
+${constant('UNICODE_TLDS_TEXT', 'The top-level domains of other scripts, in their own letters.', unicodeTlds.join(' '))}
+`;
+
+const src = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..', 'signing', 'src');
+let stale = 0;
+for (const [name, text] of [
+  ['unicode-data.ts', unicodeFile],
+  ['tlds.ts', tldFile],
+]) {
+  const path = join(src, name);
+  if (check) {
+    if (!existsSync(path) || readFileSync(path, 'utf8') !== text) {
+      console.error(`stale: server/signing/src/${name}`);
+      stale += 1;
+    }
+  } else writeFileSync(path, text);
+}
+if (stale > 0) process.exit(1);
+console.log(
+  `${check ? 'up to date' : 'wrote'}: Unicode ${UNICODE_VERSION}, table ${TABLE_VERSION}: ${map.size} folded code points, ${remove.length} removed ranges, ${marks.length} mark ranges, ${separators.length} separator ranges, ${rightToLeft.length} right-to-left ranges; ${tlds.length} top-level domains (${unicodeTlds.length} in other scripts), list ${tldVersion}`,
+);
