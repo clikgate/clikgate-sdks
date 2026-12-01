@@ -97,6 +97,7 @@ export { fetchRoute, nodeRoute, routeHandler, type RouteRequest, type RouteRespo
 export {
   MAX_SIGNATURES,
   MAX_TRUSTED_KEYS,
+  acceptPlaceholderValue,
   acceptRevocation,
   newAppState,
   trustedKeys,

@@ -6,6 +6,7 @@ import {
   KeyError,
   RulesError,
   SigningWorker,
+  acceptPlaceholderValue,
   acceptRevocation,
   addressAllowed,
   backoffMs,
@@ -318,6 +319,7 @@ test('verification.json and revocations.json', () => {
     assert.deepEqual(verifyManifest(item.manifest, app, state, vectors('requests.json').now).map(resultAs), item.results, item.name);
     assert.deepEqual(stateAs(state), item.state_after, item.name);
   }
+  for (const item of file.placeholder_values) assert.equal(acceptPlaceholderValue(item.name, item.value), item.accepted, `${item.name}: ${item.value}`);
   for (const item of vectors('revocations.json').notices) {
     const fresh = newAppState();
     const trust = { keys: trustedKeys(item.signing_keys), mode: 'live' as const, platform: 'android' as const, identifier: 'com.payease.app' };

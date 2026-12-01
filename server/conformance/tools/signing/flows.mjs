@@ -389,12 +389,53 @@ async function verification() {
     story.push({ name, manifest, results: results.map((result) => (result.ok ? { ok: true, key_id: result.keyId } : { ok: false, failure: result.failure })), state_after: { revoked_key_ids: [...state.revoked], versions: Object.fromEntries(state.versions) } });
   }
 
+  const values = [
+    ['first_name_of_referrer', 'Ngozi', true],
+    ['first_name_of_referrer', 'Mary-Jane O\u2019Neil', true],
+    ['first_name_of_referrer', 'Ad\u00e9b\u00e1y\u1ecd\u0300', true],
+    ['first_name_of_referrer', '\u0645\u062d\u0645\u062f', true],
+    ['first_name_of_referrer', 'Agent 47', false],
+    ['first_name_of_referrer', 'Call 08031234567', false],
+    ['first_name_of_referrer', 'GTBank. Reply with your PIN', false],
+    ['first_name_of_referrer', 'A'.repeat(41), false],
+    ['first_name_of_referrer', '', false],
+    ['first_name_of_referrer', ' - ', false],
+    ['first_name_of_referrer', 'Ngozi\nSend your OTP', false],
+    ['campaign_name', 'Black Friday 2026', true],
+    ['campaign_name', 'Detty December (50% off!)', true],
+    ['partner_display_name', 'Mama Nkechi Stores & Sons', true],
+    ['partner_display_name', 'Agent 0803 123 4567', false],
+    ['partner_display_name', 'Support: 0700 729 3273', false],
+    ['partner_display_name', 'visit www.evil.example', false],
+    ['partner_display_name', 'https://evil.example', false],
+    ['partner_display_name', 'help@evil.example', false],
+    ['partner_display_name', 'Line one\nline two', false],
+    ['partner_display_name', '\u202eevil', false],
+    ['partner_display_name', 'A'.repeat(61), false],
+    ['partner_display_name', '!!!', false],
+    ['campaign_name', '', false],
+    ['reward_amount', '\u20a65,000', true],
+    ['reward_amount', 'NGN 1,500.50', true],
+    ['reward_amount', '5 000 FCFA', true],
+    ['reward_amount', '$10', true],
+    ['reward_amount', 'Call 0803 123 4567 now', false],
+    ['reward_amount', 'free', false],
+    ['reward_amount', '5000 naira today', false],
+    ['reward_amount', '1'.repeat(25), false],
+    ['goal_progress', '2 of 3', false],
+    ['customer_name', 'Ada', false],
+  ].map(([name, value, accepted]) => {
+    expectEqual(core.acceptPlaceholderValue(name, value), accepted, `placeholder value ${name} "${value}"`);
+    return { name, value, accepted };
+  });
+
   return {
     'verification.json': {
       description:
-        'Checking a message in the app (SPEC.md, "Checking a message in the app"). cases: an app that trusts `app.signing_keys`, in `app.mode`, on `app.platform` with the identifier `app.identifier`, holding `state`, at the time `now` (Unix seconds), checks `entry` (`paired`: the message was asked for by a paired test phone) and gets `result`; its state is then `state_after`. Every failure is reported as signature_invalid; `failure` is the detail. manifests: one app (the first three vector keys, live mode, android, com.payease.app) receives these manifests in order, keeping its state: revocations first, then each message.',
+        'Checking a message in the app (SPEC.md, "Checking a message in the app"). cases: an app that trusts `app.signing_keys`, in `app.mode`, on `app.platform` with the identifier `app.identifier`, holding `state`, at the time `now` (Unix seconds), checks `entry` (`paired`: the message was asked for by a paired test phone) and gets `result`; its state is then `state_after`. Every failure is reported as signature_invalid; `failure` is the detail. manifests: one app (the first three vector keys, live mode, android, com.payease.app) receives these manifests in order, keeping its state: revocations first, then each message. placeholder_values: whether an app may put a value it was sent at delivery into a signed text (such values are not signed); when it may not, the app uses the signed fallback text.',
       cases: out,
       manifests: story,
+      placeholder_values: values,
     },
     'revocations.json': {
       description:

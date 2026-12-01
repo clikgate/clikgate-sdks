@@ -310,10 +310,13 @@ fallback text otherwise, and writes a value into an address only percent-encoded
 
 | Placeholder | Accepted |
 |---|---|
-| `first_name_of_referrer` | 1 to 40 characters: letters, combining marks, space, hyphen, apostrophe |
-| `campaign_name`, `partner_display_name` | 1 to 60 characters, no line break or control character, no `://`, `www.` or `@`, fewer than 7 digits |
-| `reward_amount` | 1 to 24 characters: digits, `.`, `,`, space and up to 4 currency characters |
-| `goal_progress` | made by the app from its own numbers; never taken as text |
+| `first_name_of_referrer` | 1 to 40 characters, each a letter, a combining mark, a space, `-`, `'` or `’`; at least one letter |
+| `campaign_name`, `partner_display_name` | 1 to 60 characters, each a letter, a combining mark, an ASCII digit, a space or one of `- ' ’ . , & ( ) / + ! % #`; at least one letter or digit; fewer than 7 digits; no `www.` |
+| `reward_amount` | 1 to 24 characters, each an ASCII digit, `.`, `,`, a space, a letter or a currency sign; at least one digit; at most 4 letters and currency signs |
+| `goal_progress` | made by the app from its own numbers; never taken from outside |
+| any other name | never |
+
+So a value can't carry a line break, an `@`, a `:`, a link or a phone number into a signed text.
 
 Vectors: `verification.json`.
 

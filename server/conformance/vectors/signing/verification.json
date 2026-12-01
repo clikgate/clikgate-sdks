@@ -1,5 +1,5 @@
 {
-  "description": "Checking a message in the app (SPEC.md, \"Checking a message in the app\"). cases: an app that trusts `app.signing_keys`, in `app.mode`, on `app.platform` with the identifier `app.identifier`, holding `state`, at the time `now` (Unix seconds), checks `entry` (`paired`: the message was asked for by a paired test phone) and gets `result`; its state is then `state_after`. Every failure is reported as signature_invalid; `failure` is the detail. manifests: one app (the first three vector keys, live mode, android, com.payease.app) receives these manifests in order, keeping its state: revocations first, then each message.",
+  "description": "Checking a message in the app (SPEC.md, \"Checking a message in the app\"). cases: an app that trusts `app.signing_keys`, in `app.mode`, on `app.platform` with the identifier `app.identifier`, holding `state`, at the time `now` (Unix seconds), checks `entry` (`paired`: the message was asked for by a paired test phone) and gets `result`; its state is then `state_after`. Every failure is reported as signature_invalid; `failure` is the detail. manifests: one app (the first three vector keys, live mode, android, com.payease.app) receives these manifests in order, keeping its state: revocations first, then each message. placeholder_values: whether an app may put a value it was sent at delivery into a signed text (such values are not signed); when it may not, the app uses the signed fallback text.",
   "cases": [
     {
       "name": "accepted.the_worked_example",
@@ -1841,6 +1841,178 @@
           "iam_01JE0000000000000000000042": 3
         }
       }
+    }
+  ],
+  "placeholder_values": [
+    {
+      "name": "first_name_of_referrer",
+      "value": "Ngozi",
+      "accepted": true
+    },
+    {
+      "name": "first_name_of_referrer",
+      "value": "Mary-Jane O\u2019Neil",
+      "accepted": true
+    },
+    {
+      "name": "first_name_of_referrer",
+      "value": "Ad\u00e9b\u00e1y\u1ecd\u0300",
+      "accepted": true
+    },
+    {
+      "name": "first_name_of_referrer",
+      "value": "\u0645\u062d\u0645\u062f",
+      "accepted": true
+    },
+    {
+      "name": "first_name_of_referrer",
+      "value": "Agent 47",
+      "accepted": false
+    },
+    {
+      "name": "first_name_of_referrer",
+      "value": "Call 08031234567",
+      "accepted": false
+    },
+    {
+      "name": "first_name_of_referrer",
+      "value": "GTBank. Reply with your PIN",
+      "accepted": false
+    },
+    {
+      "name": "first_name_of_referrer",
+      "value": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+      "accepted": false
+    },
+    {
+      "name": "first_name_of_referrer",
+      "value": "",
+      "accepted": false
+    },
+    {
+      "name": "first_name_of_referrer",
+      "value": " - ",
+      "accepted": false
+    },
+    {
+      "name": "first_name_of_referrer",
+      "value": "Ngozi\nSend your OTP",
+      "accepted": false
+    },
+    {
+      "name": "campaign_name",
+      "value": "Black Friday 2026",
+      "accepted": true
+    },
+    {
+      "name": "campaign_name",
+      "value": "Detty December (50% off!)",
+      "accepted": true
+    },
+    {
+      "name": "partner_display_name",
+      "value": "Mama Nkechi Stores & Sons",
+      "accepted": true
+    },
+    {
+      "name": "partner_display_name",
+      "value": "Agent 0803 123 4567",
+      "accepted": false
+    },
+    {
+      "name": "partner_display_name",
+      "value": "Support: 0700 729 3273",
+      "accepted": false
+    },
+    {
+      "name": "partner_display_name",
+      "value": "visit www.evil.example",
+      "accepted": false
+    },
+    {
+      "name": "partner_display_name",
+      "value": "https://evil.example",
+      "accepted": false
+    },
+    {
+      "name": "partner_display_name",
+      "value": "help@evil.example",
+      "accepted": false
+    },
+    {
+      "name": "partner_display_name",
+      "value": "Line one\nline two",
+      "accepted": false
+    },
+    {
+      "name": "partner_display_name",
+      "value": "\u202eevil",
+      "accepted": false
+    },
+    {
+      "name": "partner_display_name",
+      "value": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+      "accepted": false
+    },
+    {
+      "name": "partner_display_name",
+      "value": "!!!",
+      "accepted": false
+    },
+    {
+      "name": "campaign_name",
+      "value": "",
+      "accepted": false
+    },
+    {
+      "name": "reward_amount",
+      "value": "\u20a65,000",
+      "accepted": true
+    },
+    {
+      "name": "reward_amount",
+      "value": "NGN 1,500.50",
+      "accepted": true
+    },
+    {
+      "name": "reward_amount",
+      "value": "5 000 FCFA",
+      "accepted": true
+    },
+    {
+      "name": "reward_amount",
+      "value": "$10",
+      "accepted": true
+    },
+    {
+      "name": "reward_amount",
+      "value": "Call 0803 123 4567 now",
+      "accepted": false
+    },
+    {
+      "name": "reward_amount",
+      "value": "free",
+      "accepted": false
+    },
+    {
+      "name": "reward_amount",
+      "value": "5000 naira today",
+      "accepted": false
+    },
+    {
+      "name": "reward_amount",
+      "value": "1111111111111111111111111",
+      "accepted": false
+    },
+    {
+      "name": "goal_progress",
+      "value": "2 of 3",
+      "accepted": false
+    },
+    {
+      "name": "customer_name",
+      "value": "Ada",
+      "accepted": false
     }
   ]
 }
