@@ -125,7 +125,7 @@ public final class Reason {
   /** "English", "Yoruba", or the code itself for a language without a listed name. */
   static String languageName(String code) {
     Map<String, String> names = TextData.get().languageNames;
-    String lower = code.toLowerCase(java.util.Locale.ROOT);
+    String lower = Js.asciiLower(code);
     String found = names.get(lower);
     if (found == null) found = names.get(lower.split("-", -1)[0]);
     return found == null ? code : found;
@@ -180,6 +180,10 @@ public final class Reason {
     return make("no_key_for_mode", "Your signing service has no " + mode + " key", Where.NONE, mode);
   }
 
+  static Reason modeNotServed(String mode) {
+    return make("mode_not_served", "This signing server doesn't take " + mode + " requests: it is connected to Clikgate with a key for the other mode", Where.NONE, mode);
+  }
+
   static Reason signingKeyRevoked() {
     return make("signing_key_revoked", "Your signing key was replaced. Ask your engineers to finish the key change on the signing server", Where.NONE);
   }
@@ -204,6 +208,11 @@ public final class Reason {
     return make("already_ended", "This message's end date has already passed", where);
   }
 
+  static Reason windowTooLong(Where where, long days) {
+    String text = Long.toString(days);
+    return make("window_too_long", "Your signing service signs a message for at most " + text + " days at a time. Clikgate asks again before they are over", where, text);
+  }
+
   static Reason unsupportedSchemaVersion(Where where) {
     return make("unsupported_schema_version", "This message uses a newer layout than the signing service knows. Update the Clikgate SDK on your signing server", where);
   }
@@ -224,8 +233,16 @@ public final class Reason {
     return make("invalid_link", "A Clikgate link's destination can't be signed: " + cut(id), where, id);
   }
 
+  static Reason previewTooLong(Where where) {
+    return make("preview_too_long", "A preview on a phone is signed for 30 minutes at most", where);
+  }
+
   static Reason domainNotAllowed(Where where, String host) {
     return make("domain_not_allowed", "Link not on your allowed domains: " + cut(host), where, host);
+  }
+
+  static Reason clikgateLinkRequired(Where where, String host) {
+    return make("clikgate_link_required", "Use a Clikgate link button for " + cut(host) + ", so that where it leads is signed with the message", where, host);
   }
 
   static Reason invalidWebAddress(Where where, String address, String problem) {
@@ -277,6 +294,10 @@ public final class Reason {
     return make("address_outside_action", "An address was found outside a button's action: " + cut(value), where, value);
   }
 
+  static Reason textDirection(Where where) {
+    return make("text_direction", textOf(where.language) + " has hidden marks that change the order it is read in", where);
+  }
+
   static Reason secretRequest(Where where, String words) {
     return make("secret_request", textOf(where.language) + " asks for a PIN, password or other secret: \"" + cut(words) + "\"", where, words);
   }
@@ -291,6 +312,10 @@ public final class Reason {
 
   static Reason placeholderNotAllowed(Where where, String name) {
     return make("placeholder_not_allowed", textOf(where.language) + " uses {" + cut(name) + "}, which your signing rules don't allow", where, name);
+  }
+
+  static Reason translationKeyNotAllowed(Where where, String key) {
+    return make("translation_key_not_allowed", "This message shows one of your app's own texts, which your signing rules don't list: " + cut(key), where, key);
   }
 
   static Reason languageNotAllowed(Where where, String code) {

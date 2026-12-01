@@ -33,18 +33,17 @@ public class ClikgateSigningController {
 
   @RequestMapping(path = "${clikgate.signing.path}")
   public void sign(HttpServletRequest request, HttpServletResponse response) throws IOException {
-    byte[] body = read(request.getInputStream(), SigningRequest.MAX_REQUEST_BYTES);
-    SigningRoute.Response out;
-    if (body == null) {
-      out = SigningRoute.tooLarge();
-    } else {
-      Map<String, String> headers = new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
-      Enumeration<String> names = request.getHeaderNames();
-      while (names != null && names.hasMoreElements()) {
-        String name = names.nextElement();
-        headers.put(name, request.getHeader(name));
-      }
-      out = route.handle(new SigningRoute.Request(request.getMethod(), headers, body, request.getRemoteAddr()));
+    Map<String, String> headers = new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
+    Enumeration<String> names = request.getHeaderNames();
+    while (names != null && names.hasMoreElements()) {
+      String name = names.nextElement();
+      headers.put(name, request.getHeader(name));
+    }
+    // Everything that can be decided without the body is decided first: nobody without the key makes this read it
+    SigningRoute.Response out = route.beforeBody(request.getMethod(), headers, request.getRemoteAddr(), request.getContentLengthLong());
+    if (out == null) {
+      byte[] body = read(request.getInputStream(), SigningRequest.MAX_REQUEST_BYTES);
+      out = body == null ? SigningRoute.tooLarge() : route.handle(new SigningRoute.Request(request.getMethod(), headers, body, request.getRemoteAddr()));
     }
     write(out, response);
   }
@@ -82,7 +81,9 @@ public class ClikgateSigningController {
     public void review(HttpServletRequest request, HttpServletResponse response) throws IOException {
       byte[] body = read(request.getInputStream(), 16_384);
       String query = request.getQueryString();
-      write(page.handle(request.getMethod(), request.getRequestURI() + (query == null ? "" : "?" + query), body == null ? new byte[0] : body), response);
+      // Behind Spring Security, the signed-in person decides under their own name
+      String approver = request.getUserPrincipal() == null ? null : request.getUserPrincipal().getName();
+      write(page.handle(request.getMethod(), request.getRequestURI() + (query == null ? "" : "?" + query), body == null ? new byte[0] : body, approver), response);
     }
   }
 }

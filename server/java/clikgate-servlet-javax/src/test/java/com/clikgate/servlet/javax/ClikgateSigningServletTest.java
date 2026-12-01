@@ -82,6 +82,10 @@ class ClikgateSigningServletTest {
                   return headers.get((String) a[0]);
                 case "getRemoteAddr":
                   return "203.0.113.9";
+                case "getContentLengthLong":
+                  return -1L;
+                case "getUserPrincipal":
+                  return null;
                 default:
                   throw new UnsupportedOperationException(m.getName());
               }

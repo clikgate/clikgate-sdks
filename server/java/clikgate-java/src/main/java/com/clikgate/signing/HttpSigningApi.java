@@ -51,16 +51,24 @@ public final class HttpSigningApi implements SigningApi {
     return out;
   }
 
+  /** The most bytes an answer may hold when the call names no limit. */
+  private static final long DEFAULT_MAX_BYTES = 1_048_576;
+
   private Object[] call(String method, String path, @Nullable Object body, Duration timeout) throws Exception {
-    HttpFetch.Response response = fetch.fetch(method, base + path, headers(body != null), body == null ? null : Json.bytes(body), timeout);
+    return call(method, path, body, timeout, DEFAULT_MAX_BYTES);
+  }
+
+  /** One call with a deadline and a bound on the answer: {@code [status, json, text]}. */
+  private Object[] call(String method, String path, @Nullable Object body, Duration timeout, long maxBytes) throws Exception {
+    HttpFetch.Response response = Approval.bounded(fetch, method, base + path, headers(body != null), body == null ? null : Json.bytes(body), timeout, maxBytes);
+    String text = response.text();
     Object json;
     try {
-      String text = response.text();
       json = text.isEmpty() ? null : Json.parse(text);
     } catch (RuntimeException e) {
       json = null;
     }
-    return new Object[] {response.getStatus(), json};
+    return new Object[] {response.getStatus(), json, text};
   }
 
   private static String code(@Nullable Object json, int status) {
@@ -80,25 +88,48 @@ public final class HttpSigningApi implements SigningApi {
   @Override
   public LeaseAnswer lease(Map<String, @Nullable Object> body) throws Exception {
     long wait = body.get("wait_seconds") instanceof Number ? ((Number) body.get("wait_seconds")).longValue() : 25;
-    // The call may wait as long as it asked to, and a little more for the network
-    Object json = ok(call("POST", "/v1/signing/requests/lease", body, Duration.ofSeconds(wait + 10)));
+    int max = body.get("max_requests") instanceof Number ? ((Number) body.get("max_requests")).intValue() : 4;
+    // The call may wait as long as it asked to, and a little more for the network. Its answer holds at most the
+    // requests that were asked for, each at most as large as a request may be
+    Object[] answer = call("POST", "/v1/signing/requests/lease", body, Duration.ofSeconds(wait + 10), (long) SigningRequest.MAX_REQUEST_BYTES * max + 65_536);
+    ok(answer);
+    LeaseAnswer read = readLeaseAnswer((String) answer[2], max);
+    // An answer nobody can read is a failed poll, not an empty one: the worker waits longer before it asks again
+    if (read == null) throw new ApiException((Integer) answer[0], "invalid_response");
+    return read;
+  }
+
+  /**
+   * Reads the body of a lease answer. Null when it isn't a JSON object that every JSON reader accepts (not JSON, not
+   * an object, or an escape for half of a pair anywhere in it). {@code requests} holds the entries that are objects
+   * with a text {@code lease_id}, at most {@code maxRequests} of them; {@code revoked_key_ids} the texts. Anything else
+   * in either list is passed over, and a missing list is an empty one.
+   */
+  public static @Nullable LeaseAnswer readLeaseAnswer(String body, int maxRequests) {
+    Object json;
+    try {
+      json = Json.parse(body);
+    } catch (RuntimeException e) {
+      return null;
+    }
+    if (!Js.isObject(json) || !SigningRequest.isUnicodeJson(json, 0)) return null;
+    Map<String, @Nullable Object> map = Js.object(json);
     List<Leased> requests = new ArrayList<>();
-    List<String> revoked = new ArrayList<>();
-    if (Js.isObject(json)) {
-      Object list = Js.object(json).get("requests");
-      if (Js.isArray(list)) {
-        for (Object item : Js.array(list)) {
-          if (!Js.isObject(item) || !(Js.object(item).get("lease_id") instanceof String)) continue;
-          Map<String, @Nullable Object> leased = Js.object(item);
-          long seconds = leased.get("lease_seconds") instanceof Number ? ((Number) leased.get("lease_seconds")).longValue() : 30;
-          requests.add(new Leased((String) leased.get("lease_id"), seconds, leased.get("request")));
-        }
+    Object list = map.get("requests");
+    if (Js.isArray(list)) {
+      for (Object item : Js.array(list)) {
+        if (requests.size() == maxRequests) break;
+        if (!Js.isObject(item) || !(Js.object(item).get("lease_id") instanceof String)) continue;
+        Map<String, @Nullable Object> leased = Js.object(item);
+        long seconds = leased.get("lease_seconds") instanceof Number ? Js.whole(leased.get("lease_seconds")) : 0;
+        requests.add(new Leased((String) leased.get("lease_id"), seconds, leased.get("request"), leased.containsKey("request")));
       }
-      Object ids = Js.object(json).get("revoked_key_ids");
-      if (Js.isArray(ids)) {
-        for (Object id : Js.array(ids)) {
-          if (id instanceof String) revoked.add((String) id);
-        }
+    }
+    List<String> revoked = new ArrayList<>();
+    Object ids = map.get("revoked_key_ids");
+    if (Js.isArray(ids)) {
+      for (Object id : Js.array(ids)) {
+        if (id instanceof String) revoked.add((String) id);
       }
     }
     return new LeaseAnswer(requests, revoked);
@@ -119,7 +150,7 @@ public final class HttpSigningApi implements SigningApi {
 
   @Override
   public @Nullable Object getRequest(String requestId) throws Exception {
-    return ok(call("GET", "/v1/signing/requests/" + Approval.encodeComponent(requestId), null, Duration.ofSeconds(10)));
+    return ok(call("GET", "/v1/signing/requests/" + Approval.encodeComponent(requestId), null, Duration.ofSeconds(10), SigningRequest.MAX_REQUEST_BYTES + 65_536L));
   }
 
   @Override

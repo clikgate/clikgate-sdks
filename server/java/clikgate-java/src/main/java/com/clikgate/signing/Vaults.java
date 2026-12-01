@@ -286,6 +286,13 @@ public final class Vaults {
     return true;
   }
 
+  /** The domain of AWS's services for a region: the China regions have their own. */
+  private static String awsDomain(String region) {
+    return region.startsWith("cn-") ? "amazonaws.com.cn" : "amazonaws.com";
+  }
+
+  private static final java.util.regex.Pattern LOCAL_ENDPOINT = java.util.regex.Pattern.compile("^http://(localhost|127\\.0\\.0\\.1|\\[::1\\])(:[0-9]+)?(/|$)");
+
   private static Map<String, String> headers(String... pairs) {
     Map<String, String> out = new LinkedHashMap<>();
     for (int i = 0; i + 1 < pairs.length; i += 2) out.put(pairs[i], pairs[i + 1]);
@@ -497,9 +504,11 @@ public final class Vaults {
           String roleArn = seams.env.apply("AWS_ROLE_ARN");
           if (tokenFile != null && roleArn != null) {
             String token = TextRules.jsTrim(seams.readFile.apply(tokenFile));
-            String url =
-                "https://sts." + region + ".amazonaws.com/?Action=AssumeRoleWithWebIdentity&Version=2011-06-15&RoleSessionName=clikgate-signing&RoleArn=" + encodeComponent(roleArn) + "&WebIdentityToken=" + encodeComponent(token);
-            Map<String, @Nullable Object> answer = json(seams.fetch.fetch("GET", url, headers("Accept", "application/json"), null, Duration.ofSeconds(10)), "AWS sign-in");
+            // The token goes in the body of a POST, as AWS's own clients send it: an address is what proxies and logs keep
+            String form = "Action=AssumeRoleWithWebIdentity&Version=2011-06-15&RoleSessionName=clikgate-signing&RoleArn=" + encodeComponent(roleArn) + "&WebIdentityToken=" + encodeComponent(token);
+            String url = "https://sts." + region + "." + awsDomain(region) + "/";
+            Map<String, @Nullable Object> answer =
+                json(seams.fetch.fetch("POST", url, headers("Accept", "application/json", "Content-Type", "application/x-www-form-urlencoded"), Bytes.utf8(form), Duration.ofSeconds(10)), "AWS sign-in");
             Object response = answer.get("AssumeRoleWithWebIdentityResponse");
             Object result = Js.isObject(response) ? Js.object(response).get("AssumeRoleWithWebIdentityResult") : null;
             Object credentials = Js.isObject(result) ? Js.object(result).get("Credentials") : null;
@@ -538,7 +547,11 @@ public final class Vaults {
     final String region = (String) reference.get("region");
     final String keyId = (String) reference.get("keyId");
     String endpoint = seams.env.apply("AWS_ENDPOINT_URL_KMS");
-    final String url = endpoint != null ? endpoint : "https://kms." + region + ".amazonaws.com" + ("aws-cn".equals(reference.get("partition")) ? ".cn" : "") + "/";
+    // An endpoint of one's own (a VPC endpoint) is https; plain http only for a stand-in on this machine
+    if (endpoint != null && !endpoint.isEmpty() && !endpoint.startsWith("https://") && !LOCAL_ENDPOINT.matcher(endpoint).find()) {
+      throw new VaultException("AWS_ENDPOINT_URL_KMS must be an https address");
+    }
+    final String url = endpoint != null && !endpoint.isEmpty() ? endpoint : "https://kms." + region + "." + ("aws-cn".equals(reference.get("partition")) ? "amazonaws.com.cn" : "amazonaws.com") + "/";
     Call call =
         (target, body) -> {
           String text = Json.stringify(body);

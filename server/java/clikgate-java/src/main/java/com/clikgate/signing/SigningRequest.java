@@ -21,7 +21,8 @@ public final class SigningRequest {
 
   private static final Pattern ID = Documents.ID;
   private static final Pattern ROLE = Pattern.compile("[a-z][a-z0-9_]{0,39}");
-  private static final Pattern EMAIL = Pattern.compile("[^\\s\\u00a0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000\\ufeff@]+@[^\\s\\u00a0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000\\ufeff@]+");
+  /** The most code points an email address holds. */
+  private static final int MAX_EMAIL_LENGTH = 254;
   private static final Pattern API_KEY_PREFIX = Pattern.compile("[A-Za-z0-9_]{1,40}");
 
   /** Who Clikgate says published or approved the message. A claim, never proof. */
@@ -173,6 +174,48 @@ public final class SigningRequest {
     return Js.isInteger(value, 0, Documents.MAX_TIME);
   }
 
+  /**
+   * An email address as a request may carry it: 3 to 254 code points, one {@code @} with something on both sides, and
+   * no character that a log, a chat message or a page can't show as it is: nothing below U+0021, nothing from U+007F
+   * to U+009F, no other kind of space, and no invisible character. The tables decide, never the runtime.
+   */
+  public static boolean isEmail(String value) {
+    if (!Bytes.isWellFormed(value)) return false;
+    TextData data = TextData.get();
+    int length = 0;
+    int at = -1;
+    for (int codePoint : TextRules.codePoints(value)) {
+      if (codePoint < 0x21 || (codePoint >= 0x7f && codePoint <= 0x9f)) return false;
+      if (codePoint >= 0x80 && (TextData.inRanges(codePoint, data.otherSpaces) || TextData.inRanges(codePoint, data.foldRemove))) return false;
+      if (codePoint == 0x40) {
+        if (at >= 0) return false;
+        at = length;
+      }
+      length++;
+    }
+    return length <= MAX_EMAIL_LENGTH && at > 0 && at < length - 1;
+  }
+
+  /** True when every text in a parsed JSON value, keys included, is valid Unicode (no lone surrogate from an escape). */
+  static boolean isUnicodeJson(@Nullable Object value, int depth) {
+    if (value instanceof String) return Bytes.isWellFormed((String) value);
+    if (value instanceof List) {
+      if (depth > 64) return false;
+      for (Object item : (List<?>) value) {
+        if (!isUnicodeJson(item, depth + 1)) return false;
+      }
+      return true;
+    }
+    if (value instanceof Map) {
+      if (depth > 64) return false;
+      for (Map.Entry<?, ?> e : ((Map<?, ?>) value).entrySet()) {
+        if (!Bytes.isWellFormed(String.valueOf(e.getKey())) || !isUnicodeJson(e.getValue(), depth + 1)) return false;
+      }
+      return true;
+    }
+    return true;
+  }
+
   private static @Nullable Person readPerson(@Nullable Object value) {
     if (!Js.isObject(value)) return null;
     Map<String, @Nullable Object> v = Js.object(value);
@@ -187,7 +230,8 @@ public final class SigningRequest {
     if ("user".equals(type)) {
       Object email = v.get("email");
       Object role = v.get("role");
-      if (!(email instanceof String) || ((String) email).length() > 254 || !EMAIL.matcher((String) email).matches()) return null;
+      // Printable characters only: an email goes into logs, chat messages and pages
+      if (!(email instanceof String) || !isEmail((String) email)) return null;
       if (!(role instanceof String) || !ROLE.matcher((String) role).matches()) return null;
       return new Person("user", id, (String) email, (String) role, null);
     }
@@ -204,7 +248,7 @@ public final class SigningRequest {
       if (raw instanceof String && ID.matcher((String) raw).matches()) id = (String) raw;
     }
     Read invalid = new Read(null, id, Reason.invalidRequest());
-    if (!Js.isObject(value) || id.isEmpty()) return invalid;
+    if (!Js.isObject(value) || id.isEmpty() || !isUnicodeJson(value, 0)) return invalid;
     Map<String, @Nullable Object> v = Js.object(value);
     Object protocol = v.get("protocol");
     if (!Js.same(protocol, (long) PROTOCOL)) {
@@ -229,7 +273,8 @@ public final class SigningRequest {
     List<String> texts = new ArrayList<>();
     for (Object text : Js.array(documents)) {
       // A longer text is refused later, as a document that isn't canonical; here only the type matters
-      if (!(text instanceof String) || ((String) text).length() > CanonicalJson.MAX_BYTES) return invalid;
+      // Only the type matters here: a text that is too long is refused as a document that isn't canonical
+      if (!(text instanceof String)) return invalid;
       texts.add((String) text);
     }
     if (v.containsKey("info") && !Js.isObject(v.get("info"))) return invalid;
@@ -238,12 +283,12 @@ public final class SigningRequest {
     if (approvals != null) {
       if (!Js.isArray(approvals) || Js.array(approvals).size() > 5) return invalid;
       for (Object token : Js.array(approvals)) {
-        if (!(token instanceof String) || ((String) token).length() > MAX_TOKEN_LENGTH) return invalid;
+        if (!(token instanceof String) || Js.codePoints((String) token) > MAX_TOKEN_LENGTH) return invalid;
         tokens.add((String) token);
       }
     }
     Object state = v.get("signer_state");
-    if (state != null && (!(state instanceof String) || ((String) state).length() > MAX_TOKEN_LENGTH)) return invalid;
+    if (state != null && (!(state instanceof String) || Js.codePoints((String) state) > MAX_TOKEN_LENGTH)) return invalid;
     Map<String, @Nullable Object> info = Js.isObject(v.get("info")) ? Js.object(v.get("info")) : new LinkedHashMap<String, @Nullable Object>();
     return new Read(
         new SigningRequest(

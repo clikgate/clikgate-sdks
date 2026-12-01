@@ -8,6 +8,6 @@ public final class SigningUnavailableException extends RuntimeException {
   private static final long serialVersionUID = 1L;
 
   public SigningUnavailableException(String message) {
-    super(message);
+    super(SigningRules.redact(message));
   }
 }

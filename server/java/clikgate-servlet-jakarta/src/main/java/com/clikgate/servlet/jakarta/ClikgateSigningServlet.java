@@ -34,9 +34,8 @@ public class ClikgateSigningServlet extends HttpServlet {
   private final transient @Nullable ApprovalPage page;
 
   /**
-   * The signing route of a client whose signing is on.
-   *
-   * @throws com.clikgate.signing.SigningConfigurationException {@code signing_no_keys} when signing is off
+   * The signing route. With signing off (no keys) it can be mounted all the same and answers every POST
+   * {@code 503 signing_off}.
    */
   public ClikgateSigningServlet(Clikgate client) {
     this(client, false);
@@ -50,11 +49,13 @@ public class ClikgateSigningServlet extends HttpServlet {
 
   @Override
   protected void service(HttpServletRequest request, HttpServletResponse response) throws IOException {
-    byte[] body = read(request.getInputStream(), SigningRequest.MAX_REQUEST_BYTES);
     SigningRoute.Response out;
     if (page != null) {
+      byte[] body = read(request.getInputStream(), 16_384);
       String query = request.getQueryString();
-      out = page.handle(request.getMethod(), request.getRequestURI() + (query == null ? "" : "?" + query), body == null ? new byte[0] : body);
+      // Behind your own sign-in, the signed-in person decides under their own name
+      String approver = request.getUserPrincipal() == null ? null : request.getUserPrincipal().getName();
+      out = page.handle(request.getMethod(), request.getRequestURI() + (query == null ? "" : "?" + query), body == null ? new byte[0] : body, approver);
     } else if (route != null) {
       Map<String, String> headers = new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
       Enumeration<String> names = request.getHeaderNames();
@@ -62,7 +63,14 @@ public class ClikgateSigningServlet extends HttpServlet {
         String name = names.nextElement();
         headers.put(name, request.getHeader(name));
       }
-      out = body == null ? SigningRoute.tooLarge() : route.handle(new SigningRoute.Request(request.getMethod(), headers, body, request.getRemoteAddr()));
+      // Everything that can be decided without the body is decided first: nobody without the key makes this read it
+      SigningRoute.Response early = route.beforeBody(request.getMethod(), headers, request.getRemoteAddr(), request.getContentLengthLong());
+      if (early != null) {
+        out = early;
+      } else {
+        byte[] body = read(request.getInputStream(), SigningRequest.MAX_REQUEST_BYTES);
+        out = body == null ? SigningRoute.tooLarge() : route.handle(new SigningRoute.Request(request.getMethod(), headers, body, request.getRemoteAddr()));
+      }
     } else {
       response.setStatus(404);
       return;

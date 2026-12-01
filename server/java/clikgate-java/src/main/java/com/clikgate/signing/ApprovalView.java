@@ -55,6 +55,29 @@ public final class ApprovalView {
     return documentsSha256;
   }
 
+  /**
+   * Approved, for exactly these documents. Keep what was approved by {@link #getDocumentsSha256()}, never by the
+   * request ID alone.
+   */
+  public ApprovalAnswer approve(@Nullable String approver) {
+    return ApprovalAnswer.approved(documentsSha256, approver);
+  }
+
+  /** Approved, for exactly these documents, with no approver's name. */
+  public ApprovalAnswer approve() {
+    return approve(null);
+  }
+
+  /** Refused, for exactly these documents. */
+  public ApprovalAnswer refuse(@Nullable String approver) {
+    return ApprovalAnswer.refused(documentsSha256, approver);
+  }
+
+  /** Refused, for exactly these documents, with no approver's name. */
+  public ApprovalAnswer refuse() {
+    return refuse(null);
+  }
+
   Map<String, @Nullable Object> toMap(boolean withDocuments) {
     Map<String, @Nullable Object> out = new LinkedHashMap<>();
     out.put("id", request.id);

@@ -53,8 +53,10 @@ public final class SigningStatus {
   private final String mode;
   private final String rules;
   private final String rulesDigest;
+  private final String tables;
 
-  SigningStatus(List<Key> keys, String keysFrom, String mode, String rules, String rulesDigest) {
+  SigningStatus(List<Key> keys, String keysFrom, String mode, String rules, String rulesDigest, String tables) {
+    this.tables = tables;
     this.keys = Collections.unmodifiableList(new ArrayList<>(keys));
     this.keysFrom = keysFrom;
     this.mode = mode;
@@ -86,6 +88,11 @@ public final class SigningStatus {
     return rulesDigest;
   }
 
+  /** The Unicode version and the version of the tables the text rules use, such as {@code 18.0.0-1}. */
+  public String getTables() {
+    return tables;
+  }
+
   public Map<String, @Nullable Object> toMap() {
     Map<String, @Nullable Object> out = new LinkedHashMap<>();
     List<Object> list = new ArrayList<>();
@@ -103,6 +110,7 @@ public final class SigningStatus {
     out.put("mode", mode);
     out.put("rules", rules);
     out.put("rules_digest", rulesDigest);
+    out.put("tables", tables);
     return out;
   }
 }

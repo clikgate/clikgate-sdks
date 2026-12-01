@@ -11,9 +11,10 @@ Your own server signs every in-app message before it can be published; your app 
 
 - **Added:** signing turns on by itself when `CLIKGATE_SIGNING_KEY`, `CLIKGATE_SIGNING_BACKUP_KEY` and `CLIKGATE_SIGNING_TEST_KEY` are set: the client signs over an outgoing connection with its own API key, on a daemon thread that never keeps the JVM alive, and each request is signed once with several servers running. Without keys nothing changes.
 - **Added:** `Clikgate.builder().signing(s -> …)`: `key`, `backupKey`, `testKey` (secret keys, key vault references `gcp-kms://`, `aws-kms://`, `azure-kv://`, or your own `SigningKey`), `rules` (the settings file's path, a map, or `SigningRules`), `requestKey`, `allowedIps`, `trustedProxies`, `approve`, `onDecision` and `enabled(false)`. Keys in code win over the environment.
-- **Added:** `clikgate.signing()`: `handler()` (the signing route), `approvalsHandler()` (the review page of approval links), `revoke(SigningKeyRole.LIVE)`, `status()` and `isOn()`.
+- **Added:** `clikgate.signing()`: `handler()` (the signing route; without keys it answers `503 signing_off`), `approvalsHandler()` (the review page of approval links), `revoke(SigningKeyRole.LIVE)` and `submitRevocation(notice)`, `status()` and `isOn()`.
+- **Added:** the text rules read every text with the fixed folding table and character tables of the signing vectors (`fold.json`, `data.json`), never the JVM's own Unicode data, so every SDK gives the same answer for the same text.
 - **Added:** `ClikgateSigningServlet` in `clikgate-servlet-jakarta` and `clikgate-servlet-javax`.
-- **Added:** one start-up line at INFO (`signing_on`) with the key IDs, never a key; `ClikgateLogger.info(code, message)`, which by default goes to `warn` so a logger that only shows warnings still shows it.
+- **Added:** one start-up line per process at INFO (`signing_on`) with the key IDs, never a key; `ClikgateLogger.info(code, message)`, which by default goes to `warn` so a logger that only shows warnings still shows it.
 - **Added:** `ServerSdkConfig.getOrganizationId()`.
 - **Note:** ECDSA P-256 keys work on every Java version. Ed25519 keys use the JDK on Java 15 and later; on Java 8 to 14 they need Bouncy Castle (`org.bouncycastle:bcprov-jdk18on`, an optional dependency) on the classpath, and without it `build()` fails with `signing_unavailable`.
 

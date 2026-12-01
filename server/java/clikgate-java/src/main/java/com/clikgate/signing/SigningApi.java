@@ -36,11 +36,23 @@ public interface SigningApi {
     private final String leaseId;
     private final long leaseSeconds;
     private final @Nullable Object request;
+    private final boolean hasRequest;
 
     public Leased(String leaseId, long leaseSeconds, @Nullable Object request) {
+      this(leaseId, leaseSeconds, request, true);
+    }
+
+    /** {@code hasRequest} is false when the lease carried no request at all. */
+    public Leased(String leaseId, long leaseSeconds, @Nullable Object request, boolean hasRequest) {
       this.leaseId = leaseId;
       this.leaseSeconds = leaseSeconds;
       this.request = request;
+      this.hasRequest = hasRequest;
+    }
+
+    /** False when the lease carried no request at all. */
+    public boolean hasRequest() {
+      return hasRequest;
     }
 
     public String getLeaseId() {

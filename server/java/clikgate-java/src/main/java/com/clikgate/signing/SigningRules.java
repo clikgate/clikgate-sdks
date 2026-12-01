@@ -1,13 +1,10 @@
 package com.clikgate.signing;
 
-import java.net.URI;
-import java.net.URISyntaxException;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -27,6 +24,7 @@ public final class SigningRules {
   final String mode;
   final @Nullable String organization;
   final List<Addresses.DomainPattern> webDomains;
+  final List<Addresses.DomainPattern> webLinkDomains;
   final List<String> webParameters;
   final List<String> appSchemes;
   final List<Addresses.PathPattern> appPaths;
@@ -36,17 +34,29 @@ public final class SigningRules {
   final TextRules.WordList words;
   final TextRules.ContactAllowances contacts;
   final List<String> placeholders;
+  /** The app's own text keys a message may show: exact, or a start followed by {@code *}. */
+  final List<String> translationKeys;
   final @Nullable List<String> languages;
   final @Nullable List<String> emailDomains;
   final @Nullable List<String> roles;
   final boolean approvalTestMessages;
+  /** Whether a preview in a Live app waits for approval like a Live message. */
+  final boolean approvalLivePreviews;
   final int approvalTimeoutHours;
   final @Nullable String webhookUrl;
   final @Nullable String webhookSecretEnv;
   final @Nullable String linksBaseUrl;
   final @Nullable String linksSlackWebhookEnv;
   final @Nullable String linksNotifyWebhook;
+  /** The variable that holds the secret the notify webhook's call is signed with. */
+  final @Nullable String linksNotifySecretEnv;
+  /** The hosts the review page may fetch a message's images from. */
+  final List<Addresses.DomainPattern> linksImageHosts;
+  /** The most links one process sends in an hour. */
+  final int linksMaxPerHour;
   final int requestsPerHour;
+  /** The longest time a message is signed for at once, in days. */
+  final int maxDays;
   final @Nullable Map<SigningKeyRole, List<String>> keys;
   final List<SigningPublicKey> publicKeys;
   final String source;
@@ -59,7 +69,7 @@ public final class SigningRules {
     private final int line;
 
     RulesException(String message, int line) {
-      super(line > 0 ? "signing settings, line " + line + ": " + message : "signing settings: " + message);
+      super(redact(line > 0 ? "signing settings, line " + line + ": " + message : "signing settings: " + message));
       this.line = line;
     }
 
@@ -116,14 +126,44 @@ public final class SigningRules {
 
   private static final Pattern BEFORE_QUOTE = Pattern.compile("[:,\\[-]$");
 
+  /** Without the spaces and tabs at its end. */
   private static String trimEnd(String text) {
     int end = text.length();
-    while (end > 0 && isJsSpace(text.charAt(end - 1))) end--;
+    while (end > 0 && (text.charAt(end - 1) == ' ' || text.charAt(end - 1) == '\t')) end--;
     return text.substring(0, end);
   }
 
-  private static boolean isJsSpace(char c) {
-    return TextRules.jsTrim(String.valueOf(c)).isEmpty();
+  private static final Pattern KEY_TEXT = Pattern.compile("cg(sk|rk)_[A-Za-z0-9_]*");
+
+  private static boolean breaksRun(char c) {
+    return c == ' ' || c == '\t' || c == '\r' || c == '\n' || c == '"' || c == '\'' || c == '`';
+  }
+
+  /**
+   * Takes anything that could be a key out of a message: a secret key or a request key, whole or in part, and any
+   * unbroken run of more than 60 characters (counted in code points; a run ends at a space, a tab, a line break or a
+   * quote mark). Every configuration error goes through this, so a key put into the wrong setting or variable is never
+   * repeated in an error, a log line or a crash report.
+   */
+  public static String redact(String message) {
+    Matcher m = KEY_TEXT.matcher(message);
+    StringBuffer replaced = new StringBuffer();
+    while (m.find()) m.appendReplacement(replaced, Matcher.quoteReplacement("cg" + m.group(1) + "_\u2026"));
+    m.appendTail(replaced);
+    String text = replaced.toString();
+    StringBuilder out = new StringBuilder(text.length());
+    for (int i = 0; i < text.length(); ) {
+      if (breaksRun(text.charAt(i))) {
+        out.append(text.charAt(i));
+        i++;
+        continue;
+      }
+      int start = i;
+      while (i < text.length() && !breaksRun(text.charAt(i))) i++;
+      String run = text.substring(start, i);
+      out.append(Js.codePoints(run) > 60 ? Js.firstCodePoints(run, 12) + "\u2026" : run);
+    }
+    return out.toString();
   }
 
   private static String withoutComment(String text, int number) {
@@ -157,10 +197,12 @@ public final class SigningRules {
       int number = i + 1;
       String whole = raw[i].endsWith("\r") ? raw[i].substring(0, raw[i].length() - 1) : raw[i];
       int indent = 0;
-      while (indent < whole.length() && isJsSpace(whole.charAt(indent))) indent++;
-      if (whole.substring(0, indent).indexOf('\t') >= 0) throw new RulesException("indent with spaces, not tabs", number);
+      while (indent < whole.length() && whole.charAt(indent) == ' ') indent++;
       String content = trimEnd(withoutComment(whole.substring(indent), number));
       if (content.isEmpty()) continue;
+      // Only U+0020 indents. A tab, or any other kind of space, at the start of a line stops the load
+      int first = content.codePointAt(0);
+      if (first == 0x09 || TextData.inRanges(first, TextData.get().otherSpaces)) throw new RulesException("indent with spaces, not tabs or other kinds of space", number);
       if (content.equals("---")) {
         if (!out.isEmpty()) throw new RulesException("only one document per file", number);
         continue;
@@ -209,6 +251,7 @@ public final class SigningRules {
       i++;
     }
     if (i != text.length() - 1) throw new RulesException("a quoted value must end with its quote and nothing after it", number);
+    if (!Bytes.isWellFormed(out.toString())) throw new RulesException("a \\uXXXX escape for half of a pair needs its other half", number);
     return out.toString();
   }
 
@@ -232,7 +275,7 @@ public final class SigningRules {
 
   private static Node flowList(String text, int number) {
     if (!text.endsWith("]")) throw new RulesException("a list in brackets must close on the same line", number);
-    String inner = TextRules.jsTrim(text.substring(1, text.length() - 1));
+    String inner = Js.trimSpaces(text.substring(1, text.length() - 1));
     List<Node> items = new ArrayList<>();
     if (inner.isEmpty()) return Node.list(items, number);
     int at = 0;
@@ -263,13 +306,13 @@ public final class SigningRules {
       } else {
         end = inner.indexOf(',', at);
         if (end < 0) end = inner.length();
-        String item = TextRules.jsTrim(inner.substring(at, end));
+        String item = Js.trimSpaces(inner.substring(at, end));
         if (item.isEmpty()) throw new RulesException("a list has an empty value", number);
         items.add(scalar(item, number, true));
       }
       if (end >= inner.length()) break;
       at = end + 1;
-      if (TextRules.jsTrim(inner.substring(at)).isEmpty()) throw new RulesException("a list has an empty value", number);
+      if (Js.trimSpaces(inner.substring(at)).isEmpty()) throw new RulesException("a list has an empty value", number);
     }
     return Node.list(items, number);
   }
@@ -309,7 +352,7 @@ public final class SigningRules {
         if (line.indent < indent) break;
         if (line.indent > indent) throw new RulesException("this line is indented more than the list it is in", line.number);
         if (!isItem(line)) break;
-        String value = TextRules.jsTrim(line.text.substring(1));
+        String value = Js.trimSpaces(line.text.substring(1));
         if (value.isEmpty()) throw new RulesException("a list has an empty value", line.number);
         if (KEY.matcher(value).matches() || value.startsWith("- ") || value.startsWith("[")) throw new RulesException("lists hold plain values, one per line", line.number);
         items.add(scalar(value, line.number, false));
@@ -332,7 +375,7 @@ public final class SigningRules {
         }
         String key = match.group(1);
         if (entries.containsKey(key)) throw new RulesException("\"" + key + "\" is set twice", line.number);
-        String value = TextRules.jsTrim(match.group(2) == null ? "" : match.group(2));
+        String value = Js.trimSpaces(match.group(2) == null ? "" : match.group(2));
         at++;
         if (!value.isEmpty()) {
           entries.put(key, value.startsWith("[") ? flowList(value, line.number) : scalar(value, line.number, false));
@@ -355,7 +398,13 @@ public final class SigningRules {
     if (value instanceof List) {
       List<Node> items = new ArrayList<>();
       List<?> list = (List<?>) value;
-      for (int i = 0; i < list.size(); i++) items.add(fromObject(list.get(i), path + "[" + i + "]"));
+      int i = 0;
+      for (Object item : list) {
+        // A list entry that is null is a setting that wasn't given
+        if (item == null) continue;
+        items.add(fromObject(item, path + "[" + i + "]"));
+        i++;
+      }
       return Node.list(items, 0);
     }
     if (value instanceof Map) {
@@ -371,9 +420,8 @@ public final class SigningRules {
 
   // THE SCHEMA
 
-  private static final Pattern VAULT_REFERENCE = Pattern.compile("(gcp-kms|aws-kms|azure-kv)://\\S+");
-  private static final List<String> UNSAFE_SCHEMES =
-      Arrays.asList("http", "https", "javascript", "data", "file", "vbscript", "about", "blob", "content", "intent", "tel", "sms", "smsto", "mailto", "geo", "market", "itms", "itms-apps", "ws", "wss", "ftp");
+  private static final Pattern VAULT_REFERENCE = Pattern.compile("(gcp-kms|aws-kms|azure-kv)://[\\x21-\\x7e]+");
+  private static final Pattern TRANSLATION_KEY = Pattern.compile("[A-Za-z0-9_.-]{1,120}\\*?");
   static final Pattern LANGUAGE = Pattern.compile("[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8})*");
   private static final Pattern PARAMETER = Pattern.compile("[A-Za-z0-9._~-]{1,100}");
   private static final Pattern ENV_NAME = Pattern.compile("[A-Z][A-Z0-9_]{0,99}");
@@ -415,7 +463,7 @@ public final class SigningRules {
         String key = e.getKey();
         if (!known.contains(key)) {
           String near = null;
-          String plain = key.replaceAll("[_-]", "").toLowerCase(Locale.ROOT);
+          String plain = Js.asciiLower(key.replace("_", "").replace("-", ""));
           for (String item : known) {
             if (item.replace("_", "").equals(plain)) {
               near = item;
@@ -484,19 +532,15 @@ public final class SigningRules {
   }
 
   private static String words(String value, int line, String name) {
-    if (TextRules.jsTrim(value).isEmpty() || value.length() > 200) throw new RulesException("\"" + name + "\" entries are 1 to 200 characters", line);
+    if (Js.trimSpaces(value).isEmpty() || Js.codePoints(value) > 200) throw new RulesException("\"" + name + "\" entries are 1 to 200 characters", line);
     return value;
   }
 
   private static String httpsUrl(String value, int line, String name) {
-    URI uri;
-    try {
-      uri = new URI(value);
-    } catch (URISyntaxException e) {
-      throw new RulesException("\"" + name + "\" must be an https address", line);
+    // The core's own address reader, so every SDK accepts and refuses the same addresses
+    if (!Addresses.readServiceAddress(value).ok()) {
+      throw new RulesException("\"" + name + "\" must be an https address: a host name, an optional port and a path, without a user name", line);
     }
-    if (uri.getScheme() == null || (uri.getHost() == null && uri.getRawAuthority() == null)) throw new RulesException("\"" + name + "\" must be an https address", line);
-    if (!"https".equalsIgnoreCase(uri.getScheme()) || uri.getRawUserInfo() != null) throw new RulesException("\"" + name + "\" must be an https address without a user name", line);
     return value;
   }
 
@@ -525,7 +569,18 @@ public final class SigningRules {
     if (org != null && !ORGANIZATION.matcher(org.value).matches()) throw new RulesException("\"organization\" must be your organisation ID (org_…)", org.line);
     this.organization = org == null ? null : org.value;
 
-    Reader web = top.group("web", Arrays.asList("domains", "parameters"));
+    Reader web = top.group("web", Arrays.asList("domains", "link_domains", "parameters"));
+    Each<Addresses.DomainPattern> readPattern =
+        (value, line, name) -> {
+          Addresses.DomainPattern pattern = Addresses.readDomainPattern(value);
+          if (pattern == null) throw new RulesException("\"" + value + "\" isn't a domain: write it in lowercase, like payease.com or \"*.payease.com\" (punycode for other scripts)", line);
+          if (pattern.subdomains && Addresses.isSharedSuffix(pattern.host)) {
+            throw new RulesException("\"" + value + "\" would cover every site under " + pattern.host + ", which anybody can get a name on. List the hosts themselves", line);
+          }
+          return pattern;
+        };
+    List<Addresses.DomainPattern> linkDomains = web == null ? Collections.<Addresses.DomainPattern>emptyList() : or(web.list("link_domains", readPattern), Collections.<Addresses.DomainPattern>emptyList());
+    this.webLinkDomains = linkDomains;
     this.webDomains =
         web == null
             ? Collections.<Addresses.DomainPattern>emptyList()
@@ -533,8 +588,17 @@ public final class SigningRules {
                 web.list(
                     "domains",
                     (value, line, name) -> {
-                      Addresses.DomainPattern pattern = Addresses.readDomainPattern(value);
-                      if (pattern == null) throw new RulesException("\"" + value + "\" isn't a domain: write it in lowercase, like payease.com or \"*.payease.com\" (punycode for other scripts)", line);
+                      Addresses.DomainPattern pattern = readPattern.read(value, line, name);
+                      // Where a link on a Clikgate link domain leads is decided by Clikgate when it is opened
+                      if (Addresses.isClikgateLinkHost(pattern.host)) {
+                        throw new RulesException("\"" + value + "\" is a Clikgate link domain. Its links go into a message as Clikgate link buttons, whose destination is signed; it can't be an allowed web domain", line);
+                      }
+                      // The same host can't be both. A wildcard may reach over a link domain: the link domain then wins
+                      for (Addresses.DomainPattern item : linkDomains) {
+                        if (item.host.equals(pattern.host) && item.subdomains == pattern.subdomains) {
+                          throw new RulesException("\"" + value + "\" is in \"web.link_domains\" too. A domain is either one whose pages you serve yourself or one that Clikgate serves links on", line);
+                        }
+                      }
                       return pattern;
                     }),
                 Collections.<Addresses.DomainPattern>emptyList());
@@ -559,7 +623,7 @@ public final class SigningRules {
                     "schemes",
                     (value, line, name) -> {
                       if (!APP_SCHEME.matcher(value).matches()) throw new RulesException("\"" + value + "\" isn't an app link scheme: write it like payease", line);
-                      if (UNSAFE_SCHEMES.contains(value)) throw new RulesException("\"" + value + "\" can't be listed as your app's scheme", line);
+                      if (data.unsafeSchemes.contains(value)) throw new RulesException("\"" + value + "\" can't be listed as your app's scheme", line);
                       return value;
                     }),
                 Collections.<String>emptyList());
@@ -588,7 +652,7 @@ public final class SigningRules {
                 }),
             Collections.<Addresses.ActionPattern>emptyList());
 
-    Reader text = top.group("text", Arrays.asList("secret_requests", "blocked_words", "allowed_phrases", "contact_details", "placeholders"));
+    Reader text = top.group("text", Arrays.asList("secret_requests", "blocked_words", "allowed_phrases", "contact_details", "placeholders", "translation_keys"));
     Reader requestsGroup = text == null ? null : text.group("secret_requests", Arrays.asList("languages", "secret_words", "request_words"));
     List<String> requestLanguages =
         requestsGroup == null
@@ -619,13 +683,26 @@ public final class SigningRules {
                       return value;
                     }),
                 new ArrayList<>(data.placeholders));
+    this.translationKeys =
+        text == null
+            ? Collections.<String>emptyList()
+            : or(
+                text.list(
+                    "translation_keys",
+                    (value, line, name) -> {
+                      if (!TRANSLATION_KEY.matcher(value).matches()) {
+                        throw new RulesException("\"" + value + "\" isn't a text key of your app: write it like onboarding.title, or onboarding.* for every key that starts so", line);
+                      }
+                      return value;
+                    }),
+                Collections.<String>emptyList());
 
     this.languages =
         top.list(
             "languages",
             (value, line, name) -> {
               if (!LANGUAGE.matcher(value).matches()) throw new RulesException("\"" + value + "\" isn't a language code: write it like en, yo or en-NG", line);
-              return value.toLowerCase(Locale.ROOT);
+              return Js.asciiLower(value);
             });
 
     Reader publishers = top.group("publishers", Arrays.asList("email_domains", "roles"));
@@ -648,9 +725,9 @@ public final class SigningRules {
                   return value;
                 });
 
-    Reader approval = top.group("approval", Arrays.asList("test_messages", "timeout_hours", "webhook", "links"));
+    Reader approval = top.group("approval", Arrays.asList("test_messages", "live_previews", "timeout_hours", "webhook", "links"));
     Reader webhookGroup = approval == null ? null : approval.group("webhook", Arrays.asList("url", "secret_env"));
-    Reader linksGroup = approval == null ? null : approval.group("links", Arrays.asList("base_url", "slack_webhook_env", "notify_webhook"));
+    Reader linksGroup = approval == null ? null : approval.group("links", Arrays.asList("base_url", "slack_webhook_env", "notify_webhook", "notify_secret_env", "image_hosts", "max_per_hour"));
     String hookUrl = null;
     String hookSecret = null;
     if (webhookGroup != null) {
@@ -661,14 +738,24 @@ public final class SigningRules {
     String base = null;
     String slackEnv = null;
     String notify = null;
+    String notifySecretEnv = null;
+    List<Addresses.DomainPattern> imageHosts = Collections.<Addresses.DomainPattern>emptyList();
+    int maxPerHour = 30;
     if (linksGroup != null) {
       Found baseFound = required(linksGroup, "base_url", "approval.links");
       Found slack = linksGroup.text("slack_webhook_env");
       Found notifyFound = linksGroup.text("notify_webhook");
+      Found notifySecret = linksGroup.text("notify_secret_env");
       if (slack == null && notifyFound == null) throw new RulesException("\"approval.links\" needs \"slack_webhook_env\" or \"notify_webhook\": where the links are sent");
+      if (notifyFound != null && notifySecret == null) {
+        throw new RulesException("\"approval.links.notify_webhook\" needs \"notify_secret_env\": the variable that holds the secret its calls are signed with", notifyFound.line);
+      }
       base = httpsUrl(baseFound.value, baseFound.line, "approval.links.base_url");
       slackEnv = slack == null ? null : envName(slack, "approval.links.slack_webhook_env");
       notify = notifyFound == null ? null : httpsUrl(notifyFound.value, notifyFound.line, "approval.links.notify_webhook");
+      notifySecretEnv = notifySecret == null ? null : envName(notifySecret, "approval.links.notify_secret_env");
+      imageHosts = or(linksGroup.list("image_hosts", readPattern), Collections.<Addresses.DomainPattern>emptyList());
+      maxPerHour = linksGroup.whole("max_per_hour", 1, 1000, 30);
     }
     if (hookUrl != null && base != null) throw new RulesException("\"approval\" takes \"webhook\" or \"links\", not both");
     this.webhookUrl = hookUrl;
@@ -676,8 +763,11 @@ public final class SigningRules {
     this.linksBaseUrl = base;
     this.linksSlackWebhookEnv = slackEnv;
     this.linksNotifyWebhook = notify;
+    this.linksNotifySecretEnv = notifySecretEnv;
+    this.linksImageHosts = imageHosts;
+    this.linksMaxPerHour = maxPerHour;
 
-    Reader limits = top.group("limits", Collections.singletonList("requests_per_hour"));
+    Reader limits = top.group("limits", Arrays.asList("requests_per_hour", "max_days"));
 
     Reader keysGroup = top.group("keys", Arrays.asList("live", "backup", "test"));
     Each<String> reference =
@@ -716,8 +806,10 @@ public final class SigningRules {
     for (Addresses.DomainPattern pattern : webDomains) domainTexts.add(pattern.toString());
     this.contacts = TextRules.contactAllowances(contactList, domainTexts);
     this.approvalTestMessages = approval != null && approval.flag("test_messages", false);
+    this.approvalLivePreviews = approval == null || approval.flag("live_previews", true);
     this.approvalTimeoutHours = approval == null ? 72 : approval.whole("timeout_hours", 1, 720, 72);
     this.requestsPerHour = limits == null ? 0 : limits.whole("requests_per_hour", 0, 1_000_000, 0);
+    this.maxDays = limits == null ? 90 : limits.whole("max_days", 1, 90, 90);
     this.source = source;
 
     Map<String, @Nullable Object> s = new LinkedHashMap<>();
@@ -725,6 +817,9 @@ public final class SigningRules {
     s.put("organization", organization);
     Map<String, @Nullable Object> w = new LinkedHashMap<>();
     w.put("domains", new ArrayList<Object>(domainTexts));
+    List<Object> linkTexts = new ArrayList<>();
+    for (Addresses.DomainPattern pattern : webLinkDomains) linkTexts.add(pattern.toString());
+    w.put("link_domains", linkTexts);
     w.put("parameters", new ArrayList<Object>(webParameters));
     s.put("web", w);
     Map<String, @Nullable Object> a = new LinkedHashMap<>();
@@ -743,6 +838,7 @@ public final class SigningRules {
     for (Addresses.ActionPattern p : customActions) actions.add(p.toMap());
     s.put("custom_actions", actions);
     s.put("placeholders", new ArrayList<Object>(placeholders));
+    s.put("translation_keys", new ArrayList<Object>(translationKeys));
     s.put("languages", languages == null ? null : new ArrayList<Object>(languages));
     Map<String, @Nullable Object> pub = new LinkedHashMap<>();
     pub.put("email_domains", emailDomains == null ? null : new ArrayList<Object>(emailDomains));
@@ -750,6 +846,7 @@ public final class SigningRules {
     s.put("publishers", pub);
     Map<String, @Nullable Object> ap = new LinkedHashMap<>();
     ap.put("test_messages", approvalTestMessages);
+    ap.put("live_previews", approvalLivePreviews);
     ap.put("timeout_hours", (long) approvalTimeoutHours);
     Map<String, @Nullable Object> hook = null;
     if (webhookUrl != null) {
@@ -764,11 +861,17 @@ public final class SigningRules {
       links.put("base_url", linksBaseUrl);
       links.put("slack_webhook_env", linksSlackWebhookEnv);
       links.put("notify_webhook", linksNotifyWebhook);
+      links.put("notify_secret_env", linksNotifySecretEnv);
+      List<Object> hosts = new ArrayList<>();
+      for (Addresses.DomainPattern pattern : linksImageHosts) hosts.add(pattern.toString());
+      links.put("image_hosts", hosts);
+      links.put("max_per_hour", (long) linksMaxPerHour);
     }
     ap.put("links", links);
     s.put("approval", ap);
     Map<String, @Nullable Object> lim = new LinkedHashMap<>();
     lim.put("requests_per_hour", (long) requestsPerHour);
+    lim.put("max_days", (long) maxDays);
     s.put("limits", lim);
     if (keys == null) {
       s.put("keys", null);
@@ -785,12 +888,53 @@ public final class SigningRules {
 
   /** Parses the text of a settings file. Throws {@link RulesException} with the line of the first problem. */
   public static SigningRules parse(String yaml) {
+    if (!Bytes.isWellFormed(yaml)) throw new RulesException("the settings must be UTF-8 text");
     return new SigningRules(new YamlParser(lines(yaml)).document(), "sha256:" + Bytes.hexEncode(Bytes.sha256(Bytes.utf8(yaml))));
   }
 
-  /** Settings given in code, in the shape of the file ({@code {"web": {"domains": [...]}, ...}}). */
+  /** Parses the bytes of a settings file. Bytes that aren't valid UTF-8 stop the load. */
+  public static SigningRules parse(byte[] yaml) {
+    String text = Bytes.utf8Decode(yaml);
+    if (text == null) throw new RulesException("the settings must be UTF-8 text");
+    return new SigningRules(new YamlParser(lines(text)).document(), "sha256:" + Bytes.hexEncode(Bytes.sha256(yaml)));
+  }
+
+  /**
+   * Settings given in code, in the shape of the file ({@code {"web": {"domains": [...]}, ...}}). A null value is a
+   * setting that wasn't given. They are named by {@code sha256:} and the SHA-256 of the canonical JSON of what was
+   * given.
+   */
   public static SigningRules fromMap(Map<String, ?> settings) {
-    return new SigningRules(fromObject(settings, ""), "sha256:" + Bytes.hexEncode(Bytes.sha256(Bytes.utf8(Json.stringify(settings)))));
+    // Checked first, so that the digest is only ever made of settings that read
+    Node tree = fromObject(settings, "");
+    new SigningRules(tree, "");
+    String written;
+    try {
+      written = CanonicalJson.write(given(settings));
+    } catch (CanonicalException e) {
+      throw new RulesException("the settings hold a value that has no canonical form (a control character, or half of a pair)");
+    }
+    return new SigningRules(tree, "sha256:" + Bytes.hexEncode(Bytes.sha256(Bytes.utf8(written))));
+  }
+
+  /** Settings given in code as plain JSON values, without what wasn't given. */
+  private static @Nullable Object given(@Nullable Object value) {
+    if (value instanceof String || value instanceof Boolean) return value;
+    if (value instanceof Map) {
+      Map<String, @Nullable Object> out = new LinkedHashMap<>();
+      for (Map.Entry<?, ?> e : ((Map<?, ?>) value).entrySet()) {
+        if (e.getValue() != null) out.put(String.valueOf(e.getKey()), given(e.getValue()));
+      }
+      return out;
+    }
+    if (value instanceof List) {
+      List<@Nullable Object> out = new ArrayList<>();
+      for (Object item : (List<?>) value) {
+        if (item != null) out.add(given(item));
+      }
+      return out;
+    }
+    return Js.whole(value);
   }
 
   /** The built-in rules: what applies when no settings file is given. */

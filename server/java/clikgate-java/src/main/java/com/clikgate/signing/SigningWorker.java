@@ -83,7 +83,9 @@ public final class SigningWorker {
   }
 
   private void answer(SigningApi.Leased leased) throws Exception {
-    SigningResponse response = signer.handle(leased.getRequest());
+    // Only the modes this server's API key covers: Clikgate is told which they are, and isn't taken at its word
+    List<String> served = api.mode().equals("live") ? java.util.Arrays.asList("live", "test") : java.util.Collections.singletonList("test");
+    SigningResponse response = signer.handle(leased.getRequest(), served);
     String taken = api.result(response.getId(), leased.getLeaseId(), response);
     if (taken.equals("signature_rejected")) {
       logger.error("signing_signature_rejected", "Clikgate signing: Clikgate didn't accept this server's signature. The public keys in Settings › Signing don't match the keys loaded here");
@@ -118,6 +120,7 @@ public final class SigningWorker {
     info.put("sdk", sdk);
     info.put("mode", status.getMode());
     info.put("rules", status.getRulesDigest());
+    info.put("tables", status.getTables());
     body.put("signer", info);
     return body;
   }
@@ -131,19 +134,24 @@ public final class SigningWorker {
     if (modes.isEmpty()) return 0;
     SigningApi.LeaseAnswer lease = api.lease(leaseBody(modes));
     signer.noteRevoked(lease.getRevokedKeyIds());
-    for (SigningApi.Leased leased : lease.getRequests()) {
+    // At most what was asked for, one after another: a poll never costs more than its requests, and never all at once
+    List<SigningApi.Leased> requests = lease.getRequests().size() > maxRequests ? lease.getRequests().subList(0, maxRequests) : lease.getRequests();
+    for (SigningApi.Leased leased : requests) {
       try {
         answer(leased);
       } catch (Exception e) {
         logger.warn("signing_result_failed", "Clikgate signing: an answer couldn't be sent; Clikgate will offer the request again");
       }
     }
-    return lease.getRequests().size();
+    return requests.size();
   }
 
   /** Starts polling on a daemon thread. It never throws and never keeps the JVM alive. */
   public synchronized void start() {
     if (running) return;
+    if (api.mode().equals("test") && !signer.signingKeys("live").isEmpty()) {
+      logger.warn("signing_test_api_key", "Clikgate signing: this server holds a live signing key but is connected with a test API key. It takes Test requests only; a Live request is refused here");
+    }
     running = true;
     Thread t = new Thread(this::run, "clikgate-signing");
     t.setDaemon(true);

@@ -4,7 +4,6 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Paths;
-import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.EnumMap;
@@ -14,7 +13,10 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.BiFunction;
+import java.util.function.Consumer;
 import java.util.function.Function;
+import java.util.function.LongSupplier;
 import java.util.regex.Pattern;
 import org.jspecify.annotations.Nullable;
 
@@ -32,16 +34,32 @@ public final class Signer {
 
   private static final Pattern VAULT = Pattern.compile("^(gcp-kms|aws-kms|azure-kv)://");
   private static final Pattern REQUEST_KEY = Pattern.compile("cgrk_[a-z2-7]{52}");
-  private static final Pattern ENV_SPLIT = Pattern.compile("[\\s,\\u00a0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000\\ufeff]+");
+  /** The warning a start carries while any app page may be opened and none is listed. */
+  public static final String OPEN_PATHS_WARNING =
+      "Clikgate signing: your signing settings list no app pages, so a message may open any page of your app, with whatever its path holds. If a page of your app takes a value from its path (a recipient, an amount), list your pages under \"app.paths\" and set \"app.other_paths: refuse\".";
 
   private final Map<SigningKeyRole, List<SigningKey>> slots;
   private final SigningRules rules;
   private final String keysFrom;
   private final String rulesName;
-  private final SigningOptions options;
   private final @Nullable List<RouteChecks.AddressRange> allowedRanges;
+  private final int trustedProxies;
   private final Set<String> revoked = ConcurrentHashMap.newKeySet();
-  private final ArrayDeque<Long> recent = new ArrayDeque<>();
+  /** Request IDs counted against the hourly limit, with the second each was first seen, oldest first. */
+  private final Map<String, Long> recent = new LinkedHashMap<>();
+  private final Approval.NotifiedMemory notified = new Approval.NotifiedMemory();
+
+  // Only what deciding needs: never the options object, which may hold key text
+  private final @Nullable SigningLogger logger;
+  private final @Nullable LongSupplier now;
+  private final String sdk;
+  private final @Nullable ApprovalCallback approve;
+  private final @Nullable Consumer<DecisionRecord> onDecision;
+  private final @Nullable HttpFetch fetch;
+  /** Reads secrets and addresses by name when they are needed; none is ever a field of this object. */
+  private final transient Function<String, @Nullable String> secret;
+  /** The request key is kept in a closure, never in a field that a debugger or a serialiser would show. */
+  private final transient @Nullable BiFunction<byte[], @Nullable String, @Nullable String> checkRouteSignature;
 
   private Signer(
       Map<SigningKeyRole, List<SigningKey>> slots,
@@ -49,26 +67,43 @@ public final class Signer {
       String keysFrom,
       String rulesName,
       SigningOptions options,
-      @Nullable List<RouteChecks.AddressRange> allowedRanges) {
+      @Nullable List<RouteChecks.AddressRange> allowedRanges,
+      @Nullable String requestKey,
+      int trustedProxies) {
     this.slots = slots;
     this.rules = rules;
     this.keysFrom = keysFrom;
     this.rulesName = rulesName;
-    this.options = options;
     this.allowedRanges = allowedRanges;
+    this.trustedProxies = trustedProxies;
+    this.logger = options.logger;
+    this.now = options.now;
+    this.sdk = options.sdk != null ? options.sdk : "clikgate-signing/" + CORE_VERSION;
+    this.approve = options.approve;
+    this.onDecision = options.onDecision;
+    this.fetch = options.fetch;
+    this.secret = env(options);
+    this.checkRouteSignature = requestKey == null ? null : routeCheck(requestKey, this);
+  }
+
+  private static BiFunction<byte[], @Nullable String, @Nullable String> routeCheck(String requestKey, Signer signer) {
+    return (body, header) -> RouteChecks.checkRequestSignature(body, header, requestKey, signer.nowSeconds());
   }
 
   private SigningLogger logger() {
-    return options.logger != null ? options.logger : SigningLogger.NONE;
+    return logger != null ? logger : SigningLogger.NONE;
   }
 
-  private Function<String, @Nullable String> env() {
-    return options.env != null ? options.env : System::getenv;
+  void log(String level, String code, String message) {
+    if (level.equals("error")) logger().error(code, message);
+    else if (level.equals("warn")) logger().warn(code, message);
+    else if (level.equals("info")) logger().info(code, message);
+    else logger().debug(code, message);
   }
 
   /** Seconds since 1970, from the clock the signer was given. */
   public long nowSeconds() {
-    long millis = options.now != null ? options.now.getAsLong() : System.currentTimeMillis();
+    long millis = now != null ? now.getAsLong() : System.currentTimeMillis();
     return Math.floorDiv(millis, 1000L);
   }
 
@@ -76,14 +111,32 @@ public final class Signer {
     return rules;
   }
 
-  /** The request key of the signing route, or null when none is set. */
-  public @Nullable String requestKey() {
-    String key = options.requestKey != null ? options.requestKey : env().apply("CLIKGATE_SIGNING_REQUEST_KEY");
-    return key == null || key.isEmpty() ? null : key;
+  /** True when a request key is set, which turns the signing route on. */
+  public boolean hasRequestKey() {
+    return checkRouteSignature != null;
+  }
+
+  /**
+   * Checks the {@code Clikgate-Signature} header of a request to the signing route against this signer's request key.
+   * Null when it is good, else why not. The key itself never leaves the signer.
+   */
+  public @Nullable String routeSignatureProblem(byte[] body, @Nullable String header) {
+    return checkRouteSignature == null ? "no_matching_signature" : checkRouteSignature.apply(body, header);
+  }
+
+  /** What a signer shows of itself: key IDs, the mode and the rules. Never a key. */
+  @Override
+  public String toString() {
+    return "Signer(" + Json.stringify(status().toMap()) + ")";
+  }
+
+  /** The Unicode version and the version of the tables the text rules use: {@code 18.0.0-1}. */
+  public static String tables() {
+    return TextData.get().unicodeVersion + "-" + TextData.get().tableVersion;
   }
 
   int trustedProxies() {
-    return options.trustedProxies != null ? options.trustedProxies : 0;
+    return trustedProxies;
   }
 
   @Nullable List<RouteChecks.AddressRange> allowedRanges() {
@@ -146,7 +199,7 @@ public final class Signer {
         keys.add(new SigningStatus.Key(p.getKeyId(), p.getRole(), p.getAlgorithm().wire(), key.source(), revoked.contains(p.getKeyId())));
       }
     }
-    return new SigningStatus(keys, keysFrom, rules.mode, rulesName, rules.source);
+    return new SigningStatus(keys, keysFrom, rules.mode, rulesName, rules.source, tables());
   }
 
   /**
@@ -178,18 +231,23 @@ public final class Signer {
     return String.join(", ", out);
   }
 
-  /** Logs the start-up line once (and, in automatic mode, its warning). */
+  /**
+   * Logs the start-up line, and the warnings a set-up carries: automatic mode, and app pages left open. Called once per
+   * process by whatever starts the signer, when the first way for requests to arrive starts.
+   */
   public void announce(@Nullable String transport) {
     logger().info("signing_on", startupLine(transport));
     if (rules.mode.equals("automatic")) logger().warn("signing_automatic_mode", AUTOMATIC_WARNING);
+    else if (rules.appPaths.isEmpty() && rules.otherPaths.equals("allow")) logger().warn("signing_app_paths_open", OPEN_PATHS_WARNING);
   }
 
   private Map<String, @Nullable Object> info() {
     Map<String, @Nullable Object> out = new LinkedHashMap<>();
     out.put("core", CORE_VERSION);
-    out.put("sdk", options.sdk != null ? options.sdk : "clikgate-signing/" + CORE_VERSION);
+    out.put("sdk", sdk);
     out.put("mode", rules.mode);
     out.put("rules", rules.source);
+    out.put("tables", tables());
     return out;
   }
 
@@ -238,10 +296,11 @@ public final class Signer {
             codes,
             kids,
             request == null ? 0 : request.documents.size());
+    // A log line carries internal IDs only: the publisher's email goes to onDecision, not to the log
     logger().debug("signing_decision", "Clikgate signing: request " + record.getRequestId() + " " + record.getStatus());
-    if (options.onDecision != null) {
+    if (onDecision != null) {
       try {
-        options.onDecision.accept(record);
+        onDecision.accept(record);
       } catch (RuntimeException e) {
         logger().error("signing_on_decision_failed", "Clikgate signing: the onDecision callback threw");
       }
@@ -252,21 +311,29 @@ public final class Signer {
     List<String> emailDomains = rules.emailDomains;
     List<String> roles = rules.roles;
     SigningRequest.Person publisher = request.publisher;
-    if (publisher.type.equals("api_key")) return roles == null || roles.contains("api_key");
+    // As soon as either list is set, an API key publishes only when the roles list api_key
+    if (publisher.type.equals("api_key")) return roles == null ? emailDomains == null : roles.contains("api_key");
     if (roles != null && !roles.contains(publisher.role == null ? "" : publisher.role)) return false;
     if (emailDomains != null) {
-      String email = (publisher.email == null ? "" : publisher.email).toLowerCase(java.util.Locale.ROOT);
+      // The part after the "@", with A to Z as a to z and nothing else changed
+      String email = Js.asciiLower(publisher.email == null ? "" : publisher.email);
       return emailDomains.contains(email.substring(email.lastIndexOf('@') + 1));
     }
     return true;
   }
 
-  private synchronized boolean withinLimit(long nowSeconds) {
+  /**
+   * The hourly limit counts requests, not offers: a request that was counted, or that comes back with this signer's
+   * own state token because it is waiting for approval, is never counted again.
+   */
+  private synchronized boolean withinLimit(SigningRequest request, long nowSeconds, boolean waiting) {
     int limit = rules.requestsPerHour;
     if (limit == 0) return true;
-    while (!recent.isEmpty() && recent.peekFirst() <= nowSeconds - 3600) recent.pollFirst();
+    java.util.Iterator<Map.Entry<String, Long>> oldest = recent.entrySet().iterator();
+    while (oldest.hasNext() && oldest.next().getValue() <= nowSeconds - 3600) oldest.remove();
+    if (waiting || recent.containsKey(request.id)) return true;
     if (recent.size() >= limit) return false;
-    recent.addLast(nowSeconds);
+    recent.put(request.id, nowSeconds);
     return true;
   }
 
@@ -283,24 +350,35 @@ public final class Signer {
    * throws {@link SigningUnavailableException} only when a key couldn't sign.
    */
   public SigningResponse handle(@Nullable Object value) {
+    return handle(value, null);
+  }
+
+  /**
+   * Decides one signing request, for a caller that takes requests for {@code modes} only (the outgoing connection
+   * passes what its API key covers): a request for another mode is refused with {@code mode_not_served}.
+   */
+  public SigningResponse handle(@Nullable Object value, @Nullable List<String> modes) {
     SigningRequest.Read read = SigningRequest.read(value);
     if (read.request == null) {
       SigningResponse response = refused(read.id, read.reason == null ? Reason.invalidRequest() : read.reason);
       record(null, response);
       return response;
     }
-    SigningResponse response = decide(read.request);
+    SigningResponse response = decide(read.request, modes);
     record(read.request, response);
     return response;
   }
 
-  private SigningResponse decide(SigningRequest request) {
+  private SigningResponse decide(SigningRequest request, @Nullable List<String> modes) {
     long now = nowSeconds();
     boolean enforce = !rules.mode.equals("automatic");
     if (request.expiresAt < now) return refused(request.id, Reason.requestExpired());
     if (rules.organization != null && !request.organizationId.equals(rules.organization)) return refused(request.id, Reason.organizationMismatch(Reason.Where.NONE));
+    if (modes != null && !modes.contains(request.mode)) return refused(request.id, Reason.modeNotServed(request.mode));
     if (enforce && !request.purpose.equals("setup_check") && !publisherAllowed(request)) return refused(request.id, Reason.publisherNotAllowed());
-    if (!withinLimit(now)) return refused(request.id, Reason.rateLimited());
+    List<SigningKey> keys = signingKeys(request.mode);
+    String digest = Documents.documentsDigest(request.documents);
+    if (!withinLimit(request, now, Approval.isHeldAlready(request, digest, keys))) return refused(request.id, Reason.rateLimited());
 
     List<Reason> found = new ArrayList<>();
     String purpose = request.purpose.equals("setup_check") ? "setup-check" : "inapp-message";
@@ -311,7 +389,16 @@ public final class Signer {
       else if (!check.getDocument().getOrg().equals(request.organizationId)) found.add(Reason.organizationMismatch(Reason.Where.of(0, "/org")));
       else if (!check.getDocument().getMode().equals(request.mode)) found.add(Reason.modeMismatch(Reason.Where.of(0, "/mode")));
     } else {
-      for (int index = 0; index < request.documents.size(); index++) {
+      List<String> linkDomains = new ArrayList<>();
+      Object given = request.info.get("link_domains");
+      if (given instanceof List) {
+        for (Object item : (List<?>) given) {
+          if (linkDomains.size() >= 50) break;
+          if (item instanceof String) linkDomains.add((String) item);
+        }
+      }
+      long maxSeconds = rules.maxDays * 86_400L;
+      for (int index = 0; index < request.documents.size() && found.size() < Reason.MAX_REASONS; index++) {
         String text = request.documents.get(index);
         Documents.Read<Documents.MessageDocument> document = Documents.readMessage(text);
         if (!document.isOk()) {
@@ -325,12 +412,18 @@ public final class Signer {
         else if (!d.getMode().equals(request.mode)) found.add(Reason.modeMismatch(Reason.Where.of(index, "/mode")));
         else if (d.isPreview() != request.purpose.equals("preview")) found.add(Reason.invalidDocument(Reason.Where.of(index, "/preview")));
         else if (notAfter != null && notAfter <= now) found.add(Reason.alreadyEnded(Reason.Where.of(index, "/not_after")));
-        else found.addAll(MessageChecks.check(d, rules, index, enforce));
+        // A preview in a Live app is for one phone and half an hour, in every mode: that is what makes it a preview
+        else if (d.isPreview() && d.getMode().equals("live") && notAfter != null && notAfter - now > Documents.LIVE_PREVIEW_SECONDS + Documents.LIVE_PREVIEW_CLOCK_SECONDS) {
+          found.add(Reason.previewTooLong(Reason.Where.of(index, "/not_after")));
+        }
+        // A signature is good for a limited time: a message with no end, or a longer one, is asked for again
+        else if (enforce && (notAfter == null || notAfter - Math.max(now, d.getNotBefore() == null ? now : d.getNotBefore()) > maxSeconds)) {
+          found.add(Reason.windowTooLong(Reason.Where.of(index, "/not_after"), rules.maxDays));
+        } else found.addAll(MessageChecks.check(d, rules, index, enforce, linkDomains));
       }
     }
     if (!found.isEmpty()) return refused(request.id, found);
 
-    List<SigningKey> keys = signingKeys(request.mode);
     if (keys.isEmpty()) {
       boolean wasRevoked = false;
       if (request.mode.equals("live")) {
@@ -339,20 +432,24 @@ public final class Signer {
       return refused(request.id, wasRevoked ? Reason.signingKeyRevoked() : Reason.noKeyForMode(request.mode));
     }
 
-    if (rules.mode.equals("approval") && !request.purpose.equals("setup_check") && (request.mode.equals("live") || rules.approvalTestMessages)) {
+    // What waits for a person: Live messages; previews in a Live app unless the settings say otherwise; Test messages
+    // only when the settings ask for it
+    boolean waits = request.mode.equals("test") ? rules.approvalTestMessages : !request.purpose.equals("preview") || rules.approvalLivePreviews;
+    if (rules.mode.equals("approval") && !request.purpose.equals("setup_check") && waits) {
       Approval.Outcome outcome;
       try {
         Approval.Context context =
             new Approval.Context(
                 request,
-                Documents.documentsDigest(request.documents),
+                digest,
                 keys,
                 now,
                 rules,
-                options.approve,
-                env(),
+                approve,
+                secret,
                 fetch(),
-                (code, message) -> logger().warn(code, "Clikgate signing: " + message));
+                (code, message) -> logger().warn(code, "Clikgate signing: " + message),
+                notified);
         outcome = Approval.step(context);
       } catch (Exception e) {
         // The key couldn't sign the approval state token: the request is offered again
@@ -398,13 +495,13 @@ public final class Signer {
 
   private SigningUnavailableException unavailable(SigningRequest request, Exception e) {
     // The key (a vault, usually) couldn't sign. That is not a refusal: the request stays open and is tried again
-    String why = e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage();
+    String why = SigningRules.redact(e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage());
     logger().error("signing_failed", "Clikgate signing: request " + request.id + " could not be signed: " + why);
     return new SigningUnavailableException(why);
   }
 
   HttpFetch fetch() {
-    return options.fetch != null ? options.fetch : TransportFetch.DEFAULT;
+    return fetch != null ? fetch : TransportFetch.DEFAULT;
   }
 
   /** A revocation notice: the canonical text, its signature by the backup key, and the revoked key's ID. */
@@ -505,11 +602,34 @@ public final class Signer {
     }
   }
 
-  private static List<Object> fromEnv(@Nullable String value) {
-    List<Object> out = new ArrayList<>();
+  /** The keys in one text: several may stand in it, separated by commas, spaces, tabs or line breaks, and nothing else. */
+  public static List<String> splitKeyList(@Nullable String value) {
+    List<String> out = new ArrayList<>();
     if (value == null) return out;
-    for (String item : ENV_SPLIT.split(value, -1)) {
-      if (!item.isEmpty()) out.add(item);
+    StringBuilder item = new StringBuilder();
+    for (int i = 0; i <= value.length(); i++) {
+      char c = i < value.length() ? value.charAt(i) : ',';
+      if (c == ' ' || c == '\t' || c == '\r' || c == '\n' || c == ',') {
+        if (item.length() > 0) out.add(item.toString());
+        item.setLength(0);
+      } else {
+        item.append(c);
+      }
+    }
+    return out;
+  }
+
+  private static List<Object> fromEnv(@Nullable String value) {
+    return new ArrayList<Object>(splitKeyList(value));
+  }
+
+  /** A key option as given in code: texts may hold several keys; keys of one's own stand as they are. */
+  private static List<Object> fromCode(@Nullable List<Object> given) {
+    List<Object> out = new ArrayList<>();
+    if (given == null) return out;
+    for (Object item : given) {
+      if (item instanceof String) out.addAll(splitKeyList((String) item));
+      else if (item != null) out.add(item);
     }
     return out;
   }
@@ -529,13 +649,18 @@ public final class Signer {
       if (given instanceof Map) return new Object[] {SigningRules.fromMap((Map<String, ?>) given), "code"};
       String path = given instanceof String ? (String) given : env(options).apply("CLIKGATE_SIGNING_RULES");
       if (path == null || path.isEmpty()) return new Object[] {SigningRules.builtIn(), "built-in"};
-      String text;
+      SigningRules parsed;
       try {
-        text = options.readFile != null ? options.readFile.apply(path) : new String(Files.readAllBytes(Paths.get(path)), StandardCharsets.UTF_8);
-      } catch (IOException | RuntimeException e) {
+        // The file's bytes, so that a file that isn't UTF-8 stops the load instead of being read with repairs
+        if (options.readFile != null) parsed = SigningRules.parse(options.readFile.apply(path));
+        else parsed = SigningRules.parse(Files.readAllBytes(Paths.get(path)));
+      } catch (IOException | SigningRules.RulesException e) {
+        if (e instanceof SigningRules.RulesException) throw (SigningRules.RulesException) e;
+        throw new SigningConfigurationException("signing_rules_invalid", "The signing settings file can't be read: " + path);
+      } catch (RuntimeException e) {
         throw new SigningConfigurationException("signing_rules_invalid", "The signing settings file can't be read: " + path);
       }
-      return new Object[] {SigningRules.parse(text), path};
+      return new Object[] {parsed, SigningRules.redact(path)};
     } catch (SigningRules.RulesException e) {
       throw new SigningConfigurationException("signing_rules_invalid", e.getMessage());
     }
@@ -546,10 +671,14 @@ public final class Signer {
     SigningRules rules = (SigningRules) read[0];
     Map<SigningKeyRole, List<Object>> slots = new EnumMap<>(SigningKeyRole.class);
     String keysFrom;
-    if (options.key != null || options.backupKey != null || options.testKey != null) {
-      slots.put(SigningKeyRole.LIVE, options.key == null ? new ArrayList<Object>() : new ArrayList<>(options.key));
-      slots.put(SigningKeyRole.BACKUP, options.backupKey == null ? new ArrayList<Object>() : new ArrayList<>(options.backupKey));
-      slots.put(SigningKeyRole.TEST, options.testKey == null ? new ArrayList<Object>() : new ArrayList<>(options.testKey));
+    // First match wins, and sources are never mixed: keys in code, then the settings file's, then the environment's
+    List<Object> live = fromCode(options.key);
+    List<Object> backupKeys = fromCode(options.backupKey);
+    List<Object> test = fromCode(options.testKey);
+    if (live.size() + backupKeys.size() + test.size() > 0) {
+      slots.put(SigningKeyRole.LIVE, live);
+      slots.put(SigningKeyRole.BACKUP, backupKeys);
+      slots.put(SigningKeyRole.TEST, test);
       keysFrom = "code";
     } else if (rules.keys != null && rules.keys.get(SigningKeyRole.LIVE).size() + rules.keys.get(SigningKeyRole.BACKUP).size() + rules.keys.get(SigningKeyRole.TEST).size() > 0) {
       for (SigningKeyRole role : SigningKeyRole.values()) slots.put(role, new ArrayList<Object>(rules.keys.get(role)));
@@ -592,14 +721,14 @@ public final class Signer {
     if (VAULT.matcher(text).find()) return null;
     SigningSecretKey secret;
     try {
-      secret = SigningKeys.parseSecretKey(TextRules.jsTrim(text));
+      secret = SigningKeys.parseSecretKey(text);
     } catch (KeyException e) {
       // The key's own text never reaches the message
       throw new SigningConfigurationException("signing_key_invalid", "signing." + slotName(slot) + ": " + e.getMessage());
     }
     if (!slotRoles(slot).contains(secret.getRole())) {
       throw new SigningConfigurationException(
-          "signing_key_wrong_slot", "signing." + slotName(slot) + " holds a " + secret.getRole().wire() + " key (cgsk_" + secret.getRole().wire() + "_). It takes " + roleList(slot, true) + " keys");
+          "signing_key_wrong_slot", "signing." + slotName(slot) + " holds a " + secret.getRole().wire() + " key. It takes " + roleList(slot, false) + " keys");
     }
     if (!SigningKeys.available(secret.getAlgorithm())) {
       throw new SigningConfigurationException(
@@ -631,11 +760,23 @@ public final class Signer {
     return out;
   }
 
-  private static void checkRequestKey(SigningOptions options) {
+  private static @Nullable String readRequestKey(SigningOptions options) {
     String key = options.requestKey != null ? options.requestKey : env(options).apply("CLIKGATE_SIGNING_REQUEST_KEY");
-    if (key != null && !key.isEmpty() && !REQUEST_KEY.matcher(key).matches()) {
+    if (key == null || key.isEmpty()) return null;
+    if (!REQUEST_KEY.matcher(key).matches()) {
       throw new SigningConfigurationException("signing_request_key_invalid", "signing.request_key must be the request key from Settings › Signing (it starts with cgrk_)");
     }
+    return key;
+  }
+
+  /** How many proxies of the organisation's own stand in front of the route: the option, else {@code CLIKGATE_SIGNING_TRUSTED_PROXIES}. */
+  private static int readTrustedProxies(SigningOptions options) {
+    if (options.trustedProxies != null) {
+      int given = options.trustedProxies;
+      return given >= 0 && given <= 9 ? given : 0;
+    }
+    String text = env(options).apply("CLIKGATE_SIGNING_TRUSTED_PROXIES");
+    return text != null && text.length() == 1 && text.charAt(0) >= '0' && text.charAt(0) <= '9' ? text.charAt(0) - '0' : 0;
   }
 
   private static void approvalReady(SigningRules rules, SigningOptions options) {
@@ -659,7 +800,7 @@ public final class Signer {
       for (Object input : loaded.slots.get(role)) localKey(input, role);
     }
     ranges(options);
-    checkRequestKey(options);
+    readRequestKey(options);
     approvalReady(loaded.rules, options);
     return true;
   }
@@ -677,7 +818,7 @@ public final class Signer {
     Loaded loaded = load(options);
     if (loaded == null) return null;
     List<RouteChecks.AddressRange> allowed = ranges(options);
-    checkRequestKey(options);
+    String requestKey = readRequestKey(options);
     approvalReady(loaded.rules, options);
     Map<SigningKeyRole, List<SigningKey>> slots = new EnumMap<>(SigningKeyRole.class);
     VaultResolver resolver = null;
@@ -701,13 +842,17 @@ public final class Signer {
         List<SigningPublicKey> listed = loaded.rules.publicKeys;
         if (!listed.isEmpty()) {
           boolean known = false;
-          for (SigningPublicKey item : listed) known |= item.getKeyId().equals(key.publicKey().getKeyId());
-          if (!known) throw new SigningConfigurationException("signing_key_not_listed", "signing." + slotName(role) + ": key " + key.publicKey().getKeyId() + " isn't one of \"public_keys\" in the signing settings");
+          // A listed key is listed with its role: a key listed as a test key can't be loaded as a live one
+          for (SigningPublicKey item : listed) known |= item.getKeyId().equals(key.publicKey().getKeyId()) && item.getRole() == key.publicKey().getRole();
+          if (!known) {
+            throw new SigningConfigurationException(
+                "signing_key_not_listed", "signing." + slotName(role) + ": key " + key.publicKey().getKeyId() + " isn't one of \"public_keys\" in the signing settings as a " + key.publicKey().getRole().wire() + " key");
+          }
         }
         keys.add(key);
       }
       slots.put(role, Collections.unmodifiableList(keys));
     }
-    return new Signer(slots, loaded.rules, loaded.keysFrom, loaded.rulesName, options, allowed);
+    return new Signer(slots, loaded.rules, loaded.keysFrom, loaded.rulesName, options, allowed, requestKey, readTrustedProxies(options));
   }
 }

@@ -81,33 +81,14 @@ final class Js {
     return a == b;
   }
 
-  /** True when the key is an array index ({@code "0"} to {@code "4294967294"}), which JavaScript lists first. */
-  private static boolean isIndex(String key) {
-    int length = key.length();
-    if (length == 0 || length > 10) return false;
-    if (length > 1 && key.charAt(0) == '0') return false;
-    for (int i = 0; i < length; i++) {
-      char c = key.charAt(i);
-      if (c < '0' || c > '9') return false;
-    }
-    return Long.parseLong(key) <= 4294967294L;
-  }
-
   /**
-   * The entries of an object in JavaScript's own order: array-index keys first, ascending by value, then the other
-   * keys in the order they were added. The reference walks objects in this order, so its reasons come in it.
+   * The entries of an object in canonical key order (UTF-16 code unit order, as section 1 of the specification sorts
+   * keys). Everything that walks an object walks it in this order, never in the order the keys were read in.
    */
   static List<Map.Entry<String, @Nullable Object>> entries(Map<String, @Nullable Object> object) {
-    List<Map.Entry<String, @Nullable Object>> indexes = new ArrayList<>();
-    List<Map.Entry<String, @Nullable Object>> others = new ArrayList<>();
-    for (Map.Entry<String, @Nullable Object> entry : object.entrySet()) {
-      if (isIndex(entry.getKey())) indexes.add(entry);
-      else others.add(entry);
-    }
-    if (indexes.isEmpty()) return others;
-    Collections.sort(indexes, (x, y) -> Long.compare(Long.parseLong(x.getKey()), Long.parseLong(y.getKey())));
-    indexes.addAll(others);
-    return indexes;
+    List<Map.Entry<String, @Nullable Object>> out = new ArrayList<>(object.entrySet());
+    Collections.sort(out, (x, y) -> x.getKey().compareTo(y.getKey()));
+    return out;
   }
 
   static List<String> keys(Map<String, @Nullable Object> object) {
@@ -149,5 +130,45 @@ final class Js {
       return out.toString();
     }
     return value.toString();
+  }
+
+  /** The first {@code count} code points of a text. */
+  static String firstCodePoints(String text, int count) {
+    int length = 0;
+    int i = 0;
+    while (i < text.length() && length < count) {
+      i += Character.charCount(text.codePointAt(i));
+      length++;
+    }
+    return text.substring(0, i);
+  }
+
+  /** {@code A} to {@code Z} as {@code a} to {@code z}, and nothing else. */
+  static String asciiLower(String text) {
+    StringBuilder out = new StringBuilder(text.length());
+    for (int i = 0; i < text.length(); i++) {
+      char c = text.charAt(i);
+      out.append(c >= 'A' && c <= 'Z' ? (char) (c + 0x20) : c);
+    }
+    return out.toString();
+  }
+
+  /** Without the spaces (U+0020) and tabs (U+0009) at its ends: only these two. */
+  static String trimSpaces(String text) {
+    int start = 0;
+    int end = text.length();
+    while (start < end && (text.charAt(start) == ' ' || text.charAt(start) == '\t')) start++;
+    while (end > start && (text.charAt(end - 1) == ' ' || text.charAt(end - 1) == '\t')) end--;
+    return text.substring(start, end);
+  }
+
+  /** True when every character is an ASCII digit (and there is at least one). */
+  static boolean allDigits(String text) {
+    if (text.isEmpty()) return false;
+    for (int i = 0; i < text.length(); i++) {
+      char c = text.charAt(i);
+      if (c < '0' || c > '9') return false;
+    }
+    return true;
   }
 }

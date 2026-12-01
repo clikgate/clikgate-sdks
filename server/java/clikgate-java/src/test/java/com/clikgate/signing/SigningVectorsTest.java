@@ -93,8 +93,56 @@ class SigningVectorsTest {
   }
 
   @Test
-  void dataTablesAreTheVectorFile() {
-    assertArrayEquals(Vectors.fileBytes("data.json"), TextData.resource(), "the shipped data.json must equal the vector file");
+  void dataTablesAreTheVectorFiles() {
+    assertArrayEquals(Vectors.fileBytes("data.json"), TextData.resource("data.json"), "the shipped data.json must equal the vector file");
+    assertArrayEquals(Vectors.fileBytes("fold.json"), TextData.resource("fold.json"), "the shipped fold.json must equal the vector file");
+  }
+
+  private static String fromHexCodePoints(String text) {
+    StringBuilder out = new StringBuilder();
+    for (String h : text.split(" ", -1)) out.appendCodePoint(Integer.parseInt(h, 16));
+    return out.toString();
+  }
+
+  @Test
+  void dataAndFold() {
+    // The tables this port uses are these files, shipped as they are. Here what is made from them is held to them
+    Cases t = new Cases("data.json");
+    Cases f = new Cases("fold.json");
+    Map<String, @Nullable Object> data = load("data.json");
+    Map<String, @Nullable Object> fold = load("fold.json");
+    TextData tables = TextData.get();
+    t.equal(data.get("unicode_version"), tables.unicodeVersion, "unicode version");
+    t.equal(data.get("table_version"), tables.tableVersion, "table version");
+    t.equal(data.get("unicode_version") + "-" + Js.whole(data.get("table_version")), Signer.tables(), "tables");
+    f.equal(data.get("unicode_version"), fold.get("unicode_version"), "fold unicode version");
+    f.equal(data.get("table_version"), fold.get("table_version"), "fold table version");
+    f.equal((long) Js.array(fold.get("remove")).size(), (long) tables.foldRemove.length, "remove");
+    Map<String, @Nullable Object> map = Js.object(fold.get("map"));
+    f.equal((long) map.size(), (long) tables.foldMap.size(), "map size");
+    for (Map.Entry<String, @Nullable Object> e : map.entrySet()) {
+      String expected = fromHexCodePoints((String) e.getValue());
+      int[] mapped = tables.foldMap.get(Integer.parseInt(e.getKey(), 16));
+      f.equal(expected, mapped == null ? null : new String(mapped, 0, mapped.length), "map " + e.getKey());
+      // Folding a folded text changes nothing
+      f.equal(expected, TextRules.fold(expected), "fold of folded " + e.getKey());
+    }
+    for (Map<String, @Nullable Object> item : list(fold, "samples")) f.equal(item.get("folded"), TextRules.fold((String) item.get("text")), "sample " + item.get("text"));
+    t.equal(data.get("value_secret_words"), new ArrayList<Object>(TextRules.valueSecretWords()), "value secret words");
+    // What a phone reads each letter of a value as
+    for (Map<String, @Nullable Object> script : list(data, "value_letters")) {
+      for (Object rangeValue : Js.array(script.get("ranges"))) {
+        Map<String, @Nullable Object> range = Js.object(rangeValue);
+        int low = (int) Js.whole(range.get("from"));
+        int high = (int) Js.whole(range.get("to"));
+        List<@Nullable Object> bases = range.get("bases") instanceof List ? Js.array(range.get("bases")) : null;
+        for (int point = low; point <= high; point++) {
+          t.equal(bases == null ? "." : bases.get(point - low), AppCheck.valueLetterBase(point), "value letter U+" + Integer.toHexString(point));
+        }
+      }
+    }
+    t.done();
+    f.done();
   }
 
   @Test
@@ -120,6 +168,11 @@ class SigningVectorsTest {
       for (long i = 0; i < times; i++) text.append(unit);
       text.append('"');
       t.equal(item.get("error") == null ? "accepted" : item.get("error"), codeOf(() -> CanonicalJson.read(text.toString())), "size " + item.get("name"));
+    }
+    for (Map<String, @Nullable Object> item : list(file, "byte_sizes")) {
+      byte[] bytes = new byte[(int) Js.whole(item.get("times"))];
+      java.util.Arrays.fill(bytes, (byte) Js.whole(item.get("byte")));
+      t.equal(item.get("error"), codeOf(() -> CanonicalJson.read(bytes)), "byte size " + item.get("name"));
     }
     for (Map<String, @Nullable Object> item : list(file, "numbers")) t.equal(item.get("canonical"), CanonicalJson.isCanonicalNumber((String) item.get("literal")), "number " + item.get("literal"));
     Map<String, Object> special = new LinkedHashMap<>();
@@ -192,6 +245,7 @@ class SigningVectorsTest {
     for (Map<String, @Nullable Object> item : list(file, "ecdsa_der")) {
       byte[] raw = Signatures.ecdsaDerToRaw(hex((String) item.get("der_hex")));
       t.equal(item.get("raw_hex"), raw == null ? null : Bytes.hexEncode(raw), "der " + item.get("name"));
+      if (raw != null) t.equal(item.get("der_hex"), Bytes.hexEncode(Signatures.ecdsaRawToDer(raw)), "raw to der " + item.get("name"));
     }
     for (Map<String, @Nullable Object> item : list(file, "low_s")) t.equal(item.get("low_s_hex"), Bytes.hexEncode(SigningKeys.lowS(hex((String) item.get("signature_hex")))), "low s");
     // The known answers of the primitives: RFC 8032 (Ed25519) and RFC 6979 (P-256, verified)
@@ -308,6 +362,7 @@ class SigningVectorsTest {
     Cases t = new Cases("text.json");
     Map<String, @Nullable Object> file = load("text.json");
     for (Map<String, @Nullable Object> item : list(file, "fold")) t.equal(item.get("folded"), TextRules.fold((String) item.get("text")), "fold " + item.get("text"));
+    for (Map<String, @Nullable Object> item : list(file, "directions")) t.equal(item.get("direction"), TextRules.textDirection((String) item.get("text")), "direction " + Json.stringify(item.get("text")));
     TextRules.SecretRequestRules everything = TextRules.secretRequestRules(strings(load("data.json").get("request_languages")), Collections.<String>emptyList(), Collections.<String>emptyList());
     TextRules.WordList none = TextRules.wordList(Collections.<String>emptyList(), Collections.<String>emptyList());
     for (Map<String, @Nullable Object> item : list(file, "secret_requests")) t.equal(item.get("found"), new ArrayList<Object>(TextRules.secretRequests((String) item.get("text"), everything, none)), "secret request " + item.get("text"));
@@ -364,6 +419,21 @@ class SigningVectorsTest {
       Addresses.ActionPattern pattern = Addresses.readActionPattern((String) item.get("pattern"));
       t.equal(item.get("read"), pattern == null ? null : pattern.toMap(), "action pattern " + item.get("pattern"));
     }
+    for (Map<String, @Nullable Object> item : list(file, "service_addresses")) {
+      Addresses.Read<Addresses.ServiceAddress> read = Addresses.readServiceAddress((String) item.get("address"));
+      Map<String, @Nullable Object> shown = null;
+      if (read.ok()) {
+        shown = new LinkedHashMap<>();
+        shown.put("host", read.value().host);
+        shown.put("port", read.value().port == null ? null : (long) read.value().port);
+        shown.put("path", read.value().path);
+      }
+      t.equal(item.get("read"), shown, "service address " + item.get("address"));
+    }
+    for (Map<String, @Nullable Object> item : list(file, "shared_suffixes")) t.equal(item.get("shared"), Addresses.isSharedSuffix((String) item.get("host")), "shared suffix " + item.get("host"));
+    for (Map<String, @Nullable Object> item : list(file, "clikgate_link_hosts")) {
+      t.equal(item.get("clikgate_link_host"), Addresses.isClikgateLinkHost((String) item.get("host")), "clikgate link host " + item.get("host"));
+    }
     t.done();
   }
 
@@ -385,6 +455,44 @@ class SigningVectorsTest {
         t.check(false, "settings " + item.get("name") + " threw " + e.getMessage());
       }
     }
+    t.equal(file.get("defaults"), SigningRules.builtIn().summary(), "defaults");
+    for (Map<String, @Nullable Object> item : list(file, "invalid_settings_bytes")) {
+      Long line = null;
+      try {
+        SigningRules.parse(Base64.getDecoder().decode((String) item.get("bytes_base64")));
+      } catch (SigningRules.RulesException e) {
+        line = (long) e.getLine();
+      } catch (RuntimeException e) {
+        line = -1L;
+      }
+      t.equal(item.get("error_line"), line, "settings bytes " + item.get("name"));
+    }
+    for (Map<String, @Nullable Object> item : list(file, "settings_in_code")) {
+      try {
+        SigningRules read = SigningRules.fromMap(Js.object(item.get("settings")));
+        t.equal(item.get("digest"), read.getSource(), "settings in code digest " + item.get("name"));
+        t.equal(item.get("read"), read.summary(), "settings in code " + item.get("name"));
+      } catch (RuntimeException e) {
+        t.check(false, "settings in code " + item.get("name") + " threw " + e.getMessage());
+      }
+    }
+    for (Map<String, @Nullable Object> item : list(file, "invalid_settings_in_code")) {
+      Map<String, @Nullable Object> given = Js.object(item.get("settings"));
+      if (Js.isObject(given.get("keys")) && Js.object(given.get("keys")).containsKey("live_parts")) {
+        Map<String, @Nullable Object> keys = new LinkedHashMap<>();
+        keys.put("live", join(Js.object(given.get("keys")).get("live_parts")));
+        given = new LinkedHashMap<>();
+        given.put("keys", keys);
+      }
+      String message = null;
+      try {
+        SigningRules.fromMap(given);
+      } catch (SigningRules.RulesException e) {
+        message = e.getMessage();
+      }
+      t.equal(item.get("error"), message, "invalid settings in code " + item.get("name"));
+    }
+    for (Map<String, @Nullable Object> item : list(file, "redacted_messages")) t.equal(item.get("redacted"), SigningRules.redact(join(item.get("message_parts"))), "redacted");
     for (Map<String, @Nullable Object> item : list(file, "invalid_settings")) {
       String yaml = item.get("yaml") instanceof String ? (String) item.get("yaml") : join(item.get("yaml_parts"));
       Map<String, @Nullable Object> error = Js.object(item.get("error"));
@@ -398,15 +506,49 @@ class SigningVectorsTest {
         t.equal(error, got, "invalid settings " + item.get("name"));
       }
     }
-    t.equal(file.get("defaults"), SigningRules.builtIn().summary(), "defaults");
     for (Map<String, @Nullable Object> item : list(file, "checks")) {
       Documents.Read<Documents.MessageDocument> read = Documents.readMessage((String) item.get("document"));
       t.check(read.isOk(), "check document reads " + item.get("name"));
       if (!read.isOk()) continue;
       SigningRules rules = item.get("settings") == null ? SigningRules.builtIn() : SigningRules.parse((String) item.get("settings"));
-      t.equal(item.get("reasons"), reasons(MessageChecks.check(read.getDocument(), rules, 0, Boolean.TRUE.equals(item.get("enforce")))), "check " + item.get("name"));
+      List<String> linkDomains = new ArrayList<>();
+      if (item.get("link_domains") instanceof List) {
+        for (Object d : Js.array(item.get("link_domains"))) {
+          if (d instanceof String) linkDomains.add((String) d);
+        }
+      }
+      t.equal(item.get("reasons"), reasons(MessageChecks.check(read.getDocument(), rules, 0, Boolean.TRUE.equals(item.get("enforce")), linkDomains)), "check " + item.get("name"));
     }
     t.done();
+  }
+
+  /** What the approval callback of a case answers: see the description of requests.json. */
+  private static ApprovalAnswer answerFor(String answer, ApprovalView view) {
+    switch (answer) {
+      case "approved":
+        return view.approve("ngozi@payease.com");
+      case "refused":
+        return view.refuse("ngozi@payease.com");
+      case "approved_without_the_documents":
+        return ApprovalAnswer.bare("approved");
+      case "approved_for_other_documents":
+        return ApprovalAnswer.approved(new String(new char[64]).replace('\0', '0'), null);
+      case "pending":
+        return ApprovalAnswer.pending();
+      default:
+        return ApprovalAnswer.bare(answer);
+    }
+  }
+
+  private static byte[] bodyOf(Map<String, @Nullable Object> request) {
+    if (Js.isObject(request.get("body_filler"))) {
+      Map<String, @Nullable Object> filler = Js.object(request.get("body_filler"));
+      byte[] bytes = new byte[(int) Js.whole(filler.get("times"))];
+      java.util.Arrays.fill(bytes, (byte) Js.whole(filler.get("byte")));
+      return bytes;
+    }
+    if (request.get("body_base64") instanceof String) return Base64.getDecoder().decode((String) request.get("body_base64"));
+    return utf8((String) request.get("body"));
   }
 
   private static Signer signer(Map<String, @Nullable Object> spec, long now) {
@@ -420,9 +562,9 @@ class SigningVectorsTest {
             .logger(SigningLogger.NONE)
             .sdk("vectors");
     if (spec.get("settings") != null) options.rules(SigningRules.parse((String) spec.get("settings")));
-    if (spec.containsKey("approve") && spec.get("approve") != null) {
-      Object answer = spec.get("approve");
-      options.approve(view -> ApprovalAnswer.of(answer));
+    if (spec.get("approve") instanceof String) {
+      String answer = (String) spec.get("approve");
+      options.approve(view -> answerFor(answer, view));
     }
     Signer signer = Signer.create(options);
     if (signer == null) throw new IllegalStateException("signing is off");
@@ -438,8 +580,13 @@ class SigningVectorsTest {
       Map<String, @Nullable Object> spec = Js.object(item.get("signer"));
       Signer signer = signer(spec, Js.whole(spec.get("now")));
       signer.noteRevoked(strings(spec.get("revoked_key_ids")));
-      for (long i = 0; i < Js.whole(spec.get("earlier_requests")); i++) signer.handle(item.get("request"));
-      Map<String, @Nullable Object> response = Js.object(Json.parse(signer.handle(item.get("request")).toJson()));
+      List<String> modes = spec.get("modes") instanceof List ? strings(spec.get("modes")) : null;
+      for (String id : strings(spec.get("earlier_request_ids"))) {
+        Map<String, @Nullable Object> copy = new LinkedHashMap<>(Js.object(item.get("request")));
+        copy.put("id", id);
+        signer.handle(copy, modes);
+      }
+      Map<String, @Nullable Object> response = Js.object(Json.parse(signer.handle(item.get("request"), modes).toJson()));
       Map<String, @Nullable Object> expected = Js.object(item.get("response"));
       if (Boolean.TRUE.equals(item.get("deterministic"))) {
         t.equal(expected, response, "case " + name);
@@ -470,6 +617,7 @@ class SigningVectorsTest {
       Signer signer = signer(Js.object(item.get("signer")), 0);
       t.equal(item.get("line"), signer.startupLine((String) item.get("transport")), "startup line");
     }
+    t.check(Pattern.compile((String) file.get("request_key_pattern")).matcher((String) file.get("route_request_key")).matches(), "request key pattern");
     for (Map<String, @Nullable Object> item : list(file, "route_signatures")) {
       t.equal(
           item.get("problem"),
@@ -482,6 +630,9 @@ class SigningVectorsTest {
     routes.put("open", new SigningRoute(route(now, requestKey, null)));
     routes.put("address_list", new SigningRoute(route(now, requestKey, java.util.Arrays.asList("203.0.113.0/24", "2001:db8::/32"))));
     routes.put("no_request_key", new SigningRoute(route(now, null, null)));
+    routes.put("off", new SigningRoute(null));
+    // Signing is off: no keys anywhere
+    t.check(Signer.create(new SigningOptions().env(Collections.<String, String>emptyMap())) == null, "no keys, no signer");
     for (Map<String, @Nullable Object> item : list(file, "route")) {
       Map<String, @Nullable Object> request = Js.object(item.get("request"));
       Map<String, String> headers = new LinkedHashMap<>();
@@ -489,7 +640,7 @@ class SigningVectorsTest {
         for (Map.Entry<String, @Nullable Object> h : Js.object(request.get("headers")).entrySet()) headers.put(h.getKey(), String.valueOf(h.getValue()));
       }
       SigningRoute.Response answer =
-          routes.get((String) item.get("route")).handle(new SigningRoute.Request((String) request.get("method"), headers, utf8((String) request.get("body")), (String) request.get("remote_address")));
+          routes.get((String) item.get("route")).handle(new SigningRoute.Request((String) request.get("method"), headers, bodyOf(request), (String) request.get("remote_address")));
       Map<String, @Nullable Object> body = Js.object(Json.parse(answer.getBody()));
       Object code = Js.isObject(body.get("error")) ? Js.object(body.get("error")).get("code") : null;
       List<Object> got = java.util.Arrays.<Object>asList((long) answer.getStatus(), code, answer.getStatus() == 200 ? body.get("status") : null);
@@ -504,6 +655,9 @@ class SigningVectorsTest {
     for (Map<String, @Nullable Object> item : list(file, "client_addresses")) {
       t.equal(item.get("address"), RouteChecks.clientAddress((String) item.get("remote_address"), (String) item.get("forwarded_for"), (int) Js.whole(item.get("trusted_proxies"))), "client address");
     }
+    for (Map<String, @Nullable Object> item : list(file, "key_lists")) t.equal(item.get("items"), new ArrayList<Object>(Signer.splitKeyList((String) item.get("value"))), "key list " + Json.stringify(item.get("value")));
+    for (Map<String, @Nullable Object> item : list(file, "emails")) t.equal(item.get("accepted"), SigningRequest.isEmail((String) item.get("email")), "email " + Json.stringify(item.get("email")));
+    for (Map<String, @Nullable Object> item : list(file, "chat_texts")) t.equal(item.get("chat"), Approval.chatText((String) item.get("text")), "chat text " + Json.stringify(item.get("text")));
     t.done();
   }
 
@@ -547,8 +701,11 @@ class SigningVectorsTest {
       AppCheck.State state = state(Js.object(item.get("state")));
       Map<String, @Nullable Object> app = Js.object(item.get("app"));
       AppCheck.Trust trust = new AppCheck.Trust(AppCheck.trustedKeys(strings(app.get("signing_keys"))), (String) app.get("mode"), (String) app.get("platform"), (String) app.get("identifier"));
-      AppCheck.Result result = AppCheck.verifyMessage(item.get("entry"), trust, state, Js.whole(item.get("now")), Boolean.TRUE.equals(item.get("paired")));
+      boolean paired = Boolean.TRUE.equals(item.get("paired"));
+      long now = Js.whole(item.get("now"));
+      AppCheck.Result result = AppCheck.verifyMessage(item.get("entry"), trust, state, now, paired, (String) item.get("preview_id"));
       t.equal(item.get("result"), resultAs(result), "case " + item.get("name"));
+      t.equal(item.get("may_show"), result.isOk() && AppCheck.mayShowNow(result.getDocument(), trust, now, paired), "may show " + item.get("name"));
       t.equal(item.get("state_after"), stateAs(state), "state after " + item.get("name"));
     }
     List<String> texts = new ArrayList<>();
@@ -582,16 +739,10 @@ class SigningVectorsTest {
     for (Map<String, @Nullable Object> item : list(file, "backoff")) {
       t.equal(item.get("wait_ms"), SigningWorker.backoffMs((int) Js.whole(item.get("failures_in_a_row")), Js.number(item.get("random"))), "backoff " + item.get("failures_in_a_row"));
     }
-    Signer signer =
-        Signer.create(
-            new SigningOptions()
-                .key(key("ed25519 live key 1").signingKey)
-                .backupKey(key("ed25519 backup key 1").signingKey)
-                .testKey(key("ed25519 test key 1").signingKey)
-                .env(Collections.<String, String>emptyMap())
-                .logger(SigningLogger.NONE)
-                .sdk("vectors"));
-    if (signer == null) throw new IllegalStateException();
+    for (Map<String, @Nullable Object> item : list(file, "lease_answers")) {
+      t.equal(item.get("read"), leaseAnswerAs(HttpSigningApi.readLeaseAnswer((String) item.get("body"), (int) Js.whole(item.get("max_requests")))), "lease answer " + item.get("name"));
+    }
+    Signer signer = transportSigner(0);
     for (Map<String, @Nullable Object> item : list(file, "lease_bodies")) {
       List<Map<String, @Nullable Object>> sent = new ArrayList<>();
       SigningApi api = new FakeApi((String) item.get("api_key_mode"), sent);
@@ -603,7 +754,95 @@ class SigningVectorsTest {
       copy.put("worker_id", Js.object(item.get("body")).get("worker_id"));
       t.equal(item.get("body"), Json.parse(Json.stringify(copy)), "lease body " + item.get("api_key_mode"));
     }
+    Signer clocked = transportSigner(Js.whole(load("requests.json").get("now")));
+    for (Map<String, @Nullable Object> item : list(file, "polls")) {
+      List<Object> answers = new ArrayList<>();
+      SigningApi api = new OfferingApi((String) item.get("api_key_mode"), Js.array(item.get("offered")), answers);
+      SigningWorker worker = new SigningWorker(clocked, api, SigningLogger.NONE, "vectors", 0, (int) Js.whole(item.get("max_requests")), null, null);
+      worker.pollOnce();
+      t.equal(item.get("answers"), answers, "poll " + item.get("name"));
+    }
     t.done();
+  }
+
+  private static Signer transportSigner(long now) {
+    Signer signer =
+        Signer.create(
+            new SigningOptions()
+                .key(key("ed25519 live key 1").signingKey)
+                .backupKey(key("ed25519 backup key 1").signingKey)
+                .testKey(key("ed25519 test key 1").signingKey)
+                .now(() -> now * 1000)
+                .env(Collections.<String, String>emptyMap())
+                .logger(SigningLogger.NONE)
+                .sdk("vectors"));
+    if (signer == null) throw new IllegalStateException();
+    return signer;
+  }
+
+  private static @Nullable Map<String, @Nullable Object> leaseAnswerAs(SigningApi.@Nullable LeaseAnswer read) {
+    if (read == null) return null;
+    List<Object> requests = new ArrayList<>();
+    for (SigningApi.Leased r : read.getRequests()) {
+      Map<String, @Nullable Object> map = new LinkedHashMap<>();
+      map.put("lease_id", r.getLeaseId());
+      map.put("lease_seconds", r.getLeaseSeconds());
+      if (r.hasRequest()) map.put("request", r.getRequest());
+      requests.add(map);
+    }
+    Map<String, @Nullable Object> out = new LinkedHashMap<>();
+    out.put("requests", requests);
+    out.put("revoked_key_ids", new ArrayList<Object>(read.getRevokedKeyIds()));
+    return out;
+  }
+
+  /** A stand-in for Clikgate that hands out the requests it was given and keeps the answers. */
+  static final class OfferingApi implements SigningApi {
+    private final String mode;
+    private final List<@Nullable Object> offered;
+    private final List<Object> answers;
+
+    OfferingApi(String mode, List<@Nullable Object> offered, List<Object> answers) {
+      this.mode = mode;
+      this.offered = offered;
+      this.answers = answers;
+    }
+
+    @Override
+    public String mode() {
+      return mode;
+    }
+
+    @Override
+    public LeaseAnswer lease(Map<String, @Nullable Object> body) {
+      List<Leased> requests = new ArrayList<>();
+      for (int i = 0; i < offered.size(); i++) requests.add(new Leased("lse_" + i, 30, offered.get(i)));
+      return new LeaseAnswer(requests, Collections.<String>emptyList());
+    }
+
+    @Override
+    public String result(String requestId, String leaseId, SigningResponse response) {
+      Map<String, @Nullable Object> body = response.toMap();
+      Object reason = null;
+      if (response.getStatus().equals("refused") && !Js.array(body.get("reasons")).isEmpty()) reason = Js.object(Js.array(body.get("reasons")).get(0)).get("code");
+      Map<String, @Nullable Object> answer = new LinkedHashMap<>();
+      answer.put("id", requestId);
+      answer.put("status", response.getStatus());
+      answer.put("reason", reason);
+      answers.add(answer);
+      return "accepted";
+    }
+
+    @Override
+    public @Nullable Object getRequest(String requestId) {
+      return null;
+    }
+
+    @Override
+    public void submitApproval(String requestId, String token) {}
+
+    @Override
+    public void submitRevocation(Map<String, @Nullable Object> notice) {}
   }
 
   /** A stand-in for Clikgate's signing calls that keeps what it was sent and has no work. */

@@ -184,7 +184,7 @@ public final class Addresses {
   }
 
   /** {@code name=value&name=value}: each name once, names from the unreserved characters. */
-  private static @Nullable List<Parameter> parameters(String query, Pattern plainValue) {
+  private static @Nullable List<Parameter> parameters(String query, Pattern plainValue, String notEscaped) {
     if (query.isEmpty()) return null;
     List<Parameter> out = new ArrayList<>();
     for (String pair : query.split("&", -1)) {
@@ -195,7 +195,7 @@ public final class Addresses {
       for (Parameter item : out) {
         if (item.name.equals(name)) return null;
       }
-      if (!component(value, plainValue, true, "")) return null;
+      if (!component(value, plainValue, true, notEscaped)) return null;
       out.add(new Parameter(name, value));
     }
     return out;
@@ -214,8 +214,9 @@ public final class Addresses {
    * {@code #fragment}, at most 2,000 characters.
    */
   public static Read<WebAddress> readWebAddress(String text) {
-    if (text.length() > MAX_LENGTH) return fail("too_long");
+    // Printable ASCII only. Checked before the length, so that the length is counted of ASCII characters
     if (!printable(text) || text.contains("\\")) return fail("characters");
+    if (text.length() > MAX_LENGTH) return fail("too_long");
     if (!text.startsWith("https://")) return fail("not_https");
     String rest = text.substring(8);
     int hostEnd = -1;
@@ -241,15 +242,18 @@ public final class Addresses {
     List<Parameter> list = new ArrayList<>();
     int question = tail.indexOf('?');
     if (question >= 0) {
-      List<Parameter> parsed = parameters(tail.substring(question + 1), WEB_VALUE_CHAR);
+      List<Parameter> parsed = parameters(tail.substring(question + 1), WEB_VALUE_CHAR, "");
       if (parsed == null) return fail("parameters");
       list = parsed;
       tail = tail.substring(0, question);
     }
     if (!tail.isEmpty()) {
       if (!component(tail, WEB_PATH_CHAR, false, "/\\.")) return fail("path");
-      for (String segment : tail.split("/", -1)) {
-        if (segment.equals(".") || segment.equals("..")) return fail("path");
+      String[] segments = tail.split("/", -1);
+      // No empty segment but a first or last one: "//host" at the start of a path is how an open redirect is written
+      for (int i = 0; i < segments.length; i++) {
+        String segment = segments[i];
+        if (segment.equals(".") || segment.equals("..") || (segment.isEmpty() && i != 0 && i != segments.length - 1)) return fail("path");
       }
     }
     return ok(new WebAddress(authority, tail, list, fragment));
@@ -260,7 +264,7 @@ public final class Addresses {
     String path = question < 0 ? text : text.substring(0, question);
     List<Parameter> list = new ArrayList<>();
     if (question >= 0) {
-      List<Parameter> parsed = parameters(text.substring(question + 1), APP_VALUE_CHAR);
+      List<Parameter> parsed = parameters(text.substring(question + 1), APP_VALUE_CHAR, "&=#?/%");
       if (parsed == null) return fail("parameters");
       list = parsed;
     }
@@ -274,8 +278,8 @@ public final class Addresses {
 
   /** Reads an app path: {@code /segment/segment?name=value&…}. */
   public static Read<AppPath> readAppPath(String text) {
-    if (text.length() > MAX_LENGTH) return fail("too_long");
     if (!printable(text) || text.contains("\\") || text.contains("#")) return fail("characters");
+    if (text.length() > MAX_LENGTH) return fail("too_long");
     return readPathAndQuery(text);
   }
 
@@ -287,8 +291,8 @@ public final class Addresses {
 
   /** Reads an app link {@code scheme://a/b?x=1} as the app path {@code /a/b?x=1}. The caller checks the scheme. */
   public static Read<AppPath> readAppLink(String text) {
-    if (text.length() > MAX_LENGTH) return fail("too_long");
     if (!printable(text) || text.contains("\\") || text.contains("#")) return fail("characters");
+    if (text.length() > MAX_LENGTH) return fail("too_long");
     String scheme = schemeOf(text);
     if (scheme == null) return fail("scheme");
     String rest = text.substring(scheme.length() + 3);
@@ -418,12 +422,77 @@ public final class Addresses {
     return new ActionPattern(key, values);
   }
 
-  /** The number of digits in a path segment: seven or more looks like a phone or account number. */
-  static int digitCount(String segment) {
+  /** The number of digits in a text: seven or more looks like a phone or account number. */
+  static int digitCount(String text) {
     int count = 0;
-    for (int i = 0; i < segment.length(); i++) {
-      if (segment.charAt(i) >= '0' && segment.charAt(i) <= '9') count++;
+    for (int i = 0; i < text.length(); i++) {
+      if (text.charAt(i) >= '0' && text.charAt(i) <= '9') count++;
     }
     return count;
+  }
+
+  /** True when {@code host} is {@code domain} or a host under it. */
+  static boolean underDomain(String host, String domain) {
+    return host.equals(domain) || host.endsWith("." + domain);
+  }
+
+  /**
+   * True for a name under which anybody can get a host of their own: a hosting service's domain, or a second level
+   * that a country hands out ({@code co.uk}, {@code com.ng}). A wildcard over one would allow every site there.
+   */
+  public static boolean isSharedSuffix(String host) {
+    TextData data = TextData.get();
+    if (data.sharedSuffixes.contains(host)) return true;
+    String[] labels = host.split("\\.", -1);
+    return labels.length == 2 && labels[1].length() == 2 && data.sharedSecondLevels.contains(labels[0]);
+  }
+
+  /** True for a host on one of the domains Clikgate itself serves links on. */
+  public static boolean isClikgateLinkHost(String host) {
+    for (String domain : TextData.get().clikgateLinkDomains) {
+      if (underDomain(host, domain)) return true;
+    }
+    return false;
+  }
+
+  /** The address of a service the settings name: a web address with an optional port and no fragment. */
+  public static final class ServiceAddress {
+    final String host;
+    final @Nullable Integer port;
+    final String path;
+    final List<Parameter> parameters;
+
+    ServiceAddress(String host, @Nullable Integer port, String path, List<Parameter> parameters) {
+      this.host = host;
+      this.port = port;
+      this.path = path;
+      this.parameters = parameters;
+    }
+  }
+
+  private static final Pattern SERVICE = Pattern.compile("(https://[^/?#:]*)(?::([0-9]{1,5}))?([/?#][\\s\\S]*)?");
+
+  /**
+   * Reads the address of a service the settings name (an approval webhook, the review page): {@code https://}, a host,
+   * an optional port from 1 to 65535, then a path and parameters as in a web address. No user name, no fragment.
+   */
+  public static Read<ServiceAddress> readServiceAddress(String text) {
+    Matcher match = SERVICE.matcher(text);
+    if (!match.matches()) {
+      Read<WebAddress> whole = readWebAddress(text);
+      return fail(whole.ok() ? "host" : whole.problem);
+    }
+    Integer port = null;
+    if (match.group(2) != null) {
+      String digits = match.group(2);
+      int number = Integer.parseInt(digits);
+      if (number < 1 || number > 65535 || digits.startsWith("0")) return fail("port");
+      port = number;
+    }
+    Read<WebAddress> read = readWebAddress(match.group(1) + (match.group(3) != null ? match.group(3) : ""));
+    if (!read.ok()) return fail(read.problem);
+    WebAddress value = read.value();
+    if (value.fragment != null) return fail("fragment");
+    return ok(new ServiceAddress(value.host, port, value.path, value.parameters));
   }
 }

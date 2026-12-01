@@ -13,6 +13,6 @@ public final class SigningConfigurationException extends ConfigurationException 
   private static final long serialVersionUID = 1L;
 
   public SigningConfigurationException(String code, String message) {
-    super(message, code);
+    super(SigningRules.redact(message), code);
   }
 }

@@ -77,9 +77,19 @@ public final class ClikgateSigning implements AutoCloseable {
     if (signer == null) return new ClikgateSigning(null, null, null, null, logger, organization);
     SigningApi api = new HttpSigningApi(apiKey, baseUrl, options.fetch, userAgent);
     SigningWorker worker = new SigningWorker(signer, api, logger, options.sdk);
-    signer.announce("outgoing connection");
+    // Logged when this process first starts to take requests. A client polls, so the line names the outgoing connection,
+    // and the route too when a request key is set
+    if (ANNOUNCED.compareAndSet(false, true)) signer.announce(signer.hasRequestKey() ? "outgoing connection and signing route" : "outgoing connection");
     worker.start();
     return new ClikgateSigning(signer, api, worker, options.fetch, logger, organization);
+  }
+
+  /** The start-up line is logged once per process. */
+  private static final java.util.concurrent.atomic.AtomicBoolean ANNOUNCED = new java.util.concurrent.atomic.AtomicBoolean();
+
+  /** For tests: lets the next client log the start-up line again. */
+  static void forgetAnnouncement() {
+    ANNOUNCED.set(false);
   }
 
   /** A client with signing off. */
@@ -108,11 +118,12 @@ public final class ClikgateSigning implements AutoCloseable {
   /**
    * The signing route, for serverless backends that can't keep the outgoing connection. Clikgate calls it with the
    * request key from Settings › Signing ({@code CLIKGATE_SIGNING_REQUEST_KEY} or {@code signing(s -> s.requestKey(…))}).
-   * Mount it with {@code ClikgateSigningServlet} (javax or jakarta) or the Spring Boot starter's controller. Throws
-   * when signing is off.
+   * Mount it with {@code ClikgateSigningServlet} (javax or jakarta) or the Spring Boot starter's controller. With
+   * signing off it still returns a route, which answers every POST {@code 503 signing_off}: mounting it never fails
+   * because the keys aren't there.
    */
   public SigningRoute handler() {
-    return new SigningRoute(signer());
+    return new SigningRoute(signer);
   }
 
   /**
@@ -155,6 +166,17 @@ public final class ClikgateSigning implements AutoCloseable {
       }
     }
     return notice;
+  }
+
+  /**
+   * Sends a revocation notice to Clikgate again, after {@link #revoke} returned it with {@link Signer.Revocation#isSent()}
+   * false. Throws when it can't be sent.
+   */
+  public void submitRevocation(Signer.Revocation notice) throws Exception {
+    signer();
+    if (api == null) throw new IllegalStateException("signing has no connection to Clikgate");
+    api.submitRevocation(notice.toMap());
+    notice.sent = true;
   }
 
   /** Stops the outgoing connection. */

@@ -25,21 +25,21 @@ public final class RouteChecks {
     return "t=" + timestamp + ",v1=" + Bytes.hexEncode(mac);
   }
 
+  /** How old or how far ahead the timestamp of a request to the signing route may be, in seconds. */
+  public static final long TOLERANCE_SECONDS = 300;
+
   /**
    * Checks the {@code Clikgate-Signature} header of a request to the signing route. The key is the UTF-8 bytes of the
    * whole request key. Returns null when the signature is good, else {@code missing_signature},
    * {@code malformed_signature}, {@code timestamp_outside_tolerance} or {@code no_matching_signature}.
    */
   public static @Nullable String checkRequestSignature(byte[] body, @Nullable String header, String requestKey, long nowSeconds) {
-    return checkRequestSignature(body, header, requestKey, nowSeconds, 300);
-  }
-
-  static @Nullable String checkRequestSignature(byte[] body, @Nullable String header, String requestKey, long nowSeconds, long tolerance) {
-    if (header == null || TextRules.jsTrim(header).isEmpty()) return "missing_signature";
+    // Spaces and tabs only: what may stand around a part of a header never depends on the runtime
+    if (header == null || Js.trimSpaces(header).isEmpty()) return "missing_signature";
     String timestamp = null;
     List<String> candidates = new ArrayList<>();
     for (String part : header.split(",", -1)) {
-      String trimmed = TextRules.jsTrim(part);
+      String trimmed = Js.trimSpaces(part);
       int equals = trimmed.indexOf('=');
       if (equals < 0) continue;
       String name = trimmed.substring(0, equals);
@@ -48,7 +48,8 @@ public final class RouteChecks {
       else if (name.equals("v1")) candidates.add(value);
     }
     if (timestamp == null || !TIMESTAMP.matcher(timestamp).matches() || candidates.isEmpty()) return "malformed_signature";
-    if (tolerance > 0 && Math.abs(nowSeconds - Long.parseLong(timestamp)) > tolerance) return "timestamp_outside_tolerance";
+    // Five minutes either way, always: the time check can't be turned off
+    if (Math.abs(nowSeconds - Long.parseLong(timestamp)) > TOLERANCE_SECONDS) return "timestamp_outside_tolerance";
     byte[] expected = Bytes.utf8(Bytes.hexEncode(Bytes.hmacSha256(Bytes.utf8(requestKey), Bytes.concat(Bytes.utf8(timestamp + "."), body))));
     boolean match = false;
     for (String candidate : candidates) {
@@ -159,7 +160,7 @@ public final class RouteChecks {
     if (trustedProxies <= 0) return remoteAddress;
     List<String> entries = new ArrayList<>();
     for (String item : (forwardedFor == null ? "" : forwardedFor).split(",", -1)) {
-      String trimmed = TextRules.jsTrim(item);
+      String trimmed = Js.trimSpaces(item);
       if (!trimmed.isEmpty()) entries.add(trimmed);
     }
     int index = entries.size() - trustedProxies;

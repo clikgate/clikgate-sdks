@@ -166,7 +166,8 @@ public class ClikgateAutoConfiguration {
 
   /**
    * The message signing route at {@code clikgate.signing.path}, only when that is set: a backend with a long-lived
-   * process needs no route (the client signs over its outgoing connection). Fails at start-up when signing is off.
+   * process needs no route (the client signs over its outgoing connection). With signing off (no keys) the route is
+   * mounted all the same and answers every POST {@code 503 signing_off}: the start never fails for that.
    */
   @Configuration(proxyBeanMethods = false)
   @ConditionalOnWebApplication(type = ConditionalOnWebApplication.Type.SERVLET)

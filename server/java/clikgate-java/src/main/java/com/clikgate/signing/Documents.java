@@ -23,6 +23,11 @@ public final class Documents {
   private static final Pattern IDENTIFIER = Pattern.compile("[A-Za-z0-9._-]{1,255}");
   private static final Pattern VARIANT = Pattern.compile("[a-z0-9_]{1,20}");
   private static final Pattern KEY_ID = Pattern.compile("[a-z2-7]{16}");
+  private static final Pattern PREVIEW_DEVICE = Pattern.compile("[A-Za-z0-9_-]{16,64}");
+  /** How long a preview in a Live app may last after it is signed, in seconds. */
+  static final long LIVE_PREVIEW_SECONDS = 1800;
+  /** What a signer allows for clocks that differ, in seconds, on a preview's end. */
+  static final long LIVE_PREVIEW_CLOCK_SECONDS = 60;
   private static final Pattern NONCE = Pattern.compile("[A-Za-z0-9_-]{16,64}");
 
   private static final List<String> MESSAGE_KEYS = Arrays.asList("apps", "message", "message_id", "mode", "not_after", "not_before", "org", "preview", "type", "v", "variant", "version");
@@ -172,7 +177,15 @@ public final class Documents {
     }
 
     public boolean isPreview() {
-      return Boolean.TRUE.equals(raw.get("preview"));
+      return !Boolean.FALSE.equals(raw.get("preview"));
+    }
+
+    /** For a preview, the preview ID of the one phone it is for; null for a published message. */
+    public @Nullable String getPreviewDevice() {
+      Object preview = raw.get("preview");
+      if (!(preview instanceof Map)) return null;
+      Object device = Js.object(preview).get("device");
+      return device instanceof String ? (String) device : null;
     }
 
     public @Nullable Long getNotBefore() {
@@ -301,13 +314,20 @@ public final class Documents {
     if (!Js.isInteger(d.get("version"), 1, MAX_VERSION)) return bad("/version");
     Object variant = d.get("variant");
     if (variant != null && !matches(VARIANT, variant)) return bad("/variant");
-    if (!Js.isBoolean(d.get("preview"))) return bad("/preview");
-    if (Boolean.TRUE.equals(d.get("preview")) && !"test".equals(d.get("mode"))) return bad("/preview");
+    // false, or the one phone a preview is for
+    boolean preview = !Boolean.FALSE.equals(d.get("preview"));
+    if (preview) {
+      if (!Js.isObject(d.get("preview")) || !hasExactly(Js.object(d.get("preview")), Collections.singletonList("device"))) return bad("/preview");
+      if (!matches(PREVIEW_DEVICE, Js.object(d.get("preview")).get("device"))) return bad("/preview/device");
+    }
     Object notBefore = d.get("not_before");
     Object notAfter = d.get("not_after");
     if (notBefore != null && !Js.isInteger(notBefore, 0, MAX_TIME)) return bad("/not_before");
     if (notAfter != null && !Js.isInteger(notAfter, 0, MAX_TIME)) return bad("/not_after");
     if (notBefore != null && notAfter != null && Js.number(notBefore) >= Js.number(notAfter)) return bad("/not_after");
+    // A preview is shown at once and always ends: it has no start, and it has an end
+    if (preview && notBefore != null) return bad("/not_before");
+    if (preview && notAfter == null) return bad("/not_after");
     if (!Js.isObject(d.get("message"))) return bad("/message");
     if (!Js.isInteger(Js.object(d.get("message")).get("schema_version"), 1, MAX_VERSION)) return bad("/message/schema_version");
     return Read.ok(new MessageDocument(d));

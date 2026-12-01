@@ -108,12 +108,23 @@ class ClikgateSigningAutoConfigurationTest {
   }
 
   @Test
-  void theRouteWithoutKeysStopsTheStart() {
+  void theRouteWithoutKeysAnswersSigningOff() {
     new WebApplicationContextRunner()
         .withConfiguration(AutoConfigurations.of(ClikgateAutoConfiguration.class))
         .withPropertyValues(BASE)
         .withPropertyValues("clikgate.signing.path=/clikgate/sign")
-        .run(ctx -> assertThat(ctx).hasFailed().getFailure().rootCause().hasMessageContaining("Clikgate signing is off"));
+        .run(
+            ctx -> {
+              assertThat(ctx).hasNotFailed();
+              ClikgateSigningController controller = ctx.getBean(ClikgateSigningController.class);
+              MockHttpServletRequest request = new MockHttpServletRequest("POST", "/clikgate/sign");
+              request.setContent("{}".getBytes(java.nio.charset.StandardCharsets.UTF_8));
+              MockHttpServletResponse off = new MockHttpServletResponse();
+              controller.sign(request, off);
+              assertThat(off.getStatus()).isEqualTo(503);
+              assertThat(off.getContentAsString()).contains("signing_off");
+              assertThat(off.getHeader("Cache-Control")).isEqualTo("no-store");
+            });
   }
 
   @Test

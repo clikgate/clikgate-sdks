@@ -26,6 +26,7 @@ import java.util.Map;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Consumer;
 import org.jspecify.annotations.Nullable;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -122,6 +123,12 @@ class SigningClientTest {
     for (String name : names) server.registered.add(key(name).publicKey());
   }
 
+  /** The start-up line is logged once per process: each test here starts as a fresh process would. */
+  @BeforeEach
+  void freshProcess() {
+    ClikgateSigning.forgetAnnouncement();
+  }
+
   @Test
   void onByItselfFromTheEnvironment() throws Exception {
     try (FakeLeaseServer server = new FakeLeaseServer()) {
@@ -138,7 +145,8 @@ class SigningClientTest {
         SigningStatus status = clikgate.signing().status();
         assertNotNull(status);
         assertEquals("the environment", status.getKeysFrom());
-        assertEquals(rules.getPath(), status.getRules());
+        // A long path without spaces is shortened, as every configuration text is, in case it held a key
+        assertEquals(SigningRules.redact(rules.getPath()), status.getRules());
         server.add(request("sgr_env_1"));
         assertTrue(server.awaitResults(1, 10_000), lines.all());
         assertEquals("signed", server.results.get("sgr_env_1").get("status"));
@@ -150,7 +158,7 @@ class SigningClientTest {
       assertEquals("info", on.get(0)[0]);
       assertEquals(
           "Clikgate signing is on: live key njqwrd5z7c3fhqdz (secret key), backup key j4ifijqjvixs2b3h (secret key), test key 2hiyfhg5v3ttnvud (secret key); keys from the environment; rules "
-              + rules.getPath()
+              + SigningRules.redact(rules.getPath())
               + "; mode rules; outgoing connection",
           on.get(0)[2]);
       String everything = lines.all();
@@ -194,8 +202,12 @@ class SigningClientTest {
       try (Clikgate clikgate = client(server, lines, s -> s.env(Collections.<String, String>emptyMap()))) {
         assertFalse(clikgate.signing().isOn());
         assertNull(clikgate.signing().status());
-        SigningConfigurationException e = assertThrows(SigningConfigurationException.class, () -> clikgate.signing().handler());
-        assertEquals("signing_no_keys", e.getCode());
+        // The route can be mounted all the same: it answers every POST 503 signing_off
+        SigningRoute route = clikgate.signing().handler();
+        assertFalse(route.isOn());
+        SigningRoute.Response off = route.handle(new SigningRoute.Request("POST", Collections.<String, String>emptyMap(), new byte[0], "203.0.113.9"));
+        assertEquals(503, off.getStatus());
+        assertTrue(off.getBody().contains("signing_off"), off.getBody());
       }
       try (Clikgate clikgate = client(server, lines, s -> s.env(env("CLIKGATE_SIGNING_KEY", secret("ed25519 live key 1"))).enabled(false))) {
         assertFalse(clikgate.signing().isOn());
@@ -382,6 +394,28 @@ class SigningClientTest {
     assertFalse(k.signingKey.toString().contains("cgsk_"));
     SigningOptions options = new SigningOptions().key(secret("ed25519 live key 1")).requestKey("cgrk_" + hex);
     assertFalse(options.toString().contains("cgsk_") || options.toString().contains(hex));
+    // The signer keeps no options object and no request key text: it shows key IDs only, and checks the route's
+    // signature through a closure
+    String requestKey = "cgrk_" + Bytes.base32Encode(Bytes.sha256(Bytes.utf8("a request key for this test"))).substring(0, 52);
+    Signer signer = Signer.create(new SigningOptions().env(Collections.<String, String>emptyMap()).key(secret("ed25519 live key 1")).requestKey(requestKey).logger(SigningLogger.NONE));
+    assertNotNull(signer);
+    assertTrue(signer.hasRequestKey());
+    String shown = signer.toString() + mapper.writeValueAsString(signer.status().toMap());
+    assertFalse(shown.contains("cgsk_") || shown.contains("cgrk_") || shown.contains(hex.substring(0, 16)), shown);
+    assertTrue(shown.contains(k.publicKey().getKeyId()), shown);
+    for (java.lang.reflect.Field field : Signer.class.getDeclaredFields()) {
+      assertFalse(field.getType() == SigningOptions.class, "the signer keeps no options object: " + field.getName());
+      if (field.getType() == String.class && !java.lang.reflect.Modifier.isStatic(field.getModifiers())) {
+        field.setAccessible(true);
+        String value = (String) field.get(signer);
+        assertFalse(value != null && (value.contains("cgsk_") || value.contains("cgrk_")), field.getName());
+      }
+    }
+    // A key put into the wrong setting is never repeated in the error
+    SigningConfigurationException wrong =
+        assertThrows(SigningConfigurationException.class, () -> Signer.create(new SigningOptions().env(Collections.<String, String>emptyMap()).key(secret("ed25519 live key 1")).rules(secret("ed25519 backup key 1"))));
+    assertFalse(wrong.getMessage().contains(secret("ed25519 backup key 1").substring(10, 30)), wrong.getMessage());
+    assertFalse(wrong.getMessage().matches("(?s).*cgsk_[a-z2-7].*"), wrong.getMessage());
   }
 
   @Test
@@ -411,8 +445,10 @@ class SigningClientTest {
             notified.add(new String(body, StandardCharsets.UTF_8));
             return new HttpFetch.Response(200, Collections.<String, String>emptyMap(), new byte[0]);
           };
-      String settings = SETTINGS + "mode: approval\napproval:\n  links:\n    base_url: https://admin.payease.example/clikgate/approvals\n    notify_webhook: https://admin.payease.example/hooks/clikgate\n";
-      try (Clikgate clikgate = client(server, lines, s -> s.env(Collections.<String, String>emptyMap()).key(secret("ed25519 live key 1")).rules(SigningRules.parse(settings)).fetch(fetch))) {
+      String settings =
+          SETTINGS
+              + "mode: approval\napproval:\n  links:\n    base_url: https://admin.payease.example/clikgate/approvals\n    notify_webhook: https://admin.payease.example/hooks/clikgate\n    notify_secret_env: PAYEASE_NOTIFY_SECRET\n";
+      try (Clikgate clikgate = client(server, lines, s -> s.env(env("PAYEASE_NOTIFY_SECRET", "a notify secret")).key(secret("ed25519 live key 1")).rules(SigningRules.parse(settings)).fetch(fetch))) {
         server.add(request("sgr_approve_1"));
         // Held: the link goes to the organisation's own channel, and nothing is signed yet
         long until = System.currentTimeMillis() + 10_000;
@@ -424,13 +460,19 @@ class SigningClientTest {
         ApprovalPage page = clikgate.signing().approvalsHandler();
         SigningRoute.Response shown = page.handle("GET", path, new byte[0]);
         assertEquals(200, shown.getStatus());
-        assertTrue(shown.getBody().contains("Approve and sign"));
+        // The message has an image Clikgate gave no address for: what would be signed can't all be shown, so the page
+        // offers no approval, says why, and refuses an approval posted anyway. A refusal still counts
+        assertFalse(shown.getBody().contains("Approve and sign"), shown.getBody());
+        assertTrue(shown.getBody().contains("Not shown: Clikgate gave no address for this picture."));
+        assertTrue(shown.getBody().contains("The exact text that would be signed"));
         assertEquals(0, server.done());
         String token = path.substring(path.indexOf("token=") + 6);
-        SigningRoute.Response decided = page.handle("POST", "/clikgate/approvals", ("token=" + token + "&approver=Ngozi&decision=approved").getBytes(StandardCharsets.UTF_8));
-        assertEquals(200, decided.getStatus(), decided.getBody());
+        SigningRoute.Response approved = page.handle("POST", "/clikgate/approvals", ("token=" + token + "&approver=Ngozi&decision=approved").getBytes(StandardCharsets.UTF_8));
+        assertEquals(409, approved.getStatus(), approved.getBody());
+        SigningRoute.Response refused = page.handle("POST", "/clikgate/approvals", ("token=" + token + "&decision=refused").getBytes(StandardCharsets.UTF_8), "ngozi@payease.example");
+        assertEquals(200, refused.getStatus(), refused.getBody());
         assertTrue(server.awaitResults(1, 10_000), lines.all());
-        assertEquals("signed", server.results.get("sgr_approve_1").get("status"));
+        assertEquals("refused", server.results.get("sgr_approve_1").get("status"));
       }
     }
   }

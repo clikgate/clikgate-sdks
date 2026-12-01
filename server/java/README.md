@@ -289,15 +289,15 @@ Clikgate clikgate = Clikgate.builder()
 Clikgate.builder().signing(s -> s.rules("./clikgate-signing.yaml")).build();
 ```
 
-In approval mode, `s.approve(request -> …)` answers from your own approval tool (`ApprovalAnswer.approved("ada@payease.com")`, `refused(…)` or `pending()`), or the settings file's `approval.webhook` / `approval.links` ask your people; `clikgate.signing().approvalsHandler()` serves the review page of the links.
+In approval mode, `s.approve(request -> …)` answers from your own approval tool with `request.approve("ada@payease.com")`, `request.refuse(…)` or `ApprovalAnswer.pending()`. Every decision names the exact documents it is for (`request.getDocumentsSha256()`); a decision for other documents counts as pending. Or the settings file's `approval.webhook` / `approval.links` ask your people; `clikgate.signing().approvalsHandler()` serves the review page of the links (put it behind your own sign-in: the servlet and the starter pass the signed-in user as the approver).
 
-**5. The signing route**, for a backend without a long-lived process. Set `CLIKGATE_SIGNING_REQUEST_KEY` (the request key from Settings › Signing; `CLIKGATE_SIGNING_ALLOWED_IPS` optionally limits the callers) and mount the route:
+**5. The signing route**, for a backend without a long-lived process. Set `CLIKGATE_SIGNING_REQUEST_KEY` (the request key from Settings › Signing; `CLIKGATE_SIGNING_ALLOWED_IPS` optionally limits the callers, and `CLIKGATE_SIGNING_TRUSTED_PROXIES` says how many proxies of your own stand in front) and mount the route:
 
 ```java
 servletContext.addServlet("clikgate-sign", new ClikgateSigningServlet(clikgate)).addMapping("/clikgate/sign");
 ```
 
-`ClikgateSigningServlet` is in `clikgate-servlet-jakarta` and `clikgate-servlet-javax`; elsewhere call `clikgate.signing().handler().handle(…)` with the method, headers, raw body and caller address. The route answers only requests signed with the request key.
+`ClikgateSigningServlet` is in `clikgate-servlet-jakarta` and `clikgate-servlet-javax`; elsewhere call `clikgate.signing().handler().handle(…)` with the method, headers, raw body and caller address (call `beforeBody(…)` first to answer without reading a body). The route answers only requests signed with the request key. Mounting it never fails: without signing keys it answers every POST `503 signing_off`.
 
 **6. Revocation.** If the main key leaks, revoke it where the backup key is loaded. The backup key takes over at once, with no app release; then put the backup key in `CLIKGATE_SIGNING_KEY` on every signing server:
 
