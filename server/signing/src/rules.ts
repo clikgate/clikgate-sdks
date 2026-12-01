@@ -52,6 +52,47 @@ const ACTION_FIELDS = new Map<string, readonly string[]>([
   ['close', ['type']],
 ]);
 
+/** What a phone fills placeholders with when it is given no value: the fallback texts of a message, and the languages they are looked up by. */
+export interface Fills {
+  /** The fallback texts: placeholder, then language. */
+  readonly fallbacks: ReadonlyMap<string, ReadonlyMap<string, string>>;
+  /** The language a phone takes a fallback text from when the text's own language has none. */
+  readonly defaultLanguage: string | null;
+  /** The languages of the message's texts, in canonical order. */
+  readonly languages: readonly string[];
+}
+
+/** Reads the fallback texts of a message as a phone uses them. */
+export function fillsOf(message: CanonicalObject): Fills {
+  const fallbacks = new Map<string, Map<string, string>>();
+  const given = message.placeholder_fallbacks;
+  for (const [name, texts] of isCanonicalObject(given) ? entriesOf(given) : []) {
+    if (!PLACEHOLDERS.includes(name) || !isCanonicalObject(texts)) continue;
+    const byLanguage = new Map<string, string>();
+    for (const [language, text] of entriesOf(texts)) if (typeof text === 'string') byLanguage.set(language, text);
+    fallbacks.set(name, byLanguage);
+  }
+  return {
+    fallbacks,
+    defaultLanguage: typeof message.default_language === 'string' ? message.default_language : null,
+    languages: isCanonicalObject(message.translations) ? keysOf(message.translations).filter((code) => LANGUAGE.test(code)) : [],
+  };
+}
+
+/**
+ * The fallback text of each placeholder for a text in `language`: the one written for that language, else the
+ * one written for the message's default language. A placeholder with neither isn't in the answer.
+ */
+export function fallbacksFor(fills: Fills, language: string): Map<string, string> {
+  const out = new Map<string, string>();
+  for (const name of PLACEHOLDERS) {
+    const texts = fills.fallbacks.get(name);
+    const text = texts?.get(language) ?? (fills.defaultLanguage === null ? undefined : texts?.get(fills.defaultLanguage));
+    if (text !== undefined) out.set(name, text);
+  }
+  return out;
+}
+
 /** What a request adds to the settings for one check. */
 export interface CheckContext {
   /** The organisation's Clikgate link domains as Clikgate reports them. They can only add refusals. */
@@ -68,12 +109,8 @@ class Check {
   private shownCodePoints = 0;
   private actions = 0;
   private readonly linkHosts: readonly string[];
-  /** The fallback texts of the message: placeholder, then language. */
-  private fallbacks = new Map<string, Map<string, string>>();
-  /** The language a phone takes a fallback text from when the text's own language has none. */
-  private defaultLanguage: string | null = null;
-  /** The languages of the message's texts, in canonical order. */
-  private languages: string[] = [];
+  /** What a phone fills placeholders with when it has no value. */
+  private fills: Fills = { fallbacks: new Map(), defaultLanguage: null, languages: [] };
 
   constructor(
     private readonly rules: Rules,
@@ -98,16 +135,8 @@ class Check {
   // TEXT
 
   /** Takes in what a phone fills placeholders with when it has no value: the fallback texts and their languages. */
-  fills(message: CanonicalObject): void {
-    const fallbacks = message.placeholder_fallbacks;
-    for (const [name, texts] of isCanonicalObject(fallbacks) ? entriesOf(fallbacks) : []) {
-      if (!PLACEHOLDERS.includes(name) || !isCanonicalObject(texts)) continue;
-      const byLanguage = new Map<string, string>();
-      for (const [language, text] of entriesOf(texts)) if (typeof text === 'string') byLanguage.set(language, text);
-      this.fallbacks.set(name, byLanguage);
-    }
-    if (typeof message.default_language === 'string') this.defaultLanguage = message.default_language;
-    if (isCanonicalObject(message.translations)) this.languages = keysOf(message.translations).filter((code) => LANGUAGE.test(code));
+  filledBy(message: CanonicalObject): void {
+    this.fills = fillsOf(message);
   }
 
   /**
@@ -119,13 +148,14 @@ class Check {
   private shown(value: string, language: string | undefined): string[] {
     const names = PLACEHOLDERS.filter((name) => value.includes(`{${name}}`));
     if (names.length === 0) return [];
-    const languages = language !== undefined ? [language] : this.languages.length > 0 ? this.languages : this.defaultLanguage !== null ? [this.defaultLanguage] : [];
+    const { languages: all, defaultLanguage } = this.fills;
+    const languages = language !== undefined ? [language] : all.length > 0 ? all : defaultLanguage !== null ? [defaultLanguage] : [];
     const out: string[] = [];
     for (const code of languages) {
+      const fallbacks = fallbacksFor(this.fills, code);
       const resolved: Array<[string, string]> = [];
       for (const name of names) {
-        const texts = this.fallbacks.get(name);
-        const text = texts?.get(code) ?? (this.defaultLanguage === null ? undefined : texts?.get(this.defaultLanguage));
+        const text = fallbacks.get(name);
         if (text !== undefined) resolved.push([name, text]);
       }
       // Every choice but the empty one, counted up in binary with the first name as the lowest digit
@@ -616,7 +646,7 @@ export function checkMessage(document: MessageDocument, rules: Rules, index: num
     return [reasons.unsupportedSchemaVersion({ document: index, path: '/message/schema_version' })];
   }
   try {
-    check.fills(message);
+    check.filledBy(message);
     const links = check.links(message.links);
     const used: Array<[string, string]> = [];
     for (const [key, value] of entriesOf(message)) {

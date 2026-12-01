@@ -396,6 +396,78 @@ test('the review page shows everything that would be signed, and offers no appro
   assert.equal(typeof approvalPage(signer, apiFor(stored)), 'function');
 });
 
+test('the review page shows the layout block by block: the words on each button with what it does, as a phone draws them', async () => {
+  const { signer, fetch } = await linkSetup();
+  const MAQAF = String.fromCodePoint(0x5be);
+  // Five images in three sizes each (a carousel is more), two buttons whose words and actions could be taken
+  // for each other, a text with a placeholder, and a text that a phone shows in another order than it was typed in
+  const picture = (index: number): Buffer => Buffer.from(`picture ${index}`);
+  const checksum = (index: number): string => hexEncode(sha256(new Uint8Array(picture(index))));
+  const assets: Record<string, unknown> = {};
+  const urls: Record<string, string> = {};
+  const blocks: unknown[] = [];
+  for (let image = 0; image < 5; image += 1) {
+    const variants: Record<string, unknown> = {};
+    ['1x', '2x', '3x'].forEach((size, at) => {
+      const index = image * 3 + at;
+      variants[size] = { sha256: checksum(index), bytes: picture(index).length, content_type: 'image/png' };
+      urls[checksum(index)] = `https://${HOST}/p${index}.png`;
+    });
+    assets[`ias_${image}`] = { width: 10, height: 10, variants };
+    blocks.push({ id: `i${image}`, type: 'image', asset_id: `ias_${image}`, alt: 'alt' });
+  }
+  blocks.push({ id: 'no', type: 'button', text: 'no', action: { type: 'custom', key: 'enable_autopay' } });
+  blocks.push({ id: 'yes', type: 'button', text: 'yes', action: { type: 'close' } });
+  blocks.push({ id: 'body', type: 'text', text: 'body' });
+  blocks.push({ id: 'note', type: 'text', text: 'note' });
+  const text = document('Hello', {}, {
+    content: { schema_version: 1, tap_action: { type: 'close' }, root: { id: 'r', type: 'container', children: blocks } },
+    translations: {
+      en: { alt: 'A wallet', no: 'No thanks', yes: 'Turn on AutoPay', body: 'Enter your {campaign_name} to continue', note: `${MAQAF}PIN${MAQAF}your${MAQAF}Enter`, spare: 'Not on any block' },
+      fr: { no: 'Non merci', yes: 'Activer AutoPay', body: 'Bienvenue chez {campaign_name}' },
+    },
+    placeholder_fallbacks: { campaign_name: { en: 'PIN' } },
+    default_language: 'en',
+    assets,
+  });
+  const pictures: FetchLike = (url, init) => {
+    const index = Number(/\/p([0-9]+)\.png$/.exec(url)?.[1] ?? -1);
+    return init.method === 'GET' && index >= 0 ? Promise.resolve({ status: 200, text: () => Promise.resolve(''), bytes: () => Promise.resolve(new Uint8Array(picture(index))) }) : fetch(url, init);
+  };
+  const token = await makeToken(live.signingKey, { v: 1, type: 'approval_link', request_id: 'sgr_1', mode: 'live', documents_sha256: documentsDigest([text]), expires_at: NOW + 3600 });
+  const page = approvalPage(signer, apiFor({ request: request([text], { info: { message_name: 'x', asset_urls: urls } }) }), pictures);
+  const shown = await page({ method: 'GET', url: `/approvals?token=${encodeURIComponent(token)}`, headers: {}, body: new Uint8Array(0) });
+  assert.equal(shown.status, 200);
+  const body = shown.body;
+  // Fifteen pictures are no reason to withhold the approval
+  for (let index = 0; index < 15; index += 1) assert.ok(body.includes(`data:image/png;base64,${picture(index).toString('base64')}`), `picture ${index}`);
+  assert.ok(body.includes('Approve and sign'));
+  // Each button's words stand with what the button does, in the layout's own order
+  const rowOf = (label: string): string => {
+    const from = body.indexOf(`<code>${label}</code>`);
+    return body.slice(from, body.indexOf('</tr>', from));
+  };
+  const no = rowOf('button no');
+  assert.ok(no.includes('No thanks') && no.includes('Non merci') && no.includes('Runs your app&#39;s own action enable_autopay'));
+  assert.ok(!no.includes('Turn on AutoPay') && !no.includes('Closes the message'));
+  const yes = rowOf('button yes');
+  assert.ok(yes.includes('Turn on AutoPay') && yes.includes('Activer AutoPay') && yes.includes('Closes the message'));
+  assert.ok(body.indexOf('<code>image i0</code>') < body.indexOf('<code>button no</code>') && body.indexOf('<code>button no</code>') < body.indexOf('<code>button yes</code>'));
+  assert.ok(rowOf('the whole message').includes('When the message is tapped'));
+  // A text is shown as a phone draws it with nothing to fill in, next to the text as it is written
+  const words = rowOf('text body');
+  assert.ok(words.includes('<div class="t" dir="auto">Enter your PIN to continue</div>'));
+  assert.ok(words.includes('As it is written: <code>Enter your {campaign_name} to continue</code>'));
+  // No fallback text for French, and the default language has one: a phone takes that
+  assert.ok(words.includes('<div class="t" dir="auto">Bienvenue chez PIN</div>'));
+  // A text that holds both writing directions: the page says so and shows the order a phone shows
+  const mixed = rowOf('text note');
+  assert.ok(mixed.includes('holds both writing directions') && mixed.includes(`<bdo dir="ltr">Enter${MAQAF}your${MAQAF}PIN${MAQAF}</bdo>`));
+  assert.ok(mixed.includes('No text in this language.'));
+  // A text that no block names is signed too, and shown
+  assert.ok(body.includes('Texts that no block names') && body.includes('Not on any block'));
+});
+
 test('the review page says what every button opens: an app link by the page it names, and never a missing part as a word', async () => {
   const { signer, fetch } = await linkSetup();
   const show = async (content: unknown, links: unknown = {}) => {
