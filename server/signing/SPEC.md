@@ -264,10 +264,11 @@ Whoever makes a document MUST put into it everything the app will open, as it wi
 
 - tracking parameters are written into web addresses before signing;
 - a Clikgate link is listed under `links` with the destination it has at that moment;
-- an address on a host that Clikgate serves links on (Clikgate's own link domains and the organisation's own
-  link domains, 10.3) is never written as a `web` or `deep_link` action. It goes in as a `clikgate_link` action
-  with its destination listed, because where such an address leads is decided when it is opened, not when it is
-  signed. A signer refuses it otherwise.
+- a Clikgate link (an address that Clikgate resolves, on one of its own link domains or on the organisation's,
+  10.3) is never written as a `web` or `deep_link` action. It goes in as a `clikgate_link` action with its
+  destination listed, because where such an address leads is decided when it is opened, not when it is signed.
+  A signer refuses it otherwise. A page of the app may be written as an app link in its web form (10.2): that
+  is not a Clikgate link, because a phone opens the page by its path and asks nobody where the address leads.
 
 Vectors: `documents.json`.
 
@@ -375,7 +376,8 @@ uses nothing else. An app MUST:
 3. **Show one of its own texts only where the signed layout names its key** (`translation_key`).
 4. **Open an address exactly as it is signed.** `add_utm` is ignored. A value that is filled into an address is
    written percent-encoded, as one component.
-5. **Open a Clikgate link only to the destination listed under `links`.**
+5. **Open a Clikgate link only to the destination listed under `links`,** and a deep link only as 6.6 says:
+   by itself, without asking Clikgate or anyone where an address leads.
 6. **Use an image only when its bytes match the size and SHA-256 in `assets`.**
 7. **Never show a message before `not_before` or at or after `not_after`** (6.3), whatever the delivery fields
    say.
@@ -459,7 +461,39 @@ still carry a few ordinary words: up to two in a first name, up to five in a cam
 account is blocked" is accepted as a campaign name). Rules that need more than that refuse the placeholder
 (`text.placeholders`, section 9); see section 19.
 
-Vectors: `verification.json` (`cases`, `manifests`, `placeholder_values`).
+### 6.6 Opening a deep link
+
+The `path` of a `deep_link` action, and of its fallback, names a page of the app. A phone opens that page by
+itself. **It never asks Clikgate, or anyone, where an address leads, and it holds no list of hosts for this:**
+nothing in a manifest or in the app decides which hosts a deep link may have. The organisation's signer decided
+that when it signed, and the phone opens exactly what was signed. In this order:
+
+1. **An app path** (it starts with `/`): it must read as an app path (10.2). The phone hands it to the app's
+   own path handler, as it is written.
+2. **An app link in its web form** (it starts with `https://`):
+   - every character is printable ASCII (U+0021 to U+007E), none is a backslash, and the address has at most
+     2,000 characters;
+   - what stands between `https://` and the first `/`, `?` or `#` holds no `@` and no `:`, and is a host
+     (10.1): no IP address, no user name, no port;
+   - what follows the host is the app path: `/` when nothing follows, and `/` put before parameters that stand
+     alone. It must read as an app path (10.2), which also rules out a fragment.
+
+   The phone opens that app path exactly as in point 1. The host is compared with nothing. No link is resolved,
+   no click is recorded, no browser is opened and no other app is asked. (This is the web address of 10.1,
+   without a fragment, whose path and parameters read as an app path.)
+3. **A link on the app's own scheme** (anything else): it must read as an app link (10.2), and its scheme must
+   be one that this app itself registered and not one of `unsafe_schemes` (`data.json`). It is opened inside
+   this app and nowhere else.
+4. An address that fails its point opens nothing. The fallback is next: a fallback `path` by these same points,
+   a fallback `url` as a web page.
+
+The address is read as it is signed, with its placeholders in place; a value is then filled in percent-encoded
+as one component (6.4), which can't change what the address is.
+
+What a Clikgate link opens in the app (`deep_link.path` under `links`) is always an app path, opened as in
+point 1 with the link's `data` as further parameters. Its `web_url` is a web page.
+
+Vectors: `verification.json` (`cases`, `manifests`, `placeholder_values`, `deep_links`).
 
 ## 7. Signing requests
 
@@ -628,8 +662,9 @@ Checked in **every** mode:
   (10.1). `deep_link` is null or an object with exactly `path` (a text) and `data` (an object;
   `invalid_link` at `/deep_link`). In `data` every name is 1 to 100 characters from `A-Z a-z 0-9 . _ ~ -` and
   every value is null, a number, true, false or a text of at most 500 characters (`invalid_link` at
-  `/deep_link/data`). The path is then read as a deep link (10.2) that carries the names of `data` as
-  parameters besides its own; a name given twice is `invalid_address`.
+  `/deep_link/data`). The path is an app path (10.2: it starts with `/`, never an app link in another form)
+  that carries the names of `data` as parameters besides its own; a path of another form, and a name given
+  twice, are `invalid_address`.
 - **Actions.** An action is an object with a text `type` (`invalid_action`), which is one of the table below
   (`unknown_action` at `/type`), and with no field outside that type's list (`invalid_action`). Every address
   in an action reads as an address (section 10). Every `clikgate_link` action names a listed link
@@ -846,13 +881,19 @@ Then, with the settings: the host must not be one that Clikgate serves links on 
   `?`, `/` or `%` (`parameters`): an app that decodes a value before it splits the address must not find a
   second parameter in it; then the path: it starts with `/`, and its segments hold `A-Z a-z 0-9 . _ ~ -`, none
   empty, none `.` or `..` (`path`). `/` alone has no segments.
-- **An app link** `scheme://a/b?x=1` is read as the path `/a/b?x=1`. The scheme is a letter `a` to `z` and up to
-  31 of `a-z 0-9 + . -` (`scheme`), and something that doesn't start with `/` or `?` follows `://` (`path`).
-- **A deep link** (the `path` of a `deep_link` action or of a Clikgate link) is one of three things, told apart
-  by how it starts: with `/`, an app path; with `https://`, a web address whose host follows 10.1 and 10.3, and
-  whose path and parameters are then checked as an app path (a path that is empty is `/`; a fragment is
-  refused), because the app receives them; otherwise an app link, whose scheme must be in `app.schemes`
-  (`scheme_not_allowed`).
+- **An app link** `scheme://a/b?x=1` is read as the path `/a/b?x=1`. In this order: its characters and its
+  length as for an app path; the scheme is a letter `a` to `z` and up to 31 of `a-z 0-9 + . -`, followed by
+  `://` (`scheme`); what follows isn't empty and doesn't start with `/` or `?` (`path`); then that, with `/`
+  before it, is read as an app path.
+- **A deep link** (the `path` of a `deep_link` action or of its fallback) names a page of the app in one of
+  three forms, told apart by how it starts. In all three the app is handed a path and its parameters, and those
+  follow the rules below whichever way they are written:
+  - with `/`: an app path;
+  - with `https://`: an **app link in its web form**, a web address (10.1) without a fragment. What follows its
+    host is the app path (`/` when nothing follows; `/` before parameters that stand alone), and must read as
+    one (`invalid_address`). Its host follows 10.3. A phone opens the page by that path and asks nothing of the
+    host (6.6);
+  - otherwise: an app link, whose scheme must be in `app.schemes` (`scheme_not_allowed`).
 
 A listed pattern is `/wallet/fund?amount=&source=`: a segment `*` stands for exactly one segment, a last
 segment `**` for one or more; after `?` come the parameter names the path may carry, with or without their
@@ -871,18 +912,35 @@ organisation whose app has such pages lists its pages and sets `other_paths: ref
 
 ### 10.3 Hosts that Clikgate serves links on
 
-Where a link on such a host leads is decided by Clikgate at the moment it is opened. An https address on one is
-therefore never signed as a destination: not as the `url` of a `web` action, not as a `deep_link`, not as a
-fallback, not as the destination of a Clikgate link. It is refused with `clikgate_link_required`, before
-`web.domains` is looked at, and belongs in the message as a `clikgate_link` action (section 4).
+Where a Clikgate link leads is decided by Clikgate at the moment it is opened. So a Clikgate link goes into a
+message only as a `clikgate_link` action, whose destination is signed with it (section 4), and an https address
+on a host that Clikgate serves links on is refused with `clikgate_link_required`, before `web.domains` is
+looked at:
 
-A host is one of these when it is, or lies under:
+- **always, where a browser would open it:** the `url` of a `web` action, a fallback `url`, and the `web_url`
+  of a Clikgate link. A browser asks the host, and the host is Clikgate's;
+- **as an app link in its web form** (10.2), **unless the organisation's own settings make it a page of the
+  app:** its host is, or lies under, a domain of `web.link_domains`, and its path matches a pattern of
+  `app.paths`. Then it is signed as that page, with the parameters the pattern gives it. Anything else on such a
+  host is taken for a Clikgate link. With the built-in rules, which list no page and no link domain, every app
+  link on such a host is refused.
+
+On any other host an app link in its web form needs its host in `web.domains` (`domain_not_allowed`), and its
+path follows the app path rules like any other path.
+
+A phone opens an app link in its web form by its path, and never asks the host (6.6). So the page it opens is
+the one that was signed, whoever serves the host. That is why such a link may be signed on a link domain at
+all, and why a `web` address there never is.
+
+A host is one that Clikgate serves links on when it is, or lies under:
 
 - one of Clikgate's own link domains (`clikgate_link_domains` of `data.json`);
 - a domain of `web.link_domains`, with or without a wildcard;
 - a host name among `info.link_domains` of the request: the organisation's link domains as Clikgate reports
-  them. Of its texts the first 50 count, and those that aren't host names are passed over. This list can only
-  add refusals: it never allows anything.
+  them. Of its texts the first 50 count, and those that aren't host names are passed over.
+
+Only the organisation's own settings allow: `web.domains`, and `web.link_domains` with `app.paths`. What
+Clikgate reports, and Clikgate's own link domains, can only add refusals.
 
 This is checked in `rules` and `approval` mode.
 
@@ -1471,7 +1529,7 @@ Someone in full control of Clikgate's servers and of the network **can't**:
 | make, fake or undo a revocation | only a backup key signs one; an app never forgets one |
 | get a Live message signed with a test key, or by a server that is connected with a test API key | roles (2.3); a signer takes only the modes its API key covers (section 14) |
 | get something signed that the rules or the approver didn't see | the strict reader; every approval, however it arrives, names the exact documents |
-| point a signed button at a new destination later, through a link that Clikgate serves | a link on Clikgate's own link domains, and on the domains the organisation lists as its link domains, is signed only with its destination (10.3) |
+| point a signed button at a new destination later, through a link that Clikgate serves | a Clikgate link is signed only with its destination (10.3); an app link is opened by its own path, and nothing is asked of its host (6.6) |
 
 They **could still**:
 
@@ -1496,9 +1554,10 @@ They **could still**:
   Clikgate at the moment of the tap, and aren't signed.
 - **open any page of the app that isn't a listed page,** when the settings list none (10.2). A page that takes a
   recipient or an amount from its path can't be told from any other.
-- **decide where a link leads on a link domain that the settings allow as a web domain.** Under `web.domains`
-  belong only domains whose pages the organisation serves itself; its Clikgate link domains belong under
-  `web.link_domains`. What Clikgate says about them in a request can only add refusals.
+- **decide where a web button leads on a link domain that the settings allow as a web domain.** A browser asks
+  the host, and there the host is Clikgate's. Under `web.domains` belong only domains whose pages the
+  organisation serves itself; its Clikgate link domains belong under `web.link_domains`. What Clikgate says
+  about them in a request can only add refusals. (A deep link has no such gap: a phone opens it by its path.)
 - **show a signed message to other people, more often or later within its window, show it after a pause, or
   hide it;** always with the organisation's own approved words and links.
 - **ask for previews.** A preview in the store app is a Live message for one paired phone and half an hour. It

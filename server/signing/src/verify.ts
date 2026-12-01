@@ -1,9 +1,10 @@
 // What an app does with a signed message (SPEC.md, "Checking a message in the app"), written out as a reference:
 // the mobile SDKs' own implementations, Clikgate's delivery and the vectors are all held to this. Nothing here signs.
+import { readAppLink, readAppPath, readHttpsAppLink, schemeOf } from './address.js';
 import { asciiLower, utf8 } from './bytes.js';
 import { MAX_CANONICAL_BYTES } from './canonical.js';
 import { readMessageDocument, readRevocationNotice, type MessageDocument, type Mode } from './document.js';
-import { CURRENCY_PREFIXES, CURRENCY_SIGNS, CURRENCY_WORDS, SKELETON, VALUE_MARKS, VALUE_MAX_MARKS, VALUE_SCRIPTS, VALUE_SHAPES, inRanges, type ValueScript } from './data.js';
+import { CURRENCY_PREFIXES, CURRENCY_SIGNS, CURRENCY_WORDS, SKELETON, UNSAFE_SCHEMES, VALUE_MARKS, VALUE_MAX_MARKS, VALUE_SCRIPTS, VALUE_SHAPES, inRanges, type ValueScript } from './data.js';
 import { parsePublicKey, type PublicKey } from './keys.js';
 import { verifyDocument, type Signature } from './signature.js';
 import { fold, valueSecretWords } from './text.js';
@@ -177,6 +178,36 @@ export function verifyManifest(
 ): VerificationResult[] {
   for (const notice of manifest.revocations ?? []) acceptRevocation(notice, trust, state);
   return manifest.messages.map((entry) => verifyMessage(entry, trust, state, nowSeconds, options));
+}
+
+// OPENING A DEEP LINK
+
+/** What a phone opens for a deep link. */
+export type DeepLinkTarget =
+  /** A page of the app, handed to the app's own path handler as `path` (`/wallet/fund?amount=5000`). */
+  | { kind: 'page'; path: string }
+  /** A link on the app's own scheme, opened inside this app and nowhere else. */
+  | { kind: 'app_link'; address: string };
+
+/**
+ * What a phone opens for the `path` of a `deep_link` action or of its fallback (SPEC.md, "Opening a deep link"),
+ * or null when it opens nothing and goes on to the fallback. `appSchemes` are the link schemes this app itself
+ * registered, as the phone knows them from its own bundle.
+ *
+ * An app link in its web form (`https://host/page`) is opened as the page it names: the path and parameters of
+ * the address. The host is compared with nothing, nothing is asked of it, no link is resolved and no browser is
+ * opened. So where the button leads is exactly what was signed.
+ */
+export function deepLinkTarget(path: unknown, appSchemes: readonly string[]): DeepLinkTarget | null {
+  if (typeof path !== 'string') return null;
+  if (path.startsWith('/')) return readAppPath(path).ok ? { kind: 'page', path } : null;
+  if (path.startsWith('https://')) {
+    const link = readHttpsAppLink(path);
+    return link.ok ? { kind: 'page', path: link.value.path } : null;
+  }
+  const scheme = schemeOf(path);
+  if (scheme === null || UNSAFE_SCHEMES.includes(scheme) || !appSchemes.includes(scheme) || !readAppLink(path).ok) return null;
+  return { kind: 'app_link', address: path };
 }
 
 // VALUES FILLED IN ON THE PHONE

@@ -54,7 +54,7 @@ export { checkMessage } from './rules.js';
 export { reasons, languageName, MAX_REASONS, type Reason, type ReasonCode } from './reasons.js';
 export { blockedWords, contactAllowances, contactDetails, fold, placeholdersIn, secretRequestRules, secretRequests, textDirection, valueSecretWords, wordList, type ContactFinding, type ContactKind, type TextDirection } from './text.js';
 export { TABLE_VERSION, TLD_LIST_VERSION, UNICODE_VERSION } from './data.js';
-export { domainAllowed, isClikgateLinkHost, isHost, isSharedSuffix, pathParameters, readActionPattern, readAppLink, readAppPath, readDomainPattern, readPathPattern, readServiceAddress, readWebAddress, schemeOf } from './address.js';
+export { domainAllowed, isClikgateLinkHost, isHost, isSharedSuffix, pathParameters, readActionPattern, readAppLink, readAppPath, readDomainPattern, readHttpsAppLink, readPathPattern, readServiceAddress, readWebAddress, schemeOf } from './address.js';
 export {
   MAX_DOCUMENTS,
   MAX_REQUEST_BYTES,
@@ -119,6 +119,7 @@ export {
   MAX_TRUSTED_KEYS,
   acceptPlaceholderValue,
   acceptRevocation,
+  deepLinkTarget,
   mayShowNow,
   newAppState,
   trustedKeys,
@@ -127,6 +128,7 @@ export {
   verifyMessage,
   type AppState,
   type AppTrust,
+  type DeepLinkTarget,
   type SignedEntry,
   type SignedNotice,
   type VerificationFailure,

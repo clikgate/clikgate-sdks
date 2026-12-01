@@ -22,6 +22,7 @@ import {
   contactAllowances,
   contactDetails,
   createSigner,
+  deepLinkTarget,
   documentsDigest,
   domainAllowed,
   ecdsaDerToRaw,
@@ -503,6 +504,7 @@ test('verification.json and revocations.json', () => {
     assert.deepEqual(stateAs(state), item.state_after, item.name);
   }
   for (const item of file.placeholder_values) assert.equal(acceptPlaceholderValue(item.name, item.value), item.accepted, `${item.name}: ${item.value}`);
+  for (const item of file.deep_links) assert.deepEqual(plain(deepLinkTarget(item.path, item.app_schemes)), item.open, item.path);
   for (const item of vectors('revocations.json').notices) {
     const fresh = newAppState();
     const trust = { keys: trustedKeys(item.signing_keys), mode: 'live' as const, platform: 'android' as const, identifier: 'com.payease.app' };

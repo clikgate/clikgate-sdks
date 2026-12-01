@@ -88,6 +88,7 @@ async function requests() {
   const waitingState = await state();
   const futureState = await state({ held_since: NOW + 3600 });
   const otherRequestState = await state({ request_id: 'sgr_01JE0000000000000000000099' });
+  const appLinkOnLinkDomain = core.canonicalize(message({ not_after: soon }, { content: { schema_version: 1, root: { id: 'root', type: 'container', children: [{ id: 'b', type: 'button', text: 'cta', action: { type: 'deep_link', path: 'https://go.payease.com/offers/black-friday' } }] } }, translations: { en: { cta: 'Open' } } }));
   const linkOnLinkDomain = core.canonicalize(message({ not_after: soon }, { content: { schema_version: 1, root: { id: 'root', type: 'container', children: [{ id: 'b', type: 'button', text: 'cta', action: { type: 'deep_link', path: 'https://go.payease.com/x9f' } }] } }, translations: { en: { cta: 'Open' } } }));
 
   const cases = [
@@ -140,6 +141,10 @@ async function requests() {
     ['signed.automatic_mode_does_not_look_at_the_window', { ...live, settings: 'mode: automatic\n' }, request([core.canonicalize(message())]), 'signed', []],
     // A link on a domain that Clikgate serves is signed only as a Clikgate link, with its destination
     ['refused.link_domain_named_by_the_request', { ...live, settings: 'web:\n  domains: [go.payease.com]\n' }, request([linkOnLinkDomain], { info: { message_name: 'Fund your wallet', link_domains: ['go.payease.com'] } }), 'refused', ['clikgate_link_required']],
+    // An app link in its web form on the organisation's own link domain, to a page it listed: what Clikgate says
+    // about link domains doesn't refuse it
+    ['signed.app_link_to_a_listed_page_on_the_organisations_link_domain', { ...live, settings: 'web:\n  link_domains: [go.payease.com]\napp:\n  paths: ["/offers/*"]\n' }, request([appLinkOnLinkDomain], { info: { message_name: 'Black Friday', link_domains: ['go.payease.com'] } }), 'signed', []],
+    ['refused.the_same_app_link_under_the_built_in_rules', live, request([appLinkOnLinkDomain], { info: { message_name: 'Black Friday', link_domains: ['go.payease.com'] } }), 'refused', ['clikgate_link_required']],
     ['signed.the_same_link_when_nobody_says_it_is_a_link_domain', { ...live, settings: 'web:\n  domains: [go.payease.com]\n' }, request([linkOnLinkDomain]), 'signed', []],
     // A server takes only the modes its connection covers
     ['refused.live_request_on_a_server_connected_with_a_test_api_key', { ...all, modes: ['test'] }, request([small]), 'refused', ['mode_not_served']],
@@ -901,13 +906,72 @@ async function verification() {
     return { name, value, accepted };
   });
 
+  // What a phone opens for a deep link: the page of the app that the address names. An app link in its web form
+  // is opened as the path and parameters of the address, and nothing is asked of its host
+  const page = (text) => ({ kind: 'page', path: text });
+  const deepLinks = [
+    // An app path
+    ['/wallet/fund', ['payease'], page('/wallet/fund')],
+    ['/wallet/fund?amount=5000&source={campaign_name}', ['payease'], page('/wallet/fund?amount=5000&source={campaign_name}')],
+    ['/', ['payease'], page('/')],
+    ['/wallet//fund', ['payease'], null],
+    ['/wallet/fund#top', ['payease'], null],
+    ['wallet/fund', ['payease'], null],
+    // An app link in its web form: the same page, whatever host it is written with. A phone holds no list of hosts
+    ['https://app.payease.com/offers/black-friday', ['payease'], page('/offers/black-friday')],
+    ['https://go.payease.com/offers/black-friday?ref=bf', ['payease'], page('/offers/black-friday?ref=bf')],
+    ['https://payease.ciz.to/wallet/fund?amount=5000', ['payease'], page('/wallet/fund?amount=5000')],
+    ['https://app.payease.com/wallet/fund?source={campaign_name}', [], page('/wallet/fund?source={campaign_name}')],
+    ['https://app.payease.com', ['payease'], page('/')],
+    ['https://app.payease.com/', ['payease'], page('/')],
+    ['https://app.payease.com?ref=bf', ['payease'], page('/?ref=bf')],
+    ['https://app.payease.com/offers?flag', ['payease'], page('/offers?flag')],
+    // It must read as a web address whose path and parameters read as an app path
+    ['https://app.payease.com/offers/', ['payease'], null],
+    ['https://app.payease.com/offers#top', ['payease'], null],
+    ['https://app.payease.com/offers#', ['payease'], null],
+    ['https://app.payease.com/offers/black%20friday', ['payease'], null],
+    ['https://app.payease.com/offers?to=a%26b', ['payease'], null],
+    ['https://app.payease.com/a/../b', ['payease'], null],
+    ['https://app.payease.com//evil.example', ['payease'], null],
+    ['https://App.PayEase.com/offers', ['payease'], null],
+    ['https://192.168.1.10/offers', ['payease'], null],
+    ['https://localhost/offers', ['payease'], null],
+    ['https://user@app.payease.com/offers', ['payease'], null],
+    ['https://app.payease.com:8443/offers', ['payease'], null],
+    ['https://app.payease.com\\offers', ['payease'], null],
+    ['HTTPS://app.payease.com/offers', ['payease'], null],
+    ['http://app.payease.com/offers', ['payease'], null],
+    ['//app.payease.com/offers', ['payease'], null],
+    // A link on the app's own scheme, and on nobody else's
+    ['payease://wallet/fund?amount=5000', ['payease'], { kind: 'app_link', address: 'payease://wallet/fund?amount=5000' }],
+    ['payease://home', ['payease', 'payease-dev'], { kind: 'app_link', address: 'payease://home' }],
+    ['payease://wallet/fund', [], null],
+    ['otherapp://wallet/fund', ['payease'], null],
+    ['PayEase://wallet/fund', ['payease'], null],
+    ['payease://', ['payease'], null],
+    ['payease:wallet', ['payease'], null],
+    ['payease://wallet/fund#top', ['payease'], null],
+    // A scheme that opens another app or a part of the phone is never the app's own, whatever the app registered
+    ['tel://08031234567', ['tel'], null],
+    ['intent://scan', ['intent', 'payease'], null],
+    ['javascript:alert(1)', ['payease'], null],
+    ['whatsapp://send?text=hi', ['whatsapp'], null],
+    ['', ['payease'], null],
+  ].map(([path, schemes, open]) => {
+    expectEqual(core.deepLinkTarget(path, schemes), open, `deep link ${path}`);
+    return { path, app_schemes: schemes, open };
+  });
+  expectEqual(core.deepLinkTarget(null, ['payease']), null, 'a deep link that is not text');
+
   return {
     'verification.json': {
       description:
-        'Checking a message in the app (SPEC.md, "Checking a message in the app"). cases: an app that trusts `app.signing_keys` (the first eight that read as public keys; of a key given twice, the first text), in `app.mode`, on `app.platform` with the identifier `app.identifier`, holding `state`, at the time `now` (Unix seconds), checks `entry` (`paired`: the message was asked for by a paired test phone) and gets `result`; its state is then `state_after`. Every failure is reported as signature_invalid; `failure` is the detail. `may_show` is whether the app may show the message at `now`: never before its start by the app\'s own clock, except on a paired test phone. manifests: one app (the first three vector keys, live mode, android, com.payease.app) receives these manifests in order, each at its time `now`, keeping its state from one to the next: revocations first, then each message. placeholder_values: whether an app may put a value it was sent at delivery into a signed text (such values are not signed), decided with the tables of data.json alone; when it may not, the app uses the signed fallback text.',
+        'Checking a message in the app (SPEC.md, "Checking a message in the app"). cases: an app that trusts `app.signing_keys` (the first eight that read as public keys; of a key given twice, the first text), in `app.mode`, on `app.platform` with the identifier `app.identifier`, holding `state`, at the time `now` (Unix seconds), checks `entry` (`paired`: the message was asked for by a paired test phone) and gets `result`; its state is then `state_after`. Every failure is reported as signature_invalid; `failure` is the detail. `may_show` is whether the app may show the message at `now`: never before its start by the app\'s own clock, except on a paired test phone. `preview_id` is the phone\'s own preview ID (null: it is not paired for previews). manifests: one app (the first three vector keys, live mode, android, com.payease.app) receives these manifests in order, each at its time `now`, keeping its state from one to the next: revocations first, then each message. placeholder_values: whether an app may put a value it was sent at delivery into a signed text (such values are not signed), decided with the tables of data.json alone; when it may not, the app uses the signed fallback text. deep_links: what an app whose own link schemes are `app_schemes` opens for the `path` of a deep_link action or of its fallback: {"kind": "page", "path"} is a page of the app, handed to the app\'s own path handler as that path; {"kind": "app_link", "address"} is a link on the app\'s own scheme, opened inside the app only; null opens nothing (the fallback is next). An app link in its web form (https) is opened as the page its path and parameters name: no list of hosts is consulted, nothing is asked of the host, no link is resolved and no browser is opened.',
       cases: out,
       manifests: story,
       placeholder_values: values,
+      deep_links: deepLinks,
     },
     'revocations.json': {
       description:

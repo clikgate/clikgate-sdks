@@ -383,6 +383,43 @@ test('the review page shows everything that would be signed, and offers no appro
   assert.equal(typeof approvalPage(signer, apiFor(stored)), 'function');
 });
 
+test('the review page says what every button opens: an app link by the page it names, and never a missing part as a word', async () => {
+  const { signer, fetch } = await linkSetup();
+  const show = async (content: unknown, links: unknown = {}) => {
+    const text = document('Hello', {}, { content, links });
+    const token = await makeToken(live.signingKey, { v: 1, type: 'approval_link', request_id: 'sgr_1', mode: 'live', documents_sha256: documentsDigest([text]), expires_at: NOW + 3600 });
+    const page = approvalPage(signer, apiFor({ request: request([text]) }), fetch);
+    const shown = await page({ method: 'GET', url: `/approvals?token=${encodeURIComponent(token)}`, headers: {}, body: new Uint8Array(0) });
+    assert.equal(shown.status, 200);
+    return shown.body;
+  };
+  const button = (action: unknown) => ({ schema_version: 1, root: { id: 'r', type: 'container', children: [{ id: 'b', type: 'button', text: 'cta', action }] } });
+  // An app link in its web form opens the page its path names, whatever its host: the page says so
+  const appLink = await show(button({ type: 'deep_link', path: 'https://go.payease.com/offers/black-friday?ref=bf', fallback: { url: 'https://payease.com/offers' } }));
+  assert.ok(appLink.includes('Opens the app page /offers/black-friday?ref=bf (written as the app link https://go.payease.com/offers/black-friday?ref=bf) (if the app doesn&#39;t know it: the web page https://payease.com/offers)'));
+  // A Clikgate link: its page with what it carries, or its web page
+  const link = await show(button({ type: 'clikgate_link', link_id: 'lnk_1' }), { lnk_1: { deep_link: { path: '/offers/new', data: { ref: 'bf' } }, web_url: 'https://payease.com/offers' } });
+  assert.ok(link.includes('Opens a Clikgate link: the app page /offers/new with {&quot;ref&quot;:&quot;bf&quot;}, or the web page https://payease.com/offers'));
+  const plain = await show(button({ type: 'clikgate_link', link_id: 'lnk_1' }), { lnk_1: { deep_link: { path: '/offers/new', data: {} }, web_url: null } });
+  assert.ok(plain.includes('Opens a Clikgate link: the app page /offers/new<'));
+  // Parts that are missing or of the wrong kind are named as missing, never printed as "undefined" or "null"
+  for (const body of [
+    await show(button({ type: 'clikgate_link', link_id: 'lnk_1' }), { lnk_1: { deep_link: { data: {} }, web_url: null } }),
+    await show(button({ type: 'clikgate_link', link_id: 'lnk_9' })),
+    await show(button({ type: 'deep_link' })),
+    await show(button({ type: 'deep_link', path: 7, fallback: { path: null } })),
+    await show(button({ type: 'web' })),
+    await show(button({ type: 'custom' })),
+    await show(button({ type: 'message' })),
+    await show(button({})),
+  ]) {
+    assert.ok(!/\bundefined\b|\bnull\b|\[object/.test(body.replace(/<details>[\s\S]*?<\/details>/g, '')), body.slice(body.indexOf('Buttons and taps'), body.indexOf('Buttons and taps') + 400));
+  }
+  const missing = await show(button({ type: 'clikgate_link', link_id: 'lnk_1' }), { lnk_1: { deep_link: { data: {} }, web_url: null } });
+  assert.ok(missing.includes('Opens a Clikgate link: an app page (not given)'));
+  assert.ok((await show(button({ type: 'clikgate_link', link_id: 'lnk_9' }))).includes('Opens a Clikgate link: no destination listed'));
+});
+
 test('the review page refuses links it did not make, expired links and a part it cannot read', async () => {
   const { signer, fetch } = await linkSetup();
   const text = document();
