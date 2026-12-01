@@ -315,41 +315,15 @@ internal static class Js
         return ReferenceEquals(a, b);
     }
 
-    private static bool IsIndex(string key)
-    {
-        if (key.Length == 0 || key.Length > 10 || (key.Length > 1 && key[0] == '0'))
-        {
-            return false;
-        }
-        foreach (var c in key)
-        {
-            if (c < '0' || c > '9')
-            {
-                return false;
-            }
-        }
-        return long.Parse(key, CultureInfo.InvariantCulture) <= 4294967294L;
-    }
-
     /// <summary>
-    /// The entries of an object in JavaScript's own order: array-index keys first, ascending, then the other keys in the
-    /// order they were added. The reference walks objects in this order, so its reasons come in it.
+    /// The entries of an object in canonical key order (UTF-16 code unit order, as section 1 of the specification sorts
+    /// keys). Everything that walks an object walks it in this order, never in the order the keys were read in.
     /// </summary>
     public static List<KeyValuePair<string, object?>> Entries(Dictionary<string, object?> map)
     {
-        var indexes = new List<KeyValuePair<string, object?>>();
-        var others = new List<KeyValuePair<string, object?>>();
-        foreach (var entry in map)
-        {
-            (IsIndex(entry.Key) ? indexes : others).Add(entry);
-        }
-        if (indexes.Count == 0)
-        {
-            return others;
-        }
-        indexes.Sort((x, y) => long.Parse(x.Key, CultureInfo.InvariantCulture).CompareTo(long.Parse(y.Key, CultureInfo.InvariantCulture)));
-        indexes.AddRange(others);
-        return indexes;
+        var output = new List<KeyValuePair<string, object?>>(map);
+        output.Sort((x, y) => string.CompareOrdinal(x.Key, y.Key));
+        return output;
     }
 
     /// <summary>The code points of a text, each as a string of one or two UTF-16 units (<c>Array.from(text)</c>).</summary>
@@ -421,4 +395,85 @@ internal static class Js
 
     /// <summary>JavaScript's <c>split</c> with a plain separator: every part, empty ones included.</summary>
     public static string[] Split(string text, string separator) => text.Split([separator], StringSplitOptions.None);
+}
+
+/// <summary>
+/// The text conventions of the signing specification: lengths in code points, lowercase of <c>A</c> to <c>Z</c> only,
+/// trimming of spaces and tabs only. Never the runtime's own case mapping, white space or character classes.
+/// </summary>
+internal static class SigningText
+{
+    /// <summary>The number of code points of a text (a lone surrogate counts as one).</summary>
+    public static int CodePointLength(string text)
+    {
+        var length = 0;
+        for (var i = 0; i < text.Length; i++)
+        {
+            if (char.IsHighSurrogate(text[i]) && i + 1 < text.Length && char.IsLowSurrogate(text[i + 1]))
+            {
+                i++;
+            }
+            length++;
+        }
+        return length;
+    }
+
+    /// <summary>The first <paramref name="count"/> code points of a text.</summary>
+    public static string FirstCodePoints(string text, int count)
+    {
+        var length = 0;
+        var i = 0;
+        for (; i < text.Length && length < count; i++)
+        {
+            if (char.IsHighSurrogate(text[i]) && i + 1 < text.Length && char.IsLowSurrogate(text[i + 1]))
+            {
+                i++;
+            }
+            length++;
+        }
+        return text.Substring(0, i);
+    }
+
+    /// <summary><c>A</c> to <c>Z</c> as <c>a</c> to <c>z</c>, and nothing else.</summary>
+    public static string AsciiLower(string text)
+    {
+        var output = new StringBuilder(text.Length);
+        foreach (var c in text)
+        {
+            output.Append(c >= 'A' && c <= 'Z' ? (char)(c + 0x20) : c);
+        }
+        return output.ToString();
+    }
+
+    /// <summary>Without the spaces (U+0020) and tabs (U+0009) at its ends: only these two.</summary>
+    public static string TrimSpaces(string text)
+    {
+        int start = 0, end = text.Length;
+        while (start < end && (text[start] == ' ' || text[start] == '\t'))
+        {
+            start++;
+        }
+        while (end > start && (text[end - 1] == ' ' || text[end - 1] == '\t'))
+        {
+            end--;
+        }
+        return text.Substring(start, end - start);
+    }
+
+    /// <summary>True when every character is an ASCII digit (and there is at least one).</summary>
+    public static bool AllDigits(string text)
+    {
+        if (text.Length == 0)
+        {
+            return false;
+        }
+        foreach (var c in text)
+        {
+            if (c < '0' || c > '9')
+            {
+                return false;
+            }
+        }
+        return true;
+    }
 }

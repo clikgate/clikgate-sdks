@@ -65,10 +65,21 @@ public sealed class ClikgateSigning : IDisposable
         }
         var api = new HttpSigningApi(apiKey, baseUrl, options.Fetch, userAgent);
         var worker = new SigningWorker(signer, api, options.Logger, options.Sdk);
-        signer.Announce("outgoing connection");
+        // Logged once per process, when it first starts to take requests. A client polls, so the line names the outgoing
+        // connection, and the route too when a request key is set
+        if (Interlocked.Exchange(ref _announced, 1) == 0)
+        {
+            signer.Announce(signer.HasRequestKey ? "outgoing connection and signing route" : "outgoing connection");
+        }
         worker.Start();
         return new ClikgateSigning(signer, api, worker, options.Fetch, options.Logger, organization);
     }
+
+    /// <summary>1 once this process has logged the start-up line.</summary>
+    private static int _announced;
+
+    /// <summary>For tests: lets the next client log the start-up line again, as a fresh process would.</summary>
+    internal static void ForgetAnnouncement() => Interlocked.Exchange(ref _announced, 0);
 
     /// <summary>True when signing keys are loaded and this client signs.</summary>
     public bool IsOn => _signer is not null;
@@ -82,9 +93,10 @@ public sealed class ClikgateSigning : IDisposable
 
     /// <summary>
     /// The signing route, for serverless backends that can't keep the outgoing connection. Map it with
-    /// <c>app.MapClikgateSigning("/clikgate/sign")</c> from <c>Clikgate.AspNetCore</c>. Throws when signing is off.
+    /// <c>app.MapClikgateSigning("/clikgate/sign")</c> from <c>Clikgate.AspNetCore</c>. With signing off it still returns
+    /// a route, which answers every POST <c>503 signing_off</c>: mounting it never fails because the keys aren't there.
     /// </summary>
-    public SigningRoute Handler() => new(Require());
+    public SigningRoute Handler() => new(_signer);
 
     /// <summary>The review page of approval links (<c>approval.links.base_url</c>). Throws when signing is off.</summary>
     public ApprovalPage ApprovalsHandler() => new(Require(), _api!, _fetch);
@@ -119,6 +131,14 @@ public sealed class ClikgateSigning : IDisposable
             }
         }
         return notice;
+    }
+
+    /// <summary>Sends a revocation notice to Clikgate again, after <see cref="RevokeAsync"/> returned it with <c>Sent</c> false.</summary>
+    public async Task SubmitRevocationAsync(Signer.Revocation notice, CancellationToken cancellationToken = default)
+    {
+        Require();
+        await _api!.SubmitRevocationAsync(notice.ToMap(), cancellationToken).ConfigureAwait(false);
+        notice.Sent = true;
     }
 
     /// <summary>Stops the outgoing connection.</summary>

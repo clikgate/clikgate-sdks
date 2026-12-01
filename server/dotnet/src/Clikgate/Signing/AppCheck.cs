@@ -1,7 +1,8 @@
 using System;
 using System.Collections.Generic;
-using System.Globalization;
 using System.Linq;
+using System.Text;
+using System.Text.RegularExpressions;
 
 namespace Clikgate.Signing;
 
@@ -50,7 +51,7 @@ public sealed class AppCheckResult
     /// <summary>The key that verified.</summary>
     public string? KeyId { get; }
 
-    /// <summary><c>malformed</c>, <c>unknown_key</c>, <c>key_revoked</c>, <c>wrong_mode</c>, <c>bad_signature</c>, <c>wrong_app</c>, <c>expired</c> or <c>older_version</c>.</summary>
+    /// <summary><c>malformed</c>, <c>unknown_key</c>, <c>key_revoked</c>, <c>wrong_mode</c>, <c>bad_signature</c>, <c>wrong_app</c>, <c>wrong_device</c>, <c>expired</c> or <c>older_version</c>.</summary>
     public string? Failure { get; }
 
     /// <summary>The document.</summary>
@@ -145,7 +146,13 @@ public static class AppCheck
     }
 
     /// <summary>Checks one message of a manifest, in the order every app follows. Never throws.</summary>
-    public static AppCheckResult VerifyMessage(object? entry, AppTrust trust, AppState state, long nowSeconds, bool paired = false)
+    /// <param name="entry">The manifest entry: <c>{"id", "version", "variant", "signed", "signatures"}</c>.</param>
+    /// <param name="trust">What the app is and what it trusts.</param>
+    /// <param name="state">What the app remembers; a shown message's version is added to it.</param>
+    /// <param name="nowSeconds">The app's clock, in Unix seconds.</param>
+    /// <param name="paired">The message was asked for by a paired test phone ("Show now"). Test mode only.</param>
+    /// <param name="previewId">This phone's own preview ID, when it is paired as a preview phone. A preview is shown only on the phone it names.</param>
+    public static AppCheckResult VerifyMessage(object? entry, AppTrust trust, AppState state, long nowSeconds, bool paired = false, string? previewId = null)
     {
         if (!Js.IsObject(entry))
         {
@@ -223,11 +230,14 @@ public static class AppCheck
         {
             return Fail("malformed");
         }
-        if (document.Preview && (trust.Mode != "test" || !paired))
+        // A preview is for one phone: the one whose preview ID it names
+        if (document.Preview && (previewId is null || previewId != document.PreviewDevice))
         {
-            return Fail("malformed");
+            return Fail("wrong_device");
         }
-        var outsideWindowAllowed = trust.Mode == "test" && paired;
+        // A paired test phone may be shown a Test message outside its window ("Show now"); a preview, and anything in a
+        // Live app, never
+        var outsideWindowAllowed = trust.Mode == "test" && paired && !document.Preview;
         if (!outsideWindowAllowed && document.NotAfter is long notAfter && nowSeconds >= notAfter)
         {
             return Fail("expired");
@@ -244,7 +254,7 @@ public static class AppCheck
     }
 
     /// <summary>One manifest: the revocations first, then every message, in order.</summary>
-    public static List<AppCheckResult> VerifyManifest(Dictionary<string, object?> manifest, AppTrust trust, AppState state, long nowSeconds)
+    public static List<AppCheckResult> VerifyManifest(Dictionary<string, object?> manifest, AppTrust trust, AppState state, long nowSeconds, bool paired = false, string? previewId = null)
     {
         if (Js.IsArray(Get(manifest, "revocations")))
         {
@@ -253,31 +263,356 @@ public static class AppCheck
                 AcceptRevocation(notice, trust, state);
             }
         }
-        return Js.Arr(manifest["messages"]).Select(entry => VerifyMessage(entry, trust, state, nowSeconds)).ToList();
+        return Js.Arr(manifest["messages"]).Select(entry => VerifyMessage(entry, trust, state, nowSeconds, paired, previewId)).ToList();
     }
 
-    private static bool IsLetter(UnicodeCategory c) => c is UnicodeCategory.UppercaseLetter or UnicodeCategory.LowercaseLetter or UnicodeCategory.TitlecaseLetter or UnicodeCategory.ModifierLetter or UnicodeCategory.OtherLetter;
+    // VALUES FILLED IN ON THE PHONE
 
-    private static bool IsMark(UnicodeCategory c) => c is UnicodeCategory.NonSpacingMark or UnicodeCategory.SpacingCombiningMark or UnicodeCategory.EnclosingMark;
+    private static TextData Data => TextData.Instance;
 
-    private static UnicodeCategory Category(string c) => CharUnicodeInfo.GetUnicodeCategory(c, 0);
-
-    private static bool AddressLike(List<string> chars)
+    /// <summary>The script a value's letter belongs to, or null when the code point isn't a letter a value may hold.</summary>
+    private static TextData.ValueScript? ScriptOf(int codePoint)
     {
-        // A dot with two letters straight after it: how every web address ends ("example.com", "bit.ly")
-        for (var i = 0; i + 2 < chars.Count; i++)
+        foreach (var script in Data.ValueScripts)
         {
-            if (chars[i] == "." && IsLetter(Category(chars[i + 1])) && IsLetter(Category(chars[i + 2])))
+            if (TextData.InRanges(codePoint, script.Letters))
             {
-                return true;
+                return script;
+            }
+        }
+        return null;
+    }
+
+    /// <summary>
+    /// What a letter of a value is read as when the value is searched for secret words: its Latin letter or letters, or
+    /// <c>.</c> for a letter with no Latin reading. The <c>value_letters</c> table of data.json is made with this.
+    /// </summary>
+    public static string ValueLetterBase(int codePoint)
+    {
+        var letters = new StringBuilder();
+        foreach (var c in TextRules.Fold(char.ConvertFromUtf32(codePoint)))
+        {
+            if (c >= 'a' && c <= 'z')
+            {
+                letters.Append(c);
+            }
+        }
+        return letters.Length == 0 ? "." : letters.ToString();
+    }
+
+    private static readonly Lazy<List<string[]>> ValueSecrets = new(() => TextRules.ValueSecretWords().Select(item => item.Split(' ')).ToList());
+
+    private static readonly int[] ValueSpaces = [0x20, 0xa0, 0x202f];
+
+    private static bool IsAsciiDigit(int? codePoint) => codePoint is >= 0x30 and <= 0x39;
+
+    private static bool SameOrPlural(string unit, string word) => unit == word || unit == word + "s" || unit == word + "es";
+
+    private static string Skeleton(string c) => Data.Skeleton.TryGetValue(c, out var replaced) ? replaced : c;
+
+    /// <summary>True when the words of a value, as a phone reads them, hold one of the built-in secret words.</summary>
+    private static bool HoldsSecret(List<string> units)
+    {
+        for (var i = 0; i < units.Count; i++)
+        {
+            var unit = units[i];
+            var pair = i + 1 < units.Count ? unit + units[i + 1] : null;
+            // A run of single characters reads as one word: "P I N", "O.T.P"
+            var run = string.Empty;
+            if (unit.Length == 1 && (i == 0 || units[i - 1].Length != 1))
+            {
+                for (var j = i; j < units.Count && units[j].Length == 1; j++)
+                {
+                    run += units[j];
+                }
+            }
+            foreach (var secret in ValueSecrets.Value)
+            {
+                if (secret.Length == 1)
+                {
+                    var word = secret[0];
+                    if (SameOrPlural(unit, word) || (pair is not null && SameOrPlural(pair, word)) || (run.Length >= 2 && SameOrPlural(run, word)))
+                    {
+                        return true;
+                    }
+                }
+                else if (i + secret.Length <= units.Count && secret.Select((word, index) => SameOrPlural(units[i + index], word)).All(x => x))
+                {
+                    return true;
+                }
             }
         }
         return false;
     }
 
+    private static readonly Regex DotTwoLetters = new("\\.[a-z]{2}", RegexOptions.CultureInvariant);
+    private static readonly Regex LetterDotTwo = new("[a-z]\\.[a-z013457]{2}", RegexOptions.CultureInvariant);
+
+    /// <summary>A name: letters of one script with their marks, spaces between words, and the punctuation its kind allows.</summary>
+    private static bool AcceptName(string value, TextData.ValueShape shape)
+    {
+        var points = TextRules.CodePoints(value);
+        if (points.Count < 1 || points.Count > shape.MaxCharacters)
+        {
+            return false;
+        }
+        TextData.ValueScript? script = null;
+        var letters = 0;
+        var digits = 0;
+        var words = 1;
+        var marks = 0;
+        var previous = "start";
+        // For the address shapes: one character per code point, marks left out
+        var plain = new StringBuilder();
+        // For the secret words: the value's words as a phone reads them. A word also ends where its case changes
+        var units = new List<string>();
+        var unit = string.Empty;
+        // How many capital letters the unit ends with, and the case of its last letter (ASCII letters only)
+        var capitals = 0;
+        var lastCase = "none";
+        void EndUnit()
+        {
+            if (unit.Length > 0)
+            {
+                units.Add(unit);
+            }
+            unit = string.Empty;
+            capitals = 0;
+            lastCase = "none";
+        }
+        foreach (var point in points)
+        {
+            var c = point >= 0xd800 && point <= 0xdfff ? ((char)point).ToString() : char.ConvertFromUtf32(point);
+            if (point == 0x20)
+            {
+                if (previous is "start" or "space")
+                {
+                    return false;
+                }
+                words++;
+                plain.Append(' ');
+                EndUnit();
+                previous = "space";
+            }
+            else if (IsAsciiDigit(point))
+            {
+                digits++;
+                plain.Append(c);
+                unit += Skeleton(c);
+                capitals = 0;
+                lastCase = "none";
+                previous = "digit";
+            }
+            else if (shape.Punctuation.Contains(c))
+            {
+                plain.Append(c);
+                EndUnit();
+                previous = "punctuation";
+            }
+            else if (TextData.InRanges(point, Data.ValueMarks) || (script is not null && TextData.InRanges(point, script.Marks)))
+            {
+                // A mark stands on a letter, and a letter carries only a few
+                if (previous is not ("letter" or "mark"))
+                {
+                    return false;
+                }
+                marks++;
+                if (marks > Data.ValueMaxMarks)
+                {
+                    return false;
+                }
+                previous = "mark";
+            }
+            else
+            {
+                var own = ScriptOf(point);
+                // Every letter of a value is of one script: a look-alike from another script has no place in it
+                if (own is null || (script is not null && !ReferenceEquals(own, script)))
+                {
+                    return false;
+                }
+                script = own;
+                letters++;
+                marks = 0;
+                var letterBase = ValueLetterBase(point);
+                var letterCase = point is >= 0x41 and <= 0x5a ? "upper" : point is >= 0x61 and <= 0x7a ? "lower" : "none";
+                if (lastCase == "lower" && letterCase == "upper")
+                {
+                    // A capital after a small letter starts a word: "EnterPIN" is "Enter", "PIN"
+                    EndUnit();
+                }
+                else if (letterCase == "lower" && capitals >= 2)
+                {
+                    // After a run of capitals, the last capital may end that word or start the next, so it stands alone
+                    var last = unit.Substring(unit.Length - 1);
+                    unit = unit.Substring(0, unit.Length - 1);
+                    EndUnit();
+                    units.Add(last);
+                }
+                unit += string.Concat(letterBase.Select(item => Skeleton(item.ToString())));
+                capitals = letterCase == "upper" ? capitals + 1 : 0;
+                lastCase = letterCase;
+                plain.Append(letterBase == "." ? 'x' : letterBase[0]);
+                previous = "letter";
+            }
+        }
+        EndUnit();
+        if (previous == "space" || letters < 1 || digits > shape.MaxDigits || words > shape.MaxWords)
+        {
+            return false;
+        }
+        // How a web address is written: "www." in any case; a "." with two letters straight after it; or a "." between
+        // a letter and two characters that read as letters ("help.c0m", "help.1o")
+        var written = plain.ToString();
+        if (written.IndexOf("www.", StringComparison.Ordinal) >= 0 || DotTwoLetters.IsMatch(written) || LetterDotTwo.IsMatch(written))
+        {
+            return false;
+        }
+        return !HoldsSecret(units);
+    }
+
+    private static bool CurrencyWord(string word) => Data.CurrencyWords.Contains(SigningText.AsciiLower(word));
+
+    /// <summary>From this many digits on, a number could be a phone or account number (the same count the text rules use).</summary>
+    private const int LongNumberDigits = 7;
+
     /// <summary>
-    /// Whether an app may put a value it got from Clikgate at delivery into a signed text. Only narrow shapes are let
-    /// through; <c>goal_progress</c> is never accepted from outside. Lengths count code points.
+    /// An amount: a number, with a currency before it, after it or both. The number has no leading zero, at most nine
+    /// digits before its decimal mark, thousands in threes when it is grouped, and at most two digits after the mark.
+    /// Letters appear only as a currency word. Seven or more digits are an amount only next to a currency or with their
+    /// thousands grouped by commas.
+    /// </summary>
+    private static bool AcceptAmount(string value)
+    {
+        var points = TextRules.CodePoints(value);
+        if (points.Count < 1 || points.Count > 24)
+        {
+            return false;
+        }
+        var at = 0;
+        int? Point(int index) => index >= 0 && index < points.Count ? points[index] : null;
+        static bool IsLetter(int? point) => point is (>= 0x41 and <= 0x5a) or (>= 0x61 and <= 0x7a);
+        bool Sign()
+        {
+            if (Point(at) is int p && Data.CurrencySigns.Contains(p >= 0xd800 && p <= 0xdfff ? ((char)p).ToString() : char.ConvertFromUtf32(p)))
+            {
+                at++;
+                return true;
+            }
+            return false;
+        }
+        string Word()
+        {
+            var end = at;
+            while (IsLetter(Point(end)))
+            {
+                end++;
+            }
+            var text = new string(points.Skip(at).Take(end - at).Select(p => (char)p).ToArray());
+            at = end;
+            return text;
+        }
+        bool Space()
+        {
+            if (Point(at) is int p && Array.IndexOf(ValueSpaces, p) >= 0)
+            {
+                at++;
+                return true;
+            }
+            return false;
+        }
+        // Before the number: a sign, a currency word, or a prefix letter straight before the digits ("N5,000")
+        var currency = false;
+        if (Sign())
+        {
+            Space();
+            currency = true;
+        }
+        else if (IsLetter(Point(at)))
+        {
+            var text = Word();
+            var spacedBefore = Space();
+            if (!(CurrencyWord(text) || (!spacedBefore && Data.CurrencyPrefixes.Contains(SigningText.AsciiLower(text)))))
+            {
+                return false;
+            }
+            currency = true;
+        }
+        // The number
+        var digitsFrom = at;
+        while (IsAsciiDigit(Point(at)))
+        {
+            at++;
+        }
+        var whole = at - digitsFrom;
+        if (whole < 1)
+        {
+            return false;
+        }
+        var first = whole;
+        if (Point(digitsFrom) == 0x30 && first > 1)
+        {
+            return false;
+        }
+        bool Three(int from) => IsAsciiDigit(Point(from)) && IsAsciiDigit(Point(from + 1)) && IsAsciiDigit(Point(from + 2)) && !IsAsciiDigit(Point(from + 3));
+        var separator = Point(at);
+        int[] groupSeparators = [0x2c, 0x2e, 0x20, 0xa0, 0x202f];
+        var grouped = false;
+        if (first <= 3 && Point(digitsFrom) != 0x30 && separator is int sep && Array.IndexOf(groupSeparators, sep) >= 0)
+        {
+            while (Point(at) == separator && Three(at + 1))
+            {
+                at += 4;
+                whole += 3;
+                grouped = true;
+            }
+        }
+        if (whole > 9)
+        {
+            return false;
+        }
+        // The decimal part: a mark that isn't the grouping separator, then one or two digits
+        var mark = Point(at);
+        if ((mark == 0x2e || mark == 0x2c) && !(grouped && mark == separator) && IsAsciiDigit(Point(at + 1)))
+        {
+            var decimals = IsAsciiDigit(Point(at + 2)) ? 2 : 1;
+            if (IsAsciiDigit(Point(at + 1 + decimals)))
+            {
+                return false;
+            }
+            at += 1 + decimals;
+        }
+        // After the number: nothing, or a currency with at most one space before it
+        var spaced = Space();
+        if (Sign())
+        {
+            currency = true;
+        }
+        else if (IsLetter(Point(at)))
+        {
+            if (!CurrencyWord(Word()))
+            {
+                return false;
+            }
+            currency = true;
+        }
+        else if (spaced)
+        {
+            return false;
+        }
+        if (at != points.Count)
+        {
+            return false;
+        }
+        // A long number is an amount only when something says so: a currency next to it, or commas between its thousands
+        return whole < LongNumberDigits || currency || (grouped && separator == 0x2c);
+    }
+
+    /// <summary>
+    /// Whether an app may put a value it got from Clikgate at delivery into a signed text. Such values aren't signed, so
+    /// only narrow shapes are let through; for anything else the app uses the signed fallback text.
+    /// <c>goal_progress</c> is made by the app itself and is never accepted from outside. Everything here is decided by
+    /// the tables of data.json: nothing asks the platform about Unicode.
     /// </summary>
     public static bool AcceptPlaceholderValue(string name, string? value)
     {
@@ -285,29 +620,27 @@ public static class AppCheck
         {
             return false;
         }
-        var chars = Js.Chars(value);
-        var length = chars.Count;
-        var digits = value.Count(c => c >= '0' && c <= '9');
-        switch (name)
+        if (name == "reward_amount")
         {
-            case "first_name_of_referrer":
-                return length >= 1 && length <= 40
-                    && chars.All(c => IsLetter(Category(c)) || IsMark(Category(c)) || c is " " or "'" or "’" or "-")
-                    && chars.Any(c => IsLetter(Category(c)));
-            case "campaign_name" or "partner_display_name":
-                return length >= 1 && length <= 60
-                    && chars.All(c => IsLetter(Category(c)) || IsMark(Category(c)) || (c.Length == 1 && ((c[0] >= '0' && c[0] <= '9') || " '’.,&()/+!%#-".IndexOf(c[0]) >= 0)))
-                    && chars.Any(c => IsLetter(Category(c)) || (c.Length == 1 && c[0] >= '0' && c[0] <= '9'))
-                    && digits < 7
-                    && value.IndexOf("www.", StringComparison.OrdinalIgnoreCase) < 0
-                    && !AddressLike(chars);
-            case "reward_amount":
-                var others = chars.Count(c => IsLetter(Category(c)) || Category(c) == UnicodeCategory.CurrencySymbol);
-                return length >= 1 && length <= 24
-                    && chars.All(c => IsLetter(Category(c)) || Category(c) == UnicodeCategory.CurrencySymbol || (c.Length == 1 && ((c[0] >= '0' && c[0] <= '9') || ".,  \u00a0\u202f".IndexOf(c[0]) >= 0)))
-                    && digits >= 1 && others <= 4 && !AddressLike(chars);
-            default:
-                return false;
+            return AcceptAmount(value);
         }
+        if (name is "first_name_of_referrer" or "campaign_name" or "partner_display_name")
+        {
+            return AcceptName(value, Data.ValueShapes[name]);
+        }
+        return false;
+    }
+
+    /// <summary>
+    /// Whether an app may show a verified message at this moment: not before its start, by the app's own clock. A paired
+    /// test phone may be shown a Test message outside its window; a preview follows its window like any other.
+    /// </summary>
+    public static bool MayShowNow(MessageDocument document, AppTrust trust, long nowSeconds, bool paired = false)
+    {
+        if (trust.Mode == "test" && paired && !document.Preview)
+        {
+            return true;
+        }
+        return document.NotBefore is not long notBefore || nowSeconds >= notBefore;
     }
 }

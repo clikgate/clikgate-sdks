@@ -1,4 +1,4 @@
-# Publish Clikgate and Clikgate.AspNetCore to NuGet.org on tags server-dotnet-v<semver>, with NuGet trusted
+# Publish Clikgate, Clikgate.AspNetCore and Clikgate.Signing to NuGet.org on tags server-dotnet-v<semver>, with NuGet trusted
 # publishing (OIDC: NuGet/login exchanges the GitHub token for a 1-hour API key; no long-lived key), symbols
 # (.snupkg) and a CycloneDX SBOM attached to the GitHub release. NuGet side: a trusted
 # publishing policy for owner clikgate, repository clikgate-sdks, workflow server-dotnet-release.yml, environment
@@ -43,6 +43,7 @@ jobs:
       - run: dotnet run --project tests/Clikgate.Conformance -c Release --no-build
       - run: dotnet pack src/Clikgate -c Release -o artifacts
       - run: dotnet pack src/Clikgate.AspNetCore -c Release -o artifacts
+      - run: dotnet pack src/Clikgate.Signing -c Release -o artifacts
       - name: Release scan (fails the release on internal comments, TODO notes, debug code, internal or staff URLs)
         run: node ../scripts/scan-package.mjs artifacts/*.nupkg artifacts/*.snupkg README.md CHANGELOG.md
       - run: dotnet tool restore
@@ -51,6 +52,7 @@ jobs:
           v="${GITHUB_REF_NAME#server-dotnet-v}"
           dotnet CycloneDX src/Clikgate/Clikgate.csproj -F Json -spv 1.6 -ed -o sbom -fn "clikgate-dotnet-$v.cdx.json"
           dotnet CycloneDX src/Clikgate.AspNetCore/Clikgate.AspNetCore.csproj -F Json -spv 1.6 -ed -o sbom -fn "clikgate-aspnetcore-$v.cdx.json"
+          dotnet CycloneDX src/Clikgate.Signing/Clikgate.Signing.csproj -F Json -spv 1.6 -ed -o sbom -fn "clikgate-signing-$v.cdx.json"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: packages
@@ -100,5 +102,5 @@ jobs:
         run: |
           v="${GITHUB_REF_NAME#server-dotnet-v}"
           gh release create "$GITHUB_REF_NAME" --title "Clikgate (.NET) $v" \
-            --notes "See server/dotnet/CHANGELOG.md. Published to NuGet.org with trusted publishing: Clikgate and Clikgate.AspNetCore." \
+            --notes "See server/dotnet/CHANGELOG.md. Published to NuGet.org with trusted publishing: Clikgate, Clikgate.AspNetCore and Clikgate.Signing." \
             sbom/*.cdx.json

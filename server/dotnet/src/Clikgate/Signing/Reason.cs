@@ -104,7 +104,7 @@ public sealed class Reason
     internal static string LanguageName(string code)
     {
         var names = TextData.Instance.LanguageNames;
-        var lower = code.ToLowerInvariant();
+        var lower = SigningText.AsciiLower(code);
         if (names.TryGetValue(lower, out var found) || names.TryGetValue(lower.Split('-')[0], out found))
         {
             return found;
@@ -158,6 +158,11 @@ public sealed class Reason
         return Make("no_key_for_mode", "Your signing service has no " + mode + " key", Where.None, mode);
     }
 
+    internal static Reason ModeNotServed(string mode)
+    {
+        return Make("mode_not_served", "This signing server doesn't take " + mode + " requests: it is connected to Clikgate with a key for the other mode", Where.None, mode);
+    }
+
     internal static Reason SigningKeyRevoked()
     {
         return Make("signing_key_revoked", "Your signing key was replaced. Ask your engineers to finish the key change on the signing server", Where.None);
@@ -188,6 +193,12 @@ public sealed class Reason
         return Make("already_ended", "This message's end date has already passed", where);
     }
 
+    internal static Reason WindowTooLong(Where where, long days)
+    {
+        var text = days.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        return Make("window_too_long", "Your signing service signs a message for at most " + text + " days at a time. Clikgate asks again before they are over", where, text);
+    }
+
     internal static Reason UnsupportedSchemaVersion(Where where)
     {
         return Make("unsupported_schema_version", "This message uses a newer layout than the signing service knows. Update the Clikgate SDK on your signing server", where);
@@ -213,9 +224,19 @@ public sealed class Reason
         return Make("invalid_link", "A Clikgate link's destination can't be signed: " + Cut(id), where, id);
     }
 
+    internal static Reason PreviewTooLong(Where where)
+    {
+        return Make("preview_too_long", "A preview on a phone is signed for 30 minutes at most", where);
+    }
+
     internal static Reason DomainNotAllowed(Where where, string host)
     {
         return Make("domain_not_allowed", "Link not on your allowed domains: " + Cut(host), where, host);
+    }
+
+    internal static Reason ClikgateLinkRequired(Where where, string host)
+    {
+        return Make("clikgate_link_required", "Use a Clikgate link button for " + Cut(host) + ", so that where it leads is signed with the message", where, host);
     }
 
     internal static Reason InvalidWebAddress(Where where, string address, string problem)
@@ -279,6 +300,11 @@ public sealed class Reason
         return Make("address_outside_action", "An address was found outside a button's action: " + Cut(value), where, value);
     }
 
+    internal static Reason TextDirection(Where where)
+    {
+        return Make("text_direction", TextOf(where.Language) + " has hidden marks that change the order it is read in", where);
+    }
+
     internal static Reason SecretRequest(Where where, string words)
     {
         return Make("secret_request", TextOf(where.Language) + " asks for a PIN, password or other secret: \"" + Cut(words) + "\"", where, words);
@@ -297,6 +323,11 @@ public sealed class Reason
     internal static Reason PlaceholderNotAllowed(Where where, string name)
     {
         return Make("placeholder_not_allowed", TextOf(where.Language) + " uses {" + Cut(name) + "}, which your signing rules don't allow", where, name);
+    }
+
+    internal static Reason TranslationKeyNotAllowed(Where where, string key)
+    {
+        return Make("translation_key_not_allowed", "This message shows one of your app's own texts, which your signing rules don't list: " + Cut(key), where, key);
     }
 
     internal static Reason LanguageNotAllowed(Where where, string code)

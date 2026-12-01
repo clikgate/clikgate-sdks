@@ -17,7 +17,14 @@ public sealed class HttpClientFetch(HttpClient http) : IHttpFetch
     internal static IHttpFetch Default => Shared.Value;
 
     /// <inheritdoc/>
-    public async Task<HttpFetchResponse> FetchAsync(string method, string url, IReadOnlyDictionary<string, string> headers, byte[]? body, TimeSpan timeout, CancellationToken cancellationToken)
+    public Task<HttpFetchResponse> FetchAsync(string method, string url, IReadOnlyDictionary<string, string> headers, byte[]? body, TimeSpan timeout, CancellationToken cancellationToken) =>
+        FetchAsync(method, url, headers, body, timeout, Fetches.DefaultMaxBytes, cancellationToken);
+
+    /// <summary>
+    /// One request with a deadline for the whole call (from the first byte sent to the last byte read) and a limit on the
+    /// answer: a larger answer ends the call as soon as the limit is passed, without being kept.
+    /// </summary>
+    internal async Task<HttpFetchResponse> FetchAsync(string method, string url, IReadOnlyDictionary<string, string> headers, byte[]? body, TimeSpan timeout, long maxBytes, CancellationToken cancellationToken)
     {
         using var cts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         cts.CancelAfter(timeout);
@@ -40,8 +47,28 @@ public sealed class HttpClientFetch(HttpClient http) : IHttpFetch
         }
         try
         {
-            using var response = await http.SendAsync(request, HttpCompletionOption.ResponseContentRead, cts.Token).ConfigureAwait(false);
-            var bytes = await response.Content.ReadAsByteArrayAsync().ConfigureAwait(false);
+            using var response = await http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cts.Token).ConfigureAwait(false);
+            if (response.Content.Headers.ContentLength is long declared && declared > maxBytes)
+            {
+                throw new HttpRequestException("the answer is too large");
+            }
+            using var stream = await response.Content.ReadAsStreamAsync().ConfigureAwait(false);
+            using var copy = new System.IO.MemoryStream();
+            var buffer = new byte[16_384];
+            while (true)
+            {
+                var read = await stream.ReadAsync(buffer, 0, buffer.Length, cts.Token).ConfigureAwait(false);
+                if (read == 0)
+                {
+                    break;
+                }
+                if (copy.Length + read > maxBytes)
+                {
+                    throw new HttpRequestException("the answer is too large");
+                }
+                copy.Write(buffer, 0, read);
+            }
+            var bytes = copy.ToArray();
             var map = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
             foreach (var h in response.Headers.Concat(response.Content.Headers))
             {
@@ -56,6 +83,36 @@ public sealed class HttpClientFetch(HttpClient http) : IHttpFetch
     }
 }
 
+/// <summary>Bounded calls through any <see cref="IHttpFetch"/>.</summary>
+internal static class Fetches
+{
+    /// <summary>The most bytes an answer may hold when the caller names no limit.</summary>
+    public const long DefaultMaxBytes = 1_048_576;
+
+    /// <summary>A call with a deadline for the whole call and a limit on the answer; an answer over the limit is an error.</summary>
+    public static async Task<HttpFetchResponse> BoundedAsync(IHttpFetch fetch, string method, string url, IReadOnlyDictionary<string, string> headers, byte[]? body, TimeSpan timeout, long maxBytes, CancellationToken cancellationToken)
+    {
+        if (fetch is HttpClientFetch own)
+        {
+            return await own.FetchAsync(method, url, headers, body, timeout, maxBytes, cancellationToken).ConfigureAwait(false);
+        }
+        using var cts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        cts.CancelAfter(timeout);
+        var call = fetch.FetchAsync(method, url, headers, body, timeout, cts.Token);
+        if (await Task.WhenAny(call, Task.Delay(timeout, cancellationToken)).ConfigureAwait(false) != call)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            throw new TimeoutException("the request timed out");
+        }
+        var response = await call.ConfigureAwait(false);
+        if (response.Body.LongLength > maxBytes)
+        {
+            throw new HttpRequestException("the answer is too large");
+        }
+        return response;
+    }
+}
+
 /// <summary>Clikgate refused or failed a signing call.</summary>
 public sealed class SigningApiException(int status, string code) : Exception("Clikgate answered " + status + " " + code)
 {
@@ -66,8 +123,8 @@ public sealed class SigningApiException(int status, string code) : Exception("Cl
     public string Code { get; } = code;
 }
 
-/// <summary>One leased request.</summary>
-public sealed record LeasedRequest(string LeaseId, long LeaseSeconds, object? Request);
+/// <summary>One leased request. <see cref="HasRequest"/> is false when the lease carried no request at all.</summary>
+public sealed record LeasedRequest(string LeaseId, long LeaseSeconds, object? Request, bool HasRequest = true);
 
 /// <summary>What a lease call brought.</summary>
 public sealed record LeaseAnswer(IReadOnlyList<LeasedRequest> Requests, IReadOnlyList<string> RevokedKeyIds);
@@ -127,7 +184,10 @@ public sealed class HttpSigningApi : ISigningApi
     /// <inheritdoc/>
     public override string ToString() => "HttpSigningApi(" + _base + ")";
 
-    private async Task<(int Status, object? Json)> CallAsync(string method, string path, object? body, TimeSpan timeout, CancellationToken ct)
+    /// <summary>The largest signing request, in bytes: the same limit the signing route has.</summary>
+    private const long MaxLeasedRequestBytes = SigningRequest.MaxRequestBytes;
+
+    private async Task<(int Status, object? Json, string Text)> CallAsync(string method, string path, object? body, TimeSpan timeout, CancellationToken ct, long maxBytes = Fetches.DefaultMaxBytes)
     {
         var headers = new Dictionary<string, string>(StringComparer.Ordinal)
         {
@@ -139,18 +199,18 @@ public sealed class HttpSigningApi : ISigningApi
         {
             headers["Content-Type"] = "application/json";
         }
-        var response = await _fetch.FetchAsync(method, _base + path, headers, body is null ? null : SigningJson.Bytes(body), timeout, ct).ConfigureAwait(false);
+        var response = await Fetches.BoundedAsync(_fetch, method, _base + path, headers, body is null ? null : SigningJson.Bytes(body), timeout, maxBytes, ct).ConfigureAwait(false);
+        var text = response.Text();
         object? json;
         try
         {
-            var text = response.Text();
             json = text.Length == 0 ? null : SigningJson.Parse(text);
         }
         catch (SigningJsonException)
         {
             json = null;
         }
-        return (response.Status, json);
+        return (response.Status, json, text);
     }
 
     private static string Code(object? json, int status) =>
@@ -158,38 +218,64 @@ public sealed class HttpSigningApi : ISigningApi
             ? c
             : "http_" + status.ToString(System.Globalization.CultureInfo.InvariantCulture);
 
-    private static object? Ok((int Status, object? Json) answer) =>
+    private static object? Ok((int Status, object? Json, string Text) answer) =>
         answer.Status is >= 200 and < 300 ? answer.Json : throw new SigningApiException(answer.Status, Code(answer.Json, answer.Status));
 
     /// <inheritdoc/>
     public async Task<LeaseAnswer> LeaseAsync(Dictionary<string, object?> body, CancellationToken cancellationToken)
     {
         var wait = body.TryGetValue("wait_seconds", out var w) && Js.IsNumber(w) ? Js.Whole(w) : 25;
-        // The call may wait as long as it asked to, and a little more for the network
-        var json = Ok(await CallAsync("POST", "/v1/signing/requests/lease", body, TimeSpan.FromSeconds(wait + 10), cancellationToken).ConfigureAwait(false));
-        var requests = new List<LeasedRequest>();
-        var revoked = new List<string>();
-        if (Js.IsObject(json))
+        var max = body.TryGetValue("max_requests", out var m) && Js.IsNumber(m) ? (int)Js.Whole(m) : 4;
+        // The call may wait as long as it asked to, and a little more for the network. Its answer holds at most the
+        // requests that were asked for, each at most as large as a request may be
+        var answer = await CallAsync("POST", "/v1/signing/requests/lease", body, TimeSpan.FromSeconds(wait + 10), cancellationToken, MaxLeasedRequestBytes * max + 65_536).ConfigureAwait(false);
+        Ok(answer);
+        // An answer nobody can read is a failed poll, not an empty one: the worker waits longer before it asks again
+        return ReadLeaseAnswer(answer.Text, max) ?? throw new SigningApiException(answer.Status, "invalid_response");
+    }
+
+    /// <summary>
+    /// Reads the body of a lease answer. Null when it isn't a JSON object that every JSON reader accepts (not JSON, not an
+    /// object, or an escape for half of a pair anywhere in it). <c>requests</c> holds the entries that are objects with a
+    /// text <c>lease_id</c>, at most <paramref name="maxRequests"/> of them; <c>revoked_key_ids</c> the texts. Anything
+    /// else in either list is passed over, and a missing list is an empty one.
+    /// </summary>
+    public static LeaseAnswer? ReadLeaseAnswer(string body, int maxRequests)
+    {
+        object? json;
+        try
         {
-            var map = Js.Obj(json);
-            if (map.TryGetValue("requests", out var list) && Js.IsArray(list))
+            json = SigningJson.Parse(body);
+        }
+        catch (SigningJsonException)
+        {
+            return null;
+        }
+        if (!Js.IsObject(json) || !SigningRequest.IsUnicodeJson(json))
+        {
+            return null;
+        }
+        var map = Js.Obj(json);
+        var requests = new List<LeasedRequest>();
+        if (map.TryGetValue("requests", out var list) && Js.IsArray(list))
+        {
+            foreach (var item in Js.Arr(list))
             {
-                foreach (var item in Js.Arr(list))
+                if (requests.Count == maxRequests)
                 {
-                    if (Js.IsObject(item) && Js.Obj(item).TryGetValue("lease_id", out var lease) && lease is string leaseId)
-                    {
-                        var leased = Js.Obj(item);
-                        var seconds = leased.TryGetValue("lease_seconds", out var s) && Js.IsNumber(s) ? Js.Whole(s) : 30;
-                        leased.TryGetValue("request", out var request);
-                        requests.Add(new LeasedRequest(leaseId, seconds, request));
-                    }
+                    break;
                 }
-            }
-            if (map.TryGetValue("revoked_key_ids", out var ids) && Js.IsArray(ids))
-            {
-                revoked.AddRange(Js.Arr(ids).OfType<string>());
+                if (!Js.IsObject(item) || !Js.Obj(item).TryGetValue("lease_id", out var lease) || lease is not string leaseId)
+                {
+                    continue;
+                }
+                var leased = Js.Obj(item);
+                var seconds = leased.TryGetValue("lease_seconds", out var s) && Js.IsNumber(s) ? Js.Whole(s) : 0;
+                var has = leased.TryGetValue("request", out var request);
+                requests.Add(new LeasedRequest(leaseId, seconds, request, has));
             }
         }
+        var revoked = map.TryGetValue("revoked_key_ids", out var ids) && Js.IsArray(ids) ? Js.Arr(ids).OfType<string>().ToList() : [];
         return new LeaseAnswer(requests, revoked);
     }
 
@@ -208,7 +294,7 @@ public sealed class HttpSigningApi : ISigningApi
 
     /// <inheritdoc/>
     public async Task<object?> GetRequestAsync(string requestId, CancellationToken cancellationToken) =>
-        Ok(await CallAsync("GET", "/v1/signing/requests/" + Uri.EscapeDataString(requestId), null, TimeSpan.FromSeconds(10), cancellationToken).ConfigureAwait(false));
+        Ok(await CallAsync("GET", "/v1/signing/requests/" + Uri.EscapeDataString(requestId), null, TimeSpan.FromSeconds(10), cancellationToken, MaxLeasedRequestBytes + 65_536).ConfigureAwait(false));
 
     /// <inheritdoc/>
     public async Task SubmitApprovalAsync(string requestId, string token, CancellationToken cancellationToken) =>
@@ -301,13 +387,14 @@ public sealed class SigningWorker
             ["max_requests"] = (long)_maxRequests,
             ["modes"] = modes.Select(m => (object?)m).ToList(),
             ["keys"] = status.Keys.Where(k => !k.Revoked).Select(k => (object?)new Dictionary<string, object?>(StringComparer.Ordinal) { ["kid"] = k.KeyId, ["role"] = k.Role.Wire() }).ToList(),
-            ["signer"] = new Dictionary<string, object?>(StringComparer.Ordinal) { ["core"] = Signer.CoreVersion, ["sdk"] = _sdk, ["mode"] = status.Mode, ["rules"] = status.RulesDigest },
+            ["signer"] = new Dictionary<string, object?>(StringComparer.Ordinal) { ["core"] = Signer.CoreVersion, ["sdk"] = _sdk, ["mode"] = status.Mode, ["rules"] = status.RulesDigest, ["tables"] = status.Tables },
         };
     }
 
     private async Task AnswerAsync(LeasedRequest leased, CancellationToken ct)
     {
-        var response = await _signer.HandleAsync(leased.Request, ct).ConfigureAwait(false);
+        // Only the modes this server's API key covers: Clikgate is told which they are, and isn't taken at its word
+        var response = await _signer.HandleAsync(leased.Request, _api.Mode == "live" ? ["live", "test"] : ["test"], ct).ConfigureAwait(false);
         var taken = await _api.ResultAsync(response.Id, leased.LeaseId, response, ct).ConfigureAwait(false);
         switch (taken)
         {
@@ -336,7 +423,9 @@ public sealed class SigningWorker
         }
         var lease = await _api.LeaseAsync(LeaseBody(modes), cancellationToken).ConfigureAwait(false);
         _signer.NoteRevoked(lease.RevokedKeyIds);
-        foreach (var leased in lease.Requests)
+        // At most what was asked for, one after another: a poll never costs more than its requests, and never all at once
+        var requests = lease.Requests.Take(_maxRequests).ToList();
+        foreach (var leased in requests)
         {
             try
             {
@@ -347,7 +436,7 @@ public sealed class SigningWorker
                 _logger?.Log("warn", "signing_result_failed", "Clikgate signing: an answer couldn't be sent; Clikgate will offer the request again");
             }
         }
-        return lease.Requests.Count;
+        return requests.Count;
     }
 
     /// <summary>Starts polling in the background. Never throws.</summary>
@@ -356,6 +445,10 @@ public sealed class SigningWorker
         if (Running)
         {
             return;
+        }
+        if (_api.Mode == "test" && _signer.SigningKeys("live").Count > 0)
+        {
+            _logger?.Log("warn", "signing_test_api_key", "Clikgate signing: this server holds a live signing key but is connected with a test API key. It takes Test requests only; a Live request is refused here");
         }
         _stop = new CancellationTokenSource();
         var token = _stop.Token;
@@ -432,10 +525,14 @@ public sealed class SigningWorker
 
 /// <summary>
 /// The signing route, for backends that can't keep an outgoing connection: answers only requests carrying the
-/// organisation's request key signature (and, when a list is set, from an allowed address). Framework-neutral.
+/// organisation's request key signature (and, when a list is set, from an allowed address). Framework-neutral. Made with
+/// no signer (signing is off: no keys), it answers every POST <c>503 signing_off</c>, so the route can be mounted
+/// whether or not keys are set.
 /// </summary>
-public sealed class SigningRoute(Signer signer)
+public sealed class SigningRoute(Signer? signer)
 {
+    private const string NotSigned = "The request is not signed with this organisation\u2019s request key";
+
     /// <summary>An answer: status, headers and JSON body.</summary>
     public sealed record Response(int Status, IReadOnlyDictionary<string, string> Headers, string Body);
 
@@ -455,34 +552,64 @@ public sealed class SigningRoute(Signer signer)
     /// <summary>A body larger than the limit: 413.</summary>
     public static Response TooLarge() => Refuse(413, "request_too_large", "The request is too large");
 
+    /// <summary>True when signing is on behind this route.</summary>
+    public bool IsOn => signer is not null;
+
     /// <summary>
-    /// In order: only POST; a request key must be set; at most 4 MiB; the address on the list; the request key's
-    /// signature made within 5 minutes; JSON. Then 200 with the signer's answer. The body is never echoed or logged.
+    /// What the route can say before it has read a body: the method, whether signing is on, whether a request key is set,
+    /// the address list, that a signature was sent at all, and the length the request says it has. A server runs this
+    /// first, so that nobody without the key can make it read four megabytes. Null to go on.
     /// </summary>
-    public async Task<Response> HandleAsync(string method, Func<string, string?> header, byte[] body, string? remoteAddress, CancellationToken cancellationToken = default)
+    public Response? BeforeBody(string method, Func<string, string?> header, string? remoteAddress, long? declaredLength)
     {
         if (!string.Equals(method, "POST", StringComparison.OrdinalIgnoreCase))
         {
             return Refuse(405, "method_not_allowed", "Use POST", "Allow", "POST");
         }
-        var key = signer.RequestKey;
-        if (key is null)
+        // The route exists wherever the application mounted it. With signing off it says so, to every caller
+        if (signer is null)
         {
-            // Without a request key nobody can prove they are Clikgate, so nobody is answered
-            return Refuse(401, "request_key_not_set", "This signing route has no request key set");
+            return Refuse(503, "signing_off", "Signing is off on this server: no signing keys are set");
         }
-        if (body.Length > SigningRequest.MaxRequestBytes)
+        // Without a request key nobody can prove they are Clikgate, so nobody is answered
+        if (!signer.HasRequestKey)
         {
-            return TooLarge();
+            return Refuse(401, "request_key_not_set", "This signing route has no request key set");
         }
         if (signer.AllowedRanges is not null && !RouteChecks.AddressAllowed(RouteChecks.ClientAddress(remoteAddress, header("x-forwarded-for"), signer.TrustedProxies), signer.AllowedRanges))
         {
             return Refuse(403, "address_not_allowed", "Requests from this address are not accepted");
         }
-        var problem = RouteChecks.CheckRequestSignature(body, header("clikgate-signature"), key, signer.NowSeconds());
+        var signature = header("clikgate-signature");
+        if (signature is null || SigningText.TrimSpaces(signature).Length == 0)
+        {
+            return Refuse(401, "missing_signature", NotSigned);
+        }
+        return declaredLength > SigningRequest.MaxRequestBytes ? TooLarge() : null;
+    }
+
+    /// <summary>
+    /// In order: only POST; signing is on (<c>503 signing_off</c> otherwise); a request key is set; the address is on the
+    /// list (when there is one); a <c>Clikgate-Signature</c> header was sent; the body is at most 4 MiB; the header is the
+    /// request key's signature of the body, made within 5 minutes; the body is JSON. Then 200 with the signer's answer,
+    /// <c>503 signing_unavailable</c> when a key couldn't sign, <c>500 internal_error</c> for any other fault of this
+    /// server. Never throws. The body is never echoed or logged.
+    /// </summary>
+    public async Task<Response> HandleAsync(string method, Func<string, string?> header, byte[] body, string? remoteAddress, CancellationToken cancellationToken = default)
+    {
+        var early = BeforeBody(method, header, remoteAddress, null);
+        if (early is not null || signer is null)
+        {
+            return early!;
+        }
+        if (body.Length > SigningRequest.MaxRequestBytes)
+        {
+            return TooLarge();
+        }
+        var problem = signer.RouteSignatureProblem(body, header("clikgate-signature"));
         if (problem is not null)
         {
-            return Refuse(401, problem, "The request is not signed with this organisation’s request key");
+            return Refuse(401, problem, NotSigned);
         }
         object? value;
         try
@@ -493,15 +620,27 @@ public sealed class SigningRoute(Signer signer)
         {
             return Refuse(400, "invalid_json", "The request body is not JSON");
         }
+        // A text that isn't valid Unicode (an escape for half of a pair) is not JSON that every reader accepts
+        if (!SigningRequest.IsUnicodeJson(value))
+        {
+            return Refuse(400, "invalid_json", "The request body is not JSON");
+        }
         try
         {
             var response = await signer.HandleAsync(value, cancellationToken).ConfigureAwait(false);
             return new Response(200, BaseHeaders(), response.ToJson());
         }
-        catch (Exception)
+        catch (SigningUnavailableException)
         {
             // The key couldn't sign (a key vault is down): say so, and Clikgate tries again
             return Refuse(503, "signing_unavailable", "The signing service cannot sign right now", "Retry-After", "30");
+        }
+        catch (Exception)
+        {
+            // Anything else is a fault of this server, and is reported as one: nothing here is a reason to try for ever
+            var id = Js.IsObject(value) && Js.Obj(value).TryGetValue("id", out var raw) && raw is string text && Documents.Id.IsMatch(text) ? text : string.Empty;
+            signer.Logger?.Log("error", "signing_internal_error", "Clikgate signing: a request could not be decided because of an internal error" + (id.Length == 0 ? string.Empty : " (" + id + ")"));
+            return Refuse(500, "internal_error", "The signing service could not answer");
         }
     }
 }

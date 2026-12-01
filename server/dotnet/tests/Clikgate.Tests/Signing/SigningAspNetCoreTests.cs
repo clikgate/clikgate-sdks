@@ -15,9 +15,21 @@ using Xunit;
 
 namespace Clikgate.Tests.Signing;
 
+/// <summary>The test classes that make clients with signing on run one after another: the start-up line is per process.</summary>
+[CollectionDefinition(Name)]
+public sealed class SigningClients
+{
+    /// <summary>The collection's name.</summary>
+    public const string Name = "signing clients";
+}
+
 /// <summary>Message signing in ASP.NET Core: configuration, the start-up line through ILogger, and MapClikgateSigning.</summary>
+[Collection(SigningClients.Name)]
 public class SigningAspNetCoreTests
 {
+    /// <summary>Each test starts as a fresh process would.</summary>
+    public SigningAspNetCoreTests() => ClikgateSigning.ForgetAnnouncement();
+
     private const string RequestKey = "cgrk_kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk";
 
     private sealed class Captured : ILoggerProvider, ILogger
@@ -115,7 +127,7 @@ public class SigningAspNetCoreTests
     }
 
     [Fact]
-    public void WithoutKeysSigningIsOffAndTheRouteCantBeMapped()
+    public async Task WithoutKeysSigningIsOffAndTheRouteSaysSo()
     {
         var (sp, logs) = Build(new Dictionary<string, string?>());
         using (sp)
@@ -124,8 +136,20 @@ public class SigningAspNetCoreTests
             Assert.False(client.Signing.IsOn);
             var app = new ApplicationBuilder(sp);
             app.UseRouting();
-            Assert.Equal("signing_no_keys", Assert.Throws<SigningConfigurationException>(() => app.UseEndpoints(e => e.MapClikgateSigning())).Code);
-            Assert.DoesNotContain(logs.Lines, l => l.Message.Contains("signing", StringComparison.OrdinalIgnoreCase));
+            // Mounting the route never fails because the keys aren't there: it answers 503 signing_off
+            app.UseEndpoints(e => e.MapClikgateSigning());
+            var pipeline = app.Build();
+            var ctx = new DefaultHttpContext { RequestServices = sp };
+            ctx.Request.Method = "POST";
+            ctx.Request.Path = "/clikgate/sign";
+            ctx.Request.Body = new MemoryStream(Encoding.UTF8.GetBytes(Body));
+            var output = new MemoryStream();
+            ctx.Response.Body = output;
+            await pipeline(ctx);
+            Assert.Equal(503, ctx.Response.StatusCode);
+            Assert.Contains("\"signing_off\"", Encoding.UTF8.GetString(output.ToArray()), StringComparison.Ordinal);
+            // No log line of Clikgate's own: signing is off
+            Assert.DoesNotContain(logs.Lines, l => l.Message.StartsWith("Clikgate signing", StringComparison.Ordinal));
         }
     }
 }

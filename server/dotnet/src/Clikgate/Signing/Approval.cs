@@ -34,46 +34,105 @@ public interface IHttpFetch
     Task<HttpFetchResponse> FetchAsync(string method, string url, IReadOnlyDictionary<string, string> headers, byte[]? body, TimeSpan timeout, CancellationToken cancellationToken);
 }
 
-/// <summary>The organisation's own answer for a request in approval mode.</summary>
+/// <summary>
+/// The organisation's own answer for a request in approval mode. Every decision names the exact documents it is for
+/// (<see cref="DocumentsSha256"/>): an <c>approved</c> or <c>refused</c> without it, or for other documents, counts as
+/// <c>pending</c>. In a callback, answer with <see cref="ApprovalView.Approve"/> or <see cref="ApprovalView.Refuse"/>.
+/// </summary>
 public sealed class ApprovalAnswer
 {
-    private ApprovalAnswer(string decision, string? approver)
+    private ApprovalAnswer(string decision, string? documentsSha256, string? approver)
     {
         Decision = decision;
-        Approver = approver is { Length: > 200 } ? approver.Substring(0, 200) : approver;
+        DocumentsSha256 = documentsSha256;
+        Approver = approver;
     }
 
     /// <summary><c>approved</c>, <c>refused</c> or <c>pending</c>.</summary>
     public string Decision { get; }
 
+    /// <summary>The hash of the documents the decision is for.</summary>
+    public string? DocumentsSha256 { get; }
+
     /// <summary>Who decided, for your own records.</summary>
     public string? Approver { get; }
 
-    /// <summary>A person approved it.</summary>
-    public static ApprovalAnswer Approved(string? approver = null) => new("approved", approver);
+    /// <summary>A person approved the documents with this hash (<see cref="ApprovalView.DocumentsSha256"/>).</summary>
+    public static ApprovalAnswer Approved(string documentsSha256, string? approver = null) => new("approved", documentsSha256, approver);
 
-    /// <summary>A person refused it.</summary>
-    public static ApprovalAnswer Refused(string? approver = null) => new("refused", approver);
+    /// <summary>A person refused the documents with this hash (<see cref="ApprovalView.DocumentsSha256"/>).</summary>
+    public static ApprovalAnswer Refused(string documentsSha256, string? approver = null) => new("refused", documentsSha256, approver);
 
     /// <summary>Nobody has decided yet: the request is held and offered again.</summary>
-    public static ApprovalAnswer Pending() => new("pending", null);
+    public static ApprovalAnswer Pending() => new("pending", null, null);
 
-    internal static ApprovalAnswer Of(object? value)
+    /// <summary>A decision that names no documents, as a careless callback might give it: it counts as pending.</summary>
+    internal static ApprovalAnswer Bare(string decision) => new(decision, null, null);
+
+    /// <summary>A name as it is kept: control characters as spaces, and at most 200 code points.</summary>
+    internal static string ApproverName(string value) =>
+        SigningText.FirstCodePoints(new string(value.Select(c => c < 0x20 || c == 0x7f ? ' ' : c).ToArray()), 200);
+
+    /// <summary>
+    /// An answer as the approval step uses it. Anything that isn't a decision is <c>pending</c>, and so is a decision
+    /// that doesn't name the documents in front of the signer (with a warning).
+    /// </summary>
+    internal static ApprovalAnswer Of(object? value, string digest, Action<string, string> warn)
     {
+        string? decision;
+        string? sha;
+        object? approver;
         switch (value)
         {
             case ApprovalAnswer answer:
-                return answer;
-            case "approved" or "refused" or "pending":
-                return new ApprovalAnswer((string)value, null);
+                decision = answer.Decision;
+                sha = answer.DocumentsSha256;
+                approver = answer.Approver;
+                if (decision is "approved" or "refused" && sha is null)
+                {
+                    warn("approval_answer_not_tied", "an approval answer said \"" + decision + "\" without documents_sha256: it doesn't count. Answer with the hash of the documents it is for");
+                    return Pending();
+                }
+                break;
+            case "pending":
+                return Pending();
+            case "approved" or "refused":
+                warn("approval_answer_not_tied", "an approval answer said \"" + (string)value + "\" without documents_sha256: it doesn't count. Answer with the hash of the documents it is for");
+                return Pending();
+            case Dictionary<string, object?> map:
+                decision = map.TryGetValue("decision", out var d) ? d as string : null;
+                map.TryGetValue("documents_sha256", out var given);
+                sha = given as string;
+                map.TryGetValue("approver", out approver);
+                if (decision is not ("approved" or "refused"))
+                {
+                    return Pending();
+                }
+                if (given is not null && given is not string)
+                {
+                    warn("approval_answer_not_tied", "an approval answer said \"" + decision + "\" without documents_sha256: it doesn't count. Answer with the hash of the documents it is for");
+                    return Pending();
+                }
+                if (sha is null)
+                {
+                    warn("approval_answer_not_tied", "an approval answer said \"" + decision + "\" without documents_sha256: it doesn't count. Answer with the hash of the documents it is for");
+                    return Pending();
+                }
+                break;
+            default:
+                return Pending();
         }
-        if (Js.IsObject(value) && Js.Obj(value).TryGetValue("decision", out var decision) && decision is "approved" or "refused" or "pending")
+        if (decision is not ("approved" or "refused"))
         {
-            Js.Obj(value).TryGetValue("approver", out var approver);
-            return new ApprovalAnswer((string)decision!, approver as string);
+            return Pending();
         }
-        // Anything else is not a yes
-        return Pending();
+        if (sha != digest)
+        {
+            warn("approval_answer_not_tied", "an approval answer said \"" + decision + "\" for other documents than the ones in this request: it doesn't count");
+            return Pending();
+        }
+        var name = approver is string text && SigningBytes.IsWellFormed(text) ? ApproverName(text) : null;
+        return new ApprovalAnswer(decision, digest, name);
     }
 }
 
@@ -115,6 +174,12 @@ public sealed class ApprovalView
     /// <summary>One hash for these documents; an approval is for this hash only.</summary>
     public string DocumentsSha256 { get; }
 
+    /// <summary>Approved, for exactly these documents. Keep what was approved by <see cref="DocumentsSha256"/>, never by the request ID alone.</summary>
+    public ApprovalAnswer Approve(string? approver = null) => ApprovalAnswer.Approved(DocumentsSha256, approver);
+
+    /// <summary>Refused, for exactly these documents.</summary>
+    public ApprovalAnswer Refuse(string? approver = null) => ApprovalAnswer.Refused(DocumentsSha256, approver);
+
     internal Dictionary<string, object?> ToMap(bool withDocuments)
     {
         var output = new Dictionary<string, object?>(StringComparer.Ordinal)
@@ -151,7 +216,10 @@ internal static class Approval
         return SigningBytes.Base64UrlEncode(text) + "." + signature.Kid + "." + signature.Sig;
     }
 
-    public static Dictionary<string, object?>? ReadToken(string token, IReadOnlyList<SigningPublicKey> keys)
+    public static Dictionary<string, object?>? ReadToken(string token, IReadOnlyList<SigningPublicKey> keys) => ReadSignedToken(token, keys)?.Payload;
+
+    /// <summary>The payload of a token and the key that signed it, only when one of <paramref name="keys"/> did, for the purpose <c>approval</c>. Never throws.</summary>
+    public static (Dictionary<string, object?> Payload, string KeyId)? ReadSignedToken(string token, IReadOnlyList<SigningPublicKey> keys)
     {
         var parts = token.Split('.');
         if (parts.Length != 3)
@@ -167,7 +235,7 @@ internal static class Approval
         try
         {
             var value = CanonicalJson.Read(SigningBytes.Utf8Decode(bytes) ?? string.Empty);
-            return Js.IsObject(value) && Js.Obj(value).TryGetValue("v", out var v) && Js.Same(v, 1L) ? Js.Obj(value) : null;
+            return Js.IsObject(value) && Js.Obj(value).TryGetValue("v", out var v) && Js.Same(v, 1L) ? (Js.Obj(value), key.KeyId) : null;
         }
         catch (CanonicalException)
         {
@@ -181,7 +249,47 @@ internal static class Approval
         return "t=" + t + ",v1=" + SigningBytes.HexEncode(SigningBytes.HmacSha256(SigningBytes.Utf8(secret), SigningBytes.Utf8(t + "." + body)));
     }
 
-    public sealed record Context(SigningRequest Request, string Digest, IReadOnlyList<ISigningKey> Keys, long NowSeconds, SigningRules Rules, ApprovalCallback? Callback, Func<string, string?> Env, IHttpFetch Fetch, Action<string, string> Warn);
+    /// <summary>What the signer remembers inside one process: which requests it already sent a link for, and when.</summary>
+    public sealed class NotifiedMemory
+    {
+        private const int MaxNotified = 10_000;
+        private readonly Dictionary<string, long> _sent = new(StringComparer.Ordinal);
+
+        public bool Has(string key)
+        {
+            lock (_sent)
+            {
+                return _sent.ContainsKey(key);
+            }
+        }
+
+        public void Add(string key, long nowSeconds)
+        {
+            lock (_sent)
+            {
+                if (_sent.Count >= MaxNotified)
+                {
+                    _sent.Clear();
+                }
+                _sent[key] = nowSeconds;
+            }
+        }
+
+        /// <summary>How many links this process sent in the hour before <paramref name="nowSeconds"/>.</summary>
+        public int SentInTheLastHour(long nowSeconds)
+        {
+            lock (_sent)
+            {
+                return _sent.Values.Count(sent => sent > nowSeconds - 3600);
+            }
+        }
+    }
+
+    public sealed record Context(SigningRequest Request, string Digest, IReadOnlyList<ISigningKey> Keys, long NowSeconds, SigningRules Rules, ApprovalCallback? Callback, Func<string, string?> Secret, IHttpFetch Fetch, Action<string, string> Warn, NotifiedMemory? Notified = null);
+
+    /// <summary>The longest an approval tool may take to answer, and the most it may answer with.</summary>
+    private static readonly TimeSpan WebhookTimeout = TimeSpan.FromSeconds(10);
+    private const long WebhookMaxBytes = 65_536;
 
     public sealed record Outcome(string Kind, string? State = null, int RetryAfter = 0);
 
@@ -190,7 +298,7 @@ internal static class Approval
     private static async Task<ApprovalAnswer> AskWebhookAsync(Context context, CancellationToken ct)
     {
         var secretEnv = context.Rules.WebhookSecretEnv!;
-        var secret = context.Env(secretEnv);
+        var secret = context.Secret(secretEnv);
         if (string.IsNullOrEmpty(secret))
         {
             context.Warn("approval_webhook_secret_missing", "the approval webhook's secret (" + secretEnv + ") isn't set: nothing can be approved");
@@ -208,13 +316,13 @@ internal static class Approval
                 ["Content-Type"] = "application/json",
                 ["Clikgate-Signing-Signature"] = WebhookSignature(body, secret!, context.NowSeconds),
             };
-            var response = await context.Fetch.FetchAsync("POST", context.Rules.WebhookUrl!, headers, SigningBytes.Utf8(body), TimeSpan.FromSeconds(10), ct).ConfigureAwait(false);
+            var response = await Fetches.BoundedAsync(context.Fetch, "POST", context.Rules.WebhookUrl!, headers, SigningBytes.Utf8(body), WebhookTimeout, WebhookMaxBytes, ct).ConfigureAwait(false);
             if (response.Status != 200)
             {
                 context.Warn("approval_webhook_failed", "the approval webhook answered " + response.Status.ToString(CultureInfo.InvariantCulture));
                 return ApprovalAnswer.Pending();
             }
-            return ApprovalAnswer.Of(SigningJson.Parse(response.Text()));
+            return ApprovalAnswer.Of(SigningJson.Parse(response.Text()), context.Digest, context.Warn);
         }
         catch (Exception)
         {
@@ -230,30 +338,51 @@ internal static class Approval
             ["v"] = 1L,
             ["type"] = "approval_link",
             ["request_id"] = request.Id,
+            ["mode"] = request.Mode,
             ["documents_sha256"] = digest,
             ["expires_at"] = nowSeconds + LinkHours * 3600L,
         }, ct).ConfigureAwait(false);
         return baseUrl + (baseUrl.IndexOf('?') >= 0 ? "&" : "?") + "token=" + Uri.EscapeDataString(token);
     }
 
+    /// <summary>
+    /// Text from Clikgate for a chat message: no control characters, no backtick, and none of the three characters a chat
+    /// tool reads as markup. It is then shown as code, not as a message.
+    /// </summary>
+    public static string ChatText(string value)
+    {
+        var clean = SigningText.FirstCodePoints(SigningBytes.IsWellFormed(value) ? new string(value.Select(c => c < 0x20 || c == 0x7f || c == '`' ? ' ' : c).ToArray()) : string.Empty, 120);
+        // Nothing but spaces is shown as a dash
+        if (clean.Replace(" ", string.Empty).Length == 0)
+        {
+            return "`-`";
+        }
+        return "`" + clean.Replace("&", "&amp;").Replace("<", "&lt;").Replace(">", "&gt;") + "`";
+    }
+
     private static async Task<bool> SendLinksAsync(Context context, CancellationToken ct)
     {
         var url = await ReviewUrlAsync(context.Request, context.Digest, context.Keys[0], context.NowSeconds, context.Rules.LinksBaseUrl!, ct).ConfigureAwait(false);
-        var name = context.Request.Info.TryGetValue("message_name", out var raw) && raw is string n ? (n.Length > 120 ? n.Substring(0, 120) : n) : context.Request.Id;
+        var name = context.Request.Info.TryGetValue("message_name", out var raw) && raw is string n ? n : context.Request.Id;
         var who = context.Request.Publisher.Email ?? "API key " + (context.Request.Publisher.ApiKeyPrefix ?? string.Empty);
         try
         {
             var slackEnv = context.Rules.LinksSlackWebhookEnv;
             if (slackEnv is not null)
             {
-                var hook = context.Env(slackEnv);
+                var hook = context.Secret(slackEnv);
                 if (string.IsNullOrEmpty(hook))
                 {
                     context.Warn("approval_notify_failed", slackEnv + " isn't set: the approval link can't be sent");
                     return false;
                 }
-                var text = "An in-app message is waiting for your approval before it is signed: \"" + name + "\" (" + context.Request.Mode + "), published in Clikgate by " + who + ". Review it: " + url;
-                var response = await context.Fetch.FetchAsync("POST", hook!, JsonHeaders, SigningJson.Bytes(new Dictionary<string, object?>(StringComparer.Ordinal) { ["text"] = text }), TimeSpan.FromSeconds(10), ct).ConfigureAwait(false);
+                if (!Addresses.ReadServiceAddress(hook!).Ok)
+                {
+                    context.Warn("approval_notify_failed", slackEnv + " isn't an https address: the approval link can't be sent");
+                    return false;
+                }
+                var text = "An in-app message is waiting for your approval before it is signed: " + ChatText(name) + " (" + context.Request.Mode + "), published in Clikgate by " + ChatText(who) + ". Review it: " + url;
+                var response = await Fetches.BoundedAsync(context.Fetch, "POST", hook!, JsonHeaders, SigningJson.Bytes(new Dictionary<string, object?>(StringComparer.Ordinal) { ["text"] = text }), WebhookTimeout, WebhookMaxBytes, ct).ConfigureAwait(false);
                 if (response.Status < 200 || response.Status >= 300)
                 {
                     throw new InvalidOperationException(response.Status.ToString(CultureInfo.InvariantCulture));
@@ -262,13 +391,26 @@ internal static class Approval
             var notify = context.Rules.LinksNotifyWebhook;
             if (notify is not null)
             {
+                var secretEnv = context.Rules.LinksNotifySecretEnv;
+                var secret = secretEnv is null ? null : context.Secret(secretEnv);
+                if (string.IsNullOrEmpty(secret))
+                {
+                    context.Warn("approval_notify_failed", "the notify webhook's secret (" + (secretEnv ?? string.Empty) + ") isn't set: the approval link can't be sent");
+                    return false;
+                }
                 var payload = new Dictionary<string, object?>(StringComparer.Ordinal)
                 {
                     ["type"] = "clikgate.signing.approval_requested",
                     ["request"] = new ApprovalView(context.Request, context.Digest).ToMap(false),
                     ["review_url"] = url,
                 };
-                var response = await context.Fetch.FetchAsync("POST", notify, JsonHeaders, SigningJson.Bytes(payload), TimeSpan.FromSeconds(10), ct).ConfigureAwait(false);
+                var body = SigningJson.Stringify(payload);
+                var headers = new Dictionary<string, string>(StringComparer.Ordinal)
+                {
+                    ["Content-Type"] = "application/json",
+                    ["Clikgate-Signing-Signature"] = WebhookSignature(body, secret!, context.NowSeconds),
+                };
+                var response = await Fetches.BoundedAsync(context.Fetch, "POST", notify, headers, SigningBytes.Utf8(body), WebhookTimeout, WebhookMaxBytes, ct).ConfigureAwait(false);
                 if (response.Status < 200 || response.Status >= 300)
                 {
                     throw new InvalidOperationException(response.Status.ToString(CultureInfo.InvariantCulture));
@@ -283,8 +425,13 @@ internal static class Approval
         }
     }
 
-    private static bool Mine(Dictionary<string, object?>? token, string type, Context context) =>
-        token is not null && Equals(Get(token, "type"), type) && Equals(Get(token, "request_id"), context.Request.Id) && Equals(Get(token, "documents_sha256"), context.Digest);
+    /// <summary>A token counts only for this request, this mode and these exact documents.</summary>
+    private static bool Mine(Dictionary<string, object?>? token, string type, SigningRequest request, string digest) =>
+        token is not null && Equals(Get(token, "type"), type) && Equals(Get(token, "request_id"), request.Id) && Equals(Get(token, "mode"), request.Mode) && Equals(Get(token, "documents_sha256"), digest);
+
+    /// <summary>True when a state token of this signer says this request, with these documents, is already on hold.</summary>
+    public static bool IsHeldAlready(SigningRequest request, string digest, IReadOnlyList<ISigningKey> keys) =>
+        request.SignerState is not null && Mine(ReadToken(request.SignerState, keys.Select(k => k.PublicKey).ToList()), "approval_state", request, digest);
 
     private static object? Get(Dictionary<string, object?> map, string key) => map.TryGetValue(key, out var v) ? v : null;
 
@@ -294,7 +441,7 @@ internal static class Approval
         var heldSince = context.NowSeconds;
         var notified = false;
         var earlier = context.Request.SignerState is null ? null : ReadToken(context.Request.SignerState, publicKeys);
-        if (Mine(earlier, "approval_state", context) && Js.IsNumber(Get(earlier!, "held_since")) && Js.Number(earlier!["held_since"]) <= context.NowSeconds)
+        if (Mine(earlier, "approval_state", context.Request, context.Digest) && Js.IsNumber(Get(earlier!, "held_since")) && Js.Number(earlier!["held_since"]) <= context.NowSeconds)
         {
             heldSince = Js.Whole(earlier!["held_since"]);
             notified = Get(earlier!, "notified") is true;
@@ -307,7 +454,7 @@ internal static class Approval
         foreach (var handed in context.Request.Approvals)
         {
             var token = ReadToken(handed, publicKeys);
-            if (!Mine(token, "approval", context) || !Js.IsNumber(Get(token!, "expires_at")) || Js.Number(token!["expires_at"]) < context.NowSeconds)
+            if (!Mine(token, "approval", context.Request, context.Digest) || !Js.IsNumber(Get(token!, "expires_at")) || Js.Number(token!["expires_at"]) < context.NowSeconds)
             {
                 continue;
             }
@@ -326,7 +473,7 @@ internal static class Approval
             ApprovalAnswer answer;
             try
             {
-                answer = ApprovalAnswer.Of(await context.Callback(new ApprovalView(context.Request, context.Digest)).ConfigureAwait(false));
+                answer = ApprovalAnswer.Of(await context.Callback(new ApprovalView(context.Request, context.Digest)).ConfigureAwait(false), context.Digest, context.Warn);
             }
             catch (Exception)
             {
@@ -348,9 +495,28 @@ internal static class Approval
         }
         else if (context.Rules.LinksBaseUrl is not null)
         {
+            // One link per request and content from this process, however often Clikgate offers the request
+            var key = context.Request.Id + ":" + context.Digest;
+            if (!notified && context.Notified?.Has(key) == true)
+            {
+                notified = true;
+            }
             if (!notified)
             {
-                notified = await SendLinksAsync(context, ct).ConfigureAwait(false);
+                // Whoever controls Clikgate can make up requests without end. The approvers' channel gets only so many
+                // links an hour; a request over that waits, and gets its link when there is room
+                if (context.Notified is not null && context.Notified.SentInTheLastHour(context.NowSeconds) >= context.Rules.LinksMaxPerHour)
+                {
+                    context.Warn("approval_links_limit", "more than " + context.Rules.LinksMaxPerHour.ToString(CultureInfo.InvariantCulture) + " approval links in an hour: this request waits for its link (approval.links.max_per_hour)");
+                }
+                else
+                {
+                    notified = await SendLinksAsync(context, ct).ConfigureAwait(false);
+                    if (notified)
+                    {
+                        context.Notified?.Add(key, context.NowSeconds);
+                    }
+                }
             }
             // Clikgate offers the request again as soon as a decision is handed in; this is only the fallback
             retryAfter = notified ? 300 : 60;
@@ -360,6 +526,7 @@ internal static class Approval
             ["v"] = 1L,
             ["type"] = "approval_state",
             ["request_id"] = context.Request.Id,
+            ["mode"] = context.Request.Mode,
             ["documents_sha256"] = context.Digest,
             ["held_since"] = heldSince,
             ["notified"] = notified,
@@ -367,17 +534,18 @@ internal static class Approval
         return new Outcome("held", state, retryAfter);
     }
 
-    public static Task<string> DecisionTokenAsync(ISigningKey key, string requestId, string digest, string decision, string approver, long nowSeconds, CancellationToken ct)
+    public static Task<string> DecisionTokenAsync(ISigningKey key, string requestId, string mode, string digest, string decision, string approver, long nowSeconds, CancellationToken ct)
     {
-        var clean = new string(approver.Select(c => c < 0x20 ? ' ' : c).ToArray());
         return MakeTokenAsync(key, new Dictionary<string, object?>(StringComparer.Ordinal)
         {
             ["v"] = 1L,
             ["type"] = "approval",
             ["request_id"] = requestId,
+            ["mode"] = mode,
             ["documents_sha256"] = digest,
             ["decision"] = decision,
-            ["approver"] = clean.Length > 200 ? clean.Substring(0, 200) : clean,
+            // A name typed into a form: control characters have no place in it
+            ["approver"] = ApprovalAnswer.ApproverName(SigningBytes.IsWellFormed(approver) ? approver : string.Empty),
             ["decided_at"] = nowSeconds,
             ["expires_at"] = nowSeconds + 24 * 3600L,
         }, ct);

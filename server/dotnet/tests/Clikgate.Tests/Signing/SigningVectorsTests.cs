@@ -42,7 +42,61 @@ public class SigningVectorsTests
     private static byte[] Utf8(string text) => Encoding.UTF8.GetBytes(text);
 
     [Fact]
-    public void DataTablesAreTheVectorFile() => Assert.Equal(FileBytes("data.json"), TextData.Resource());
+    public void DataTablesAreTheVectorFiles()
+    {
+        Assert.Equal(FileBytes("data.json"), TextData.Resource("data.json"));
+        Assert.Equal(FileBytes("fold.json"), TextData.Resource("fold.json"));
+    }
+
+    private static string FromHexCodePoints(string text) => string.Concat(text.Split(' ').Select(h => char.ConvertFromUtf32(int.Parse(h, NumberStyles.HexNumber, CultureInfo.InvariantCulture))));
+
+    [Fact]
+    public void DataAndFold()
+    {
+        // The tables this port uses are these files, embedded as they are. Here what is made from them is held to them
+        var t = new Cases("data.json");
+        var f = new Cases("fold.json");
+        var data = Load("data.json");
+        var fold = Load("fold.json");
+        var tables = TextData.Instance;
+        t.Equal(data["unicode_version"], tables.UnicodeVersion, "unicode version");
+        t.Equal(data["table_version"], tables.TableVersion, "table version");
+        t.Equal((string)data["unicode_version"]! + "-" + Convert.ToString(data["table_version"], CultureInfo.InvariantCulture), Signer.Tables, "tables");
+        f.Equal(data["unicode_version"], fold["unicode_version"], "fold unicode version");
+        f.Equal(data["table_version"], fold["table_version"], "fold table version");
+        f.Equal(Arr(fold["remove"]).Count, tables.FoldRemove.Length, "remove");
+        var map = Obj(fold["map"]);
+        f.Equal((long)map.Count, (long)tables.FoldMap.Count, "map size");
+        foreach (var e in map)
+        {
+            var expected = FromHexCodePoints((string)e.Value!);
+            var from = int.Parse(e.Key, NumberStyles.HexNumber, CultureInfo.InvariantCulture);
+            f.Equal(expected, tables.FoldMap.TryGetValue(from, out var mapped) ? mapped : null, "map " + e.Key);
+            // Folding a folded text changes nothing
+            f.Equal(expected, TextRules.Fold(expected), "fold of folded " + e.Key);
+        }
+        foreach (var item in List(fold, "samples"))
+        {
+            f.Equal(Get(item, "folded"), TextRules.Fold((string)Get(item, "text")!), "sample " + Get(item, "text"));
+        }
+        t.Equal(data["value_secret_words"], TextRules.ValueSecretWords().Cast<object?>().ToList(), "value secret words");
+        // What a phone reads each letter of a value as
+        foreach (var script in List(data, "value_letters"))
+        {
+            foreach (var range in Arr(script["ranges"]).Select(Obj))
+            {
+                var low = (int)(long)range["from"]!;
+                var high = (int)(long)range["to"]!;
+                var bases = Get(range, "bases") is List<object?> list ? list : null;
+                for (var point = low; point <= high; point++)
+                {
+                    t.Equal(bases is null ? "." : bases[point - low], AppCheck.ValueLetterBase(point), "value letter U+" + point.ToString("x", CultureInfo.InvariantCulture));
+                }
+            }
+        }
+        t.Done();
+        f.Done();
+    }
 
     [Fact]
     public void Canonical()
@@ -70,6 +124,11 @@ public class SigningVectorsTests
         {
             var text = "\"" + new StringBuilder().Insert(0, (string)Get(item, "unit")!, (int)(long)Get(item, "times")!) + "\"";
             t.Equal(Get(item, "error") ?? "accepted", CodeOf(() => CanonicalJson.Read(text)), "size " + Get(item, "name"));
+        }
+        foreach (var item in List(file, "byte_sizes"))
+        {
+            var bytes = Enumerable.Repeat((byte)(long)Get(item, "byte")!, (int)(long)Get(item, "times")!).ToArray();
+            t.Equal(Get(item, "error"), CodeOf(() => CanonicalJson.Read(bytes)), "byte size " + Get(item, "name"));
         }
         foreach (var item in List(file, "numbers"))
         {
@@ -153,6 +212,10 @@ public class SigningVectorsTests
         {
             var raw = Signatures.EcdsaDerToRaw(Hex((string)Get(item, "der_hex")!));
             t.Equal(Get(item, "raw_hex"), raw is null ? null : SigningBytes.HexEncode(raw), "der " + Get(item, "name"));
+            if (raw is not null)
+            {
+                t.Equal(Get(item, "der_hex"), SigningBytes.HexEncode(Signatures.EcdsaRawToDer(raw)), "raw to der " + Get(item, "name"));
+            }
         }
         foreach (var item in List(file, "low_s"))
         {
@@ -250,6 +313,10 @@ public class SigningVectorsTests
         {
             t.Equal(Get(item, "folded"), TextRules.Fold((string)Get(item, "text")!), "fold " + Get(item, "text"));
         }
+        foreach (var item in List(file, "directions"))
+        {
+            t.Equal(Get(item, "direction"), TextRules.TextDirection((string)Get(item, "text")!), "direction " + SigningJson.Stringify(Get(item, "text")));
+        }
         var everything = TextRules.MakeSecretRequestRules(Strings(Load("data.json")["request_languages"]), [], []);
         var none = TextRules.MakeWordList([], []);
         foreach (var item in List(file, "secret_requests"))
@@ -325,6 +392,22 @@ public class SigningVectorsTests
         {
             t.Equal(Get(item, "read"), Addresses.ReadActionPattern((string)Get(item, "pattern")!)?.ToMap(), "action pattern " + Get(item, "pattern"));
         }
+        foreach (var item in List(file, "service_addresses"))
+        {
+            var read = Addresses.ReadServiceAddress((string)Get(item, "address")!);
+            var shown = read.Ok
+                ? new Dictionary<string, object?>(StringComparer.Ordinal) { ["host"] = read.Value!.Host, ["port"] = read.Value.Port is int port ? (long)port : null, ["path"] = read.Value.Path }
+                : null;
+            t.Equal(Get(item, "read"), shown, "service address " + Get(item, "address"));
+        }
+        foreach (var item in List(file, "shared_suffixes"))
+        {
+            t.Equal(Get(item, "shared"), Addresses.IsSharedSuffix((string)Get(item, "host")!), "shared suffix " + Get(item, "host"));
+        }
+        foreach (var item in List(file, "clikgate_link_hosts"))
+        {
+            t.Equal(Get(item, "clikgate_link_host"), Addresses.IsClikgateLinkHost((string)Get(item, "host")!), "clikgate link host " + Get(item, "host"));
+        }
         t.Done();
     }
 
@@ -344,6 +427,59 @@ public class SigningVectorsTests
                 t.Check(false, "settings " + Get(item, "name") + " threw " + e.Message);
             }
         }
+        t.Equal(file["defaults"], SigningRules.BuiltIn().Summary(), "defaults");
+        foreach (var item in List(file, "invalid_settings_bytes"))
+        {
+            long? line = null;
+            try
+            {
+                SigningRules.Parse(Convert.FromBase64String((string)Get(item, "bytes_base64")!));
+            }
+            catch (RulesException e)
+            {
+                line = e.Line;
+            }
+            catch (Exception)
+            {
+                line = -1;
+            }
+            t.Equal(Get(item, "error_line"), line, "settings bytes " + Get(item, "name"));
+        }
+        foreach (var item in List(file, "settings_in_code"))
+        {
+            try
+            {
+                var read = SigningRules.FromMap(Obj(Get(item, "settings")));
+                t.Equal(Get(item, "digest"), read.Source, "settings in code digest " + Get(item, "name"));
+                t.Equal(Get(item, "read"), read.Summary(), "settings in code " + Get(item, "name"));
+            }
+            catch (Exception e)
+            {
+                t.Check(false, "settings in code " + Get(item, "name") + " threw " + e.Message);
+            }
+        }
+        foreach (var item in List(file, "invalid_settings_in_code"))
+        {
+            var given = Obj(Get(item, "settings"));
+            if (Get(given, "keys") is Dictionary<string, object?> keys && keys.ContainsKey("live_parts"))
+            {
+                given = new Dictionary<string, object?>(StringComparer.Ordinal) { ["keys"] = new Dictionary<string, object?>(StringComparer.Ordinal) { ["live"] = Join(keys["live_parts"]) } };
+            }
+            string? message = null;
+            try
+            {
+                SigningRules.FromMap(given);
+            }
+            catch (RulesException e)
+            {
+                message = e.Message;
+            }
+            t.Equal(Get(item, "error"), message, "invalid settings in code " + Get(item, "name"));
+        }
+        foreach (var item in List(file, "redacted_messages"))
+        {
+            t.Equal(Get(item, "redacted"), SigningRules.Redact(Join(Get(item, "message_parts"))), "redacted");
+        }
         foreach (var item in List(file, "invalid_settings"))
         {
             var yaml = Get(item, "yaml") as string ?? Join(Get(item, "yaml_parts"));
@@ -357,7 +493,6 @@ public class SigningVectorsTests
                 t.Equal(Get(item, "error"), new Dictionary<string, object?>(StringComparer.Ordinal) { ["line"] = (long)e.Line, ["message"] = e.Message }, "invalid settings " + Get(item, "name"));
             }
         }
-        t.Equal(file["defaults"], SigningRules.BuiltIn().Summary(), "defaults");
         foreach (var item in List(file, "checks"))
         {
             var read = Documents.ReadMessage((string)Get(item, "document")!);
@@ -367,10 +502,22 @@ public class SigningVectorsTests
                 continue;
             }
             var rules = Get(item, "settings") is string settings ? SigningRules.Parse(settings) : SigningRules.BuiltIn();
-            t.Equal(Get(item, "reasons"), MessageChecks.Check(read.Document!, rules, 0, Get(item, "enforce") is true).Select(r => (object?)r.ToMap()).ToList(), "check " + Get(item, "name"));
+            var reasons = MessageChecks.Check(read.Document!, rules, 0, Get(item, "enforce") is true, Arr(Get(item, "link_domains")).OfType<string>().ToList());
+            t.Equal(Get(item, "reasons"), reasons.Select(r => (object?)r.ToMap()).ToList(), "check " + Get(item, "name"));
         }
         t.Done();
     }
+
+    /// <summary>What the approval callback of a case answers: see the description of requests.json.</summary>
+    private static ApprovalAnswer AnswerFor(string answer, ApprovalView view) => answer switch
+    {
+        "approved" => view.Approve("ngozi@payease.com"),
+        "refused" => view.Refuse("ngozi@payease.com"),
+        "approved_without_the_documents" => ApprovalAnswer.Bare("approved"),
+        "approved_for_other_documents" => ApprovalAnswer.Approved(new string('0', 64)),
+        "pending" => ApprovalAnswer.Pending(),
+        _ => ApprovalAnswer.Bare(answer),
+    };
 
     internal static async Task<Signer> SignerAsync(Dictionary<string, object?> spec, long now, Action<SigningOptions>? more = null)
     {
@@ -387,12 +534,25 @@ public class SigningVectorsTests
         {
             options.Rules = SigningRules.Parse(settings);
         }
-        if (Get(spec, "approve") is { } answer)
+        if (Get(spec, "approve") is string answer)
         {
-            options.Approve = _ => Task.FromResult(ApprovalAnswer.Of(answer));
+            options.Approve = view => Task.FromResult(AnswerFor(answer, view));
         }
         more?.Invoke(options);
         return await Signer.CreateAsync(options) ?? throw new InvalidOperationException("signing is off");
+    }
+
+    private static byte[] BodyOf(Dictionary<string, object?> request)
+    {
+        if (Get(request, "body_filler") is Dictionary<string, object?> filler)
+        {
+            return Enumerable.Repeat((byte)(long)filler["byte"]!, (int)(long)filler["times"]!).ToArray();
+        }
+        if (Get(request, "body_base64") is string base64)
+        {
+            return Convert.FromBase64String(base64);
+        }
+        return Utf8((string)request["body"]!);
     }
 
     [Fact]
@@ -406,11 +566,13 @@ public class SigningVectorsTests
             var spec = Obj(Get(item, "signer"));
             var signer = await SignerAsync(spec, (long)spec["now"]!);
             signer.NoteRevoked(Strings(spec["revoked_key_ids"]));
-            for (var i = 0L; i < (long)spec["earlier_requests"]!; i++)
+            var modes = Get(spec, "modes") is List<object?> m ? m.Select(x => (string)x!).ToList() : null;
+            foreach (var id in Strings(spec["earlier_request_ids"]))
             {
-                await signer.HandleAsync(Get(item, "request"));
+                var copy = new Dictionary<string, object?>(Obj(Get(item, "request")), StringComparer.Ordinal) { ["id"] = id };
+                await signer.HandleAsync(copy, modes);
             }
-            var response = Obj(SigningJson.Parse((await signer.HandleAsync(Get(item, "request"))).ToJson()));
+            var response = Obj(SigningJson.Parse((await signer.HandleAsync(Get(item, "request"), modes)).ToJson()));
             var expected = Obj(Get(item, "response"));
             if (Get(item, "deterministic") is true)
             {
@@ -441,6 +603,7 @@ public class SigningVectorsTests
             var signer = await SignerAsync(Obj(Get(item, "signer")), 0);
             t.Equal(Get(item, "line"), signer.StartupLine(Get(item, "transport") as string), "startup line");
         }
+        t.Check(Regex.IsMatch((string)file["route_request_key"]!, "^" + (string)file["request_key_pattern"]! + "\\z"), "request key pattern");
         foreach (var item in List(file, "route_signatures"))
         {
             t.Equal(Get(item, "problem"), RouteChecks.CheckRequestSignature(Utf8((string)Get(item, "body")!), Get(item, "header") as string, (string)Get(item, "request_key")!, (long)Get(item, "now")!), "route signature " + Get(item, "name"));
@@ -448,6 +611,8 @@ public class SigningVectorsTests
         var now = (long)file["now"]!;
         var requestKey = (string)file["route_request_key"]!;
         var single = new Dictionary<string, object?>(StringComparer.Ordinal) { ["key"] = new List<object?> { "ed25519 live key 1" } };
+        // Signing is off: no keys anywhere
+        t.Check(await Signer.CreateAsync(new SigningOptions { Env = _ => null }) is null, "no keys, no signer");
         var routes = new Dictionary<string, SigningRoute>(StringComparer.Ordinal)
         {
             ["open"] = new(await SignerAsync(single, now, o => o.RequestKey = requestKey)),
@@ -458,6 +623,7 @@ public class SigningVectorsTests
                 o.TrustedProxies = 1;
             })),
             ["no_request_key"] = new(await SignerAsync(single, now)),
+            ["off"] = new(null),
         };
         foreach (var item in List(file, "route"))
         {
@@ -470,7 +636,7 @@ public class SigningVectorsTests
                     headers[e.Key] = (string)e.Value!;
                 }
             }
-            var answer = await routes[(string)Get(item, "route")!].HandleAsync((string)request["method"]!, n => headers.TryGetValue(n, out var v) ? v : null, Utf8((string)request["body"]!), Get(request, "remote_address") as string);
+            var answer = await routes[(string)Get(item, "route")!].HandleAsync((string)request["method"]!, n => headers.TryGetValue(n, out var v) ? v : null, BodyOf(request), Get(request, "remote_address") as string);
             var body = Obj(SigningJson.Parse(answer.Body));
             var code = Get(body, "error") is Dictionary<string, object?> error ? error["code"] : null;
             t.Equal(new List<object?> { Get(item, "status"), Get(item, "error"), Get(item, "response_status") }, new List<object?> { (long)answer.Status, code, answer.Status == 200 ? body["status"] : null }, "route " + Get(item, "name"));
@@ -488,6 +654,18 @@ public class SigningVectorsTests
         foreach (var item in List(file, "client_addresses"))
         {
             t.Equal(Get(item, "address"), RouteChecks.ClientAddress(Get(item, "remote_address") as string, Get(item, "forwarded_for") as string, (int)(long)Get(item, "trusted_proxies")!), "client address");
+        }
+        foreach (var item in List(file, "key_lists"))
+        {
+            t.Equal(Get(item, "items"), Signer.SplitKeyList((string)Get(item, "value")!).Cast<object?>().ToList(), "key list " + SigningJson.Stringify(Get(item, "value")));
+        }
+        foreach (var item in List(file, "emails"))
+        {
+            t.Equal(Get(item, "accepted"), SigningRequest.IsEmail((string)Get(item, "email")!), "email " + SigningJson.Stringify(Get(item, "email")));
+        }
+        foreach (var item in List(file, "chat_texts"))
+        {
+            t.Equal(Get(item, "chat"), Approval.ChatText((string)Get(item, "text")!), "chat text " + SigningJson.Stringify(Get(item, "text")));
         }
         t.Done();
     }
@@ -523,7 +701,12 @@ public class SigningVectorsTests
             var state = StateOf(Obj(Get(item, "state")));
             var app = Obj(Get(item, "app"));
             var trust = new AppTrust(AppCheck.TrustedKeys(Strings(app["signing_keys"])), (string)app["mode"]!, (string)app["platform"]!, (string)app["identifier"]!);
-            t.Equal(Get(item, "result"), ResultAs(AppCheck.VerifyMessage(Get(item, "entry"), trust, state, (long)Get(item, "now")!, Get(item, "paired") is true)), "case " + Get(item, "name"));
+            var paired = Get(item, "paired") is true;
+            var previewId = Get(item, "preview_id") as string;
+            var now = (long)Get(item, "now")!;
+            var result = AppCheck.VerifyMessage(Get(item, "entry"), trust, state, now, paired, previewId);
+            t.Equal(Get(item, "result"), ResultAs(result), "case " + Get(item, "name"));
+            t.Equal(Get(item, "may_show"), result.Ok && AppCheck.MayShowNow(result.Document!, trust, now, paired), "may show " + Get(item, "name"));
             t.Equal(Get(item, "state_after"), StateAs(state), "state after " + Get(item, "name"));
         }
         var texts = new[] { "ed25519 live key 1", "ed25519 backup key 1", "ed25519 test key 1" }.Select(n => KeyNamed(n).PublicKey.Text);
@@ -573,6 +756,46 @@ public class SigningVectorsTests
         public Task SubmitRevocationAsync(Dictionary<string, object?> notice, CancellationToken cancellationToken) => Task.CompletedTask;
     }
 
+    /// <summary>A stand-in for Clikgate that hands out the requests it was given and keeps the answers.</summary>
+    private sealed class OfferingApi(string mode, List<object?> offered, List<object?> answers) : ISigningApi
+    {
+        public string Mode { get; } = mode;
+
+        public Task<LeaseAnswer> LeaseAsync(Dictionary<string, object?> body, CancellationToken cancellationToken) =>
+            Task.FromResult(new LeaseAnswer(offered.Select((request, index) => new LeasedRequest("lse_" + index.ToString(CultureInfo.InvariantCulture), 30, request)).ToList(), []));
+
+        public Task<string> ResultAsync(string requestId, string leaseId, SigningResponse response, CancellationToken cancellationToken)
+        {
+            var reason = response.Status == "refused" && Arr(response.Body["reasons"]).FirstOrDefault() is Dictionary<string, object?> first ? first["code"] : null;
+            answers.Add(new Dictionary<string, object?>(StringComparer.Ordinal) { ["id"] = requestId, ["status"] = response.Status, ["reason"] = reason });
+            return Task.FromResult("accepted");
+        }
+
+        public Task<object?> GetRequestAsync(string requestId, CancellationToken cancellationToken) => Task.FromResult<object?>(null);
+
+        public Task SubmitApprovalAsync(string requestId, string token, CancellationToken cancellationToken) => Task.CompletedTask;
+
+        public Task SubmitRevocationAsync(Dictionary<string, object?> notice, CancellationToken cancellationToken) => Task.CompletedTask;
+    }
+
+    private static Dictionary<string, object?>? LeaseAnswerAs(LeaseAnswer? read)
+    {
+        if (read is null)
+        {
+            return null;
+        }
+        var requests = read.Requests.Select(r =>
+        {
+            var map = new Dictionary<string, object?>(StringComparer.Ordinal) { ["lease_id"] = r.LeaseId, ["lease_seconds"] = r.LeaseSeconds };
+            if (r.HasRequest)
+            {
+                map["request"] = r.Request;
+            }
+            return (object?)map;
+        }).ToList();
+        return new Dictionary<string, object?>(StringComparer.Ordinal) { ["requests"] = requests, ["revoked_key_ids"] = read.RevokedKeyIds.Cast<object?>().ToList() };
+    }
+
     [Fact]
     public async Task TransportAsync()
     {
@@ -582,12 +805,17 @@ public class SigningVectorsTests
         {
             t.Equal(Get(item, "wait_ms"), (long)SigningWorker.BackoffMs((int)(long)Get(item, "failures_in_a_row")!, Convert.ToDouble(Get(item, "random"), CultureInfo.InvariantCulture)), "backoff " + Get(item, "failures_in_a_row"));
         }
-        var signer = await SignerAsync(new Dictionary<string, object?>(StringComparer.Ordinal)
+        foreach (var item in List(file, "lease_answers"))
+        {
+            t.Equal(Get(item, "read"), LeaseAnswerAs(HttpSigningApi.ReadLeaseAnswer((string)Get(item, "body")!, (int)(long)Get(item, "max_requests")!)), "lease answer " + Get(item, "name"));
+        }
+        var keys = new Dictionary<string, object?>(StringComparer.Ordinal)
         {
             ["key"] = new List<object?> { "ed25519 live key 1" },
             ["backup_key"] = new List<object?> { "ed25519 backup key 1" },
             ["test_key"] = new List<object?> { "ed25519 test key 1" },
-        }, 0);
+        };
+        var signer = await SignerAsync(keys, 0);
         foreach (var item in List(file, "lease_bodies"))
         {
             var sent = new List<Dictionary<string, object?>>();
@@ -597,6 +825,15 @@ public class SigningVectorsTests
             t.Check(Regex.IsMatch((string)body["worker_id"]!, "^[0-9a-f]{32}\\z"), "worker id");
             var copy = new Dictionary<string, object?>(body, StringComparer.Ordinal) { ["worker_id"] = Obj(Get(item, "body"))["worker_id"] };
             t.Equal(Get(item, "body"), SigningJson.Parse(SigningJson.Stringify(copy)), "lease body " + Get(item, "api_key_mode"));
+        }
+        var clocked = await SignerAsync(keys, (long)Load("requests.json")["now"]!);
+        foreach (var item in List(file, "polls"))
+        {
+            var answers = new List<object?>();
+            var api = new OfferingApi((string)Get(item, "api_key_mode")!, Arr(Get(item, "offered")), answers);
+            var worker = new SigningWorker(clocked, api, null, "vectors", waitSeconds: 0, maxRequests: (int)(long)Get(item, "max_requests")!);
+            await worker.PollOnceAsync();
+            t.Equal(Get(item, "answers"), answers, "poll " + Get(item, "name"));
         }
         t.Done();
     }

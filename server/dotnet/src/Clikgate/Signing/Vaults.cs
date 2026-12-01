@@ -407,6 +407,11 @@ public static class Vaults
         return (new AwsCredentials(idText, secretText, token as string), expires);
     }
 
+    /// <summary>The domain of AWS's services for a region: the China regions have their own.</summary>
+    private static string AwsDomain(string region) => region.StartsWith("cn-", StringComparison.Ordinal) ? "amazonaws.com.cn" : "amazonaws.com";
+
+    private static readonly Regex LocalEndpoint = new("^http://(localhost|127\\.0\\.0\\.1|\\[::1\\])(:[0-9]+)?(/|\\z)", RegexOptions.CultureInvariant);
+
     internal static Cached<AwsCredentials> AwsCredentialsFor(Seams seams, string region) => new(
         async () =>
         {
@@ -420,8 +425,10 @@ public static class Vaults
             if (env("AWS_WEB_IDENTITY_TOKEN_FILE") is string tokenFile && env("AWS_ROLE_ARN") is string roleArn)
             {
                 var token = Js.Trim(seams.ReadFile(tokenFile));
-                var url = "https://sts." + region + ".amazonaws.com/?Action=AssumeRoleWithWebIdentity&Version=2011-06-15&RoleSessionName=clikgate-signing&RoleArn=" + Uri.EscapeDataString(roleArn) + "&WebIdentityToken=" + Uri.EscapeDataString(token);
-                var answer = await JsonAsync(seams.Fetch.FetchAsync("GET", url, Headers("Accept", "application/json"), null, TimeSpan.FromSeconds(10), CancellationToken.None), "AWS sign-in").ConfigureAwait(false);
+                // The token goes in the body of a POST, as AWS's own clients send it: an address is what proxies and logs keep
+                var form = "Action=AssumeRoleWithWebIdentity&Version=2011-06-15&RoleSessionName=clikgate-signing&RoleArn=" + Uri.EscapeDataString(roleArn) + "&WebIdentityToken=" + Uri.EscapeDataString(token);
+                var url = "https://sts." + region + "." + AwsDomain(region) + "/";
+                var answer = await JsonAsync(seams.Fetch.FetchAsync("POST", url, Headers("Accept", "application/json", "Content-Type", "application/x-www-form-urlencoded"), Encoding.UTF8.GetBytes(form), TimeSpan.FromSeconds(10), CancellationToken.None), "AWS sign-in").ConfigureAwait(false);
                 answer.TryGetValue("AssumeRoleWithWebIdentityResponse", out var response);
                 var result = Js.IsObject(response) && Js.Obj(response).TryGetValue("AssumeRoleWithWebIdentityResult", out var r) ? r : null;
                 return ReadAws(Js.IsObject(result) && Js.Obj(result).TryGetValue("Credentials", out var c) ? c : null, hour);
@@ -461,7 +468,13 @@ public static class Vaults
     {
         var region = (string)reference["region"]!;
         var keyId = (string)reference["keyId"]!;
-        var url = seams.Env("AWS_ENDPOINT_URL_KMS") ?? "https://kms." + region + ".amazonaws.com" + (Equals(reference["partition"], "aws-cn") ? ".cn" : string.Empty) + "/";
+        var custom = seams.Env("AWS_ENDPOINT_URL_KMS");
+        // An endpoint of one's own (a VPC endpoint) is https; plain http only for a stand-in on this machine
+        if (!string.IsNullOrEmpty(custom) && !custom!.StartsWith("https://", StringComparison.Ordinal) && !LocalEndpoint.IsMatch(custom))
+        {
+            throw new VaultException("AWS_ENDPOINT_URL_KMS must be an https address");
+        }
+        var url = !string.IsNullOrEmpty(custom) ? custom! : "https://kms." + region + "." + (Equals(reference["partition"], "aws-cn") ? "amazonaws.com.cn" : "amazonaws.com") + "/";
         async Task<Dictionary<string, object?>> Call(string target, Dictionary<string, object?> body)
         {
             var text = SigningJson.Stringify(body);

@@ -19,7 +19,8 @@
     <InternalsVisibleTo Include="Clikgate.Conformance" />
     <InternalsVisibleTo Include="Clikgate.AspNetCore" />
     <InternalsVisibleTo Include="Clikgate.Signing" />
-    <!-- the tables of the signing text rules: the conformance vectors' own data.json, embedded unchanged -->
+    <!-- the tables of the signing text rules: the conformance vectors' own data.json and fold.json, embedded unchanged -->
     <EmbeddedResource Include="../../../conformance/vectors/signing/data.json" LogicalName="Clikgate.Signing.data.json" Link="Signing/data.json" />
+    <EmbeddedResource Include="../../../conformance/vectors/signing/fold.json" LogicalName="Clikgate.Signing.fold.json" Link="Signing/fold.json" />
   </ItemGroup>
 </Project>

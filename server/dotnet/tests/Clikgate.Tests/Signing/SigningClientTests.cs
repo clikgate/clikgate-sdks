@@ -181,8 +181,12 @@ internal sealed class FakeLeaseServer : HttpMessageHandler
 }
 
 /// <summary>The seven options through the client, against the stand-in for Clikgate.</summary>
+[Collection(SigningClients.Name)]
 public class SigningClientTests
 {
+    /// <summary>The start-up line is logged once per process: each test here starts as a fresh process would.</summary>
+    public SigningClientTests() => ClikgateSigning.ForgetAnnouncement();
+
     private const long Now = 1796083260L;
     private const string Settings = "web:\n  domains: [payease.example]\napp:\n  paths:\n    - /wallet/fund?amount=\n";
 
@@ -260,7 +264,8 @@ public class SigningClientTests
             Assert.True(clikgate.Signing.IsOn);
             var status = clikgate.Signing.Status()!;
             Assert.Equal("the environment", status.KeysFrom);
-            Assert.Equal(rules, status.Rules);
+            // The name of the settings goes through the redaction rule, like every configuration text
+            Assert.Equal(SigningRules.Redact(rules), status.Rules);
             server.Add(Request("sgr_env_1"));
             Assert.True(server.AwaitResults(1, 10_000), lines.Text());
             Assert.Equal("signed", server.Results["sgr_env_1"]["status"]);
@@ -270,7 +275,7 @@ public class SigningClientTests
         Assert.Single(on);
         Assert.Equal(ClikgateLogLevel.Info, on[0].Level);
         Assert.Equal(
-            "Clikgate signing is on: live key njqwrd5z7c3fhqdz (secret key), backup key j4ifijqjvixs2b3h (secret key), test key 2hiyfhg5v3ttnvud (secret key); keys from the environment; rules " + rules + "; mode rules; outgoing connection",
+            "Clikgate signing is on: live key njqwrd5z7c3fhqdz (secret key), backup key j4ifijqjvixs2b3h (secret key), test key 2hiyfhg5v3ttnvud (secret key); keys from the environment; rules " + SigningRules.Redact(rules) + "; mode rules; outgoing connection",
             on[0].Message);
         Assert.DoesNotContain("cgsk_", lines.Text(), StringComparison.Ordinal);
         Assert.Equal(new List<object?> { "live", "test" }, Arr(server.LeaseBodies[0]["modes"]));
@@ -306,7 +311,10 @@ public class SigningClientTests
         {
             Assert.False(off.Signing.IsOn);
             Assert.Null(off.Signing.Status());
-            Assert.Equal("signing_no_keys", Assert.Throws<SigningConfigurationException>(() => off.Signing.Handler()).Code);
+            // The route still exists, and says signing is off to every caller
+            var answer = await off.Signing.Handler().HandleAsync("POST", _ => null, Encoding.UTF8.GetBytes("{}"), "203.0.113.9");
+            Assert.Equal(503, answer.Status);
+            Assert.Contains("\"signing_off\"", answer.Body, StringComparison.Ordinal);
         }
         await using (var disabled = Client(server, lines, s =>
         {
@@ -468,5 +476,61 @@ public class SigningClientTests
         var warning = Assert.Single(lines.With("signing_automatic_mode"));
         Assert.Equal(ClikgateLogLevel.Warning, warning.Level);
         Assert.Equal(Signer.AutomaticWarning, warning.Message);
+    }
+
+    [Fact]
+    public async Task NoKeyInAnyStringFormAndTheRouteKeyStaysInside()
+    {
+        const string requestKey = "cgrk_kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk";
+        var signer = (await Signer.CreateAsync(new SigningOptions
+        {
+            Key = Secret("ed25519 live key 1") + "," + Secret("ed25519 live key 2"),
+            RequestKey = requestKey,
+            Env = name => name == "CLIKGATE_SIGNING_TRUSTED_PROXIES" ? "2" : null,
+        }))!;
+        Assert.True(signer.HasRequestKey);
+        Assert.Equal(2, signer.TrustedProxies);
+        Assert.Equal(2, signer.Status().Keys.Count);
+        foreach (var shown in new[] { signer.ToString(), System.Text.Json.JsonSerializer.Serialize(signer), System.Text.Json.JsonSerializer.Serialize(signer.Status()) })
+        {
+            Assert.DoesNotContain("cgsk_", shown, StringComparison.Ordinal);
+            Assert.DoesNotContain("cgrk_", shown, StringComparison.Ordinal);
+        }
+        var body = Encoding.UTF8.GetBytes("{}");
+        Assert.Null(signer.RouteSignatureProblem(body, RouteChecks.RequestSignature(body, requestKey, signer.NowSeconds())));
+        Assert.Equal("no_matching_signature", signer.RouteSignatureProblem(body, RouteChecks.RequestSignature(body, "cgrk_" + new string('a', 52), signer.NowSeconds())));
+        Assert.Equal("Clikgate signing is on", signer.StartupLine(null).Substring(0, 22));
+
+        // A key put into the wrong option is never repeated in the error
+        var wrong = await Assert.ThrowsAsync<SigningConfigurationException>(() => Signer.CreateAsync(new SigningOptions { Key = Secret("ed25519 live key 1"), RequestKey = Secret("ed25519 backup key 1"), Env = _ => null }));
+        Assert.Equal("signing_request_key_invalid", wrong.Code);
+        Assert.DoesNotContain(Secret("ed25519 backup key 1"), wrong.Message, StringComparison.Ordinal);
+        var rules = await Assert.ThrowsAsync<SigningConfigurationException>(() => Signer.CreateAsync(new SigningOptions
+        {
+            Key = Secret("ed25519 live key 1"),
+            Rules = new Dictionary<string, object?> { ["web"] = new Dictionary<string, object?> { ["domains"] = new List<object?> { Secret("ed25519 backup key 1") } } },
+            Env = _ => null,
+        }));
+        Assert.Equal("signing_rules_invalid", rules.Code);
+        Assert.DoesNotContain(Secret("ed25519 backup key 1"), rules.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task TheStartUpLineNamesTheRouteWhenARequestKeyIsSet()
+    {
+        var server = new FakeLeaseServer();
+        var lines = new Lines();
+        await using (var clikgate = Client(server, lines, s =>
+        {
+            s.Key = Secret("ed25519 live key 1");
+            s.RequestKey = "cgrk_kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk";
+        }))
+        {
+            Assert.True(clikgate.Signing.IsOn);
+        }
+        var on = Assert.Single(lines.With("signing_on"));
+        Assert.EndsWith("; outgoing connection and signing route", on.Message, StringComparison.Ordinal);
+        // No app pages listed and other pages allowed: the start carries the warning
+        Assert.Equal(Signer.OpenPathsWarning, Assert.Single(lines.With("signing_app_paths_open")).Message);
     }
 }

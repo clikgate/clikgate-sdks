@@ -7,18 +7,25 @@ namespace Clikgate.Signing;
 
 /// <summary>
 /// The checks a message goes through before it is signed. The structural checks always run; the organisation's rules
-/// run unless the mode is <c>automatic</c>.
+/// run unless the mode is <c>automatic</c>. A document is always walked in canonical key order, so every port finds the
+/// same reasons in the same order.
 /// </summary>
 public static class MessageChecks
 {
     /// <summary>The largest image variant, in bytes.</summary>
     public const long MaxAssetBytes = 10_485_760L;
 
+    /// <summary>The most code points a text an action hands the app may hold.</summary>
     private const int MaxValueLength = 500;
+
+    /// <summary>A folded text may be this many times as long as the limit for the text itself.</summary>
+    private const int MaxFoldedGrowth = 2;
+
     private static readonly Regex Sha256Pattern = new("^[0-9a-f]{64}\\z", RegexOptions.CultureInvariant);
+    private static readonly Regex TranslationKey = new("^[A-Za-z0-9_.-]{1,120}\\z", RegexOptions.CultureInvariant);
     private static readonly Regex AddressLike = new(
-        "^([A-Za-z][A-Za-z0-9+.-]*://|//|(javascript|data|vbscript|file|blob|about|intent|tel|sms|smsto|mailto|geo|market):)",
-        RegexOptions.CultureInvariant | RegexOptions.IgnoreCase);
+        "^([A-Za-z][A-Za-z0-9+.-]*://|//|([Jj][Aa][Vv][Aa][Ss][Cc][Rr][Ii][Pp][Tt]|[Dd][Aa][Tt][Aa]|[Vv][Bb][Ss][Cc][Rr][Ii][Pp][Tt]|[Ff][Ii][Ll][Ee]|[Bb][Ll][Oo][Bb]|[Aa][Bb][Oo][Uu][Tt]|[Ii][Nn][Tt][Ee][Nn][Tt]|[Tt][Ee][Ll]|[Ss][Mm][Ss]|[Ss][Mm][Ss][Tt][Oo]|[Mm][Aa][Ii][Ll][Tt][Oo]|[Gg][Ee][Oo]|[Mm][Aa][Rr][Kk][Ee][Tt]):)",
+        RegexOptions.CultureInvariant);
     private static readonly Regex DataName = new("^[A-Za-z0-9._~-]{1,100}\\z", RegexOptions.CultureInvariant);
 
     private static readonly Dictionary<string, string[]> ActionFields = new(StringComparer.Ordinal)
@@ -34,14 +41,51 @@ public static class MessageChecks
 
     private static object? Get(Dictionary<string, object?> map, string key) => map.TryGetValue(key, out var v) ? v : null;
 
-    private sealed class Checker(SigningRules rules, int document, bool enforce)
+    /// <summary>Thrown inside a check to stop it once it has as many reasons as an answer carries.</summary>
+    private sealed class Enough : Exception
     {
+    }
+
+    private sealed class Checker(SigningRules rules, int document, bool enforce, IReadOnlyList<string> linkHosts)
+    {
+        private int _texts;
+        private int _textCodePoints;
+        private int _actions;
+
         public List<Reason> Found { get; } = [];
 
         private Reason.Where At(string path, string? language = null) => new(document, path, language);
 
+        /// <summary>Adds a reason. A document's check ends when it has as many as an answer carries.</summary>
+        private void Add(Reason reason)
+        {
+            Found.Add(reason);
+            if (Found.Count >= Reason.MaxReasons)
+            {
+                throw new Enough();
+            }
+        }
+
+        // TEXT
+
         public void Text(string value, string path, string? language, bool placeholders)
         {
+            // What a text may cost is bounded before anything looks at it
+            var data = TextData.Instance;
+            _texts++;
+            var length = SigningText.CodePointLength(value);
+            _textCodePoints += length;
+            if (_texts > data.MaxTexts || _textCodePoints > data.MaxDocumentTextCodePoints)
+            {
+                // The document as a whole holds more text than a signer looks at: that is its one reason, and its check ends
+                Found.Add(Reason.InvalidDocument(At(path)));
+                throw new Enough();
+            }
+            if (length > data.MaxTextCodePoints)
+            {
+                Add(Reason.InvalidDocument(At(path)));
+                return;
+            }
             if (!enforce)
             {
                 return;
@@ -49,14 +93,38 @@ public static class MessageChecks
             var where = At(path, language);
             if (placeholders)
             {
-                foreach (var name in TextRules.PlaceholdersIn(value).Where(n => !rules.Placeholders.Contains(n)))
+                foreach (var name in TextRules.PlaceholdersIn(value))
                 {
-                    Found.Add(Reason.PlaceholderNotAllowed(where, name));
+                    if (!rules.Placeholders.Contains(name))
+                    {
+                        Add(Reason.PlaceholderNotAllowed(where, name));
+                    }
                 }
             }
-            Found.AddRange(TextRules.SecretRequests(value, rules.Requests, rules.WordList).Select(w => Reason.SecretRequest(where, w)));
-            Found.AddRange(TextRules.BlockedWords(value, rules.WordList).Select(w => Reason.BlockedWord(where, w)));
-            Found.AddRange(TextRules.ContactDetails(value, rules.Contacts).Select(item => Reason.ContactDetails(where, item.Kind, item.Value)));
+            var prepared = TextRules.Prepare(value);
+            if (prepared.FoldedLength > data.MaxTextCodePoints * MaxFoldedGrowth)
+            {
+                Add(Reason.InvalidDocument(At(path)));
+                return;
+            }
+            // A text that hides the order it is read in isn't looked at any further: what the rules read is not what is shown
+            if (prepared.Direction == "refused")
+            {
+                Add(Reason.TextDirection(where));
+                return;
+            }
+            foreach (var words in TextRules.SecretRequests(prepared, rules.Requests, rules.WordList))
+            {
+                Add(Reason.SecretRequest(where, words));
+            }
+            foreach (var word in TextRules.BlockedWords(prepared, rules.WordList))
+            {
+                Add(Reason.BlockedWord(where, word));
+            }
+            foreach (var item in TextRules.ContactDetails(prepared, rules.Contacts))
+            {
+                Add(Reason.ContactDetails(where, item.Kind, item.Value));
+            }
         }
 
         private bool LanguageAllowed(string code)
@@ -65,15 +133,16 @@ public static class MessageChecks
             {
                 return true;
             }
-            var lower = code.ToLowerInvariant();
+            var lower = SigningText.AsciiLower(code);
             return rules.Languages.Any(item => lower == item || lower.StartsWith(item + "-", StringComparison.Ordinal));
         }
 
-        public void Texts(object? value, string path, bool languageFirst)
+        /// <summary><c>{language: {id: text}}</c> (translations) or <c>{name: {language: text}}</c> (placeholder fallbacks).</summary>
+        public void TextGroups(object? value, string path, bool languageFirst)
         {
             if (!Js.IsObject(value))
             {
-                Found.Add(Reason.InvalidDocument(At(path)));
+                Add(Reason.InvalidDocument(At(path)));
                 return;
             }
             foreach (var outer in Js.Entries(Js.Obj(value)))
@@ -81,12 +150,12 @@ public static class MessageChecks
                 var groupPath = Documents.Pointer(path, outer.Key);
                 if (!Js.IsObject(outer.Value) || (languageFirst && !SigningRules.Language.IsMatch(outer.Key)))
                 {
-                    Found.Add(Reason.InvalidDocument(At(groupPath)));
+                    Add(Reason.InvalidDocument(At(groupPath)));
                     continue;
                 }
                 if (languageFirst && enforce && !LanguageAllowed(outer.Key))
                 {
-                    Found.Add(Reason.LanguageNotAllowed(At(groupPath, outer.Key), outer.Key));
+                    Add(Reason.LanguageNotAllowed(At(groupPath, outer.Key), outer.Key));
                 }
                 foreach (var inner in Js.Entries(Js.Obj(outer.Value)))
                 {
@@ -94,7 +163,7 @@ public static class MessageChecks
                     var language = languageFirst ? outer.Key : inner.Key;
                     if (inner.Value is not string text || !SigningRules.Language.IsMatch(language))
                     {
-                        Found.Add(Reason.InvalidDocument(At(textPath)));
+                        Add(Reason.InvalidDocument(At(textPath)));
                         continue;
                     }
                     // A fallback is shown as it is: it holds no placeholders of its own
@@ -103,15 +172,45 @@ public static class MessageChecks
             }
         }
 
+        // ADDRESSES
+
         private void Placeholders(IEnumerable<AddressParameter> parameters, string path)
         {
             foreach (var parameter in parameters)
             {
-                foreach (var name in TextRules.PlaceholdersIn(parameter.Value).Where(n => !rules.Placeholders.Contains(n)))
+                foreach (var name in TextRules.PlaceholdersIn(parameter.Value))
                 {
-                    Found.Add(Reason.PlaceholderNotAllowed(At(path), name));
+                    if (!rules.Placeholders.Contains(name))
+                    {
+                        Add(Reason.PlaceholderNotAllowed(At(path), name));
+                    }
                 }
             }
+        }
+
+        /// <summary>
+        /// True for a host that Clikgate serves links on: one of Clikgate's own link domains, one the settings list under
+        /// <c>web.link_domains</c>, or one this request names.
+        /// </summary>
+        private bool LinkHost(string host) =>
+            Addresses.IsClikgateLinkHost(host)
+            || rules.WebLinkDomains.Any(pattern => Addresses.UnderDomain(host, pattern.Host))
+            || linkHosts.Any(item => Addresses.UnderDomain(host, item));
+
+        /// <summary>The host of an https address must be one of the organisation's own. Returns false after adding the reason.</summary>
+        private bool Host(string host, string path)
+        {
+            if (LinkHost(host))
+            {
+                Add(Reason.ClikgateLinkRequired(At(path), host));
+                return false;
+            }
+            if (!Addresses.DomainAllowed(host, rules.WebDomains))
+            {
+                Add(Reason.DomainNotAllowed(At(path), host));
+                return false;
+            }
+            return true;
         }
 
         public void Web(string address, string path)
@@ -119,24 +218,19 @@ public static class MessageChecks
             var read = Addresses.ReadWebAddress(address);
             if (!read.Ok)
             {
-                Found.Add(Reason.InvalidWebAddress(At(path), address, read.Problem!));
-                return;
-            }
-            if (!enforce)
-            {
+                Add(Reason.InvalidWebAddress(At(path), address, read.Problem!));
                 return;
             }
             var web = read.Value!;
-            if (!Addresses.DomainAllowed(web.Host, rules.WebDomains))
+            if (!enforce || !Host(web.Host, path))
             {
-                Found.Add(Reason.DomainNotAllowed(At(path), web.Host));
                 return;
             }
             foreach (var parameter in web.Parameters)
             {
                 if (!TextData.Instance.UtmParameters.Contains(parameter.Name) && !rules.WebParameters.Contains(parameter.Name))
                 {
-                    Found.Add(Reason.WebParameterNotAllowed(At(path), web.Host, parameter.Name));
+                    Add(Reason.WebParameterNotAllowed(At(path), web.Host, parameter.Name));
                 }
             }
             Placeholders(web.Parameters, path);
@@ -154,23 +248,35 @@ public static class MessageChecks
             {
                 if (rules.OtherPaths == "refuse")
                 {
-                    Found.Add(Reason.PathNotAllowed(At(path), written));
+                    Add(Reason.PathNotAllowed(At(path), written));
                     return;
                 }
-                if (segments.Any(s => Addresses.DigitCount(s) >= 7))
+                // Not listed: allowed as a plain page, with nothing that looks like a phone or account number in it,
+                // counted over the whole path so that a number can't be spread over its segments
+                if (Addresses.DigitCount(written) >= 7)
                 {
-                    Found.Add(Reason.PathNumberNotAllowed(At(path), written));
+                    Add(Reason.PathNumberNotAllowed(At(path), written));
                 }
-                Found.AddRange(parameters.Select(p => Reason.PathParameterNotAllowed(At(path), written, p.Name)));
+                foreach (var parameter in parameters)
+                {
+                    Add(Reason.PathParameterNotAllowed(At(path), written, parameter.Name));
+                }
                 return;
             }
             if (!names.Contains("*"))
             {
-                Found.AddRange(parameters.Where(p => !names.Contains(p.Name)).Select(p => Reason.PathParameterNotAllowed(At(path), written, p.Name)));
+                foreach (var parameter in parameters)
+                {
+                    if (!names.Contains(parameter.Name))
+                    {
+                        Add(Reason.PathParameterNotAllowed(At(path), written, parameter.Name));
+                    }
+                }
             }
             Placeholders(parameters, path);
         }
 
+        /// <summary>A deep link: an app path, an app link on the app's own scheme, or an https link on an allowed domain.</summary>
         public void DeepLink(string address, string path, List<AddressParameter> extra)
         {
             AddressRead<AppPath> read;
@@ -183,42 +289,38 @@ public static class MessageChecks
                 var web = Addresses.ReadWebAddress(address);
                 if (!web.Ok)
                 {
-                    Found.Add(Reason.InvalidWebAddress(At(path), address, web.Problem!));
+                    Add(Reason.InvalidWebAddress(At(path), address, web.Problem!));
                     return;
                 }
                 var value = web.Value!;
-                if (enforce && !Addresses.DomainAllowed(value.Host, rules.WebDomains))
+                if (enforce && !Host(value.Host, path))
                 {
-                    Found.Add(Reason.DomainNotAllowed(At(path), value.Host));
-                    return;
-                }
-                if (value.Fragment is not null)
-                {
-                    Found.Add(Reason.InvalidAppAddress(At(path), address));
                     return;
                 }
                 // The phone hands the link to the app, so its path and parameters follow the app path rules too
                 var query = string.Join("&", value.Parameters.Select(p => p.Name + "=" + p.Value));
-                read = Addresses.ReadAppPath((value.Path.Length == 0 ? "/" : value.Path) + (query.Length == 0 ? string.Empty : "?" + query));
+                read = value.Fragment is null
+                    ? Addresses.ReadAppPath((value.Path.Length == 0 ? "/" : value.Path) + (query.Length == 0 ? string.Empty : "?" + query))
+                    : new AddressRead<AppPath>(null, "fragment");
             }
             else
             {
                 var scheme = Addresses.SchemeOf(address);
                 if (scheme is null)
                 {
-                    Found.Add(Reason.InvalidAppAddress(At(path), address));
+                    Add(Reason.InvalidAppAddress(At(path), address));
                     return;
                 }
                 if (enforce && !rules.AppSchemes.Contains(scheme))
                 {
-                    Found.Add(Reason.SchemeNotAllowed(At(path), scheme));
+                    Add(Reason.SchemeNotAllowed(At(path), scheme));
                     return;
                 }
                 read = Addresses.ReadAppLink(address);
             }
             if (!read.Ok)
             {
-                Found.Add(Reason.InvalidAppAddress(At(path), address));
+                Add(Reason.InvalidAppAddress(At(path), address));
                 return;
             }
             var all = new List<AddressParameter>(read.Value!.Parameters);
@@ -226,7 +328,7 @@ public static class MessageChecks
             {
                 if (all.Any(p => p.Name == parameter.Name))
                 {
-                    Found.Add(Reason.InvalidAppAddress(At(path), address));
+                    Add(Reason.InvalidAppAddress(At(path), address));
                     return;
                 }
                 all.Add(parameter);
@@ -234,27 +336,36 @@ public static class MessageChecks
             AppPathCheck(read.Value.Segments, all, path);
         }
 
+        // ACTIONS
+
         public void Action(object? value, string path, Dictionary<string, object?>? links)
         {
+            _actions++;
+            if (_actions > TextData.Instance.MaxActions)
+            {
+                // More actions than a signer looks at: one reason, and the document's check ends
+                Found.Add(Reason.InvalidDocument(At(path)));
+                throw new Enough();
+            }
             if (!Js.IsObject(value))
             {
-                Found.Add(Reason.InvalidAction(At(path)));
+                Add(Reason.InvalidAction(At(path)));
                 return;
             }
             var action = Js.Obj(value);
             if (Get(action, "type") is not string type)
             {
-                Found.Add(Reason.InvalidAction(At(path)));
+                Add(Reason.InvalidAction(At(path)));
                 return;
             }
             if (!ActionFields.TryGetValue(type, out var fields))
             {
-                Found.Add(Reason.UnknownAction(At(Documents.Pointer(path, "type")), type));
+                Add(Reason.UnknownAction(At(Documents.Pointer(path, "type")), type));
                 return;
             }
             if (action.Keys.Any(k => Array.IndexOf(fields, k) < 0))
             {
-                Found.Add(Reason.InvalidAction(At(path)));
+                Add(Reason.InvalidAction(At(path)));
                 return;
             }
             switch (type)
@@ -266,7 +377,7 @@ public static class MessageChecks
                     }
                     else
                     {
-                        Found.Add(Reason.InvalidAction(At(Documents.Pointer(path, "path"))));
+                        Add(Reason.InvalidAction(At(Documents.Pointer(path, "path"))));
                     }
                     var fallback = Get(action, "fallback");
                     if (fallback is not null)
@@ -274,7 +385,7 @@ public static class MessageChecks
                         var fallbackPath = Documents.Pointer(path, "fallback");
                         if (!Js.IsObject(fallback) || Js.Obj(fallback).Count != 1)
                         {
-                            Found.Add(Reason.InvalidAction(At(fallbackPath)));
+                            Add(Reason.InvalidAction(At(fallbackPath)));
                         }
                         else if (Get(Js.Obj(fallback), "path") is string fallbackTarget)
                         {
@@ -286,7 +397,7 @@ public static class MessageChecks
                         }
                         else
                         {
-                            Found.Add(Reason.InvalidAction(At(fallbackPath)));
+                            Add(Reason.InvalidAction(At(fallbackPath)));
                         }
                     }
                     break;
@@ -297,39 +408,39 @@ public static class MessageChecks
                     }
                     else
                     {
-                        Found.Add(Reason.InvalidAction(At(Documents.Pointer(path, "url"))));
+                        Add(Reason.InvalidAction(At(Documents.Pointer(path, "url"))));
                     }
                     if (action.ContainsKey("open_in") && !Equals(action["open_in"], "in_app") && !Equals(action["open_in"], "browser"))
                     {
-                        Found.Add(Reason.InvalidAction(At(Documents.Pointer(path, "open_in"))));
+                        Add(Reason.InvalidAction(At(Documents.Pointer(path, "open_in"))));
                     }
                     if (action.ContainsKey("add_utm") && action["add_utm"] is not bool)
                     {
-                        Found.Add(Reason.InvalidAction(At(Documents.Pointer(path, "add_utm"))));
+                        Add(Reason.InvalidAction(At(Documents.Pointer(path, "add_utm"))));
                     }
                     break;
                 case "clikgate_link":
                     var id = Get(action, "link_id");
                     if (!Documents.Matches(Documents.Id, id))
                     {
-                        Found.Add(Reason.InvalidAction(At(Documents.Pointer(path, "link_id"))));
+                        Add(Reason.InvalidAction(At(Documents.Pointer(path, "link_id"))));
                     }
                     else if (links is null || !Js.IsObject(Get(links, (string)id!)))
                     {
-                        Found.Add(Reason.LinkNotListed(At(Documents.Pointer(path, "link_id")), (string)id!));
+                        Add(Reason.LinkNotListed(At(Documents.Pointer(path, "link_id")), (string)id!));
                     }
                     break;
                 case "message":
                     if (!Documents.Matches(Documents.Id, Get(action, "message_id")))
                     {
-                        Found.Add(Reason.InvalidAction(At(Documents.Pointer(path, "message_id"))));
+                        Add(Reason.InvalidAction(At(Documents.Pointer(path, "message_id"))));
                     }
                     break;
                 case "referral_invite":
                     var program = Get(action, "program_id");
                     if (program is not null && !Documents.Matches(Documents.Id, program))
                     {
-                        Found.Add(Reason.InvalidAction(At(Documents.Pointer(path, "program_id"))));
+                        Add(Reason.InvalidAction(At(Documents.Pointer(path, "program_id"))));
                     }
                     break;
                 case "custom":
@@ -342,19 +453,19 @@ public static class MessageChecks
         {
             if (Get(value, "key") is not string key || !Addresses.CustomActionKey.IsMatch(key))
             {
-                Found.Add(Reason.InvalidAction(At(Documents.Pointer(path, "key"))));
+                Add(Reason.InvalidAction(At(Documents.Pointer(path, "key"))));
                 return;
             }
             var values = Get(value, "values");
             if (values is not null && !Js.IsObject(values))
             {
-                Found.Add(Reason.InvalidAction(At(Documents.Pointer(path, "values"))));
+                Add(Reason.InvalidAction(At(Documents.Pointer(path, "values"))));
                 return;
             }
             var pattern = rules.CustomActions.FirstOrDefault(item => item.Key == key);
             if (enforce && pattern is null)
             {
-                Found.Add(Reason.CustomActionNotAllowed(At(Documents.Pointer(path, "key")), key));
+                Add(Reason.CustomActionNotAllowed(At(Documents.Pointer(path, "key")), key));
                 return;
             }
             if (values is null)
@@ -367,30 +478,57 @@ public static class MessageChecks
                 var item = entry.Value;
                 var valuePath = Documents.Pointer(Documents.Pointer(path, "values"), name);
                 var scalar = item is string || Js.IsNumber(item) || item is bool;
-                if (!Addresses.CustomActionKey.IsMatch(name) || !scalar || (item is string s && s.Length > MaxValueLength))
+                if (!Addresses.CustomActionKey.IsMatch(name) || !scalar || (item is string s && SigningText.CodePointLength(s) > MaxValueLength))
                 {
-                    Found.Add(Reason.InvalidAction(At(valuePath)));
+                    Add(Reason.InvalidAction(At(valuePath)));
                     continue;
                 }
                 if (enforce && pattern is not null && !pattern.Values.Contains("*") && !pattern.Values.Contains(name))
                 {
-                    Found.Add(Reason.CustomValueNotAllowed(At(valuePath), key, name));
+                    Add(Reason.CustomValueNotAllowed(At(valuePath), key, name));
                     continue;
                 }
                 if (item is string text)
                 {
-                    Text(text, valuePath, null, true);
+                    Value(text, valuePath);
                 }
             }
         }
 
-        public void Walk(object? value, string path, Dictionary<string, object?>? links, ICollection<string>? assets)
+        /// <summary>A text an action hands the app (a custom action's value, a Clikgate link's data): it follows the text rules.</summary>
+        private void Value(string item, string path) => Text(item, path, null, true);
+
+        private void TranslationKeyCheck(object? item, string path)
+        {
+            if (item is not string key || !TranslationKey.IsMatch(key))
+            {
+                Add(Reason.InvalidDocument(At(path)));
+                return;
+            }
+            if (!enforce)
+            {
+                return;
+            }
+            // The app shows its own text for this key, which the signer never sees: only keys the organisation listed
+            var listed = rules.TranslationKeys.Any(entry => entry.EndsWith("*", StringComparison.Ordinal)
+                ? key.StartsWith(entry.Substring(0, entry.Length - 1), StringComparison.Ordinal)
+                : key == entry);
+            if (!listed)
+            {
+                Add(Reason.TranslationKeyNotAllowed(At(path), key));
+            }
+        }
+
+        // THE REST OF THE MESSAGE
+
+        /// <summary>Walks a part of the message: actions go to the action rules, any other text must not be an address.</summary>
+        public void Walk(object? value, string path, Dictionary<string, object?>? links, List<(string Id, string Path)>? assets)
         {
             if (value is string text)
             {
                 if (AddressLike.IsMatch(text))
                 {
-                    Found.Add(Reason.AddressOutsideAction(At(path), text));
+                    Add(Reason.AddressOutsideAction(At(path), text));
                 }
                 return;
             }
@@ -418,20 +556,28 @@ public static class MessageChecks
                     }
                     continue;
                 }
+                if (entry.Key == "translation_key")
+                {
+                    if (entry.Value is not null)
+                    {
+                        TranslationKeyCheck(entry.Value, itemPath);
+                    }
+                    continue;
+                }
                 if (assets is not null && entry.Key is "asset_id" or "image" && entry.Value is string asset)
                 {
-                    Use(assets, asset + "\n" + itemPath);
+                    assets.Add((asset, itemPath));
                 }
                 Walk(entry.Value, itemPath, links, assets);
             }
         }
 
-        public void Assets(object? value, bool present, List<string> used)
+        public void Assets(object? value, bool present, List<(string Id, string Path)> used)
         {
             var listed = Js.IsObject(value) ? Js.Obj(value) : null;
             if (present && listed is null)
             {
-                Found.Add(Reason.InvalidDocument(At("/message/assets")));
+                Add(Reason.InvalidDocument(At("/message/assets")));
             }
             if (listed is not null)
             {
@@ -442,7 +588,7 @@ public static class MessageChecks
                     var variants = Js.IsObject(entry.Value) ? Get(Js.Obj(entry.Value), "variants") : null;
                     if (!Documents.Id.IsMatch(id) || !Js.IsObject(variants) || Js.Obj(variants).Count == 0)
                     {
-                        Found.Add(Reason.InvalidAsset(At(path), id));
+                        Add(Reason.InvalidAsset(At(path), id));
                         continue;
                     }
                     foreach (var v in Js.Entries(Js.Obj(variants)))
@@ -452,18 +598,16 @@ public static class MessageChecks
                             && Js.IsInteger(Get(Js.Obj(v.Value), "bytes"), 1, MaxAssetBytes);
                         if (!ok)
                         {
-                            Found.Add(Reason.InvalidAsset(At(Documents.Pointer(Documents.Pointer(path, "variants"), v.Key)), id));
+                            Add(Reason.InvalidAsset(At(Documents.Pointer(Documents.Pointer(path, "variants"), v.Key)), id));
                         }
                     }
                 }
             }
-            foreach (var entry in used)
+            foreach (var (id, path) in used)
             {
-                var split = entry.IndexOf('\n');
-                var id = entry.Substring(0, split);
-                if (listed is null || !Js.IsObject(Get(listed, id)))
+                if (listed is null || !Documents.Id.IsMatch(id) || !Js.IsObject(Get(listed, id)))
                 {
-                    Found.Add(Reason.AssetNotListed(At(entry.Substring(split + 1)), id));
+                    Add(Reason.AssetNotListed(At(path), id));
                 }
             }
         }
@@ -476,7 +620,7 @@ public static class MessageChecks
             }
             if (!Js.IsObject(value))
             {
-                Found.Add(Reason.InvalidDocument(At("/message/links")));
+                Add(Reason.InvalidDocument(At("/message/links")));
                 return null;
             }
             foreach (var entry in Js.Entries(Js.Obj(value)))
@@ -485,7 +629,7 @@ public static class MessageChecks
                 var path = Documents.Pointer("/message/links", id);
                 if (!Documents.Id.IsMatch(id) || !Js.IsObject(entry.Value) || Js.Obj(entry.Value).Count != 2 || !Js.Obj(entry.Value).ContainsKey("deep_link") || !Js.Obj(entry.Value).ContainsKey("web_url"))
                 {
-                    Found.Add(Reason.InvalidLink(At(path), id));
+                    Add(Reason.InvalidLink(At(path), id));
                     continue;
                 }
                 var link = Js.Obj(entry.Value);
@@ -493,7 +637,7 @@ public static class MessageChecks
                 var web = link["web_url"];
                 if (deep is null && web is null)
                 {
-                    Found.Add(Reason.InvalidLink(At(path), id));
+                    Add(Reason.InvalidLink(At(path), id));
                     continue;
                 }
                 if (web is not null)
@@ -504,7 +648,7 @@ public static class MessageChecks
                     }
                     else
                     {
-                        Found.Add(Reason.InvalidLink(At(Documents.Pointer(path, "web_url")), id));
+                        Add(Reason.InvalidLink(At(Documents.Pointer(path, "web_url")), id));
                     }
                 }
                 if (deep is null)
@@ -515,16 +659,17 @@ public static class MessageChecks
                 var data = Js.IsObject(deep) ? Get(Js.Obj(deep), "data") : null;
                 if (!(Js.IsObject(deep) && Js.Obj(deep).Count == 2 && Get(Js.Obj(deep), "path") is string && Js.IsObject(data)))
                 {
-                    Found.Add(Reason.InvalidLink(At(deepPath), id));
+                    Add(Reason.InvalidLink(At(deepPath), id));
                     continue;
                 }
                 // What the link hands the app besides the path counts as that path's parameters
                 var extra = new List<AddressParameter>();
+                var texts = new List<(string Text, string Path)>();
                 var fine = true;
                 foreach (var d in Js.Entries(Js.Obj(data)))
                 {
                     var item = d.Value;
-                    var scalar = item is null || Js.IsNumber(item) || item is bool || (item is string s && s.Length <= MaxValueLength);
+                    var scalar = item is null || Js.IsNumber(item) || item is bool || (item is string s && SigningText.CodePointLength(s) <= MaxValueLength);
                     if (!DataName.IsMatch(d.Key) || !scalar)
                     {
                         fine = false;
@@ -532,81 +677,101 @@ public static class MessageChecks
                     else
                     {
                         extra.Add(new AddressParameter(d.Key, item is string ? string.Empty : Js.Str(item)));
+                        if (item is string text)
+                        {
+                            texts.Add((text, Documents.Pointer(Documents.Pointer(deepPath, "data"), d.Key)));
+                        }
                     }
                 }
                 if (!fine)
                 {
-                    Found.Add(Reason.InvalidLink(At(Documents.Pointer(deepPath, "data")), id));
+                    Add(Reason.InvalidLink(At(Documents.Pointer(deepPath, "data")), id));
                 }
                 else
                 {
                     DeepLink((string)Js.Obj(deep)["path"]!, Documents.Pointer(deepPath, "path"), extra);
+                    // The texts among them are read by the app like a custom action's values
+                    foreach (var (text, textPath) in texts)
+                    {
+                        Value(text, textPath);
+                    }
                 }
             }
             return Js.Obj(value);
         }
     }
 
-    private static void Use(ICollection<string> used, string entry)
-    {
-        if (!used.Contains(entry))
-        {
-            used.Add(entry);
-        }
-    }
-
     /// <summary>
     /// Checks one message document. With <paramref name="enforce"/> false (the <c>automatic</c> mode) only the
-    /// structure is checked. Returns every reason found, in document order; an empty list means it may be signed.
+    /// structure is checked: the layout version is known, addresses can be read, every image and every Clikgate link
+    /// the message uses is listed, and nothing is larger than a signer will look at. <paramref name="linkDomains"/> are
+    /// the organisation's Clikgate link domains as the request names them; they can only add refusals. Returns the
+    /// reasons found, in document order, at most as many as an answer carries; an empty list means it may be signed.
     /// </summary>
-    public static List<Reason> Check(MessageDocument document, SigningRules rules, int index, bool enforce)
+    public static List<Reason> Check(MessageDocument document, SigningRules rules, int index, bool enforce, IReadOnlyList<string>? linkDomains = null)
     {
-        var check = new Checker(rules, index, enforce);
+        var hosts = (linkDomains ?? []).Where(item => item is not null && Addresses.IsHost(item)).ToList();
+        var check = new Checker(rules, index, enforce, hosts);
         var message = document.Message;
         var schema = Get(message, "schema_version");
         if (!TextData.Instance.SchemaVersions.Any(v => Js.Same(v, schema)))
         {
             return [Reason.UnsupportedSchemaVersion(Reason.Where.Of(index, "/message/schema_version"))];
         }
-        var links = check.Links(Get(message, "links"), message.ContainsKey("links"));
-        var used = new List<string>();
-        foreach (var entry in Js.Entries(message))
+        try
         {
-            var path = Documents.Pointer("/message", entry.Key);
-            switch (entry.Key)
+            var links = check.Links(Get(message, "links"), message.ContainsKey("links"));
+            var used = new List<(string Id, string Path)>();
+            foreach (var entry in Js.Entries(message))
             {
-                case "links" or "assets":
-                    continue;
-                case "translations":
-                    check.Texts(entry.Value, path, true);
-                    break;
-                case "placeholder_fallbacks":
-                    check.Texts(entry.Value, path, false);
-                    break;
-                default:
-                    check.Walk(entry.Value, path, links, entry.Key is "content" or "image_overrides" ? used : null);
-                    break;
+                var path = Documents.Pointer("/message", entry.Key);
+                switch (entry.Key)
+                {
+                    case "links" or "assets":
+                        continue;
+                    case "translations":
+                        check.TextGroups(entry.Value, path, true);
+                        break;
+                    case "placeholder_fallbacks":
+                        check.TextGroups(entry.Value, path, false);
+                        break;
+                    case "image_overrides":
+                        CollectOverrides(entry.Value, path, used);
+                        break;
+                    default:
+                        check.Walk(entry.Value, path, links, entry.Key == "content" ? used : null);
+                        break;
+                }
             }
+            check.Assets(Get(message, "assets"), message.ContainsKey("assets"), used);
         }
-        if (Js.IsObject(Get(message, "image_overrides")))
+        catch (Enough)
         {
-            CollectOverrides(message["image_overrides"], "/message/image_overrides", used);
+            // as many reasons as an answer carries
         }
-        check.Assets(Get(message, "assets"), message.ContainsKey("assets"), used);
         return check.Found;
     }
 
-    private static void CollectOverrides(object? value, string path, List<string> used)
+    /// <summary><c>{language: {block id: asset id}}</c>: every text at the leaves is an asset in use.</summary>
+    private static void CollectOverrides(object? value, string path, List<(string Id, string Path)> used)
     {
         if (value is string text)
         {
-            Use(used, text + "\n" + path);
+            used.Add((text, path));
         }
         else if (Js.IsObject(value))
         {
             foreach (var entry in Js.Entries(Js.Obj(value)))
             {
                 CollectOverrides(entry.Value, Documents.Pointer(path, entry.Key), used);
+            }
+        }
+        else if (Js.IsArray(value))
+        {
+            var list = Js.Arr(value);
+            for (var i = 0; i < list.Count; i++)
+            {
+                CollectOverrides(list[i], Documents.Pointer(path, i), used);
             }
         }
     }

@@ -24,6 +24,9 @@ public sealed record WebAddress(string Host, string Path, IReadOnlyList<AddressP
     };
 }
 
+/// <summary>The address of a service the settings name: a web address with an optional port and no fragment.</summary>
+public sealed record ServiceAddress(string Host, int? Port, string Path, IReadOnlyList<AddressParameter> Parameters);
+
 /// <summary>An app path as read: segments and parameters.</summary>
 public sealed record AppPath(IReadOnlyList<string> Segments, IReadOnlyList<AddressParameter> Parameters)
 {
@@ -159,7 +162,7 @@ public static class Addresses
         return SigningBytes.Utf8Decode(bytes.ToArray()) is not null;
     }
 
-    private static List<AddressParameter>? Parameters(string query, string plainValue)
+    private static List<AddressParameter>? Parameters(string query, string plainValue, string notEscaped)
     {
         if (query.Length == 0)
         {
@@ -171,7 +174,7 @@ public static class Addresses
             var equals = pair.IndexOf('=');
             var name = equals < 0 ? pair : pair.Substring(0, equals);
             var value = equals < 0 ? string.Empty : pair.Substring(equals + 1);
-            if (!Name.IsMatch(name) || output.Any(p => p.Name == name) || !Component(value, plainValue, true, string.Empty))
+            if (!Name.IsMatch(name) || output.Any(p => p.Name == name) || !Component(value, plainValue, true, notEscaped))
             {
                 return null;
             }
@@ -185,13 +188,14 @@ public static class Addresses
     /// <summary>Reads a web address: <c>https://</c>, a host, optional path, parameters and fragment.</summary>
     public static AddressRead<WebAddress> ReadWebAddress(string text)
     {
-        if (text.Length > MaxLength)
-        {
-            return Fail<WebAddress>("too_long");
-        }
+        // Printable ASCII only. Checked before the length, so that the length is counted of ASCII characters
         if (!Printable(text) || text.IndexOf('\\') >= 0)
         {
             return Fail<WebAddress>("characters");
+        }
+        if (text.Length > MaxLength)
+        {
+            return Fail<WebAddress>("too_long");
         }
         if (!text.StartsWith("https://", StringComparison.Ordinal))
         {
@@ -228,7 +232,7 @@ public static class Addresses
         var question = tail.IndexOf('?');
         if (question >= 0)
         {
-            var parsed = Parameters(tail.Substring(question + 1), WebValueChars);
+            var parsed = Parameters(tail.Substring(question + 1), WebValueChars, string.Empty);
             if (parsed is null)
             {
                 return Fail<WebAddress>("parameters");
@@ -238,7 +242,9 @@ public static class Addresses
         }
         if (tail.Length > 0)
         {
-            if (!Component(tail, WebPathChars, false, "/\\.") || tail.Split('/').Any(s => s is "." or ".."))
+            var segments = tail.Split('/');
+            // No empty segment but a first or last one: "//host" at the start of a path is how an open redirect is written
+            if (!Component(tail, WebPathChars, false, "/\\.") || segments.Where((segment, index) => segment is "." or ".." || (segment.Length == 0 && index != 0 && index != segments.Length - 1)).Any())
             {
                 return Fail<WebAddress>("path");
             }
@@ -253,7 +259,7 @@ public static class Addresses
         var list = new List<AddressParameter>();
         if (question >= 0)
         {
-            var parsed = Parameters(text.Substring(question + 1), AppValueChars);
+            var parsed = Parameters(text.Substring(question + 1), AppValueChars, "&=#?/%");
             if (parsed is null)
             {
                 return Fail<AppPath>("parameters");
@@ -275,13 +281,13 @@ public static class Addresses
     /// <summary>Reads an app path: <c>/segment/segment?name=value&amp;…</c>.</summary>
     public static AddressRead<AppPath> ReadAppPath(string text)
     {
-        if (text.Length > MaxLength)
-        {
-            return Fail<AppPath>("too_long");
-        }
         if (!Printable(text) || text.IndexOf('\\') >= 0 || text.IndexOf('#') >= 0)
         {
             return Fail<AppPath>("characters");
+        }
+        if (text.Length > MaxLength)
+        {
+            return Fail<AppPath>("too_long");
         }
         return ReadPathAndQuery(text);
     }
@@ -296,13 +302,13 @@ public static class Addresses
     /// <summary>Reads an app link <c>scheme://a/b?x=1</c> as the app path <c>/a/b?x=1</c>.</summary>
     public static AddressRead<AppPath> ReadAppLink(string text)
     {
-        if (text.Length > MaxLength)
-        {
-            return Fail<AppPath>("too_long");
-        }
         if (!Printable(text) || text.IndexOf('\\') >= 0 || text.IndexOf('#') >= 0)
         {
             return Fail<AppPath>("characters");
+        }
+        if (text.Length > MaxLength)
+        {
+            return Fail<AppPath>("too_long");
         }
         var scheme = SchemeOf(text);
         if (scheme is null)
@@ -437,5 +443,63 @@ public static class Addresses
         return values is null || !CustomActionKey.IsMatch(key) ? null : new ActionPattern(key, values);
     }
 
-    internal static int DigitCount(string segment) => segment.Count(c => c >= '0' && c <= '9');
+    internal static int DigitCount(string text) => text.Count(c => c >= '0' && c <= '9');
+
+    /// <summary>True when <paramref name="host"/> is <paramref name="domain"/> or a host under it.</summary>
+    internal static bool UnderDomain(string host, string domain) => host == domain || host.EndsWith("." + domain, StringComparison.Ordinal);
+
+    /// <summary>
+    /// True for a name under which anybody can get a host of their own: a hosting service's domain, or a second level
+    /// that a country hands out (<c>co.uk</c>, <c>com.ng</c>). A wildcard over one would allow every site there.
+    /// </summary>
+    public static bool IsSharedSuffix(string host)
+    {
+        var data = TextData.Instance;
+        if (data.SharedSuffixes.Contains(host))
+        {
+            return true;
+        }
+        var labels = host.Split('.');
+        return labels.Length == 2 && labels[1].Length == 2 && data.SharedSecondLevels.Contains(labels[0]);
+    }
+
+    /// <summary>True for a host on one of the domains Clikgate itself serves links on.</summary>
+    public static bool IsClikgateLinkHost(string host) => TextData.Instance.ClikgateLinkDomains.Any(domain => UnderDomain(host, domain));
+
+    private static readonly Regex ServicePattern = new("^(https://[^/?#:]*)(?::([0-9]{1,5}))?([/?#][\\s\\S]*)?\\z", RegexOptions.CultureInvariant);
+
+    /// <summary>
+    /// Reads the address of a service the settings name (an approval webhook, the review page): <c>https://</c>, a host,
+    /// an optional port from 1 to 65535, then a path and parameters as in a web address. No user name, no fragment.
+    /// </summary>
+    public static AddressRead<ServiceAddress> ReadServiceAddress(string text)
+    {
+        var match = ServicePattern.Match(text);
+        if (!match.Success)
+        {
+            var whole = ReadWebAddress(text);
+            return Fail<ServiceAddress>(whole.Ok ? "host" : whole.Problem!);
+        }
+        int? port = null;
+        if (match.Groups[2].Success)
+        {
+            var digits = match.Groups[2].Value;
+            var number = int.Parse(digits, CultureInfo.InvariantCulture);
+            if (number < 1 || number > 65535 || digits.StartsWith("0", StringComparison.Ordinal))
+            {
+                return Fail<ServiceAddress>("port");
+            }
+            port = number;
+        }
+        var read = ReadWebAddress(match.Groups[1].Value + (match.Groups[3].Success ? match.Groups[3].Value : string.Empty));
+        if (!read.Ok)
+        {
+            return Fail<ServiceAddress>(read.Problem!);
+        }
+        if (read.Value!.Fragment is not null)
+        {
+            return Fail<ServiceAddress>("fragment");
+        }
+        return new AddressRead<ServiceAddress>(new ServiceAddress(read.Value.Host, port, read.Value.Path, read.Value.Parameters), null);
+    }
 }

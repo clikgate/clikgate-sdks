@@ -76,6 +76,7 @@ jobs:
           node-version: 24
       - run: dotnet pack src/Clikgate -c Release -o artifacts
       - run: dotnet pack src/Clikgate.AspNetCore -c Release -o artifacts
+      - run: dotnet pack src/Clikgate.Signing -c Release -o artifacts
       # ContinuousIntegrationBuild (Directory.Build.props, on GitHub Actions) maps source paths to /_/ in the pdbs
       - name: Release scan (no internal comments, TODO notes, debug code, internal or staff URLs)
         run: node ../scripts/scan-package.mjs artifacts/*.nupkg artifacts/*.snupkg README.md CHANGELOG.md

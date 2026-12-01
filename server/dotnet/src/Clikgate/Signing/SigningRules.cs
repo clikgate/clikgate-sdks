@@ -10,7 +10,7 @@ namespace Clikgate.Signing;
 
 /// <summary>A problem in the signing settings: what is wrong and on which line (0 when they came from code).</summary>
 public sealed class RulesException(string message, int line = 0)
-    : Exception(line > 0 ? "signing settings, line " + line.ToString(CultureInfo.InvariantCulture) + ": " + message : "signing settings: " + message)
+    : Exception(SigningRules.Redact(line > 0 ? "signing settings, line " + line.ToString(CultureInfo.InvariantCulture) + ": " + message : "signing settings: " + message))
 {
     /// <summary>The line, or 0.</summary>
     public int Line { get; } = line;
@@ -19,7 +19,7 @@ public sealed class RulesException(string message, int line = 0)
 /// <summary>
 /// The settings file, <c>clikgate-signing.yaml</c>: a small, strict subset of YAML read by this parser and no other,
 /// then checked against the one schema. An unknown setting or a construct outside the subset stops the load, with the
-/// line. Make it with <see cref="Parse"/>, <see cref="FromMap"/> or <see cref="BuiltIn"/>.
+/// line. Make it with <see cref="Parse(string)"/>, <see cref="FromMap"/> or <see cref="BuiltIn"/>.
 /// </summary>
 public sealed class SigningRules
 {
@@ -44,14 +44,46 @@ public sealed class SigningRules
 
     private static readonly Regex BeforeQuote = new("[:,\\[-]\\z", RegexOptions.CultureInvariant);
 
+    /// <summary>Without the spaces and tabs at its end.</summary>
     private static string TrimEnd(string text)
     {
         var end = text.Length;
-        while (end > 0 && Js.IsJsSpace(text[end - 1]))
+        while (end > 0 && text[end - 1] is ' ' or '\t')
         {
             end--;
         }
         return text.Substring(0, end);
+    }
+
+    private static readonly Regex KeyText = new("cg(sk|rk)_[A-Za-z0-9_]*", RegexOptions.CultureInvariant);
+
+    /// <summary>
+    /// Takes anything that could be a key out of a message: a secret key or a request key, whole or in part, and any
+    /// unbroken run of more than 60 characters (counted in code points; a run ends at a space, a tab, a line break or a
+    /// quote mark). Every configuration error goes through this, so a key put into the wrong setting or variable is never
+    /// repeated in an error, a log line or a crash report.
+    /// </summary>
+    public static string Redact(string message)
+    {
+        var text = KeyText.Replace(message, m => "cg" + m.Groups[1].Value + "_\u2026");
+        var output = new StringBuilder(text.Length);
+        for (var i = 0; i < text.Length;)
+        {
+            if (text[i] is ' ' or '\t' or '\r' or '\n' or '"' or '\'' or '`')
+            {
+                output.Append(text[i]);
+                i++;
+                continue;
+            }
+            var start = i;
+            while (i < text.Length && text[i] is not (' ' or '\t' or '\r' or '\n' or '"' or '\'' or '`'))
+            {
+                i++;
+            }
+            var run = text.Substring(start, i - start);
+            output.Append(SigningText.CodePointLength(run) > 60 ? SigningText.FirstCodePoints(run, 12) + "\u2026" : run);
+        }
+        return output.ToString();
     }
 
     private static string WithoutComment(string text, int number)
@@ -115,18 +147,20 @@ public sealed class SigningRules
             var number = i + 1;
             var whole = raw[i].EndsWith("\r", StringComparison.Ordinal) ? raw[i].Substring(0, raw[i].Length - 1) : raw[i];
             var indent = 0;
-            while (indent < whole.Length && Js.IsJsSpace(whole[indent]))
+            while (indent < whole.Length && whole[indent] == ' ')
             {
                 indent++;
-            }
-            if (whole.Substring(0, indent).IndexOf('\t') >= 0)
-            {
-                throw new RulesException("indent with spaces, not tabs", number);
             }
             var content = TrimEnd(WithoutComment(whole.Substring(indent), number));
             if (content.Length == 0)
             {
                 continue;
+            }
+            // Only U+0020 indents. A tab, or any other kind of space, at the start of a line stops the load
+            var first = char.IsHighSurrogate(content[0]) && content.Length > 1 && char.IsLowSurrogate(content[1]) ? char.ConvertToUtf32(content[0], content[1]) : content[0];
+            if (first == 0x09 || TextData.InRanges(first, TextData.Instance.OtherSpaces))
+            {
+                throw new RulesException("indent with spaces, not tabs or other kinds of space", number);
             }
             if (content == "---")
             {
@@ -201,6 +235,10 @@ public sealed class SigningRules
         {
             throw new RulesException("a quoted value must end with its quote and nothing after it", number);
         }
+        if (!SigningBytes.IsWellFormed(output.ToString()))
+        {
+            throw new RulesException("a \\uXXXX escape for half of a pair needs its other half", number);
+        }
         return output.ToString();
     }
 
@@ -248,7 +286,7 @@ public sealed class SigningRules
         {
             throw new RulesException("a list in brackets must close on the same line", number);
         }
-        var inner = Js.Trim(text.Substring(1, text.Length - 2));
+        var inner = SigningText.TrimSpaces(text.Substring(1, text.Length - 2));
         var items = new List<Node>();
         if (inner.Length == 0)
         {
@@ -308,7 +346,7 @@ public sealed class SigningRules
                 {
                     end = inner.Length;
                 }
-                var item = Js.Trim(inner.Substring(at, end - at));
+                var item = SigningText.TrimSpaces(inner.Substring(at, end - at));
                 if (item.Length == 0)
                 {
                     throw new RulesException("a list has an empty value", number);
@@ -320,7 +358,7 @@ public sealed class SigningRules
                 break;
             }
             at = end + 1;
-            if (Js.Trim(inner.Substring(at)).Length == 0)
+            if (SigningText.TrimSpaces(inner.Substring(at)).Length == 0)
             {
                 throw new RulesException("a list has an empty value", number);
             }
@@ -375,7 +413,7 @@ public sealed class SigningRules
                 {
                     break;
                 }
-                var value = Js.Trim(line.Text.Substring(1));
+                var value = SigningText.TrimSpaces(line.Text.Substring(1));
                 if (value.Length == 0)
                 {
                     throw new RulesException("a list has an empty value", line.Number);
@@ -419,7 +457,7 @@ public sealed class SigningRules
                 {
                     throw new RulesException("\"" + key + "\" is set twice", line.Number);
                 }
-                var value = Js.Trim(match.Groups[2].Success ? match.Groups[2].Value : string.Empty);
+                var value = SigningText.TrimSpaces(match.Groups[2].Success ? match.Groups[2].Value : string.Empty);
                 _at++;
                 if (value.Length > 0)
                 {
@@ -457,6 +495,7 @@ public sealed class SigningRules
                 foreach (DictionaryEntry e in map)
                 {
                     var key = Convert.ToString(e.Key, CultureInfo.InvariantCulture) ?? string.Empty;
+                    // A setting that is null or missing is a setting that wasn't given
                     if (e.Value is not null)
                     {
                         entries.Add(new(key, FromObject(e.Value, path.Length == 0 ? key : path + "." + key)));
@@ -468,6 +507,10 @@ public sealed class SigningRules
                 var i = 0;
                 foreach (var item in list)
                 {
+                    if (item is null)
+                    {
+                        continue;
+                    }
                     items.Add(FromObject(item, path + "[" + i.ToString(CultureInfo.InvariantCulture) + "]"));
                     i++;
                 }
@@ -480,8 +523,8 @@ public sealed class SigningRules
         throw new RulesException("\"" + path + "\" must be text, a whole number, true or false, a list or an object");
     }
 
-    private static readonly Regex VaultReference = new("^(gcp-kms|aws-kms|azure-kv)://\\S+\\z", RegexOptions.CultureInvariant);
-    private static readonly string[] UnsafeSchemes = ["http", "https", "javascript", "data", "file", "vbscript", "about", "blob", "content", "intent", "tel", "sms", "smsto", "mailto", "geo", "market", "itms", "itms-apps", "ws", "wss", "ftp"];
+    private static readonly Regex VaultReference = new("^(gcp-kms|aws-kms|azure-kv)://[\\x21-\\x7e]+\\z", RegexOptions.CultureInvariant);
+    private static readonly Regex TranslationKey = new("^[A-Za-z0-9_.-]{1,120}\\*?\\z", RegexOptions.CultureInvariant);
     internal static readonly Regex Language = new("^[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8})*\\z", RegexOptions.CultureInvariant);
     private static readonly Regex ParameterName = new("^[A-Za-z0-9._~-]{1,100}\\z", RegexOptions.CultureInvariant);
     private static readonly Regex EnvName = new("^[A-Z][A-Z0-9_]{0,99}\\z", RegexOptions.CultureInvariant);
@@ -517,7 +560,7 @@ public sealed class SigningRules
                 {
                     continue;
                 }
-                var plain = Regex.Replace(e.Key, "[_-]", string.Empty).ToLowerInvariant();
+                var plain = SigningText.AsciiLower(e.Key.Replace("_", string.Empty).Replace("-", string.Empty));
                 var near = known.FirstOrDefault(item => item.Replace("_", string.Empty) == plain);
                 throw new RulesException("unknown setting \"" + (where.Length == 0 ? e.Key : where + "." + e.Key) + "\"" + (near is null ? string.Empty : " (did you mean \"" + near + "\"?)"), e.Value.Line != 0 ? e.Value.Line : node.Line);
             }
@@ -615,7 +658,7 @@ public sealed class SigningRules
 
     private static string Words(string value, int line, string name)
     {
-        if (Js.Trim(value).Length == 0 || value.Length > 200)
+        if (SigningText.TrimSpaces(value).Length == 0 || SigningText.CodePointLength(value) > 200)
         {
             throw new RulesException("\"" + name + "\" entries are 1 to 200 characters", line);
         }
@@ -624,13 +667,10 @@ public sealed class SigningRules
 
     private static string HttpsUrl(string value, int line, string name)
     {
-        if (!Uri.TryCreate(value, UriKind.Absolute, out var uri))
+        // The core's own address reader, so every SDK accepts and refuses the same addresses
+        if (!Addresses.ReadServiceAddress(value).Ok)
         {
-            throw new RulesException("\"" + name + "\" must be an https address", line);
-        }
-        if (uri.Scheme != "https" || uri.UserInfo.Length > 0)
-        {
-            throw new RulesException("\"" + name + "\" must be an https address without a user name", line);
+            throw new RulesException("\"" + name + "\" must be an https address: a host name, an optional port and a path, without a user name", line);
         }
         return value;
     }
@@ -645,6 +685,8 @@ public sealed class SigningRules
     internal string? OrganizationId { get; }
 
     internal List<DomainPattern> WebDomains { get; }
+
+    internal List<DomainPattern> WebLinkDomains { get; }
 
     internal List<string> WebParameters { get; }
 
@@ -664,6 +706,9 @@ public sealed class SigningRules
 
     internal List<string> Placeholders { get; }
 
+    /// <summary>The app's own text keys a message may show: exact, or a start followed by <c>*</c>.</summary>
+    internal List<string> TranslationKeys { get; }
+
     internal List<string>? Languages { get; }
 
     internal List<string>? EmailDomains { get; }
@@ -671,6 +716,9 @@ public sealed class SigningRules
     internal List<string>? Roles { get; }
 
     internal bool ApprovalTestMessages { get; }
+
+    /// <summary>Whether a preview in a Live app waits for approval like a Live message.</summary>
+    internal bool ApprovalLivePreviews { get; }
 
     internal int ApprovalTimeoutHours { get; }
 
@@ -684,7 +732,19 @@ public sealed class SigningRules
 
     internal string? LinksNotifyWebhook { get; }
 
+    /// <summary>The variable that holds the secret the notify webhook's call is signed with.</summary>
+    internal string? LinksNotifySecretEnv { get; }
+
+    /// <summary>The hosts the review page may fetch a message's images from.</summary>
+    internal List<DomainPattern> LinksImageHosts { get; } = [];
+
+    /// <summary>The most links one process sends in an hour.</summary>
+    internal int LinksMaxPerHour { get; } = 30;
+
     internal int RequestsPerHour { get; }
+
+    /// <summary>The longest time a message is signed for at once, in days.</summary>
+    internal int MaxDays { get; }
 
     internal Dictionary<SigningKeyRole, List<string>>? Keys { get; }
 
@@ -707,9 +767,34 @@ public sealed class SigningRules
         }
         OrganizationId = org?.Value;
 
-        var web = top.Group("web", ["domains", "parameters"]);
-        WebDomains = web?.List("domains", (value, line, _) => Addresses.ReadDomainPattern(value)
-            ?? throw new RulesException("\"" + value + "\" isn't a domain: write it in lowercase, like payease.com or \"*.payease.com\" (punycode for other scripts)", line)) ?? [];
+        var web = top.Group("web", ["domains", "link_domains", "parameters"]);
+        DomainPattern ReadPattern(string value, int line, string name)
+        {
+            var pattern = Addresses.ReadDomainPattern(value)
+                ?? throw new RulesException("\"" + value + "\" isn't a domain: write it in lowercase, like payease.com or \"*.payease.com\" (punycode for other scripts)", line);
+            if (pattern.Subdomains && Addresses.IsSharedSuffix(pattern.Host))
+            {
+                throw new RulesException("\"" + value + "\" would cover every site under " + pattern.Host + ", which anybody can get a name on. List the hosts themselves", line);
+            }
+            return pattern;
+        }
+        var linkDomains = web?.List("link_domains", ReadPattern) ?? [];
+        WebLinkDomains = linkDomains;
+        WebDomains = web?.List("domains", (value, line, name) =>
+        {
+            var pattern = ReadPattern(value, line, name);
+            // Where a link on a Clikgate link domain leads is decided by Clikgate when it is opened
+            if (Addresses.IsClikgateLinkHost(pattern.Host))
+            {
+                throw new RulesException("\"" + value + "\" is a Clikgate link domain. Its links go into a message as Clikgate link buttons, whose destination is signed; it can't be an allowed web domain", line);
+            }
+            // The same host can't be both. A wildcard may reach over a link domain: the link domain then wins
+            if (linkDomains.Any(item => item.Host == pattern.Host && item.Subdomains == pattern.Subdomains))
+            {
+                throw new RulesException("\"" + value + "\" is in \"web.link_domains\" too. A domain is either one whose pages you serve yourself or one that Clikgate serves links on", line);
+            }
+            return pattern;
+        }) ?? [];
         WebParameters = web?.List("parameters", (value, line, _) => ParameterName.IsMatch(value) ? value : throw new RulesException("\"" + value + "\" isn't a parameter name", line)) ?? [];
 
         var app = top.Group("app", ["schemes", "paths", "other_paths"]);
@@ -719,7 +804,7 @@ public sealed class SigningRules
             {
                 throw new RulesException("\"" + value + "\" isn't an app link scheme: write it like payease", line);
             }
-            if (Array.IndexOf(UnsafeSchemes, value) >= 0)
+            if (data.UnsafeSchemes.Contains(value))
             {
                 throw new RulesException("\"" + value + "\" can't be listed as your app's scheme", line);
             }
@@ -732,7 +817,7 @@ public sealed class SigningRules
         CustomActions = top.List("custom_actions", (value, line, _) => Addresses.ReadActionPattern(value)
             ?? throw new RulesException("\"" + value + "\" isn't a custom action: write it like open_kyc or open_offer?offer_id=", line)) ?? [];
 
-        var text = top.Group("text", ["secret_requests", "blocked_words", "allowed_phrases", "contact_details", "placeholders"]);
+        var text = top.Group("text", ["secret_requests", "blocked_words", "allowed_phrases", "contact_details", "placeholders", "translation_keys"]);
         var requests = text?.Group("secret_requests", ["languages", "secret_words", "request_words"]);
         var requestLanguages = requests?.List("languages", (value, line, _) => data.RequestLanguages.Contains(value)
             ? value
@@ -745,16 +830,19 @@ public sealed class SigningRules
         Placeholders = text?.List("placeholders", (value, line, _) => data.Placeholders.Contains(value)
             ? value
             : throw new RulesException("\"" + value + "\" isn't a placeholder (" + string.Join(", ", data.Placeholders) + ")", line)) ?? [.. data.Placeholders];
+        TranslationKeys = text?.List("translation_keys", (value, line, _) => TranslationKey.IsMatch(value)
+            ? value
+            : throw new RulesException("\"" + value + "\" isn't a text key of your app: write it like onboarding.title, or onboarding.* for every key that starts so", line)) ?? [];
 
-        Languages = top.List("languages", (value, line, _) => Language.IsMatch(value) ? value.ToLowerInvariant() : throw new RulesException("\"" + value + "\" isn't a language code: write it like en, yo or en-NG", line));
+        Languages = top.List("languages", (value, line, _) => Language.IsMatch(value) ? SigningText.AsciiLower(value) : throw new RulesException("\"" + value + "\" isn't a language code: write it like en, yo or en-NG", line));
 
         var publishers = top.Group("publishers", ["email_domains", "roles"]);
         EmailDomains = publishers?.List("email_domains", (value, line, _) => Addresses.IsHost(value) ? value : throw new RulesException("\"" + value + "\" isn't an email domain: write it in lowercase, like payease.com", line));
         Roles = publishers?.List("roles", (value, line, _) => RoleName.IsMatch(value) ? value : throw new RulesException("\"" + value + "\" isn't a role name", line));
 
-        var approval = top.Group("approval", ["test_messages", "timeout_hours", "webhook", "links"]);
+        var approval = top.Group("approval", ["test_messages", "live_previews", "timeout_hours", "webhook", "links"]);
         var webhookGroup = approval?.Group("webhook", ["url", "secret_env"]);
-        var linksGroup = approval?.Group("links", ["base_url", "slack_webhook_env", "notify_webhook"]);
+        var linksGroup = approval?.Group("links", ["base_url", "slack_webhook_env", "notify_webhook", "notify_secret_env", "image_hosts", "max_per_hour"]);
         if (webhookGroup is not null)
         {
             var url = Required(webhookGroup, "url", "approval.webhook");
@@ -766,20 +854,28 @@ public sealed class SigningRules
             var baseUrl = Required(linksGroup, "base_url", "approval.links");
             var slack = linksGroup.Text("slack_webhook_env");
             var notify = linksGroup.Text("notify_webhook");
+            var notifySecret = linksGroup.Text("notify_secret_env");
             if (slack is null && notify is null)
             {
                 throw new RulesException("\"approval.links\" needs \"slack_webhook_env\" or \"notify_webhook\": where the links are sent");
             }
+            if (notify is not null && notifySecret is null)
+            {
+                throw new RulesException("\"approval.links.notify_webhook\" needs \"notify_secret_env\": the variable that holds the secret its calls are signed with", notify.Line);
+            }
             LinksBaseUrl = HttpsUrl(baseUrl.Value, baseUrl.Line, "approval.links.base_url");
             LinksSlackWebhookEnv = slack is null ? null : EnvironmentName(slack, "approval.links.slack_webhook_env");
             LinksNotifyWebhook = notify is null ? null : HttpsUrl(notify.Value, notify.Line, "approval.links.notify_webhook");
+            LinksNotifySecretEnv = notifySecret is null ? null : EnvironmentName(notifySecret, "approval.links.notify_secret_env");
+            LinksImageHosts = linksGroup.List("image_hosts", ReadPattern) ?? [];
+            LinksMaxPerHour = linksGroup.WholeNumber("max_per_hour", 1, 1000, 30);
         }
         if (WebhookUrl is not null && LinksBaseUrl is not null)
         {
             throw new RulesException("\"approval\" takes \"webhook\" or \"links\", not both");
         }
 
-        var limits = top.Group("limits", ["requests_per_hour"]);
+        var limits = top.Group("limits", ["requests_per_hour", "max_days"]);
         var keysGroup = top.Group("keys", ["live", "backup", "test"]);
         string Reference(string value, int line, string name)
         {
@@ -814,18 +910,82 @@ public sealed class SigningRules
         WordList = TextRules.MakeWordList(blocked, allowedPhrases);
         Contacts = TextRules.MakeContactAllowances(contacts, WebDomains.Select(p => p.ToString()));
         ApprovalTestMessages = approval?.Flag("test_messages", false) ?? false;
+        ApprovalLivePreviews = approval?.Flag("live_previews", true) ?? true;
         ApprovalTimeoutHours = approval?.WholeNumber("timeout_hours", 1, 720, 72) ?? 72;
         RequestsPerHour = limits?.WholeNumber("requests_per_hour", 0, 1_000_000, 0) ?? 0;
+        MaxDays = limits?.WholeNumber("max_days", 1, 90, 90) ?? 90;
         Source = source;
     }
 
     /// <summary>Parses the text of a settings file. Throws <see cref="RulesException"/> with the line of the first problem.</summary>
-    public static SigningRules Parse(string yaml) =>
-        new(new YamlParser(Lines(yaml)).Document(), "sha256:" + SigningBytes.HexEncode(SigningBytes.Sha256(SigningBytes.Utf8(yaml))));
+    public static SigningRules Parse(string yaml)
+    {
+        if (!SigningBytes.IsWellFormed(yaml))
+        {
+            throw new RulesException("the settings must be UTF-8 text");
+        }
+        return new(new YamlParser(Lines(yaml)).Document(), "sha256:" + SigningBytes.HexEncode(SigningBytes.Sha256(SigningBytes.Utf8(yaml))));
+    }
 
-    /// <summary>Settings given in code, in the shape of the file.</summary>
-    public static SigningRules FromMap(IDictionary settings) =>
-        new(FromObject(settings, string.Empty), "sha256:" + SigningBytes.HexEncode(SigningBytes.Sha256(SigningBytes.Utf8(SigningJson.Stringify(settings)))));
+    /// <summary>Parses the bytes of a settings file. Bytes that aren't valid UTF-8 stop the load.</summary>
+    public static SigningRules Parse(byte[] yaml)
+    {
+        var text = SigningBytes.Utf8Decode(yaml) ?? throw new RulesException("the settings must be UTF-8 text");
+        return new(new YamlParser(Lines(text)).Document(), "sha256:" + SigningBytes.HexEncode(SigningBytes.Sha256(yaml)));
+    }
+
+    /// <summary>
+    /// Settings given in code, in the shape of the file. A null value is a setting that wasn't given. They are named by
+    /// <c>sha256:</c> and the SHA-256 of the canonical JSON of what was given.
+    /// </summary>
+    public static SigningRules FromMap(IDictionary settings)
+    {
+        // Checked first, so that the digest is only ever made of settings that read
+        var tree = FromObject(settings, string.Empty);
+        _ = new SigningRules(tree, string.Empty);
+        string written;
+        try
+        {
+            written = CanonicalJson.Write(Given(settings));
+        }
+        catch (CanonicalException)
+        {
+            throw new RulesException("the settings hold a value that has no canonical form (a control character, or half of a pair)");
+        }
+        return new(tree, "sha256:" + SigningBytes.HexEncode(SigningBytes.Sha256(SigningBytes.Utf8(written))));
+    }
+
+    /// <summary>Settings given in code as plain JSON values, without what wasn't given.</summary>
+    private static object? Given(object? value)
+    {
+        switch (value)
+        {
+            case string or bool:
+                return value;
+            case IDictionary map:
+                var output = new Dictionary<string, object?>(StringComparer.Ordinal);
+                foreach (DictionaryEntry e in map)
+                {
+                    if (e.Value is not null)
+                    {
+                        output[Convert.ToString(e.Key, CultureInfo.InvariantCulture) ?? string.Empty] = Given(e.Value);
+                    }
+                }
+                return output;
+            case IEnumerable list:
+                var items = new List<object?>();
+                foreach (var item in list)
+                {
+                    if (item is not null)
+                    {
+                        items.Add(Given(item));
+                    }
+                }
+                return items;
+            default:
+                return Js.Whole(value);
+        }
+    }
 
     /// <summary>The built-in rules: what applies when no settings file is given.</summary>
     public static SigningRules BuiltIn() => new(Node.Map([], 0), "built-in");
@@ -848,7 +1008,12 @@ public sealed class SigningRules
     {
         ["mode"] = Mode,
         ["organization"] = OrganizationId,
-        ["web"] = new Dictionary<string, object?>(StringComparer.Ordinal) { ["domains"] = Objects(WebDomains.Select(d => d.ToString())), ["parameters"] = Objects(WebParameters) },
+        ["web"] = new Dictionary<string, object?>(StringComparer.Ordinal)
+        {
+            ["domains"] = Objects(WebDomains.Select(d => d.ToString())),
+            ["link_domains"] = Objects(WebLinkDomains.Select(d => d.ToString())),
+            ["parameters"] = Objects(WebParameters),
+        },
         ["app"] = new Dictionary<string, object?>(StringComparer.Ordinal)
         {
             ["schemes"] = Objects(AppSchemes),
@@ -857,6 +1022,7 @@ public sealed class SigningRules
         },
         ["custom_actions"] = CustomActions.Select(a => (object?)a.ToMap()).ToList(),
         ["placeholders"] = Objects(Placeholders),
+        ["translation_keys"] = Objects(TranslationKeys),
         ["languages"] = Languages is null ? null : Objects(Languages),
         ["publishers"] = new Dictionary<string, object?>(StringComparer.Ordinal)
         {
@@ -866,11 +1032,20 @@ public sealed class SigningRules
         ["approval"] = new Dictionary<string, object?>(StringComparer.Ordinal)
         {
             ["test_messages"] = ApprovalTestMessages,
+            ["live_previews"] = ApprovalLivePreviews,
             ["timeout_hours"] = (long)ApprovalTimeoutHours,
             ["webhook"] = WebhookUrl is null ? null : new Dictionary<string, object?>(StringComparer.Ordinal) { ["url"] = WebhookUrl, ["secret_env"] = WebhookSecretEnv },
-            ["links"] = LinksBaseUrl is null ? null : new Dictionary<string, object?>(StringComparer.Ordinal) { ["base_url"] = LinksBaseUrl, ["slack_webhook_env"] = LinksSlackWebhookEnv, ["notify_webhook"] = LinksNotifyWebhook },
+            ["links"] = LinksBaseUrl is null ? null : new Dictionary<string, object?>(StringComparer.Ordinal)
+            {
+                ["base_url"] = LinksBaseUrl,
+                ["slack_webhook_env"] = LinksSlackWebhookEnv,
+                ["notify_webhook"] = LinksNotifyWebhook,
+                ["notify_secret_env"] = LinksNotifySecretEnv,
+                ["image_hosts"] = Objects(LinksImageHosts.Select(d => d.ToString())),
+                ["max_per_hour"] = (long)LinksMaxPerHour,
+            },
         },
-        ["limits"] = new Dictionary<string, object?>(StringComparer.Ordinal) { ["requests_per_hour"] = (long)RequestsPerHour },
+        ["limits"] = new Dictionary<string, object?>(StringComparer.Ordinal) { ["requests_per_hour"] = (long)RequestsPerHour, ["max_days"] = (long)MaxDays },
         ["keys"] = Keys is null ? null : new Dictionary<string, object?>(StringComparer.Ordinal)
         {
             ["live"] = Objects(Keys[SigningKeyRole.Live]),

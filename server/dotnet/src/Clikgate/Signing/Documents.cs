@@ -81,8 +81,11 @@ public sealed class MessageDocument
     /// <summary>The A/B variant, or null.</summary>
     public string? Variant => Raw["variant"] as string;
 
-    /// <summary>True only for a preview on a paired phone.</summary>
-    public bool Preview => Raw["preview"] is true;
+    /// <summary>True for a preview of a draft on one paired phone.</summary>
+    public bool Preview => Raw["preview"] is not false;
+
+    /// <summary>For a preview, the preview ID of the one phone it is for; null for a published message.</summary>
+    public string? PreviewDevice => Raw["preview"] is Dictionary<string, object?> preview ? preview["device"] as string : null;
 
     /// <summary>Unix seconds, or null.</summary>
     public long? NotBefore => Raw["not_before"] is null ? null : Js.Whole(Raw["not_before"]);
@@ -150,6 +153,14 @@ public static class Documents
     private static readonly Regex Identifier = new("^[A-Za-z0-9._-]{1,255}\\z", RegexOptions.CultureInvariant);
     private static readonly Regex VariantPattern = new("^[a-z0-9_]{1,20}\\z", RegexOptions.CultureInvariant);
     private static readonly Regex KeyIdPattern = new("^[a-z2-7]{16}\\z", RegexOptions.CultureInvariant);
+    private static readonly Regex PreviewDevicePattern = new("^[A-Za-z0-9_-]{16,64}\\z", RegexOptions.CultureInvariant);
+
+    /// <summary>How long a preview in a Live app may last after it is signed, in seconds.</summary>
+    public const long LivePreviewSeconds = 1800;
+
+    /// <summary>What a signer allows for clocks that differ, in seconds, on a preview's end.</summary>
+    public const long LivePreviewClockSeconds = 60;
+
     private static readonly Regex NoncePattern = new("^[A-Za-z0-9_-]{16,64}\\z", RegexOptions.CultureInvariant);
     private static readonly string[] MessageKeys = ["apps", "message", "message_id", "mode", "not_after", "not_before", "org", "preview", "type", "v", "variant", "version"];
     private static readonly string[] RevocationKeys = ["issued_at", "org", "revoked_kid", "type", "v"];
@@ -264,13 +275,17 @@ public static class Documents
         {
             return Bad<MessageDocument>("/variant");
         }
-        if (d["preview"] is not bool)
+        // false, or the one phone a preview is for
+        if (d["preview"] is not false)
         {
-            return Bad<MessageDocument>("/preview");
-        }
-        if (d["preview"] is true && !Equals(d["mode"], "test"))
-        {
-            return Bad<MessageDocument>("/preview");
+            if (!Js.IsObject(d["preview"]) || !HasExactly(Js.Obj(d["preview"]), ["device"]))
+            {
+                return Bad<MessageDocument>("/preview");
+            }
+            if (!Matches(PreviewDevicePattern, Js.Obj(d["preview"])["device"]))
+            {
+                return Bad<MessageDocument>("/preview/device");
+            }
         }
         var notBefore = d["not_before"];
         var notAfter = d["not_after"];
@@ -283,6 +298,15 @@ public static class Documents
             return Bad<MessageDocument>("/not_after");
         }
         if (notBefore is not null && notAfter is not null && Js.Number(notBefore) >= Js.Number(notAfter))
+        {
+            return Bad<MessageDocument>("/not_after");
+        }
+        // A preview is shown at once and always ends: it has no start, and it has an end
+        if (d["preview"] is not false && notBefore is not null)
+        {
+            return Bad<MessageDocument>("/not_before");
+        }
+        if (d["preview"] is not false && notAfter is null)
         {
             return Bad<MessageDocument>("/not_after");
         }

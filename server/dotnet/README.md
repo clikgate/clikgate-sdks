@@ -185,13 +185,13 @@ With several servers running, each request is signed once. Without these keys, s
 dotnet add package Clikgate.Signing
 ```
 
-**2. Keys in code**, for example from your own secrets manager. Keys given in code win, and then no key variable is read:
+**2. Keys in code**, for example from your own secrets manager. Keys given in code win, and then no key variable is read. One option may hold several keys (a key change), separated by commas, spaces, tabs or line breaks:
 
 ```csharp
 var clikgate = new ClikgateClient(new ClikgateOptions { Signing = { Key = secrets["live"], BackupKey = secrets["backup"], TestKey = secrets["test"] } });
 ```
 
-With ASP.NET Core, `Clikgate:Signing:Key`, `BackupKey`, `TestKey`, `Rules`, `RequestKey`, `AllowedIps`, `TrustedProxies` and `Enabled` are read from configuration.
+With ASP.NET Core, `Clikgate:Signing:Key`, `BackupKey`, `TestKey`, `Rules`, `RequestKey`, `AllowedIps`, `TrustedProxies` and `Enabled` are read from configuration. `Rules` also takes the settings as a dictionary; a null value in it is a setting that wasn't given.
 
 **3. Key vault references** in place of keys, in the same three variables or options: `gcp-kms://projects/…/cryptoKeys/…`, `aws-kms://<key ARN>` or `aws-kms://REGION/alias/NAME`, `azure-kv://<vault>/keys/<name>/<version>`. The key never leaves the vault: the SDK sends it a digest and checks every signature it returns. It signs in with what the process runs as (a service account file or the metadata server; the AWS environment, web identity, container or instance credentials; an Azure managed identity, workload identity or client secret).
 
@@ -201,15 +201,15 @@ With ASP.NET Core, `Clikgate:Signing:Key`, `BackupKey`, `TestKey`, `Rules`, `Req
 new ClikgateOptions { Signing = { Rules = "./clikgate-signing.yaml" } };
 ```
 
-In approval mode, `Signing.Approve = view => Task.FromResult(ApprovalAnswer.Approved("ada@payease.com"))` answers from your own approval tool (or `Refused(…)`, `Pending()`), or the settings file's `approval.webhook` / `approval.links` ask your people; `app.MapClikgateSigningApprovals("/clikgate/approvals")` serves the review page of the links.
+In approval mode, `Signing.Approve = view => Task.FromResult(view.Approve("ada@payease.com"))` answers from your own approval tool (or `view.Refuse(…)`, `ApprovalAnswer.Pending()`), or the settings file's `approval.webhook` / `approval.links` ask your people; `app.MapClikgateSigningApprovals("/clikgate/approvals")` serves the review page of the links. Every decision names the exact documents it is for (`view.DocumentsSha256`): keep what was approved by that hash, never by the request ID alone. An `approved` or `refused` without it, or for other documents, counts as pending.
 
-**5. The signing route**, for a backend without a long-lived process. Set `CLIKGATE_SIGNING_REQUEST_KEY` (the request key from Settings › Signing; `CLIKGATE_SIGNING_ALLOWED_IPS` optionally limits the callers) and map the route:
+**5. The signing route**, for a backend without a long-lived process. Set `CLIKGATE_SIGNING_REQUEST_KEY` (the request key from Settings › Signing; `CLIKGATE_SIGNING_ALLOWED_IPS` optionally limits the callers, and `CLIKGATE_SIGNING_TRUSTED_PROXIES`, one digit, says how many proxies of your own stand in front) and map the route:
 
 ```csharp
 app.MapClikgateSigning("/clikgate/sign");
 ```
 
-Elsewhere, `clikgate.Signing.Handler().HandleAsync(method, header, body, remoteAddress)` returns the status, headers and body to send. The route answers only requests signed with the request key.
+Elsewhere, `clikgate.Signing.Handler().HandleAsync(method, header, body, remoteAddress)` returns the status, headers and body to send. The route answers only requests signed with the request key. With signing off it still exists and answers every POST `503 signing_off`, so mapping it never fails because the keys aren't set.
 
 **6. Revocation.** If the main key leaks, revoke it where the backup key is loaded. The backup key takes over at once, with no app release; then put the backup key in `CLIKGATE_SIGNING_KEY` on every signing server:
 
@@ -217,14 +217,16 @@ Elsewhere, `clikgate.Signing.Handler().HandleAsync(method, header, body, remoteA
 await clikgate.Signing.RevokeAsync(SigningKeyRole.Live);
 ```
 
-**7. One start-up line** at Information level (`ILogger`, or `Trace` by default) says signing is on and which keys and rules are loaded, by key ID, never the key:
+It sends the notice to Clikgate and returns it with `Sent`; if sending failed, `clikgate.Signing.SubmitRevocationAsync(notice)` sends it again. The organisation is the argument, else `organization` of the settings, else the one your API key belongs to.
+
+**7. One start-up line** at Information level (`ILogger`, or `Trace` by default), when the client starts to take requests, says signing is on and which keys and rules are loaded, by key ID, never the key. It ends with `outgoing connection`, or `outgoing connection and signing route` when a request key is set:
 
 ```
 Clikgate signing is on: live key njqwrd5z7c3fhqdz (secret key), backup key j4ifijqjvixs2b3h (secret key), test key 2hiyfhg5v3ttnvud (secret key); keys from the environment; rules built-in; mode rules; outgoing connection
 ```
 
-- `clikgate.Signing.Status()` lists the loaded keys by key ID, where they came from, the rules and the mode; `Signing.OnDecision` receives every decision for your own audit log (never the message text); `Signing.Enabled = false` keeps signing off.
-- A set-up that can't work fails in the constructor with a `ConfigurationException` (`signing_key_invalid`, `signing_key_wrong_slot`, `signing_rules_invalid`, `signing_request_key_invalid`, `signing_allowed_ips_invalid`, `signing_approval_not_set_up`, `signing_vault_unavailable`, `signing_unavailable`, …). No message, log line, `ToString()` or JSON of the options ever contains a key.
+- `clikgate.Signing.Status()` lists the loaded keys by key ID, where they came from, the rules, the mode and the version of the text rules' tables; `Signing.OnDecision` receives every decision for your own audit log (never the message text); `Signing.Enabled = false` keeps signing off.
+- A set-up that can't work fails in the constructor with a `ConfigurationException` (`signing_key_invalid`, `signing_key_wrong_slot`, `signing_rules_invalid`, `signing_request_key_invalid`, `signing_allowed_ips_invalid`, `signing_approval_not_set_up`, `signing_vault_unavailable`, `signing_unavailable`, …). No message, log line, `ToString()` or JSON of the options or of the signer ever contains a key: configuration errors go through the redaction rule of the specification.
 - On .NET Framework (the .NET Standard 2.0 build), sign in to Google Cloud KMS with your own access token, and P-256 secret keys need `Clikgate.Signing` too.
 - The formats, the settings file and the rules are in [`../signing/SPEC.md`](../signing/SPEC.md); this SDK passes every file of [`../conformance/vectors/signing`](../conformance/vectors/signing).
 

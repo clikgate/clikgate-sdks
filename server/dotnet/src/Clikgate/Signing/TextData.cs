@@ -1,30 +1,32 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 
 namespace Clikgate.Signing;
 
 /// <summary>
-/// The fixed tables of the text and address rules, from <c>data.json</c> (the conformance vectors' own file, embedded in
-/// the assembly). Every port uses these same tables and never its runtime's Unicode data. Ranges are inclusive pairs of
-/// code points.
+/// The fixed tables of the text and address rules, from <c>data.json</c> and <c>fold.json</c> (the conformance vectors'
+/// own files, embedded in the assembly unchanged). Every port uses these same tables and never its runtime's Unicode
+/// data. Ranges are inclusive pairs of code points, sorted and not overlapping.
 /// </summary>
 internal sealed class TextData
 {
-    private static readonly Lazy<TextData> Lazy = new(() => new TextData(Js.Obj(SigningJson.Parse(Resource()))));
+    private static readonly Lazy<TextData> Lazy = new(() => new TextData(Js.Obj(SigningJson.Parse(Resource("data.json"))), Js.Obj(SigningJson.Parse(Resource("fold.json")))));
 
     public static TextData Instance => Lazy.Value;
 
-    internal static byte[] Resource()
+    internal static byte[] Resource(string name)
     {
-        using var stream = typeof(TextData).Assembly.GetManifestResourceStream("Clikgate.Signing.data.json")
-            ?? throw new InvalidOperationException("the signing tables (data.json) are missing from the Clikgate assembly");
+        using var stream = typeof(TextData).Assembly.GetManifestResourceStream("Clikgate.Signing." + name)
+            ?? throw new InvalidOperationException("the signing tables (" + name + ") are missing from the Clikgate assembly");
         using var copy = new MemoryStream();
         stream.CopyTo(copy);
         return copy.ToArray();
     }
 
+    /// <summary>The words of one language that turn a mention of a secret into a request for it, and the ones that undo that.</summary>
     internal sealed class RequestWords(Dictionary<string, object?> raw)
     {
         public List<string> Requests { get; } = Strings(raw, "requests");
@@ -37,59 +39,159 @@ internal sealed class TextData
 
         public List<string> VoidBefore { get; } = Strings(raw, "voidBefore");
 
+        public List<string> Conditions { get; } = Strings(raw, "conditions");
+
         public List<string> Ask { get; } = Strings(raw, "ask");
 
         public List<string> Objects { get; } = Strings(raw, "objects");
 
         public List<string> To { get; } = Strings(raw, "to");
 
-        public List<string> ThirdParty { get; } = Strings(raw, "thirdParty");
+        public List<string> Hostile { get; } = Strings(raw, "hostile");
+
+        public List<string> Neutral { get; } = Strings(raw, "neutral");
+
+        public List<string> Warnings { get; } = Strings(raw, "warnings");
+
+        public List<string> VoidAfter { get; } = Strings(raw, "voidAfter");
 
         public List<string> FirstPerson { get; } = Strings(raw, "firstPerson");
     }
 
-    private TextData(Dictionary<string, object?> d)
+    /// <summary>The limits of one kind of value filled in on the phone.</summary>
+    internal sealed class ValueShape(Dictionary<string, object?> raw)
     {
-        Ignorable = Ranges(d["ignorable"]);
+        public int MaxCharacters { get; } = (int)Js.Whole(raw["max_characters"]);
+
+        public int MaxWords { get; } = (int)Js.Whole(raw["max_words"]);
+
+        public int MaxDigits { get; } = (int)Js.Whole(raw["max_digits"]);
+
+        public HashSet<string> Punctuation { get; } = new(Strings(raw, "punctuation"), StringComparer.Ordinal);
+    }
+
+    /// <summary>The letters of one script a value may hold, and what each is read as.</summary>
+    internal sealed class ValueScript
+    {
+        public ValueScript(Dictionary<string, object?> raw)
+        {
+            Name = (string)raw["script"]!;
+            Marks = Ranges(raw["marks"]);
+            var ranges = new List<int[]>();
+            foreach (var item in Js.Arr(raw["ranges"]))
+            {
+                var range = Js.Obj(item);
+                var from = (int)Js.Whole(range["from"]);
+                var to = (int)Js.Whole(range["to"]);
+                ranges.Add([from, to]);
+                var bases = range.TryGetValue("bases", out var b) && b is not null ? Js.Arr(b).Select(v => (string)v!).ToList() : null;
+                for (var point = from; point <= to; point++)
+                {
+                    Bases[point] = bases is null ? "." : bases[point - from];
+                }
+            }
+            Letters = ranges.ToArray();
+        }
+
+        public string Name { get; }
+
+        public int[][] Marks { get; }
+
+        public int[][] Letters { get; }
+
+        /// <summary>For every letter of the script, what it is read as ("." for a letter with no Latin reading).</summary>
+        public Dictionary<int, string> Bases { get; } = [];
+    }
+
+    private TextData(Dictionary<string, object?> d, Dictionary<string, object?> f)
+    {
+        UnicodeVersion = (string)d["unicode_version"]!;
+        TableVersion = Js.Whole(d["table_version"]);
+        FoldUnicodeVersion = (string)f["unicode_version"]!;
+        FoldTableVersion = Js.Whole(f["table_version"]);
+        FoldRemove = Ranges(f["remove"]);
+        foreach (var e in Js.Obj(f["map"]))
+        {
+            var to = string.Concat(((string)e.Value!).Split(' ').Select(h => char.ConvertFromUtf32(int.Parse(h, NumberStyles.HexNumber, CultureInfo.InvariantCulture))));
+            FoldMap[int.Parse(e.Key, NumberStyles.HexNumber, CultureInfo.InvariantCulture)] = to;
+        }
         Marks = Ranges(d["marks"]);
-        Lowercase = Ranges(d["lowercase"]);
-        DigitZeros = Js.Arr(d["digit_zeros"]).Select(v => (int)Js.Whole(v)).ToArray();
-        Lookalikes = StringMap(d["lookalikes"]);
-        Leet = StringMap(d["leet"]);
         Separators = Ranges(d["separators"]);
+        RightToLeft = Ranges(d["right_to_left"]);
+        DirectionOverrides = new HashSet<int>(Js.Arr(d["direction_overrides"]).Select(v => (int)Js.Whole(v)));
+        DirectionMarks = new HashSet<int>(Js.Arr(d["direction_marks"]).Select(v => (int)Js.Whole(v)));
+        Skeleton = StringMap(d["skeleton"]);
+        InnerSigns = new HashSet<string>(Strings(d, "inner_signs"), StringComparer.Ordinal);
         UnspacedScripts = Ranges(d["unspaced_scripts"]);
         ClauseEnds = new HashSet<string>(Strings(d, "clause_ends"), StringComparer.Ordinal);
         QuestionMarks = new HashSet<string>(Strings(d, "question_marks"), StringComparer.Ordinal);
         Commas = new HashSet<string>(Strings(d, "commas"), StringComparer.Ordinal);
+        LineBreaks = new HashSet<string>(Strings(d, "line_breaks"), StringComparer.Ordinal);
+        Spaces = new HashSet<string>(Strings(d, "spaces"), StringComparer.Ordinal);
+        OtherSpaces = Ranges(d["other_spaces"]);
         RequestReach = (int)Js.Whole(d["request_reach"]);
         RequestGap = (int)Js.Whole(d["request_gap"]);
         ReportReach = (int)Js.Whole(d["report_reach"]);
-        SecretWords = Js.Obj(d["secret_words"]).ToDictionary(e => e.Key, e => Js.Arr(e.Value).Select(v => (string)v!).ToList(), StringComparer.Ordinal);
+        NegationReach = (int)Js.Whole(d["negation_reach"]);
+        ConditionReach = (int)Js.Whole(d["condition_reach"]);
+        WarningReach = (int)Js.Whole(d["warning_reach"]);
+        foreach (var e in Js.Obj(d["secret_words"]))
+        {
+            SecretWords[e.Key] = Js.Arr(e.Value).Select(v => (string)v!).ToList();
+        }
         RequestWordsByLanguage = Js.Obj(d["request_words"]).ToDictionary(e => e.Key, e => new RequestWords(Js.Obj(e.Value)), StringComparer.Ordinal);
         RequestLanguages = Strings(d, "request_languages");
         CurrencySigns = new HashSet<string>(Strings(d, "currency_signs"), StringComparer.Ordinal);
-        CurrencyWords = Strings(d, "currency_words");
+        CurrencyWords = new HashSet<string>(Strings(d, "currency_words"), StringComparer.Ordinal);
+        CurrencyPrefixes = new HashSet<string>(Strings(d, "currency_prefixes"), StringComparer.Ordinal);
+        NumberSeparators = new HashSet<string>(Strings(d, "number_separators"), StringComparer.Ordinal);
+        DigitLetters = StringMap(d["digit_letters"]);
         TopLevelDomains = Strings(d, "top_level_domains");
-        WordLikeDomains = Strings(d, "word_like_domains");
+        UnicodeTopLevelDomains = Strings(d, "unicode_top_level_domains");
+        ClikgateLinkDomains = Strings(d, "clikgate_link_domains");
+        SharedSuffixes = Strings(d, "shared_suffixes");
+        SharedSecondLevels = Strings(d, "shared_second_levels");
+        UnsafeSchemes = Strings(d, "unsafe_schemes");
         Placeholders = Strings(d, "placeholders");
         UtmParameters = Strings(d, "utm_parameters");
         SchemaVersions = Js.Arr(d["schema_versions"]).Select(Js.Whole).ToList();
         LanguageNames = StringMap(d["language_names"]);
+        MaxTextCodePoints = (int)Js.Whole(d["max_text_code_points"]);
+        MaxDocumentTextCodePoints = (int)Js.Whole(d["max_document_text_code_points"]);
+        MaxTexts = (int)Js.Whole(d["max_texts"]);
+        MaxActions = (int)Js.Whole(d["max_actions"]);
+        ValueShapes = Js.Obj(d["value_shapes"]).ToDictionary(e => e.Key, e => new ValueShape(Js.Obj(e.Value)), StringComparer.Ordinal);
+        ValueMarks = Ranges(d["value_marks"]);
+        ValueMaxMarks = (int)Js.Whole(d["value_max_marks"]);
+        ValueScripts = Js.Arr(d["value_letters"]).Select(v => new ValueScript(Js.Obj(v))).ToList();
+        ValueSecretWords = Strings(d, "value_secret_words");
     }
 
-    public int[][] Ignorable { get; }
+    public string UnicodeVersion { get; }
+
+    public long TableVersion { get; }
+
+    public string FoldUnicodeVersion { get; }
+
+    public long FoldTableVersion { get; }
+
+    public int[][] FoldRemove { get; }
+
+    public Dictionary<int, string> FoldMap { get; } = [];
 
     public int[][] Marks { get; }
 
-    public int[][] Lowercase { get; }
-
-    public int[] DigitZeros { get; }
-
-    public Dictionary<string, string> Lookalikes { get; }
-
-    public Dictionary<string, string> Leet { get; }
-
     public int[][] Separators { get; }
+
+    public int[][] RightToLeft { get; }
+
+    public HashSet<int> DirectionOverrides { get; }
+
+    public HashSet<int> DirectionMarks { get; }
+
+    public Dictionary<string, string> Skeleton { get; }
+
+    public HashSet<string> InnerSigns { get; }
 
     public int[][] UnspacedScripts { get; }
 
@@ -99,13 +201,26 @@ internal sealed class TextData
 
     public HashSet<string> Commas { get; }
 
+    public HashSet<string> LineBreaks { get; }
+
+    public HashSet<string> Spaces { get; }
+
+    public int[][] OtherSpaces { get; }
+
     public int RequestReach { get; }
 
     public int RequestGap { get; }
 
     public int ReportReach { get; }
 
-    public Dictionary<string, List<string>> SecretWords { get; }
+    public int NegationReach { get; }
+
+    public int ConditionReach { get; }
+
+    public int WarningReach { get; }
+
+    /// <summary>The secret words by list name (<c>all</c> and the languages), in the order of the file.</summary>
+    public Dictionary<string, List<string>> SecretWords { get; } = new(StringComparer.Ordinal);
 
     public Dictionary<string, RequestWords> RequestWordsByLanguage { get; }
 
@@ -113,11 +228,25 @@ internal sealed class TextData
 
     public HashSet<string> CurrencySigns { get; }
 
-    public List<string> CurrencyWords { get; }
+    public HashSet<string> CurrencyWords { get; }
+
+    public HashSet<string> CurrencyPrefixes { get; }
+
+    public HashSet<string> NumberSeparators { get; }
+
+    public Dictionary<string, string> DigitLetters { get; }
 
     public List<string> TopLevelDomains { get; }
 
-    public List<string> WordLikeDomains { get; }
+    public List<string> UnicodeTopLevelDomains { get; }
+
+    public List<string> ClikgateLinkDomains { get; }
+
+    public List<string> SharedSuffixes { get; }
+
+    public List<string> SharedSecondLevels { get; }
+
+    public List<string> UnsafeSchemes { get; }
 
     public List<string> Placeholders { get; }
 
@@ -127,6 +256,24 @@ internal sealed class TextData
 
     public Dictionary<string, string> LanguageNames { get; }
 
+    public int MaxTextCodePoints { get; }
+
+    public int MaxDocumentTextCodePoints { get; }
+
+    public int MaxTexts { get; }
+
+    public int MaxActions { get; }
+
+    public Dictionary<string, ValueShape> ValueShapes { get; }
+
+    public int[][] ValueMarks { get; }
+
+    public int ValueMaxMarks { get; }
+
+    public List<ValueScript> ValueScripts { get; }
+
+    public List<string> ValueSecretWords { get; }
+
     private static List<string> Strings(Dictionary<string, object?> d, string key) =>
         d.TryGetValue(key, out var v) && v is not null ? Js.Arr(v).Select(x => (string)x!).ToList() : [];
 
@@ -134,11 +281,23 @@ internal sealed class TextData
 
     private static int[][] Ranges(object? value) => Js.Arr(value).Select(pair => Js.Arr(pair).Select(v => (int)Js.Whole(v)).ToArray()).ToArray();
 
+    /// <summary>True when the code point is inside one of the sorted, non-overlapping ranges.</summary>
     public static bool InRanges(int codePoint, int[][] ranges)
     {
-        foreach (var range in ranges)
+        int low = 0, high = ranges.Length - 1;
+        while (low <= high)
         {
-            if (codePoint >= range[0] && codePoint <= range[1])
+            var middle = (low + high) >> 1;
+            var range = ranges[middle];
+            if (codePoint < range[0])
+            {
+                high = middle - 1;
+            }
+            else if (codePoint > range[1])
+            {
+                low = middle + 1;
+            }
+            else
             {
                 return true;
             }

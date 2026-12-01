@@ -76,6 +76,38 @@ public static class Signatures
         return bytes is not null && VerifyBytes(key, SigningInput(purpose, key.KeyId, document), bytes);
     }
 
+    /// <summary>An ECDSA signature from R then S (32 bytes each) to DER: the inverse of <see cref="EcdsaDerToRaw"/>.</summary>
+    public static byte[] EcdsaRawToDer(byte[] raw)
+    {
+        if (raw.Length != 64)
+        {
+            throw new ArgumentException("an ECDSA P-256 signature is 64 bytes", nameof(raw));
+        }
+        static byte[] Integer(byte[] bytes, int from)
+        {
+            var start = from;
+            while (start < from + 31 && bytes[start] == 0)
+            {
+                start++;
+            }
+            var length = from + 32 - start;
+            var pad = bytes[start] >= 0x80 ? 1 : 0;
+            var output = new byte[2 + pad + length];
+            output[0] = 0x02;
+            output[1] = (byte)(pad + length);
+            Buffer.BlockCopy(bytes, start, output, 2 + pad, length);
+            return output;
+        }
+        var r = Integer(raw, 0);
+        var s = Integer(raw, 32);
+        var der = new byte[2 + r.Length + s.Length];
+        der[0] = 0x30;
+        der[1] = (byte)(r.Length + s.Length);
+        Buffer.BlockCopy(r, 0, der, 2, r.Length);
+        Buffer.BlockCopy(s, 0, der, 2 + r.Length, s.Length);
+        return der;
+    }
+
     /// <summary>An ECDSA signature from strict DER (as key vaults return it) to R then S, 32 bytes each; null for anything else.</summary>
     public static byte[]? EcdsaDerToRaw(byte[] der)
     {

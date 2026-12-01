@@ -15,10 +15,10 @@ namespace Clikgate.Signing;
 /// <c>signing_approval_not_set_up</c>, <c>signing_request_key_invalid</c>, <c>signing_allowed_ips_invalid</c>,
 /// <c>signing_vault_unavailable</c>, <c>signing_unavailable</c>, <c>signing_no_keys</c>. The message never holds a key.
 /// </summary>
-public sealed class SigningConfigurationException(string code, string message) : ConfigurationException(message, code);
+public sealed class SigningConfigurationException(string code, string message) : ConfigurationException(SigningRules.Redact(message), code);
 
 /// <summary>The signer couldn't make a signature (its key vault is down). Not an answer: Clikgate offers the request again.</summary>
-public sealed class SigningUnavailableException(string message) : Exception(message);
+public sealed class SigningUnavailableException(string message) : Exception(SigningRules.Redact(message));
 
 /// <summary>Where the signer logs; no line ever holds a key, a credential or message text.</summary>
 public interface ISigningLogger
@@ -60,8 +60,8 @@ public sealed class SigningResponse
 /// <summary>One loaded key, by key ID. Never the key.</summary>
 public sealed record SigningKeyStatus(string KeyId, SigningKeyRole Role, string Algorithm, string Source, bool Revoked);
 
-/// <summary>Which keys are loaded, where they came from and which rules apply. Never a key.</summary>
-public sealed record SigningStatus(IReadOnlyList<SigningKeyStatus> Keys, string KeysFrom, string Mode, string Rules, string RulesDigest);
+/// <summary>Which keys are loaded, where they came from, which rules apply and which tables the text rules use. Never a key.</summary>
+public sealed record SigningStatus(IReadOnlyList<SigningKeyStatus> Keys, string KeysFrom, string Mode, string Rules, string RulesDigest, string Tables);
 
 /// <summary>
 /// How message signing is set up (<c>ClikgateOptions.Signing</c>). Nothing is needed when <c>CLIKGATE_SIGNING_KEY</c>
@@ -70,7 +70,7 @@ public sealed record SigningStatus(IReadOnlyList<SigningKeyStatus> Keys, string 
 /// </summary>
 public sealed class SigningOptions
 {
-    /// <summary>The main key (<c>cgsk_live_…</c>) or a key vault reference; several separated by commas during a key change. Default: <c>CLIKGATE_SIGNING_KEY</c>.</summary>
+    /// <summary>The main key (<c>cgsk_live_…</c>) or a key vault reference; several in one text, separated by commas, spaces, tabs or line breaks, during a key change. Default: <c>CLIKGATE_SIGNING_KEY</c>.</summary>
     [System.Text.Json.Serialization.JsonIgnore]
     public string? Key { get; set; }
 
@@ -113,8 +113,8 @@ public sealed class SigningOptions
     /// <summary>For the signing route: the only addresses requests may come from. Default: <c>CLIKGATE_SIGNING_ALLOWED_IPS</c>.</summary>
     public IList<string>? AllowedIps { get; set; }
 
-    /// <summary>For the signing route: how many proxies of your own stand in front (<c>X-Forwarded-For</c>).</summary>
-    public int TrustedProxies { get; set; }
+    /// <summary>For the signing route: how many proxies of your own stand in front (<c>X-Forwarded-For</c>), 0 to 9. Default: <c>CLIKGATE_SIGNING_TRUSTED_PROXIES</c> (one digit), else 0.</summary>
+    public int? TrustedProxies { get; set; }
 
     /// <summary>Advanced (tests): where environment variables are read. Default: <see cref="Environment.GetEnvironmentVariable(string)"/>.</summary>
     public Func<string, string?>? Env { get; set; }
@@ -125,7 +125,7 @@ public sealed class SigningOptions
     /// <summary>Advanced (tests): the clock, in milliseconds since 1970.</summary>
     public Func<long>? Now { get; set; }
 
-    /// <summary>Advanced (tests): how the settings file and token files are read.</summary>
+    /// <summary>Advanced (tests): how the settings file and token files are read. The settings file is read as bytes when this isn't set.</summary>
     public Func<string, string>? ReadFile { get; set; }
 
     /// <summary>Advanced: your own key vault adapter.</summary>
@@ -155,26 +155,58 @@ public sealed class Signer
     /// <summary>The warning every start in <c>automatic</c> mode carries.</summary>
     public const string AutomaticWarning = "Clikgate signing is in automatic mode: every request from Clikgate is signed without being checked. That protects you from attacks on the network, not from misuse of a Clikgate account or of Clikgate itself.";
 
+    /// <summary>The warning a start carries while any app page may be opened and none is listed.</summary>
+    public const string OpenPathsWarning = "Clikgate signing: your signing settings list no app pages, so a message may open any page of your app, with whatever its path holds. If a page of your app takes a value from its path (a recipient, an amount), list your pages under \"app.paths\" and set \"app.other_paths: refuse\".";
+
     private static readonly Regex Vault = new("^(gcp-kms|aws-kms|azure-kv)://", RegexOptions.CultureInvariant);
     private static readonly Regex RequestKeyPattern = new("^cgrk_[a-z2-7]{52}\\z", RegexOptions.CultureInvariant);
-    private static readonly char[] EnvSeparators = [' ', ',', '\t', '\n', '\r', '\u000b', '\f', '\u00a0', '\u1680', '\u2000', '\u2001', '\u2002', '\u2003', '\u2004', '\u2005', '\u2006', '\u2007', '\u2008', '\u2009', '\u200a', '\u2028', '\u2029', '\u202f', '\u205f', '\u3000', '\ufeff'];
+
+    /// <summary>One text may hold several keys, separated by commas, spaces, tabs or line breaks: these five characters and no others.</summary>
+    private static readonly char[] KeySeparators = [' ', '\t', '\r', '\n', ','];
 
     private readonly Dictionary<SigningKeyRole, List<ISigningKey>> _slots;
     private readonly string _keysFrom;
     private readonly string _rulesName;
-    private readonly SigningOptions _options;
     private readonly HashSet<string> _revoked = new(StringComparer.Ordinal);
-    private readonly Queue<long> _recent = new();
+
+    /// <summary>Request IDs counted against the hourly limit, with the second each was first seen, oldest first.</summary>
+    private readonly Dictionary<string, long> _recent = new(StringComparer.Ordinal);
+    private readonly Queue<string> _recentOrder = new();
+    private readonly Approval.NotifiedMemory _notified = new();
     private readonly object _lock = new();
 
-    private Signer(Dictionary<SigningKeyRole, List<ISigningKey>> slots, SigningRules rules, string keysFrom, string rulesName, SigningOptions options, List<AddressRange>? allowed)
+    // Only what deciding needs: never the options object, which may hold key text
+    private readonly ISigningLogger? _logger;
+    private readonly Func<long>? _now;
+    private readonly string _sdk;
+    private readonly ApprovalCallback? _approve;
+    private readonly Action<DecisionRecord>? _onDecision;
+    private readonly IHttpFetch? _fetch;
+    private readonly Func<string, string?> _secret;
+
+    /// <summary>The request key is kept in a closure, never in a field that a debugger or a serialiser would show.</summary>
+    private readonly Func<byte[], string?, string?>? _checkRouteSignature;
+
+    private Signer(Dictionary<SigningKeyRole, List<ISigningKey>> slots, SigningRules rules, string keysFrom, string rulesName, SigningOptions options, List<AddressRange>? allowed, string? requestKey, int trustedProxies)
     {
         _slots = slots;
         Rules = rules;
         _keysFrom = keysFrom;
         _rulesName = rulesName;
-        _options = options;
         AllowedRanges = allowed;
+        TrustedProxies = trustedProxies;
+        _logger = options.Logger;
+        _now = options.Now;
+        _sdk = options.Sdk ?? "clikgate-signing/" + CoreVersion;
+        _approve = options.Approve;
+        _onDecision = options.OnDecision;
+        _fetch = options.Fetch;
+        // Secrets are read by name when they are needed, and are never a property of this object
+        _secret = options.Env ?? Environment.GetEnvironmentVariable;
+        if (requestKey is not null)
+        {
+            _checkRouteSignature = (body, header) => RouteChecks.CheckRequestSignature(body, header, requestKey, NowSeconds());
+        }
     }
 
     /// <summary>The settings in use.</summary>
@@ -182,28 +214,54 @@ public sealed class Signer
 
     internal List<AddressRange>? AllowedRanges { get; }
 
-    internal int TrustedProxies => _options.TrustedProxies;
+    internal int TrustedProxies { get; }
 
-    private void Log(string level, string code, string message) => _options.Logger?.Log(level, code, message);
+    private void Log(string level, string code, string message) => _logger?.Log(level, code, message);
 
-    private Func<string, string?> EnvOf => _options.Env ?? Environment.GetEnvironmentVariable;
+    internal ISigningLogger? Logger => _logger;
 
     /// <summary>Seconds since 1970, from the signer's clock.</summary>
     public long NowSeconds()
     {
-        var millis = _options.Now?.Invoke() ?? DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+        var millis = _now?.Invoke() ?? DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
         return (long)Math.Floor(millis / 1000.0);
     }
 
-    /// <summary>The request key of the signing route, or null.</summary>
-    public string? RequestKey
+    /// <summary>True when a request key is set, which turns the signing route on.</summary>
+    public bool HasRequestKey => _checkRouteSignature is not null;
+
+    /// <summary>
+    /// Checks the <c>Clikgate-Signature</c> header of a request to the signing route against this signer's request key.
+    /// Null when it is good, else why not. The key itself never leaves the signer.
+    /// </summary>
+    public string? RouteSignatureProblem(byte[] body, string? header) => _checkRouteSignature is null ? "no_matching_signature" : _checkRouteSignature(body, header);
+
+    /// <summary>What a signer shows of itself: key IDs, the mode and the rules. Never a key.</summary>
+    public override string ToString() => "Signer(" + SigningJson.Stringify(StatusMap()) + ")";
+
+    private Dictionary<string, object?> StatusMap()
     {
-        get
+        var status = Status();
+        return new Dictionary<string, object?>(StringComparer.Ordinal)
         {
-            var key = _options.RequestKey ?? EnvOf("CLIKGATE_SIGNING_REQUEST_KEY");
-            return string.IsNullOrEmpty(key) ? null : key;
-        }
+            ["keys"] = status.Keys.Select(k => (object?)new Dictionary<string, object?>(StringComparer.Ordinal)
+            {
+                ["key_id"] = k.KeyId,
+                ["role"] = k.Role.Wire(),
+                ["algorithm"] = k.Algorithm,
+                ["source"] = k.Source,
+                ["revoked"] = k.Revoked,
+            }).ToList(),
+            ["keys_from"] = status.KeysFrom,
+            ["mode"] = status.Mode,
+            ["rules"] = status.Rules,
+            ["rules_digest"] = status.RulesDigest,
+            ["tables"] = status.Tables,
+        };
     }
+
+    /// <summary>The Unicode version and the version of the tables the text rules use: <c>18.0.0-1</c>.</summary>
+    public static string Tables => TextData.Instance.UnicodeVersion + "-" + TextData.Instance.TableVersion.ToString(System.Globalization.CultureInfo.InvariantCulture);
 
     /// <summary>Every key loaded, with its role.</summary>
     public List<SigningPublicKey> PublicKeys()
@@ -268,7 +326,8 @@ public sealed class Signer
         _keysFrom,
         Rules.Mode,
         _rulesName,
-        Rules.Source);
+        Rules.Source,
+        Tables);
 
     private string Part(SigningKeyRole role, string name) =>
         _slots[role].Count == 0 ? "no " + name + " key" : string.Join(", ", _slots[role].Select(k => name + " key " + k.PublicKey.KeyId + " (" + k.Source + ")"));
@@ -281,7 +340,10 @@ public sealed class Signer
         return transport is null ? line : line + "; " + transport;
     }
 
-    /// <summary>Logs the start-up line once (and, in automatic mode, its warning).</summary>
+    /// <summary>
+    /// Logs the start-up line, and the warnings a set-up carries: automatic mode, and app pages left open. Called once per
+    /// process by whatever starts the signer, when the first way for requests to arrive starts.
+    /// </summary>
     public void Announce(string? transport)
     {
         Log("info", "signing_on", StartupLine(transport));
@@ -289,14 +351,19 @@ public sealed class Signer
         {
             Log("warn", "signing_automatic_mode", AutomaticWarning);
         }
+        else if (Rules.AppPaths.Count == 0 && Rules.OtherPaths == "allow")
+        {
+            Log("warn", "signing_app_paths_open", OpenPathsWarning);
+        }
     }
 
     private Dictionary<string, object?> Info() => new(StringComparer.Ordinal)
     {
         ["core"] = CoreVersion,
-        ["sdk"] = _options.Sdk ?? "clikgate-signing/" + CoreVersion,
+        ["sdk"] = _sdk,
         ["mode"] = Rules.Mode,
         ["rules"] = Rules.Source,
+        ["tables"] = Tables,
     };
 
     private SigningResponse Refused(string id, IEnumerable<Reason> found) => new(new Dictionary<string, object?>(StringComparer.Ordinal)
@@ -314,10 +381,11 @@ public sealed class Signer
         var kids = response.Status == "signed" ? Js.Arr(response.Body["signatures"]).SelectMany(l => Js.Arr(l)).Select(s => (string)Js.Obj(s)["kid"]!).Distinct().ToList() : [];
         var publisher = request is null ? string.Empty : request.Publisher.Email ?? "api_key:" + (request.Publisher.ApiKeyPrefix ?? string.Empty);
         var record = new DecisionRecord(response.Id, response.Status, request?.Purpose ?? string.Empty, request?.Mode ?? string.Empty, request?.OrganizationId ?? string.Empty, publisher, codes, kids, request?.Documents.Count ?? 0);
+        // A log line carries internal IDs only: the publisher's email goes to OnDecision, not to the log
         Log("debug", "signing_decision", "Clikgate signing: request " + record.RequestId + " " + record.Status);
         try
         {
-            _options.OnDecision?.Invoke(record);
+            _onDecision?.Invoke(record);
         }
         catch (Exception)
         {
@@ -325,12 +393,17 @@ public sealed class Signer
         }
     }
 
+    /// <summary>
+    /// <c>publishers.roles</c> names the roles that may publish, and the word <c>api_key</c> for API keys.
+    /// <c>publishers.email_domains</c> names the email domains of the users who may. As soon as either is set, an API key
+    /// publishes only when <c>roles</c> lists <c>api_key</c>.
+    /// </summary>
     private bool PublisherAllowed(SigningRequest request)
     {
         var publisher = request.Publisher;
         if (publisher.Type == "api_key")
         {
-            return Rules.Roles is null || Rules.Roles.Contains("api_key");
+            return Rules.Roles is null ? Rules.EmailDomains is null : Rules.Roles.Contains("api_key");
         }
         if (Rules.Roles is not null && !Rules.Roles.Contains(publisher.Role ?? string.Empty))
         {
@@ -338,13 +411,18 @@ public sealed class Signer
         }
         if (Rules.EmailDomains is not null)
         {
-            var email = (publisher.Email ?? string.Empty).ToLowerInvariant();
+            // The part after the "@", with A to Z as a to z and nothing else changed
+            var email = SigningText.AsciiLower(publisher.Email ?? string.Empty);
             return Rules.EmailDomains.Contains(email.Substring(email.LastIndexOf('@') + 1));
         }
         return true;
     }
 
-    private bool WithinLimit(long now)
+    /// <summary>
+    /// The hourly limit counts requests, not offers: a request that was counted, or that comes back with this signer's own
+    /// state token because it is waiting for approval, is never counted again.
+    /// </summary>
+    private bool WithinLimit(SigningRequest request, long now, bool waiting)
     {
         var limit = Rules.RequestsPerHour;
         if (limit == 0)
@@ -353,15 +431,20 @@ public sealed class Signer
         }
         lock (_lock)
         {
-            while (_recent.Count > 0 && _recent.Peek() <= now - 3600)
+            while (_recentOrder.Count > 0 && _recent[_recentOrder.Peek()] <= now - 3600)
             {
-                _recent.Dequeue();
+                _recent.Remove(_recentOrder.Dequeue());
+            }
+            if (waiting || _recent.ContainsKey(request.Id))
+            {
+                return true;
             }
             if (_recent.Count >= limit)
             {
                 return false;
             }
-            _recent.Enqueue(now);
+            _recent[request.Id] = now;
+            _recentOrder.Enqueue(request.Id);
             return true;
         }
     }
@@ -381,7 +464,13 @@ public sealed class Signer
     /// Decides one signing request (parsed JSON). Never throws for anything in the request; throws
     /// <see cref="SigningUnavailableException"/> only when a key couldn't sign.
     /// </summary>
-    public async Task<SigningResponse> HandleAsync(object? value, CancellationToken cancellationToken = default)
+    public Task<SigningResponse> HandleAsync(object? value, CancellationToken cancellationToken = default) => HandleAsync(value, null, cancellationToken);
+
+    /// <summary>
+    /// Decides one signing request, for a caller that takes requests for <paramref name="modes"/> only (the outgoing
+    /// connection passes what its API key covers): a request for another mode is refused with <c>mode_not_served</c>.
+    /// </summary>
+    public async Task<SigningResponse> HandleAsync(object? value, IReadOnlyList<string>? modes, CancellationToken cancellationToken = default)
     {
         var read = SigningRequest.Read(value);
         if (read.Request is null)
@@ -390,12 +479,12 @@ public sealed class Signer
             Record(null, refused);
             return refused;
         }
-        var response = await DecideAsync(read.Request, cancellationToken).ConfigureAwait(false);
+        var response = await DecideAsync(read.Request, modes, cancellationToken).ConfigureAwait(false);
         Record(read.Request, response);
         return response;
     }
 
-    private async Task<SigningResponse> DecideAsync(SigningRequest request, CancellationToken ct)
+    private async Task<SigningResponse> DecideAsync(SigningRequest request, IReadOnlyList<string>? modes, CancellationToken ct)
     {
         var now = NowSeconds();
         var enforce = Rules.Mode != "automatic";
@@ -407,11 +496,17 @@ public sealed class Signer
         {
             return Refused(request.Id, [Reason.OrganizationMismatch(Reason.Where.None)]);
         }
+        if (modes is not null && !modes.Contains(request.Mode))
+        {
+            return Refused(request.Id, [Reason.ModeNotServed(request.Mode)]);
+        }
         if (enforce && request.Purpose != "setup_check" && !PublisherAllowed(request))
         {
             return Refused(request.Id, [Reason.PublisherNotAllowed()]);
         }
-        if (!WithinLimit(now))
+        var keys = SigningKeys(request.Mode);
+        var digest = Documents.DocumentsDigest(request.Documents);
+        if (!WithinLimit(request, now, Approval.IsHeldAlready(request, digest, keys)))
         {
             return Refused(request.Id, [Reason.RateLimited()]);
         }
@@ -439,7 +534,9 @@ public sealed class Signer
         }
         else
         {
-            for (var index = 0; index < request.Documents.Count; index++)
+            var linkDomains = request.Info.TryGetValue("link_domains", out var given) && given is List<object?> list ? list.OfType<string>().Take(50).ToList() : [];
+            var maxSeconds = Rules.MaxDays * 86_400L;
+            for (var index = 0; index < request.Documents.Count && found.Count < Reason.MaxReasons; index++)
             {
                 var text = request.Documents[index];
                 var document = Documents.ReadMessage(text);
@@ -466,9 +563,19 @@ public sealed class Signer
                 {
                     found.Add(Reason.AlreadyEnded(Reason.Where.Of(index, "/not_after")));
                 }
+                // A preview in a Live app is for one phone and half an hour, in every mode: that is what makes it a preview
+                else if (d.Preview && d.Mode == "live" && d.NotAfter!.Value - now > Documents.LivePreviewSeconds + Documents.LivePreviewClockSeconds)
+                {
+                    found.Add(Reason.PreviewTooLong(Reason.Where.Of(index, "/not_after")));
+                }
+                // A signature is good for a limited time: a message with no end, or a longer one, is asked for again
+                else if (enforce && (d.NotAfter is not long end || end - Math.Max(now, d.NotBefore ?? now) > maxSeconds))
+                {
+                    found.Add(Reason.WindowTooLong(Reason.Where.Of(index, "/not_after"), Rules.MaxDays));
+                }
                 else
                 {
-                    found.AddRange(MessageChecks.Check(d, Rules, index, enforce));
+                    found.AddRange(MessageChecks.Check(d, Rules, index, enforce, linkDomains));
                 }
             }
         }
@@ -476,18 +583,20 @@ public sealed class Signer
         {
             return Refused(request.Id, found);
         }
-        var keys = SigningKeys(request.Mode);
         if (keys.Count == 0)
         {
             var wasRevoked = request.Mode == "live" && _slots[SigningKeyRole.Live].Any(k => IsRevoked(k.PublicKey.KeyId));
             return Refused(request.Id, [wasRevoked ? Reason.SigningKeyRevoked() : Reason.NoKeyForMode(request.Mode)]);
         }
-        if (Rules.Mode == "approval" && request.Purpose != "setup_check" && (request.Mode == "live" || Rules.ApprovalTestMessages))
+        // What waits for a person: Live messages; previews in a Live app unless the settings say otherwise; Test messages
+        // only when the settings ask for it
+        var waits = request.Mode == "test" ? Rules.ApprovalTestMessages : request.Purpose != "preview" || Rules.ApprovalLivePreviews;
+        if (Rules.Mode == "approval" && request.Purpose != "setup_check" && waits)
         {
             Approval.Outcome outcome;
             try
             {
-                var context = new Approval.Context(request, Documents.DocumentsDigest(request.Documents), keys, now, Rules, _options.Approve, EnvOf, FetchOf, (code, message) => Log("warn", code, "Clikgate signing: " + message));
+                var context = new Approval.Context(request, digest, keys, now, Rules, _approve, _secret, FetchOf, (code, message) => Log("warn", code, "Clikgate signing: " + message), _notified);
                 outcome = await Approval.StepAsync(context, ct).ConfigureAwait(false);
             }
             catch (Exception e)
@@ -548,11 +657,12 @@ public sealed class Signer
     private SigningUnavailableException Unavailable(SigningRequest request, Exception e)
     {
         // The key (a vault, usually) couldn't sign. That is not a refusal: the request stays open and is tried again
-        Log("error", "signing_failed", "Clikgate signing: request " + request.Id + " could not be signed: " + e.Message);
-        return new SigningUnavailableException(e.Message);
+        var why = SigningRules.Redact(e.Message);
+        Log("error", "signing_failed", "Clikgate signing: request " + request.Id + " could not be signed: " + why);
+        return new SigningUnavailableException(why);
     }
 
-    internal IHttpFetch FetchOf => _options.Fetch ?? HttpClientFetch.Default;
+    internal IHttpFetch FetchOf => _fetch ?? HttpClientFetch.Default;
 
     /// <summary>A revocation notice: the canonical text, its signature by the backup key, and the revoked key's ID.</summary>
     public sealed class Revocation
@@ -621,7 +731,10 @@ public sealed class Signer
 
     private sealed record Loaded(Dictionary<SigningKeyRole, List<object>> Slots, string KeysFrom, SigningRules Rules, string RulesName);
 
-    private static List<object> FromEnv(string? value) => (value ?? string.Empty).Split(EnvSeparators).Where(s => s.Length > 0).Select(s => (object)s).ToList();
+    /// <summary>The keys in one text: several may stand in it, separated by commas, spaces, tabs or line breaks.</summary>
+    public static List<string> SplitKeyList(string? value) => (value ?? string.Empty).Split(KeySeparators).Where(s => s.Length > 0).ToList();
+
+    private static List<object> FromEnv(string? value) => SplitKeyList(value).Select(s => (object)s).ToList();
 
     private static Func<string, string?> EnvFor(SigningOptions options) => options.Env ?? Environment.GetEnvironmentVariable;
 
@@ -641,16 +754,17 @@ public sealed class Signer
             {
                 return (SigningRules.BuiltIn(), "built-in");
             }
-            string text;
+            object content;
             try
             {
-                text = options.ReadFile is not null ? options.ReadFile(path!) : File.ReadAllText(path!);
+                // The file's bytes, so that a file that isn't UTF-8 stops the load instead of being read with repairs
+                content = options.ReadFile is not null ? options.ReadFile(path!) : (object)File.ReadAllBytes(path!);
             }
             catch (Exception)
             {
                 throw new SigningConfigurationException("signing_rules_invalid", "The signing settings file can't be read: " + path);
             }
-            return (SigningRules.Parse(text), path!);
+            return (content is byte[] bytes ? SigningRules.Parse(bytes) : SigningRules.Parse((string)content), SigningRules.Redact(path!));
         }
         catch (RulesException e)
         {
@@ -663,13 +777,16 @@ public sealed class Signer
         var (rules, name) = ReadRules(options);
         var slots = new Dictionary<SigningKeyRole, List<object>>();
         string keysFrom;
-        var inCode = options.Key is not null || options.BackupKey is not null || options.TestKey is not null
-            || options.LiveSigningKeys is not null || options.BackupSigningKeys is not null || options.TestSigningKeys is not null;
-        if (inCode)
+        // First match wins, and sources are never mixed: keys in code, then the settings file's, then the environment's
+        var inCode = new Dictionary<SigningKeyRole, List<object>>
         {
-            slots[SigningKeyRole.Live] = FromEnv(options.Key).Concat(options.LiveSigningKeys ?? []).ToList();
-            slots[SigningKeyRole.Backup] = FromEnv(options.BackupKey).Concat(options.BackupSigningKeys ?? []).ToList();
-            slots[SigningKeyRole.Test] = FromEnv(options.TestKey).Concat(options.TestSigningKeys ?? []).ToList();
+            [SigningKeyRole.Live] = FromEnv(options.Key).Concat((options.LiveSigningKeys ?? []).Where(k => k is not null)).ToList(),
+            [SigningKeyRole.Backup] = FromEnv(options.BackupKey).Concat((options.BackupSigningKeys ?? []).Where(k => k is not null)).ToList(),
+            [SigningKeyRole.Test] = FromEnv(options.TestKey).Concat((options.TestSigningKeys ?? []).Where(k => k is not null)).ToList(),
+        };
+        if (inCode.Values.Sum(l => l.Count) > 0)
+        {
+            slots = inCode;
             keysFrom = "code";
         }
         else if (rules.Keys is not null && rules.Keys.Values.Sum(l => l.Count) > 0)
@@ -718,7 +835,7 @@ public sealed class Signer
         SigningSecretKey secret;
         try
         {
-            secret = Signing.SigningKeys.ParseSecretKey(Js.Trim(text));
+            secret = Signing.SigningKeys.ParseSecretKey(text);
         }
         catch (KeyException e)
         {
@@ -727,7 +844,7 @@ public sealed class Signer
         }
         if (!SlotRoles(slot).Contains(secret.Role))
         {
-            throw new SigningConfigurationException("signing_key_wrong_slot", "signing." + SlotName(slot) + " holds a " + secret.Role.Wire() + " key (cgsk_" + secret.Role.Wire() + "_). It takes " + string.Join(" or ", SlotRoles(slot).Select(r => "cgsk_" + r.Wire() + "_")) + " keys");
+            throw new SigningConfigurationException("signing_key_wrong_slot", "signing." + SlotName(slot) + " holds a " + secret.Role.Wire() + " key. It takes " + string.Join(" or ", SlotRoles(slot).Select(r => r.Wire())) + " keys");
         }
         if (!Signing.SigningKeys.Available(secret.Algorithm))
         {
@@ -754,13 +871,29 @@ public sealed class Signer
             ?? throw new SigningConfigurationException("signing_allowed_ips_invalid", "signing.allowed_ips: \"" + item + "\" isn't an address or a range such as 203.0.113.0/24")).ToList();
     }
 
-    private static void CheckRequestKey(SigningOptions options)
+    private static string? ReadRequestKey(SigningOptions options)
     {
         var key = options.RequestKey ?? EnvFor(options)("CLIKGATE_SIGNING_REQUEST_KEY");
-        if (!string.IsNullOrEmpty(key) && !RequestKeyPattern.IsMatch(key!))
+        if (string.IsNullOrEmpty(key))
+        {
+            return null;
+        }
+        if (!RequestKeyPattern.IsMatch(key!))
         {
             throw new SigningConfigurationException("signing_request_key_invalid", "signing.request_key must be the request key from Settings › Signing (it starts with cgrk_)");
         }
+        return key;
+    }
+
+    /// <summary>How many proxies of the organisation's own stand in front of the route: the option, else <c>CLIKGATE_SIGNING_TRUSTED_PROXIES</c>.</summary>
+    private static int ReadTrustedProxies(SigningOptions options)
+    {
+        if (options.TrustedProxies is int given)
+        {
+            return given is >= 0 and <= 9 ? given : 0;
+        }
+        var text = EnvFor(options)("CLIKGATE_SIGNING_TRUSTED_PROXIES") ?? string.Empty;
+        return text.Length == 1 && text[0] >= '0' && text[0] <= '9' ? text[0] - '0' : 0;
     }
 
     private static void ApprovalReady(SigningRules rules, SigningOptions options)
@@ -789,7 +922,7 @@ public sealed class Signer
             return null;
         }
         var allowed = Ranges(options);
-        CheckRequestKey(options);
+        var requestKey = ReadRequestKey(options);
         ApprovalReady(loaded.Rules, options);
         var slots = new Dictionary<SigningKeyRole, List<ISigningKey>>();
         VaultResolver? resolver = null;
@@ -819,14 +952,15 @@ public sealed class Signer
                 {
                     continue;
                 }
-                if (loaded.Rules.PublicKeys.Count > 0 && loaded.Rules.PublicKeys.All(p => p.KeyId != key.PublicKey.KeyId))
+                // A listed key is listed with its role: a key listed as a test key can't be loaded as a live one
+                if (loaded.Rules.PublicKeys.Count > 0 && !loaded.Rules.PublicKeys.Any(p => p.KeyId == key.PublicKey.KeyId && p.Role == key.PublicKey.Role))
                 {
-                    throw new SigningConfigurationException("signing_key_not_listed", "signing." + SlotName(role) + ": key " + key.PublicKey.KeyId + " isn't one of \"public_keys\" in the signing settings");
+                    throw new SigningConfigurationException("signing_key_not_listed", "signing." + SlotName(role) + ": key " + key.PublicKey.KeyId + " isn't one of \"public_keys\" in the signing settings as a " + key.PublicKey.Role.Wire() + " key");
                 }
                 keys.Add(key);
             }
             slots[role] = keys;
         }
-        return new Signer(slots, loaded.Rules, loaded.KeysFrom, loaded.RulesName, options, allowed);
+        return new Signer(slots, loaded.Rules, loaded.KeysFrom, loaded.RulesName, options, allowed, requestKey, ReadTrustedProxies(options));
     }
 }

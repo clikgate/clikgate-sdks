@@ -44,10 +44,13 @@ public sealed class SigningRequest
     /// <summary>The most documents in one request.</summary>
     public const int MaxDocuments = 10;
 
+    /// <summary>The most code points an approval token or a state token holds.</summary>
     private const int MaxTokenLength = 4096;
+
+    /// <summary>The most code points an email address holds.</summary>
+    private const int MaxEmailLength = 254;
+
     private static readonly Regex RolePattern = new("^[a-z][a-z0-9_]{0,39}\\z", RegexOptions.CultureInvariant);
-    private const string JsSpaces = "\\s\\u00a0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000\\ufeff";
-    private static readonly Regex Email = new("^[^" + JsSpaces + "@]+@[^" + JsSpaces + "@]+\\z", RegexOptions.CultureInvariant);
     private static readonly Regex ApiKeyPrefixPattern = new("^[A-Za-z0-9_]{1,40}\\z", RegexOptions.CultureInvariant);
 
     private SigningRequest(string id, string purpose, string organizationId, string mode, long expiresAt, SigningPerson publisher, SigningPerson? approver, List<string> documents, Dictionary<string, object?> info, List<string> approvals, string? signerState)
@@ -98,6 +101,59 @@ public sealed class SigningRequest
 
     private static object? Get(Dictionary<string, object?> map, string key) => map.TryGetValue(key, out var v) ? v : null;
 
+    /// <summary>
+    /// An email address as a request may carry it: 3 to 254 code points, one <c>@</c> with something on both sides, and
+    /// no character that a log, a chat message or a page can't show as it is: nothing below U+0021, nothing from U+007F
+    /// to U+009F, no other kind of space, and no invisible character. The tables decide, never the runtime.
+    /// </summary>
+    public static bool IsEmail(string value)
+    {
+        if (!SigningBytes.IsWellFormed(value))
+        {
+            return false;
+        }
+        var data = TextData.Instance;
+        var length = 0;
+        var at = -1;
+        foreach (var codePoint in TextRules.CodePoints(value))
+        {
+            if (codePoint < 0x21 || (codePoint >= 0x7f && codePoint <= 0x9f))
+            {
+                return false;
+            }
+            if (codePoint >= 0x80 && (TextData.InRanges(codePoint, data.OtherSpaces) || TextData.InRanges(codePoint, data.FoldRemove)))
+            {
+                return false;
+            }
+            if (codePoint == 0x40)
+            {
+                if (at >= 0)
+                {
+                    return false;
+                }
+                at = length;
+            }
+            length++;
+        }
+        return length <= MaxEmailLength && at > 0 && at < length - 1;
+    }
+
+    /// <summary>True when every text in a parsed JSON value, keys included, is valid Unicode (no lone surrogate from an escape).</summary>
+    internal static bool IsUnicodeJson(object? value, int depth = 0)
+    {
+        switch (value)
+        {
+            case string text:
+                return SigningBytes.IsWellFormed(text);
+            case List<object?> list:
+                return depth <= 64 && list.All(item => IsUnicodeJson(item, depth + 1));
+            case Dictionary<string, object?> map:
+                return depth <= 64 && map.All(e => SigningBytes.IsWellFormed(e.Key) && IsUnicodeJson(e.Value, depth + 1));
+            default:
+                return true;
+        }
+    }
+
     private static SigningPerson? ReadPerson(object? value)
     {
         if (!Js.IsObject(value))
@@ -121,7 +177,8 @@ public sealed class SigningRequest
         }
         if (Equals(type, "user"))
         {
-            if (Get(v, "email") is not string email || email.Length > 254 || !Email.IsMatch(email))
+            // Printable characters only: an email goes into logs, chat messages and pages
+            if (Get(v, "email") is not string email || !IsEmail(email))
             {
                 return null;
             }
@@ -157,7 +214,7 @@ public sealed class SigningRequest
     {
         var id = Js.IsObject(value) && Signing.Documents.Matches(Signing.Documents.Id, Get(Js.Obj(value), "id")) ? (string)Js.Obj(value)["id"]! : string.Empty;
         var invalid = new ReadResult(null, id, Reason.InvalidRequest());
-        if (!Js.IsObject(value) || id.Length == 0)
+        if (!Js.IsObject(value) || id.Length == 0 || !IsUnicodeJson(value))
         {
             return invalid;
         }
@@ -206,8 +263,8 @@ public sealed class SigningRequest
         var texts = new List<string>();
         foreach (var text in Js.Arr(documents))
         {
-            // A longer text is refused later, as a document that isn't canonical; here only the type matters
-            if (text is not string t || t.Length > CanonicalJson.MaxBytes)
+            // Only the type matters here: a text that is too long is refused as a document that isn't canonical
+            if (text is not string t)
             {
                 return invalid;
             }
@@ -227,7 +284,7 @@ public sealed class SigningRequest
             }
             foreach (var token in Js.Arr(approvals))
             {
-                if (token is not string t || t.Length > MaxTokenLength)
+                if (token is not string t || SigningText.CodePointLength(t) > MaxTokenLength)
                 {
                     return invalid;
                 }
@@ -235,7 +292,7 @@ public sealed class SigningRequest
             }
         }
         var state = Get(v, "signer_state");
-        if (state is not null && (state is not string s || s.Length > MaxTokenLength))
+        if (state is not null && (state is not string s || SigningText.CodePointLength(s) > MaxTokenLength))
         {
             return invalid;
         }
@@ -267,6 +324,9 @@ public static class RouteChecks
     private static readonly Regex Group = new("^[0-9A-Fa-f]{1,4}\\z", RegexOptions.CultureInvariant);
     private static readonly Regex Bits = new("^[0-9]{1,3}\\z", RegexOptions.CultureInvariant);
 
+    /// <summary>How old or how far ahead the timestamp of a request to the signing route may be, in seconds.</summary>
+    public const long ToleranceSeconds = 300;
+
     /// <summary>The <c>Clikgate-Signature</c> value for a body.</summary>
     public static string RequestSignature(byte[] body, string requestKey, long timestamp)
     {
@@ -278,9 +338,10 @@ public static class RouteChecks
     /// Checks the <c>Clikgate-Signature</c> header: null when good, else <c>missing_signature</c>,
     /// <c>malformed_signature</c>, <c>timestamp_outside_tolerance</c> or <c>no_matching_signature</c>.
     /// </summary>
-    public static string? CheckRequestSignature(byte[] body, string? header, string requestKey, long nowSeconds, long tolerance = 300)
+    public static string? CheckRequestSignature(byte[] body, string? header, string requestKey, long nowSeconds)
     {
-        if (header is null || Js.Trim(header).Length == 0)
+        // Spaces and tabs only: what may stand around a part of a header never depends on the runtime
+        if (header is null || SigningText.TrimSpaces(header).Length == 0)
         {
             return "missing_signature";
         }
@@ -288,7 +349,7 @@ public static class RouteChecks
         var candidates = new List<string>();
         foreach (var part in header.Split(','))
         {
-            var trimmed = Js.Trim(part);
+            var trimmed = SigningText.TrimSpaces(part);
             var equals = trimmed.IndexOf('=');
             if (equals < 0)
             {
@@ -309,7 +370,8 @@ public static class RouteChecks
         {
             return "malformed_signature";
         }
-        if (tolerance > 0 && Math.Abs(nowSeconds - long.Parse(timestamp, CultureInfo.InvariantCulture)) > tolerance)
+        // Five minutes either way, always: the time check can't be turned off
+        if (Math.Abs(nowSeconds - long.Parse(timestamp, CultureInfo.InvariantCulture)) > ToleranceSeconds)
         {
             return "timestamp_outside_tolerance";
         }
@@ -463,7 +525,7 @@ public static class RouteChecks
         {
             return remoteAddress;
         }
-        var entries = (forwardedFor ?? string.Empty).Split(',').Select(Js.Trim).Where(e => e.Length > 0).ToList();
+        var entries = (forwardedFor ?? string.Empty).Split(',').Select(SigningText.TrimSpaces).Where(e => e.Length > 0).ToList();
         var index = entries.Count - trustedProxies;
         return index >= 0 && index < entries.Count ? entries[index] : null;
     }
