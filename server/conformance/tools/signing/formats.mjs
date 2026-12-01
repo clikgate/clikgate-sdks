@@ -649,7 +649,6 @@ function tables() {
     currency_signs: Array.from(data.CURRENCY_SIGNS),
     currency_words: data.CURRENCY_WORDS,
     currency_prefixes: data.CURRENCY_PREFIXES,
-    number_separators: Array.from(data.NUMBER_SEPARATORS),
     digit_letters: data.DIGIT_LETTERS,
     tld_list_version: data.TLD_LIST_VERSION,
     top_level_domains: data.TOP_LEVEL_DOMAINS,

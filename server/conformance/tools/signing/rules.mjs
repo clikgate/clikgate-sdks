@@ -497,6 +497,44 @@ function text() {
     // A short number at the end of a line and another at the start of the next are two numbers
     { text: 'Black Friday 2026\n5000 prizes to win', allow: [], domains: [], found: [] },
     { text: 'DM @fake_support or @payease', allow: ['@payease'], domains: [], found: [{ kind: 'social_handle', value: '@fake_support' }] },
+    // Whatever sign stands between the groups, a reader reads one number: up to three characters that are no
+    // letters, no digits and no currency signs, besides spaces and one line break
+    { text: "Call 0803:123:4567 or 0803'123'4567", allow: [], domains: [], found: [number('0803:123:4567'), number("0803'123'4567")] },
+    { text: 'Call 0803=123=4567 or 0803+123+4567', allow: [], domains: [], found: [number('0803=123=4567'), number('0803+123+4567')] },
+    { text: `Call 0803\\123\\4567 or 0803${C(0x2192)}123${C(0x2192)}4567`, allow: [], domains: [], found: [number('0803\\123\\4567'), number(`0803${C(0x2192)}123${C(0x2192)}4567`)] },
+    { text: 'Call 0803 -:- 123 -:- 4567', allow: [], domains: [], found: [number('0803 -:- 123 -:- 4567')] },
+    { text: 'Call 0803 -::- 123', allow: [], domains: [], found: [] },
+    { text: 'Call 0803x123x4567', allow: [], domains: [], found: [] },
+    // A dial code inside it is the finding
+    { text: 'Call 0803#123#4567', allow: [], domains: [], found: [{ kind: 'ussd_code', value: '#123#' }] },
+    // A count or an amount holds at most nine digits, in one group or with its thousands in threes
+    { text: 'Win ₦999,999,999 or 999 999 999 NGN. Over 123,456,789 customers', allow: [], domains: [], found: [] },
+    { text: 'Pay ₦5,000 to 2 012 345 678 NGN account (GTBank)', allow: [], domains: [], found: [number('2 012 345 678')] },
+    { text: 'Pay ₦5,000 to 2.012.345.678 NGN account (GTBank)', allow: [], domains: [], found: [number('2.012.345.678')] },
+    { text: 'Call 8 031 234 567 NGN', allow: [], domains: [], found: [number('8 031 234 567')] },
+    { text: 'Call ₦8 031 234 567', allow: [], domains: [], found: [number('8 031 234 567')] },
+    { text: 'Pay into 2,012,345,678 GTBank', allow: [], domains: [], found: [number('2,012,345,678')] },
+    { text: 'Call 2,348,031,234,567', allow: [], domains: [], found: [number('2,348,031,234,567')] },
+    // Times and dates, alone or two side by side
+    { text: 'Open 08:00-17:00, or 8:00 - 17:30 on Saturdays', allow: [], domains: [], found: [] },
+    { text: 'Ends 2026-12-31 23:59. Next: 23:59:59 31/12/2026', allow: [], domains: [], found: [] },
+    { text: 'From 01/12/2026 - 31/12/2026', allow: [], domains: [], found: [] },
+    { text: 'Call 08:03 12:34 56:07', allow: [], domains: [], found: [number('08:03 12:34 56:07')] },
+    { text: 'Call 24:00-17:00 or 08.00-17.00', allow: [], domains: [], found: [number('24:00-17:00'), number('08.00-17.00')] },
+    // A list of numbers is read as one number: write it with words between
+    { text: 'Sizes 36, 38, 40, 42, 44', allow: [], domains: [], found: [number('36, 38, 40, 42, 44')] },
+    // A web address after a dot, with a label of digits, or with the full stop of another script
+    { text: `Go to .evil.com, ..evil.com/x or ${C(0x2026)}evil.org`, allow: [], domains: [], found: [{ kind: 'web_address', value: 'evil.com' }, { kind: 'web_address', value: 'evil.com/x' }, { kind: 'web_address', value: 'evil.org' }] },
+    { text: 'Visit 123.com, 123-456.net or x.123.org', allow: [], domains: [], found: [{ kind: 'web_address', value: '123.com' }, { kind: 'web_address', value: '123-456.net' }, { kind: 'web_address', value: 'x.123.org' }] },
+    { text: `Visit evil${C(0x3002)}com or evil${C(0xff61)}net`, allow: [], domains: [], found: [{ kind: 'web_address', value: 'evil.com' }, { kind: 'web_address', value: 'evil.net' }] },
+    { text: 'Open at 5.am, closed at 10.pm, never at 100.pm', allow: [], domains: [], found: [{ kind: 'web_address', value: '100.pm' }] },
+    // A dial code with a letter for a digit, or written with spaces
+    { text: 'Dial *9O1# or * 901 #', allow: [], domains: [], found: [{ kind: 'ussd_code', value: '*9o1#' }, { kind: 'ussd_code', value: '* 901 #' }] },
+    { text: 'Win big* 500 #winners', allow: [], domains: [], found: [] },
+    // In the order a screen shows it: the same number, with its groups as a reader meets them
+    { text: `${C(0x5be)}4567${C(0x5be)}123${C(0x5be)}0803 ${C(0x5be)}call`, allow: [], domains: [], found: [number(`4567${C(0x5be)}123${C(0x5be)}0803`), number(`0803${C(0x5be)}123${C(0x5be)}4567`)] },
+    { text: `${C(0x5d0)} 4567 Call 0803`, allow: [], domains: [], found: [number('0803 4567')] },
+    { text: '{campaign_name}: {reward_amount} bonus', allow: [], domains: [], found: [number('{campaign_name}: {reward_amount}')] },
     // A placeholder stands for the digits its value can bring: an amount up to nine, a name up to four. Next to
     // the digits of the text, or to each other, they make a number that no shape excuses
     { text: 'Call 08031 {reward_amount} now', allow: [], domains: [], found: [number('08031 {reward_amount}')] },
