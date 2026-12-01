@@ -1,0 +1,280 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Clikgate\Signing;
+
+/**
+ * The documents that get signed: a message, a revocation notice and a "Check my setup" document, read from their
+ * canonical text with the strict reader.
+ *
+ * A read returns `['ok' => true, 'document' => JsonObject]` or `['ok' => false, 'problem' => ['code' => …,
+ * 'path' => …, 'detail' => …]]`, where `code` is `not_canonical`, `unsupported_document` or `invalid_document`,
+ * `path` a JSON pointer and `detail` the strict reader's own code.
+ *
+ * @phpstan-type Problem array{code: string, path?: string, detail?: string}
+ * @phpstan-type ReadResult array{ok: true, document: JsonObject}|array{ok: false, problem: Problem}
+ */
+final class Documents
+{
+    public const MAX_APPS = 50;
+    public const MAX_TIME = 253_402_300_799;
+    public const MAX_VERSION = 2_147_483_647;
+
+    private const ID = '/^[A-Za-z0-9_-]{1,64}$/D';
+    private const IDENTIFIER = '/^[A-Za-z0-9._-]{1,255}$/D';
+    private const VARIANT = '/^[a-z0-9_]{1,20}$/D';
+    private const KEY_ID = '/^[a-z2-7]{16}$/D';
+    private const NONCE = '/^[A-Za-z0-9_-]{16,64}$/D';
+    private const MESSAGE_KEYS = ['apps', 'message', 'message_id', 'mode', 'not_after', 'not_before', 'org', 'preview', 'type', 'v', 'variant', 'version'];
+    private const REVOCATION_KEYS = ['issued_at', 'org', 'revoked_kid', 'type', 'v'];
+    private const SETUP_CHECK_KEYS = ['mode', 'nonce', 'org', 'type', 'v'];
+    private const APP_KEYS = ['id', 'identifier', 'platform'];
+
+    /** @return array{ok: false, problem: Problem} */
+    private static function bad(string $path): array
+    {
+        return ['ok' => false, 'problem' => ['code' => 'invalid_document', 'path' => $path]];
+    }
+
+    /** @param list<string> $keys */
+    private static function hasExactly(JsonObject $object, array $keys): bool
+    {
+        if (\count($object) !== \count($keys)) {
+            return false;
+        }
+        foreach ($keys as $key) {
+            if (!$object->has($key)) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    public static function isInteger(mixed $value, int $low, int $high): bool
+    {
+        return \is_int($value) && $value >= $low && $value <= $high;
+    }
+
+    private static function matches(mixed $value, string $pattern): bool
+    {
+        return \is_string($value) && 1 === preg_match($pattern, $value);
+    }
+
+    /** @return ReadResult */
+    private static function parse(string $text): array
+    {
+        try {
+            $value = Canonical::parse($text);
+        } catch (CanonicalException $e) {
+            return ['ok' => false, 'problem' => ['code' => 'not_canonical', 'detail' => $e->errorCode]];
+        }
+        if (!$value instanceof JsonObject) {
+            return self::bad('');
+        }
+
+        return ['ok' => true, 'document' => $value];
+    }
+
+    /** @return Problem|null */
+    private static function header(JsonObject $object, string $type): ?array
+    {
+        // The version and type come first: a document of a later version or another kind is "unsupported"
+        if (1 !== $object->get('v') || $object->get('type') !== $type) {
+            return ['code' => 'unsupported_document', 'path' => 1 !== $object->get('v') ? '/v' : '/type'];
+        }
+
+        return null;
+    }
+
+    /** The type a canonical document says it is (`inapp_message`, `revocation`, `setup_check`, …), or null. */
+    public static function documentType(string $text): ?string
+    {
+        $parsed = self::parse($text);
+        if (!$parsed['ok']) {
+            return null;
+        }
+        $type = $parsed['document']->get('type');
+
+        return \is_string($type) ? $type : null;
+    }
+
+    /**
+     * Reads a message document from its canonical text. The header must have exactly the twelve keys, each of
+     * the right type; `message` must be an object with an integer `schema_version`.
+     *
+     * @return ReadResult
+     */
+    public static function readMessageDocument(string $text): array
+    {
+        $parsed = self::parse($text);
+        if (!$parsed['ok']) {
+            return $parsed;
+        }
+        $d = $parsed['document'];
+        $unsupported = self::header($d, 'inapp_message');
+        if (null !== $unsupported) {
+            return ['ok' => false, 'problem' => $unsupported];
+        }
+        if (!self::hasExactly($d, self::MESSAGE_KEYS)) {
+            return self::bad('');
+        }
+        if (!self::matches($d->get('org'), self::ID)) {
+            return self::bad('/org');
+        }
+        $mode = $d->get('mode');
+        if ('live' !== $mode && 'test' !== $mode) {
+            return self::bad('/mode');
+        }
+        $apps = $d->get('apps');
+        if ('all' !== $apps) {
+            if (!\is_array($apps) || \count($apps) < 1 || \count($apps) > self::MAX_APPS) {
+                return self::bad('/apps');
+            }
+            foreach (array_values($apps) as $i => $app) {
+                if (!$app instanceof JsonObject || !self::hasExactly($app, self::APP_KEYS)) {
+                    return self::bad("/apps/{$i}");
+                }
+                if (!self::matches($app->get('id'), self::ID)) {
+                    return self::bad("/apps/{$i}/id");
+                }
+                if ('android' !== $app->get('platform') && 'ios' !== $app->get('platform')) {
+                    return self::bad("/apps/{$i}/platform");
+                }
+                if (!self::matches($app->get('identifier'), self::IDENTIFIER)) {
+                    return self::bad("/apps/{$i}/identifier");
+                }
+            }
+        }
+        if (!self::matches($d->get('message_id'), self::ID)) {
+            return self::bad('/message_id');
+        }
+        if (!self::isInteger($d->get('version'), 1, self::MAX_VERSION)) {
+            return self::bad('/version');
+        }
+        $variant = $d->get('variant');
+        if (null !== $variant && !self::matches($variant, self::VARIANT)) {
+            return self::bad('/variant');
+        }
+        $preview = $d->get('preview');
+        if (!\is_bool($preview)) {
+            return self::bad('/preview');
+        }
+        // A preview is a Test document: it never exists in Live
+        if ($preview && 'test' !== $mode) {
+            return self::bad('/preview');
+        }
+        $notBefore = $d->get('not_before');
+        $notAfter = $d->get('not_after');
+        if (null !== $notBefore && !self::isInteger($notBefore, 0, self::MAX_TIME)) {
+            return self::bad('/not_before');
+        }
+        if (null !== $notAfter && !self::isInteger($notAfter, 0, self::MAX_TIME)) {
+            return self::bad('/not_after');
+        }
+        if (\is_int($notBefore) && \is_int($notAfter) && $notBefore >= $notAfter) {
+            return self::bad('/not_after');
+        }
+        $message = $d->get('message');
+        if (!$message instanceof JsonObject) {
+            return self::bad('/message');
+        }
+        if (!self::isInteger($message->get('schema_version'), 1, self::MAX_VERSION)) {
+            return self::bad('/message/schema_version');
+        }
+
+        return ['ok' => true, 'document' => $d];
+    }
+
+    /**
+     * Reads a revocation notice: exactly `issued_at`, `org`, `revoked_kid`, `type`, `v`.
+     *
+     * @return ReadResult
+     */
+    public static function readRevocationNotice(string $text): array
+    {
+        $parsed = self::parse($text);
+        if (!$parsed['ok']) {
+            return $parsed;
+        }
+        $d = $parsed['document'];
+        $unsupported = self::header($d, 'revocation');
+        if (null !== $unsupported) {
+            return ['ok' => false, 'problem' => $unsupported];
+        }
+        if (!self::hasExactly($d, self::REVOCATION_KEYS)) {
+            return self::bad('');
+        }
+        if (!self::matches($d->get('org'), self::ID)) {
+            return self::bad('/org');
+        }
+        if (!self::matches($d->get('revoked_kid'), self::KEY_ID)) {
+            return self::bad('/revoked_kid');
+        }
+        if (!self::isInteger($d->get('issued_at'), 0, self::MAX_TIME)) {
+            return self::bad('/issued_at');
+        }
+
+        return ['ok' => true, 'document' => $d];
+    }
+
+    /** The canonical text of a revocation notice. */
+    public static function writeRevocationNotice(string $org, string $revokedKeyId, int $issuedAt): string
+    {
+        $text = Canonical::canonicalize(['v' => 1, 'type' => 'revocation', 'org' => $org, 'revoked_kid' => $revokedKeyId, 'issued_at' => $issuedAt]);
+        if (!self::readRevocationNotice($text)['ok']) {
+            throw new \InvalidArgumentException('not a valid revocation notice');
+        }
+
+        return $text;
+    }
+
+    /**
+     * Reads a "Check my setup" document: exactly `mode`, `nonce`, `org`, `type`, `v`.
+     *
+     * @return ReadResult
+     */
+    public static function readSetupCheck(string $text): array
+    {
+        $parsed = self::parse($text);
+        if (!$parsed['ok']) {
+            return $parsed;
+        }
+        $d = $parsed['document'];
+        $unsupported = self::header($d, 'setup_check');
+        if (null !== $unsupported) {
+            return ['ok' => false, 'problem' => $unsupported];
+        }
+        if (!self::hasExactly($d, self::SETUP_CHECK_KEYS)) {
+            return self::bad('');
+        }
+        if (!self::matches($d->get('org'), self::ID)) {
+            return self::bad('/org');
+        }
+        if ('live' !== $d->get('mode') && 'test' !== $d->get('mode')) {
+            return self::bad('/mode');
+        }
+        if (!self::matches($d->get('nonce'), self::NONCE)) {
+            return self::bad('/nonce');
+        }
+
+        return ['ok' => true, 'document' => $d];
+    }
+
+    /**
+     * One hash for all the documents of a request, in order: SHA-256 over the SHA-256 of each document.
+     *
+     * @param list<string> $documents
+     */
+    public static function documentsDigest(array $documents): string
+    {
+        return bin2hex(Bytes::sha256(...array_map(static fn(string $text): string => Bytes::sha256($text), $documents)));
+    }
+
+    /** One step of a JSON pointer (RFC 6901). */
+    public static function pointer(string $path, string|int $key): string
+    {
+        return $path . '/' . str_replace(['~', '/'], ['~0', '~1'], (string) $key);
+    }
+}

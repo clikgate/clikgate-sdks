@@ -1,0 +1,585 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Clikgate\Signing;
+
+/**
+ * The checks a message goes through before it is signed. The structural checks always run; the organisation's
+ * rules run unless the mode is `automatic`.
+ *
+ * @phpstan-import-type Reason from Reasons
+ * @phpstan-import-type Where from Reasons
+ * @phpstan-import-type Parameter from Address
+ * @phpstan-import-type AppPath from Address
+ */
+final class MessageCheck
+{
+    private const ID = '/^[A-Za-z0-9_-]{1,64}$/D';
+    private const SHA256 = '/^[0-9a-f]{64}$/D';
+    private const LANGUAGE = '/^[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8})*$/D';
+    /** A text that starts like an address: `scheme://`, `//host`, or one of the schemes that need no slashes. */
+    private const ADDRESS_LIKE = '/^([A-Za-z][A-Za-z0-9+.-]*:\/\/|\/\/|(javascript|data|vbscript|file|blob|about|intent|tel|sms|smsto|mailto|geo|market):)/i';
+    /** The largest image variant a document may list, in bytes. */
+    public const MAX_ASSET_BYTES = 10_485_760;
+    private const MAX_VALUE_LENGTH = 500;
+    private const ACTION_FIELDS = [
+        'deep_link' => ['type', 'path', 'fallback'],
+        'clikgate_link' => ['type', 'link_id'],
+        'web' => ['type', 'url', 'open_in', 'add_utm'],
+        'message' => ['type', 'message_id'],
+        'referral_invite' => ['type', 'program_id'],
+        'custom' => ['type', 'key', 'values'],
+        'close' => ['type'],
+    ];
+
+    /** @var list<Reason> */
+    private array $found = [];
+
+    private function __construct(private readonly Rules $rules, private readonly int $document, private readonly bool $enforce) {}
+
+    /**
+     * Checks one message document. With `$enforce` false (the `automatic` mode) only the structure is checked.
+     * Returns every reason found, in document order; an empty list means the document may be signed.
+     *
+     * @return list<Reason>
+     */
+    public static function check(JsonObject $document, Rules $rules, int $index, bool $enforce): array
+    {
+        $check = new self($rules, $index, $enforce);
+        $message = $document->get('message');
+        if (!$message instanceof JsonObject) {
+            return [Reasons::invalidDocument(['document' => $index, 'path' => '/message'])];
+        }
+        if (!\in_array($message->get('schema_version'), Data::SCHEMA_VERSIONS, true)) {
+            return [Reasons::unsupportedSchemaVersion(['document' => $index, 'path' => '/message/schema_version'])];
+        }
+        $links = $check->links($message->has('links') ? $message->get('links') : new Absent());
+        /** @var array<string, true> $used */
+        $used = [];
+        foreach ($message as $key => $value) {
+            $path = Documents::pointer('/message', $key);
+            if ('links' === $key || 'assets' === $key) {
+                continue;
+            }
+            if ('translations' === $key) {
+                $check->texts($value, $path, true);
+            } elseif ('placeholder_fallbacks' === $key) {
+                $check->texts($value, $path, false);
+            } elseif ('content' === $key || 'image_overrides' === $key) {
+                $check->walk($value, $path, $links, $used);
+            } else {
+                $none = null;
+                $check->walk($value, $path, $links, $none);
+            }
+        }
+        /** @var array<string, true> $used */
+        $overrides = $message->get('image_overrides');
+        if ($overrides instanceof JsonObject) {
+            self::collectOverrides($overrides, '/message/image_overrides', $used);
+        }
+        $check->assets($message->has('assets') ? $message->get('assets') : new Absent(), $used);
+
+        return $check->found;
+    }
+
+    /** @param array<string, true> $used */
+    private static function collectOverrides(mixed $value, string $path, array &$used): void
+    {
+        if (\is_string($value)) {
+            $used["{$value}\n{$path}"] = true;
+        } elseif ($value instanceof JsonObject) {
+            foreach ($value as $key => $item) {
+                self::collectOverrides($item, Documents::pointer($path, $key), $used);
+            }
+        }
+    }
+
+    /** @return Where */
+    private function at(string $path, ?string $language = null): array
+    {
+        return null === $language ? ['document' => $this->document, 'path' => $path] : ['document' => $this->document, 'path' => $path, 'language' => $language];
+    }
+
+    // TEXT
+
+    private function text(string $value, string $path, ?string $language, bool $placeholders): void
+    {
+        if (!$this->enforce) {
+            return;
+        }
+        $where = $this->at($path, $language);
+        if ($placeholders) {
+            foreach (Text::placeholdersIn($value) as $name) {
+                if (!\in_array($name, $this->rules->placeholders, true)) {
+                    $this->found[] = Reasons::placeholderNotAllowed($where, $name);
+                }
+            }
+        }
+        foreach (Text::secretRequests($value, $this->rules->requests, $this->rules->words) as $words) {
+            $this->found[] = Reasons::secretRequest($where, $words);
+        }
+        foreach (Text::blockedWords($value, $this->rules->words) as $word) {
+            $this->found[] = Reasons::blockedWord($where, $word);
+        }
+        foreach (Text::contactDetails($value, $this->rules->contacts) as $item) {
+            $this->found[] = Reasons::contactDetails($where, $item['kind'], $item['value']);
+        }
+    }
+
+    private function languageAllowed(string $code): bool
+    {
+        $allowed = $this->rules->languages;
+        if (null === $allowed) {
+            return true;
+        }
+        $lower = strtolower($code);
+        foreach ($allowed as $item) {
+            if ($lower === $item || str_starts_with($lower, "{$item}-")) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /** `{language: {id: text}}` (translations) or `{name: {language: text}}` (placeholder fallbacks). */
+    private function texts(mixed $value, string $path, bool $languageFirst): void
+    {
+        if (!$value instanceof JsonObject) {
+            $this->found[] = Reasons::invalidDocument($this->at($path));
+
+            return;
+        }
+        foreach ($value as $outer => $group) {
+            $groupPath = Documents::pointer($path, $outer);
+            if (!$group instanceof JsonObject || ($languageFirst && 1 !== preg_match(self::LANGUAGE, $outer))) {
+                $this->found[] = Reasons::invalidDocument($this->at($groupPath));
+                continue;
+            }
+            if ($languageFirst && $this->enforce && !$this->languageAllowed($outer)) {
+                $this->found[] = Reasons::languageNotAllowed($this->at($groupPath, $outer), $outer);
+            }
+            foreach ($group as $inner => $text) {
+                $textPath = Documents::pointer($groupPath, $inner);
+                $language = $languageFirst ? $outer : $inner;
+                if (!\is_string($text) || 1 !== preg_match(self::LANGUAGE, $language)) {
+                    $this->found[] = Reasons::invalidDocument($this->at($textPath));
+                    continue;
+                }
+                // A fallback is shown as it is: it holds no placeholders of its own
+                $this->text($text, $textPath, $language, $languageFirst);
+            }
+        }
+    }
+
+    // ADDRESSES
+
+    /** @param list<Parameter> $parameters */
+    private function placeholders(array $parameters, string $path): void
+    {
+        foreach ($parameters as $parameter) {
+            foreach (Text::placeholdersIn($parameter['value']) as $name) {
+                if (!\in_array($name, $this->rules->placeholders, true)) {
+                    $this->found[] = Reasons::placeholderNotAllowed($this->at($path), $name);
+                }
+            }
+        }
+    }
+
+    private function web(string $address, string $path): void
+    {
+        $read = Address::readWebAddress($address);
+        if (!$read['ok']) {
+            $this->found[] = Reasons::invalidWebAddress($this->at($path), $address, $read['problem']);
+
+            return;
+        }
+        if (!$this->enforce) {
+            return;
+        }
+        $value = $read['value'];
+        if (!Address::domainAllowed($value['host'], $this->rules->domains)) {
+            $this->found[] = Reasons::domainNotAllowed($this->at($path), $value['host']);
+
+            return;
+        }
+        foreach ($value['parameters'] as $parameter) {
+            if (!\in_array($parameter['name'], Data::UTM_PARAMETERS, true) && !\in_array($parameter['name'], $this->rules->webParameters, true)) {
+                $this->found[] = Reasons::webParameterNotAllowed($this->at($path), $value['host'], $parameter['name']);
+            }
+        }
+        $this->placeholders($value['parameters'], $path);
+    }
+
+    /** @param AppPath $value */
+    private function appPath(array $value, string $path): void
+    {
+        if (!$this->enforce) {
+            return;
+        }
+        $written = '/' . implode('/', $value['segments']);
+        $names = Address::pathParameters($value['segments'], $this->rules->paths);
+        if (null === $names) {
+            if ('refuse' === $this->rules->otherPaths) {
+                $this->found[] = Reasons::pathNotAllowed($this->at($path), $written);
+
+                return;
+            }
+            // Not listed: allowed as a plain page, with nothing that could pre-fill a recipient or an account
+            foreach ($value['segments'] as $segment) {
+                if (Address::digitCount($segment) >= 7) {
+                    $this->found[] = Reasons::pathNumberNotAllowed($this->at($path), $written);
+                    break;
+                }
+            }
+            foreach ($value['parameters'] as $parameter) {
+                $this->found[] = Reasons::pathParameterNotAllowed($this->at($path), $written, $parameter['name']);
+            }
+
+            return;
+        }
+        if (!\in_array('*', $names, true)) {
+            foreach ($value['parameters'] as $parameter) {
+                if (!\in_array($parameter['name'], $names, true)) {
+                    $this->found[] = Reasons::pathParameterNotAllowed($this->at($path), $written, $parameter['name']);
+                }
+            }
+        }
+        $this->placeholders($value['parameters'], $path);
+    }
+
+    /**
+     * A deep link: an app path, an app link on the app's own scheme, or an https link on an allowed domain.
+     *
+     * @param list<Parameter> $extra
+     */
+    private function deepLink(string $address, string $path, array $extra = []): void
+    {
+        if (str_starts_with($address, '/')) {
+            $read = Address::readAppPath($address);
+        } elseif (str_starts_with($address, 'https://')) {
+            $web = Address::readWebAddress($address);
+            if (!$web['ok']) {
+                $this->found[] = Reasons::invalidWebAddress($this->at($path), $address, $web['problem']);
+
+                return;
+            }
+            if ($this->enforce && !Address::domainAllowed($web['value']['host'], $this->rules->domains)) {
+                $this->found[] = Reasons::domainNotAllowed($this->at($path), $web['value']['host']);
+
+                return;
+            }
+            // The phone hands the link to the app, so its path and parameters follow the app path rules too
+            $query = implode('&', array_map(static fn(array $item): string => "{$item['name']}={$item['value']}", $web['value']['parameters']));
+            $read = null === $web['value']['fragment']
+                ? Address::readAppPath(('' === $web['value']['path'] ? '/' : $web['value']['path']) . ('' === $query ? '' : "?{$query}"))
+                : ['ok' => false, 'problem' => 'fragment'];
+        } else {
+            $scheme = Address::schemeOf($address);
+            if (null === $scheme) {
+                $this->found[] = Reasons::invalidAppAddress($this->at($path), $address);
+
+                return;
+            }
+            if ($this->enforce && !\in_array($scheme, $this->rules->schemes, true)) {
+                $this->found[] = Reasons::schemeNotAllowed($this->at($path), $scheme);
+
+                return;
+            }
+            $read = Address::readAppLink($address);
+        }
+        if (!$read['ok']) {
+            $this->found[] = Reasons::invalidAppAddress($this->at($path), $address);
+
+            return;
+        }
+        $all = $read['value']['parameters'];
+        foreach ($extra as $parameter) {
+            foreach ($all as $item) {
+                if ($item['name'] === $parameter['name']) {
+                    $this->found[] = Reasons::invalidAppAddress($this->at($path), $address);
+
+                    return;
+                }
+            }
+            $all[] = $parameter;
+        }
+        $this->appPath(['segments' => $read['value']['segments'], 'parameters' => $all], $path);
+    }
+
+    // ACTIONS
+
+    private function action(mixed $value, string $path, ?JsonObject $links): void
+    {
+        if (!$value instanceof JsonObject) {
+            $this->found[] = Reasons::invalidAction($this->at($path));
+
+            return;
+        }
+        $type = $value->get('type');
+        if (!\is_string($type)) {
+            $this->found[] = Reasons::invalidAction($this->at($path));
+
+            return;
+        }
+        $fields = self::ACTION_FIELDS[$type] ?? null;
+        if (null === $fields) {
+            $this->found[] = Reasons::unknownAction($this->at(Documents::pointer($path, 'type')), $type);
+
+            return;
+        }
+        foreach ($value->keys() as $key) {
+            if (!\in_array($key, $fields, true)) {
+                $this->found[] = Reasons::invalidAction($this->at($path));
+
+                return;
+            }
+        }
+        if ('deep_link' === $type) {
+            $target = $value->get('path');
+            if (!\is_string($target)) {
+                $this->found[] = Reasons::invalidAction($this->at(Documents::pointer($path, 'path')));
+            } else {
+                $this->deepLink($target, Documents::pointer($path, 'path'));
+            }
+            $fallback = $value->get('fallback');
+            if (null !== $fallback) {
+                $fallbackPath = Documents::pointer($path, 'fallback');
+                if (!$fallback instanceof JsonObject || 1 !== \count($fallback)) {
+                    $this->found[] = Reasons::invalidAction($this->at($fallbackPath));
+                } elseif (\is_string($fallback->get('path'))) {
+                    $this->deepLink($fallback->get('path'), Documents::pointer($fallbackPath, 'path'));
+                } elseif (\is_string($fallback->get('url'))) {
+                    $this->web($fallback->get('url'), Documents::pointer($fallbackPath, 'url'));
+                } else {
+                    $this->found[] = Reasons::invalidAction($this->at($fallbackPath));
+                }
+            }
+        } elseif ('web' === $type) {
+            $url = $value->get('url');
+            if (!\is_string($url)) {
+                $this->found[] = Reasons::invalidAction($this->at(Documents::pointer($path, 'url')));
+            } else {
+                $this->web($url, Documents::pointer($path, 'url'));
+            }
+            if ($value->has('open_in') && 'in_app' !== $value->get('open_in') && 'browser' !== $value->get('open_in')) {
+                $this->found[] = Reasons::invalidAction($this->at(Documents::pointer($path, 'open_in')));
+            }
+            if ($value->has('add_utm') && !\is_bool($value->get('add_utm'))) {
+                $this->found[] = Reasons::invalidAction($this->at(Documents::pointer($path, 'add_utm')));
+            }
+        } elseif ('clikgate_link' === $type) {
+            $id = $value->get('link_id');
+            if (!\is_string($id) || 1 !== preg_match(self::ID, $id)) {
+                $this->found[] = Reasons::invalidAction($this->at(Documents::pointer($path, 'link_id')));
+            } elseif (null === $links || !$links->get($id) instanceof JsonObject) {
+                $this->found[] = Reasons::linkNotListed($this->at(Documents::pointer($path, 'link_id')), $id);
+            }
+        } elseif ('message' === $type) {
+            $id = $value->get('message_id');
+            if (!\is_string($id) || 1 !== preg_match(self::ID, $id)) {
+                $this->found[] = Reasons::invalidAction($this->at(Documents::pointer($path, 'message_id')));
+            }
+        } elseif ('referral_invite' === $type) {
+            $program = $value->get('program_id');
+            if (null !== $program && (!\is_string($program) || 1 !== preg_match(self::ID, $program))) {
+                $this->found[] = Reasons::invalidAction($this->at(Documents::pointer($path, 'program_id')));
+            }
+        } elseif ('custom' === $type) {
+            $this->custom($value, $path);
+        }
+    }
+
+    private function custom(JsonObject $value, string $path): void
+    {
+        $key = $value->get('key');
+        if (!\is_string($key) || 1 !== preg_match(Address::CUSTOM_ACTION_KEY, $key)) {
+            $this->found[] = Reasons::invalidAction($this->at(Documents::pointer($path, 'key')));
+
+            return;
+        }
+        $values = $value->get('values');
+        if (null !== $values && !$values instanceof JsonObject) {
+            $this->found[] = Reasons::invalidAction($this->at(Documents::pointer($path, 'values')));
+
+            return;
+        }
+        $pattern = null;
+        foreach ($this->rules->customActions as $item) {
+            if ($item['key'] === $key) {
+                $pattern = $item;
+                break;
+            }
+        }
+        if ($this->enforce && null === $pattern) {
+            $this->found[] = Reasons::customActionNotAllowed($this->at(Documents::pointer($path, 'key')), $key);
+
+            return;
+        }
+        foreach ($values ?? new JsonObject() as $name => $item) {
+            $valuePath = Documents::pointer(Documents::pointer($path, 'values'), $name);
+            $scalar = \is_string($item) || \is_int($item) || $item instanceof Decimal || \is_bool($item);
+            if (1 !== preg_match(Address::CUSTOM_ACTION_KEY, $name) || !$scalar || (\is_string($item) && Bytes::utf16Length($item) > self::MAX_VALUE_LENGTH)) {
+                $this->found[] = Reasons::invalidAction($this->at($valuePath));
+                continue;
+            }
+            if ($this->enforce && null !== $pattern && !\in_array('*', $pattern['values'], true) && !\in_array($name, $pattern['values'], true)) {
+                $this->found[] = Reasons::customValueNotAllowed($this->at($valuePath), $key, $name);
+                continue;
+            }
+            if (\is_string($item)) {
+                $this->text($item, $valuePath, null, true);
+            }
+        }
+    }
+
+    // THE REST OF THE MESSAGE
+
+    /**
+     * Walks a part of the message: actions go to the action rules, any other text must not be an address.
+     *
+     * @param array<string, true>|null $assets
+     */
+    private function walk(mixed $value, string $path, ?JsonObject $links, ?array &$assets): void
+    {
+        if (\is_string($value)) {
+            if (1 === preg_match(self::ADDRESS_LIKE, $value)) {
+                $this->found[] = Reasons::addressOutsideAction($this->at($path), $value);
+            }
+
+            return;
+        }
+        if (\is_array($value)) {
+            foreach ($value as $index => $item) {
+                $this->walk($item, Documents::pointer($path, $index), $links, $assets);
+            }
+
+            return;
+        }
+        if (!$value instanceof JsonObject) {
+            return;
+        }
+        foreach ($value as $key => $item) {
+            $itemPath = Documents::pointer($path, $key);
+            if ('action' === $key || 'tap_action' === $key) {
+                if (null !== $item) {
+                    $this->action($item, $itemPath, $links);
+                }
+                continue;
+            }
+            if (null !== $assets && ('asset_id' === $key || 'image' === $key) && \is_string($item)) {
+                $assets["{$item}\n{$itemPath}"] = true;
+            }
+            $this->walk($item, $itemPath, $links, $assets);
+        }
+    }
+
+    /** @param array<string, true> $used */
+    private function assets(mixed $value, array $used): void
+    {
+        $listed = $value instanceof JsonObject ? $value : null;
+        if (!$value instanceof Absent && null === $listed) {
+            $this->found[] = Reasons::invalidDocument($this->at('/message/assets'));
+        }
+        foreach ($listed ?? new JsonObject() as $id => $asset) {
+            $path = Documents::pointer('/message/assets', $id);
+            $variants = $asset instanceof JsonObject ? $asset->get('variants') : null;
+            if (1 !== preg_match(self::ID, $id) || !$variants instanceof JsonObject || 0 === \count($variants)) {
+                $this->found[] = Reasons::invalidAsset($this->at($path), $id);
+                continue;
+            }
+            foreach ($variants as $density => $variant) {
+                $ok = $variant instanceof JsonObject
+                    && \is_string($variant->get('sha256'))
+                    && 1 === preg_match(self::SHA256, $variant->get('sha256'))
+                    && \is_int($variant->get('bytes'))
+                    && $variant->get('bytes') >= 1
+                    && $variant->get('bytes') <= self::MAX_ASSET_BYTES;
+                if (!$ok) {
+                    $this->found[] = Reasons::invalidAsset($this->at(Documents::pointer(Documents::pointer($path, 'variants'), $density)), $id);
+                }
+            }
+        }
+        foreach (array_keys($used) as $entry) {
+            $parts = explode("\n", (string) $entry);
+            $id = $parts[0];
+            $path = $parts[1] ?? '';
+            if (null === $listed || !$listed->get($id) instanceof JsonObject) {
+                $this->found[] = Reasons::assetNotListed($this->at($path), $id);
+            }
+        }
+    }
+
+    private function links(mixed $value): ?JsonObject
+    {
+        if ($value instanceof Absent) {
+            return null;
+        }
+        if (!$value instanceof JsonObject) {
+            $this->found[] = Reasons::invalidDocument($this->at('/message/links'));
+
+            return null;
+        }
+        foreach ($value as $id => $link) {
+            $path = Documents::pointer('/message/links', $id);
+            if (1 !== preg_match(self::ID, $id) || !$link instanceof JsonObject || 2 !== \count($link) || !$link->has('deep_link') || !$link->has('web_url')) {
+                $this->found[] = Reasons::invalidLink($this->at($path), $id);
+                continue;
+            }
+            $deep = $link->get('deep_link');
+            $web = $link->get('web_url');
+            if (null === $deep && null === $web) {
+                $this->found[] = Reasons::invalidLink($this->at($path), $id);
+                continue;
+            }
+            if (null !== $web) {
+                if (!\is_string($web)) {
+                    $this->found[] = Reasons::invalidLink($this->at(Documents::pointer($path, 'web_url')), $id);
+                } else {
+                    $this->web($web, Documents::pointer($path, 'web_url'));
+                }
+            }
+            if (null !== $deep) {
+                $deepPath = Documents::pointer($path, 'deep_link');
+                $data = $deep instanceof JsonObject ? $deep->get('data') : null;
+                $shape = $deep instanceof JsonObject && 2 === \count($deep) && \is_string($deep->get('path')) && $data instanceof JsonObject;
+                if (!$shape) {
+                    $this->found[] = Reasons::invalidLink($this->at($deepPath), $id);
+                    continue;
+                }
+                // What the link hands the app besides the path counts as that path's parameters
+                $extra = [];
+                $fine = true;
+                foreach ($data as $name => $item) {
+                    $scalar = null === $item || \is_int($item) || $item instanceof Decimal || \is_bool($item) || (\is_string($item) && Bytes::utf16Length($item) <= self::MAX_VALUE_LENGTH);
+                    if (1 !== preg_match('/^[A-Za-z0-9._~-]{1,100}$/D', $name) || !$scalar) {
+                        $fine = false;
+                    } else {
+                        $extra[] = ['name' => $name, 'value' => \is_string($item) ? '' : self::stringOf($item)];
+                    }
+                }
+                if (!$fine) {
+                    $this->found[] = Reasons::invalidLink($this->at(Documents::pointer($deepPath, 'data')), $id);
+                } else {
+                    $this->deepLink((string) $deep->get('path'), Documents::pointer($deepPath, 'path'), $extra);
+                }
+            }
+        }
+
+        return $value;
+    }
+
+    /** `String(value)` for a number, a boolean or null. */
+    private static function stringOf(mixed $value): string
+    {
+        return match (true) {
+            null === $value => 'null',
+            true === $value => 'true',
+            false === $value => 'false',
+            $value instanceof Decimal => $value->text,
+            \is_int($value) => (string) $value,
+            default => '',
+        };
+    }
+}

@@ -1,0 +1,425 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Clikgate\Signing;
+
+/**
+ * Why a request isn't signed. Each reason has a fixed code and one plain sentence for the person who pressed
+ * Publish. The sentences are part of the contract: every Clikgate SDK writes the same words.
+ *
+ * A reason is `['code' => …, 'message' => …]` plus, when they apply, `document` (which of the request's
+ * documents), `path` (a JSON pointer), `language`, `value` (the part refused) and `kind` (for contact details).
+ *
+ * @phpstan-type Reason array{code: string, message: string, document?: int, path?: string, language?: string, value?: string, kind?: string}
+ * @phpstan-type Where array{document?: int, path?: string, language?: string}
+ */
+final class Reasons
+{
+    public const MAX_VALUE = 120;
+    public const MAX_REASONS = 20;
+    private const CONTACT_WORDS = [
+        'phone_or_account_number' => 'a phone or account number',
+        'ussd_code' => 'a dial code',
+        'email_address' => 'an email address',
+        'web_address' => 'a web address',
+        'social_handle' => 'a social media name',
+    ];
+
+    public static function cut(string $value): string
+    {
+        $chars = Bytes::chars($value);
+
+        return \count($chars) > self::MAX_VALUE ? implode('', \array_slice($chars, 0, self::MAX_VALUE)) . '…' : $value;
+    }
+
+    /** "English", "Yoruba", or the code itself for a language without a listed name. */
+    public static function languageName(string $code): string
+    {
+        $names = Data::LANGUAGE_NAMES;
+
+        return $names[strtolower($code)] ?? $names[strtolower(explode('-', $code)[0])] ?? $code;
+    }
+
+    /** @param Where $where */
+    private static function textOf(array $where): string
+    {
+        return isset($where['language']) ? 'The ' . self::languageName($where['language']) . ' text' : 'The text';
+    }
+
+    /**
+     * @param Where $where
+     *
+     * @return Reason
+     */
+    private static function make(string $code, string $message, array $where = [], ?string $value = null, ?string $kind = null): array
+    {
+        $reason = ['code' => $code, 'message' => $message];
+        if (isset($where['document'])) {
+            $reason['document'] = $where['document'];
+        }
+        if (isset($where['path'])) {
+            $reason['path'] = $where['path'];
+        }
+        if (isset($where['language'])) {
+            $reason['language'] = $where['language'];
+        }
+        if (null !== $value) {
+            $reason['value'] = self::cut($value);
+        }
+        if (null !== $kind) {
+            $reason['kind'] = $kind;
+        }
+
+        return $reason;
+    }
+
+    /** @return Reason */
+    public static function invalidRequest(): array
+    {
+        return self::make('invalid_request', "Clikgate sent a signing request the signing service can't read");
+    }
+
+    /** @return Reason */
+    public static function unsupportedProtocol(): array
+    {
+        return self::make('unsupported_protocol', 'This request needs a newer version of the signing service');
+    }
+
+    /** @return Reason */
+    public static function requestExpired(): array
+    {
+        return self::make('request_expired', 'This signing request is too old. Publish again');
+    }
+
+    /**
+     * @param Where $where
+     *
+     * @return Reason
+     */
+    public static function organizationMismatch(array $where = []): array
+    {
+        return self::make('organization_mismatch', 'This request is for another organisation', $where);
+    }
+
+    /** @return Reason */
+    public static function publisherNotAllowed(): array
+    {
+        return self::make('publisher_not_allowed', "Your signing rules don't let this account publish in-app messages");
+    }
+
+    /** @return Reason */
+    public static function rateLimited(): array
+    {
+        return self::make('rate_limited', 'Your signing service is receiving too many requests. Try again later');
+    }
+
+    /** @return Reason */
+    public static function noKeyForMode(string $mode): array
+    {
+        return self::make('no_key_for_mode', "Your signing service has no {$mode} key", [], $mode);
+    }
+
+    /** @return Reason */
+    public static function signingKeyRevoked(): array
+    {
+        return self::make('signing_key_revoked', 'Your signing key was replaced. Ask your engineers to finish the key change on the signing server');
+    }
+
+    /**
+     * @param Where $where
+     *
+     * @return Reason
+     */
+    public static function notCanonical(array $where): array
+    {
+        return self::make('not_canonical', "Clikgate sent a message the signing service can't read exactly", $where);
+    }
+
+    /**
+     * @param Where $where
+     *
+     * @return Reason
+     */
+    public static function unsupportedDocument(array $where): array
+    {
+        return self::make('unsupported_document', 'This message needs a newer version of the signing service', $where);
+    }
+
+    /**
+     * @param Where $where
+     *
+     * @return Reason
+     */
+    public static function invalidDocument(array $where): array
+    {
+        return self::make('invalid_document', "Clikgate sent a message with a part the signing service can't accept", $where);
+    }
+
+    /**
+     * @param Where $where
+     *
+     * @return Reason
+     */
+    public static function modeMismatch(array $where): array
+    {
+        return self::make('mode_mismatch', "A Test message and a Live message can't be signed as each other", $where);
+    }
+
+    /**
+     * @param Where $where
+     *
+     * @return Reason
+     */
+    public static function alreadyEnded(array $where): array
+    {
+        return self::make('already_ended', "This message's end date has already passed", $where);
+    }
+
+    /**
+     * @param Where $where
+     *
+     * @return Reason
+     */
+    public static function unsupportedSchemaVersion(array $where): array
+    {
+        return self::make('unsupported_schema_version', 'This message uses a newer layout than the signing service knows. Update the Clikgate SDK on your signing server', $where);
+    }
+
+    /**
+     * @param Where $where
+     *
+     * @return Reason
+     */
+    public static function assetNotListed(array $where, string $id): array
+    {
+        return self::make('asset_not_listed', 'An image in this message has no checksum to sign: ' . self::cut($id), $where, $id);
+    }
+
+    /**
+     * @param Where $where
+     *
+     * @return Reason
+     */
+    public static function invalidAsset(array $where, string $id): array
+    {
+        return self::make('invalid_asset', "An image's details can't be signed: " . self::cut($id), $where, $id);
+    }
+
+    /**
+     * @param Where $where
+     *
+     * @return Reason
+     */
+    public static function linkNotListed(array $where, string $id): array
+    {
+        return self::make('link_not_listed', 'A Clikgate link in this message has no destination to sign: ' . self::cut($id), $where, $id);
+    }
+
+    /**
+     * @param Where $where
+     *
+     * @return Reason
+     */
+    public static function invalidLink(array $where, string $id): array
+    {
+        return self::make('invalid_link', "A Clikgate link's destination can't be signed: " . self::cut($id), $where, $id);
+    }
+
+    /**
+     * @param Where $where
+     *
+     * @return Reason
+     */
+    public static function domainNotAllowed(array $where, string $host): array
+    {
+        return self::make('domain_not_allowed', 'Link not on your allowed domains: ' . self::cut($host), $where, $host);
+    }
+
+    /**
+     * @param Where $where
+     *
+     * @return Reason
+     */
+    public static function invalidWebAddress(array $where, string $address, string $problem): array
+    {
+        return self::make(
+            'invalid_address',
+            'not_https' === $problem ? 'Only https web addresses can be used: ' . self::cut($address) : "This web address can't be used: " . self::cut($address),
+            $where,
+            $address,
+        );
+    }
+
+    /**
+     * @param Where $where
+     *
+     * @return Reason
+     */
+    public static function invalidAppAddress(array $where, string $address): array
+    {
+        return self::make('invalid_address', "This app page can't be used: " . self::cut($address), $where, $address);
+    }
+
+    /**
+     * @param Where $where
+     *
+     * @return Reason
+     */
+    public static function webParameterNotAllowed(array $where, string $host, string $name): array
+    {
+        return self::make('parameter_not_allowed', 'The web address on ' . self::cut($host) . ' can\'t carry "' . self::cut($name) . '"', $where, $name);
+    }
+
+    /**
+     * @param Where $where
+     *
+     * @return Reason
+     */
+    public static function pathParameterNotAllowed(array $where, string $path, string $name): array
+    {
+        return self::make('parameter_not_allowed', 'The app page ' . self::cut($path) . ' can\'t carry "' . self::cut($name) . '"', $where, $name);
+    }
+
+    /**
+     * @param Where $where
+     *
+     * @return Reason
+     */
+    public static function customValueNotAllowed(array $where, string $key, string $name): array
+    {
+        return self::make('parameter_not_allowed', 'The custom action ' . self::cut($key) . ' can\'t carry "' . self::cut($name) . '"', $where, $name);
+    }
+
+    /**
+     * @param Where $where
+     *
+     * @return Reason
+     */
+    public static function pathNotAllowed(array $where, string $path): array
+    {
+        return self::make('path_not_allowed', 'App page not on your allowed paths: ' . self::cut($path), $where, $path);
+    }
+
+    /**
+     * @param Where $where
+     *
+     * @return Reason
+     */
+    public static function pathNumberNotAllowed(array $where, string $path): array
+    {
+        return self::make('path_not_allowed', "This app page carries a long number, which your signing rules don't allow: " . self::cut($path), $where, $path);
+    }
+
+    /**
+     * @param Where $where
+     *
+     * @return Reason
+     */
+    public static function schemeNotAllowed(array $where, string $scheme): array
+    {
+        return self::make('scheme_not_allowed', "Only your own app's links can be used: " . self::cut($scheme) . '://', $where, $scheme);
+    }
+
+    /**
+     * @param Where $where
+     *
+     * @return Reason
+     */
+    public static function customActionNotAllowed(array $where, string $key): array
+    {
+        return self::make('custom_action_not_allowed', 'Custom action not on your allowed list: ' . self::cut($key), $where, $key);
+    }
+
+    /**
+     * @param Where $where
+     *
+     * @return Reason
+     */
+    public static function unknownAction(array $where, string $type): array
+    {
+        return self::make('unknown_action', "This button has an action the signing service doesn't know: " . self::cut($type), $where, $type);
+    }
+
+    /**
+     * @param Where $where
+     *
+     * @return Reason
+     */
+    public static function invalidAction(array $where): array
+    {
+        return self::make('invalid_action', "This button's action isn't set up correctly", $where);
+    }
+
+    /**
+     * @param Where $where
+     *
+     * @return Reason
+     */
+    public static function addressOutsideAction(array $where, string $value): array
+    {
+        return self::make('address_outside_action', "An address was found outside a button's action: " . self::cut($value), $where, $value);
+    }
+
+    /**
+     * @param Where $where
+     *
+     * @return Reason
+     */
+    public static function secretRequest(array $where, string $words): array
+    {
+        return self::make('secret_request', self::textOf($where) . ' asks for a PIN, password or other secret: "' . self::cut($words) . '"', $where, $words);
+    }
+
+    /**
+     * @param Where $where
+     *
+     * @return Reason
+     */
+    public static function blockedWord(array $where, string $word): array
+    {
+        return self::make('blocked_word', self::textOf($where) . ' has a blocked word: "' . self::cut($word) . '"', $where, $word);
+    }
+
+    /**
+     * @param Where $where
+     *
+     * @return Reason
+     */
+    public static function contactDetails(array $where, string $kind, string $value): array
+    {
+        return self::make('contact_details', self::textOf($where) . ' has ' . self::CONTACT_WORDS[$kind] . ': ' . self::cut($value), $where, $value, $kind);
+    }
+
+    /**
+     * @param Where $where
+     *
+     * @return Reason
+     */
+    public static function placeholderNotAllowed(array $where, string $name): array
+    {
+        return self::make('placeholder_not_allowed', self::textOf($where) . ' uses {' . self::cut($name) . "}, which your signing rules don't allow", $where, $name);
+    }
+
+    /**
+     * @param Where $where
+     *
+     * @return Reason
+     */
+    public static function languageNotAllowed(array $where, string $code): array
+    {
+        return self::make('language_not_allowed', "Your signing rules don't cover this language: " . self::cut($code), $where, $code);
+    }
+
+    /** @return Reason */
+    public static function refusedByApprover(): array
+    {
+        return self::make('refused_by_approver', "Refused by your organisation's approver");
+    }
+
+    /** @return Reason */
+    public static function approvalTimedOut(): array
+    {
+        return self::make('approval_timed_out', 'Nobody in your organisation approved this message in time');
+    }
+}

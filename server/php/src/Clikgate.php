@@ -43,11 +43,15 @@ use Psr\Log\LoggerInterface;
  * - `proxy`: an `http(s)://user:pass@host:port` proxy, or `false` to ignore `https_proxy`/`HTTPS_PROXY`.
  * - `batchSize` (100), `flushInterval` (accepted for parity; PHP has no timers), `maxQueueSize` (10 000),
  *   `shutdownHooks` (true: flush queued events with `register_shutdown_function`).
+ * - `signing`: message signing ({@see MessageSigning}): `key`, `backupKey`, `testKey` (a secret key, a key vault
+ *   reference or a list), `rules` (the settings file's path, or the settings as an array), `requestKey`,
+ *   `allowedIps`, `trustedProxies` (the signing route), `approve`, `onDecision`, `enabled`. Without it, the
+ *   `CLIKGATE_SIGNING_*` environment variables are read; without keys anywhere, signing stays off.
  * - Advanced (tests): `clock` (a {@see Clock}) and `random` (a callable returning a float in [0, 1)).
  */
 final class Clikgate
 {
-    private const OPTIONS = ['apiKey', 'baseUrl', 'timeout', 'maxRetries', 'sendMode', 'privateMode', 'clickIdParam', 'logger', 'onError', 'httpClient', 'proxy', 'batchSize', 'flushInterval', 'maxQueueSize', 'shutdownHooks', 'identitySecret', 'identitySecrets', 'clock', 'random'];
+    private const OPTIONS = ['apiKey', 'baseUrl', 'timeout', 'maxRetries', 'sendMode', 'privateMode', 'clickIdParam', 'logger', 'onError', 'httpClient', 'proxy', 'batchSize', 'flushInterval', 'maxQueueSize', 'shutdownHooks', 'identitySecret', 'identitySecrets', 'signing', 'clock', 'random'];
 
     /** `live` or `test`, from the API key prefix. */
     public readonly string $mode;
@@ -80,6 +84,8 @@ final class Clikgate
     public readonly ClickIds $clickIds;
     /** Every API-key operation, generated from openapi.json ("advanced"). */
     public readonly ApiClient $api;
+    /** Message signing: on when signing keys are set; the signing route, the worker and revocation. */
+    public readonly MessageSigning $signing;
 
     private readonly Core $core;
     private readonly GoalQueue $queue;
@@ -201,6 +207,12 @@ final class Clikgate
         }
         $this->identitySecret = $identitySecret;
         $this->identitySecrets = $identitySecrets;
+        $signing = $options['signing'] ?? [];
+        if (!\is_array($signing)) {
+            throw self::invalid('signing', 'signing must be an array of signing options.');
+        }
+        /** @var array<string, mixed> $signing */
+        $this->signing = new MessageSigning($signing, $apiKey, $baseUrl, $transport, $logger, $clock);
     }
 
     /**

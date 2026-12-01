@@ -5,3 +5,23 @@ parameters:
         - tests/Unit
         - examples
     tmpDir: .phpstan-cache
+    ignoreErrors:
+        -
+            # The message signing tests read the shared vector files and the stand-in queue's JSON: untyped data by nature
+            identifiers:
+                - property.nonObject
+                - argument.type
+                - foreach.nonIterable
+                - offsetAccess.nonOffsetAccessible
+                - offsetAccess.invalidOffset
+                - offsetAccess.notFound
+                - encapsedStringPart.nonString
+                - cast.string
+                - cast.int
+                - cast.double
+                - assign.propertyType
+                - binaryOp.invalid
+                - preInc.type
+                - return.type
+                - missingType.iterableValue
+            path: tests/Unit/Signing/*

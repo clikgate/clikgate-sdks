@@ -5,6 +5,14 @@ All notable changes to this package. The format follows [Keep a Changelog](https
 
 ## [2.2.0] - unreleased
 
+### Message signing
+
+- **Added:** `$clikgate->signing`: your own server signs every in-app message before it can be published, so your apps show only messages your server signed. It turns on by itself when `CLIKGATE_SIGNING_KEY`, `CLIKGATE_SIGNING_BACKUP_KEY` and `CLIKGATE_SIGNING_TEST_KEY` are set, and stays off without them. A native port of the signing core in `Clikgate\Signing` (canonical JSON, keys, signatures, the rules and the settings file, signing requests, approval, key vaults), using `ext-sodium` and `ext-openssl`; it passes every file of the shared signing vectors.
+- **Added:** the `signing` option: keys in code (`key`, `backupKey`, `testKey`), key vault references (`gcp-kms://`, `aws-kms://`, `azure-kv://`), `rules` (a settings file or an array; default `CLIKGATE_SIGNING_RULES`, else the built-in rules), `requestKey`, `allowedIps`, `trustedProxies`, `approve`, `onDecision`, `enabled`.
+- **Added:** `vendor/bin/clikgate-signer`, the worker that runs the outgoing connection (`--once`, `--wait=`), and `$clikgate->signing->handler()`, the signing route as a PSR-15 handler for serverless backends; `approvalsHandler()` serves the review page of approval links.
+- **Added:** `$clikgate->signing->revoke('live')` (and `clikgate-signer revoke live`): a revocation notice signed with the backup key, sent to Clikgate.
+- **Added:** one start-up line when signing is on, naming the key IDs, where they came from and the rules, never a key. The default logger shows it.
+
 ### The default referral programme, programme archive and restore, one new user one programme
 
 - **Added:** `$clikgate->referrals->getOrCreateDefaultReferrer(['customerId' => …, 'appId' => …])` gets or creates the referrer in your organisation's default programme without its ID (`POST /v1/referral-programs/default/referrers`). Every organisation has a default programme in Live and one in Test, covering the website and every app. With `appId`, that app's own default programme is used when it has one, and the referrer's link opens that app.
