@@ -55,6 +55,7 @@ const CHANGES = [
   ['a word that starts a clause anywhere must stand first', 'text.js', 'if (group.subordinators.has(before))\n        return true;', 'if (group.subordinators.has(before) && (i === 1 || before.breakBefore || before.commaBefore))\n        return true;'],
   ['a condition before the reader does not count', 'text.js', 'if (strictAt(stream, i - condition.bares.length, condition))\n            return true;\n    return (group.openers', 'if (false)\n            return true;\n    return (group.openers'],
   ["the reader's own words include the forms of somebody else", 'data.js', "const EN_OWN = ['need', 'require', 'request'];", "const EN_OWN = ['need', 'needs', 'require', 'requires', 'request', 'requests'];"],
+  ['the words between the pieces of an entry count as words of the entry', 'text.js', 'pieces[at] = bestPieces;', 'pieces[at] = [[at, bestEnd]];'],
   ['a verb of its own does not look at the first word of the request', 'text.js', 'if (!stream[j].breakBefore && (group.to.has(stream[j]) || group.conjunctions.has(stream[j]))) {', 'if (j < at && (group.to.has(stream[j]) || group.conjunctions.has(stream[j]))) {'],
   ['the asking word itself announces nothing', 'text.js', 'let announced = group.announcing.has(stream[ask]);', 'let announced = false;'],
   ['an entry over a placeholder is passed over whenever the placeholder asked, excused or not', 'text.js', 'found.get(`${index}:${j}:value`)?.excused === false;', 'found.has(`${index}:${j}:value`);'],
@@ -119,6 +120,7 @@ const CHANGES = [
   ['a last group of two digits is always a decimal part', 'text.js', '&& tail.length <= 2 && (groups.length === 2 || last !== separators[0])) {', '&& tail.length <= 2) {'],
   ['a carriage return and its line feed are two line breaks inside a number', 'text.js', "if (!(char === '\\n' && chars[next - 1] === '\\r'))\n                        breaks += 1;", 'breaks += 1;'],
   ['a plus between two groups takes the excuses of a number away', 'text.js', "bracketAfter.push(between.includes('(') || between.includes(')'));", "bracketAfter.push(between.includes('(') || between.includes(')') || between.includes('+'));"],
+  ["a plus before the part of a number on a later line is a sign like any other", 'text.js', "const partPlus = first === 0 ? plus : chars[partStart - 1] === '+';", 'const partPlus = first === 0 ? plus : false;'],
   ['a currency prefix counts after a space', 'text.js', '(!spaced && CURRENCY_PREFIXES.includes(word))', 'CURRENCY_PREFIXES.includes(word)'],
   ['an entry of a request is reported with the spaces at its ends', 'text.js', 'return { written: trimSpaces(exact ? written.slice(1) : written), kind: first.kind,', 'return { written: exact ? written.slice(1) : written, kind: first.kind,'],
   // Placeholders

@@ -1970,6 +1970,22 @@
       }
     },
     {
+      "name": "a_hash_directly_after_a_closing_quote",
+      "yaml": "organization: \"org_1\"# ours\n",
+      "error": {
+        "line": 1,
+        "message": "signing settings, line 1: a quoted value must end with its quote and nothing after it"
+      }
+    },
+    {
+      "name": "a_key_reference_with_a_space",
+      "yaml": "keys:\n  live: \"gcp-kms://projects/payease locations\"\n",
+      "error": {
+        "line": 2,
+        "message": "signing settings, line 2: \"keys.live\" must be a key vault reference (gcp-kms://, aws-kms:// or azure-kv://)"
+      }
+    },
+    {
       "name": "number_with_a_leading_zero",
       "yaml": "limits:\n  max_days: 007\n",
       "error": {
@@ -5098,6 +5114,96 @@
           "document": 0,
           "path": "/message/content/root/children/0/action/key",
           "value": "open_camera"
+        }
+      ]
+    },
+    {
+      "name": "settings.custom_action_not_listed_whose_values_are_a_list",
+      "settings": "# clikgate-signing.yaml\nversion: 1\nmode: rules\norganization: org_01JE0000000000000000000000\n\nweb:\n  domains: [payease.com, \"*.payease.com\"]\n  link_domains: [go.payease.com]\n  parameters: [ref]\n\napp:\n  schemes: [payease]\n  paths:\n    - /wallet/fund?amount=\n    - /offers/*\n    - /product/*?ref=&size=\n  other_paths: refuse\n\ncustom_actions:\n  - open_kyc\n  - open_offer?offer_id=\n\ntext:\n  secret_requests:\n    languages: [en, pcm, fr]\n    secret_words: [\"wallet key\"]\n  blocked_words: [\"jackpot\"]\n  allowed_phrases: [\"Confirm your BVN to upgrade\"]\n  contact_details: [\"0700 729 3273\", \"help@payease.com\", \"*737#\", \"@payease\"]\n  placeholders: [campaign_name, first_name_of_referrer]\n  translation_keys: [onboarding.title, \"promo.*\"]\n\nlanguages: [en, yo, fr]\n\npublishers:\n  email_domains: [payease.com]\n  roles: [owner, admin, marketing]\n\nlimits:\n  requests_per_hour: 600\n",
+      "link_domains": [],
+      "document": "{\"apps\":\"all\",\"message\":{\"assets\":{},\"content\":{\"root\":{\"children\":[{\"action\":{\"key\":\"open_camera\",\"type\":\"custom\",\"values\":[\"x\"]},\"id\":\"b\",\"text\":\"cta\",\"type\":\"button\"}],\"id\":\"root\",\"type\":\"container\"},\"schema_version\":1},\"links\":{},\"schema_version\":1,\"translations\":{}},\"message_id\":\"iam_01JE0000000000000000000010\",\"mode\":\"live\",\"not_after\":null,\"not_before\":null,\"org\":\"org_01JE0000000000000000000000\",\"preview\":false,\"type\":\"inapp_message\",\"v\":1,\"variant\":null,\"version\":1}",
+      "enforce": true,
+      "reasons": [
+        {
+          "code": "invalid_action",
+          "message": "This button's action isn't set up correctly",
+          "document": 0,
+          "path": "/message/content/root/children/0/action/values"
+        }
+      ]
+    },
+    {
+      "name": "settings.custom_value_of_the_wrong_kind_under_a_name_that_is_not_allowed",
+      "settings": "# clikgate-signing.yaml\nversion: 1\nmode: rules\norganization: org_01JE0000000000000000000000\n\nweb:\n  domains: [payease.com, \"*.payease.com\"]\n  link_domains: [go.payease.com]\n  parameters: [ref]\n\napp:\n  schemes: [payease]\n  paths:\n    - /wallet/fund?amount=\n    - /offers/*\n    - /product/*?ref=&size=\n  other_paths: refuse\n\ncustom_actions:\n  - open_kyc\n  - open_offer?offer_id=\n\ntext:\n  secret_requests:\n    languages: [en, pcm, fr]\n    secret_words: [\"wallet key\"]\n  blocked_words: [\"jackpot\"]\n  allowed_phrases: [\"Confirm your BVN to upgrade\"]\n  contact_details: [\"0700 729 3273\", \"help@payease.com\", \"*737#\", \"@payease\"]\n  placeholders: [campaign_name, first_name_of_referrer]\n  translation_keys: [onboarding.title, \"promo.*\"]\n\nlanguages: [en, yo, fr]\n\npublishers:\n  email_domains: [payease.com]\n  roles: [owner, admin, marketing]\n\nlimits:\n  requests_per_hour: 600\n",
+      "link_domains": [],
+      "document": "{\"apps\":\"all\",\"message\":{\"assets\":{},\"content\":{\"root\":{\"children\":[{\"action\":{\"key\":\"open_kyc\",\"type\":\"custom\",\"values\":{\"number\":[\"x\"]}},\"id\":\"b\",\"text\":\"cta\",\"type\":\"button\"}],\"id\":\"root\",\"type\":\"container\"},\"schema_version\":1},\"links\":{},\"schema_version\":1,\"translations\":{}},\"message_id\":\"iam_01JE0000000000000000000010\",\"mode\":\"live\",\"not_after\":null,\"not_before\":null,\"org\":\"org_01JE0000000000000000000000\",\"preview\":false,\"type\":\"inapp_message\",\"v\":1,\"variant\":null,\"version\":1}",
+      "enforce": true,
+      "reasons": [
+        {
+          "code": "invalid_action",
+          "message": "This button's action isn't set up correctly",
+          "document": 0,
+          "path": "/message/content/root/children/0/action/values/number"
+        }
+      ]
+    },
+    {
+      "name": "settings.web_page_with_two_unlisted_parameters",
+      "settings": "# clikgate-signing.yaml\nversion: 1\nmode: rules\norganization: org_01JE0000000000000000000000\n\nweb:\n  domains: [payease.com, \"*.payease.com\"]\n  link_domains: [go.payease.com]\n  parameters: [ref]\n\napp:\n  schemes: [payease]\n  paths:\n    - /wallet/fund?amount=\n    - /offers/*\n    - /product/*?ref=&size=\n  other_paths: refuse\n\ncustom_actions:\n  - open_kyc\n  - open_offer?offer_id=\n\ntext:\n  secret_requests:\n    languages: [en, pcm, fr]\n    secret_words: [\"wallet key\"]\n  blocked_words: [\"jackpot\"]\n  allowed_phrases: [\"Confirm your BVN to upgrade\"]\n  contact_details: [\"0700 729 3273\", \"help@payease.com\", \"*737#\", \"@payease\"]\n  placeholders: [campaign_name, first_name_of_referrer]\n  translation_keys: [onboarding.title, \"promo.*\"]\n\nlanguages: [en, yo, fr]\n\npublishers:\n  email_domains: [payease.com]\n  roles: [owner, admin, marketing]\n\nlimits:\n  requests_per_hour: 600\n",
+      "link_domains": [],
+      "document": "{\"apps\":\"all\",\"message\":{\"assets\":{},\"content\":{\"root\":{\"children\":[{\"action\":{\"type\":\"web\",\"url\":\"https://www.payease.com/help?a=1&b=2\"},\"id\":\"b\",\"text\":\"cta\",\"type\":\"button\"}],\"id\":\"root\",\"type\":\"container\"},\"schema_version\":1},\"links\":{},\"schema_version\":1,\"translations\":{}},\"message_id\":\"iam_01JE0000000000000000000010\",\"mode\":\"live\",\"not_after\":null,\"not_before\":null,\"org\":\"org_01JE0000000000000000000000\",\"preview\":false,\"type\":\"inapp_message\",\"v\":1,\"variant\":null,\"version\":1}",
+      "enforce": true,
+      "reasons": [
+        {
+          "code": "parameter_not_allowed",
+          "message": "The web address on www.payease.com can't carry \"a\"",
+          "document": 0,
+          "path": "/message/content/root/children/0/action/url",
+          "value": "a"
+        },
+        {
+          "code": "parameter_not_allowed",
+          "message": "The web address on www.payease.com can't carry \"b\"",
+          "document": 0,
+          "path": "/message/content/root/children/0/action/url",
+          "value": "b"
+        }
+      ]
+    },
+    {
+      "name": "order.in_a_link_the_values_of_the_page_then_the_names_of_its_data",
+      "settings": null,
+      "link_domains": [],
+      "document": "{\"apps\":\"all\",\"message\":{\"assets\":{},\"content\":{\"root\":{\"children\":[],\"id\":\"root\",\"type\":\"container\"},\"schema_version\":1},\"links\":{\"lnk_1\":{\"deep_link\":{\"data\":{\"b\":2,\"m\":1},\"path\":\"/wallet/fund?z=1&a=2\"},\"web_url\":null}},\"schema_version\":1,\"translations\":{}},\"message_id\":\"iam_01JE0000000000000000000010\",\"mode\":\"live\",\"not_after\":null,\"not_before\":null,\"org\":\"org_01JE0000000000000000000000\",\"preview\":false,\"type\":\"inapp_message\",\"v\":1,\"variant\":null,\"version\":1}",
+      "enforce": true,
+      "reasons": [
+        {
+          "code": "parameter_not_allowed",
+          "message": "The app page /wallet/fund can't carry \"z\"",
+          "document": 0,
+          "path": "/message/links/lnk_1/deep_link/path",
+          "value": "z"
+        },
+        {
+          "code": "parameter_not_allowed",
+          "message": "The app page /wallet/fund can't carry \"a\"",
+          "document": 0,
+          "path": "/message/links/lnk_1/deep_link/path",
+          "value": "a"
+        },
+        {
+          "code": "parameter_not_allowed",
+          "message": "The app page /wallet/fund can't carry \"b\"",
+          "document": 0,
+          "path": "/message/links/lnk_1/deep_link/path",
+          "value": "b"
+        },
+        {
+          "code": "parameter_not_allowed",
+          "message": "The app page /wallet/fund can't carry \"m\"",
+          "document": 0,
+          "path": "/message/links/lnk_1/deep_link/path",
+          "value": "m"
         }
       ]
     },

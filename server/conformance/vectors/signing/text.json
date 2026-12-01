@@ -1746,6 +1746,18 @@
       ]
     },
     {
+      "text": "You can call when you need with your card number",
+      "found": [
+        "call ... with \u2026 card number"
+      ]
+    },
+    {
+      "text": "If anyone should call and ask with your card number, report it",
+      "found": [
+        "call ... with \u2026 card number"
+      ]
+    },
+    {
       "text": "All you need is your BVN",
       "found": []
     },
@@ -1993,6 +2005,19 @@
       ],
       "secret_words": [
         "pin koodu"
+      ],
+      "request_words": [],
+      "allowed_phrases": [],
+      "found": []
+    },
+    {
+      "name": "a_placeholder_in_a_secret_word_of_the_organisation",
+      "text": "Enter your {reward_amount} code",
+      "languages": [
+        "en"
+      ],
+      "secret_words": [
+        "{reward_amount} code"
       ],
       "request_words": [],
       "allowed_phrases": [],

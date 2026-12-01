@@ -419,6 +419,11 @@ function edges() {
   // A "+" takes the excuses away only directly before the first group; between two groups it is a sign like any other
   contact('number.a_plus_between_the_groups_of_a_date', 'On 12+31+2026', []);
   contact('number.a_plus_before_the_first_group_of_a_date', 'On +12 31 2026', [number('+12 31 2026')]);
+  // Of a number that is read line by line, a "+" directly before a line's first group belongs to that line
+  contact('number.a_plus_before_a_date_on_the_next_line', 'Ref 1\n+12 31 2026', [number('+12 31 2026')]);
+  contact('number.a_date_on_the_next_line', 'Ref 1\n12 31 2026', []);
+  // Only round brackets are brackets
+  contact('date.square_brackets_between_its_parts', 'Open 12 [31] 2026', []);
   // A prefix counts only directly against the digits
   contact('amount.a_prefix_and_a_space_before_the_digits', 'n 2500000', [number('2500000')]);
   // A carriage return and its line feed are one line break inside a number

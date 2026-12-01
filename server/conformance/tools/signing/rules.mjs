@@ -440,6 +440,9 @@ function text() {
     ['Reply {campaign_name} PIN', ['{campaign_name} … pin']],
     // A placeholder between the pieces of a request entry: the entry is the placeholder's own request too
     ['Call {campaign_name} with your card number', ['{campaign_name} … card number']],
+    // The words between the pieces of a request entry are no words of the entry, and make no excuse
+    ['You can call when you need with your card number', ['call ... with … card number']],
+    ['If anyone should call and ask with your card number, report it', ['call ... with … card number']],
     // What the reader needs asks nothing, when the reader is the one who needs it: "you" starts its clause
     ['All you need is your BVN', []],
     ["Here is what you'll need: your PIN and your BVN", []],
@@ -479,6 +482,8 @@ function text() {
     // The secret at a word is the first in list order that matches there. When that is a marked word, which is
     // no secret, a longer secret further down the list is not looked for at that word
     { name: 'a_marked_word_that_a_later_secret_of_two_words_starts_with', text: 'Tẹ pín koodu rẹ', languages: ['yo'], secret_words: ['pin koodu'], request_words: [], allowed_phrases: [], found: [] },
+    // A placeholder in an entry of a list that is not compared strictly matches nothing by its spelling
+    { name: 'a_placeholder_in_a_secret_word_of_the_organisation', text: 'Enter your {reward_amount} code', languages: ['en'], secret_words: ['{reward_amount} code'], request_words: [], allowed_phrases: [], found: [] },
     // An entry is reported as it is written in its list, without the spaces at its ends
     { name: 'entries_written_with_spaces_at_their_ends', text: 'Beam us your wallet key', languages: ['en'], secret_words: [' wallet key '], request_words: ['\tbeam '], allowed_phrases: [], found: ['beam … wallet key'] },
     // An allowed phrase excuses what a value may say inside it, and not a request entry that starts outside it
@@ -1112,6 +1117,8 @@ function settingsFiles() {
     // A comment starts at a "#" that follows a space, not a tab
     ['comment_after_a_tab', 'mode: rules\t# ours\n', 1],
     ['comment_after_a_tab_after_a_quoted_value', 'organization: "org_1"\t# ours\n', 1],
+    ['a_hash_directly_after_a_closing_quote', 'organization: "org_1"# ours\n', 1],
+    ['a_key_reference_with_a_space', 'keys:\n  live: "gcp-kms://projects/payease locations"\n', 2],
     // A whole number is 0, or digits that don't start with 0: no sign, no point, no other notation
     ['number_with_a_leading_zero', 'limits:\n  max_days: 007\n', 2],
     ['number_with_a_sign', 'limits:\n  max_days: +7\n', 2],
@@ -1494,6 +1501,19 @@ function checks() {
     // listed nothing more is looked at
     ['structure.web_action_with_a_wrong_option_on_a_domain_that_is_not_allowed', null, { content: button({ type: 'web', url: 'https://evil.example/', open_in: 'tab' }) }, ['domain_not_allowed', 'invalid_action']],
     ['settings.custom_action_not_listed_with_a_value_of_the_wrong_kind', SETTINGS, { content: button({ type: 'custom', key: 'open_camera', values: { a: ['x'] } }) }, ['custom_action_not_allowed']],
+    // A custom action with two faults is reported for the first: the key is a key, its values are an object
+    // or null, the key is listed; a value is looked at for its name and its kind before its name is held to
+    // the list
+    ['settings.custom_action_not_listed_whose_values_are_a_list', SETTINGS, { content: button({ type: 'custom', key: 'open_camera', values: ['x'] }) }, ['invalid_action']],
+    ['settings.custom_value_of_the_wrong_kind_under_a_name_that_is_not_allowed', SETTINGS, { content: button({ type: 'custom', key: 'open_kyc', values: { number: ['x'] } }) }, ['invalid_action']],
+    ['settings.web_page_with_two_unlisted_parameters', SETTINGS, { content: button({ type: 'web', url: 'https://www.payease.com/help?a=1&b=2' }) }, ['parameter_not_allowed', 'parameter_not_allowed']],
+    // What a link's page carries: what its path names, as written, then the names of its data in canonical order
+    [
+      'order.in_a_link_the_values_of_the_page_then_the_names_of_its_data',
+      null,
+      { links: { lnk_1: { deep_link: { path: '/wallet/fund?z=1&a=2', data: { m: 1, b: 2 } }, web_url: null } } },
+      ['parameter_not_allowed', 'parameter_not_allowed', 'parameter_not_allowed', 'parameter_not_allowed'],
+    ],
     // In a link: a web address that is no text doesn't stop the page from being looked at, and the texts are
     // read whether or not the page reads
     ['order.in_a_link_a_web_address_that_is_no_text_does_not_stop_the_page', SETTINGS, { links: { lnk_1: { deep_link: { path: '/home', data: { note: 'Call 0803 123 4567' } }, web_url: 5 } } }, ['invalid_link', 'path_not_allowed', 'contact_details']],
@@ -1597,6 +1617,9 @@ function checks() {
   expectEqual(first('defaults.a_language_named_by_the_first_part_of_its_code').message, 'The English text asks for a PIN, password or other secret: "enter … pin"', 'a language named by the first part of its code');
   expectEqual(first('defaults.a_language_without_a_name').message, 'The zu-ZA text has a phone or account number: 0803 123 4567', 'a language named by its code');
   expectEqual(first('settings.placeholder_not_allowed_in_an_app_page').message, "The text uses {reward_amount}, which your signing rules don't allow", 'the sentence for a placeholder in an address');
+  expectEqual(out.find((item) => item.name === 'order.in_a_link_the_values_of_the_page_then_the_names_of_its_data').reasons.map((reason) => reason.value), ['z', 'a', 'b', 'm'], 'the values of a link and the names of its data');
+  expectEqual(paths('settings.custom_action_not_listed_whose_values_are_a_list'), [`${button0}/values`], 'a custom action with two faults');
+  expectEqual(paths('settings.custom_value_of_the_wrong_kind_under_a_name_that_is_not_allowed'), [`${button0}/values/number`], 'a custom value with two faults');
   expectEqual(first('links.app_link_in_its_web_form_that_is_no_web_address').message, "This web address can't be used: https://payease.com@evil.example/x", 'an app link that is no web address');
   expectEqual(first('links.app_link_that_only_a_web_page_could_be').message, "This app page can't be used: https://evil.example/offers/black-friday#top", 'an app link that only a web page could be');
   expectEqual(paths('structure.web_action_with_a_wrong_option_on_a_domain_that_is_not_allowed'), [`${button0}/url`, `${button0}/open_in`], 'a wrong option next to a refused address');

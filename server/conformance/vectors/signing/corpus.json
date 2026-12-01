@@ -81470,6 +81470,29 @@
       ]
     },
     {
+      "name": "number.a_plus_before_a_date_on_the_next_line",
+      "rule": "contact_details",
+      "text": "Ref 1\n+12 31 2026",
+      "found": [
+        {
+          "kind": "phone_or_account_number",
+          "value": "+12 31 2026"
+        }
+      ]
+    },
+    {
+      "name": "number.a_date_on_the_next_line",
+      "rule": "contact_details",
+      "text": "Ref 1\n12 31 2026",
+      "found": []
+    },
+    {
+      "name": "date.square_brackets_between_its_parts",
+      "rule": "contact_details",
+      "text": "Open 12 [31] 2026",
+      "found": []
+    },
+    {
       "name": "amount.a_prefix_and_a_space_before_the_digits",
       "rule": "contact_details",
       "text": "n 2500000",

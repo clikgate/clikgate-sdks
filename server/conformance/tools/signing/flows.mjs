@@ -200,6 +200,8 @@ async function requests() {
     // A setup check is a request like any other: it carries a publisher, which is read and then not looked at
     ['refused.setup_check_without_a_publisher', all, request([check('live')], { purpose: 'setup_check', publisher: undefined }), 'refused', ['invalid_request']],
     ['refused.two_setup_checks_in_one_request', all, request([check('live'), check('live')], { purpose: 'setup_check' }), 'refused', ['invalid_request']],
+    // The steps keep their order: a request that has expired is refused for that, whatever else is wrong with it
+    ['refused.two_setup_checks_in_a_request_that_has_expired', all, request([check('live'), check('live')], { purpose: 'setup_check', created_at: NOW - 2000, expires_at: NOW - 1 }), 'refused', ['request_expired']],
     ['refused.message_in_a_setup_check', live, request([small], { purpose: 'setup_check' }), 'refused', ['unsupported_document']],
     ['refused.request_expired', live, request([small], { created_at: NOW - 2000, expires_at: NOW - 1 }), 'refused', ['request_expired']],
     ['refused.no_test_key', live, request([testDoc], { mode: 'test' }), 'refused', ['no_key_for_mode']],
