@@ -4,6 +4,12 @@ All notable changes to these artifacts, which are released together. The format 
 
 ## [2.2.0] - unreleased
 
+### Message signing
+
+- **Added:** message signing of in-app messages on the `Clikgate` bean: on by itself with `CLIKGATE_SIGNING_KEY`, `CLIKGATE_SIGNING_BACKUP_KEY` and `CLIKGATE_SIGNING_TEST_KEY`, or from `clikgate.signing.key`, `backup-key`, `test-key` (secret keys or key vault references), `rules`, `request-key`, `allowed-ips`, `trusted-proxies` and `enabled`.
+- **Added:** `ClikgateSigningController`, the signing route at `clikgate.signing.path` (only when set), and the review page of approval links at `clikgate.signing.approvals-path`.
+- **Added:** with Spring Boot Actuator on the classpath (optional), `/actuator/info` shows the signing status under `clikgate.signing` (key IDs, rules and mode; never a key).
+
 ### The default referral programme
 
 - **Added:** the `Clikgate` bean carries the new referral methods of `clikgate-java` 2.2.0: `referrals().getOrCreateDefaultReferrer`, `archiveProgram`, `restoreProgram`, `pauseProgram`, `resumeProgram`, `makeDefaultProgram`, and `event.asAlreadyReferred()`. Nothing changes in the auto-configuration or the properties.

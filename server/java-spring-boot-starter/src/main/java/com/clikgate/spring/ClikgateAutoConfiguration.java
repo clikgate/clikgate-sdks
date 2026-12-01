@@ -8,9 +8,14 @@ import com.clikgate.PrivateMode;
 import com.clikgate.SendMode;
 import com.clikgate.servlet.jakarta.ClikgateFilter;
 import com.clikgate.servlet.jakarta.ClikgateInstallations;
+import com.clikgate.signing.SigningStatus;
 import jakarta.servlet.http.HttpServletRequest;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
+import java.util.function.Function;
 import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
@@ -18,6 +23,7 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication;
+import org.springframework.boot.actuate.info.InfoContributor;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.boot.web.servlet.FilterRegistrationBean;
 import org.springframework.context.annotation.Bean;
@@ -33,7 +39,11 @@ import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 /**
  * Auto-configures a {@link Clikgate} bean from {@code clikgate.*} properties (closed, and flushed, with the
  * application context), the click-ID servlet filter, {@link ClikgateClickId} parameters and, when
- * {@code clikgate.keep-route.enabled=true}, the {@code /cg/keep} route ({@link ClikgateKeepController}).
+ * {@code clikgate.keep-route.enabled=true}, the {@code /cg/keep} route ({@link ClikgateKeepController}). Message
+ * signing turns on by itself when the signing keys are in the environment ({@code CLIKGATE_SIGNING_KEY}, …) or in
+ * {@code clikgate.signing.*}; the start-up line is logged at INFO on the {@code com.clikgate} logger, and with Spring
+ * Boot Actuator the signing status (key IDs, rules, mode; never a key) is under {@code clikgate.signing} in
+ * {@code /actuator/info}. The signing route is registered only with {@code clikgate.signing.path}.
  */
 @AutoConfiguration
 @EnableConfigurationProperties(ClikgateProperties.class)
@@ -66,7 +76,43 @@ public class ClikgateAutoConfiguration {
     if (handler != null) {
       b.onError(handler);
     }
+    ClikgateProperties.Signing sp = p.getSigning();
+    b.signing(s -> signing(s, sp, System::getenv));
     return b.build();
+  }
+
+  /**
+   * Message signing from {@code clikgate.signing.*}. Spring binds {@code CLIKGATE_SIGNING_KEY} to
+   * {@code clikgate.signing.key} by itself; keys that are just the environment variables are left to the SDK, so the
+   * start-up line still says they came from the environment.
+   */
+  static void signing(com.clikgate.signing.SigningOptions s, ClikgateProperties.Signing sp, Function<String, @Nullable String> env) {
+    if (!sp.isEnabled()) s.enabled(false);
+    boolean given = own(sp.getKey(), env.apply("CLIKGATE_SIGNING_KEY")) || own(sp.getBackupKey(), env.apply("CLIKGATE_SIGNING_BACKUP_KEY")) || own(sp.getTestKey(), env.apply("CLIKGATE_SIGNING_TEST_KEY"));
+    if (given) {
+      s.key(sp.getKey()).backupKey(sp.getBackupKey()).testKey(sp.getTestKey());
+    }
+    if (sp.getRules() != null && !sp.getRules().isEmpty()) s.rules(sp.getRules());
+    if (sp.getRequestKey() != null && !sp.getRequestKey().isEmpty()) s.requestKey(sp.getRequestKey());
+    if (!sp.getAllowedIps().isEmpty()) s.allowedIps(sp.getAllowedIps());
+    if (sp.getTrustedProxies() != 0) s.trustedProxies(sp.getTrustedProxies());
+  }
+
+  private static boolean own(List<String> value, @Nullable String environment) {
+    if (value.isEmpty()) return false;
+    List<String> fromEnvironment = new ArrayList<>();
+    if (environment != null) {
+      for (String item : environment.split("[\\s,]+")) {
+        if (!item.isEmpty()) fromEnvironment.add(item);
+      }
+    }
+    List<String> trimmed = new ArrayList<>();
+    for (String item : value) {
+      for (String part : item.split("[\\s,]+")) {
+        if (!part.isEmpty()) trimmed.add(part);
+      }
+    }
+    return !trimmed.equals(fromEnvironment);
   }
 
   static PrivateMode privateMode(String value) {
@@ -116,6 +162,64 @@ public class ClikgateAutoConfiguration {
           ClickIds.CookieOptions.defaults().days(p.getCookie().getDays()).domain(p.getCookie().getDomain()).secure(p.getKeepRoute().isSecure());
       return new ClikgateKeepController(clikgate.clickIds().keepRoute(options));
     }
+  }
+
+  /**
+   * The message signing route at {@code clikgate.signing.path}, only when that is set: a backend with a long-lived
+   * process needs no route (the client signs over its outgoing connection). Fails at start-up when signing is off.
+   */
+  @Configuration(proxyBeanMethods = false)
+  @ConditionalOnWebApplication(type = ConditionalOnWebApplication.Type.SERVLET)
+  @ConditionalOnClass(WebMvcConfigurer.class)
+  @ConditionalOnProperty(prefix = "clikgate.signing", name = "path")
+  static class SigningRouteConfiguration {
+    @Bean
+    @ConditionalOnMissingBean
+    ClikgateSigningController clikgateSigningController(Clikgate clikgate) {
+      return new ClikgateSigningController(clikgate.signing().handler());
+    }
+  }
+
+  /** The review page of approval links at {@code clikgate.signing.approvals-path}, only when that is set. */
+  @Configuration(proxyBeanMethods = false)
+  @ConditionalOnWebApplication(type = ConditionalOnWebApplication.Type.SERVLET)
+  @ConditionalOnClass(WebMvcConfigurer.class)
+  @ConditionalOnProperty(prefix = "clikgate.signing", name = "approvals-path")
+  static class SigningApprovalsConfiguration {
+    @Bean
+    @ConditionalOnMissingBean
+    ClikgateSigningController.Approvals clikgateSigningApprovals(Clikgate clikgate) {
+      return new ClikgateSigningController.Approvals(clikgate.signing().approvalsHandler());
+    }
+  }
+
+  /** With Spring Boot Actuator: the signing status under {@code clikgate.signing} in {@code /actuator/info}. */
+  @Configuration(proxyBeanMethods = false)
+  @ConditionalOnClass(name = "org.springframework.boot.actuate.info.InfoContributor")
+  static class SigningInfoConfiguration {
+    @Bean
+    @ConditionalOnMissingBean(name = "clikgateSigningInfo")
+    InfoContributor clikgateSigningInfo(Clikgate clikgate) {
+      return builder -> builder.withDetail("clikgate", Map.of("signing", signingInfo(clikgate)));
+    }
+  }
+
+  /** {@code on}, and when on the key IDs, where they came from, the rules and the mode. Never a key. */
+  static Map<String, Object> signingInfo(Clikgate clikgate) {
+    Map<String, Object> out = new LinkedHashMap<>();
+    SigningStatus status = clikgate.signing().status();
+    out.put("on", status != null);
+    if (status != null) {
+      List<Map<String, Object>> keys = new ArrayList<>();
+      for (SigningStatus.Key key : status.getKeys()) {
+        keys.add(new LinkedHashMap<>(Map.of("key_id", key.getKeyId(), "role", key.getRole().wire(), "algorithm", key.getAlgorithm(), "source", key.getSource(), "revoked", key.isRevoked())));
+      }
+      out.put("keys", keys);
+      out.put("keys_from", status.getKeysFrom());
+      out.put("rules", status.getRules());
+      out.put("mode", status.getMode());
+    }
+    return out;
   }
 
   /** {@code @ClikgateClickId String clickId} and {@code @ClikgateInstallation Installation installation} in Spring MVC handlers. */

@@ -7,7 +7,8 @@ Spring Boot 4 (Java 17+) auto-configuration for [`com.clikgate:clikgate-java`](h
 - `@ClikgateClickId String clickId` handler parameters;
 - `@ClikgateInstallation Installation installation` handler parameters (the app's `Clikgate-Installation` header, for `identifyUser`; null when missing or invalid, never an error);
 - `ClikgateContext.currentClickId()`;
-- the `/cg/keep` route, when `clikgate.keep-route.enabled=true`.
+- the `/cg/keep` route, when `clikgate.keep-route.enabled=true`;
+- message signing of in-app messages, on by itself when the signing keys are set, with the signing route at `clikgate.signing.path` for serverless backends.
 
 ```xml
 <dependency>
@@ -138,6 +139,36 @@ Tell Clikgate who was already your customer before you added it, so they are nev
 String token = clikgate.createIdentityToken(user.getId(), null, user.getCreatedAt()); // version 2 (an Instant); null → version 1
 clikgate.knownCustomers().importCustomers(Collections.singletonList(KnownCustomer.of("u_10482", LocalDate.of(2024, 3, 2))));
 ```
+
+## Message signing (in-app messages)
+
+Your own server signs every in-app message before it can be published, and your app shows only messages that carry a signature from your keys. Only messages your own server signed can appear in your app; turn on approval in the settings file so a person on your team sees every message before your server signs it.
+
+With the three keys from Settings › In-app messages › Signing in the environment, the `Clikgate` bean signs by itself over an outgoing connection with its API key: no controller, no open port. With several instances running, each request is signed once.
+
+```bash
+CLIKGATE_SIGNING_KEY=cgsk_live_…
+CLIKGATE_SIGNING_BACKUP_KEY=cgsk_backup_…
+CLIKGATE_SIGNING_TEST_KEY=cgsk_test_…
+```
+
+Or set them as properties (from your secrets manager; keys given here win over the environment), with key vault references in place of keys if you use one, and your own rules:
+
+```properties
+clikgate.signing.key=${LIVE_SIGNING_KEY}                    # or gcp-kms://… aws-kms://… azure-kv://…
+clikgate.signing.backup-key=${BACKUP_SIGNING_KEY}
+clikgate.signing.test-key=${TEST_SIGNING_KEY}
+clikgate.signing.rules=./clikgate-signing.yaml               # default: CLIKGATE_SIGNING_RULES, else the built-in rules
+```
+
+- **Start-up:** one line at INFO on the `com.clikgate` logger says signing is on, with the key IDs (never a key), where they came from, the rules and the mode. A key in the wrong slot, a key that doesn't read or a settings file with a mistake stops the application at start-up with the reason, never later.
+- **Actuator:** with Spring Boot Actuator, `/actuator/info` shows `clikgate.signing`: on or off, the key IDs with their role and source, where they came from, the rules and the mode.
+- **The signing route**, only for a backend without a long-lived process: `clikgate.signing.path=/clikgate/sign` registers the controller, which answers only requests signed with the request key (`clikgate.signing.request-key` or `CLIKGATE_SIGNING_REQUEST_KEY`; `clikgate.signing.allowed-ips` and `clikgate.signing.trusted-proxies` optionally limit the callers). With Spring Security, exclude that path from CSRF and permit it. Without signing keys, setting the path stops the start.
+- **Approval links:** `clikgate.signing.approvals-path` serves the review page at the address of `approval.links.base_url` in your settings file.
+- **Revocation:** if the main key leaks, call `clikgate.signing().revoke(SigningKeyRole.LIVE)` on the bean where the backup key is loaded; the backup key takes over with no app release.
+- `clikgate.signing.enabled=false` keeps signing off whatever keys are set.
+
+See "Message signing" in [the Java SDK README](https://github.com/clikgate/clikgate-sdks/blob/main/server/java/README.md#message-signing-in-app-messages) for every option.
 
 ## Keep the click ID longer (Safari)
 
