@@ -959,12 +959,14 @@ through `skeleton` (`key`: `p1n`, `pln` and `p!n` are all `pin`).
    digit stands directly before and after the run (`p@ss`, `p!n`);
 2. when the first reading has such a word: with those characters as separators instead;
 3. each of these again with every run of two or more one-character words (one letter `a` to `z` or one digit
-   each, whatever stands between them) joined into one word (`p i n`, `o.t.p`), when there is such a run;
+   each, marks aside, whatever stands between them) joined into one word (`p i n`, `o.t.p`), when there is such
+   a run;
 4. for a `mixed` text: each of these again with its words in reverse order. What stood between two words stays
    between them.
 
-**List entries.** An entry is folded and split into words like a text. An entry without a word is ignored, and
-of two entries with the same words the first counts. Written with a leading `=` it is **exact**; otherwise, when
+**List entries.** An entry is folded and split into words like a text in its first reading, so a sign between
+two letters belongs to the entry's word. An entry without a word is ignored, and of two entries with the same
+words the first counts. Written with a leading `=` it is **exact**; otherwise, when
 it holds a character of `unspaced_scripts`, **unspaced**; otherwise **loose**.
 
 An entry matches at a word when each of its words matches in turn, all inside one sentence part:
