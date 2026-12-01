@@ -371,6 +371,20 @@ class SigningClientTest {
   }
 
   @Test
+  void noKeyThroughToStringOrSerialisation() throws Exception {
+    Vectors.Key k = key("ed25519 live key 1");
+    String hex = Bytes.hexEncode(k.secret.secretBytes());
+    com.fasterxml.jackson.databind.ObjectMapper mapper = new com.fasterxml.jackson.databind.ObjectMapper();
+    String json = mapper.writeValueAsString(k.secret);
+    assertFalse(json.contains(hex.substring(0, 16)), json);
+    assertFalse(json.toLowerCase(java.util.Locale.ROOT).contains("bytes"), json);
+    assertFalse(k.secret.toString().contains(hex.substring(0, 16)));
+    assertFalse(k.signingKey.toString().contains("cgsk_"));
+    SigningOptions options = new SigningOptions().key(secret("ed25519 live key 1")).requestKey("cgrk_" + hex);
+    assertFalse(options.toString().contains("cgsk_") || options.toString().contains(hex));
+  }
+
+  @Test
   void automaticModeWarns() throws Exception {
     try (FakeLeaseServer server = new FakeLeaseServer()) {
       Lines lines = new Lines();

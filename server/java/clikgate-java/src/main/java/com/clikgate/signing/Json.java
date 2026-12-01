@@ -44,7 +44,7 @@ public final class Json {
   public static @Nullable Object parse(byte[] bytes) {
     String text = Bytes.utf8Decode(bytes);
     if (text == null) throw new JsonException("not UTF-8");
-    if (text.startsWith("﻿")) text = text.substring(1);
+    if (text.startsWith("\ufeff")) text = text.substring(1);
     return parse(text);
   }
 

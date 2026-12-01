@@ -232,7 +232,7 @@ public final class AppCheck {
 
   private static final Pattern LETTERS_ONLY = Pattern.compile("[\\p{L}\\p{M} '’-]+");
   private static final Pattern NAME_CHARACTERS = Pattern.compile("[\\p{L}\\p{M}0-9 '’.,&()/+!%#-]+");
-  private static final Pattern AMOUNT_CHARACTERS = Pattern.compile("[\\p{L}\\p{Sc}0-9.,   ]+");
+  private static final Pattern AMOUNT_CHARACTERS = Pattern.compile("[\\p{L}\\p{Sc}0-9., \u00a0\u202f]+");
   private static final Pattern LETTER = Pattern.compile("\\p{L}");
   private static final Pattern LETTER_OR_DIGIT = Pattern.compile("[\\p{L}0-9]");
   private static final Pattern LETTER_OR_CURRENCY = Pattern.compile("[\\p{L}\\p{Sc}]");

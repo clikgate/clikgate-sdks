@@ -151,7 +151,7 @@ public final class SigningRules {
 
   private static List<Line> lines(String source) {
     List<Line> out = new ArrayList<>();
-    String text = source.startsWith("﻿") ? source.substring(1) : source;
+    String text = source.startsWith("\ufeff") ? source.substring(1) : source;
     String[] raw = text.split("\n", -1);
     for (int i = 0; i < raw.length; i++) {
       int number = i + 1;

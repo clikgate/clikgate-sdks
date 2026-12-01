@@ -388,7 +388,7 @@ public final class TextRules {
     }
   }
 
-  private static final String JS_SPACE = "\t\n\u000b\f\r                  　﻿";
+  private static final String JS_SPACE = "\t\n\u000b\f\r \u00a0\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200a\u2028\u2029\u202f\u205f\u3000\ufeff";
 
   /** JavaScript's {@code trim()}: Unicode white space and line terminators. */
   static String jsTrim(String text) {
@@ -755,7 +755,7 @@ public final class TextRules {
   }
 
   private static final String NUMBER_SEPARATORS = " -.()";
-  private static final String SPACES = "\t\n\u000b\f\r \u0085   ";
+  private static final String SPACES = "\t\n\u000b\f\r \u0085\u1680\u2028\u2029";
 
   private static final class Host {
     final int end;

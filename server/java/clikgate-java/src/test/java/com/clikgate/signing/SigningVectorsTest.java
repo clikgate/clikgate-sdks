@@ -225,7 +225,7 @@ class SigningVectorsTest {
       if (!"ed25519".equals(item.get("algorithm"))) continue;
       Vectors.Key k = key((String) item.get("key"));
       byte[] input = Signatures.signingInput((String) item.get("purpose"), k.publicKey().getKeyId(), utf8((String) item.get("document")));
-      byte[] made = bc.sign(k.secret.getBytes(), input);
+      byte[] made = bc.sign(k.secret.secretBytes(), input);
       t.equal(Js.object(item.get("signature")).get("sig"), Bytes.base64UrlEncode(made), "signature " + k.name);
       t.check(bc.verify(k.publicKey().getBytes(), input, made), "verify " + k.name);
     }
