@@ -38,7 +38,7 @@ from ._client import Clikgate as _Client
 from ._errors import ConfigurationError
 from ._installation import installation_from_request
 
-__all__ = ["Clikgate", "keep_view"]
+__all__ = ["Clikgate", "approvals_view", "keep_view", "signing_view"]
 
 
 class Clikgate:
@@ -135,3 +135,40 @@ def keep_view(
         return response
 
     return view
+
+
+_MAX_SIGNING_BODY = 4_194_304
+
+
+def _signing_answer(kind: str, client: Optional[_Client]) -> Callable[[], Any]:
+    def view() -> Any:
+        from flask import Response, current_app, request
+
+        found = client
+        if found is None:
+            ext = current_app.extensions.get("clikgate")
+            if not isinstance(ext, Clikgate):
+                raise ConfigurationError("Pass the client: signing_view(client), or set up Clikgate(app) first.", code="missing_client")
+            found = ext.client
+        handler = found.signing.handler() if kind == "route" else found.signing.approvals_handler()
+        body = request.stream.read(_MAX_SIGNING_BODY + 1)
+        status, headers, text = handler(request.method, request.headers, body, request.remote_addr, request.full_path.rstrip("?"))
+        return Response(text, status=status, headers=headers)
+
+    return view
+
+
+def signing_view(client: Optional[_Client] = None) -> Callable[[], Any]:
+    """The signing route, for backends without a long-lived process (serverless). Without ``client`` it uses the
+    ``Clikgate(app)`` extension's client.
+
+    Example::
+
+        app.add_url_rule("/clikgate/sign", "clikgate_sign", signing_view(), methods=["POST"])
+    """
+    return _signing_answer("route", client)
+
+
+def approvals_view(client: Optional[_Client] = None) -> Callable[[], Any]:
+    """The review page for approval links, at the address in ``approval.links.base_url`` of your signing settings."""
+    return _signing_answer("approvals", client)

@@ -7,6 +7,6 @@ Example::
     app.add_middleware(ClikgateMiddleware, client=clikgate)
 """
 
-from .starlette import ClikgateMiddleware, click_id, installation, keep_endpoint
+from .starlette import ClikgateMiddleware, approvals_endpoint, click_id, installation, keep_endpoint, signing_endpoint
 
-__all__ = ["ClikgateMiddleware", "click_id", "installation", "keep_endpoint"]
+__all__ = ["ClikgateMiddleware", "approvals_endpoint", "click_id", "installation", "keep_endpoint", "signing_endpoint"]

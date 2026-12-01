@@ -175,6 +175,65 @@ def _httpx_kwargs(r: _Resolved) -> dict[str, Any]:
     return kw
 
 
+def _hold_signing(options: Any) -> Any:
+    if options is None:
+        return None
+    from .signing import hold_options
+
+    return hold_options(options)
+
+
+def _httpx_fetch(client: httpx.Client) -> Any:
+    from .signing._core.http import httpx_fetch
+
+    return httpx_fetch(client)
+
+
+class _LazyHttp:
+    """The ``httpx.Client`` of the signing thread, made when first needed with the client's settings, and closed
+    by the thread itself once its last poll has come back (closing it under a waiting poll would strand the poll)."""
+
+    def __init__(self, r: _Resolved) -> None:
+        self._kwargs = _httpx_kwargs(r)
+        self._client: Optional[httpx.Client] = None
+        self._lock = threading.Lock()
+        self._pid = os.getpid()
+
+    def fetch(self, url: str, method: str, headers: Dict[str, str], body: Optional[bytes] = None, timeout: float = 10.0) -> Any:
+        with self._lock:
+            # After a fork (a pre-forking server), the child makes its own: connections are never shared
+            if self._client is None or self._pid != os.getpid():
+                self._client = httpx.Client(**self._kwargs)
+                self._pid = os.getpid()
+            client = self._client
+        return _httpx_fetch(client)(url, method, headers, body, timeout)
+
+    def close(self) -> None:
+        if self._client is not None:
+            with contextlib.suppress(Exception):
+                self._client.close()
+
+
+def _make_signing(options: Any, r: _Resolved, default_logger: bool, fetch: Any, release: Optional[Callable[[], None]] = None) -> Any:
+    """``clikgate.signing``, with this client's API key, base URL, HTTP client, logger and clock."""
+    from ._version import VERSION
+    from .signing import ClikgateSigning
+
+    clock = r.clock
+    return ClikgateSigning(
+        options,
+        api_key=r.api_key,
+        base_url=r.base_url,
+        fetch=fetch,
+        user_agent=user_agent(),
+        logger=r.logger,
+        default_logger=default_logger,
+        now_ms=lambda: int(clock.now() * 1000),
+        sdk=f"clikgate-python/{VERSION}",
+        release=release,
+    )
+
+
 class _Webhooks:
     """Webhook verification using the client's clock (also available as the module ``clikgate.webhooks``)."""
 
@@ -367,10 +426,14 @@ class Clikgate:
         shutdown_hooks: bool = True,
         identity_secret: Optional[str] = None,
         identity_secrets: Optional[Mapping[str, str]] = None,
+        signing: Optional[Mapping[str, Any]] = None,
         clock: Optional[Clock] = None,
         random: Optional[Callable[[], float]] = None,
         **unknown: Any,
     ) -> None:
+        # The signing option holds keys: out of sight from here on, also in tracebacks
+        signing_options = _hold_signing(signing)
+        del signing
         r = _resolve(
             api_key,
             base_url,
@@ -430,6 +493,14 @@ class Clikgate:
         #: Every API-key operation, generated from openapi.json ("advanced").
         self.api = ApiClient(requester)
         #: Webhook verification (also available without a client: ``from clikgate import webhooks``).
+        #: Message signing: on when the signing keys are set (``CLIKGATE_SIGNING_KEY``, … or ``signing=``). Its
+        #: outgoing connection (a long poll on a background thread) uses your ``http_client`` when you pass one, else
+        #: an ``httpx.Client`` of its own with the same settings, closed when the connection stops.
+        if http_client is not None:
+            self.signing = _make_signing(signing_options, r, logger is None, _httpx_fetch(self._http))
+        else:
+            signing_http = _LazyHttp(r)
+            self.signing = _make_signing(signing_options, r, logger is None, signing_http.fetch, signing_http.close)
         self.webhooks = _Webhooks(r.clock)
         if shutdown_hooks:
             _register(self)
@@ -639,6 +710,7 @@ class Clikgate:
         _clients.discard(self)
         done = self.flush(timeout)
         self._sender.stop()
+        self.signing.close()
         if self._owns_http and done:
             with contextlib.suppress(Exception):
                 self._http.close()
@@ -689,10 +761,14 @@ class AsyncClikgate:
         shutdown_hooks: bool = True,
         identity_secret: Optional[str] = None,
         identity_secrets: Optional[Mapping[str, str]] = None,
+        signing: Optional[Mapping[str, Any]] = None,
         clock: Optional[Clock] = None,
         random: Optional[Callable[[], float]] = None,
         **unknown: Any,
     ) -> None:
+        # The signing option holds keys: out of sight from here on, also in tracebacks
+        signing_options = _hold_signing(signing)
+        del signing
         r = _resolve(
             api_key,
             base_url,
@@ -740,6 +816,10 @@ class AsyncClikgate:
         explicit = r.click_id_param
         self.click_ids = ClickIds(lambda: explicit or (config.peek() or {}).get("click_id_param") or "cgid")
         self.api = AsyncApiClient(requester)
+        #: Message signing: on when the signing keys are set. Its outgoing connection runs on a thread with its
+        #: own ``httpx.Client``, made with the same proxy settings.
+        self._signing_http = _LazyHttp(r)
+        self.signing = _make_signing(signing_options, r, logger is None, self._signing_http.fetch, self._signing_http.close)
         self.webhooks = _Webhooks(r.clock)
         if shutdown_hooks:
             _register(self)
@@ -940,6 +1020,7 @@ class AsyncClikgate:
         _clients.discard(self)
         done = await self.flush(timeout)
         self._sender.stop()
+        self.signing.close()
         if self._owns_http and done:
             with contextlib.suppress(Exception):
                 await self._http.aclose()

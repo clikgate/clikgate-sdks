@@ -373,6 +373,79 @@ redemption = clikgate.codes.redeem(external_id="POS-991", code="ADA42", channel=
 
 All of it is on `AsyncClikgate` too (`await`, `async for`).
 
+## Message signing
+
+Your own server signs every in-app message before it can be published, and your apps show only messages your server signed. Not even Clikgate can add or change one. The formats and rules are in the [signing specification](https://github.com/clikgate/clikgate-sdks/blob/main/server/signing/SPEC.md).
+
+```bash
+pip install "clikgate[signing]"     # adds the cryptography package
+```
+
+**Turn it on** by setting the keys you created in Settings › In-app messages › Signing, where your app already reads `CLIKGATE_API_KEY`:
+
+```bash
+CLIKGATE_SIGNING_KEY=cgsk_live_…
+CLIKGATE_SIGNING_BACKUP_KEY=cgsk_backup_…
+CLIKGATE_SIGNING_TEST_KEY=cgsk_test_…
+```
+
+That's all. The client then connects out to Clikgate with your server API key on a background thread, receives each signing request, applies your rules, signs here and sends the signature back. Nothing is opened for Clikgate to call in, and there is no route to write. Run it on as many servers as you like: each request is signed once. The thread never keeps your process alive, and `clikgate.close()` stops it. Without keys, signing stays off and nothing changes.
+
+```python
+clikgate = Clikgate()                                                  # reads the keys from the environment
+clikgate = Clikgate(signing={"rules": "clikgate-signing.yaml"})        # your own rules
+```
+
+**Serverless backends** (no long-lived process) use the signing route instead: Clikgate calls it with the request key shown once in Settings › Signing (`CLIKGATE_SIGNING_REQUEST_KEY`, `cgrk_…`), and requests without that key's signature are refused.
+
+```python
+# Django: urls.py
+from clikgate.django import signing_view
+urlpatterns = [path("clikgate/sign", signing_view())]
+
+# Flask
+from clikgate.flask import signing_view
+app.add_url_rule("/clikgate/sign", "clikgate_sign", signing_view(clikgate), methods=["POST"])
+
+# FastAPI and Starlette
+from clikgate.fastapi import signing_endpoint
+app.add_api_route("/clikgate/sign", signing_endpoint(clikgate), methods=["POST"])
+
+# Anything else: (status, headers, body) from the method, headers, raw body and caller's address,
+# or clikgate.signing.handler().wsgi as a WSGI application
+status, headers, body = clikgate.signing.handler()(method, headers, raw_body, remote_address)
+```
+
+Options, all in `signing={...}`:
+
+| Option | |
+|---|---|
+| `key`, `backup_key`, `test_key` | The keys in code, for example from your secrets manager: one key or a list (during a key change). When any is given, none of the `CLIKGATE_SIGNING_*_KEY` variables is read. |
+| the same three | Key vault references instead of keys: `gcp-kms://projects/…/cryptoKeys/…`, `aws-kms://arn:aws:kms:…`, `azure-kv://vault/key/version`. The key never leaves the vault; the SDK signs in with what the process runs as (a service account file or the metadata server, AWS's usual credentials, an Azure managed identity or client secret). `vault=` takes a function of your own instead. |
+| `rules` | The path of your settings file (`clikgate-signing.yaml`), or the settings as a dict. Default: `CLIKGATE_SIGNING_RULES`, else the built-in rules (no web domain allowed until you list one; app paths without parameters; no requests for a PIN, password or OTP; no phone numbers or other contact details). |
+| `request_key`, `allowed_ips`, `trusted_proxies` | For the signing route: the request key, the only addresses Clikgate may call from (`203.0.113.0/24`), and how many proxies of your own stand in front (for `X-Forwarded-For`). Default: `CLIKGATE_SIGNING_REQUEST_KEY`, `CLIKGATE_SIGNING_ALLOWED_IPS`, `CLIKGATE_SIGNING_TRUSTED_PROXIES`. |
+| `approve` | For `mode: approval`: a function of the request returning `"approved"`, `"refused"` or `"pending"` (or `{"decision": …, "approver": …}`). The settings file can name an approval webhook or approval links instead; `approvals_view` (Django, Flask) and `approvals_endpoint` (Starlette, FastAPI) serve the review page for links. |
+| `on_decision` | Called with every decision (request ID, status, reason codes, key IDs, publisher), for your own audit log. Never with message text. |
+| `enabled` | `False` keeps signing off whatever is set. |
+
+When signing is on, the SDK logs one line, even with the default logger, which otherwise shows warnings only:
+
+```
+Clikgate signing is on: live key njqwrd5z7c3fhqdz (secret key), backup key j4ifijqjvixs2b3h (secret key), test key 2hiyfhg5v3ttnvud (secret key); keys from the environment; rules built-in; mode rules; outgoing connection
+```
+
+Keys appear only as key IDs, never as keys, here and in every `repr`, error and log line. `clikgate.signing.status()` returns the same as a dict.
+
+**If the main key is lost or exposed**, revoke it with the backup key loaded. Apps stop trusting the main key with no app release, and this server signs with the backup key from then on. It can't be undone: put the backup key in `CLIKGATE_SIGNING_KEY` on your other signing servers.
+
+```python
+notice = clikgate.signing.revoke("live")     # sent to Clikgate; notice["sent"] is False if it couldn't be
+```
+
+- `AsyncClikgate` signs the same way: the outgoing connection runs on its own thread with its own `httpx.Client`, made with the client's proxy settings.
+- Set-up problems raise `ConfigurationError` from the constructor, never later: `signing_key_invalid`, `signing_key_wrong_slot`, `signing_key_not_listed`, `signing_rules_invalid`, `signing_approval_not_set_up`, `signing_request_key_invalid`, `signing_allowed_ips_invalid`, `signing_vault_unavailable`, `signing_unavailable` (keys are set but the `signing` extra isn't installed). A message never contains a key.
+- Rules catch harmful links, actions, requests for secrets and contact details. A misleading message that breaks no rule can still be signed: turn on `mode: approval` so a person on your team sees every message before your server signs it.
+
 ## Errors
 
 Every error extends `ClikgateError` (`code`, `http_status`, `request_id`, `param`, `type`, `raw`): `ConfigurationError`, `AuthenticationError`, `PermissionError`, `InvalidRequestError`, `PrivateModeFieldRejectedError`, `NotFoundError`, `ConflictError`, `LinkLockedError`, `IdempotencyError`, `RateLimitError` (`retry_after`), `ServerError`, `NetworkError`, `TimeoutError`, `SignatureVerificationError` and `ClikgateServerOnlyError`. `PermissionError` and `TimeoutError` are Clikgate's own classes (import them from `clikgate`); they don't extend the built-ins of the same name.

@@ -1,4 +1,5 @@
-"""Check the built wheel: py.typed and the add-ons are in, tests and examples are out, metadata lists httpx only."""
+"""Check the built wheel: py.typed, the add-ons and message signing (with its data tables) are in, tests and examples
+are out, metadata lists httpx only."""
 
 from __future__ import annotations
 
@@ -22,6 +23,9 @@ required = {
     "clikgate/flask.py",
     "clikgate/fastapi.py",
     "clikgate/starlette.py",
+    "clikgate/signing/__init__.py",
+    "clikgate/signing/_core/engine.py",
+    "clikgate/signing/_core/data.json",
 }
 problems = [f"missing {n}" for n in sorted(required - names)]
 problems += [f"unexpected {n}" for n in sorted(names) if n.startswith(("tests/", "examples/", "scripts/"))]

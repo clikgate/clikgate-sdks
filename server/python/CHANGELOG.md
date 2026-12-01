@@ -5,6 +5,14 @@ All notable changes to this package. The format follows [Keep a Changelog](https
 
 ## [2.2.0] - unreleased
 
+### Message signing
+
+- **Added:** `clikgate.signing`: your own server signs every in-app message before it can be published, so your apps show only messages your server signed. It turns on by itself when `CLIKGATE_SIGNING_KEY`, `CLIKGATE_SIGNING_BACKUP_KEY` and `CLIKGATE_SIGNING_TEST_KEY` are set, and stays off without them. The outgoing connection runs on a background thread that never keeps your process alive (sync and async clients). A native port of the signing core (canonical JSON, keys, signatures, the rules and the settings file, signing requests, approval, key vaults); it passes every file of the shared signing vectors.
+- **Added:** the `signing=` option: keys in code (`key`, `backup_key`, `test_key`), key vault references (`gcp-kms://`, `aws-kms://`, `azure-kv://`), `rules` (a settings file or a dict; default `CLIKGATE_SIGNING_RULES`, else the built-in rules), `request_key`, `allowed_ips`, `trusted_proxies`, `approve`, `on_decision`, `vault`, `enabled`.
+- **Added:** the signing route for serverless backends: `clikgate.django.signing_view`, `clikgate.flask.signing_view`, `clikgate.starlette.signing_endpoint` (also in `clikgate.fastapi`), and `clikgate.signing.handler()` (framework-neutral, with `.wsgi`); the review page of approval links as `approvals_view` / `approvals_endpoint`.
+- **Added:** `clikgate.signing.revoke("live")`: a revocation notice signed with the backup key, sent to Clikgate, after which this server signs with the backup key.
+- **Added:** the optional extra `clikgate[signing]` (the `cryptography` package). Without it and with signing keys set, the constructor raises `ConfigurationError` `signing_unavailable`.
+
 ### The default referral programme, programme archive and restore, one new user one programme
 
 - **Added:** `referrals.get_or_create_default_referrer(customer_id=..., app_id=None, display_name=None, code=None, external_code=None)` (sync and async) gets or creates the referrer in your organisation's default programme without its ID (`POST /v1/referral-programs/default/referrers`). Every organisation has a default programme in Live and one in Test, covering the website and every app. With `app_id`, that app's own default programme is used when it has one, and the referrer's link opens that app.

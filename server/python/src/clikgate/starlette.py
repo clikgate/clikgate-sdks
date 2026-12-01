@@ -38,7 +38,7 @@ from ._addon import capture, helpers_for, warm_config
 from ._click_ids import KeepRoute, kept_marker_header
 from ._installation import Installation, installation_from_request
 
-__all__ = ["ClikgateMiddleware", "click_id", "installation", "keep_endpoint"]
+__all__ = ["ClikgateMiddleware", "approvals_endpoint", "click_id", "installation", "keep_endpoint", "signing_endpoint"]
 
 Scope = MutableMapping[str, Any]
 Message = MutableMapping[str, Any]
@@ -155,3 +155,43 @@ def keep_endpoint(
         return response
 
     return endpoint
+
+
+_MAX_SIGNING_BODY = 4_194_304
+
+
+def _signing_answer(kind: str, client: Any) -> Callable[[Request], Awaitable[Response]]:
+    from starlette.concurrency import run_in_threadpool
+
+    async def endpoint(request: Request) -> Response:
+        chunks: List[bytes] = []
+        size = 0
+        async for chunk in request.stream():
+            chunks.append(chunk)
+            size += len(chunk)
+            if size > _MAX_SIGNING_BODY:
+                break
+        handler = client.signing.handler() if kind == "route" else client.signing.approvals_handler()
+        url = request.url.path + (f"?{request.url.query}" if request.url.query else "")
+        remote = request.client.host if request.client is not None else None
+        # Signing can wait on a key vault or an approval webhook: never on the event loop
+        status, headers, text = await run_in_threadpool(handler, request.method, dict(request.headers), b"".join(chunks), remote, url)
+        return Response(text, status_code=status, headers=headers)
+
+    return endpoint
+
+
+def signing_endpoint(client: Any) -> Callable[[Request], Awaitable[Response]]:
+    """The signing route for Starlette and FastAPI, for backends without a long-lived process (serverless).
+    ``client`` is a ``Clikgate`` or ``AsyncClikgate``.
+
+    Example::
+
+        app.add_api_route("/clikgate/sign", signing_endpoint(clikgate), methods=["POST"])
+    """
+    return _signing_answer("route", client)
+
+
+def approvals_endpoint(client: Any) -> Callable[[Request], Awaitable[Response]]:
+    """The review page for approval links, at the address in ``approval.links.base_url`` of your signing settings."""
+    return _signing_answer("approvals", client)

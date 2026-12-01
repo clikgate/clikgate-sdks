@@ -11,7 +11,7 @@ license = "MIT"
 license-files = ["LICENSE"]
 requires-python = ">=3.9"
 authors = [{ name = "Clikgate", email = "dev@clikgate.com" }]
-keywords = ["clikgate", "attribution", "goals", "conversions", "deep-linking", "webhooks", "django", "flask", "fastapi"]
+keywords = ["clikgate", "attribution", "goals", "conversions", "deep-linking", "webhooks", "django", "flask", "fastapi", "signing"]
 classifiers = [
   "Development Status :: 5 - Production/Stable",
   "Intended Audience :: Developers",
@@ -38,6 +38,8 @@ django = ["django>=4.2"]
 flask = ["flask>=2.3"]
 fastapi = ["starlette>=0.37"]
 starlette = ["starlette>=0.37"]
+# message signing: Ed25519 and ECDSA P-256 from pyca/cryptography (OpenSSL); the signing core itself has no other dependency
+signing = ["cryptography>=42"]
 
 [project.urls]
 Homepage = "https://clikgate.com/docs/sdks/python"
@@ -73,6 +75,8 @@ ignore = [
 
 [tool.ruff.lint.per-file-ignores]
 "tests/**" = ["ANN", "S", "PLR", "B017", "PT011", "SIM117", "E501"]
+# The refusal sentences and the review page are kept on one line each, exactly as in the other SDKs
+"src/clikgate/signing/_core/**" = ["E501"]
 "scripts/**" = ["S603", "E501"]
 "examples/**" = ["ANN", "S", "T201", "INP001"]
 

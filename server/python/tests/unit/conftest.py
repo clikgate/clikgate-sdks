@@ -26,7 +26,21 @@ class Recorder:
 
 @pytest.fixture(autouse=True)
 def _clean_env(monkeypatch: pytest.MonkeyPatch) -> None:
-    for k in ("CLIKGATE_API_KEY", "CLIKGATE_BASE_URL", "HTTPS_PROXY", "HTTP_PROXY", "https_proxy", "http_proxy"):
+    for k in (
+        "CLIKGATE_API_KEY",
+        "CLIKGATE_BASE_URL",
+        "HTTPS_PROXY",
+        "HTTP_PROXY",
+        "https_proxy",
+        "http_proxy",
+        "CLIKGATE_SIGNING_KEY",
+        "CLIKGATE_SIGNING_BACKUP_KEY",
+        "CLIKGATE_SIGNING_TEST_KEY",
+        "CLIKGATE_SIGNING_RULES",
+        "CLIKGATE_SIGNING_REQUEST_KEY",
+        "CLIKGATE_SIGNING_ALLOWED_IPS",
+        "CLIKGATE_SIGNING_TRUSTED_PROXIES",
+    ):
         monkeypatch.delenv(k, raising=False)
 
 

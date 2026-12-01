@@ -42,7 +42,7 @@ from ._client import Clikgate
 from ._errors import ConfigurationError
 from ._installation import installation_from_request
 
-__all__ = ["ClikgateMiddleware", "get_client", "keep_view"]
+__all__ = ["ClikgateMiddleware", "approvals_view", "get_client", "keep_view", "signing_view"]
 
 _ADDON_KEYS = ("persist", "cookie_days", "cookie_domain")
 _client: Optional[Clikgate] = None
@@ -187,3 +187,45 @@ def keep_view(
 
     view.csrf_exempt = True  # type: ignore[attr-defined]
     return view
+
+
+_MAX_SIGNING_BODY = 4_194_304
+
+
+def _signing_answer(kind: str, client: Optional[Clikgate]) -> Callable[[Any], Any]:
+    def view(request: Any) -> Any:
+        from django.http import HttpResponse
+
+        signing = (client if client is not None else get_client()).signing
+        handler = signing.handler() if kind == "route" else signing.approvals_handler()
+        try:
+            body = request.read(_MAX_SIGNING_BODY + 1)
+        except Exception:  # the body was already read: use it
+            body = request.body
+        status, headers, text = handler(request.method, request.headers, body, request.META.get("REMOTE_ADDR"), request.get_full_path())
+        response = HttpResponse(text.encode("utf-8"), status=status)
+        for name, value in headers.items():
+            response[name] = value
+        return response
+
+    view.csrf_exempt = True  # type: ignore[attr-defined]
+    return view
+
+
+def signing_view(client: Optional[Clikgate] = None) -> Callable[[Any], Any]:
+    """The signing route, for backends without a long-lived process (serverless). Clikgate posts each signing
+    request with your request key's signature (``CLIKGATE_SIGNING_REQUEST_KEY``). CSRF-exempt on purpose: the
+    request key's signature is checked instead. Without ``client`` it uses the ``settings.CLIKGATE`` client.
+
+    Example::
+
+        # urls.py
+        from clikgate.django import signing_view
+        urlpatterns = [path("clikgate/sign", signing_view())]
+    """
+    return _signing_answer("route", client)
+
+
+def approvals_view(client: Optional[Clikgate] = None) -> Callable[[Any], Any]:
+    """The review page for approval links, at the address in ``approval.links.base_url`` of your signing settings."""
+    return _signing_answer("approvals", client)

@@ -1,0 +1,1269 @@
+{
+  "description": "The fixed tables of the text and address rules (SPEC.md, \"Text rules\"). Every port uses these, never its own runtime's Unicode data, so a text gets the same answer everywhere. Ranges are inclusive pairs of code points. In the word lists an entry in plain ASCII matches only plain ASCII words (with LEET applied), an entry with any other character matches with MARKS removed on both sides, and an entry that starts with \"=\" matches only with exactly its marks. The yo, ha and ig lists are starter lists.",
+  "ignorable": [
+    [
+      173,
+      173
+    ],
+    [
+      847,
+      847
+    ],
+    [
+      1564,
+      1564
+    ],
+    [
+      4447,
+      4448
+    ],
+    [
+      6068,
+      6069
+    ],
+    [
+      6155,
+      6159
+    ],
+    [
+      8203,
+      8207
+    ],
+    [
+      8234,
+      8238
+    ],
+    [
+      8288,
+      8303
+    ],
+    [
+      12644,
+      12644
+    ],
+    [
+      65024,
+      65039
+    ],
+    [
+      65279,
+      65279
+    ],
+    [
+      65440,
+      65440
+    ],
+    [
+      113824,
+      113827
+    ],
+    [
+      119155,
+      119162
+    ],
+    [
+      917504,
+      921599
+    ]
+  ],
+  "marks": [
+    [
+      768,
+      879
+    ],
+    [
+      1155,
+      1161
+    ],
+    [
+      1425,
+      1469
+    ],
+    [
+      1471,
+      1471
+    ],
+    [
+      1473,
+      1474
+    ],
+    [
+      1476,
+      1477
+    ],
+    [
+      1479,
+      1479
+    ],
+    [
+      1552,
+      1562
+    ],
+    [
+      1611,
+      1631
+    ],
+    [
+      1648,
+      1648
+    ],
+    [
+      1750,
+      1756
+    ],
+    [
+      1759,
+      1764
+    ],
+    [
+      1767,
+      1768
+    ],
+    [
+      1770,
+      1773
+    ],
+    [
+      6832,
+      6911
+    ],
+    [
+      7616,
+      7679
+    ],
+    [
+      8400,
+      8447
+    ],
+    [
+      65056,
+      65071
+    ]
+  ],
+  "lowercase": [
+    [
+      65,
+      90
+    ],
+    [
+      192,
+      214
+    ],
+    [
+      216,
+      222
+    ],
+    [
+      256,
+      591
+    ],
+    [
+      902,
+      939
+    ],
+    [
+      1024,
+      1071
+    ],
+    [
+      1120,
+      1319
+    ],
+    [
+      7680,
+      7935
+    ],
+    [
+      7936,
+      8191
+    ]
+  ],
+  "digit_zeros": [
+    48,
+    1632,
+    1776,
+    1984,
+    2406,
+    2534,
+    2662,
+    2790,
+    2918,
+    3046,
+    3174,
+    3302,
+    3430,
+    3558,
+    3664,
+    3792,
+    3872,
+    4160,
+    4240,
+    6112,
+    6160,
+    6470,
+    6608,
+    6784,
+    6800,
+    6992,
+    7088,
+    7232,
+    7248,
+    42528,
+    43216,
+    43264,
+    43472,
+    43504,
+    43600,
+    44016,
+    65296,
+    66720,
+    68912,
+    68928,
+    69734,
+    69872,
+    69942,
+    70096,
+    70384,
+    70736,
+    70864,
+    71248,
+    71360,
+    71376,
+    71386,
+    71472,
+    71904,
+    72016,
+    72688,
+    72784,
+    73040,
+    73120,
+    73184,
+    73552,
+    90416,
+    92768,
+    92864,
+    93008,
+    93552,
+    118000,
+    120782,
+    120792,
+    120802,
+    120812,
+    120822,
+    123200,
+    123632,
+    124144,
+    124401,
+    125264,
+    130032
+  ],
+  "lookalikes": {
+    "\u0130": "I",
+    "\u0131": "i",
+    "\u0251": "a",
+    "\u0261": "g",
+    "\u0181": "B",
+    "\u0253": "b",
+    "\u018a": "D",
+    "\u0257": "d",
+    "\u0198": "K",
+    "\u0199": "k",
+    "\u01b3": "Y",
+    "\u01b4": "y",
+    "\u0190": "E",
+    "\u025b": "e",
+    "\u0186": "O",
+    "\u0254": "o",
+    "\u014a": "N",
+    "\u014b": "n",
+    "\u018e": "E",
+    "\u01dd": "e",
+    "\u0410": "A",
+    "\u0412": "B",
+    "\u0415": "E",
+    "\u041a": "K",
+    "\u041c": "M",
+    "\u041d": "H",
+    "\u041e": "O",
+    "\u0420": "P",
+    "\u0421": "C",
+    "\u0422": "T",
+    "\u0423": "Y",
+    "\u0425": "X",
+    "\u0405": "S",
+    "\u0406": "I",
+    "\u0408": "J",
+    "\u0430": "a",
+    "\u0435": "e",
+    "\u043e": "o",
+    "\u0440": "p",
+    "\u0441": "c",
+    "\u0443": "y",
+    "\u0445": "x",
+    "\u0455": "s",
+    "\u0456": "i",
+    "\u0458": "j",
+    "\u04bb": "h",
+    "\u04cf": "l",
+    "\u0501": "d",
+    "\u051b": "q",
+    "\u051d": "w",
+    "\u0391": "A",
+    "\u0392": "B",
+    "\u0395": "E",
+    "\u0396": "Z",
+    "\u0397": "H",
+    "\u0399": "I",
+    "\u039a": "K",
+    "\u039c": "M",
+    "\u039d": "N",
+    "\u039f": "O",
+    "\u03a1": "P",
+    "\u03a4": "T",
+    "\u03a5": "Y",
+    "\u03a7": "X",
+    "\u03b1": "a",
+    "\u03b9": "i",
+    "\u03ba": "k",
+    "\u03bd": "v",
+    "\u03bf": "o",
+    "\u03c1": "p",
+    "\u03c4": "t",
+    "\u03c5": "u",
+    "\u03f2": "c",
+    "\u03f3": "j"
+  },
+  "leet": {
+    "0": "o",
+    "1": "i",
+    "3": "e",
+    "4": "a",
+    "5": "s",
+    "7": "t",
+    "@": "a",
+    "$": "s"
+  },
+  "separators": [
+    [
+      128,
+      191
+    ],
+    [
+      215,
+      215
+    ],
+    [
+      247,
+      247
+    ],
+    [
+      8192,
+      11263
+    ],
+    [
+      11776,
+      11903
+    ],
+    [
+      12288,
+      12351
+    ],
+    [
+      57344,
+      63743
+    ],
+    [
+      65040,
+      65055
+    ],
+    [
+      65072,
+      65135
+    ],
+    [
+      65280,
+      65295
+    ],
+    [
+      65306,
+      65312
+    ],
+    [
+      65339,
+      65344
+    ],
+    [
+      65371,
+      65381
+    ],
+    [
+      65520,
+      65535
+    ],
+    [
+      126976,
+      129791
+    ]
+  ],
+  "unspaced_scripts": [
+    [
+      3584,
+      3839
+    ],
+    [
+      4096,
+      4255
+    ],
+    [
+      6016,
+      6143
+    ],
+    [
+      12352,
+      12543
+    ],
+    [
+      13312,
+      19903
+    ],
+    [
+      19968,
+      40959
+    ],
+    [
+      44032,
+      55215
+    ],
+    [
+      63744,
+      64255
+    ],
+    [
+      131072,
+      195103
+    ]
+  ],
+  "clause_ends": [
+    "!",
+    "?",
+    ";",
+    ":",
+    "\n",
+    "\r",
+    "\u2022",
+    "\u2013",
+    "\u2014",
+    "\u3002",
+    "\uff61",
+    "\u061f",
+    "\u061b",
+    "\u06d4",
+    "\u0964",
+    "\u0965"
+  ],
+  "question_marks": [
+    "?",
+    "\u061f"
+  ],
+  "commas": [
+    ",",
+    "\u060c",
+    "\u3001"
+  ],
+  "request_reach": 4,
+  "request_gap": 3,
+  "report_reach": 6,
+  "secret_words": {
+    "all": [
+      "pin",
+      "otp",
+      "cvv",
+      "cvc",
+      "cvv2",
+      "bvn",
+      "password",
+      "passcode"
+    ],
+    "en": [
+      "one time password",
+      "one time pin",
+      "one time code",
+      "verification code",
+      "security code",
+      "secret code",
+      "card number",
+      "card details",
+      "code we sent",
+      "code sent"
+    ],
+    "pcm": [
+      "secret number",
+      "secret code",
+      "card number",
+      "card details"
+    ],
+    "yo": [
+      "\u1ecd\u0300r\u1ecd\u0300 a\u1e63\u00edn\u00e0",
+      "\u1ecd\u0300r\u1ecd\u0300 \u00ecgbaniw\u1ecdl\u00e9",
+      "n\u1ecd\u0301mb\u00e0 \u00e0\u1e63\u00edr\u00ed",
+      "k\u00f3\u00f2d\u00f9 \u00e0\u1e63\u00edr\u00ed",
+      "n\u1ecd\u0301mb\u00e0 k\u00e1\u00e0d\u00ec"
+    ],
+    "ha": [
+      "kalmar sirri",
+      "kalmar sirrinka",
+      "kalmar sirrinki",
+      "kalmar sirrinku",
+      "kalmar wucewa",
+      "lambar sirri",
+      "lambar sirrinka",
+      "lambar sirrinki",
+      "lambar sirrinku",
+      "lambar tabbatarwa",
+      "lambar kati",
+      "lambar katinka",
+      "lambar katinki",
+      "lambar katinku"
+    ],
+    "ig": [
+      "okwuntughe",
+      "pasw\u1ecd\u1ecdd\u1ee5",
+      "n\u1ecdmba nzuzo",
+      "koodu nzuzo",
+      "n\u1ecdmba kaad\u1ecb"
+    ],
+    "fr": [
+      "code pin",
+      "mot de passe",
+      "code secret",
+      "code confidentiel",
+      "code de v\u00e9rification",
+      "code de s\u00e9curit\u00e9",
+      "code \u00e0 usage unique",
+      "num\u00e9ro de carte",
+      "cryptogramme",
+      "code re\u00e7u",
+      "code envoy\u00e9"
+    ]
+  },
+  "request_words": {
+    "en": {
+      "requests": [
+        "enter",
+        "share",
+        "send",
+        "type",
+        "confirm",
+        "give",
+        "provide",
+        "submit",
+        "tell",
+        "input",
+        "key in",
+        "punch in",
+        "forward",
+        "disclose",
+        "reveal",
+        "supply",
+        "verify",
+        "drop",
+        "inbox",
+        "dm",
+        "reply with",
+        "respond with",
+        "call ... with",
+        "by entering",
+        "by sharing",
+        "by sending",
+        "by typing",
+        "by confirming",
+        "by giving",
+        "by providing",
+        "by submitting"
+      ],
+      "after": [],
+      "negations": [
+        "never",
+        "not",
+        "no",
+        "nobody",
+        "no one",
+        "dont",
+        "don t",
+        "wont",
+        "won t",
+        "cant",
+        "can t",
+        "cannot",
+        "shouldnt",
+        "shouldn t",
+        "mustnt",
+        "mustn t",
+        "doesnt",
+        "doesn t",
+        "didnt",
+        "didn t",
+        "wouldnt",
+        "wouldn t",
+        "couldnt",
+        "couldn t"
+      ],
+      "bridges": [
+        "ever",
+        "you",
+        "to",
+        "be",
+        "have",
+        "has",
+        "need",
+        "want",
+        "try",
+        "attempt",
+        "agree",
+        "ask",
+        "asks",
+        "asked",
+        "asking",
+        "told",
+        "should",
+        "would",
+        "will",
+        "shall",
+        "can",
+        "could",
+        "may",
+        "might",
+        "must",
+        "please",
+        "just",
+        "simply",
+        "even",
+        "us",
+        "anyone",
+        "anybody",
+        "them",
+        "or",
+        "nor",
+        "re"
+      ],
+      "voidBefore": [
+        "why"
+      ],
+      "ask": [
+        "ask",
+        "asks",
+        "asked",
+        "asking",
+        "tell",
+        "tells",
+        "told",
+        "telling",
+        "want",
+        "wants",
+        "wanted",
+        "request",
+        "requests",
+        "requested",
+        "requesting",
+        "urge",
+        "urges",
+        "urging"
+      ],
+      "objects": [
+        "you",
+        "me",
+        "him",
+        "her",
+        "them",
+        "anyone",
+        "people",
+        "customers",
+        "users"
+      ],
+      "to": [
+        "to"
+      ],
+      "thirdParty": [
+        "anyone",
+        "someone",
+        "anybody",
+        "somebody",
+        "whoever",
+        "scammer",
+        "scammers",
+        "fraudster",
+        "fraudsters",
+        "stranger",
+        "strangers",
+        "impostor",
+        "impostors",
+        "criminals",
+        "thieves"
+      ],
+      "firstPerson": [
+        "we",
+        "our",
+        "ours",
+        "us",
+        "i",
+        "my"
+      ]
+    },
+    "pcm": {
+      "requests": [
+        "enter",
+        "share",
+        "send",
+        "type",
+        "confirm",
+        "give",
+        "provide",
+        "submit",
+        "tell",
+        "input",
+        "key in",
+        "punch in",
+        "forward",
+        "disclose",
+        "reveal",
+        "supply",
+        "verify",
+        "drop",
+        "inbox",
+        "dm",
+        "reply with",
+        "respond with",
+        "call ... with",
+        "by entering",
+        "by sharing",
+        "by sending",
+        "by typing",
+        "by confirming",
+        "by giving",
+        "by providing",
+        "by submitting",
+        "put"
+      ],
+      "after": [],
+      "negations": [
+        "never",
+        "not",
+        "no",
+        "nobody",
+        "no one",
+        "dont",
+        "don t",
+        "wont",
+        "won t",
+        "cant",
+        "can t",
+        "cannot",
+        "shouldnt",
+        "shouldn t",
+        "mustnt",
+        "mustn t",
+        "doesnt",
+        "doesn t",
+        "didnt",
+        "didn t",
+        "wouldnt",
+        "wouldn t",
+        "couldnt",
+        "couldn t"
+      ],
+      "bridges": [
+        "ever",
+        "you",
+        "to",
+        "be",
+        "have",
+        "has",
+        "need",
+        "want",
+        "try",
+        "attempt",
+        "agree",
+        "ask",
+        "asks",
+        "asked",
+        "asking",
+        "told",
+        "should",
+        "would",
+        "will",
+        "shall",
+        "can",
+        "could",
+        "may",
+        "might",
+        "must",
+        "please",
+        "just",
+        "simply",
+        "even",
+        "us",
+        "anyone",
+        "anybody",
+        "them",
+        "or",
+        "nor",
+        "re",
+        "dey",
+        "go",
+        "fit",
+        "make",
+        "una",
+        "abeg"
+      ],
+      "voidBefore": [
+        "why"
+      ],
+      "ask": [
+        "ask",
+        "asks",
+        "asked",
+        "asking",
+        "tell",
+        "tells",
+        "told",
+        "telling",
+        "want",
+        "wants",
+        "wanted",
+        "request",
+        "requests",
+        "requested",
+        "requesting",
+        "urge",
+        "urges",
+        "urging"
+      ],
+      "objects": [
+        "you",
+        "me",
+        "him",
+        "her",
+        "them",
+        "anyone",
+        "people",
+        "customers",
+        "users",
+        "una"
+      ],
+      "to": [
+        "to",
+        "make"
+      ],
+      "thirdParty": [
+        "anyone",
+        "someone",
+        "anybody",
+        "somebody",
+        "whoever",
+        "scammer",
+        "scammers",
+        "fraudster",
+        "fraudsters",
+        "stranger",
+        "strangers",
+        "impostor",
+        "impostors",
+        "criminals",
+        "thieves",
+        "anybody",
+        "person"
+      ],
+      "firstPerson": [
+        "we",
+        "our",
+        "ours",
+        "us",
+        "i",
+        "my"
+      ]
+    },
+    "fr": {
+      "requests": [
+        "entrez",
+        "entrer",
+        "saisissez",
+        "saisir",
+        "saisis",
+        "tapez",
+        "taper",
+        "tape",
+        "partagez",
+        "partager",
+        "envoyez",
+        "envoyer",
+        "envoie",
+        "confirmez",
+        "confirmer",
+        "confirme",
+        "donnez",
+        "donner",
+        "donne",
+        "communiquez",
+        "communiquer",
+        "communique",
+        "fournissez",
+        "fournir",
+        "indiquez",
+        "indiquer",
+        "indique",
+        "renseignez",
+        "renseigner",
+        "composez",
+        "composer",
+        "transmettez",
+        "transmettre",
+        "validez",
+        "valider",
+        "r\u00e9pondez avec",
+        "r\u00e9pondre avec",
+        "appelez ... avec",
+        "en saisissant",
+        "en entrant",
+        "en tapant",
+        "en communiquant",
+        "en envoyant"
+      ],
+      "after": [],
+      "negations": [
+        "ne",
+        "n",
+        "sans",
+        "\u00e9vitez de",
+        "\u00e9viter de",
+        "interdit de"
+      ],
+      "bridges": [
+        "le",
+        "la",
+        "les",
+        "lui",
+        "leur",
+        "nous",
+        "vous",
+        "en",
+        "y",
+        "me",
+        "te",
+        "se",
+        "pas",
+        "jamais",
+        "plus",
+        "rien",
+        "de",
+        "d",
+        "\u00e0",
+        "demande",
+        "demandent",
+        "demander",
+        "demandera",
+        "demanderons",
+        "demanderont",
+        "demandons"
+      ],
+      "voidBefore": [],
+      "ask": [
+        "demande",
+        "demandent",
+        "demandait",
+        "demander",
+        "demandera",
+        "demanderont"
+      ],
+      "objects": [
+        "vous",
+        "te",
+        "lui",
+        "leur"
+      ],
+      "to": [
+        "de",
+        "d"
+      ],
+      "thirdParty": [
+        "quelqu",
+        "personne",
+        "escroc",
+        "escrocs",
+        "fraudeur",
+        "fraudeurs",
+        "inconnu",
+        "inconnus",
+        "arnaqueur",
+        "arnaqueurs"
+      ],
+      "firstPerson": [
+        "nous",
+        "notre",
+        "nos",
+        "je",
+        "mon",
+        "ma",
+        "mes"
+      ]
+    },
+    "yo": {
+      "requests": [
+        "=t\u1eb9",
+        "=t\u1eb9\u0300",
+        "=p\u00edn",
+        "=s\u1ecd",
+        "=k\u1ecd",
+        "j\u1eb9\u0301r\u00ec\u00eds\u00ed",
+        "f\u00fan wa n\u00ed"
+      ],
+      "after": [
+        "r\u00e1n\u1e63\u1eb9\u0301"
+      ],
+      "negations": [
+        "=m\u00e1",
+        "=m\u00e1\u1e63e"
+      ],
+      "bridges": [
+        "=\u1e63e",
+        "fi",
+        "k\u00ed",
+        "o",
+        "\u1eb9"
+      ],
+      "voidBefore": [],
+      "ask": [],
+      "objects": [],
+      "to": [],
+      "thirdParty": [],
+      "firstPerson": []
+    },
+    "ha": {
+      "requests": [
+        "shigar da",
+        "saka",
+        "rubuta",
+        "aika",
+        "aiko",
+        "bayar da",
+        "bada",
+        "raba",
+        "tabbatar da",
+        "fa\u0257a",
+        "gaya mana",
+        "amsa da",
+        "kira ... da"
+      ],
+      "after": [],
+      "negations": [
+        "kada",
+        "kar"
+      ],
+      "bridges": [
+        "ka",
+        "ki",
+        "ku",
+        "a",
+        "mu",
+        "su",
+        "ta\u0253a"
+      ],
+      "voidBefore": [],
+      "ask": [],
+      "objects": [],
+      "to": [],
+      "thirdParty": [],
+      "firstPerson": []
+    },
+    "ig": {
+      "requests": [
+        "tinye",
+        "p\u1ecba",
+        "zip\u1ee5",
+        "ziga",
+        "zigara",
+        "kek\u1ecdr\u1ecbta",
+        "nye",
+        "nyefee",
+        "gwa",
+        "dee"
+      ],
+      "after": [],
+      "negations": [
+        "d\u1ecbgh\u1ecb mgbe",
+        "anagh\u1ecb",
+        "ad\u1ecbgh\u1ecb",
+        "agagh\u1ecb"
+      ],
+      "bridges": [
+        "any\u1ecb",
+        "ga",
+        "ar\u1ecb\u1ecd",
+        "g\u1ecb",
+        "ka",
+        "i",
+        "\u1ecb",
+        "unu"
+      ],
+      "voidBefore": [],
+      "ask": [],
+      "objects": [],
+      "to": [],
+      "thirdParty": [],
+      "firstPerson": []
+    }
+  },
+  "request_languages": [
+    "en",
+    "pcm",
+    "yo",
+    "ha",
+    "ig",
+    "fr"
+  ],
+  "currency_signs": [
+    "\u20a6",
+    "$",
+    "\u00a3",
+    "\u20ac",
+    "\u00a5",
+    "\u20b5",
+    "\u20b9",
+    "\u20b1",
+    "\u00a2"
+  ],
+  "currency_words": [
+    "n",
+    "ngn",
+    "naira",
+    "usd",
+    "eur",
+    "gbp",
+    "ghs",
+    "kes",
+    "zar",
+    "ugx",
+    "tzs",
+    "rwf",
+    "xof",
+    "xaf",
+    "cfa",
+    "fcfa",
+    "egp",
+    "mad",
+    "dollars",
+    "euros",
+    "pounds",
+    "cedis",
+    "shillings",
+    "rand",
+    "francs"
+  ],
+  "top_level_domains": [
+    "com",
+    "net",
+    "org",
+    "io",
+    "co",
+    "app",
+    "dev",
+    "ly",
+    "link",
+    "info",
+    "biz",
+    "xyz",
+    "online",
+    "site",
+    "store",
+    "shop",
+    "tech",
+    "page",
+    "live",
+    "top",
+    "club",
+    "click",
+    "africa",
+    "ng",
+    "gh",
+    "ke",
+    "za",
+    "ug",
+    "tz",
+    "rw",
+    "cm",
+    "ci",
+    "sn",
+    "bj",
+    "tg",
+    "ml",
+    "bf",
+    "ne",
+    "eg",
+    "ma",
+    "et",
+    "zm",
+    "zw",
+    "uk",
+    "ca",
+    "de",
+    "fr",
+    "es",
+    "nl",
+    "pt",
+    "ru",
+    "cn",
+    "br",
+    "au",
+    "ae",
+    "cc",
+    "tv",
+    "ai",
+    "gg",
+    "sh",
+    "gle"
+  ],
+  "word_like_domains": [
+    "me",
+    "to",
+    "in",
+    "it",
+    "us",
+    "is",
+    "so",
+    "am",
+    "at",
+    "be",
+    "by",
+    "do",
+    "my",
+    "no"
+  ],
+  "placeholders": [
+    "first_name_of_referrer",
+    "campaign_name",
+    "partner_display_name",
+    "reward_amount",
+    "goal_progress"
+  ],
+  "utm_parameters": [
+    "utm_source",
+    "utm_medium",
+    "utm_campaign",
+    "utm_term",
+    "utm_content"
+  ],
+  "schema_versions": [
+    1
+  ],
+  "language_names": {
+    "en": "English",
+    "pcm": "Nigerian Pidgin",
+    "yo": "Yoruba",
+    "ha": "Hausa",
+    "ig": "Igbo",
+    "fr": "French",
+    "ar": "Arabic",
+    "sw": "Swahili",
+    "pt": "Portuguese",
+    "es": "Spanish"
+  }
+}
