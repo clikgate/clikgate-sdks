@@ -19,15 +19,16 @@ import { createHash } from 'node:crypto';
 import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { domainToUnicode, fileURLToPath } from 'node:url';
+import { fileURLToPath } from 'node:url';
 
 export const UNICODE_VERSION = '18.0.0';
 /** Raised whenever the tables change. A signer reports it, so servers on different tables can be told apart. */
-export const TABLE_VERSION = 1;
+export const TABLE_VERSION = 2;
 
 const SOURCES = {
   'UnicodeData.txt': { url: `https://www.unicode.org/Public/${UNICODE_VERSION}/ucd/UnicodeData.txt`, sha256: '0736451de439ae7baf1425136617da495e09ee5afbe6e394374db7009ea08950' },
   'CaseFolding.txt': { url: `https://www.unicode.org/Public/${UNICODE_VERSION}/ucd/CaseFolding.txt`, sha256: 'a004797658a457bec4dc11683e39f69249ea3b595b752dbea6721c4c9f587b0d' },
+  'DerivedBidiClass.txt': { url: `https://www.unicode.org/Public/${UNICODE_VERSION}/ucd/extracted/DerivedBidiClass.txt`, sha256: 'd9e23222522551348ea1ccfbb4f62efbf98982afb95840f8959c08ed992c5607' },
   'DerivedCoreProperties.txt': { url: `https://www.unicode.org/Public/${UNICODE_VERSION}/ucd/DerivedCoreProperties.txt`, sha256: '09c928886a178fcafd93c29e4bd59073a058e5a100b716d425cb563ab50f68c9' },
   'confusables.txt': { url: `https://www.unicode.org/Public/${UNICODE_VERSION}/security/confusables.txt`, sha256: '6ed3ee967c9dfdf6677d563c9985182fbc50a2efb7d6059cd57b2e2ce18f5b92' },
   // The root zone's list changes every few weeks; this is the one the tables were made from
@@ -102,6 +103,39 @@ for (const line of lines(read('DerivedCoreProperties.txt'))) {
   for (let point = low; point <= (high ?? low); point += 1) ignorable.add(point);
 }
 
+/**
+ * The bidirectional class of every code point, assigned or not: a screen sets a code point that no character is
+ * assigned to yet by the class of its block, so a table of the assigned ones alone would miss it.
+ */
+const BIDI_NAMES = { Left_To_Right: 'L', Right_To_Left: 'R', Arabic_Letter: 'AL', European_Terminator: 'ET', Boundary_Neutral: 'BN' };
+const bidiClasses = [''];
+const bidi = new Uint8Array(0x110000);
+{
+  const index = (name) => {
+    if (!bidiClasses.includes(name)) bidiClasses.push(name);
+    return bidiClasses.indexOf(name);
+  };
+  const fill = (range, name) => {
+    const [low, high] = range.split('..').map((item) => parseInt(item, 16));
+    bidi.fill(index(name), low, (high ?? low) + 1);
+  };
+  const text = read('DerivedBidiClass.txt').split('\n');
+  // The defaults first, in the file's order (a later line is the more specific one), then what is listed
+  for (const line of text) {
+    const missing = /^# @missing: ([0-9A-F]+\.\.[0-9A-F]+); (\w+)$/.exec(line.trim());
+    if (missing === null) continue;
+    const name = BIDI_NAMES[missing[2]];
+    if (name === undefined) throw new Error(`an unknown default class: ${missing[2]}`);
+    fill(missing[1], name);
+  }
+  for (const line of lines(text.join('\n'))) {
+    const [range, name] = line.split(';').map((item) => item.trim());
+    fill(range, name);
+  }
+  if (bidi.includes(0)) throw new Error('a code point without a bidirectional class');
+}
+const bidiOf = (point) => bidiClasses[bidi[point]];
+
 /** Full case folding (statuses C and F): what "the same letter, whatever its case" means. */
 const caseFolding = new Map();
 for (const line of lines(read('CaseFolding.txt'))) {
@@ -109,20 +143,35 @@ for (const line of lines(read('CaseFolding.txt'))) {
   if (status === 'C' || status === 'F') caseFolding.set(parseInt(source, 16), target.split(' ').map((item) => parseInt(item, 16)));
 }
 
-/** Look-alikes (Unicode's confusables): only a single character that stands for one ASCII letter or digit. */
+/**
+ * Look-alikes (Unicode's confusables): a single character that stands for one ASCII letter or digit, or for an
+ * exclamation mark. The letters of Hangul are left out: a syllable comes apart into them by arithmetic, and what
+ * it comes apart into must not fold again.
+ */
+const isJamo = (point) => (point >= 0x1100 && point <= 0x11ff) || (point >= 0xa960 && point <= 0xa97f) || (point >= 0xd7b0 && point <= 0xd7ff);
+const BAR = 0x7c;
+const EXCLAMATION = 0x21;
 const confusable = new Map();
 for (const line of lines(read('confusables.txt'))) {
   const [source, target] = line.split(';').map((item) => item.trim());
   const from = source.split(' ').map((item) => parseInt(item, 16));
   const to = target.split(' ').map((item) => parseInt(item, 16));
-  if (from.length !== 1 || to.length !== 1 || from[0] < 0x80) continue;
+  if (from.length !== 1 || to.length !== 1 || from[0] < 0x80 || isJamo(from[0])) continue;
+  const gc = characters.get(from[0])?.gc ?? 'Cn';
+  if (to[0] === EXCLAMATION) {
+    // A letter that is drawn as an exclamation mark is read as one: between two letters it stands for an i
+    if (!/^(Z|C)/.test(gc)) confusable.set(from[0], [EXCLAMATION]);
+    continue;
+  }
   const letter = String.fromCodePoint(to[0]);
   if (!/^[A-Za-z0-9]$/.test(letter)) continue;
-  const gc = characters.get(from[0])?.gc ?? 'Cn';
   // Punctuation, spaces, controls and currency signs keep their own job in a text (a danda ends a sentence, a
   // naira sign marks an amount); letters, marks, numbers and the other symbols are read as what they look like
   if (/^(P|Z|C)/.test(gc) || gc === 'Sc') continue;
-  confusable.set(from[0], to);
+  // A sign that is drawn as an upright stroke is read as a bar, which between two letters stands for an l or
+  // an i ("P|N"), and by itself parts two words as before
+  if ((gc === 'Sm' || gc === 'So') && (letter === 'l' || letter === 'I' || letter === '1')) confusable.set(from[0], [BAR]);
+  else confusable.set(from[0], to);
 }
 
 // WHAT THE DATABASE DOESN'T SAY
@@ -133,12 +182,32 @@ const CURATED = new Map(
   Object.entries({
     'ı': 'i', 'ȷ': 'j', 'ɑ': 'a', 'ɡ': 'g', 'ŋ': 'n', 'Ŋ': 'n', 'ǝ': 'e', 'Ǝ': 'e', 'ə': 'e', 'Ə': 'e', 'ɛ': 'e', 'Ɛ': 'e', 'ɔ': 'o', 'Ɔ': 'o',
     'ɓ': 'b', 'Ɓ': 'b', 'ɗ': 'd', 'Ɗ': 'd', 'ƙ': 'k', 'Ƙ': 'k', 'ƴ': 'y', 'Ƴ': 'y', 'ɣ': 'g', 'Ɣ': 'g', 'ɖ': 'd', 'Ɖ': 'd', 'ʋ': 'v', 'Ʋ': 'v',
-    'æ': 'ae', 'Æ': 'ae', 'œ': 'oe', 'Œ': 'oe', 'ð': 'd', 'Ð': 'd', 'þ': 'th', 'Þ': 'th',
+    'æ': 'ae', 'Æ': 'ae', 'œ': 'oe', 'Œ': 'oe', 'ð': 'd', 'Ð': 'd',
+    // A thorn is read as the p it looks like, a turned i as an i
+    'þ': 'p', 'Þ': 'p', 'ᴉ': 'i',
     // Greek and Cyrillic letters that read as Latin ones where the look-alike data keeps them apart
     'α': 'a', 'ι': 'i', 'κ': 'k', 'ν': 'v', 'τ': 't', 'υ': 'u', 'Η': 'h', 'Κ': 'k', 'Μ': 'm', 'Ν': 'n', 'Τ': 't', 'Χ': 'x', 'Β': 'b', 'Ζ': 'z',
     'В': 'b', 'К': 'k', 'М': 'm', 'Н': 'h', 'Т': 't', 'Х': 'x', 'У': 'y', 'һ': 'h',
+    // Letters used for the Latin letter they mirror, and the round letters with a stroke through them
+    'И': 'n', 'и': 'n', 'Я': 'r', 'я': 'r', 'θ': 'o', 'Θ': 'o', 'ϴ': 'o', 'Ө': 'o', 'ө': 'o', 'Ѳ': 'o', 'ѳ': 'o',
   }).map(([from, to]) => [from.codePointAt(0), cp(to)]),
 );
+/** Signs that are read as an ASCII sign or letter, by code point (so that no editor can change one for another). */
+const SIGNS = new Map([
+  // Upright strokes that the look-alike data doesn't read as a sign: a bar. (The dandas of the Indic scripts are
+  // drawn the same way and are not here: a danda ends a sentence.)
+  ...[0x00a6, 0x05c0, 0x2016, 0x23b8, 0x23b9, 0x23d0, 0x2502, 0x2503, 0x2575, 0x2577, 0x2579, 0x257b, 0x2758, 0x2759, 0x275a, 0xfe31, 0xfe32, 0xfe33].map((point) => [point, [BAR]]),
+  // Circles: read as an o
+  ...[0x25cb, 0x25cc, 0x25cd, 0x25ce, 0x25cf, 0x25ef, 0x26aa, 0x26ab, 0x26ac, 0x2b24, 0x2b55, 0x2b58, 0x1f518, 0x1f534, 0x1f535, 0x1f7e0, 0x1f7e1, 0x1f7e2, 0x1f7e3, 0x1f7e4].map((point) => [
+    point,
+    cp('o'),
+  ]),
+  // An inverted exclamation mark between two letters is an i
+  [0x00a1, [EXCLAMATION]],
+  // The full stops of other scripts that a browser reads as the dot of a web address
+  [0x3002, cp('.')],
+  [0xff61, cp('.')],
+]);
 
 const LETTER = /^LATIN (?:SMALL|CAPITAL) LETTER (?:(?:OPEN|SCRIPT|DOTLESS|REVERSED) )?([A-Z])(?: WITH .+)?$/;
 const SMALL_CAPITAL = /^LATIN LETTER SMALL CAPITAL ([A-Z])$/;
@@ -159,6 +228,8 @@ function step(point) {
   if (entry === undefined) return null;
   // Hangul syllables come apart by arithmetic, in the folding itself
   if (point >= 0xac00 && point <= 0xd7a3) return null;
+  // A sign listed by hand is read as listed, whatever it decomposes to (a vertical dash is drawn as a bar)
+  if (SIGNS.has(point)) return SIGNS.get(point);
   if (entry.decomposition !== null) return entry.decomposition;
   if (entry.decimal !== '') return [0x30 + Number(entry.decimal)];
   if (CURATED.has(point)) return CURATED.get(point);
@@ -218,11 +289,17 @@ for (const point of [...characters.keys()].sort((a, b) => a - b)) {
   if (folded.length !== 1 || folded[0] !== point) map.set(point, folded);
 }
 // Folding a folded text changes nothing
-for (const [point, folded] of map) {
-  for (const item of folded) {
-    const again = foldOne(item);
-    if (again.length !== 1 || again[0] !== item) throw new Error(`U+${hex(point)} folds to U+${hex(item)}, which folds again`);
-  }
+const settled = (point, item) => {
+  const again = foldOne(item);
+  if (again.length !== 1 || again[0] !== item) throw new Error(`U+${hex(point)} folds to U+${hex(item)}, which folds again`);
+};
+for (const [point, folded] of map) for (const item of folded) settled(point, item);
+// The same for what a Hangul syllable comes apart into, which the folding does by arithmetic
+for (let point = 0xac00; point <= 0xd7a3; point += 1) {
+  const index = point - 0xac00;
+  settled(point, 0x1100 + Math.floor(index / 588));
+  settled(point, 0x1161 + Math.floor((index % 588) / 28));
+  if (index % 28 !== 0) settled(point, 0x11a7 + (index % 28));
 }
 
 // CLASSES
@@ -258,8 +335,17 @@ const remove = setRanges(ignorable);
 const marks = ranges((point, entry) => (entry.gc === 'Mn' || entry.gc === 'Me') && !ignorable.has(point));
 // What ends a word, from U+0080 up: punctuation, symbols, spaces, controls. Letters, marks and numbers don't
 const separators = ranges((point, entry) => /^(P|S|Z)/.test(entry.gc) || entry.gc === 'Cc' || entry.gc === 'Cf' || entry.gc === 'Co');
-// Letters of scripts written from right to left
-const rightToLeft = ranges((point, entry) => (entry.bidi === 'R' || entry.bidi === 'AL') && /^L/.test(entry.gc));
+// What a screen sets from right to left, or what parts a line that is set so: every code point of bidirectional
+// class R, AL or AN, punctuation and the code points nobody is assigned to yet included. The two direction marks
+// of these classes are left out: they are listed by themselves
+const rightToLeft = [];
+for (let point = 0x80; point <= 0x10ffff; point += 1) {
+  const name = bidiOf(point);
+  if ((name !== 'R' && name !== 'AL' && name !== 'AN') || point === 0x061c || point === 0x200f) continue;
+  const tail = rightToLeft[rightToLeft.length - 1];
+  if (tail !== undefined && tail[1] === point - 1) tail[1] = point;
+  else rightToLeft.push([point, point]);
+}
 
 // TOP-LEVEL DOMAINS
 
@@ -269,8 +355,51 @@ const tlds = tldLines
   .slice(1)
   .map((line) => line.trim().toLowerCase())
   .filter((line) => line !== '');
+/** A label in its own letters from its ASCII form (RFC 3492), done here so that no runtime's own table decides. */
+function fromPunycode(label) {
+  const BASE = 36;
+  const T_MIN = 1;
+  const T_MAX = 26;
+  const out = [];
+  const cut = label.lastIndexOf('-');
+  for (let i = 0; i < cut; i += 1) out.push(label.charCodeAt(i));
+  let n = 128;
+  let bias = 72;
+  let i = 0;
+  let first = true;
+  for (let at = cut < 0 ? 0 : cut + 1; at < label.length; ) {
+    const old = i;
+    let weight = 1;
+    for (let k = BASE; ; k += BASE) {
+      if (at >= label.length) throw new Error(`not punycode: ${label}`);
+      const code = label.charCodeAt(at);
+      at += 1;
+      const digit = code >= 0x30 && code <= 0x39 ? code - 22 : code >= 0x61 && code <= 0x7a ? code - 0x61 : -1;
+      if (digit < 0) throw new Error(`not punycode: ${label}`);
+      i += digit * weight;
+      const t = k <= bias ? T_MIN : k >= bias + T_MAX ? T_MAX : k - bias;
+      if (digit < t) break;
+      weight *= BASE - t;
+    }
+    const length = out.length + 1;
+    let delta = Math.floor((i - old) / (first ? 700 : 2));
+    first = false;
+    delta += Math.floor(delta / length);
+    let k = 0;
+    while (delta > ((BASE - T_MIN) * T_MAX) >> 1) {
+      delta = Math.floor(delta / (BASE - T_MIN));
+      k += BASE;
+    }
+    bias = k + Math.floor(((BASE - T_MIN + 1) * delta) / (delta + 38));
+    n += Math.floor(i / length);
+    i %= length;
+    out.splice(i, 0, n);
+    i += 1;
+  }
+  return String.fromCodePoint(...out);
+}
 // A name in another script is in the list in its ASCII form (xn--…); a text shows it in its own letters
-const unicodeTlds = tlds.filter((name) => name.startsWith('xn--')).map((name) => domainToUnicode(name)).filter((name) => name !== '' && !name.startsWith('xn--'));
+const unicodeTlds = tlds.filter((name) => name.startsWith('xn--')).map((name) => fromPunycode(name.slice(4)));
 
 // WRITE
 
@@ -291,7 +420,7 @@ const wrap = (text, width = 116) => {
 const constant = (name, comment, text) => `/** ${comment} */\nexport const ${name} =\n${wrap(text).map((line) => `  '${line} ' +`).join('\n')}\n  '';\n`;
 
 const unicodeFile = `// GENERATED by server/conformance/tools/signing/build-unicode-tables.mjs from the Unicode Character Database
-// ${UNICODE_VERSION} (UnicodeData, CaseFolding, DerivedCoreProperties, confusables). Do not edit: change the tool, run it,
+// ${UNICODE_VERSION} (UnicodeData, CaseFolding, DerivedCoreProperties, DerivedBidiClass, confusables). Do not edit: change the tool, run it,
 // and raise TABLE_VERSION. Every port reads the same tables from conformance/vectors/signing/fold.json and
 // data.json; none asks its runtime about Unicode.
 
@@ -307,7 +436,11 @@ ${constant(
 )}
 ${constant('MARKS_TEXT', 'Accents, tone marks and enclosing marks (hex ranges).', pairs(marks))}
 ${constant('SEPARATORS_TEXT', 'What ends a word, from U+0080 up (hex ranges): punctuation, symbols, spaces and controls.', pairs(separators))}
-${constant('RIGHT_TO_LEFT_TEXT', 'Letters of scripts written from right to left (hex ranges).', pairs(rightToLeft))}
+${constant(
+  'RIGHT_TO_LEFT_TEXT',
+  'What a screen sets from right to left (hex ranges): every code point of bidirectional class R, AL or AN, without the direction marks.',
+  pairs(rightToLeft),
+)}
 `;
 
 const tldFile = `// GENERATED by server/conformance/tools/signing/build-unicode-tables.mjs from the root zone's list of top-level
