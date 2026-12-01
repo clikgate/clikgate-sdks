@@ -374,8 +374,17 @@ export const SECRET_WORDS: Readonly<Record<string, readonly string[]>> = {
     'maiden name',
     'code we sent',
     'code sent',
+    // A token is the device or the app that makes one-time codes. The bare word is not here: "Buy electricity
+    // tokens" must pass. A bank adds `token` to its own secret words
+    'token code',
+    'token number',
+    'token pin',
+    'hard token',
+    'hardware token',
+    'soft token',
+    'software token',
   ],
-  pcm: ['secret number', 'secret code', 'card number', 'card details'],
+  pcm: ['secret number', 'secret code', 'card number', 'card details', 'token code', 'token number', 'token pin', 'hard token', 'hardware token', 'soft token'],
   yo: ['ọ̀rọ̀ aṣínà', 'ọ̀rọ̀ ìgbaniwọlé', 'nọ́mbà àṣírí', 'kóòdù àṣírí', 'nọ́mbà káàdì'],
   ha: [
     'kalmar sirri',
@@ -414,12 +423,43 @@ export const SECRET_WORDS: Readonly<Record<string, readonly string[]>> = {
 export interface RequestWords {
   /** Words that ask: `enter`, `reply with`, `call ... with` (`...` stands for up to three words). The secret follows. */
   readonly requests: readonly string[];
-  /** Words that ask and come after the secret (Yoruba `fi … ránṣẹ́`). */
+  /** Words that ask and come after the secret (`is required`, Yoruba `fi … ránṣẹ́`). */
   readonly after: readonly string[];
+  /**
+   * Words of `requests` that say what somebody needs (`need`, `requires`, `request`). With the reader as the one
+   * who needs (a word of `secondPerson` before it), such a word asks nothing: "you'll need your PIN to pay".
+   */
+  readonly own: readonly string[];
+  /** The reader: `you`. */
+  readonly secondPerson: readonly string[];
   /** Words that say the opposite: `never`, `do not`. */
   readonly negations: readonly string[];
-  /** Words that may stand between a negation and the request word without changing what is said. */
-  readonly bridges: readonly string[];
+  /**
+   * Negations that are the one who acts (`no`, `nobody`, `no one`). Between such a negation and the first
+   * auxiliary of its verb may stand one word ("no agent will ask"), or a word of `prepositions`, at most one of
+   * `determiners`, and one word ("no one from our team will ask"). That word is a noun: never a word of
+   * `pronouns` or of `firstPerson` ("no we will ask" is "no" and then a sentence).
+   */
+  readonly subjectNegations: readonly string[];
+  readonly prepositions: readonly string[];
+  readonly determiners: readonly string[];
+  readonly pronouns: readonly string[];
+  /** Words of one verb group, which may stand between a negation and the request word: `ever`, `to`, `will`, `have`. */
+  readonly auxiliaries: readonly string[];
+  /**
+   * Objects and verbs of their own (`you`, `us`, `call`, `ask`): they stand between a negation and the request
+   * word only when what follows them, after any more of them and any `particles`, is a word of `to` or of
+   * `conjunctions` ("never ask you to share", "never call and ask"). "No need to call us just enter" is no negation.
+   */
+  readonly linked: readonly string[];
+  /** Words that may stand between a `linked` word and the `to` word after it (French `pas`, `jamais`). */
+  readonly particles: readonly string[];
+  /** `and`, `or`, `nor`: they stand between a negation and the request word only directly before a request or asking word. */
+  readonly conjunctions: readonly string[];
+  /** `just`, `simply`, `please`: they stand there only directly after a negation, an auxiliary or a `to` word. */
+  readonly softeners: readonly string[];
+  /** A word that belongs to the negation before it even over a comma: `never, ever`. */
+  readonly emphasis: readonly string[];
   /** A negation right after one of these is no negation (`why not`). */
   readonly voidBefore: readonly string[];
   /** A negation with one of these to its left, and no comma between, is part of a threat (`if you don't …`). */
@@ -428,14 +468,22 @@ export interface RequestWords {
   readonly ask: readonly string[];
   readonly objects: readonly string[];
   readonly to: readonly string[];
+  /** Asking words that speak of whoever asks, like a condition: `anyone asking you to …`. */
+  readonly askingForms: readonly string[];
+  /** Words that announce what will happen (`will`, `may`): with one of them, somebody's request is no warning. */
+  readonly announcing: readonly string[];
   /** Who a warning is about, by name: `scammers`. Their request is always a warning. */
   readonly hostile: readonly string[];
   /** Who a warning may be about: `anyone`, `a call`. Their request is a warning only when the text says so. */
   readonly neutral: readonly string[];
-  /** Words that make a sentence about someone else's request a warning: `report`, `ignore`, `scam`. */
+  /** What a warning tells the reader to do: `report`, `ignore`, `hang up`. */
   readonly warnings: readonly string[];
-  /** A negation followed by one of these is no warning (`don't hesitate`, `don't worry`). */
-  readonly voidAfter: readonly string[];
+  /** What a warning calls the request: `scam`, `fraud`, `a scammer`. It counts only as "is a scam", after a word of `being`. */
+  readonly verdicts: readonly string[];
+  readonly being: readonly string[];
+  readonly articles: readonly string[];
+  /** After a negation these make a warning: `do not respond`, `never share`. */
+  readonly refusals: readonly string[];
   /** Words that make it the sender's own request after all: `we`, `our`. */
   readonly firstPerson: readonly string[];
 }
@@ -463,17 +511,50 @@ const EN_REQUESTS = [
   'verify',
   'quote',
   'drop',
-  'inbox',
-  'dm',
-  'text',
-  'sms',
-  'email',
-  'whatsapp',
   'reply',
   'respond',
   'reply with',
   'respond with',
   'call ... with',
+  // A channel is a request word only as a verb with its object: "text us your PIN". "Check your email for your
+  // code" and "we'll text you a code" ask nothing
+  'text us',
+  'text your',
+  'text it',
+  'text me',
+  'sms us',
+  'sms your',
+  'email us',
+  'email your',
+  'whatsapp us',
+  'whatsapp your',
+  'message us',
+  'message your',
+  'inbox us',
+  'inbox your',
+  'dm us',
+  'dm your',
+  // Somebody will ask for it, or needs it
+  'ask for',
+  'ask you for',
+  'asks for',
+  'asks you for',
+  'asked for',
+  'asked you for',
+  'requests',
+  'will request',
+  'may request',
+  'might request',
+  'can request',
+  'could request',
+  'would request',
+  'shall request',
+  'must request',
+  'to request',
+  'need',
+  'needs',
+  'require',
+  'requires',
   'by entering',
   'by sharing',
   'by sending',
@@ -484,6 +565,8 @@ const EN_REQUESTS = [
   'by submitting',
   'by verifying',
 ];
+const EN_AFTER = ['is required', 'are required', 'is needed', 'are needed'];
+const EN_OWN = ['need', 'needs', 'require', 'requires', 'request', 'requests'];
 const EN_NEGATIONS = [
   'never',
   'not',
@@ -510,91 +593,106 @@ const EN_NEGATIONS = [
   'couldnt',
   'couldn t',
 ];
-const EN_BRIDGES = [
-  'ever',
-  'and',
-  'call',
-  'you',
-  'to',
-  'be',
-  'have',
-  'has',
-  'need',
-  'want',
-  'try',
-  'attempt',
-  'agree',
-  'ask',
-  'asks',
-  'asked',
-  'asking',
-  'told',
-  'should',
-  'would',
-  'will',
-  'shall',
-  'can',
-  'could',
-  'may',
-  'might',
-  'must',
-  'please',
-  'just',
-  'simply',
-  'even',
-  'us',
-  'anyone',
-  'anybody',
-  'them',
-  'or',
-  'nor',
-  're',
-];
+const EN_AUXILIARIES = ['ever', 'to', 'be', 'been', 'have', 'has', 'had', 'need', 'want', 'try', 'attempt', 'agree', 'should', 'would', 'will', 'shall', 'can', 'could', 'may', 'might', 'must', 're', 'll', 'going'];
+const EN_LINKED = ['you', 'us', 'anyone', 'anybody', 'them', 'call', 'ask', 'asks', 'asked', 'asking', 'told'];
+const EN_CONJUNCTIONS = ['and', 'or', 'nor'];
+const EN_SOFTENERS = ['please', 'just', 'simply', 'even', 'kindly'];
 const EN_CONDITIONS = ['if', 'unless', 'until', 'till', 'when', 'whenever', 'once', 'otherwise'];
-const EN_ASK = ['ask', 'asks', 'asked', 'asking', 'tell', 'tells', 'told', 'telling', 'want', 'wants', 'wanted', 'request', 'requests', 'requested', 'requesting', 'urge', 'urges', 'urging'];
+const EN_ASK = [
+  'ask', 'asks', 'asked', 'asking', 'tell', 'tells', 'told', 'telling', 'want', 'wants', 'wanted', 'request', 'requests', 'requested', 'requesting', 'urge', 'urges', 'urging', 'need', 'needs', 'require',
+  'requires',
+];
 const EN_OBJECTS = ['you', 'me', 'him', 'her', 'them', 'anyone', 'people', 'customers', 'users'];
 const EN_HOSTILE = ['scammer', 'scammers', 'fraudster', 'fraudsters', 'impostor', 'impostors', 'imposter', 'imposters', 'criminal', 'criminals', 'thief', 'thieves', 'stranger', 'strangers', 'hacker', 'hackers'];
 const EN_NEUTRAL = ['anyone', 'someone', 'anybody', 'somebody', 'whoever', 'caller', 'callers', 'call', 'calls', 'message', 'messages', 'email', 'emails', 'sms', 'text', 'texts', 'people'];
-const EN_WARNINGS = ['report', 'ignore', 'refuse', 'decline', 'reject', 'beware', 'careful', 'scam', 'scams', 'fraud', 'fraudulent', 'fake', 'phishing', 'suspicious', 'hang', 'block', 'delete'];
-const EN_VOID_AFTER = ['hesitate', 'worry', 'panic', 'delay', 'wait', 'refuse', 'decline', 'reject', 'ignore', 'mind', 'fear', 'afraid', 'scared', 'alarmed', 'surprised', 'report', 'block', 'delete'];
+const EN_WARNINGS = ['report', 'ignore', 'refuse', 'decline', 'reject', 'beware', 'careful', 'hang', 'block', 'delete'];
+const EN_VERDICTS = [
+  'scam', 'scams', 'fraud', 'fraudulent', 'fake', 'phishing', 'suspicious', 'scammer', 'scammers', 'fraudster', 'fraudsters', 'impostor', 'impostors', 'imposter', 'imposters', 'criminal', 'criminals', 'thief', 'thieves',
+];
+const EN_REFUSALS = ['do', 'share', 'send', 'give', 'tell', 'respond', 'reply', 'answer', 'comply', 'cooperate', 'click', 'open', 'trust', 'believe', 'listen', 'disclose', 'reveal', 'provide', 'enter', 'confirm'];
 const EN_FIRST_PERSON = ['we', 'our', 'ours', 'us', 'i', 'my'];
+
+const ENGLISH: RequestWords = {
+  requests: EN_REQUESTS,
+  after: EN_AFTER,
+  own: EN_OWN,
+  secondPerson: ['you', 'u'],
+  negations: EN_NEGATIONS,
+  subjectNegations: ['no', 'nobody', 'no one'],
+  prepositions: ['from', 'at', 'in', 'of'],
+  determiners: ['the', 'our', 'your', 'this', 'that', 'any'],
+  pronouns: ['i', 'we', 'you', 'u', 'he', 'she', 'it', 'they', 'this', 'that', 'these', 'those', 'there', 'here', 'now', 'then', 'so', 'yes', 'ok', 'okay'],
+  auxiliaries: EN_AUXILIARIES,
+  linked: EN_LINKED,
+  particles: [],
+  conjunctions: EN_CONJUNCTIONS,
+  softeners: EN_SOFTENERS,
+  emphasis: ['ever'],
+  voidBefore: ['why'],
+  conditions: EN_CONDITIONS,
+  ask: EN_ASK,
+  objects: EN_OBJECTS,
+  to: ['to'],
+  askingForms: ['asking', 'requesting', 'telling', 'urging'],
+  announcing: ['will', 'may', 'might', 'shall', 'would', 'll', 'going'],
+  hostile: EN_HOSTILE,
+  neutral: EN_NEUTRAL,
+  warnings: EN_WARNINGS,
+  verdicts: EN_VERDICTS,
+  being: ['is', 'are', 's', 're', 'be'],
+  articles: ['a', 'an', 'the'],
+  refusals: EN_REFUSALS,
+  firstPerson: EN_FIRST_PERSON,
+};
+
+/** A starter list: the words that ask, the negations and what stands inside one verb group. Nothing more is known of the language. */
+const starter = (words: Pick<RequestWords, 'requests' | 'after' | 'negations' | 'auxiliaries' | 'conditions'>): RequestWords => ({
+  own: [],
+  secondPerson: [],
+  subjectNegations: [],
+  prepositions: [],
+  determiners: [],
+  pronouns: [],
+  linked: [],
+  particles: [],
+  conjunctions: [],
+  softeners: [],
+  emphasis: [],
+  voidBefore: [],
+  ask: [],
+  objects: [],
+  to: [],
+  askingForms: [],
+  announcing: [],
+  hostile: [],
+  neutral: [],
+  warnings: [],
+  verdicts: [],
+  being: [],
+  articles: [],
+  refusals: [],
+  firstPerson: [],
+  ...words,
+});
 
 /**
  * The built-in request words, by language (`text.secret_requests.languages`). The Yoruba, Hausa and Igbo lists are
  * starter lists.
  */
 export const REQUEST_WORDS: Readonly<Record<string, RequestWords>> = {
-  en: {
-    requests: EN_REQUESTS,
-    after: [],
-    negations: EN_NEGATIONS,
-    bridges: EN_BRIDGES,
-    voidBefore: ['why'],
-    conditions: EN_CONDITIONS,
-    ask: EN_ASK,
-    objects: EN_OBJECTS,
-    to: ['to'],
-    hostile: EN_HOSTILE,
-    neutral: EN_NEUTRAL,
-    warnings: EN_WARNINGS,
-    voidAfter: EN_VOID_AFTER,
-    firstPerson: EN_FIRST_PERSON,
-  },
+  en: ENGLISH,
   pcm: {
+    ...ENGLISH,
     requests: [...EN_REQUESTS, 'put'],
-    after: [],
-    negations: EN_NEGATIONS,
-    bridges: [...EN_BRIDGES, 'dey', 'go', 'fit', 'make', 'una', 'abeg'],
-    voidBefore: ['why'],
+    secondPerson: ['you', 'u', 'una'],
+    auxiliaries: [...EN_AUXILIARIES, 'dey', 'go', 'fit', 'make'],
+    linked: [...EN_LINKED, 'una'],
+    softeners: [...EN_SOFTENERS, 'abeg'],
     conditions: [...EN_CONDITIONS, 'wen'],
-    ask: EN_ASK,
     objects: [...EN_OBJECTS, 'una'],
     to: ['to', 'make'],
     hostile: [...EN_HOSTILE, 'wayo', 'yahoo'],
     neutral: [...EN_NEUTRAL, 'person'],
-    warnings: EN_WARNINGS,
-    voidAfter: EN_VOID_AFTER,
-    firstPerson: EN_FIRST_PERSON,
   },
   fr: {
     requests: [
@@ -638,101 +736,71 @@ export const REQUEST_WORDS: Readonly<Record<string, RequestWords>> = {
       'répondez avec',
       'répondre avec',
       'appelez ... avec',
+      // Somebody will ask for it, or needs it
+      'demandera',
+      'demanderont',
+      'demandons',
+      'demanderons',
+      'avons besoin de',
+      'a besoin de',
+      'ont besoin de',
       'en saisissant',
       'en entrant',
       'en tapant',
       'en communiquant',
       'en envoyant',
     ],
-    after: [],
+    after: ['est requis', 'est nécessaire', 'sont requis'],
+    own: [],
+    secondPerson: [],
     negations: ['ne', 'n', 'sans', 'évitez de', 'éviter de', 'interdit de'],
-    bridges: [
-      'le',
-      'la',
-      'les',
-      'lui',
-      'leur',
-      'nous',
-      'vous',
-      'en',
-      'y',
-      'me',
-      'te',
-      'se',
-      'pas',
-      'jamais',
-      'plus',
-      'rien',
-      'de',
-      'd',
-      'à',
-      'demande',
-      'demandent',
-      'demander',
-      'demandera',
-      'demanderons',
-      'demanderont',
-      'demandons',
-    ],
+    subjectNegations: [],
+    prepositions: [],
+    determiners: [],
+    pronouns: [],
+    auxiliaries: ['le', 'la', 'les', 'lui', 'leur', 'nous', 'vous', 'en', 'y', 'me', 'te', 'se', 'pas', 'jamais', 'plus', 'rien', 'de', 'd', 'à'],
+    linked: ['demande', 'demandent', 'demander', 'demandera', 'demanderons', 'demanderont', 'demandons'],
+    particles: ['pas', 'jamais', 'plus', 'rien'],
+    conjunctions: ['et', 'ou', 'ni'],
+    softeners: [],
+    emphasis: [],
     voidBefore: [],
     conditions: ['si', 's', 'quand', 'lorsque', 'lorsqu', 'sauf', 'sinon'],
-    ask: ['demande', 'demandent', 'demandait', 'demander', 'demandera', 'demanderont'],
+    ask: ['demande', 'demandent', 'demandait', 'demander', 'demandera', 'demanderont', 'demandant'],
     objects: ['vous', 'te', 'lui', 'leur'],
     to: ['de', 'd'],
+    askingForms: ['demandant'],
+    announcing: ['demandera', 'demanderont', 'va', 'vont'],
     hostile: ['escroc', 'escrocs', 'fraudeur', 'fraudeurs', 'inconnu', 'inconnus', 'arnaqueur', 'arnaqueurs', 'pirate', 'pirates'],
     neutral: ['quelqu', 'personne', 'appel', 'message', 'sms', 'courriel', 'email'],
-    warnings: ['signalez', 'signaler', 'ignorez', 'ignorer', 'refusez', 'refuser', 'raccrochez', 'raccrocher', 'arnaque', 'fraude', 'escroquerie', 'méfiez', 'attention', 'bloquez', 'supprimez'],
-    voidAfter: ['hésitez', 'hésiter', 'inquiétez', 'inquiéter', 'tardez', 'tarder', 'paniquez', 'refusez', 'refuser', 'ignorez', 'ignorer', 'signalez', 'bloquez', 'supprimez'],
+    warnings: ['signalez', 'signaler', 'ignorez', 'ignorer', 'refusez', 'refuser', 'raccrochez', 'raccrocher', 'méfiez', 'attention', 'bloquez', 'supprimez'],
+    verdicts: ['arnaque', 'fraude', 'escroquerie', 'escroc', 'escrocs', 'fraudeur', 'fraudeurs', 'arnaqueur', 'arnaqueurs'],
+    being: ['est', 'sont'],
+    articles: ['un', 'une', 'le', 'la', 'l', 'des'],
+    refusals: ['répondez', 'répondre', 'partagez', 'partager', 'donnez', 'donner', 'communiquez', 'communiquer', 'envoyez', 'envoyer', 'cliquez', 'cliquer', 'ouvrez', 'ouvrir', 'faites', 'faire', 'croyez', 'croire'],
     firstPerson: ['nous', 'notre', 'nos', 'je', 'mon', 'ma', 'mes'],
   },
-  yo: {
+  yo: starter({
     requests: ['=tẹ', '=tẹ̀', '=pín', '=sọ', '=kọ', 'jẹ́rìísí', 'fún wa ní'],
     after: ['ránṣẹ́'],
     negations: ['=má', '=máṣe'],
-    bridges: ['=ṣe', 'fi', 'kí', 'o', 'ẹ'],
-    voidBefore: [],
+    auxiliaries: ['=ṣe', 'fi', 'kí', 'o', 'ẹ'],
     conditions: ['=tí', '=bí', 'àyàfi'],
-    ask: [],
-    objects: [],
-    to: [],
-    hostile: [],
-    neutral: [],
-    warnings: [],
-    voidAfter: [],
-    firstPerson: [],
-  },
-  ha: {
+  }),
+  ha: starter({
     requests: ['shigar da', 'saka', 'rubuta', 'aika', 'aiko', 'bayar da', 'bada', 'raba', 'tabbatar da', 'faɗa', 'gaya mana', 'amsa da', 'kira ... da'],
     after: [],
     negations: ['kada', 'kar'],
-    bridges: ['ka', 'ki', 'ku', 'a', 'mu', 'su', 'taɓa'],
-    voidBefore: [],
+    auxiliaries: ['ka', 'ki', 'ku', 'a', 'mu', 'su', 'taɓa'],
     conditions: ['idan', 'in', 'sai', 'har'],
-    ask: [],
-    objects: [],
-    to: [],
-    hostile: [],
-    neutral: [],
-    warnings: [],
-    voidAfter: [],
-    firstPerson: [],
-  },
-  ig: {
+  }),
+  ig: starter({
     requests: ['tinye', 'pịa', 'zipụ', 'ziga', 'zigara', 'kekọrịta', 'nye', 'nyefee', 'gwa', 'dee'],
     after: [],
     negations: ['dịghị mgbe', 'anaghị', 'adịghị', 'agaghị'],
-    bridges: ['anyị', 'ga', 'arịọ', 'gị', 'ka', 'i', 'ị', 'unu'],
-    voidBefore: [],
+    auxiliaries: ['anyị', 'ga', 'arịọ', 'gị', 'ka', 'i', 'ị', 'unu'],
     conditions: ['ọ bụrụ', 'mgbe', 'belụsọ'],
-    ask: [],
-    objects: [],
-    to: [],
-    hostile: [],
-    neutral: [],
-    warnings: [],
-    voidAfter: [],
-    firstPerson: [],
-  },
+  }),
 };
 
 export const REQUEST_LANGUAGES: readonly string[] = ['en', 'pcm', 'yo', 'ha', 'ig', 'fr'];
@@ -742,7 +810,7 @@ export const REQUEST_REACH = 4;
 /** How many words `...` in a request entry stands for, at most; also the reach of an `after` word. */
 export const REQUEST_GAP = 3;
 /** How far back from "asks you to" a warning's subject (`anyone`, `scammers`) is looked for. */
-export const REPORT_REACH = 6;
+export const REPORT_REACH = 8;
 /** How many words left of a request word a negation is looked for. */
 export const NEGATION_REACH = 12;
 /** How many words left of a negation, or of a warning's subject, a condition (`if`) is looked for. */

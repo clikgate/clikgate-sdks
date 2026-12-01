@@ -833,21 +833,34 @@ function patternEnd(stream: readonly Token[], item: Pattern, at: number): number
 
 interface RequestGroup {
   requests: Index<Pattern>;
-  /** Every single word of every request entry, for "share, send or give". */
-  requestKeys: Set<string>;
-  requestRaws: Set<string>;
   after: Index<Entry>;
+  own: WordSet;
+  secondPerson: WordSet;
   negations: Entry[];
-  bridges: WordSet;
+  subjectNegations: Entry[];
+  prepositions: WordSet;
+  determiners: WordSet;
+  pronouns: WordSet;
+  auxiliaries: WordSet;
+  linked: WordSet;
+  particles: WordSet;
+  conjunctions: WordSet;
+  softeners: WordSet;
+  emphasis: WordSet;
   voidBefore: WordSet;
   conditions: Entry[];
   ask: WordSet;
   objects: WordSet;
   to: WordSet;
+  askingForms: WordSet;
+  announcing: WordSet;
   hostile: WordSet;
   neutral: WordSet;
   warnings: WordSet;
-  voidAfter: WordSet;
+  verdicts: WordSet;
+  being: WordSet;
+  articles: WordSet;
+  refusals: WordSet;
   firstPerson: WordSet;
   /**
    * This language's own words that are written with a mark and would otherwise read as a secret word without it
@@ -874,38 +887,43 @@ export function secretRequestRules(languages: readonly string[], extraSecrets: r
     if (words === undefined) continue;
     secretWords.push(...(SECRET_WORDS[language] ?? []));
     const requests = [...words.requests, ...extraRequests].map(pattern).filter((item): item is Pattern => item !== null);
-    const requestKeys = new Set<string>();
-    const requestRaws = new Set<string>();
     const ownMarked = new Set<string>();
-    for (const item of requests) {
-      for (const part of item.parts) {
-        for (let i = 0; i < part.keys.length; i += 1) {
-          if (part.kind === 'exact') requestRaws.add(part.raws[i] as string);
-          else requestKeys.add(part.keys[i] as string);
-        }
-      }
-    }
-    for (const list of [words.requests, words.after, words.negations, words.bridges, words.conditions]) {
+    for (const list of [words.requests, words.after, words.negations, words.auxiliaries, words.linked, words.conjunctions, words.softeners, words.conditions]) {
       for (const item of entries(list)) {
         if (item.kind === 'exact' && item.raws.length === 1 && item.raws[0] !== item.bares[0]) ownMarked.add(item.raws[0] as string);
       }
     }
+    const several = (list: readonly string[]): Entry[] => entries(list).filter((item) => item.kind !== 'unspaced');
     groups.push({
       requests: new Index(requests),
-      requestKeys,
-      requestRaws,
-      after: new Index(entries(words.after).filter((item) => item.kind !== 'unspaced')),
-      negations: entries(words.negations).filter((item) => item.kind !== 'unspaced'),
-      bridges: new WordSet(words.bridges),
+      after: new Index(several(words.after)),
+      own: new WordSet(words.own),
+      secondPerson: new WordSet(words.secondPerson),
+      negations: several(words.negations),
+      subjectNegations: several(words.subjectNegations),
+      prepositions: new WordSet(words.prepositions),
+      determiners: new WordSet(words.determiners),
+      pronouns: new WordSet(words.pronouns),
+      auxiliaries: new WordSet(words.auxiliaries),
+      linked: new WordSet(words.linked),
+      particles: new WordSet(words.particles),
+      conjunctions: new WordSet(words.conjunctions),
+      softeners: new WordSet(words.softeners),
+      emphasis: new WordSet(words.emphasis),
       voidBefore: new WordSet(words.voidBefore),
-      conditions: entries(words.conditions).filter((item) => item.kind !== 'unspaced'),
+      conditions: several(words.conditions),
       ask: new WordSet(words.ask),
       objects: new WordSet(words.objects),
       to: new WordSet(words.to),
+      askingForms: new WordSet(words.askingForms),
+      announcing: new WordSet(words.announcing),
       hostile: new WordSet(words.hostile),
       neutral: new WordSet(words.neutral),
       warnings: new WordSet(words.warnings),
-      voidAfter: new WordSet(words.voidAfter),
+      verdicts: new WordSet(words.verdicts),
+      being: new WordSet(words.being),
+      articles: new WordSet(words.articles),
+      refusals: new WordSet(words.refusals),
       firstPerson: new WordSet(words.firstPerson),
       ownMarked,
     });
@@ -913,24 +931,124 @@ export function secretRequestRules(languages: readonly string[], extraSecrets: r
   return { groups, secrets: new Index(groups.length === 0 ? [] : entries([...secretWords, ...extraSecrets]).filter((item) => item.kind !== 'unspaced')) };
 }
 
-const isRequestWord = (group: RequestGroup, token: Token): boolean => group.requestKeys.has(token.key) || group.requestRaws.has(token.raw);
+/**
+ * The request entries of one group as they stand in one reading: for each word, one past the last word of the
+ * longest request entry that starts there (0: none), and for each word that such an entry ends on, where the
+ * entry starts (-1: none; the longest entry when several end there).
+ */
+interface Requests {
+  ends: Int32Array;
+  startOf: Int32Array;
+  entries: Array<Pattern | null>;
+}
 
-/** Where a negation that reaches the word at `at` starts, or -1: see {@link negated}. */
-function negationBefore(group: RequestGroup, stream: readonly Token[], at: number): number {
-  for (let i = at - 1, steps = 0; i >= 0 && steps < NEGATION_REACH; i -= 1, steps += 1) {
+function requestsOf(group: RequestGroup, stream: readonly Token[]): Requests {
+  const ends = new Int32Array(stream.length);
+  const startOf = new Int32Array(stream.length).fill(-1);
+  const found: Array<Pattern | null> = new Array<Pattern | null>(stream.length).fill(null);
+  for (let at = 0; at < stream.length; at += 1) {
+    let best: Pattern | null = null;
+    let bestEnd = -1;
+    for (const request of group.requests.candidates(stream, at, false)) {
+      const end = patternEnd(stream, request, at);
+      if (end >= 0 && (best === null || request.words > best.words)) {
+        best = request;
+        bestEnd = end;
+      }
+    }
+    if (best === null) continue;
+    ends[at] = bestEnd;
+    found[at] = best;
+    if (startOf[bestEnd - 1] === -1) startOf[bestEnd - 1] = at;
+  }
+  return { ends, startOf, entries: found };
+}
+
+/** Where a negation that ends on the word at `end` starts, or -1. A negation right after a word of `voidBefore` is none ("why not"). */
+function negationEnding(group: RequestGroup, stream: readonly Token[], end: number): number {
+  for (const negation of group.negations) {
+    const start = end - negation.bares.length + 1;
+    if (!strictAt(stream, start, negation)) continue;
+    const voided = start > 0 && !(stream[start] as Token).breakBefore && group.voidBefore.has(stream[start - 1]);
+    if (!voided) return start;
+  }
+  return -1;
+}
+
+/**
+ * Where a negation that reaches the word at `at` starts, or -1 (SPEC.md, "It is negated"). Going left from the
+ * word, inside its sentence part, a negation must be reached through the words of one verb group:
+ * - a word of `auxiliaries`;
+ * - a word of `linked` (an object or a verb of its own), when what follows it, after any more of them and any
+ *   `particles`, is a word of `to` or of `conjunctions`;
+ * - a word of `conjunctions`, directly before a request entry or a word of `ask`;
+ * - a word of `softeners`, directly after a negation, a word of `auxiliaries` or a word of `to`;
+ * - a whole request entry, when a comma or a word of `conjunctions` follows it ("never share, send or give").
+ * A comma is crossed only after such a request entry, and between a negation and a word of `emphasis` ("never,
+ * ever"). A negation that is the one who acts (`no`, `nobody`) may be parted from the verb group by its noun.
+ */
+function negationBefore(group: RequestGroup, stream: readonly Token[], at: number, requests: Requests): number {
+  let i = at - 1;
+  for (let steps = 0; i >= 0 && steps < NEGATION_REACH; steps += 1) {
     const next = stream[i + 1] as Token;
     const current = stream[i] as Token;
     if (next.breakBefore) return -1;
-    if (next.commaBefore && !isRequestWord(group, current)) return -1;
-    for (const negation of group.negations) {
-      const start = i - negation.bares.length + 1;
-      if (!strictAt(stream, start, negation)) continue;
-      // "why not", "why don't you": a suggestion, not a negation
-      const voided = start > 0 && !(stream[start] as Token).breakBefore && group.voidBefore.has(stream[start - 1]);
-      if (!voided) return start;
+    const start = negationEnding(group, stream, i);
+    const entryStart = requests.startOf[i] as number;
+    const coordinated = entryStart >= 0 && (next.commaBefore || group.conjunctions.has(next));
+    if (next.commaBefore && !coordinated && !(start >= 0 && group.emphasis.has(next))) return -1;
+    if (start >= 0) return start;
+    if (coordinated) {
+      i = entryStart - 1;
+      continue;
     }
-    if (!group.bridges.has(current) && !isRequestWord(group, current)) return -1;
+    if (group.auxiliaries.has(current)) {
+      i -= 1;
+      continue;
+    }
+    if (group.linked.has(current)) {
+      let j = i + 1;
+      while (j < at && !(stream[j] as Token).breakBefore && (group.linked.has(stream[j]) || group.particles.has(stream[j]))) j += 1;
+      if (j < at && (group.to.has(stream[j]) || group.conjunctions.has(stream[j]))) {
+        i -= 1;
+        continue;
+      }
+    }
+    if (group.conjunctions.has(current) && ((requests.ends[i + 1] as number) > 0 || group.ask.has(next))) {
+      i -= 1;
+      continue;
+    }
+    if (group.softeners.has(current) && i > 0 && !current.breakBefore && (negationEnding(group, stream, i - 1) >= 0 || group.auxiliaries.has(stream[i - 1]) || group.to.has(stream[i - 1]))) {
+      i -= 1;
+      continue;
+    }
+    // The noun of a negation that is the one who acts, directly before the first auxiliary of the verb group:
+    // "no agent will ask", "no one from our team will ask"
+    if (!group.auxiliaries.has(next) || current.commaBefore) return -1;
+    return subjectNegation(group, stream, i);
   }
+  return -1;
+}
+
+/** Where the negation starts whose noun is the word at `noun`, or -1: see {@link negationBefore}. */
+function subjectNegation(group: RequestGroup, stream: readonly Token[], noun: number): number {
+  // A pronoun is no noun: "no we will ask you" is "no", and then a sentence of its own
+  if (group.pronouns.has(stream[noun]) || group.firstPerson.has(stream[noun])) return -1;
+  const ending = (end: number): number => {
+    if (end < 0 || (stream[end + 1] as Token).breakBefore || (stream[end + 1] as Token).commaBefore) return -1;
+    for (const negation of group.subjectNegations) {
+      const start = end - negation.bares.length + 1;
+      if (strictAt(stream, start, negation)) return start;
+    }
+    return -1;
+  };
+  // "no agent will"
+  const direct = ending(noun - 1);
+  if (direct >= 0) return direct;
+  // "no one from PayEase will", "nobody at the bank will"
+  let before = noun - 1;
+  if (before >= 1 && !(stream[noun] as Token).breakBefore && !(stream[noun] as Token).commaBefore && group.determiners.has(stream[before])) before -= 1;
+  if (before >= 1 && !(stream[before + 1] as Token).breakBefore && !(stream[before + 1] as Token).commaBefore && group.prepositions.has(stream[before])) return ending(before - 1);
   return -1;
 }
 
@@ -947,75 +1065,126 @@ function conditionBefore(group: RequestGroup, stream: readonly Token[], before: 
 }
 
 /**
- * True when the word at `at` is negated: going left through bridge words and other request words only, inside the
- * sentence part, a negation is reached. A comma may be crossed only right after a request word ("never share,
- * send or give"). A negation with a condition word to its left and no comma between is a threat, not a negation
- * ("if you don't verify your BVN, …").
+ * True when the word at `at` is negated: a negation reaches it (see {@link negationBefore}), and no condition
+ * word stands left of that negation with no comma between ("if you don't verify your BVN, …" is a threat).
  */
-function negated(group: RequestGroup, stream: readonly Token[], at: number): boolean {
-  const start = negationBefore(group, stream, at);
+function negated(group: RequestGroup, stream: readonly Token[], at: number, requests: Requests): boolean {
+  const start = negationBefore(group, stream, at, requests);
   return start >= 0 && !conditionBefore(group, stream, start);
 }
 
-/** True when a warning stands in the words `from` up to `to`: a warning word that isn't negated, or a negation that isn't followed by a word of `voidAfter`. */
+/**
+ * True when a warning stands in the words `from` up to `to` (SPEC.md, "A warning"):
+ * - a word of `warnings` ("report", "ignore") with no negation before it among these words;
+ * - a word of `verdicts` ("scam", "a scammer") directly after a word of `being`, or after one and a word of
+ *   `articles` ("it is a scam");
+ * - a negation followed by a word of `refusals` ("do not respond", "never share"), with at most two words of
+ *   `auxiliaries` and `softeners` between them and no comma.
+ */
 function warningIn(group: RequestGroup, stream: readonly Token[], from: number, to: number): boolean {
-  for (let i = Math.max(0, from); i < to && i < stream.length; i += 1) {
+  let negation = false;
+  const first = Math.max(0, from);
+  for (let i = first; i < to && i < stream.length; i += 1) {
     const token = stream[i] as Token;
-    if (group.warnings.has(token)) {
-      const before = i > 0 && !token.breakBefore ? negationEndingAt(group, stream, i - 1) : false;
-      if (!before) return true;
+    if (group.warnings.has(token) && !negation) return true;
+    if (group.verdicts.has(token) && i > first && !token.breakBefore && !token.commaBefore) {
+      const one = stream[i - 1] as Token;
+      if (group.being.has(one)) return true;
+      if (group.articles.has(one) && i - 1 > first && !one.breakBefore && !one.commaBefore && group.being.has(stream[i - 2])) return true;
     }
-    for (const negation of group.negations) {
-      if (!strictAt(stream, i, negation)) continue;
-      const end = i + negation.bares.length;
-      const one = stream[end];
-      const two = stream[end + 1];
-      const voided = (one !== undefined && !one.breakBefore && group.voidAfter.has(one)) || (one !== undefined && two !== undefined && !one.breakBefore && !two.breakBefore && group.voidAfter.has(two));
-      if (!voided) return true;
+    for (const entry of group.negations) {
+      if (!strictAt(stream, i, entry)) continue;
+      negation = true;
+      let next = i + entry.bares.length;
+      const open = (index: number): boolean => index < stream.length && !(stream[index] as Token).breakBefore && !(stream[index] as Token).commaBefore;
+      for (let passed = 0; passed < 2 && open(next) && (group.auxiliaries.has(stream[next]) || group.softeners.has(stream[next])); passed += 1) next += 1;
+      if (open(next) && group.refusals.has(stream[next])) return true;
     }
   }
   return false;
 }
 
-function negationEndingAt(group: RequestGroup, stream: readonly Token[], end: number): boolean {
-  return group.negations.some((negation) => strictAt(stream, end - negation.bares.length + 1, negation));
+/**
+ * True when the hostile word at `subject` is the one who asks with the word at `ask`: between them stand only
+ * words of `auxiliaries`, and then, at most, a verb of its own (a word of `neutral`: "call", "text") with up to
+ * three more words and a word of `conjunctions` directly before the asking word ("scammers may text you a link
+ * and ask …"); no comma stands anywhere between. "To stop fraudsters, an agent may ask" names nobody who asks.
+ */
+function asksWith(group: RequestGroup, stream: readonly Token[], subject: number, ask: number): boolean {
+  for (let k = subject + 1; k <= ask; k += 1) if ((stream[k] as Token).commaBefore) return false;
+  let k = subject + 1;
+  while (k < ask && group.auxiliaries.has(stream[k])) k += 1;
+  if (k === ask) return true;
+  if (!group.neutral.has(stream[k]) || !group.conjunctions.has(stream[ask - 1]) || ask - 1 - (k + 1) > 3) return false;
+  for (let j = k + 1; j < ask - 1; j += 1) if (group.firstPerson.has(stream[j])) return false;
+  return true;
 }
 
 /**
- * True when the request at `at` is someone else's, reported in a warning: "if anyone asks you to share your PIN,
- * report it". Left of the request word: the `to` word, then who is asked, then the asking word; and within
- * `REPORT_REACH` words before that, who asks, with no first-person word anywhere in between. A subject of
- * `hostile` ("scammers") is a warning by itself. A subject of `neutral` ("anyone", "a call") is one only when the
- * text says so: a warning stands before the subject, or a condition word stands before it and a warning after
- * the secret, all inside the sentence part.
+ * True when the request that starts at `at` and ends before `end` is someone else's, reported in a warning
+ * (SPEC.md, "It is someone else's, in a warning"): "if anyone asks you to share your PIN, report it".
  */
-function reported(group: RequestGroup, stream: readonly Token[], at: number, secretEnd: number): boolean {
-  if (at < 2 || (stream[at] as Token).breakBefore || !group.to.has(stream[at - 1])) return false;
-  let i = at - 2;
-  const skippable = (token: Token | undefined): boolean => group.objects.has(token) || group.bridges.has(token);
-  while (i >= 0 && !(stream[i + 1] as Token).breakBefore && !group.ask.has(stream[i]) && skippable(stream[i])) i -= 1;
-  if (i < 0 || (stream[i + 1] as Token).breakBefore || !group.ask.has(stream[i])) return false;
-  for (let j = i + 1; j < at; j += 1) if (group.firstPerson.has(stream[j])) return false;
-  for (let j = i - 1; j >= 0 && j >= i - REPORT_REACH; j -= 1) {
-    if ((stream[j + 1] as Token).breakBefore || group.firstPerson.has(stream[j])) return false;
-    if (group.hostile.has(stream[j])) return true;
-    if (!group.neutral.has(stream[j])) continue;
+function reported(group: RequestGroup, stream: readonly Token[], at: number, end: number, secretEnd: number): boolean {
+  // The asking word: one of the request entry's own words ("asks you for"), or the one left of the `to` word
+  // before the request ("asks you to share")
+  let ask = -1;
+  for (let j = at; j < end && ask < 0; j += 1) if (group.ask.has(stream[j])) ask = j;
+  if (ask < 0) {
+    if (at < 2 || (stream[at] as Token).breakBefore || !group.to.has(stream[at - 1])) return false;
+    const skippable = (token: Token | undefined): boolean =>
+      group.objects.has(token) || group.auxiliaries.has(token) || group.linked.has(token) || group.conjunctions.has(token) || group.softeners.has(token);
+    let i = at - 2;
+    while (i >= 0 && !(stream[i + 1] as Token).breakBefore && !group.ask.has(stream[i]) && skippable(stream[i])) i -= 1;
+    if (i < 0 || (stream[i + 1] as Token).breakBefore || !group.ask.has(stream[i])) return false;
+    for (let j = i + 1; j < at; j += 1) if (group.firstPerson.has(stream[j])) return false;
+    ask = i;
+  }
+  // Who asks: looked for up to `REPORT_REACH` words left of the asking word
+  let announced = false;
+  for (let j = ask - 1; j >= 0 && j >= ask - REPORT_REACH; j -= 1) {
+    const token = stream[j] as Token;
+    if ((stream[j + 1] as Token).breakBefore || group.firstPerson.has(token)) return false;
+    if (group.announcing.has(token)) announced = true;
+    if (group.hostile.has(token)) {
+      if (asksWith(group, stream, j, ask)) return true;
+      continue;
+    }
+    if (!group.neutral.has(token)) continue;
+    // Right after an auxiliary it is a verb ("may call", "will text"), and who asks stands further left
+    if (j > 0 && !token.breakBefore && group.auxiliaries.has(stream[j - 1])) continue;
+    // Somebody will ask: an announcement, whatever is said around it
+    if (announced) return false;
     // The start of the sentence part the subject is in
     let partStart = j;
     while (partStart > 0 && !(stream[partStart] as Token).breakBefore) partStart -= 1;
     if (warningIn(group, stream, Math.max(partStart, j - WARNING_REACH), j)) return true;
     let partEnd = secretEnd;
     while (partEnd < stream.length && !(stream[partEnd] as Token).breakBefore) partEnd += 1;
-    return conditionBefore(group, stream, j) && warningIn(group, stream, secretEnd, Math.min(partEnd, secretEnd + WARNING_REACH));
+    const general = group.askingForms.has(stream[ask]) || conditionBefore(group, stream, j);
+    return general && warningIn(group, stream, secretEnd, Math.min(partEnd, secretEnd + WARNING_REACH));
   }
   return false;
 }
 
 /**
+ * True when the request that starts at `at` and ends before `end` says what the reader needs, and so asks
+ * nothing: one of its words is a word of `own` ("need", "request") and, left of it through words of
+ * `auxiliaries` only, stands a word of `secondPerson` ("you'll need your PIN to pay", "you can request a new PIN").
+ */
+function readersOwn(group: RequestGroup, stream: readonly Token[], at: number, end: number): boolean {
+  let own = false;
+  for (let j = at; j < end; j += 1) if (group.own.has(stream[j])) own = true;
+  if (!own) return false;
+  let i = at - 1;
+  while (i >= 0 && !(stream[i + 1] as Token).breakBefore && !(stream[i + 1] as Token).commaBefore && group.auxiliaries.has(stream[i])) i -= 1;
+  return i >= 0 && !(stream[i + 1] as Token).breakBefore && !(stream[i + 1] as Token).commaBefore && group.secondPerson.has(stream[i]);
+}
+
+/**
  * The requests for secrets in a text (SPEC.md, "Requests for secrets"): a request word followed, within
  * `REQUEST_REACH` words and inside one sentence part, by a secret word; unless the request is negated, is someone
- * else's reported in a warning, or stands inside an allowed phrase. Each is returned once, as
- * `<request word> … <secret word>` in the lists' own spelling. Plain mentions of a secret are not requests.
+ * else's reported in a warning, says what the reader needs, or stands inside an allowed phrase. Each is returned
+ * once, as `<request word> … <secret word>` in the lists' own spelling. Plain mentions of a secret are not requests.
  */
 export function secretRequests(value: string | PreparedText, rules: SecretRequestRules, list: WordList): string[] {
   if (rules.groups.length === 0) return [];
@@ -1055,26 +1224,26 @@ export function secretRequests(value: string | PreparedText, rules: SecretReques
         break;
       }
     }
-    const excused = (group: RequestGroup, at: number, from: number, to: number): boolean =>
-      inside(from, to, covered) || (!(stream[at] as Token).question && negated(group, stream, at)) || reported(group, stream, at, to);
     for (const group of rules.groups) {
+      const requests = requestsOf(group, stream);
+      // `at` to `end` is the request entry (for a request that follows its secret: the secret), `to` the end of
+      // everything the request is made of
+      const excused = (at: number, end: number, to: number): boolean =>
+        inside(at, to, covered) || (!(stream[at] as Token).question && negated(group, stream, at, requests)) || reported(group, stream, at, end, to) || readersOwn(group, stream, at, end);
       for (let at = 0; at < stream.length; at += 1) {
-        // The longest request entry that starts here
-        let best: Pattern | null = null;
-        let bestEnd = -1;
-        for (const request of group.requests.candidates(stream, at, false)) {
-          const end = patternEnd(stream, request, at);
-          if (end >= 0 && (best === null || request.words > best.words)) {
-            best = request;
-            bestEnd = end;
-          }
-        }
-        if (best === null) continue;
+        const bestEnd = requests.ends[at] as number;
+        const best = requests.entries[at];
+        if (best === null || best === undefined) continue;
+        // An entry that a placeholder stands in for a word of is the same request as the placeholder's own,
+        // when that was found
+        let known = false;
+        for (let j = at; j < bestEnd && !known; j += 1) known = (stream[j] as Token).placeholder !== undefined && found.has(`${index}:${j}:value`);
+        if (known) continue;
         for (let start = bestEnd; start <= bestEnd + REQUEST_REACH && start < stream.length; start += 1) {
           if (start > at && (stream[start] as Token).breakBefore) break;
           const secret = secretsAt.get(start);
           if (secret === undefined || (secret.marked !== null && group.ownMarked.has(secret.marked))) continue;
-          note(`${index}:${at}`, `${best.written} … ${secret.written}`, excused(group, at, at, secret.end));
+          note(`${index}:${at}`, `${best.written} … ${secret.written}`, excused(at, bestEnd, secret.end));
           break;
         }
       }
@@ -1093,7 +1262,7 @@ export function secretRequests(value: string | PreparedText, rules: SecretReques
             }
           }
           if (matched === null) continue;
-          note(`${index}:${start}:after`, `${secret.written} … ${matched.written}`, excused(group, start, start, end));
+          note(`${index}:${start}:after`, `${secret.written} … ${matched.written}`, excused(start, secret.end, end));
           break;
         }
       }
