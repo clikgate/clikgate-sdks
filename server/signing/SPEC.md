@@ -311,11 +311,13 @@ Vectors: `revocations.json`, and the `manifests` of `verification.json`.
   text that isn't a public key is left out. Of two texts for the same key ID the first counts, with its role.
   The first 8 that remain are the trusted keys.
 - **Mode**, from the SDK key the app was built with. **Platform and identifier**, from the operating system.
-- **Its preview ID,** when the phone is paired for previews. A phone that isn't paired has none.
+- **Its preview ID,** when the phone is paired for previews. The phone makes it itself when it is paired, from
+  at least 128 random bits; Clikgate learns it and never chooses it, so one signed preview can't be meant for
+  two phones. A phone that isn't paired has none.
 - **The revoked set** and **the version memory** (`{message ID: highest version seen}`), both kept for good, and
   kept apart for each mode.
 
-None of this comes from Clikgate at run time, except the preview ID, which names the phone and gives it nothing.
+None of this comes from Clikgate at run time.
 
 ### 6.2 A manifest entry
 
@@ -1274,7 +1276,8 @@ Every server SDK and the standalone service offer the same seven things:
   is the first that isn't revoked yet. An SDK sends the notice to Clikgate itself
   (`POST /v1/signing/revocations`) and returns it as `{"signed", "signatures", "revoked_kid", "sent"}`. When
   sending fails it logs an error and returns `sent: false`; the notice can be sent again, and making it is
-  never undone. The organisation in the notice is the first of: the one passed to `revoke`, `organization` of
+  never undone. Without a backup key loaded, or without a main key left to revoke, `revoke` fails with
+  `signing_no_keys`. The organisation in the notice is the first of: the one passed to `revoke`, `organization` of
   the settings, the organisation of the SDK's API key as Clikgate reports it. A leak is answered on every
   server: the others get the backup key in their `key` slot.
 - **`on_decision`** is called with every decision (request ID, status, purpose, mode, publisher, reason codes,
@@ -1496,6 +1499,10 @@ They **could still**:
   `web.link_domains`. What Clikgate says about them in a request can only add refusals.
 - **show a signed message to other people, more often or later within its window, show it after a pause, or
   hide it;** always with the organisation's own approved words and links.
+- **ask for previews.** A preview in the store app is a Live message for one paired phone and half an hour. It
+  passes every rule, and in approval mode it waits for a person unless the settings turn that off
+  (`approval.live_previews: false`); then whoever controls Clikgate, and gets a phone paired, can show that
+  phone a message that passes the rules without anybody approving it.
 - **withhold a revocation** from a phone that never received it.
 - **choose which connected server gets a request.** A server that still runs older rules, or an older core, is
   the one that will be chosen (section 14).
