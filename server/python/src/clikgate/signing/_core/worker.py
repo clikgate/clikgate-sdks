@@ -11,7 +11,6 @@ import random as _random
 import secrets
 import threading
 import time
-from concurrent.futures import ThreadPoolExecutor
 from typing import Any, Callable, Dict, List, Optional, Protocol
 
 from .api import ApiError
@@ -78,7 +77,8 @@ class SigningWorker:
         return out
 
     def _answer(self, leased: Dict[str, Any]) -> None:
-        response = self.signer.handle(leased.get("request"))
+        # Only the modes this server's API key covers: Clikgate is told which they are, and isn't taken at its word
+        response = self.signer.handle(leased.get("request"), modes=["live", "test"] if self.api.mode == "live" else ["test"])
         taken = self.api.result(response["id"], leased["lease_id"], response)
         if taken == "signature_rejected" and self.reporter is not None:
             self.reporter.error(
@@ -113,31 +113,22 @@ class SigningWorker:
                     "sdk": self.sdk or f"clikgate-signing/{VERSION}",
                     "mode": status["mode"],
                     "rules": status["rules_digest"],
+                    "tables": status["tables"],
                 },
             }
         )
         self.signer.note_revoked(lease["revoked_key_ids"])
-        requests = lease["requests"]
-        if len(requests) == 1:
-            outcomes = [self._try(requests[0])]
-        elif requests:
-            with ThreadPoolExecutor(max_workers=len(requests)) as pool:
-                outcomes = list(pool.map(self._try, requests))
-        else:
-            outcomes = []
-        for ok in outcomes:
-            if not ok and self.reporter is not None:
-                self.reporter.warn(
-                    "Clikgate signing: an answer couldn't be sent; Clikgate will offer the request again", "signing_result_failed"
-                )
+        # At most what was asked for, one after another: a poll never costs more than its requests
+        requests = lease["requests"][: self.max_requests]
+        for leased in requests:
+            try:
+                self._answer(leased)
+            except Exception:
+                if self.reporter is not None:
+                    self.reporter.warn(
+                        "Clikgate signing: an answer couldn't be sent; Clikgate will offer the request again", "signing_result_failed"
+                    )
         return len(requests)
-
-    def _try(self, leased: Dict[str, Any]) -> bool:
-        try:
-            self._answer(leased)
-            return True
-        except Exception:
-            return False
 
     def _wait(self, ms: float) -> None:
         if self._sleep is not None:
@@ -190,6 +181,11 @@ class SigningWorker:
         """Starts polling on a daemon thread: it never keeps the process alive."""
         if self._thread is not None:
             return
+        if self.api.mode == "test" and self.signer.signing_keys("live") and self.reporter is not None:
+            self.reporter.warn(
+                "Clikgate signing: this server holds a live signing key but is connected with a test API key. It takes Test requests only; a Live request is refused here",
+                "signing_test_api_key",
+            )
         self._thread = threading.Thread(target=self.run, name="clikgate-signing", daemon=True)
         self._thread.start()
 

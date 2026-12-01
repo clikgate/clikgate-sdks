@@ -198,6 +198,13 @@ def _signing_answer(kind: str, client: Optional[Clikgate]) -> Callable[[Any], An
 
         signing = (client if client is not None else get_client()).signing
         handler = signing.handler() if kind == "route" else signing.approvals_handler()
+        # Everything that can be said without the body is said before a byte of it is read
+        early = handler.before_body(request.method, request.headers, request.META.get("REMOTE_ADDR"))
+        if early is not None:
+            response = HttpResponse(early[2].encode("utf-8"), status=early[0])
+            for name, value in early[1].items():
+                response[name] = value
+            return response
         try:
             body = request.read(_MAX_SIGNING_BODY + 1)
         except Exception:  # the body was already read: use it

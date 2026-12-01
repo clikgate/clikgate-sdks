@@ -79,6 +79,14 @@ def _read(value: Any) -> Tuple[Dict[str, str], Optional[int]]:
     return found, expires
 
 
+_LOCAL_ENDPOINT = re.compile(r"http://(localhost|127\.0\.0\.1|\[::1\])(:[0-9]+)?(/|$)")
+
+
+def _aws_domain(region: str) -> str:
+    """The domain of AWS's services for a region: the China regions have their own."""
+    return "amazonaws.com.cn" if region.startswith("cn-") else "amazonaws.com"
+
+
 def aws_credentials(seams: VaultSeams, region: str) -> Callable[[], Dict[str, str]]:
     """Credentials from the environment, a web identity token, the container credentials address or the instance
     metadata service, the first that applies."""
@@ -93,11 +101,21 @@ def aws_credentials(seams: VaultSeams, region: str) -> Callable[[], Dict[str, st
             return value, hour
         if env.get("AWS_WEB_IDENTITY_TOKEN_FILE") is not None and env.get("AWS_ROLE_ARN") is not None:
             token = seams.read_file(env["AWS_WEB_IDENTITY_TOKEN_FILE"]).strip()
-            url = (
-                f"https://sts.{region}.amazonaws.com/?Action=AssumeRoleWithWebIdentity&Version=2011-06-15&RoleSessionName=clikgate-signing"
+            # The token goes in the body of a POST, as AWS's own clients send it: an address is what proxies and logs keep
+            form = (
+                "Action=AssumeRoleWithWebIdentity&Version=2011-06-15&RoleSessionName=clikgate-signing"
                 f"&RoleArn={_encode(env['AWS_ROLE_ARN'])}&WebIdentityToken={_encode(token)}"
             )
-            answer = json_of(seams.fetch(url, "GET", {"Accept": "application/json"}, None, 10.0), "AWS sign-in")
+            answer = json_of(
+                seams.fetch(
+                    f"https://sts.{region}.{_aws_domain(region)}/",
+                    "POST",
+                    {"Accept": "application/json", "Content-Type": "application/x-www-form-urlencoded"},
+                    form.encode("utf-8"),
+                    10.0,
+                ),
+                "AWS sign-in",
+            )
             result = ((answer.get("AssumeRoleWithWebIdentityResponse") or {}).get("AssumeRoleWithWebIdentityResult") or {}).get(
                 "Credentials"
             )
@@ -143,10 +161,11 @@ def aws_kms_key(
 ) -> VaultKey:
     """The signing key for an AWS KMS key. Reads its public key now."""
     get_credentials = credentials or aws_credentials(seams, reference["region"])
-    url = (
-        seams.env.get("AWS_ENDPOINT_URL_KMS")
-        or f"https://kms.{reference['region']}.amazonaws.com{'.cn' if reference['partition'] == 'aws-cn' else ''}/"
-    )
+    custom = seams.env.get("AWS_ENDPOINT_URL_KMS")
+    # An endpoint of one's own (a VPC endpoint) is https; plain http only for a stand-in on this machine
+    if custom and not custom.startswith("https://") and _LOCAL_ENDPOINT.match(custom) is None:
+        raise VaultError("AWS_ENDPOINT_URL_KMS must be an https address")
+    url = custom or f"https://kms.{reference['region']}.{'amazonaws.com.cn' if reference['partition'] == 'aws-cn' else 'amazonaws.com'}/"
 
     def call(target: str, body: Dict[str, Any]) -> Dict[str, Any]:
         text = json.dumps(body, separators=(",", ":"))

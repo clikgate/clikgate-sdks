@@ -21,21 +21,26 @@ pytest.importorskip("cryptography")
 from clikgate.signing._core import approval, canonical, document, rules, rules_file, text, verify
 from clikgate.signing._core.address import (
     domain_allowed,
+    is_clikgate_link_host,
+    is_shared_suffix,
     path_parameters,
     read_action_pattern,
     read_app_link,
     read_app_path,
     read_domain_pattern,
     read_path_pattern,
+    read_service_address,
     read_web_address,
     scheme_of,
 )
-from clikgate.signing._core.api import ClikgateApi
+from clikgate.signing._core.api import ClikgateApi, read_lease_answer
+from clikgate.signing._core.approval import chat_text
 from clikgate.signing._core.canonical import CanonicalError, canonicalize, is_canonical_number, parse_canonical
-from clikgate.signing._core.data import TABLES
+from clikgate.signing._core.data import FOLD_MAP, FOLD_REMOVE, FOLD_TABLE, TABLES, VALUE_SCRIPTS
 from clikgate.signing._core.engine import (
     SigningLogger,
     create_signer,
+    split_key_list,
 )
 from clikgate.signing._core.handler import route_handler
 from clikgate.signing._core.http import HttpResponse
@@ -53,6 +58,7 @@ from clikgate.signing._core.request import (
     address_allowed,
     check_request_signature,
     client_address,
+    is_email,
     read_address_range,
 )
 from clikgate.signing._core.signature import ecdsa_der_to_raw, ecdsa_raw_to_der, sign_document, signing_input, verify_document
@@ -152,6 +158,10 @@ def test_canonical() -> None:
             lambda item=item: same(
                 item.get("error") or "accepted", code_of(lambda: parse_canonical('"' + item["unit"] * item["times"] + '"'))
             ),
+        )
+    for item in file["byte_sizes"]:
+        cases.check(
+            item["name"], lambda item=item: same(item["error"], code_of(lambda: parse_canonical(bytes([item["byte"]]) * item["times"])))
         )
     for item in file["numbers"]:
         cases.check(item["literal"], lambda item=item: same(item["canonical"], is_canonical_number(item["literal"])))
@@ -324,6 +334,43 @@ def test_data() -> None:
     cases = Cases("data.json")
     for name, value in file.items():
         cases.check(name, lambda name=name, value=value: same(value, TABLES.get(name)))
+
+    def letters() -> None:
+        # What a phone reads each letter of a value as, made with the folding table
+        for index, script in enumerate(file["value_letters"]):
+            own = VALUE_SCRIPTS[index]
+            same(script["script"], own.name, "script")
+            for entry in script["ranges"]:
+                for point in range(entry["from"], entry["to"] + 1):
+                    expected = "." if "bases" not in entry else entry["bases"][point - entry["from"]]
+                    same(expected, verify.value_letter_base(point), f"U+{point:04X}")
+
+    cases.check("value_letter_bases", letters)
+    cases.check("value_secret_words_made", lambda: same(file["value_secret_words"], text.value_secret_words()))
+    cases.done()
+
+
+def test_fold() -> None:
+    file = vectors("fold.json")
+    cases = Cases("fold.json")
+    data = vectors("data.json")
+    cases.check(
+        "versions", lambda: same([data["unicode_version"], data["table_version"]], [file["unicode_version"], file["table_version"]])
+    )
+    cases.check("remove", lambda: same(file["remove"], [list(pair) for pair in FOLD_REMOVE.pairs]))
+
+    def table() -> None:
+        same(file, FOLD_TABLE, "the shipped table")
+        same(len(file["map"]), len(FOLD_MAP), "entries")
+        for source, target in file["map"].items():
+            expected = "".join(chr(int(item, 16)) for item in target.split(" "))
+            same(expected, FOLD_MAP.get(int(source, 16)), source)
+            # Folding a folded text changes nothing
+            same(expected, text.fold(expected), source)
+
+    cases.check("map", table)
+    for item in file["samples"]:
+        cases.check(f"sample {item['text']!r}", lambda item=item: same(item["folded"], text.fold(item["text"])))
     cases.done()
 
 
@@ -332,6 +379,8 @@ def test_text() -> None:
     cases = Cases("text.json")
     for item in file["fold"]:
         cases.check(f"fold {item['text']!r}", lambda item=item: same(item["folded"], text.fold(item["text"])))
+    for item in file["directions"]:
+        cases.check(f"direction {item['text']!r}", lambda item=item: same(item["direction"], text.text_direction(item["text"])))
     everything = text.secret_request_rules(vectors("data.json")["request_languages"])
     none = text.word_list([], [])
     for item in file["secret_requests"]:
@@ -372,20 +421,22 @@ def _read(result: Any) -> Any:
     return value if value is not None else problem
 
 
+def _expected(item: Dict[str, Any]) -> Any:
+    return item["read"] if "read" in item else item.get("problem")
+
+
 def test_addresses() -> None:
     file = vectors("addresses.json")
     cases = Cases("addresses.json")
     for item in file["web"]:
-        cases.check(
-            item["address"], lambda item=item: same(item.get("read") or item.get("problem"), _read(read_web_address(item["address"])))
-        )
+        cases.check(item["address"], lambda item=item: same(_expected(item), _read(read_web_address(item["address"]))))
     for item in file["app_paths"]:
-        cases.check(item["path"], lambda item=item: same(item.get("read") or item.get("problem"), _read(read_app_path(item["path"]))))
+        cases.check(item["path"], lambda item=item: same(_expected(item), _read(read_app_path(item["path"]))))
     for item in file["app_links"]:
 
         def link(item: Dict[str, Any] = item) -> None:
             same(item["scheme"], scheme_of(item["link"]), "scheme")
-            same(item.get("read") or item.get("problem"), _read(read_app_link(item["link"])))
+            same(_expected(item), _read(read_app_link(item["link"])))
 
         cases.check(item["link"], link)
     domains = [read_domain_pattern(item) for item in file["domain_patterns"]]
@@ -406,26 +457,51 @@ def test_addresses() -> None:
         cases.check(item, lambda item=item: same(None, read_path_pattern(item)))
     for item in file["action_patterns"]:
         cases.check(item["pattern"], lambda item=item: same(item["read"], read_action_pattern(item["pattern"])))
+    for item in file["service_addresses"]:
+
+        def service(item: Dict[str, Any] = item) -> None:
+            read, _ = read_service_address(item["address"])
+            same(item["read"], None if read is None else {"host": read["host"], "port": read["port"], "path": read["path"]})
+
+        cases.check(item["address"], service)
+    for item in file["shared_suffixes"]:
+        cases.check(f"shared {item['host']}", lambda item=item: same(item["shared"], is_shared_suffix(item["host"])))
+    for item in file["clikgate_link_hosts"]:
+        cases.check(
+            f"clikgate link host {item['host']}", lambda item=item: same(item["clikgate_link_host"], is_clikgate_link_host(item["host"]))
+        )
     cases.done()
 
 
+def _domain(item: Dict[str, Any]) -> str:
+    return ("*." if item["subdomains"] else "") + str(item["host"])
+
+
 def settings_summary(r: rules_file.Rules) -> Dict[str, Any]:
+    """The settings as the vectors write them out."""
+    links = r.approval_links
     return {
         "mode": r.mode,
         "organization": r.organization,
-        "web": {"domains": [("*." if item["subdomains"] else "") + item["host"] for item in r.web_domains], "parameters": r.web_parameters},
+        "web": {
+            "domains": [_domain(item) for item in r.web_domains],
+            "link_domains": [_domain(item) for item in r.web_link_domains],
+            "parameters": r.web_parameters,
+        },
         "app": {"schemes": r.app_schemes, "paths": r.app_paths, "other_paths": r.other_paths},
         "custom_actions": r.custom_actions,
         "placeholders": r.text_placeholders,
+        "translation_keys": r.text_translation_keys,
         "languages": r.languages,
         "publishers": {"email_domains": r.publisher_email_domains, "roles": r.publisher_roles},
         "approval": {
             "test_messages": r.approval_test_messages,
+            "live_previews": r.approval_live_previews,
             "timeout_hours": r.approval_timeout_hours,
             "webhook": r.approval_webhook,
-            "links": r.approval_links,
+            "links": None if links is None else {**links, "image_hosts": [_domain(item) for item in links["image_hosts"]]},
         },
-        "limits": {"requests_per_hour": r.requests_per_hour},
+        "limits": {"requests_per_hour": r.requests_per_hour, "max_days": r.max_days},
         "keys": r.keys,
         "public_keys": [item.text for item in r.public_keys],
     }
@@ -435,14 +511,43 @@ def test_rules() -> None:
     file = vectors("rules.json")
     cases = Cases("rules.json")
     for item in file["settings"]:
-        cases.check(
-            item["name"],
-            lambda item=item: (
-                same(item["settings"], settings_summary(rules_file.parse_rules(item["yaml"])))
-                if "settings" in item
-                else rules_file.parse_rules(item["yaml"])
-            ),
-        )
+        cases.check(item["name"], lambda item=item: same(item["settings"], settings_summary(rules_file.parse_rules(item["yaml"]))))
+    cases.check("defaults", lambda: same(file["defaults"], settings_summary(rules_file.load_rules(None))))
+    for item in file["invalid_settings_bytes"]:
+
+        def from_bytes(item: Dict[str, Any] = item) -> None:
+            line: Optional[int] = None
+            try:
+                rules_file.parse_rules(base64.b64decode(item["bytes_base64"]))
+            except rules_file.RulesError as error:
+                line = error.line
+            same(item["error_line"], line)
+
+        cases.check(item["name"], from_bytes)
+    for item in file["settings_in_code"]:
+
+        def in_code(item: Dict[str, Any] = item) -> None:
+            read = rules_file.load_rules(item["settings"])
+            same(item["digest"], read.source, "digest")
+            same(item["read"], settings_summary(read))
+
+        cases.check(item["name"], in_code)
+    for item in file["invalid_settings_in_code"]:
+
+        def invalid_in_code(item: Dict[str, Any] = item) -> None:
+            given = item["settings"]
+            if "live_parts" in (given.get("keys") or {}):
+                given = {"keys": {"live": "".join(given["keys"]["live_parts"])}}
+            try:
+                rules_file.load_rules(given)
+            except rules_file.RulesError as error:
+                same(item["error"], str(error))
+                return
+            raise AssertionError("accepted")
+
+        cases.check(item["name"], invalid_in_code)
+    for index, item in enumerate(file["redacted_messages"]):
+        cases.check(f"redacted {index}", lambda item=item: same(item["redacted"], rules_file.redact("".join(item["message_parts"]))))
     for item in file["invalid_settings"]:
 
         def invalid(item: Dict[str, Any] = item) -> None:
@@ -455,17 +560,29 @@ def test_rules() -> None:
             raise AssertionError("accepted")
 
         cases.check(item["name"], invalid)
-    cases.check("defaults", lambda: same(file["defaults"], settings_summary(rules_file.load_rules(None))))
     for item in file["checks"]:
 
         def check(item: Dict[str, Any] = item) -> None:
             read, problem = document.read_message_document(item["document"])
             assert read is not None, problem
             loaded = rules_file.load_rules(None) if item["settings"] is None else rules_file.parse_rules(item["settings"])
-            same(item["reasons"], rules.check_message(read, loaded, 0, item["enforce"]))
+            same(item["reasons"], rules.check_message(read, loaded, 0, item["enforce"], item.get("link_domains")))
 
         cases.check(item["name"], check)
     cases.done()
+
+
+def _approval_answer(answer: str, request: Any) -> Any:
+    """What the approval callback of a case answers: see the description of requests.json."""
+    if answer == "approved":
+        return request.approve("ngozi@payease.com")
+    if answer == "refused":
+        return request.refuse("ngozi@payease.com")
+    if answer == "approved_without_the_documents":
+        return "approved"
+    if answer == "approved_for_other_documents":
+        return {"decision": "approved", "documents_sha256": "0" * 64}
+    return answer
 
 
 def test_requests() -> None:
@@ -487,16 +604,18 @@ def test_requests() -> None:
             if spec["settings"] is not None:
                 options["rules"] = rules_file.parse_rules(spec["settings"])
             if spec["approve"] is not None:
-                options["approve"] = lambda _view: spec["approve"]
+                options["approve"] = lambda request: _approval_answer(spec["approve"], request)
             signer = create_signer(options)
             assert signer is not None
             signer.note_revoked(spec["revoked_key_ids"])
-            for _ in range(spec["earlier_requests"]):
-                signer.handle(item["request"])
-            response = json.loads(json.dumps(signer.handle(item["request"])))
+            modes = spec["modes"]
+            for request_id in spec["earlier_request_ids"]:
+                signer.handle({**item["request"], "id": request_id}, modes)
+            response = json.loads(json.dumps(signer.handle(item["request"], modes)))
             if item["deterministic"]:
                 same(item["response"], response)
                 return
+            # ECDSA: the signatures differ every time; everything else is the same, and both sets verify
             same({**item["response"], "signatures": None}, {**response, "signatures": None})
             for signatures in (response["signatures"], item["response"]["signatures"]):
                 for index, items in enumerate(signatures):
@@ -523,6 +642,7 @@ def test_requests() -> None:
             same(item["line"], signer.startup_line(item.get("transport")))
 
         cases.check(f"startup_line {index}", line)
+    cases.check("request_key_pattern", lambda: same(True, re.fullmatch(file["request_key_pattern"], file["route_request_key"]) is not None))
     for item in file["route_signatures"]:
         cases.check(
             item["name"],
@@ -537,17 +657,24 @@ def test_requests() -> None:
             {**base, "request_key": file["route_request_key"], "allowed_ips": ["203.0.113.0/24", "2001:db8::/32"], "trusted_proxies": 1}
         ),
         "no_request_key": create_signer(base),
+        # Signing is off: no keys anywhere
+        "off": create_signer({"env": {}, "logger": Quiet()}),
     }
+    cases.check("off", lambda: same(None, routes["off"]))
     for item in file["route"]:
 
         def route(item: Dict[str, Any] = item) -> None:
-            signer = routes[item["route"]]
-            assert signer is not None
             request = item["request"]
-            status, headers, body = route_handler(signer)(
-                request["method"], request["headers"], request["body"].encode("utf-8"), request.get("remote_address")
+            if "body_filler" in request:
+                body = bytes([request["body_filler"]["byte"]]) * request["body_filler"]["times"]
+            elif "body_base64" in request:
+                body = base64.b64decode(request["body_base64"])
+            else:
+                body = request["body"].encode("utf-8")
+            status, headers, answer_body = route_handler(routes[item["route"]])(
+                request["method"], request["headers"], body, request.get("remote_address")
             )
-            answer = json.loads(body)
+            answer = json.loads(answer_body)
             same(
                 [item["status"], item["error"], item["response_status"]],
                 [status, (answer.get("error") or {}).get("code"), answer.get("status") if status == 200 else None],
@@ -567,6 +694,12 @@ def test_requests() -> None:
                 item["address"], client_address(item.get("remote_address"), item.get("forwarded_for"), item["trusted_proxies"])
             ),
         )
+    for item in file["key_lists"]:
+        cases.check(f"key list {item['value']!r}", lambda item=item: same(item["items"], split_key_list(item["value"])))
+    for item in file["emails"]:
+        cases.check(f"email {item['email']!r}", lambda item=item: same(item["accepted"], is_email(item["email"])))
+    for item in file["chat_texts"]:
+        cases.check(f"chat {item['text']!r}", lambda item=item: same(item["chat"], chat_text(item["text"])))
     cases.done()
 
 
@@ -595,11 +728,10 @@ def test_verification_and_revocations() -> None:
             state = _state_of(item["state"])
             app = item["app"]
             trust = verify.AppTrust(verify.trusted_keys(app["signing_keys"]), app["mode"], app["platform"], app["identifier"])
-            same(
-                item["result"],
-                _result_as(verify.verify_message(item["entry"], trust, state, item["now"], bool(item.get("paired")))),
-                "result",
-            )
+            result = verify.verify_message(item["entry"], trust, state, item["now"], item.get("paired") is True, item.get("preview_id"))
+            same(item["result"], _result_as(result), "result")
+            may_show = verify.may_show_now(result["document"], trust, item["now"], item.get("paired") is True) if result["ok"] else False
+            same(item["may_show"], may_show, "may_show")
             same(item["state_after"], _state_as(state), "state")
 
         cases.check(item["name"], one)
@@ -641,15 +773,19 @@ def test_verification_and_revocations() -> None:
 
 
 class FakeLease:
-    def __init__(self, mode: str) -> None:
+    def __init__(self, mode: str, offered: Optional[List[Dict[str, Any]]] = None) -> None:
         self.mode = mode
+        self.offered = offered or []
         self.sent: List[Dict[str, Any]] = []
+        self.answers: List[Dict[str, Any]] = []
 
     def lease(self, body: Dict[str, Any]) -> Dict[str, Any]:
         self.sent.append(body)
-        return {"requests": [], "revoked_key_ids": []}
+        return {"requests": self.offered, "revoked_key_ids": []}
 
     def result(self, request_id: str, lease_id: str, response: Dict[str, Any]) -> str:
+        reason = (response["reasons"][0]["code"] if response["reasons"] else None) if response["status"] == "refused" else None
+        self.answers.append({"id": request_id, "status": response["status"], "reason": reason})
         return "accepted"
 
 
@@ -658,6 +794,8 @@ def test_transport() -> None:
     cases = Cases("transport.json")
     for index, item in enumerate(file["backoff"]):
         cases.check(f"backoff {index}", lambda item=item: same(item["wait_ms"], backoff_ms(item["failures_in_a_row"], item["random"])))
+    for item in file["lease_answers"]:
+        cases.check(item["name"], lambda item=item: same(item["read"], read_lease_answer(item["body"], item["max_requests"])))
     signer = create_signer(
         {
             "key": pick(["ed25519 live key 1"]),
@@ -684,7 +822,15 @@ def test_transport() -> None:
         def answer(item: Dict[str, Any] = item) -> None:
             calls: List[Any] = []
 
-            def fetch(url: str, method: str, headers: Dict[str, str], body: Optional[bytes] = None, timeout: float = 10.0) -> HttpResponse:
+            def fetch(
+                url: str,
+                method: str,
+                headers: Dict[str, str],
+                body: Optional[bytes] = None,
+                timeout: float = 10.0,
+                *,
+                max_bytes: Optional[int] = None,
+            ) -> HttpResponse:
                 calls.append((method, url))
                 text_body = (
                     '{"status":"accepted"}' if item["code"] is None else json.dumps({"error": {"code": item["code"], "message": "x"}})
@@ -696,6 +842,29 @@ def test_transport() -> None:
             same(("POST", "https://api.clikgate.com/v1/signing/requests/sgr_x/result"), calls[0])
 
         cases.check(f"result_answer {item['status']} {item['code']}", answer)
+    clocked = create_signer(
+        {
+            "key": pick(["ed25519 live key 1"]),
+            "backup_key": pick(["ed25519 backup key 1"]),
+            "test_key": pick(["ed25519 test key 1"]),
+            "now": lambda: vectors("requests.json")["now"] * 1000,
+            "env": {},
+            "logger": Quiet(),
+            "sdk": "vectors",
+        }
+    )
+    assert clocked is not None
+    for item in file["polls"]:
+
+        def poll(item: Dict[str, Any] = item) -> None:
+            api = FakeLease(
+                item["api_key_mode"],
+                [{"lease_id": f"lse_{index}", "lease_seconds": 30, "request": request} for index, request in enumerate(item["offered"])],
+            )
+            SigningWorker(clocked, api, wait_seconds=0, max_requests=item["max_requests"], sdk="vectors").poll_once()
+            same(item["answers"], api.answers)
+
+        cases.check(item["name"], poll)
     cases.done()
 
 
@@ -711,7 +880,9 @@ class FakeVault:
         prefix = "302a300506032b6570032100" if self.key.algorithm == "ed25519" else "3059301306072a8648ce3d020106082a8648ce3d03010703420004"
         return bytes.fromhex(prefix) + self.key.bytes
 
-    def __call__(self, url: str, method: str, headers: Dict[str, str], body: Any = None, timeout: float = 10.0) -> HttpResponse:
+    def __call__(
+        self, url: str, method: str, headers: Dict[str, str], body: Any = None, timeout: float = 10.0, *, max_bytes: Optional[int] = None
+    ) -> HttpResponse:
         lower = {name.lower(): value for name, value in headers.items()}
         vault = self.item["vault"]
         if ":asymmetricSign" in url or "/sign?" in url or lower.get("x-amz-target") == "TrentService.Sign":

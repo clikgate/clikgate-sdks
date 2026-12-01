@@ -12,7 +12,11 @@ Example::
     notice = clikgate.signing.revoke("live")                             # the main key is lost or exposed
 
 Serverless backends use the signing route instead (``clikgate.django.signing_view``, ``clikgate.flask.signing_view``,
-``clikgate.starlette.signing_endpoint``, or ``clikgate.signing.handler()`` for anything else).
+``clikgate.starlette.signing_endpoint``, or ``clikgate.signing.handler()`` for anything else). The route can be
+mounted whether or not keys are set: with signing off it answers ``503 signing_off``.
+
+In approval mode, ``signing={"approve": callback}`` is asked about each request; answer with ``request.approve()``
+or ``request.refuse()`` (both tied to the exact documents in front of the signer), or ``"pending"``.
 
 Needs ``pip install "clikgate[signing]"`` (the ``cryptography`` package).
 """
@@ -30,9 +34,10 @@ from clikgate._errors import ConfigurationError
 
 from ._core._util import Secret, refuse_copy
 from ._core.api import ClikgateApi
+from ._core.approval import ApprovalRequest
 from ._core.approval_page import approval_page
 from ._core.engine import AUTOMATIC_WARNING, Signer, SigningConfigurationError, SigningLogger, check_signer_options, create_signer
-from ._core.handler import refuse, route_handler
+from ._core.handler import before_body, refuse, route_handler
 from ._core.http import Fetch
 from ._core.keys import MissingCryptoError, PublicKey, SigningKey, parse_public_key, signing_key_of
 from ._core.signature import verify_document
@@ -40,6 +45,7 @@ from ._core.worker import SigningWorker
 
 __all__ = [
     "AUTOMATIC_WARNING",
+    "ApprovalRequest",
     "ClikgateSigning",
     "PublicKey",
     "SigningHandler",
@@ -103,19 +109,38 @@ class _Logger(SigningLogger):
         self._reporter.debug(message, extra={"clikgate_code": code})
 
 
+_Answer = Callable[[str, Mapping[str, Any], bytes, Optional[str], str, Optional[str]], RouteAnswer]
+
+
 class SigningHandler:
     """The signing route (or the review page): ``handler(method, headers, body, remote_address=None, url="/")``
-    returns ``(status, headers, body)``. ``handler.wsgi`` is the same as a WSGI application."""
+    returns ``(status, headers, body)``. ``handler.wsgi`` is the same as a WSGI application. For the review page,
+    pass ``approver``: who your own sign-in says is deciding."""
 
-    __slots__ = ("_answer",)
+    __slots__ = ("_answer", "_early")
 
-    def __init__(self, answer: Callable[[str, Mapping[str, Any], bytes, Optional[str], str], RouteAnswer]) -> None:
+    def __init__(
+        self, answer: _Answer, early: Optional[Callable[[str, Mapping[str, Any], Optional[str]], Optional[RouteAnswer]]] = None
+    ) -> None:
         self._answer = answer
+        self._early = early
+
+    def before_body(self, method: str, headers: Mapping[str, Any], remote_address: Optional[str] = None) -> Optional[RouteAnswer]:
+        """The answer that can be given before the body is read (the method, signing off, no request key, the
+        address list, no signature, a declared length over 4 MiB), or None to read the body and go on. A framework
+        calls this first, so that nobody without the key can make it read four megabytes."""
+        return None if self._early is None else self._early(method, headers, remote_address)
 
     def __call__(
-        self, method: str, headers: Mapping[str, Any], body: bytes, remote_address: Optional[str] = None, url: str = "/"
+        self,
+        method: str,
+        headers: Mapping[str, Any],
+        body: bytes,
+        remote_address: Optional[str] = None,
+        url: str = "/",
+        approver: Optional[str] = None,
     ) -> RouteAnswer:
-        return self._answer(method, headers, bytes(body), remote_address, url)
+        return self._answer(method, headers, bytes(body), remote_address, url, approver)
 
     def wsgi(self, environ: Dict[str, Any], start_response: Callable[..., Any]) -> List[bytes]:
         """A WSGI application: ``app.wsgi_app`` style, or mounted under any path."""
@@ -128,7 +153,10 @@ class SigningHandler:
             length = int(environ.get("CONTENT_LENGTH") or 0)
         except ValueError:
             length = 0
-        if length > MAX_REQUEST_BYTES:
+        early = self.before_body(str(environ.get("REQUEST_METHOD") or ""), headers, environ.get("REMOTE_ADDR"))
+        if early is not None:
+            status, out, text = early
+        elif length > MAX_REQUEST_BYTES:
             status, out, text = refuse(413, "request_too_large", "The request is too large")
         else:
             body = environ["wsgi.input"].read(length) if length > 0 else b""
@@ -174,12 +202,8 @@ def _prepare(held: Secret, sdk: str, now_ms: Callable[[], int], fetch: Fetch) ->
     proxies = given.get("trusted_proxies")
     if proxies is not None and (isinstance(proxies, bool) or not isinstance(proxies, int) or not 0 <= proxies <= 9):
         return "signing.trusted_proxies must be a whole number from 0 to 9.", None
-    env = given.get("env")
-    environment: Mapping[str, str] = env if env is not None else os.environ
-    if proxies is None:
-        text = environment.get("CLIKGATE_SIGNING_TRUSTED_PROXIES", "")
-        proxies = int(text) if len(text) == 1 and "0" <= text <= "9" else 0
-    return None, Secret({**given, "trusted_proxies": proxies, "sdk": sdk, "now": now_ms, "fetch": fetch})
+    # Without the option the core reads CLIKGATE_SIGNING_TRUSTED_PROXIES (one digit; anything else is 0)
+    return None, Secret({**given, "sdk": sdk, "now": now_ms, "fetch": fetch})
 
 
 class ClikgateSigning:
@@ -232,7 +256,8 @@ class ClikgateSigning:
             self._signer = None
             raise ConfigurationError(failure[1], code=failure[0], param="signing")
         if self._signer is not None:
-            self._signer.announce("outgoing connection" if self._signer.request_key() is None else "outgoing connection and signing route")
+            # The start-up line, once, as the process starts to poll
+            self._signer.announce("outgoing connection and signing route" if self._signer.has_request_key else "outgoing connection")
             self._start()
             _live.add(self)
 
@@ -277,22 +302,33 @@ class ClikgateSigning:
 
     def handler(self) -> SigningHandler:
         """The signing route, for backends that can't keep a connection open (serverless): Clikgate posts each
-        request with your request key's signature. Answers 503 ``signing_unavailable`` while signing is off."""
+        request with your request key's signature. It can be mounted whether or not keys are set: while signing is
+        off it answers every POST ``503 signing_off``."""
+        signer = self._signer
+        route = route_handler(signer)
 
-        def answer(method: str, headers: Mapping[str, Any], body: bytes, remote_address: Optional[str], _url: str) -> RouteAnswer:
-            if self._signer is None:
-                return refuse(503, "signing_unavailable", "Signing is not on for this server")
-            return route_handler(self._signer)(method, headers, body, remote_address)
+        def answer(
+            method: str, headers: Mapping[str, Any], body: bytes, remote_address: Optional[str], _url: str, _approver: Optional[str]
+        ) -> RouteAnswer:
+            return route(method, headers, body, remote_address)
 
-        return SigningHandler(answer)
+        def early(method: str, headers: Mapping[str, Any], remote_address: Optional[str]) -> Optional[RouteAnswer]:
+            return before_body(signer, method, headers, remote_address)
+
+        return SigningHandler(answer, early)
 
     def approvals_handler(self) -> SigningHandler:
-        """The review page for approval links (``approval.links`` in the settings), at ``approval.links.base_url``."""
+        """The review page for approval links (``approval.links`` in the settings), at ``approval.links.base_url``.
+        Serve it behind your own sign-in and pass who is signed in as ``approver``."""
 
-        def answer(method: str, _headers: Mapping[str, Any], body: bytes, _remote: Optional[str], url: str) -> RouteAnswer:
-            if self._signer is None or self._signer.rules.approval_links is None:
-                return refuse(503, "signing_unavailable", "Signing is not on for this server")
-            return approval_page(self._signer, self.api(), self._fetch)(method, url, body)
+        def answer(
+            method: str, _headers: Mapping[str, Any], body: bytes, _remote: Optional[str], url: str, approver: Optional[str]
+        ) -> RouteAnswer:
+            if self._signer is None:
+                return refuse(503, "signing_off", "Signing is off on this server: no signing keys are set")
+            if self._signer.rules.approval_links is None:
+                return refuse(404, "approval_links_not_set_up", "Approval links are not set up in the signing settings")
+            return approval_page(self._signer, self.api(), self._fetch)(method, url, body, approver)
 
         return SigningHandler(answer)
 
@@ -301,13 +337,16 @@ class ClikgateSigning:
         here), switches this process to the backup key and sends the notice to Clikgate. It can't be undone. Put
         the backup key in ``CLIKGATE_SIGNING_KEY`` on your other signing servers.
 
-        Returns the notice (``signed``, ``signatures``, ``revoked_kid``) and ``sent``: False when it couldn't be
-        sent (send it again with :meth:`submit_revocation`)."""
+        The organisation is ``organization``, else ``organization`` of the signing settings, else the one this API
+        key belongs to (``GET /v1/server-sdk/config``). Returns the notice (``signed``, ``signatures``,
+        ``revoked_kid``) and ``sent``: False when it couldn't be sent (send it again with :meth:`submit_revocation`)."""
         if self._signer is None:
             raise _invalid(
                 "Message signing is off: set CLIKGATE_SIGNING_KEY and CLIKGATE_SIGNING_BACKUP_KEY, or pass the keys in the signing option.",
                 "signing_no_keys",
             )
+        if organization is None and self._signer.rules.organization is None:
+            organization = self._organization_of_api_key()
         problem: Optional[Tuple[str, str]] = None
         notice: Dict[str, Any] = {}
         try:
@@ -326,6 +365,14 @@ class ClikgateSigning:
                 "signing_revocation_not_sent",
             )
             return {**notice, "sent": False}
+
+    def _organization_of_api_key(self) -> Optional[str]:
+        """``organization_id`` of ``GET /v1/server-sdk/config``, or None when it can't be had."""
+        try:
+            found = self.api().server_config().get("organization_id")
+        except Exception:
+            return None
+        return found if isinstance(found, str) and found != "" else None
 
     def submit_revocation(self, notice: Mapping[str, Any]) -> None:
         """Sends a revocation notice to Clikgate (``revoke()`` does this itself)."""

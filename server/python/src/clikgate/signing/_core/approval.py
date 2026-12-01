@@ -1,24 +1,61 @@
 """Approval: in approval mode a request waits until a person in the organisation's own system says yes. The signer
-keeps nothing between requests: what it must remember travels in tokens it signs with its own key."""
+keeps nothing between requests: what it must remember travels in tokens it signs with its own key, which Clikgate
+stores and sends back but can't make or change.
+
+Every decision, however it arrives, names the exact documents it is for (``documents_sha256``). A decision that
+doesn't is no decision: whoever controls Clikgate could otherwise send a harmless message, wait for the approval,
+and offer the same request ID again with other documents."""
 
 from __future__ import annotations
 
 import json
 import re
-from typing import Any, Callable, Dict, List, Mapping, Optional, Sequence, Union
+from typing import Any, Callable, Dict, List, Optional, Protocol, Sequence, Tuple, Union
 from urllib.parse import quote
 
-from ._util import base64url_decode, base64url_encode, hmac_sha256, utf8
+from ._util import base64url_decode, base64url_encode, first_code_points, hmac_sha256, is_number, is_well_formed, utf8
+from .address import read_service_address
 from .canonical import CanonicalError, canonicalize, parse_canonical
 from .http import Fetch
 from .keys import PublicKey, SigningKey
 from .signature import sign_document, verify_document
 
 _LINK_HOURS = 168
+#: The longest an approval tool may take to answer, in seconds, and the most bytes it may answer with.
+_WEBHOOK_TIMEOUT = 10.0
+_WEBHOOK_MAX_BYTES = 65_536
 
-#: ``approved``, ``refused`` or ``pending``; or ``{"decision": …, "approver": …}``.
+#: ``{"decision": "approved" | "refused", "documents_sha256": …, "approver": …}`` (made by ``request.approve()`` and
+#: ``request.refuse()``), or ``"pending"``. A decision without the hash of the documents counts as ``pending``.
 ApprovalAnswer = Union[str, Dict[str, Any]]
-ApprovalCallback = Callable[[Dict[str, Any]], ApprovalAnswer]
+
+
+class ApprovalRequest(Dict[str, Any]):
+    """What an approval callback is asked about: the request as Clikgate sent it (``id``, ``purpose``, ``mode``,
+    ``organization_id``, ``publisher``, ``approver``, ``info``, ``documents``) and ``documents_sha256``, the one hash
+    that names its documents. Answer with :meth:`approve` or :meth:`refuse`, which are tied to these documents, or
+    with ``"pending"`` until a person has decided. Keep what was approved by ``documents_sha256``, never by the
+    request's ID alone."""
+
+    def _tied(self, decision: str, approver: Optional[str]) -> Dict[str, Any]:
+        answer: Dict[str, Any] = {"decision": decision, "documents_sha256": self["documents_sha256"]}
+        if approver is not None:
+            answer["approver"] = approver
+        return answer
+
+    def approve(self, approver: Optional[str] = None) -> Dict[str, Any]:
+        """``{"decision": "approved", "documents_sha256": …}`` for exactly these documents."""
+        return self._tied("approved", approver)
+
+    def refuse(self, approver: Optional[str] = None) -> Dict[str, Any]:
+        """``{"decision": "refused", "documents_sha256": …}`` for exactly these documents."""
+        return self._tied("refused", approver)
+
+
+ApprovalCallback = Callable[[ApprovalRequest], ApprovalAnswer]
+
+
+# TOKENS
 
 
 def make_token(key: SigningKey, payload: Dict[str, Any]) -> str:
@@ -28,8 +65,8 @@ def make_token(key: SigningKey, payload: Dict[str, Any]) -> str:
     return f"{base64url_encode(data)}.{signature['kid']}.{signature['sig']}"
 
 
-def read_token(token: str, keys: Sequence[PublicKey]) -> Optional[Dict[str, Any]]:
-    """The payload of a token, only when one of ``keys`` signed it for ``approval``. Never raises."""
+def read_signed_token(token: str, keys: Sequence[PublicKey]) -> Optional[Tuple[Dict[str, Any], str]]:
+    """The payload of a token and the key ID that signed it, only when one of ``keys`` did, for ``approval``."""
     parts = token.split(".")
     if len(parts) != 3:
         return None
@@ -43,7 +80,15 @@ def read_token(token: str, keys: Sequence[PublicKey]) -> Optional[Dict[str, Any]
         value = parse_canonical(data)
     except CanonicalError:
         return None
-    return value if isinstance(value, dict) and value.get("v") == 1 and type(value.get("v")) is int else None
+    if isinstance(value, dict) and value.get("v") == 1 and type(value.get("v")) is int:
+        return value, key.key_id
+    return None
+
+
+def read_token(token: str, keys: Sequence[PublicKey]) -> Optional[Dict[str, Any]]:
+    """The payload of a token, only when one of ``keys`` signed it for the purpose ``approval``. Never raises."""
+    found = read_signed_token(token, keys)
+    return None if found is None else found[0]
 
 
 def view(request: Dict[str, Any], digest: str) -> Dict[str, Any]:
@@ -61,23 +106,63 @@ def view(request: Dict[str, Any], digest: str) -> Dict[str, Any]:
     }
 
 
-def _normalise(answer: Any) -> Dict[str, Any]:
-    if answer in ("approved", "refused", "pending"):
-        return {"decision": answer}
-    if isinstance(answer, dict) and answer.get("decision") in ("approved", "refused", "pending"):
-        if isinstance(answer.get("approver"), str):
-            return {"decision": answer["decision"], "approver": answer["approver"][:200]}
-        return {"decision": answer["decision"]}
-    return {"decision": "pending"}
+_CONTROL = re.compile("[\x00-\x1f\x7f]")
+_CHAT_UNSAFE = re.compile("[\x00-\x1f\x7f`]")
+
+
+def _approver_name(value: str) -> str:
+    """A name as it is kept: control characters as spaces, and at most 200 code points."""
+    return first_code_points(_CONTROL.sub(" ", value), 200)
+
+
+def _normalise(answer: Any, digest: str, warn: Callable[[str, str], None]) -> Dict[str, Any]:
+    """An answer as the step uses it. Anything that isn't a decision is ``pending``, and so is a decision that
+    doesn't name the documents in front of the signer."""
+    if answer == "pending" and isinstance(answer, str):
+        return {"decision": "pending"}
+    if isinstance(answer, str) and answer in ("approved", "refused"):
+        warn(
+            "approval_answer_not_tied",
+            f'an approval answer said "{answer}" without documents_sha256: it doesn\'t count. Answer with the hash of the documents it is for',
+        )
+        return {"decision": "pending"}
+    if not isinstance(answer, dict):
+        return {"decision": "pending"}
+    decision = answer.get("decision")
+    if not isinstance(decision, str) or decision not in ("approved", "refused"):
+        return {"decision": "pending"}
+    given = answer.get("documents_sha256")
+    if not isinstance(given, str) or given != digest:
+        warn(
+            "approval_answer_not_tied",
+            f'an approval answer said "{decision}" for other documents than the ones in this request: it doesn\'t count'
+            if isinstance(given, str)
+            else f'an approval answer said "{decision}" without documents_sha256: it doesn\'t count. Answer with the hash of the documents it is for',
+        )
+        return {"decision": "pending"}
+    approver = answer.get("approver")
+    if isinstance(approver, str) and is_well_formed(approver):
+        return {"decision": decision, "documents_sha256": digest, "approver": _approver_name(approver)}
+    return {"decision": decision, "documents_sha256": digest}
 
 
 def webhook_signature(body: str, secret: str, timestamp: int) -> str:
-    """``t=<unix seconds>,v1=<hex HMAC-SHA256(secret, "<t>." + body)>``"""
+    """The header an approval webhook can check: ``t=<unix seconds>,v1=<hex HMAC-SHA256(secret, "<t>." + body)>``."""
     return f"t={timestamp},v1={hmac_sha256(utf8(secret), utf8(f'{timestamp}.{body}')).hex()}"
 
 
 def _dumps(value: Any) -> str:
     return json.dumps(value, ensure_ascii=False, separators=(",", ":"), default=str)
+
+
+class NotifiedMemory(Protocol):
+    """What the signer remembers inside one process: which requests it already sent a link for, and when."""
+
+    def has(self, key: str) -> bool: ...
+
+    def add(self, key: str, now_seconds: int) -> None: ...
+
+    def sent_in_the_last_hour(self, now_seconds: int) -> int: ...
 
 
 class ApprovalContext:
@@ -90,29 +175,33 @@ class ApprovalContext:
         timeout_hours: int,
         callback: Optional[ApprovalCallback],
         webhook: Optional[Dict[str, str]],
-        links: Optional[Dict[str, Optional[str]]],
-        env: Mapping[str, str],
+        links: Optional[Dict[str, Any]],
+        secret: Callable[[str], Optional[str]],
         fetch: Fetch,
         warn: Callable[[str, str], None],
+        notified: Optional[NotifiedMemory] = None,
     ) -> None:
         self.request = request
         self.digest = digest
+        #: the keys this request would be signed with: the first signs tokens, any of them verifies one
         self.keys = keys
         self.now_seconds = now_seconds
         self.timeout_hours = timeout_hours
         self.callback = callback
         self.webhook = webhook
         self.links = links
-        self.env = env
+        #: reads a secret by the name of its environment variable
+        self.secret = secret
         self.fetch = fetch
         self.warn = warn
+        self.notified = notified
 
     def __repr__(self) -> str:
         return f"ApprovalContext(request={self.request['id']!r})"
 
 
 def _ask_webhook(context: ApprovalContext, webhook: Dict[str, str]) -> Dict[str, Any]:
-    secret = context.env.get(webhook["secret_env"])
+    secret = context.secret(webhook["secret_env"])
     if not secret:
         context.warn(
             "approval_webhook_secret_missing", f"the approval webhook's secret ({webhook['secret_env']}) isn't set: nothing can be approved"
@@ -125,12 +214,13 @@ def _ask_webhook(context: ApprovalContext, webhook: Dict[str, str]) -> Dict[str,
             "POST",
             {"Content-Type": "application/json", "Clikgate-Signing-Signature": webhook_signature(body, secret, context.now_seconds)},
             body.encode("utf-8"),
-            10.0,
+            _WEBHOOK_TIMEOUT,
+            max_bytes=_WEBHOOK_MAX_BYTES,
         )
         if response.status != 200:
             context.warn("approval_webhook_failed", f"the approval webhook answered {response.status}")
             return {"decision": "pending"}
-        return _normalise(json.loads(response.text()))
+        return _normalise(json.loads(response.body.decode("utf-8")), context.digest, context.warn)
     except Exception:
         context.warn("approval_webhook_failed", "the approval webhook couldn't be reached or didn't answer JSON")
         return {"decision": "pending"}
@@ -144,6 +234,7 @@ def review_url(context: ApprovalContext, base_url: str) -> str:
             "v": 1,
             "type": "approval_link",
             "request_id": context.request["id"],
+            "mode": context.request["mode"],
             "documents_sha256": context.digest,
             "expires_at": context.now_seconds + _LINK_HOURS * 3600,
         },
@@ -151,29 +242,65 @@ def review_url(context: ApprovalContext, base_url: str) -> str:
     return f"{base_url}{'&' if '?' in base_url else '?'}token={quote(token, safe='-_.!~*()' + chr(39))}"
 
 
-def _send_links(context: ApprovalContext, links: Dict[str, Optional[str]]) -> bool:
+def chat_text(value: str) -> str:
+    """Text from Clikgate for a chat message: no control characters, no backtick, and none of the three characters a
+    chat tool reads as markup. It is then shown as code, not as a message. Nothing but spaces is shown as a dash."""
+    clean = first_code_points(_CHAT_UNSAFE.sub(" ", value) if is_well_formed(value) else "", 120)
+    if clean.replace(" ", "") == "":
+        return "`-`"
+    return "`" + clean.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;") + "`"
+
+
+def _send_links(context: ApprovalContext, links: Dict[str, Any]) -> bool:
     url = review_url(context, str(links["base_url"]))
     info = context.request["info"]
-    name = info["message_name"][:120] if isinstance(info.get("message_name"), str) else context.request["id"]
+    name = info["message_name"] if isinstance(info.get("message_name"), str) else context.request["id"]
     publisher = context.request["publisher"]
-    who = publisher.get("email") or f"API key {publisher.get('api_key_prefix', '')}"
+    who = publisher["email"] if publisher.get("email") is not None else f"API key {publisher.get('api_key_prefix', '')}"
     try:
         slack_env = links.get("slack_webhook_env")
         if slack_env is not None:
-            hook = context.env.get(slack_env)
+            hook = context.secret(slack_env)
             if not hook:
                 context.warn("approval_notify_failed", f"{slack_env} isn't set: the approval link can't be sent")
                 return False
-            text = f'An in-app message is waiting for your approval before it is signed: "{name}" ({context.request["mode"]}), published in Clikgate by {who}. Review it: {url}'
-            response = context.fetch(hook, "POST", {"Content-Type": "application/json"}, _dumps({"text": text}).encode("utf-8"), 10.0)
+            if read_service_address(hook)[0] is None:
+                context.warn("approval_notify_failed", f"{slack_env} isn't an https address: the approval link can't be sent")
+                return False
+            text = (
+                f"An in-app message is waiting for your approval before it is signed: {chat_text(name)} ({context.request['mode']}), "
+                f"published in Clikgate by {chat_text(who)}. Review it: {url}"
+            )
+            response = context.fetch(
+                hook,
+                "POST",
+                {"Content-Type": "application/json"},
+                _dumps({"text": text}).encode("utf-8"),
+                _WEBHOOK_TIMEOUT,
+                max_bytes=_WEBHOOK_MAX_BYTES,
+            )
             if not 200 <= response.status < 300:
                 raise RuntimeError(str(response.status))
         notify = links.get("notify_webhook")
         if notify is not None:
+            secret_env = links.get("notify_secret_env")
+            secret = None if secret_env is None else context.secret(secret_env)
+            if not secret:
+                context.warn(
+                    "approval_notify_failed", f"the notify webhook's secret ({secret_env or ''}) isn't set: the approval link can't be sent"
+                )
+                return False
             request = view(context.request, context.digest)
             del request["documents"]
             body = _dumps({"type": "clikgate.signing.approval_requested", "request": request, "review_url": url})
-            response = context.fetch(notify, "POST", {"Content-Type": "application/json"}, body.encode("utf-8"), 10.0)
+            response = context.fetch(
+                notify,
+                "POST",
+                {"Content-Type": "application/json", "Clikgate-Signing-Signature": webhook_signature(body, secret, context.now_seconds)},
+                body.encode("utf-8"),
+                _WEBHOOK_TIMEOUT,
+                max_bytes=_WEBHOOK_MAX_BYTES,
+            )
             if not 200 <= response.status < 300:
                 raise RuntimeError(str(response.status))
         return True
@@ -182,27 +309,39 @@ def _send_links(context: ApprovalContext, links: Dict[str, Optional[str]]) -> bo
         return False
 
 
+def _mine(token: Optional[Dict[str, Any]], kind: str, request: Dict[str, Any], digest: str) -> bool:
+    """A token counts only for this request, this mode and these exact documents."""
+    return (
+        token is not None
+        and token.get("type") == kind
+        and token.get("request_id") == request["id"]
+        and token.get("mode") == request["mode"]
+        and token.get("documents_sha256") == digest
+    )
+
+
+def is_held_already(request: Dict[str, Any], digest: str, keys: Sequence[SigningKey]) -> bool:
+    """True when a state token of this signer says this request, with these documents, is already on hold."""
+    state = request.get("signer_state")
+    if state is None:
+        return False
+    return _mine(read_token(state, [key.public_key for key in keys]), "approval_state", request, digest)
+
+
 def approval_step(context: ApprovalContext) -> Dict[str, Any]:
     """One pass of the approval step: ``{"outcome": "approved" | "refused", "approver"}``, ``{"outcome":
     "timed_out"}`` or ``{"outcome": "held", "state", "retry_after"}``."""
     public_keys = [key.public_key for key in context.keys]
-
-    def mine(token: Optional[Dict[str, Any]], kind: str) -> bool:
-        return (
-            token is not None
-            and token.get("type") == kind
-            and token.get("request_id") == context.request["id"]
-            and token.get("documents_sha256") == context.digest
-        )
+    request = context.request
 
     held_since = context.now_seconds
     notified = False
-    state = context.request["signer_state"]
+    state = request["signer_state"]
     earlier = None if state is None else read_token(state, public_keys)
     if (
         earlier is not None
-        and mine(earlier, "approval_state")
-        and type(earlier.get("held_since")) is int
+        and _mine(earlier, "approval_state", request, context.digest)
+        and is_number(earlier.get("held_since"))
         and earlier["held_since"] <= context.now_seconds
     ):
         held_since = earlier["held_since"]
@@ -210,12 +349,13 @@ def approval_step(context: ApprovalContext) -> Dict[str, Any]:
     if context.now_seconds - held_since > context.timeout_hours * 3600:
         return {"outcome": "timed_out"}
 
-    for handed in context.request["approvals"]:
+    # A decision made on the organisation's own review page, carried here by Clikgate
+    for handed in request["approvals"]:
         token = read_token(handed, public_keys)
         if (
             token is None
-            or not mine(token, "approval")
-            or type(token.get("expires_at")) is not int
+            or not _mine(token, "approval", request, context.digest)
+            or not is_number(token.get("expires_at"))
             or token["expires_at"] < context.now_seconds
         ):
             continue
@@ -228,7 +368,8 @@ def approval_step(context: ApprovalContext) -> Dict[str, Any]:
     retry_after = 30
     if context.callback is not None:
         try:
-            answer = _normalise(context.callback(view(context.request, context.digest)))
+            asked = ApprovalRequest(view(request, context.digest))
+            answer = _normalise(context.callback(asked), context.digest, context.warn)
         except Exception:
             context.warn("approval_callback_failed", "the approval callback threw: the request stays on hold")
             answer = {"decision": "pending"}
@@ -239,15 +380,31 @@ def approval_step(context: ApprovalContext) -> Dict[str, Any]:
         if answer["decision"] != "pending":
             return {"outcome": answer["decision"], "approver": answer.get("approver")}
     elif context.links is not None:
+        # One link per request and content from this process, however often Clikgate offers the request
+        key = f"{request['id']}:{context.digest}"
+        memory = context.notified
+        if not notified and memory is not None and memory.has(key):
+            notified = True
         if not notified:
-            notified = _send_links(context, context.links)
+            # The approvers' channel gets only so many links an hour; a request over that waits for its link
+            if memory is not None and memory.sent_in_the_last_hour(context.now_seconds) >= context.links["max_per_hour"]:
+                context.warn(
+                    "approval_links_limit",
+                    f"more than {context.links['max_per_hour']} approval links in an hour: this request waits for its link (approval.links.max_per_hour)",
+                )
+            else:
+                notified = _send_links(context, context.links)
+                if notified and memory is not None:
+                    memory.add(key, context.now_seconds)
+        # Clikgate offers the request again as soon as a decision is handed in; this is only the fallback
         retry_after = 300 if notified else 60
     made = make_token(
         context.keys[0],
         {
             "v": 1,
             "type": "approval_state",
-            "request_id": context.request["id"],
+            "request_id": request["id"],
+            "mode": request["mode"],
             "documents_sha256": context.digest,
             "held_since": held_since,
             "notified": notified,
@@ -256,7 +413,7 @@ def approval_step(context: ApprovalContext) -> Dict[str, Any]:
     return {"outcome": "held", "state": made, "retry_after": retry_after}
 
 
-def decision_token(key: SigningKey, request_id: str, digest: str, decision: str, approver: str, now_seconds: int) -> str:
+def decision_token(key: SigningKey, request_id: str, mode: str, digest: str, decision: str, approver: str, now_seconds: int) -> str:
     """A decision made on the review page, as a token for Clikgate to carry back to a signer."""
     return make_token(
         key,
@@ -264,9 +421,11 @@ def decision_token(key: SigningKey, request_id: str, digest: str, decision: str,
             "v": 1,
             "type": "approval",
             "request_id": request_id,
+            "mode": mode,
             "documents_sha256": digest,
             "decision": decision,
-            "approver": re.sub(r"[\x00-\x1f]", " ", approver)[:200],
+            # A name typed into a form: control characters have no place in it
+            "approver": _approver_name(approver if is_well_formed(approver) else ""),
             "decided_at": now_seconds,
             "expires_at": now_seconds + 24 * 3600,
         },

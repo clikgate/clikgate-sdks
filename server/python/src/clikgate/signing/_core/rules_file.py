@@ -4,25 +4,44 @@ the line, so one file means the same thing in every SDK."""
 
 from __future__ import annotations
 
-import json
 import re
-from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple, TypeVar
-from urllib.parse import urlsplit
+from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple, TypeVar, Union
 
-from ._util import js_len, js_trim, js_trim_end, js_trim_start, sha256, utf8
-from .address import is_host, read_action_pattern, read_domain_pattern, read_path_pattern
-from .data import PLACEHOLDERS, REQUEST_LANGUAGES
+from ._util import ascii_lower, first_code_points, is_well_formed, sha256, trim_spaces, utf8
+from .address import (
+    is_clikgate_link_host,
+    is_host,
+    is_shared_suffix,
+    read_action_pattern,
+    read_domain_pattern,
+    read_path_pattern,
+    read_service_address,
+)
+from .canonical import CanonicalError, canonicalize
+from .data import OTHER_SPACES, PLACEHOLDERS, REQUEST_LANGUAGES, UNSAFE_SCHEMES
 from .keys import KeyTextError, PublicKey, parse_public_key
 from .text import ContactAllowances, SecretRequestRules, WordList, contact_allowances, secret_request_rules, word_list
 
 T = TypeVar("T")
 
 
+_KEY_TEXT = re.compile(r"cg(sk|rk)_[A-Za-z0-9_]*")
+_LONG_RUN = re.compile("[^ \t\r\n\"'`]{61,}")
+
+
+def redact(message: str) -> str:
+    """Takes anything that could be a key out of a message: a secret key or a request key, whole or in part, and any
+    unbroken run of more than 60 characters (counted in code points; a run ends at a space, a tab, a line break or
+    a quote mark). Every configuration error goes through this."""
+    message = _KEY_TEXT.sub(lambda match: f"cg{match.group(1)}_\u2026", message)
+    return _LONG_RUN.sub(lambda match: first_code_points(match.group(0), 12) + "\u2026", message)
+
+
 class RulesError(ValueError):
     """A problem in the settings: what is wrong and on which line (0 when the settings came from code)."""
 
     def __init__(self, message: str, line: int = 0) -> None:
-        super().__init__(f"signing settings, line {line}: {message}" if line > 0 else f"signing settings: {message}")
+        super().__init__(redact(f"signing settings, line {line}: {message}" if line > 0 else f"signing settings: {message}"))
         self.line = line
 
 
@@ -71,7 +90,7 @@ def _without_comment(text: str, number: int) -> str:
                 else:
                     quote = ""
         elif char in ('"', "'"):
-            before = js_trim_end(text[:i])
+            before = text[:i].rstrip(" \t")
             if before == "" or _QUOTE_CAN_OPEN.search(before) is not None:
                 quote = char
         elif char == "#" and (i == 0 or text[i - 1] == " "):
@@ -88,12 +107,16 @@ def _lines(source: str) -> List[_Line]:
     for i, item in enumerate(raw):
         number = i + 1
         whole = item[:-1] if item.endswith("\r") else item
-        indent = len(whole) - len(js_trim_start(whole))
-        if "\t" in whole[:indent]:
-            raise RulesError("indent with spaces, not tabs", number)
-        text = js_trim_end(_without_comment(whole[indent:], number))
+        indent = 0
+        while indent < len(whole) and whole[indent] == " ":
+            indent += 1
+        text = _without_comment(whole[indent:], number).rstrip(" \t")
         if text == "":
             continue
+        # Only U+0020 indents. A tab, or any other kind of space, at the start of a line stops the load
+        first = ord(text[0])
+        if first == 0x09 or first in OTHER_SPACES:
+            raise RulesError("indent with spaces, not tabs or other kinds of space", number)
         if text == "---":
             if out:
                 raise RulesError("only one document per file", number)
@@ -140,8 +163,11 @@ def _quoted(text: str, number: int) -> str:
     if i != len(text) - 1:
         raise RulesError("a quoted value must end with its quote and nothing after it", number)
     joined = "".join(out)
-    # Two \u escapes that make one character are that character, as in the reference
-    return joined.encode("utf-16", "surrogatepass").decode("utf-16", "surrogatepass")
+    # Two \u escapes that make one character are that character; half of a pair alone stops the load
+    try:
+        return joined.encode("utf-16-le", "surrogatepass").decode("utf-16-le")
+    except UnicodeDecodeError:
+        raise RulesError("a \\uXXXX escape for half of a pair needs its other half", number) from None
 
 
 def _scalar(text: str, number: int, in_flow: bool) -> _Node:
@@ -166,7 +192,7 @@ def _scalar(text: str, number: int, in_flow: bool) -> _Node:
 def _flow_list(text: str, number: int) -> _Node:
     if not text.endswith("]"):
         raise RulesError("a list in brackets must close on the same line", number)
-    inner = js_trim(text[1:-1])
+    inner = trim_spaces(text[1:-1])
     items: List[_Node] = []
     if inner == "":
         return _Node("list", number, items=items)
@@ -203,14 +229,14 @@ def _flow_list(text: str, number: int) -> _Node:
             end = inner.find(",", at)
             if end < 0:
                 end = length
-            item = js_trim(inner[at:end])
+            item = trim_spaces(inner[at:end])
             if item == "":
                 raise RulesError("a list has an empty value", number)
             items.append(_scalar(item, number, True))
         if end >= length:
             break
         at = end + 1
-        if js_trim(inner[at:]) == "":
+        if trim_spaces(inner[at:]) == "":
             raise RulesError("a list has an empty value", number)
     return _Node("list", number, items=items)
 
@@ -252,7 +278,7 @@ class _YamlParser:
                 raise RulesError("this line is indented more than the list it is in", line.number)
             if not _is_item(line.text):
                 break
-            value = js_trim(line.text[1:])
+            value = trim_spaces(line.text[1:])
             if value == "":
                 raise RulesError("a list has an empty value", line.number)
             if _KEY.fullmatch(value) is not None or value.startswith("- ") or value.startswith("["):
@@ -278,7 +304,7 @@ class _YamlParser:
             key = match.group(1)
             if key in entries:
                 raise RulesError(f'"{key}" is set twice', line.number)
-            value = js_trim(match.group(2) or "")
+            value = trim_spaces(match.group(2) or "")
             self.at += 1
             if value != "":
                 entries[key] = _flow_list(value, line.number) if value.startswith("[") else _scalar(value, line.number, False)
@@ -298,10 +324,14 @@ def _from_object(value: Any, path: str) -> _Node:
         return _Node("scalar", 0, value)
     if isinstance(value, bool):
         return _Node("scalar", 0, "true" if value else "false")
+    if isinstance(value, float) and value.is_integer():
+        value = int(value)
     if isinstance(value, int) and -9_007_199_254_740_991 <= value <= 9_007_199_254_740_991:
         return _Node("scalar", 0, str(value))
     if isinstance(value, (list, tuple)):
-        return _Node("list", 0, items=[_from_object(item, f"{path}[{index}]") for index, item in enumerate(value)])
+        # A value that is None is a value that wasn't given
+        given = [item for item in value if item is not None]
+        return _Node("list", 0, items=[_from_object(item, f"{path}[{index}]") for index, item in enumerate(given)])
     if isinstance(value, dict):
         entries: Dict[str, _Node] = {}
         for key, item in value.items():
@@ -321,6 +351,8 @@ class Rules:
         self.mode: str = values["mode"]
         self.organization: Optional[str] = values["organization"]
         self.web_domains: List[Dict[str, Any]] = values["web_domains"]
+        #: hosts Clikgate serves this organisation's links on: an address there is signed only as a Clikgate link
+        self.web_link_domains: List[Dict[str, Any]] = values["web_link_domains"]
         self.web_parameters: List[str] = values["web_parameters"]
         self.app_schemes: List[str] = values["app_schemes"]
         self.app_paths: List[Dict[str, Any]] = values["app_paths"]
@@ -330,14 +362,22 @@ class Rules:
         self.text_words: WordList = values["text_words"]
         self.text_contacts: ContactAllowances = values["text_contacts"]
         self.text_placeholders: List[str] = values["text_placeholders"]
+        #: the app's own text keys a message may show: exact, or a start followed by ``*``
+        self.text_translation_keys: List[str] = values["text_translation_keys"]
         self.languages: Optional[List[str]] = values["languages"]
         self.publisher_email_domains: Optional[List[str]] = values["publisher_email_domains"]
         self.publisher_roles: Optional[List[str]] = values["publisher_roles"]
         self.approval_test_messages: bool = values["approval_test_messages"]
+        #: whether a preview in a Live app waits for approval like a Live message
+        self.approval_live_previews: bool = values["approval_live_previews"]
         self.approval_timeout_hours: int = values["approval_timeout_hours"]
         self.approval_webhook: Optional[Dict[str, str]] = values["approval_webhook"]
-        self.approval_links: Optional[Dict[str, Optional[str]]] = values["approval_links"]
+        #: ``base_url``, ``slack_webhook_env``, ``notify_webhook``, ``notify_secret_env``, ``image_hosts`` (domain
+        #: patterns) and ``max_per_hour``
+        self.approval_links: Optional[Dict[str, Any]] = values["approval_links"]
         self.requests_per_hour: int = values["requests_per_hour"]
+        #: the longest a signature lasts, in days
+        self.max_days: int = values["max_days"]
         self.keys: Optional[Dict[str, List[str]]] = values["keys"]
         self.public_keys: List[PublicKey] = values["public_keys"]
         #: ``built-in``, or ``sha256:<hex>`` of the settings as they were given.
@@ -347,30 +387,8 @@ class Rules:
         return f"Rules(mode={self.mode!r}, source={self.source!r})"
 
 
-_VAULT_REFERENCE = re.compile(r"(gcp-kms|aws-kms|azure-kv)://\S+")
-_UNSAFE_SCHEMES = [
-    "http",
-    "https",
-    "javascript",
-    "data",
-    "file",
-    "vbscript",
-    "about",
-    "blob",
-    "content",
-    "intent",
-    "tel",
-    "sms",
-    "smsto",
-    "mailto",
-    "geo",
-    "market",
-    "itms",
-    "itms-apps",
-    "ws",
-    "wss",
-    "ftp",
-]
+_VAULT_REFERENCE = re.compile(r"(gcp-kms|aws-kms|azure-kv)://[\x21-\x7e]+")
+_TRANSLATION_KEY = re.compile(r"[A-Za-z0-9_.-]{1,120}\*?")
 _LANGUAGE = re.compile(r"[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8})*")
 _PARAMETER = re.compile(r"[A-Za-z0-9._~-]{1,100}")
 _ENV_NAME = re.compile(r"[A-Z][A-Z0-9_]{0,99}")
@@ -456,23 +474,16 @@ class _Reader:
 
 
 def _words(value: str, line: int, name: str) -> str:
-    if js_trim(value) == "" or js_len(value) > 200:
+    """An entry of a word list: 1 to 200 code points, and not only spaces."""
+    if trim_spaces(value) == "" or len(value) > 200:
         raise RulesError(f'"{name}" entries are 1 to 200 characters', line)
     return value
 
 
 def _https_url(value: str, line: int, name: str) -> str:
-    try:
-        if any(ord(char) <= 0x20 for char in value.strip(" \t\n\r\x0b\x0c")):
-            raise ValueError("space")
-        parts = urlsplit(value.strip(" \t\n\r\x0b\x0c"))
-        _ = parts.port
-        if not parts.scheme or not parts.netloc or not parts.hostname:
-            raise ValueError("no host")
-    except ValueError:
-        raise RulesError(f'"{name}" must be an https address', line) from None
-    if parts.scheme.lower() != "https" or parts.username is not None or parts.password is not None:
-        raise RulesError(f'"{name}" must be an https address without a user name', line)
+    # The core's own address reader, so every SDK accepts and refuses the same addresses
+    if read_service_address(value)[0] is None:
+        raise RulesError(f'"{name}" must be an https address: a host name, an optional port and a path, without a user name', line)
     return value
 
 
@@ -504,13 +515,36 @@ def _build(root: _Node, source: str) -> Rules:
     if organization is not None and re.fullmatch(r"[A-Za-z0-9_-]{1,64}", organization[0]) is None:
         raise RulesError('"organization" must be your organisation ID (org_\u2026)', organization[1])
 
-    web = top.group("web", ["domains", "parameters"])
+    web = top.group("web", ["domains", "link_domains", "parameters"])
 
-    def domain(value: str, line: int, _name: str) -> Dict[str, Any]:
+    def domain_pattern(value: str, line: int, _name: str = "") -> Dict[str, Any]:
         pattern = read_domain_pattern(value)
         if pattern is None:
             raise RulesError(
                 f'"{value}" isn\'t a domain: write it in lowercase, like payease.com or "*.payease.com" (punycode for other scripts)', line
+            )
+        if pattern["subdomains"] and is_shared_suffix(pattern["host"]):
+            raise RulesError(
+                f'"{value}" would cover every site under {pattern["host"]}, which anybody can get a name on. List the hosts themselves',
+                line,
+            )
+        return pattern
+
+    link_domains = (web.list("link_domains", domain_pattern) if web is not None else None) or []
+
+    def domain(value: str, line: int, _name: str) -> Dict[str, Any]:
+        pattern = domain_pattern(value, line)
+        # Where a link on a Clikgate link domain leads is decided by Clikgate when it is opened
+        if is_clikgate_link_host(pattern["host"]):
+            raise RulesError(
+                f'"{value}" is a Clikgate link domain. Its links go into a message as Clikgate link buttons, whose destination is signed; it can\'t be an allowed web domain',
+                line,
+            )
+        # The same host can't be both. A wildcard may reach over a link domain: the link domain then wins
+        if any(item["host"] == pattern["host"] and item["subdomains"] == pattern["subdomains"] for item in link_domains):
+            raise RulesError(
+                f'"{value}" is in "web.link_domains" too. A domain is either one whose pages you serve yourself or one that Clikgate serves links on',
+                line,
             )
         return pattern
 
@@ -527,7 +561,7 @@ def _build(root: _Node, source: str) -> Rules:
     def scheme(value: str, line: int, _name: str) -> str:
         if re.fullmatch(r"[a-z][a-z0-9+.-]{0,31}", value) is None:
             raise RulesError(f'"{value}" isn\'t an app link scheme: write it like payease', line)
-        if value in _UNSAFE_SCHEMES:
+        if value in UNSAFE_SCHEMES:
             raise RulesError(f"\"{value}\" can't be listed as your app's scheme", line)
         return value
 
@@ -549,7 +583,7 @@ def _build(root: _Node, source: str) -> Rules:
 
     custom_actions = top.list("custom_actions", action) or []
 
-    text = top.group("text", ["secret_requests", "blocked_words", "allowed_phrases", "contact_details", "placeholders"])
+    text = top.group("text", ["secret_requests", "blocked_words", "allowed_phrases", "contact_details", "placeholders", "translation_keys"])
     requests = text.group("secret_requests", ["languages", "secret_words", "request_words"]) if text is not None else None
 
     def request_language(value: str, line: int, _name: str) -> str:
@@ -574,10 +608,20 @@ def _build(root: _Node, source: str) -> Rules:
     listed_placeholders = text.list("placeholders", placeholder) if text is not None else None
     placeholders = listed_placeholders if listed_placeholders is not None else list(PLACEHOLDERS)
 
+    def translation_key(value: str, line: int, _name: str) -> str:
+        if _TRANSLATION_KEY.fullmatch(value) is None:
+            raise RulesError(
+                f'"{value}" isn\'t a text key of your app: write it like onboarding.title, or onboarding.* for every key that starts so',
+                line,
+            )
+        return value
+
+    translation_keys = (text.list("translation_keys", translation_key) if text is not None else None) or []
+
     def language(value: str, line: int, _name: str) -> str:
         if _LANGUAGE.fullmatch(value) is None:
             raise RulesError(f'"{value}" isn\'t a language code: write it like en, yo or en-NG', line)
-        return value.lower()
+        return ascii_lower(value)
 
     languages = top.list("languages", language)
 
@@ -596,9 +640,13 @@ def _build(root: _Node, source: str) -> Rules:
     email_domains = publishers.list("email_domains", email_domain) if publishers is not None else None
     roles = publishers.list("roles", role) if publishers is not None else None
 
-    approval = top.group("approval", ["test_messages", "timeout_hours", "webhook", "links"])
+    approval = top.group("approval", ["test_messages", "live_previews", "timeout_hours", "webhook", "links"])
     webhook_group = approval.group("webhook", ["url", "secret_env"]) if approval is not None else None
-    links_group = approval.group("links", ["base_url", "slack_webhook_env", "notify_webhook"]) if approval is not None else None
+    links_group = (
+        approval.group("links", ["base_url", "slack_webhook_env", "notify_webhook", "notify_secret_env", "image_hosts", "max_per_hour"])
+        if approval is not None
+        else None
+    )
 
     def required(group: _Reader, key: str, where: str) -> Tuple[str, int]:
         found = group.text(key)
@@ -618,22 +666,31 @@ def _build(root: _Node, source: str) -> Rules:
             "url": _https_url(url[0], url[1], "approval.webhook.url"),
             "secret_env": env_name(required(webhook_group, "secret_env", "approval.webhook"), "approval.webhook.secret_env"),
         }
-    links: Optional[Dict[str, Optional[str]]] = None
+    links: Optional[Dict[str, Any]] = None
     if links_group is not None:
         base = required(links_group, "base_url", "approval.links")
         slack = links_group.text("slack_webhook_env")
         notify = links_group.text("notify_webhook")
+        notify_secret = links_group.text("notify_secret_env")
         if slack is None and notify is None:
             raise RulesError('"approval.links" needs "slack_webhook_env" or "notify_webhook": where the links are sent')
+        if notify is not None and notify_secret is None:
+            raise RulesError(
+                '"approval.links.notify_webhook" needs "notify_secret_env": the variable that holds the secret its calls are signed with',
+                notify[1],
+            )
         links = {
             "base_url": _https_url(base[0], base[1], "approval.links.base_url"),
             "slack_webhook_env": None if slack is None else env_name(slack, "approval.links.slack_webhook_env"),
             "notify_webhook": None if notify is None else _https_url(notify[0], notify[1], "approval.links.notify_webhook"),
+            "notify_secret_env": None if notify_secret is None else env_name(notify_secret, "approval.links.notify_secret_env"),
+            "image_hosts": links_group.list("image_hosts", domain_pattern) or [],
+            "max_per_hour": links_group.whole("max_per_hour", 1, 1000, 30),
         }
     if webhook is not None and links is not None:
         raise RulesError('"approval" takes "webhook" or "links", not both')
 
-    limits = top.group("limits", ["requests_per_hour"])
+    limits = top.group("limits", ["requests_per_hour", "max_days"])
 
     keys_group = top.group("keys", ["live", "backup", "test"])
 
@@ -669,6 +726,7 @@ def _build(root: _Node, source: str) -> Rules:
         mode=mode,
         organization=None if organization is None else organization[0],
         web_domains=domains,
+        web_link_domains=link_domains,
         web_parameters=web_parameters,
         app_schemes=schemes,
         app_paths=paths,
@@ -680,33 +738,65 @@ def _build(root: _Node, source: str) -> Rules:
             contacts, [f"*.{pattern['host']}" if pattern["subdomains"] else pattern["host"] for pattern in domains]
         ),
         text_placeholders=placeholders,
+        text_translation_keys=translation_keys,
         languages=languages,
         publisher_email_domains=email_domains,
         publisher_roles=roles,
         approval_test_messages=approval.flag("test_messages", False) if approval is not None else False,
+        approval_live_previews=approval.flag("live_previews", True) if approval is not None else True,
         approval_timeout_hours=approval.whole("timeout_hours", 1, 720, 72) if approval is not None else 72,
         approval_webhook=webhook,
         approval_links=links,
         requests_per_hour=limits.whole("requests_per_hour", 0, 1_000_000, 0) if limits is not None else 0,
+        max_days=limits.whole("max_days", 1, 90, 90) if limits is not None else 90,
         keys=keys,
         public_keys=public_keys,
         source=source,
     )
 
 
-def parse_rules(yaml: str) -> Rules:
-    """Parses the text of a settings file. Raises :class:`RulesError` with the line of the first problem."""
-    return _build(_YamlParser(_lines(yaml)).document(), f"sha256:{sha256(utf8(yaml)).hex()}")
+def parse_rules(yaml: Union[str, bytes]) -> Rules:
+    """Parses a settings file, from its text or its bytes. Raises :class:`RulesError` with the line of the first
+    problem. Bytes that aren't UTF-8 stop the load."""
+    if isinstance(yaml, (bytes, bytearray)):
+        data = bytes(yaml)
+        try:
+            text = data.decode("utf-8")
+        except UnicodeDecodeError:
+            raise RulesError("the settings must be UTF-8 text") from None
+    else:
+        if not is_well_formed(yaml):
+            raise RulesError("the settings must be UTF-8 text")
+        text = yaml
+        data = utf8(yaml)
+    return _build(_YamlParser(_lines(text)).document(), f"sha256:{sha256(data).hex()}")
+
+
+def _given(value: Any) -> Any:
+    """Settings given in code without what wasn't given: no None."""
+    if isinstance(value, (list, tuple)):
+        return [_given(item) for item in value if item is not None]
+    if isinstance(value, dict):
+        return {key: _given(item) for key, item in value.items() if item is not None}
+    return value
 
 
 def load_rules(given: Any = None) -> Rules:
-    """The settings in use: from the text of a file, from a dict of the same shape, or the built-in rules."""
+    """The settings in use: from the text of a file, from a dict of the same shape, or the built-in rules. A setting
+    that is None is a setting that wasn't given. Settings given as a dict are named by ``sha256:`` and the SHA-256
+    of their canonical JSON, the same text in every Clikgate SDK."""
     if given is None:
         return _build(_Node("map", 0), "built-in")
-    if isinstance(given, str):
+    if isinstance(given, (str, bytes)):
         return parse_rules(given)
-    digest = sha256(utf8(json.dumps(given, ensure_ascii=False, separators=(",", ":"), default=str))).hex()
-    return _build(_from_object(given, ""), f"sha256:{digest}")
+    # Checked first, so that the digest is only ever made of settings that read
+    tree = _from_object(given, "")
+    _build(tree, "")
+    try:
+        written = canonicalize(_given(given))
+    except CanonicalError:
+        raise RulesError("the settings hold a value that has no canonical form (a control character, or half of a pair)") from None
+    return _build(tree, f"sha256:{sha256(utf8(written)).hex()}")
 
 
 def default_rules() -> Rules:

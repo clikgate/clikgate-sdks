@@ -151,6 +151,10 @@ def _signing_answer(kind: str, client: Optional[_Client]) -> Callable[[], Any]:
                 raise ConfigurationError("Pass the client: signing_view(client), or set up Clikgate(app) first.", code="missing_client")
             found = ext.client
         handler = found.signing.handler() if kind == "route" else found.signing.approvals_handler()
+        # Everything that can be said without the body is said before a byte of it is read
+        early = handler.before_body(request.method, request.headers, request.remote_addr)
+        if early is not None:
+            return Response(early[2], status=early[0], headers=early[1])
         body = request.stream.read(_MAX_SIGNING_BODY + 1)
         status, headers, text = handler(request.method, request.headers, body, request.remote_addr, request.full_path.rstrip("?"))
         return Response(text, status=status, headers=headers)

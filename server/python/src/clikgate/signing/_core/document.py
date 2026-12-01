@@ -17,6 +17,11 @@ _IDENTIFIER = re.compile(r"[A-Za-z0-9._-]{1,255}")
 _VARIANT = re.compile(r"[a-z0-9_]{1,20}")
 _KEY_ID = re.compile(r"[a-z2-7]{16}")
 _NONCE = re.compile(r"[A-Za-z0-9_-]{16,64}")
+#: A paired phone's preview ID.
+_PREVIEW_DEVICE = re.compile(r"[A-Za-z0-9_-]{16,64}")
+#: How long a preview in a Live app may last after it is signed, in seconds, and what a signer allows for clocks.
+LIVE_PREVIEW_SECONDS = 1800
+LIVE_PREVIEW_CLOCK_SECONDS = 60
 
 _MESSAGE_KEYS = {"apps", "message", "message_id", "mode", "not_after", "not_before", "org", "preview", "type", "v", "variant", "version"}
 _REVOCATION_KEYS = {"issued_at", "org", "revoked_kid", "type", "v"}
@@ -97,15 +102,23 @@ def read_message_document(text: Union[str, bytes]) -> ReadResult:
         return _bad("/version")
     if d["variant"] is not None and not _text(d["variant"], _VARIANT):
         return _bad("/variant")
-    if not isinstance(d["preview"], bool):
-        return _bad("/preview")
-    if d["preview"] and d["mode"] != "test":
-        return _bad("/preview")
+    # false, or the one phone a preview is for
+    preview = d["preview"]
+    if preview is not False:
+        if not isinstance(preview, dict) or set(preview) != {"device"}:
+            return _bad("/preview")
+        if not _text(preview["device"], _PREVIEW_DEVICE):
+            return _bad("/preview/device")
     if d["not_before"] is not None and not _integer(d["not_before"], 0, MAX_TIME):
         return _bad("/not_before")
     if d["not_after"] is not None and not _integer(d["not_after"], 0, MAX_TIME):
         return _bad("/not_after")
     if d["not_before"] is not None and d["not_after"] is not None and d["not_before"] >= d["not_after"]:
+        return _bad("/not_after")
+    # A preview is shown at once and always ends: it has no start, and it has an end
+    if preview is not False and d["not_before"] is not None:
+        return _bad("/not_before")
+    if preview is not False and d["not_after"] is None:
         return _bad("/not_after")
     if not isinstance(d["message"], dict):
         return _bad("/message")

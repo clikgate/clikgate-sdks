@@ -1,5 +1,5 @@
-"""Small pieces the signing core shares: encodings, hashes, a holder that hides secrets, and the few places where
-the core must count or order text exactly as the reference implementation does."""
+"""Small pieces the signing core shares: encodings, hashes, ASCII-only text helpers and a holder that hides secrets.
+Lengths are counted in code points, which is what a Python string counts."""
 
 from __future__ import annotations
 
@@ -8,7 +8,7 @@ import hashlib
 import hmac
 import math
 import re
-from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple, TypeVar
+from typing import Any, Callable, Optional, Sequence, TypeVar
 
 T = TypeVar("T")
 
@@ -90,46 +90,19 @@ def is_well_formed(text: str) -> bool:
     return not _has_surrogate(text)
 
 
-def js_len(text: str) -> int:
-    """The length the reference counts for a text: UTF-16 code units."""
-    return len(text) + sum(1 for char in text if ord(char) > 0xFFFF)
+def trim_spaces(text: str) -> str:
+    """Without the spaces (U+0020) and tabs (U+0009) at its ends: only these two."""
+    return text.strip(" \t")
 
 
-# What String.prototype.trim removes
-_JS_SPACE = (
-    "\t\n\x0b\x0c\r \xa0\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200a\u2028\u2029\u202f\u205f\u3000\ufeff"
-)
+def ascii_lower(text: str) -> str:
+    """``A`` to ``Z`` as ``a`` to ``z``, and nothing else: never the runtime's own case mapping."""
+    return "".join(chr(ord(char) + 0x20) if "A" <= char <= "Z" else char for char in text)
 
 
-def js_trim(text: str) -> str:
-    return text.strip(_JS_SPACE)
-
-
-def js_trim_start(text: str) -> str:
-    return text.lstrip(_JS_SPACE)
-
-
-def js_trim_end(text: str) -> str:
-    return text.rstrip(_JS_SPACE)
-
-
-_INDEX = re.compile(r"0|[1-9][0-9]*")
-
-
-def js_keys(value: Dict[str, Any]) -> List[str]:
-    """The order the reference walks an object's keys in: array-index keys first, by number, then the rest in order."""
-    indexes: List[Tuple[int, str]] = []
-    rest: List[str] = []
-    for key in value:
-        if _INDEX.fullmatch(key) is not None and int(key) < 4_294_967_295:
-            indexes.append((int(key), key))
-        else:
-            rest.append(key)
-    return [key for _, key in sorted(indexes)] + rest
-
-
-def js_items(value: Dict[str, Any]) -> List[Tuple[str, Any]]:
-    return [(key, value[key]) for key in js_keys(value)]
+def first_code_points(text: str, count: int) -> str:
+    """The first ``count`` code points of a text."""
+    return text[:count]
 
 
 def get(items: Sequence[T], index: int) -> Optional[T]:

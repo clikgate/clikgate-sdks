@@ -5,6 +5,7 @@ from __future__ import annotations
 
 from typing import Any, Dict, Optional
 
+from ._util import ascii_lower
 from .data import LANGUAGE_NAMES
 
 MAX_REASON_VALUE = 120
@@ -27,7 +28,8 @@ def _cut(value: str) -> str:
 
 def language_name(code: str) -> str:
     """ "English", "Yoruba", or the code itself for a language without a listed name."""
-    return LANGUAGE_NAMES.get(code.lower()) or LANGUAGE_NAMES.get(code.split("-", maxsplit=1)[0].lower()) or code
+    # Only the table's own entries, looked up by an ASCII-lowercased code
+    return LANGUAGE_NAMES.get(ascii_lower(code)) or LANGUAGE_NAMES.get(ascii_lower(code.split("-", maxsplit=1)[0])) or code
 
 
 def _text_of(language: Optional[str]) -> str:
@@ -80,6 +82,15 @@ def no_key_for_mode(mode: str) -> Reason:
     return _make("no_key_for_mode", f"Your signing service has no {mode} key", None, mode)
 
 
+def mode_not_served(mode: str) -> Reason:
+    return _make(
+        "mode_not_served",
+        f"This signing server doesn't take {mode} requests: it is connected to Clikgate with a key for the other mode",
+        None,
+        mode,
+    )
+
+
 def signing_key_revoked() -> Reason:
     return _make("signing_key_revoked", "Your signing key was replaced. Ask your engineers to finish the key change on the signing server")
 
@@ -102,6 +113,15 @@ def mode_mismatch(where: Where) -> Reason:
 
 def already_ended(where: Where) -> Reason:
     return _make("already_ended", "This message's end date has already passed", where)
+
+
+def window_too_long(where: Where, days: int) -> Reason:
+    return _make(
+        "window_too_long",
+        f"Your signing service signs a message for at most {days} days at a time. Clikgate asks again before they are over",
+        where,
+        str(days),
+    )
 
 
 def unsupported_schema_version(where: Where) -> Reason:
@@ -128,8 +148,21 @@ def invalid_link(where: Where, link: str) -> Reason:
     return _make("invalid_link", f"A Clikgate link's destination can't be signed: {_cut(link)}", where, link)
 
 
+def preview_too_long(where: Where) -> Reason:
+    return _make("preview_too_long", "A preview on a phone is signed for 30 minutes at most", where)
+
+
 def domain_not_allowed(where: Where, host: str) -> Reason:
     return _make("domain_not_allowed", f"Link not on your allowed domains: {_cut(host)}", where, host)
+
+
+def clikgate_link_required(where: Where, host: str) -> Reason:
+    return _make(
+        "clikgate_link_required",
+        f"Use a Clikgate link button for {_cut(host)}, so that where it leads is signed with the message",
+        where,
+        host,
+    )
 
 
 def invalid_web_address(where: Where, address: str, problem: str) -> Reason:
@@ -187,6 +220,11 @@ def address_outside_action(where: Where, value: str) -> Reason:
     return _make("address_outside_action", f"An address was found outside a button's action: {_cut(value)}", where, value)
 
 
+def text_direction(where: Where) -> Reason:
+    language = (where or {}).get("language")
+    return _make("text_direction", f"{_text_of(language)} has hidden marks that change the order it is read in", where)
+
+
 def secret_request(where: Where, words: str) -> Reason:
     language = (where or {}).get("language")
     return _make("secret_request", f'{_text_of(language)} asks for a PIN, password or other secret: "{_cut(words)}"', where, words)
@@ -206,6 +244,15 @@ def placeholder_not_allowed(where: Where, name: str) -> Reason:
     language = (where or {}).get("language")
     return _make(
         "placeholder_not_allowed", f"{_text_of(language)} uses {{{_cut(name)}}}, which your signing rules don't allow", where, name
+    )
+
+
+def translation_key_not_allowed(where: Where, key: str) -> Reason:
+    return _make(
+        "translation_key_not_allowed",
+        f"This message shows one of your app's own texts, which your signing rules don't list: {_cut(key)}",
+        where,
+        key,
     )
 
 

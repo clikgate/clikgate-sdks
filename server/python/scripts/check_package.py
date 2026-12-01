@@ -26,6 +26,7 @@ required = {
     "clikgate/signing/__init__.py",
     "clikgate/signing/_core/engine.py",
     "clikgate/signing/_core/data.json",
+    "clikgate/signing/_core/fold.json",
 }
 problems = [f"missing {n}" for n in sorted(required - names)]
 problems += [f"unexpected {n}" for n in sorted(names) if n.startswith(("tests/", "examples/", "scripts/"))]

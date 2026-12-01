@@ -27,6 +27,7 @@ import contextlib
 from clikgate import AsyncClikgate, Clikgate, ConfigurationError
 from clikgate.signing import AUTOMATIC_WARNING, signing_key_of
 from clikgate.signing._core.request import request_signature
+from clikgate.signing._core.rules_file import redact
 from clikgate.signing._core.signature import verify_document
 
 from .fake_clikgate import ORG, FakeClikgate, message_document, signing_request
@@ -105,8 +106,11 @@ def test_off_without_keys(fake: FakeClikgate) -> None:
     time.sleep(0.15)
     assert fake.polls == []
     assert lines.lines == []
+    # The route can be mounted all the same: it says that signing is off, to every caller
     status, _headers, body = clikgate.signing.handler()("POST", {}, b"{}")
-    assert (status, json.loads(body)["error"]["code"]) == (503, "signing_unavailable")
+    assert (status, json.loads(body)["error"]["code"]) == (503, "signing_off")
+    assert clikgate.signing.handler().before_body("POST", {}) is not None
+    assert clikgate.signing.handler()("GET", {}, b"")[0] == 405
     with pytest.raises(ConfigurationError) as raised:
         clikgate.signing.revoke("live")
     assert raised.value.code == "signing_no_keys"
@@ -254,7 +258,8 @@ def test_rules_from_a_file_from_the_environment_and_automatic_mode(tmp_path: Pat
     for signing in ({"env": ENV, "rules": str(path)}, {"env": {**ENV, "CLIKGATE_SIGNING_RULES": str(path)}}):
         log, lines = logger()
         clikgate = client(signing, log=log)
-        assert lines.lines[0][1].endswith(f"; rules {path}; mode automatic; outgoing connection")
+        # The path as every configuration text shows it: a run of more than 60 characters is cut
+        assert lines.lines[0][1].endswith(f"; rules {redact(str(path))}; mode automatic; outgoing connection")
         assert lines.lines[1] == ("WARNING", AUTOMATIC_WARNING, "signing_automatic_mode")
         clikgate.close()
     in_code = client({"env": ENV, "rules": {"version": 1, "web": {"domains": ["example.com"]}}})
@@ -509,9 +514,6 @@ def test_revoke_live(fake: FakeClikgate) -> None:
         base_url=fake.base_url,
         log=log,
     )
-    with pytest.raises(ConfigurationError) as raised:
-        clikgate.signing.revoke("live")
-    assert raised.value.code == "signing_rules_invalid"
     notice = clikgate.signing.revoke("live", ORG)
     assert notice["sent"] is True
     assert notice["revoked_kid"] == LIVE.public_key.key_id
@@ -535,6 +537,58 @@ def test_revoke_live(fake: FakeClikgate) -> None:
     assert away.signing.revoke("live", ORG)["sent"] is False
     assert "signing_revocation_not_sent" in lines.codes("ERROR")
     away.close()
+    # Without the organisation: the one this API key belongs to, from Clikgate
+    asked = client(
+        {"env": {"CLIKGATE_SIGNING_KEY": LIVE.secret_text, "CLIKGATE_SIGNING_BACKUP_KEY": BACKUP.secret_text}}, base_url=fake.base_url
+    )
+    found = asked.signing.revoke("live")
+    assert found["sent"] is True
+    assert json.loads(found["signed"])["org"] == ORG
+    asked.close()
+    # And when Clikgate can't say, the organisation must be given
+    unknown = client({"env": {"CLIKGATE_SIGNING_KEY": LIVE.secret_text, "CLIKGATE_SIGNING_BACKUP_KEY": BACKUP.secret_text}})
+    with pytest.raises(ConfigurationError) as raised:
+        unknown.signing.revoke("live")
+    assert raised.value.code == "signing_rules_invalid"
+    unknown.close()
+
+
+def test_approval_callback_answers_are_tied_to_the_documents() -> None:
+    seen: List[Any] = []
+
+    def approve(request: Any) -> Any:
+        seen.append(request)
+        return request.approve("ngozi@payease.com") if request["id"].endswith("yes") else request.refuse()
+
+    rules = {"mode": "approval"}
+    clikgate = client({"env": ENV, "request_key": REQUEST_KEY, "rules": rules, "approve": approve})
+    for request_id, status in (("sgr_cb_yes", "signed"), ("sgr_cb_no", "refused")):
+        body = json.dumps(signing_request(request_id)).encode("utf-8")
+        _status, _h, text = clikgate.signing.handler()("POST", signed(body), body)
+        assert json.loads(text)["status"] == status
+    assert len(seen[0]["documents_sha256"]) == 64
+    assert seen[0].approve()["documents_sha256"] == seen[0]["documents_sha256"]
+    clikgate.close()
+
+    # A bare word is no decision: the request stays on hold
+    bare = client({"env": ENV, "request_key": REQUEST_KEY, "rules": rules, "approve": lambda _request: "approved"})
+    body = json.dumps(signing_request("sgr_cb_bare")).encode("utf-8")
+    _status, _h, text = bare.signing.handler()("POST", signed(body), body)
+    assert json.loads(text)["status"] == "held"
+    bare.close()
+
+
+def test_trusted_proxies_from_the_environment() -> None:
+    for text, expected in (("1", 1), ("9", 9), ("10", 0), ("x", 0), ("", 0), (" 1", 0)):
+        made = client({"env": {**ENV, "CLIKGATE_SIGNING_TRUSTED_PROXIES": text}})
+        signer = made.signing.signer
+        assert signer is not None
+        assert signer.trusted_proxies == expected, text
+        made.close()
+    given = client({"env": {**ENV, "CLIKGATE_SIGNING_TRUSTED_PROXIES": "3"}, "trusted_proxies": 2})
+    assert given.signing.signer is not None
+    assert given.signing.signer.trusted_proxies == 2
+    given.close()
 
 
 def test_no_key_shows_anywhere() -> None:

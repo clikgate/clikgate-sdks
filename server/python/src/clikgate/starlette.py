@@ -164,6 +164,12 @@ def _signing_answer(kind: str, client: Any) -> Callable[[Request], Awaitable[Res
     from starlette.concurrency import run_in_threadpool
 
     async def endpoint(request: Request) -> Response:
+        handler = client.signing.handler() if kind == "route" else client.signing.approvals_handler()
+        remote = request.client.host if request.client is not None else None
+        # Everything that can be said without the body is said before a byte of it is read
+        early = handler.before_body(request.method, dict(request.headers), remote)
+        if early is not None:
+            return Response(early[2], status_code=early[0], headers=early[1])
         chunks: List[bytes] = []
         size = 0
         async for chunk in request.stream():
@@ -171,9 +177,7 @@ def _signing_answer(kind: str, client: Any) -> Callable[[Request], Awaitable[Res
             size += len(chunk)
             if size > _MAX_SIGNING_BODY:
                 break
-        handler = client.signing.handler() if kind == "route" else client.signing.approvals_handler()
         url = request.url.path + (f"?{request.url.query}" if request.url.query else "")
-        remote = request.client.host if request.client is not None else None
         # Signing can wait on a key vault or an approval webhook: never on the event loop
         status, headers, text = await run_in_threadpool(handler, request.method, dict(request.headers), b"".join(chunks), remote, url)
         return Response(text, status_code=status, headers=headers)

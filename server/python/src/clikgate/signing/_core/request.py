@@ -7,25 +7,61 @@ import re
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 from . import reasons
-from ._util import constant_time_equal, hmac_sha256, is_integer, is_number, js_len, js_trim, utf8
-from .canonical import MAX_CANONICAL_BYTES
+from ._util import constant_time_equal, hmac_sha256, is_integer, is_number, is_well_formed, trim_spaces, utf8
+from .data import FOLD_REMOVE, OTHER_SPACES, in_ranges
 from .document import MAX_TIME
 
 PROTOCOL = 1
 MAX_REQUEST_BYTES = 4_194_304
 MAX_DOCUMENTS = 10
+#: How old or how far ahead the timestamp of a request to the signing route may be, in seconds.
+ROUTE_TOLERANCE_SECONDS = 300
+#: The most code points an approval token or a state token holds.
 _MAX_TOKEN_LENGTH = 4096
+#: The most code points an email address holds.
+_MAX_EMAIL_LENGTH = 254
 
 _ID = re.compile(r"[A-Za-z0-9_-]{1,64}")
 _ROLE = re.compile(r"[a-z][a-z0-9_]{0,39}")
-_EMAIL = re.compile(
-    "[^@\t\n\x0b\x0c\r \xa0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000\ufeff]+@[^@\t\n\x0b\x0c\r \xa0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000\ufeff]+"
-)
 _PREFIX = re.compile(r"[A-Za-z0-9_]{1,40}")
 
 
 def _is_time(value: Any) -> bool:
     return is_integer(value) and 0 <= value <= MAX_TIME
+
+
+def is_email(value: str) -> bool:
+    """An email address as a request may carry it: 3 to 254 code points, one ``@`` with something on both sides,
+    and no character that a log, a chat message or a page can't show as it is: nothing below U+0021, nothing from
+    U+007F to U+009F, no other kind of space and no invisible character. The tables decide."""
+    if not is_well_formed(value):
+        return False
+    at = -1
+    for index, char in enumerate(value):
+        code_point = ord(char)
+        if code_point < 0x21 or 0x7F <= code_point <= 0x9F:
+            return False
+        if code_point >= 0x80 and (in_ranges(code_point, OTHER_SPACES) or in_ranges(code_point, FOLD_REMOVE)):
+            return False
+        if code_point == 0x40:
+            if at >= 0:
+                return False
+            at = index
+    return len(value) <= _MAX_EMAIL_LENGTH and 0 < at < len(value) - 1
+
+
+def is_unicode_json(value: Any, depth: int = 0) -> bool:
+    """True when every text in a parsed JSON value is valid Unicode. A lone surrogate can only come from an escape
+    (``"\\ud800"``), which some JSON readers accept and others refuse: a request that holds one is refused by all."""
+    if isinstance(value, str):
+        return is_well_formed(value)
+    if isinstance(value, list):
+        return depth <= 64 and all(is_unicode_json(item, depth + 1) for item in value)
+    if isinstance(value, dict):
+        return depth <= 64 and all(
+            isinstance(key, str) and is_well_formed(key) and is_unicode_json(item, depth + 1) for key, item in value.items()
+        )
+    return True
 
 
 def _person(value: Any) -> Optional[Dict[str, Any]]:
@@ -40,7 +76,8 @@ def _person(value: Any) -> Optional[Dict[str, Any]]:
         person["id"] = value["id"]
     if person["type"] == "user":
         email = value.get("email")
-        if not isinstance(email, str) or js_len(email) > 254 or _EMAIL.fullmatch(email) is None:
+        # Printable characters only: an email goes into logs, chat messages and pages
+        if not isinstance(email, str) or not is_email(email):
             return None
         role = value.get("role")
         if not isinstance(role, str) or _ROLE.fullmatch(role) is None:
@@ -61,7 +98,7 @@ def read_request(value: Any) -> Tuple[Optional[Dict[str, Any]], str, Optional[Di
         value["id"] if isinstance(value, dict) and isinstance(value.get("id"), str) and _ID.fullmatch(value["id"]) is not None else ""
     )
     invalid = (None, request_id, reasons.invalid_request())
-    if not isinstance(value, dict) or request_id == "":
+    if not isinstance(value, dict) or request_id == "" or not is_unicode_json(value):
         return invalid
     protocol = value.get("protocol")
     if not (is_number(protocol) and protocol == PROTOCOL):
@@ -87,7 +124,8 @@ def read_request(value: Any) -> Tuple[Optional[Dict[str, Any]], str, Optional[Di
     if not isinstance(documents, list) or not 1 <= len(documents) <= MAX_DOCUMENTS:
         return invalid
     for text in documents:
-        if not isinstance(text, str) or js_len(text) > MAX_CANONICAL_BYTES:
+        # Only the type matters here: a text that is too long is refused as a document that isn't canonical
+        if not isinstance(text, str):
             return invalid
     if "info" in value and not isinstance(value["info"], dict):
         return invalid
@@ -97,11 +135,11 @@ def read_request(value: Any) -> Tuple[Optional[Dict[str, Any]], str, Optional[Di
     if (
         not isinstance(approvals, list)
         or len(approvals) > 5
-        or any(not isinstance(token, str) or js_len(token) > _MAX_TOKEN_LENGTH for token in approvals)
+        or any(not isinstance(token, str) or len(token) > _MAX_TOKEN_LENGTH for token in approvals)
     ):
         return invalid
     state = value.get("signer_state")
-    if state is not None and (not isinstance(state, str) or js_len(state) > _MAX_TOKEN_LENGTH):
+    if state is not None and (not isinstance(state, str) or len(state) > _MAX_TOKEN_LENGTH):
         return invalid
     return (
         {
@@ -133,14 +171,16 @@ def request_signature(body: bytes, request_key: str, timestamp: int) -> str:
     return f"t={timestamp},v1={mac.hex()}"
 
 
-def check_request_signature(body: bytes, header: Optional[str], request_key: str, now_seconds: int, tolerance: int = 300) -> Optional[str]:
-    """None when the ``Clikgate-Signature`` header is the request key's signature of the body, else why not."""
-    if header is None or js_trim(header) == "":
+def check_request_signature(body: bytes, header: Optional[str], request_key: str, now_seconds: int) -> Optional[str]:
+    """None when the ``Clikgate-Signature`` header is the request key's signature of the body, else why not. The
+    timestamp may be five minutes off either way, always."""
+    # Spaces and tabs only: what may stand around a part of a header never depends on the runtime
+    if header is None or trim_spaces(header) == "":
         return "missing_signature"
     timestamp: Optional[str] = None
     candidates: List[str] = []
     for part in header.split(","):
-        trimmed = js_trim(part)
+        trimmed = trim_spaces(part)
         equals = trimmed.find("=")
         if equals < 0:
             continue
@@ -152,7 +192,7 @@ def check_request_signature(body: bytes, header: Optional[str], request_key: str
             candidates.append(value)
     if timestamp is None or re.fullmatch(r"[0-9]{1,12}", timestamp) is None or not candidates:
         return "malformed_signature"
-    if tolerance > 0 and abs(now_seconds - int(timestamp)) > tolerance:
+    if abs(now_seconds - int(timestamp)) > ROUTE_TOLERANCE_SECONDS:
         return "timestamp_outside_tolerance"
     expected = hmac_sha256(utf8(request_key), utf8(f"{timestamp}.") + bytes(body)).hex().encode("ascii")
     match = False
@@ -261,7 +301,7 @@ def client_address(remote_address: Optional[str], forwarded_for: Optional[str], 
     ``X-Forwarded-For`` (none when there aren't that many)."""
     if trusted_proxies <= 0:
         return remote_address
-    entries = [js_trim(item) for item in (forwarded_for or "").split(",")]
+    entries = [trim_spaces(item) for item in (forwarded_for or "").split(",")]
     entries = [item for item in entries if item != ""]
     index = len(entries) - trusted_proxies
     return entries[index] if 0 <= index < len(entries) else None

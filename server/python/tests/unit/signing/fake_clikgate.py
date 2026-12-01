@@ -17,6 +17,11 @@ from clikgate.signing._core.signature import verify_document
 ORG = "org_01JE0000000000000000000000"
 
 
+def ends_at() -> int:
+    """The end of a test message: 30 days from today, the same all day, inside the 90 days a signature may last."""
+    return (int(time.time()) // 86_400 + 30) * 86_400
+
+
 def message_document(request_id: str, mode: str = "live", message: Optional[Dict[str, Any]] = None) -> str:
     return canonicalize(
         {
@@ -30,7 +35,7 @@ def message_document(request_id: str, mode: str = "live", message: Optional[Dict
             "variant": None,
             "preview": False,
             "not_before": None,
-            "not_after": None,
+            "not_after": ends_at(),
             "message": message or {"schema_version": 1},
         }
     )
@@ -89,6 +94,11 @@ class FakeClikgate:
                 self.send_header("Content-Length", str(len(data)))
                 self.end_headers()
                 self.wfile.write(data)
+
+            def do_GET(self) -> None:
+                if self.path.split("?")[0] == "/v1/server-sdk/config":
+                    return self.answer(200, {"organization_id": ORG, "private_mode": False})
+                return self.answer(404, {"error": {"code": "not_found"}})
 
             def do_POST(self) -> None:
                 length = int(self.headers.get("Content-Length") or 0)

@@ -6,7 +6,7 @@ from __future__ import annotations
 import re
 from typing import Any, Dict, List, Optional, Tuple
 
-from ._util import js_len
+from .data import CLIKGATE_LINK_DOMAINS, SHARED_SECOND_LEVELS, SHARED_SUFFIXES
 
 MAX_ADDRESS_LENGTH = 2000
 
@@ -73,7 +73,9 @@ def _component(text: str, plain: re.Pattern[str], placeholders: bool, not_escape
     return True
 
 
-def _parameters(query: str, plain_value: re.Pattern[str]) -> Optional[List[Dict[str, str]]]:
+def _parameters(query: str, plain_value: re.Pattern[str], not_escaped: str) -> Optional[List[Dict[str, str]]]:
+    """``name=value&name=value``: each name once. ``not_escaped`` are the characters an escape in a value may not
+    stand for."""
     if query == "":
         return None
     out: List[Dict[str, str]] = []
@@ -83,7 +85,7 @@ def _parameters(query: str, plain_value: re.Pattern[str]) -> Optional[List[Dict[
         value = "" if equals < 0 else pair[equals + 1 :]
         if _NAME.fullmatch(name) is None or any(item["name"] == name for item in out):
             return None
-        if not _component(value, plain_value, True, ""):
+        if not _component(value, plain_value, True, not_escaped):
             return None
         out.append({"name": name, "value": value})
     return out
@@ -95,10 +97,11 @@ def _printable(text: str) -> bool:
 
 def read_web_address(text: str) -> Read:
     """``https://`` + a host + optional ``/path``, ``?name=value&\u2026`` and ``#fragment``; refused otherwise."""
-    if js_len(text) > MAX_ADDRESS_LENGTH:
-        return _fail("too_long")
+    # The characters are checked before the length, so the length is always of ASCII characters
     if not _printable(text) or "\\" in text:
         return _fail("characters")
+    if len(text) > MAX_ADDRESS_LENGTH:
+        return _fail("too_long")
     if not text.startswith("https://"):
         return _fail("not_https")
     rest = text[8:]
@@ -122,7 +125,7 @@ def read_web_address(text: str) -> Read:
     parameters: List[Dict[str, str]] = []
     question = tail.find("?")
     if question >= 0:
-        parsed = _parameters(tail[question + 1 :], _WEB_VALUE_CHAR)
+        parsed = _parameters(tail[question + 1 :], _WEB_VALUE_CHAR, "")
         if parsed is None:
             return _fail("parameters")
         parameters = parsed
@@ -130,7 +133,9 @@ def read_web_address(text: str) -> Read:
     if tail != "":
         if not _component(tail, _WEB_PATH_CHAR, False, "/\\."):
             return _fail("path")
-        if any(segment in (".", "..") for segment in tail.split("/")):
+        segments = tail.split("/")
+        # No empty segment but a last one: "//host" at the start of a path is how an open redirect is written
+        if any(segment in (".", "..") or (segment == "" and index not in (0, len(segments) - 1)) for index, segment in enumerate(segments)):
             return _fail("path")
     return {"host": authority, "path": tail, "parameters": parameters, "fragment": fragment}, None
 
@@ -140,7 +145,8 @@ def _path_and_query(text: str) -> Read:
     path = text if question < 0 else text[:question]
     parameters: List[Dict[str, str]] = []
     if question >= 0:
-        parsed = _parameters(text[question + 1 :], _APP_VALUE_CHAR)
+        # An app that decodes a value before it splits the query must not find a second parameter in it
+        parsed = _parameters(text[question + 1 :], _APP_VALUE_CHAR, "&=#?/%")
         if parsed is None:
             return _fail("parameters")
         parameters = parsed
@@ -154,10 +160,10 @@ def _path_and_query(text: str) -> Read:
 
 def read_app_path(text: str) -> Read:
     """``/segment/segment?name=value&\u2026``: no empty segment, no ``.`` or ``..``, no fragment, no repeated name."""
-    if js_len(text) > MAX_ADDRESS_LENGTH:
-        return _fail("too_long")
     if not _printable(text) or "\\" in text or "#" in text:
         return _fail("characters")
+    if len(text) > MAX_ADDRESS_LENGTH:
+        return _fail("too_long")
     return _path_and_query(text)
 
 
@@ -169,10 +175,10 @@ def scheme_of(text: str) -> Optional[str]:
 
 def read_app_link(text: str) -> Read:
     """``scheme://a/b?x=1`` read as the app path ``/a/b?x=1``. The caller checks the scheme."""
-    if js_len(text) > MAX_ADDRESS_LENGTH:
-        return _fail("too_long")
     if not _printable(text) or "\\" in text or "#" in text:
         return _fail("characters")
+    if len(text) > MAX_ADDRESS_LENGTH:
+        return _fail("too_long")
     scheme = scheme_of(text)
     if scheme is None:
         return _fail("scheme")
@@ -191,6 +197,47 @@ def read_domain_pattern(text: str) -> Optional[Dict[str, Any]]:
 
 def domain_allowed(host: str, patterns: List[Dict[str, Any]]) -> bool:
     return any(host.endswith(f".{pattern['host']}") if pattern["subdomains"] else host == pattern["host"] for pattern in patterns)
+
+
+def under_domain(host: str, domain: str) -> bool:
+    """True when ``host`` is ``domain`` or a host under it."""
+    return host == domain or host.endswith(f".{domain}")
+
+
+def is_shared_suffix(host: str) -> bool:
+    """True for a name under which anybody can get a host of their own: a hosting service's domain, or a second
+    level that a country hands out (``co.uk``, ``com.ng``). A wildcard over one would allow every site there."""
+    if host in SHARED_SUFFIXES:
+        return True
+    labels = host.split(".")
+    return len(labels) == 2 and len(labels[1]) == 2 and labels[0] in SHARED_SECOND_LEVELS
+
+
+def is_clikgate_link_host(host: str) -> bool:
+    """True for a host on one of the domains Clikgate itself serves links on."""
+    return any(under_domain(host, domain) for domain in CLIKGATE_LINK_DOMAINS)
+
+
+_SERVICE = re.compile("(https://[^/?#:]*)(?::([0-9]{1,5}))?([/?#][^\n\r\u2028\u2029]*)?")
+
+
+def read_service_address(text: str) -> Read:
+    """The address of a service the settings name (an approval webhook, the review page): ``https://``, a host, an
+    optional port from 1 to 65535, then a path and parameters as in a web address. No user name, no fragment."""
+    match = _SERVICE.fullmatch(text)
+    if match is None:
+        whole, problem = read_web_address(text)
+        return _fail("host") if whole is not None else (None, problem)
+    digits = match.group(2)
+    port = None if digits is None else int(digits)
+    if port is not None and (port < 1 or port > 65535 or digits.startswith("0")):
+        return _fail("port")
+    read, problem = read_web_address(match.group(1) + (match.group(3) or ""))
+    if read is None:
+        return None, problem
+    if read["fragment"] is not None:
+        return _fail("fragment")
+    return {**read, "port": port}, None
 
 
 def _read_names(text: str) -> Optional[List[str]]:
@@ -261,5 +308,6 @@ def read_action_pattern(text: str) -> Optional[Dict[str, Any]]:
     return {"key": key, "values": values}
 
 
-def digit_count(segment: str) -> int:
-    return sum(1 for char in segment if "0" <= char <= "9")
+def digit_count(text: str) -> int:
+    """The number of digits in a text. Seven or more in a path look like a phone or account number."""
+    return sum(1 for char in text if "0" <= char <= "9")

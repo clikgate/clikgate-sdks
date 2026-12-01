@@ -199,14 +199,23 @@ class _LazyHttp:
         self._lock = threading.Lock()
         self._pid = os.getpid()
 
-    def fetch(self, url: str, method: str, headers: Dict[str, str], body: Optional[bytes] = None, timeout: float = 10.0) -> Any:
+    def fetch(
+        self,
+        url: str,
+        method: str,
+        headers: Dict[str, str],
+        body: Optional[bytes] = None,
+        timeout: float = 10.0,
+        *,
+        max_bytes: Optional[int] = None,
+    ) -> Any:
         with self._lock:
             # After a fork (a pre-forking server), the child makes its own: connections are never shared
             if self._client is None or self._pid != os.getpid():
                 self._client = httpx.Client(**self._kwargs)
                 self._pid = os.getpid()
             client = self._client
-        return _httpx_fetch(client)(url, method, headers, body, timeout)
+        return _httpx_fetch(client)(url, method, headers, body, timeout, max_bytes=max_bytes)
 
     def close(self) -> None:
         if self._client is not None:
