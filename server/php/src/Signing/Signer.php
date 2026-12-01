@@ -53,11 +53,35 @@ final class Signer
         public readonly Rules $rules,
         private readonly string $keysFrom,
         private readonly string $rulesName,
-        private readonly array $options,
+        #[\SensitiveParameter]
+        array $options,
         public readonly ?array $allowedRanges,
     ) {
+        // The options hold the keys, the request key and the environment: kept outside the object's properties
+        Hidden::set($this, 'options', $options);
         $logger = $options['logger'] ?? null;
         $this->logger = $logger instanceof LoggerInterface ? $logger : new ErrorLogLogger();
+    }
+
+    /** @return Options */
+    private function options(): array
+    {
+        /** @var Options $options */
+        $options = Hidden::get($this, 'options') ?? [];
+
+        return $options;
+    }
+
+    /** What a dump shows: key IDs and where they came from, never a key. @return array<string, mixed> */
+    public function __debugInfo(): array
+    {
+        return ['status' => $this->status()];
+    }
+
+    /** @return array<string, mixed> */
+    public function __serialize(): array
+    {
+        Hidden::refuseSerialising($this);
     }
 
     // MAKING THE SIGNER
@@ -70,7 +94,7 @@ final class Signer
      *
      * @param Options $options
      */
-    public static function create(array $options = []): ?self
+    public static function create(#[\SensitiveParameter] array $options = []): ?self
     {
         try {
             return self::make($options);
@@ -85,7 +109,7 @@ final class Signer
      *
      * @param Options $options
      */
-    public static function checkOptions(array $options = []): bool
+    public static function checkOptions(#[\SensitiveParameter] array $options = []): bool
     {
         try {
             if (false === ($options['enabled'] ?? true)) {
@@ -111,7 +135,7 @@ final class Signer
     }
 
     /** @param Options $options */
-    private static function make(array $options): ?self
+    private static function make(#[\SensitiveParameter] array $options): ?self
     {
         if (false === ($options['enabled'] ?? true)) {
             return null;
@@ -241,7 +265,7 @@ final class Signer
     /**
      * @return list<string|SigningKey>
      */
-    private static function slot(mixed $value, string $name): array
+    private static function slot(#[\SensitiveParameter] mixed $value, string $name): array
     {
         if (null === $value) {
             return [];
@@ -259,7 +283,7 @@ final class Signer
     }
 
     /** @return list<string> */
-    private static function fromEnv(?string $value): array
+    private static function fromEnv(#[\SensitiveParameter] ?string $value): array
     {
         return array_values(array_filter(preg_split('/[\s,]+/', $value ?? '') ?: [], static fn(string $item): bool => '' !== $item));
     }
@@ -301,7 +325,7 @@ final class Signer
      *
      * @return array{slots: array{live: list<string|SigningKey>, backup: list<string|SigningKey>, test: list<string|SigningKey>}, keysFrom: string, rules: Rules, rulesName: string}|null
      */
-    private static function load(array $options): ?array
+    private static function load(#[\SensitiveParameter] array $options): ?array
     {
         $env = self::env($options);
         $inCode = \array_key_exists('key', $options) || \array_key_exists('backupKey', $options) || \array_key_exists('testKey', $options);
@@ -335,7 +359,7 @@ final class Signer
         return 1 === preg_match('/^(gcp-kms|aws-kms|azure-kv):\/\//', $value);
     }
 
-    private static function localKey(string|SigningKey $input, string $slot): ?SigningKey
+    private static function localKey(#[\SensitiveParameter] string|SigningKey $input, string $slot): ?SigningKey
     {
         if ($input instanceof SigningKey) {
             $role = $input->publicKey()->role;
@@ -422,17 +446,17 @@ final class Signer
     /** Seconds since 1970, from the clock the signer was given. */
     public function nowSeconds(): int
     {
-        return intdiv(self::clock($this->options)(), 1000);
+        return intdiv(self::clock($this->options())(), 1000);
     }
 
     public function requestKey(): ?string
     {
-        return self::requestKeyOf($this->options);
+        return self::requestKeyOf($this->options());
     }
 
     public function trustedProxies(): int
     {
-        $value = $this->options['trustedProxies'] ?? (self::env($this->options)['CLIKGATE_SIGNING_TRUSTED_PROXIES'] ?? 0);
+        $value = $this->options()['trustedProxies'] ?? (self::env($this->options())['CLIKGATE_SIGNING_TRUSTED_PROXIES'] ?? 0);
 
         return is_numeric($value) ? max(0, (int) $value) : 0;
     }
@@ -564,7 +588,7 @@ final class Signer
     /** @return array{core: string, sdk: string, mode: string, rules: string} */
     public function info(): array
     {
-        $sdk = $this->options['sdk'] ?? null;
+        $sdk = $this->options()['sdk'] ?? null;
 
         return ['core' => self::VERSION, 'sdk' => \is_string($sdk) ? $sdk : 'clikgate-signing/' . self::VERSION, 'mode' => $this->rules->mode, 'rules' => $this->rules->source];
     }
@@ -612,7 +636,7 @@ final class Signer
             'documents' => null === $request ? 0 : \count($request->documents),
         ];
         $this->logger->debug("Clikgate signing: request {$record['request_id']} {$record['status']}", $record + ['clikgate_code' => 'signing_decision']);
-        $callback = $this->options['onDecision'] ?? null;
+        $callback = $this->options()['onDecision'] ?? null;
         if (\is_callable($callback)) {
             try {
                 $callback($record);
@@ -774,8 +798,8 @@ final class Signer
         }
 
         if ('approval' === $this->rules->mode && 'setup_check' !== $request->purpose && ('live' === $request->mode || $this->rules->approvalTestMessages)) {
-            $approve = $this->options['approve'] ?? null;
-            $http = $this->options['http'] ?? null;
+            $approve = $this->options()['approve'] ?? null;
+            $http = $this->options()['http'] ?? null;
             $outcome = Approval::step(new ApprovalContext(
                 $request,
                 Documents::documentsDigest($request->documents),
@@ -785,7 +809,7 @@ final class Signer
                 \is_callable($approve) ? $approve : null,
                 $this->rules->webhook,
                 $this->rules->links,
-                self::env($this->options),
+                self::env($this->options()),
                 $http instanceof Http ? $http : new NoHttp(),
                 fn(string $code, string $message) => $this->logger->warning("Clikgate signing: {$message}", ['clikgate_code' => $code]),
             ));

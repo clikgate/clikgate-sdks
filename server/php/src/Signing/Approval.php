@@ -111,7 +111,7 @@ final class Approval
      */
     private static function askWebhook(ApprovalContext $context, array $webhook): array
     {
-        $secret = $context->env[$webhook['secretEnv']] ?? null;
+        $secret = $context->env()[$webhook['secretEnv']] ?? null;
         if (null === $secret || '' === $secret) {
             ($context->warn)('approval_webhook_secret_missing', "the approval webhook's secret ({$webhook['secretEnv']}) isn't set: nothing can be approved");
 
@@ -168,7 +168,7 @@ final class Approval
         $who = $request->publisher['email'] ?? ('API key ' . ($request->publisher['api_key_prefix'] ?? ''));
         try {
             if (null !== $links['slackWebhookEnv']) {
-                $hook = $context->env[$links['slackWebhookEnv']] ?? null;
+                $hook = $context->env()[$links['slackWebhookEnv']] ?? null;
                 if (null === $hook || '' === $hook) {
                     ($context->warn)('approval_notify_failed', "{$links['slackWebhookEnv']} isn't set: the approval link can't be sent");
 

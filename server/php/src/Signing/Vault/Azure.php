@@ -31,7 +31,7 @@ final class Azure
      */
     public static function accessToken(Seams $seams, string $resource): \Closure
     {
-        $env = $seams->env;
+        $env = $seams->env();
         $token = static function (JsonObject $answer) use ($seams): array {
             $value = $answer->get('access_token');
             if (!\is_string($value)) {

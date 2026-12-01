@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Clikgate\Signing\Vault;
 
+use Clikgate\Signing\Hidden;
 use Clikgate\Signing\Http;
 use Clikgate\Signing\HttpResponse;
 use Clikgate\Signing\JsonObject;
@@ -25,10 +26,33 @@ final class Seams
      * @param callable(): int        $now      milliseconds since 1970
      * @param callable(string): string $readFile
      */
-    public function __construct(public readonly Http $http, public readonly array $env, callable $now, callable $readFile)
+    public function __construct(public readonly Http $http, #[\SensitiveParameter] array $env, callable $now, callable $readFile)
     {
+        // The environment holds credentials: kept outside the object's properties
+        Hidden::set($this, 'env', $env);
         $this->now = \Closure::fromCallable($now);
         $this->readFile = \Closure::fromCallable($readFile);
+    }
+
+    /** @return array<string, string> */
+    public function env(): array
+    {
+        /** @var array<string, string> $env */
+        $env = Hidden::get($this, 'env') ?? [];
+
+        return $env;
+    }
+
+    /** @return array<string, mixed> */
+    public function __debugInfo(): array
+    {
+        return [];
+    }
+
+    /** @return array<string, mixed> */
+    public function __serialize(): array
+    {
+        Hidden::refuseSerialising($this);
     }
 
     /** The JSON object of an answer, or a {@see VaultException} that names the vault's own short reason. */

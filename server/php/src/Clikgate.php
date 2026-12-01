@@ -99,7 +99,7 @@ final class Clikgate
      *
      * @throws ConfigurationException
      */
-    public function __construct(array $options = [])
+    public function __construct(#[\SensitiveParameter] array $options = [])
     {
         foreach (array_keys($options) as $k) {
             if (!\in_array($k, self::OPTIONS, true)) {

@@ -13,11 +13,12 @@ final class HttpApi implements ClikgateApi
 
     public function __construct(
         #[\SensitiveParameter]
-        private readonly string $apiKey,
+        string $apiKey,
         string $baseUrl,
         private readonly Http $http,
         private readonly string $userAgent,
     ) {
+        Hidden::set($this, 'apiKey', $apiKey);
         $mode = str_starts_with($apiKey, 'cg_live_') ? 'live' : (str_starts_with($apiKey, 'cg_test_') ? 'test' : null);
         if (null === $mode) {
             throw new \InvalidArgumentException('The signing connection needs a server API key (it starts with cg_live_ or cg_test_)');
@@ -40,7 +41,7 @@ final class HttpApi implements ClikgateApi
      */
     private function call(string $method, string $path, mixed $body, float $timeout): array
     {
-        $headers = ['Authorization' => "Bearer {$this->apiKey}", 'User-Agent' => $this->userAgent, 'Accept' => 'application/json'];
+        $headers = ['Authorization' => 'Bearer ' . Hidden::string($this, 'apiKey'), 'User-Agent' => $this->userAgent, 'Accept' => 'application/json'];
         $text = null;
         if (null !== $body) {
             $headers['Content-Type'] = 'application/json';
@@ -122,5 +123,17 @@ final class HttpApi implements ClikgateApi
     public function submitRevocation(array $notice): void
     {
         self::ok($this->call('POST', '/v1/signing/revocations', $notice, 10));
+    }
+
+    /** @return array<string, mixed> */
+    public function __debugInfo(): array
+    {
+        return ['mode' => $this->mode, 'base' => $this->base];
+    }
+
+    /** @return array<string, mixed> */
+    public function __serialize(): array
+    {
+        Hidden::refuseSerialising($this);
     }
 }

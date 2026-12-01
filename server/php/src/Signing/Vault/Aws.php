@@ -110,7 +110,7 @@ final class Aws
      */
     public static function credentials(Seams $seams, string $region): \Closure
     {
-        $env = $seams->env;
+        $env = $seams->env();
 
         /** @var \Closure(): Credentials */
         return $seams->cached(static function () use ($seams, $env, $region): array {
@@ -180,7 +180,7 @@ final class Aws
      */
     public static function key(string $region, string $keyId, string $partition, string $role, Seams $seams, callable $credentials): SigningKey
     {
-        $url = $seams->env['AWS_ENDPOINT_URL_KMS'] ?? "https://kms.{$region}.amazonaws.com" . ('aws-cn' === $partition ? '.cn' : '') . '/';
+        $url = $seams->env()['AWS_ENDPOINT_URL_KMS'] ?? "https://kms.{$region}.amazonaws.com" . ('aws-cn' === $partition ? '.cn' : '') . '/';
         $call = static function (string $target, array $body) use ($url, $region, $seams, $credentials): JsonObject {
             $text = JsonObject::encode($body);
             $headers = self::sign('POST', $url, ['content-type' => 'application/x-amz-json-1.1', 'x-amz-target' => "TrentService.{$target}"], $text, $region, 'kms', $credentials(), ($seams->now)());

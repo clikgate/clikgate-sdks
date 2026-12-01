@@ -8,6 +8,7 @@ use Clikgate\Exception\ConfigurationException;
 use Clikgate\Http\Clock;
 use Clikgate\Http\Transport;
 use Clikgate\Signing\ApprovalPage;
+use Clikgate\Signing\Hidden;
 use Clikgate\Signing\HttpApi;
 use Clikgate\Signing\RouteHandler;
 use Clikgate\Signing\Signer;
@@ -55,14 +56,16 @@ final class MessageSigning
      * @internal made by {@see Clikgate}
      */
     public function __construct(
+        #[\SensitiveParameter]
         array $options,
         #[\SensitiveParameter]
-        private readonly string $apiKey,
+        string $apiKey,
         private readonly string $baseUrl,
         private readonly Transport $transport,
         private readonly LoggerInterface $logger,
         private readonly Clock $clock,
     ) {
+        Hidden::set($this, 'apiKey', $apiKey);
         foreach (array_keys($options) as $name) {
             if (!\in_array($name, self::OPTIONS, true)) {
                 throw new ConfigurationException(\sprintf('Unknown signing option "%s". See https://clikgate.com/docs/sdks/php#message-signing.', $name), 'invalid_option', param: 'signing');
@@ -116,7 +119,7 @@ final class MessageSigning
     /** The calls to Clikgate's signing API, with this client's API key and HTTP transport. */
     public function api(): HttpApi
     {
-        return $this->api ??= new HttpApi($this->apiKey, $this->baseUrl, new TransportHttp($this->transport), UserAgent::build());
+        return $this->api ??= new HttpApi(Hidden::string($this, 'apiKey'), $this->baseUrl, new TransportHttp($this->transport), UserAgent::build());
     }
 
     /** Logs the start-up line once per process for each way in. */
@@ -213,5 +216,17 @@ final class MessageSigning
     public function submitRevocation(array $notice): void
     {
         $this->api()->submitRevocation(['signed' => $notice['signed'], 'signatures' => $notice['signatures']]);
+    }
+
+    /** What a dump shows: the status (key IDs, never a key). @return array<string, mixed> */
+    public function __debugInfo(): array
+    {
+        return ['status' => $this->status()];
+    }
+
+    /** @return array<string, mixed> */
+    public function __serialize(): array
+    {
+        Hidden::refuseSerialising($this);
     }
 }

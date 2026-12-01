@@ -15,13 +15,15 @@ final class SecretKey
         public readonly string $role,
         public readonly string $algorithm,
         #[\SensitiveParameter]
-        private readonly string $bytes,
-    ) {}
+        string $bytes,
+    ) {
+        Hidden::set($this, 'bytes', $bytes);
+    }
 
     /** Ed25519: the 32-byte seed. P-256: the private scalar, 32 bytes, big-endian. */
     public function bytes(): string
     {
-        return $this->bytes;
+        return Hidden::string($this, 'bytes');
     }
 
     /** @return array<string, string> */
@@ -33,6 +35,6 @@ final class SecretKey
     /** @return array<string, string> */
     public function __serialize(): array
     {
-        throw new \LogicException('A signing key is never serialised');
+        Hidden::refuseSerialising($this);
     }
 }

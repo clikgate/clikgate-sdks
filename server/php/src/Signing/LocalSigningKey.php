@@ -51,4 +51,10 @@ final class LocalSigningKey implements SigningKey
     {
         return ['key_id' => $this->publicKey->keyId, 'role' => $this->publicKey->role, 'source' => 'secret key'];
     }
+
+    /** @return array<string, mixed> */
+    public function __serialize(): array
+    {
+        Hidden::refuseSerialising($this);
+    }
 }

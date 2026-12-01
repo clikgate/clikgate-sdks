@@ -28,7 +28,7 @@ final class Gcp
     public static function accessToken(Seams $seams): \Closure
     {
         return $seams->cached(static function () use ($seams): array {
-            $file = $seams->env['GOOGLE_APPLICATION_CREDENTIALS'] ?? '';
+            $file = $seams->env()['GOOGLE_APPLICATION_CREDENTIALS'] ?? '';
             if ('' !== $file) {
                 try {
                     $account = JsonObject::decode(($seams->readFile)($file));
