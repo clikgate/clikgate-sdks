@@ -22,13 +22,16 @@ conformance/
   vectors/customer-id-vectors.json     canonical customer ID and validator warnings
                                        (tools/build_customer_id_vectors.py [--check]); copied to the backend's test fixtures
   vectors/signing/*.json               message signing: canonical JSON, keys, signatures, documents, the fixed tables of
-                                       the text rules (fold.json, data.json), rules, requests, the check in the app,
+                                       the text rules (fold.json, data.json), rules, a generated corpus with a case at
+                                       every edge of the rules (corpus.json), requests, the check in the app,
                                        revocation, key vaults, the browser key module
                                        (tools/build-signing-vectors.mjs [--check], from the reference in server/signing;
                                        run it with `npm run vectors` there). Every server SDK's unit tests, the mobile
                                        SDKs and the backend read these files. See server/signing/SPEC.md, section 20.
                                        The Unicode tables are made by tools/signing/build-unicode-tables.mjs
-                                       (--ucd <folder> | --download, --check) from files whose checksums it names
+                                       (--ucd <folder> | --download, --check) from files whose checksums it names.
+                                       tools/signing/check-edges.mjs makes small changes to a copy of the compiled
+                                       reference, one at a time, and fails when one of them passes every case
 ```
 
 Commands:

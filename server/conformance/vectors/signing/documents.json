@@ -1,5 +1,5 @@
 {
-  "description": "Documents (SPEC.md, \"The message document\", \"Revocation\", \"Setup check\"). messages: writing `document` canonically gives `text`, whose SHA-256 is `sha256`, and reading `text` succeeds. invalid_messages: reading `text` as a message document fails with `problem` (checks run in the order of SPEC.md; the first problem is reported). revocations and setup_checks: `problem` is null when the text is a good notice or check. digests: the one hash for a request's documents, in order.",
+  "description": "Documents (SPEC.md, \"The message document\", \"Revocation\", \"Setup check\"). messages: writing `document` canonically gives `text`, whose SHA-256 is `sha256`, and reading `text` succeeds. request_messages: reading `text` as a document of a request (a preview names no end there) gives `problem`, or null when it reads. signed_previews: the preview `text` of a request, signed with the end `not_after`, is the text `signed`. invalid_messages: reading `text` as a message document fails with `problem` (checks run in the order of SPEC.md; the first problem is reported). revocations and setup_checks: `problem` is null when the text is a good notice or check. digests: the one hash for a request's documents, in order.",
   "messages": [
     {
       "name": "message.inline_card_two_languages",

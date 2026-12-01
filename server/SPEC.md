@@ -1608,6 +1608,11 @@ same seven options, with the same names in each language's style. Section number
   document).
 - Also: `signing.approve` (the approval callback, 12), `signing.on_decision`, `signing.status()` (key IDs, the
   mode, the rules; never a key), `signing.approvals.handler()` (the review page, 12).
+- **The approval callback's two answers take the hash the caller kept.** The request a callback is given has
+  `approve(documents_sha256, approver?)` and `refuse(documents_sha256, approver?)`, in each language's own
+  spelling. The first argument is required, and is the value the organisation's own tool stored when a person
+  decided. An SDK never fills it in from the request in front of it: an answer counts only when the two are
+  the same (12).
 
 ### 33.2 Names per language
 
@@ -1677,12 +1682,17 @@ app.post('/clikgate/sign', clikgate.signing.handler().express);
   second between empty polls (`--wait=0..25`); the route is the other way.
 - **The route** needs the bytes of the body. An adapter for a framework that has already parsed the body answers
   `400 raw_body_required` and says where to mount the route (15).
+- **A signed preview comes back as text.** The answer to a request with the purpose `preview` carries
+  `signed_documents`, the documents with the end the signer wrote into them (7.2). An SDK passes the answer on
+  as the core made it, on the outgoing connection and on the route, and never rebuilds it from the request.
 - **The start-up line** (13) is logged once per process at info level, and the SDK's default logger shows it even
   though it otherwise shows warnings and above (section 15 of this document): it is the proof that signing is on.
   It is logged when the process first starts taking requests: when the client starts to poll, or, in a process
   that doesn't poll (PHP under FPM), when the route's handler is first made. Its last part is `outgoing connection`,
   `outgoing connection and signing route` (the process polls and a request key is set) or `signing route` (it
   doesn't poll).
+- **The warnings** that follow the start-up line are the three of 13, with their codes
+  (`signing_automatic_mode`, `signing_app_paths_open`, `signing_wildcard_without_link_domains`).
 - **Key vaults:** an SDK may call the vault through the cloud's own client library as an optional dependency, or
   through its REST API as the reference does; either way the adapter passes `vaults.json` and verifies every
   signature it gets back.
