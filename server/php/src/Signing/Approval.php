@@ -14,7 +14,7 @@ namespace Clikgate\Signing;
  * approval, and offer the same request ID again with other documents.
  *
  * The approval callback is `function (ApprovalRequest $request): array|string`. It answers
- * `$request->approve($who)`, `$request->refuse($who)`, `['decision' => …, 'documents_sha256' => …, 'approver' => …]`
+ * `$request->approve($storedHash, $who)`, `$request->refuse($storedHash, $who)`, `['decision' => …, 'documents_sha256' => …, 'approver' => …]`
  * or `pending`.
  *
  * @phpstan-import-type ApprovalLinks from Rules
@@ -234,13 +234,21 @@ final class Approval
     }
 
     /**
-     * Text from Clikgate for a chat message: no control characters, no backtick, and none of the three characters
-     * a chat tool reads as markup (`<https://…|Review it>`, `<!channel>`). It is then shown as code, not as a
-     * message. A text of spaces only is `-`.
+     * Text from Clikgate for a chat message: no control characters, no backtick, no invisible character (the
+     * `remove` ranges of the folding table, which hold the marks that turn a line around), and none of the three
+     * characters a chat tool reads as markup (`<https://…|Review it>`, `<!channel>`). It is then shown as code, not
+     * as a message. A text of spaces only is `-`.
      */
     public static function chatText(string $value): string
     {
-        $clean = Bytes::firstCodePoints(Bytes::isUtf8($value) ? (string) preg_replace('/[\x00-\x1f\x7f`]/', ' ', $value) : '', 120);
+        $visible = '';
+        foreach (Bytes::isUtf8($value) ? Bytes::chars($value) : [] as $char) {
+            $codePoint = Bytes::codePoint($char);
+            if ($codePoint < 0x80 || !Bytes::inRanges($codePoint, Data::FOLD_REMOVE)) {
+                $visible .= $char;
+            }
+        }
+        $clean = Bytes::firstCodePoints((string) preg_replace('/[\x00-\x1f\x7f`]/', ' ', $visible), 120);
         if ('' === str_replace(' ', '', $clean)) {
             return '`-`';
         }

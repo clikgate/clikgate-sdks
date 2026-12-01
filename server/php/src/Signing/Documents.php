@@ -20,9 +20,10 @@ final class Documents
     public const MAX_APPS = 50;
     public const MAX_TIME = 253_402_300_799;
     public const MAX_VERSION = 2_147_483_647;
-    /** How long a preview in a Live app may last after it is signed, in seconds, and what a signer allows for clocks that differ. */
-    public const LIVE_PREVIEW_SECONDS = 1800;
-    public const LIVE_PREVIEW_CLOCK_SECONDS = 60;
+    /** How long a preview lasts after it is signed, in seconds. A signer sets a preview's end itself, when it signs. */
+    public const PREVIEW_SECONDS = 1800;
+    /** What a signer allows for clocks that differ, in seconds, when it holds a window to its limits. */
+    public const CLOCK_SECONDS = 300;
 
     private const ID = '/^[A-Za-z0-9_-]{1,64}$/D';
     private const IDENTIFIER = '/^[A-Za-z0-9._-]{1,255}$/D';
@@ -109,9 +110,13 @@ final class Documents
      * Reads a message document from its canonical text. The header must have exactly the twelve keys, each of
      * the right type; `message` must be an object with an integer `schema_version`.
      *
+     * `$form` says which form is read: `signed` (what an app reads) unless a signer reads a request (`request`).
+     * They differ for a preview only: a preview is asked for without an end, and the signer writes the end into
+     * what it signs.
+     *
      * @return ReadResult
      */
-    public static function readMessageDocument(string $text): array
+    public static function readMessageDocument(string $text, string $form = 'signed'): array
     {
         $parsed = self::parse($text);
         if (!$parsed['ok']) {
@@ -183,11 +188,12 @@ final class Documents
         if (\is_int($notBefore) && \is_int($notAfter) && $notBefore >= $notAfter) {
             return self::bad('/not_after');
         }
-        // A preview is shown at once and always ends: it has no start, and it has an end
+        // A preview is shown at once and always ends: it has no start, and once it is signed it has an end. In a
+        // request it has none yet: the signer writes it when it signs, so the time a preview lasts runs from signing
         if (false !== $preview && null !== $notBefore) {
             return self::bad('/not_before');
         }
-        if (false !== $preview && null === $notAfter) {
+        if (false !== $preview && (null === $notAfter) !== ('request' === $form)) {
             return self::bad('/not_after');
         }
         $message = $d->get('message');
@@ -199,6 +205,25 @@ final class Documents
         }
 
         return ['ok' => true, 'document' => $d];
+    }
+
+    /**
+     * A preview as it is signed: the document a signer was asked for, with its end written in. The answer carries
+     * this text, because it is the one the signatures are for.
+     */
+    public static function previewWithEnd(string $text, int $notAfter): string
+    {
+        $value = Canonical::parse($text);
+        if (!$value instanceof JsonObject) {
+            throw new \InvalidArgumentException('not a document');
+        }
+        $value->set('not_after', $notAfter);
+        $signed = Canonical::canonicalize($value);
+        if (!self::readMessageDocument($signed)['ok']) {
+            throw new \InvalidArgumentException('not a valid preview');
+        }
+
+        return $signed;
     }
 
     /**

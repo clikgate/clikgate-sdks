@@ -16,6 +16,8 @@ namespace Clikgate\Signing;
  *
  * The link is all a person needs to decide, for as long as it is valid: serve this page behind your own sign-in,
  * and pass who is signed in as `$approver`.
+ *
+ * @phpstan-import-type Fills from MessageCheck
  */
 final class ApprovalPage
 {
@@ -29,11 +31,18 @@ final class ApprovalPage
     ];
     private const STYLE = 'body{font:16px/1.5 system-ui,sans-serif;margin:0 auto;max-width:760px;padding:16px;color:#111;background:#fff}h1{font-size:22px}h2{font-size:18px;margin-top:28px}'
         . 'table{border-collapse:collapse;width:100%}td,th{border:1px solid #ccc;padding:6px 8px;text-align:left;vertical-align:top;word-break:break-word}'
-        . 'code,pre{font-size:14px}pre{white-space:pre-wrap;word-break:break-all}img{max-width:240px;max-height:240px;display:block}.warn{color:#a40000}button{font-size:16px;padding:10px 18px;margin-right:12px}input{font-size:16px;padding:8px;width:100%;box-sizing:border-box}';
+        . 'code,pre{font-size:14px}pre{white-space:pre-wrap;word-break:break-all}img{max-width:240px;max-height:240px;display:block}.warn{color:#a40000}button{font-size:16px;padding:10px 18px;margin-right:12px}input{font-size:16px;padding:8px;width:100%;box-sizing:border-box}'
+        // A text of the message is set as a phone sets it: every line from its first letter, with its line breaks
+        . '.t{unicode-bidi:plaintext;white-space:pre-wrap;text-align:start;margin:0 0 4px}.l{color:#555;font-size:13px;margin-top:6px}.n{color:#555;font-size:14px;margin:0 0 6px}';
     private const IMAGE_TYPES = ['image/png', 'image/webp', 'image/jpeg', 'image/gif'];
-    /** The most pictures one page fetches, and the most bytes it reads for each. */
-    private const MAX_PICTURES = 12;
+    /**
+     * The most pictures one page fetches, the most bytes it reads for each, and for all of them together. They
+     * bound what a page costs and are far above what a message holds (a carousel of eight slides in three sizes is
+     * 24 pictures), so they never stand between a real message and its approval.
+     */
+    private const MAX_PICTURES = 60;
     private const MAX_PICTURE_BYTES = 1_048_576;
+    private const MAX_PAGE_PICTURE_BYTES = 20_971_520;
     private const KNOWN_PARTS = ['assets', 'content', 'image_overrides', 'links', 'placeholder_fallbacks', 'translations'];
     /** The most characters of a document's own text the page prints. */
     private const MAX_RAW_CHARACTERS = 200_000;
@@ -41,6 +50,7 @@ final class ApprovalPage
     /** @var array<string, string> pictures already shown on this page, by checksum */
     private array $pictures = [];
     private int $fetched = 0;
+    private int $fetchedBytes = 0;
     /** False when something that would be signed couldn't be shown. */
     private bool $complete = true;
     private mixed $assetUrls = null;
@@ -96,68 +106,49 @@ final class ApprovalPage
         };
     }
 
-    /**
-     * Every action in a layout, with where it is.
-     *
-     * @param list<array{path: string, action: JsonObject}> $out
-     */
-    private static function actions(mixed $value, string $path, array &$out): void
+    /** A part of an action as the page prints it: the text itself, and never the word a missing value turns into. */
+    private static function said(mixed $value): string
     {
-        if (\is_array($value)) {
-            foreach ($value as $index => $item) {
-                self::actions($item, "{$path}/{$index}", $out);
-            }
-        } elseif ($value instanceof JsonObject) {
-            foreach ($value as $key => $item) {
-                if (('action' === $key || 'tap_action' === $key) && $item instanceof JsonObject) {
-                    $out[] = ['path' => "{$path}/{$key}", 'action' => $item];
-                } else {
-                    self::actions($item, "{$path}/{$key}", $out);
-                }
-            }
-        }
+        return \is_string($value) ? $value : '(not given)';
     }
 
     /**
-     * Every text of the app's own that a layout names (`translation_key`), with where it is.
-     *
-     * @param list<array{path: string, key: string}> $out
+     * A page of the app as a button names it. An app link in its web form opens the page that its path and
+     * parameters name, whatever its host: the page says both, so nobody takes it for a web page.
      */
-    private static function translationKeys(mixed $value, string $path, array &$out): void
+    private static function appPage(mixed $value): string
     {
-        if (\is_array($value)) {
-            foreach ($value as $index => $item) {
-                self::translationKeys($item, "{$path}/{$index}", $out);
-            }
-        } elseif ($value instanceof JsonObject) {
-            foreach ($value as $key => $item) {
-                if ('translation_key' === $key && \is_string($item)) {
-                    $out[] = ['path' => "{$path}/{$key}", 'key' => $item];
-                } else {
-                    self::translationKeys($item, "{$path}/{$key}", $out);
-                }
-            }
+        if (!\is_string($value)) {
+            return 'an app page (not given)';
         }
+        if (str_starts_with($value, 'https://')) {
+            $link = Address::readHttpsAppLink($value);
+
+            return $link['ok'] ? "the app page {$link['value']['path']} (written as the app link {$value})" : "the app link {$value}";
+        }
+
+        return "the app page {$value}";
     }
 
     private static function describe(JsonObject $action, mixed $links): string
     {
-        $type = self::text($action->get('type'));
+        $type = self::said($action->get('type'));
         if ('deep_link' === $type) {
-            $fallback = $action->get('fallback');
-            $tail = $fallback instanceof JsonObject ? " (if the app doesn't know it: " . self::text($fallback->get('path') ?? $fallback->get('url')) . ')' : '';
+            $other = $action->get('fallback');
+            $fallback = $other instanceof JsonObject ? " (if the app doesn't know it: " . (\is_string($other->get('url')) ? "the web page {$other->get('url')}" : self::appPage($other->get('path'))) . ')' : '';
 
-            return 'Opens the app page ' . self::text($action->get('path')) . $tail;
+            return 'Opens ' . self::appPage($action->get('path')) . $fallback;
         }
         if ('web' === $type) {
-            return 'Opens the web page ' . self::text($action->get('url'));
+            return 'Opens the web page ' . self::said($action->get('url'));
         }
         if ('clikgate_link' === $type) {
-            $link = $links instanceof JsonObject ? $links->get(self::text($action->get('link_id'))) : null;
+            $link = $links instanceof JsonObject ? $links->get(self::said($action->get('link_id'))) : null;
             $parts = [];
             $deep = $link instanceof JsonObject ? $link->get('deep_link') : null;
             if ($deep instanceof JsonObject) {
-                $parts[] = 'the app page ' . self::text($deep->get('path')) . ' with ' . ($deep->has('data') ? self::json($deep->get('data')) : '');
+                $data = $deep->get('data');
+                $parts[] = self::appPage($deep->get('path')) . ($data instanceof JsonObject && \count($data) > 0 ? ' with ' . self::json($data) : '');
             }
             if ($link instanceof JsonObject && \is_string($link->get('web_url'))) {
                 $parts[] = 'the web page ' . $link->get('web_url');
@@ -166,10 +157,10 @@ final class ApprovalPage
             return 'Opens a Clikgate link: ' . ([] === $parts ? 'no destination listed' : implode(', or ', $parts));
         }
         if ('custom' === $type) {
-            return "Runs your app's own action " . self::text($action->get('key')) . ' with ' . self::json($action->get('values') ?? new JsonObject());
+            return "Runs your app's own action " . self::said($action->get('key')) . ' with ' . self::json($action->get('values') ?? new JsonObject());
         }
         if ('message' === $type) {
-            return 'Shows another in-app message (' . self::text($action->get('message_id')) . ')';
+            return 'Shows another in-app message (' . self::said($action->get('message_id')) . ')';
         }
         if ('referral_invite' === $type) {
             return 'Opens the referral share sheet. What it shares is decided by Clikgate when it is tapped, and is not signed';
@@ -179,6 +170,92 @@ final class ApprovalPage
         }
 
         return "Unknown action: {$type}";
+    }
+
+    /** A text of the message in a cell: set as a phone sets it, each line from its first letter. */
+    private static function cell(string $value): string
+    {
+        return '<div class="t" dir="auto">' . self::escape($value) . '</div>';
+    }
+
+    /**
+     * One text as the page shows it: the way a phone draws it when it is given no values (its placeholders
+     * replaced by the fallback texts of its language), the text as it is written when that differs, and, for a
+     * text that mixes writing directions, the order a phone shows it in.
+     *
+     * @param Fills $fills
+     */
+    private static function words(string $value, array $fills, ?string $language): string
+    {
+        $names = Text::placeholdersIn($value);
+        $shown = null === $language ? $value : Text::withFallbacks($value, MessageCheck::fallbacksFor($fills, $language));
+        $html = self::cell($shown);
+        if ($shown !== $value) {
+            $html .= '<div class="n">As it is written: ' . self::code($value) . '</div>';
+        }
+        $left = array_values(array_filter(Text::placeholdersIn($shown), static fn(string $name): bool => \in_array($name, $names, true)));
+        if ([] !== $left) {
+            $html .= '<div class="n">' . implode(', ', array_map(static fn(string $name): string => self::code("{{$name}}"), $left)) . ': filled in on the phone with a value that Clikgate sends when the message is delivered. Nobody signs that value.</div>';
+        } elseif ($shown !== $value) {
+            $html .= '<div class="n">Shown here with its fallback texts. On a phone each name in braces may instead be a value that Clikgate sends when the message is delivered. Nobody signs that value.</div>';
+        }
+        if ('mixed' === Text::textDirection($shown)) {
+            $order = Text::displayOrders($shown)['fromLeft'][0] ?? $shown;
+            $html .= '<div class="n">This text holds both writing directions, so a phone may show its parts in another order than they were typed in. Read from the left, it shows: <bdo dir="ltr">' . self::escape($order) . '</bdo></div>';
+        }
+
+        return $html;
+    }
+
+    /**
+     * The layout as an outline, in its own order: every block, and every other part that shows a text, an image
+     * or does something when it is tapped. A field of a part names a text when its value is the ID of a text of
+     * the message.
+     *
+     * @param array<string, true>                                                                                                                                         $textIds
+     * @param list<array{depth: int, label: string, texts: list<array{field: string, id: string}>, image: ?string, taps: list<array{field: string, action: JsonObject}>, ownText: ?string}> $rows
+     */
+    private static function outline(mixed $value, string $path, int $depth, array $textIds, array &$rows): void
+    {
+        if (\is_array($value)) {
+            foreach ($value as $index => $item) {
+                self::outline($item, "{$path}/{$index}", $depth, $textIds, $rows);
+            }
+
+            return;
+        }
+        if (!$value instanceof JsonObject) {
+            return;
+        }
+        $block = \is_string($value->get('type'));
+        $id = $value->get('id');
+        $row = [
+            'depth' => $depth,
+            'label' => $block ? self::said($value->get('type')) . (\is_string($id) ? " {$id}" : '') : ('' === $path ? 'the whole message' : $path),
+            'texts' => [],
+            'image' => null,
+            'taps' => [],
+            'ownText' => null,
+        ];
+        foreach ($value as $key => $item) {
+            if (('action' === $key || 'tap_action' === $key) && $item instanceof JsonObject) {
+                $row['taps'][] = ['field' => $key, 'action' => $item];
+            } elseif (('asset_id' === $key || 'image' === $key) && \is_string($item)) {
+                $row['image'] = $item;
+            } elseif ('translation_key' === $key && \is_string($item)) {
+                $row['ownText'] = $item;
+            } elseif ('type' !== $key && 'id' !== $key && \is_string($item) && isset($textIds[$item])) {
+                $row['texts'][] = ['field' => $key, 'id' => $item];
+            }
+        }
+        if ($block || [] !== $row['texts'] || null !== $row['image'] || [] !== $row['taps'] || null !== $row['ownText']) {
+            $rows[] = $row;
+        }
+        foreach ($value as $key => $item) {
+            if ('action' !== $key && 'tap_action' !== $key) {
+                self::outline($item, "{$path}/{$key}", $block ? $depth + 1 : $depth, $textIds, $rows);
+            }
+        }
     }
 
     private function missing(string $why): string
@@ -203,8 +280,8 @@ final class ApprovalPage
         if (!$read['ok'] || !Address::domainAllowed($read['value']['host'], $hosts)) {
             return $this->missing('its address is not on a host listed under approval.links.image_hosts in your signing settings' . ($read['ok'] ? " ({$read['value']['host']})" : '') . '.');
         }
-        if ($this->fetched >= self::MAX_PICTURES) {
-            return $this->missing('this page shows at most ' . self::MAX_PICTURES . ' pictures.');
+        if ($this->fetched >= self::MAX_PICTURES || $this->fetchedBytes >= self::MAX_PAGE_PICTURE_BYTES) {
+            return $this->missing('this page shows at most ' . self::MAX_PICTURES . ' pictures, of 20 MB together.');
         }
         ++$this->fetched;
         try {
@@ -213,6 +290,7 @@ final class ApprovalPage
             }
             $response = Bounded::request($this->http, 'GET', $address, [], null, 10.0, self::MAX_PICTURE_BYTES);
             $bytes = 200 === $response->status ? $response->body : null;
+            $this->fetchedBytes += null === $bytes ? 0 : \strlen($bytes);
             // Only the bytes with the signed checksum are the picture phones will show
             if (null === $bytes || \strlen($bytes) > self::MAX_PICTURE_BYTES || hash('sha256', $bytes) !== $checksum) {
                 return $this->missing('what was served for this picture does not match the checksum that would be signed.');
@@ -272,7 +350,7 @@ final class ApprovalPage
         $html = '<table>' . self::row('Message, as Clikgate names it', self::escape($name)) . self::row('Published in Clikgate by', self::escape($who)) . self::row('Approved in Clikgate by', self::escape($approved))
             . '</table><p>The three lines above are what Clikgate reports. Everything below is read from what would be signed.</p>';
         foreach ($request->documents as $index => $text) {
-            $read = Documents::readMessageDocument($text);
+            $read = Documents::readMessageDocument($text, 'request');
             if (!$read['ok'] || $read['document']->get('mode') !== $mode) {
                 $this->complete = false;
                 $html .= '<h2>Part ' . ($index + 1) . "</h2><p class=\"warn\">This part can't be read, or isn't a " . self::escape($mode) . ' message. It would not be signed.</p>';
@@ -293,7 +371,7 @@ final class ApprovalPage
                 . self::row('Mode', self::escape(self::text($d->get('mode'))))
                 . self::row('Shows in', self::escape($shows))
                 . self::row('From', self::escape(self::time($d->get('not_before'))))
-                . self::row('Until', self::escape(self::time($d->get('not_after'))))
+                . self::row('Until', self::escape(false === $preview ? self::time($d->get('not_after')) : 'half an hour after it is signed'))
                 . self::row('Preview', $preview instanceof JsonObject ? 'yes, on the one paired phone ' . self::code(self::text($preview->get('device'))) : 'no')
                 . '</table>';
             $other = '';
@@ -303,36 +381,87 @@ final class ApprovalPage
                 }
             }
             $html .= '<h2>Format, place and timing</h2>' . ('' === $other ? '<p>None.</p>' : "<table>{$other}</table>");
+            // The layout, block by block: its words in every language, its image, and what a tap does
+            $fills = MessageCheck::fillsOf($message);
             $translations = $message->get('translations');
+            /** @var array<string, JsonObject> $languages */
+            $languages = [];
             foreach ($translations instanceof JsonObject ? $translations : [] as $language => $texts) {
-                $rows = '';
-                foreach ($texts instanceof JsonObject ? $texts : [] as $id => $item) {
-                    $rows .= '<tr><td>' . self::code((string) $id) . '</td><td>' . self::escape(self::text($item)) . '</td></tr>';
+                if ($texts instanceof JsonObject) {
+                    $languages[$language] = $texts;
                 }
-                $html .= '<h2>Text: ' . self::escape((string) $language) . "</h2><table>{$rows}</table>";
             }
+            $textIds = [];
+            foreach ($languages as $texts) {
+                foreach ($texts->keys() as $id) {
+                    $textIds[$id] = true;
+                }
+            }
+            $rows = [];
+            self::outline($message->get('content'), '', 0, $textIds, $rows);
+            $used = [];
+            $assets = $message->get('assets');
+            $lines = [];
+            foreach ($rows as $item) {
+                $parts = [];
+                foreach ($item['texts'] as $shown) {
+                    $used[$shown['id']] = true;
+                    $parts[] = '<div class="l">' . ('text' === $shown['field'] ? 'Words' : 'Words (' . self::escape($shown['field']) . ')') . ', text ' . self::code($shown['id']) . '</div>';
+                    foreach ($languages as $language => $texts) {
+                        $value = $texts->get($shown['id']);
+                        $parts[] = '<div class="l">' . self::escape((string) $language) . '</div>' . (\is_string($value) ? self::words($value, $fills, (string) $language) : '<div class="n">No text in this language.</div>');
+                    }
+                }
+                if (null !== $item['ownText']) {
+                    $parts[] = '<div class="l">A text of your own app</div><div class="n">' . self::code($item['ownText']) . ': built into your app. It is not part of the message and is not shown here.</div>';
+                }
+                if (null !== $item['image']) {
+                    // The picture of the first size here; every size is under "Images"
+                    $asset = $assets instanceof JsonObject ? $assets->get($item['image']) : null;
+                    $variants = $asset instanceof JsonObject ? $asset->get('variants') : null;
+                    $first = null;
+                    foreach ($variants instanceof JsonObject ? $variants : [] as $variant) {
+                        $first = $variant;
+                        break;
+                    }
+                    $checksum = $first instanceof JsonObject && \is_string($first->get('sha256')) ? $first->get('sha256') : null;
+                    $contentType = $first instanceof JsonObject ? $first->get('content_type') : null;
+                    $type = \is_string($contentType) && \in_array($contentType, self::IMAGE_TYPES, true) ? $contentType : null;
+                    $parts[] = '<div class="l">Image ' . self::code($item['image']) . '</div>' . (null === $checksum ? '<div class="n">Not among the images of this message.</div>' : $this->picture($checksum, $type));
+                }
+                foreach ($item['taps'] as $tap) {
+                    $parts[] = '<div class="l">' . ('action' === $tap['field'] ? 'When it is tapped' : 'When the message is tapped') . '</div><div class="n">' . self::escape(self::describe($tap['action'], $message->get('links'))) . '</div>';
+                }
+                $lines[] = '<tr><td>' . str_repeat('&nbsp;&nbsp;&nbsp;', min($item['depth'], 12)) . self::code($item['label']) . '</td><td>' . ([] === $parts ? '<div class="n">Shows nothing of its own.</div>' : implode('', $parts)) . '</td></tr>';
+            }
+            $html .= '<h2>What people see and can tap, block by block</h2>' . ([] === $lines ? '<p>The layout has no blocks.</p>' : '<table><tr><th>Block</th><th>Its words, its image and what a tap does</th></tr>' . implode('', $lines) . '</table>');
+
+            // Every other text of the message: signed too, though no block names it
+            $unused = '';
+            foreach ($languages as $language => $texts) {
+                foreach ($texts as $id => $item) {
+                    if (!isset($used[$id])) {
+                        $unused .= '<tr><td>' . self::escape((string) $language) . '</td><td>' . self::code((string) $id) . '</td><td>' . (\is_string($item) ? self::words($item, $fills, (string) $language) : self::escape(self::json($item))) . '</td></tr>';
+                    }
+                }
+            }
+            if ('' !== $unused) {
+                $html .= "<h2>Texts that no block names</h2><table><tr><th>Language</th><th>Text</th><th>Words</th></tr>{$unused}</table>";
+            }
+
             $fallbacks = $message->get('placeholder_fallbacks');
             $html .= '<h2>Shown when a value can&#39;t be filled in</h2>';
             if (!$fallbacks instanceof JsonObject || 0 === \count($fallbacks)) {
                 $html .= '<p>Nothing.</p>';
             } else {
-                $rows = '';
+                $filled = '';
                 foreach ($fallbacks as $placeholder => $byLanguage) {
                     foreach ($byLanguage instanceof JsonObject ? $byLanguage : [] as $language => $item) {
-                        $rows .= '<tr><td>' . self::code("{{$placeholder}}") . '</td><td>' . self::escape((string) $language) . '</td><td>' . self::escape(self::text($item)) . '</td></tr>';
+                        $filled .= '<tr><td>' . self::code("{{$placeholder}}") . '</td><td>' . self::escape((string) $language) . '</td><td>' . (\is_string($item) ? self::words($item, $fills, null) : self::escape(self::json($item))) . '</td></tr>';
                     }
                 }
-                $html .= "<table><tr><th>In place of</th><th>Language</th><th>Text</th></tr>{$rows}</table>";
+                $html .= "<table><tr><th>In place of</th><th>Language</th><th>Text</th></tr>{$filled}</table>";
             }
-            $keys = [];
-            self::translationKeys($message->get('content'), '', $keys);
-            if ([] !== $keys) {
-                $html .= '<h2>Texts of your own app</h2><p>These blocks show a text that is built into your app. It is not part of the message and is not shown here.</p><table>'
-                    . implode('', array_map(static fn(array $item): string => '<tr><td>' . self::code($item['path']) . '</td><td>' . self::code($item['key']) . '</td></tr>', $keys)) . '</table>';
-            }
-            $found = [];
-            self::actions($message->get('content'), '', $found);
-            $html .= '<h2>Buttons and taps</h2>' . ([] === $found ? '<p>None.</p>' : '<table>' . implode('', array_map(static fn(array $item): string => '<tr><td>' . self::code($item['path']) . '</td><td>' . self::escape(self::describe($item['action'], $message->get('links'))) . '</td></tr>', $found)) . '</table>');
             $html .= '<h2>Images</h2>' . $this->images($message);
             $overrides = $message->get('image_overrides');
             if ($overrides instanceof JsonObject && \count($overrides) > 0) {
@@ -383,10 +512,13 @@ final class ApprovalPage
         $page = clone $this;
         $page->pictures = [];
         $page->fetched = 0;
+        $page->fetchedBytes = 0;
         $page->complete = true;
         $page->assetUrls = null;
 
-        return $page->answer(strtoupper($method), $url, $body, null === $approver || '' === $approver ? null : $approver);
+        $lower = Bytes::asciiLower($method);
+
+        return $page->answer('get' === $lower ? 'GET' : ('post' === $lower ? 'POST' : ''), $url, $body, null === $approver || '' === $approver ? null : $approver);
     }
 
     private function answer(string $method, string $url, string $body, ?string $knownApprover): RouteResponse

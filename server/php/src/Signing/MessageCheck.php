@@ -13,6 +13,8 @@ namespace Clikgate\Signing;
  * @phpstan-import-type Where from Reasons
  * @phpstan-import-type Parameter from Address
  * @phpstan-import-type AppPath from Address
+ *
+ * @phpstan-type Fills array{fallbacks: array<string, array<string, string>>, defaultLanguage: ?string, languages: list<string>}
  */
 final class MessageCheck
 {
@@ -43,6 +45,9 @@ final class MessageCheck
     private array $found = [];
     private int $texts = 0;
     private int $textCodePoints = 0;
+    private int $shownCodePoints = 0;
+    /** @var Fills what a phone fills placeholders with when it has no value */
+    private array $fills = ['fallbacks' => [], 'defaultLanguage' => null, 'languages' => []];
     private int $actions = 0;
     /** @var list<string> */
     private readonly array $linkHosts;
@@ -77,6 +82,7 @@ final class MessageCheck
             return [Reasons::unsupportedSchemaVersion(['document' => $index, 'path' => '/message/schema_version'])];
         }
         try {
+            $check->fills = self::fillsOf($message);
             $links = $check->links($message->has('links') ? $message->get('links') : new Absent());
             /** @var list<array{0: string, 1: string}> $used */
             $used = [];
@@ -102,6 +108,62 @@ final class MessageCheck
         }
 
         return $check->found;
+    }
+
+    /**
+     * The fallback texts of a message as a phone uses them: placeholder, then language; the message's default
+     * language; and the languages of its texts, in canonical order.
+     *
+     * @return Fills
+     */
+    public static function fillsOf(JsonObject $message): array
+    {
+        $fallbacks = [];
+        $given = $message->get('placeholder_fallbacks');
+        foreach ($given instanceof JsonObject ? $given : [] as $name => $texts) {
+            if (!\in_array($name, Data::PLACEHOLDERS, true) || !$texts instanceof JsonObject) {
+                continue;
+            }
+            $byLanguage = [];
+            foreach ($texts as $language => $text) {
+                if (\is_string($text)) {
+                    $byLanguage[$language] = $text;
+                }
+            }
+            $fallbacks[$name] = $byLanguage;
+        }
+        $default = $message->get('default_language');
+        $translations = $message->get('translations');
+        $languages = [];
+        foreach ($translations instanceof JsonObject ? $translations->keys() : [] as $code) {
+            if (1 === preg_match(self::LANGUAGE, $code)) {
+                $languages[] = $code;
+            }
+        }
+
+        return ['fallbacks' => $fallbacks, 'defaultLanguage' => \is_string($default) ? $default : null, 'languages' => $languages];
+    }
+
+    /**
+     * The fallback text of each placeholder for a text in `$language`: the one written for that language, else the
+     * one written for the message's default language. A placeholder with neither isn't in the answer.
+     *
+     * @param Fills $fills
+     *
+     * @return array<string, string>
+     */
+    public static function fallbacksFor(array $fills, string $language): array
+    {
+        $out = [];
+        foreach (Data::PLACEHOLDERS as $name) {
+            $texts = $fills['fallbacks'][$name] ?? null;
+            $text = $texts[$language] ?? (null === $fills['defaultLanguage'] ? null : ($texts[$fills['defaultLanguage']] ?? null));
+            if (null !== $text) {
+                $out[$name] = $text;
+            }
+        }
+
+        return $out;
     }
 
     /**
@@ -183,27 +245,114 @@ final class MessageCheck
                 }
             }
         }
-        $prepared = Text::prepareText($value);
-        if ($prepared->foldedLength > Data::MAX_TEXT_CODE_POINTS * self::MAX_FOLDED_GROWTH) {
-            $this->add(Reasons::invalidDocument($this->at($path)));
-
+        $found = [];
+        // The text as it is written: a placeholder in it stands for whatever a phone may be given to put there
+        if (!$this->read($value, $path, $language, $placeholders, $found, false) || !$placeholders) {
             return;
+        }
+        // And as a phone shows it when it is given nothing: with the fallback texts in their places
+        foreach ($this->shown($value, $language) as $filled) {
+            $this->shownCodePoints += Bytes::codePointLength($filled);
+            if ($this->shownCodePoints > Data::MAX_SHOWN_TEXT_CODE_POINTS) {
+                // More than a signer reads: one reason, and the document's check ends
+                $this->stop(Reasons::invalidDocument($this->at($path)));
+            }
+            $this->read($filled, $path, $language, false, $found, true);
+        }
+    }
+
+    /**
+     * A text as a phone shows it when placeholders have no value: once for every choice of its placeholders that
+     * have a fallback text, with those replaced by it and the others left as they are. The fallback is the one
+     * written for the text's language, else for the message's `default_language`. A text without a language (a
+     * value an action hands the app) is filled in for every language of the message.
+     *
+     * @return list<string>
+     */
+    private function shown(string $value, ?string $language): array
+    {
+        $names = array_values(array_filter(Data::PLACEHOLDERS, static fn(string $name): bool => str_contains($value, "{{$name}}")));
+        if ([] === $names) {
+            return [];
+        }
+        $all = $this->fills['languages'];
+        $default = $this->fills['defaultLanguage'];
+        $languages = null !== $language ? [$language] : ([] !== $all ? $all : (null !== $default ? [$default] : []));
+        $out = [];
+        foreach ($languages as $code) {
+            $fallbacks = self::fallbacksFor($this->fills, $code);
+            $resolved = [];
+            foreach ($names as $name) {
+                if (isset($fallbacks[$name])) {
+                    $resolved[] = [$name, $fallbacks[$name]];
+                }
+            }
+            // Every choice but the empty one, counted up in binary with the first name as the lowest digit
+            for ($mask = 1; $mask < 1 << \count($resolved); ++$mask) {
+                $chosen = [];
+                foreach ($resolved as $index => [$name, $text]) {
+                    if (0 !== ($mask & (1 << $index))) {
+                        $chosen[$name] = $text;
+                    }
+                }
+                $filled = Text::withFallbacks($value, $chosen);
+                if ($filled !== $value && !\in_array($filled, $out, true)) {
+                    $out[] = $filled;
+                }
+            }
+        }
+
+        return $out;
+    }
+
+    /**
+     * Applies the text rules to one text. `$found` holds what this text has been refused for already, so that the
+     * same finding is reported once, however many of its filled-in forms hold it. Returns false when the text
+     * wasn't looked at to the end.
+     *
+     * @param array<string, true> $found
+     */
+    private function read(string $value, string $path, ?string $language, bool $joins, array &$found, bool $filled): bool
+    {
+        $where = $this->at($path, $language);
+        $report = function (array $reason) use (&$found, $filled): void {
+            /** @var Reason $reason */
+            $key = $reason['code'] . "\n" . ($reason['kind'] ?? '') . "\n" . ($reason['value'] ?? '');
+            if (isset($found[$key])) {
+                return;
+            }
+            $found[$key] = true;
+            $this->add($filled ? Reasons::asShown($reason) : $reason);
+        };
+        $prepared = Text::prepareText($value);
+        // (A filled-in form is as long as its fallback texts make it: those are bounded together, where they are made)
+        if (!$filled && $prepared->foldedLength > Data::MAX_TEXT_CODE_POINTS * self::MAX_FOLDED_GROWTH) {
+            $report(Reasons::invalidDocument($this->at($path)));
+
+            return false;
         }
         // A text that hides the order it is read in isn't looked at any further: what the rules read is not what is shown
         if ('refused' === $prepared->direction) {
-            $this->add(Reasons::textDirection($where));
+            $report(Reasons::textDirection($where));
 
-            return;
+            return false;
+        }
+        if ($joins) {
+            foreach (Text::joinedPlaceholders($prepared->folded) as $name) {
+                $report(Reasons::placeholderJoined($where, $name));
+            }
         }
         foreach (Text::secretRequests($prepared, $this->rules->requests, $this->rules->words) as $words) {
-            $this->add(Reasons::secretRequest($where, $words));
+            $report(Reasons::secretRequest($where, $words));
         }
         foreach (Text::blockedWords($prepared, $this->rules->words) as $word) {
-            $this->add(Reasons::blockedWord($where, $word));
+            $report(Reasons::blockedWord($where, $word));
         }
         foreach (Text::contactDetails($prepared, $this->rules->contacts) as $item) {
-            $this->add(Reasons::contactDetails($where, $item['kind'], $item['value']));
+            $report(Reasons::contactDetails($where, $item['kind'], $item['value']));
         }
+
+        return true;
     }
 
     private function languageAllowed(string $code): bool
@@ -362,12 +511,16 @@ final class MessageCheck
     }
 
     /**
-     * A deep link: an app path, an app link on the app's own scheme, or an https link on an allowed domain.
+     * A deep link: a page of the app, written as an app path, as an app link on the app's own scheme, or as an app
+     * link in its web form (`https://host/page`). In all three the app is handed a path and its parameters, so
+     * those follow the app path rules whichever way they are written.
      *
      * @param list<Parameter> $extra
      */
     private function deepLink(string $address, string $path, array $extra = []): void
     {
+        // The host of an app link in its web form
+        $host = null;
         if (str_starts_with($address, '/')) {
             $read = Address::readAppPath($address);
         } elseif (str_starts_with($address, 'https://')) {
@@ -377,14 +530,11 @@ final class MessageCheck
 
                 return;
             }
-            if ($this->enforce && !$this->host($web['value']['host'], $path)) {
-                return;
-            }
-            // The phone hands the link to the app, so its path and parameters follow the app path rules too
-            $query = implode('&', array_map(static fn(array $item): string => "{$item['name']}={$item['value']}", $web['value']['parameters']));
-            $read = null === $web['value']['fragment']
-                ? Address::readAppPath(('' === $web['value']['path'] ? '/' : $web['value']['path']) . ('' === $query ? '' : "?{$query}"))
-                : ['ok' => false, 'problem' => 'fragment'];
+            // A phone opens the page by the path and parameters of the address, and never asks anybody where the
+            // address leads: so it must read as an app path, and it is checked as one
+            $link = Address::readHttpsAppLink($address);
+            $read = $link['ok'] ? ['ok' => true, 'value' => $link['value']['app']] : ['ok' => false, 'problem' => $link['problem']];
+            $host = $web['value']['host'];
         } else {
             $scheme = Address::schemeOf($address);
             if (null === $scheme) {
@@ -415,7 +565,42 @@ final class MessageCheck
             }
             $all[] = $parameter;
         }
+        if (null !== $host && $this->enforce && !$this->appLinkHost($host, $read['value']['segments'], $path)) {
+            return;
+        }
         $this->appPath(['segments' => $read['value']['segments'], 'parameters' => $all], $path);
+    }
+
+    /**
+     * The host of an app link in its web form (`https://host/page`). A phone opens the page by its path and asks
+     * nothing of the host, so the host only has to be one the organisation calls its own: one of `web.domains`;
+     * or one of its own link domains (`web.link_domains`), for a page it listed under `app.paths`. Anything else
+     * on a domain that Clikgate serves links on is taken for a Clikgate link, and belongs in a Clikgate link
+     * button. Returns false after adding the reason.
+     *
+     * @param list<string> $segments
+     */
+    private function appLinkHost(string $host, array $segments, string $path): bool
+    {
+        if ($this->linkHost($host)) {
+            $ownLinkDomain = false;
+            foreach ($this->rules->linkDomains as $pattern) {
+                $ownLinkDomain = $ownLinkDomain || Address::underDomain($host, $pattern['host']);
+            }
+            if ($ownLinkDomain && null !== Address::pathParameters($segments, $this->rules->paths)) {
+                return true;
+            }
+            $this->add(Reasons::appLinkOnLinkDomain($this->at($path), $host, '/' . implode('/', $segments)));
+
+            return false;
+        }
+        if (!Address::domainAllowed($host, $this->rules->domains)) {
+            $this->add(Reasons::domainNotAllowed($this->at($path), $host));
+
+            return false;
+        }
+
+        return true;
     }
 
     // ACTIONS
@@ -711,7 +896,12 @@ final class MessageCheck
                 if (!$fine) {
                     $this->add(Reasons::invalidLink($this->at(Documents::pointer($deepPath, 'data')), $id));
                 } else {
-                    $this->deepLink($target, Documents::pointer($deepPath, 'path'), $extra);
+                    // What a Clikgate link opens in the app is a path of the app: never another link
+                    if (!str_starts_with($target, '/')) {
+                        $this->add(Reasons::invalidAppAddress($this->at(Documents::pointer($deepPath, 'path')), $target));
+                    } else {
+                        $this->deepLink($target, Documents::pointer($deepPath, 'path'), $extra);
+                    }
                     // The texts among them are read by the app like a custom action's values
                     foreach ($texts as [$item, $itemPath]) {
                         $this->value($item, $itemPath);

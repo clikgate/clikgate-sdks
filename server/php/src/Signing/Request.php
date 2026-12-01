@@ -23,6 +23,8 @@ final class Request
     private const MAX_TOKEN_LENGTH = 4096;
     /** The most code points an email address holds. */
     private const MAX_EMAIL_LENGTH = 254;
+    /** The most link domains a request may name under `info.link_domains`. */
+    public const MAX_LINK_DOMAINS = 50;
     private const ID = '/^[A-Za-z0-9_-]{1,64}$/D';
     private const ROLE = '/^[a-z][a-z0-9_]{0,39}$/D';
 
@@ -189,6 +191,11 @@ final class Request
         }
         $info = $value->has('info') ? $value->get('info') : new JsonObject();
         if (!$info instanceof JsonObject) {
+            return $invalid;
+        }
+        // What Clikgate reports about the organisation's link domains is a short list of texts, or nothing
+        $linkDomains = $info->get('link_domains');
+        if (null !== $linkDomains && (!\is_array($linkDomains) || \count($linkDomains) > self::MAX_LINK_DOMAINS)) {
             return $invalid;
         }
         $approvals = $value->get('approvals') ?? [];

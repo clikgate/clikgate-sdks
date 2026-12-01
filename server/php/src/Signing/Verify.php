@@ -29,6 +29,8 @@ final class Verify
 
     /** @var list<list<string>>|null */
     private static ?array $valueSecrets = null;
+    /** @var list<list<string>>|null */
+    private static ?array $valuePhraseWords = null;
     /** @var array<string, true>|null */
     private static ?array $currencySigns = null;
     /** @var array<string, true>|null */
@@ -279,6 +281,43 @@ final class Verify
         return !\is_int($notBefore) || $nowSeconds >= $notBefore;
     }
 
+    // OPENING A DEEP LINK
+
+    /**
+     * What a phone opens for the `path` of a `deep_link` action or of its fallback, or null when it opens nothing
+     * and goes on to the fallback: a page of the app (`kind` `page`, handed to the app's own path handler as
+     * `path`), or a link on the app's own scheme (`kind` `app_link`). `$appSchemes` are the link schemes this app
+     * itself registered.
+     *
+     * An app link in its web form (`https://host/page`) is opened as the page it names: the path and parameters of
+     * the address. The host is compared with nothing and nothing is asked of it, so where the button leads is
+     * exactly what was signed.
+     *
+     * @param list<string> $appSchemes
+     *
+     * @return array{kind: 'page', path: string}|array{kind: 'app_link', address: string}|null
+     */
+    public static function deepLinkTarget(mixed $path, array $appSchemes): ?array
+    {
+        if (!\is_string($path)) {
+            return null;
+        }
+        if (str_starts_with($path, '/')) {
+            return Address::readAppPath($path)['ok'] ? ['kind' => 'page', 'path' => $path] : null;
+        }
+        if (str_starts_with($path, 'https://')) {
+            $link = Address::readHttpsAppLink($path);
+
+            return $link['ok'] ? ['kind' => 'page', 'path' => $link['value']['path']] : null;
+        }
+        $scheme = Address::schemeOf($path);
+        if (null === $scheme || \in_array($scheme, Data::UNSAFE_SCHEMES, true) || !\in_array($scheme, $appSchemes, true) || !Address::readAppLink($path)['ok']) {
+            return null;
+        }
+
+        return ['kind' => 'app_link', 'address' => $path];
+    }
+
     // VALUES FILLED IN ON THE PHONE
 
     /** @return array{name: string, ranges: list<array{0: int, 1: int}>, marks: list<array{0: int, 1: int}>}|null */
@@ -319,6 +358,16 @@ final class Verify
         return self::$valueSecrets ??= array_map(static fn(string $item): array => explode(' ', $item), Text::valueSecretWords());
     }
 
+    /**
+     * What a name of several words may not hold: the request words of one word and the contact words.
+     *
+     * @return list<list<string>>
+     */
+    private static function valuePhraseWords(): array
+    {
+        return self::$valuePhraseWords ??= array_map(static fn(string $item): array => [$item], [...Text::valueRequestWords(), ...Text::valueContactWords()]);
+    }
+
     private static function sameOrPlural(string $unit, string $word): bool
     {
         return $unit === $word || $unit === "{$word}s" || $unit === "{$word}es";
@@ -332,11 +381,12 @@ final class Verify
     }
 
     /**
-     * True when the words of a value, as a phone reads them, hold one of the built-in secret words.
+     * True when the words of a value, as a phone reads them, hold one of `$words` (each a list of one or more words).
      *
-     * @param list<string> $units
+     * @param list<string>       $units
+     * @param list<list<string>> $words
      */
-    private static function holdsSecret(array $units): bool
+    private static function holdsWord(array $units, array $words): bool
     {
         $count = \count($units);
         foreach ($units as $i => $unit) {
@@ -348,7 +398,7 @@ final class Verify
                     $run .= $units[$j];
                 }
             }
-            foreach (self::valueSecrets() as $secret) {
+            foreach ($words as $secret) {
                 if (1 === \count($secret)) {
                     $word = $secret[0];
                     if (self::sameOrPlural($unit, $word) || (null !== $pair && self::sameOrPlural($pair, $word)) || (\strlen($run) >= 2 && self::sameOrPlural($run, $word))) {
@@ -390,7 +440,7 @@ final class Verify
     /**
      * A name: letters of one script with their marks, spaces between words, and the punctuation its kind allows.
      *
-     * @param array{max_characters: int, max_words: int, max_digits: int, punctuation: list<string>} $shape
+     * @param array{max_characters: int, max_words: int, max_digits: int, year: bool, phrase: bool, punctuation: list<string>} $shape
      */
     private static function acceptName(string $value, array $shape): bool
     {
@@ -398,14 +448,17 @@ final class Verify
             return false;
         }
         $chars = Bytes::chars($value);
-        if (\count($chars) < 1 || \count($chars) > $shape['max_characters']) {
+        $count = \count($chars);
+        if ($count < 1 || $count > $shape['max_characters']) {
             return false;
         }
+        $points = array_map(Bytes::codePoint(...), $chars);
         $script = null;
         $letters = 0;
-        $digits = 0;
         $words = 1;
         $marks = 0;
+        // The runs of digits, for the limit on digits and the one year
+        $runs = [];
         $previous = 'start';
         // For the address shapes: one character per code point, marks left out
         $plain = '';
@@ -415,8 +468,14 @@ final class Verify
         // How many capital letters the unit ends with, and the case of its last letter (ASCII letters only)
         $capitals = 0;
         $lastCase = 'none';
-        foreach ($chars as $char) {
-            $point = Bytes::codePoint($char);
+        // The letters since the last character that wasn't a letter or a mark: how many, and what they are read as
+        $run = 0;
+        $runBase = '';
+        $isLetterOrDigit = static fn(?int $point): bool => null !== $point && (($point >= 0x30 && $point <= 0x39) || null !== self::scriptOf($point));
+        $innerSign = static fn(string $char): bool => \in_array($char, Data::INNER_SIGNS, true) && \in_array($char, $shape['punctuation'], true);
+        for ($i = 0; $i < $count; ++$i) {
+            $char = $chars[$i];
+            $point = $points[$i];
             if (0x20 === $point) {
                 if ('start' === $previous || 'space' === $previous) {
                     return false;
@@ -426,16 +485,47 @@ final class Verify
                 self::endUnit($units, $unit, $capitals, $lastCase);
                 $previous = 'space';
             } elseif ($point >= 0x30 && $point <= 0x39) {
-                ++$digits;
+                if ('digit' === $previous) {
+                    $runs[\count($runs) - 1] .= $char;
+                } else {
+                    $runs[] = $char;
+                }
                 $plain .= $char;
                 $unit .= self::skeleton($char);
                 $capitals = 0;
                 $lastCase = 'none';
                 $previous = 'digit';
             } elseif (\in_array($char, $shape['punctuation'], true)) {
-                $plain .= $char;
-                self::endUnit($units, $unit, $capitals, $lastCase);
-                $previous = 'punctuation';
+                // A sign between two letters or digits is read as the letter it is drawn as: "P!N", "passw()rd"
+                $end = $i;
+                while ($end < $count && $innerSign($chars[$end])) {
+                    ++$end;
+                }
+                if ($end > $i && ('letter' === $previous || 'mark' === $previous || 'digit' === $previous) && $isLetterOrDigit($points[$end] ?? null)) {
+                    for ($j = $i; $j < $end; ++$j) {
+                        $skeleton = Data::SKELETON;
+                        $unit .= isset($skeleton[$chars[$j]]) ? (string) $skeleton[$chars[$j]] : '';
+                        $plain .= $chars[$j];
+                    }
+                    $capitals = 0;
+                    $lastCase = 'none';
+                    $previous = 'punctuation';
+                    $i = $end - 1;
+                } else {
+                    // A full stop ends an abbreviation or stands inside a number: after one letter ("J."), after a
+                    // listed abbreviation ("Ltd."), or between two digits ("2.5")
+                    if ('.' === $char) {
+                        $next = $points[$i + 1] ?? null;
+                        $decimal = 'digit' === $previous && null !== $next && $next >= 0x30 && $next <= 0x39;
+                        $short = ('letter' === $previous || 'mark' === $previous) && (1 === $run || \in_array($runBase, Data::VALUE_ABBREVIATIONS, true));
+                        if (!$decimal && !$short) {
+                            return false;
+                        }
+                    }
+                    $plain .= $char;
+                    self::endUnit($units, $unit, $capitals, $lastCase);
+                    $previous = 'punctuation';
+                }
             } elseif (Bytes::inRanges($point, Data::VALUE_MARKS) || (null !== $script && Bytes::inRanges($point, $script['marks']))) {
                 // A mark stands on a letter, and a letter carries only a few
                 if ('letter' !== $previous && 'mark' !== $previous) {
@@ -469,17 +559,29 @@ final class Verify
                     $units[] = $last;
                 }
                 $length = \strlen($base);
-                for ($i = 0; $i < $length; ++$i) {
-                    $unit .= self::skeleton($base[$i]);
+                for ($k = 0; $k < $length; ++$k) {
+                    $unit .= self::skeleton($base[$k]);
                 }
                 $capitals = 'upper' === $letterCase ? $capitals + 1 : 0;
                 $lastCase = $letterCase;
                 $plain .= '.' === $base ? 'x' : $base[0];
+                if ('letter' !== $previous && 'mark' !== $previous) {
+                    $run = 0;
+                    $runBase = '';
+                }
+                ++$run;
+                $runBase .= $base;
                 $previous = 'letter';
             }
         }
         self::endUnit($units, $unit, $capitals, $lastCase);
-        if ('space' === $previous || $letters < 1 || $digits > $shape['max_digits'] || $words > $shape['max_words']) {
+        if ('space' === $previous || $letters < 1 || $words > $shape['max_words']) {
+            return false;
+        }
+        // Digits: a few, or one year and nothing else
+        $digits = \strlen(implode('', $runs));
+        $year = $shape['year'] && 1 === \count($runs) && 4 === $digits && (int) $runs[0] >= Data::VALUE_YEARS[0] && (int) $runs[0] <= Data::VALUE_YEARS[1];
+        if ($digits > $shape['max_digits'] && !$year) {
             return false;
         }
         // How a web address is written: "www." in any case; a "." with two letters straight after it; or a "."
@@ -487,8 +589,12 @@ final class Verify
         if (str_contains($plain, 'www.') || 1 === preg_match('/\.[a-z]{2}/', $plain) || 1 === preg_match('/[a-z]\.[a-z013457]{2}/', $plain)) {
             return false;
         }
+        if (self::holdsWord($units, self::valueSecrets())) {
+            return false;
+        }
 
-        return !self::holdsSecret($units);
+        // A name of several words may not tell the reader to do something, or how to reach somebody
+        return !($shape['phrase'] && self::holdsWord($units, self::valuePhraseWords()));
     }
 
     private static function currencyWord(string $word): bool

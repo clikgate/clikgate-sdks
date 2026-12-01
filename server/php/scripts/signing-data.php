@@ -5,7 +5,7 @@ declare(strict_types=1);
 // Writes src/Signing/Data.php from the shared signing tables (server/conformance/vectors/signing/data.json and
 // fold.json), so every SDK uses the same tables and never its runtime's own Unicode data. `--check` fails when the
 // file is stale. Two parts of data.json are left out because the core makes them itself, and the tests hold them to
-// the file: the bases of `value_letters` (folding gives them) and `value_secret_words` (the secret words give them).
+// the file: the bases of `value_letters` (folding gives them) and the value word lists (the word lists give them).
 
 $root = dirname(__DIR__);
 $vectors = $root . '/../conformance/vectors/signing';
@@ -92,7 +92,7 @@ $php = "<?php\n\ndeclare(strict_types=1);\n\nnamespace Clikgate\\Signing;\n\n"
     . " * shared signing tables (data.json and fold.json) by scripts/signing-data.php: don't edit by hand.\n *\n * @internal\n */\n"
     . "final class Data\n{\n";
 foreach ($data as $key => $value) {
-    if (in_array($key, ['description', 'value_letters', 'value_secret_words'], true)) {
+    if (in_array($key, ['description', 'value_letters', 'value_secret_words', 'value_request_words', 'value_contact_words'], true)) {
         continue;
     }
     $php .= '    public const ' . strtoupper($key) . ' = ' . $export($value, '    ') . ";\n";

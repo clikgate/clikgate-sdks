@@ -197,9 +197,9 @@ final class Reasons
      *
      * @return Reason
      */
-    public static function previewTooLong(array $where): array
+    public static function startTooFar(array $where, int $days): array
     {
-        return self::make('preview_too_long', 'A preview on a phone is signed for 30 minutes at most', $where);
+        return self::make('start_too_far', "Your signing service signs a message at most {$days} days before it starts. Clikgate asks again nearer the time", $where, (string) $days);
     }
 
     /**
@@ -270,6 +270,16 @@ final class Reasons
     public static function clikgateLinkRequired(array $where, string $host): array
     {
         return self::make('clikgate_link_required', 'Use a Clikgate link button for ' . self::cut($host) . ', so that where it leads is signed with the message', $where, $host);
+    }
+
+    /**
+     * @param Where $where
+     *
+     * @return Reason
+     */
+    public static function appLinkOnLinkDomain(array $where, string $host, string $page): array
+    {
+        return self::make('clikgate_link_required', self::cut($host) . " is a domain your Clikgate links are on. Use a Clikgate link button, or the page's own path in your app: " . self::cut($page), $where, $host);
     }
 
     /**
@@ -445,6 +455,30 @@ final class Reasons
     public static function placeholderNotAllowed(array $where, string $name): array
     {
         return self::make('placeholder_not_allowed', self::textOf($where) . ' uses {' . self::cut($name) . "}, which your signing rules don't allow", $where, $name);
+    }
+
+    /**
+     * @param Where $where
+     *
+     * @return Reason
+     */
+    public static function placeholderJoined(array $where, string $name): array
+    {
+        return self::make('placeholder_not_allowed', self::textOf($where) . ' has {' . self::cut($name) . '} written against the text next to it. Leave a space on both sides of it', $where, $name);
+    }
+
+    /**
+     * The same reason for a text as a phone shows it when a placeholder has no value: with its fallback text in its place.
+     *
+     * @param Reason $reason
+     *
+     * @return Reason
+     */
+    public static function asShown(array $reason): array
+    {
+        $reason['message'] .= ' (with a fallback text filled in)';
+
+        return $reason;
     }
 
     /**

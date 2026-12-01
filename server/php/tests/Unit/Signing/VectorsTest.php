@@ -257,6 +257,12 @@ final class VectorsTest extends TestCase
         foreach ($file->invalid_messages as $item) {
             $this->check('documents.json', $item->name, static fn() => self::same($item->problem, self::problemOf(Documents::readMessageDocument($item->text))));
         }
+        foreach ($file->request_messages as $item) {
+            $this->check('documents.json', $item->name, static fn() => self::same($item->problem, self::problemOf(Documents::readMessageDocument($item->text, 'request'))));
+        }
+        foreach ($file->signed_previews as $index => $item) {
+            $this->check('documents.json', "signed preview {$index}", static fn() => self::same($item->signed, Documents::previewWithEnd($item->text, $item->not_after)));
+        }
         foreach ($file->revocations as $item) {
             $this->check('documents.json', $item->name, static fn() => self::same($item->problem, self::problemOf(Documents::readRevocationNotice($item->text))));
         }
@@ -279,8 +285,9 @@ final class VectorsTest extends TestCase
                 continue;
             }
             $this->check('data.json', $name, static function () use ($name, $value, $tables): void {
-                if ('value_secret_words' === $name) {
-                    self::same($value, Text::valueSecretWords());
+                $computed = ['value_secret_words' => Text::valueSecretWords(...), 'value_request_words' => Text::valueRequestWords(...), 'value_contact_words' => Text::valueContactWords(...)];
+                if (isset($computed[$name])) {
+                    self::same($value, $computed[$name]());
 
                     return;
                 }
@@ -337,6 +344,12 @@ final class VectorsTest extends TestCase
         foreach ($file->directions as $index => $item) {
             $this->check('text.json', "direction {$index}", static fn() => self::same($item->direction, Text::textDirection($item->text)));
         }
+        foreach ($file->display_orders as $index => $item) {
+            $this->check('text.json', "display_orders {$index}", static function () use ($item): void {
+                $orders = Text::displayOrders($item->text);
+                self::same(['from_left' => $item->from_left, 'from_right' => $item->from_right], ['from_left' => $orders['fromLeft'], 'from_right' => $orders['fromRight']]);
+            });
+        }
         $everything = Text::secretRequestRules(Vectors::file('data.json')->request_languages);
         $none = Text::wordList([], []);
         foreach ($file->secret_requests as $item) {
@@ -353,6 +366,50 @@ final class VectorsTest extends TestCase
         }
         foreach ($file->placeholders as $index => $item) {
             $this->check('text.json', "placeholders {$index}", static fn() => self::same($item->found, Text::placeholdersIn($item->text)));
+        }
+        foreach ($file->joined_placeholders as $index => $item) {
+            $this->check('text.json', "joined_placeholders {$index}", static fn() => self::same($item->joined, Text::joinedPlaceholders(Text::fold($item->text))));
+        }
+        foreach ($file->filled_in as $index => $item) {
+            $this->check('text.json', "filled_in {$index}", static fn() => self::same($item->shown, Text::withFallbacks($item->text, array_map('strval', get_object_vars($item->fallbacks)))));
+        }
+        $this->done();
+    }
+
+    public function testCorpus(): void
+    {
+        $file = Vectors::file('corpus.json');
+        $settings = $file->settings;
+        $requests = Text::secretRequestRules($settings->languages, $settings->secret_words, $settings->request_words);
+        $lists = Text::wordList($settings->blocked_words, $settings->allowed_phrases);
+        $allow = Text::contactAllowances($settings->contact_details, $settings->domains);
+        foreach ($file->texts as $index => $item) {
+            $this->check('corpus.json', "text {$index}", static function () use ($item, $requests, $lists, $allow): void {
+                $direction = Text::textDirection($item->text);
+                self::same($item->direction, $direction, 'direction');
+                self::same($item->joined_placeholders, Text::joinedPlaceholders(Text::fold($item->text)), 'joined placeholders');
+                // A text that hides the order it is read in is refused, and no other rule looks at it
+                if ('refused' === $direction) {
+                    return;
+                }
+                self::same($item->secret_requests, Text::secretRequests($item->text, $requests, $lists), 'secret requests');
+                self::same($item->blocked_words, Text::blockedWords($item->text, $lists), 'blocked words');
+                self::same($item->contact_details, Text::contactDetails($item->text, $allow), 'contact details');
+            });
+        }
+        foreach ($file->values as $index => $item) {
+            $this->check('corpus.json', "value {$index}", static fn() => self::same($item->accepted, Verify::acceptPlaceholderValue($item->name, $item->value)));
+        }
+        $everything = Text::secretRequestRules(Vectors::file('data.json')->request_languages);
+        $none = Text::wordList([], []);
+        $nothing = Text::contactAllowances([], []);
+        foreach ($file->edges as $item) {
+            $this->check('corpus.json', $item->name, static fn() => self::same($item->found, match ($item->rule) {
+                'secret_requests' => Text::secretRequests($item->text, $everything, $none),
+                'blocked_words' => Text::blockedWords($item->text, Text::wordList($item->blocked_words, [])),
+                'contact_details' => Text::contactDetails($item->text, $nothing),
+                default => throw new \RuntimeException("an edge of an unknown rule: {$item->rule}"),
+            }));
         }
         $this->done();
     }
@@ -493,8 +550,10 @@ final class VectorsTest extends TestCase
     private static function approvalAnswer(string $answer, ApprovalRequest $request): mixed
     {
         return match ($answer) {
-            'approved' => $request->approve('ngozi@payease.com'),
-            'refused' => $request->refuse('ngozi@payease.com'),
+            'approved' => $request->approve($request->documentsSha256, 'ngozi@payease.com'),
+            'refused' => $request->refuse($request->documentsSha256, 'ngozi@payease.com'),
+            'approved_earlier_for_other_documents' => $request->approve(str_repeat('0', 64), 'ngozi@payease.com'),
+            'approved_with_no_hash' => $request->approve(null, 'ngozi@payease.com'),
             'approved_without_the_documents' => 'approved',
             'approved_for_other_documents' => ['decision' => 'approved', 'documents_sha256' => str_repeat('0', 64)],
             default => $answer,
@@ -530,6 +589,9 @@ final class VectorsTest extends TestCase
                 foreach ($item->signer->earlier_request_ids as $id) {
                     $signer->handle(['id' => $id] + get_object_vars($item->request), $handle);
                 }
+                foreach ($item->signer->earlier_documents as $documents) {
+                    $signer->handle(['documents' => $documents] + get_object_vars($item->request), $handle);
+                }
                 $response = $signer->handle($item->request, $handle);
                 if ($item->deterministic) {
                     self::same($item->response, $response);
@@ -549,7 +611,9 @@ final class VectorsTest extends TestCase
                                     $found = $public;
                                 }
                             }
-                            self::same(true, null !== $found && Signatures::verifyDocument($found, 'inapp-message', $item->request->documents[$index], $signature), 'verifies');
+                            // For a preview the signatures are for the text the answer carries: the document with its end written in
+                            $signedText = ($response['signed_documents'] ?? $item->request->documents)[$index];
+                            self::same(true, null !== $found && Signatures::verifyDocument($found, 'inapp-message', $signedText, $signature), 'verifies');
                         }
                     }
                 }
@@ -558,7 +622,12 @@ final class VectorsTest extends TestCase
         foreach ($file->startup_lines as $index => $item) {
             $this->check('requests.json', "startup_line {$index}", static function () use ($item): void {
                 $options = ['key' => self::pick($item->signer->key), 'backupKey' => self::pick($item->signer->backup_key), 'testKey' => self::pick($item->signer->test_key), 'env' => [], 'logger' => new NullLogger()];
-                if (null !== $item->signer->settings) {
+                // Settings read from a file are named by the file's path; settings given as text here stand for settings in code
+                if (null !== $item->signer->settings && isset($item->signer->settings_path)) {
+                    $settings = $item->signer->settings;
+                    $options['rules'] = $item->signer->settings_path;
+                    $options['readFile'] = static fn(): string => $settings;
+                } elseif (null !== $item->signer->settings) {
                     $options['rules'] = RulesFile::parse($item->signer->settings);
                 }
                 self::same($item->line, Signer::create($options)?->startupLine($item->transport));
@@ -666,6 +735,9 @@ final class VectorsTest extends TestCase
         }
         foreach ($file->placeholder_values as $item) {
             $this->check('verification.json', "{$item->name}: {$item->value}", static fn() => self::same($item->accepted, Verify::acceptPlaceholderValue($item->name, $item->value)));
+        }
+        foreach ($file->deep_links as $item) {
+            $this->check('verification.json', "deep link {$item->path}", static fn() => self::same($item->open, Verify::deepLinkTarget($item->path, $item->app_schemes)));
         }
         foreach (Vectors::file('revocations.json')->notices as $item) {
             $this->check('revocations.json', $item->name, static function () use ($item): void {

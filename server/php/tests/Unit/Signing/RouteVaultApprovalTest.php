@@ -173,8 +173,8 @@ final class RouteVaultApprovalTest extends TestCase
             self::assertSame($view->documentsSha256, $view['documents_sha256']);
 
             return match ($decision['answer']) {
-                'approved' => $view->approve('Tunde'),
-                'refused' => $view->refuse('Tunde'),
+                'approved' => $view->approve($view->documentsSha256, 'Tunde'),
+                'refused' => $view->refuse($view->documentsSha256, 'Tunde'),
                 default => (string) $decision['answer'],
             };
         }]);

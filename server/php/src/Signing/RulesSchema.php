@@ -240,9 +240,15 @@ final class RulesSchema
 
             return $pattern;
         };
-        $linkDomains = $web?->list('link_domains', $domainPattern) ?? [];
-        $domains = $web?->list('domains', static function (string $value, int $line) use ($domainPattern, $linkDomains): array {
+        $listedLinkDomains = $web?->list('link_domains', $domainPattern);
+        $linkDomains = $listedLinkDomains ?? [];
+        $domains = $web?->list('domains', static function (string $value, int $line) use ($domainPattern, $linkDomains, $listedLinkDomains): array {
             $pattern = $domainPattern($value, $line);
+            // A wildcard covers hosts nobody named. One of them may be a host that Clikgate serves links on, so
+            // whoever writes a wildcard says which those are, in the same file, even when the answer is none
+            if ($pattern['subdomains'] && null === $listedLinkDomains) {
+                throw new RulesException("\"{$value}\" allows every host under {$pattern['host']}. Say which of your domains Clikgate serves links on: add \"link_domains\" under \"web\" (link_domains: [] when there is none)", $line);
+            }
             // Where a link on a Clikgate link domain leads is decided by Clikgate when it is opened
             if (Address::isClikgateLinkHost($pattern['host'])) {
                 throw new RulesException("\"{$value}\" is a Clikgate link domain. Its links go into a message as Clikgate link buttons, whose destination is signed; it can't be an allowed web domain", $line);
@@ -308,7 +314,21 @@ final class RulesSchema
         $requestWords = $requests?->list('request_words', $words) ?? [];
         $blockedList = $text?->list('blocked_words', $words) ?? [];
         $allowedPhrases = $text?->list('allowed_phrases', $words) ?? [];
-        $contacts = $text?->list('contact_details', $words) ?? [];
+        $contacts = $text?->list('contact_details', static function (string $value, int $line, string $name) use ($linkDomains): string {
+            $entry = self::words($value, $line, $name);
+            // A domain that Clikgate serves links on can't be allowed in text either: where a link on it leads is
+            // decided when it is opened
+            $host = Bytes::asciiLower(Bytes::trimSpaces($entry));
+            $onLinkDomain = Address::isClikgateLinkHost($host);
+            foreach ($linkDomains as $item) {
+                $onLinkDomain = $onLinkDomain || Address::underDomain($host, $item['host']);
+            }
+            if (Address::isHost($host) && $onLinkDomain) {
+                throw new RulesException("\"{$value}\" is a domain that Clikgate serves links on. A link on it goes into a message as a Clikgate link button, whose destination is signed; it can't be allowed in text", $line);
+            }
+
+            return $entry;
+        }) ?? [];
         $placeholders = $text?->list('placeholders', static function (string $value, int $line): string {
             if (!\in_array($value, Data::PLACEHOLDERS, true)) {
                 throw new RulesException("\"{$value}\" isn't a placeholder (" . implode(', ', Data::PLACEHOLDERS) . ')', $line);
@@ -390,7 +410,7 @@ final class RulesSchema
             throw new RulesException('"approval" takes "webhook" or "links", not both');
         }
 
-        $limits = $top->group('limits', ['requests_per_hour', 'max_days']);
+        $limits = $top->group('limits', ['requests_per_hour', 'max_days', 'max_start_days']);
 
         $keysGroup = $top->group('keys', ['live', 'backup', 'test']);
         $reference = static function (string $value, int $line, string $name): string {
@@ -421,6 +441,7 @@ final class RulesSchema
         $timeoutHours = $approval?->whole('timeout_hours', 1, 720, 72) ?? 72;
         $requestsPerHour = $limits?->whole('requests_per_hour', 0, 1_000_000, 0) ?? 0;
         $maxDays = $limits?->whole('max_days', 1, 90, 90) ?? 90;
+        $maxStartDays = $limits?->whole('max_start_days', 0, 365, 30) ?? 30;
 
         return new Rules(
             mode: $mode,
@@ -447,6 +468,7 @@ final class RulesSchema
             links: $links,
             requestsPerHour: $requestsPerHour,
             maxDays: $maxDays,
+            maxStartDays: $maxStartDays,
             keys: $keys,
             publicKeys: $publicKeys,
             source: $source,

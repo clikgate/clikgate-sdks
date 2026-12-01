@@ -57,7 +57,8 @@ final class RouteHandler
      */
     public function beforeBody(string $method, array $headers, ?string $remoteAddress = null, ?int $declaredLength = null): ?RouteResponse
     {
-        if ('POST' !== strtoupper($method)) {
+        // A to Z only: a word that only looks like post (a long s) is refused
+        if ('post' !== Bytes::asciiLower($method)) {
             return self::refuse(405, 'method_not_allowed', 'Use POST', ['Allow' => 'POST']);
         }
         // The route exists wherever the application mounted it. With signing off it says so, to every caller
@@ -106,7 +107,7 @@ final class RouteHandler
         if (null !== $problem) {
             return self::refuse(401, $problem, self::NOT_SIGNED);
         }
-        // JSON read by value. NaN, Infinity and an escape for half of a surrogate pair are not JSON
+        // JSON read by value. NaN, Infinity, an escape for half of a surrogate pair and a byte order mark are not JSON
         try {
             if (!Bytes::isUtf8($body)) {
                 throw new \JsonException('not UTF-8');

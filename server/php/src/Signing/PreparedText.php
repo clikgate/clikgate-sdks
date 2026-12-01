@@ -9,6 +9,7 @@ namespace Clikgate\Signing;
  * details). Made by {@see Text::prepareText()}.
  *
  * @phpstan-import-type WordToken from Text
+ * @phpstan-import-type DisplayOrders from Text
  */
 final class PreparedText
 {
@@ -20,6 +21,15 @@ final class PreparedText
      * @var list<list<WordToken>>|null
      */
     public ?array $streams = null;
+
+    /**
+     * The orders a screen shows the text in, each folded, made the first time a rule needs them.
+     *
+     * @internal
+     *
+     * @var DisplayOrders|null
+     */
+    public ?array $orders = null;
 
     /**
      * @param string $direction    `plain`, `mixed` or `refused`

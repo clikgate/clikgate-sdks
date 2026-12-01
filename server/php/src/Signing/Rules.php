@@ -39,6 +39,7 @@ final class Rules
      * @param array{url: string, secretEnv: string}|null                          $webhook
      * @param ApprovalLinks|null                                                  $links
      * @param int                                                                 $maxDays              how long one signature lets a message show, in days
+     * @param int                                                                 $maxStartDays         how long before a message starts it may be signed, in days
      * @param array{live: list<string>, backup: list<string>, test: list<string>}|null $keys           key vault references by slot
      * @param list<PublicKey>                                                     $publicKeys
      * @param string                                                              $source               `built-in`, or `sha256:<hex>` of the settings
@@ -68,6 +69,7 @@ final class Rules
         public readonly ?array $links,
         public readonly int $requestsPerHour,
         public readonly int $maxDays,
+        public readonly int $maxStartDays,
         public readonly ?array $keys,
         public readonly array $publicKeys,
         public readonly string $source,

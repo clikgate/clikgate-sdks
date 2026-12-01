@@ -20,13 +20,15 @@ final class RulesFile
     private const KEY = '/^([A-Za-z_][A-Za-z0-9_]*):(?: ([^\r\n\x{2028}\x{2029}]*))?$/Du';
 
     /**
-     * Takes anything that could be a key out of a message: a secret key or a request key, whole or in part, and
-     * any unbroken run of more than 60 characters. Every configuration error goes through this, so a key put into
-     * the wrong setting or variable is never repeated in an error, a log line or a crash report.
+     * Takes anything that could be a key out of a message: a secret key or a request key, whole or in part; the
+     * body of a key that was parted from its prefix (a run of 40 or more of the characters a key is written in,
+     * `a` to `z` and `2` to `7`); and any unbroken run of more than 60 characters. Every configuration error goes
+     * through this, so a key put into the wrong setting or variable is never repeated in an error, a log line or a
+     * crash report.
      */
     public static function redact(string $message): string
     {
-        $message = (string) preg_replace('/cg(sk|rk)_[A-Za-z0-9_]*/', "cg\$1_\u{2026}", $message);
+        $message = (string) preg_replace_callback('/[a-z2-7]{40,}/', static fn(array $run): string => substr($run[0], 0, 4) . "\u{2026}", self::redactKeys($message));
         // A run ends at a space, a tab, a line break or a quote mark, and its length is counted in code points
         $unicode = Bytes::isUtf8($message);
 
@@ -35,6 +37,16 @@ final class RulesFile
             static fn(array $run): string => ($unicode ? Bytes::firstCodePoints($run[0], 12) : substr($run[0], 0, 12)) . "\u{2026}",
             $message,
         );
+    }
+
+    /**
+     * The first half of {@see redact()}: a secret key or a request key, whole or in part, becomes its prefix and
+     * `…`. For a text that is known not to be a key, such as the path of a settings file that was read: a path is
+     * not a secret, and is shown whole however long it is.
+     */
+    public static function redactKeys(string $text): string
+    {
+        return (string) preg_replace('/cg(sk|rk)_[A-Za-z0-9_]*/', "cg\$1_\u{2026}", $text);
     }
 
     /** Cuts a comment off a line: `#` at the start, or after a space, outside quotes. */

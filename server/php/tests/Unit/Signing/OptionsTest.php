@@ -8,7 +8,6 @@ use Clikgate\Clikgate;
 use Clikgate\ErrorLogLogger;
 use Clikgate\Exception\ConfigurationException;
 use Clikgate\MessageSigning;
-use Clikgate\Signing\RulesFile;
 use Clikgate\Signing\Signatures;
 use PHPUnit\Framework\TestCase;
 
@@ -143,10 +142,10 @@ final class OptionsTest extends TestCase
         file_put_contents($file, "mode: automatic\nweb:\n  domains: [payease.com]\n");
         try {
             $fromFile = self::client(['key' => Fixtures::secret('ed25519 live key 1'), 'rules' => $file, 'env' => []])->signing->status();
-            // The path is named as every configuration text is: a long one is cut
-            self::assertSame([RulesFile::redact($file), 'automatic'], [$fromFile['rules'] ?? null, $fromFile['mode'] ?? null]);
+            // A path is not a secret: the settings file is named by its whole path
+            self::assertSame([$file, 'automatic'], [$fromFile['rules'] ?? null, $fromFile['mode'] ?? null]);
             $fromEnv = self::client(['env' => self::env() + ['CLIKGATE_SIGNING_RULES' => $file]])->signing->status();
-            self::assertSame(RulesFile::redact($file), $fromEnv['rules'] ?? null);
+            self::assertSame($file, $fromEnv['rules'] ?? null);
             $fromCode = self::client(['key' => Fixtures::secret('ed25519 live key 1'), 'rules' => ['mode' => 'automatic'], 'env' => ['CLIKGATE_SIGNING_RULES' => '/nowhere']])->signing->status();
             self::assertSame(['code', 'automatic'], [$fromCode['rules'] ?? null, $fromCode['mode'] ?? null]);
         } finally {

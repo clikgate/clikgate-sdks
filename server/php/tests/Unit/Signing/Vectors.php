@@ -132,7 +132,7 @@ final class Vectors
                     'max_per_hour' => $rules->links['maxPerHour'],
                 ],
             ],
-            'limits' => ['requests_per_hour' => $rules->requestsPerHour, 'max_days' => $rules->maxDays],
+            'limits' => ['requests_per_hour' => $rules->requestsPerHour, 'max_days' => $rules->maxDays, 'max_start_days' => $rules->maxStartDays],
             'keys' => $rules->keys,
             'public_keys' => array_map(static fn(PublicKey $key): string => $key->text, $rules->publicKeys),
         ];

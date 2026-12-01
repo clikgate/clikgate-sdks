@@ -271,6 +271,34 @@ final class Address
     }
 
     /**
+     * Reads an app link in its web form, `https://host/a/b?x=1`: a page of the app, named by the path and parameters
+     * of the address. What the app is handed is `path`: the address after its host, `/` when nothing stands there,
+     * and `/` before the parameters when only parameters do. That path must read as an app path, so an address with
+     * a fragment, or with a path only a web page could have, is not an app link. The host plays no part in what is
+     * opened.
+     *
+     * @return array{ok: true, value: array{host: string, path: string, app: AppPath}}|array{ok: false, problem: string}
+     */
+    public static function readHttpsAppLink(string $text): array
+    {
+        $web = self::readWebAddress($text);
+        if (!$web['ok']) {
+            return $web;
+        }
+        if (null !== $web['value']['fragment']) {
+            return self::fail('fragment');
+        }
+        $rest = substr($text, \strlen('https://') + \strlen($web['value']['host']));
+        $path = '' === $rest ? '/' : (str_starts_with($rest, '?') ? "/{$rest}" : $rest);
+        $app = self::readAppPath($path);
+        if (!$app['ok']) {
+            return $app;
+        }
+
+        return ['ok' => true, 'value' => ['host' => $web['value']['host'], 'path' => $path, 'app' => $app['value']]];
+    }
+
+    /**
      * `payease.com` (that host only) or `*.payease.com` (every host under it, not the name itself).
      *
      * @return DomainPattern|null

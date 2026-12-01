@@ -6,19 +6,22 @@ namespace Clikgate\Signing;
 
 /**
  * What an approval callback is asked about: the request as Clikgate sent it, with the hash that names its
- * documents, and the two answers that are tied to exactly these documents, ready to return.
+ * documents, and the two ways to answer for the documents a person decided about.
  *
  * ```php
  * 'approve' => function (ApprovalRequest $request): array|string {
- *     $decision = $myApprovals->find($request->documentsSha256);   // keep decisions by the hash, never by the ID alone
- *     return match ($decision) {
- *         'yes' => $request->approve('ada@example.com'),
- *         'no' => $request->refuse('ada@example.com'),
+ *     // Your tool keeps each decision with the hash of the documents the person saw, never by the ID alone
+ *     $decision = $myApprovals->find($request->id);
+ *     return match ($decision?->answer) {
+ *         'yes' => $request->approve($decision->documentsSha256, $decision->by),
+ *         'no' => $request->refuse($decision->documentsSha256, $decision->by),
  *         default => 'pending',
  *     };
  * },
  * ```
  *
+ * `approve()` and `refuse()` take the hash your tool stored when the person decided: the answer counts only when
+ * it is the hash of the documents in front of the signer now, so a decision can never move to other documents.
  * The bare words `approved` and `refused`, and an answer for other documents, count as `pending`. Reading it as an
  * array (`$request['documents_sha256']`) gives the fields by their names in the request.
  *
@@ -47,29 +50,33 @@ final class ApprovalRequest implements \ArrayAccess, \JsonSerializable
     ) {}
 
     /**
-     * `['decision' => 'approved', 'documents_sha256' => …]` for exactly these documents.
+     * `['decision' => 'approved', 'documents_sha256' => …]` for the documents your tool approved: `$documentsSha256`
+     * is the hash it stored when the person decided. Without a hash the answer names nothing and counts for nothing.
      *
-     * @return array{decision: string, documents_sha256: string, approver?: string}
+     * @return array{decision: string, documents_sha256?: string, approver?: string}
      */
-    public function approve(?string $approver = null): array
+    public function approve(?string $documentsSha256, ?string $approver = null): array
     {
-        return $this->tied('approved', $approver);
+        return self::tied('approved', $documentsSha256, $approver);
     }
 
     /**
-     * `['decision' => 'refused', 'documents_sha256' => …]` for exactly these documents.
+     * `['decision' => 'refused', 'documents_sha256' => …]`, in the same way.
      *
-     * @return array{decision: string, documents_sha256: string, approver?: string}
+     * @return array{decision: string, documents_sha256?: string, approver?: string}
      */
-    public function refuse(?string $approver = null): array
+    public function refuse(?string $documentsSha256, ?string $approver = null): array
     {
-        return $this->tied('refused', $approver);
+        return self::tied('refused', $documentsSha256, $approver);
     }
 
-    /** @return array{decision: string, documents_sha256: string, approver?: string} */
-    private function tied(string $decision, ?string $approver): array
+    /** @return array{decision: string, documents_sha256?: string, approver?: string} */
+    private static function tied(string $decision, ?string $documentsSha256, ?string $approver): array
     {
-        $answer = ['decision' => $decision, 'documents_sha256' => $this->documentsSha256];
+        $answer = ['decision' => $decision];
+        if (null !== $documentsSha256) {
+            $answer['documents_sha256'] = $documentsSha256;
+        }
 
         return null === $approver ? $answer : $answer + ['approver' => $approver];
     }

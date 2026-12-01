@@ -35,6 +35,8 @@ final class Signer
 {
     public const VERSION = '1.0.0';
     public const AUTOMATIC_WARNING = 'Clikgate signing is in automatic mode: every request from Clikgate is signed without being checked. That protects you from attacks on the network, not from misuse of a Clikgate account or of Clikgate itself.';
+    /** The warning a start carries while a wildcard is an allowed web domain and no link domain is listed. */
+    public const WILDCARD_WARNING = 'Clikgate signing: "web.domains" allows every host under a domain, and "web.link_domains" lists none. If Clikgate serves links on a host of yours (go.example.com), list it under "web.link_domains": where such a link leads is decided when it is opened, and a web button on it would not be signed with its destination.';
     /** The warning a start carries while any app page may be opened and none is listed. */
     public const OPEN_PATHS_WARNING = 'Clikgate signing: your signing settings list no app pages, so a message may open any page of your app, with whatever its path holds. If a page of your app takes a value from its path (a recipient, an amount), list your pages under "app.paths" and set "app.other_paths: refuse".';
     /** The Unicode version and the version of the tables the text rules use, as every answer names them. */
@@ -52,6 +54,8 @@ final class Signer
     private array $recent = [];
     /** @var array<string, int> requests an approval link was sent for by this process, with the second each was sent */
     private array $notified = [];
+    /** @var array<string, int> requests that were told they wait for their link, with the second each was last told */
+    private array $waitingForLink = [];
     private readonly LoggerInterface $logger;
 
     /**
@@ -344,7 +348,8 @@ final class Signer
                 throw new SigningConfigurationException('signing_rules_invalid', "The signing settings file can't be read: {$path}");
             }
 
-            return ['rules' => RulesFile::parse($bytes), 'name' => RulesFile::redact($path)];
+            // The file was read and is a settings file: its path is shown whole. A path is not a secret
+            return ['rules' => RulesFile::parse($bytes), 'name' => RulesFile::redactKeys($path)];
         } catch (RulesException $e) {
             throw new SigningConfigurationException('signing_rules_invalid', $e->getMessage(), $e);
         }
@@ -456,7 +461,7 @@ final class Signer
     {
         $key = $options['requestKey'] ?? (self::env($options)['CLIKGATE_SIGNING_REQUEST_KEY'] ?? null);
         if (null !== $key && '' !== $key && (!\is_string($key) || 1 !== preg_match('/^cgrk_[a-z2-7]{52}$/D', $key))) {
-            throw new SigningConfigurationException('signing_request_key_invalid', 'signing.request_key must be the request key from Settings › Signing (it starts with cgrk_)');
+            throw new SigningConfigurationException('signing_request_key_invalid', 'signing.request_key must be the request key from Settings › Signing (it starts with "cgrk" and an underscore)');
         }
     }
 
@@ -629,16 +634,23 @@ final class Signer
     }
 
     /**
-     * Logs the start-up line, and the warnings a set-up carries: automatic mode, and app pages left open. Called
-     * once per process by whatever starts the signer, when the first way for requests to arrive starts.
+     * Logs the start-up line, and the warnings a set-up carries: automatic mode, app pages left open, and a
+     * wildcard web domain with no link domain listed. Called once per process by whatever starts the signer, when
+     * the first way for requests to arrive starts.
      */
     public function announce(?string $transport = null): void
     {
         $this->logger->info($this->startupLine($transport), ['clikgate_code' => 'signing_on']);
         if ('automatic' === $this->rules->mode) {
             $this->logger->warning(self::AUTOMATIC_WARNING, ['clikgate_code' => 'signing_automatic_mode']);
-        } elseif ([] === $this->rules->paths && 'allow' === $this->rules->otherPaths) {
+
+            return;
+        }
+        if ([] === $this->rules->paths && 'allow' === $this->rules->otherPaths) {
             $this->logger->warning(self::OPEN_PATHS_WARNING, ['clikgate_code' => 'signing_app_paths_open']);
+        }
+        if ([] === $this->rules->linkDomains && [] !== array_filter($this->rules->domains, static fn(array $domain): bool => $domain['subdomains'])) {
+            $this->logger->warning(self::WILDCARD_WARNING, ['clikgate_code' => 'signing_wildcard_without_link_domains']);
         }
     }
 
@@ -712,7 +724,8 @@ final class Signer
         if ('api_key' === $publisher['type']) {
             return null === $roles ? null === $emailDomains : \in_array('api_key', $roles, true);
         }
-        if (null !== $roles && !\in_array($publisher['role'] ?? '', $roles, true)) {
+        // The word `api_key` in the list stands for API keys: a user whose role has that name is not let in by it
+        if (null !== $roles && ('api_key' === ($publisher['role'] ?? null) || !\in_array($publisher['role'] ?? '', $roles, true))) {
             return false;
         }
         if (null !== $emailDomains) {
@@ -728,9 +741,11 @@ final class Signer
 
     /**
      * The hourly limit counts requests, not offers: a request that was counted, or that comes back with this
-     * signer's own state token because it is waiting for approval, is never counted again.
+     * signer's own state token because it is waiting for approval, is never counted again. A request is its ID
+     * together with its documents: whoever sends the requests chooses the ID, so the same ID with other documents
+     * is another request.
      */
-    private function withinLimit(SigningRequest $request, int $nowSeconds, bool $waiting): bool
+    private function withinLimit(SigningRequest $request, string $digest, int $nowSeconds, bool $waiting): bool
     {
         $limit = $this->rules->requestsPerHour;
         if (0 === $limit) {
@@ -742,13 +757,14 @@ final class Signer
             }
             unset($this->recent[$id]);
         }
-        if ($waiting || isset($this->recent[$request->id])) {
+        $key = "{$request->id}:{$digest}";
+        if ($waiting || isset($this->recent[$key])) {
             return true;
         }
         if (\count($this->recent) >= $limit) {
             return false;
         }
-        $this->recent[$request->id] = $nowSeconds;
+        $this->recent[$key] = $nowSeconds;
 
         return true;
     }
@@ -819,7 +835,7 @@ final class Signer
         }
         $keys = $this->signingKeys($request->mode);
         $digest = Documents::documentsDigest($request->documents);
-        if (!$this->withinLimit($request, $now, Approval::isHeldAlready($request, $digest, $keys))) {
+        if (!$this->withinLimit($request, $digest, $now, Approval::isHeldAlready($request, $digest, $keys))) {
             return $this->refused($request->id, [Reasons::rateLimited()]);
         }
 
@@ -839,13 +855,15 @@ final class Signer
             }
         } else {
             $given = $request->info->get('link_domains');
-            $linkDomains = \array_slice(array_values(array_filter(\is_array($given) ? $given : [], 'is_string')), 0, 50);
-            $maxSeconds = $this->rules->maxDays * 86_400;
+            $linkDomains = array_values(array_filter(\is_array($given) ? $given : [], 'is_string'));
+            // Both window limits leave room for clocks that differ
+            $maxSeconds = $this->rules->maxDays * 86_400 + Documents::CLOCK_SECONDS;
+            $maxStartSeconds = $this->rules->maxStartDays * 86_400 + Documents::CLOCK_SECONDS;
             foreach ($request->documents as $index => $text) {
                 if (\count($found) >= Reasons::MAX_REASONS) {
                     break;
                 }
-                $document = Documents::readMessageDocument($text);
+                $document = Documents::readMessageDocument($text, 'request');
                 if (!$document['ok']) {
                     // A setup check where a message belongs is a request that doesn't hold together
                     $found[] = 'setup_check' === Documents::documentType($text) ? Reasons::invalidDocument(['document' => $index, 'path' => '/type']) : self::problem($document['problem'], $index);
@@ -855,6 +873,9 @@ final class Signer
                 $notAfter = $d->get('not_after');
                 $notBefore = $d->get('not_before');
                 $preview = false !== $d->get('preview');
+                // A published message is signed for a limited time, and not long before it starts; a preview has no
+                // window of its own (the signer writes its end when it signs)
+                $windowed = $enforce && !$preview;
                 $where = ['document' => $index, 'path' => '/not_after'];
                 if ($d->get('org') !== $request->organizationId) {
                     $found[] = Reasons::organizationMismatch(['document' => $index, 'path' => '/org']);
@@ -864,12 +885,12 @@ final class Signer
                     $found[] = Reasons::invalidDocument(['document' => $index, 'path' => '/preview']);
                 } elseif (\is_int($notAfter) && $notAfter <= $now) {
                     $found[] = Reasons::alreadyEnded($where);
-                } elseif ($preview && 'live' === $d->get('mode') && \is_int($notAfter) && $notAfter - $now > Documents::LIVE_PREVIEW_SECONDS + Documents::LIVE_PREVIEW_CLOCK_SECONDS) {
-                    // A preview in a Live app is for one phone and half an hour, in every mode: that is what makes it a preview
-                    $found[] = Reasons::previewTooLong($where);
-                } elseif ($enforce && (!\is_int($notAfter) || $notAfter - max($now, \is_int($notBefore) ? $notBefore : $now) > $maxSeconds)) {
+                } elseif ($windowed && (!\is_int($notAfter) || $notAfter - max($now, \is_int($notBefore) ? $notBefore : $now) > $maxSeconds)) {
                     // A signature is good for a limited time: a message with no end, or a longer one, is asked for again
                     $found[] = Reasons::windowTooLong($where, $this->rules->maxDays);
+                } elseif ($windowed && \is_int($notBefore) && $notBefore - $now > $maxStartSeconds) {
+                    // And it is not signed long before it starts: the rules that count are the ones in force near that time
+                    $found[] = Reasons::startTooFar(['document' => $index, 'path' => '/not_before'], $this->rules->maxStartDays);
                 } else {
                     foreach (MessageCheck::check($d, $this->rules, $index, $enforce, ['linkDomains' => $linkDomains]) as $reason) {
                         $found[] = $reason;
@@ -911,7 +932,19 @@ final class Signer
                 $this->rules->links,
                 self::env($this->options()),
                 $http instanceof Http ? $http : new NoHttp(),
-                fn(string $code, string $message) => $this->logger->warning("Clikgate signing: {$message}", ['clikgate_code' => $code]),
+                function (string $code, string $message) use ($request, $digest, $now): void {
+                    // A request that waits for its link is offered again every minute: it is told once an hour
+                    if ('approval_links_limit' === $code) {
+                        $key = "{$request->id}:{$digest}";
+                        $told = $this->waitingForLink[$key] ?? null;
+                        if (null !== $told && $told > $now - 3600) {
+                            return;
+                        }
+                        self::forget($this->waitingForLink, $now);
+                        $this->waitingForLink[$key] = $now;
+                    }
+                    $this->logger->warning("Clikgate signing: {$message}", ['clikgate_code' => $code]);
+                },
                 $this->notifiedMemory(),
             ));
             if ('refused' === $outcome['outcome']) {
@@ -933,8 +966,13 @@ final class Signer
         }
 
         $signatures = [];
+        // A preview lasts half an hour from the moment it is signed, however long it waited for a person: its end
+        // is written now, into the text that is signed, and the answer carries that text
+        $preview = 'preview' === $request->purpose;
+        $previewEnd = $this->nowSeconds() + Documents::PREVIEW_SECONDS;
+        $signedDocuments = $preview ? array_map(static fn(string $text): string => Documents::previewWithEnd($text, $previewEnd), $request->documents) : $request->documents;
         try {
-            foreach ($request->documents as $text) {
+            foreach ($signedDocuments as $text) {
                 $forDocument = [];
                 foreach ($keys as $key) {
                     $forDocument[] = Signatures::signDocument($key, $purpose, $text);
@@ -951,7 +989,33 @@ final class Signer
             throw new SigningUnavailableException($why, 0, $e);
         }
 
-        return ['protocol' => 1, 'id' => $request->id, 'status' => 'signed', 'signatures' => $signatures, 'signer' => $this->info()];
+        return $preview
+            ? ['protocol' => 1, 'id' => $request->id, 'status' => 'signed', 'signatures' => $signatures, 'signed_documents' => $signedDocuments, 'signer' => $this->info()]
+            : ['protocol' => 1, 'id' => $request->id, 'status' => 'signed', 'signatures' => $signatures, 'signer' => $this->info()];
+    }
+
+    /**
+     * Makes room in a memory of what happened when: what is older than an hour goes first, then the oldest
+     * entries. What happened in the last hour is never forgotten for the sake of room, so an hourly count stays right.
+     *
+     * @param array<string, int> $memory
+     */
+    private static function forget(array &$memory, int $nowSeconds): void
+    {
+        if (\count($memory) < self::MAX_NOTIFIED) {
+            return;
+        }
+        foreach ($memory as $key => $at) {
+            if ($at <= $nowSeconds - 3600) {
+                unset($memory[$key]);
+            }
+        }
+        foreach (array_keys($memory) as $key) {
+            if (\count($memory) < self::MAX_NOTIFIED) {
+                break;
+            }
+            unset($memory[$key]);
+        }
     }
 
     /** What this process remembers of the approval links it sent: which requests, and when. */
@@ -960,9 +1024,7 @@ final class Signer
         return new NotifiedMemory(
             fn(string $key): bool => isset($this->notified[$key]),
             function (string $key, int $nowSeconds): void {
-                if (\count($this->notified) >= self::MAX_NOTIFIED) {
-                    $this->notified = [];
-                }
+                self::forget($this->notified, $nowSeconds);
                 $this->notified[$key] = $nowSeconds;
             },
             function (int $nowSeconds): int {
