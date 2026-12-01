@@ -416,6 +416,11 @@ function edges() {
   contact('amount.a_last_group_of_two_after_the_same_separator', 'NGN 1.500.000.50', [number('1.500.000.50')]);
   contact('amount.a_decimal_part_of_a_number_in_one_group', 'NGN 2500000.50', []);
   contact('amount.a_decimal_part_of_three_digits', 'NGN 2500000.505', [number('2500000.505')]);
+  // A "+" takes the excuses away only directly before the first group; between two groups it is a sign like any other
+  contact('number.a_plus_between_the_groups_of_a_date', 'On 12+31+2026', []);
+  contact('number.a_plus_before_the_first_group_of_a_date', 'On +12 31 2026', [number('+12 31 2026')]);
+  // A prefix counts only directly against the digits
+  contact('amount.a_prefix_and_a_space_before_the_digits', 'n 2500000', [number('2500000')]);
   // A carriage return and its line feed are one line break inside a number
   contact('number.ten_digits_over_a_carriage_return_and_its_line_feed', 'Ref 12345\r\n67890', [number('12345\r\n67890')]);
   contact('number.ten_digits_over_a_line_feed_and_a_carriage_return', 'Ref 12345\n\r67890', []);

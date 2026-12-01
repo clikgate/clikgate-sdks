@@ -197,6 +197,9 @@ async function requests() {
     ['refused.link_domains_that_are_no_list', live, request([small], { info: { link_domains: 'go.payease.com' } }), 'refused', ['invalid_request']],
     ['signed.link_domains_given_as_null', live, request([small], { info: { link_domains: null } }), 'signed', []],
     ['refused.setup_check_among_messages', live, request([small, check('live')]), 'refused', ['invalid_document']],
+    // A setup check is a request like any other: it carries a publisher, which is read and then not looked at
+    ['refused.setup_check_without_a_publisher', all, request([check('live')], { purpose: 'setup_check', publisher: undefined }), 'refused', ['invalid_request']],
+    ['refused.two_setup_checks_in_one_request', all, request([check('live'), check('live')], { purpose: 'setup_check' }), 'refused', ['invalid_request']],
     ['refused.message_in_a_setup_check', live, request([small], { purpose: 'setup_check' }), 'refused', ['unsupported_document']],
     ['refused.request_expired', live, request([small], { created_at: NOW - 2000, expires_at: NOW - 1 }), 'refused', ['request_expired']],
     ['refused.no_test_key', live, request([testDoc], { mode: 'test' }), 'refused', ['no_key_for_mode']],
@@ -237,6 +240,9 @@ async function requests() {
     ['approval.test_messages_are_not_held', { ...all, settings: approval(), approve: 'pending' }, request([testDoc], { mode: 'test' }), 'signed', []],
     ['approval.test_messages_held_when_asked', { ...all, settings: approval('approval:\n  test_messages: true\n'), approve: 'pending' }, request([testDoc], { mode: 'test' }), 'held', []],
     ['approval.setup_check_is_never_held', { ...all, settings: approval(), approve: 'pending' }, request([check('live')], { purpose: 'setup_check' }), 'signed', []],
+    // A preview in a test build is a Test request: it waits only when Test messages do
+    ['approval.test_preview_is_not_held', { ...all, settings: approval(), approve: 'pending' }, request([previewDoc], { mode: 'test', purpose: 'preview' }), 'signed', []],
+    ['approval.test_preview_held_when_test_messages_are', { ...all, settings: approval('approval:\n  test_messages: true\n'), approve: 'pending' }, request([previewDoc], { mode: 'test', purpose: 'preview' }), 'held', []],
     ['approval.decision_token_handed_in', { ...live, settings: approval(), approve: 'pending' }, request([small], { approvals: [approvedToken] }), 'signed', []],
     ['approval.decision_token_for_other_documents', { ...live, settings: approval(), approve: 'pending' }, request([small], { approvals: [otherToken] }), 'held', []],
     ['approval.decision_token_signed_by_a_stranger', { ...live, settings: approval(), approve: 'pending' }, request([small], { approvals: [strangerToken] }), 'held', []],

@@ -282,6 +282,58 @@
       }
     },
     {
+      "name": "a_key_reference_that_only_starts_like_one",
+      "yaml": "keys:\n  live: gcp-kms://not-a-full-reference\n",
+      "settings": {
+        "mode": "rules",
+        "organization": null,
+        "web": {
+          "domains": [],
+          "link_domains": [],
+          "parameters": []
+        },
+        "app": {
+          "schemes": [],
+          "paths": [],
+          "other_paths": "allow"
+        },
+        "custom_actions": [],
+        "placeholders": [
+          "first_name_of_referrer",
+          "campaign_name",
+          "partner_display_name",
+          "reward_amount",
+          "goal_progress"
+        ],
+        "translation_keys": [],
+        "languages": null,
+        "publishers": {
+          "email_domains": null,
+          "roles": null
+        },
+        "approval": {
+          "test_messages": false,
+          "live_previews": true,
+          "timeout_hours": 72,
+          "webhook": null,
+          "links": null
+        },
+        "limits": {
+          "requests_per_hour": 0,
+          "max_days": 90,
+          "max_start_days": 30
+        },
+        "keys": {
+          "live": [
+            "gcp-kms://not-a-full-reference"
+          ],
+          "backup": [],
+          "test": []
+        },
+        "public_keys": []
+      }
+    },
+    {
       "name": "the_largest_numbers",
       "yaml": "limits:\n  requests_per_hour: 1000000\n  max_days: 90\n  max_start_days: 365\napproval:\n  timeout_hours: 720\n",
       "settings": {
@@ -1907,6 +1959,14 @@
       "error": {
         "line": 1,
         "message": "signing settings, line 1: \"mode\" must be one of: rules, approval, automatic"
+      }
+    },
+    {
+      "name": "comment_after_a_tab_after_a_quoted_value",
+      "yaml": "organization: \"org_1\"\t# ours\n",
+      "error": {
+        "line": 1,
+        "message": "signing settings, line 1: a quoted value must end with its quote and nothing after it"
       }
     },
     {
@@ -5002,6 +5062,154 @@
       "document": "{\"apps\":\"all\",\"message\":{\"assets\":{},\"content\":{\"root\":{\"children\":[{\"action\":{\"path\":\"/wallet/fund?amount={campaign_name}\",\"type\":\"deep_link\"},\"id\":\"b\",\"text\":\"cta\",\"type\":\"button\"}],\"id\":\"root\",\"type\":\"container\"},\"schema_version\":1},\"links\":{},\"schema_version\":1,\"translations\":{}},\"message_id\":\"iam_01JE0000000000000000000010\",\"mode\":\"live\",\"not_after\":null,\"not_before\":null,\"org\":\"org_01JE0000000000000000000000\",\"preview\":false,\"type\":\"inapp_message\",\"v\":1,\"variant\":null,\"version\":1}",
       "enforce": true,
       "reasons": []
+    },
+    {
+      "name": "structure.web_action_with_a_wrong_option_on_a_domain_that_is_not_allowed",
+      "settings": null,
+      "link_domains": [],
+      "document": "{\"apps\":\"all\",\"message\":{\"assets\":{},\"content\":{\"root\":{\"children\":[{\"action\":{\"open_in\":\"tab\",\"type\":\"web\",\"url\":\"https://evil.example/\"},\"id\":\"b\",\"text\":\"cta\",\"type\":\"button\"}],\"id\":\"root\",\"type\":\"container\"},\"schema_version\":1},\"links\":{},\"schema_version\":1,\"translations\":{}},\"message_id\":\"iam_01JE0000000000000000000010\",\"mode\":\"live\",\"not_after\":null,\"not_before\":null,\"org\":\"org_01JE0000000000000000000000\",\"preview\":false,\"type\":\"inapp_message\",\"v\":1,\"variant\":null,\"version\":1}",
+      "enforce": true,
+      "reasons": [
+        {
+          "code": "domain_not_allowed",
+          "message": "Link not on your allowed domains: evil.example",
+          "document": 0,
+          "path": "/message/content/root/children/0/action/url",
+          "value": "evil.example"
+        },
+        {
+          "code": "invalid_action",
+          "message": "This button's action isn't set up correctly",
+          "document": 0,
+          "path": "/message/content/root/children/0/action/open_in"
+        }
+      ]
+    },
+    {
+      "name": "settings.custom_action_not_listed_with_a_value_of_the_wrong_kind",
+      "settings": "# clikgate-signing.yaml\nversion: 1\nmode: rules\norganization: org_01JE0000000000000000000000\n\nweb:\n  domains: [payease.com, \"*.payease.com\"]\n  link_domains: [go.payease.com]\n  parameters: [ref]\n\napp:\n  schemes: [payease]\n  paths:\n    - /wallet/fund?amount=\n    - /offers/*\n    - /product/*?ref=&size=\n  other_paths: refuse\n\ncustom_actions:\n  - open_kyc\n  - open_offer?offer_id=\n\ntext:\n  secret_requests:\n    languages: [en, pcm, fr]\n    secret_words: [\"wallet key\"]\n  blocked_words: [\"jackpot\"]\n  allowed_phrases: [\"Confirm your BVN to upgrade\"]\n  contact_details: [\"0700 729 3273\", \"help@payease.com\", \"*737#\", \"@payease\"]\n  placeholders: [campaign_name, first_name_of_referrer]\n  translation_keys: [onboarding.title, \"promo.*\"]\n\nlanguages: [en, yo, fr]\n\npublishers:\n  email_domains: [payease.com]\n  roles: [owner, admin, marketing]\n\nlimits:\n  requests_per_hour: 600\n",
+      "link_domains": [],
+      "document": "{\"apps\":\"all\",\"message\":{\"assets\":{},\"content\":{\"root\":{\"children\":[{\"action\":{\"key\":\"open_camera\",\"type\":\"custom\",\"values\":{\"a\":[\"x\"]}},\"id\":\"b\",\"text\":\"cta\",\"type\":\"button\"}],\"id\":\"root\",\"type\":\"container\"},\"schema_version\":1},\"links\":{},\"schema_version\":1,\"translations\":{}},\"message_id\":\"iam_01JE0000000000000000000010\",\"mode\":\"live\",\"not_after\":null,\"not_before\":null,\"org\":\"org_01JE0000000000000000000000\",\"preview\":false,\"type\":\"inapp_message\",\"v\":1,\"variant\":null,\"version\":1}",
+      "enforce": true,
+      "reasons": [
+        {
+          "code": "custom_action_not_allowed",
+          "message": "Custom action not on your allowed list: open_camera",
+          "document": 0,
+          "path": "/message/content/root/children/0/action/key",
+          "value": "open_camera"
+        }
+      ]
+    },
+    {
+      "name": "order.in_a_link_a_web_address_that_is_no_text_does_not_stop_the_page",
+      "settings": "# clikgate-signing.yaml\nversion: 1\nmode: rules\norganization: org_01JE0000000000000000000000\n\nweb:\n  domains: [payease.com, \"*.payease.com\"]\n  link_domains: [go.payease.com]\n  parameters: [ref]\n\napp:\n  schemes: [payease]\n  paths:\n    - /wallet/fund?amount=\n    - /offers/*\n    - /product/*?ref=&size=\n  other_paths: refuse\n\ncustom_actions:\n  - open_kyc\n  - open_offer?offer_id=\n\ntext:\n  secret_requests:\n    languages: [en, pcm, fr]\n    secret_words: [\"wallet key\"]\n  blocked_words: [\"jackpot\"]\n  allowed_phrases: [\"Confirm your BVN to upgrade\"]\n  contact_details: [\"0700 729 3273\", \"help@payease.com\", \"*737#\", \"@payease\"]\n  placeholders: [campaign_name, first_name_of_referrer]\n  translation_keys: [onboarding.title, \"promo.*\"]\n\nlanguages: [en, yo, fr]\n\npublishers:\n  email_domains: [payease.com]\n  roles: [owner, admin, marketing]\n\nlimits:\n  requests_per_hour: 600\n",
+      "link_domains": [],
+      "document": "{\"apps\":\"all\",\"message\":{\"assets\":{},\"content\":{\"root\":{\"children\":[],\"id\":\"root\",\"type\":\"container\"},\"schema_version\":1},\"links\":{\"lnk_1\":{\"deep_link\":{\"data\":{\"note\":\"Call 0803 123 4567\"},\"path\":\"/home\"},\"web_url\":5}},\"schema_version\":1,\"translations\":{}},\"message_id\":\"iam_01JE0000000000000000000010\",\"mode\":\"live\",\"not_after\":null,\"not_before\":null,\"org\":\"org_01JE0000000000000000000000\",\"preview\":false,\"type\":\"inapp_message\",\"v\":1,\"variant\":null,\"version\":1}",
+      "enforce": true,
+      "reasons": [
+        {
+          "code": "invalid_link",
+          "message": "A Clikgate link's destination can't be signed: lnk_1",
+          "document": 0,
+          "path": "/message/links/lnk_1/web_url",
+          "value": "lnk_1"
+        },
+        {
+          "code": "path_not_allowed",
+          "message": "App page not on your allowed paths: /home",
+          "document": 0,
+          "path": "/message/links/lnk_1/deep_link/path",
+          "value": "/home"
+        },
+        {
+          "code": "contact_details",
+          "message": "The text has a phone or account number: 0803 123 4567",
+          "document": 0,
+          "path": "/message/links/lnk_1/deep_link/data/note",
+          "value": "0803 123 4567",
+          "kind": "phone_or_account_number"
+        }
+      ]
+    },
+    {
+      "name": "order.in_a_link_the_texts_are_read_when_the_page_does_not_read",
+      "settings": null,
+      "link_domains": [],
+      "document": "{\"apps\":\"all\",\"message\":{\"assets\":{},\"content\":{\"root\":{\"children\":[],\"id\":\"root\",\"type\":\"container\"},\"schema_version\":1},\"links\":{\"lnk_1\":{\"deep_link\":{\"data\":{\"note\":\"Call 0803 123 4567\"},\"path\":\"home\"},\"web_url\":null}},\"schema_version\":1,\"translations\":{}},\"message_id\":\"iam_01JE0000000000000000000010\",\"mode\":\"live\",\"not_after\":null,\"not_before\":null,\"org\":\"org_01JE0000000000000000000000\",\"preview\":false,\"type\":\"inapp_message\",\"v\":1,\"variant\":null,\"version\":1}",
+      "enforce": true,
+      "reasons": [
+        {
+          "code": "invalid_address",
+          "message": "This app page can't be used: home",
+          "document": 0,
+          "path": "/message/links/lnk_1/deep_link/path",
+          "value": "home"
+        },
+        {
+          "code": "contact_details",
+          "message": "The text has a phone or account number: 0803 123 4567",
+          "document": 0,
+          "path": "/message/links/lnk_1/deep_link/data/note",
+          "value": "0803 123 4567",
+          "kind": "phone_or_account_number"
+        }
+      ]
+    },
+    {
+      "name": "defaults.app_page_with_a_number_in_a_value",
+      "settings": null,
+      "link_domains": [],
+      "document": "{\"apps\":\"all\",\"message\":{\"assets\":{},\"content\":{\"root\":{\"children\":[{\"action\":{\"path\":\"/transfer/123?to=4567890\",\"type\":\"deep_link\"},\"id\":\"b\",\"text\":\"cta\",\"type\":\"button\"}],\"id\":\"root\",\"type\":\"container\"},\"schema_version\":1},\"links\":{},\"schema_version\":1,\"translations\":{}},\"message_id\":\"iam_01JE0000000000000000000010\",\"mode\":\"live\",\"not_after\":null,\"not_before\":null,\"org\":\"org_01JE0000000000000000000000\",\"preview\":false,\"type\":\"inapp_message\",\"v\":1,\"variant\":null,\"version\":1}",
+      "enforce": true,
+      "reasons": [
+        {
+          "code": "parameter_not_allowed",
+          "message": "The app page /transfer/123 can't carry \"to\"",
+          "document": 0,
+          "path": "/message/content/root/children/0/action/path",
+          "value": "to"
+        }
+      ]
+    },
+    {
+      "name": "defaults.app_page_with_two_values",
+      "settings": null,
+      "link_domains": [],
+      "document": "{\"apps\":\"all\",\"message\":{\"assets\":{},\"content\":{\"root\":{\"children\":[{\"action\":{\"path\":\"/wallet/fund?a=1&b=2\",\"type\":\"deep_link\"},\"id\":\"b\",\"text\":\"cta\",\"type\":\"button\"}],\"id\":\"root\",\"type\":\"container\"},\"schema_version\":1},\"links\":{},\"schema_version\":1,\"translations\":{}},\"message_id\":\"iam_01JE0000000000000000000010\",\"mode\":\"live\",\"not_after\":null,\"not_before\":null,\"org\":\"org_01JE0000000000000000000000\",\"preview\":false,\"type\":\"inapp_message\",\"v\":1,\"variant\":null,\"version\":1}",
+      "enforce": true,
+      "reasons": [
+        {
+          "code": "parameter_not_allowed",
+          "message": "The app page /wallet/fund can't carry \"a\"",
+          "document": 0,
+          "path": "/message/content/root/children/0/action/path",
+          "value": "a"
+        },
+        {
+          "code": "parameter_not_allowed",
+          "message": "The app page /wallet/fund can't carry \"b\"",
+          "document": 0,
+          "path": "/message/content/root/children/0/action/path",
+          "value": "b"
+        }
+      ]
+    },
+    {
+      "name": "links.app_link_in_its_web_form_that_is_no_web_address",
+      "settings": null,
+      "link_domains": [],
+      "document": "{\"apps\":\"all\",\"message\":{\"assets\":{},\"content\":{\"root\":{\"children\":[{\"action\":{\"path\":\"https://payease.com@evil.example/x\",\"type\":\"deep_link\"},\"id\":\"b\",\"text\":\"cta\",\"type\":\"button\"}],\"id\":\"root\",\"type\":\"container\"},\"schema_version\":1},\"links\":{},\"schema_version\":1,\"translations\":{}},\"message_id\":\"iam_01JE0000000000000000000010\",\"mode\":\"live\",\"not_after\":null,\"not_before\":null,\"org\":\"org_01JE0000000000000000000000\",\"preview\":false,\"type\":\"inapp_message\",\"v\":1,\"variant\":null,\"version\":1}",
+      "enforce": true,
+      "reasons": [
+        {
+          "code": "invalid_address",
+          "message": "This web address can't be used: https://payease.com@evil.example/x",
+          "document": 0,
+          "path": "/message/content/root/children/0/action/path",
+          "value": "https://payease.com@evil.example/x"
+        }
+      ]
     },
     {
       "name": "links.app_link_on_the_link_domain_with_a_value",

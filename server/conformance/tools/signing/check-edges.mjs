@@ -118,6 +118,9 @@ const CHANGES = [
   ['a currency word counts with a digit against it, after the number', 'text.js', 'if (!isDigit(chars[end]) && CURRENCY_WORDS.includes(', 'if (CURRENCY_WORDS.includes('],
   ['a last group of two digits is always a decimal part', 'text.js', '&& tail.length <= 2 && (groups.length === 2 || last !== separators[0])) {', '&& tail.length <= 2) {'],
   ['a carriage return and its line feed are two line breaks inside a number', 'text.js', "if (!(char === '\\n' && chars[next - 1] === '\\r'))\n                        breaks += 1;", 'breaks += 1;'],
+  ['a plus between two groups takes the excuses of a number away', 'text.js', "bracketAfter.push(between.includes('(') || between.includes(')'));", "bracketAfter.push(between.includes('(') || between.includes(')') || between.includes('+'));"],
+  ['a currency prefix counts after a space', 'text.js', '(!spaced && CURRENCY_PREFIXES.includes(word))', 'CURRENCY_PREFIXES.includes(word)'],
+  ['an entry of a request is reported with the spaces at its ends', 'text.js', 'return { written: trimSpaces(exact ? written.slice(1) : written), kind: first.kind,', 'return { written: exact ? written.slice(1) : written, kind: first.kind,'],
   // Placeholders
   ['a name brings three digits', 'data.js', 'campaign_name: { words: true, digits: 4 },', 'campaign_name: { words: true, digits: 3 },'],
   ['a name brings five digits', 'data.js', 'campaign_name: { words: true, digits: 4 },', 'campaign_name: { words: true, digits: 5 },'],
@@ -135,6 +138,7 @@ const CHANGES = [
     '{\n                this.add(reasons.languageNotAllowed(this.at(groupPath, outer), outer));\n                continue;\n            }',
   ],
   ['the values of a custom action that is not listed are read', 'rules.js', "this.add(reasons.customActionNotAllowed(this.at(pointer(path, 'key')), key));\n            return;", "this.add(reasons.customActionNotAllowed(this.at(pointer(path, 'key')), key));"],
+  ['the digits of a page are counted in what it carries too', 'rules.js', 'if (digitCount(written) >= 7)', "if (digitCount(written + value.parameters.map((parameter) => parameter.value).join('')) >= 7)"],
   ['the value of a reason is not cut', 'reasons.js', 'reason.value = cut(extra.value);', 'reason.value = extra.value;'],
   // What a phone accepts and shows
   ['an amount of 23 characters at most', 'verify.js', 'points.length > 24)', 'points.length > 23)'],
@@ -157,6 +161,12 @@ const CHANGES = [
   ['a wait of exactly the timeout has timed out', 'approval.js', 'if (context.nowSeconds - heldSince > context.timeoutHours * 3600)', 'if (context.nowSeconds - heldSince >= context.timeoutHours * 3600)'],
   ['a wait a second over the timeout goes on', 'approval.js', 'if (context.nowSeconds - heldSince > context.timeoutHours * 3600)', 'if (context.nowSeconds - heldSince > context.timeoutHours * 3600 + 1)'],
   ['invisible characters stay in a chat message', 'approval.js', 'if (codePoint < 0x80 || !inRanges(codePoint, FOLD_REMOVE))\n            visible += char;', 'visible += char;'],
+  [
+    'a preview in a test build waits like one in the store app',
+    'engine.js',
+    "const waits = request.mode === 'test' ? this.rules.approval.testMessages : request.purpose !== 'preview' || this.rules.approval.livePreviews;",
+    "const waits = request.purpose === 'preview' ? this.rules.approval.livePreviews : request.mode === 'test' ? this.rules.approval.testMessages : true;",
+  ],
   // The settings file
   ['a comment may follow a tab', 'rules-file.js', "else if (char === '#' && (i === 0 || text[i - 1] === ' ')) {", "else if (char === '#' && (i === 0 || text[i - 1] === ' ' || text[i - 1] === '\\t')) {"],
   ['a number may start with zeros', 'rules-file.js', '/^(0|[1-9][0-9]{0,8})$/', '/^([0-9]{1,9})$/'],

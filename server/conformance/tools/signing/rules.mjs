@@ -129,6 +129,8 @@ function text() {
     [`${HEBREW} PIN {first_name_of_referrer} .`, [`. {first_name_of_referrer} PIN ${reverse(HEBREW)}`, `${reverse(HEBREW)} PIN {first_name_of_referrer} .`], [`. {first_name_of_referrer} PIN ${HEBREW}`]],
     [`${ALEF}, - PIN`, [`PIN - ,${ALEF}`, `${ALEF}, - PIN`], [`PIN - ,${ALEF}`]],
     [`${ALEF} .${C(0x301)}! PIN`, [`PIN !.${C(0x301)} ${ALEF}`, `${ALEF} .${C(0x301)}! PIN`], [`PIN !.${C(0x301)} ${ALEF}`]],
+    // Marks at the start of a line stand before its first part: the first is a unit, and the next goes with it
+    [`${C(0x301)}${C(0x302)} PIN ${ALEF}${BET}`, [`${C(0x301)}${C(0x302)} PIN ${BET}${ALEF}`, `${BET}${ALEF} PIN ${C(0x301)}${C(0x302)}`], [`${ALEF}${BET} PIN ${C(0x301)}${C(0x302)}`]],
     // Braces around anything but one of the five names are characters like any other
     [`${ALEF}${BET} {unknown_name} ${ALEF}${BET}`, [`${BET}${ALEF} }unknown_name{ ${BET}${ALEF}`, `${BET}${ALEF} {unknown_name} ${BET}${ALEF}`], [`${ALEF}${BET} }unknown_name{ ${ALEF}${BET}`]],
   ].map(([value, fromLeft, fromRight]) => {
@@ -433,6 +435,8 @@ function text() {
     ['PayEase will never call you to request your PIN', []],
     // A request entry that a placeholder stands in for a word of is the placeholder's own request, reported once
     ['Reply {campaign_name} PIN', ['{campaign_name} … pin']],
+    // A placeholder between the pieces of a request entry: the entry is the placeholder's own request too
+    ['Call {campaign_name} with your card number', ['{campaign_name} … card number']],
     // What the reader needs asks nothing, when the reader is the one who needs it: "you" starts its clause
     ['All you need is your BVN', []],
     ["Here is what you'll need: your PIN and your BVN", []],
@@ -469,6 +473,11 @@ function text() {
     // A language's own marked word is no secret; a secret of two words that starts with one still is
     { name: 'a_marked_word_at_the_start_of_a_secret_of_two_words', text: 'Tẹ sọ code rẹ', languages: ['yo'], secret_words: ['so code'], request_words: [], allowed_phrases: [], found: ['tẹ … so code'] },
     { name: 'a_marked_word_that_is_no_secret', text: 'Tẹ sọ rẹ', languages: ['yo'], secret_words: ['so code'], request_words: [], allowed_phrases: [], found: [] },
+    // The secret at a word is the first in list order that matches there. When that is a marked word, which is
+    // no secret, a longer secret further down the list is not looked for at that word
+    { name: 'a_marked_word_that_a_later_secret_of_two_words_starts_with', text: 'Tẹ pín koodu rẹ', languages: ['yo'], secret_words: ['pin koodu'], request_words: [], allowed_phrases: [], found: [] },
+    // An entry is reported as it is written in its list, without the spaces at its ends
+    { name: 'entries_written_with_spaces_at_their_ends', text: 'Beam us your wallet key', languages: ['en'], secret_words: [' wallet key '], request_words: ['\tbeam '], allowed_phrases: [], found: ['beam … wallet key'] },
     // An allowed phrase excuses what a value may say inside it, and not a request entry that starts outside it
     { name: 'a_value_inside_an_allowed_phrase', text: 'Your {campaign_name} PIN is ready', languages: ['en'], secret_words: [], request_words: [], allowed_phrases: ['{campaign_name} PIN'], found: [] },
     { name: 'an_entry_over_a_value_that_an_allowed_phrase_excused', text: 'Text {campaign_name} PIN', languages: ['en'], secret_words: [], request_words: [], allowed_phrases: ['{campaign_name} PIN'], found: ['text us … pin'] },
@@ -519,6 +528,7 @@ function text() {
     { text: '中 奖', blocked_words: ['中奖'], allowed_phrases: [], found: ['中奖'] },
     { text: '中国人奖', blocked_words: ['中奖'], allowed_phrases: ['国人'], found: [] },
     { text: '中奖国人', blocked_words: ['中奖'], allowed_phrases: ['国人'], found: ['中奖'] },
+    { text: 'Hit the jackpot', blocked_words: [' jackpot '], allowed_phrases: [], found: ['jackpot'] },
     { text: 'Anything goes here', blocked_words: [], allowed_phrases: [], found: [] },
   ].map((item) => {
     expectEqual(core.blockedWords(item.text, core.wordList(item.blocked_words, item.allowed_phrases)), item.found, `blocked words in "${item.text}"`);
@@ -1000,6 +1010,8 @@ function settingsFiles() {
     ['document_start_after_a_comment_and_an_empty_line', '# ours\n\n---\nmode: automatic\n'],
     ['document_start_twice', '---\n---\nmode: automatic\n'],
     ['languages_in_capitals', 'languages: [EN, Yo, en-NG]\n'],
+    // A key reference is read in full when the signer starts: here it has one of the three prefixes and printable ASCII after it
+    ['a_key_reference_that_only_starts_like_one', 'keys:\n  live: gcp-kms://not-a-full-reference\n'],
     ['the_largest_numbers', 'limits:\n  requests_per_hour: 1000000\n  max_days: 90\n  max_start_days: 365\napproval:\n  timeout_hours: 720\n'],
     ['the_smallest_numbers', 'limits:\n  requests_per_hour: 0\n  max_days: 1\n  max_start_days: 0\napproval:\n  timeout_hours: 1\n'],
     ['a_full_file', SETTINGS],
@@ -1095,6 +1107,7 @@ function settingsFiles() {
     ['max_start_days_over_a_year', 'limits:\n  max_start_days: 366\n', 2],
     // A comment starts at a "#" that follows a space, not a tab
     ['comment_after_a_tab', 'mode: rules\t# ours\n', 1],
+    ['comment_after_a_tab_after_a_quoted_value', 'organization: "org_1"\t# ours\n', 1],
     // A whole number is 0, or digits that don't start with 0: no sign, no point, no other notation
     ['number_with_a_leading_zero', 'limits:\n  max_days: 007\n', 2],
     ['number_with_a_sign', 'limits:\n  max_days: +7\n', 2],
@@ -1473,6 +1486,19 @@ function checks() {
     ['settings.placeholder_not_allowed_in_an_app_page', SETTINGS, { content: button({ type: 'deep_link', path: '/wallet/fund?amount={reward_amount}' }) }, ['placeholder_not_allowed']],
     ['settings.placeholder_not_allowed_in_a_web_address', SETTINGS, { content: button({ type: 'web', url: 'https://www.payease.com/help?ref={reward_amount}' }) }, ['placeholder_not_allowed']],
     ['settings.placeholder_allowed_in_an_app_page', SETTINGS, { content: button({ type: 'deep_link', path: '/wallet/fund?amount={campaign_name}' }) }, []],
+    // Every field of an action is held to its rule, whatever the others are; of a custom action that isn't
+    // listed nothing more is looked at
+    ['structure.web_action_with_a_wrong_option_on_a_domain_that_is_not_allowed', null, { content: button({ type: 'web', url: 'https://evil.example/', open_in: 'tab' }) }, ['domain_not_allowed', 'invalid_action']],
+    ['settings.custom_action_not_listed_with_a_value_of_the_wrong_kind', SETTINGS, { content: button({ type: 'custom', key: 'open_camera', values: { a: ['x'] } }) }, ['custom_action_not_allowed']],
+    // In a link: a web address that is no text doesn't stop the page from being looked at, and the texts are
+    // read whether or not the page reads
+    ['order.in_a_link_a_web_address_that_is_no_text_does_not_stop_the_page', SETTINGS, { links: { lnk_1: { deep_link: { path: '/home', data: { note: 'Call 0803 123 4567' } }, web_url: 5 } } }, ['invalid_link', 'path_not_allowed', 'contact_details']],
+    ['order.in_a_link_the_texts_are_read_when_the_page_does_not_read', null, { links: { lnk_1: { deep_link: { path: 'home', data: { note: 'Call 0803 123 4567' } }, web_url: null } } }, ['invalid_address', 'contact_details']],
+    // The digits of a page are counted in its segments, not in what it carries; each value is refused by itself
+    ['defaults.app_page_with_a_number_in_a_value', null, { content: button({ type: 'deep_link', path: '/transfer/123?to=4567890' }) }, ['parameter_not_allowed']],
+    ['defaults.app_page_with_two_values', null, { content: button({ type: 'deep_link', path: '/wallet/fund?a=1&b=2' }) }, ['parameter_not_allowed', 'parameter_not_allowed']],
+    // An app link in its web form that doesn't read as a web address has the sentence of a web address
+    ['links.app_link_in_its_web_form_that_is_no_web_address', null, { content: button({ type: 'deep_link', path: 'https://payease.com@evil.example/x' }) }, ['invalid_address']],
     // On a link domain the sentence names the page without what it carries
     ['links.app_link_on_the_link_domain_with_a_value', SETTINGS, { content: button({ type: 'deep_link', path: 'https://go.payease.com/x9f?ref=1' }) }, ['clikgate_link_required']],
     // A value longer than a reason carries is cut, in the reason and in its sentence
@@ -1567,6 +1593,10 @@ function checks() {
   expectEqual(first('defaults.a_language_named_by_the_first_part_of_its_code').message, 'The English text asks for a PIN, password or other secret: "enter … pin"', 'a language named by the first part of its code');
   expectEqual(first('defaults.a_language_without_a_name').message, 'The zu-ZA text has a phone or account number: 0803 123 4567', 'a language named by its code');
   expectEqual(first('settings.placeholder_not_allowed_in_an_app_page').message, "The text uses {reward_amount}, which your signing rules don't allow", 'the sentence for a placeholder in an address');
+  expectEqual(first('links.app_link_in_its_web_form_that_is_no_web_address').message, "This web address can't be used: https://payease.com@evil.example/x", 'an app link that is no web address');
+  expectEqual(first('links.app_link_that_only_a_web_page_could_be').message, "This app page can't be used: https://evil.example/offers/black-friday#top", 'an app link that only a web page could be');
+  expectEqual(paths('structure.web_action_with_a_wrong_option_on_a_domain_that_is_not_allowed'), [`${button0}/url`, `${button0}/open_in`], 'a wrong option next to a refused address');
+  expectEqual(paths('order.in_a_link_a_web_address_that_is_no_text_does_not_stop_the_page'), ['/message/links/lnk_1/web_url', '/message/links/lnk_1/deep_link/path', '/message/links/lnk_1/deep_link/data/note'], 'a link whose web address is no text');
   expectEqual(first('links.app_link_on_the_link_domain_with_a_value').message, "go.payease.com is a domain your Clikgate links are on. Use a Clikgate link button, or the page's own path in your app: /x9f", 'the page without what it carries');
   // Automatic mode: only the structure
   for (const [name, change, codes] of [
