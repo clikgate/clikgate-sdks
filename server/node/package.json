@@ -4,6 +4,8 @@
   "description": "The official Clikgate server SDK for Node.js and TypeScript: send goals in three lines, keep the click ID, verify webhooks, with private mode built in.",
   "keywords": [
     "clikgate",
+    "in-app-messages",
+    "signing",
     "attribution",
     "goals",
     "conversions",
@@ -92,6 +94,8 @@
     "test:conformance": "node scripts/run-tests.mjs --conformance",
     "check:version": "node scripts/check-version.mjs",
     "check:package": "node scripts/check-package.mjs",
+    "sync:signing": "node scripts/sync-signing.mjs",
+    "sync:signing:check": "node scripts/sync-signing.mjs --check",
     "generate": "node ../codegen/generate.mjs --lang node",
     "generate:check": "node ../codegen/generate.mjs --lang node --check",
     "sbom": "npx --yes @cyclonedx/cyclonedx-npm@6.0.1 --omit dev --omit peer --omit optional --package-lock-only --spec-version 1.6 --output-reproducible --output-format JSON --output-file sbom.cdx.json",

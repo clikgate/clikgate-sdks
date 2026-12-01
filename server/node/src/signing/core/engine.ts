@@ -1,0 +1,590 @@
+// The signer (SPEC.md, "The signer"): keys, rules and the one decision every request goes through, whichever way it
+// arrived (the outgoing connection, the signing route, the standalone service).
+import { readFileSync } from 'node:fs';
+import { nodeFetch } from './api.js';
+import { approvalStep, type ApprovalCallback, type FetchLike } from './approval.js';
+import { utf8 } from './bytes.js';
+import { documentType, documentsDigest, readMessageDocument, readSetupCheck, writeRevocationNotice, type DocumentProblem, type Mode } from './document.js';
+import { KeyError, localSigningKey, parseSecretKey, type KeyRole, type PublicKey, type SigningKey } from './keys.js';
+import { MAX_REASONS, reasons, type Reason } from './reasons.js';
+import {
+  readAddressRange,
+  readRequest,
+  type AddressRange,
+  type HeldResponse,
+  type RefusedResponse,
+  type SignedResponse,
+  type SignerInfo,
+  type SigningRequest,
+  type SigningResponse,
+} from './request.js';
+import { RulesError, loadRules, parseRules, type Rules, type RulesInput } from './rules-file.js';
+import { checkMessage } from './rules.js';
+import { signDocument, type Signature, type SignaturePurpose } from './signature.js';
+import { vaultResolver } from './vault/index.js';
+import { VERSION } from './version.js';
+
+export type ConfigurationCode =
+  | 'signing_key_invalid'
+  | 'signing_key_wrong_slot'
+  | 'signing_key_not_listed'
+  | 'signing_rules_invalid'
+  | 'signing_approval_not_set_up'
+  | 'signing_request_key_invalid'
+  | 'signing_allowed_ips_invalid'
+  | 'signing_vault_unavailable'
+  | 'signing_no_keys';
+
+/** A problem with how signing is set up. Thrown when the signer is made, never later. The message never holds a key. */
+export class SigningConfigurationError extends Error {
+  readonly code: ConfigurationCode;
+
+  constructor(code: ConfigurationCode, message: string) {
+    super(message);
+    this.name = 'SigningConfigurationError';
+    this.code = code;
+  }
+}
+
+/**
+ * The signer couldn't make a signature (its key vault is down, or refused). Not an answer to the request: nothing
+ * is sent back, and Clikgate offers the request again.
+ */
+export class SigningUnavailableError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'SigningUnavailableError';
+  }
+}
+
+export interface SigningLogger {
+  info?(message: string, fields?: Record<string, unknown>): void;
+  warn(message: string, fields?: Record<string, unknown>): void;
+  error(message: string, fields?: Record<string, unknown>): void;
+  debug?(message: string, fields?: Record<string, unknown>): void;
+}
+
+/** A secret key (`cgsk_…`), a key vault reference (`gcp-kms://…`, `aws-kms://…`, `azure-kv://…`) or a key of your own. */
+export type KeyInput = string | SigningKey;
+
+/** Turns a key vault reference into a key that signs inside the vault. */
+export type VaultResolver = (reference: string, role: KeyRole) => Promise<SigningKey>;
+
+/** What the signer decided about one request, for the organisation's own audit log. Never holds message text. */
+export interface DecisionRecord {
+  request_id: string;
+  status: 'signed' | 'refused' | 'held';
+  purpose: string;
+  mode: string;
+  organization_id: string;
+  publisher: string;
+  reason_codes: string[];
+  key_ids: string[];
+  documents: number;
+}
+
+export interface SignerOptions {
+  /** The main key, or a list during a key change. After a revocation, the backup key goes here. */
+  key?: KeyInput | KeyInput[];
+  backupKey?: KeyInput | KeyInput[];
+  testKey?: KeyInput | KeyInput[];
+  /** The path of the settings file, the settings as an object, or settings already parsed. None: the built-in rules. */
+  rules?: string | RulesInput | Rules;
+  /** `false` keeps signing off whatever keys are set. */
+  enabled?: boolean;
+  /** For approval mode: your own answer for a request. */
+  approve?: ApprovalCallback;
+  /** Called with every decision. An error thrown inside it is logged and ignored. */
+  onDecision?: (decision: DecisionRecord) => void;
+  /** For the signing route: the request key from the dashboard (`cgrk_…`). */
+  requestKey?: string;
+  /** For the signing route: the only addresses requests may come from (`203.0.113.0/24`). */
+  allowedIps?: string[];
+  /** For the signing route: how many proxies of your own stand in front (for `X-Forwarded-For`). */
+  trustedProxies?: number;
+  /** The SDK this signer runs in, for the answer's `signer.sdk`. */
+  sdk?: string;
+  // Seams
+  env?: Record<string, string | undefined>;
+  logger?: SigningLogger;
+  /** Milliseconds since 1970. */
+  now?: () => number;
+  readFile?: (path: string) => string;
+  vault?: VaultResolver;
+  fetch?: FetchLike;
+}
+
+export type KeySource = 'code' | 'the settings file' | 'the environment';
+
+export interface SignerStatus {
+  keys: Array<{ key_id: string; role: KeyRole; algorithm: string; source: string; revoked: boolean }>;
+  keys_from: KeySource;
+  mode: 'rules' | 'approval' | 'automatic';
+  /** `built-in`, or the settings file's path, or `code`. */
+  rules: string;
+  rules_digest: string;
+}
+
+const isRules = (value: unknown): value is Rules => typeof value === 'object' && value !== null && 'source' in value && 'customActions' in value;
+const isVaultReference = (value: string): boolean => /^(gcp-kms|aws-kms|azure-kv):\/\//.test(value);
+const list = <T>(value: T | T[] | undefined): T[] => (value === undefined ? [] : Array.isArray(value) ? value : [value]);
+const fromEnv = (value: string | undefined): string[] => (value ?? '').split(/[\s,]+/).filter((item) => item !== '');
+
+const SLOT_NAME: Record<KeyRole, string> = { live: 'key', backup: 'backup_key', test: 'test_key' };
+const SLOT_ROLES: Record<KeyRole, readonly KeyRole[]> = { live: ['live', 'backup'], backup: ['backup'], test: ['test'] };
+
+const defaultLogger: SigningLogger = {
+  info: (message) => console.info(message),
+  warn: (message) => console.warn(message),
+  error: (message) => console.error(message),
+};
+
+
+/** The warning every start in `automatic` mode carries. */
+export const AUTOMATIC_WARNING =
+  'Clikgate signing is in automatic mode: every request from Clikgate is signed without being checked. That protects you from attacks on the network, not from misuse of a Clikgate account or of Clikgate itself.';
+
+/** The one decision-maker. Make it with {@link createSigner}. */
+export class Signer {
+  private readonly revoked = new Set<string>();
+  private readonly recent: number[] = [];
+
+  /** @internal */
+  constructor(
+    private readonly slots: Record<KeyRole, SigningKey[]>,
+    readonly rules: Rules,
+    private readonly keysFrom: KeySource,
+    private readonly rulesName: string,
+    private readonly options: SignerOptions,
+    /** The address ranges the signing route accepts, or null for any. */
+    readonly allowedRanges: AddressRange[] | null,
+  ) {}
+
+  private get logger(): SigningLogger {
+    return this.options.logger ?? defaultLogger;
+  }
+
+  /** Seconds since 1970, from the clock the signer was given. */
+  nowSeconds(): number {
+    return Math.floor((this.options.now ?? Date.now)() / 1000);
+  }
+
+  get requestKey(): string | null {
+    const key = this.options.requestKey ?? (this.options.env ?? process.env).CLIKGATE_SIGNING_REQUEST_KEY;
+    return key === undefined || key === '' ? null : key;
+  }
+
+  get trustedProxies(): number {
+    return this.options.trustedProxies ?? 0;
+  }
+
+  /** Every key loaded, with its role. */
+  publicKeys(): PublicKey[] {
+    const seen = new Set<string>();
+    const out: PublicKey[] = [];
+    for (const role of ['live', 'backup', 'test'] as const) {
+      for (const key of this.slots[role]) {
+        if (!seen.has(key.publicKey.keyId)) {
+          seen.add(key.publicKey.keyId);
+          out.push(key.publicKey);
+        }
+      }
+    }
+    return out;
+  }
+
+  /** The keys a document of this mode is signed with: every main key that isn't revoked, then the backup key if loaded. */
+  signingKeys(mode: Mode): SigningKey[] {
+    if (mode === 'test') return [...this.slots.test];
+    const out: SigningKey[] = [];
+    for (const key of [...this.slots.live, ...this.slots.backup]) {
+      if (!this.revoked.has(key.publicKey.keyId) && !out.some((item) => item.publicKey.keyId === key.publicKey.keyId)) out.push(key);
+    }
+    return out;
+  }
+
+  /**
+   * Notes key IDs Clikgate says are revoked. Only this signer's own main keys are affected: it stops signing with
+   * them and uses the backup key if it has one.
+   */
+  noteRevoked(keyIds: readonly string[]): void {
+    for (const id of keyIds) {
+      const mine = this.slots.live.find((key) => key.publicKey.keyId === id && key.publicKey.role === 'live');
+      if (mine !== undefined && !this.revoked.has(id)) {
+        this.revoked.add(id);
+        const backup = this.signingKeys('live').length > 0;
+        this.logger.warn(
+          backup
+            ? `Clikgate signing: key ${id} is revoked; Live messages are now signed with the backup key`
+            : `Clikgate signing: key ${id} is revoked and no other live key is loaded. Put the backup key in CLIKGATE_SIGNING_KEY (or signing.key) on this server`,
+          { code: 'signing_key_revoked' },
+        );
+      }
+    }
+  }
+
+  status(): SignerStatus {
+    const keys: SignerStatus['keys'] = [];
+    for (const role of ['live', 'backup', 'test'] as const) {
+      for (const key of this.slots[role]) {
+        keys.push({ key_id: key.publicKey.keyId, role: key.publicKey.role, algorithm: key.publicKey.algorithm, source: key.source, revoked: this.revoked.has(key.publicKey.keyId) });
+      }
+    }
+    return { keys, keys_from: this.keysFrom, mode: this.rules.mode, rules: this.rulesName, rules_digest: this.rules.source };
+  }
+
+  /**
+   * The start-up line: signing is on, which keys (by key ID, never the key) and which rules. `transport` says how
+   * requests arrive: `outgoing connection`, `signing route`.
+   */
+  startupLine(transport?: string): string {
+    const part = (role: KeyRole, name: string): string => {
+      const keys = this.slots[role];
+      return keys.length === 0 ? `no ${name} key` : keys.map((key) => `${name} key ${key.publicKey.keyId} (${key.source})`).join(', ');
+    };
+    const line = `Clikgate signing is on: ${part('live', 'live')}, ${part('backup', 'backup')}, ${part('test', 'test')}; keys from ${this.keysFrom}; rules ${this.rulesName}; mode ${this.rules.mode}`;
+    return transport === undefined ? line : `${line}; ${transport}`;
+  }
+
+  /** Logs the start-up line (and, in automatic mode, its warning). Called once by whatever starts the signer. */
+  announce(transport?: string): void {
+    const line = this.startupLine(transport);
+    if (this.logger.info !== undefined) this.logger.info(line, { code: 'signing_on' });
+    else this.logger.warn(line, { code: 'signing_on' });
+    if (this.rules.mode === 'automatic') this.logger.warn(AUTOMATIC_WARNING, { code: 'signing_automatic_mode' });
+  }
+
+  private info(): SignerInfo {
+    return { core: VERSION, sdk: this.options.sdk ?? `clikgate-signing/${VERSION}`, mode: this.rules.mode, rules: this.rules.source };
+  }
+
+  private refused(id: string, found: Reason[]): RefusedResponse {
+    return { protocol: 1, id, status: 'refused', reasons: found.slice(0, MAX_REASONS), signer: this.info() };
+  }
+
+  private record(request: SigningRequest | null, response: SigningResponse): void {
+    const record: DecisionRecord = {
+      request_id: response.id,
+      status: response.status,
+      purpose: request?.purpose ?? '',
+      mode: request?.mode ?? '',
+      organization_id: request?.organization_id ?? '',
+      publisher: request === null ? '' : (request.publisher.email ?? `api_key:${request.publisher.api_key_prefix ?? ''}`),
+      reason_codes: response.status === 'refused' ? response.reasons.map((reason) => reason.code) : [],
+      key_ids: response.status === 'signed' ? [...new Set(response.signatures.flat().map((signature) => signature.kid))] : [],
+      documents: request?.documents.length ?? 0,
+    };
+    this.logger.debug?.(`Clikgate signing: request ${record.request_id} ${record.status}`, { ...record });
+    try {
+      this.options.onDecision?.(record);
+    } catch {
+      this.logger.error('Clikgate signing: the onDecision callback threw', { code: 'signing_on_decision_failed' });
+    }
+  }
+
+  private publisherAllowed(request: SigningRequest): boolean {
+    const { emailDomains, roles } = this.rules.publishers;
+    const publisher = request.publisher;
+    if (publisher.type === 'api_key') return roles === null || roles.includes('api_key');
+    if (roles !== null && !roles.includes(publisher.role ?? '')) return false;
+    if (emailDomains !== null) {
+      const email = (publisher.email ?? '').toLowerCase();
+      return emailDomains.includes(email.slice(email.lastIndexOf('@') + 1));
+    }
+    return true;
+  }
+
+  private withinLimit(nowSeconds: number): boolean {
+    const limit = this.rules.limits.requestsPerHour;
+    if (limit === 0) return true;
+    while (this.recent.length > 0 && (this.recent[0] as number) <= nowSeconds - 3600) this.recent.shift();
+    if (this.recent.length >= limit) return false;
+    this.recent.push(nowSeconds);
+    return true;
+  }
+
+  private static problem(problem: DocumentProblem, index: number): Reason {
+    const where = problem.path === undefined ? { document: index } : { document: index, path: problem.path };
+    if (problem.code === 'not_canonical') return reasons.notCanonical(where);
+    if (problem.code === 'unsupported_document') return reasons.unsupportedDocument(where);
+    return reasons.invalidDocument(where);
+  }
+
+  /**
+   * Decides one signing request: checks it, applies the rules and, in approval mode, the approval; then signs every
+   * document with every key for its mode, or says why not. Never throws for anything in the request; throws
+   * {@link SigningUnavailableError} only when a key couldn't sign.
+   */
+  async handle(value: unknown): Promise<SigningResponse> {
+    const read = readRequest(value);
+    if (!read.ok) {
+      const response = this.refused(read.id, [read.reason]);
+      this.record(null, response);
+      return response;
+    }
+    const response = await this.decide(read.request);
+    this.record(read.request, response);
+    return response;
+  }
+
+  private async decide(request: SigningRequest): Promise<SigningResponse> {
+    const now = this.nowSeconds();
+    const enforce = this.rules.mode !== 'automatic';
+    if (request.expires_at < now) return this.refused(request.id, [reasons.requestExpired()]);
+    if (this.rules.organization !== null && request.organization_id !== this.rules.organization) return this.refused(request.id, [reasons.organizationMismatch()]);
+    if (enforce && request.purpose !== 'setup_check' && !this.publisherAllowed(request)) return this.refused(request.id, [reasons.publisherNotAllowed()]);
+    if (!this.withinLimit(now)) return this.refused(request.id, [reasons.rateLimited()]);
+
+    const found: Reason[] = [];
+    const purpose: SignaturePurpose = request.purpose === 'setup_check' ? 'setup-check' : 'inapp-message';
+    if (request.purpose === 'setup_check') {
+      const check = request.documents.length === 1 ? readSetupCheck(request.documents[0] as string) : null;
+      if (check === null) return this.refused(request.id, [reasons.invalidRequest()]);
+      if (!check.ok) found.push(Signer.problem(check.problem, 0));
+      else if (check.document.org !== request.organization_id) found.push(reasons.organizationMismatch({ document: 0, path: '/org' }));
+      else if (check.document.mode !== request.mode) found.push(reasons.modeMismatch({ document: 0, path: '/mode' }));
+    } else {
+      request.documents.forEach((text, index) => {
+        const document = readMessageDocument(text);
+        if (!document.ok) {
+          // A setup check where a message belongs is a request that doesn't hold together
+          found.push(documentType(text) === 'setup_check' ? reasons.invalidDocument({ document: index, path: '/type' }) : Signer.problem(document.problem, index));
+          return;
+        }
+        const d = document.document;
+        if (d.org !== request.organization_id) found.push(reasons.organizationMismatch({ document: index, path: '/org' }));
+        else if (d.mode !== request.mode) found.push(reasons.modeMismatch({ document: index, path: '/mode' }));
+        else if (d.preview !== (request.purpose === 'preview')) found.push(reasons.invalidDocument({ document: index, path: '/preview' }));
+        else if (d.not_after !== null && d.not_after <= now) found.push(reasons.alreadyEnded({ document: index, path: '/not_after' }));
+        else found.push(...checkMessage(d, this.rules, index, enforce));
+      });
+    }
+    if (found.length > 0) return this.refused(request.id, found);
+
+    const keys = this.signingKeys(request.mode);
+    if (keys.length === 0) {
+      const revoked = request.mode === 'live' && this.slots.live.some((key) => this.revoked.has(key.publicKey.keyId));
+      return this.refused(request.id, [revoked ? reasons.signingKeyRevoked() : reasons.noKeyForMode(request.mode)]);
+    }
+
+    if (this.rules.mode === 'approval' && request.purpose !== 'setup_check' && (request.mode === 'live' || this.rules.approval.testMessages)) {
+      const outcome = await approvalStep({
+        request,
+        digest: documentsDigest(request.documents),
+        keys,
+        nowSeconds: now,
+        timeoutHours: this.rules.approval.timeoutHours,
+        callback: this.options.approve,
+        webhook: this.rules.approval.webhook,
+        links: this.rules.approval.links,
+        env: this.options.env ?? process.env,
+        fetch: this.options.fetch ?? nodeFetch(),
+        warn: (code, message) => this.logger.warn(`Clikgate signing: ${message}`, { code }),
+      });
+      if (outcome.outcome === 'refused') return this.refused(request.id, [reasons.refusedByApprover()]);
+      if (outcome.outcome === 'timed_out') return this.refused(request.id, [reasons.approvalTimedOut()]);
+      if (outcome.outcome === 'held') {
+        const held: HeldResponse = {
+          protocol: 1,
+          id: request.id,
+          status: 'held',
+          hold: { code: 'waiting_for_approval', message: "Waiting for approval in your organisation's system", retry_after: outcome.retryAfter },
+          signer_state: outcome.state,
+          signer: this.info(),
+        };
+        return held;
+      }
+    }
+
+    const signatures: Signature[][] = [];
+    try {
+      for (const text of request.documents) {
+        const bytes = utf8(text);
+        const forDocument: Signature[] = [];
+        for (const key of keys) forDocument.push(await signDocument(key, purpose, bytes));
+        signatures.push(forDocument);
+      }
+    } catch (error) {
+      // The key (a vault, usually) couldn't sign. That is not a refusal: the request stays open and is tried again
+      const why = error instanceof Error ? error.message : 'unknown error';
+      this.logger.error(`Clikgate signing: request ${request.id} could not be signed: ${why}`, { code: 'signing_failed', request_id: request.id });
+      throw new SigningUnavailableError(why);
+    }
+    const signed: SignedResponse = { protocol: 1, id: request.id, status: 'signed', signatures, signer: this.info() };
+    return signed;
+  }
+
+  /**
+   * Revokes the main key: makes a revocation notice for it, signed with the backup key, and from then on signs
+   * Live messages with the backup key in this process. The notice must reach Clikgate (the outgoing connection
+   * sends it; otherwise send what this returns), and the other servers need the backup key in their `key` slot.
+   * This can't be undone.
+   */
+  async revoke(which: 'live', organization?: string): Promise<{ signed: string; signatures: Signature[]; revoked_kid: string }> {
+    if (which !== 'live') throw new SigningConfigurationError('signing_key_invalid', "Only the main key can be revoked: revoke('live')");
+    const org = organization ?? this.rules.organization;
+    if (org === null || org === undefined) throw new SigningConfigurationError('signing_rules_invalid', 'Give your organisation ID: revoke(\'live\', \'org_…\'), or set "organization" in the signing settings');
+    const backup = this.slots.backup[0];
+    if (backup === undefined) throw new SigningConfigurationError('signing_no_keys', 'Revoking needs the backup key: set CLIKGATE_SIGNING_BACKUP_KEY (or signing.backup_key) where you run this');
+    const target = this.slots.live.find((key) => key.publicKey.role === 'live' && !this.revoked.has(key.publicKey.keyId));
+    if (target === undefined) throw new SigningConfigurationError('signing_no_keys', 'There is no main key loaded here to revoke');
+    const signed = writeRevocationNotice(org, target.publicKey.keyId, this.nowSeconds());
+    const signatures = [await signDocument(backup, 'revocation', utf8(signed))];
+    this.revoked.add(target.publicKey.keyId);
+    this.logger.warn(
+      `Clikgate signing: key ${target.publicKey.keyId} is revoked. Live messages are now signed with the backup key ${backup.publicKey.keyId}. On every signing server, put the backup key in CLIKGATE_SIGNING_KEY (or signing.key)`,
+      { code: 'signing_key_revoked' },
+    );
+    return { signed, signatures, revoked_kid: target.publicKey.keyId };
+  }
+}
+
+interface Loaded {
+  slots: Record<KeyRole, KeyInput[]>;
+  keysFrom: KeySource;
+  rules: Rules;
+  rulesName: string;
+}
+
+function readRules(options: SignerOptions, env: Record<string, string | undefined>): { rules: Rules; name: string } {
+  const given = options.rules;
+  try {
+    if (isRules(given)) return { rules: given, name: given.source === 'built-in' ? 'built-in' : 'code' };
+    if (typeof given === 'object' && given !== null) return { rules: loadRules(given), name: 'code' };
+    const path = typeof given === 'string' ? given : env.CLIKGATE_SIGNING_RULES;
+    if (path === undefined || path === '') return { rules: loadRules(null), name: 'built-in' };
+    let text: string;
+    try {
+      text = (options.readFile ?? ((file: string): string => readFileSync(file, 'utf8')))(path);
+    } catch {
+      throw new SigningConfigurationError('signing_rules_invalid', `The signing settings file can't be read: ${path}`);
+    }
+    return { rules: parseRules(text), name: path };
+  } catch (error) {
+    if (error instanceof RulesError) throw new SigningConfigurationError('signing_rules_invalid', error.message);
+    throw error;
+  }
+}
+
+function load(options: SignerOptions): Loaded | null {
+  const env = options.env ?? process.env;
+  const { rules, name } = readRules(options, env);
+  let slots: Record<KeyRole, KeyInput[]>;
+  let keysFrom: KeySource;
+  // First match wins, and sources are never mixed: keys in code, then the settings file's, then the environment's
+  if (options.key !== undefined || options.backupKey !== undefined || options.testKey !== undefined) {
+    slots = { live: list(options.key), backup: list(options.backupKey), test: list(options.testKey) };
+    keysFrom = 'code';
+  } else if (rules.keys !== null && rules.keys.live.length + rules.keys.backup.length + rules.keys.test.length > 0) {
+    slots = { live: [...rules.keys.live], backup: [...rules.keys.backup], test: [...rules.keys.test] };
+    keysFrom = 'the settings file';
+  } else {
+    slots = { live: fromEnv(env.CLIKGATE_SIGNING_KEY), backup: fromEnv(env.CLIKGATE_SIGNING_BACKUP_KEY), test: fromEnv(env.CLIKGATE_SIGNING_TEST_KEY) };
+    keysFrom = 'the environment';
+  }
+  if (slots.live.length + slots.backup.length + slots.test.length === 0) return null;
+  return { slots, keysFrom, rules, rulesName: name };
+}
+
+function localKey(input: KeyInput, slot: KeyRole): SigningKey | null {
+  if (typeof input !== 'string') {
+    if (!SLOT_ROLES[slot].includes(input.publicKey.role)) {
+      throw new SigningConfigurationError('signing_key_wrong_slot', `signing.${SLOT_NAME[slot]} holds a ${input.publicKey.role} key. It takes ${SLOT_ROLES[slot].join(' or ')} keys`);
+    }
+    return input;
+  }
+  if (isVaultReference(input)) return null;
+  let secret;
+  try {
+    secret = parseSecretKey(input.trim());
+  } catch (error) {
+    // The key's own text never reaches the message
+    throw new SigningConfigurationError('signing_key_invalid', `signing.${SLOT_NAME[slot]}: ${error instanceof KeyError ? error.message : 'not a signing key'}`);
+  }
+  if (!SLOT_ROLES[slot].includes(secret.role)) {
+    throw new SigningConfigurationError(
+      'signing_key_wrong_slot',
+      `signing.${SLOT_NAME[slot]} holds a ${secret.role} key (cgsk_${secret.role}_). It takes ${SLOT_ROLES[slot].map((role) => `cgsk_${role}_`).join(' or ')} keys`,
+    );
+  }
+  return localSigningKey(secret);
+}
+
+/**
+ * Checks everything about the signing set-up that can be checked without the network: key text and slots, the
+ * settings file, the request key, the address list. Throws {@link SigningConfigurationError}. Returns false when
+ * signing is off (no keys, or `enabled: false`).
+ */
+export function checkSignerOptions(options: SignerOptions = {}): boolean {
+  if (options.enabled === false) return false;
+  const loaded = load(options);
+  if (loaded === null) return false;
+  for (const role of ['live', 'backup', 'test'] as const) for (const input of loaded.slots[role]) localKey(input, role);
+  ranges(options);
+  requestKey(options);
+  approvalReady(loaded.rules, options);
+  return true;
+}
+
+function ranges(options: SignerOptions): AddressRange[] | null {
+  const given = options.allowedIps ?? fromEnv((options.env ?? process.env).CLIKGATE_SIGNING_ALLOWED_IPS);
+  if (given.length === 0) return null;
+  return given.map((item) => {
+    const range = readAddressRange(item);
+    if (range === null) throw new SigningConfigurationError('signing_allowed_ips_invalid', `signing.allowed_ips: "${item}" isn't an address or a range such as 203.0.113.0/24`);
+    return range;
+  });
+}
+
+function requestKey(options: SignerOptions): void {
+  const key = options.requestKey ?? (options.env ?? process.env).CLIKGATE_SIGNING_REQUEST_KEY;
+  if (key !== undefined && key !== '' && !/^cgrk_[a-z2-7]{52}$/.test(key)) {
+    throw new SigningConfigurationError('signing_request_key_invalid', 'signing.request_key must be the request key from Settings › Signing (it starts with cgrk_)');
+  }
+}
+
+function approvalReady(rules: Rules, options: SignerOptions): void {
+  if (rules.mode === 'approval' && options.approve === undefined && rules.approval.webhook === null && rules.approval.links === null) {
+    throw new SigningConfigurationError(
+      'signing_approval_not_set_up',
+      'Approval mode needs a way to ask your people: signing.approve in code, or "approval.webhook" or "approval.links" in the signing settings',
+    );
+  }
+}
+
+/**
+ * Makes the signer from the options, the settings file and the environment. Returns null when signing is off: no
+ * keys anywhere, or `enabled: false`. Throws {@link SigningConfigurationError} for a set-up that can't work.
+ *
+ * Keys come from one place only, the first that has any: the options, the settings file's `keys`, the environment
+ * (`CLIKGATE_SIGNING_KEY`, `CLIKGATE_SIGNING_BACKUP_KEY`, `CLIKGATE_SIGNING_TEST_KEY`).
+ */
+export async function createSigner(options: SignerOptions = {}): Promise<Signer | null> {
+  if (options.enabled === false) return null;
+  const loaded = load(options);
+  if (loaded === null) return null;
+  const allowed = ranges(options);
+  requestKey(options);
+  approvalReady(loaded.rules, options);
+  const slots: Record<KeyRole, SigningKey[]> = { live: [], backup: [], test: [] };
+  for (const role of ['live', 'backup', 'test'] as const) {
+    for (const input of loaded.slots[role]) {
+      let key = localKey(input, role);
+      if (key === null) {
+        try {
+          key = await (options.vault ?? vaultResolver({ ...(options.fetch === undefined ? {} : { fetch: options.fetch }), ...(options.env === undefined ? {} : { env: options.env }), ...(options.now === undefined ? {} : { now: options.now }), ...(options.readFile === undefined ? {} : { readFile: options.readFile }) }))(input as string, role);
+        } catch (error) {
+          if (error instanceof SigningConfigurationError) throw error;
+          throw new SigningConfigurationError('signing_vault_unavailable', `signing.${SLOT_NAME[role]}: the key vault key can't be used: ${error instanceof Error ? error.message : 'unknown error'}`);
+        }
+      }
+      if (slots[role].some((item) => item.publicKey.keyId === key.publicKey.keyId)) continue;
+      const listed = loaded.rules.publicKeys;
+      if (listed.length > 0 && !listed.some((item) => item.keyId === key.publicKey.keyId)) {
+        throw new SigningConfigurationError('signing_key_not_listed', `signing.${SLOT_NAME[role]}: key ${key.publicKey.keyId} isn't one of "public_keys" in the signing settings`);
+      }
+      slots[role].push(key);
+    }
+  }
+  return new Signer(slots, loaded.rules, loaded.keysFrom, loaded.rulesName, options, allowed);
+}

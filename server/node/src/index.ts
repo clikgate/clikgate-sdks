@@ -53,6 +53,19 @@ export type { ErrorContext, OnError } from './core.js';
 export type { Logger, WarningCode } from './logger.js';
 export type { Clock, RequestOptions } from './http.js';
 export type { FetchLike } from './transport.js';
+export {
+  ClikgateSigning,
+  type SigningOptions,
+  type SigningHandler,
+  type ApprovalsHandler,
+  type RevocationNotice,
+  type DecisionRecord,
+  type KeyInput,
+  type SignerStatus,
+  type VaultResolver,
+  type ApprovalCallback,
+  type RulesInput,
+} from './signing/index.js';
 export type { QrOptions, LinkIterator, Conversions, Links, Clicks } from './resources.js';
 export { REFERRER_IMPORT_BATCH } from './referrals.js';
 export type {

@@ -11,6 +11,8 @@ export interface TransportRequest {
   headers: Record<string, string>;
   body?: Uint8Array;
   timeoutMs: number;
+  /** A waiting request (the signing long poll) must never keep the process alive. */
+  unref?: boolean;
 }
 
 /** @internal The raw answer of one attempt. Header names are lowercase. */
@@ -46,6 +48,7 @@ export function fetchTransport(fetchFn: FetchLike): Transport {
       timedOut = true;
       controller.abort();
     }, req.timeoutMs);
+    if (req.unref) timer.unref();
     try {
       const res = await fetchFn(req.url, { method: req.method, headers: req.headers, body: req.body, signal: controller.signal, redirect: 'manual' });
       const headers: Record<string, string> = {};
@@ -137,6 +140,7 @@ export function nodeTransport(proxyOption?: string | false): Transport {
         active?.destroy();
         fail(timeoutError(req.timeoutMs));
       }, req.timeoutMs);
+      if (req.unref) timer.unref();
 
       const send = (socket?: tls.TLSSocket) => {
         const isHttps = target.protocol === 'https:';
@@ -175,6 +179,7 @@ export function nodeTransport(proxyOption?: string | false): Transport {
           res.on('aborted', () => fail(new Error('response aborted')));
         });
         active = r;
+        if (req.unref) r.on('socket', (s: net.Socket) => s.unref());
         r.on('error', fail);
         if (req.body) r.write(req.body);
         r.end();

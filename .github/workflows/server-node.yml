@@ -7,9 +7,9 @@ name: server-node
 on:
   push:
     branches: [main]
-    paths: ["server/node/**", "server/conformance/**", "server/scripts/**", "server/SPEC.md", ".github/workflows/server-node.yml"]
+    paths: ["server/node/**", "server/signing/src/**", "server/conformance/**", "server/scripts/**", "server/SPEC.md", ".github/workflows/server-node.yml"]
   pull_request:
-    paths: ["server/node/**", "server/conformance/**", "server/scripts/**", "server/SPEC.md", ".github/workflows/server-node.yml"]
+    paths: ["server/node/**", "server/signing/src/**", "server/conformance/**", "server/scripts/**", "server/SPEC.md", ".github/workflows/server-node.yml"]
   workflow_dispatch:
 
 permissions:
@@ -35,6 +35,8 @@ jobs:
           cache-dependency-path: server/node/package-lock.json
       - run: npm ci
       - run: npm run check:version
+      - name: The built-in signing core matches server/signing/src
+        run: npm run sync:signing:check
       - run: npm run lint
       - run: npm run typecheck
       - run: npm run typecheck:examples

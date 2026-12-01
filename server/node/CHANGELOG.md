@@ -5,6 +5,15 @@ All notable changes to this package. The format follows [Keep a Changelog](https
 
 ## [2.2.0] - unreleased
 
+### Message signing
+
+- **Added:** `clikgate.signing`. Your own server signs every in-app message before it can be published, and your apps show only messages your server signed. Set `CLIKGATE_SIGNING_KEY`, `CLIKGATE_SIGNING_BACKUP_KEY` and `CLIKGATE_SIGNING_TEST_KEY` and signing turns on by itself, over an outgoing connection with the client's API key and HTTP transport: no route and no open port. The connection never keeps the process alive; `close()` stops it.
+- **Added:** the `signing` option: `key`, `backupKey`, `testKey` (secret keys or `gcp-kms://`, `aws-kms://`, `azure-kv://` key vault references; keys in code win over the environment), `rules` (a settings file or an object; `CLIKGATE_SIGNING_RULES`; else the built-in rules), `requestKey`, `allowedIps`, `trustedProxies`, `approve`, `onDecision`, `enabled`.
+- **Added:** `clikgate.signing.handler()`, the signing route for serverless backends: a Fetch handler with `.express` and `.node`. `clikgate.signing.approvals.handler()` serves the review page of approval links.
+- **Added:** `clikgate.signing.revoke('live')`, `submitRevocation()`, `status()`, `ready()` and `enabled`. One start-up line says signing is on and which keys (by key ID) and rules are loaded; the default logger shows it.
+- **Added:** set-up problems are `ConfigurationError`s from the constructor with the codes `signing_key_invalid`, `signing_key_wrong_slot`, `signing_key_not_listed`, `signing_rules_invalid`, `signing_approval_not_set_up`, `signing_request_key_invalid`, `signing_allowed_ips_invalid` and `signing_vault_unavailable`. No key appears in an error, a log line, `console.log` or `JSON.stringify`.
+- The signing code is the `@clikgate/signing` core, built in: no new dependency. Every message signing vector file runs in this package's tests.
+
 ### The default referral programme, programme archive and restore, one new user one programme
 
 - **Added:** `referrals.getOrCreateDefaultReferrer({ customerId, appId?, displayName?, code?, externalCode? })` gets or creates the referrer in your organisation's default programme without its ID (`POST /v1/referral-programs/default/referrers`). Every organisation has a default programme in Live and one in Test, covering the website and every app. With `appId`, that app's own default programme is used when it has one, and the referrer's link opens that app.

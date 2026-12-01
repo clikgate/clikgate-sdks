@@ -2,7 +2,7 @@ import js from '@eslint/js';
 import tseslint from 'typescript-eslint';
 
 export default tseslint.config(
-  { ignores: ['dist/**', '.test-dist/**', 'node_modules/**', 'src/generated/**', 'examples/nextjs/.next/**', 'examples/nextjs/next-env.d.ts'] },
+  { ignores: ['dist/**', '.test-dist/**', 'node_modules/**', 'src/generated/**', 'src/signing/core/**', 'examples/nextjs/.next/**', 'examples/nextjs/next-env.d.ts'] },
   js.configs.recommended,
   ...tseslint.configs.recommended,
   {

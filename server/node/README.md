@@ -297,6 +297,67 @@ app.post('/webhooks/clikgate', express.raw({ type: 'application/json' }), (req, 
 - Use `webhooks.verifyAny(body, header, [newSecret, oldSecret])` while you rotate your own secrets.
 - Next.js route handlers: pass `await request.text()` as the body.
 
+## Message signing
+
+Your own server signs every in-app message before it can be published, and your apps show only messages your server signed. Not even Clikgate can add or change one. The formats and rules are in the [signing specification](https://github.com/clikgate/clikgate-sdks/blob/main/server/signing/SPEC.md); the signing code is built into this package, with no extra dependency.
+
+**Turn it on** by setting the keys you created in Settings › In-app messages › Signing, where your app already reads `CLIKGATE_API_KEY`:
+
+```bash
+CLIKGATE_SIGNING_KEY=cgsk_live_…
+CLIKGATE_SIGNING_BACKUP_KEY=cgsk_backup_…
+CLIKGATE_SIGNING_TEST_KEY=cgsk_test_…
+```
+
+That's all. The client then connects out to Clikgate with your server API key, receives each signing request, applies your rules, signs here and sends the signature back. Nothing is opened for Clikgate to call in, and there is no route to write. Run it on as many servers as you like: each request is signed once. The connection never keeps your process alive, and `await clikgate.close()` stops it. Without keys, signing stays off and nothing changes.
+
+```ts
+const clikgate = new Clikgate();                                             // reads the keys from the environment
+const clikgate = new Clikgate({ signing: { rules: './clikgate-signing.yaml' } });   // your own rules
+```
+
+**Serverless backends** (no long-lived process) use the signing route instead: Clikgate calls it with the request key shown once in Settings › Signing (`CLIKGATE_SIGNING_REQUEST_KEY`, `cgrk_…`), and requests without that key's signature are refused.
+
+```ts
+// Express: before express.json(), or with express.raw()
+app.post('/clikgate/sign', clikgate.signing.handler().express);
+
+// Next.js route handler (app/clikgate/sign/route.ts), or any runtime with Request and Response
+export const POST = (request: Request) => clikgate.signing.handler()(request);
+
+// A plain node:http server
+http.createServer(clikgate.signing.handler().node);
+```
+
+Options, all in `signing: { … }`:
+
+| Option | |
+|---|---|
+| `key`, `backupKey`, `testKey` | The keys in code, for example from your secrets manager: one key or a list (during a key change). When any is given, none of the `CLIKGATE_SIGNING_*_KEY` variables is read. |
+| the same three | Key vault references instead of keys: `gcp-kms://projects/…/cryptoKeys/…`, `aws-kms://arn:aws:kms:…`, `azure-kv://vault/key/version`. The key never leaves the vault; the SDK signs in with what the process runs as (a service account file or the metadata server, AWS's usual credentials, an Azure managed identity or client secret). `vault` takes a function of your own instead. `await clikgate.signing.ready()` waits until vault keys are read. |
+| `rules` | The path of your settings file (`clikgate-signing.yaml`), or the settings as an object. Default: `CLIKGATE_SIGNING_RULES`, else the built-in rules (no web domain allowed until you list one; app paths without parameters; no requests for a PIN, password or OTP; no phone numbers or other contact details). |
+| `requestKey`, `allowedIps`, `trustedProxies` | For the signing route: the request key, the only addresses Clikgate may call from (`203.0.113.0/24`), and how many proxies of your own stand in front (for `X-Forwarded-For`). Default: `CLIKGATE_SIGNING_REQUEST_KEY`, `CLIKGATE_SIGNING_ALLOWED_IPS`, `CLIKGATE_SIGNING_TRUSTED_PROXIES`. |
+| `approve` | For `mode: approval`: a function of the request returning `'approved'`, `'refused'` or `'pending'` (or `{ decision, approver }`). The settings file can name an approval webhook or approval links instead; `clikgate.signing.approvals.handler()` serves the review page for links, in the same three forms. |
+| `onDecision` | Called with every decision (request ID, status, reason codes, key IDs, publisher), for your own audit log. Never with message text. |
+| `enabled` | `false` keeps signing off whatever is set. |
+
+When signing is on, the SDK logs one line, even with the default logger, which otherwise shows warnings only:
+
+```
+Clikgate signing is on: live key njqwrd5z7c3fhqdz (secret key), backup key j4ifijqjvixs2b3h (secret key), test key 2hiyfhg5v3ttnvud (secret key); keys from the environment; rules built-in; mode rules; outgoing connection
+```
+
+Keys appear only as key IDs, never as keys, here and in every error, log line, `console.log` and `JSON.stringify` of the client. `clikgate.signing.status()` returns the same as an object.
+
+**If the main key is lost or exposed**, revoke it with the backup key loaded. Apps stop trusting the main key with no app release, and this server signs with the backup key from then on. It can't be undone: put the backup key in `CLIKGATE_SIGNING_KEY` on your other signing servers.
+
+```ts
+const notice = await clikgate.signing.revoke('live');   // sent to Clikgate; notice.sent is false if it couldn't be
+```
+
+- Set-up problems throw `ConfigurationError` from the constructor, never later: `signing_key_invalid`, `signing_key_wrong_slot`, `signing_key_not_listed`, `signing_rules_invalid`, `signing_approval_not_set_up`, `signing_request_key_invalid`, `signing_allowed_ips_invalid`. A key vault key that can't be used is `signing_vault_unavailable`, from `ready()` and in the log. A message never contains a key.
+- Rules catch harmful links, actions, requests for secrets and contact details. A misleading message that breaks no rule can still be signed: turn on `mode: approval` so a person on your team sees every message before your server signs it.
+
 ## Serverless
 
 In a serverless function, call `await clikgate.flush()` before returning. Alternatively use `new Clikgate({ sendMode: 'sync' })` with `await clikgate.goals.send(…)`.

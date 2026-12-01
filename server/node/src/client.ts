@@ -16,6 +16,7 @@ import { Clicks, Conversions, Links } from './resources.js';
 import { Referrals } from './referrals.js';
 import { Codes, Installs, People, Privacy } from './lookups.js';
 import { registerShutdown, unregisterShutdown } from './shutdown.js';
+import { ClikgateSigning, type SigningOptions } from './signing/index.js';
 import { fetchTransport, nodeTransport, type FetchLike, type Transport } from './transport.js';
 import type { ServerSdkConfig } from './types.js';
 import { userAgent } from './user-agent.js';
@@ -108,6 +109,12 @@ export interface ClikgateOptions {
   identitySecret?: string;
   /** Several apps' identity secrets, by app ID. Default: `process.env.CLIKGATE_IDENTITY_SECRETS` (a JSON object). */
   identitySecrets?: Record<string, string>;
+  /**
+   * Message signing. On by itself when `CLIKGATE_SIGNING_KEY` (and `CLIKGATE_SIGNING_BACKUP_KEY`,
+   * `CLIKGATE_SIGNING_TEST_KEY`) are set; here you can pass the keys, the rules file and the signing route's
+   * settings instead. Keys passed here win over the environment.
+   */
+  signing?: SigningOptions;
   /** Advanced (tests): replace the clock and sleep. */
   clock?: Clock;
   /** Advanced (tests): the random source for backoff jitter, in [0, 1). */
@@ -168,6 +175,8 @@ export class Clikgate {
   readonly clickIds: ClickIds;
   /** Every API-key operation, generated from openapi.json ("advanced"). */
   readonly api: ApiClient;
+  /** Message signing: on when the signing keys are set; the signing route, revocation and the status. */
+  readonly signing: ClikgateSigning;
   /** Webhook verification (also available without a client: `import { webhooks } from '@clikgate/node'`). */
   readonly webhooks: {
     verify: typeof webhooks.verify;
@@ -220,6 +229,7 @@ export class Clikgate {
     this.sendMode = sendMode;
     this.identitySource = { identitySecret: options.identitySecret ?? null, identitySecrets: options.identitySecrets ? { ...options.identitySecrets } : null };
     this.queue = new GoalQueue(this.core, { batchSize, flushIntervalMs, maxQueueSize });
+    this.signing = new ClikgateSigning(options.signing, { apiKey, baseUrl, transport, userAgent: userAgent(), logger, clock });
 
     this.goals = new Goals(this.core);
     this.conversions = new Conversions(this.core);
@@ -396,6 +406,7 @@ export class Clikgate {
       this.closed = true;
       this.queue.stop();
       if (this.shutdownEntry) unregisterShutdown(this.shutdownEntry);
+      await this.signing.close();
     }
     return this.queue.flush(timeout);
   }
