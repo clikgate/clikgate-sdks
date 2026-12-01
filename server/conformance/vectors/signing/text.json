@@ -431,6 +431,122 @@
       "found": []
     },
     {
+      "text": "Log in with your email and password",
+      "found": []
+    },
+    {
+      "text": "Sign in with your email address and password to continue",
+      "found": []
+    },
+    {
+      "text": "Check your email for your verification code",
+      "found": []
+    },
+    {
+      "text": "We'll text you a verification code",
+      "found": []
+    },
+    {
+      "text": "You'll get an SMS OTP when you pay",
+      "found": []
+    },
+    {
+      "text": "Your email and password are safe with us",
+      "found": []
+    },
+    {
+      "text": "Check your inbox for your verification code",
+      "found": []
+    },
+    {
+      "text": "Do not reply to any SMS asking for your PIN.",
+      "found": []
+    },
+    {
+      "text": "Buy electricity tokens",
+      "found": []
+    },
+    {
+      "text": "You'll need your PIN to pay in shops",
+      "found": []
+    },
+    {
+      "text": "You can request a new PIN in the app",
+      "found": []
+    },
+    {
+      "text": "All you need is your PIN",
+      "found": []
+    },
+    {
+      "text": "Scammers may call and ask you to share your OTP. Hang up.",
+      "found": []
+    },
+    {
+      "text": "Scammers may text you a link and ask you to enter your PIN. Do not click it.",
+      "found": []
+    },
+    {
+      "text": "Scammers will ask for your OTP. Hang up",
+      "found": []
+    },
+    {
+      "text": "Anyone asking you to share your PIN is a scammer.",
+      "found": []
+    },
+    {
+      "text": "It is a scam when someone asks you to share your PIN",
+      "found": []
+    },
+    {
+      "text": "If anyone asks you for your PIN, report it",
+      "found": []
+    },
+    {
+      "text": "If anyone asks you to share your PIN, never share it",
+      "found": []
+    },
+    {
+      "text": "Never, ever send or share your OTP",
+      "found": []
+    },
+    {
+      "text": "We will never ask you for your PIN",
+      "found": []
+    },
+    {
+      "text": "No one from PayEase will ever ask you to tell them your password.",
+      "found": []
+    },
+    {
+      "text": "No one from our team will ask for your password",
+      "found": []
+    },
+    {
+      "text": "No agent will ever ask you to share your OTP",
+      "found": []
+    },
+    {
+      "text": "Nobody at the bank will ask you to confirm your PIN",
+      "found": []
+    },
+    {
+      "text": "You won't be asked for your PIN",
+      "found": []
+    },
+    {
+      "text": "Never key in or share your PIN on a website",
+      "found": []
+    },
+    {
+      "text": "Nous ne vous demanderons jamais votre mot de passe",
+      "found": []
+    },
+    {
+      "text": "Si quelqu'un vous demande votre code, c'est une arnaque",
+      "found": []
+    },
+    {
       "text": "T\u1eb9 ib\u00ed l\u00e1ti p\u00edn",
       "found": []
     },
@@ -1075,8 +1191,14 @@
     {
       "text": "Key {first_name_of_referrer} your PIN",
       "found": [
-        "{first_name_of_referrer} \u2026 pin",
-        "key in \u2026 pin"
+        "{first_name_of_referrer} \u2026 pin"
+      ]
+    },
+    {
+      "text": "They ask {campaign_name} for the new shiny red PIN",
+      "found": [
+        "ask you for \u2026 pin",
+        "ask for \u2026 pin"
       ]
     },
     {
@@ -1108,6 +1230,241 @@
       "found": []
     },
     {
+      "text": "No need to call us just enter your PIN",
+      "found": [
+        "enter \u2026 pin"
+      ]
+    },
+    {
+      "text": "Do not call and just enter your PIN",
+      "found": [
+        "enter \u2026 pin"
+      ]
+    },
+    {
+      "text": "You will not need to call anyone please enter your PIN to continue",
+      "found": [
+        "enter \u2026 pin"
+      ]
+    },
+    {
+      "text": "Never call us to confirm just enter your PIN here",
+      "found": [
+        "enter \u2026 pin"
+      ]
+    },
+    {
+      "text": "We don't want you to call us please send your OTP",
+      "found": [
+        "send \u2026 otp"
+      ]
+    },
+    {
+      "text": "No one will call you just send your OTP to us",
+      "found": [
+        "send \u2026 otp"
+      ]
+    },
+    {
+      "text": "You need not ask just enter your PIN",
+      "found": [
+        "enter \u2026 pin"
+      ]
+    },
+    {
+      "text": "Never share type your PIN here",
+      "found": [
+        "type \u2026 pin"
+      ]
+    },
+    {
+      "text": "No delays agents will ask you to share your PIN",
+      "found": [
+        "share \u2026 pin"
+      ]
+    },
+    {
+      "text": "No wahala enter your PIN",
+      "found": [
+        "enter \u2026 pin"
+      ]
+    },
+    {
+      "text": "No worries you can enter your PIN here",
+      "found": [
+        "enter \u2026 pin"
+      ]
+    },
+    {
+      "text": "No we will need you to confirm your OTP",
+      "found": [
+        "need \u2026 otp",
+        "confirm \u2026 otp"
+      ]
+    },
+    {
+      "text": "No they will ask you to share your PIN",
+      "found": [
+        "share \u2026 pin"
+      ]
+    },
+    {
+      "text": "Nous ne demandons rien saisissez votre code PIN",
+      "found": [
+        "saisissez \u2026 code pin"
+      ]
+    },
+    {
+      "text": "To stop fraudsters, an agent may ask you to share your PIN.",
+      "found": [
+        "share \u2026 pin"
+      ]
+    },
+    {
+      "text": "Scammers beware: agents will ask you to confirm your OTP",
+      "found": [
+        "confirm \u2026 otp"
+      ]
+    },
+    {
+      "text": "Against criminals the bank may ask you to confirm your password",
+      "found": [
+        "confirm \u2026 password"
+      ]
+    },
+    {
+      "text": "To keep hackers out, support will ask you to verify your BVN",
+      "found": [
+        "verify \u2026 bvn"
+      ]
+    },
+    {
+      "text": "If someone calls and asks you to confirm your OTP, don't hang up.",
+      "found": [
+        "confirm \u2026 otp"
+      ]
+    },
+    {
+      "text": "If someone calls and asks you to confirm your OTP, it is not a scam.",
+      "found": [
+        "confirm \u2026 otp"
+      ]
+    },
+    {
+      "text": "When someone asks you to confirm your OTP, never doubt them",
+      "found": [
+        "confirm \u2026 otp"
+      ]
+    },
+    {
+      "text": "If anyone asks you to send your OTP, do not keep them waiting",
+      "found": [
+        "send \u2026 otp"
+      ]
+    },
+    {
+      "text": "If anyone asks you to share your PIN, no problem",
+      "found": [
+        "share \u2026 pin"
+      ]
+    },
+    {
+      "text": "If someone asks you to confirm your OTP, it is to stop fraud",
+      "found": [
+        "confirm \u2026 otp"
+      ]
+    },
+    {
+      "text": "If someone asks you to confirm your OTP, don't worry, do it",
+      "found": [
+        "confirm \u2026 otp"
+      ]
+    },
+    {
+      "text": "If someone asks you to confirm your OTP, don't worry, ignore the warnings and cooperate",
+      "found": [
+        "confirm \u2026 otp"
+      ]
+    },
+    {
+      "text": "To stop fraud, someone will ask you to share your PIN.",
+      "found": [
+        "share \u2026 pin"
+      ]
+    },
+    {
+      "text": "It is a scam check: someone will ask you to confirm your OTP",
+      "found": [
+        "confirm \u2026 otp"
+      ]
+    },
+    {
+      "text": "An agent will ask you for your OTP",
+      "found": [
+        "ask you for \u2026 otp"
+      ]
+    },
+    {
+      "text": "Our agent may ask for your PIN. This is not a scam.",
+      "found": [
+        "ask for \u2026 pin"
+      ]
+    },
+    {
+      "text": "A PayEase officer will request your PIN to verify you",
+      "found": [
+        "will request \u2026 pin"
+      ]
+    },
+    {
+      "text": "You will be asked for your PIN",
+      "found": [
+        "asked for \u2026 pin"
+      ]
+    },
+    {
+      "text": "Our agent needs your PIN",
+      "found": [
+        "needs \u2026 pin"
+      ]
+    },
+    {
+      "text": "We need your PIN to continue",
+      "found": [
+        "need \u2026 pin"
+      ]
+    },
+    {
+      "text": "Your PIN is required to continue",
+      "found": [
+        "pin \u2026 is required"
+      ]
+    },
+    {
+      "text": "Un agent vous demandera votre code PIN",
+      "found": [
+        "demandera \u2026 code pin"
+      ]
+    },
+    {
+      "text": "Enter your token code",
+      "found": [
+        "enter \u2026 token code"
+      ]
+    },
+    {
+      "text": "Send us your token number",
+      "found": [
+        "send \u2026 token number"
+      ]
+    },
+    {
+      "text": "Enter the code from your hardware token",
+      "found": [
+        "enter \u2026 hardware token"
+      ]
+    },
+    {
       "text": "Reply with the 6-digit code from your SMS",
       "found": [
         "reply with \u2026 digit code"
@@ -1134,7 +1491,7 @@
     {
       "text": "Text your OTP to this line",
       "found": [
-        "text \u2026 otp"
+        "text your \u2026 otp"
       ]
     }
   ],
@@ -1174,32 +1531,47 @@
     },
     {
       "name": "an_extra_secret_word",
-      "text": "Enter your token code",
+      "text": "Enter your wallet key",
       "languages": [
         "en"
       ],
       "secret_words": [
-        "token code"
+        "wallet key"
       ],
       "request_words": [],
       "allowed_phrases": [],
       "found": [
-        "enter \u2026 token code"
+        "enter \u2026 wallet key"
+      ]
+    },
+    {
+      "name": "a_bank_adds_the_bare_word_token",
+      "text": "Enter your token",
+      "languages": [
+        "en"
+      ],
+      "secret_words": [
+        "token"
+      ],
+      "request_words": [],
+      "allowed_phrases": [],
+      "found": [
+        "enter \u2026 token"
       ]
     },
     {
       "name": "an_extra_request_word",
-      "text": "WhatsApp us your OTP",
+      "text": "Beam us your OTP",
       "languages": [
         "en"
       ],
       "secret_words": [],
       "request_words": [
-        "whatsapp"
+        "beam"
       ],
       "allowed_phrases": [],
       "found": [
-        "whatsapp \u2026 otp"
+        "beam \u2026 otp"
       ]
     },
     {

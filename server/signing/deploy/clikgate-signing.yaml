@@ -49,6 +49,10 @@ text:
   # BVN is refused. Text that only mentions one ("Set your transaction PIN") passes.
   secret_requests:
     languages: [en, pcm, yo, ha, ig, fr]
+    # Your own names for what nobody should be asked for go here. If your customers use a token (the device or
+    # the app that makes one-time codes), add the word: "token code" and "hardware token" are built in, the bare
+    # word is not, because "Buy electricity tokens" must pass for everybody else.
+    #   secret_words: [token]
   # To forbid words altogether, whatever the sentence, list them here:
   #   blocked_words: [pin, otp, password]
   blocked_words: []

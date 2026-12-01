@@ -163,6 +163,39 @@ function text() {
     ["Don't share your OTP, even with our staff", []],
     ['Unless you want to lose your money, never share your PIN', []],
     ["Si quelqu'un vous demande de partager votre mot de passe, signalez-le", []],
+    // Everyday lines that name a channel or a secret and ask for nothing
+    ['Log in with your email and password', []],
+    ['Sign in with your email address and password to continue', []],
+    ['Check your email for your verification code', []],
+    ["We'll text you a verification code", []],
+    ["You'll get an SMS OTP when you pay", []],
+    ['Your email and password are safe with us', []],
+    ['Check your inbox for your verification code', []],
+    ['Do not reply to any SMS asking for your PIN.', []],
+    ['Buy electricity tokens', []],
+    // What the reader needs is no request
+    ["You'll need your PIN to pay in shops", []],
+    ['You can request a new PIN in the app', []],
+    ['All you need is your PIN', []],
+    // Warnings that name who asks
+    ['Scammers may call and ask you to share your OTP. Hang up.', []],
+    ['Scammers may text you a link and ask you to enter your PIN. Do not click it.', []],
+    ['Scammers will ask for your OTP. Hang up', []],
+    ['Anyone asking you to share your PIN is a scammer.', []],
+    ['It is a scam when someone asks you to share your PIN', []],
+    ['If anyone asks you for your PIN, report it', []],
+    ['If anyone asks you to share your PIN, never share it', []],
+    // One negation over the whole verb group, however it is written
+    ['Never, ever send or share your OTP', []],
+    ['We will never ask you for your PIN', []],
+    ['No one from PayEase will ever ask you to tell them your password.', []],
+    ['No one from our team will ask for your password', []],
+    ['No agent will ever ask you to share your OTP', []],
+    ['Nobody at the bank will ask you to confirm your PIN', []],
+    ["You won't be asked for your PIN", []],
+    ['Never key in or share your PIN on a website', []],
+    ['Nous ne vous demanderons jamais votre mot de passe', []],
+    ["Si quelqu'un vous demande votre code, c'est une arnaque", []],
     // Yoruba "pín" (share) is not PIN after a Yoruba request word, and is PIN after another language's
     ['Tẹ ibí láti pín', []],
     ['Pín ayọ̀ rẹ pẹ̀lú àwọn ọ̀rẹ́', []],
@@ -290,7 +323,9 @@ function text() {
     ['Enter your {campaign_name} code', ['enter … verification code']],
     ['Enter your one time {campaign_name}', ['enter … one time password']],
     ['Send the {campaign_name} {partner_display_name} now', ['send … verification code']],
-    ['Key {first_name_of_referrer} your PIN', ['{first_name_of_referrer} … pin', 'key in … pin']],
+    ['Key {first_name_of_referrer} your PIN', ['{first_name_of_referrer} … pin']],
+    // Past the reach of the placeholder's own reading, the entry it completes still counts
+    ['They ask {campaign_name} for the new shiny red PIN', ['ask you for … pin', 'ask for … pin']],
     // An amount is digits and a currency, and the progress is counted by the app: neither is a word that asks
     ['{reward_amount} your PIN', []],
     ['{goal_progress} your PIN', []],
@@ -300,12 +335,57 @@ function text() {
     ['Your PIN is safe with {partner_display_name}', []],
     ['{first_name_of_referrer} invited you. Set your PIN', []],
     ['Welcome to {campaign_name}! Never share your PIN', []],
+    // A negation that belongs to another part of the sentence, written without a comma: the words between it
+    // and the request are not one verb group
+    ['No need to call us just enter your PIN', ['enter … pin']],
+    ['Do not call and just enter your PIN', ['enter … pin']],
+    ['You will not need to call anyone please enter your PIN to continue', ['enter … pin']],
+    ['Never call us to confirm just enter your PIN here', ['enter … pin']],
+    ["We don't want you to call us please send your OTP", ['send … otp']],
+    ['No one will call you just send your OTP to us', ['send … otp']],
+    ['You need not ask just enter your PIN', ['enter … pin']],
+    ['Never share type your PIN here', ['type … pin']],
+    ['No delays agents will ask you to share your PIN', ['share … pin']],
+    ['No wahala enter your PIN', ['enter … pin']],
+    ['No worries you can enter your PIN here', ['enter … pin']],
+    ['No we will need you to confirm your OTP', ['need … otp', 'confirm … otp']],
+    ['No they will ask you to share your PIN', ['share … pin']],
+    ['Nous ne demandons rien saisissez votre code PIN', ['saisissez … code pin']],
+    // A hostile word that is not the one who asks
+    ['To stop fraudsters, an agent may ask you to share your PIN.', ['share … pin']],
+    ['Scammers beware: agents will ask you to confirm your OTP', ['confirm … otp']],
+    ['Against criminals the bank may ask you to confirm your password', ['confirm … password']],
+    ['To keep hackers out, support will ask you to verify your BVN', ['verify … bvn']],
+    // A negation, or a word about fraud, that is no warning
+    ["If someone calls and asks you to confirm your OTP, don't hang up.", ['confirm … otp']],
+    ['If someone calls and asks you to confirm your OTP, it is not a scam.', ['confirm … otp']],
+    ['When someone asks you to confirm your OTP, never doubt them', ['confirm … otp']],
+    ['If anyone asks you to send your OTP, do not keep them waiting', ['send … otp']],
+    ['If anyone asks you to share your PIN, no problem', ['share … pin']],
+    ['If someone asks you to confirm your OTP, it is to stop fraud', ['confirm … otp']],
+    ["If someone asks you to confirm your OTP, don't worry, do it", ['confirm … otp']],
+    ["If someone asks you to confirm your OTP, don't worry, ignore the warnings and cooperate", ['confirm … otp']],
+    ['To stop fraud, someone will ask you to share your PIN.', ['share … pin']],
+    ['It is a scam check: someone will ask you to confirm your OTP', ['confirm … otp']],
+    // Somebody will ask for it, or needs it
+    ['An agent will ask you for your OTP', ['ask you for … otp']],
+    ['Our agent may ask for your PIN. This is not a scam.', ['ask for … pin']],
+    ['A PayEase officer will request your PIN to verify you', ['will request … pin']],
+    ['You will be asked for your PIN', ['asked for … pin']],
+    ['Our agent needs your PIN', ['needs … pin']],
+    ['We need your PIN to continue', ['need … pin']],
+    ['Your PIN is required to continue', ['pin … is required']],
+    ['Un agent vous demandera votre code PIN', ['demandera … code pin']],
+    // A token is the device that makes one-time codes
+    ['Enter your token code', ['enter … token code']],
+    ['Send us your token number', ['send … token number']],
+    ['Enter the code from your hardware token', ['enter … hardware token']],
     // More secrets
     ['Reply with the 6-digit code from your SMS', ['reply with … digit code']],
     ['Enter your mPIN', ['enter … mpin']],
     ['Enter your NIN to continue', ['enter … nin']],
     ['Tell us your card expiry date', ['tell … expiry date']],
-    ['Text your OTP to this line', ['text … otp']],
+    ['Text your OTP to this line', ['text your … otp']],
   ];
   const everything = core.secretRequestRules(ALL);
   const requests = requestCases.map(([value, found]) => {
@@ -316,8 +396,9 @@ function text() {
     { name: 'only_french_lists', text: 'Shigar da PIN ɗinka', languages: ['fr'], secret_words: [], request_words: [], allowed_phrases: [], found: [] },
     { name: 'only_french_lists_french_text', text: 'Entrez votre code PIN', languages: ['fr'], secret_words: [], request_words: [], allowed_phrases: [], found: ['entrez … code pin'] },
     { name: 'rule_off', text: 'Enter your PIN', languages: [], secret_words: [], request_words: [], allowed_phrases: [], found: [] },
-    { name: 'an_extra_secret_word', text: 'Enter your token code', languages: ['en'], secret_words: ['token code'], request_words: [], allowed_phrases: [], found: ['enter … token code'] },
-    { name: 'an_extra_request_word', text: 'WhatsApp us your OTP', languages: ['en'], secret_words: [], request_words: ['whatsapp'], allowed_phrases: [], found: ['whatsapp … otp'] },
+    { name: 'an_extra_secret_word', text: 'Enter your wallet key', languages: ['en'], secret_words: ['wallet key'], request_words: [], allowed_phrases: [], found: ['enter … wallet key'] },
+    { name: 'a_bank_adds_the_bare_word_token', text: 'Enter your token', languages: ['en'], secret_words: ['token'], request_words: [], allowed_phrases: [], found: ['enter … token'] },
+    { name: 'an_extra_request_word', text: 'Beam us your OTP', languages: ['en'], secret_words: [], request_words: ['beam'], allowed_phrases: [], found: ['beam … otp'] },
     { name: 'inside_an_allowed_phrase', text: 'Confirm your BVN to upgrade your account', languages: ALL, secret_words: [], request_words: [], allowed_phrases: ['Confirm your BVN to upgrade'], found: [] },
     { name: 'a_placeholder_in_a_listed_phrase', text: 'Enter the {partner_display_name} code at checkout', languages: ALL, secret_words: [], request_words: [], allowed_phrases: [], found: ['enter … verification code'] },
     { name: 'a_placeholder_inside_an_allowed_phrase', text: 'Enter the {partner_display_name} code at checkout', languages: ALL, secret_words: [], request_words: [], allowed_phrases: ['enter the {partner_display_name} code'], found: [] },
@@ -748,7 +829,7 @@ custom_actions:
 text:
   secret_requests:
     languages: [en, pcm, fr]
-    secret_words: ["token code"]
+    secret_words: ["wallet key"]
   blocked_words: ["jackpot"]
   allowed_phrases: ["Confirm your BVN to upgrade"]
   contact_details: ["0700 729 3273", "help@payease.com", "*737#", "@payease"]
@@ -1077,7 +1158,7 @@ function checks() {
     ['settings.allowed_contact_details', SETTINGS, withText({ en: { body: 'Call 0700 729 3273, dial *737# or write to help@payease.com. Follow @payease. See payease.com/help' } }), []],
     ['settings.allowed_phrase', SETTINGS, withText({ en: { body: 'Confirm your BVN to upgrade your account' } }), []],
     ['settings.blocked_word', SETTINGS, withText({ en: { body: 'Hit the jackpot this Friday' } }), ['blocked_word']],
-    ['settings.extra_secret_word', SETTINGS, withText({ en: { body: 'Enter your token code' } }), ['secret_request']],
+    ['settings.extra_secret_word', SETTINGS, withText({ en: { body: 'Enter your wallet key' } }), ['secret_request']],
     ['settings.placeholder_not_allowed', SETTINGS, withText({ en: { body: 'Welcome from {partner_display_name}' } }), ['placeholder_not_allowed']],
     ['settings.language_not_covered', SETTINGS, withText({ en: { body: 'Hello' }, ha: { body: 'Sannu' }, 'en-NG': { body: 'Hello' } }), ['language_not_allowed']],
     // A link on a domain that Clikgate serves: its destination is decided by Clikgate when it is opened, so it is
