@@ -74,9 +74,17 @@ const KEY_ID = /^[a-z2-7]{16}$/;
 const NONCE = /^[A-Za-z0-9_-]{16,64}$/;
 /** A paired phone's preview ID. */
 const PREVIEW_DEVICE = /^[A-Za-z0-9_-]{16,64}$/;
-/** How long a preview in a Live app may last after it is signed, in seconds, and what a signer allows for clocks that differ. */
-export const LIVE_PREVIEW_SECONDS = 1800;
-export const LIVE_PREVIEW_CLOCK_SECONDS = 60;
+/** How long a preview lasts after it is signed, in seconds. A signer sets a preview's end itself, when it signs. */
+export const PREVIEW_SECONDS = 1800;
+/** What a signer allows for clocks that differ, in seconds, when it holds a window to its limits. */
+export const CLOCK_SECONDS = 300;
+
+/**
+ * The two forms of a message document: as a signer is asked to sign it (`request`), and as it is signed, which
+ * is what an app reads (`signed`). They differ for a preview only: a preview is asked for without an end, and
+ * the signer writes the end into what it signs.
+ */
+export type DocumentForm = 'signed' | 'request';
 
 const MESSAGE_KEYS = ['apps', 'message', 'message_id', 'mode', 'not_after', 'not_before', 'org', 'preview', 'type', 'v', 'variant', 'version'];
 const REVOCATION_KEYS = ['issued_at', 'org', 'revoked_kid', 'type', 'v'];
@@ -121,8 +129,9 @@ export function documentType(text: string | Uint8Array): string | null {
 /**
  * Reads a message document from its canonical text. The header must have exactly the twelve keys, each of the
  * right type. `message` must be an object with an integer `schema_version`; what else it holds is for the rules.
+ * `form` says which form is read: the signed one unless a signer reads a request.
  */
-export function readMessageDocument(text: string | Uint8Array): ReadResult<MessageDocument> {
+export function readMessageDocument(text: string | Uint8Array, form: DocumentForm = 'signed'): ReadResult<MessageDocument> {
   const parsed = parse(text);
   if (!parsed.ok) return parsed;
   const d = parsed.document;
@@ -152,12 +161,25 @@ export function readMessageDocument(text: string | Uint8Array): ReadResult<Messa
   if (d.not_before !== null && !isInteger(d.not_before, 0, MAX_TIME)) return bad('/not_before');
   if (d.not_after !== null && !isInteger(d.not_after, 0, MAX_TIME)) return bad('/not_after');
   if (d.not_before !== null && d.not_after !== null && d.not_before >= d.not_after) return bad('/not_after');
-  // A preview is shown at once and always ends: it has no start, and it has an end
+  // A preview is shown at once and always ends: it has no start, and once it is signed it has an end. In a
+  // request it has none yet: the signer writes it when it signs, so the time a preview lasts runs from signing
   if (d.preview !== false && d.not_before !== null) return bad('/not_before');
-  if (d.preview !== false && d.not_after === null) return bad('/not_after');
+  if (d.preview !== false && (d.not_after === null) !== (form === 'request')) return bad('/not_after');
   if (!isCanonicalObject(d.message)) return bad('/message');
   if (!isInteger(d.message.schema_version, 1, MAX_VERSION)) return bad('/message/schema_version');
   return { ok: true, document: d as unknown as MessageDocument };
+}
+
+/**
+ * A preview as it is signed: the document a signer was asked for, with its end written in. The answer carries
+ * this text, because it is the one the signatures are for.
+ */
+export function previewWithEnd(text: string, notAfter: number): string {
+  const value = parseCanonical(text);
+  if (!isCanonicalObject(value)) throw new Error('not a document');
+  const signed = canonicalize({ ...value, not_after: notAfter });
+  if (!readMessageDocument(signed).ok) throw new Error('not a valid preview');
+  return signed;
 }
 
 /** Reads a revocation notice from its canonical text: exactly `issued_at`, `org`, `revoked_kid`, `type`, `v`. */

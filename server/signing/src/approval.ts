@@ -8,6 +8,7 @@
 import { readServiceAddress } from './address.js';
 import { base64UrlDecode, base64UrlEncode, firstCodePoints, hexEncode, hmacSha256, isWellFormed, utf8, utf8Decode } from './bytes.js';
 import { CanonicalError, canonicalize, isCanonicalObject, parseCanonical, type CanonicalObject } from './canonical.js';
+import { FOLD_REMOVE, inRanges } from './data.js';
 import type { PublicKey, SigningKey } from './keys.js';
 import type { Person, RequestPurpose, SigningRequest } from './request.js';
 import type { ApprovalLinks, ApprovalWebhook } from './rules-file.js';
@@ -38,18 +39,23 @@ export interface ApprovalView {
   documents_sha256: string;
 }
 
-/** The view a callback gets: the same, with the two answers that are tied to these documents ready to return. */
+/** The view a callback gets: the same, with the two ways to answer for the documents a person decided about. */
 export interface ApprovalCallbackView extends ApprovalView {
-  /** `{decision: 'approved', documents_sha256}` for exactly these documents. */
-  approve(approver?: string): ApprovalAnswer;
-  /** `{decision: 'refused', documents_sha256}` for exactly these documents. */
-  refuse(approver?: string): ApprovalAnswer;
+  /**
+   * `{decision: 'approved', documents_sha256}` for the documents your tool approved: `documentsSha256` is the
+   * hash your tool stored when the person decided. It counts only when it is the hash of the documents in front
+   * of the signer now, so a decision can never move to other documents.
+   */
+  approve(documentsSha256: string, approver?: string): ApprovalAnswer;
+  /** `{decision: 'refused', documents_sha256}`, in the same way. */
+  refuse(documentsSha256: string, approver?: string): ApprovalAnswer;
 }
 
 /**
  * The organisation's own answer for a request: look it up in, or add it to, your own approval tool. Called each
  * time the request is offered, so answer `pending` until a person has decided. Keep what was approved by
- * `documents_sha256`, never by the request's ID alone, and answer with `request.approve()` or `request.refuse()`.
+ * `documents_sha256`, never by the request's ID alone, and answer with `request.approve(storedHash)` or
+ * `request.refuse(storedHash)`: the hash your tool kept, not the one of the request in front of it.
  */
 export type ApprovalCallback = (request: ApprovalCallbackView) => ApprovalDecision | ApprovalAnswer | Promise<ApprovalDecision | ApprovalAnswer>;
 
@@ -218,11 +224,17 @@ export async function reviewUrl(context: Pick<ApprovalContext, 'request' | 'dige
 }
 
 /**
- * Text from Clikgate for a chat message: no control characters, no backtick, and none of the three characters a
+ * Text from Clikgate for a chat message: no control characters, no backtick, no invisible character (the `remove`
+ * ranges of the folding table, which hold the marks that turn a line around), and none of the three characters a
  * chat tool reads as markup (`<https://…|Review it>`, `<!channel>`). It is then shown as code, not as a message.
  */
 export function chatText(value: string): string {
-  const clean = firstCodePoints(isWellFormed(value) ? value.replace(/[\u0000-\u001f\u007f`]/g, ' ') : '', 120);
+  let visible = '';
+  for (const char of isWellFormed(value) ? value : '') {
+    const codePoint = char.codePointAt(0) as number;
+    if (codePoint < 0x80 || !inRanges(codePoint, FOLD_REMOVE)) visible += char;
+  }
+  const clean = firstCodePoints(visible.replace(/[\u0000-\u001f\u007f`]/g, ' '), 120);
   // Nothing but spaces is shown as a dash
   if (clean.replace(/ /g, '') === '') return '`-`';
   return `\`${clean.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')}\``;
@@ -310,9 +322,17 @@ export async function approvalStep(context: ApprovalContext): Promise<ApprovalOu
     let answer: ApprovalAnswer;
     try {
       const seen = view(context.request, context.digest);
-      const tied = (decision: 'approved' | 'refused', approver?: string): ApprovalAnswer =>
-        approver === undefined ? { decision, documents_sha256: context.digest } : { decision, documents_sha256: context.digest, approver };
-      answer = normalise(await context.callback({ ...seen, approve: (approver) => tied('approved', approver), refuse: (approver) => tied('refused', approver) }), context.digest, context.warn);
+      // The answer names the documents the caller's own tool decided about. What isn't a hash names nothing
+      const tied = (decision: 'approved' | 'refused', documentsSha256: unknown, approver?: string): ApprovalAnswer => {
+        const answered: ApprovalAnswer = typeof documentsSha256 === 'string' ? { decision, documents_sha256: documentsSha256 } : { decision };
+        if (approver !== undefined) answered.approver = approver;
+        return answered;
+      };
+      answer = normalise(
+        await context.callback({ ...seen, approve: (documentsSha256, approver) => tied('approved', documentsSha256, approver), refuse: (documentsSha256, approver) => tied('refused', documentsSha256, approver) }),
+        context.digest,
+        context.warn,
+      );
     } catch {
       context.warn('approval_callback_failed', 'the approval callback threw: the request stays on hold');
       answer = { decision: 'pending' };

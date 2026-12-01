@@ -23,13 +23,18 @@ import { KeyError, parsePublicKey, type PublicKey } from './keys.js';
 import { contactAllowances, secretRequestRules, wordList, type ContactAllowances, type SecretRequestRules, type WordList } from './text.js';
 
 /**
- * Takes anything that could be a key out of a message: a secret key or a request key, whole or in part, and any
- * unbroken run of more than 60 characters. Every configuration error goes through this, so a key put into the
- * wrong setting or variable is never repeated in an error, a log line or a crash report.
+ * Takes anything that could be a key out of a message: a secret key or a request key, whole or in part; the body
+ * of a key that was parted from its prefix (a run of 40 or more of the characters a key is written in, `a` to
+ * `z` and `2` to `7`); and any unbroken run of more than 60 characters. Every configuration error goes through
+ * this, so a key put into the wrong setting or variable is never repeated in an error, a log line or a crash report.
  */
 export function redact(message: string): string {
-  // A run ends at a space, a tab, a line break or a quote mark, and its length is counted in code points
-  return redactKeys(message).replace(/[^ \t\r\n"'`]{61,}/gu, (run) => `${firstCodePoints(run, 12)}…`);
+  return (
+    redactKeys(message)
+      .replace(/[a-z2-7]{40,}/g, (run) => `${run.slice(0, 4)}…`)
+      // A run ends at a space, a tab, a line break or a quote mark, and its length is counted in code points
+      .replace(/[^ \t\r\n"'`]{61,}/gu, (run) => `${firstCodePoints(run, 12)}…`)
+  );
 }
 
 /**
@@ -326,7 +331,7 @@ export interface Rules {
     readonly webhook: ApprovalWebhook | null;
     readonly links: ApprovalLinks | null;
   };
-  readonly limits: { readonly requestsPerHour: number; readonly maxDays: number };
+  readonly limits: { readonly requestsPerHour: number; readonly maxDays: number; readonly maxStartDays: number };
   /** Key vault references from the file's `keys`, by slot; null when the file has none. */
   readonly keys: { readonly live: readonly string[]; readonly backup: readonly string[]; readonly test: readonly string[] } | null;
   readonly publicKeys: readonly PublicKey[];
@@ -440,10 +445,16 @@ function build(root: Node, source: string): Rules {
     if (pattern.subdomains && isSharedSuffix(pattern.host)) throw new RulesError(`"${value}" would cover every site under ${pattern.host}, which anybody can get a name on. List the hosts themselves`, line);
     return pattern;
   };
-  const linkDomains = web?.list('link_domains', domainPattern) ?? [];
+  const listedLinkDomains = web?.list('link_domains', domainPattern);
+  const linkDomains = listedLinkDomains ?? [];
   const domains =
     web?.list('domains', (value, line) => {
       const pattern = domainPattern(value, line);
+      // A wildcard covers hosts nobody named. One of them may be a host that Clikgate serves links on, so whoever
+      // writes a wildcard says which those are, in the same file, even when the answer is none
+      if (pattern.subdomains && listedLinkDomains === undefined) {
+        throw new RulesError(`"${value}" allows every host under ${pattern.host}. Say which of your domains Clikgate serves links on: add "link_domains" under "web" (link_domains: [] when there is none)`, line);
+      }
       // Where a link on a Clikgate link domain leads is decided by Clikgate when it is opened
       if (isClikgateLinkHost(pattern.host)) throw new RulesError(`"${value}" is a Clikgate link domain. Its links go into a message as Clikgate link buttons, whose destination is signed; it can't be an allowed web domain`, line);
       // The same host can't be both. A wildcard may reach over a link domain: the link domain then wins
@@ -491,7 +502,17 @@ function build(root: Node, source: string): Rules {
   const requestWords = requests?.list('request_words', words) ?? [];
   const blockedList = text?.list('blocked_words', words) ?? [];
   const allowedPhrases = text?.list('allowed_phrases', words) ?? [];
-  const contacts = text?.list('contact_details', words) ?? [];
+  const contacts =
+    text?.list('contact_details', (value, line, name) => {
+      const entry = words(value, line, name);
+      // A domain that Clikgate serves links on can't be allowed in text either: where a link on it leads is
+      // decided when it is opened
+      const host = asciiLower(trimSpaces(entry));
+      if (isHost(host) && (isClikgateLinkHost(host) || linkDomains.some((item) => host === item.host || host.endsWith(`.${item.host}`)))) {
+        throw new RulesError(`"${value}" is a domain that Clikgate serves links on. A link on it goes into a message as a Clikgate link button, whose destination is signed; it can't be allowed in text`, line);
+      }
+      return entry;
+    }) ?? [];
   const placeholders =
     text?.list('placeholders', (value, line) => {
       if (!PLACEHOLDERS.includes(value)) throw new RulesError(`"${value}" isn't a placeholder (${PLACEHOLDERS.join(', ')})`, line);
@@ -554,7 +575,7 @@ function build(root: Node, source: string): Rules {
   }
   if (webhook !== null && links !== null) throw new RulesError('"approval" takes "webhook" or "links", not both');
 
-  const limits = top.group('limits', ['requests_per_hour', 'max_days']);
+  const limits = top.group('limits', ['requests_per_hour', 'max_days', 'max_start_days']);
 
   const keysGroup = top.group('keys', ['live', 'backup', 'test']);
   const reference = (value: string, line: number, name: string): string => {
@@ -600,7 +621,11 @@ function build(root: Node, source: string): Rules {
       webhook,
       links,
     },
-    limits: { requestsPerHour: limits?.whole('requests_per_hour', 0, 1_000_000, 0) ?? 0, maxDays: limits?.whole('max_days', 1, 90, 90) ?? 90 },
+    limits: {
+      requestsPerHour: limits?.whole('requests_per_hour', 0, 1_000_000, 0) ?? 0,
+      maxDays: limits?.whole('max_days', 1, 90, 90) ?? 90,
+      maxStartDays: limits?.whole('max_start_days', 0, 365, 30) ?? 30,
+    },
     keys,
     publicKeys,
     source,

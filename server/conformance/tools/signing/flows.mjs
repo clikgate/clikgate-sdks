@@ -35,10 +35,13 @@ const request = (documents, change = {}) => ({
  * documents, as an answer must be; the other words are the ways an answer can fail to count.
  */
 const callback = (answer) => (view) => {
-  if (answer === 'approved') return view.approve('ngozi@payease.com');
-  if (answer === 'refused') return view.refuse('ngozi@payease.com');
+  if (answer === 'approved') return view.approve(view.documents_sha256, 'ngozi@payease.com');
+  if (answer === 'refused') return view.refuse(view.documents_sha256, 'ngozi@payease.com');
   if (answer === 'approved_without_the_documents') return 'approved';
   if (answer === 'approved_for_other_documents') return { decision: 'approved', documents_sha256: '0'.repeat(64) };
+  // The helper with the hash of what the tool approved earlier, which is not what is in front of the signer now
+  if (answer === 'approved_earlier_for_other_documents') return view.approve('0'.repeat(64), 'ngozi@payease.com');
+  if (answer === 'approved_with_no_hash') return view.approve(undefined, 'ngozi@payease.com');
   return answer;
 };
 
@@ -66,16 +69,19 @@ async function requests() {
   const soon = NOW + 30 * 86400;
   const testDoc = core.canonicalize(message({ mode: 'test', not_after: soon }));
   const DEVICE = 'pvd_01JE0000000000000000000060';
-  const previewDoc = core.canonicalize(message({ mode: 'test', preview: { device: DEVICE }, version: 2, not_after: NOW + 86400 }));
-  // In the store app a preview is signed with the live key, for one phone and half an hour
-  const livePreview = (seconds, messageChange = {}) => core.canonicalize(message({ preview: { device: DEVICE }, version: 2, not_after: NOW + seconds }, messageChange));
+  // A preview is asked for without an end: the signer writes it when it signs, half an hour from then
+  const previewDoc = core.canonicalize(message({ mode: 'test', preview: { device: DEVICE }, version: 2 }));
+  // In the store app a preview is signed with the live key, for one phone
+  const livePreview = (messageChange = {}) => core.canonicalize(message({ preview: { device: DEVICE }, version: 2 }, messageChange));
+  const previewDigest = core.documentsDigest([livePreview()]);
+  const previewToken = (decidedAt) => core.decisionToken(liveKey, ID, 'live', previewDigest, 'approved', 'ngozi@payease.com', decidedAt);
   const check = (mode) => `{"mode":"${mode}","nonce":"0123456789abcdef0123456789abcdef","org":"${ORG}","type":"setup_check","v":1}`;
   const live = { key: ['ed25519 live key 1'] };
   const all = { key: ['ed25519 live key 1'], backup_key: ['ed25519 backup key 1'], test_key: ['ed25519 test key 1'] };
+  const liveKey = KEYS['ed25519 live key 1'].signingKey;
   const approval = (extra = '') => `mode: approval\n${extra}`;
   const digest = core.documentsDigest([small]);
   const ID = 'sgr_01JE0000000000000000000030';
-  const liveKey = KEYS['ed25519 live key 1'].signingKey;
   const approvedToken = await core.decisionToken(liveKey, ID, 'live', digest, 'approved', 'ngozi@payease.com', NOW - 60);
   const otherToken = await core.decisionToken(liveKey, ID, 'live', core.documentsDigest([variantB]), 'approved', 'ngozi@payease.com', NOW - 60);
   const strangerToken = await core.decisionToken(KEYS['ed25519 live key 9'].signingKey, ID, 'live', digest, 'approved', 'mallory', NOW - 60);
@@ -114,29 +120,49 @@ async function requests() {
     ['refused.api_key_when_roles_are_listed', { ...live, settings: SETTINGS }, request([small], { publisher: { type: 'api_key', api_key_prefix: 'cg_live_ab12' } }), 'refused', ['publisher_not_allowed']],
     ['refused.another_organisation_than_the_settings_name', { ...live, settings: 'organization: org_other\n' }, request([small]), 'refused', ['organization_mismatch']],
     ['refused.too_many_requests', { ...live, settings: 'limits:\n  requests_per_hour: 1\n', earlier: ['sgr_01JE0000000000000000000031'] }, request([small]), 'refused', ['rate_limited']],
+    // A request is its ID together with its documents: whoever sends the requests chooses the ID, so the same
+    // ID with other documents is another request, and is counted
+    ['refused.the_same_id_with_other_documents_is_another_request', { ...live, settings: 'limits:\n  requests_per_hour: 1\n', earlier_documents: [[variantB]] }, request([small]), 'refused', ['rate_limited']],
+    ['signed.two_requests_within_a_limit_of_two', { ...live, settings: 'limits:\n  requests_per_hour: 2\n', earlier_documents: [[variantB]] }, request([small]), 'signed', []],
     // The limit counts requests, not offers: the same request offered again, or back from waiting, is not counted twice
     ['signed.the_same_request_offered_again_counts_once', { ...live, settings: 'limits:\n  requests_per_hour: 1\n', earlier: [ID, ID] }, request([small]), 'signed', []],
     ['approval.a_waiting_request_is_not_counted_again', { ...live, settings: approval('limits:\n  requests_per_hour: 1\n'), approve: 'pending', earlier: ['sgr_01JE0000000000000000000031'] }, request([small], { signer_state: waitingState }), 'held', []],
     ['refused.api_key_when_only_email_domains_are_listed', { ...live, settings: 'publishers:\n  email_domains: [payease.com]\n' }, request([small], { publisher: { type: 'api_key', api_key_prefix: 'cg_live_ab12' }, approver: null }), 'refused', ['publisher_not_allowed']],
     ['signed.api_key_listed_among_the_roles', { ...live, settings: 'publishers:\n  email_domains: [payease.com]\n  roles: [api_key, marketing]\n' }, request([small], { publisher: { type: 'api_key', api_key_prefix: 'cg_live_ab12' }, approver: null }), 'signed', []],
+    // The word api_key in the list stands for API keys: a user whose role has that name is not let in by it
+    ['refused.a_user_whose_role_is_named_api_key', { ...live, settings: 'publishers:\n  roles: [api_key]\n' }, request([small], { publisher: { ...PUBLISHER, role: 'api_key' } }), 'refused', ['publisher_not_allowed']],
     // How long a signature is good for
     ['refused.no_end_date', live, request([core.canonicalize(message())]), 'refused', ['window_too_long']],
-    ['refused.window_longer_than_ninety_days', live, request([core.canonicalize(message({ not_after: NOW + 90 * 86400 + 1 }))]), 'refused', ['window_too_long']],
+    // 300 seconds are allowed for clocks that differ: a message built for exactly ninety days is not refused
+    // because this server's clock is a little behind
     ['signed.window_of_ninety_days', live, request([core.canonicalize(message({ not_after: NOW + 90 * 86400 }))]), 'signed', []],
-    ['signed.starts_later_and_runs_ninety_days', live, request([core.canonicalize(message({ not_before: NOW + 200 * 86400, not_after: NOW + 290 * 86400 }))]), 'signed', []],
-    ['refused.starts_later_and_runs_longer', live, request([core.canonicalize(message({ not_before: NOW + 200 * 86400, not_after: NOW + 291 * 86400 }))]), 'refused', ['window_too_long']],
+    ['signed.window_of_ninety_days_and_five_minutes', live, request([core.canonicalize(message({ not_after: NOW + 90 * 86400 + 300 }))]), 'signed', []],
+    ['refused.window_longer_than_ninety_days', live, request([core.canonicalize(message({ not_after: NOW + 90 * 86400 + 301 }))]), 'refused', ['window_too_long']],
     ['refused.window_longer_than_the_settings_allow', { ...live, settings: 'limits:\n  max_days: 7\n' }, request([small]), 'refused', ['window_too_long']],
-    ['refused.test_preview_longer_than_ninety_days', all, request([core.canonicalize(message({ mode: 'test', preview: { device: DEVICE }, version: 2, not_after: NOW + 91 * 86400 }))], { mode: 'test', purpose: 'preview' }), 'refused', ['window_too_long']],
-    // Previews in the store app: the live key, the rules of any Live message, one phone, half an hour
-    ['signed.live_preview', all, request([livePreview(1800)], { purpose: 'preview' }), 'signed', []],
-    ['signed.live_preview_with_a_minute_for_the_clocks', all, request([livePreview(1860)], { purpose: 'preview' }), 'signed', []],
-    ['refused.live_preview_longer_than_half_an_hour', all, request([livePreview(1861)], { purpose: 'preview' }), 'refused', ['preview_too_long']],
-    ['refused.live_preview_longer_than_half_an_hour_in_automatic_mode', { ...all, settings: 'mode: automatic\n' }, request([livePreview(86400)], { purpose: 'preview' }), 'refused', ['preview_too_long']],
-    ['refused.live_preview_that_breaks_a_rule', all, request([livePreview(1800, { translations: { en: { body: 'Enter your PIN to continue' } } })], { purpose: 'preview' }), 'refused', ['secret_request']],
-    ['refused.live_preview_in_a_publish_request', all, request([livePreview(1800)]), 'refused', ['invalid_document']],
+    // A message is not signed long before it starts: 30 days unless the settings say otherwise
+    ['signed.starts_in_thirty_days_and_runs_ninety', live, request([core.canonicalize(message({ not_before: NOW + 30 * 86400 + 300, not_after: NOW + 120 * 86400 + 600 }))]), 'signed', []],
+    ['refused.starts_in_more_than_thirty_days', live, request([core.canonicalize(message({ not_before: NOW + 30 * 86400 + 301, not_after: NOW + 60 * 86400 }))]), 'refused', ['start_too_far']],
+    ['refused.starts_in_ten_years', live, request([core.canonicalize(message({ not_before: NOW + 3650 * 86400, not_after: NOW + 3740 * 86400 }))]), 'refused', ['start_too_far']],
+    ['refused.starts_later_and_runs_longer', live, request([core.canonicalize(message({ not_before: NOW + 20 * 86400, not_after: NOW + 111 * 86400 }))]), 'refused', ['window_too_long']],
+    ['signed.starts_later_when_the_settings_allow_it', { ...live, settings: 'limits:\n  max_start_days: 365\n' }, request([core.canonicalize(message({ not_before: NOW + 200 * 86400, not_after: NOW + 290 * 86400 }))]), 'signed', []],
+    ['refused.a_later_start_when_the_settings_allow_none', { ...live, settings: 'limits:\n  max_start_days: 0\n' }, request([core.canonicalize(message({ not_before: NOW + 301, not_after: NOW + 86400 }))]), 'refused', ['start_too_far']],
+    ['signed.a_start_within_the_clocks_when_the_settings_allow_none', { ...live, settings: 'limits:\n  max_start_days: 0\n' }, request([core.canonicalize(message({ not_before: NOW + 300, not_after: NOW + 86400 }))]), 'signed', []],
+    ['signed.automatic_mode_holds_no_window_to_a_limit', { ...live, settings: 'mode: automatic\n' }, request([core.canonicalize(message({ not_before: NOW + 3650 * 86400 }))]), 'signed', []],
+    // A preview: the signer writes its end when it signs, half an hour from then, and the answer carries the
+    // text that was signed. In the store app it is signed with the live key, under the rules of any Live message
+    ['signed.live_preview', all, request([livePreview()], { purpose: 'preview' }), 'signed', []],
+    ['signed.live_preview_in_automatic_mode', { ...all, settings: 'mode: automatic\n' }, request([livePreview()], { purpose: 'preview' }), 'signed', []],
+    ['refused.preview_that_names_its_own_end', all, request([core.canonicalize(message({ preview: { device: DEVICE }, version: 2, not_after: NOW + 1800 }))], { purpose: 'preview' }), 'refused', ['invalid_document']],
+    ['refused.preview_that_names_its_own_end_in_automatic_mode', { ...all, settings: 'mode: automatic\n' }, request([core.canonicalize(message({ preview: { device: DEVICE }, version: 2, not_after: NOW + 86400 }))], { purpose: 'preview' }), 'refused', ['invalid_document']],
+    ['refused.live_preview_that_breaks_a_rule', all, request([livePreview({ translations: { en: { body: 'Enter your PIN to continue' } } })], { purpose: 'preview' }), 'refused', ['secret_request']],
+    ['refused.live_preview_in_a_publish_request', all, request([livePreview()]), 'refused', ['invalid_document']],
     ['refused.published_message_in_a_preview_request', all, request([small], { purpose: 'preview' }), 'refused', ['invalid_document']],
-    ['approval.live_preview_waits_like_a_live_message', { ...all, settings: approval(), approve: 'pending' }, request([livePreview(1800)], { purpose: 'preview' }), 'held', []],
-    ['approval.live_preview_when_the_settings_let_previews_through', { ...all, settings: approval('approval:\n  live_previews: false\n'), approve: 'pending' }, request([livePreview(1800)], { purpose: 'preview' }), 'signed', []],
+    ['approval.live_preview_waits_like_a_live_message', { ...all, settings: approval(), approve: 'pending' }, request([livePreview()], { purpose: 'preview' }), 'held', []],
+    // The wait doesn't use a preview up: approved an hour after it was asked for, it is signed for half an hour from then
+    ['approval.live_preview_approved_an_hour_later', { ...all, settings: approval(), approve: 'approved', now: NOW + 3600 }, request([livePreview()], { purpose: 'preview', expires_at: NOW + 7200 }), 'signed', []],
+    ['approval.live_preview_with_a_decision_from_the_review_page', { ...all, settings: approval(), approve: 'pending', now: NOW + 3600 }, request([livePreview()], { purpose: 'preview', expires_at: NOW + 7200, approvals: [await previewToken(NOW + 1800)] }), 'signed', []],
+    ['approval.live_preview_with_a_decision_older_than_a_day', { ...all, settings: approval(), approve: 'pending', now: NOW + 25 * 3600 }, request([livePreview()], { purpose: 'preview', expires_at: NOW + 26 * 3600, approvals: [await previewToken(NOW)] }), 'held', []],
+    ['approval.live_preview_when_the_settings_let_previews_through', { ...all, settings: approval('approval:\n  live_previews: false\n'), approve: 'pending' }, request([livePreview()], { purpose: 'preview' }), 'signed', []],
     ['approval.live_message_still_waits_then', { ...all, settings: approval('approval:\n  live_previews: false\n'), approve: 'pending' }, request([small]), 'held', []],
     ['signed.automatic_mode_does_not_look_at_the_window', { ...live, settings: 'mode: automatic\n' }, request([core.canonicalize(message())]), 'signed', []],
     // A link on a domain that Clikgate serves is signed only as a Clikgate link, with its destination
@@ -190,6 +216,9 @@ async function requests() {
     // An answer counts only when it names the documents it is for
     ['approval.approved_without_naming_the_documents', { ...live, settings: approval(), approve: 'approved_without_the_documents' }, request([small]), 'held', []],
     ['approval.approved_for_other_documents', { ...live, settings: approval(), approve: 'approved_for_other_documents' }, request([small]), 'held', []],
+    // The helper answers for the documents the caller's tool decided about, by the hash it kept
+    ['approval.approved_earlier_for_other_documents', { ...live, settings: approval(), approve: 'approved_earlier_for_other_documents' }, request([small]), 'held', []],
+    ['approval.approved_with_no_hash', { ...live, settings: approval(), approve: 'approved_with_no_hash' }, request([small]), 'held', []],
     ['approval.refused_by_the_callback', { ...live, settings: approval(), approve: 'refused' }, request([small]), 'refused', ['refused_by_approver']],
     ['approval.pending', { ...live, settings: approval(), approve: 'pending' }, request([small]), 'held', []],
     ['approval.rules_come_first', { ...live, settings: approval(), approve: 'approved' }, request([example]), 'refused', ['domain_not_allowed', 'parameter_not_allowed']],
@@ -212,20 +241,31 @@ async function requests() {
   for (const [name, config, body, status, codes] of cases) {
     const signer = await signerFor(config);
     const options = config.modes === undefined ? {} : { modes: config.modes };
-    // Earlier requests: copies of this one under the IDs listed
+    // Earlier requests: copies of this one under the IDs listed, and then under its own ID with other documents
     for (const id of config.earlier ?? []) await signer.handle({ ...body, id }, options);
+    for (const documents of config.earlier_documents ?? []) await signer.handle({ ...body, documents }, options);
     const response = await signer.handle(body, options);
     expectEqual(response.status, status, `request ${name}: status`);
     expectEqual(response.status === 'refused' ? response.reasons.map((reason) => reason.code) : [], codes, `request ${name}: reasons`);
     if (response.status === 'signed') {
       const keys = signer.publicKeys();
       const purpose = body.purpose === 'setup_check' ? 'setup-check' : 'inapp-message';
+      // What was signed: the documents as they were sent, or, for a preview, each with its end written in
+      expectEqual(response.signed_documents !== undefined, body.purpose === 'preview', `request ${name}: signed_documents`);
+      const signedTexts = response.signed_documents ?? body.documents;
       response.signatures.forEach((list, index) => {
         for (const signature of list) {
           const key = keys.find((item) => item.keyId === signature.kid);
-          expectEqual(core.verifyDocument(key, purpose, utf8(body.documents[index]), signature), true, `request ${name}: signature`);
+          expectEqual(core.verifyDocument(key, purpose, utf8(signedTexts[index]), signature), true, `request ${name}: signature`);
         }
       });
+      if (body.purpose === 'preview') {
+        signedTexts.forEach((text, index) => {
+          const read = core.readMessageDocument(text);
+          expectEqual(read.ok && read.document.not_after, (config.now ?? NOW) + 1800, `request ${name}: a preview ends half an hour after it is signed`);
+          expectEqual(text, core.previewWithEnd(body.documents[index], (config.now ?? NOW) + 1800), `request ${name}: the signed preview is the document sent, with its end`);
+        });
+      }
     }
     const deterministic = [...(config.key ?? []), ...(config.backup_key ?? []), ...(config.test_key ?? [])].every((key) => KEYS[key].algorithm === 'ed25519');
     out.push({
@@ -238,6 +278,7 @@ async function requests() {
         approve: config.approve ?? null,
         revoked_key_ids: (config.revoked ?? []).map((key) => KEYS[key].publicKey.keyId),
         earlier_request_ids: config.earlier ?? [],
+        earlier_documents: config.earlier_documents ?? [],
         modes: config.modes ?? null,
         now: config.now ?? NOW,
       },

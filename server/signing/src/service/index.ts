@@ -7,6 +7,7 @@
 //   CLIKGATE_SIGNING_REQUEST_KEY      turns the signing route on: POST /sign
 //   CLIKGATE_SIGNING_ALLOWED_IPS      optional: the only addresses the route answers
 //   CLIKGATE_SIGNING_TRUSTED_PROXIES  optional: how many proxies of your own stand in front (default 0)
+//   CLIKGATE_SIGNING_APPROVER_HEADER  optional: the header in which your sign-in proxy names who is signed in
 //   CLIKGATE_API_KEY                  turns the outgoing connection on (no inbound traffic needed)
 //   CLIKGATE_BASE_URL                 optional: Clikgate's API address
 //   PORT                              default 8080
@@ -33,6 +34,12 @@ export interface ServiceOptions extends SignerOptions {
   api?: ClikgateApi;
   /** Don't open a port, even for the health check (outgoing connection only). */
   noServer?: boolean;
+  /**
+   * Default: `CLIKGATE_SIGNING_APPROVER_HEADER`. The header in which the organisation's own sign-in proxy names
+   * who is signed in (`X-Forwarded-Email`). The review page then records that name and asks for none. It counts
+   * only behind at least one proxy of your own (`trustedProxies`): a header from the open internet names nobody.
+   */
+  approverHeader?: string;
 }
 
 export interface Service {
@@ -55,6 +62,14 @@ interface Prepared {
   transport: string;
 }
 
+/** Who is signed in, as the organisation's own proxy says in the header it was told to use; undefined when nothing says. */
+function signedIn(headers: RouteRequest['headers'], header: string | undefined, proxies: number): string | undefined {
+  if (header === undefined || header === '' || proxies < 1) return undefined;
+  const found = Object.entries(headers).find(([name]) => asciiLower(name) === asciiLower(header))?.[1];
+  const value = trimSpaces((Array.isArray(found) ? found[0] : found) ?? '');
+  return value === '' ? undefined : value;
+}
+
 /** Loads keys and rules and works out how requests will arrive. Throws when the service has nothing to do. */
 async function prepare(options: ServiceOptions): Promise<Prepared> {
   const env = options.env ?? process.env;
@@ -72,7 +87,15 @@ async function prepare(options: ServiceOptions): Promise<Prepared> {
   if (signer.rules.approval.links !== null && signer.rules.mode === 'approval' && api === null) {
     throw new Error('Approval links need CLIKGATE_API_KEY, so the review page can read the request from Clikgate and hand the decision back.');
   }
-  const page = api !== null && signer.rules.approval.links !== null ? approvalPage(signer, api, options.fetch) : null;
+  const review = api !== null && signer.rules.approval.links !== null ? approvalPage(signer, api, options.fetch) : null;
+  const approverHeader = options.approverHeader ?? env.CLIKGATE_SIGNING_APPROVER_HEADER;
+  const page =
+    review === null
+      ? null
+      : (request: RouteRequest & { url: string }): Promise<RouteResponse> => {
+          const approver = signedIn(request.headers, approverHeader, proxies);
+          return review(approver === undefined ? request : { ...request, approver });
+        };
   const transport = api !== null && route !== null ? 'outgoing connection and signing route' : api !== null ? 'outgoing connection' : 'signing route';
   return { signer, api, route, page, transport };
 }

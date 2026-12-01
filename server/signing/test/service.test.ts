@@ -89,6 +89,45 @@ test('with an API key the service connects out and needs no inbound port', async
   }
 });
 
+test('behind a sign-in proxy of your own, the review page takes who is signed in from the header you name', async () => {
+  const posts: string[] = [];
+  const handed: string[] = [];
+  const api: ClikgateApi = {
+    mode: 'live',
+    lease: () => Promise.resolve({ requests: [], revoked_key_ids: [] }),
+    result: () => Promise.resolve('accepted'),
+    getRequest: () => Promise.resolve(JSON.parse(body) as unknown),
+    submitApproval: (_id, token) => {
+      handed.push(token);
+      return Promise.resolve();
+    },
+    submitRevocation: () => Promise.resolve(),
+  };
+  const rules = { mode: 'approval', approval: { links: { base_url: 'https://admin.payease.example/approvals', slack_webhook_env: 'SLACK_HOOK' } } };
+  const fetch = (_url: string, init: { body?: string }) => {
+    posts.push(init.body ?? '');
+    return Promise.resolve({ status: 200, text: () => Promise.resolve('ok') });
+  };
+  const start = (trustedProxies: number) =>
+    startService({ env: { CLIKGATE_SIGNING_KEY: live.secretText, SLACK_HOOK: 'https://hooks.slack.example/T1/B1/x', CLIKGATE_SIGNING_APPROVER_HEADER: 'X-Forwarded-Email' }, rules, now, api, fetch, port: 0, host: '127.0.0.1', trustedProxies, logger: memoryLogger() });
+  const behind = await start(1);
+  const open = await start(0);
+  try {
+    assert.equal((await behind.signer.handle(JSON.parse(body))).status, 'held');
+    const link = /\/approvals\?token=[^"\s]+/.exec((JSON.parse(posts[0] ?? '{}') as { text: string }).text)?.[0] ?? '';
+    assert.ok(link !== '');
+    const page = async (port: number): Promise<string> => (await globalThis.fetch(`http://127.0.0.1:${port}${link}`, { headers: { 'x-forwarded-email': 'ngozi@payease.com' } })).text();
+    // Behind the proxy the name is taken from the header, and the page asks for none
+    assert.ok((await page(behind.port)).includes('Deciding as ngozi@payease.com.'));
+    // With no proxy of your own in front, anybody could write that header: it names nobody
+    const direct = await page(open.port);
+    assert.ok(!direct.includes('Deciding as') && direct.includes('name="approver"'));
+  } finally {
+    await behind.close();
+    await open.close();
+  }
+});
+
 test('the Lambda handler answers Function URL and REST API events', async () => {
   const handler = lambdaHandler({ env, now, logger: memoryLogger() });
   const v2 = await handler({ requestContext: { http: { method: 'POST', sourceIp: '198.51.100.7' } }, rawPath: '/sign', headers: { 'clikgate-signature': header }, body: Buffer.from(body).toString('base64'), isBase64Encoded: true });

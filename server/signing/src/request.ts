@@ -70,6 +70,11 @@ export interface SignedResponse {
   status: 'signed';
   /** `signatures[i]` are the signatures of `documents[i]`, one per signing key. */
   signatures: Signature[][];
+  /**
+   * For a preview only: the exact text that was signed for each document, which is the document that was sent
+   * with its end written in. These, and not the texts of the request, are what the signatures are for.
+   */
+  signed_documents?: string[];
   signer: SignerInfo;
 }
 
@@ -95,6 +100,8 @@ export type SigningResponse = SignedResponse | RefusedResponse | HeldResponse;
 
 const ID = /^[A-Za-z0-9_-]{1,64}$/;
 const ROLE = /^[a-z][a-z0-9_]{0,39}$/;
+/** The most link domains a request may name under `info.link_domains`. */
+export const MAX_LINK_DOMAINS = 50;
 
 const isObject = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
 const isTime = (value: unknown): value is number => typeof value === 'number' && Number.isInteger(value) && value >= 0 && value <= MAX_TIME;
@@ -180,6 +187,9 @@ export function readRequest(value: unknown): RequestRead {
     if (typeof text !== 'string') return invalid;
   }
   if (value.info !== undefined && !isObject(value.info)) return invalid;
+  // What Clikgate reports about the organisation's link domains is a short list of texts, or nothing
+  const linkDomains = isObject(value.info) ? value.info.link_domains : undefined;
+  if (linkDomains !== undefined && linkDomains !== null && (!Array.isArray(linkDomains) || linkDomains.length > MAX_LINK_DOMAINS)) return invalid;
   const approvals = value.approvals ?? [];
   if (!Array.isArray(approvals) || approvals.length > 5 || approvals.some((token) => typeof token !== 'string' || codePointLength(token) > MAX_TOKEN_LENGTH)) return invalid;
   const state = value.signer_state ?? null;

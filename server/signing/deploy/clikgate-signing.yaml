@@ -15,7 +15,8 @@ mode: rules
 
 web:
   # The only web domains a button or a Clikgate link may open. None until you list yours.
-  # List only domains whose pages you serve yourself.
+  # List only domains whose pages you serve yourself. A wildcard ("*.example.com") covers hosts nobody named, so
+  # with one in this list the file must also say which domains Clikgate serves links on (link_domains, below).
   # domains: [example.com, "*.example.com"]
   domains: []
   # The domains your Clikgate links are on (go.example.com). Where such a link leads is decided by Clikgate when
@@ -23,6 +24,8 @@ web:
   # Clikgate's own link domains are always treated this way.
   # One thing more may be written on a domain you list here: a page of your app that you list under app.paths,
   # as its app link (https://go.example.com/offers/new). Phones open that page by its path and ask nobody.
+  # For such a domain list the pages themselves under app.paths, never a wildcard at the root ("/*"): a short
+  # link's code would then read as a page.
   link_domains: []
   # Query parameters allowed besides the utm_ ones:
   parameters: []
@@ -63,7 +66,9 @@ text:
   #   contact_details: ["0700 000 0000", "help@example.com", "*000#"]
   contact_details: []
   # Values Clikgate fills in when a message is delivered. They are not signed: the app lets through only narrow
-  # shapes (a name, an amount). Remove one to refuse messages that use it.
+  # shapes (a name, an amount), and your signer reads every text as a phone shows it, with a placeholder taken
+  # for whatever a phone may be given. A name of up to five ordinary words can still be put in a text
+  # ("Your account is blocked" as a campaign name). Remove a placeholder to refuse messages that use it.
   placeholders: [first_name_of_referrer, campaign_name, partner_display_name, reward_amount, goal_progress]
   # Texts built into your app that a message may show by their key. Your signer never sees those texts, so none
   # is allowed until you list its key (onboarding.title, or promo.* for every key that starts so).
@@ -76,11 +81,15 @@ limits:
   # How long one signature lets a message show, in days (1 to 90). Clikgate asks again before they are over,
   # and your rules as they are then apply.
   max_days: 90
+  # How long before it starts a scheduled message is signed, in days (0 to 365). Clikgate asks again nearer the
+  # time. Together with max_days this is the longest a signature made today can still be good for.
+  max_start_days: 30
 
 # For mode: approval. How your people are asked, and what waits for them.
 # approval:
 #   test_messages: false      # Test messages wait too
-#   live_previews: true       # a preview on a paired phone in your store app waits like a Live message
+#   live_previews: true       # a preview on a paired phone in your store app waits like a Live message. The
+#                             # wait costs the preview nothing: its half hour starts when it is signed
 #   timeout_hours: 72
 #   webhook:                  # your own approval tool is asked, and answers for the exact content it saw
 #     url: https://admin.example.com/clikgate/approvals

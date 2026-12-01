@@ -40,7 +40,8 @@
         },
         "limits": {
           "requests_per_hour": 0,
-          "max_days": 90
+          "max_days": 90,
+          "max_start_days": 30
         },
         "keys": null,
         "public_keys": []
@@ -85,7 +86,8 @@
         },
         "limits": {
           "requests_per_hour": 0,
-          "max_days": 90
+          "max_days": 90,
+          "max_start_days": 30
         },
         "keys": null,
         "public_keys": []
@@ -130,7 +132,8 @@
         },
         "limits": {
           "requests_per_hour": 0,
-          "max_days": 90
+          "max_days": 90,
+          "max_start_days": 30
         },
         "keys": null,
         "public_keys": []
@@ -232,7 +235,8 @@
         },
         "limits": {
           "requests_per_hour": 600,
-          "max_days": 90
+          "max_days": 90,
+          "max_start_days": 30
         },
         "keys": null,
         "public_keys": []
@@ -286,7 +290,8 @@
         },
         "limits": {
           "requests_per_hour": 0,
-          "max_days": 90
+          "max_days": 90,
+          "max_start_days": 30
         },
         "keys": null,
         "public_keys": []
@@ -331,7 +336,8 @@
         },
         "limits": {
           "requests_per_hour": 0,
-          "max_days": 90
+          "max_days": 90,
+          "max_start_days": 30
         },
         "keys": null,
         "public_keys": []
@@ -376,7 +382,8 @@
         },
         "limits": {
           "requests_per_hour": 0,
-          "max_days": 90
+          "max_days": 90,
+          "max_start_days": 30
         },
         "keys": null,
         "public_keys": []
@@ -423,7 +430,8 @@
         },
         "limits": {
           "requests_per_hour": 0,
-          "max_days": 90
+          "max_days": 90,
+          "max_start_days": 30
         },
         "keys": null,
         "public_keys": []
@@ -471,7 +479,8 @@
         },
         "limits": {
           "requests_per_hour": 0,
-          "max_days": 90
+          "max_days": 90,
+          "max_start_days": 30
         },
         "keys": null,
         "public_keys": []
@@ -516,7 +525,8 @@
         },
         "limits": {
           "requests_per_hour": 0,
-          "max_days": 90
+          "max_days": 90,
+          "max_start_days": 30
         },
         "keys": null,
         "public_keys": []
@@ -561,7 +571,8 @@
         },
         "limits": {
           "requests_per_hour": 0,
-          "max_days": 90
+          "max_days": 90,
+          "max_start_days": 30
         },
         "keys": {
           "live": [
@@ -623,7 +634,8 @@
         },
         "limits": {
           "requests_per_hour": 0,
-          "max_days": 90
+          "max_days": 90,
+          "max_start_days": 30
         },
         "keys": null,
         "public_keys": []
@@ -670,7 +682,8 @@
         },
         "limits": {
           "requests_per_hour": 0,
-          "max_days": 90
+          "max_days": 90,
+          "max_start_days": 30
         },
         "keys": null,
         "public_keys": []
@@ -715,7 +728,8 @@
         },
         "limits": {
           "requests_per_hour": 0,
-          "max_days": 90
+          "max_days": 90,
+          "max_start_days": 30
         },
         "keys": null,
         "public_keys": []
@@ -762,7 +776,8 @@
         },
         "limits": {
           "requests_per_hour": 0,
-          "max_days": 90
+          "max_days": 90,
+          "max_start_days": 30
         },
         "keys": null,
         "public_keys": []
@@ -807,7 +822,150 @@
         },
         "limits": {
           "requests_per_hour": 0,
-          "max_days": 90
+          "max_days": 90,
+          "max_start_days": 30
+        },
+        "keys": null,
+        "public_keys": []
+      }
+    },
+    {
+      "name": "a_wildcard_with_the_link_domains_stated",
+      "yaml": "web:\n  domains: [\"*.payease.com\"]\n  link_domains: []\n",
+      "settings": {
+        "mode": "rules",
+        "organization": null,
+        "web": {
+          "domains": [
+            "*.payease.com"
+          ],
+          "link_domains": [],
+          "parameters": []
+        },
+        "app": {
+          "schemes": [],
+          "paths": [],
+          "other_paths": "allow"
+        },
+        "custom_actions": [],
+        "placeholders": [
+          "first_name_of_referrer",
+          "campaign_name",
+          "partner_display_name",
+          "reward_amount",
+          "goal_progress"
+        ],
+        "translation_keys": [],
+        "languages": null,
+        "publishers": {
+          "email_domains": null,
+          "roles": null
+        },
+        "approval": {
+          "test_messages": false,
+          "live_previews": true,
+          "timeout_hours": 72,
+          "webhook": null,
+          "links": null
+        },
+        "limits": {
+          "requests_per_hour": 0,
+          "max_days": 90,
+          "max_start_days": 30
+        },
+        "keys": null,
+        "public_keys": []
+      }
+    },
+    {
+      "name": "a_contact_address_on_a_link_domain_is_not_a_host",
+      "yaml": "web:\n  link_domains: [go.payease.com]\ntext:\n  contact_details: [\"help@go.payease.com\"]\n",
+      "settings": {
+        "mode": "rules",
+        "organization": null,
+        "web": {
+          "domains": [],
+          "link_domains": [
+            "go.payease.com"
+          ],
+          "parameters": []
+        },
+        "app": {
+          "schemes": [],
+          "paths": [],
+          "other_paths": "allow"
+        },
+        "custom_actions": [],
+        "placeholders": [
+          "first_name_of_referrer",
+          "campaign_name",
+          "partner_display_name",
+          "reward_amount",
+          "goal_progress"
+        ],
+        "translation_keys": [],
+        "languages": null,
+        "publishers": {
+          "email_domains": null,
+          "roles": null
+        },
+        "approval": {
+          "test_messages": false,
+          "live_previews": true,
+          "timeout_hours": 72,
+          "webhook": null,
+          "links": null
+        },
+        "limits": {
+          "requests_per_hour": 0,
+          "max_days": 90,
+          "max_start_days": 30
+        },
+        "keys": null,
+        "public_keys": []
+      }
+    },
+    {
+      "name": "limits",
+      "yaml": "limits:\n  requests_per_hour: 100\n  max_days: 30\n  max_start_days: 0\n",
+      "settings": {
+        "mode": "rules",
+        "organization": null,
+        "web": {
+          "domains": [],
+          "link_domains": [],
+          "parameters": []
+        },
+        "app": {
+          "schemes": [],
+          "paths": [],
+          "other_paths": "allow"
+        },
+        "custom_actions": [],
+        "placeholders": [
+          "first_name_of_referrer",
+          "campaign_name",
+          "partner_display_name",
+          "reward_amount",
+          "goal_progress"
+        ],
+        "translation_keys": [],
+        "languages": null,
+        "publishers": {
+          "email_domains": null,
+          "roles": null
+        },
+        "approval": {
+          "test_messages": false,
+          "live_previews": true,
+          "timeout_hours": 72,
+          "webhook": null,
+          "links": null
+        },
+        "limits": {
+          "requests_per_hour": 100,
+          "max_days": 30,
+          "max_start_days": 0
         },
         "keys": null,
         "public_keys": []
@@ -860,7 +1018,8 @@
         },
         "limits": {
           "requests_per_hour": 0,
-          "max_days": 90
+          "max_days": 90,
+          "max_start_days": 30
         },
         "keys": null,
         "public_keys": []
@@ -905,7 +1064,8 @@
         },
         "limits": {
           "requests_per_hour": 0,
-          "max_days": 30
+          "max_days": 30,
+          "max_start_days": 30
         },
         "keys": null,
         "public_keys": []
@@ -953,7 +1113,8 @@
         },
         "limits": {
           "requests_per_hour": 0,
-          "max_days": 90
+          "max_days": 90,
+          "max_start_days": 30
         },
         "keys": null,
         "public_keys": []
@@ -998,7 +1159,8 @@
         },
         "limits": {
           "requests_per_hour": 0,
-          "max_days": 90
+          "max_days": 90,
+          "max_start_days": 30
         },
         "keys": null,
         "public_keys": []
@@ -1053,7 +1215,8 @@
         },
         "limits": {
           "requests_per_hour": 0,
-          "max_days": 90
+          "max_days": 90,
+          "max_start_days": 30
         },
         "keys": null,
         "public_keys": []
@@ -1441,8 +1604,56 @@
       }
     },
     {
+      "name": "wildcard_without_link_domains",
+      "yaml": "web:\n  domains: [\"*.payease.com\"]\n",
+      "error": {
+        "line": 2,
+        "message": "signing settings, line 2: \"*.payease.com\" allows every host under payease.com. Say which of your domains Clikgate serves links on: add \"link_domains\" under \"web\" (link_domains: [] when there is none)"
+      }
+    },
+    {
+      "name": "wildcard_without_link_domains_in_a_longer_list",
+      "yaml": "web:\n  parameters: [ref]\n  domains:\n    - payease.com\n    - \"*.payease.com\"\n",
+      "error": {
+        "line": 5,
+        "message": "signing settings, line 5: \"*.payease.com\" allows every host under payease.com. Say which of your domains Clikgate serves links on: add \"link_domains\" under \"web\" (link_domains: [] when there is none)"
+      }
+    },
+    {
+      "name": "clikgate_link_domain_in_contact_details",
+      "yaml": "text:\n  contact_details: [ciz.to]\n",
+      "error": {
+        "line": 2,
+        "message": "signing settings, line 2: \"ciz.to\" is a domain that Clikgate serves links on. A link on it goes into a message as a Clikgate link button, whose destination is signed; it can't be allowed in text"
+      }
+    },
+    {
+      "name": "host_on_a_clikgate_link_domain_in_contact_details",
+      "yaml": "text:\n  contact_details: [\"0700 729 3273\", \" Payease.CIZ.to \"]\n",
+      "error": {
+        "line": 2,
+        "message": "signing settings, line 2: \" Payease.CIZ.to \" is a domain that Clikgate serves links on. A link on it goes into a message as a Clikgate link button, whose destination is signed; it can't be allowed in text"
+      }
+    },
+    {
+      "name": "own_link_domain_in_contact_details",
+      "yaml": "web:\n  link_domains: [go.payease.com]\ntext:\n  contact_details: [eu.go.payease.com]\n",
+      "error": {
+        "line": 4,
+        "message": "signing settings, line 4: \"eu.go.payease.com\" is a domain that Clikgate serves links on. A link on it goes into a message as a Clikgate link button, whose destination is signed; it can't be allowed in text"
+      }
+    },
+    {
+      "name": "max_start_days_over_a_year",
+      "yaml": "limits:\n  max_start_days: 366\n",
+      "error": {
+        "line": 2,
+        "message": "signing settings, line 2: \"limits.max_start_days\" must be a whole number from 0 to 365"
+      }
+    },
+    {
       "name": "wildcard_over_a_country_second_level",
-      "yaml": "web:\n  domains: [\"*.co.uk\"]\n",
+      "yaml": "web:\n  domains: [\"*.co.uk\"]\n  link_domains: []\n",
       "error": {
         "line": 2,
         "message": "signing settings, line 2: \"*.co.uk\" would cover every site under co.uk, which anybody can get a name on. List the hosts themselves"
@@ -1450,10 +1661,10 @@
     },
     {
       "name": "wildcard_over_a_hosting_service",
-      "yaml": "web:\n  domains: [\"*.vercel.app\"]\n",
+      "yaml": "web:\n  link_domains: []\n  domains: [\"*.vercel.app\"]\n",
       "error": {
-        "line": 2,
-        "message": "signing settings, line 2: \"*.vercel.app\" would cover every site under vercel.app, which anybody can get a name on. List the hosts themselves"
+        "line": 3,
+        "message": "signing settings, line 3: \"*.vercel.app\" would cover every site under vercel.app, which anybody can get a name on. List the hosts themselves"
       }
     },
     {
@@ -1603,7 +1814,8 @@
         },
         "limits": {
           "requests_per_hour": 0,
-          "max_days": 90
+          "max_days": 90,
+          "max_start_days": 30
         },
         "keys": null,
         "public_keys": []
@@ -1651,7 +1863,8 @@
         },
         "limits": {
           "requests_per_hour": 0,
-          "max_days": 90
+          "max_days": 90,
+          "max_start_days": 30
         },
         "keys": null,
         "public_keys": []
@@ -1729,7 +1942,8 @@
         },
         "limits": {
           "requests_per_hour": 600,
-          "max_days": 90
+          "max_days": 90,
+          "max_start_days": 30
         },
         "keys": null,
         "public_keys": []
@@ -1807,7 +2021,8 @@
         },
         "limits": {
           "requests_per_hour": 600,
-          "max_days": 90
+          "max_days": 90,
+          "max_start_days": 30
         },
         "keys": null,
         "public_keys": []
@@ -1865,7 +2080,8 @@
         },
         "limits": {
           "requests_per_hour": 0,
-          "max_days": 90
+          "max_days": 90,
+          "max_start_days": 30
         },
         "keys": null,
         "public_keys": []
@@ -1919,7 +2135,8 @@
         },
         "limits": {
           "requests_per_hour": 0,
-          "max_days": 90
+          "max_days": 90,
+          "max_start_days": 30
         },
         "keys": null,
         "public_keys": []
@@ -1978,7 +2195,8 @@
         },
         "limits": {
           "requests_per_hour": 0,
-          "max_days": 90
+          "max_days": 90,
+          "max_start_days": 30
         },
         "keys": null,
         "public_keys": []
@@ -2051,15 +2269,52 @@
     },
     {
       "message_parts": [
-        "\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\" isn't an address"
+        "\"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\" isn't an address"
       ],
-      "redacted": "\"aaaaaaaaaaaa\u2026\" isn't an address"
+      "redacted": "\"AAAAAAAAAAAA\u2026\" isn't an address"
     },
     {
       "message_parts": [
-        "\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\" isn't an address"
+        "\"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\" isn't an address"
       ],
-      "redacted": "\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\" isn't an address"
+      "redacted": "\"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\" isn't an address"
+    },
+    {
+      "message_parts": [
+        "\"abcdefghijklmnopqrstuvwxyz234567abcdefghijklmnopqrstuvwxyz23\" isn't a domain"
+      ],
+      "redacted": "\"abcd\u2026\" isn't a domain"
+    },
+    {
+      "message_parts": [
+        "unknown setting \"kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk\""
+      ],
+      "redacted": "unknown setting \"kkkk\u2026\""
+    },
+    {
+      "message_parts": [
+        "\"cgsk_",
+        "backup_abcdefgh\nijklmnopqrstuvwxyz234567abcdefghijklmnopqrstuvwxyz23\" isn't a domain"
+      ],
+      "redacted": "\"cgsk_\u2026\nijkl\u2026\" isn't a domain"
+    },
+    {
+      "message_parts": [
+        "\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\" isn't an address"
+      ],
+      "redacted": "\"aaaa\u2026\" isn't an address"
+    },
+    {
+      "message_parts": [
+        "\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\" isn't an address"
+      ],
+      "redacted": "\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\" isn't an address"
+    },
+    {
+      "message_parts": [
+        "\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa8aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\" isn't an address"
+      ],
+      "redacted": "\"aaaaaaaaaaaa\u2026\" isn't an address"
     },
     {
       "message_parts": [
@@ -2081,15 +2336,15 @@
     },
     {
       "message_parts": [
-        "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\u00a0bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb isn't an address"
+        "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\u00a0BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB isn't an address"
       ],
-      "redacted": "aaaaaaaaaaaa\u2026 isn't an address"
+      "redacted": "AAAAAAAAAAAA\u2026 isn't an address"
     },
     {
       "message_parts": [
-        "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\tbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb isn't an address"
+        "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\tBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB isn't an address"
       ],
-      "redacted": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\tbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb isn't an address"
+      "redacted": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\tBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB isn't an address"
     }
   ],
   "defaults": {
@@ -2128,7 +2383,8 @@
     },
     "limits": {
       "requests_per_hour": 0,
-      "max_days": 90
+      "max_days": 90,
+      "max_start_days": 30
     },
     "keys": null,
     "public_keys": []
@@ -3215,7 +3471,7 @@
     },
     {
       "name": "links.a_host_under_a_link_domain_named_by_the_request",
-      "settings": "web:\n  domains: [\"*.payease.com\"]\n",
+      "settings": "web:\n  domains: [\"*.payease.com\"]\n  link_domains: []\n",
       "link_domains": [
         "go.payease.com",
         "not a host",

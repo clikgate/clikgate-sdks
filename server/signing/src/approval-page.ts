@@ -200,7 +200,7 @@ async function summary(request: SigningRequest, mode: Mode, pictures: Pictures):
   let html = `<table>${row('Message, as Clikgate names it', escape(name))}${row('Published in Clikgate by', escape(who))}${row('Approved in Clikgate by', escape(approved))}</table><p>The three lines above are what Clikgate reports. Everything below is read from what would be signed.</p>`;
   for (let index = 0; index < request.documents.length; index += 1) {
     const text = request.documents[index] as string;
-    const read = readMessageDocument(text);
+    const read = readMessageDocument(text, 'request');
     if (!read.ok || read.document.mode !== mode) {
       complete = false;
       html += `<h2>Part ${index + 1}</h2><p class="warn">This part can't be read, or isn't a ${escape(mode)} message. It would not be signed.</p>`;

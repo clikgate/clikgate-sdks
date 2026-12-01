@@ -14,6 +14,7 @@
         "approve": null,
         "revoked_key_ids": [],
         "earlier_request_ids": [],
+        "earlier_documents": [],
         "modes": null,
         "now": 1796083260
       },
@@ -82,6 +83,7 @@
         "approve": null,
         "revoked_key_ids": [],
         "earlier_request_ids": [],
+        "earlier_documents": [],
         "modes": null,
         "now": 1796083260
       },
@@ -153,6 +155,7 @@
         "approve": null,
         "revoked_key_ids": [],
         "earlier_request_ids": [],
+        "earlier_documents": [],
         "modes": null,
         "now": 1796083260
       },
@@ -225,6 +228,7 @@
         "approve": null,
         "revoked_key_ids": [],
         "earlier_request_ids": [],
+        "earlier_documents": [],
         "modes": null,
         "now": 1796083260
       },
@@ -300,6 +304,7 @@
         "approve": null,
         "revoked_key_ids": [],
         "earlier_request_ids": [],
+        "earlier_documents": [],
         "modes": null,
         "now": 1796083260
       },
@@ -368,6 +373,7 @@
         "approve": null,
         "revoked_key_ids": [],
         "earlier_request_ids": [],
+        "earlier_documents": [],
         "modes": null,
         "now": 1796083260
       },
@@ -392,7 +398,7 @@
           "role": "admin"
         },
         "documents": [
-          "{\"apps\":\"all\",\"message\":{\"assets\":{},\"content\":{\"root\":{\"children\":[],\"id\":\"root\",\"type\":\"container\"},\"schema_version\":1},\"links\":{},\"schema_version\":1,\"translations\":{}},\"message_id\":\"iam_01JE0000000000000000000010\",\"mode\":\"test\",\"not_after\":1796169660,\"not_before\":null,\"org\":\"org_01JE0000000000000000000000\",\"preview\":{\"device\":\"pvd_01JE0000000000000000000060\"},\"type\":\"inapp_message\",\"v\":1,\"variant\":null,\"version\":2}"
+          "{\"apps\":\"all\",\"message\":{\"assets\":{},\"content\":{\"root\":{\"children\":[],\"id\":\"root\",\"type\":\"container\"},\"schema_version\":1},\"links\":{},\"schema_version\":1,\"translations\":{}},\"message_id\":\"iam_01JE0000000000000000000010\",\"mode\":\"test\",\"not_after\":null,\"not_before\":null,\"org\":\"org_01JE0000000000000000000000\",\"preview\":{\"device\":\"pvd_01JE0000000000000000000060\"},\"type\":\"inapp_message\",\"v\":1,\"variant\":null,\"version\":2}"
         ],
         "info": {
           "message_name": "Fund your wallet"
@@ -406,9 +412,12 @@
           [
             {
               "kid": "2hiyfhg5v3ttnvud",
-              "sig": "xVAxoD-dYt_SJXUkeaKI84GOslabblyexhYEQP29yg-6fnknypHxnsv4sRbH9EjdUH3odNqZTrfco05G68aRCg"
+              "sig": "LFGBKE4utWUQxN9UgPrq_20qhSEHIiWZSvqQpsehPIHgdEQDuP4ELXRa8ZXcaknYjU2ZdhaAyog8vVwPV3ZZCg"
             }
           ]
+        ],
+        "signed_documents": [
+          "{\"apps\":\"all\",\"message\":{\"assets\":{},\"content\":{\"root\":{\"children\":[],\"id\":\"root\",\"type\":\"container\"},\"schema_version\":1},\"links\":{},\"schema_version\":1,\"translations\":{}},\"message_id\":\"iam_01JE0000000000000000000010\",\"mode\":\"test\",\"not_after\":1796085060,\"not_before\":null,\"org\":\"org_01JE0000000000000000000000\",\"preview\":{\"device\":\"pvd_01JE0000000000000000000060\"},\"type\":\"inapp_message\",\"v\":1,\"variant\":null,\"version\":2}"
         ],
         "signer": {
           "core": "1.0.0",
@@ -432,6 +441,7 @@
         "approve": null,
         "revoked_key_ids": [],
         "earlier_request_ids": [],
+        "earlier_documents": [],
         "modes": null,
         "now": 1796083260
       },
@@ -493,6 +503,7 @@
         "approve": null,
         "revoked_key_ids": [],
         "earlier_request_ids": [],
+        "earlier_documents": [],
         "modes": null,
         "now": 1796083260
       },
@@ -565,6 +576,7 @@
         "approve": null,
         "revoked_key_ids": [],
         "earlier_request_ids": [],
+        "earlier_documents": [],
         "modes": null,
         "now": 1796083260
       },
@@ -631,6 +643,7 @@
         "approve": null,
         "revoked_key_ids": [],
         "earlier_request_ids": [],
+        "earlier_documents": [],
         "modes": null,
         "now": 1796083260
       },
@@ -699,6 +712,7 @@
         "approve": null,
         "revoked_key_ids": [],
         "earlier_request_ids": [],
+        "earlier_documents": [],
         "modes": null,
         "now": 1796083260
       },
@@ -769,6 +783,7 @@
           "njqwrd5z7c3fhqdz"
         ],
         "earlier_request_ids": [],
+        "earlier_documents": [],
         "modes": null,
         "now": 1796083260
       },
@@ -833,6 +848,7 @@
         "approve": null,
         "revoked_key_ids": [],
         "earlier_request_ids": [],
+        "earlier_documents": [],
         "modes": null,
         "now": 1796083260
       },
@@ -897,6 +913,7 @@
         "approve": null,
         "revoked_key_ids": [],
         "earlier_request_ids": [],
+        "earlier_documents": [],
         "modes": null,
         "now": 1796083260
       },
@@ -969,6 +986,7 @@
         "approve": null,
         "revoked_key_ids": [],
         "earlier_request_ids": [],
+        "earlier_documents": [],
         "modes": null,
         "now": 1796083260
       },
@@ -1036,6 +1054,7 @@
         "approve": null,
         "revoked_key_ids": [],
         "earlier_request_ids": [],
+        "earlier_documents": [],
         "modes": null,
         "now": 1796083260
       },
@@ -1098,6 +1117,7 @@
         "approve": null,
         "revoked_key_ids": [],
         "earlier_request_ids": [],
+        "earlier_documents": [],
         "modes": null,
         "now": 1796083260
       },
@@ -1160,6 +1180,7 @@
         "approve": null,
         "revoked_key_ids": [],
         "earlier_request_ids": [],
+        "earlier_documents": [],
         "modes": null,
         "now": 1796083260
       },
@@ -1220,6 +1241,7 @@
         "approve": null,
         "revoked_key_ids": [],
         "earlier_request_ids": [],
+        "earlier_documents": [],
         "modes": null,
         "now": 1796083260
       },
@@ -1284,6 +1306,7 @@
         "earlier_request_ids": [
           "sgr_01JE0000000000000000000031"
         ],
+        "earlier_documents": [],
         "modes": null,
         "now": 1796083260
       },
@@ -1335,6 +1358,142 @@
       "deterministic": true
     },
     {
+      "name": "refused.the_same_id_with_other_documents_is_another_request",
+      "signer": {
+        "key": [
+          "ed25519 live key 1"
+        ],
+        "backup_key": [],
+        "test_key": [],
+        "settings": "limits:\n  requests_per_hour: 1\n",
+        "approve": null,
+        "revoked_key_ids": [],
+        "earlier_request_ids": [],
+        "earlier_documents": [
+          [
+            "{\"apps\":\"all\",\"message\":{\"assets\":{},\"content\":{\"root\":{\"children\":[],\"id\":\"root\",\"type\":\"container\"},\"schema_version\":1},\"links\":{},\"schema_version\":1,\"translations\":{}},\"message_id\":\"iam_01JE0000000000000000000010\",\"mode\":\"live\",\"not_after\":1798675260,\"not_before\":null,\"org\":\"org_01JE0000000000000000000000\",\"preview\":false,\"type\":\"inapp_message\",\"v\":1,\"variant\":\"b\",\"version\":1}"
+          ]
+        ],
+        "modes": null,
+        "now": 1796083260
+      },
+      "request": {
+        "protocol": 1,
+        "id": "sgr_01JE0000000000000000000030",
+        "purpose": "publish",
+        "organization_id": "org_01JE0000000000000000000000",
+        "mode": "live",
+        "created_at": 1796083255,
+        "expires_at": 1796084155,
+        "publisher": {
+          "type": "user",
+          "id": "usr_01JE0000000000000000000020",
+          "email": "ada@payease.com",
+          "role": "marketing"
+        },
+        "approver": {
+          "type": "user",
+          "id": "usr_01JE0000000000000000000021",
+          "email": "tunde@payease.com",
+          "role": "admin"
+        },
+        "documents": [
+          "{\"apps\":\"all\",\"message\":{\"assets\":{},\"content\":{\"root\":{\"children\":[],\"id\":\"root\",\"type\":\"container\"},\"schema_version\":1},\"links\":{},\"schema_version\":1,\"translations\":{}},\"message_id\":\"iam_01JE0000000000000000000010\",\"mode\":\"live\",\"not_after\":1798675260,\"not_before\":null,\"org\":\"org_01JE0000000000000000000000\",\"preview\":false,\"type\":\"inapp_message\",\"v\":1,\"variant\":null,\"version\":1}"
+        ],
+        "info": {
+          "message_name": "Fund your wallet"
+        }
+      },
+      "response": {
+        "protocol": 1,
+        "id": "sgr_01JE0000000000000000000030",
+        "status": "refused",
+        "reasons": [
+          {
+            "code": "rate_limited",
+            "message": "Your signing service is receiving too many requests. Try again later"
+          }
+        ],
+        "signer": {
+          "core": "1.0.0",
+          "sdk": "vectors",
+          "mode": "rules",
+          "rules": "sha256:2843448b479969da4d5dddb703a14417b00f68c4831dd2a2f5e52d40b7817ddd",
+          "tables": "18.0.0-2"
+        }
+      },
+      "deterministic": true
+    },
+    {
+      "name": "signed.two_requests_within_a_limit_of_two",
+      "signer": {
+        "key": [
+          "ed25519 live key 1"
+        ],
+        "backup_key": [],
+        "test_key": [],
+        "settings": "limits:\n  requests_per_hour: 2\n",
+        "approve": null,
+        "revoked_key_ids": [],
+        "earlier_request_ids": [],
+        "earlier_documents": [
+          [
+            "{\"apps\":\"all\",\"message\":{\"assets\":{},\"content\":{\"root\":{\"children\":[],\"id\":\"root\",\"type\":\"container\"},\"schema_version\":1},\"links\":{},\"schema_version\":1,\"translations\":{}},\"message_id\":\"iam_01JE0000000000000000000010\",\"mode\":\"live\",\"not_after\":1798675260,\"not_before\":null,\"org\":\"org_01JE0000000000000000000000\",\"preview\":false,\"type\":\"inapp_message\",\"v\":1,\"variant\":\"b\",\"version\":1}"
+          ]
+        ],
+        "modes": null,
+        "now": 1796083260
+      },
+      "request": {
+        "protocol": 1,
+        "id": "sgr_01JE0000000000000000000030",
+        "purpose": "publish",
+        "organization_id": "org_01JE0000000000000000000000",
+        "mode": "live",
+        "created_at": 1796083255,
+        "expires_at": 1796084155,
+        "publisher": {
+          "type": "user",
+          "id": "usr_01JE0000000000000000000020",
+          "email": "ada@payease.com",
+          "role": "marketing"
+        },
+        "approver": {
+          "type": "user",
+          "id": "usr_01JE0000000000000000000021",
+          "email": "tunde@payease.com",
+          "role": "admin"
+        },
+        "documents": [
+          "{\"apps\":\"all\",\"message\":{\"assets\":{},\"content\":{\"root\":{\"children\":[],\"id\":\"root\",\"type\":\"container\"},\"schema_version\":1},\"links\":{},\"schema_version\":1,\"translations\":{}},\"message_id\":\"iam_01JE0000000000000000000010\",\"mode\":\"live\",\"not_after\":1798675260,\"not_before\":null,\"org\":\"org_01JE0000000000000000000000\",\"preview\":false,\"type\":\"inapp_message\",\"v\":1,\"variant\":null,\"version\":1}"
+        ],
+        "info": {
+          "message_name": "Fund your wallet"
+        }
+      },
+      "response": {
+        "protocol": 1,
+        "id": "sgr_01JE0000000000000000000030",
+        "status": "signed",
+        "signatures": [
+          [
+            {
+              "kid": "njqwrd5z7c3fhqdz",
+              "sig": "YADav_0xsCiy3gvupmRJxrH8H4oRKc-K35FzdXn7zizyUo-kMfEzknjSV4NZmAnaU87_fgvq0SB3B9KLcbxAAw"
+            }
+          ]
+        ],
+        "signer": {
+          "core": "1.0.0",
+          "sdk": "vectors",
+          "mode": "rules",
+          "rules": "sha256:89a1a9b7a255c4c4a1f62f7eb90772b94e78521133797802f601afaa35cf49e4",
+          "tables": "18.0.0-2"
+        }
+      },
+      "deterministic": true
+    },
+    {
       "name": "signed.the_same_request_offered_again_counts_once",
       "signer": {
         "key": [
@@ -1349,6 +1508,7 @@
           "sgr_01JE0000000000000000000030",
           "sgr_01JE0000000000000000000030"
         ],
+        "earlier_documents": [],
         "modes": null,
         "now": 1796083260
       },
@@ -1415,6 +1575,7 @@
         "earlier_request_ids": [
           "sgr_01JE0000000000000000000031"
         ],
+        "earlier_documents": [],
         "modes": null,
         "now": 1796083260
       },
@@ -1478,6 +1639,7 @@
         "approve": null,
         "revoked_key_ids": [],
         "earlier_request_ids": [],
+        "earlier_documents": [],
         "modes": null,
         "now": 1796083260
       },
@@ -1533,6 +1695,7 @@
         "approve": null,
         "revoked_key_ids": [],
         "earlier_request_ids": [],
+        "earlier_documents": [],
         "modes": null,
         "now": 1796083260
       },
@@ -1579,6 +1742,69 @@
       "deterministic": true
     },
     {
+      "name": "refused.a_user_whose_role_is_named_api_key",
+      "signer": {
+        "key": [
+          "ed25519 live key 1"
+        ],
+        "backup_key": [],
+        "test_key": [],
+        "settings": "publishers:\n  roles: [api_key]\n",
+        "approve": null,
+        "revoked_key_ids": [],
+        "earlier_request_ids": [],
+        "earlier_documents": [],
+        "modes": null,
+        "now": 1796083260
+      },
+      "request": {
+        "protocol": 1,
+        "id": "sgr_01JE0000000000000000000030",
+        "purpose": "publish",
+        "organization_id": "org_01JE0000000000000000000000",
+        "mode": "live",
+        "created_at": 1796083255,
+        "expires_at": 1796084155,
+        "publisher": {
+          "type": "user",
+          "id": "usr_01JE0000000000000000000020",
+          "email": "ada@payease.com",
+          "role": "api_key"
+        },
+        "approver": {
+          "type": "user",
+          "id": "usr_01JE0000000000000000000021",
+          "email": "tunde@payease.com",
+          "role": "admin"
+        },
+        "documents": [
+          "{\"apps\":\"all\",\"message\":{\"assets\":{},\"content\":{\"root\":{\"children\":[],\"id\":\"root\",\"type\":\"container\"},\"schema_version\":1},\"links\":{},\"schema_version\":1,\"translations\":{}},\"message_id\":\"iam_01JE0000000000000000000010\",\"mode\":\"live\",\"not_after\":1798675260,\"not_before\":null,\"org\":\"org_01JE0000000000000000000000\",\"preview\":false,\"type\":\"inapp_message\",\"v\":1,\"variant\":null,\"version\":1}"
+        ],
+        "info": {
+          "message_name": "Fund your wallet"
+        }
+      },
+      "response": {
+        "protocol": 1,
+        "id": "sgr_01JE0000000000000000000030",
+        "status": "refused",
+        "reasons": [
+          {
+            "code": "publisher_not_allowed",
+            "message": "Your signing rules don't let this account publish in-app messages"
+          }
+        ],
+        "signer": {
+          "core": "1.0.0",
+          "sdk": "vectors",
+          "mode": "rules",
+          "rules": "sha256:66d71cc3827091864456f0c8cead0063f53340351af8b9b2ed3779972e610c37",
+          "tables": "18.0.0-2"
+        }
+      },
+      "deterministic": true
+    },
+    {
       "name": "refused.no_end_date",
       "signer": {
         "key": [
@@ -1590,6 +1816,7 @@
         "approve": null,
         "revoked_key_ids": [],
         "earlier_request_ids": [],
+        "earlier_documents": [],
         "modes": null,
         "now": 1796083260
       },
@@ -1644,71 +1871,6 @@
       "deterministic": true
     },
     {
-      "name": "refused.window_longer_than_ninety_days",
-      "signer": {
-        "key": [
-          "ed25519 live key 1"
-        ],
-        "backup_key": [],
-        "test_key": [],
-        "settings": null,
-        "approve": null,
-        "revoked_key_ids": [],
-        "earlier_request_ids": [],
-        "modes": null,
-        "now": 1796083260
-      },
-      "request": {
-        "protocol": 1,
-        "id": "sgr_01JE0000000000000000000030",
-        "purpose": "publish",
-        "organization_id": "org_01JE0000000000000000000000",
-        "mode": "live",
-        "created_at": 1796083255,
-        "expires_at": 1796084155,
-        "publisher": {
-          "type": "user",
-          "id": "usr_01JE0000000000000000000020",
-          "email": "ada@payease.com",
-          "role": "marketing"
-        },
-        "approver": {
-          "type": "user",
-          "id": "usr_01JE0000000000000000000021",
-          "email": "tunde@payease.com",
-          "role": "admin"
-        },
-        "documents": [
-          "{\"apps\":\"all\",\"message\":{\"assets\":{},\"content\":{\"root\":{\"children\":[],\"id\":\"root\",\"type\":\"container\"},\"schema_version\":1},\"links\":{},\"schema_version\":1,\"translations\":{}},\"message_id\":\"iam_01JE0000000000000000000010\",\"mode\":\"live\",\"not_after\":1803859261,\"not_before\":null,\"org\":\"org_01JE0000000000000000000000\",\"preview\":false,\"type\":\"inapp_message\",\"v\":1,\"variant\":null,\"version\":1}"
-        ],
-        "info": {
-          "message_name": "Fund your wallet"
-        }
-      },
-      "response": {
-        "protocol": 1,
-        "id": "sgr_01JE0000000000000000000030",
-        "status": "refused",
-        "reasons": [
-          {
-            "code": "window_too_long",
-            "message": "Your signing service signs a message for at most 90 days at a time. Clikgate asks again before they are over",
-            "document": 0,
-            "path": "/not_after",
-            "value": "90"
-          }
-        ],
-        "signer": {
-          "core": "1.0.0",
-          "sdk": "vectors",
-          "mode": "rules",
-          "rules": "built-in",
-          "tables": "18.0.0-2"
-        }
-      },
-      "deterministic": true
-    },
-    {
       "name": "signed.window_of_ninety_days",
       "signer": {
         "key": [
@@ -1720,6 +1882,7 @@
         "approve": null,
         "revoked_key_ids": [],
         "earlier_request_ids": [],
+        "earlier_documents": [],
         "modes": null,
         "now": 1796083260
       },
@@ -1773,7 +1936,7 @@
       "deterministic": true
     },
     {
-      "name": "signed.starts_later_and_runs_ninety_days",
+      "name": "signed.window_of_ninety_days_and_five_minutes",
       "signer": {
         "key": [
           "ed25519 live key 1"
@@ -1784,6 +1947,7 @@
         "approve": null,
         "revoked_key_ids": [],
         "earlier_request_ids": [],
+        "earlier_documents": [],
         "modes": null,
         "now": 1796083260
       },
@@ -1808,7 +1972,7 @@
           "role": "admin"
         },
         "documents": [
-          "{\"apps\":\"all\",\"message\":{\"assets\":{},\"content\":{\"root\":{\"children\":[],\"id\":\"root\",\"type\":\"container\"},\"schema_version\":1},\"links\":{},\"schema_version\":1,\"translations\":{}},\"message_id\":\"iam_01JE0000000000000000000010\",\"mode\":\"live\",\"not_after\":1821139260,\"not_before\":1813363260,\"org\":\"org_01JE0000000000000000000000\",\"preview\":false,\"type\":\"inapp_message\",\"v\":1,\"variant\":null,\"version\":1}"
+          "{\"apps\":\"all\",\"message\":{\"assets\":{},\"content\":{\"root\":{\"children\":[],\"id\":\"root\",\"type\":\"container\"},\"schema_version\":1},\"links\":{},\"schema_version\":1,\"translations\":{}},\"message_id\":\"iam_01JE0000000000000000000010\",\"mode\":\"live\",\"not_after\":1803859560,\"not_before\":null,\"org\":\"org_01JE0000000000000000000000\",\"preview\":false,\"type\":\"inapp_message\",\"v\":1,\"variant\":null,\"version\":1}"
         ],
         "info": {
           "message_name": "Fund your wallet"
@@ -1822,7 +1986,7 @@
           [
             {
               "kid": "njqwrd5z7c3fhqdz",
-              "sig": "aToIyya79ZtO-zUbYU3FNtJ8MYhQmJQUd5PSzzAn3yjNPwGqcJhYS-AFMTTEo6bX3nQfsYQ9i0YQAz4JnukTBw"
+              "sig": "SxidzUy5JX0TofPclKY_tWhXxFqKv8eAsYVEZUDDez3VigTxZxCIAQHhaooQjqqq49QvBnkE7Kw-qiLCNG37Bg"
             }
           ]
         ],
@@ -1837,7 +2001,7 @@
       "deterministic": true
     },
     {
-      "name": "refused.starts_later_and_runs_longer",
+      "name": "refused.window_longer_than_ninety_days",
       "signer": {
         "key": [
           "ed25519 live key 1"
@@ -1848,6 +2012,7 @@
         "approve": null,
         "revoked_key_ids": [],
         "earlier_request_ids": [],
+        "earlier_documents": [],
         "modes": null,
         "now": 1796083260
       },
@@ -1872,7 +2037,7 @@
           "role": "admin"
         },
         "documents": [
-          "{\"apps\":\"all\",\"message\":{\"assets\":{},\"content\":{\"root\":{\"children\":[],\"id\":\"root\",\"type\":\"container\"},\"schema_version\":1},\"links\":{},\"schema_version\":1,\"translations\":{}},\"message_id\":\"iam_01JE0000000000000000000010\",\"mode\":\"live\",\"not_after\":1821225660,\"not_before\":1813363260,\"org\":\"org_01JE0000000000000000000000\",\"preview\":false,\"type\":\"inapp_message\",\"v\":1,\"variant\":null,\"version\":1}"
+          "{\"apps\":\"all\",\"message\":{\"assets\":{},\"content\":{\"root\":{\"children\":[],\"id\":\"root\",\"type\":\"container\"},\"schema_version\":1},\"links\":{},\"schema_version\":1,\"translations\":{}},\"message_id\":\"iam_01JE0000000000000000000010\",\"mode\":\"live\",\"not_after\":1803859561,\"not_before\":null,\"org\":\"org_01JE0000000000000000000000\",\"preview\":false,\"type\":\"inapp_message\",\"v\":1,\"variant\":null,\"version\":1}"
         ],
         "info": {
           "message_name": "Fund your wallet"
@@ -1913,6 +2078,7 @@
         "approve": null,
         "revoked_key_ids": [],
         "earlier_request_ids": [],
+        "earlier_documents": [],
         "modes": null,
         "now": 1796083260
       },
@@ -1967,30 +2133,27 @@
       "deterministic": true
     },
     {
-      "name": "refused.test_preview_longer_than_ninety_days",
+      "name": "signed.starts_in_thirty_days_and_runs_ninety",
       "signer": {
         "key": [
           "ed25519 live key 1"
         ],
-        "backup_key": [
-          "ed25519 backup key 1"
-        ],
-        "test_key": [
-          "ed25519 test key 1"
-        ],
+        "backup_key": [],
+        "test_key": [],
         "settings": null,
         "approve": null,
         "revoked_key_ids": [],
         "earlier_request_ids": [],
+        "earlier_documents": [],
         "modes": null,
         "now": 1796083260
       },
       "request": {
         "protocol": 1,
         "id": "sgr_01JE0000000000000000000030",
-        "purpose": "preview",
+        "purpose": "publish",
         "organization_id": "org_01JE0000000000000000000000",
-        "mode": "test",
+        "mode": "live",
         "created_at": 1796083255,
         "expires_at": 1796084155,
         "publisher": {
@@ -2006,7 +2169,204 @@
           "role": "admin"
         },
         "documents": [
-          "{\"apps\":\"all\",\"message\":{\"assets\":{},\"content\":{\"root\":{\"children\":[],\"id\":\"root\",\"type\":\"container\"},\"schema_version\":1},\"links\":{},\"schema_version\":1,\"translations\":{}},\"message_id\":\"iam_01JE0000000000000000000010\",\"mode\":\"test\",\"not_after\":1803945660,\"not_before\":null,\"org\":\"org_01JE0000000000000000000000\",\"preview\":{\"device\":\"pvd_01JE0000000000000000000060\"},\"type\":\"inapp_message\",\"v\":1,\"variant\":null,\"version\":2}"
+          "{\"apps\":\"all\",\"message\":{\"assets\":{},\"content\":{\"root\":{\"children\":[],\"id\":\"root\",\"type\":\"container\"},\"schema_version\":1},\"links\":{},\"schema_version\":1,\"translations\":{}},\"message_id\":\"iam_01JE0000000000000000000010\",\"mode\":\"live\",\"not_after\":1806451860,\"not_before\":1798675560,\"org\":\"org_01JE0000000000000000000000\",\"preview\":false,\"type\":\"inapp_message\",\"v\":1,\"variant\":null,\"version\":1}"
+        ],
+        "info": {
+          "message_name": "Fund your wallet"
+        }
+      },
+      "response": {
+        "protocol": 1,
+        "id": "sgr_01JE0000000000000000000030",
+        "status": "signed",
+        "signatures": [
+          [
+            {
+              "kid": "njqwrd5z7c3fhqdz",
+              "sig": "pXNQHco7awxwBNRLPrO0MIsqRy9BlcLf0BenoOf278x41UNCllRpUejeOVvoJ9LQQ8siUbsONqab1byNEZHdAA"
+            }
+          ]
+        ],
+        "signer": {
+          "core": "1.0.0",
+          "sdk": "vectors",
+          "mode": "rules",
+          "rules": "built-in",
+          "tables": "18.0.0-2"
+        }
+      },
+      "deterministic": true
+    },
+    {
+      "name": "refused.starts_in_more_than_thirty_days",
+      "signer": {
+        "key": [
+          "ed25519 live key 1"
+        ],
+        "backup_key": [],
+        "test_key": [],
+        "settings": null,
+        "approve": null,
+        "revoked_key_ids": [],
+        "earlier_request_ids": [],
+        "earlier_documents": [],
+        "modes": null,
+        "now": 1796083260
+      },
+      "request": {
+        "protocol": 1,
+        "id": "sgr_01JE0000000000000000000030",
+        "purpose": "publish",
+        "organization_id": "org_01JE0000000000000000000000",
+        "mode": "live",
+        "created_at": 1796083255,
+        "expires_at": 1796084155,
+        "publisher": {
+          "type": "user",
+          "id": "usr_01JE0000000000000000000020",
+          "email": "ada@payease.com",
+          "role": "marketing"
+        },
+        "approver": {
+          "type": "user",
+          "id": "usr_01JE0000000000000000000021",
+          "email": "tunde@payease.com",
+          "role": "admin"
+        },
+        "documents": [
+          "{\"apps\":\"all\",\"message\":{\"assets\":{},\"content\":{\"root\":{\"children\":[],\"id\":\"root\",\"type\":\"container\"},\"schema_version\":1},\"links\":{},\"schema_version\":1,\"translations\":{}},\"message_id\":\"iam_01JE0000000000000000000010\",\"mode\":\"live\",\"not_after\":1801267260,\"not_before\":1798675561,\"org\":\"org_01JE0000000000000000000000\",\"preview\":false,\"type\":\"inapp_message\",\"v\":1,\"variant\":null,\"version\":1}"
+        ],
+        "info": {
+          "message_name": "Fund your wallet"
+        }
+      },
+      "response": {
+        "protocol": 1,
+        "id": "sgr_01JE0000000000000000000030",
+        "status": "refused",
+        "reasons": [
+          {
+            "code": "start_too_far",
+            "message": "Your signing service signs a message at most 30 days before it starts. Clikgate asks again nearer the time",
+            "document": 0,
+            "path": "/not_before",
+            "value": "30"
+          }
+        ],
+        "signer": {
+          "core": "1.0.0",
+          "sdk": "vectors",
+          "mode": "rules",
+          "rules": "built-in",
+          "tables": "18.0.0-2"
+        }
+      },
+      "deterministic": true
+    },
+    {
+      "name": "refused.starts_in_ten_years",
+      "signer": {
+        "key": [
+          "ed25519 live key 1"
+        ],
+        "backup_key": [],
+        "test_key": [],
+        "settings": null,
+        "approve": null,
+        "revoked_key_ids": [],
+        "earlier_request_ids": [],
+        "earlier_documents": [],
+        "modes": null,
+        "now": 1796083260
+      },
+      "request": {
+        "protocol": 1,
+        "id": "sgr_01JE0000000000000000000030",
+        "purpose": "publish",
+        "organization_id": "org_01JE0000000000000000000000",
+        "mode": "live",
+        "created_at": 1796083255,
+        "expires_at": 1796084155,
+        "publisher": {
+          "type": "user",
+          "id": "usr_01JE0000000000000000000020",
+          "email": "ada@payease.com",
+          "role": "marketing"
+        },
+        "approver": {
+          "type": "user",
+          "id": "usr_01JE0000000000000000000021",
+          "email": "tunde@payease.com",
+          "role": "admin"
+        },
+        "documents": [
+          "{\"apps\":\"all\",\"message\":{\"assets\":{},\"content\":{\"root\":{\"children\":[],\"id\":\"root\",\"type\":\"container\"},\"schema_version\":1},\"links\":{},\"schema_version\":1,\"translations\":{}},\"message_id\":\"iam_01JE0000000000000000000010\",\"mode\":\"live\",\"not_after\":2119219260,\"not_before\":2111443260,\"org\":\"org_01JE0000000000000000000000\",\"preview\":false,\"type\":\"inapp_message\",\"v\":1,\"variant\":null,\"version\":1}"
+        ],
+        "info": {
+          "message_name": "Fund your wallet"
+        }
+      },
+      "response": {
+        "protocol": 1,
+        "id": "sgr_01JE0000000000000000000030",
+        "status": "refused",
+        "reasons": [
+          {
+            "code": "start_too_far",
+            "message": "Your signing service signs a message at most 30 days before it starts. Clikgate asks again nearer the time",
+            "document": 0,
+            "path": "/not_before",
+            "value": "30"
+          }
+        ],
+        "signer": {
+          "core": "1.0.0",
+          "sdk": "vectors",
+          "mode": "rules",
+          "rules": "built-in",
+          "tables": "18.0.0-2"
+        }
+      },
+      "deterministic": true
+    },
+    {
+      "name": "refused.starts_later_and_runs_longer",
+      "signer": {
+        "key": [
+          "ed25519 live key 1"
+        ],
+        "backup_key": [],
+        "test_key": [],
+        "settings": null,
+        "approve": null,
+        "revoked_key_ids": [],
+        "earlier_request_ids": [],
+        "earlier_documents": [],
+        "modes": null,
+        "now": 1796083260
+      },
+      "request": {
+        "protocol": 1,
+        "id": "sgr_01JE0000000000000000000030",
+        "purpose": "publish",
+        "organization_id": "org_01JE0000000000000000000000",
+        "mode": "live",
+        "created_at": 1796083255,
+        "expires_at": 1796084155,
+        "publisher": {
+          "type": "user",
+          "id": "usr_01JE0000000000000000000020",
+          "email": "ada@payease.com",
+          "role": "marketing"
+        },
+        "approver": {
+          "type": "user",
+          "id": "usr_01JE0000000000000000000021",
+          "email": "tunde@payease.com",
+          "role": "admin"
+        },
+        "documents": [
+          "{\"apps\":\"all\",\"message\":{\"assets\":{},\"content\":{\"root\":{\"children\":[],\"id\":\"root\",\"type\":\"container\"},\"schema_version\":1},\"links\":{},\"schema_version\":1,\"translations\":{}},\"message_id\":\"iam_01JE0000000000000000000010\",\"mode\":\"live\",\"not_after\":1805673660,\"not_before\":1797811260,\"org\":\"org_01JE0000000000000000000000\",\"preview\":false,\"type\":\"inapp_message\",\"v\":1,\"variant\":null,\"version\":1}"
         ],
         "info": {
           "message_name": "Fund your wallet"
@@ -2036,6 +2396,267 @@
       "deterministic": true
     },
     {
+      "name": "signed.starts_later_when_the_settings_allow_it",
+      "signer": {
+        "key": [
+          "ed25519 live key 1"
+        ],
+        "backup_key": [],
+        "test_key": [],
+        "settings": "limits:\n  max_start_days: 365\n",
+        "approve": null,
+        "revoked_key_ids": [],
+        "earlier_request_ids": [],
+        "earlier_documents": [],
+        "modes": null,
+        "now": 1796083260
+      },
+      "request": {
+        "protocol": 1,
+        "id": "sgr_01JE0000000000000000000030",
+        "purpose": "publish",
+        "organization_id": "org_01JE0000000000000000000000",
+        "mode": "live",
+        "created_at": 1796083255,
+        "expires_at": 1796084155,
+        "publisher": {
+          "type": "user",
+          "id": "usr_01JE0000000000000000000020",
+          "email": "ada@payease.com",
+          "role": "marketing"
+        },
+        "approver": {
+          "type": "user",
+          "id": "usr_01JE0000000000000000000021",
+          "email": "tunde@payease.com",
+          "role": "admin"
+        },
+        "documents": [
+          "{\"apps\":\"all\",\"message\":{\"assets\":{},\"content\":{\"root\":{\"children\":[],\"id\":\"root\",\"type\":\"container\"},\"schema_version\":1},\"links\":{},\"schema_version\":1,\"translations\":{}},\"message_id\":\"iam_01JE0000000000000000000010\",\"mode\":\"live\",\"not_after\":1821139260,\"not_before\":1813363260,\"org\":\"org_01JE0000000000000000000000\",\"preview\":false,\"type\":\"inapp_message\",\"v\":1,\"variant\":null,\"version\":1}"
+        ],
+        "info": {
+          "message_name": "Fund your wallet"
+        }
+      },
+      "response": {
+        "protocol": 1,
+        "id": "sgr_01JE0000000000000000000030",
+        "status": "signed",
+        "signatures": [
+          [
+            {
+              "kid": "njqwrd5z7c3fhqdz",
+              "sig": "aToIyya79ZtO-zUbYU3FNtJ8MYhQmJQUd5PSzzAn3yjNPwGqcJhYS-AFMTTEo6bX3nQfsYQ9i0YQAz4JnukTBw"
+            }
+          ]
+        ],
+        "signer": {
+          "core": "1.0.0",
+          "sdk": "vectors",
+          "mode": "rules",
+          "rules": "sha256:5fc46824a3a4a80e7db7b9ec05125424b3f1802bb999c8ebd6ac0ec5b84671d1",
+          "tables": "18.0.0-2"
+        }
+      },
+      "deterministic": true
+    },
+    {
+      "name": "refused.a_later_start_when_the_settings_allow_none",
+      "signer": {
+        "key": [
+          "ed25519 live key 1"
+        ],
+        "backup_key": [],
+        "test_key": [],
+        "settings": "limits:\n  max_start_days: 0\n",
+        "approve": null,
+        "revoked_key_ids": [],
+        "earlier_request_ids": [],
+        "earlier_documents": [],
+        "modes": null,
+        "now": 1796083260
+      },
+      "request": {
+        "protocol": 1,
+        "id": "sgr_01JE0000000000000000000030",
+        "purpose": "publish",
+        "organization_id": "org_01JE0000000000000000000000",
+        "mode": "live",
+        "created_at": 1796083255,
+        "expires_at": 1796084155,
+        "publisher": {
+          "type": "user",
+          "id": "usr_01JE0000000000000000000020",
+          "email": "ada@payease.com",
+          "role": "marketing"
+        },
+        "approver": {
+          "type": "user",
+          "id": "usr_01JE0000000000000000000021",
+          "email": "tunde@payease.com",
+          "role": "admin"
+        },
+        "documents": [
+          "{\"apps\":\"all\",\"message\":{\"assets\":{},\"content\":{\"root\":{\"children\":[],\"id\":\"root\",\"type\":\"container\"},\"schema_version\":1},\"links\":{},\"schema_version\":1,\"translations\":{}},\"message_id\":\"iam_01JE0000000000000000000010\",\"mode\":\"live\",\"not_after\":1796169660,\"not_before\":1796083561,\"org\":\"org_01JE0000000000000000000000\",\"preview\":false,\"type\":\"inapp_message\",\"v\":1,\"variant\":null,\"version\":1}"
+        ],
+        "info": {
+          "message_name": "Fund your wallet"
+        }
+      },
+      "response": {
+        "protocol": 1,
+        "id": "sgr_01JE0000000000000000000030",
+        "status": "refused",
+        "reasons": [
+          {
+            "code": "start_too_far",
+            "message": "Your signing service signs a message at most 0 days before it starts. Clikgate asks again nearer the time",
+            "document": 0,
+            "path": "/not_before",
+            "value": "0"
+          }
+        ],
+        "signer": {
+          "core": "1.0.0",
+          "sdk": "vectors",
+          "mode": "rules",
+          "rules": "sha256:870e51484e7c938f606fe8e6d83e2f5fa0e0328bb89424d14401546507dfb6b9",
+          "tables": "18.0.0-2"
+        }
+      },
+      "deterministic": true
+    },
+    {
+      "name": "signed.a_start_within_the_clocks_when_the_settings_allow_none",
+      "signer": {
+        "key": [
+          "ed25519 live key 1"
+        ],
+        "backup_key": [],
+        "test_key": [],
+        "settings": "limits:\n  max_start_days: 0\n",
+        "approve": null,
+        "revoked_key_ids": [],
+        "earlier_request_ids": [],
+        "earlier_documents": [],
+        "modes": null,
+        "now": 1796083260
+      },
+      "request": {
+        "protocol": 1,
+        "id": "sgr_01JE0000000000000000000030",
+        "purpose": "publish",
+        "organization_id": "org_01JE0000000000000000000000",
+        "mode": "live",
+        "created_at": 1796083255,
+        "expires_at": 1796084155,
+        "publisher": {
+          "type": "user",
+          "id": "usr_01JE0000000000000000000020",
+          "email": "ada@payease.com",
+          "role": "marketing"
+        },
+        "approver": {
+          "type": "user",
+          "id": "usr_01JE0000000000000000000021",
+          "email": "tunde@payease.com",
+          "role": "admin"
+        },
+        "documents": [
+          "{\"apps\":\"all\",\"message\":{\"assets\":{},\"content\":{\"root\":{\"children\":[],\"id\":\"root\",\"type\":\"container\"},\"schema_version\":1},\"links\":{},\"schema_version\":1,\"translations\":{}},\"message_id\":\"iam_01JE0000000000000000000010\",\"mode\":\"live\",\"not_after\":1796169660,\"not_before\":1796083560,\"org\":\"org_01JE0000000000000000000000\",\"preview\":false,\"type\":\"inapp_message\",\"v\":1,\"variant\":null,\"version\":1}"
+        ],
+        "info": {
+          "message_name": "Fund your wallet"
+        }
+      },
+      "response": {
+        "protocol": 1,
+        "id": "sgr_01JE0000000000000000000030",
+        "status": "signed",
+        "signatures": [
+          [
+            {
+              "kid": "njqwrd5z7c3fhqdz",
+              "sig": "-IuKLP7z7ycsr3YaHO93vdooYMc4RLizdTKXbmpqyDDjg7PMYajwJgVmyBwLEERBO-DL5tgXxnoOY0t71uBXCA"
+            }
+          ]
+        ],
+        "signer": {
+          "core": "1.0.0",
+          "sdk": "vectors",
+          "mode": "rules",
+          "rules": "sha256:870e51484e7c938f606fe8e6d83e2f5fa0e0328bb89424d14401546507dfb6b9",
+          "tables": "18.0.0-2"
+        }
+      },
+      "deterministic": true
+    },
+    {
+      "name": "signed.automatic_mode_holds_no_window_to_a_limit",
+      "signer": {
+        "key": [
+          "ed25519 live key 1"
+        ],
+        "backup_key": [],
+        "test_key": [],
+        "settings": "mode: automatic\n",
+        "approve": null,
+        "revoked_key_ids": [],
+        "earlier_request_ids": [],
+        "earlier_documents": [],
+        "modes": null,
+        "now": 1796083260
+      },
+      "request": {
+        "protocol": 1,
+        "id": "sgr_01JE0000000000000000000030",
+        "purpose": "publish",
+        "organization_id": "org_01JE0000000000000000000000",
+        "mode": "live",
+        "created_at": 1796083255,
+        "expires_at": 1796084155,
+        "publisher": {
+          "type": "user",
+          "id": "usr_01JE0000000000000000000020",
+          "email": "ada@payease.com",
+          "role": "marketing"
+        },
+        "approver": {
+          "type": "user",
+          "id": "usr_01JE0000000000000000000021",
+          "email": "tunde@payease.com",
+          "role": "admin"
+        },
+        "documents": [
+          "{\"apps\":\"all\",\"message\":{\"assets\":{},\"content\":{\"root\":{\"children\":[],\"id\":\"root\",\"type\":\"container\"},\"schema_version\":1},\"links\":{},\"schema_version\":1,\"translations\":{}},\"message_id\":\"iam_01JE0000000000000000000010\",\"mode\":\"live\",\"not_after\":null,\"not_before\":2111443260,\"org\":\"org_01JE0000000000000000000000\",\"preview\":false,\"type\":\"inapp_message\",\"v\":1,\"variant\":null,\"version\":1}"
+        ],
+        "info": {
+          "message_name": "Fund your wallet"
+        }
+      },
+      "response": {
+        "protocol": 1,
+        "id": "sgr_01JE0000000000000000000030",
+        "status": "signed",
+        "signatures": [
+          [
+            {
+              "kid": "njqwrd5z7c3fhqdz",
+              "sig": "9HYJruAL7JVClgaeQloFQAb6BcELp_f2gNuFP7JIejg0oEitBNkl9xLPfIW2CN2SjnNBuwRBS74tYrvlSLeVCQ"
+            }
+          ]
+        ],
+        "signer": {
+          "core": "1.0.0",
+          "sdk": "vectors",
+          "mode": "automatic",
+          "rules": "sha256:ee3ab5038ebb163f8623dc6ec384062cc8edc36645b29193101f2883f860258b",
+          "tables": "18.0.0-2"
+        }
+      },
+      "deterministic": true
+    },
+    {
       "name": "signed.live_preview",
       "signer": {
         "key": [
@@ -2051,6 +2672,159 @@
         "approve": null,
         "revoked_key_ids": [],
         "earlier_request_ids": [],
+        "earlier_documents": [],
+        "modes": null,
+        "now": 1796083260
+      },
+      "request": {
+        "protocol": 1,
+        "id": "sgr_01JE0000000000000000000030",
+        "purpose": "preview",
+        "organization_id": "org_01JE0000000000000000000000",
+        "mode": "live",
+        "created_at": 1796083255,
+        "expires_at": 1796084155,
+        "publisher": {
+          "type": "user",
+          "id": "usr_01JE0000000000000000000020",
+          "email": "ada@payease.com",
+          "role": "marketing"
+        },
+        "approver": {
+          "type": "user",
+          "id": "usr_01JE0000000000000000000021",
+          "email": "tunde@payease.com",
+          "role": "admin"
+        },
+        "documents": [
+          "{\"apps\":\"all\",\"message\":{\"assets\":{},\"content\":{\"root\":{\"children\":[],\"id\":\"root\",\"type\":\"container\"},\"schema_version\":1},\"links\":{},\"schema_version\":1,\"translations\":{}},\"message_id\":\"iam_01JE0000000000000000000010\",\"mode\":\"live\",\"not_after\":null,\"not_before\":null,\"org\":\"org_01JE0000000000000000000000\",\"preview\":{\"device\":\"pvd_01JE0000000000000000000060\"},\"type\":\"inapp_message\",\"v\":1,\"variant\":null,\"version\":2}"
+        ],
+        "info": {
+          "message_name": "Fund your wallet"
+        }
+      },
+      "response": {
+        "protocol": 1,
+        "id": "sgr_01JE0000000000000000000030",
+        "status": "signed",
+        "signatures": [
+          [
+            {
+              "kid": "njqwrd5z7c3fhqdz",
+              "sig": "zT8ag8dzWW8T5q2o9s1YMuMqZKY5Cn5zzuzhw_NL48aFmRnza6QopRpuYv4wYl2Y6wK7q9KrA1BsJIebedHlCw"
+            },
+            {
+              "kid": "j4ifijqjvixs2b3h",
+              "sig": "bjYksvuFZx2jgfGqSv4fhzwtVORNaqqvtbKjOCJQfxRAlYi4pLcSatQHlSUBUm_JbJZ5BZiwIojLcZ2HNlzrCw"
+            }
+          ]
+        ],
+        "signed_documents": [
+          "{\"apps\":\"all\",\"message\":{\"assets\":{},\"content\":{\"root\":{\"children\":[],\"id\":\"root\",\"type\":\"container\"},\"schema_version\":1},\"links\":{},\"schema_version\":1,\"translations\":{}},\"message_id\":\"iam_01JE0000000000000000000010\",\"mode\":\"live\",\"not_after\":1796085060,\"not_before\":null,\"org\":\"org_01JE0000000000000000000000\",\"preview\":{\"device\":\"pvd_01JE0000000000000000000060\"},\"type\":\"inapp_message\",\"v\":1,\"variant\":null,\"version\":2}"
+        ],
+        "signer": {
+          "core": "1.0.0",
+          "sdk": "vectors",
+          "mode": "rules",
+          "rules": "built-in",
+          "tables": "18.0.0-2"
+        }
+      },
+      "deterministic": true
+    },
+    {
+      "name": "signed.live_preview_in_automatic_mode",
+      "signer": {
+        "key": [
+          "ed25519 live key 1"
+        ],
+        "backup_key": [
+          "ed25519 backup key 1"
+        ],
+        "test_key": [
+          "ed25519 test key 1"
+        ],
+        "settings": "mode: automatic\n",
+        "approve": null,
+        "revoked_key_ids": [],
+        "earlier_request_ids": [],
+        "earlier_documents": [],
+        "modes": null,
+        "now": 1796083260
+      },
+      "request": {
+        "protocol": 1,
+        "id": "sgr_01JE0000000000000000000030",
+        "purpose": "preview",
+        "organization_id": "org_01JE0000000000000000000000",
+        "mode": "live",
+        "created_at": 1796083255,
+        "expires_at": 1796084155,
+        "publisher": {
+          "type": "user",
+          "id": "usr_01JE0000000000000000000020",
+          "email": "ada@payease.com",
+          "role": "marketing"
+        },
+        "approver": {
+          "type": "user",
+          "id": "usr_01JE0000000000000000000021",
+          "email": "tunde@payease.com",
+          "role": "admin"
+        },
+        "documents": [
+          "{\"apps\":\"all\",\"message\":{\"assets\":{},\"content\":{\"root\":{\"children\":[],\"id\":\"root\",\"type\":\"container\"},\"schema_version\":1},\"links\":{},\"schema_version\":1,\"translations\":{}},\"message_id\":\"iam_01JE0000000000000000000010\",\"mode\":\"live\",\"not_after\":null,\"not_before\":null,\"org\":\"org_01JE0000000000000000000000\",\"preview\":{\"device\":\"pvd_01JE0000000000000000000060\"},\"type\":\"inapp_message\",\"v\":1,\"variant\":null,\"version\":2}"
+        ],
+        "info": {
+          "message_name": "Fund your wallet"
+        }
+      },
+      "response": {
+        "protocol": 1,
+        "id": "sgr_01JE0000000000000000000030",
+        "status": "signed",
+        "signatures": [
+          [
+            {
+              "kid": "njqwrd5z7c3fhqdz",
+              "sig": "zT8ag8dzWW8T5q2o9s1YMuMqZKY5Cn5zzuzhw_NL48aFmRnza6QopRpuYv4wYl2Y6wK7q9KrA1BsJIebedHlCw"
+            },
+            {
+              "kid": "j4ifijqjvixs2b3h",
+              "sig": "bjYksvuFZx2jgfGqSv4fhzwtVORNaqqvtbKjOCJQfxRAlYi4pLcSatQHlSUBUm_JbJZ5BZiwIojLcZ2HNlzrCw"
+            }
+          ]
+        ],
+        "signed_documents": [
+          "{\"apps\":\"all\",\"message\":{\"assets\":{},\"content\":{\"root\":{\"children\":[],\"id\":\"root\",\"type\":\"container\"},\"schema_version\":1},\"links\":{},\"schema_version\":1,\"translations\":{}},\"message_id\":\"iam_01JE0000000000000000000010\",\"mode\":\"live\",\"not_after\":1796085060,\"not_before\":null,\"org\":\"org_01JE0000000000000000000000\",\"preview\":{\"device\":\"pvd_01JE0000000000000000000060\"},\"type\":\"inapp_message\",\"v\":1,\"variant\":null,\"version\":2}"
+        ],
+        "signer": {
+          "core": "1.0.0",
+          "sdk": "vectors",
+          "mode": "automatic",
+          "rules": "sha256:ee3ab5038ebb163f8623dc6ec384062cc8edc36645b29193101f2883f860258b",
+          "tables": "18.0.0-2"
+        }
+      },
+      "deterministic": true
+    },
+    {
+      "name": "refused.preview_that_names_its_own_end",
+      "signer": {
+        "key": [
+          "ed25519 live key 1"
+        ],
+        "backup_key": [
+          "ed25519 backup key 1"
+        ],
+        "test_key": [
+          "ed25519 test key 1"
+        ],
+        "settings": null,
+        "approve": null,
+        "revoked_key_ids": [],
+        "earlier_request_ids": [],
+        "earlier_documents": [],
         "modes": null,
         "now": 1796083260
       },
@@ -2084,155 +2858,11 @@
       "response": {
         "protocol": 1,
         "id": "sgr_01JE0000000000000000000030",
-        "status": "signed",
-        "signatures": [
-          [
-            {
-              "kid": "njqwrd5z7c3fhqdz",
-              "sig": "zT8ag8dzWW8T5q2o9s1YMuMqZKY5Cn5zzuzhw_NL48aFmRnza6QopRpuYv4wYl2Y6wK7q9KrA1BsJIebedHlCw"
-            },
-            {
-              "kid": "j4ifijqjvixs2b3h",
-              "sig": "bjYksvuFZx2jgfGqSv4fhzwtVORNaqqvtbKjOCJQfxRAlYi4pLcSatQHlSUBUm_JbJZ5BZiwIojLcZ2HNlzrCw"
-            }
-          ]
-        ],
-        "signer": {
-          "core": "1.0.0",
-          "sdk": "vectors",
-          "mode": "rules",
-          "rules": "built-in",
-          "tables": "18.0.0-2"
-        }
-      },
-      "deterministic": true
-    },
-    {
-      "name": "signed.live_preview_with_a_minute_for_the_clocks",
-      "signer": {
-        "key": [
-          "ed25519 live key 1"
-        ],
-        "backup_key": [
-          "ed25519 backup key 1"
-        ],
-        "test_key": [
-          "ed25519 test key 1"
-        ],
-        "settings": null,
-        "approve": null,
-        "revoked_key_ids": [],
-        "earlier_request_ids": [],
-        "modes": null,
-        "now": 1796083260
-      },
-      "request": {
-        "protocol": 1,
-        "id": "sgr_01JE0000000000000000000030",
-        "purpose": "preview",
-        "organization_id": "org_01JE0000000000000000000000",
-        "mode": "live",
-        "created_at": 1796083255,
-        "expires_at": 1796084155,
-        "publisher": {
-          "type": "user",
-          "id": "usr_01JE0000000000000000000020",
-          "email": "ada@payease.com",
-          "role": "marketing"
-        },
-        "approver": {
-          "type": "user",
-          "id": "usr_01JE0000000000000000000021",
-          "email": "tunde@payease.com",
-          "role": "admin"
-        },
-        "documents": [
-          "{\"apps\":\"all\",\"message\":{\"assets\":{},\"content\":{\"root\":{\"children\":[],\"id\":\"root\",\"type\":\"container\"},\"schema_version\":1},\"links\":{},\"schema_version\":1,\"translations\":{}},\"message_id\":\"iam_01JE0000000000000000000010\",\"mode\":\"live\",\"not_after\":1796085120,\"not_before\":null,\"org\":\"org_01JE0000000000000000000000\",\"preview\":{\"device\":\"pvd_01JE0000000000000000000060\"},\"type\":\"inapp_message\",\"v\":1,\"variant\":null,\"version\":2}"
-        ],
-        "info": {
-          "message_name": "Fund your wallet"
-        }
-      },
-      "response": {
-        "protocol": 1,
-        "id": "sgr_01JE0000000000000000000030",
-        "status": "signed",
-        "signatures": [
-          [
-            {
-              "kid": "njqwrd5z7c3fhqdz",
-              "sig": "dMm40NX3uipZngB6h6R1DWXEo4G5w_PrwqOqEAmeFEL_L_v2dVSGK4VFtzVVFMj5Olc0u8rzn8uPRoh7VYhCAQ"
-            },
-            {
-              "kid": "j4ifijqjvixs2b3h",
-              "sig": "MfVzdKLYZ671S8X0XJFwCPvHWpJ903SUGxFRd3-8arwtf4I3Mli4IT3WknlsPWIPgOHl4mviaKlx7M3Gnkw6Cg"
-            }
-          ]
-        ],
-        "signer": {
-          "core": "1.0.0",
-          "sdk": "vectors",
-          "mode": "rules",
-          "rules": "built-in",
-          "tables": "18.0.0-2"
-        }
-      },
-      "deterministic": true
-    },
-    {
-      "name": "refused.live_preview_longer_than_half_an_hour",
-      "signer": {
-        "key": [
-          "ed25519 live key 1"
-        ],
-        "backup_key": [
-          "ed25519 backup key 1"
-        ],
-        "test_key": [
-          "ed25519 test key 1"
-        ],
-        "settings": null,
-        "approve": null,
-        "revoked_key_ids": [],
-        "earlier_request_ids": [],
-        "modes": null,
-        "now": 1796083260
-      },
-      "request": {
-        "protocol": 1,
-        "id": "sgr_01JE0000000000000000000030",
-        "purpose": "preview",
-        "organization_id": "org_01JE0000000000000000000000",
-        "mode": "live",
-        "created_at": 1796083255,
-        "expires_at": 1796084155,
-        "publisher": {
-          "type": "user",
-          "id": "usr_01JE0000000000000000000020",
-          "email": "ada@payease.com",
-          "role": "marketing"
-        },
-        "approver": {
-          "type": "user",
-          "id": "usr_01JE0000000000000000000021",
-          "email": "tunde@payease.com",
-          "role": "admin"
-        },
-        "documents": [
-          "{\"apps\":\"all\",\"message\":{\"assets\":{},\"content\":{\"root\":{\"children\":[],\"id\":\"root\",\"type\":\"container\"},\"schema_version\":1},\"links\":{},\"schema_version\":1,\"translations\":{}},\"message_id\":\"iam_01JE0000000000000000000010\",\"mode\":\"live\",\"not_after\":1796085121,\"not_before\":null,\"org\":\"org_01JE0000000000000000000000\",\"preview\":{\"device\":\"pvd_01JE0000000000000000000060\"},\"type\":\"inapp_message\",\"v\":1,\"variant\":null,\"version\":2}"
-        ],
-        "info": {
-          "message_name": "Fund your wallet"
-        }
-      },
-      "response": {
-        "protocol": 1,
-        "id": "sgr_01JE0000000000000000000030",
         "status": "refused",
         "reasons": [
           {
-            "code": "preview_too_long",
-            "message": "A preview on a phone is signed for 30 minutes at most",
+            "code": "invalid_document",
+            "message": "Clikgate sent a message with a part the signing service can't accept",
             "document": 0,
             "path": "/not_after"
           }
@@ -2248,7 +2878,7 @@
       "deterministic": true
     },
     {
-      "name": "refused.live_preview_longer_than_half_an_hour_in_automatic_mode",
+      "name": "refused.preview_that_names_its_own_end_in_automatic_mode",
       "signer": {
         "key": [
           "ed25519 live key 1"
@@ -2263,6 +2893,7 @@
         "approve": null,
         "revoked_key_ids": [],
         "earlier_request_ids": [],
+        "earlier_documents": [],
         "modes": null,
         "now": 1796083260
       },
@@ -2299,8 +2930,8 @@
         "status": "refused",
         "reasons": [
           {
-            "code": "preview_too_long",
-            "message": "A preview on a phone is signed for 30 minutes at most",
+            "code": "invalid_document",
+            "message": "Clikgate sent a message with a part the signing service can't accept",
             "document": 0,
             "path": "/not_after"
           }
@@ -2331,6 +2962,7 @@
         "approve": null,
         "revoked_key_ids": [],
         "earlier_request_ids": [],
+        "earlier_documents": [],
         "modes": null,
         "now": 1796083260
       },
@@ -2355,7 +2987,7 @@
           "role": "admin"
         },
         "documents": [
-          "{\"apps\":\"all\",\"message\":{\"assets\":{},\"content\":{\"root\":{\"children\":[],\"id\":\"root\",\"type\":\"container\"},\"schema_version\":1},\"links\":{},\"schema_version\":1,\"translations\":{\"en\":{\"body\":\"Enter your PIN to continue\"}}},\"message_id\":\"iam_01JE0000000000000000000010\",\"mode\":\"live\",\"not_after\":1796085060,\"not_before\":null,\"org\":\"org_01JE0000000000000000000000\",\"preview\":{\"device\":\"pvd_01JE0000000000000000000060\"},\"type\":\"inapp_message\",\"v\":1,\"variant\":null,\"version\":2}"
+          "{\"apps\":\"all\",\"message\":{\"assets\":{},\"content\":{\"root\":{\"children\":[],\"id\":\"root\",\"type\":\"container\"},\"schema_version\":1},\"links\":{},\"schema_version\":1,\"translations\":{\"en\":{\"body\":\"Enter your PIN to continue\"}}},\"message_id\":\"iam_01JE0000000000000000000010\",\"mode\":\"live\",\"not_after\":null,\"not_before\":null,\"org\":\"org_01JE0000000000000000000000\",\"preview\":{\"device\":\"pvd_01JE0000000000000000000060\"},\"type\":\"inapp_message\",\"v\":1,\"variant\":null,\"version\":2}"
         ],
         "info": {
           "message_name": "Fund your wallet"
@@ -2401,6 +3033,7 @@
         "approve": null,
         "revoked_key_ids": [],
         "earlier_request_ids": [],
+        "earlier_documents": [],
         "modes": null,
         "now": 1796083260
       },
@@ -2425,7 +3058,7 @@
           "role": "admin"
         },
         "documents": [
-          "{\"apps\":\"all\",\"message\":{\"assets\":{},\"content\":{\"root\":{\"children\":[],\"id\":\"root\",\"type\":\"container\"},\"schema_version\":1},\"links\":{},\"schema_version\":1,\"translations\":{}},\"message_id\":\"iam_01JE0000000000000000000010\",\"mode\":\"live\",\"not_after\":1796085060,\"not_before\":null,\"org\":\"org_01JE0000000000000000000000\",\"preview\":{\"device\":\"pvd_01JE0000000000000000000060\"},\"type\":\"inapp_message\",\"v\":1,\"variant\":null,\"version\":2}"
+          "{\"apps\":\"all\",\"message\":{\"assets\":{},\"content\":{\"root\":{\"children\":[],\"id\":\"root\",\"type\":\"container\"},\"schema_version\":1},\"links\":{},\"schema_version\":1,\"translations\":{}},\"message_id\":\"iam_01JE0000000000000000000010\",\"mode\":\"live\",\"not_after\":null,\"not_before\":null,\"org\":\"org_01JE0000000000000000000000\",\"preview\":{\"device\":\"pvd_01JE0000000000000000000060\"},\"type\":\"inapp_message\",\"v\":1,\"variant\":null,\"version\":2}"
         ],
         "info": {
           "message_name": "Fund your wallet"
@@ -2469,6 +3102,7 @@
         "approve": null,
         "revoked_key_ids": [],
         "earlier_request_ids": [],
+        "earlier_documents": [],
         "modes": null,
         "now": 1796083260
       },
@@ -2537,6 +3171,7 @@
         "approve": "pending",
         "revoked_key_ids": [],
         "earlier_request_ids": [],
+        "earlier_documents": [],
         "modes": null,
         "now": 1796083260
       },
@@ -2561,7 +3196,7 @@
           "role": "admin"
         },
         "documents": [
-          "{\"apps\":\"all\",\"message\":{\"assets\":{},\"content\":{\"root\":{\"children\":[],\"id\":\"root\",\"type\":\"container\"},\"schema_version\":1},\"links\":{},\"schema_version\":1,\"translations\":{}},\"message_id\":\"iam_01JE0000000000000000000010\",\"mode\":\"live\",\"not_after\":1796085060,\"not_before\":null,\"org\":\"org_01JE0000000000000000000000\",\"preview\":{\"device\":\"pvd_01JE0000000000000000000060\"},\"type\":\"inapp_message\",\"v\":1,\"variant\":null,\"version\":2}"
+          "{\"apps\":\"all\",\"message\":{\"assets\":{},\"content\":{\"root\":{\"children\":[],\"id\":\"root\",\"type\":\"container\"},\"schema_version\":1},\"links\":{},\"schema_version\":1,\"translations\":{}},\"message_id\":\"iam_01JE0000000000000000000010\",\"mode\":\"live\",\"not_after\":null,\"not_before\":null,\"org\":\"org_01JE0000000000000000000000\",\"preview\":{\"device\":\"pvd_01JE0000000000000000000060\"},\"type\":\"inapp_message\",\"v\":1,\"variant\":null,\"version\":2}"
         ],
         "info": {
           "message_name": "Fund your wallet"
@@ -2576,7 +3211,232 @@
           "message": "Waiting for approval in your organisation's system",
           "retry_after": 30
         },
-        "signer_state": "eyJkb2N1bWVudHNfc2hhMjU2IjoiNjg1YWFhZjkyMmVlYzg2Yjc4Mjg0MWVkOWFiOTAzODZiOGRjNWU1MTU2N2JkZGZlMGYyMjBjNzZlOTY2YjYxZSIsImhlbGRfc2luY2UiOjE3OTYwODMyNjAsIm1vZGUiOiJsaXZlIiwibm90aWZpZWQiOmZhbHNlLCJyZXF1ZXN0X2lkIjoic2dyXzAxSkUwMDAwMDAwMDAwMDAwMDAwMDAwMDMwIiwidHlwZSI6ImFwcHJvdmFsX3N0YXRlIiwidiI6MX0.njqwrd5z7c3fhqdz.iMi7BKTSEE619xYVz8bpRpNYTADaoRBDNe3C2_qGACuD16MMWO8oQboWMKt7ER0hg4AleCvvo86LN6OswtfRBQ",
+        "signer_state": "eyJkb2N1bWVudHNfc2hhMjU2IjoiYjY5ZTJlMzcwNmZiMzhmMDBhZjEzODlmMmNlZTAwYWExNWFkYjJhNWJiYmRmMDk3ZTNhODJkNTM2ZTFjZThmYSIsImhlbGRfc2luY2UiOjE3OTYwODMyNjAsIm1vZGUiOiJsaXZlIiwibm90aWZpZWQiOmZhbHNlLCJyZXF1ZXN0X2lkIjoic2dyXzAxSkUwMDAwMDAwMDAwMDAwMDAwMDAwMDMwIiwidHlwZSI6ImFwcHJvdmFsX3N0YXRlIiwidiI6MX0.njqwrd5z7c3fhqdz.LvZ8ERQP6ivgr0_wctEtlqAjoqQkVR_Ky2-7c8Rd2ZcFTIM4ReHMRHSGWGXSuE_Z74jFotKI2BE5p2Ww2jq9AQ",
+        "signer": {
+          "core": "1.0.0",
+          "sdk": "vectors",
+          "mode": "approval",
+          "rules": "sha256:1993476b030f765dc65fb46bbcf00d76a06cbd7f5ec81f49ff40b5548c9b541a",
+          "tables": "18.0.0-2"
+        }
+      },
+      "deterministic": true
+    },
+    {
+      "name": "approval.live_preview_approved_an_hour_later",
+      "signer": {
+        "key": [
+          "ed25519 live key 1"
+        ],
+        "backup_key": [
+          "ed25519 backup key 1"
+        ],
+        "test_key": [
+          "ed25519 test key 1"
+        ],
+        "settings": "mode: approval\n",
+        "approve": "approved",
+        "revoked_key_ids": [],
+        "earlier_request_ids": [],
+        "earlier_documents": [],
+        "modes": null,
+        "now": 1796086860
+      },
+      "request": {
+        "protocol": 1,
+        "id": "sgr_01JE0000000000000000000030",
+        "purpose": "preview",
+        "organization_id": "org_01JE0000000000000000000000",
+        "mode": "live",
+        "created_at": 1796083255,
+        "expires_at": 1796090460,
+        "publisher": {
+          "type": "user",
+          "id": "usr_01JE0000000000000000000020",
+          "email": "ada@payease.com",
+          "role": "marketing"
+        },
+        "approver": {
+          "type": "user",
+          "id": "usr_01JE0000000000000000000021",
+          "email": "tunde@payease.com",
+          "role": "admin"
+        },
+        "documents": [
+          "{\"apps\":\"all\",\"message\":{\"assets\":{},\"content\":{\"root\":{\"children\":[],\"id\":\"root\",\"type\":\"container\"},\"schema_version\":1},\"links\":{},\"schema_version\":1,\"translations\":{}},\"message_id\":\"iam_01JE0000000000000000000010\",\"mode\":\"live\",\"not_after\":null,\"not_before\":null,\"org\":\"org_01JE0000000000000000000000\",\"preview\":{\"device\":\"pvd_01JE0000000000000000000060\"},\"type\":\"inapp_message\",\"v\":1,\"variant\":null,\"version\":2}"
+        ],
+        "info": {
+          "message_name": "Fund your wallet"
+        }
+      },
+      "response": {
+        "protocol": 1,
+        "id": "sgr_01JE0000000000000000000030",
+        "status": "signed",
+        "signatures": [
+          [
+            {
+              "kid": "njqwrd5z7c3fhqdz",
+              "sig": "vUrEJ8trwuHmCN-6rkguS-sxEarr2NS2wiZqkq3vTagRozfgEOclHqHkW6ptA505zSdEu_9K-BKHwoTztlnLBg"
+            },
+            {
+              "kid": "j4ifijqjvixs2b3h",
+              "sig": "_hP0dW7RDpmg61bzp0E8kDTQMtSN7zqOecIEjL3EdJYyw8MbOE9vW-o9Qi1EGzYzhc6BRLnykUePbLZxA9CcAQ"
+            }
+          ]
+        ],
+        "signed_documents": [
+          "{\"apps\":\"all\",\"message\":{\"assets\":{},\"content\":{\"root\":{\"children\":[],\"id\":\"root\",\"type\":\"container\"},\"schema_version\":1},\"links\":{},\"schema_version\":1,\"translations\":{}},\"message_id\":\"iam_01JE0000000000000000000010\",\"mode\":\"live\",\"not_after\":1796088660,\"not_before\":null,\"org\":\"org_01JE0000000000000000000000\",\"preview\":{\"device\":\"pvd_01JE0000000000000000000060\"},\"type\":\"inapp_message\",\"v\":1,\"variant\":null,\"version\":2}"
+        ],
+        "signer": {
+          "core": "1.0.0",
+          "sdk": "vectors",
+          "mode": "approval",
+          "rules": "sha256:1993476b030f765dc65fb46bbcf00d76a06cbd7f5ec81f49ff40b5548c9b541a",
+          "tables": "18.0.0-2"
+        }
+      },
+      "deterministic": true
+    },
+    {
+      "name": "approval.live_preview_with_a_decision_from_the_review_page",
+      "signer": {
+        "key": [
+          "ed25519 live key 1"
+        ],
+        "backup_key": [
+          "ed25519 backup key 1"
+        ],
+        "test_key": [
+          "ed25519 test key 1"
+        ],
+        "settings": "mode: approval\n",
+        "approve": "pending",
+        "revoked_key_ids": [],
+        "earlier_request_ids": [],
+        "earlier_documents": [],
+        "modes": null,
+        "now": 1796086860
+      },
+      "request": {
+        "protocol": 1,
+        "id": "sgr_01JE0000000000000000000030",
+        "purpose": "preview",
+        "organization_id": "org_01JE0000000000000000000000",
+        "mode": "live",
+        "created_at": 1796083255,
+        "expires_at": 1796090460,
+        "publisher": {
+          "type": "user",
+          "id": "usr_01JE0000000000000000000020",
+          "email": "ada@payease.com",
+          "role": "marketing"
+        },
+        "approver": {
+          "type": "user",
+          "id": "usr_01JE0000000000000000000021",
+          "email": "tunde@payease.com",
+          "role": "admin"
+        },
+        "documents": [
+          "{\"apps\":\"all\",\"message\":{\"assets\":{},\"content\":{\"root\":{\"children\":[],\"id\":\"root\",\"type\":\"container\"},\"schema_version\":1},\"links\":{},\"schema_version\":1,\"translations\":{}},\"message_id\":\"iam_01JE0000000000000000000010\",\"mode\":\"live\",\"not_after\":null,\"not_before\":null,\"org\":\"org_01JE0000000000000000000000\",\"preview\":{\"device\":\"pvd_01JE0000000000000000000060\"},\"type\":\"inapp_message\",\"v\":1,\"variant\":null,\"version\":2}"
+        ],
+        "info": {
+          "message_name": "Fund your wallet"
+        },
+        "approvals": [
+          "eyJhcHByb3ZlciI6Im5nb3ppQHBheWVhc2UuY29tIiwiZGVjaWRlZF9hdCI6MTc5NjA4NTA2MCwiZGVjaXNpb24iOiJhcHByb3ZlZCIsImRvY3VtZW50c19zaGEyNTYiOiJiNjllMmUzNzA2ZmIzOGYwMGFmMTM4OWYyY2VlMDBhYTE1YWRiMmE1YmJiZGYwOTdlM2E4MmQ1MzZlMWNlOGZhIiwiZXhwaXJlc19hdCI6MTc5NjE3MTQ2MCwibW9kZSI6ImxpdmUiLCJyZXF1ZXN0X2lkIjoic2dyXzAxSkUwMDAwMDAwMDAwMDAwMDAwMDAwMDMwIiwidHlwZSI6ImFwcHJvdmFsIiwidiI6MX0.njqwrd5z7c3fhqdz.zAkWPFAqJxbwxqpq4T7tqXk6JF_reDOquWeZCVpfDCUg65bksQzv8yuQR_D4_cVrdK-32-xXhxWD9gbYWIE_Cg"
+        ]
+      },
+      "response": {
+        "protocol": 1,
+        "id": "sgr_01JE0000000000000000000030",
+        "status": "signed",
+        "signatures": [
+          [
+            {
+              "kid": "njqwrd5z7c3fhqdz",
+              "sig": "vUrEJ8trwuHmCN-6rkguS-sxEarr2NS2wiZqkq3vTagRozfgEOclHqHkW6ptA505zSdEu_9K-BKHwoTztlnLBg"
+            },
+            {
+              "kid": "j4ifijqjvixs2b3h",
+              "sig": "_hP0dW7RDpmg61bzp0E8kDTQMtSN7zqOecIEjL3EdJYyw8MbOE9vW-o9Qi1EGzYzhc6BRLnykUePbLZxA9CcAQ"
+            }
+          ]
+        ],
+        "signed_documents": [
+          "{\"apps\":\"all\",\"message\":{\"assets\":{},\"content\":{\"root\":{\"children\":[],\"id\":\"root\",\"type\":\"container\"},\"schema_version\":1},\"links\":{},\"schema_version\":1,\"translations\":{}},\"message_id\":\"iam_01JE0000000000000000000010\",\"mode\":\"live\",\"not_after\":1796088660,\"not_before\":null,\"org\":\"org_01JE0000000000000000000000\",\"preview\":{\"device\":\"pvd_01JE0000000000000000000060\"},\"type\":\"inapp_message\",\"v\":1,\"variant\":null,\"version\":2}"
+        ],
+        "signer": {
+          "core": "1.0.0",
+          "sdk": "vectors",
+          "mode": "approval",
+          "rules": "sha256:1993476b030f765dc65fb46bbcf00d76a06cbd7f5ec81f49ff40b5548c9b541a",
+          "tables": "18.0.0-2"
+        }
+      },
+      "deterministic": true
+    },
+    {
+      "name": "approval.live_preview_with_a_decision_older_than_a_day",
+      "signer": {
+        "key": [
+          "ed25519 live key 1"
+        ],
+        "backup_key": [
+          "ed25519 backup key 1"
+        ],
+        "test_key": [
+          "ed25519 test key 1"
+        ],
+        "settings": "mode: approval\n",
+        "approve": "pending",
+        "revoked_key_ids": [],
+        "earlier_request_ids": [],
+        "earlier_documents": [],
+        "modes": null,
+        "now": 1796173260
+      },
+      "request": {
+        "protocol": 1,
+        "id": "sgr_01JE0000000000000000000030",
+        "purpose": "preview",
+        "organization_id": "org_01JE0000000000000000000000",
+        "mode": "live",
+        "created_at": 1796083255,
+        "expires_at": 1796176860,
+        "publisher": {
+          "type": "user",
+          "id": "usr_01JE0000000000000000000020",
+          "email": "ada@payease.com",
+          "role": "marketing"
+        },
+        "approver": {
+          "type": "user",
+          "id": "usr_01JE0000000000000000000021",
+          "email": "tunde@payease.com",
+          "role": "admin"
+        },
+        "documents": [
+          "{\"apps\":\"all\",\"message\":{\"assets\":{},\"content\":{\"root\":{\"children\":[],\"id\":\"root\",\"type\":\"container\"},\"schema_version\":1},\"links\":{},\"schema_version\":1,\"translations\":{}},\"message_id\":\"iam_01JE0000000000000000000010\",\"mode\":\"live\",\"not_after\":null,\"not_before\":null,\"org\":\"org_01JE0000000000000000000000\",\"preview\":{\"device\":\"pvd_01JE0000000000000000000060\"},\"type\":\"inapp_message\",\"v\":1,\"variant\":null,\"version\":2}"
+        ],
+        "info": {
+          "message_name": "Fund your wallet"
+        },
+        "approvals": [
+          "eyJhcHByb3ZlciI6Im5nb3ppQHBheWVhc2UuY29tIiwiZGVjaWRlZF9hdCI6MTc5NjA4MzI2MCwiZGVjaXNpb24iOiJhcHByb3ZlZCIsImRvY3VtZW50c19zaGEyNTYiOiJiNjllMmUzNzA2ZmIzOGYwMGFmMTM4OWYyY2VlMDBhYTE1YWRiMmE1YmJiZGYwOTdlM2E4MmQ1MzZlMWNlOGZhIiwiZXhwaXJlc19hdCI6MTc5NjE2OTY2MCwibW9kZSI6ImxpdmUiLCJyZXF1ZXN0X2lkIjoic2dyXzAxSkUwMDAwMDAwMDAwMDAwMDAwMDAwMDMwIiwidHlwZSI6ImFwcHJvdmFsIiwidiI6MX0.njqwrd5z7c3fhqdz.GKMcQNHu_gbaUH1oI1dnU1Sqmr5NWX-rv8EqWCEaNbv5e3MojprzkV7G0EFwtheEIJ5GkFcLVgVDOPHuW10gAw"
+        ]
+      },
+      "response": {
+        "protocol": 1,
+        "id": "sgr_01JE0000000000000000000030",
+        "status": "held",
+        "hold": {
+          "code": "waiting_for_approval",
+          "message": "Waiting for approval in your organisation's system",
+          "retry_after": 30
+        },
+        "signer_state": "eyJkb2N1bWVudHNfc2hhMjU2IjoiYjY5ZTJlMzcwNmZiMzhmMDBhZjEzODlmMmNlZTAwYWExNWFkYjJhNWJiYmRmMDk3ZTNhODJkNTM2ZTFjZThmYSIsImhlbGRfc2luY2UiOjE3OTYxNzMyNjAsIm1vZGUiOiJsaXZlIiwibm90aWZpZWQiOmZhbHNlLCJyZXF1ZXN0X2lkIjoic2dyXzAxSkUwMDAwMDAwMDAwMDAwMDAwMDAwMDMwIiwidHlwZSI6ImFwcHJvdmFsX3N0YXRlIiwidiI6MX0.njqwrd5z7c3fhqdz.u8UoLL1pMNezzQYpyRKPIlFL7lC447C1sKJ_1ZXWCjkGl7hLY88yWmptlPEjy6GLWv7PVdw1Ko4z7nFZn46GCg",
         "signer": {
           "core": "1.0.0",
           "sdk": "vectors",
@@ -2603,6 +3463,7 @@
         "approve": "pending",
         "revoked_key_ids": [],
         "earlier_request_ids": [],
+        "earlier_documents": [],
         "modes": null,
         "now": 1796083260
       },
@@ -2627,7 +3488,7 @@
           "role": "admin"
         },
         "documents": [
-          "{\"apps\":\"all\",\"message\":{\"assets\":{},\"content\":{\"root\":{\"children\":[],\"id\":\"root\",\"type\":\"container\"},\"schema_version\":1},\"links\":{},\"schema_version\":1,\"translations\":{}},\"message_id\":\"iam_01JE0000000000000000000010\",\"mode\":\"live\",\"not_after\":1796085060,\"not_before\":null,\"org\":\"org_01JE0000000000000000000000\",\"preview\":{\"device\":\"pvd_01JE0000000000000000000060\"},\"type\":\"inapp_message\",\"v\":1,\"variant\":null,\"version\":2}"
+          "{\"apps\":\"all\",\"message\":{\"assets\":{},\"content\":{\"root\":{\"children\":[],\"id\":\"root\",\"type\":\"container\"},\"schema_version\":1},\"links\":{},\"schema_version\":1,\"translations\":{}},\"message_id\":\"iam_01JE0000000000000000000010\",\"mode\":\"live\",\"not_after\":null,\"not_before\":null,\"org\":\"org_01JE0000000000000000000000\",\"preview\":{\"device\":\"pvd_01JE0000000000000000000060\"},\"type\":\"inapp_message\",\"v\":1,\"variant\":null,\"version\":2}"
         ],
         "info": {
           "message_name": "Fund your wallet"
@@ -2648,6 +3509,9 @@
               "sig": "bjYksvuFZx2jgfGqSv4fhzwtVORNaqqvtbKjOCJQfxRAlYi4pLcSatQHlSUBUm_JbJZ5BZiwIojLcZ2HNlzrCw"
             }
           ]
+        ],
+        "signed_documents": [
+          "{\"apps\":\"all\",\"message\":{\"assets\":{},\"content\":{\"root\":{\"children\":[],\"id\":\"root\",\"type\":\"container\"},\"schema_version\":1},\"links\":{},\"schema_version\":1,\"translations\":{}},\"message_id\":\"iam_01JE0000000000000000000010\",\"mode\":\"live\",\"not_after\":1796085060,\"not_before\":null,\"org\":\"org_01JE0000000000000000000000\",\"preview\":{\"device\":\"pvd_01JE0000000000000000000060\"},\"type\":\"inapp_message\",\"v\":1,\"variant\":null,\"version\":2}"
         ],
         "signer": {
           "core": "1.0.0",
@@ -2675,6 +3539,7 @@
         "approve": "pending",
         "revoked_key_ids": [],
         "earlier_request_ids": [],
+        "earlier_documents": [],
         "modes": null,
         "now": 1796083260
       },
@@ -2737,6 +3602,7 @@
         "approve": null,
         "revoked_key_ids": [],
         "earlier_request_ids": [],
+        "earlier_documents": [],
         "modes": null,
         "now": 1796083260
       },
@@ -2801,6 +3667,7 @@
         "approve": null,
         "revoked_key_ids": [],
         "earlier_request_ids": [],
+        "earlier_documents": [],
         "modes": null,
         "now": 1796083260
       },
@@ -2869,6 +3736,7 @@
         "approve": null,
         "revoked_key_ids": [],
         "earlier_request_ids": [],
+        "earlier_documents": [],
         "modes": null,
         "now": 1796083260
       },
@@ -2936,6 +3804,7 @@
         "approve": null,
         "revoked_key_ids": [],
         "earlier_request_ids": [],
+        "earlier_documents": [],
         "modes": null,
         "now": 1796083260
       },
@@ -3004,6 +3873,7 @@
         "approve": null,
         "revoked_key_ids": [],
         "earlier_request_ids": [],
+        "earlier_documents": [],
         "modes": null,
         "now": 1796083260
       },
@@ -3072,6 +3942,7 @@
         "approve": null,
         "revoked_key_ids": [],
         "earlier_request_ids": [],
+        "earlier_documents": [],
         "modes": [
           "test"
         ],
@@ -3141,6 +4012,7 @@
         "approve": null,
         "revoked_key_ids": [],
         "earlier_request_ids": [],
+        "earlier_documents": [],
         "modes": [
           "test"
         ],
@@ -3213,6 +4085,7 @@
           "j4ifijqjvixs2b3h"
         ],
         "earlier_request_ids": [],
+        "earlier_documents": [],
         "modes": null,
         "now": 1796083260
       },
@@ -3281,6 +4154,7 @@
         "approve": null,
         "revoked_key_ids": [],
         "earlier_request_ids": [],
+        "earlier_documents": [],
         "modes": null,
         "now": 1796083260
       },
@@ -3344,6 +4218,7 @@
         "approve": null,
         "revoked_key_ids": [],
         "earlier_request_ids": [],
+        "earlier_documents": [],
         "modes": null,
         "now": 1796083260
       },
@@ -3408,6 +4283,7 @@
         "approve": null,
         "revoked_key_ids": [],
         "earlier_request_ids": [],
+        "earlier_documents": [],
         "modes": null,
         "now": 1796083260
       },
@@ -3476,6 +4352,7 @@
         "approve": null,
         "revoked_key_ids": [],
         "earlier_request_ids": [],
+        "earlier_documents": [],
         "modes": null,
         "now": 1796083260
       },
@@ -3544,6 +4421,7 @@
         "approve": null,
         "revoked_key_ids": [],
         "earlier_request_ids": [],
+        "earlier_documents": [],
         "modes": null,
         "now": 1796083260
       },
@@ -3568,7 +4446,7 @@
           "role": "admin"
         },
         "documents": [
-          "{\"apps\":\"all\",\"message\":{\"assets\":{},\"content\":{\"root\":{\"children\":[],\"id\":\"root\",\"type\":\"container\"},\"schema_version\":1},\"links\":{},\"schema_version\":1,\"translations\":{}},\"message_id\":\"iam_01JE0000000000000000000010\",\"mode\":\"test\",\"not_after\":1796169660,\"not_before\":null,\"org\":\"org_01JE0000000000000000000000\",\"preview\":{\"device\":\"pvd_01JE0000000000000000000060\"},\"type\":\"inapp_message\",\"v\":1,\"variant\":null,\"version\":2}"
+          "{\"apps\":\"all\",\"message\":{\"assets\":{},\"content\":{\"root\":{\"children\":[],\"id\":\"root\",\"type\":\"container\"},\"schema_version\":1},\"links\":{},\"schema_version\":1,\"translations\":{}},\"message_id\":\"iam_01JE0000000000000000000010\",\"mode\":\"test\",\"not_after\":null,\"not_before\":null,\"org\":\"org_01JE0000000000000000000000\",\"preview\":{\"device\":\"pvd_01JE0000000000000000000060\"},\"type\":\"inapp_message\",\"v\":1,\"variant\":null,\"version\":2}"
         ],
         "info": {
           "message_name": "Fund your wallet"
@@ -3608,6 +4486,7 @@
         "approve": null,
         "revoked_key_ids": [],
         "earlier_request_ids": [],
+        "earlier_documents": [],
         "modes": null,
         "now": 1796083260
       },
@@ -3672,6 +4551,7 @@
         "approve": null,
         "revoked_key_ids": [],
         "earlier_request_ids": [],
+        "earlier_documents": [],
         "modes": null,
         "now": 1796083260
       },
@@ -3737,6 +4617,7 @@
         "approve": null,
         "revoked_key_ids": [],
         "earlier_request_ids": [],
+        "earlier_documents": [],
         "modes": null,
         "now": 1796083260
       },
@@ -3801,6 +4682,7 @@
         "approve": null,
         "revoked_key_ids": [],
         "earlier_request_ids": [],
+        "earlier_documents": [],
         "modes": null,
         "now": 1796083260
       },
@@ -3863,6 +4745,7 @@
         "approve": null,
         "revoked_key_ids": [],
         "earlier_request_ids": [],
+        "earlier_documents": [],
         "modes": null,
         "now": 1796083260
       },
@@ -3926,6 +4809,7 @@
         "approve": null,
         "revoked_key_ids": [],
         "earlier_request_ids": [],
+        "earlier_documents": [],
         "modes": null,
         "now": 1796083260
       },
@@ -3991,6 +4875,7 @@
           "njqwrd5z7c3fhqdz"
         ],
         "earlier_request_ids": [],
+        "earlier_documents": [],
         "modes": null,
         "now": 1796083260
       },
@@ -4053,6 +4938,7 @@
         "approve": null,
         "revoked_key_ids": [],
         "earlier_request_ids": [],
+        "earlier_documents": [],
         "modes": null,
         "now": 1796083260
       },
@@ -4115,6 +5001,7 @@
         "approve": null,
         "revoked_key_ids": [],
         "earlier_request_ids": [],
+        "earlier_documents": [],
         "modes": null,
         "now": 1796083260
       },
@@ -4171,6 +5058,7 @@
         "approve": null,
         "revoked_key_ids": [],
         "earlier_request_ids": [],
+        "earlier_documents": [],
         "modes": null,
         "now": 1796083260
       },
@@ -4243,6 +5131,7 @@
         "approve": null,
         "revoked_key_ids": [],
         "earlier_request_ids": [],
+        "earlier_documents": [],
         "modes": null,
         "now": 1796083260
       },
@@ -4313,6 +5202,7 @@
         "approve": null,
         "revoked_key_ids": [],
         "earlier_request_ids": [],
+        "earlier_documents": [],
         "modes": null,
         "now": 1796083260
       },
@@ -4375,6 +5265,7 @@
         "approve": null,
         "revoked_key_ids": [],
         "earlier_request_ids": [],
+        "earlier_documents": [],
         "modes": null,
         "now": 1796083260
       },
@@ -4435,6 +5326,7 @@
         "approve": null,
         "revoked_key_ids": [],
         "earlier_request_ids": [],
+        "earlier_documents": [],
         "modes": null,
         "now": 1796083260
       },
@@ -4503,6 +5395,7 @@
         "approve": null,
         "revoked_key_ids": [],
         "earlier_request_ids": [],
+        "earlier_documents": [],
         "modes": null,
         "now": 1796083260
       },
@@ -4567,6 +5460,7 @@
         "approve": null,
         "revoked_key_ids": [],
         "earlier_request_ids": [],
+        "earlier_documents": [],
         "modes": null,
         "now": 1796083260
       },
@@ -4629,6 +5523,7 @@
         "approve": null,
         "revoked_key_ids": [],
         "earlier_request_ids": [],
+        "earlier_documents": [],
         "modes": null,
         "now": 1796083260
       },
@@ -4691,6 +5586,7 @@
         "approve": null,
         "revoked_key_ids": [],
         "earlier_request_ids": [],
+        "earlier_documents": [],
         "modes": null,
         "now": 1796083260
       },
@@ -4753,6 +5649,7 @@
         "approve": null,
         "revoked_key_ids": [],
         "earlier_request_ids": [],
+        "earlier_documents": [],
         "modes": null,
         "now": 1796083260
       },
@@ -4817,6 +5714,7 @@
         "approve": null,
         "revoked_key_ids": [],
         "earlier_request_ids": [],
+        "earlier_documents": [],
         "modes": null,
         "now": 1796083260
       },
@@ -4879,6 +5777,7 @@
         "approve": null,
         "revoked_key_ids": [],
         "earlier_request_ids": [],
+        "earlier_documents": [],
         "modes": null,
         "now": 1796083260
       },
@@ -4947,6 +5846,7 @@
         "approve": null,
         "revoked_key_ids": [],
         "earlier_request_ids": [],
+        "earlier_documents": [],
         "modes": null,
         "now": 1796083260
       },
@@ -5012,6 +5912,7 @@
         "approve": null,
         "revoked_key_ids": [],
         "earlier_request_ids": [],
+        "earlier_documents": [],
         "modes": null,
         "now": 1796083260
       },
@@ -5075,6 +5976,7 @@
         "approve": null,
         "revoked_key_ids": [],
         "earlier_request_ids": [],
+        "earlier_documents": [],
         "modes": null,
         "now": 1796083260
       },
@@ -5163,6 +6065,7 @@
         "approve": null,
         "revoked_key_ids": [],
         "earlier_request_ids": [],
+        "earlier_documents": [],
         "modes": null,
         "now": 1796083260
       },
@@ -5199,6 +6102,7 @@
         "approve": "approved",
         "revoked_key_ids": [],
         "earlier_request_ids": [],
+        "earlier_documents": [],
         "modes": null,
         "now": 1796083260
       },
@@ -5263,6 +6167,7 @@
         "approve": "approved_without_the_documents",
         "revoked_key_ids": [],
         "earlier_request_ids": [],
+        "earlier_documents": [],
         "modes": null,
         "now": 1796083260
       },
@@ -5325,6 +6230,133 @@
         "approve": "approved_for_other_documents",
         "revoked_key_ids": [],
         "earlier_request_ids": [],
+        "earlier_documents": [],
+        "modes": null,
+        "now": 1796083260
+      },
+      "request": {
+        "protocol": 1,
+        "id": "sgr_01JE0000000000000000000030",
+        "purpose": "publish",
+        "organization_id": "org_01JE0000000000000000000000",
+        "mode": "live",
+        "created_at": 1796083255,
+        "expires_at": 1796084155,
+        "publisher": {
+          "type": "user",
+          "id": "usr_01JE0000000000000000000020",
+          "email": "ada@payease.com",
+          "role": "marketing"
+        },
+        "approver": {
+          "type": "user",
+          "id": "usr_01JE0000000000000000000021",
+          "email": "tunde@payease.com",
+          "role": "admin"
+        },
+        "documents": [
+          "{\"apps\":\"all\",\"message\":{\"assets\":{},\"content\":{\"root\":{\"children\":[],\"id\":\"root\",\"type\":\"container\"},\"schema_version\":1},\"links\":{},\"schema_version\":1,\"translations\":{}},\"message_id\":\"iam_01JE0000000000000000000010\",\"mode\":\"live\",\"not_after\":1798675260,\"not_before\":null,\"org\":\"org_01JE0000000000000000000000\",\"preview\":false,\"type\":\"inapp_message\",\"v\":1,\"variant\":null,\"version\":1}"
+        ],
+        "info": {
+          "message_name": "Fund your wallet"
+        }
+      },
+      "response": {
+        "protocol": 1,
+        "id": "sgr_01JE0000000000000000000030",
+        "status": "held",
+        "hold": {
+          "code": "waiting_for_approval",
+          "message": "Waiting for approval in your organisation's system",
+          "retry_after": 30
+        },
+        "signer_state": "eyJkb2N1bWVudHNfc2hhMjU2IjoiZTI3Y2I1MGIwOWI3ZWYzOGE1YWI3YjQ4Y2JmZWEyNWM5ZjY3MTFhYTU0OTAxNmMxYjZiZmIxYWIzYTQwYjc3MiIsImhlbGRfc2luY2UiOjE3OTYwODMyNjAsIm1vZGUiOiJsaXZlIiwibm90aWZpZWQiOmZhbHNlLCJyZXF1ZXN0X2lkIjoic2dyXzAxSkUwMDAwMDAwMDAwMDAwMDAwMDAwMDMwIiwidHlwZSI6ImFwcHJvdmFsX3N0YXRlIiwidiI6MX0.njqwrd5z7c3fhqdz.z60__QuLazLIT661EeSXUDtu4dieIoBuYqxCd7IuNiq5PelMDxh-fM0PQngp_E1KbiYh5N7tBN_c4hM8WHe6Dw",
+        "signer": {
+          "core": "1.0.0",
+          "sdk": "vectors",
+          "mode": "approval",
+          "rules": "sha256:1993476b030f765dc65fb46bbcf00d76a06cbd7f5ec81f49ff40b5548c9b541a",
+          "tables": "18.0.0-2"
+        }
+      },
+      "deterministic": true
+    },
+    {
+      "name": "approval.approved_earlier_for_other_documents",
+      "signer": {
+        "key": [
+          "ed25519 live key 1"
+        ],
+        "backup_key": [],
+        "test_key": [],
+        "settings": "mode: approval\n",
+        "approve": "approved_earlier_for_other_documents",
+        "revoked_key_ids": [],
+        "earlier_request_ids": [],
+        "earlier_documents": [],
+        "modes": null,
+        "now": 1796083260
+      },
+      "request": {
+        "protocol": 1,
+        "id": "sgr_01JE0000000000000000000030",
+        "purpose": "publish",
+        "organization_id": "org_01JE0000000000000000000000",
+        "mode": "live",
+        "created_at": 1796083255,
+        "expires_at": 1796084155,
+        "publisher": {
+          "type": "user",
+          "id": "usr_01JE0000000000000000000020",
+          "email": "ada@payease.com",
+          "role": "marketing"
+        },
+        "approver": {
+          "type": "user",
+          "id": "usr_01JE0000000000000000000021",
+          "email": "tunde@payease.com",
+          "role": "admin"
+        },
+        "documents": [
+          "{\"apps\":\"all\",\"message\":{\"assets\":{},\"content\":{\"root\":{\"children\":[],\"id\":\"root\",\"type\":\"container\"},\"schema_version\":1},\"links\":{},\"schema_version\":1,\"translations\":{}},\"message_id\":\"iam_01JE0000000000000000000010\",\"mode\":\"live\",\"not_after\":1798675260,\"not_before\":null,\"org\":\"org_01JE0000000000000000000000\",\"preview\":false,\"type\":\"inapp_message\",\"v\":1,\"variant\":null,\"version\":1}"
+        ],
+        "info": {
+          "message_name": "Fund your wallet"
+        }
+      },
+      "response": {
+        "protocol": 1,
+        "id": "sgr_01JE0000000000000000000030",
+        "status": "held",
+        "hold": {
+          "code": "waiting_for_approval",
+          "message": "Waiting for approval in your organisation's system",
+          "retry_after": 30
+        },
+        "signer_state": "eyJkb2N1bWVudHNfc2hhMjU2IjoiZTI3Y2I1MGIwOWI3ZWYzOGE1YWI3YjQ4Y2JmZWEyNWM5ZjY3MTFhYTU0OTAxNmMxYjZiZmIxYWIzYTQwYjc3MiIsImhlbGRfc2luY2UiOjE3OTYwODMyNjAsIm1vZGUiOiJsaXZlIiwibm90aWZpZWQiOmZhbHNlLCJyZXF1ZXN0X2lkIjoic2dyXzAxSkUwMDAwMDAwMDAwMDAwMDAwMDAwMDMwIiwidHlwZSI6ImFwcHJvdmFsX3N0YXRlIiwidiI6MX0.njqwrd5z7c3fhqdz.z60__QuLazLIT661EeSXUDtu4dieIoBuYqxCd7IuNiq5PelMDxh-fM0PQngp_E1KbiYh5N7tBN_c4hM8WHe6Dw",
+        "signer": {
+          "core": "1.0.0",
+          "sdk": "vectors",
+          "mode": "approval",
+          "rules": "sha256:1993476b030f765dc65fb46bbcf00d76a06cbd7f5ec81f49ff40b5548c9b541a",
+          "tables": "18.0.0-2"
+        }
+      },
+      "deterministic": true
+    },
+    {
+      "name": "approval.approved_with_no_hash",
+      "signer": {
+        "key": [
+          "ed25519 live key 1"
+        ],
+        "backup_key": [],
+        "test_key": [],
+        "settings": "mode: approval\n",
+        "approve": "approved_with_no_hash",
+        "revoked_key_ids": [],
+        "earlier_request_ids": [],
+        "earlier_documents": [],
         "modes": null,
         "now": 1796083260
       },
@@ -5387,6 +6419,7 @@
         "approve": "refused",
         "revoked_key_ids": [],
         "earlier_request_ids": [],
+        "earlier_documents": [],
         "modes": null,
         "now": 1796083260
       },
@@ -5449,6 +6482,7 @@
         "approve": "pending",
         "revoked_key_ids": [],
         "earlier_request_ids": [],
+        "earlier_documents": [],
         "modes": null,
         "now": 1796083260
       },
@@ -5511,6 +6545,7 @@
         "approve": "approved",
         "revoked_key_ids": [],
         "earlier_request_ids": [],
+        "earlier_documents": [],
         "modes": null,
         "now": 1796083260
       },
@@ -5587,6 +6622,7 @@
         "approve": "pending",
         "revoked_key_ids": [],
         "earlier_request_ids": [],
+        "earlier_documents": [],
         "modes": null,
         "now": 1796083260
       },
@@ -5655,6 +6691,7 @@
         "approve": "pending",
         "revoked_key_ids": [],
         "earlier_request_ids": [],
+        "earlier_documents": [],
         "modes": null,
         "now": 1796083260
       },
@@ -5721,6 +6758,7 @@
         "approve": "pending",
         "revoked_key_ids": [],
         "earlier_request_ids": [],
+        "earlier_documents": [],
         "modes": null,
         "now": 1796083260
       },
@@ -5789,6 +6827,7 @@
         "approve": "pending",
         "revoked_key_ids": [],
         "earlier_request_ids": [],
+        "earlier_documents": [],
         "modes": null,
         "now": 1796083260
       },
@@ -5856,6 +6895,7 @@
         "approve": "pending",
         "revoked_key_ids": [],
         "earlier_request_ids": [],
+        "earlier_documents": [],
         "modes": null,
         "now": 1796083260
       },
@@ -5921,6 +6961,7 @@
         "approve": "pending",
         "revoked_key_ids": [],
         "earlier_request_ids": [],
+        "earlier_documents": [],
         "modes": null,
         "now": 1796083260
       },
@@ -5990,6 +7031,7 @@
         "approve": "pending",
         "revoked_key_ids": [],
         "earlier_request_ids": [],
+        "earlier_documents": [],
         "modes": null,
         "now": 1796083260
       },
@@ -6055,6 +7097,7 @@
         "approve": "pending",
         "revoked_key_ids": [],
         "earlier_request_ids": [],
+        "earlier_documents": [],
         "modes": null,
         "now": 1796083260
       },
@@ -6120,6 +7163,7 @@
         "approve": "pending",
         "revoked_key_ids": [],
         "earlier_request_ids": [],
+        "earlier_documents": [],
         "modes": null,
         "now": 1796083260
       },
@@ -6185,6 +7229,7 @@
         "approve": "pending",
         "revoked_key_ids": [],
         "earlier_request_ids": [],
+        "earlier_documents": [],
         "modes": null,
         "now": 1796083260
       },
@@ -6248,6 +7293,7 @@
         "approve": "pending",
         "revoked_key_ids": [],
         "earlier_request_ids": [],
+        "earlier_documents": [],
         "modes": null,
         "now": 1796083260
       },
@@ -6311,6 +7357,7 @@
         "approve": "pending",
         "revoked_key_ids": [],
         "earlier_request_ids": [],
+        "earlier_documents": [],
         "modes": null,
         "now": 1796173260
       },
@@ -6376,6 +7423,7 @@
         "approve": "pending",
         "revoked_key_ids": [],
         "earlier_request_ids": [],
+        "earlier_documents": [],
         "modes": null,
         "now": 1796083260
       },
@@ -6439,6 +7487,7 @@
         "approve": "maybe",
         "revoked_key_ids": [],
         "earlier_request_ids": [],
+        "earlier_documents": [],
         "modes": null,
         "now": 1796083260
       },
