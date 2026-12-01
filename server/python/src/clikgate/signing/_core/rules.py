@@ -6,7 +6,7 @@ from __future__ import annotations
 
 import re
 from decimal import Decimal
-from typing import Any, Dict, List, Optional, Sequence, Tuple
+from typing import Any, Dict, List, Optional, Sequence, Set, Tuple
 
 from . import reasons
 from ._util import ascii_lower, is_integer, is_number
@@ -19,15 +19,25 @@ from .address import (
     path_parameters,
     read_app_link,
     read_app_path,
+    read_https_app_link,
     read_web_address,
     scheme_of,
 )
 from .canonical import canonical_number
-from .data import MAX_ACTIONS, MAX_DOCUMENT_TEXT_CODE_POINTS, MAX_TEXT_CODE_POINTS, MAX_TEXTS, SCHEMA_VERSIONS, UTM_PARAMETERS
+from .data import (
+    MAX_ACTIONS,
+    MAX_DOCUMENT_TEXT_CODE_POINTS,
+    MAX_SHOWN_TEXT_CODE_POINTS,
+    MAX_TEXT_CODE_POINTS,
+    MAX_TEXTS,
+    PLACEHOLDERS,
+    SCHEMA_VERSIONS,
+    UTM_PARAMETERS,
+)
 from .document import pointer
 from .reasons import MAX_REASONS
 from .rules_file import Rules
-from .text import blocked_words, contact_details, placeholders_in, prepare_text, secret_requests
+from .text import blocked_words, contact_details, joined_placeholders, placeholders_in, prepare_text, secret_requests, with_fallbacks
 
 _ID = re.compile(r"[A-Za-z0-9_-]{1,64}")
 _SHA256 = re.compile(r"[0-9a-f]{64}")
@@ -79,6 +89,48 @@ def _text_of_value(item: Any) -> str:
     return str(item)
 
 
+class Fills:
+    """What a phone fills placeholders with when it is given no value: the fallback texts of a message (placeholder,
+    then language), the language it takes one from when the text's own has none, and the languages of its texts."""
+
+    __slots__ = ("default_language", "fallbacks", "languages")
+
+    def __init__(self, fallbacks: Dict[str, Dict[str, str]], default_language: Optional[str], languages: List[str]) -> None:
+        self.fallbacks = fallbacks
+        self.default_language = default_language
+        self.languages = languages
+
+
+def fills_of(message: Dict[str, Any]) -> Fills:
+    """Reads the fallback texts of a message as a phone uses them."""
+    fallbacks: Dict[str, Dict[str, str]] = {}
+    given = message.get("placeholder_fallbacks")
+    for name, texts in _entries(given) if isinstance(given, dict) else []:
+        if name not in PLACEHOLDERS or not isinstance(texts, dict):
+            continue
+        fallbacks[name] = {language: text for language, text in _entries(texts) if isinstance(text, str)}
+    default = message.get("default_language")
+    translations = message.get("translations")
+    languages = [code for code in sorted(translations) if _LANGUAGE.fullmatch(code) is not None] if isinstance(translations, dict) else []
+    return Fills(fallbacks, default if isinstance(default, str) else None, languages)
+
+
+def fallbacks_for(fills: Fills, language: str) -> Dict[str, str]:
+    """The fallback text of each placeholder for a text in ``language``: the one written for that language, else the
+    one written for the message's default language. A placeholder with neither isn't in the answer."""
+    out: Dict[str, str] = {}
+    for name in PLACEHOLDERS:
+        texts = fills.fallbacks.get(name)
+        if texts is None:
+            continue
+        text = texts.get(language)
+        if text is None and fills.default_language is not None:
+            text = texts.get(fills.default_language)
+        if text is not None:
+            out[name] = text
+    return out
+
+
 class _Check:
     def __init__(self, rules: Rules, document: int, enforce: bool, link_domains: Sequence[Any]) -> None:
         self.rules = rules
@@ -88,7 +140,10 @@ class _Check:
         self.found: List[Dict[str, Any]] = []
         self.texts_seen = 0
         self.text_code_points = 0
+        self.shown_code_points = 0
         self.actions = 0
+        #: what a phone fills placeholders with when it has no value
+        self.fills = Fills({}, None, [])
         self.link_hosts = [item for item in link_domains if isinstance(item, str) and is_host(item)]
 
     def at(self, path: str, language: Optional[str] = None) -> Dict[str, Any]:
@@ -104,6 +159,60 @@ class _Check:
             raise _Enough
 
     # TEXT
+
+    def shown(self, value: str, language: Optional[str]) -> List[str]:
+        """A text as a phone shows it when placeholders have no value: once for every choice of its placeholders
+        that have a fallback text, with those replaced by it and the others left as they are. A text without a
+        language (a value an action hands the app) is filled in for every language of the message."""
+        names = [name for name in PLACEHOLDERS if "{" + name + "}" in value]
+        if not names:
+            return []
+        every = self.fills.languages
+        default = self.fills.default_language
+        languages = [language] if language is not None else every if every else [default] if default is not None else []
+        out: List[str] = []
+        for code in languages:
+            fallbacks = fallbacks_for(self.fills, code)
+            resolved = [(name, fallbacks[name]) for name in names if name in fallbacks]
+            # Every choice but the empty one, counted up in binary with the first name as the lowest digit
+            for mask in range(1, 1 << len(resolved)):
+                chosen = {name: text for index, (name, text) in enumerate(resolved) if mask & (1 << index)}
+                filled = with_fallbacks(value, chosen)
+                if filled != value and filled not in out:
+                    out.append(filled)
+        return out
+
+    def read(self, value: str, path: str, language: Optional[str], joins: bool, found: Set[str], filled: bool) -> bool:
+        """Applies the text rules to one text, each finding once however many filled-in forms hold it. False when
+        the text wasn't looked at to the end."""
+        where = self.at(path, language)
+
+        def report(reason: Dict[str, Any]) -> None:
+            key = f"{reason['code']}\n{reason.get('kind', '')}\n{reason.get('value', '')}"
+            if key in found:
+                return
+            found.add(key)
+            self.add(reasons.as_shown(reason) if filled else reason)
+
+        prepared = prepare_text(value)
+        # A filled-in form is as long as its fallback texts make it: those are bounded together, where they are made
+        if not filled and prepared.folded_length > MAX_TEXT_CODE_POINTS * _MAX_FOLDED_GROWTH:
+            report(reasons.invalid_document(self.at(path)))
+            return False
+        # A text that hides the order it is read in isn't looked at any further: what the rules read is not what is shown
+        if prepared.direction == "refused":
+            report(reasons.text_direction(where))
+            return False
+        if joins:
+            for name in joined_placeholders(prepared.folded):
+                report(reasons.placeholder_joined(where, name))
+        for words in secret_requests(prepared, self.rules.text_requests, self.rules.text_words):
+            report(reasons.secret_request(where, words))
+        for word in blocked_words(prepared, self.rules.text_words):
+            report(reasons.blocked_word(where, word))
+        for item in contact_details(prepared, self.rules.text_contacts):
+            report(reasons.contact_details(where, item["kind"], item["value"]))
+        return True
 
     def text(self, value: str, path: str, language: Optional[str], placeholders: bool) -> None:
         # What a text may cost is bounded before anything looks at it
@@ -124,20 +233,18 @@ class _Check:
             for name in placeholders_in(value):
                 if name not in self.rules.text_placeholders:
                     self.add(reasons.placeholder_not_allowed(where, name))
-        prepared = prepare_text(value)
-        if prepared.folded_length > MAX_TEXT_CODE_POINTS * _MAX_FOLDED_GROWTH:
-            self.add(reasons.invalid_document(self.at(path)))
+        found: Set[str] = set()
+        # The text as it is written: a placeholder in it stands for whatever a phone may be given to put there
+        if not self.read(value, path, language, placeholders, found, False) or not placeholders:
             return
-        # A text that hides the order it is read in isn't looked at any further: what the rules read is not what is shown
-        if prepared.direction == "refused":
-            self.add(reasons.text_direction(where))
-            return
-        for words in secret_requests(prepared, self.rules.text_requests, self.rules.text_words):
-            self.add(reasons.secret_request(where, words))
-        for word in blocked_words(prepared, self.rules.text_words):
-            self.add(reasons.blocked_word(where, word))
-        for item in contact_details(prepared, self.rules.text_contacts):
-            self.add(reasons.contact_details(where, item["kind"], item["value"]))
+        # And as a phone shows it when it is given nothing: with the fallback texts in their places
+        for filled in self.shown(value, language):
+            self.shown_code_points += len(filled)
+            if self.shown_code_points > MAX_SHOWN_TEXT_CODE_POINTS:
+                # More than a signer reads: one reason, and the document's check ends
+                self.found.append(reasons.invalid_document(self.at(path)))
+                raise _Enough
+            self.read(filled, path, language, False, found, True)
 
     def language_allowed(self, code: str) -> bool:
         allowed = self.rules.languages
@@ -182,9 +289,23 @@ class _Check:
         under ``web.link_domains``, or one this request names. Such an address is signed only as a Clikgate link."""
         return (
             is_clikgate_link_host(host)
-            or any(host == pattern["host"] or host.endswith(f".{pattern['host']}") for pattern in self.rules.web_link_domains)
+            or _link_domain(host, self.rules.web_link_domains)
             or any(host == item or host.endswith(f".{item}") for item in self.link_hosts)
         )
+
+    def app_link_host(self, host: str, segments: List[str], path: str) -> bool:
+        """The host of an app link in its web form (``https://host/page``). A phone opens the page by its path and asks
+        nothing of the host, so it only has to be one the organisation calls its own: one of ``web.domains``, or one
+        of its own link domains for a page listed under ``app.paths``. False after adding the reason."""
+        if self.link_host(host):
+            if _link_domain(host, self.rules.web_link_domains) and path_parameters(segments, self.rules.app_paths) is not None:
+                return True
+            self.add(reasons.app_link_on_link_domain(self.at(path), host, "/" + "/".join(segments)))
+            return False
+        if not domain_allowed(host, self.rules.web_domains):
+            self.add(reasons.domain_not_allowed(self.at(path), host))
+            return False
+        return True
 
     def host(self, host: str, path: str) -> bool:
         """The host of an https address must be one of the organisation's own. False after adding the reason."""
@@ -231,8 +352,12 @@ class _Check:
         self.placeholders(parameters, path)
 
     def deep_link(self, address: str, path: str, extra: Optional[List[Dict[str, str]]] = None) -> None:
-        """An app path, an app link on the app's own scheme, or an https link on an allowed domain."""
+        """A page of the app: an app path, an app link on the app's own scheme, or an app link in its web form
+        (``https://host/page``). In all three the app is handed a path and its parameters, which follow the app path
+        rules whichever way they are written."""
         read: Optional[Dict[str, Any]]
+        # The host of an app link in its web form
+        host: Optional[str] = None
         if address.startswith("/"):
             read, _problem = read_app_path(address)
         elif address.startswith("https://"):
@@ -240,14 +365,10 @@ class _Check:
             if web is None:
                 self.add(reasons.invalid_web_address(self.at(path), address, str(problem)))
                 return
-            if self.enforce and not self.host(web["host"], path):
-                return
-            # The phone hands the link to the app, so its path and parameters follow the app path rules too
-            query = "&".join(f"{item['name']}={item['value']}" for item in web["parameters"])
-            if web["fragment"] is None:
-                read, _problem = read_app_path(f"{web['path'] if web['path'] != '' else '/'}{'' if query == '' else '?' + query}")
-            else:
-                read = None
+            # A phone opens the page by the path and parameters of the address, and never asks where it leads
+            link, _problem = read_https_app_link(address)
+            read = None if link is None else link["app"]
+            host = web["host"]
         else:
             scheme = scheme_of(address)
             if scheme is None:
@@ -266,6 +387,8 @@ class _Check:
                 self.add(reasons.invalid_app_address(self.at(path), address))
                 return
             everything.append(parameter)
+        if host is not None and self.enforce and not self.app_link_host(host, read["segments"], path):
+            return
         self.app_path(read["segments"], everything, path)
 
     # ACTIONS
@@ -473,7 +596,12 @@ class _Check:
                 if not fine:
                     self.add(reasons.invalid_link(self.at(pointer(deep_path, "data")), link_id))
                 else:
-                    self.deep_link(deep["path"], pointer(deep_path, "path"), extra)
+                    # What a Clikgate link opens in the app is a path of the app: never another link
+                    page = deep["path"]
+                    if not page.startswith("/"):
+                        self.add(reasons.invalid_app_address(self.at(pointer(deep_path, "path")), page))
+                    else:
+                        self.deep_link(page, pointer(deep_path, "path"), extra)
                     # The texts among them are read by the app like a custom action's values
                     for item, item_path in texts:
                         self.value(item, item_path)
@@ -492,6 +620,10 @@ def _collect_overrides(value: Any, path: str, used: List[Tuple[str, str]]) -> No
             _collect_overrides(item, pointer(path, index), used)
 
 
+def _link_domain(host: str, patterns: List[Dict[str, Any]]) -> bool:
+    return any(host == pattern["host"] or host.endswith(f".{pattern['host']}") for pattern in patterns)
+
+
 def check_message(
     document: Dict[str, Any], rules: Rules, index: int, enforce: bool, link_domains: Optional[Sequence[Any]] = None
 ) -> List[Dict[str, Any]]:
@@ -505,6 +637,7 @@ def check_message(
     if isinstance(schema_version, bool) or schema_version not in SCHEMA_VERSIONS:
         return [reasons.unsupported_schema_version({"document": index, "path": "/message/schema_version"})]
     try:
+        check.fills = fills_of(message)
         links = check.links(message.get("links", _ABSENT))
         used: List[Tuple[str, str]] = []
         for key, value in _entries(message):

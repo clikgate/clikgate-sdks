@@ -7,22 +7,27 @@ import re
 from typing import Any, Dict, List, Optional, Sequence
 
 from ._util import ascii_lower, utf8
+from .address import read_app_link, read_app_path, read_https_app_link, scheme_of
 from .canonical import MAX_CANONICAL_BYTES
 from .data import (
     CURRENCY_PREFIXES,
     CURRENCY_SIGNS,
     CURRENCY_WORDS,
+    INNER_SIGNS,
     SKELETON,
+    UNSAFE_SCHEMES,
+    VALUE_ABBREVIATIONS,
     VALUE_MARKS,
     VALUE_MAX_MARKS,
     VALUE_SCRIPTS,
     VALUE_SHAPES,
+    VALUE_YEARS,
     ValueScript,
 )
 from .document import read_message_document, read_revocation_notice
 from .keys import KeyTextError, PublicKey, parse_public_key
 from .signature import verify_document
-from .text import fold, value_secret_words
+from .text import fold, value_contact_words, value_request_words, value_secret_words
 
 MAX_SIGNATURES = 8
 MAX_TRUSTED_KEYS = 8
@@ -199,6 +204,27 @@ def may_show_now(document: Dict[str, Any], trust: AppTrust, now_seconds: int, pa
     return document["not_before"] is None or now_seconds >= document["not_before"]
 
 
+# OPENING A DEEP LINK
+
+
+def deep_link_target(path: Any, app_schemes: Sequence[str]) -> Optional[Dict[str, str]]:
+    """What a phone opens for the ``path`` of a ``deep_link`` action or of its fallback: ``{"kind": "page", "path"}``
+    (a page of the app, handed to its own path handler) or ``{"kind": "app_link", "address"}`` (a link on the app's
+    own scheme), or None when it opens nothing and goes on to the fallback. An app link in its web form is opened as
+    the page it names; its host is compared with nothing and nothing is asked of it."""
+    if not isinstance(path, str):
+        return None
+    if path.startswith("/"):
+        return {"kind": "page", "path": path} if read_app_path(path)[0] is not None else None
+    if path.startswith("https://"):
+        link, _ = read_https_app_link(path)
+        return None if link is None else {"kind": "page", "path": link["path"]}
+    scheme = scheme_of(path)
+    if scheme is None or scheme in UNSAFE_SCHEMES or scheme not in app_schemes or read_app_link(path)[0] is None:
+        return None
+    return {"kind": "app_link", "address": path}
+
+
 # VALUES FILLED IN ON THE PHONE
 
 
@@ -217,6 +243,8 @@ def value_letter_base(code_point: int) -> str:
 
 
 _VALUE_SECRETS: List[List[str]] = [item.split(" ") for item in value_secret_words()]
+#: What a name of several words may not hold: the request words of one word and the contact words.
+_VALUE_PHRASE_WORDS: List[List[str]] = [[item] for item in [*value_request_words(), *value_contact_words()]]
 _VALUE_SPACES = (0x20, 0xA0, 0x202F)
 _LONG_NUMBER_DIGITS = 7
 _ADDRESS_DOT = re.compile(r"\.[a-z]{2}")
@@ -231,8 +259,8 @@ def _same_or_plural(unit: str, word: str) -> bool:
     return unit in (word, f"{word}s", f"{word}es")
 
 
-def _holds_secret(units: List[str]) -> bool:
-    """True when the words of a value, as a phone reads them, hold one of the built-in secret words."""
+def _holds_word(units: List[str], words: List[List[str]]) -> bool:
+    """True when the words of a value, as a phone reads them, hold one of ``words`` (each one or more words)."""
     for i, unit in enumerate(units):
         pair = unit + units[i + 1] if i + 1 < len(units) else None
         # A run of single characters reads as one word: "P I N", "O.T.P"
@@ -242,7 +270,7 @@ def _holds_secret(units: List[str]) -> bool:
             while j < len(units) and len(units[j]) == 1:
                 run += units[j]
                 j += 1
-        for secret in _VALUE_SECRETS:
+        for secret in words:
             if len(secret) == 1:
                 word = secret[0]
                 if (
@@ -283,14 +311,24 @@ def _accept_name(value: str, shape: Dict[str, Any]) -> bool:
         return False
     punctuation = "".join(shape["punctuation"])
     script: Optional[ValueScript] = None
-    letters = digits = marks = 0
+    letters = marks = 0
     words = 1
+    # The runs of digits, for the limit on digits and the one year
+    runs: List[str] = []
     previous = "start"
     plain: List[str] = []
     # For the secret words: the value's words as a phone reads them. A word also ends where its case changes
     words_read = _Units()
+    # The letters since the last character that wasn't a letter or a mark: how many, and what they are read as
+    run = 0
+    run_base = ""
 
-    for point in points:
+    def letter_or_digit(index: int) -> bool:
+        return 0 <= index < len(points) and (_ascii_digit(points[index]) or _script_of(points[index]) is not None)
+
+    i = 0
+    while i < len(points):
+        point = points[i]
         char = chr(point)
         if point == 0x20:
             if previous in ("start", "space"):
@@ -300,13 +338,37 @@ def _accept_name(value: str, shape: Dict[str, Any]) -> bool:
             words_read.end()
             previous = "space"
         elif _ascii_digit(point):
-            digits += 1
+            if previous == "digit":
+                runs[-1] += char
+            else:
+                runs.append(char)
             plain.append(char)
             words_read.unit += SKELETON.get(char, char)
             words_read.capitals = 0
             words_read.last_case = "none"
             previous = "digit"
         elif char in punctuation:
+            # A sign between two letters or digits is read as the letter it is drawn as: "P!N", "passw()rd"
+            end = i
+            while end < len(points) and chr(points[end]) in INNER_SIGNS and chr(points[end]) in punctuation:
+                end += 1
+            if end > i and previous in ("letter", "mark", "digit") and letter_or_digit(end):
+                for j in range(i, end):
+                    sign = chr(points[j])
+                    words_read.unit += SKELETON.get(sign, "")
+                    plain.append(sign)
+                words_read.capitals = 0
+                words_read.last_case = "none"
+                previous = "punctuation"
+                i = end
+                continue
+            # A full stop ends an abbreviation or stands inside a number: after one letter ("J."), after a listed
+            # abbreviation ("Ltd."), or between two digits ("2.5")
+            if char == ".":
+                decimal = previous == "digit" and i + 1 < len(points) and _ascii_digit(points[i + 1])
+                short = previous in ("letter", "mark") and (run == 1 or run_base in VALUE_ABBREVIATIONS)
+                if not decimal and not short:
+                    return False
             plain.append(char)
             words_read.end()
             previous = "punctuation"
@@ -342,17 +404,31 @@ def _accept_name(value: str, shape: Dict[str, Any]) -> bool:
             words_read.capitals = words_read.capitals + 1 if letter_case == "upper" else 0
             words_read.last_case = letter_case
             plain.append("x" if base == "." else base[0])
+            if previous not in ("letter", "mark"):
+                run = 0
+                run_base = ""
+            run += 1
+            run_base += base
             previous = "letter"
+        i += 1
     words_read.end()
     units = words_read.units
-    if previous == "space" or letters < 1 or digits > shape["max_digits"] or words > shape["max_words"]:
+    if previous == "space" or letters < 1 or words > shape["max_words"]:
+        return False
+    # Digits: a few, or one year and nothing else
+    digits = len("".join(runs))
+    year = shape["year"] and len(runs) == 1 and digits == 4 and VALUE_YEARS[0] <= int(runs[0]) <= VALUE_YEARS[1]
+    if digits > shape["max_digits"] and not year:
         return False
     # How a web address is written: "www." in any case; a "." with two letters straight after it; or a "." between
     # a letter and two characters that read as letters ("help.c0m", "help.1o")
     written = "".join(plain)
     if "www." in written or _ADDRESS_DOT.search(written) is not None or _ADDRESS_DOT_DIGITS.search(written) is not None:
         return False
-    return not _holds_secret(units)
+    if _holds_word(units, _VALUE_SECRETS):
+        return False
+    # A name of several words may not tell the reader to do something, or how to reach somebody
+    return not (shape["phrase"] and _holds_word(units, _VALUE_PHRASE_WORDS))
 
 
 def _currency_word(word: str) -> bool:

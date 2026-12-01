@@ -124,6 +124,15 @@ def window_too_long(where: Where, days: int) -> Reason:
     )
 
 
+def start_too_far(where: Where, days: int) -> Reason:
+    return _make(
+        "start_too_far",
+        f"Your signing service signs a message at most {days} days before it starts. Clikgate asks again nearer the time",
+        where,
+        str(days),
+    )
+
+
 def unsupported_schema_version(where: Where) -> Reason:
     return _make(
         "unsupported_schema_version",
@@ -148,10 +157,6 @@ def invalid_link(where: Where, link: str) -> Reason:
     return _make("invalid_link", f"A Clikgate link's destination can't be signed: {_cut(link)}", where, link)
 
 
-def preview_too_long(where: Where) -> Reason:
-    return _make("preview_too_long", "A preview on a phone is signed for 30 minutes at most", where)
-
-
 def domain_not_allowed(where: Where, host: str) -> Reason:
     return _make("domain_not_allowed", f"Link not on your allowed domains: {_cut(host)}", where, host)
 
@@ -160,6 +165,15 @@ def clikgate_link_required(where: Where, host: str) -> Reason:
     return _make(
         "clikgate_link_required",
         f"Use a Clikgate link button for {_cut(host)}, so that where it leads is signed with the message",
+        where,
+        host,
+    )
+
+
+def app_link_on_link_domain(where: Where, host: str, page: str) -> Reason:
+    return _make(
+        "clikgate_link_required",
+        f"{_cut(host)} is a domain your Clikgate links are on. Use a Clikgate link button, or the page's own path in your app: {_cut(page)}",
         where,
         host,
     )
@@ -245,6 +259,21 @@ def placeholder_not_allowed(where: Where, name: str) -> Reason:
     return _make(
         "placeholder_not_allowed", f"{_text_of(language)} uses {{{_cut(name)}}}, which your signing rules don't allow", where, name
     )
+
+
+def placeholder_joined(where: Where, name: str) -> Reason:
+    language = (where or {}).get("language")
+    return _make(
+        "placeholder_not_allowed",
+        f"{_text_of(language)} has {{{_cut(name)}}} written against the text next to it. Leave a space on both sides of it",
+        where,
+        name,
+    )
+
+
+def as_shown(reason: Reason) -> Reason:
+    """The same reason for a text as a phone shows it when a placeholder has no value: with its fallback in its place."""
+    return {**reason, "message": f"{reason['message']} (with a fallback text filled in)"}
 
 
 def translation_key_not_allowed(where: Where, key: str) -> Reason:

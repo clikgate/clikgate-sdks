@@ -15,8 +15,9 @@ Serverless backends use the signing route instead (``clikgate.django.signing_vie
 ``clikgate.starlette.signing_endpoint``, or ``clikgate.signing.handler()`` for anything else). The route can be
 mounted whether or not keys are set: with signing off it answers ``503 signing_off``.
 
-In approval mode, ``signing={"approve": callback}`` is asked about each request; answer with ``request.approve()``
-or ``request.refuse()`` (both tied to the exact documents in front of the signer), or ``"pending"``.
+In approval mode, ``signing={"approve": callback}`` is asked about each request; answer with
+``request.approve(stored_hash)`` or ``request.refuse(stored_hash)``, where ``stored_hash`` is the
+``documents_sha256`` your own tool kept when a person decided, or with ``"pending"``.
 
 Needs ``pip install "clikgate[signing]"`` (the ``cryptography`` package).
 """
@@ -32,7 +33,7 @@ from urllib.parse import quote
 
 from clikgate._errors import ConfigurationError
 
-from ._core._util import Secret, refuse_copy
+from ._core._util import Secret, ascii_lower, refuse_copy
 from ._core.api import ClikgateApi
 from ._core.approval import ApprovalRequest
 from ._core.approval_page import approval_page
@@ -146,7 +147,7 @@ class SigningHandler:
         """A WSGI application: ``app.wsgi_app`` style, or mounted under any path."""
         from ._core.request import MAX_REQUEST_BYTES
 
-        headers = {key[5:].replace("_", "-").lower(): str(value) for key, value in environ.items() if key.startswith("HTTP_")}
+        headers = {ascii_lower(key[5:].replace("_", "-")): str(value) for key, value in environ.items() if key.startswith("HTTP_")}
         if environ.get("CONTENT_TYPE"):
             headers["content-type"] = str(environ["CONTENT_TYPE"])
         try:

@@ -29,12 +29,22 @@ _KEY_TEXT = re.compile(r"cg(sk|rk)_[A-Za-z0-9_]*")
 _LONG_RUN = re.compile("[^ \t\r\n\"'`]{61,}")
 
 
+_KEY_BODY = re.compile(r"[a-z2-7]{40,}")
+
+
 def redact(message: str) -> str:
-    """Takes anything that could be a key out of a message: a secret key or a request key, whole or in part, and any
+    """Takes anything that could be a key out of a message: a secret key or a request key, whole or in part; the
+    body of a key that was parted from its prefix (a run of 40 or more of ``a`` to ``z`` and ``2`` to ``7``); and any
     unbroken run of more than 60 characters (counted in code points; a run ends at a space, a tab, a line break or
     a quote mark). Every configuration error goes through this."""
-    message = _KEY_TEXT.sub(lambda match: f"cg{match.group(1)}_\u2026", message)
+    message = _KEY_BODY.sub(lambda match: match.group(0)[:4] + "\u2026", redact_keys(message))
     return _LONG_RUN.sub(lambda match: first_code_points(match.group(0), 12) + "\u2026", message)
+
+
+def redact_keys(text: str) -> str:
+    """The first half of :func:`redact`: a secret key or a request key, whole or in part, becomes its prefix and
+    ``…``. For a text known not to be a key, such as the path of a settings file that was read."""
+    return _KEY_TEXT.sub(lambda match: f"cg{match.group(1)}_\u2026", text)
 
 
 class RulesError(ValueError):
@@ -378,6 +388,8 @@ class Rules:
         self.requests_per_hour: int = values["requests_per_hour"]
         #: the longest a signature lasts, in days
         self.max_days: int = values["max_days"]
+        #: the longest before its start a message is signed, in days
+        self.max_start_days: int = values["max_start_days"]
         self.keys: Optional[Dict[str, List[str]]] = values["keys"]
         self.public_keys: List[PublicKey] = values["public_keys"]
         #: ``built-in``, or ``sha256:<hex>`` of the settings as they were given.
@@ -408,7 +420,7 @@ class _Reader:
             raise RulesError(f'"{where}" must be a group of settings', node.line)
         for key, child in node.entries.items():
             if key not in known:
-                folded = re.sub(r"[_-]", "", key).lower()
+                folded = ascii_lower(re.sub(r"[_-]", "", key))
                 near = next((item for item in known if item.replace("_", "") == folded), None)
                 shown = key if where == "" else f"{where}.{key}"
                 hint = "" if near is None else f' (did you mean "{near}"?)'
@@ -530,10 +542,18 @@ def _build(root: _Node, source: str) -> Rules:
             )
         return pattern
 
-    link_domains = (web.list("link_domains", domain_pattern) if web is not None else None) or []
+    listed_link_domains = web.list("link_domains", domain_pattern) if web is not None else None
+    link_domains = listed_link_domains or []
 
     def domain(value: str, line: int, _name: str) -> Dict[str, Any]:
         pattern = domain_pattern(value, line)
+        # A wildcard covers hosts nobody named. One of them may be a host that Clikgate serves links on, so whoever
+        # writes a wildcard says which those are, in the same file, even when the answer is none
+        if pattern["subdomains"] and listed_link_domains is None:
+            raise RulesError(
+                f'"{value}" allows every host under {pattern["host"]}. Say which of your domains Clikgate serves links on: add "link_domains" under "web" (link_domains: [] when there is none)',
+                line,
+            )
         # Where a link on a Clikgate link domain leads is decided by Clikgate when it is opened
         if is_clikgate_link_host(pattern["host"]):
             raise RulesError(
@@ -604,7 +624,21 @@ def _build(root: _Node, source: str) -> Rules:
     request_words = (requests.list("request_words", _words) if requests is not None else None) or []
     blocked_list = (text.list("blocked_words", _words) if text is not None else None) or []
     allowed_phrases = (text.list("allowed_phrases", _words) if text is not None else None) or []
-    contacts = (text.list("contact_details", _words) if text is not None else None) or []
+
+    def contact(value: str, line: int, name: str) -> str:
+        entry = _words(value, line, name)
+        # A domain that Clikgate serves links on can't be allowed in text either
+        host = ascii_lower(trim_spaces(entry))
+        if is_host(host) and (
+            is_clikgate_link_host(host) or any(host == item["host"] or host.endswith(f".{item['host']}") for item in link_domains)
+        ):
+            raise RulesError(
+                f'"{value}" is a domain that Clikgate serves links on. A link on it goes into a message as a Clikgate link button, whose destination is signed; it can\'t be allowed in text',
+                line,
+            )
+        return entry
+
+    contacts = (text.list("contact_details", contact) if text is not None else None) or []
     listed_placeholders = text.list("placeholders", placeholder) if text is not None else None
     placeholders = listed_placeholders if listed_placeholders is not None else list(PLACEHOLDERS)
 
@@ -690,7 +724,7 @@ def _build(root: _Node, source: str) -> Rules:
     if webhook is not None and links is not None:
         raise RulesError('"approval" takes "webhook" or "links", not both')
 
-    limits = top.group("limits", ["requests_per_hour", "max_days"])
+    limits = top.group("limits", ["requests_per_hour", "max_days", "max_start_days"])
 
     keys_group = top.group("keys", ["live", "backup", "test"])
 
@@ -749,6 +783,7 @@ def _build(root: _Node, source: str) -> Rules:
         approval_links=links,
         requests_per_hour=limits.whole("requests_per_hour", 0, 1_000_000, 0) if limits is not None else 0,
         max_days=limits.whole("max_days", 1, 90, 90) if limits is not None else 90,
+        max_start_days=limits.whole("max_start_days", 0, 365, 30) if limits is not None else 30,
         keys=keys,
         public_keys=public_keys,
         source=source,

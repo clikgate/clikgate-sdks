@@ -9,7 +9,7 @@ import json
 import re
 from typing import Any, Callable, Dict, Mapping, Optional, Tuple
 
-from ._util import trim_spaces
+from ._util import ascii_lower, trim_spaces
 from .api import read_json
 from .engine import Signer, SigningUnavailableError
 from .request import MAX_REQUEST_BYTES, address_allowed, client_address, is_unicode_json
@@ -37,7 +37,7 @@ def too_large() -> RouteAnswer:
 
 def header(headers: Mapping[str, Any], name: str) -> Optional[str]:
     for key, value in headers.items():
-        if str(key).lower() == name:
+        if ascii_lower(str(key)) == name:
             return ", ".join(str(item) for item in value) if isinstance(value, (list, tuple)) else (None if value is None else str(value))
     return None
 
@@ -45,7 +45,7 @@ def header(headers: Mapping[str, Any], name: str) -> Optional[str]:
 def route_precheck(signer: Optional[Signer], method: str) -> Optional[RouteAnswer]:
     """What the route can say before anything else: the method, whether signing is on and whether a request key is
     set. The refusal, or None to go on."""
-    if method.upper() != "POST":
+    if ascii_lower(method) != "post":
         return refuse(405, "method_not_allowed", "Use POST", {"Allow": "POST"})
     # The route exists wherever the application mounted it. With signing off it says so, to every caller
     if signer is None:
@@ -106,9 +106,8 @@ def route_handler(signer: Optional[Signer]) -> Route:
         if signature_problem is not None:
             return refuse(401, signature_problem, _NOT_SIGNED)
         try:
-            text = bytes(body).decode("utf-8")
-            # A byte order mark at the start is passed over, as a UTF-8 reader does
-            value = read_json(text[1:] if text.startswith("﻿") else text)
+            # Strict UTF-8, with a byte order mark kept: a body that starts with one is not JSON, and doesn't parse
+            value = read_json(bytes(body).decode("utf-8"))
         except (UnicodeDecodeError, ValueError, RecursionError):
             return refuse(400, "invalid_json", "The request body is not JSON")
         # A text that isn't valid Unicode (an escape for half of a pair) is not JSON that every reader accepts

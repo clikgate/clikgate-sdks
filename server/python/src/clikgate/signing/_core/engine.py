@@ -19,10 +19,11 @@ from ._util import Secret, ascii_lower, refuse_copy, utf8
 from .approval import ApprovalContext, approval_step, is_held_already
 from .data import TABLE_VERSION, UNICODE_VERSION
 from .document import (
-    LIVE_PREVIEW_CLOCK_SECONDS,
-    LIVE_PREVIEW_SECONDS,
+    CLOCK_SECONDS,
+    PREVIEW_SECONDS,
     document_type,
     documents_digest,
+    preview_with_end,
     read_message_document,
     read_setup_check,
     write_revocation_notice,
@@ -32,7 +33,7 @@ from .keys import KeyTextError, PublicKey, SigningKey, is_signing_key, local_sig
 from .reasons import MAX_REASONS
 from .request import AddressRange, check_request_signature, read_address_range, read_request
 from .rules import check_message
-from .rules_file import Rules, RulesError, load_rules, parse_rules, redact
+from .rules_file import Rules, RulesError, load_rules, parse_rules, redact, redact_keys
 from .signature import Signature, sign_document
 from .vault import is_vault_reference, vault_resolver
 
@@ -44,6 +45,13 @@ TABLES = f"{UNICODE_VERSION}-{TABLE_VERSION}"
 AUTOMATIC_WARNING = (
     "Clikgate signing is in automatic mode: every request from Clikgate is signed without being checked. That protects you from "
     "attacks on the network, not from misuse of a Clikgate account or of Clikgate itself."
+)
+
+#: The warning a start carries while a wildcard is an allowed web domain and no link domain is listed.
+WILDCARD_WARNING = (
+    'Clikgate signing: "web.domains" allows every host under a domain, and "web.link_domains" lists none. If Clikgate serves '
+    'links on a host of yours (go.example.com), list it under "web.link_domains": where such a link leads is decided when it is '
+    "opened, and a web button on it would not be signed with its destination."
 )
 
 #: The warning a start carries while any app page may be opened and none is listed.
@@ -127,6 +135,19 @@ def _env(options: Dict[str, Any]) -> Mapping[str, str]:
     return env if env is not None else os.environ
 
 
+def _forget(memory: Dict[str, int], now_seconds: int) -> None:
+    """Makes room in a memory of what happened when: what is older than an hour goes first, then the oldest
+    entries. What happened in the last hour is never forgotten for the sake of room."""
+    if len(memory) < _MAX_NOTIFIED:
+        return
+    for key in [key for key, at in memory.items() if at <= now_seconds - 3600]:
+        del memory[key]
+    for key in list(memory):
+        if len(memory) < _MAX_NOTIFIED:
+            break
+        del memory[key]
+
+
 class _Notified:
     """Requests an approval link was sent for by this process, with the second each was sent."""
 
@@ -137,8 +158,7 @@ class _Notified:
         return key in self.sent
 
     def add(self, key: str, now_seconds: int) -> None:
-        if len(self.sent) >= _MAX_NOTIFIED:
-            self.sent.clear()
+        _forget(self.sent, now_seconds)
         self.sent[key] = now_seconds
 
     def sent_in_the_last_hour(self, now_seconds: int) -> int:
@@ -157,6 +177,7 @@ class Signer:
         "_request_key",
         "_revoked",
         "_slots",
+        "_waiting_for_link",
         "allowed_ranges",
         "keys_from",
         "rules",
@@ -189,6 +210,8 @@ class Signer:
         #: request IDs counted against the hourly limit, with the second each was first seen
         self._recent: Dict[str, int] = {}
         self._notified = _Notified()
+        #: requests that were told they wait for their link, with the second each was last told
+        self._waiting_for_link: Dict[str, int] = {}
         self._lock = threading.Lock()
 
     def __repr__(self) -> str:
@@ -304,8 +327,11 @@ class Signer:
         self.reporter.info(self.startup_line(transport), "signing_on")
         if self.rules.mode == "automatic":
             self.reporter.warn(AUTOMATIC_WARNING, "signing_automatic_mode")
-        elif not self.rules.app_paths and self.rules.other_paths == "allow":
+            return
+        if not self.rules.app_paths and self.rules.other_paths == "allow":
             self.reporter.warn(OPEN_PATHS_WARNING, "signing_app_paths_open")
+        if not self.rules.web_link_domains and any(domain["subdomains"] for domain in self.rules.web_domains):
+            self.reporter.warn(WILDCARD_WARNING, "signing_wildcard_without_link_domains")
 
     def info(self) -> Dict[str, str]:
         return {
@@ -366,7 +392,8 @@ class Signer:
         publisher = request["publisher"]
         if publisher["type"] == "api_key":
             return domains is None if roles is None else "api_key" in roles
-        if roles is not None and publisher.get("role", "") not in roles:
+        # The word `api_key` in the list stands for API keys: a user whose role has that name is not let in by it
+        if roles is not None and (publisher.get("role") == "api_key" or publisher.get("role", "") not in roles):
             return False
         if domains is not None:
             # The part after the "@", with A to Z as a to z and nothing else changed
@@ -374,9 +401,10 @@ class Signer:
             return email[email.rfind("@") + 1 :] in domains
         return True
 
-    def _within_limit(self, request: Dict[str, Any], now: int, waiting: bool) -> bool:
+    def _within_limit(self, request: Dict[str, Any], digest: str, now: int, waiting: bool) -> bool:
         """The hourly limit counts requests, not offers: a request that was counted, or that comes back with this
-        signer's own state token because it is waiting for approval, is never counted again."""
+        signer's own state token because it is waiting for approval, is never counted again. A request is its ID
+        together with its documents: the same ID with other documents is another request."""
         limit = self.rules.requests_per_hour
         if limit == 0:
             return True
@@ -385,11 +413,12 @@ class Signer:
                 if self._recent[request_id] > now - 3600:
                     break
                 del self._recent[request_id]
-            if waiting or request["id"] in self._recent:
+            key = f"{request['id']}:{digest}"
+            if waiting or key in self._recent:
                 return True
             if len(self._recent) >= limit:
                 return False
-            self._recent[request["id"]] = now
+            self._recent[key] = now
             return True
 
     @staticmethod
@@ -430,12 +459,15 @@ class Signer:
                 found.append(reasons.mode_mismatch({"document": 0, "path": "/mode"}))
             return found
         given = request["info"].get("link_domains")
-        link_domains = [item for item in given if isinstance(item, str)][:50] if isinstance(given, list) else []
-        max_seconds = self.rules.max_days * 86_400
+        link_domains = [item for item in given if isinstance(item, str)] if isinstance(given, list) else []
+        # A published message is signed for a limited time, and not long before it starts; a preview has no window of
+        # its own (the signer writes its end when it signs). Both limits leave room for clocks that differ
+        max_seconds = self.rules.max_days * 86_400 + CLOCK_SECONDS
+        max_start_seconds = self.rules.max_start_days * 86_400 + CLOCK_SECONDS
         for index, text in enumerate(request["documents"]):
             if len(found) >= MAX_REASONS:
                 break
-            document, problem = read_message_document(text)
+            document, problem = read_message_document(text, "request")
             if document is None:
                 # A setup check where a message belongs is a request that doesn't hold together
                 if document_type(text) == "setup_check":
@@ -446,6 +478,7 @@ class Signer:
             not_after = document["not_after"]
             not_before = document["not_before"]
             preview = document["preview"] is not False
+            windowed = enforce and not preview
             if document["org"] != request["organization_id"]:
                 found.append(reasons.organization_mismatch({"document": index, "path": "/org"}))
             elif document["mode"] != request["mode"]:
@@ -454,12 +487,12 @@ class Signer:
                 found.append(reasons.invalid_document({"document": index, "path": "/preview"}))
             elif not_after is not None and not_after <= now:
                 found.append(reasons.already_ended({"document": index, "path": "/not_after"}))
-            # A preview in a Live app is for one phone and half an hour, in every mode: that is what makes it a preview
-            elif preview and document["mode"] == "live" and not_after - now > LIVE_PREVIEW_SECONDS + LIVE_PREVIEW_CLOCK_SECONDS:
-                found.append(reasons.preview_too_long({"document": index, "path": "/not_after"}))
             # A signature is good for a limited time: a message with no end, or a longer one, is asked for again
-            elif enforce and (not_after is None or not_after - max(now, now if not_before is None else not_before) > max_seconds):
+            elif windowed and (not_after is None or not_after - max(now, now if not_before is None else not_before) > max_seconds):
                 found.append(reasons.window_too_long({"document": index, "path": "/not_after"}, self.rules.max_days))
+            # And it is not signed long before it starts: the rules that count are the ones in force near that time
+            elif windowed and not_before is not None and not_before - now > max_start_seconds:
+                found.append(reasons.start_too_far({"document": index, "path": "/not_before"}, self.rules.max_start_days))
             else:
                 found.extend(check_message(document, self.rules, index, enforce, link_domains))
         return found
@@ -477,7 +510,7 @@ class Signer:
             return self._refused(request["id"], [reasons.publisher_not_allowed()])
         keys = self.signing_keys(request["mode"])
         digest = documents_digest(request["documents"])
-        if not self._within_limit(request, now, is_held_already(request, digest, keys)):
+        if not self._within_limit(request, digest, now, is_held_already(request, digest, keys)):
             return self._refused(request["id"], [reasons.rate_limited()])
 
         purpose = "setup-check" if request["purpose"] == "setup_check" else "inapp-message"
@@ -511,7 +544,7 @@ class Signer:
                     self.rules.approval_links,
                     env.get,
                     fetch,
-                    lambda code, message: self.reporter.warn(f"Clikgate signing: {message}", code),
+                    lambda code, message: self._approval_warning(code, message, f"{request['id']}:{digest}", now),
                     self._notified,
                 )
             )
@@ -535,8 +568,13 @@ class Signer:
 
         signatures: List[List[Signature]] = []
         failure: Optional[str] = None
+        # A preview lasts half an hour from the moment it is signed, however long it waited for a person: its end is
+        # written now, into the text that is signed, and the answer carries that text
+        preview = request["purpose"] == "preview"
+        preview_end = self.now_seconds() + PREVIEW_SECONDS
+        signed_documents = [preview_with_end(text, preview_end) for text in request["documents"]] if preview else request["documents"]
         try:
-            for text in request["documents"]:
+            for text in signed_documents:
                 data = utf8(text)
                 signatures.append([sign_document(key, purpose, data) for key in keys])
         except Exception as error:
@@ -545,7 +583,27 @@ class Signer:
         if failure is not None:
             self.reporter.error(f"Clikgate signing: request {request['id']} could not be signed: {failure}", "signing_failed")
             raise SigningUnavailableError(failure)
+        if preview:
+            return {
+                "protocol": 1,
+                "id": request["id"],
+                "status": "signed",
+                "signatures": signatures,
+                "signed_documents": signed_documents,
+                "signer": self.info(),
+            }
         return {"protocol": 1, "id": request["id"], "status": "signed", "signatures": signatures, "signer": self.info()}
+
+    def _approval_warning(self, code: str, message: str, key: str, now: int) -> None:
+        # A request that waits for its link is offered again every minute: it is told once an hour
+        if code == "approval_links_limit":
+            with self._lock:
+                told = self._waiting_for_link.get(key)
+                if told is not None and told > now - 3600:
+                    return
+                _forget(self._waiting_for_link, now)
+                self._waiting_for_link[key] = now
+        self.reporter.warn(f"Clikgate signing: {message}", code)
 
     def revoke(self, which: str, organization: Optional[str] = None) -> Dict[str, Any]:
         """Revokes the main key: makes a revocation notice for it, signed with the backup key, and from then on this
@@ -609,7 +667,8 @@ def _read_rules(options: Dict[str, Any], env: Mapping[str, str]) -> Tuple[Rules,
             content = None
         if not isinstance(content, (str, bytes)):
             raise SigningConfigurationError("signing_rules_invalid", f"The signing settings file can't be read: {path}")
-        return parse_rules(content), redact(path)
+        # The file was read and is a settings file: its path is shown whole. A path is not a secret
+        return parse_rules(content), redact_keys(path)
     except RulesError as error:
         message = str(error)
     raise SigningConfigurationError("signing_rules_invalid", message)
@@ -709,7 +768,8 @@ def _request_key(options: Dict[str, Any]) -> Optional[str]:
         return None
     if not isinstance(key, str) or _REQUEST_KEY.fullmatch(key) is None:
         raise SigningConfigurationError(
-            "signing_request_key_invalid", "signing.request_key must be the request key from Settings \u203a Signing (it starts with cgrk_)"
+            "signing_request_key_invalid",
+            'signing.request_key must be the request key from Settings \u203a Signing (it starts with "cgrk" and an underscore)',
         )
     return key
 

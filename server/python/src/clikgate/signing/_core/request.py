@@ -20,6 +20,8 @@ ROUTE_TOLERANCE_SECONDS = 300
 _MAX_TOKEN_LENGTH = 4096
 #: The most code points an email address holds.
 _MAX_EMAIL_LENGTH = 254
+#: The most link domains a request may name under ``info.link_domains``.
+MAX_LINK_DOMAINS = 50
 
 _ID = re.compile(r"[A-Za-z0-9_-]{1,64}")
 _ROLE = re.compile(r"[a-z][a-z0-9_]{0,39}")
@@ -128,6 +130,10 @@ def read_request(value: Any) -> Tuple[Optional[Dict[str, Any]], str, Optional[Di
         if not isinstance(text, str):
             return invalid
     if "info" in value and not isinstance(value["info"], dict):
+        return invalid
+    # What Clikgate reports about the organisation's link domains is a short list of texts, or nothing
+    link_domains = value["info"].get("link_domains") if isinstance(value.get("info"), dict) else None
+    if link_domains is not None and (not isinstance(link_domains, list) or len(link_domains) > MAX_LINK_DOMAINS):
         return invalid
     approvals = value.get("approvals")
     if approvals is None:

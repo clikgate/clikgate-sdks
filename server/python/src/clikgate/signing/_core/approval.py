@@ -16,6 +16,7 @@ from urllib.parse import quote
 from ._util import base64url_decode, base64url_encode, first_code_points, hmac_sha256, is_number, is_well_formed, utf8
 from .address import read_service_address
 from .canonical import CanonicalError, canonicalize, parse_canonical
+from .data import FOLD_REMOVE
 from .http import Fetch
 from .keys import PublicKey, SigningKey
 from .signature import sign_document, verify_document
@@ -25,31 +26,37 @@ _LINK_HOURS = 168
 _WEBHOOK_TIMEOUT = 10.0
 _WEBHOOK_MAX_BYTES = 65_536
 
-#: ``{"decision": "approved" | "refused", "documents_sha256": …, "approver": …}`` (made by ``request.approve()`` and
-#: ``request.refuse()``), or ``"pending"``. A decision without the hash of the documents counts as ``pending``.
+#: ``{"decision": "approved" | "refused", "documents_sha256": …, "approver": …}`` (made by ``request.approve(hash)``
+#: and ``request.refuse(hash)``), or ``"pending"``. A decision without the hash of these documents counts as pending.
 ApprovalAnswer = Union[str, Dict[str, Any]]
 
 
 class ApprovalRequest(Dict[str, Any]):
     """What an approval callback is asked about: the request as Clikgate sent it (``id``, ``purpose``, ``mode``,
     ``organization_id``, ``publisher``, ``approver``, ``info``, ``documents``) and ``documents_sha256``, the one hash
-    that names its documents. Answer with :meth:`approve` or :meth:`refuse`, which are tied to these documents, or
-    with ``"pending"`` until a person has decided. Keep what was approved by ``documents_sha256``, never by the
-    request's ID alone."""
+    that names its documents. Keep what a person decided by ``documents_sha256``, never by the request's ID alone,
+    and answer with ``request.approve(stored_hash)`` or ``request.refuse(stored_hash)`` (the hash your tool kept,
+    not the one of the request in front of it), or with ``"pending"`` until a person has decided."""
 
-    def _tied(self, decision: str, approver: Optional[str]) -> Dict[str, Any]:
-        answer: Dict[str, Any] = {"decision": decision, "documents_sha256": self["documents_sha256"]}
+    @staticmethod
+    def _tied(decision: str, documents_sha256: Any, approver: Optional[str]) -> Dict[str, Any]:
+        # The answer names the documents the caller's own tool decided about. What isn't a hash names nothing
+        answer: Dict[str, Any] = {"decision": decision}
+        if isinstance(documents_sha256, str):
+            answer["documents_sha256"] = documents_sha256
         if approver is not None:
             answer["approver"] = approver
         return answer
 
-    def approve(self, approver: Optional[str] = None) -> Dict[str, Any]:
-        """``{"decision": "approved", "documents_sha256": …}`` for exactly these documents."""
-        return self._tied("approved", approver)
+    def approve(self, documents_sha256: str, approver: Optional[str] = None) -> Dict[str, Any]:
+        """``{"decision": "approved", "documents_sha256": …}`` for the documents your tool approved:
+        ``documents_sha256`` is the hash your tool stored when the person decided. It counts only when it is the hash
+        of the documents in front of the signer now, so a decision can never move to other documents."""
+        return self._tied("approved", documents_sha256, approver)
 
-    def refuse(self, approver: Optional[str] = None) -> Dict[str, Any]:
-        """``{"decision": "refused", "documents_sha256": …}`` for exactly these documents."""
-        return self._tied("refused", approver)
+    def refuse(self, documents_sha256: str, approver: Optional[str] = None) -> Dict[str, Any]:
+        """``{"decision": "refused", "documents_sha256": …}``, in the same way."""
+        return self._tied("refused", documents_sha256, approver)
 
 
 ApprovalCallback = Callable[[ApprovalRequest], ApprovalAnswer]
@@ -245,7 +252,9 @@ def review_url(context: ApprovalContext, base_url: str) -> str:
 def chat_text(value: str) -> str:
     """Text from Clikgate for a chat message: no control characters, no backtick, and none of the three characters a
     chat tool reads as markup. It is then shown as code, not as a message. Nothing but spaces is shown as a dash."""
-    clean = first_code_points(_CHAT_UNSAFE.sub(" ", value) if is_well_formed(value) else "", 120)
+    # No invisible character either: the remove ranges of the folding table hold the marks that turn a line around
+    visible = "".join(char for char in value if ord(char) < 0x80 or ord(char) not in FOLD_REMOVE) if is_well_formed(value) else ""
+    clean = first_code_points(_CHAT_UNSAFE.sub(" ", visible), 120)
     if clean.replace(" ", "") == "":
         return "`-`"
     return "`" + clean.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;") + "`"

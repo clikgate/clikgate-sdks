@@ -27,7 +27,6 @@ import contextlib
 from clikgate import AsyncClikgate, Clikgate, ConfigurationError
 from clikgate.signing import AUTOMATIC_WARNING, signing_key_of
 from clikgate.signing._core.request import request_signature
-from clikgate.signing._core.rules_file import redact
 from clikgate.signing._core.signature import verify_document
 
 from .fake_clikgate import ORG, FakeClikgate, message_document, signing_request
@@ -258,8 +257,8 @@ def test_rules_from_a_file_from_the_environment_and_automatic_mode(tmp_path: Pat
     for signing in ({"env": ENV, "rules": str(path)}, {"env": {**ENV, "CLIKGATE_SIGNING_RULES": str(path)}}):
         log, lines = logger()
         clikgate = client(signing, log=log)
-        # The path as every configuration text shows it: a run of more than 60 characters is cut
-        assert lines.lines[0][1].endswith(f"; rules {redact(str(path))}; mode automatic; outgoing connection")
+        # The settings file is named by its whole path: a path is not a secret
+        assert lines.lines[0][1].endswith(f"; rules {path}; mode automatic; outgoing connection")
         assert lines.lines[1] == ("WARNING", AUTOMATIC_WARNING, "signing_automatic_mode")
         clikgate.close()
     in_code = client({"env": ENV, "rules": {"version": 1, "web": {"domains": ["example.com"]}}})
@@ -558,7 +557,9 @@ def test_approval_callback_answers_are_tied_to_the_documents() -> None:
 
     def approve(request: Any) -> Any:
         seen.append(request)
-        return request.approve("ngozi@payease.com") if request["id"].endswith("yes") else request.refuse()
+        # The hash a real approval tool stored when a person decided; here, the one of the request it was shown
+        stored = request["documents_sha256"]
+        return request.approve(stored, "ngozi@payease.com") if request["id"].endswith("yes") else request.refuse(stored)
 
     rules = {"mode": "approval"}
     clikgate = client({"env": ENV, "request_key": REQUEST_KEY, "rules": rules, "approve": approve})
@@ -567,8 +568,15 @@ def test_approval_callback_answers_are_tied_to_the_documents() -> None:
         _status, _h, text = clikgate.signing.handler()("POST", signed(body), body)
         assert json.loads(text)["status"] == status
     assert len(seen[0]["documents_sha256"]) == 64
-    assert seen[0].approve()["documents_sha256"] == seen[0]["documents_sha256"]
+    assert seen[0].approve(seen[0]["documents_sha256"])["documents_sha256"] == seen[0]["documents_sha256"]
     clikgate.close()
+
+    # An approval for other documents is no decision either
+    moved = client({"env": ENV, "request_key": REQUEST_KEY, "rules": rules, "approve": lambda request: request.approve("0" * 64)})
+    body = json.dumps(signing_request("sgr_cb_moved")).encode("utf-8")
+    _status, _h, text = moved.signing.handler()("POST", signed(body), body)
+    assert json.loads(text)["status"] == "held"
+    moved.close()
 
     # A bare word is no decision: the request stays on hold
     bare = client({"env": ENV, "request_key": REQUEST_KEY, "rules": rules, "approve": lambda _request: "approved"})

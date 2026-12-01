@@ -19,9 +19,10 @@ _KEY_ID = re.compile(r"[a-z2-7]{16}")
 _NONCE = re.compile(r"[A-Za-z0-9_-]{16,64}")
 #: A paired phone's preview ID.
 _PREVIEW_DEVICE = re.compile(r"[A-Za-z0-9_-]{16,64}")
-#: How long a preview in a Live app may last after it is signed, in seconds, and what a signer allows for clocks.
-LIVE_PREVIEW_SECONDS = 1800
-LIVE_PREVIEW_CLOCK_SECONDS = 60
+#: How long a preview lasts after it is signed, in seconds. A signer sets a preview's end itself, when it signs.
+PREVIEW_SECONDS = 1800
+#: What a signer allows for clocks that differ, in seconds, when it holds a window to its limits.
+CLOCK_SECONDS = 300
 
 _MESSAGE_KEYS = {"apps", "message", "message_id", "mode", "not_after", "not_before", "org", "preview", "type", "v", "variant", "version"}
 _REVOCATION_KEYS = {"issued_at", "org", "revoked_kid", "type", "v"}
@@ -68,9 +69,10 @@ def document_type(text: Union[str, bytes]) -> Optional[str]:
     return kind if isinstance(kind, str) else None
 
 
-def read_message_document(text: Union[str, bytes]) -> ReadResult:
+def read_message_document(text: Union[str, bytes], form: str = "signed") -> ReadResult:
     """A message document: exactly the twelve keys, each of the right type; ``message`` an object with an integer
-    ``schema_version``. The first problem is reported, with a JSON pointer."""
+    ``schema_version``. The first problem is reported, with a JSON pointer. ``form``: ``signed`` (what an app
+    reads) or ``request`` (as a signer is asked for it: a preview has no end yet)."""
     d, problem = _parse(text)
     if d is None:
         return None, problem
@@ -118,13 +120,26 @@ def read_message_document(text: Union[str, bytes]) -> ReadResult:
     # A preview is shown at once and always ends: it has no start, and it has an end
     if preview is not False and d["not_before"] is not None:
         return _bad("/not_before")
-    if preview is not False and d["not_after"] is None:
+    # Once it is signed a preview has an end. In a request it has none yet: the signer writes it when it signs
+    if preview is not False and (d["not_after"] is None) != (form == "request"):
         return _bad("/not_after")
     if not isinstance(d["message"], dict):
         return _bad("/message")
     if not _integer(d["message"].get("schema_version"), 1, MAX_VERSION):
         return _bad("/message/schema_version")
     return d, None
+
+
+def preview_with_end(text: str, not_after: int) -> str:
+    """A preview as it is signed: the document a signer was asked for, with its end written in. The answer carries
+    this text, because it is the one the signatures are for."""
+    value = parse_canonical(text)
+    if not isinstance(value, dict):
+        raise ValueError("not a document")
+    signed = canonicalize({**value, "not_after": not_after})
+    if read_message_document(signed)[0] is None:
+        raise ValueError("not a valid preview")
+    return signed
 
 
 def read_revocation_notice(text: Union[str, bytes]) -> ReadResult:

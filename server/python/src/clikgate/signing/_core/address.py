@@ -188,6 +188,24 @@ def read_app_link(text: str) -> Read:
     return _path_and_query(f"/{rest}")
 
 
+def read_https_app_link(text: str) -> Read:
+    """Reads an app link in its web form, ``https://host/a/b?x=1``: a page of the app, named by the path and
+    parameters of the address. What the app is handed is ``path``: the address after its host, ``/`` when nothing
+    stands there, and ``/`` before the parameters when only parameters do. That path must read as an app path. The
+    host plays no part in what is opened."""
+    web, problem = read_web_address(text)
+    if web is None:
+        return None, problem
+    if web["fragment"] is not None:
+        return _fail("fragment")
+    rest = text[len("https://") + len(web["host"]) :]
+    path = "/" if rest == "" else f"/{rest}" if rest.startswith("?") else rest
+    app, problem = read_app_path(path)
+    if app is None:
+        return None, problem
+    return {"host": web["host"], "path": path, "app": app}, None
+
+
 def read_domain_pattern(text: str) -> Optional[Dict[str, Any]]:
     """``payease.com`` (that host only) or ``*.payease.com`` (every host under it)."""
     subdomains = text.startswith("*.")

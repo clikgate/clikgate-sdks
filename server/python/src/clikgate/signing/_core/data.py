@@ -57,11 +57,20 @@ SEPARATORS = Ranges(TABLES["separators"])
 RIGHT_TO_LEFT = Ranges(TABLES["right_to_left"])
 DIRECTION_OVERRIDES: FrozenSet[int] = frozenset(TABLES["direction_overrides"])
 DIRECTION_MARKS: FrozenSet[int] = frozenset(TABLES["direction_marks"])
+#: The direction marks that are set from the right, and the one set from the left.
+RIGHT_TO_LEFT_MARKS: FrozenSet[int] = frozenset(TABLES["right_to_left_marks"])
+LEFT_TO_RIGHT_MARK: int = TABLES["left_to_right_mark"]
+#: What ends a line on a screen: each line is set by itself.
+LINE_ENDS = _chars("line_ends")
+#: A sign that belongs to a number when a digit stands directly on both sides of it.
+NUMBER_JOINERS = _chars("number_joiners")
 
 # WORDS
 
 SKELETON: Dict[str, str] = dict(TABLES["skeleton"])
 INNER_SIGNS = _chars("inner_signs")
+#: The most characters the middle one of three words may have for the three to be read as one.
+JOINED_MIDDLE: int = TABLES["joined_middle"]
 UNSPACED_SCRIPTS = Ranges(TABLES["unspaced_scripts"])
 CLAUSE_ENDS = _chars("clause_ends")
 QUESTION_MARKS = _chars("question_marks")
@@ -86,7 +95,6 @@ REQUEST_LANGUAGES: List[str] = list(TABLES["request_languages"])
 CURRENCY_SIGNS = _chars("currency_signs")
 CURRENCY_WORDS: List[str] = list(TABLES["currency_words"])
 CURRENCY_PREFIXES: List[str] = list(TABLES["currency_prefixes"])
-NUMBER_SEPARATORS = _chars("number_separators")
 DIGIT_LETTERS: Dict[str, str] = dict(TABLES["digit_letters"])
 TOP_LEVEL_DOMAINS: List[str] = list(TABLES["top_level_domains"])
 UNICODE_TOP_LEVEL_DOMAINS: List[str] = list(TABLES["unicode_top_level_domains"])
@@ -94,6 +102,13 @@ UNICODE_TOP_LEVEL_DOMAINS: List[str] = list(TABLES["unicode_top_level_domains"])
 # MESSAGES
 
 PLACEHOLDERS: List[str] = list(TABLES["placeholders"])
+#: What a signer takes a filled-in value for: ``words`` (any few words) and the most ``digits`` it can bring.
+PLACEHOLDER_VALUES: Dict[str, Dict[str, Any]] = TABLES["placeholder_values"]
+#: Signs that join a placeholder to what stands on their other side; the soft ones only before a word character.
+PLACEHOLDER_SIGNS = _chars("placeholder_signs")
+PLACEHOLDER_SOFT_SIGNS = _chars("placeholder_soft_signs")
+#: The most code points the forms of one text as a phone shows it may hold together.
+MAX_SHOWN_TEXT_CODE_POINTS: int = TABLES["max_shown_text_code_points"]
 UTM_PARAMETERS: List[str] = list(TABLES["utm_parameters"])
 SCHEMA_VERSIONS: List[int] = list(TABLES["schema_versions"])
 CLIKGATE_LINK_DOMAINS: List[str] = list(TABLES["clikgate_link_domains"])
@@ -112,6 +127,10 @@ VALUE_SHAPES: Dict[str, Dict[str, Any]] = TABLES["value_shapes"]
 VALUE_MARKS = Ranges(TABLES["value_marks"])
 VALUE_MAX_MARKS: int = TABLES["value_max_marks"]
 VALUE_SECRET_WORDS: List[str] = list(TABLES["value_secret_words"])
+VALUE_REQUEST_WORDS: List[str] = list(TABLES["value_request_words"])
+VALUE_CONTACT_WORDS: List[str] = list(TABLES["value_contact_words"])
+VALUE_YEARS: List[int] = list(TABLES["value_years"])
+VALUE_ABBREVIATIONS: List[str] = list(TABLES["value_abbreviations"])
 
 
 class ValueScript:

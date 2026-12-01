@@ -292,6 +292,12 @@ def test_documents() -> None:
         cases.check(item["name"], message)
     for item in file["invalid_messages"]:
         cases.check(item["name"], lambda item=item: same(item["problem"], document.read_message_document(item["text"])[1]))
+    for item in file["request_messages"]:
+        cases.check(item["name"], lambda item=item: same(item["problem"], document.read_message_document(item["text"], "request")[1]))
+    for index, item in enumerate(file["signed_previews"]):
+        cases.check(
+            f"signed_preview {index}", lambda item=item: same(item["signed"], document.preview_with_end(item["text"], item["not_after"]))
+        )
     for item in file["revocations"]:
         cases.check(item["name"], lambda item=item: same(item["problem"], document.read_revocation_notice(item["text"])[1]))
     for item in file["setup_checks"]:
@@ -347,6 +353,7 @@ def test_data() -> None:
 
     cases.check("value_letter_bases", letters)
     cases.check("value_secret_words_made", lambda: same(file["value_secret_words"], text.value_secret_words()))
+    cases.check("value_request_words_made", lambda: same(file["value_request_words"], text.value_request_words()))
     cases.done()
 
 
@@ -381,6 +388,13 @@ def test_text() -> None:
         cases.check(f"fold {item['text']!r}", lambda item=item: same(item["folded"], text.fold(item["text"])))
     for item in file["directions"]:
         cases.check(f"direction {item['text']!r}", lambda item=item: same(item["direction"], text.text_direction(item["text"])))
+    for item in file["display_orders"]:
+
+        def orders(item: Dict[str, Any] = item) -> None:
+            found = text.display_orders(item["text"])
+            same([item["from_left"], item["from_right"]], [found.from_left, found.from_right])
+
+        cases.check(f"display orders {item['text']!r}", orders)
     everything = text.secret_request_rules(vectors("data.json")["request_languages"])
     none = text.word_list([], [])
     for item in file["secret_requests"]:
@@ -413,6 +427,58 @@ def test_text() -> None:
         )
     for item in file["placeholders"]:
         cases.check(item["text"], lambda item=item: same(item["found"], text.placeholders_in(item["text"])))
+    for item in file["joined_placeholders"]:
+        cases.check(f"joined {item['text']!r}", lambda item=item: same(item["joined"], text.joined_placeholders(text.fold(item["text"]))))
+    for item in file["filled_in"]:
+        cases.check(
+            f"filled in {item['text']!r}", lambda item=item: same(item["shown"], text.with_fallbacks(item["text"], item["fallbacks"]))
+        )
+    cases.done()
+
+
+def test_corpus() -> None:
+    file = vectors("corpus.json")
+    cases = Cases("corpus.json")
+    settings = file["settings"]
+    requests = text.secret_request_rules(settings["languages"], settings["secret_words"], settings["request_words"])
+    lists = text.word_list(settings["blocked_words"], settings["allowed_phrases"])
+    allow = text.contact_allowances(settings["contact_details"], settings["domains"])
+    for item in file["texts"]:
+
+        def one(item: Dict[str, Any] = item) -> None:
+            direction = text.text_direction(item["text"])
+            same(item["direction"], direction, "direction")
+            same(item["joined_placeholders"], text.joined_placeholders(text.fold(item["text"])), "joined placeholders")
+            # A text that hides the order it is read in is refused, and no other rule looks at it
+            if direction == "refused":
+                return
+            same(item["secret_requests"], text.secret_requests(item["text"], requests, lists), "secret requests")
+            same(item["blocked_words"], text.blocked_words(item["text"], lists), "blocked words")
+            same(item["contact_details"], text.contact_details(item["text"], allow), "contact details")
+
+        cases.check(repr(item["text"]), one)
+    for item in file["values"]:
+        cases.check(
+            f"{item['name']} {item['value']!r}",
+            lambda item=item: same(item["accepted"], verify.accept_placeholder_value(item["name"], item["value"])),
+        )
+    everything = text.secret_request_rules(vectors("data.json")["request_languages"])
+    none = text.word_list([], [])
+    nothing = text.contact_allowances([], [])
+    for item in file["edges"]:
+
+        def edge(item: Dict[str, Any] = item) -> None:
+            rule = item["rule"]
+            if rule == "secret_requests":
+                same(item["found"], text.secret_requests(item["text"], everything, none))
+            elif rule == "blocked_words":
+                same(item["found"], text.blocked_words(item["text"], text.word_list(item["blocked_words"], [])))
+            elif rule == "contact_details":
+                same(item["found"], text.contact_details(item["text"], nothing))
+            else:
+                raise AssertionError(f"an edge of an unknown rule: {rule}")
+
+        cases.check(item["name"], edge)
     cases.done()
 
 
@@ -501,7 +567,7 @@ def settings_summary(r: rules_file.Rules) -> Dict[str, Any]:
             "webhook": r.approval_webhook,
             "links": None if links is None else {**links, "image_hosts": [_domain(item) for item in links["image_hosts"]]},
         },
-        "limits": {"requests_per_hour": r.requests_per_hour, "max_days": r.max_days},
+        "limits": {"requests_per_hour": r.requests_per_hour, "max_days": r.max_days, "max_start_days": r.max_start_days},
         "keys": r.keys,
         "public_keys": [item.text for item in r.public_keys],
     }
@@ -575,9 +641,13 @@ def test_rules() -> None:
 def _approval_answer(answer: str, request: Any) -> Any:
     """What the approval callback of a case answers: see the description of requests.json."""
     if answer == "approved":
-        return request.approve("ngozi@payease.com")
+        return request.approve(request["documents_sha256"], "ngozi@payease.com")
     if answer == "refused":
-        return request.refuse("ngozi@payease.com")
+        return request.refuse(request["documents_sha256"], "ngozi@payease.com")
+    if answer == "approved_earlier_for_other_documents":
+        return request.approve("0" * 64, "ngozi@payease.com")
+    if answer == "approved_with_no_hash":
+        return request.approve(None, "ngozi@payease.com")
     if answer == "approved_without_the_documents":
         return "approved"
     if answer == "approved_for_other_documents":
@@ -611,6 +681,8 @@ def test_requests() -> None:
             modes = spec["modes"]
             for request_id in spec["earlier_request_ids"]:
                 signer.handle({**item["request"], "id": request_id}, modes)
+            for documents in spec["earlier_documents"]:
+                signer.handle({**item["request"], "documents": documents}, modes)
             response = json.loads(json.dumps(signer.handle(item["request"], modes)))
             if item["deterministic"]:
                 same(item["response"], response)
@@ -621,7 +693,9 @@ def test_requests() -> None:
                 for index, items in enumerate(signatures):
                     for signature in items:
                         public = next(found for found in signer.public_keys() if found.key_id == signature["kid"])
-                        assert verify_document(public, "inapp-message", item["request"]["documents"][index].encode("utf-8"), signature)
+                        # For a preview the signatures are for the text the answer carries: the document with its end in
+                        signed_text = (response.get("signed_documents") or item["request"]["documents"])[index]
+                        assert verify_document(public, "inapp-message", signed_text.encode("utf-8"), signature)
 
         cases.check(item["name"], one)
     for index, item in enumerate(file["startup_lines"]):
@@ -635,8 +709,12 @@ def test_requests() -> None:
                 "env": {},
                 "logger": Quiet(),
             }
-            if spec["settings"] is not None:
+            # Settings read from a file are named by the file's path; settings given as text stand for settings in code
+            if spec["settings"] is not None and spec.get("settings_path") is None:
                 options["rules"] = rules_file.parse_rules(spec["settings"])
+            elif spec["settings"] is not None:
+                options["rules"] = spec["settings_path"]
+                options["read_file"] = lambda _path: spec["settings"]
             signer = create_signer(options)
             assert signer is not None
             same(item["line"], signer.startup_line(item.get("transport")))
@@ -757,6 +835,10 @@ def test_verification_and_revocations() -> None:
         cases.check(
             f"{item['name']}: {item['value']}",
             lambda item=item: same(item["accepted"], verify.accept_placeholder_value(item["name"], item["value"])),
+        )
+    for item in file["deep_links"]:
+        cases.check(
+            f"deep link {item['path']!r}", lambda item=item: same(item["open"], verify.deep_link_target(item["path"], item["app_schemes"]))
         )
     cases.done()
     notices = Cases("revocations.json")

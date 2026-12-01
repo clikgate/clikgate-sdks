@@ -8,15 +8,17 @@ from __future__ import annotations
 import base64
 import json
 from datetime import datetime, timezone
-from typing import TYPE_CHECKING, Any, Callable, Dict, List, Optional, Tuple
+from typing import TYPE_CHECKING, Any, Callable, Dict, List, Optional, Set, Tuple
 from urllib.parse import parse_qsl
 
-from ._util import first_code_points, sha256
-from .address import domain_allowed, read_web_address
+from ._util import ascii_lower, first_code_points, sha256
+from .address import domain_allowed, read_https_app_link, read_web_address
 from .approval import decision_token, read_signed_token
 from .document import documents_digest, read_message_document
 from .http import Fetch
 from .request import read_request
+from .rules import Fills, fallbacks_for, fills_of
+from .text import display_orders, placeholders_in, text_direction, with_fallbacks
 
 if TYPE_CHECKING:
     from .api import ClikgateApi
@@ -36,12 +38,15 @@ _STYLE = (
     "body{font:16px/1.5 system-ui,sans-serif;margin:0 auto;max-width:760px;padding:16px;color:#111;background:#fff}h1{font-size:22px}h2{font-size:18px;margin-top:28px}"
     "table{border-collapse:collapse;width:100%}td,th{border:1px solid #ccc;padding:6px 8px;text-align:left;vertical-align:top;word-break:break-word}"
     "code,pre{font-size:14px}pre{white-space:pre-wrap;word-break:break-all}img{max-width:240px;max-height:240px;display:block}.warn{color:#a40000}button{font-size:16px;padding:10px 18px;margin-right:12px}input{font-size:16px;padding:8px;width:100%;box-sizing:border-box}"
+    # A text of the message is set as a phone sets it: every line from its first letter, with its line breaks
+    ".t{unicode-bidi:plaintext;white-space:pre-wrap;text-align:start;margin:0 0 4px}.l{color:#555;font-size:13px;margin-top:6px}.n{color:#555;font-size:14px;margin:0 0 6px}"
 )
 
 _IMAGE_TYPES = ("image/png", "image/webp", "image/jpeg", "image/gif")
-#: The most pictures one page fetches, and the most bytes it reads for each.
-_MAX_PICTURES = 12
+#: The most pictures one page fetches, the most bytes it reads for each, and for all of them together.
+_MAX_PICTURES = 60
 _MAX_PICTURE_BYTES = 1_048_576
+_MAX_PAGE_PICTURE_BYTES = 20_971_520
 _KNOWN_PARTS = ("assets", "content", "image_overrides", "links", "placeholder_fallbacks", "translations")
 #: The most characters of a document's own text the page prints.
 _MAX_RAW_CHARACTERS = 200_000
@@ -90,58 +95,49 @@ def _code(value: str) -> str:
     return f"<code>{_escape(value)}</code>"
 
 
-def _actions(value: Any, path: str, out: List[Tuple[str, Dict[str, Any]]]) -> None:
-    """Every action in a layout, with where it is."""
-    if isinstance(value, list):
-        for index, item in enumerate(value):
-            _actions(item, f"{path}/{index}", out)
-    elif isinstance(value, dict):
-        for key, item in _entries(value):
-            if key in ("action", "tap_action") and isinstance(item, dict):
-                out.append((f"{path}/{key}", item))
-            else:
-                _actions(item, f"{path}/{key}", out)
+def _said(value: Any) -> str:
+    """A part of an action as the page prints it: the text itself, and never the word a missing value turns into."""
+    return value if isinstance(value, str) else "(not given)"
 
 
-def _translation_keys(value: Any, path: str, out: List[Tuple[str, str]]) -> None:
-    """Every text of the app's own that a layout names (``translation_key``), with where it is."""
-    if isinstance(value, list):
-        for index, item in enumerate(value):
-            _translation_keys(item, f"{path}/{index}", out)
-    elif isinstance(value, dict):
-        for key, item in _entries(value):
-            if key == "translation_key" and isinstance(item, str):
-                out.append((f"{path}/{key}", item))
-            else:
-                _translation_keys(item, f"{path}/{key}", out)
+def _app_page(value: Any) -> str:
+    """A page of the app as a button names it. An app link in its web form opens the page that its path and
+    parameters name, whatever its host: the page says both."""
+    if not isinstance(value, str):
+        return "an app page (not given)"
+    if value.startswith("https://"):
+        link, _ = read_https_app_link(value)
+        return f"the app page {link['path']} (written as the app link {value})" if link is not None else f"the app link {value}"
+    return f"the app page {value}"
 
 
 def _describe(action: Dict[str, Any], links: Any) -> str:
-    kind = _js(action.get("type"))
+    kind = _said(action.get("type"))
     if kind == "deep_link":
-        fallback = action.get("fallback")
-        shown = ""
-        if isinstance(fallback, dict):
-            shown = (
-                f" (if the app doesn't know it: {_js(fallback.get('path') if fallback.get('path') is not None else fallback.get('url'))})"
-            )
-        return f"Opens the app page {_js(action.get('path'))}{shown}"
+        other = action.get("fallback") if isinstance(action.get("fallback"), dict) else None
+        fallback = (
+            ""
+            if other is None
+            else f" (if the app doesn't know it: {'the web page ' + other['url'] if isinstance(other.get('url'), str) else _app_page(other.get('path'))})"
+        )
+        return f"Opens {_app_page(action.get('path'))}{fallback}"
     if kind == "web":
-        return f"Opens the web page {_js(action.get('url'))}"
+        return f"Opens the web page {_said(action.get('url'))}"
     if kind == "clikgate_link":
-        link = links.get(_js(action.get("link_id"))) if isinstance(links, dict) else None
+        link = links.get(_said(action.get("link_id"))) if isinstance(links, dict) else None
         deep = None
         if isinstance(link, dict) and isinstance(link.get("deep_link"), dict):
             data = link["deep_link"].get("data")
-            deep = f"the app page {_js(link['deep_link'].get('path'))} with {'' if 'data' not in link['deep_link'] else _dumps(data)}"
+            extra = f" with {_dumps(data)}" if isinstance(data, dict) and data else ""
+            deep = f"{_app_page(link['deep_link'].get('path'))}{extra}"
         web = f"the web page {link['web_url']}" if isinstance(link, dict) and isinstance(link.get("web_url"), str) else None
         destinations = ", or ".join(item for item in (deep, web) if item is not None)
         return f"Opens a Clikgate link: {destinations or 'no destination listed'}"
     if kind == "custom":
         values = action.get("values")
-        return f"Runs your app's own action {_js(action.get('key'))} with {_dumps({} if values is None else values)}"
+        return f"Runs your app's own action {_said(action.get('key'))} with {_dumps({} if values is None else values)}"
     if kind == "message":
-        return f"Shows another in-app message ({_js(action.get('message_id'))})"
+        return f"Shows another in-app message ({_said(action.get('message_id'))})"
     if kind == "referral_invite":
         return "Opens the referral share sheet. What it shares is decided by Clikgate when it is tapped, and is not signed"
     if kind == "close":
@@ -158,6 +154,7 @@ class _Pictures:
         self.fetch = fetch
         self.done: Dict[str, str] = {}
         self.fetched = 0
+        self.bytes = 0
         #: False when something that would be signed couldn't be shown
         self.complete = True
 
@@ -177,12 +174,13 @@ class _Pictures:
         if read is None or not domain_allowed(read["host"], hosts):
             shown = "" if read is None else f" ({read['host']})"
             return self._missing(f"its address is not on a host listed under approval.links.image_hosts in your signing settings{shown}.")
-        if self.fetched >= _MAX_PICTURES:
-            return self._missing(f"this page shows at most {_MAX_PICTURES} pictures.")
+        if self.fetched >= _MAX_PICTURES or self.bytes >= _MAX_PAGE_PICTURE_BYTES:
+            return self._missing(f"this page shows at most {_MAX_PICTURES} pictures, of 20 MB together.")
         self.fetched += 1
         try:
             response = self.fetch(address, "GET", {}, None, 10.0, max_bytes=_MAX_PICTURE_BYTES)
             data = response.body if response.status == 200 else None
+            self.bytes += 0 if data is None else len(data)
             # Only the bytes with the signed checksum are the picture phones will show
             if data is None or len(data) > _MAX_PICTURE_BYTES or sha256(data).hex() != checksum:
                 return self._missing("what was served for this picture does not match the checksum that would be signed.")
@@ -210,8 +208,7 @@ def _images(document: Dict[str, Any], pictures: _Pictures) -> str:
         for density, variant in variants:
             checksum = variant["sha256"] if isinstance(variant, dict) and isinstance(variant.get("sha256"), str) else ""
             kind = variant["content_type"] if isinstance(variant, dict) and variant.get("content_type") in _IMAGE_TYPES else None
-            entry = by_checksum.setdefault(checksum, (kind, []))
-            entry[1].append(density)
+            by_checksum.setdefault(checksum, (kind, []))[1].append(density)
         if not by_checksum:
             pictures.complete = False
             rows.append(f'<tr><td>{_code(asset_id)}</td><td><span class="warn">Not shown: this image lists no picture.</span></td></tr>')
@@ -220,6 +217,78 @@ def _images(document: Dict[str, Any], pictures: _Pictures) -> str:
                 f"<tr><td>{_code(asset_id)}<br>Sizes: {_escape(', '.join(sizes))}<br>{_code(checksum)}</td><td>{pictures.show(checksum, kind)}</td></tr>"
             )
     return f"<table><tr><th>Image, the sizes that show this picture, and its checksum</th><th>Picture</th></tr>{''.join(rows)}</table>"
+
+
+def _cell(value: str) -> str:
+    """A text of the message in a cell: set as a phone sets it, each line from its first letter."""
+    return f'<div class="t" dir="auto">{_escape(value)}</div>'
+
+
+def _words(value: str, fills: Fills, language: Optional[str]) -> str:
+    """One text as the page shows it: as a phone draws it when it is given no values, the text as it is written when
+    that differs, and, for a text that mixes writing directions, the order a phone shows it in."""
+    names = placeholders_in(value)
+    shown = value if language is None else with_fallbacks(value, fallbacks_for(fills, language))
+    html = _cell(shown)
+    if shown != value:
+        html += f'<div class="n">As it is written: {_code(value)}</div>'
+    left = [name for name in placeholders_in(shown) if name in names]
+    if left:
+        named = ", ".join(_code("{" + name + "}") for name in left)
+        html += f'<div class="n">{named}: filled in on the phone with a value that Clikgate sends when the message is delivered. Nobody signs that value.</div>'
+    elif shown != value:
+        html += '<div class="n">Shown here with its fallback texts. On a phone each name in braces may instead be a value that Clikgate sends when the message is delivered. Nobody signs that value.</div>'
+    if text_direction(shown) == "mixed":
+        orders = display_orders(shown).from_left
+        order = orders[0] if orders else shown
+        html += f'<div class="n">This text holds both writing directions, so a phone may show its parts in another order than they were typed in. Read from the left, it shows: <bdo dir="ltr">{_escape(order)}</bdo></div>'
+    return html
+
+
+class _OutlineRow:
+    __slots__ = ("depth", "image", "label", "own_text", "taps", "texts")
+
+    def __init__(self, depth: int, label: str) -> None:
+        self.depth = depth
+        #: the block's type and ID, or where the part stands in the layout
+        self.label = label
+        #: the texts the part shows: the field that names each, and the text's ID
+        self.texts: List[Tuple[str, str]] = []
+        self.image: Optional[str] = None
+        self.taps: List[Tuple[str, Dict[str, Any]]] = []
+        self.own_text: Optional[str] = None
+
+
+def _outline(value: Any, path: str, depth: int, text_ids: Set[str], rows: List[_OutlineRow]) -> None:
+    """The layout as an outline, in its own order: every block, and every other part that shows a text, an image or
+    does something when it is tapped. A field names a text when its value is the ID of a text of the message."""
+    if isinstance(value, list):
+        for index, item in enumerate(value):
+            _outline(item, f"{path}/{index}", depth, text_ids, rows)
+        return
+    if not isinstance(value, dict):
+        return
+    block = isinstance(value.get("type"), str)
+    label = (
+        (_said(value["type"]) + (f" {value['id']}" if isinstance(value.get("id"), str) else ""))
+        if block
+        else ("the whole message" if path == "" else path)
+    )
+    row = _OutlineRow(depth, label)
+    for key, item in _entries(value):
+        if key in ("action", "tap_action") and isinstance(item, dict):
+            row.taps.append((key, item))
+        elif key in ("asset_id", "image") and isinstance(item, str):
+            row.image = item
+        elif key == "translation_key" and isinstance(item, str):
+            row.own_text = item
+        elif key not in ("type", "id") and isinstance(item, str) and item in text_ids:
+            row.texts.append((key, item))
+    if block or row.texts or row.image is not None or row.taps or row.own_text is not None:
+        rows.append(row)
+    for key, item in _entries(value):
+        if key not in ("action", "tap_action"):
+            _outline(item, f"{path}/{key}", depth + 1 if block else depth, text_ids, rows)
 
 
 def _summary(request: Dict[str, Any], mode: str, pictures: _Pictures) -> Tuple[str, bool]:
@@ -243,7 +312,7 @@ def _summary(request: Dict[str, Any], mode: str, pictures: _Pictures) -> Tuple[s
         "<p>The three lines above are what Clikgate reports. Everything below is read from what would be signed.</p>"
     )
     for index, text in enumerate(request["documents"]):
-        d, _ = read_message_document(text)
+        d, _ = read_message_document(text, "request")
         if d is None or d["mode"] != mode:
             complete = False
             html += f"<h2>Part {index + 1}</h2><p class=\"warn\">This part can't be read, or isn't a {_escape(mode)} message. It would not be signed.</p>"
@@ -255,62 +324,98 @@ def _summary(request: Dict[str, Any], mode: str, pictures: _Pictures) -> Tuple[s
             else ", ".join(f"{app['identifier']} ({app['platform']})" for app in d["apps"])
         )
         title = "The message" if d["variant"] is None else f"Variant {d['variant']}"
+        until = _time(d["not_after"]) if d["preview"] is False else "half an hour after it is signed"
         preview = "no" if d["preview"] is False else f"yes, on the one paired phone {_code(d['preview']['device'])}"
         html += (
             f"<h2>{_escape(title)}</h2><table>{_row('Message ID', _code(d['message_id']))}{_row('Version', _escape(str(d['version'])))}"
             f"{_row('Mode', _escape(d['mode']))}{_row('Shows in', _escape(apps))}{_row('From', _escape(_time(d['not_before'])))}"
-            f"{_row('Until', _escape(_time(d['not_after'])))}{_row('Preview', preview)}</table>"
+            f"{_row('Until', _escape(until))}{_row('Preview', preview)}</table>"
         )
         other = [(key, value) for key, value in _entries(message) if key not in _KNOWN_PARTS]
         listed = "<p>None.</p>" if not other else "<table>" + "".join(_row(key, _code(_dumps(value))) for key, value in other) + "</table>"
         html += f"<h2>Format, place and timing</h2>{listed}"
+
+        # The layout, block by block: its words in every language, its image, and what a tap does
+        fills = fills_of(message)
         translations = message.get("translations") if isinstance(message.get("translations"), dict) else {}
-        for language, texts in _entries(translations):
-            rows = (
-                [f"<tr><td>{_code(text_id)}</td><td>{_escape(_js(item))}</td></tr>" for text_id, item in _entries(texts)]
-                if isinstance(texts, dict)
-                else []
+        languages = [(language, texts) for language, texts in _entries(translations) if isinstance(texts, dict)]
+        text_ids: Set[str] = set()
+        for _language, texts in languages:
+            text_ids.update(texts)
+        rows: List[_OutlineRow] = []
+        _outline(message.get("content"), "", 0, text_ids, rows)
+        used: Set[str] = set()
+        assets = message.get("assets") if isinstance(message.get("assets"), dict) else None
+        lines: List[str] = []
+        for item in rows:
+            parts: List[str] = []
+            for field, text_id in item.texts:
+                used.add(text_id)
+                parts.append(
+                    f'<div class="l">{"Words" if field == "text" else "Words (" + _escape(field) + ")"}, text {_code(text_id)}</div>'
+                )
+                for language, texts in languages:
+                    value = texts.get(text_id)
+                    shown = _words(value, fills, language) if isinstance(value, str) else '<div class="n">No text in this language.</div>'
+                    parts.append(f'<div class="l">{_escape(language)}</div>{shown}')
+            if item.own_text is not None:
+                parts.append(
+                    f'<div class="l">A text of your own app</div><div class="n">{_code(item.own_text)}: built into your app. It is not part of the message and is not shown here.</div>'
+                )
+            if item.image is not None:
+                # The picture of the first size here; every size is under "Images"
+                asset = None if assets is None else assets.get(item.image)
+                variants = _entries(asset["variants"]) if isinstance(asset, dict) and isinstance(asset.get("variants"), dict) else []
+                first = variants[0][1] if variants else None
+                checksum = first["sha256"] if isinstance(first, dict) and isinstance(first.get("sha256"), str) else None
+                kind = first["content_type"] if isinstance(first, dict) and first.get("content_type") in _IMAGE_TYPES else None
+                picture = (
+                    '<div class="n">Not among the images of this message.</div>' if checksum is None else pictures.show(checksum, kind)
+                )
+                parts.append(f'<div class="l">Image {_code(item.image)}</div>{picture}')
+            for field, action in item.taps:
+                when = "When it is tapped" if field == "action" else "When the message is tapped"
+                parts.append(f'<div class="l">{when}</div><div class="n">{_escape(_describe(action, message.get("links")))}</div>')
+            content = '<div class="n">Shows nothing of its own.</div>' if not parts else "".join(parts)
+            lines.append(f"<tr><td>{'&nbsp;&nbsp;&nbsp;' * min(item.depth, 12)}{_code(item.label)}</td><td>{content}</td></tr>")
+        layout = (
+            "<p>The layout has no blocks.</p>"
+            if not lines
+            else f"<table><tr><th>Block</th><th>Its words, its image and what a tap does</th></tr>{''.join(lines)}</table>"
+        )
+        html += f"<h2>What people see and can tap, block by block</h2>{layout}"
+
+        # Every other text of the message: signed too, though no block names it
+        unused: List[str] = []
+        for language, texts in languages:
+            for text_id, item_text in _entries(texts):
+                if text_id not in used:
+                    shown = _words(item_text, fills, language) if isinstance(item_text, str) else _escape(_dumps(item_text))
+                    unused.append(f"<tr><td>{_escape(language)}</td><td>{_code(text_id)}</td><td>{shown}</td></tr>")
+        if unused:
+            html += (
+                f"<h2>Texts that no block names</h2><table><tr><th>Language</th><th>Text</th><th>Words</th></tr>{''.join(unused)}</table>"
             )
-            html += f"<h2>Text: {_escape(language)}</h2><table>{''.join(rows)}</table>"
+
         fallbacks = _entries(message["placeholder_fallbacks"]) if isinstance(message.get("placeholder_fallbacks"), dict) else []
         html += "<h2>Shown when a value can&#39;t be filled in</h2>"
         if not fallbacks:
             html += "<p>Nothing.</p>"
         else:
-            rows = []
+            filled: List[str] = []
             for placeholder, by_language in fallbacks:
-                for language, item in _entries(by_language) if isinstance(by_language, dict) else []:
-                    rows.append(
-                        f"<tr><td>{_code('{' + placeholder + '}')}</td><td>{_escape(language)}</td><td>{_escape(_js(item))}</td></tr>"
-                    )
-            html += f"<table><tr><th>In place of</th><th>Language</th><th>Text</th></tr>{''.join(rows)}</table>"
-        keys: List[Tuple[str, str]] = []
-        _translation_keys(message.get("content"), "", keys)
-        if keys:
-            html += (
-                "<h2>Texts of your own app</h2><p>These blocks show a text that is built into your app. It is not part of the message and is not shown here.</p>"
-                "<table>" + "".join(f"<tr><td>{_code(where)}</td><td>{_code(key)}</td></tr>" for where, key in keys) + "</table>"
-            )
-        found: List[Tuple[str, Dict[str, Any]]] = []
-        _actions(message.get("content"), "", found)
-        listing = (
-            "<p>None.</p>"
-            if not found
-            else "<table>"
-            + "".join(
-                f"<tr><td>{_code(where)}</td><td>{_escape(_describe(action, message.get('links')))}</td></tr>" for where, action in found
-            )
-            + "</table>"
-        )
-        html += f"<h2>Buttons and taps</h2>{listing}"
+                for language, item_text in _entries(by_language) if isinstance(by_language, dict) else []:
+                    shown = _words(item_text, fills, None) if isinstance(item_text, str) else _escape(_dumps(item_text))
+                    filled.append(f"<tr><td>{_code('{' + placeholder + '}')}</td><td>{_escape(language)}</td><td>{shown}</td></tr>")
+            html += f"<table><tr><th>In place of</th><th>Language</th><th>Text</th></tr>{''.join(filled)}</table>"
         html += f"<h2>Images</h2>{_images(d, pictures)}"
         overrides = message.get("image_overrides")
         if isinstance(overrides, dict) and overrides:
-            rows = []
+            overridden = []
             for language, blocks in _entries(overrides):
-                for block, asset in _entries(blocks) if isinstance(blocks, dict) else []:
-                    rows.append(f"<tr><td>{_escape(language)}</td><td>{_code(block)}</td><td>{_code(_js(asset))}</td></tr>")
-            html += f"<h2>Images that differ by language</h2><table><tr><th>Language</th><th>Block</th><th>Image</th></tr>{''.join(rows)}</table>"
+                for block, asset_id in _entries(blocks) if isinstance(blocks, dict) else []:
+                    overridden.append(f"<tr><td>{_escape(language)}</td><td>{_code(block)}</td><td>{_code(_js(asset_id))}</td></tr>")
+            html += f"<h2>Images that differ by language</h2><table><tr><th>Language</th><th>Block</th><th>Image</th></tr>{''.join(overridden)}</table>"
         cut = len(text) > _MAX_RAW_CHARACTERS
         html += (
             f"<details><summary>The exact text that would be signed{' (the first part)' if cut else ''}</summary>"
@@ -344,7 +449,7 @@ def approval_page(signer: Signer, api: ClikgateApi, fetch: Optional[Fetch] = Non
         return holder[0]
 
     def handle(method: str, url: str, body: bytes, approver: Optional[str] = None) -> RouteAnswer:
-        method = method.upper()
+        method = "GET" if ascii_lower(method) == "get" else "POST" if ascii_lower(method) == "post" else ""
         if method not in ("GET", "POST"):
             status, headers, html = _page(405, "Not available", "")
             return status, {**headers, "Allow": "GET, POST"}, html
