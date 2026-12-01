@@ -21,11 +21,14 @@ conformance/
                                        It also has version 2 tokens (`v2`, `v2_invalid_customer_since`, `forgeries`)
   vectors/customer-id-vectors.json     canonical customer ID and validator warnings
                                        (tools/build_customer_id_vectors.py [--check]); copied to the backend's test fixtures
-  vectors/signing/*.json               message signing: canonical JSON, keys, signatures, documents, rules, requests,
-                                       the check in the app, revocation, key vaults, the browser key module
+  vectors/signing/*.json               message signing: canonical JSON, keys, signatures, documents, the fixed tables of
+                                       the text rules (fold.json, data.json), rules, requests, the check in the app,
+                                       revocation, key vaults, the browser key module
                                        (tools/build-signing-vectors.mjs [--check], from the reference in server/signing;
                                        run it with `npm run vectors` there). Every server SDK's unit tests, the mobile
-                                       SDKs and the backend read these files. See server/signing/SPEC.md, section 20
+                                       SDKs and the backend read these files. See server/signing/SPEC.md, section 20.
+                                       The Unicode tables are made by tools/signing/build-unicode-tables.mjs
+                                       (--ucd <folder> | --download, --check) from files whose checksums it names
 ```
 
 Commands:
