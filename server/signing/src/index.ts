@@ -104,6 +104,7 @@ export {
 export {
   AUTOMATIC_WARNING,
   OPEN_PATHS_WARNING,
+  WILDCARD_WARNING,
   Signer,
   SigningConfigurationError,
   SigningUnavailableError,
