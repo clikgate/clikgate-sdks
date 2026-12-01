@@ -243,6 +243,6 @@ final class ApproveEverything
         self::$seen[] = $request->id;
 
         // The ready answer is tied to exactly these documents; a bare 'approved' would count for nothing
-        return $request->approve('ngozi@payease.com');
+        return $request->approve($request->documentsSha256, 'ngozi@payease.com');
     }
 }
