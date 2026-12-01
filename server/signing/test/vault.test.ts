@@ -116,7 +116,7 @@ function fakeAzure(keys: Record<string, VectorKey>, calls: Call[]): FetchLike {
   };
 }
 
-const document = canonicalize({ v: 1, type: 'inapp_message', org: ORG, mode: 'live', apps: 'all', message_id: 'iam_1', version: 1, variant: null, preview: false, not_before: null, not_after: null, message: { schema_version: 1 } });
+const document = canonicalize({ v: 1, type: 'inapp_message', org: ORG, mode: 'live', apps: 'all', message_id: 'iam_1', version: 1, variant: null, preview: false, not_before: null, not_after: NOW + 86400, message: { schema_version: 1 } });
 const request = { protocol: 1, id: 'sgr_1', purpose: 'publish', organization_id: ORG, mode: 'live', created_at: NOW, expires_at: NOW + 900, publisher: { type: 'user', email: 'ada@payease.com', role: 'marketing' }, approver: null, documents: [document] };
 const isLowS = (sig: string): boolean => BigInt(`0x${Buffer.from(sig, 'base64url').subarray(32).toString('hex')}`) <= P256_ORDER >> 1n;
 
@@ -233,4 +233,24 @@ test('public keys are read from what the vaults return', () => {
     assert.equal(object.asymmetricKeyType, item.algorithm === 'ed25519' ? 'ed25519' : 'ec');
   }
   assert.equal(sha256(utf8('')).length, 32);
+});
+
+test('AWS: a web identity token is sent in a body, never in an address, and each region has its own domain', async () => {
+  const { awsCredentials, awsKmsKey } = await import('../src/vault/aws.js');
+  const calls: Array<{ url: string; method: string; body: string }> = [];
+  const fetch: FetchLike = (url, init) => {
+    calls.push({ url, method: init.method, body: init.body ?? '' });
+    return Promise.resolve({
+      status: 200,
+      text: () => Promise.resolve(JSON.stringify({ AssumeRoleWithWebIdentityResponse: { AssumeRoleWithWebIdentityResult: { Credentials: { AccessKeyId: 'AKIDEXAMPLE', SecretAccessKey: 'secret', SessionToken: 'session', Expiration: NOW + 3600 } } } })),
+    });
+  };
+  const env = { AWS_WEB_IDENTITY_TOKEN_FILE: '/var/run/token', AWS_ROLE_ARN: 'arn:aws:iam::123456789012:role/clikgate-signer' };
+  const seams = { fetch, env, now: () => NOW * 1000, readFile: () => 'the-web-identity-token\n' };
+  assert.equal((await awsCredentials(seams, 'eu-west-1')()).accessKeyId, 'AKIDEXAMPLE');
+  assert.equal((await awsCredentials(seams, 'cn-north-1')()).accessKeyId, 'AKIDEXAMPLE');
+  assert.deepEqual(calls.map((call) => [call.method, call.url]), [['POST', 'https://sts.eu-west-1.amazonaws.com/'], ['POST', 'https://sts.cn-north-1.amazonaws.com.cn/']]);
+  assert.ok(calls.every((call) => call.body.includes('WebIdentityToken=the-web-identity-token') && !call.url.includes('token')));
+  // A KMS endpoint of one's own is https
+  await assert.rejects(awsKmsKey({ region: 'eu-west-1', keyId: 'k', partition: 'aws' }, 'live', { ...seams, env: { AWS_ENDPOINT_URL_KMS: 'http://kms.payease.internal/' } }), /AWS_ENDPOINT_URL_KMS must be an https address/);
 });

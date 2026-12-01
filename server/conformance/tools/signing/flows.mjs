@@ -7,6 +7,8 @@ import { SETTINGS } from './rules.mjs';
 const NOW = 1796083260;
 const ORG = 'org_01JE0000000000000000000000';
 const quiet = { warn() {}, error() {}, info() {} };
+/** Text from code points: for characters that are invisible or look like another. */
+const C = (...codePoints) => String.fromCodePoint(...codePoints);
 const PUBLISHER = { type: 'user', id: 'usr_01JE0000000000000000000020', email: 'ada@payease.com', role: 'marketing' };
 const APPROVER = { type: 'user', id: 'usr_01JE0000000000000000000021', email: 'tunde@payease.com', role: 'admin' };
 
@@ -28,6 +30,18 @@ const request = (documents, change = {}) => ({
   ...change,
 });
 
+/**
+ * What the approval callback of a case answers. `approved` and `refused` are given for exactly the request's
+ * documents, as an answer must be; the other words are the ways an answer can fail to count.
+ */
+const callback = (answer) => (view) => {
+  if (answer === 'approved') return view.approve('ngozi@payease.com');
+  if (answer === 'refused') return view.refuse('ngozi@payease.com');
+  if (answer === 'approved_without_the_documents') return 'approved';
+  if (answer === 'approved_for_other_documents') return { decision: 'approved', documents_sha256: '0'.repeat(64) };
+  return answer;
+};
+
 async function signerFor(config) {
   const pick = (names) => (names ?? []).map((name) => KEYS[name].signingKey);
   const signer = await core.createSigner({
@@ -35,7 +49,7 @@ async function signerFor(config) {
     backupKey: pick(config.backup_key),
     testKey: pick(config.test_key),
     ...(config.settings === null || config.settings === undefined ? {} : { rules: core.parseRules(config.settings) }),
-    ...(config.approve === undefined || config.approve === null ? {} : { approve: () => config.approve }),
+    ...(config.approve === undefined || config.approve === null ? {} : { approve: callback(config.approve) }),
     now: () => (config.now ?? NOW) * 1000,
     env: {},
     logger: quiet,
@@ -49,17 +63,32 @@ async function requests() {
   const example = core.canonicalize(EXAMPLE);
   const small = core.canonicalize(message({ not_after: NOW + 30 * 86400 }));
   const variantB = core.canonicalize(message({ not_after: NOW + 30 * 86400, variant: 'b' }));
-  const testDoc = core.canonicalize(message({ mode: 'test' }));
-  const previewDoc = core.canonicalize(message({ mode: 'test', preview: true, version: 2 }));
+  const soon = NOW + 30 * 86400;
+  const testDoc = core.canonicalize(message({ mode: 'test', not_after: soon }));
+  const DEVICE = 'pvd_01JE0000000000000000000060';
+  const previewDoc = core.canonicalize(message({ mode: 'test', preview: { device: DEVICE }, version: 2, not_after: NOW + 86400 }));
+  // In the store app a preview is signed with the live key, for one phone and half an hour
+  const livePreview = (seconds, messageChange = {}) => core.canonicalize(message({ preview: { device: DEVICE }, version: 2, not_after: NOW + seconds }, messageChange));
   const check = (mode) => `{"mode":"${mode}","nonce":"0123456789abcdef0123456789abcdef","org":"${ORG}","type":"setup_check","v":1}`;
   const live = { key: ['ed25519 live key 1'] };
   const all = { key: ['ed25519 live key 1'], backup_key: ['ed25519 backup key 1'], test_key: ['ed25519 test key 1'] };
   const approval = (extra = '') => `mode: approval\n${extra}`;
   const digest = core.documentsDigest([small]);
-  const approvedToken = await core.decisionToken(KEYS['ed25519 live key 1'].signingKey, 'sgr_01JE0000000000000000000030', digest, 'approved', 'ngozi@payease.com', NOW - 60);
-  const otherToken = await core.decisionToken(KEYS['ed25519 live key 1'].signingKey, 'sgr_01JE0000000000000000000030', core.documentsDigest([variantB]), 'approved', 'ngozi@payease.com', NOW - 60);
-  const strangerToken = await core.decisionToken(KEYS['ed25519 live key 9'].signingKey, 'sgr_01JE0000000000000000000030', digest, 'approved', 'mallory', NOW - 60);
-  const oldState = await core.makeToken(KEYS['ed25519 live key 1'].signingKey, { v: 1, type: 'approval_state', request_id: 'sgr_01JE0000000000000000000030', documents_sha256: digest, held_since: NOW - 73 * 3600, notified: false });
+  const ID = 'sgr_01JE0000000000000000000030';
+  const liveKey = KEYS['ed25519 live key 1'].signingKey;
+  const approvedToken = await core.decisionToken(liveKey, ID, 'live', digest, 'approved', 'ngozi@payease.com', NOW - 60);
+  const otherToken = await core.decisionToken(liveKey, ID, 'live', core.documentsDigest([variantB]), 'approved', 'ngozi@payease.com', NOW - 60);
+  const strangerToken = await core.decisionToken(KEYS['ed25519 live key 9'].signingKey, ID, 'live', digest, 'approved', 'mallory', NOW - 60);
+  // The test key lives on developers' machines: a decision it signs never counts for a Live request
+  const testKeyToken = await core.decisionToken(KEYS['ed25519 test key 1'].signingKey, ID, 'live', digest, 'approved', 'dev', NOW - 60);
+  const otherModeToken = await core.decisionToken(liveKey, ID, 'test', digest, 'approved', 'ngozi@payease.com', NOW - 60);
+  const otherRequestToken = await core.decisionToken(liveKey, 'sgr_01JE0000000000000000000099', 'live', digest, 'approved', 'ngozi@payease.com', NOW - 60);
+  const state = (change = {}) => core.makeToken(liveKey, { v: 1, type: 'approval_state', request_id: ID, mode: 'live', documents_sha256: digest, held_since: NOW - 3600, notified: true, ...change });
+  const oldState = await state({ held_since: NOW - 73 * 3600, notified: false });
+  const waitingState = await state();
+  const futureState = await state({ held_since: NOW + 3600 });
+  const otherRequestState = await state({ request_id: 'sgr_01JE0000000000000000000099' });
+  const linkOnLinkDomain = core.canonicalize(message({ not_after: soon }, { content: { schema_version: 1, root: { id: 'root', type: 'container', children: [{ id: 'b', type: 'button', text: 'cta', action: { type: 'deep_link', path: 'https://go.payease.com/x9f' } }] } }, translations: { en: { cta: 'Open' } } }));
 
   const cases = [
     // Signed
@@ -83,7 +112,40 @@ async function requests() {
     ['refused.publisher_role_not_listed', { ...live, settings: SETTINGS }, request([small], { publisher: { ...PUBLISHER, role: 'viewer' } }), 'refused', ['publisher_not_allowed']],
     ['refused.api_key_when_roles_are_listed', { ...live, settings: SETTINGS }, request([small], { publisher: { type: 'api_key', api_key_prefix: 'cg_live_ab12' } }), 'refused', ['publisher_not_allowed']],
     ['refused.another_organisation_than_the_settings_name', { ...live, settings: 'organization: org_other\n' }, request([small]), 'refused', ['organization_mismatch']],
-    ['refused.too_many_requests', { ...live, settings: 'limits:\n  requests_per_hour: 1\n', earlier: 1 }, request([small]), 'refused', ['rate_limited']],
+    ['refused.too_many_requests', { ...live, settings: 'limits:\n  requests_per_hour: 1\n', earlier: ['sgr_01JE0000000000000000000031'] }, request([small]), 'refused', ['rate_limited']],
+    // The limit counts requests, not offers: the same request offered again, or back from waiting, is not counted twice
+    ['signed.the_same_request_offered_again_counts_once', { ...live, settings: 'limits:\n  requests_per_hour: 1\n', earlier: [ID, ID] }, request([small]), 'signed', []],
+    ['approval.a_waiting_request_is_not_counted_again', { ...live, settings: approval('limits:\n  requests_per_hour: 1\n'), approve: 'pending', earlier: ['sgr_01JE0000000000000000000031'] }, request([small], { signer_state: waitingState }), 'held', []],
+    ['refused.api_key_when_only_email_domains_are_listed', { ...live, settings: 'publishers:\n  email_domains: [payease.com]\n' }, request([small], { publisher: { type: 'api_key', api_key_prefix: 'cg_live_ab12' }, approver: null }), 'refused', ['publisher_not_allowed']],
+    ['signed.api_key_listed_among_the_roles', { ...live, settings: 'publishers:\n  email_domains: [payease.com]\n  roles: [api_key, marketing]\n' }, request([small], { publisher: { type: 'api_key', api_key_prefix: 'cg_live_ab12' }, approver: null }), 'signed', []],
+    // How long a signature is good for
+    ['refused.no_end_date', live, request([core.canonicalize(message())]), 'refused', ['window_too_long']],
+    ['refused.window_longer_than_ninety_days', live, request([core.canonicalize(message({ not_after: NOW + 90 * 86400 + 1 }))]), 'refused', ['window_too_long']],
+    ['signed.window_of_ninety_days', live, request([core.canonicalize(message({ not_after: NOW + 90 * 86400 }))]), 'signed', []],
+    ['signed.starts_later_and_runs_ninety_days', live, request([core.canonicalize(message({ not_before: NOW + 200 * 86400, not_after: NOW + 290 * 86400 }))]), 'signed', []],
+    ['refused.starts_later_and_runs_longer', live, request([core.canonicalize(message({ not_before: NOW + 200 * 86400, not_after: NOW + 291 * 86400 }))]), 'refused', ['window_too_long']],
+    ['refused.window_longer_than_the_settings_allow', { ...live, settings: 'limits:\n  max_days: 7\n' }, request([small]), 'refused', ['window_too_long']],
+    ['refused.test_preview_longer_than_ninety_days', all, request([core.canonicalize(message({ mode: 'test', preview: { device: DEVICE }, version: 2, not_after: NOW + 91 * 86400 }))], { mode: 'test', purpose: 'preview' }), 'refused', ['window_too_long']],
+    // Previews in the store app: the live key, the rules of any Live message, one phone, half an hour
+    ['signed.live_preview', all, request([livePreview(1800)], { purpose: 'preview' }), 'signed', []],
+    ['signed.live_preview_with_a_minute_for_the_clocks', all, request([livePreview(1860)], { purpose: 'preview' }), 'signed', []],
+    ['refused.live_preview_longer_than_half_an_hour', all, request([livePreview(1861)], { purpose: 'preview' }), 'refused', ['preview_too_long']],
+    ['refused.live_preview_longer_than_half_an_hour_in_automatic_mode', { ...all, settings: 'mode: automatic\n' }, request([livePreview(86400)], { purpose: 'preview' }), 'refused', ['preview_too_long']],
+    ['refused.live_preview_that_breaks_a_rule', all, request([livePreview(1800, { translations: { en: { body: 'Enter your PIN to continue' } } })], { purpose: 'preview' }), 'refused', ['secret_request']],
+    ['refused.live_preview_in_a_publish_request', all, request([livePreview(1800)]), 'refused', ['invalid_document']],
+    ['refused.published_message_in_a_preview_request', all, request([small], { purpose: 'preview' }), 'refused', ['invalid_document']],
+    ['approval.live_preview_waits_like_a_live_message', { ...all, settings: approval(), approve: 'pending' }, request([livePreview(1800)], { purpose: 'preview' }), 'held', []],
+    ['approval.live_preview_when_the_settings_let_previews_through', { ...all, settings: approval('approval:\n  live_previews: false\n'), approve: 'pending' }, request([livePreview(1800)], { purpose: 'preview' }), 'signed', []],
+    ['approval.live_message_still_waits_then', { ...all, settings: approval('approval:\n  live_previews: false\n'), approve: 'pending' }, request([small]), 'held', []],
+    ['signed.automatic_mode_does_not_look_at_the_window', { ...live, settings: 'mode: automatic\n' }, request([core.canonicalize(message())]), 'signed', []],
+    // A link on a domain that Clikgate serves is signed only as a Clikgate link, with its destination
+    ['refused.link_domain_named_by_the_request', { ...live, settings: 'web:\n  domains: [go.payease.com]\n' }, request([linkOnLinkDomain], { info: { message_name: 'Fund your wallet', link_domains: ['go.payease.com'] } }), 'refused', ['clikgate_link_required']],
+    ['signed.the_same_link_when_nobody_says_it_is_a_link_domain', { ...live, settings: 'web:\n  domains: [go.payease.com]\n' }, request([linkOnLinkDomain]), 'signed', []],
+    // A server takes only the modes its connection covers
+    ['refused.live_request_on_a_server_connected_with_a_test_api_key', { ...all, modes: ['test'] }, request([small]), 'refused', ['mode_not_served']],
+    ['signed.test_request_on_a_server_connected_with_a_test_api_key', { ...all, modes: ['test'] }, request([testDoc], { mode: 'test' }), 'signed', []],
+    // Only a main key can be switched off by Clikgate's word: a backup key is not
+    ['signed.told_that_the_backup_key_is_revoked', { ...all, revoked: ['ed25519 backup key 1'] }, request([small]), 'signed', []],
     // Refused: the request and the documents
     ['refused.document_not_canonical', live, request([JSON.stringify(message())]), 'refused', ['not_canonical']],
     ['refused.document_of_a_later_version', live, request([core.canonicalize(message({ v: 2 }))]), 'refused', ['unsupported_document']],
@@ -100,10 +162,29 @@ async function requests() {
     ['refused.later_protocol', live, request([small], { protocol: 2 }), 'refused', ['unsupported_protocol']],
     ['refused.no_publisher', live, { ...request([small]), publisher: undefined }, 'refused', ['invalid_request']],
     ['refused.eleven_documents', live, request(Array.from({ length: 11 }, () => small)), 'refused', ['invalid_request']],
+    ['refused.six_approvals', live, request([small], { approvals: Array.from({ length: 6 }, () => approvedToken) }), 'refused', ['invalid_request']],
+    ['refused.role_not_a_role_name', live, request([small], { publisher: { ...PUBLISHER, role: 'Head of Marketing' } }), 'refused', ['invalid_request']],
+    ['refused.info_not_an_object', live, request([small], { info: 'Fund your wallet' }), 'refused', ['invalid_request']],
+    ['signed.keys_the_signer_does_not_know_are_ignored', live, request([small], { priority: 3, tenant: { plan: 'pro' } }), 'signed', []],
+    // An email address: printable, with no kind of space and no invisible character, by the tables
+    ['signed.publisher_email_in_other_letters', live, request([small], { publisher: { ...PUBLISHER, email: `jos${C(0xe9)}@ex${C(0xe4)}mple.com` } }), 'signed', []],
+    ['refused.publisher_email_with_a_no_break_space', live, request([small], { publisher: { ...PUBLISHER, email: `ada${C(0xa0)}@payease.com` } }), 'refused', ['invalid_request']],
+    ['refused.publisher_email_with_a_hidden_direction_mark', live, request([small], { publisher: { ...PUBLISHER, email: `ada@payease.com${C(0x202e)}` } }), 'refused', ['invalid_request']],
+    ['refused.publisher_email_with_two_at_signs', live, request([small], { publisher: { ...PUBLISHER, email: 'ada@evil.example@payease.com' } }), 'refused', ['invalid_request']],
+    // The email's domain is compared with A to Z read as a to z, and nothing else: a Kelvin sign is not a "k"
+    ['signed.publisher_email_domain_in_capitals', { ...live, settings: 'publishers:\n  email_domains: [payease.com]\n' }, request([small], { publisher: { ...PUBLISHER, email: 'Ada@PayEase.COM' } }), 'signed', []],
+    ['refused.publisher_email_domain_with_a_kelvin_sign', { ...live, settings: 'publishers:\n  email_domains: [kpay.com]\n' }, request([small], { publisher: { ...PUBLISHER, email: `ada@${C(0x212a)}pay.com` } }), 'refused', ['publisher_not_allowed']],
+    // A token is at most 4,096 characters, counted in code points. One that can't be read is passed over
+    ['signed.a_token_of_4096_code_points_that_is_not_a_token', live, request([small], { approvals: [C(0x1f600).repeat(4096)], signer_state: C(0x1f600).repeat(4096) }), 'signed', []],
+    ['refused.a_token_of_4097_code_points', live, request([small], { approvals: [C(0x1f600).repeat(4097)] }), 'refused', ['invalid_request']],
+    ['refused.a_state_of_4097_characters', live, request([small], { signer_state: 'a'.repeat(4097) }), 'refused', ['invalid_request']],
     ['refused.document_not_text', live, request([message()]), 'refused', ['invalid_request']],
     ['refused.not_an_object', live, 'sign this', 'refused', ['invalid_request']],
     // Approval
     ['approval.approved_by_the_callback', { ...live, settings: approval(), approve: 'approved' }, request([small]), 'signed', []],
+    // An answer counts only when it names the documents it is for
+    ['approval.approved_without_naming_the_documents', { ...live, settings: approval(), approve: 'approved_without_the_documents' }, request([small]), 'held', []],
+    ['approval.approved_for_other_documents', { ...live, settings: approval(), approve: 'approved_for_other_documents' }, request([small]), 'held', []],
     ['approval.refused_by_the_callback', { ...live, settings: approval(), approve: 'refused' }, request([small]), 'refused', ['refused_by_approver']],
     ['approval.pending', { ...live, settings: approval(), approve: 'pending' }, request([small]), 'held', []],
     ['approval.rules_come_first', { ...live, settings: approval(), approve: 'approved' }, request([example]), 'refused', ['domain_not_allowed', 'parameter_not_allowed']],
@@ -113,6 +194,11 @@ async function requests() {
     ['approval.decision_token_handed_in', { ...live, settings: approval(), approve: 'pending' }, request([small], { approvals: [approvedToken] }), 'signed', []],
     ['approval.decision_token_for_other_documents', { ...live, settings: approval(), approve: 'pending' }, request([small], { approvals: [otherToken] }), 'held', []],
     ['approval.decision_token_signed_by_a_stranger', { ...live, settings: approval(), approve: 'pending' }, request([small], { approvals: [strangerToken] }), 'held', []],
+    ['approval.decision_token_signed_by_the_test_key', { ...all, settings: approval(), approve: 'pending' }, request([small], { approvals: [testKeyToken] }), 'held', []],
+    ['approval.decision_token_for_the_other_mode', { ...live, settings: approval(), approve: 'pending' }, request([small], { approvals: [otherModeToken] }), 'held', []],
+    ['approval.decision_token_for_another_request', { ...live, settings: approval(), approve: 'pending' }, request([small], { approvals: [otherRequestToken] }), 'held', []],
+    ['approval.state_of_another_request_starts_the_wait_again', { ...live, settings: approval(), approve: 'pending' }, request([small], { signer_state: otherRequestState }), 'held', []],
+    ['approval.state_from_the_future_starts_the_wait_again', { ...live, settings: approval(), approve: 'pending' }, request([small], { signer_state: futureState }), 'held', []],
     ['approval.decision_token_expired', { ...live, settings: approval(), approve: 'pending', now: NOW + 25 * 3600 }, request([small], { approvals: [approvedToken], expires_at: NOW + 30 * 3600 }), 'held', []],
     ['approval.held_too_long', { ...live, settings: approval(), approve: 'pending' }, request([small], { signer_state: oldState }), 'refused', ['approval_timed_out']],
     ['approval.callback_answers_nonsense', { ...live, settings: approval(), approve: 'maybe' }, request([small]), 'held', []],
@@ -120,8 +206,10 @@ async function requests() {
   const out = [];
   for (const [name, config, body, status, codes] of cases) {
     const signer = await signerFor(config);
-    for (let i = 0; i < (config.earlier ?? 0); i += 1) await signer.handle(body);
-    const response = await signer.handle(body);
+    const options = config.modes === undefined ? {} : { modes: config.modes };
+    // Earlier requests: copies of this one under the IDs listed
+    for (const id of config.earlier ?? []) await signer.handle({ ...body, id }, options);
+    const response = await signer.handle(body, options);
     expectEqual(response.status, status, `request ${name}: status`);
     expectEqual(response.status === 'refused' ? response.reasons.map((reason) => reason.code) : [], codes, `request ${name}: reasons`);
     if (response.status === 'signed') {
@@ -144,7 +232,8 @@ async function requests() {
         settings: config.settings ?? null,
         approve: config.approve ?? null,
         revoked_key_ids: (config.revoked ?? []).map((key) => KEYS[key].publicKey.keyId),
-        earlier_requests: config.earlier ?? 0,
+        earlier_request_ids: config.earlier ?? [],
+        modes: config.modes ?? null,
         now: config.now ?? NOW,
       },
       request: body,
@@ -155,10 +244,19 @@ async function requests() {
   expectEqual(out[0].response.signatures[0][0].sig, 'LciuR379noJ6x_9Z47T2cbvgcBBm0WhFSdhvCDbCKQd6E3LW6vjLMRpq3crj3aK7Jg3UeB2dbhqWtDHUwCc_AQ', 'the worked example through the signer');
   expectEqual(out[1].response.signatures[0].map((item) => item.kid), [KEYS['ed25519 live key 1'].publicKey.keyId, KEYS['ed25519 backup key 1'].publicKey.keyId], 'main key first, then the backup key');
   expectEqual(out[11].response.signatures[0].map((item) => item.kid), [KEYS['ed25519 backup key 1'].publicKey.keyId], 'a revoked main key is not used');
+  expectEqual(out.find((item) => item.name === 'signed.told_that_the_backup_key_is_revoked').response.signatures[0].map((item) => item.kid), [KEYS['ed25519 live key 1'].publicKey.keyId, KEYS['ed25519 backup key 1'].publicKey.keyId], 'a backup key is never switched off');
+  // The state a hold hands back names the request, the mode and the documents
+  const heldState = core.readToken(out.find((item) => item.name === 'approval.pending').response.signer_state, [KEYS['ed25519 live key 1'].publicKey]);
+  expectEqual([heldState.type, heldState.request_id, heldState.mode, heldState.documents_sha256, heldState.held_since], ['approval_state', ID, 'live', digest, NOW], 'the state of a hold');
+  for (const name of ['approval.state_of_another_request_starts_the_wait_again', 'approval.state_from_the_future_starts_the_wait_again']) {
+    const fresh = core.readToken(out.find((item) => item.name === name).response.signer_state, [KEYS['ed25519 live key 1'].publicKey]);
+    expectEqual(fresh.held_since, NOW, `${name}: the wait starts now`);
+  }
 
   const lines = [];
   for (const [config, transport] of [
     [all, 'outgoing connection'],
+    [all, 'outgoing connection and signing route'],
     [{ key: ['ed25519 live key 2', 'ed25519 live key 1'], settings: 'mode: automatic\n' }, 'signing route'],
     [{ test_key: ['p256 test key 1'] }, undefined],
   ]) {
@@ -189,6 +287,16 @@ async function requests() {
     ['no_signature', body, `t=${NOW}`, NOW, 'malformed_signature'],
     ['timestamp_not_a_number', body, `t=now,v1=${mac}`, NOW, 'malformed_signature'],
     ['another_scheme_only', body, `t=${NOW},v0=${mac}`, NOW, 'malformed_signature'],
+    // When t is given twice, the last one counts
+    ['two_timestamps_good_one_last', body, `t=1,t=${NOW},v1=${mac}`, NOW, null],
+    ['two_timestamps_good_one_first', body, `t=${NOW},t=1,v1=${mac}`, NOW, 'timestamp_outside_tolerance'],
+    ['timestamp_of_thirteen_digits', body, `t=1796083260000,v1=${mac}`, NOW, 'malformed_signature'],
+    ['a_part_without_an_equals_sign', body, `t=${NOW},v1=${mac},extra`, NOW, null],
+    // Around a part only spaces and tabs are passed over: what a space is never depends on the runtime
+    ['tabs_around_the_parts', body, `\tt=${NOW}\t,\t v1=${mac} \t`, NOW, null],
+    ['a_no_break_space_before_a_part', body, `t=${NOW},${C(0xa0)}v1=${mac}`, NOW, 'malformed_signature'],
+    ['only_a_no_break_space', body, C(0xa0), NOW, 'malformed_signature'],
+    ['digits_of_another_script_in_the_timestamp', body, `t=${String(NOW).replace(/[0-9]/g, (digit) => C(0x660 + Number(digit)))},v1=${mac}`, NOW, 'malformed_signature'],
   ].map(([name, text, value, now, problem]) => {
     expectEqual(core.checkRequestSignature(utf8(text), value, routeKey, now), problem, `route signature ${name}`);
     return { name, body: text, header: value, request_key: routeKey, now, problem };
@@ -198,6 +306,7 @@ async function requests() {
   const openSigner = await core.createSigner({ key: [KEYS['ed25519 live key 1'].signingKey], requestKey: routeKey, now: () => NOW * 1000, env: {}, logger: quiet, sdk: 'vectors' });
   const noKeySigner = await core.createSigner({ key: [KEYS['ed25519 live key 1'].signingKey], now: () => NOW * 1000, env: {}, logger: quiet, sdk: 'vectors' });
   const route = [];
+  const signedCall = (text) => ({ method: 'POST', headers: { 'Clikgate-Signature': core.requestSignature(utf8(text), routeKey, NOW) }, body: text, remote_address: '198.51.100.7' });
   for (const [name, signer, which, call, status, code] of [
     ['signed', openSigner, 'open', { method: 'POST', headers: { 'Clikgate-Signature': header }, body, remote_address: '198.51.100.7' }, 200, null],
     ['header_name_in_lower_case', openSigner, 'open', { method: 'post', headers: { 'clikgate-signature': header }, body, remote_address: '198.51.100.7' }, 200, null],
@@ -211,8 +320,25 @@ async function requests() {
     ['forged_first_entry', routeSigner, 'address_list', { method: 'POST', headers: { 'Clikgate-Signature': header, 'X-Forwarded-For': '203.0.113.9, 198.51.100.7' }, body, remote_address: '10.0.0.1' }, 403, 'address_not_allowed'],
     ['no_forwarded_header', routeSigner, 'address_list', { method: 'POST', headers: { 'Clikgate-Signature': header }, body, remote_address: '203.0.113.9' }, 403, 'address_not_allowed'],
     ['ipv6_on_the_list', routeSigner, 'address_list', { method: 'POST', headers: { 'Clikgate-Signature': header, 'X-Forwarded-For': '2001:db8::1' }, body, remote_address: '10.0.0.1' }, 200, null],
+    // The checks have one order: where the request comes from, then whether it is signed at all, then its size, then the signature
+    ['address_on_the_list_with_a_wrong_signature', routeSigner, 'address_list', { method: 'POST', headers: { 'Clikgate-Signature': `t=${NOW},v1=${'0'.repeat(64)}`, 'X-Forwarded-For': '203.0.113.9' }, body, remote_address: '10.0.0.1' }, 401, 'no_matching_signature'],
+    ['address_not_on_the_list_and_no_signature', routeSigner, 'address_list', { method: 'POST', headers: { 'X-Forwarded-For': '198.51.100.7' }, body, remote_address: '10.0.0.1' }, 403, 'address_not_allowed'],
+    ['too_large', openSigner, 'open', { method: 'POST', headers: { 'Clikgate-Signature': `t=${NOW},v1=${'0'.repeat(64)}` }, body_filler: { byte: 32, times: 4194305 }, remote_address: '198.51.100.7' }, 413, 'request_too_large'],
+    ['too_large_and_not_signed', openSigner, 'open', { method: 'POST', headers: {}, body_filler: { byte: 32, times: 4194305 }, remote_address: '198.51.100.7' }, 401, 'missing_signature'],
+    // Signing is off on this server (no keys): the route says so to every caller
+    ['signing_is_off', null, 'off', { method: 'POST', headers: { 'Clikgate-Signature': header }, body, remote_address: '198.51.100.7' }, 503, 'signing_off'],
+    ['signing_is_off_get', null, 'off', { method: 'GET', headers: {}, body: '', remote_address: '198.51.100.7' }, 405, 'method_not_allowed'],
+    // A request is JSON read by value: 1.0 is 1, and of two equal keys the last one counts
+    ['numbers_written_with_a_fraction_or_an_exponent', openSigner, 'open', signedCall(body.replace('"protocol":1,', '"protocol":1.0,').replace(`"created_at":${NOW - 5},`, `"created_at":${(NOW - 5) / 1e9}e9,`)), 200, null],
+    ['a_key_given_twice', openSigner, 'open', signedCall(body.replace('{"protocol":1,', '{"mode":"test","protocol":1,')), 200, null],
+    // An escape for half of a pair is not text every JSON reader accepts: the body is refused as not JSON
+    ['an_escape_for_half_of_a_pair', openSigner, 'open', signedCall(body.replace('"Fund your wallet"', '"Fund \\ud83d your wallet"')), 400, 'invalid_json'],
+    // NaN and Infinity are not JSON
+    ['a_number_that_is_not_json', openSigner, 'open', signedCall(body.replace(`"created_at":${NOW - 5},`, '"created_at":NaN,')), 400, 'invalid_json'],
+    ['bytes_that_are_not_utf8', openSigner, 'open', { method: 'POST', headers: { 'Clikgate-Signature': core.requestSignature(new Uint8Array([0x7b, 0xff, 0x7d]), routeKey, NOW) }, body_base64: 'e/99', remote_address: '198.51.100.7' }, 400, 'invalid_json'],
   ]) {
-    const answer = await core.routeHandler(signer)({ method: call.method, headers: call.headers, body: utf8(call.body), remoteAddress: call.remote_address });
+    const bytes = call.body_filler !== undefined ? new Uint8Array(call.body_filler.times).fill(call.body_filler.byte) : call.body_base64 !== undefined ? new Uint8Array(Buffer.from(call.body_base64, 'base64')) : utf8(call.body);
+    const answer = await core.routeHandler(signer)({ method: call.method, headers: call.headers, body: bytes, remoteAddress: call.remote_address });
     const parsed = JSON.parse(answer.body);
     expectEqual([answer.status, parsed.error?.code ?? null], [status, code], `route ${name}`);
     route.push({ name, route: which, request: call, status, error: code, response_status: status === 200 ? parsed.status : null });
@@ -224,6 +350,8 @@ async function requests() {
     ['203.0.113.1', true], ['203.0.113.255', true], ['203.0.114.1', false], ['198.51.100.7', true], ['198.51.100.8', false], ['10.255.255.255', true], ['11.0.0.0', false],
     ['2001:db8::1', true], ['2001:0db8:ffff:ffff:ffff:ffff:ffff:ffff', true], ['2001:db9::1', false], ['::ffff:203.0.113.5', true], ['[2001:db8::1]', true], ['::1', false],
     ['203.0.113.01', false], ['203.0.113', false], ['203.0.113.256', false], ['not an address', false], ['2001:db8:::1', false], ['', false],
+    // Digits are 0 to 9 only: the digits of another script are not an address
+    [`${C(0x662, 0x660, 0x663)}.${C(0x660)}.${C(0x661, 0x661, 0x663)}.${C(0x661)}`, false], [`${C(0xff12, 0xff10, 0xff13)}.0.113.1`, false], [' 203.0.113.1', false],
   ].map(([address, allowed]) => {
     expectEqual(core.addressAllowed(address, parsedRanges), allowed, `address ${address}`);
     return { address, allowed };
@@ -239,24 +367,100 @@ async function requests() {
     ['10.0.0.1', '1.2.3.4, 203.0.113.9, 10.0.0.2', 2, '203.0.113.9'],
     ['10.0.0.1', '203.0.113.9', 2, null],
     ['10.0.0.1', null, 1, null],
+    // Around an entry only spaces and tabs are passed over
+    ['10.0.0.1', '1.2.3.4,\t203.0.113.9 ', 1, '203.0.113.9'],
+    ['10.0.0.1', `1.2.3.4,${C(0xa0)}203.0.113.9`, 1, `${C(0xa0)}203.0.113.9`],
+    ['10.0.0.1', '1.2.3.4, , 203.0.113.9,', 1, '203.0.113.9'],
   ].map(([remote, forwarded, proxies, expected]) => {
     expectEqual(core.clientAddress(remote, forwarded ?? undefined, proxies), expected, `client address ${remote} ${forwarded}`);
     return { remote_address: remote, forwarded_for: forwarded, trusted_proxies: proxies, address: expected };
   });
 
+  // One text may hold several keys
+  const keyLists = [
+    ['one', ['one']],
+    ['one,two', ['one', 'two']],
+    ['one two', ['one', 'two']],
+    [' one ,  two\n three\t,,four ', ['one', 'two', 'three', 'four']],
+    ['', []],
+    [' , ', []],
+    // Commas, spaces, tabs and line breaks separate keys, and nothing else does
+    ['one\r\ntwo', ['one', 'two']],
+    [`one${C(0xa0)}two`, [`one${C(0xa0)}two`]],
+    [`one${C(0x0b)}two${C(0x3000)}three`, [`one${C(0x0b)}two${C(0x3000)}three`]],
+  ].map(([value, items]) => {
+    expectEqual(core.splitKeyList(value), items, `key list ${JSON.stringify(value)}`);
+    return { value, items };
+  });
+
+  // An email address in a request (the publisher's, the approver's)
+  const emails = [
+    ['ada@payease.com', true],
+    ['ada.lovelace+promo@mail.payease.com', true],
+    ['a@b', true],
+    [`jos${C(0xe9)}@ex${C(0xe4)}mple.com`, true],
+    [`${C(0x7528, 0x6237)}@${C(0x4f8b, 0x5b50)}.${C(0x5e7f, 0x544a)}`, true],
+    // 254 characters at most, counted in code points
+    [`${C(0x1f600).repeat(242)}@payease.com`, true],
+    [`${C(0x1f600).repeat(243)}@payease.com`, false],
+    [`${'a'.repeat(243)}@payease.com`, false],
+    ['', false],
+    ['ada', false],
+    ['@payease.com', false],
+    ['ada@', false],
+    ['ada@evil.example@payease.com', false],
+    ['ada lovelace@payease.com', false],
+    ['ada\t@payease.com', false],
+    ['ada@payease.com\n', false],
+    [`ada${C(0x7f)}@payease.com`, false],
+    [`ada${C(0x85)}@payease.com`, false],
+    [`ada${C(0xa0)}@payease.com`, false],
+    [`ada${C(0x2003)}@payease.com`, false],
+    [`ada${C(0x3000)}@payease.com`, false],
+    [`ada${C(0x200b)}@payease.com`, false],
+    [`ada@payease.com${C(0x202e)}`, false],
+    [`${C(0xfeff)}ada@payease.com`, false],
+    [`ada${C(0xad)}@payease.com`, false],
+  ].map(([email, accepted]) => {
+    expectEqual(core.isEmail(email), accepted, `email ${JSON.stringify(email)}`);
+    return { email, accepted };
+  });
+
+  // Text from Clikgate as it goes into a chat message: shown as code, with nothing a chat tool reads as markup
+  const chatTexts = [
+    ['Fund your wallet', '`Fund your wallet`'],
+    ['<https://evil.example|Review it> <!channel>', '`&lt;https://evil.example|Review it&gt; &lt;!channel&gt;`'],
+    ['Tom & Jerry `code`', '`Tom &amp; Jerry  code `'],
+    ['line one\nline two\ttab', '`line one line two tab`'],
+    ['', '`-`'],
+    ['   ', '`-`'],
+    ['\n\t', '`-`'],
+    [C(0xa0), `\`${C(0xa0)}\``],
+    // 120 characters at most, counted in code points, cut before anything is escaped
+    [C(0x1f600).repeat(121), `\`${C(0x1f600).repeat(120)}\``],
+    [`${'a'.repeat(119)}<b>`, `\`${'a'.repeat(119)}&lt;\``],
+  ].map(([value, expected]) => {
+    expectEqual(core.chatText(value), expected, `chat text ${JSON.stringify(value)}`);
+    return { text: value, chat: expected };
+  });
+
   return {
     description:
-      'Signing requests (SPEC.md, "Signing requests", "The signing route"). cases: a signer with the vector keys named in `signer` (by slot), the settings `signer.settings` (null: the built-in rules), the approval callback\'s answer `signer.approve`, the clock at `signer.now`, after `signer.earlier_requests` earlier copies of the same request and after being told that `signer.revoked_key_ids` are revoked, answers `request` with exactly `response`. With `deterministic` false (ECDSA keys) the signatures differ each time: check that yours verify. `signer.sdk` and `signer.core` in a response name the implementation: here "vectors" and the reference core\'s version. startup_lines: the start-up line. route_signatures: checking a Clikgate-Signature header. route: the signing route end to end, on three set-ups: "open" (a request key), "address_list" (a request key, allowed addresses 203.0.113.0/24 and 2001:db8::/32, one trusted proxy), "no_request_key". addresses: whether an address is inside `address_ranges`. client_addresses: the address a request is taken to come from.',
+      'Signing requests (SPEC.md, "Signing requests", "Checks before signing", "Approval", "The signing route"). cases: a signer with the vector keys named in `signer` (by slot), the settings `signer.settings` (null: the built-in rules), the approval callback\'s answer `signer.approve`, the clock at `signer.now`, taking requests for `signer.modes` (null: both; a server connected with a test API key takes ["test"]), after it handled copies of this request under each of `signer.earlier_request_ids` and after being told that `signer.revoked_key_ids` are revoked, answers `request` with exactly `response`. `signer.approve`: "approved" and "refused" are answers for exactly the request\'s documents (they carry its documents_sha256, and the approver "ngozi@payease.com"); "approved_without_the_documents" is the bare word "approved"; "approved_for_other_documents" is {"decision": "approved", "documents_sha256": 64 zeros}; any other word is returned as it is. With `deterministic` false (ECDSA keys) the signatures differ each time: check that yours verify. `signer.sdk` and `signer.core` in a response name the implementation: here "vectors" and the reference core\'s version; `signer.tables` names the tables of data.json and fold.json. startup_lines: the start-up line. route_signatures: checking a Clikgate-Signature header. route: the signing route end to end, on four set-ups: "open" (a request key), "address_list" (a request key, allowed addresses 203.0.113.0/24 and 2001:db8::/32, one trusted proxy), "no_request_key" (keys but no request key) and "off" (signing is off: no keys). A request\'s body is `body` (text), `body_base64` (bytes) or `body_filler` (the byte `byte` repeated `times` times). The clock is `now` and the request key `route_request_key` (not a real key; every request key matches `request_key_pattern`, a pattern for secret scanning). addresses, address_ranges, client_addresses: the address list. key_lists: one text may hold several keys, separated by commas, spaces, tabs or line breaks, and by nothing else. emails: whether a text is an email address a request may carry. chat_texts: a text from Clikgate as it is put into a chat message.',
     now: NOW,
     cases: out,
     startup_lines: lines,
     route_request_key: routeKey,
+    request_key_pattern: 'cgrk_[a-z2-7]{52}',
     route_signatures: signatureCases,
     route,
     address_ranges: ranges,
     addresses: addressCases,
     invalid_address_ranges: badRanges,
     client_addresses: clients,
+    key_lists: keyLists,
+    emails,
+    chat_texts: chatTexts,
   };
 }
 
@@ -272,7 +476,10 @@ async function verification() {
   const example = await entryOf(EXAMPLE, ['ed25519 live key 1']);
   const v = (version, change = {}) => message({ version, not_after: NOW + 86400, ...change });
   const testEntry = await entryOf(message({ mode: 'test' }), ['ed25519 test key 1']);
-  const previewEntry = await entryOf(message({ mode: 'test', preview: true, version: 9 }), ['ed25519 test key 1']);
+  const DEVICE = 'pvd_01JE0000000000000000000060';
+  const OTHER_DEVICE = 'pvd_01JE0000000000000000000061';
+  const previewEntry = await entryOf(message({ mode: 'test', preview: { device: DEVICE }, version: 9, not_after: NOW + 86400 }), ['ed25519 test key 1']);
+  const livePreviewEntry = await entryOf(message({ preview: { device: DEVICE }, version: 9, not_after: NOW + 1800 }), ['ed25519 live key 1', 'ed25519 backup key 1']);
   const expiredTest = await entryOf(message({ mode: 'test', not_after: NOW - 10 }), ['ed25519 test key 1']);
   const changed = { ...example, signed: example.signed.replace('Fund your wallet', 'Fund your wallet!') };
   const swapped = { ...example, signed: example.signed.replace('93f7618056883ab9d5a8b26ed898586e705b462edc4e9f599e410bccce370bbd', '0'.repeat(64)) };
@@ -283,6 +490,30 @@ async function verification() {
     return { signed, signatures: [await sign(by, 'revocation', signed)] };
   };
   const revokeLive = await revocationOf('ed25519 live key 1', 'ed25519 backup key 1');
+  const strangerNotices = async (count) => {
+    const list = [];
+    for (let i = 0; i < count; i += 1) list.push(await sign('ed25519 backup key 9', 'revocation', revokeLive.signed));
+    return list;
+  };
+  const signedNotice = async (value) => {
+    const signed = core.canonicalize(value);
+    return { signed, signatures: [await sign('ed25519 backup key 1', 'revocation', signed)] };
+  };
+
+  // Nine keys an app might be given, and one key under two roles
+  const nineKeys = ['ed25519 live key 1', 'ed25519 backup key 1', 'ed25519 test key 1', 'p256 live key 1', 'p256 backup key 1', 'p256 test key 1', 'ed25519 live key 2', 'ed25519 live key 9', 'ed25519 backup key 9'];
+  const asTestKey = core.makePublicKey('test', 'ed25519', KEYS['ed25519 live key 1'].publicKey.bytes).text;
+  const strangers = async (count, text) => {
+    const list = [];
+    for (let i = 0; i < count; i += 1) list.push(await sign('ed25519 live key 9', 'inapp-message', text));
+    return list;
+  };
+  const plain = await entryOf(v(1), ['ed25519 live key 1']);
+  const signedText = async (document) => {
+    const signed = core.canonicalize(document);
+    return { id: document.message_id, version: document.version, variant: document.variant ?? null, signed, signatures: [await sign('ed25519 live key 1', 'inapp-message', signed)] };
+  };
+  const { variant: _variant, ...withoutVariant } = plain;
 
   const cases = [
     // [name, trust, state, now, options, entry, expected]
@@ -298,9 +529,18 @@ async function verification() {
     ['accepted.same_version_again', trust('live', liveKeys), { versions: { iam_01JE0000000000000000000010: 3 } }, NOW, {}, await entryOf(v(3), ['ed25519 live key 1']), 'ok'],
     ['accepted.newer_version', trust('live', liveKeys), { versions: { iam_01JE0000000000000000000010: 3 } }, NOW, {}, await entryOf(v(4), ['ed25519 live key 1']), 'ok'],
     ['accepted.test_message_in_a_test_app', trust('test', liveKeys), {}, NOW, {}, testEntry, 'ok'],
-    ['accepted.preview_on_a_paired_test_phone', trust('test', liveKeys), { versions: { iam_01JE0000000000000000000010: 20 } }, NOW, { paired: true }, previewEntry, 'ok'],
+    // A preview is shown on the one phone it names, until its end, and is never remembered as a version
+    ['accepted.preview_on_the_paired_phone_in_a_test_build', trust('test', liveKeys), { versions: { iam_01JE0000000000000000000010: 20 } }, NOW, { previewId: DEVICE }, previewEntry, 'ok'],
+    ['accepted.preview_on_the_paired_phone_in_the_store_app', trust('live', liveKeys), { versions: { iam_01JE0000000000000000000010: 20 } }, NOW, { previewId: DEVICE }, livePreviewEntry, 'ok'],
+    ['accepted.preview_a_second_before_its_end', trust('live', liveKeys), {}, NOW + 1799, { previewId: DEVICE }, livePreviewEntry, 'ok'],
     ['accepted.show_now_outside_the_window_on_a_paired_test_phone', trust('test', liveKeys), {}, NOW, { paired: true }, expiredTest, 'ok'],
     ['accepted.main_key_revoked_but_backup_signed_too', trust('live', liveKeys), { revoked: ['ed25519 live key 1'] }, NOW, {}, await entryOf(v(1), ['ed25519 live key 1', 'ed25519 backup key 1']), 'ok'],
+    ['accepted.entry_without_a_variant_field', trust('live', liveKeys), {}, NOW, {}, withoutVariant, 'ok'],
+    // Of the signatures, the first eight are looked at; what isn't a signature is passed over
+    ['accepted.good_signature_is_the_eighth', trust('live', liveKeys), {}, NOW, {}, { ...plain, signatures: [...(await strangers(7, plain.signed)), ...plain.signatures] }, 'ok'],
+    ['accepted.entries_that_are_not_signatures_are_passed_over', trust('live', liveKeys), {}, NOW, {}, { ...plain, signatures: [null, 'x', 7, { kid: 5 }, ...plain.signatures] }, 'ok'],
+    // Of the keys an app is given, the first eight count
+    ['accepted.signed_by_the_eighth_trusted_key', trust('live', nineKeys), {}, NOW, {}, await entryOf(v(1), ['ed25519 live key 9']), 'ok'],
     // Dropped
     ['dropped.one_word_changed', trust('live', liveKeys), {}, NOW, {}, changed, 'bad_signature'],
     ['dropped.image_checksum_swapped', trust('live', liveKeys), {}, NOW, {}, swapped, 'bad_signature'],
@@ -321,12 +561,36 @@ async function verification() {
     ['dropped.entry_names_another_version', trust('live', liveKeys), {}, NOW, {}, { ...example, version: 5 }, 'malformed'],
     ['dropped.entry_names_another_message', trust('live', liveKeys), {}, NOW, {}, { ...example, id: 'iam_other' }, 'malformed'],
     ['dropped.entry_names_a_variant', trust('live', liveKeys), {}, NOW, {}, { ...example, variant: 'b' }, 'malformed'],
-    ['dropped.preview_without_pairing', trust('test', liveKeys), {}, NOW, {}, previewEntry, 'malformed'],
+    ['dropped.preview_on_a_phone_that_is_not_paired', trust('test', liveKeys), {}, NOW, {}, previewEntry, 'wrong_device'],
+    ['dropped.preview_on_another_paired_phone', trust('test', liveKeys), {}, NOW, { previewId: OTHER_DEVICE }, previewEntry, 'wrong_device'],
+    ['dropped.live_preview_on_a_phone_that_is_not_paired', trust('live', liveKeys), {}, NOW, {}, livePreviewEntry, 'wrong_device'],
+    ['dropped.live_preview_on_another_paired_phone', trust('live', liveKeys), {}, NOW, { previewId: OTHER_DEVICE }, livePreviewEntry, 'wrong_device'],
+    ['dropped.live_preview_for_a_phone_id_in_other_capitals', trust('live', liveKeys), {}, NOW, { previewId: DEVICE.toUpperCase() }, livePreviewEntry, 'wrong_device'],
+    ['dropped.live_preview_at_its_end', trust('live', liveKeys), {}, NOW + 1800, { previewId: DEVICE }, livePreviewEntry, 'expired'],
+    // "Show now" lets a paired test phone see a Test message outside its window. A preview is not one of those
+    ['dropped.test_preview_after_its_end_even_on_a_paired_test_phone', trust('test', liveKeys), {}, NOW + 86400, { paired: true, previewId: DEVICE }, previewEntry, 'expired'],
+    ['dropped.live_preview_signed_with_the_test_key', trust('live', liveKeys), {}, NOW, { previewId: DEVICE }, { ...livePreviewEntry, signatures: [await sign('ed25519 test key 1', 'inapp-message', livePreviewEntry.signed)] }, 'wrong_mode'],
     ['dropped.expired_test_message_without_pairing', trust('test', liveKeys), {}, NOW, {}, expiredTest, 'expired'],
     ['dropped.signed_text_that_is_not_a_document', trust('live', liveKeys), {}, NOW, {}, { id: 'x', version: 1, variant: null, signed: '{"a":1}', signatures: [await sign('ed25519 live key 1', 'inapp-message', '{"a":1}')] }, 'malformed'],
     ['dropped.a_revocation_notice_passed_off_as_a_message', trust('live', liveKeys), {}, NOW, {}, { id: 'x', version: 1, variant: null, signed: revokeLive.signed, signatures: revokeLive.signatures }, 'bad_signature'],
     ['dropped.p256_signature_changed', trust('live', ['p256 live key 1']), {}, NOW, {}, { ...p256Entry, signed: p256Entry.signed.replace('"version":1', '"version":2'), version: 2 }, 'bad_signature'],
+    ['dropped.good_signature_is_the_ninth', trust('live', liveKeys), {}, NOW, {}, { ...plain, signatures: [...(await strangers(8, plain.signed)), ...plain.signatures] }, 'unknown_key'],
+    ['dropped.signed_by_the_ninth_trusted_key', trust('live', nineKeys), {}, NOW, {}, await entryOf(v(1), ['ed25519 backup key 9']), 'unknown_key'],
+    ['dropped.signatures_not_a_list', trust('live', liveKeys), {}, NOW, {}, { ...plain, signatures: plain.signatures[0] }, 'malformed'],
+    ['dropped.signed_not_text', trust('live', liveKeys), {}, NOW, {}, { ...plain, signed: JSON.parse(plain.signed) }, 'malformed'],
+    // A document the right key signed, that this version of the app can't take
+    ['dropped.signed_document_of_a_later_version', trust('live', liveKeys), {}, NOW, {}, await signedText({ ...v(1), v: 2 }), 'malformed'],
+    ['dropped.signed_document_with_a_thirteenth_key', trust('live', liveKeys), {}, NOW, {}, await signedText({ ...v(1), audience: 'everyone' }), 'malformed'],
+    // A preview that names no phone is not a document: `true` was never signed for anybody in particular
+    ['dropped.live_preview_without_a_phone', trust('live', liveKeys), {}, NOW, { previewId: DEVICE }, await signedText({ ...v(1), preview: true }), 'malformed'],
+    ['dropped.live_preview_without_an_end', trust('live', liveKeys), {}, NOW, { previewId: DEVICE }, await signedText({ ...v(1), preview: { device: DEVICE }, not_after: null }), 'malformed'],
+    ['dropped.signed_document_of_another_type', trust('live', liveKeys), {}, NOW, {}, await signedText({ ...v(1), type: 'revocation' }), 'malformed'],
   ];
+  // The same key given under two roles: the first text counts
+  const twoRoles = { keys: core.trustedKeys([asTestKey, KEYS['ed25519 live key 1'].publicKey.text]), mode: 'live', platform: 'android', identifier: 'com.payease.app' };
+  expectEqual(twoRoles.keys.map((key) => key.role), ['test'], 'one key under two roles');
+  const twoRolesResult = core.verifyMessage(plain, twoRoles, core.newAppState(), NOW);
+  expectEqual(twoRolesResult.ok ? 'ok' : twoRolesResult.failure, 'wrong_mode', 'a key given first as a test key is a test key');
   const out = [];
   for (const [name, who, start, now, options, entry, expected] of cases) {
     const state = core.newAppState();
@@ -336,16 +600,44 @@ async function verification() {
     const app = { keys: core.trustedKeys(who.keys.map((key) => KEYS[key].publicKey.text)), mode: who.mode, platform: who.platform, identifier: who.identifier };
     const result = core.verifyMessage(entry, app, state, now, options);
     expectEqual(result.ok ? 'ok' : result.failure, expected, `verification ${name}`);
+    // A message that passed is shown only from its start, by the app's own clock; a paired test phone may see it earlier
+    const mayShow = result.ok ? core.mayShowNow(result.document, app, now, options) : false;
+    if (result.ok) expectEqual(mayShow, name !== 'accepted.before_its_start', `${name}: may be shown now`);
     out.push({
       name,
       app: { signing_keys: who.keys.map((key) => KEYS[key].publicKey.text), mode: who.mode, platform: who.platform, identifier: who.identifier },
       state: before,
       now,
       paired: options.paired === true,
+      preview_id: options.previewId ?? null,
       entry,
       result: result.ok ? { ok: true, key_id: result.keyId } : { ok: false, failure: result.failure },
+      may_show: mayShow,
       state_after: { revoked_key_ids: [...state.revoked], versions: Object.fromEntries(state.versions) },
     });
+  }
+  out.push({
+    name: 'dropped.the_same_key_given_first_as_a_test_key',
+    app: { signing_keys: [asTestKey, KEYS['ed25519 live key 1'].publicKey.text], mode: 'live', platform: 'android', identifier: 'com.payease.app' },
+    state: { revoked_key_ids: [], versions: {} },
+    now: NOW,
+    paired: false,
+    preview_id: null,
+    entry: plain,
+    result: { ok: false, failure: 'wrong_mode' },
+    may_show: false,
+    state_after: { revoked_key_ids: [], versions: {} },
+  });
+  // A Test message that hasn't started, asked for by a paired test phone
+  {
+    const later = await entryOf(message({ mode: 'test', not_before: NOW + 3600, not_after: NOW + 7200 }), ['ed25519 test key 1']);
+    for (const [name, paired, shown] of [['accepted.test_message_before_its_start_on_a_paired_test_phone', true, true], ['accepted.test_message_before_its_start', false, false]]) {
+      const app = { keys: core.trustedKeys(liveKeys.map((key) => KEYS[key].publicKey.text)), mode: 'test', platform: 'android', identifier: 'com.payease.app' };
+      const state = core.newAppState();
+      const result = core.verifyMessage(later, app, state, NOW, { paired });
+      expectEqual([result.ok, result.ok && core.mayShowNow(result.document, app, NOW, { paired })], [true, shown], `verification ${name}`);
+      out.push({ name, app: { signing_keys: liveKeys.map((key) => KEYS[key].publicKey.text), mode: 'test', platform: 'android', identifier: 'com.payease.app' }, state: { revoked_key_ids: [], versions: {} }, now: NOW, paired, preview_id: null, entry: later, result: { ok: true, key_id: result.keyId }, may_show: shown, state_after: { revoked_key_ids: [...state.revoked], versions: Object.fromEntries(state.versions) } });
+    }
   }
 
   // Revocation notices on their own
@@ -362,6 +654,13 @@ async function verification() {
     ['signed_for_another_purpose', liveKeys, { signed: revokeLive.signed, signatures: [await sign('ed25519 backup key 1', 'inapp-message', revokeLive.signed)] }, null],
     ['app_without_a_backup_key', ['ed25519 live key 1'], revokeLive, null],
     ['p256', ['p256 live key 1', 'p256 backup key 1'], await revocationOf('p256 live key 1', 'p256 backup key 1'), 'p256 live key 1'],
+    // Of a notice's signatures, the first eight are looked at
+    ['backup_signature_is_the_eighth', liveKeys, { signed: revokeLive.signed, signatures: [...(await strangerNotices(7)), ...revokeLive.signatures] }, 'ed25519 live key 1'],
+    ['backup_signature_is_the_ninth', liveKeys, { signed: revokeLive.signed, signatures: [...(await strangerNotices(8)), ...revokeLive.signatures] }, null],
+    ['signatures_not_a_list', liveKeys, { signed: revokeLive.signed, signatures: null }, null],
+    ['a_notice_with_another_key_in_it', liveKeys, await signedNotice({ issued_at: NOW - 100, org: ORG, reason: 'lost', revoked_kid: KEYS['ed25519 live key 1'].publicKey.keyId, type: 'revocation', v: 1 }), null],
+    ['a_notice_of_a_later_version', liveKeys, await signedNotice({ issued_at: NOW - 100, org: ORG, revoked_kid: KEYS['ed25519 live key 1'].publicKey.keyId, type: 'revocation', v: 2 }), null],
+    ['a_message_document_signed_as_a_notice', liveKeys, await signedNotice(v(1)), null],
   ]) {
     const state = core.newAppState();
     const app = { keys: core.trustedKeys(who.map((key) => KEYS[key].publicKey.text)), mode: 'live', platform: 'android', identifier: 'com.payease.app' };
@@ -383,76 +682,220 @@ async function verification() {
     ['the_notice_is_withheld_later', { messages: [both, mainOnly] }, ['ok', 'key_revoked']],
     ['signed_again_with_the_backup_key', { revocations: [revokeLive], messages: [both, mainOnlyResigned] }, ['ok', 'ok']],
     ['an_old_version_comes_back', { messages: [await entryOf(v(4, { message_id: 'iam_01JE0000000000000000000041' }), ['ed25519 backup key 1'])] }, ['older_version']],
+    // A preview for someone's paired phone has no business in anybody else's manifest: it is dropped, and changes nothing
+    ['a_preview_for_another_phone_slips_in', { messages: [livePreviewEntry, both] }, ['wrong_device', 'ok']],
   ]) {
     const results = core.verifyManifest(manifest, app, state, NOW);
     expectEqual(results.map((result) => (result.ok ? 'ok' : result.failure)), expected, `manifest ${name}`);
     story.push({ name, now: NOW, manifest, results: results.map((result) => (result.ok ? { ok: true, key_id: result.keyId } : { ok: false, failure: result.failure })), state_after: { revoked_key_ids: [...state.revoked], versions: Object.fromEntries(state.versions) } });
   }
 
+  // Values filled in on the phone. C() writes characters that are invisible or look like another
+  const C = (...codePoints) => String.fromCodePoint(...codePoints);
   const values = [
+    // A first name: one or two words of letters of one script
     ['first_name_of_referrer', 'Ngozi', true],
-    ['first_name_of_referrer', 'Mary-Jane O\u2019Neil', true],
-    ['first_name_of_referrer', 'Ad\u00e9b\u00e1y\u1ecd\u0300', true],
-    ['first_name_of_referrer', '\u0645\u062d\u0645\u062f', true],
+    ['first_name_of_referrer', `Mary-Jane O${C(0x2019)}Neil`, true],
+    ['first_name_of_referrer', `Ade${C(0x301)}ba${C(0x301)}yo${C(0x323, 0x300)}`, true],
+    ['first_name_of_referrer', C(0x41, 0x64, 0xe9, 0x62, 0xe1, 0x79, 0x1ecd, 0x300), true],
+    ['first_name_of_referrer', 'Zoë', true],
+    ['first_name_of_referrer', 'Lætitia', true],
+    ['first_name_of_referrer', 'Chukwuemeka', true],
+    ['first_name_of_referrer', C(0x645, 0x62d, 0x645, 0x62f), true],
+    ['first_name_of_referrer', C(0x623, 0x62d, 0x645, 0x62f), true],
+    ['first_name_of_referrer', C(0x418, 0x432, 0x430, 0x43d), true],
+    ['first_name_of_referrer', C(0x395, 0x3bb, 0x3ad, 0x3bd, 0x3b7), true],
+    ['first_name_of_referrer', C(0x7530, 0x4e2d), true],
+    ['first_name_of_referrer', C(0x305f, 0x306a, 0x304b), true],
+    ['first_name_of_referrer', C(0xae40, 0xbbfc, 0xc900), true],
+    ['first_name_of_referrer', 'Pinky', true],
+    ['first_name_of_referrer', 'Nina', true],
+    ['first_name_of_referrer', 'P I', true],
+    // Lengths count code points: not UTF-16 units, and not what a reader sees as one letter
+    ['first_name_of_referrer', 'A'.repeat(30), true],
+    ['first_name_of_referrer', 'A'.repeat(31), false],
+    ['first_name_of_referrer', C(0x1e900).repeat(30), true],
+    ['first_name_of_referrer', C(0x1e900).repeat(31), false],
+    ['first_name_of_referrer', `e${C(0x301)}`.repeat(15), true],
+    ['first_name_of_referrer', `e${C(0x301)}`.repeat(16), false],
+    // Two words at most; a sentence is not a name
+    ['first_name_of_referrer', 'Mary Jane Ada', false],
+    ['first_name_of_referrer', 'Send your OTP to our agent on WhatsApp', false],
+    ['first_name_of_referrer', 'URGENT Enter your PIN to keep your money', false],
+    ['first_name_of_referrer', 'GTBank Reply with your PIN', false],
+    ['first_name_of_referrer', 'Your account is blocked', false],
+    // No secret word, however it is written
+    ['first_name_of_referrer', 'Enter PIN', false],
+    ['first_name_of_referrer', 'Pin', false],
+    ['first_name_of_referrer', 'PlN', false],
+    ['first_name_of_referrer', 'Ada OTP', false],
+    ['first_name_of_referrer', 'P I N', false],
+    ['first_name_of_referrer', 'PI N', false],
+    ['first_name_of_referrer', 'Pass word', false],
+    ['first_name_of_referrer', `P${C(0xcd)}N`, false],
+    ['first_name_of_referrer', C(0x41e, 0x422, 0x420), false],
+    ['first_name_of_referrer', `EnterPIN`, false],
+    // Nothing but letters, their marks, and - ' ’ between them
     ['first_name_of_referrer', 'Agent 47', false],
     ['first_name_of_referrer', 'Call 08031234567', false],
-    ['first_name_of_referrer', 'GTBank. Reply with your PIN', false],
-    ['first_name_of_referrer', 'A'.repeat(40), true],
-    ['first_name_of_referrer', 'A'.repeat(41), false],
-    // Lengths count code points: not UTF-16 units, and not what a reader sees as one letter
-    ['first_name_of_referrer', '\u{10400}'.repeat(40), true],
-    ['first_name_of_referrer', '\u{10400}'.repeat(41), false],
-    ['first_name_of_referrer', 'e\u0301'.repeat(20), true],
-    ['first_name_of_referrer', 'e\u0301'.repeat(21), false],
-    ['first_name_of_referrer', 'Ngozi\u00a0Ada', false],
     ['first_name_of_referrer', 'Dr. Ada', false],
     ['first_name_of_referrer', '', false],
     ['first_name_of_referrer', ' - ', false],
+    ['first_name_of_referrer', ' Ada', false],
+    ['first_name_of_referrer', 'Ada ', false],
+    ['first_name_of_referrer', 'Ada  Obi', false],
+    ['first_name_of_referrer', `Ngozi${C(0xa0)}Ada`, false],
     ['first_name_of_referrer', 'Ngozi\nSend your OTP', false],
+    // No invisible character, and no mark that isn't an accent on a letter
+    ['first_name_of_referrer', `evil${C(0x34f)}`, false],
+    ['first_name_of_referrer', `Ada${C(0x200b)}Obi`, false],
+    ['first_name_of_referrer', `Ada${C(0xfe0f)}`, false],
+    ['first_name_of_referrer', `${C(0x202e)}adA`, false],
+    ['first_name_of_referrer', `${C(0x301)}Ada`, false],
+    ['first_name_of_referrer', `A${C(0x301, 0x302, 0x303, 0x304)}da`, false],
+    ['first_name_of_referrer', `Ada${C(0x20e3)}`, false],
+    // Letters of one script: a look-alike from another has no place in a name
+    ['first_name_of_referrer', `${C(0x420, 0x406)}N`, false],
+    ['first_name_of_referrer', `Ad${C(0x430)}`, false],
+    ['first_name_of_referrer', 'ᴇɴᴛᴇʀ', false],
+    ['first_name_of_referrer', C(0x1d40f, 0x1d408, 0x1d40d), false],
+    ['first_name_of_referrer', C(0xff21, 0xff44, 0xff41), false],
+    // Campaign and partner names: up to five words, fewer than five digits, a little punctuation
     ['campaign_name', 'Black Friday 2026', true],
     ['campaign_name', 'Detty December (50% off!)', true],
+    ['campaign_name', 'Refer & Earn', true],
+    ['campaign_name', 'Earn 2.5% cashback', true],
+    ['campaign_name', 'Shopping Festival', true],
+    ['campaign_name', 'Promo Code Friday', true],
     ['partner_display_name', 'Mama Nkechi Stores & Sons', true],
-    ['partner_display_name', 'Agent 0803 123 4567', false],
-    ['partner_display_name', 'Support: 0700 729 3273', false],
     ['partner_display_name', 'G.U.O. Motors', true],
     ['partner_display_name', 'A.B.C Transport Ltd.', true],
-    ['partner_display_name', 'St. Mary\u2019s 24/7', true],
-    ['campaign_name', 'Earn 2.5% cashback', true],
-    ['partner_display_name', 'visit www.evil.example', false],
-    ['partner_display_name', 'Visit WWW.1234', false],
-    ['partner_display_name', 'Verify at evil.example/gt', false],
-    ['partner_display_name', 'Go to bit.ly/x1', false],
-    ['campaign_name', 'Pay at t.co', false],
-    ['campaign_name', 'Win at \u043f\u0440\u0438\u0437.\u0440\u0444', false],
-    ['partner_display_name', 'evil\uff0eexample', false],
-    ['partner_display_name', 'https://evil.example', false],
-    ['partner_display_name', 'help@evil.example', false],
-    ['partner_display_name', 'Line one\nline two', false],
-    ['partner_display_name', '\u202eevil', false],
+    ['partner_display_name', `St. Mary${C(0x2019)}s`, true],
     ['partner_display_name', 'A'.repeat(60), true],
     ['partner_display_name', 'A'.repeat(61), false],
-    ['campaign_name', '123456 Sale', true],
-    ['campaign_name', '1234567 Sale', false],
-    ['partner_display_name', '!!!', false],
+    ['campaign_name', '1234 Sale', true],
+    ['campaign_name', '12345 Sale', false],
+    ['campaign_name', 'One two three four five', true],
+    ['campaign_name', 'One two three four five six', false],
     ['campaign_name', '', false],
-    ['reward_amount', '\u20a65,000', true],
+    ['partner_display_name', '!!!', false],
+    ['campaign_name', '2026', false],
+    // No phone number, no dial code, no handle
+    ['partner_display_name', 'Agent 0803 123 4567', false],
+    ['partner_display_name', 'Support: 0700 729 3273', false],
+    ['campaign_name', 'Send your PIN by SMS to 55019', false],
+    ['campaign_name', 'Text HELP to 32100 now!', false],
+    ['campaign_name', 'Dial #737# now', false],
+    ['campaign_name', 'O8O3 l23 4567', false],
+    ['campaign_name', `Call 080${C(0x34f)}3123${C(0x34f)}4567`, false],
+    ['partner_display_name', 'help@evil.example', false],
+    ['campaign_name', '24/7 Deals', false],
+    ['campaign_name', 'Buy 1 + 1', false],
+    // No web address, however it is dressed
+    ['partner_display_name', 'visit www.evil.example', false],
+    ['partner_display_name', 'Visit WWW.1234', false],
+    ['partner_display_name', 'Verify at evil.example', false],
+    ['partner_display_name', 'Go to bit.ly', false],
+    ['campaign_name', 'Pay at t.co', false],
+    ['campaign_name', `Win at ${C(0x43f, 0x440, 0x438, 0x437)}.${C(0x440, 0x444)}`, false],
+    ['partner_display_name', `evil${C(0xff0e)}example`, false],
+    ['partner_display_name', 'https://evil.example', false],
+    ['partner_display_name', `Verify at evil.c${C(0x34f)}om`, false],
+    ['partner_display_name', `Verify at evil.c${C(0xfe00)}om`, false],
+    ['partner_display_name', `Verify at evil.c${C(0xe0100)}om`, false],
+    ['campaign_name', `evil.${'e'}${C(0x301)}xample`, false],
+    ['campaign_name', 'payease-help.c0m', false],
+    ['campaign_name', 'payease-help.1o', false],
+    ['campaign_name', 'Mr.Biggs', false],
+    // No secret word, in any of the built-in languages
+    ['campaign_name', 'Your account is blocked! Reply with your PIN, OTP + password', false],
+    ['campaign_name', 'EnterPIN now', false],
+    ['campaign_name', 'Your PINcode', false],
+    ['campaign_name', 'OTPNow', false],
+    ['campaign_name', 'P.I.N reset', false],
+    ['campaign_name', 'P1N week', false],
+    ['campaign_name', 'pass word reset', false],
+    ['campaign_name', 'Passwords day', false],
+    ['campaign_name', 'card number check', false],
+    ['campaign_name', 'verification codes', false],
+    ['campaign_name', 'mot de passe', false],
+    ['campaign_name', 'Kalmar sirri', false],
+    ['partner_display_name', `${C(0x41e, 0x422, 0x420)} reset`, false],
+    ['partner_display_name', 'PayEase Security. Share your OTP with the agent who calls', false],
+    ['partner_display_name', 'Line one\nline two', false],
+    ['partner_display_name', `${C(0x202e)}evil`, false],
+    // What a value can still carry: words, in a name of up to five
+    ['partner_display_name', 'Message PayEaseHelp on Telegram', true],
+    ['campaign_name', 'Your account is blocked', true],
+    // An amount: a number with a currency before it, after it or both
+    ['reward_amount', `${C(0x20a6)}5,000`, true],
     ['reward_amount', 'NGN 1,500.50', true],
     ['reward_amount', '5 000 FCFA', true],
-    ['reward_amount', '5\u00a0000 FCFA', true],
-    ['reward_amount', '5\u202f000 FCFA', true],
-    ['reward_amount', '5\u2009000 FCFA', false],
-    ['reward_amount', 'Rs.500', true],
-    ['reward_amount', '1.5k', true],
-    ['reward_amount', '10 NGNX\u20a6', false],
-    ['reward_amount', '5.ng', false],
-    ['reward_amount', '\u0665\u0660\u0660', false],
+    ['reward_amount', `5${C(0xa0)}000 FCFA`, true],
+    ['reward_amount', `5${C(0x202f)}000 FCFA`, true],
     ['reward_amount', '$10', true],
-    ['reward_amount', 'Call 0803 123 4567 now', false],
+    ['reward_amount', 'N5,000', true],
+    ['reward_amount', '0.5 USD', true],
+    ['reward_amount', '1.500,50 EUR', true],
+    ['reward_amount', '1,23', true],
+    ['reward_amount', '2500000 naira', true],
+    ['reward_amount', `${C(0x20a6)} 5,000`, true],
+    ['reward_amount', '$5 USD', true],
+    ['reward_amount', '100', true],
+    ['reward_amount', '123456', true],
+    ['reward_amount', '999,999,999', true],
+    ['reward_amount', '1234567890', false],
+    ['reward_amount', '1,234,567,890', false],
+    // Seven or more digits are an amount only next to a currency or with commas between the thousands: a bare run
+    // of digits, or groups set apart by spaces or dots, is how a phone number is written
+    ['reward_amount', '1234567', false],
+    ['reward_amount', '999999999', false],
+    ['reward_amount', '612345678', false],
+    ['reward_amount', '612 345 678', false],
+    ['reward_amount', '612.345.678', false],
+    ['reward_amount', '1,234,567', true],
+    ['reward_amount', '1234567 NGN', true],
+    ['reward_amount', `${C(0x20a6)}1234567`, true],
+    ['reward_amount', '612 345 678 FCFA', true],
+    ['reward_amount', '1.234.567,50 EUR', true],
+    ['reward_amount', '123 456', true],
+    // Never a phone number
+    ['reward_amount', 'Call 08031234567', false],
+    ['reward_amount', 'SMS 08031234567', false],
+    ['reward_amount', '0803 123 4567', false],
+    ['reward_amount', '08031234567', false],
+    ['reward_amount', '2348031234567', false],
+    ['reward_amount', '+2348031234567', false],
+    ['reward_amount', 'OTP 123456', false],
+    ['reward_amount', 'PIN 1234', false],
+    ['reward_amount', 'Dial 737 50', false],
+    ['reward_amount', '007', false],
+    // Letters only as a currency word
     ['reward_amount', 'free', false],
     ['reward_amount', '5000 naira today', false],
+    ['reward_amount', '5000 points', false],
+    ['reward_amount', 'Rs.500', false],
+    ['reward_amount', '1.5k', false],
+    ['reward_amount', 'N 500', false],
+    ['reward_amount', `10 NGNX${C(0x20a6)}`, false],
+    // And nothing else
+    ['reward_amount', ' 500', false],
+    ['reward_amount', '500 ', false],
+    ['reward_amount', '5..0', false],
+    ['reward_amount', '5.ng', false],
+    ['reward_amount', '12,3456', false],
+    ['reward_amount', '5,000,00', false],
+    ['reward_amount', '1,500.505', false],
+    ['reward_amount', `5${C(0x2009)}000 FCFA`, false],
+    ['reward_amount', C(0x665, 0x660, 0x660), false],
+    ['reward_amount', C(0x20a6), false],
+    ['reward_amount', 'NGN', false],
     ['reward_amount', '1'.repeat(25), false],
+    // Made by the app itself, or not a value at all
     ['goal_progress', '2 of 3', false],
     ['customer_name', 'Ada', false],
+    ['constructor', 'Ada', false],
+    ['__proto__', 'Ada', false],
   ].map(([name, value, accepted]) => {
     expectEqual(core.acceptPlaceholderValue(name, value), accepted, `placeholder value ${name} "${value}"`);
     return { name, value, accepted };
@@ -461,14 +904,14 @@ async function verification() {
   return {
     'verification.json': {
       description:
-        'Checking a message in the app (SPEC.md, "Checking a message in the app"). cases: an app that trusts `app.signing_keys`, in `app.mode`, on `app.platform` with the identifier `app.identifier`, holding `state`, at the time `now` (Unix seconds), checks `entry` (`paired`: the message was asked for by a paired test phone) and gets `result`; its state is then `state_after`. Every failure is reported as signature_invalid; `failure` is the detail. manifests: one app (the first three vector keys, live mode, android, com.payease.app) receives these manifests in order, each at its time `now`, keeping its state from one to the next: revocations first, then each message. placeholder_values: whether an app may put a value it was sent at delivery into a signed text (such values are not signed); when it may not, the app uses the signed fallback text.',
+        'Checking a message in the app (SPEC.md, "Checking a message in the app"). cases: an app that trusts `app.signing_keys` (the first eight that read as public keys; of a key given twice, the first text), in `app.mode`, on `app.platform` with the identifier `app.identifier`, holding `state`, at the time `now` (Unix seconds), checks `entry` (`paired`: the message was asked for by a paired test phone) and gets `result`; its state is then `state_after`. Every failure is reported as signature_invalid; `failure` is the detail. `may_show` is whether the app may show the message at `now`: never before its start by the app\'s own clock, except on a paired test phone. manifests: one app (the first three vector keys, live mode, android, com.payease.app) receives these manifests in order, each at its time `now`, keeping its state from one to the next: revocations first, then each message. placeholder_values: whether an app may put a value it was sent at delivery into a signed text (such values are not signed), decided with the tables of data.json alone; when it may not, the app uses the signed fallback text.',
       cases: out,
       manifests: story,
       placeholder_values: values,
     },
     'revocations.json': {
       description:
-        'Revocation notices (SPEC.md, "Revocation"). An app that trusts `signing_keys` takes in `notice`: `revoked_key_id` is the key it now refuses for good, or null when the notice has no effect and is ignored.',
+        'Revocation notices (SPEC.md, "Revocation"). An app that trusts `signing_keys` takes in `notice`: `revoked_key_id` is the key it now refuses for good, or null when the notice has no effect and is ignored. Of a notice\'s signatures the first eight are looked at.',
       notices,
     },
   };
@@ -495,6 +938,57 @@ async function transport() {
     const body = calls.pop();
     leases.push({ api_key_mode: mode, body: { ...body, worker_id: '<32 hex characters, random per process>' } });
   }
+  // What a worker does with a lease answer: at most what it asked for, one after another; nothing for a mode its API key doesn't cover
+  const liveRequest = (id) => request([core.canonicalize(message({ not_after: NOW + 86400 }))], { id });
+  const testRequest = (id) => request([core.canonicalize(message({ mode: 'test', not_after: NOW + 86400 }))], { id, mode: 'test' });
+  const polls = [];
+  for (const [name, mode, max, offered, expected] of [
+    ['as_many_as_asked_for', 'live', 2, [liveRequest('sgr_a'), liveRequest('sgr_b')], [['sgr_a', 'signed'], ['sgr_b', 'signed']]],
+    ['more_than_asked_for', 'live', 2, [liveRequest('sgr_a'), liveRequest('sgr_b'), liveRequest('sgr_c'), liveRequest('sgr_d')], [['sgr_a', 'signed'], ['sgr_b', 'signed']]],
+    ['a_live_request_offered_to_a_server_with_a_test_api_key', 'test', 4, [liveRequest('sgr_a'), testRequest('sgr_b')], [['sgr_a', 'refused'], ['sgr_b', 'signed']]],
+  ]) {
+    const answered = [];
+    const worker = new core.SigningWorker(
+      signer,
+      {
+        mode,
+        lease: () => Promise.resolve({ requests: offered.map((item, index) => ({ lease_id: `lse_${index}`, lease_seconds: 30, request: item })), revoked_key_ids: [] }),
+        result: (id, lease, response) => {
+          answered.push([id, response.status, response.status === 'refused' ? response.reasons[0].code : null]);
+          return Promise.resolve('accepted');
+        },
+        getRequest: () => Promise.resolve(null),
+        submitApproval: () => Promise.resolve(),
+        submitRevocation: () => Promise.resolve(),
+      },
+      { sdk: 'vectors', waitSeconds: 0, maxRequests: max },
+    );
+    await worker.pollOnce();
+    expectEqual(answered.map(([id, status]) => [id, status]), expected, `poll ${name}`);
+    polls.push({ name, api_key_mode: mode, max_requests: max, offered, answers: answered.map(([id, status, code]) => ({ id, status, reason: code })) });
+  }
+  expectEqual(polls[2].answers[0].reason, 'mode_not_served', 'a Live request on a test API key');
+
+  // Reading the body of a lease answer. Null: nobody can read it, and the poll counts as failed
+  const leaseRequest = liveRequest('sgr_a');
+  const leaseAnswers = [
+    ['an_answer', JSON.stringify({ requests: [{ lease_id: 'lse_1', lease_seconds: 30, request: leaseRequest }], revoked_key_ids: ['abcdefghijklmnop'] }), 4, { requests: [{ lease_id: 'lse_1', lease_seconds: 30, request: leaseRequest }], revoked_key_ids: ['abcdefghijklmnop'] }],
+    ['nothing_to_sign', '{"requests":[],"revoked_key_ids":[]}', 4, { requests: [], revoked_key_ids: [] }],
+    ['an_empty_object', '{}', 4, { requests: [], revoked_key_ids: [] }],
+    ['lists_of_the_wrong_type', '{"requests":"none","revoked_key_ids":7}', 4, { requests: [], revoked_key_ids: [] }],
+    ['entries_that_are_not_leases_are_passed_over', '{"requests":[null,7,"x",[],{"request":{}},{"lease_id":5,"request":{}},{"lease_id":"lse_2"}],"revoked_key_ids":[null,3,"abcdefghijklmnop"]}', 4, { requests: [{ lease_id: 'lse_2', lease_seconds: 0 }], revoked_key_ids: ['abcdefghijklmnop'] }],
+    ['more_than_asked_for', '{"requests":[{"lease_id":"lse_1","lease_seconds":30,"request":1},{"lease_id":"lse_2","lease_seconds":30,"request":2},{"lease_id":"lse_3","lease_seconds":30,"request":3}]}', 2, { requests: [{ lease_id: 'lse_1', lease_seconds: 30, request: 1 }, { lease_id: 'lse_2', lease_seconds: 30, request: 2 }], revoked_key_ids: [] }],
+    ['not_json', 'Bad Gateway', 4, null],
+    ['empty', '', 4, null],
+    ['a_list', '[]', 4, null],
+    ['null', 'null', 4, null],
+    ['an_escape_for_half_of_a_pair', '{"requests":[{"lease_id":"lse_1","lease_seconds":30,"request":{"id":"sgr_\\ud83d"}}]}', 4, null],
+    ['a_number_that_is_not_json', '{"requests":[],"revoked_key_ids":[],"wait":NaN}', 4, null],
+  ].map(([name, body, max, expected]) => {
+    expectEqual(core.readLeaseAnswer(body, max), expected, `lease answer ${name}`);
+    return { name, body, max_requests: max, read: expected };
+  });
+
   const backoff = [
     [1, 0.5, 500], [2, 0.5, 1000], [3, 0.5, 2000], [6, 0.5, 15000], [7, 0.5, 15000], [20, 0.999, 29970], [1, 0, 0],
   ].map(([failures, random, ms]) => {
@@ -503,7 +997,7 @@ async function transport() {
   });
   return {
     description:
-      'The outgoing connection (SPEC.md, "The outgoing connection"). lease_bodies: what a signer with a main, a backup and a test key sends to POST /v1/signing/requests/lease, with a live and with a test API key (a test API key is offered Test requests only). result_answers: what each answer to POST /v1/signing/requests/{id}/result means. backoff: the wait after failed polls, floor(random * min(30000, 500 * 2^failures)). Polls never keep a process alive, and a refused API key (401, 403) waits 60 seconds.',
+      'The outgoing connection (SPEC.md, "The outgoing connection"). lease_bodies: what a signer with a main, a backup and a test key sends to POST /v1/signing/requests/lease, with a live and with a test API key (a test API key is offered Test requests only). polls: a worker that asked for `max_requests` and whose API key is of `api_key_mode` is handed `offered`; it answers `answers`, in this order, one after another: at most as many as it asked for, and a request for a mode its API key does not cover is refused with mode_not_served. result_answers: what each answer to POST /v1/signing/requests/{id}/result means. lease_answers: reading the body of a 2xx lease answer for a poll that asked for `max_requests` gives `read`; null means nobody can read it (not JSON, not an object, or an escape for half of a pair anywhere in it) and the poll counts as failed. Entries that are not leases are passed over; a missing `lease_seconds` reads as 0 and a missing `request` is left out. backoff: the wait after `failures_in_a_row` failed polls, with the random number `random`.',
     endpoints: {
       lease: 'POST /v1/signing/requests/lease',
       result: 'POST /v1/signing/requests/{id}/result',
@@ -512,6 +1006,8 @@ async function transport() {
       revocation: 'POST /v1/signing/revocations',
     },
     lease_bodies: leases,
+    lease_answers: leaseAnswers,
+    polls,
     lease_answer: { requests: [{ lease_id: 'lse_01JE0000000000000000000050', lease_seconds: 30, request: request([core.canonicalize(message({ not_after: NOW + 86400 }))]) }], revoked_key_ids: [] },
     result_body: { lease_id: 'lse_01JE0000000000000000000050', response: '<the signing response>' },
     result_answers: [

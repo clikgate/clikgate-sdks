@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // The standalone Clikgate Signing Service, as a program: `clikgate-signing-service` (see service/index.ts for the
 // environment it reads).
+import { redact } from '../rules-file.js';
 import { startService } from './index.js';
 
 startService()
@@ -14,7 +15,7 @@ startService()
     process.once('SIGINT', stop);
   })
   .catch((error: unknown) => {
-    // Configuration problems are said plainly; a key never appears in them
-    console.error(error instanceof Error ? error.message : 'The signing service could not start');
+    // Configuration problems are said plainly; a key never appears in them, whatever went wrong and wherever
+    console.error(redact(error instanceof Error ? error.message : 'The signing service could not start'));
     process.exit(1);
   });

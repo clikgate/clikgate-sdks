@@ -12,7 +12,7 @@ const live = key('ed25519 live key 1');
 const testKey = key('ed25519 test key 1');
 const REQUEST_KEY = `cgrk_${'a2'.repeat(26)}`;
 const utf8 = (text: string): Uint8Array => new TextEncoder().encode(text);
-const document = canonicalize({ v: 1, type: 'inapp_message', org: ORG, mode: 'live', apps: 'all', message_id: 'iam_1', version: 1, variant: null, preview: false, not_before: null, not_after: null, message: { schema_version: 1 } });
+const document = canonicalize({ v: 1, type: 'inapp_message', org: ORG, mode: 'live', apps: 'all', message_id: 'iam_1', version: 1, variant: null, preview: false, not_before: null, not_after: NOW + 86400, message: { schema_version: 1 } });
 const body = JSON.stringify({ protocol: 1, id: 'sgr_1', purpose: 'publish', organization_id: ORG, mode: 'live', created_at: NOW, expires_at: NOW + 900, publisher: { type: 'user', email: 'ada@payease.com', role: 'marketing' }, approver: null, documents: [document] });
 const env = { CLIKGATE_SIGNING_KEY: live.secretText, CLIKGATE_SIGNING_TEST_KEY: testKey.secretText, CLIKGATE_SIGNING_REQUEST_KEY: REQUEST_KEY };
 const now = (): number => NOW * 1000;

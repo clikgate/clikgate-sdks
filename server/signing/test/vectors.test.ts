@@ -1,4 +1,5 @@
-// Runs every vector file against the core, the way a port does: this is the runner to copy.
+// Runs every vector file against the core, the way a port does: this is the runner to copy. Every section of every
+// file is read here; a port that copies it checks all of them.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
@@ -6,12 +7,15 @@ import {
   KeyError,
   RulesError,
   SigningWorker,
+  TABLE_VERSION,
+  UNICODE_VERSION,
   acceptPlaceholderValue,
   acceptRevocation,
   addressAllowed,
   backoffMs,
   blockedWords,
   canonicalize,
+  chatText,
   checkMessage,
   checkRequestSignature,
   clientAddress,
@@ -21,13 +25,19 @@ import {
   documentsDigest,
   domainAllowed,
   ecdsaDerToRaw,
+  ecdsaRawToDer,
   fold,
   isCanonicalNumber,
+  isClikgateLinkHost,
+  isEmail,
+  isSharedSuffix,
   loadRules,
   lowS,
+  localSigningKey,
   makePublicKey,
   makeSecretKey,
   formatSecretKey,
+  mayShowNow,
   newAppState,
   parseCanonical,
   parsePublicKey,
@@ -41,12 +51,15 @@ import {
   readAppLink,
   readAppPath,
   readDomainPattern,
+  readLeaseAnswer,
   readMessageDocument,
   readPathPattern,
   readRevocationNotice,
+  readServiceAddress,
   readSetupCheck,
   readVaultReference,
   readWebAddress,
+  redact,
   routeHandler,
   schemeOf,
   secretRequestRules,
@@ -54,7 +67,11 @@ import {
   signAwsRequest,
   signDocument,
   signingInput,
+  splitKeyList,
+  textDirection,
   trustedKeys,
+  valueLetterBase,
+  valueSecretWords,
   verifyDocument,
   verifyManifest,
   verifyMessage,
@@ -62,6 +79,7 @@ import {
   type CanonicalValue,
 } from '../src/index.js';
 import { encodeSigningKey, readPublicKey } from '../src/browser/keygen.js';
+import * as data from '../src/data.js';
 import { KEYS, key, vectors } from './helpers.js';
 
 const utf8 = (text: string): Uint8Array => new TextEncoder().encode(text);
@@ -97,6 +115,7 @@ test('canonical.json', () => {
   for (const item of file.invalid) assert.equal(codeOf(() => parseCanonical(item.text)), item.error, item.name);
   for (const item of file.invalid_bytes) assert.equal(codeOf(() => parseCanonical(new Uint8Array(Buffer.from(item.bytes_base64, 'base64')))), item.error, item.name);
   for (const item of file.sizes) assert.equal(codeOf(() => parseCanonical(`"${item.unit.repeat(item.times)}"`)), item.error ?? 'accepted', item.name);
+  for (const item of file.byte_sizes) assert.equal(codeOf(() => parseCanonical(new Uint8Array(item.times).fill(item.byte))), item.error, item.name);
   for (const item of file.numbers) assert.equal(isCanonicalNumber(item.literal), item.canonical, item.literal);
   const special: Record<string, number> = { NaN: Number.NaN, Infinity: Number.POSITIVE_INFINITY, '-0': -0, '0.30000000000000004': 0.1 + 0.2, '9007199254740992': 9007199254740992 };
   for (const item of file.writer_refuses) {
@@ -138,8 +157,15 @@ test('signatures.json', async () => {
   for (const item of file.ecdsa_der) {
     const raw = ecdsaDerToRaw(fromHex(item.der_hex));
     assert.equal(raw === null ? null : hex(raw), item.raw_hex, item.name);
+    if (raw !== null) assert.equal(hex(ecdsaRawToDer(raw)), item.der_hex, item.name);
   }
   for (const item of file.low_s) assert.equal(hex(lowS(fromHex(item.signature_hex))), item.low_s_hex);
+  // The known answers of the primitives: check the platform's library with these before anything else
+  const ed = localSigningKey(makeSecretKey('live', 'ed25519', fromHex(file.raw_ed25519.seed_hex)));
+  assert.equal(hex(ed.publicKey.bytes), file.raw_ed25519.public_hex);
+  assert.equal(hex(await ed.sign(fromHex(file.raw_ed25519.message_hex))), file.raw_ed25519.signature_hex);
+  const ec = publicKeyOf(makeSecretKey('live', 'p256', fromHex(file.raw_p256.scalar_hex)));
+  assert.equal(hex(ec.bytes), file.raw_p256.public_hex);
 });
 
 test('documents.json', () => {
@@ -175,9 +201,83 @@ test('browser-keygen.json', async () => {
   }
 });
 
+test('data.json and fold.json', () => {
+  // The tables a port uses are these files. Here the reference's own tables are held to them, one by one
+  const file = vectors('data.json');
+  const foldFile = vectors('fold.json');
+  assert.equal(file.unicode_version, UNICODE_VERSION);
+  assert.equal(file.table_version, TABLE_VERSION);
+  assert.equal(foldFile.unicode_version, UNICODE_VERSION);
+  assert.equal(foldFile.table_version, TABLE_VERSION);
+  assert.deepEqual(foldFile.remove, data.FOLD_REMOVE);
+  assert.equal(Object.keys(foldFile.map).length, data.FOLD_MAP.size);
+  for (const [from, to] of Object.entries(foldFile.map as Record<string, string>)) {
+    const expected = String.fromCodePoint(...to.split(' ').map((item) => parseInt(item, 16)));
+    assert.equal(data.FOLD_MAP.get(parseInt(from, 16)), expected, from);
+    // Folding a folded text changes nothing
+    assert.equal(fold(expected), expected, from);
+  }
+  for (const item of foldFile.samples) assert.equal(fold(item.text), item.folded);
+  const same: Array<[unknown, unknown]> = [
+    [file.marks, data.MARKS],
+    [file.separators, data.SEPARATORS],
+    [file.right_to_left, data.RIGHT_TO_LEFT],
+    [file.direction_overrides, data.DIRECTION_OVERRIDES],
+    [file.direction_marks, data.DIRECTION_MARKS],
+    [file.skeleton, data.SKELETON],
+    [file.inner_signs, Array.from(data.INNER_SIGNS)],
+    [file.unspaced_scripts, data.UNSPACED_SCRIPTS],
+    [file.clause_ends, Array.from(data.CLAUSE_ENDS)],
+    [file.question_marks, Array.from(data.QUESTION_MARKS)],
+    [file.commas, Array.from(data.COMMAS)],
+    [file.line_breaks, Array.from(data.LINE_BREAKS)],
+    [file.spaces, Array.from(data.SPACES)],
+    [file.other_spaces, data.OTHER_SPACES],
+    [[file.request_reach, file.request_gap, file.report_reach, file.negation_reach, file.condition_reach, file.warning_reach], [data.REQUEST_REACH, data.REQUEST_GAP, data.REPORT_REACH, data.NEGATION_REACH, data.CONDITION_REACH, data.WARNING_REACH]],
+    [file.secret_words, data.SECRET_WORDS],
+    [file.request_words, data.REQUEST_WORDS],
+    [file.request_languages, data.REQUEST_LANGUAGES],
+    [file.currency_signs, Array.from(data.CURRENCY_SIGNS)],
+    [file.currency_words, data.CURRENCY_WORDS],
+    [file.currency_prefixes, data.CURRENCY_PREFIXES],
+    [file.number_separators, Array.from(data.NUMBER_SEPARATORS)],
+    [file.digit_letters, data.DIGIT_LETTERS],
+    [file.tld_list_version, data.TLD_LIST_VERSION],
+    [file.top_level_domains, data.TOP_LEVEL_DOMAINS],
+    [file.unicode_top_level_domains, data.UNICODE_TOP_LEVEL_DOMAINS],
+    [file.clikgate_link_domains, data.CLIKGATE_LINK_DOMAINS],
+    [file.shared_suffixes, data.SHARED_SUFFIXES],
+    [file.shared_second_levels, data.SHARED_SECOND_LEVELS],
+    [file.unsafe_schemes, data.UNSAFE_SCHEMES],
+    [file.placeholders, data.PLACEHOLDERS],
+    [file.utm_parameters, data.UTM_PARAMETERS],
+    [file.schema_versions, data.SCHEMA_VERSIONS],
+    [file.language_names, data.LANGUAGE_NAMES],
+    [[file.max_text_code_points, file.max_document_text_code_points, file.max_texts, file.max_actions], [data.MAX_TEXT_CODE_POINTS, data.MAX_DOCUMENT_TEXT_CODE_POINTS, data.MAX_TEXTS, data.MAX_ACTIONS]],
+    [file.value_marks, data.VALUE_MARKS],
+    [file.value_max_marks, data.VALUE_MAX_MARKS],
+    [file.value_secret_words, valueSecretWords()],
+  ];
+  for (const [fromFile, fromCore] of same) assert.deepEqual(fromFile, plain(fromCore));
+  for (const [name, shape] of Object.entries(data.VALUE_SHAPES)) {
+    assert.deepEqual(file.value_shapes[name], { max_characters: shape.maxCharacters, max_words: shape.maxWords, max_digits: shape.maxDigits, punctuation: Array.from(shape.punctuation) });
+  }
+  // What a phone reads each letter of a value as
+  file.value_letters.forEach((script: any, index: number) => {
+    const own = data.VALUE_SCRIPTS[index];
+    assert.ok(own !== undefined && own.name === script.script);
+    assert.deepEqual(script.marks, own.marks);
+    assert.deepEqual(script.ranges.map((range: any) => [range.from, range.to]), own.ranges);
+    for (const range of script.ranges) {
+      for (let point = range.from; point <= range.to; point += 1) assert.equal(valueLetterBase(point), range.bases === undefined ? '.' : range.bases[point - range.from], `U+${point.toString(16)}`);
+    }
+  });
+});
+
 test('text.json', () => {
   const file = vectors('text.json');
   for (const item of file.fold) assert.equal(fold(item.text), item.folded);
+  for (const item of file.directions) assert.equal(textDirection(item.text), item.direction, JSON.stringify(item.text));
   const everything = secretRequestRules(vectors('data.json').request_languages);
   const none = wordList([], []);
   for (const item of file.secret_requests) assert.deepEqual(secretRequests(item.text, everything, none), item.found, item.text);
@@ -215,11 +315,73 @@ test('addresses.json', () => {
   }
   for (const item of file.invalid_path_patterns) assert.equal(readPathPattern(item), null, item);
   for (const item of file.action_patterns) assert.deepEqual(readActionPattern(item.pattern), item.read, item.pattern);
+  for (const item of file.service_addresses) {
+    const read = readServiceAddress(item.address);
+    assert.deepEqual(read.ok ? { host: read.value.host, port: read.value.port, path: read.value.path } : null, item.read, item.address);
+  }
+  for (const item of file.shared_suffixes) assert.equal(isSharedSuffix(item.host), item.shared, item.host);
+  for (const item of file.clikgate_link_hosts) assert.equal(isClikgateLinkHost(item.host), item.clikgate_link_host, item.host);
 });
+
+/** The settings as the vectors write them out. */
+const summary = (settings: ReturnType<typeof loadRules>) => {
+  const domain = (item: { host: string; subdomains: boolean }): string => (item.subdomains ? `*.${item.host}` : item.host);
+  return {
+    mode: settings.mode,
+    organization: settings.organization,
+    web: { domains: settings.web.domains.map(domain), link_domains: settings.web.linkDomains.map(domain), parameters: settings.web.parameters },
+    app: { schemes: settings.app.schemes, paths: settings.app.paths, other_paths: settings.app.otherPaths },
+    custom_actions: settings.customActions,
+    placeholders: settings.text.placeholders,
+    translation_keys: settings.text.translationKeys,
+    languages: settings.languages,
+    publishers: { email_domains: settings.publishers.emailDomains, roles: settings.publishers.roles },
+    approval: {
+      test_messages: settings.approval.testMessages,
+      live_previews: settings.approval.livePreviews,
+      timeout_hours: settings.approval.timeoutHours,
+      webhook: settings.approval.webhook === null ? null : { url: settings.approval.webhook.url, secret_env: settings.approval.webhook.secretEnv },
+      links:
+        settings.approval.links === null
+          ? null
+          : {
+              base_url: settings.approval.links.baseUrl,
+              slack_webhook_env: settings.approval.links.slackWebhookEnv,
+              notify_webhook: settings.approval.links.notifyWebhook,
+              notify_secret_env: settings.approval.links.notifySecretEnv,
+              image_hosts: settings.approval.links.imageHosts.map(domain),
+              max_per_hour: settings.approval.links.maxPerHour,
+            },
+    },
+    limits: { requests_per_hour: settings.limits.requestsPerHour, max_days: settings.limits.maxDays },
+    keys: settings.keys,
+    public_keys: settings.publicKeys.map((item) => item.text),
+  };
+};
 
 test('rules.json', () => {
   const file = vectors('rules.json');
-  for (const item of file.settings) assert.doesNotThrow(() => parseRules(item.yaml), item.name);
+  for (const item of file.settings) assert.deepEqual(plain(summary(parseRules(item.yaml))), item.settings, item.name);
+  assert.deepEqual(plain(summary(loadRules(null))), file.defaults);
+  for (const item of file.invalid_settings_bytes) {
+    let line: number | null = null;
+    try {
+      parseRules(new Uint8Array(Buffer.from(item.bytes_base64, 'base64')));
+    } catch (error) {
+      line = error instanceof RulesError ? error.line : -1;
+    }
+    assert.equal(line, item.error_line, item.name);
+  }
+  for (const item of file.settings_in_code) {
+    const read = loadRules(item.settings);
+    assert.equal(read.source, item.digest, item.name);
+    assert.deepEqual(plain(summary(read)), item.read, item.name);
+  }
+  for (const item of file.invalid_settings_in_code) {
+    const settings = item.settings.keys?.live_parts === undefined ? item.settings : { keys: { live: item.settings.keys.live_parts.join('') } };
+    assert.throws(() => loadRules(settings), (error: unknown) => error instanceof RulesError && error.message === item.error, item.name);
+  }
+  for (const item of file.redacted_messages) assert.equal(redact(item.message_parts.join('')), item.redacted);
   for (const item of file.invalid_settings) {
     const yaml = item.yaml ?? item.yaml_parts.join('');
     assert.throws(
@@ -232,7 +394,7 @@ test('rules.json', () => {
     const read = readMessageDocument(item.document);
     assert.ok(read.ok, item.name);
     const rules = item.settings === null ? loadRules(null) : parseRules(item.settings);
-    assert.deepEqual(plain(checkMessage(read.document, rules, 0, item.enforce)), item.reasons, item.name);
+    assert.deepEqual(plain(checkMessage(read.document, rules, 0, item.enforce, { linkDomains: item.link_domains })), item.reasons, item.name);
   }
 });
 
@@ -245,7 +407,7 @@ test('requests.json', async () => {
       backupKey: pick(item.signer.backup_key),
       testKey: pick(item.signer.test_key),
       ...(item.signer.settings === null ? {} : { rules: parseRules(item.signer.settings) }),
-      ...(item.signer.approve === null ? {} : { approve: () => item.signer.approve }),
+      ...(item.signer.approve === null ? {} : { approve: (view) => approvalAnswer(item.signer.approve, view) }),
       now: () => item.signer.now * 1000,
       env: {},
       logger: { warn() {}, error() {} },
@@ -253,8 +415,9 @@ test('requests.json', async () => {
     });
     assert.ok(signer !== null, item.name);
     signer.noteRevoked(item.signer.revoked_key_ids);
-    for (let i = 0; i < item.signer.earlier_requests; i += 1) await signer.handle(item.request);
-    const response = plain(await signer.handle(item.request)) as any;
+    const options = item.signer.modes === null ? {} : { modes: item.signer.modes };
+    for (const id of item.signer.earlier_request_ids) await signer.handle({ ...item.request, id }, options);
+    const response = plain(await signer.handle(item.request, options)) as any;
     if (item.deterministic) {
       assert.deepEqual(response, item.response, item.name);
     } else {
@@ -275,17 +438,22 @@ test('requests.json', async () => {
     const signer = await createSigner({ key: pick(item.signer.key), backupKey: pick(item.signer.backup_key), testKey: pick(item.signer.test_key), ...(item.signer.settings === null ? {} : { rules: parseRules(item.signer.settings) }), env: {}, logger: { warn() {}, error() {} } });
     assert.equal(signer?.startupLine(item.transport ?? undefined), item.line);
   }
+  assert.match(file.route_request_key, new RegExp(`^${file.request_key_pattern}$`));
   for (const item of file.route_signatures) assert.equal(checkRequestSignature(utf8(item.body), item.header, item.request_key, item.now), item.problem, item.name);
   const base = { key: [key('ed25519 live key 1').signingKey], now: () => file.now * 1000, env: {}, logger: { warn() {}, error() {} }, sdk: 'vectors' };
   const routes: Record<string, Awaited<ReturnType<typeof createSigner>>> = {
     open: await createSigner({ ...base, requestKey: file.route_request_key }),
     address_list: await createSigner({ ...base, requestKey: file.route_request_key, allowedIps: ['203.0.113.0/24', '2001:db8::/32'], trustedProxies: 1 }),
     no_request_key: await createSigner(base),
+    // Signing is off: no keys anywhere
+    off: await createSigner({ env: {}, logger: { warn() {}, error() {} } }),
   };
+  assert.equal(routes.off, null);
   for (const item of file.route) {
     const signer = routes[item.route];
-    assert.ok(signer);
-    const answer = await routeHandler(signer)({ method: item.request.method, headers: item.request.headers, body: utf8(item.request.body), remoteAddress: item.request.remote_address });
+    assert.ok(signer !== undefined, item.name);
+    const bytes = item.request.body_filler !== undefined ? new Uint8Array(item.request.body_filler.times).fill(item.request.body_filler.byte) : item.request.body_base64 !== undefined ? new Uint8Array(Buffer.from(item.request.body_base64, 'base64')) : utf8(item.request.body);
+    const answer = await routeHandler(signer)({ method: item.request.method, headers: item.request.headers, body: bytes, remoteAddress: item.request.remote_address });
     const body = JSON.parse(answer.body);
     assert.deepEqual([answer.status, body.error?.code ?? null, answer.status === 200 ? body.status : null], [item.status, item.error, item.response_status], item.name);
     assert.equal(answer.headers['Cache-Control'], 'no-store');
@@ -294,7 +462,19 @@ test('requests.json', async () => {
   for (const item of file.addresses) assert.equal(addressAllowed(item.address, ranges), item.allowed, item.address);
   for (const item of file.invalid_address_ranges) assert.equal(readAddressRange(item), null, item);
   for (const item of file.client_addresses) assert.equal(clientAddress(item.remote_address, item.forwarded_for ?? undefined, item.trusted_proxies), item.address);
+  for (const item of file.key_lists) assert.deepEqual(splitKeyList(item.value), item.items, JSON.stringify(item.value));
+  for (const item of file.emails) assert.equal(isEmail(item.email), item.accepted, JSON.stringify(item.email));
+  for (const item of file.chat_texts) assert.equal(chatText(item.text), item.chat, JSON.stringify(item.text));
 });
+
+/** What the approval callback of a case answers: see the description of requests.json. */
+function approvalAnswer(answer: string, view: { approve(approver?: string): unknown; refuse(approver?: string): unknown }): any {
+  if (answer === 'approved') return view.approve('ngozi@payease.com');
+  if (answer === 'refused') return view.refuse('ngozi@payease.com');
+  if (answer === 'approved_without_the_documents') return 'approved';
+  if (answer === 'approved_for_other_documents') return { decision: 'approved', documents_sha256: '0'.repeat(64) };
+  return answer;
+}
 
 const stateOf = (state: { revoked_key_ids: string[]; versions: Record<string, number> }) => {
   const made = newAppState();
@@ -310,7 +490,10 @@ test('verification.json and revocations.json', () => {
   for (const item of file.cases) {
     const state = stateOf(item.state);
     const app = { keys: trustedKeys(item.app.signing_keys), mode: item.app.mode, platform: item.app.platform, identifier: item.app.identifier };
-    assert.deepEqual(resultAs(verifyMessage(item.entry, app, state, item.now, { paired: item.paired })), item.result, item.name);
+    const options = { paired: item.paired, previewId: item.preview_id };
+    const result = verifyMessage(item.entry, app, state, item.now, options);
+    assert.deepEqual(resultAs(result), item.result, item.name);
+    assert.equal(result.ok ? mayShowNow(result.document, app, item.now, options) : false, item.may_show, item.name);
     assert.deepEqual(stateAs(state), item.state_after, item.name);
   }
   const app = { keys: trustedKeys(['ed25519 live key 1', 'ed25519 backup key 1', 'ed25519 test key 1'].map((name) => key(name).publicKey.text)), mode: 'live' as const, platform: 'android' as const, identifier: 'com.payease.app' };
@@ -331,6 +514,7 @@ test('verification.json and revocations.json', () => {
 test('transport.json', async () => {
   const file = vectors('transport.json');
   for (const item of file.backoff) assert.equal(backoffMs(item.failures_in_a_row, item.random), item.wait_ms);
+  for (const item of file.lease_answers) assert.deepEqual(plain(readLeaseAnswer(item.body, item.max_requests)), item.read, item.name);
   const signer = await createSigner({ key: [key('ed25519 live key 1').signingKey], backupKey: [key('ed25519 backup key 1').signingKey], testKey: [key('ed25519 test key 1').signingKey], env: {}, logger: { warn() {}, error() {} }, sdk: 'vectors' });
   assert.ok(signer);
   for (const item of file.lease_bodies) {
@@ -353,6 +537,28 @@ test('transport.json', async () => {
     await worker.pollOnce();
     assert.match(sent.worker_id, /^[0-9a-f]{32}$/);
     assert.deepEqual({ ...sent, worker_id: item.body.worker_id }, item.body);
+  }
+  const clocked = await createSigner({ key: [key('ed25519 live key 1').signingKey], backupKey: [key('ed25519 backup key 1').signingKey], testKey: [key('ed25519 test key 1').signingKey], now: () => vectors('requests.json').now * 1000, env: {}, logger: { warn() {}, error() {} }, sdk: 'vectors' });
+  assert.ok(clocked);
+  for (const item of file.polls) {
+    const answers: Array<{ id: string; status: string; reason: string | null }> = [];
+    const worker = new SigningWorker(
+      clocked,
+      {
+        mode: item.api_key_mode,
+        lease: () => Promise.resolve({ requests: item.offered.map((request: unknown, index: number) => ({ lease_id: `lse_${index}`, lease_seconds: 30, request })), revoked_key_ids: [] }),
+        result: (id, _lease, response) => {
+          answers.push({ id, status: response.status, reason: response.status === 'refused' ? (response.reasons[0]?.code ?? null) : null });
+          return Promise.resolve('accepted' as const);
+        },
+        getRequest: () => Promise.resolve(null),
+        submitApproval: () => Promise.resolve(),
+        submitRevocation: () => Promise.resolve(),
+      },
+      { sdk: 'vectors', waitSeconds: 0, maxRequests: item.max_requests },
+    );
+    await worker.pollOnce();
+    assert.deepEqual(answers, item.answers, item.name);
   }
 });
 

@@ -312,3 +312,17 @@ export function parseCanonical(input: string | Uint8Array): CanonicalValue {
 export function isCanonicalObject(value: CanonicalValue | undefined): value is CanonicalObject {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
+
+/**
+ * The keys of an object in canonical order: the order they stand in the text. Anything that walks a document
+ * walks it in this order, never in the order a runtime happens to keep keys in (JavaScript lists keys that look
+ * like numbers first).
+ */
+export function keysOf(object: CanonicalObject): string[] {
+  return Object.keys(object).sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
+}
+
+/** The entries of an object in canonical order. */
+export function entriesOf(object: CanonicalObject): Array<[string, CanonicalValue]> {
+  return keysOf(object).map((key) => [key, object[key] as CanonicalValue]);
+}

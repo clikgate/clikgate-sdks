@@ -59,6 +59,9 @@ const read = (value: unknown): AwsCredentials & { expiresAt: number | null } => 
   return { accessKeyId: id, secretAccessKey: secret, ...(typeof token === 'string' ? { sessionToken: token } : {}), expiresAt: Number.isNaN(expires) ? null : expires };
 };
 
+/** The domain of AWS's services for a region: the China regions have their own. */
+const awsDomain = (region: string): string => (region.startsWith('cn-') ? 'amazonaws.com.cn' : 'amazonaws.com');
+
 /**
  * AWS credentials from where the process runs, the first that applies: the environment (Lambda and plain keys),
  * a web identity token (EKS), the container credentials address (ECS, Fargate, EKS Pod Identity), then the
@@ -75,8 +78,12 @@ export function awsCredentials(seams: VaultSeams, region: string): () => Promise
     }
     if (env.AWS_WEB_IDENTITY_TOKEN_FILE !== undefined && env.AWS_ROLE_ARN !== undefined) {
       const token = seams.readFile(env.AWS_WEB_IDENTITY_TOKEN_FILE).trim();
-      const url = `https://sts.${region}.amazonaws.com/?Action=AssumeRoleWithWebIdentity&Version=2011-06-15&RoleSessionName=clikgate-signing&RoleArn=${encodeURIComponent(env.AWS_ROLE_ARN)}&WebIdentityToken=${encodeURIComponent(token)}`;
-      const answer = await json(await seams.fetch(url, { method: 'GET', headers: { Accept: 'application/json' } }), 'AWS sign-in');
+      // The token goes in the body of a POST, as AWS's own clients send it: an address is what proxies and logs keep
+      const form = `Action=AssumeRoleWithWebIdentity&Version=2011-06-15&RoleSessionName=clikgate-signing&RoleArn=${encodeURIComponent(env.AWS_ROLE_ARN)}&WebIdentityToken=${encodeURIComponent(token)}`;
+      const answer = await json(
+        await seams.fetch(`https://sts.${region}.${awsDomain(region)}/`, { method: 'POST', headers: { Accept: 'application/json', 'Content-Type': 'application/x-www-form-urlencoded' }, body: form }),
+        'AWS sign-in',
+      );
       const result = (answer.AssumeRoleWithWebIdentityResponse as { AssumeRoleWithWebIdentityResult?: { Credentials?: unknown } } | undefined)?.AssumeRoleWithWebIdentityResult?.Credentials;
       const found = read(result);
       return { value: found, expiresAt: found.expiresAt ?? hour };
@@ -110,7 +117,12 @@ export async function awsKmsKey(
   seams: VaultSeams,
   credentials: () => Promise<AwsCredentials> = awsCredentials(seams, reference.region),
 ): Promise<SigningKey> {
-  const url = seams.env.AWS_ENDPOINT_URL_KMS ?? `https://kms.${reference.region}.amazonaws.com${reference.partition === 'aws-cn' ? '.cn' : ''}/`;
+  const custom = seams.env.AWS_ENDPOINT_URL_KMS;
+  // An endpoint of one's own (a VPC endpoint) is https; plain http only for a stand-in on this machine
+  if (custom !== undefined && custom !== '' && !/^https:\/\//.test(custom) && !/^http:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d+)?(\/|$)/.test(custom)) {
+    throw new VaultError('AWS_ENDPOINT_URL_KMS must be an https address');
+  }
+  const url = custom !== undefined && custom !== '' ? custom : `https://kms.${reference.region}.${reference.partition === 'aws-cn' ? 'amazonaws.com.cn' : 'amazonaws.com'}/`;
   const call = async (target: string, body: Record<string, unknown>): Promise<Record<string, unknown>> => {
     const text = JSON.stringify(body);
     const headers = signAwsRequest({

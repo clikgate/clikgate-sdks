@@ -54,8 +54,29 @@ export interface PublicKey {
 export interface SecretKey {
   readonly role: KeyRole;
   readonly algorithm: KeyAlgorithm;
-  /** Ed25519: the 32-byte seed. P-256: the private scalar, 32 bytes, big-endian. */
+  /**
+   * Ed25519: the 32-byte seed. P-256: the private scalar, 32 bytes, big-endian. Read it only to use it: it is not
+   * part of what the key looks like when it is printed, logged or turned into JSON.
+   */
   readonly bytes: Uint8Array;
+}
+
+// The bytes of every secret key, kept beside the key object and never on it, so that nothing that walks an
+// object's properties (JSON, a logger, a debugger's print, an error reporter) can come across them
+const SECRET_BYTES_OF = new WeakMap<object, Uint8Array>();
+const INSPECT = Symbol.for('nodejs.util.inspect.custom');
+
+function secretKey(role: KeyRole, algorithm: KeyAlgorithm, bytes: Uint8Array): SecretKey {
+  const shown = `SecretKey(${role}, ${algorithm})`;
+  const key = { role, algorithm } as SecretKey;
+  SECRET_BYTES_OF.set(key, new Uint8Array(bytes));
+  Object.defineProperties(key, {
+    bytes: { get: () => SECRET_BYTES_OF.get(key) as Uint8Array, enumerable: false },
+    toJSON: { value: () => ({ role, algorithm }), enumerable: false },
+    toString: { value: () => shown, enumerable: false },
+    [INSPECT]: { value: () => shown, enumerable: false },
+  });
+  return Object.freeze(key);
 }
 
 const TEXT = /^cg(sk|pk)_(live|backup|test)_([a-z2-7]+)$/;
@@ -142,7 +163,7 @@ function checkSecret(algorithm: KeyAlgorithm, bytes: Uint8Array): void {
 /** Builds a secret key from its parts. Throws {@link KeyError}. */
 export function makeSecretKey(role: KeyRole, algorithm: KeyAlgorithm, bytes: Uint8Array): SecretKey {
   checkSecret(algorithm, bytes);
-  return { role, algorithm, bytes: new Uint8Array(bytes) };
+  return secretKey(role, algorithm, bytes);
 }
 
 /** Reads `cgsk_<role>_…`. Throws {@link KeyError}; the message never contains the key. */
@@ -210,12 +231,14 @@ export interface SigningKey {
 export function localSigningKey(key: SecretKey): SigningKey {
   const object = privateKeyObject(key);
   const publicKey = publicKeyOf(key);
-  return {
+  const algorithm = key.algorithm;
+  // The key lives in this closure and nowhere on the object that is returned
+  return Object.freeze({
     publicKey,
     source: 'secret key',
     sign(input: Uint8Array): Promise<Uint8Array> {
-      if (key.algorithm === 'ed25519') return Promise.resolve(new Uint8Array(cryptoSign(null, input, object)));
+      if (algorithm === 'ed25519') return Promise.resolve(new Uint8Array(cryptoSign(null, input, object)));
       return Promise.resolve(lowS(new Uint8Array(cryptoSign('sha256', input, { key: object, dsaEncoding: 'ieee-p1363' }))));
     },
-  };
+  });
 }

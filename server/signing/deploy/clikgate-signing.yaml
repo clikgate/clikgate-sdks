@@ -15,8 +15,13 @@ mode: rules
 
 web:
   # The only web domains a button or a Clikgate link may open. None until you list yours.
+  # List only domains whose pages you serve yourself.
   # domains: [example.com, "*.example.com"]
   domains: []
+  # The domains your Clikgate links are on (go.example.com). Where such a link leads is decided by Clikgate when
+  # it is opened, so a message may use one only as a Clikgate link button, whose destination is signed with it.
+  # Clikgate's own link domains are always treated this way.
+  link_domains: []
   # Query parameters allowed besides the utm_ ones:
   parameters: []
 
@@ -28,6 +33,8 @@ app:
   #   - /offers/*
   paths: []
   # Pages that aren't listed: allow (without parameters and without long numbers) or refuse.
+  # If any page of your app takes a value from its path (/pay/ada, /send/ada/5000), list your pages above and
+  # set this to refuse: no rule can tell such a page from any other.
   other_paths: allow
 
 # Custom actions your app registered, with the values each may carry:
@@ -49,11 +56,34 @@ text:
   # Phone numbers, email addresses, domains, handles and dial codes that may appear in text. None by default.
   #   contact_details: ["0700 000 0000", "help@example.com", "*000#"]
   contact_details: []
+  # Values Clikgate fills in when a message is delivered. They are not signed: the app lets through only narrow
+  # shapes (a name, an amount). Remove one to refuse messages that use it.
   placeholders: [first_name_of_referrer, campaign_name, partner_display_name, reward_amount, goal_progress]
+  # Texts built into your app that a message may show by their key. Your signer never sees those texts, so none
+  # is allowed until you list its key (onboarding.title, or promo.* for every key that starts so).
+  translation_keys: []
 
 limits:
-  # The most signing requests in an hour (0: no limit).
+  # The most signing requests in an hour (0: no limit). A request that is waiting for approval and is offered
+  # again counts once. Each server counts for itself, and a function that starts fresh for every request doesn't.
   requests_per_hour: 0
+  # How long one signature lets a message show, in days (1 to 90). Clikgate asks again before they are over,
+  # and your rules as they are then apply.
+  max_days: 90
+
+# For mode: approval. How your people are asked, and what waits for them.
+# approval:
+#   test_messages: false      # Test messages wait too
+#   live_previews: true       # a preview on a paired phone in your store app waits like a Live message
+#   timeout_hours: 72
+#   webhook:                  # your own approval tool is asked, and answers for the exact content it saw
+#     url: https://admin.example.com/clikgate/approvals
+#     secret_env: CLIKGATE_APPROVAL_SECRET
+#   links:                    # or: a link to a review page that you serve, behind your own sign-in
+#     base_url: https://admin.example.com/clikgate/review
+#     slack_webhook_env: CLIKGATE_APPROVAL_SLACK
+#     image_hosts: [assets.example.com]    # where the review page may fetch a message's images from
+#     max_per_hour: 30        # the most links one server sends in an hour; a request over that waits for its link
 
 # Keys in a key vault are listed here (never a secret key):
 # keys:

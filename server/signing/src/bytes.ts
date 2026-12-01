@@ -105,6 +105,54 @@ export function isWellFormed(text: string): boolean {
   return true;
 }
 
+/** The number of code points in a text: how every length in characters is counted, whatever the runtime's own unit is. */
+export function codePointLength(text: string): number {
+  let length = 0;
+  for (let i = 0; i < text.length; i += 1) {
+    const unit = text.charCodeAt(i);
+    if (unit >= 0xd800 && unit <= 0xdbff && i + 1 < text.length) {
+      const next = text.charCodeAt(i + 1);
+      if (next >= 0xdc00 && next <= 0xdfff) i += 1;
+    }
+    length += 1;
+  }
+  return length;
+}
+
+/** The first `count` code points of a text. */
+export function firstCodePoints(text: string, count: number): string {
+  let length = 0;
+  let i = 0;
+  for (; i < text.length && length < count; i += 1) {
+    const unit = text.charCodeAt(i);
+    if (unit >= 0xd800 && unit <= 0xdbff && i + 1 < text.length) {
+      const next = text.charCodeAt(i + 1);
+      if (next >= 0xdc00 && next <= 0xdfff) i += 1;
+    }
+    length += 1;
+  }
+  return text.slice(0, i);
+}
+
+/** `A` to `Z` as `a` to `z`, and nothing else: never the runtime's own case mapping, which knows letters this must not touch. */
+export function asciiLower(text: string): string {
+  let out = '';
+  for (let i = 0; i < text.length; i += 1) {
+    const unit = text.charCodeAt(i);
+    out += unit >= 0x41 && unit <= 0x5a ? String.fromCharCode(unit + 0x20) : (text[i] as string);
+  }
+  return out;
+}
+
+/** Without the spaces (U+0020) and tabs (U+0009) at its ends: only these two, on every runtime. */
+export function trimSpaces(text: string): string {
+  let start = 0;
+  let end = text.length;
+  while (start < end && (text.charCodeAt(start) === 0x20 || text.charCodeAt(start) === 0x09)) start += 1;
+  while (end > start && (text.charCodeAt(end - 1) === 0x20 || text.charCodeAt(end - 1) === 0x09)) end -= 1;
+  return text.slice(start, end);
+}
+
 export function sha256(...parts: Uint8Array[]): Uint8Array {
   const hash = createHash('sha256');
   for (const part of parts) hash.update(part);

@@ -3,27 +3,41 @@
 // SDK and to the standalone service, and YAML libraries disagree with each other (`no`, `on`, `010`, anchors, tags),
 // so nothing here is left to a library and nothing is guessed: an unknown setting or a construct outside the subset
 // stops the load, with the line.
-import { hexEncode, sha256, utf8 } from './bytes.js';
+import { codePointLength, firstCodePoints, hexEncode, isWellFormed, sha256, trimSpaces, utf8, utf8Decode } from './bytes.js';
 import {
   CUSTOM_ACTION_KEY,
+  isClikgateLinkHost,
   isHost,
+  isSharedSuffix,
   readActionPattern,
   readDomainPattern,
   readPathPattern,
+  readServiceAddress,
   type ActionPattern,
   type DomainPattern,
   type PathPattern,
 } from './address.js';
-import { PLACEHOLDERS, REQUEST_LANGUAGES } from './data.js';
+import { CanonicalError, canonicalize } from './canonical.js';
+import { OTHER_SPACES, PLACEHOLDERS, REQUEST_LANGUAGES, UNSAFE_SCHEMES, inRanges } from './data.js';
 import { KeyError, parsePublicKey, type PublicKey } from './keys.js';
 import { contactAllowances, secretRequestRules, wordList, type ContactAllowances, type SecretRequestRules, type WordList } from './text.js';
+
+/**
+ * Takes anything that could be a key out of a message: a secret key or a request key, whole or in part, and any
+ * unbroken run of more than 60 characters. Every configuration error goes through this, so a key put into the
+ * wrong setting or variable is never repeated in an error, a log line or a crash report.
+ */
+export function redact(message: string): string {
+  // A run ends at a space, a tab, a line break or a quote mark, and its length is counted in code points
+  return message.replace(/cg(sk|rk)_[A-Za-z0-9_]*/g, 'cg$1_…').replace(/[^ \t\r\n"'`]{61,}/gu, (run) => `${firstCodePoints(run, 12)}…`);
+}
 
 /** A problem in the settings: what is wrong and on which line (0 when the settings came from code). */
 export class RulesError extends Error {
   readonly line: number;
 
   constructor(message: string, line = 0) {
-    super(line > 0 ? `signing settings, line ${line}: ${message}` : `signing settings: ${message}`);
+    super(redact(line > 0 ? `signing settings, line ${line}: ${message}` : `signing settings: ${message}`));
     this.name = 'RulesError';
     this.line = line;
   }
@@ -54,7 +68,7 @@ function withoutComment(text: string, number: number): string {
       }
     } else if (char === '"' || char === "'") {
       // A quote opens a quoted value only where a value can start
-      const before = text.slice(0, i).trimEnd();
+      const before = text.slice(0, i).replace(/[ \t]+$/, '');
       if (before === '' || /[:,[-]$/.test(before)) quote = char;
     } else if (char === '#' && (i === 0 || text[i - 1] === ' ')) {
       return text.slice(0, i);
@@ -66,14 +80,18 @@ function withoutComment(text: string, number: number): string {
 
 function lines(source: string): Line[] {
   const out: Line[] = [];
-  const raw = source.replace(/^﻿/, '').split('\n');
+  // A byte order mark at the very start is passed over
+  const raw = (source.charCodeAt(0) === 0xfeff ? source.slice(1) : source).split('\n');
   for (let i = 0; i < raw.length; i += 1) {
     const number = i + 1;
     const whole = (raw[i] as string).replace(/\r$/, '');
-    const indent = whole.length - whole.trimStart().length;
-    if (whole.slice(0, indent).includes('\t')) throw new RulesError('indent with spaces, not tabs', number);
-    const text = withoutComment(whole.slice(indent), number).trimEnd();
+    let indent = 0;
+    while (whole[indent] === ' ') indent += 1;
+    const text = withoutComment(whole.slice(indent), number).replace(/[ \t]+$/, '');
     if (text === '') continue;
+    // Only U+0020 indents. A tab, or any other kind of space, at the start of a line stops the load
+    const first = text.codePointAt(0) as number;
+    if (first === 0x09 || inRanges(first, OTHER_SPACES)) throw new RulesError('indent with spaces, not tabs or other kinds of space', number);
     if (text === '---') {
       if (out.length > 0) throw new RulesError('only one document per file', number);
       continue;
@@ -112,6 +130,7 @@ function quoted(text: string, number: number): string {
     i += 1;
   }
   if (i !== text.length - 1) throw new RulesError('a quoted value must end with its quote and nothing after it', number);
+  if (!isWellFormed(out)) throw new RulesError('a \\uXXXX escape for half of a pair needs its other half', number);
   return out;
 }
 
@@ -131,7 +150,7 @@ function scalar(text: string, number: number, inFlow: boolean): Node {
 
 function flowList(text: string, number: number): Node {
   if (!text.endsWith(']')) throw new RulesError('a list in brackets must close on the same line', number);
-  const inner = text.slice(1, -1).trim();
+  const inner = trimSpaces(text.slice(1, -1));
   const items: Node[] = [];
   if (inner === '') return { kind: 'list', items, line: number };
   let at = 0;
@@ -156,13 +175,13 @@ function flowList(text: string, number: number): Node {
     } else {
       end = inner.indexOf(',', at);
       if (end < 0) end = inner.length;
-      const item = inner.slice(at, end).trim();
+      const item = trimSpaces(inner.slice(at, end));
       if (item === '') throw new RulesError('a list has an empty value', number);
       items.push(scalar(item, number, true));
     }
     if (end >= inner.length) break;
     at = end + 1;
-    if (inner.slice(at).trim() === '') throw new RulesError('a list has an empty value', number);
+    if (trimSpaces(inner.slice(at)) === '') throw new RulesError('a list has an empty value', number);
   }
   return { kind: 'list', items, line: number };
 }
@@ -196,7 +215,7 @@ class YamlParser {
       if (line.indent < indent) break;
       if (line.indent > indent) throw new RulesError('this line is indented more than the list it is in', line.number);
       if (!(line.text === '-' || line.text.startsWith('- '))) break;
-      const value = line.text.slice(1).trim();
+      const value = trimSpaces(line.text.slice(1));
       if (value === '') throw new RulesError('a list has an empty value', line.number);
       if (KEY.test(value) || value.startsWith('- ') || value.startsWith('[')) throw new RulesError('lists hold plain values, one per line', line.number);
       items.push(scalar(value, line.number, false));
@@ -219,7 +238,7 @@ class YamlParser {
       }
       const key = match[1] as string;
       if (entries.has(key)) throw new RulesError(`"${key}" is set twice`, line.number);
-      const value = (match[2] ?? '').trim();
+      const value = trimSpaces(match[2] ?? '');
       this.at += 1;
       if (value !== '') {
         entries.set(key, value.startsWith('[') ? flowList(value, line.number) : scalar(value, line.number, false));
@@ -238,11 +257,12 @@ class YamlParser {
 function fromObject(value: unknown, path: string): Node {
   if (typeof value === 'string') return { kind: 'scalar', value, line: 0 };
   if (typeof value === 'boolean' || (typeof value === 'number' && Number.isSafeInteger(value))) return { kind: 'scalar', value: String(value), line: 0 };
-  if (Array.isArray(value)) return { kind: 'list', items: value.map((item, index) => fromObject(item, `${path}[${index}]`)), line: 0 };
+  if (Array.isArray(value)) return { kind: 'list', items: value.filter((item) => item !== undefined && item !== null).map((item, index) => fromObject(item, `${path}[${index}]`)), line: 0 };
   if (typeof value === 'object' && value !== null) {
     const entries = new Map<string, Node>();
     for (const [key, item] of Object.entries(value)) {
-      if (item !== undefined) entries.set(key, fromObject(item, path === '' ? key : `${path}.${key}`));
+      // A setting that is null or missing is a setting that wasn't given
+      if (item !== undefined && item !== null) entries.set(key, fromObject(item, path === '' ? key : `${path}.${key}`));
     }
     return { kind: 'map', entries, line: 0 };
   }
@@ -262,13 +282,19 @@ export interface ApprovalLinks {
   baseUrl: string;
   slackWebhookEnv: string | null;
   notifyWebhook: string | null;
+  /** The variable that holds the secret the notify webhook's call is signed with. */
+  notifySecretEnv: string | null;
+  /** The hosts the review page may fetch a message's images from, to show them. */
+  imageHosts: readonly DomainPattern[];
+  /** The most links one process sends in an hour. A request over it waits, without a link, until there is room. */
+  maxPerHour: number;
 }
 
 /** The settings, checked and ready to use. Made by {@link loadRules}; never built by hand. */
 export interface Rules {
   readonly mode: RulesMode;
   readonly organization: string | null;
-  readonly web: { readonly domains: readonly DomainPattern[]; readonly parameters: readonly string[] };
+  readonly web: { readonly domains: readonly DomainPattern[]; readonly linkDomains: readonly DomainPattern[]; readonly parameters: readonly string[] };
   readonly app: { readonly schemes: readonly string[]; readonly paths: readonly PathPattern[]; readonly otherPaths: 'allow' | 'refuse' };
   readonly customActions: readonly ActionPattern[];
   readonly text: {
@@ -278,16 +304,20 @@ export interface Rules {
     readonly words: WordList;
     readonly contacts: ContactAllowances;
     readonly placeholders: readonly string[];
+    /** The app's own text keys a message may show: exact, or a start followed by `*`. */
+    readonly translationKeys: readonly string[];
   };
   readonly languages: readonly string[] | null;
   readonly publishers: { readonly emailDomains: readonly string[] | null; readonly roles: readonly string[] | null };
   readonly approval: {
     readonly testMessages: boolean;
+    /** Whether a preview in a Live app waits for approval like a Live message. */
+    readonly livePreviews: boolean;
     readonly timeoutHours: number;
     readonly webhook: ApprovalWebhook | null;
     readonly links: ApprovalLinks | null;
   };
-  readonly limits: { readonly requestsPerHour: number };
+  readonly limits: { readonly requestsPerHour: number; readonly maxDays: number };
   /** Key vault references from the file's `keys`, by slot; null when the file has none. */
   readonly keys: { readonly live: readonly string[]; readonly backup: readonly string[]; readonly test: readonly string[] } | null;
   readonly publicKeys: readonly PublicKey[];
@@ -295,8 +325,8 @@ export interface Rules {
   readonly source: string;
 }
 
-const VAULT_REFERENCE = /^(gcp-kms|aws-kms|azure-kv):\/\/\S+$/;
-const UNSAFE_SCHEMES = ['http', 'https', 'javascript', 'data', 'file', 'vbscript', 'about', 'blob', 'content', 'intent', 'tel', 'sms', 'smsto', 'mailto', 'geo', 'market', 'itms', 'itms-apps', 'ws', 'wss', 'ftp'];
+const VAULT_REFERENCE = /^(gcp-kms|aws-kms|azure-kv):\/\/[\x21-\x7e]+$/;
+const TRANSLATION_KEY = /^[A-Za-z0-9_.-]{1,120}\*?$/;
 const LANGUAGE = /^[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8})*$/;
 const PARAMETER = /^[A-Za-z0-9._~-]{1,100}$/;
 const ENV_NAME = /^[A-Z][A-Z0-9_]{0,99}$/;
@@ -374,19 +404,15 @@ class Reader {
   }
 }
 
+/** An entry of a word list: 1 to 200 code points, and not only spaces. */
 const words = (value: string, line: number, name: string): string => {
-  if (value.trim() === '' || value.length > 200) throw new RulesError(`"${name}" entries are 1 to 200 characters`, line);
+  if (trimSpaces(value) === '' || codePointLength(value) > 200) throw new RulesError(`"${name}" entries are 1 to 200 characters`, line);
   return value;
 };
 
 function httpsUrl(value: string, line: number, name: string): string {
-  let url: URL;
-  try {
-    url = new URL(value);
-  } catch {
-    throw new RulesError(`"${name}" must be an https address`, line);
-  }
-  if (url.protocol !== 'https:' || url.username !== '' || url.password !== '') throw new RulesError(`"${name}" must be an https address without a user name`, line);
+  // The core's own address reader, so every SDK accepts and refuses the same addresses
+  if (!readServiceAddress(value).ok) throw new RulesError(`"${name}" must be an https address: a host name, an optional port and a path, without a user name`, line);
   return value;
 }
 
@@ -398,11 +424,23 @@ function build(root: Node, source: string): Rules {
   const organization = top.text('organization');
   if (organization !== undefined && !/^[A-Za-z0-9_-]{1,64}$/.test(organization.value)) throw new RulesError('"organization" must be your organisation ID (org_…)', organization.line);
 
-  const web = top.group('web', ['domains', 'parameters']);
+  const web = top.group('web', ['domains', 'link_domains', 'parameters']);
+  const domainPattern = (value: string, line: number): DomainPattern => {
+    const pattern = readDomainPattern(value);
+    if (pattern === null) throw new RulesError(`"${value}" isn't a domain: write it in lowercase, like payease.com or "*.payease.com" (punycode for other scripts)`, line);
+    if (pattern.subdomains && isSharedSuffix(pattern.host)) throw new RulesError(`"${value}" would cover every site under ${pattern.host}, which anybody can get a name on. List the hosts themselves`, line);
+    return pattern;
+  };
+  const linkDomains = web?.list('link_domains', domainPattern) ?? [];
   const domains =
     web?.list('domains', (value, line) => {
-      const pattern = readDomainPattern(value);
-      if (pattern === null) throw new RulesError(`"${value}" isn't a domain: write it in lowercase, like payease.com or "*.payease.com" (punycode for other scripts)`, line);
+      const pattern = domainPattern(value, line);
+      // Where a link on a Clikgate link domain leads is decided by Clikgate when it is opened
+      if (isClikgateLinkHost(pattern.host)) throw new RulesError(`"${value}" is a Clikgate link domain. Its links go into a message as Clikgate link buttons, whose destination is signed; it can't be an allowed web domain`, line);
+      // The same host can't be both. A wildcard may reach over a link domain: the link domain then wins
+      if (linkDomains.some((item) => item.host === pattern.host && item.subdomains === pattern.subdomains)) {
+        throw new RulesError(`"${value}" is in "web.link_domains" too. A domain is either one whose pages you serve yourself or one that Clikgate serves links on`, line);
+      }
       return pattern;
     }) ?? [];
   const webParameters =
@@ -433,7 +471,7 @@ function build(root: Node, source: string): Rules {
       return pattern;
     }) ?? [];
 
-  const text = top.group('text', ['secret_requests', 'blocked_words', 'allowed_phrases', 'contact_details', 'placeholders']);
+  const text = top.group('text', ['secret_requests', 'blocked_words', 'allowed_phrases', 'contact_details', 'placeholders', 'translation_keys']);
   const requests = text?.group('secret_requests', ['languages', 'secret_words', 'request_words']);
   const requestLanguages =
     requests?.list('languages', (value, line) => {
@@ -450,6 +488,11 @@ function build(root: Node, source: string): Rules {
       if (!PLACEHOLDERS.includes(value)) throw new RulesError(`"${value}" isn't a placeholder (${PLACEHOLDERS.join(', ')})`, line);
       return value;
     }) ?? [...PLACEHOLDERS];
+  const translationKeys =
+    text?.list('translation_keys', (value, line) => {
+      if (!TRANSLATION_KEY.test(value)) throw new RulesError(`"${value}" isn't a text key of your app: write it like onboarding.title, or onboarding.* for every key that starts so`, line);
+      return value;
+    }) ?? [];
 
   const languages = top.list('languages', (value, line) => {
     if (!LANGUAGE.test(value)) throw new RulesError(`"${value}" isn't a language code: write it like en, yo or en-NG`, line);
@@ -466,9 +509,9 @@ function build(root: Node, source: string): Rules {
     return value;
   });
 
-  const approval = top.group('approval', ['test_messages', 'timeout_hours', 'webhook', 'links']);
+  const approval = top.group('approval', ['test_messages', 'live_previews', 'timeout_hours', 'webhook', 'links']);
   const webhookGroup = approval?.group('webhook', ['url', 'secret_env']);
-  const linksGroup = approval?.group('links', ['base_url', 'slack_webhook_env', 'notify_webhook']);
+  const linksGroup = approval?.group('links', ['base_url', 'slack_webhook_env', 'notify_webhook', 'notify_secret_env', 'image_hosts', 'max_per_hour']);
   const required = (group: Reader, key: string, where: string): { value: string; line: number } => {
     const found = group.text(key);
     if (found === undefined) throw new RulesError(`"${where}.${key}" is needed`);
@@ -488,16 +531,21 @@ function build(root: Node, source: string): Rules {
     const base = required(linksGroup, 'base_url', 'approval.links');
     const slack = linksGroup.text('slack_webhook_env');
     const notify = linksGroup.text('notify_webhook');
+    const notifySecret = linksGroup.text('notify_secret_env');
     if (slack === undefined && notify === undefined) throw new RulesError('"approval.links" needs "slack_webhook_env" or "notify_webhook": where the links are sent');
+    if (notify !== undefined && notifySecret === undefined) throw new RulesError('"approval.links.notify_webhook" needs "notify_secret_env": the variable that holds the secret its calls are signed with', notify.line);
     links = {
       baseUrl: httpsUrl(base.value, base.line, 'approval.links.base_url'),
       slackWebhookEnv: slack === undefined ? null : envName(slack, 'approval.links.slack_webhook_env'),
       notifyWebhook: notify === undefined ? null : httpsUrl(notify.value, notify.line, 'approval.links.notify_webhook'),
+      notifySecretEnv: notifySecret === undefined ? null : envName(notifySecret, 'approval.links.notify_secret_env'),
+      imageHosts: linksGroup.list('image_hosts', domainPattern) ?? [],
+      maxPerHour: linksGroup.whole('max_per_hour', 1, 1000, 30),
     };
   }
   if (webhook !== null && links !== null) throw new RulesError('"approval" takes "webhook" or "links", not both');
 
-  const limits = top.group('limits', ['requests_per_hour']);
+  const limits = top.group('limits', ['requests_per_hour', 'max_days']);
 
   const keysGroup = top.group('keys', ['live', 'backup', 'test']);
   const reference = (value: string, line: number, name: string): string => {
@@ -521,7 +569,7 @@ function build(root: Node, source: string): Rules {
   return {
     mode,
     organization: organization?.value ?? null,
-    web: { domains, parameters: webParameters },
+    web: { domains, linkDomains, parameters: webParameters },
     app: { schemes, paths, otherPaths },
     customActions,
     text: {
@@ -532,16 +580,18 @@ function build(root: Node, source: string): Rules {
         domains.map((pattern) => (pattern.subdomains ? `*.${pattern.host}` : pattern.host)),
       ),
       placeholders,
+      translationKeys,
     },
     languages: languages ?? null,
     publishers: { emailDomains: emailDomains ?? null, roles: roles ?? null },
     approval: {
       testMessages: approval?.flag('test_messages', false) ?? false,
+      livePreviews: approval?.flag('live_previews', true) ?? true,
       timeoutHours: approval?.whole('timeout_hours', 1, 720, 72) ?? 72,
       webhook,
       links,
     },
-    limits: { requestsPerHour: limits?.whole('requests_per_hour', 0, 1_000_000, 0) ?? 0 },
+    limits: { requestsPerHour: limits?.whole('requests_per_hour', 0, 1_000_000, 0) ?? 0, maxDays: limits?.whole('max_days', 1, 90, 90) ?? 90 },
     keys,
     publicKeys,
     source,
@@ -551,9 +601,25 @@ function build(root: Node, source: string): Rules {
 /** The settings as plain data: the shape of the file, for settings given in code. */
 export type RulesInput = Record<string, unknown>;
 
-/** Parses the text of a settings file. Throws {@link RulesError} with the line of the first problem. */
-export function parseRules(yaml: string): Rules {
-  return build(new YamlParser(lines(yaml)).document(), `sha256:${hexEncode(sha256(utf8(yaml)))}`);
+/**
+ * Parses a settings file, from its text or its bytes. Throws {@link RulesError} with the line of the first
+ * problem. Bytes that aren't valid UTF-8 stop the load.
+ */
+export function parseRules(yaml: string | Uint8Array): Rules {
+  const text = typeof yaml === 'string' ? yaml : utf8Decode(yaml);
+  if (text === null || !isWellFormed(text)) throw new RulesError('the settings must be UTF-8 text');
+  return build(new YamlParser(lines(text)).document(), `sha256:${hexEncode(sha256(typeof yaml === 'string' ? utf8(yaml) : yaml))}`);
+}
+
+/** Settings given in code without what wasn't given: no `null`, no `undefined`. */
+function given(value: unknown): unknown {
+  if (Array.isArray(value)) return value.filter((item) => item !== undefined && item !== null).map(given);
+  if (typeof value === 'object' && value !== null) {
+    const out: Record<string, unknown> = {};
+    for (const [key, item] of Object.entries(value)) if (item !== undefined && item !== null) out[key] = given(item);
+    return out;
+  }
+  return value;
 }
 
 /**
@@ -563,7 +629,18 @@ export function parseRules(yaml: string): Rules {
 export function loadRules(input?: string | RulesInput | null): Rules {
   if (input === undefined || input === null) return build({ kind: 'map', entries: new Map(), line: 0 }, 'built-in');
   if (typeof input === 'string') return parseRules(input);
-  return build(fromObject(input, ''), `sha256:${hexEncode(sha256(utf8(JSON.stringify(input))))}`);
+  // Checked first, so that the digest is only ever made of settings that read; then named by the canonical JSON
+  // of what was given, which is the same text in every SDK
+  const tree = fromObject(input, '');
+  build(tree, '');
+  let written: string;
+  try {
+    written = canonicalize(given(input));
+  } catch (error) {
+    if (error instanceof CanonicalError) throw new RulesError('the settings hold a value that has no canonical form (a control character, or half of a pair)');
+    throw error;
+  }
+  return build(tree, `sha256:${hexEncode(sha256(utf8(written)))}`);
 }
 
 /** The built-in rules: what applies when no settings file is given. */

@@ -23,7 +23,11 @@ export interface MessageDocument {
   message_id: string;
   version: number;
   variant: string | null;
-  preview: boolean;
+  /**
+   * `false` for a published message. For a preview of a draft on one paired phone, that phone's preview ID: only
+   * that phone shows it, in Test and in Live. A preview has no start (`not_before` is null) and always has an end.
+   */
+  preview: false | { device: string };
   /** Unix seconds, or null. */
   not_before: number | null;
   /** Unix seconds, or null for no end. After this the message is never shown. */
@@ -68,6 +72,11 @@ const IDENTIFIER = /^[A-Za-z0-9._-]{1,255}$/;
 const VARIANT = /^[a-z0-9_]{1,20}$/;
 const KEY_ID = /^[a-z2-7]{16}$/;
 const NONCE = /^[A-Za-z0-9_-]{16,64}$/;
+/** A paired phone's preview ID. */
+const PREVIEW_DEVICE = /^[A-Za-z0-9_-]{16,64}$/;
+/** How long a preview in a Live app may last after it is signed, in seconds, and what a signer allows for clocks that differ. */
+export const LIVE_PREVIEW_SECONDS = 1800;
+export const LIVE_PREVIEW_CLOCK_SECONDS = 60;
 
 const MESSAGE_KEYS = ['apps', 'message', 'message_id', 'mode', 'not_after', 'not_before', 'org', 'preview', 'type', 'v', 'variant', 'version'];
 const REVOCATION_KEYS = ['issued_at', 'org', 'revoked_kid', 'type', 'v'];
@@ -135,12 +144,17 @@ export function readMessageDocument(text: string | Uint8Array): ReadResult<Messa
   if (typeof d.message_id !== 'string' || !ID.test(d.message_id)) return bad('/message_id');
   if (!isInteger(d.version, 1, MAX_VERSION)) return bad('/version');
   if (d.variant !== null && (typeof d.variant !== 'string' || !VARIANT.test(d.variant))) return bad('/variant');
-  if (typeof d.preview !== 'boolean') return bad('/preview');
-  // A preview is a Test document: it never exists in Live
-  if (d.preview && d.mode !== 'test') return bad('/preview');
+  // false, or the one phone a preview is for
+  if (d.preview !== false) {
+    if (!isCanonicalObject(d.preview) || !hasExactly(d.preview, ['device'])) return bad('/preview');
+    if (typeof d.preview.device !== 'string' || !PREVIEW_DEVICE.test(d.preview.device)) return bad('/preview/device');
+  }
   if (d.not_before !== null && !isInteger(d.not_before, 0, MAX_TIME)) return bad('/not_before');
   if (d.not_after !== null && !isInteger(d.not_after, 0, MAX_TIME)) return bad('/not_after');
   if (d.not_before !== null && d.not_after !== null && d.not_before >= d.not_after) return bad('/not_after');
+  // A preview is shown at once and always ends: it has no start, and it has an end
+  if (d.preview !== false && d.not_before !== null) return bad('/not_before');
+  if (d.preview !== false && d.not_after === null) return bad('/not_after');
   if (!isCanonicalObject(d.message)) return bad('/message');
   if (!isInteger(d.message.schema_version, 1, MAX_VERSION)) return bad('/message/schema_version');
   return { ok: true, document: d as unknown as MessageDocument };
