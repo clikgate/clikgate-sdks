@@ -68,7 +68,7 @@ Your settings file says what your server will sign. With no file, the built-in r
 | | Built-in |
 |---|---|
 | Web pages a button may open | none until you list your domains |
-| Links on a domain that Clikgate serves (`ciz.to`, your own link domain) | only as a Clikgate link button, so that where the link leads is signed with the message |
+| Links on a domain that Clikgate serves (`ciz.to`, your own link domain) | only as a Clikgate link button, so that where the link leads is signed with the message. A page of your app may also be written as its app link there, once you list the domain and the page: phones open the page by its path and ask nobody where the address leads |
 | App pages | any page, without parameters and without long numbers |
 | Custom actions | none until you list them |
 | Text that asks for a PIN, OTP, password, card number, CVV or BVN | refused, however the letters are dressed (accents, look-alike letters, hidden marks); text that only mentions one passes |

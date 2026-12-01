@@ -5,11 +5,11 @@
 // Opening the link never decides anything: only the form's POST does, so link previews and scanners are harmless.
 // When something that would be signed can't be shown (an image that can't be fetched, a part that can't be read),
 // the page says so and offers no approval: nobody approves what they couldn't see.
-import { domainAllowed, readWebAddress } from './address.js';
+import { domainAllowed, readHttpsAppLink, readWebAddress } from './address.js';
 import { nodeFetch, type ClikgateApi } from './api.js';
 import { decisionToken, readSignedToken, type FetchLike } from './approval.js';
 import { firstCodePoints, hexEncode, sha256 } from './bytes.js';
-import { entriesOf, isCanonicalObject, type CanonicalObject, type CanonicalValue } from './canonical.js';
+import { entriesOf, isCanonicalObject, keysOf, type CanonicalObject, type CanonicalValue } from './canonical.js';
 import { documentsDigest, readMessageDocument, type MessageDocument, type Mode } from './document.js';
 import type { Signer } from './engine.js';
 import type { RouteRequest, RouteResponse } from './handler.js';
@@ -65,21 +65,39 @@ function translationKeys(value: CanonicalValue, path: string, out: Array<{ path:
   }
 }
 
-function describe(action: CanonicalObject, links: CanonicalValue | undefined): string {
-  const type = String(action.type);
-  if (type === 'deep_link') {
-    const fallback = isCanonicalObject(action.fallback) ? ` (if the app doesn't know it: ${String(action.fallback.path ?? action.fallback.url)})` : '';
-    return `Opens the app page ${String(action.path)}${fallback}`;
+/** A part of an action as the page prints it: the text itself, and never the word a missing value turns into. */
+const said = (value: CanonicalValue | undefined): string => (typeof value === 'string' ? value : '(not given)');
+
+/**
+ * A page of the app as a button names it. An app link in its web form opens the page that its path and parameters
+ * name, whatever its host: the page says both, so nobody takes it for a web page.
+ */
+function appPage(value: CanonicalValue | undefined): string {
+  if (typeof value !== 'string') return 'an app page (not given)';
+  if (value.startsWith('https://')) {
+    const link = readHttpsAppLink(value);
+    return link.ok ? `the app page ${link.value.path} (written as the app link ${value})` : `the app link ${value}`;
   }
-  if (type === 'web') return `Opens the web page ${String(action.url)}`;
+  return `the app page ${value}`;
+}
+
+function describe(action: CanonicalObject, links: CanonicalValue | undefined): string {
+  const type = said(action.type);
+  if (type === 'deep_link') {
+    const other = isCanonicalObject(action.fallback) ? action.fallback : null;
+    const fallback = other === null ? '' : ` (if the app doesn't know it: ${typeof other.url === 'string' ? `the web page ${other.url}` : appPage(other.path)})`;
+    return `Opens ${appPage(action.path)}${fallback}`;
+  }
+  if (type === 'web') return `Opens the web page ${said(action.url)}`;
   if (type === 'clikgate_link') {
-    const link = isCanonicalObject(links) ? links[String(action.link_id)] : undefined;
-    const deep = isCanonicalObject(link) && isCanonicalObject(link.deep_link) ? `the app page ${String(link.deep_link.path)} with ${json(link.deep_link.data)}` : null;
+    const link = isCanonicalObject(links) ? links[said(action.link_id)] : undefined;
+    const data = isCanonicalObject(link) && isCanonicalObject(link.deep_link) && isCanonicalObject(link.deep_link.data) ? link.deep_link.data : null;
+    const deep = isCanonicalObject(link) && isCanonicalObject(link.deep_link) ? `${appPage(link.deep_link.path)}${data === null || keysOf(data).length === 0 ? '' : ` with ${json(data)}`}` : null;
     const web = isCanonicalObject(link) && typeof link.web_url === 'string' ? `the web page ${link.web_url}` : null;
     return `Opens a Clikgate link: ${[deep, web].filter((item) => item !== null).join(', or ') || 'no destination listed'}`;
   }
-  if (type === 'custom') return `Runs your app's own action ${String(action.key)} with ${json(action.values ?? {})}`;
-  if (type === 'message') return `Shows another in-app message (${String(action.message_id)})`;
+  if (type === 'custom') return `Runs your app's own action ${said(action.key)} with ${json(action.values ?? {})}`;
+  if (type === 'message') return `Shows another in-app message (${said(action.message_id)})`;
   if (type === 'referral_invite') return 'Opens the referral share sheet. What it shares is decided by Clikgate when it is tapped, and is not signed';
   if (type === 'close') return 'Closes the message';
   return `Unknown action: ${type}`;

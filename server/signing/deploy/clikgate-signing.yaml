@@ -21,6 +21,8 @@ web:
   # The domains your Clikgate links are on (go.example.com). Where such a link leads is decided by Clikgate when
   # it is opened, so a message may use one only as a Clikgate link button, whose destination is signed with it.
   # Clikgate's own link domains are always treated this way.
+  # One thing more may be written on a domain you list here: a page of your app that you list under app.paths,
+  # as its app link (https://go.example.com/offers/new). Phones open that page by its path and ask nobody.
   link_domains: []
   # Query parameters allowed besides the utm_ ones:
   parameters: []

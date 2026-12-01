@@ -3100,7 +3100,7 @@
       "reasons": [
         {
           "code": "clikgate_link_required",
-          "message": "Use a Clikgate link button for payease.ciz.to, so that where it leads is signed with the message",
+          "message": "payease.ciz.to is a domain your Clikgate links are on. Use a Clikgate link button, or the page's own path in your app: /x9f",
           "document": 0,
           "path": "/message/content/root/children/0/action/path",
           "value": "payease.ciz.to"
@@ -3148,7 +3148,7 @@
       "reasons": [
         {
           "code": "clikgate_link_required",
-          "message": "Use a Clikgate link button for go.payease.com, so that where it leads is signed with the message",
+          "message": "go.payease.com is a domain your Clikgate links are on. Use a Clikgate link button, or the page's own path in your app: /x9f",
           "document": 0,
           "path": "/message/content/root/children/0/action/path",
           "value": "go.payease.com"
@@ -3230,6 +3230,240 @@
           "document": 0,
           "path": "/message/content/root/children/0/action/url",
           "value": "eu.go.payease.com"
+        }
+      ]
+    },
+    {
+      "name": "links.app_link_on_the_organisations_link_domain_to_a_listed_page",
+      "settings": "# clikgate-signing.yaml\nversion: 1\nmode: rules\norganization: org_01JE0000000000000000000000\n\nweb:\n  domains: [payease.com, \"*.payease.com\"]\n  link_domains: [go.payease.com]\n  parameters: [ref]\n\napp:\n  schemes: [payease]\n  paths:\n    - /wallet/fund?amount=\n    - /offers/*\n    - /product/*?ref=&size=\n  other_paths: refuse\n\ncustom_actions:\n  - open_kyc\n  - open_offer?offer_id=\n\ntext:\n  secret_requests:\n    languages: [en, pcm, fr]\n    secret_words: [\"token code\"]\n  blocked_words: [\"jackpot\"]\n  allowed_phrases: [\"Confirm your BVN to upgrade\"]\n  contact_details: [\"0700 729 3273\", \"help@payease.com\", \"*737#\", \"@payease\"]\n  placeholders: [campaign_name, first_name_of_referrer]\n  translation_keys: [onboarding.title, \"promo.*\"]\n\nlanguages: [en, yo, fr]\n\npublishers:\n  email_domains: [payease.com]\n  roles: [owner, admin, marketing]\n\nlimits:\n  requests_per_hour: 600\n",
+      "link_domains": [],
+      "document": "{\"apps\":\"all\",\"message\":{\"assets\":{},\"content\":{\"root\":{\"children\":[{\"action\":{\"path\":\"https://go.payease.com/offers/black-friday\",\"type\":\"deep_link\"},\"id\":\"b\",\"text\":\"cta\",\"type\":\"button\"}],\"id\":\"root\",\"type\":\"container\"},\"schema_version\":1},\"links\":{},\"schema_version\":1,\"translations\":{}},\"message_id\":\"iam_01JE0000000000000000000010\",\"mode\":\"live\",\"not_after\":null,\"not_before\":null,\"org\":\"org_01JE0000000000000000000000\",\"preview\":false,\"type\":\"inapp_message\",\"v\":1,\"variant\":null,\"version\":1}",
+      "enforce": true,
+      "reasons": []
+    },
+    {
+      "name": "links.app_link_on_the_organisations_link_domain_with_a_listed_value",
+      "settings": "# clikgate-signing.yaml\nversion: 1\nmode: rules\norganization: org_01JE0000000000000000000000\n\nweb:\n  domains: [payease.com, \"*.payease.com\"]\n  link_domains: [go.payease.com]\n  parameters: [ref]\n\napp:\n  schemes: [payease]\n  paths:\n    - /wallet/fund?amount=\n    - /offers/*\n    - /product/*?ref=&size=\n  other_paths: refuse\n\ncustom_actions:\n  - open_kyc\n  - open_offer?offer_id=\n\ntext:\n  secret_requests:\n    languages: [en, pcm, fr]\n    secret_words: [\"token code\"]\n  blocked_words: [\"jackpot\"]\n  allowed_phrases: [\"Confirm your BVN to upgrade\"]\n  contact_details: [\"0700 729 3273\", \"help@payease.com\", \"*737#\", \"@payease\"]\n  placeholders: [campaign_name, first_name_of_referrer]\n  translation_keys: [onboarding.title, \"promo.*\"]\n\nlanguages: [en, yo, fr]\n\npublishers:\n  email_domains: [payease.com]\n  roles: [owner, admin, marketing]\n\nlimits:\n  requests_per_hour: 600\n",
+      "link_domains": [],
+      "document": "{\"apps\":\"all\",\"message\":{\"assets\":{},\"content\":{\"root\":{\"children\":[{\"action\":{\"path\":\"https://go.payease.com/wallet/fund?amount=5000\",\"type\":\"deep_link\"},\"id\":\"b\",\"text\":\"cta\",\"type\":\"button\"}],\"id\":\"root\",\"type\":\"container\"},\"schema_version\":1},\"links\":{},\"schema_version\":1,\"translations\":{}},\"message_id\":\"iam_01JE0000000000000000000010\",\"mode\":\"live\",\"not_after\":null,\"not_before\":null,\"org\":\"org_01JE0000000000000000000000\",\"preview\":false,\"type\":\"inapp_message\",\"v\":1,\"variant\":null,\"version\":1}",
+      "enforce": true,
+      "reasons": []
+    },
+    {
+      "name": "links.app_link_on_the_organisations_link_domain_with_an_unlisted_value",
+      "settings": "# clikgate-signing.yaml\nversion: 1\nmode: rules\norganization: org_01JE0000000000000000000000\n\nweb:\n  domains: [payease.com, \"*.payease.com\"]\n  link_domains: [go.payease.com]\n  parameters: [ref]\n\napp:\n  schemes: [payease]\n  paths:\n    - /wallet/fund?amount=\n    - /offers/*\n    - /product/*?ref=&size=\n  other_paths: refuse\n\ncustom_actions:\n  - open_kyc\n  - open_offer?offer_id=\n\ntext:\n  secret_requests:\n    languages: [en, pcm, fr]\n    secret_words: [\"token code\"]\n  blocked_words: [\"jackpot\"]\n  allowed_phrases: [\"Confirm your BVN to upgrade\"]\n  contact_details: [\"0700 729 3273\", \"help@payease.com\", \"*737#\", \"@payease\"]\n  placeholders: [campaign_name, first_name_of_referrer]\n  translation_keys: [onboarding.title, \"promo.*\"]\n\nlanguages: [en, yo, fr]\n\npublishers:\n  email_domains: [payease.com]\n  roles: [owner, admin, marketing]\n\nlimits:\n  requests_per_hour: 600\n",
+      "link_domains": [],
+      "document": "{\"apps\":\"all\",\"message\":{\"assets\":{},\"content\":{\"root\":{\"children\":[{\"action\":{\"path\":\"https://go.payease.com/wallet/fund?amount=5000&to=0123456789\",\"type\":\"deep_link\"},\"id\":\"b\",\"text\":\"cta\",\"type\":\"button\"}],\"id\":\"root\",\"type\":\"container\"},\"schema_version\":1},\"links\":{},\"schema_version\":1,\"translations\":{}},\"message_id\":\"iam_01JE0000000000000000000010\",\"mode\":\"live\",\"not_after\":null,\"not_before\":null,\"org\":\"org_01JE0000000000000000000000\",\"preview\":false,\"type\":\"inapp_message\",\"v\":1,\"variant\":null,\"version\":1}",
+      "enforce": true,
+      "reasons": [
+        {
+          "code": "parameter_not_allowed",
+          "message": "The app page /wallet/fund can't carry \"to\"",
+          "document": 0,
+          "path": "/message/content/root/children/0/action/path",
+          "value": "to"
+        }
+      ]
+    },
+    {
+      "name": "links.app_link_on_a_host_under_the_organisations_link_domain",
+      "settings": "# clikgate-signing.yaml\nversion: 1\nmode: rules\norganization: org_01JE0000000000000000000000\n\nweb:\n  domains: [payease.com, \"*.payease.com\"]\n  link_domains: [go.payease.com]\n  parameters: [ref]\n\napp:\n  schemes: [payease]\n  paths:\n    - /wallet/fund?amount=\n    - /offers/*\n    - /product/*?ref=&size=\n  other_paths: refuse\n\ncustom_actions:\n  - open_kyc\n  - open_offer?offer_id=\n\ntext:\n  secret_requests:\n    languages: [en, pcm, fr]\n    secret_words: [\"token code\"]\n  blocked_words: [\"jackpot\"]\n  allowed_phrases: [\"Confirm your BVN to upgrade\"]\n  contact_details: [\"0700 729 3273\", \"help@payease.com\", \"*737#\", \"@payease\"]\n  placeholders: [campaign_name, first_name_of_referrer]\n  translation_keys: [onboarding.title, \"promo.*\"]\n\nlanguages: [en, yo, fr]\n\npublishers:\n  email_domains: [payease.com]\n  roles: [owner, admin, marketing]\n\nlimits:\n  requests_per_hour: 600\n",
+      "link_domains": [],
+      "document": "{\"apps\":\"all\",\"message\":{\"assets\":{},\"content\":{\"root\":{\"children\":[{\"action\":{\"path\":\"https://eu.go.payease.com/offers/black-friday\",\"type\":\"deep_link\"},\"id\":\"b\",\"text\":\"cta\",\"type\":\"button\"}],\"id\":\"root\",\"type\":\"container\"},\"schema_version\":1},\"links\":{},\"schema_version\":1,\"translations\":{}},\"message_id\":\"iam_01JE0000000000000000000010\",\"mode\":\"live\",\"not_after\":null,\"not_before\":null,\"org\":\"org_01JE0000000000000000000000\",\"preview\":false,\"type\":\"inapp_message\",\"v\":1,\"variant\":null,\"version\":1}",
+      "enforce": true,
+      "reasons": []
+    },
+    {
+      "name": "links.app_link_as_a_fallback_page",
+      "settings": "# clikgate-signing.yaml\nversion: 1\nmode: rules\norganization: org_01JE0000000000000000000000\n\nweb:\n  domains: [payease.com, \"*.payease.com\"]\n  link_domains: [go.payease.com]\n  parameters: [ref]\n\napp:\n  schemes: [payease]\n  paths:\n    - /wallet/fund?amount=\n    - /offers/*\n    - /product/*?ref=&size=\n  other_paths: refuse\n\ncustom_actions:\n  - open_kyc\n  - open_offer?offer_id=\n\ntext:\n  secret_requests:\n    languages: [en, pcm, fr]\n    secret_words: [\"token code\"]\n  blocked_words: [\"jackpot\"]\n  allowed_phrases: [\"Confirm your BVN to upgrade\"]\n  contact_details: [\"0700 729 3273\", \"help@payease.com\", \"*737#\", \"@payease\"]\n  placeholders: [campaign_name, first_name_of_referrer]\n  translation_keys: [onboarding.title, \"promo.*\"]\n\nlanguages: [en, yo, fr]\n\npublishers:\n  email_domains: [payease.com]\n  roles: [owner, admin, marketing]\n\nlimits:\n  requests_per_hour: 600\n",
+      "link_domains": [],
+      "document": "{\"apps\":\"all\",\"message\":{\"assets\":{},\"content\":{\"root\":{\"children\":[{\"action\":{\"fallback\":{\"path\":\"https://go.payease.com/offers/black-friday\"},\"path\":\"/offers/new\",\"type\":\"deep_link\"},\"id\":\"b\",\"text\":\"cta\",\"type\":\"button\"}],\"id\":\"root\",\"type\":\"container\"},\"schema_version\":1},\"links\":{},\"schema_version\":1,\"translations\":{}},\"message_id\":\"iam_01JE0000000000000000000010\",\"mode\":\"live\",\"not_after\":null,\"not_before\":null,\"org\":\"org_01JE0000000000000000000000\",\"preview\":false,\"type\":\"inapp_message\",\"v\":1,\"variant\":null,\"version\":1}",
+      "enforce": true,
+      "reasons": []
+    },
+    {
+      "name": "links.an_unlisted_page_on_the_link_domain_while_other_pages_are_allowed",
+      "settings": "web:\n  link_domains: [go.payease.com]\napp:\n  paths: [\"/offers/*\"]\n",
+      "link_domains": [],
+      "document": "{\"apps\":\"all\",\"message\":{\"assets\":{},\"content\":{\"root\":{\"children\":[{\"action\":{\"path\":\"https://go.payease.com/x9f\",\"type\":\"deep_link\"},\"id\":\"b\",\"text\":\"cta\",\"type\":\"button\"}],\"id\":\"root\",\"type\":\"container\"},\"schema_version\":1},\"links\":{},\"schema_version\":1,\"translations\":{}},\"message_id\":\"iam_01JE0000000000000000000010\",\"mode\":\"live\",\"not_after\":null,\"not_before\":null,\"org\":\"org_01JE0000000000000000000000\",\"preview\":false,\"type\":\"inapp_message\",\"v\":1,\"variant\":null,\"version\":1}",
+      "enforce": true,
+      "reasons": [
+        {
+          "code": "clikgate_link_required",
+          "message": "go.payease.com is a domain your Clikgate links are on. Use a Clikgate link button, or the page's own path in your app: /x9f",
+          "document": 0,
+          "path": "/message/content/root/children/0/action/path",
+          "value": "go.payease.com"
+        }
+      ]
+    },
+    {
+      "name": "links.a_listed_page_on_the_link_domain_while_other_pages_are_allowed",
+      "settings": "web:\n  link_domains: [go.payease.com]\napp:\n  paths: [\"/offers/*\"]\n",
+      "link_domains": [],
+      "document": "{\"apps\":\"all\",\"message\":{\"assets\":{},\"content\":{\"root\":{\"children\":[{\"action\":{\"path\":\"https://go.payease.com/offers/black-friday\",\"type\":\"deep_link\"},\"id\":\"b\",\"text\":\"cta\",\"type\":\"button\"}],\"id\":\"root\",\"type\":\"container\"},\"schema_version\":1},\"links\":{},\"schema_version\":1,\"translations\":{}},\"message_id\":\"iam_01JE0000000000000000000010\",\"mode\":\"live\",\"not_after\":null,\"not_before\":null,\"org\":\"org_01JE0000000000000000000000\",\"preview\":false,\"type\":\"inapp_message\",\"v\":1,\"variant\":null,\"version\":1}",
+      "enforce": true,
+      "reasons": []
+    },
+    {
+      "name": "links.a_listed_page_on_a_link_domain_only_the_request_names",
+      "settings": "web:\n  domains: [go.payease.com]\napp:\n  paths: [\"/offers/*\"]\n",
+      "link_domains": [
+        "go.payease.com"
+      ],
+      "document": "{\"apps\":\"all\",\"message\":{\"assets\":{},\"content\":{\"root\":{\"children\":[{\"action\":{\"path\":\"https://go.payease.com/offers/black-friday\",\"type\":\"deep_link\"},\"id\":\"b\",\"text\":\"cta\",\"type\":\"button\"}],\"id\":\"root\",\"type\":\"container\"},\"schema_version\":1},\"links\":{},\"schema_version\":1,\"translations\":{}},\"message_id\":\"iam_01JE0000000000000000000010\",\"mode\":\"live\",\"not_after\":null,\"not_before\":null,\"org\":\"org_01JE0000000000000000000000\",\"preview\":false,\"type\":\"inapp_message\",\"v\":1,\"variant\":null,\"version\":1}",
+      "enforce": true,
+      "reasons": [
+        {
+          "code": "clikgate_link_required",
+          "message": "go.payease.com is a domain your Clikgate links are on. Use a Clikgate link button, or the page's own path in your app: /offers/black-friday",
+          "document": 0,
+          "path": "/message/content/root/children/0/action/path",
+          "value": "go.payease.com"
+        }
+      ]
+    },
+    {
+      "name": "links.a_listed_page_on_clikgates_own_link_domain",
+      "settings": "app:\n  paths: [\"/offers/*\"]\n",
+      "link_domains": [],
+      "document": "{\"apps\":\"all\",\"message\":{\"assets\":{},\"content\":{\"root\":{\"children\":[{\"action\":{\"path\":\"https://payease.ciz.to/offers/black-friday\",\"type\":\"deep_link\"},\"id\":\"b\",\"text\":\"cta\",\"type\":\"button\"}],\"id\":\"root\",\"type\":\"container\"},\"schema_version\":1},\"links\":{},\"schema_version\":1,\"translations\":{}},\"message_id\":\"iam_01JE0000000000000000000010\",\"mode\":\"live\",\"not_after\":null,\"not_before\":null,\"org\":\"org_01JE0000000000000000000000\",\"preview\":false,\"type\":\"inapp_message\",\"v\":1,\"variant\":null,\"version\":1}",
+      "enforce": true,
+      "reasons": [
+        {
+          "code": "clikgate_link_required",
+          "message": "payease.ciz.to is a domain your Clikgate links are on. Use a Clikgate link button, or the page's own path in your app: /offers/black-friday",
+          "document": 0,
+          "path": "/message/content/root/children/0/action/path",
+          "value": "payease.ciz.to"
+        }
+      ]
+    },
+    {
+      "name": "links.a_listed_page_on_clikgates_own_link_domain_that_the_settings_list",
+      "settings": "web:\n  link_domains: [payease.ciz.to]\napp:\n  paths: [\"/offers/*\"]\n",
+      "link_domains": [],
+      "document": "{\"apps\":\"all\",\"message\":{\"assets\":{},\"content\":{\"root\":{\"children\":[{\"action\":{\"path\":\"https://payease.ciz.to/offers/black-friday\",\"type\":\"deep_link\"},\"id\":\"b\",\"text\":\"cta\",\"type\":\"button\"}],\"id\":\"root\",\"type\":\"container\"},\"schema_version\":1},\"links\":{},\"schema_version\":1,\"translations\":{}},\"message_id\":\"iam_01JE0000000000000000000010\",\"mode\":\"live\",\"not_after\":null,\"not_before\":null,\"org\":\"org_01JE0000000000000000000000\",\"preview\":false,\"type\":\"inapp_message\",\"v\":1,\"variant\":null,\"version\":1}",
+      "enforce": true,
+      "reasons": []
+    },
+    {
+      "name": "links.a_web_button_to_a_listed_page_on_the_link_domain",
+      "settings": "# clikgate-signing.yaml\nversion: 1\nmode: rules\norganization: org_01JE0000000000000000000000\n\nweb:\n  domains: [payease.com, \"*.payease.com\"]\n  link_domains: [go.payease.com]\n  parameters: [ref]\n\napp:\n  schemes: [payease]\n  paths:\n    - /wallet/fund?amount=\n    - /offers/*\n    - /product/*?ref=&size=\n  other_paths: refuse\n\ncustom_actions:\n  - open_kyc\n  - open_offer?offer_id=\n\ntext:\n  secret_requests:\n    languages: [en, pcm, fr]\n    secret_words: [\"token code\"]\n  blocked_words: [\"jackpot\"]\n  allowed_phrases: [\"Confirm your BVN to upgrade\"]\n  contact_details: [\"0700 729 3273\", \"help@payease.com\", \"*737#\", \"@payease\"]\n  placeholders: [campaign_name, first_name_of_referrer]\n  translation_keys: [onboarding.title, \"promo.*\"]\n\nlanguages: [en, yo, fr]\n\npublishers:\n  email_domains: [payease.com]\n  roles: [owner, admin, marketing]\n\nlimits:\n  requests_per_hour: 600\n",
+      "link_domains": [],
+      "document": "{\"apps\":\"all\",\"message\":{\"assets\":{},\"content\":{\"root\":{\"children\":[{\"action\":{\"type\":\"web\",\"url\":\"https://go.payease.com/offers/black-friday\"},\"id\":\"b\",\"text\":\"cta\",\"type\":\"button\"}],\"id\":\"root\",\"type\":\"container\"},\"schema_version\":1},\"links\":{},\"schema_version\":1,\"translations\":{}},\"message_id\":\"iam_01JE0000000000000000000010\",\"mode\":\"live\",\"not_after\":null,\"not_before\":null,\"org\":\"org_01JE0000000000000000000000\",\"preview\":false,\"type\":\"inapp_message\",\"v\":1,\"variant\":null,\"version\":1}",
+      "enforce": true,
+      "reasons": [
+        {
+          "code": "clikgate_link_required",
+          "message": "Use a Clikgate link button for go.payease.com, so that where it leads is signed with the message",
+          "document": 0,
+          "path": "/message/content/root/children/0/action/url",
+          "value": "go.payease.com"
+        }
+      ]
+    },
+    {
+      "name": "links.a_web_fallback_to_a_listed_page_on_the_link_domain",
+      "settings": "# clikgate-signing.yaml\nversion: 1\nmode: rules\norganization: org_01JE0000000000000000000000\n\nweb:\n  domains: [payease.com, \"*.payease.com\"]\n  link_domains: [go.payease.com]\n  parameters: [ref]\n\napp:\n  schemes: [payease]\n  paths:\n    - /wallet/fund?amount=\n    - /offers/*\n    - /product/*?ref=&size=\n  other_paths: refuse\n\ncustom_actions:\n  - open_kyc\n  - open_offer?offer_id=\n\ntext:\n  secret_requests:\n    languages: [en, pcm, fr]\n    secret_words: [\"token code\"]\n  blocked_words: [\"jackpot\"]\n  allowed_phrases: [\"Confirm your BVN to upgrade\"]\n  contact_details: [\"0700 729 3273\", \"help@payease.com\", \"*737#\", \"@payease\"]\n  placeholders: [campaign_name, first_name_of_referrer]\n  translation_keys: [onboarding.title, \"promo.*\"]\n\nlanguages: [en, yo, fr]\n\npublishers:\n  email_domains: [payease.com]\n  roles: [owner, admin, marketing]\n\nlimits:\n  requests_per_hour: 600\n",
+      "link_domains": [],
+      "document": "{\"apps\":\"all\",\"message\":{\"assets\":{},\"content\":{\"root\":{\"children\":[{\"action\":{\"fallback\":{\"url\":\"https://go.payease.com/offers/black-friday\"},\"path\":\"/offers/black-friday\",\"type\":\"deep_link\"},\"id\":\"b\",\"text\":\"cta\",\"type\":\"button\"}],\"id\":\"root\",\"type\":\"container\"},\"schema_version\":1},\"links\":{},\"schema_version\":1,\"translations\":{}},\"message_id\":\"iam_01JE0000000000000000000010\",\"mode\":\"live\",\"not_after\":null,\"not_before\":null,\"org\":\"org_01JE0000000000000000000000\",\"preview\":false,\"type\":\"inapp_message\",\"v\":1,\"variant\":null,\"version\":1}",
+      "enforce": true,
+      "reasons": [
+        {
+          "code": "clikgate_link_required",
+          "message": "Use a Clikgate link button for go.payease.com, so that where it leads is signed with the message",
+          "document": 0,
+          "path": "/message/content/root/children/0/action/fallback/url",
+          "value": "go.payease.com"
+        }
+      ]
+    },
+    {
+      "name": "links.app_link_on_an_own_domain_to_an_unlisted_page_while_other_pages_are_allowed",
+      "settings": "web:\n  domains: [app.payease.com]\n",
+      "link_domains": [],
+      "document": "{\"apps\":\"all\",\"message\":{\"assets\":{},\"content\":{\"root\":{\"children\":[{\"action\":{\"path\":\"https://app.payease.com/offers/black-friday\",\"type\":\"deep_link\"},\"id\":\"b\",\"text\":\"cta\",\"type\":\"button\"}],\"id\":\"root\",\"type\":\"container\"},\"schema_version\":1},\"links\":{},\"schema_version\":1,\"translations\":{}},\"message_id\":\"iam_01JE0000000000000000000010\",\"mode\":\"live\",\"not_after\":null,\"not_before\":null,\"org\":\"org_01JE0000000000000000000000\",\"preview\":false,\"type\":\"inapp_message\",\"v\":1,\"variant\":null,\"version\":1}",
+      "enforce": true,
+      "reasons": []
+    },
+    {
+      "name": "links.app_link_on_a_domain_that_is_not_listed",
+      "settings": "app:\n  paths: [\"/offers/*\"]\n",
+      "link_domains": [],
+      "document": "{\"apps\":\"all\",\"message\":{\"assets\":{},\"content\":{\"root\":{\"children\":[{\"action\":{\"path\":\"https://app.payease.com/offers/black-friday\",\"type\":\"deep_link\"},\"id\":\"b\",\"text\":\"cta\",\"type\":\"button\"}],\"id\":\"root\",\"type\":\"container\"},\"schema_version\":1},\"links\":{},\"schema_version\":1,\"translations\":{}},\"message_id\":\"iam_01JE0000000000000000000010\",\"mode\":\"live\",\"not_after\":null,\"not_before\":null,\"org\":\"org_01JE0000000000000000000000\",\"preview\":false,\"type\":\"inapp_message\",\"v\":1,\"variant\":null,\"version\":1}",
+      "enforce": true,
+      "reasons": [
+        {
+          "code": "domain_not_allowed",
+          "message": "Link not on your allowed domains: app.payease.com",
+          "document": 0,
+          "path": "/message/content/root/children/0/action/path",
+          "value": "app.payease.com"
+        }
+      ]
+    },
+    {
+      "name": "links.app_link_that_only_a_web_page_could_be",
+      "settings": null,
+      "link_domains": [],
+      "document": "{\"apps\":\"all\",\"message\":{\"assets\":{},\"content\":{\"root\":{\"children\":[{\"action\":{\"path\":\"https://evil.example/offers/black-friday#top\",\"type\":\"deep_link\"},\"id\":\"b\",\"text\":\"cta\",\"type\":\"button\"}],\"id\":\"root\",\"type\":\"container\"},\"schema_version\":1},\"links\":{},\"schema_version\":1,\"translations\":{}},\"message_id\":\"iam_01JE0000000000000000000010\",\"mode\":\"live\",\"not_after\":null,\"not_before\":null,\"org\":\"org_01JE0000000000000000000000\",\"preview\":false,\"type\":\"inapp_message\",\"v\":1,\"variant\":null,\"version\":1}",
+      "enforce": true,
+      "reasons": [
+        {
+          "code": "invalid_address",
+          "message": "This app page can't be used: https://evil.example/offers/black-friday#top",
+          "document": 0,
+          "path": "/message/content/root/children/0/action/path",
+          "value": "https://evil.example/offers/black-friday#top"
+        }
+      ]
+    },
+    {
+      "name": "links.app_link_with_a_path_that_ends_in_a_slash",
+      "settings": "# clikgate-signing.yaml\nversion: 1\nmode: rules\norganization: org_01JE0000000000000000000000\n\nweb:\n  domains: [payease.com, \"*.payease.com\"]\n  link_domains: [go.payease.com]\n  parameters: [ref]\n\napp:\n  schemes: [payease]\n  paths:\n    - /wallet/fund?amount=\n    - /offers/*\n    - /product/*?ref=&size=\n  other_paths: refuse\n\ncustom_actions:\n  - open_kyc\n  - open_offer?offer_id=\n\ntext:\n  secret_requests:\n    languages: [en, pcm, fr]\n    secret_words: [\"token code\"]\n  blocked_words: [\"jackpot\"]\n  allowed_phrases: [\"Confirm your BVN to upgrade\"]\n  contact_details: [\"0700 729 3273\", \"help@payease.com\", \"*737#\", \"@payease\"]\n  placeholders: [campaign_name, first_name_of_referrer]\n  translation_keys: [onboarding.title, \"promo.*\"]\n\nlanguages: [en, yo, fr]\n\npublishers:\n  email_domains: [payease.com]\n  roles: [owner, admin, marketing]\n\nlimits:\n  requests_per_hour: 600\n",
+      "link_domains": [],
+      "document": "{\"apps\":\"all\",\"message\":{\"assets\":{},\"content\":{\"root\":{\"children\":[{\"action\":{\"path\":\"https://app.payease.com/offers/\",\"type\":\"deep_link\"},\"id\":\"b\",\"text\":\"cta\",\"type\":\"button\"}],\"id\":\"root\",\"type\":\"container\"},\"schema_version\":1},\"links\":{},\"schema_version\":1,\"translations\":{}},\"message_id\":\"iam_01JE0000000000000000000010\",\"mode\":\"live\",\"not_after\":null,\"not_before\":null,\"org\":\"org_01JE0000000000000000000000\",\"preview\":false,\"type\":\"inapp_message\",\"v\":1,\"variant\":null,\"version\":1}",
+      "enforce": true,
+      "reasons": [
+        {
+          "code": "invalid_address",
+          "message": "This app page can't be used: https://app.payease.com/offers/",
+          "document": 0,
+          "path": "/message/content/root/children/0/action/path",
+          "value": "https://app.payease.com/offers/"
+        }
+      ]
+    },
+    {
+      "name": "links.a_clikgate_link_whose_page_is_an_app_link",
+      "settings": "# clikgate-signing.yaml\nversion: 1\nmode: rules\norganization: org_01JE0000000000000000000000\n\nweb:\n  domains: [payease.com, \"*.payease.com\"]\n  link_domains: [go.payease.com]\n  parameters: [ref]\n\napp:\n  schemes: [payease]\n  paths:\n    - /wallet/fund?amount=\n    - /offers/*\n    - /product/*?ref=&size=\n  other_paths: refuse\n\ncustom_actions:\n  - open_kyc\n  - open_offer?offer_id=\n\ntext:\n  secret_requests:\n    languages: [en, pcm, fr]\n    secret_words: [\"token code\"]\n  blocked_words: [\"jackpot\"]\n  allowed_phrases: [\"Confirm your BVN to upgrade\"]\n  contact_details: [\"0700 729 3273\", \"help@payease.com\", \"*737#\", \"@payease\"]\n  placeholders: [campaign_name, first_name_of_referrer]\n  translation_keys: [onboarding.title, \"promo.*\"]\n\nlanguages: [en, yo, fr]\n\npublishers:\n  email_domains: [payease.com]\n  roles: [owner, admin, marketing]\n\nlimits:\n  requests_per_hour: 600\n",
+      "link_domains": [],
+      "document": "{\"apps\":\"all\",\"message\":{\"assets\":{},\"content\":{\"root\":{\"children\":[{\"action\":{\"link_id\":\"lnk_1\",\"type\":\"clikgate_link\"},\"id\":\"b\",\"text\":\"cta\",\"type\":\"button\"}],\"id\":\"root\",\"type\":\"container\"},\"schema_version\":1},\"links\":{\"lnk_1\":{\"deep_link\":{\"data\":{},\"path\":\"https://app.payease.com/offers/black-friday\"},\"web_url\":null}},\"schema_version\":1,\"translations\":{}},\"message_id\":\"iam_01JE0000000000000000000010\",\"mode\":\"live\",\"not_after\":null,\"not_before\":null,\"org\":\"org_01JE0000000000000000000000\",\"preview\":false,\"type\":\"inapp_message\",\"v\":1,\"variant\":null,\"version\":1}",
+      "enforce": true,
+      "reasons": [
+        {
+          "code": "invalid_address",
+          "message": "This app page can't be used: https://app.payease.com/offers/black-friday",
+          "document": 0,
+          "path": "/message/links/lnk_1/deep_link/path",
+          "value": "https://app.payease.com/offers/black-friday"
+        }
+      ]
+    },
+    {
+      "name": "links.a_clikgate_link_whose_page_is_on_the_apps_scheme",
+      "settings": "# clikgate-signing.yaml\nversion: 1\nmode: rules\norganization: org_01JE0000000000000000000000\n\nweb:\n  domains: [payease.com, \"*.payease.com\"]\n  link_domains: [go.payease.com]\n  parameters: [ref]\n\napp:\n  schemes: [payease]\n  paths:\n    - /wallet/fund?amount=\n    - /offers/*\n    - /product/*?ref=&size=\n  other_paths: refuse\n\ncustom_actions:\n  - open_kyc\n  - open_offer?offer_id=\n\ntext:\n  secret_requests:\n    languages: [en, pcm, fr]\n    secret_words: [\"token code\"]\n  blocked_words: [\"jackpot\"]\n  allowed_phrases: [\"Confirm your BVN to upgrade\"]\n  contact_details: [\"0700 729 3273\", \"help@payease.com\", \"*737#\", \"@payease\"]\n  placeholders: [campaign_name, first_name_of_referrer]\n  translation_keys: [onboarding.title, \"promo.*\"]\n\nlanguages: [en, yo, fr]\n\npublishers:\n  email_domains: [payease.com]\n  roles: [owner, admin, marketing]\n\nlimits:\n  requests_per_hour: 600\n",
+      "link_domains": [],
+      "document": "{\"apps\":\"all\",\"message\":{\"assets\":{},\"content\":{\"root\":{\"children\":[{\"action\":{\"link_id\":\"lnk_1\",\"type\":\"clikgate_link\"},\"id\":\"b\",\"text\":\"cta\",\"type\":\"button\"}],\"id\":\"root\",\"type\":\"container\"},\"schema_version\":1},\"links\":{\"lnk_1\":{\"deep_link\":{\"data\":{},\"path\":\"payease://offers/black-friday\"},\"web_url\":null}},\"schema_version\":1,\"translations\":{}},\"message_id\":\"iam_01JE0000000000000000000010\",\"mode\":\"live\",\"not_after\":null,\"not_before\":null,\"org\":\"org_01JE0000000000000000000000\",\"preview\":false,\"type\":\"inapp_message\",\"v\":1,\"variant\":null,\"version\":1}",
+      "enforce": true,
+      "reasons": [
+        {
+          "code": "invalid_address",
+          "message": "This app page can't be used: payease://offers/black-friday",
+          "document": 0,
+          "path": "/message/links/lnk_1/deep_link/path",
+          "value": "payease://offers/black-friday"
         }
       ]
     },
@@ -4175,6 +4409,30 @@
           "document": 0,
           "path": "/message/content/root/children/0/action/url",
           "value": "http://anything.example/"
+        }
+      ]
+    },
+    {
+      "name": "automatic.an_app_link_on_a_link_domain_is_not_looked_at",
+      "settings": "mode: automatic\n",
+      "link_domains": [],
+      "document": "{\"apps\":\"all\",\"message\":{\"assets\":{},\"content\":{\"root\":{\"children\":[{\"action\":{\"path\":\"https://payease.ciz.to/x9f\",\"type\":\"deep_link\"},\"id\":\"b\",\"text\":\"cta\",\"type\":\"button\"}],\"id\":\"root\",\"type\":\"container\"},\"schema_version\":1},\"links\":{},\"schema_version\":1,\"translations\":{}},\"message_id\":\"iam_01JE0000000000000000000010\",\"mode\":\"live\",\"not_after\":null,\"not_before\":null,\"org\":\"org_01JE0000000000000000000000\",\"preview\":false,\"type\":\"inapp_message\",\"v\":1,\"variant\":null,\"version\":1}",
+      "enforce": false,
+      "reasons": []
+    },
+    {
+      "name": "automatic.an_app_link_must_still_read",
+      "settings": "mode: automatic\n",
+      "link_domains": [],
+      "document": "{\"apps\":\"all\",\"message\":{\"assets\":{},\"content\":{\"root\":{\"children\":[{\"action\":{\"path\":\"https://payease.ciz.to/x9f#top\",\"type\":\"deep_link\"},\"id\":\"b\",\"text\":\"cta\",\"type\":\"button\"}],\"id\":\"root\",\"type\":\"container\"},\"schema_version\":1},\"links\":{},\"schema_version\":1,\"translations\":{}},\"message_id\":\"iam_01JE0000000000000000000010\",\"mode\":\"live\",\"not_after\":null,\"not_before\":null,\"org\":\"org_01JE0000000000000000000000\",\"preview\":false,\"type\":\"inapp_message\",\"v\":1,\"variant\":null,\"version\":1}",
+      "enforce": false,
+      "reasons": [
+        {
+          "code": "invalid_address",
+          "message": "This app page can't be used: https://payease.ciz.to/x9f#top",
+          "document": 0,
+          "path": "/message/content/root/children/0/action/path",
+          "value": "https://payease.ciz.to/x9f#top"
         }
       ]
     },

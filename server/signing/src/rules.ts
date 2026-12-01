@@ -12,6 +12,7 @@ import {
   pathParameters,
   readAppLink,
   readAppPath,
+  readHttpsAppLink,
   readWebAddress,
   schemeOf,
   type AppPath,
@@ -179,7 +180,28 @@ class Check {
     return isClikgateLinkHost(host) || linkDomain(host, this.rules.web.linkDomains) || this.linkHosts.some((item) => host === item || host.endsWith(`.${item}`));
   }
 
-  /** The host of an https address must be one of the organisation's own. Returns false after adding the reason. */
+  /**
+   * The host of an app link in its web form (`https://host/page`). A phone opens the page by its path and asks
+   * nothing of the host, so the host only has to be one the organisation calls its own:
+   * - one of `web.domains`; or
+   * - one of its own link domains (`web.link_domains`), for a page it listed under `app.paths`. Anything else on
+   *   a domain that Clikgate serves links on is taken for a Clikgate link, and belongs in a Clikgate link button.
+   * Returns false after adding the reason.
+   */
+  private appLinkHost(host: string, segments: readonly string[], path: string): boolean {
+    if (this.linkHost(host)) {
+      if (linkDomain(host, this.rules.web.linkDomains) && pathParameters(segments, this.rules.app.paths) !== null) return true;
+      this.add(reasons.appLinkOnLinkDomain(this.at(path), host, `/${segments.join('/')}`));
+      return false;
+    }
+    if (!domainAllowed(host, this.rules.web.domains)) {
+      this.add(reasons.domainNotAllowed(this.at(path), host));
+      return false;
+    }
+    return true;
+  }
+
+  /** The host of a web page must be one of the organisation's own. Returns false after adding the reason. */
   private host(host: string, path: string): boolean {
     if (this.linkHost(host)) {
       this.add(reasons.clikgateLinkRequired(this.at(path), host));
@@ -230,9 +252,15 @@ class Check {
     this.placeholders(value.parameters, path);
   }
 
-  /** A deep link: an app path, an app link on the app's own scheme, or an https link on an allowed domain. */
+  /**
+   * A deep link: a page of the app, written as an app path, as an app link on the app's own scheme, or as an app
+   * link in its web form (`https://host/page`). In all three the app is handed a path and its parameters, so
+   * those follow the app path rules whichever way they are written.
+   */
   deepLink(address: string, path: string, extra: readonly Parameter[] = []): void {
     let read: Read<AppPath>;
+    // The host of an app link in its web form
+    let host: string | null = null;
     if (address.startsWith('/')) {
       read = readAppPath(address);
     } else if (address.startsWith('https://')) {
@@ -241,10 +269,11 @@ class Check {
         this.add(reasons.invalidWebAddress(this.at(path), address, web.problem));
         return;
       }
-      if (this.enforce && !this.host(web.value.host, path)) return;
-      // The phone hands the link to the app, so its path and parameters follow the app path rules too
-      const query = web.value.parameters.map((item) => `${item.name}=${item.value}`).join('&');
-      read = web.value.fragment === null ? readAppPath(`${web.value.path === '' ? '/' : web.value.path}${query === '' ? '' : `?${query}`}`) : { ok: false, problem: 'fragment' };
+      // A phone opens the page by the path and parameters of the address, and never asks anybody where the
+      // address leads: so it must read as an app path, and it is checked as one
+      const link = readHttpsAppLink(address);
+      read = link.ok ? { ok: true, value: link.value.app } : { ok: false, problem: link.problem };
+      host = web.value.host;
     } else {
       const scheme = schemeOf(address);
       if (scheme === null) {
@@ -269,6 +298,7 @@ class Check {
       }
       all.push(parameter);
     }
+    if (host !== null && this.enforce && !this.appLinkHost(host, read.value.segments, path)) return;
     this.appPath({ segments: read.value.segments, parameters: all }, path);
   }
 
@@ -476,7 +506,10 @@ class Check {
         }
         if (!fine) this.add(reasons.invalidLink(this.at(pointer(deepPath, 'data')), id));
         else {
-          this.deepLink((deep as CanonicalObject).path as string, pointer(deepPath, 'path'), extra);
+          // What a Clikgate link opens in the app is a path of the app: never another link
+          const page = (deep as CanonicalObject).path as string;
+          if (!page.startsWith('/')) this.add(reasons.invalidAppAddress(this.at(pointer(deepPath, 'path')), page));
+          else this.deepLink(page, pointer(deepPath, 'path'), extra);
           // The texts among them are read by the app like a custom action's values
           for (const [item, itemPath] of texts) this.value(item, itemPath);
         }

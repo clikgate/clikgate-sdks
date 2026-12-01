@@ -921,6 +921,34 @@ function checks() {
     ['links.a_wildcard_covers_the_other_hosts', 'web:\n  domains: ["*.payease.com"]\n  link_domains: [go.payease.com]\n', { content: button({ type: 'web', url: 'https://shop.payease.com/' }) }, []],
     ['links.a_link_domain_named_by_the_request', 'web:\n  domains: [go.payease.com]\n', { content: button({ type: 'web', url: 'https://go.payease.com/x9f' }) }, ['clikgate_link_required'], ['go.payease.com']],
     ['links.a_host_under_a_link_domain_named_by_the_request', 'web:\n  domains: ["*.payease.com"]\n', { content: button({ type: 'web', url: 'https://eu.go.payease.com/x9f' }) }, ['clikgate_link_required'], ['go.payease.com', 'not a host', 7]],
+    // An app link in its web form names a page of the app by its path, and a phone opens that page without asking
+    // anybody where the address leads. On a domain that Clikgate serves links on, it is signed for a page the
+    // organisation listed, on a domain the organisation itself calls its link domain; anything else there is taken
+    // for a Clikgate link
+    ['links.app_link_on_the_organisations_link_domain_to_a_listed_page', SETTINGS, { content: button({ type: 'deep_link', path: 'https://go.payease.com/offers/black-friday' }) }, []],
+    ['links.app_link_on_the_organisations_link_domain_with_a_listed_value', SETTINGS, { content: button({ type: 'deep_link', path: 'https://go.payease.com/wallet/fund?amount=5000' }) }, []],
+    ['links.app_link_on_the_organisations_link_domain_with_an_unlisted_value', SETTINGS, { content: button({ type: 'deep_link', path: 'https://go.payease.com/wallet/fund?amount=5000&to=0123456789' }) }, ['parameter_not_allowed']],
+    ['links.app_link_on_a_host_under_the_organisations_link_domain', SETTINGS, { content: button({ type: 'deep_link', path: 'https://eu.go.payease.com/offers/black-friday' }) }, []],
+    ['links.app_link_as_a_fallback_page', SETTINGS, { content: button({ type: 'deep_link', path: '/offers/new', fallback: { path: 'https://go.payease.com/offers/black-friday' } }) }, []],
+    ['links.an_unlisted_page_on_the_link_domain_while_other_pages_are_allowed', 'web:\n  link_domains: [go.payease.com]\napp:\n  paths: ["/offers/*"]\n', { content: button({ type: 'deep_link', path: 'https://go.payease.com/x9f' }) }, ['clikgate_link_required']],
+    ['links.a_listed_page_on_the_link_domain_while_other_pages_are_allowed', 'web:\n  link_domains: [go.payease.com]\napp:\n  paths: ["/offers/*"]\n', { content: button({ type: 'deep_link', path: 'https://go.payease.com/offers/black-friday' }) }, []],
+    // What Clikgate says about link domains, and Clikgate's own link domains, only refuse: the organisation's own
+    // settings are what allows
+    ['links.a_listed_page_on_a_link_domain_only_the_request_names', 'web:\n  domains: [go.payease.com]\napp:\n  paths: ["/offers/*"]\n', { content: button({ type: 'deep_link', path: 'https://go.payease.com/offers/black-friday' }) }, ['clikgate_link_required'], ['go.payease.com']],
+    ['links.a_listed_page_on_clikgates_own_link_domain', 'app:\n  paths: ["/offers/*"]\n', { content: button({ type: 'deep_link', path: 'https://payease.ciz.to/offers/black-friday' }) }, ['clikgate_link_required']],
+    ['links.a_listed_page_on_clikgates_own_link_domain_that_the_settings_list', 'web:\n  link_domains: [payease.ciz.to]\napp:\n  paths: ["/offers/*"]\n', { content: button({ type: 'deep_link', path: 'https://payease.ciz.to/offers/black-friday' }) }, []],
+    // A web page is opened by a browser, which does ask the host: there the link domain always refuses
+    ['links.a_web_button_to_a_listed_page_on_the_link_domain', SETTINGS, { content: button({ type: 'web', url: 'https://go.payease.com/offers/black-friday' }) }, ['clikgate_link_required']],
+    ['links.a_web_fallback_to_a_listed_page_on_the_link_domain', SETTINGS, { content: button({ type: 'deep_link', path: '/offers/black-friday', fallback: { url: 'https://go.payease.com/offers/black-friday' } }) }, ['clikgate_link_required']],
+    // An app link on a domain of the organisation's own that Clikgate doesn't serve: the app path rules decide
+    ['links.app_link_on_an_own_domain_to_an_unlisted_page_while_other_pages_are_allowed', 'web:\n  domains: [app.payease.com]\n', { content: button({ type: 'deep_link', path: 'https://app.payease.com/offers/black-friday' }) }, []],
+    ['links.app_link_on_a_domain_that_is_not_listed', 'app:\n  paths: ["/offers/*"]\n', { content: button({ type: 'deep_link', path: 'https://app.payease.com/offers/black-friday' }) }, ['domain_not_allowed']],
+    // The address must read as an app link before anything is asked about its host
+    ['links.app_link_that_only_a_web_page_could_be', null, { content: button({ type: 'deep_link', path: 'https://evil.example/offers/black-friday#top' }) }, ['invalid_address']],
+    ['links.app_link_with_a_path_that_ends_in_a_slash', SETTINGS, { content: button({ type: 'deep_link', path: 'https://app.payease.com/offers/' }) }, ['invalid_address']],
+    // What a Clikgate link opens in the app is a path of the app, never another link
+    ['links.a_clikgate_link_whose_page_is_an_app_link', SETTINGS, { content: button({ type: 'clikgate_link', link_id: 'lnk_1' }), links: { lnk_1: { deep_link: { path: 'https://app.payease.com/offers/black-friday', data: {} }, web_url: null } } }, ['invalid_address']],
+    ['links.a_clikgate_link_whose_page_is_on_the_apps_scheme', SETTINGS, { content: button({ type: 'clikgate_link', link_id: 'lnk_1' }), links: { lnk_1: { deep_link: { path: 'payease://offers/black-friday', data: {} }, web_url: null } } }, ['invalid_address']],
     ['links.as_a_clikgate_link_it_is_signed', SETTINGS, { content: button({ type: 'clikgate_link', link_id: 'lnk_1' }), links: { lnk_1: { deep_link: { path: '/offers/black-friday', data: {} }, web_url: 'https://www.payease.com/offers' } } }, []],
     ['links.data_is_read_like_a_custom_actions_values', SETTINGS, { content: button({ type: 'clikgate_link', link_id: 'lnk_1' }), links: { lnk_1: { deep_link: { path: '/wallet/fund', data: { amount: '{evil_placeholder} https://evil.example 08031234567' } }, web_url: null } } }, ['placeholder_not_allowed', 'contact_details', 'contact_details']],
     ['links.data_of_every_type', SETTINGS, { content: button({ type: 'clikgate_link', link_id: 'lnk_1' }), links: { lnk_1: { deep_link: { path: '/product/8812', data: { ref: 'bf', size: 42 } }, web_url: null } } }, []],
@@ -1004,6 +1032,8 @@ function checks() {
     ['automatic.rules_are_not_applied', { content: button({ type: 'web', url: 'https://anything.example/x?y=1' }), translations: { en: { body: 'Enter your PIN. Call 0803 123 4567' } } }, []],
     ['automatic.structure_still_is', { content: button({ type: 'clikgate_link', link_id: 'lnk_9' }) }, ['link_not_listed']],
     ['automatic.addresses_must_still_read', { content: button({ type: 'web', url: 'http://anything.example/' }) }, ['invalid_address']],
+    ['automatic.an_app_link_on_a_link_domain_is_not_looked_at', { content: button({ type: 'deep_link', path: 'https://payease.ciz.to/x9f' }) }, []],
+    ['automatic.an_app_link_must_still_read', { content: button({ type: 'deep_link', path: 'https://payease.ciz.to/x9f#top' }) }, ['invalid_address']],
     ['automatic.link_domains_and_translation_keys_are_not_looked_at', { content: { schema_version: 1, root: { id: 'r', type: 'container', children: [{ id: 't', type: 'text', text: 'title', translation_key: 'any.key' }, { id: 'b', type: 'button', text: 'cta', action: { type: 'web', url: 'https://ciz.to/x9f' } }] } } }, []],
     ['automatic.sizes_still_count', { translations: { en: { body: 'a'.repeat(5001) } } }, ['invalid_document']],
   ]) {

@@ -137,6 +137,13 @@ export const reasons = {
   domainNotAllowed: (where: Where, host: string): Reason => make('domain_not_allowed', `Link not on your allowed domains: ${cut(host)}`, where, { value: host }),
   clikgateLinkRequired: (where: Where, host: string): Reason =>
     make('clikgate_link_required', `Use a Clikgate link button for ${cut(host)}, so that where it leads is signed with the message`, where, { value: host }),
+  appLinkOnLinkDomain: (where: Where, host: string, page: string): Reason =>
+    make(
+      'clikgate_link_required',
+      `${cut(host)} is a domain your Clikgate links are on. Use a Clikgate link button, or the page's own path in your app: ${cut(page)}`,
+      where,
+      { value: host },
+    ),
   invalidWebAddress: (where: Where, address: string, problem: AddressProblem): Reason =>
     make(
       'invalid_address',
