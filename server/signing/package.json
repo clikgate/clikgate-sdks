@@ -1,0 +1,88 @@
+{
+  "name": "@clikgate/signing",
+  "version": "1.0.0",
+  "description": "The Clikgate message signing core: your own server signs every in-app message, so only messages you signed can appear in your app. Canonical encoding, keys, rules, key vaults, the signing route and the standalone signing service.",
+  "keywords": [
+    "clikgate",
+    "in-app-messages",
+    "signing",
+    "ed25519",
+    "ecdsa",
+    "kms"
+  ],
+  "homepage": "https://clikgate.com/docs/in-app-messages/signing",
+  "bugs": {
+    "url": "https://github.com/clikgate/clikgate-sdks/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/clikgate/clikgate-sdks.git",
+    "directory": "server/signing"
+  },
+  "license": "MIT",
+  "author": "Clikgate <dev@clikgate.com> (https://clikgate.com)",
+  "type": "module",
+  "sideEffects": false,
+  "engines": {
+    "node": ">=18"
+  },
+  "main": "./dist/cjs/index.js",
+  "module": "./dist/esm/index.js",
+  "types": "./dist/cjs/index.d.ts",
+  "exports": {
+    ".": {
+      "import": {
+        "types": "./dist/esm/index.d.ts",
+        "default": "./dist/esm/index.js"
+      },
+      "require": {
+        "types": "./dist/cjs/index.d.ts",
+        "default": "./dist/cjs/index.js"
+      }
+    },
+    "./service": {
+      "import": {
+        "types": "./dist/esm/service/index.d.ts",
+        "default": "./dist/esm/service/index.js"
+      },
+      "require": {
+        "types": "./dist/cjs/service/index.d.ts",
+        "default": "./dist/cjs/service/index.js"
+      }
+    },
+    "./browser/keygen": {
+      "types": "./dist/esm/browser/keygen.d.ts",
+      "default": "./dist/esm/browser/keygen.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "bin": {
+    "clikgate-signing-service": "./dist/esm/service/main.js"
+  },
+  "files": [
+    "dist",
+    "browser",
+    "deploy",
+    "README.md",
+    "SPEC.md",
+    "CHANGELOG.md",
+    "SECURITY.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "node scripts/run-tests.mjs",
+    "vectors": "node scripts/run-tests.mjs --compile-only && node ../conformance/tools/build-signing-vectors.mjs",
+    "vectors:check": "node scripts/run-tests.mjs --compile-only && node ../conformance/tools/build-signing-vectors.mjs --check",
+    "prepublishOnly": "npm run build"
+  },
+  "devDependencies": {
+    "@types/node": "18.19.130",
+    "typescript": "6.0.3"
+  },
+  "publishConfig": {
+    "access": "public",
+    "provenance": true
+  }
+}

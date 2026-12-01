@@ -1,0 +1,41 @@
+# AWS SAM: the standalone Clikgate Signing Service as a Lambda function with a Function URL.
+#   sam build && sam deploy --guided
+AWSTemplateFormatVersion: "2010-09-09"
+Transform: AWS::Serverless-2016-10-31
+Parameters:
+  LiveKeyArn:
+    Type: String
+    Description: The ARN of the KMS key that signs Live messages
+  TestKeyArn:
+    Type: String
+    Description: The ARN of the KMS key that signs Test messages
+  RequestKeySecretArn:
+    Type: String
+    Description: The ARN of the Secrets Manager secret that holds the request key from Settings, Signing
+Resources:
+  SigningFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Runtime: nodejs22.x
+      Architectures: [arm64]
+      Handler: handler.handler
+      CodeUri: .
+      MemorySize: 256
+      Timeout: 15
+      FunctionUrlConfig:
+        AuthType: NONE
+      Environment:
+        Variables:
+          CLIKGATE_SIGNING_KEY: !Sub "aws-kms://${LiveKeyArn}"
+          CLIKGATE_SIGNING_TEST_KEY: !Sub "aws-kms://${TestKeyArn}"
+          CLIKGATE_SIGNING_REQUEST_KEY: !Sub "{{resolve:secretsmanager:${RequestKeySecretArn}}}"
+          CLIKGATE_SIGNING_RULES: /var/task/clikgate-signing.yaml
+      Policies:
+        - Statement:
+            - Effect: Allow
+              Action: [kms:Sign, kms:GetPublicKey]
+              Resource: [!Ref LiveKeyArn, !Ref TestKeyArn]
+Outputs:
+  SigningAddress:
+    Description: Paste this address (with /sign) in Settings, In-app messages, Signing
+    Value: !GetAtt SigningFunctionUrl.FunctionUrl

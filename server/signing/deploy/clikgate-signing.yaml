@@ -1,0 +1,63 @@
+# clikgate-signing.yaml: your organisation's rules for signing in-app messages.
+# This file is yours. Clikgate never sees it. Everything below shows the built-in value; change what you need.
+# The full reference is SPEC.md, "The settings file".
+version: 1
+
+# rules:     check every message against the rules below, then sign (the default)
+# approval:  the same, and then wait until a person in your own system approves (recommended for banks, lenders
+#            and other financial services)
+# automatic: sign every request from Clikgate without checking it. That protects you from attacks on the network,
+#            not from misuse of a Clikgate account or of Clikgate itself.
+mode: rules
+
+# Refuse requests for any other organisation (your ID is in the Clikgate dashboard):
+# organization: org_...
+
+web:
+  # The only web domains a button or a Clikgate link may open. None until you list yours.
+  # domains: [example.com, "*.example.com"]
+  domains: []
+  # Query parameters allowed besides the utm_ ones:
+  parameters: []
+
+app:
+  # Your app's own link schemes (myapp://...). None until you list them.
+  schemes: []
+  # App pages, with the parameters each may carry:
+  #   - /wallet/fund?amount=
+  #   - /offers/*
+  paths: []
+  # Pages that aren't listed: allow (without parameters and without long numbers) or refuse.
+  other_paths: allow
+
+# Custom actions your app registered, with the values each may carry:
+#   - open_kyc
+#   - open_offer?offer_id=
+custom_actions: []
+
+text:
+  # Text that asks people to enter, share, send, type, confirm or give a PIN, OTP, password, card number, CVV or
+  # BVN is refused. Text that only mentions one ("Set your transaction PIN") passes.
+  secret_requests:
+    languages: [en, pcm, yo, ha, ig, fr]
+  # To forbid words altogether, whatever the sentence, list them here:
+  #   blocked_words: [pin, otp, password]
+  blocked_words: []
+  # Sentences of yours that would otherwise be refused:
+  #   allowed_phrases: ["Confirm your BVN to upgrade"]
+  allowed_phrases: []
+  # Phone numbers, email addresses, domains, handles and dial codes that may appear in text. None by default.
+  #   contact_details: ["0700 000 0000", "help@example.com", "*000#"]
+  contact_details: []
+  placeholders: [first_name_of_referrer, campaign_name, partner_display_name, reward_amount, goal_progress]
+
+limits:
+  # The most signing requests in an hour (0: no limit).
+  requests_per_hour: 0
+
+# Keys in a key vault are listed here (never a secret key):
+# keys:
+#   live: gcp-kms://projects/.../cryptoKeys/live/cryptoKeyVersions/1
+#   backup: gcp-kms://projects/.../cryptoKeys/backup/cryptoKeyVersions/1
+#   test: gcp-kms://projects/.../cryptoKeys/test/cryptoKeyVersions/1
+# public_keys: [cgpk_live_..., cgpk_backup_..., cgpk_test_...]

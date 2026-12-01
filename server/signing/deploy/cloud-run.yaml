@@ -1,0 +1,54 @@
+# Google Cloud Run: the standalone Clikgate Signing Service with keys in Cloud KMS.
+#   gcloud run services replace server/signing/deploy/cloud-run.yaml --region europe-west1
+# The service account needs roles/cloudkms.signerVerifier on the keys, and nothing else.
+apiVersion: serving.knative.dev/v1
+kind: Service
+metadata:
+  name: clikgate-signing
+spec:
+  template:
+    metadata:
+      annotations:
+        autoscaling.knative.dev/minScale: "1"
+        autoscaling.knative.dev/maxScale: "3"
+    spec:
+      serviceAccountName: clikgate-signing@YOUR_PROJECT.iam.gserviceaccount.com
+      containerConcurrency: 20
+      timeoutSeconds: 30
+      containers:
+        - image: europe-west1-docker.pkg.dev/YOUR_PROJECT/clikgate/clikgate-signing:1.0.0
+          ports:
+            - containerPort: 8080
+          env:
+            - name: CLIKGATE_SIGNING_KEY
+              value: gcp-kms://projects/YOUR_PROJECT/locations/europe-west1/keyRings/clikgate/cryptoKeys/live/cryptoKeyVersions/1
+            - name: CLIKGATE_SIGNING_TEST_KEY
+              value: gcp-kms://projects/YOUR_PROJECT/locations/europe-west1/keyRings/clikgate/cryptoKeys/test/cryptoKeyVersions/1
+            - name: CLIKGATE_SIGNING_RULES
+              value: /config/clikgate-signing.yaml
+            - name: CLIKGATE_SIGNING_REQUEST_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: clikgate-signing-request-key
+                  key: latest
+          volumeMounts:
+            - name: settings
+              mountPath: /config
+              readOnly: true
+          startupProbe:
+            httpGet:
+              path: /healthz
+          livenessProbe:
+            httpGet:
+              path: /healthz
+          resources:
+            limits:
+              cpu: "1"
+              memory: 256Mi
+      volumes:
+        - name: settings
+          secret:
+            secretName: clikgate-signing-settings
+            items:
+              - key: latest
+                path: clikgate-signing.yaml
