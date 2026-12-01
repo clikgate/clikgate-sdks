@@ -718,7 +718,8 @@ filled in, and is the reason's `value` where the last column says so:
 A request with purpose `setup_check` carries one document
 `{"mode":"…","nonce":"…","org":"…","type":"setup_check","v":1}`, whose `nonce` is 16 to 64 characters from
 `A-Z a-z 0-9 _ -`. The signer signs it with purpose `setup-check`, with every key for that mode. The publisher,
-the rules and approval don't apply to it; every other check of section 8 does.
+the rules and approval don't apply to it; every other check of section 8 does. It is a request like any other
+(7.1): it carries a `publisher`, which is read and then not looked at.
 
 Vectors: `requests.json`.
 
@@ -770,8 +771,8 @@ In this order; the first step that refuses ends the request:
 8. A key is loaded for the mode: `no_key_for_mode`, or `signing_key_revoked` when the mode is Live and a main
    key of this signer was revoked.
 9. In `approval` mode: the approval (section 12). A Live request waits. A Live preview waits unless
-   `approval.live_previews` is false. A Test request waits only when `approval.test_messages` is true. A setup
-   check never waits.
+   `approval.live_previews` is false. A Test request, a preview in a test build among them, waits only when
+   `approval.test_messages` is true. A setup check never waits.
 10. Sign: every document with every key for the mode, each signature verified (section 3). For a preview,
     what is signed is the document with `not_after` set to the signer's clock at that moment plus 1,800
     (section 4), and the answer carries those texts. So the half hour of a preview starts when it is signed,
@@ -780,10 +781,18 @@ In this order; the first step that refuses ends the request:
 **The message checks,** in this order: the layout version is one the signer knows (`schema_versions` of
 `data.json`; otherwise `unsupported_schema_version` at `/message/schema_version`, and nothing else is checked);
 `links`; then the other keys of `message` in canonical order; then `assets`. Inside each of them, objects are
-gone through in canonical key order and lists in their own.
+gone through in canonical key order and lists in their own, with two exceptions: the parts of a link and the
+fields of an action have an order of their own.
 
 - **In a link:** its `web_url`; then the page it opens in the app (`deep_link/path`, with the names of `data`
-  as its parameters); then the text values of `data`.
+  as its parameters); then the text values of `data`, in canonical order of their names. A `web_url` that is
+  refused, for whatever reason, doesn't stop the page from being looked at, and the texts are read whether or
+  not the page is refused. A `deep_link` or a `data` that is `invalid_link` ends the look at that link.
+- **In an action:** its fields in the order of its row in the table below (`path`, `fallback`; `url`,
+  `open_in`, `add_utm`; `key`, `values`), each held to its rule whatever the others are: a `web` action with a
+  wrong `open_in` still has its `url` checked. One exception: a custom action whose `key` isn't a key, whose
+  `values` is neither null nor an object, or whose key isn't listed is reported for that, and nothing more of
+  it is looked at. The values of a custom action are gone through in canonical order of their names.
 - **In the last step:** every listed asset, and then every asset in use that isn't listed, in the order the
   uses were met (`content` before `image_overrides`). So `asset_not_listed` comes after everything else.
 - `links` and `assets` may be absent: then no link and no asset is listed.
@@ -1089,9 +1098,9 @@ segment `**` for one or more; after `?` come the parameter names the path may ca
 with a key in place of the path: `open_offer?offer_id=`.
 
 - A path that matches no pattern: with `other_paths: refuse` it is refused (`path_not_allowed`), and nothing
-  more is said about it. Otherwise it may hold, counted over the whole path, fewer than seven digits
-  (`path_not_allowed`), and may carry no parameter (`parameter_not_allowed`, once for each): reported in that
-  order.
+  more is said about it. Otherwise it may hold fewer than seven digits, counted over all its segments and not
+  in what it carries (`path_not_allowed`), and may carry no parameter (`parameter_not_allowed`, once for
+  each): reported in that order.
 - A path that matches: each parameter name must be one the patterns give it (`parameter_not_allowed`), and
   every placeholder in a value must be allowed.
 - The data a Clikgate link hands the app next to its path counts as parameters of that path.
@@ -1235,7 +1244,8 @@ last one is a **gap**.
 
 A part or a gap is cut into **units**: a placeholder is one unit; every other character is a unit, together
 with the characters of `marks` and of the `remove` ranges that follow it. Such a character directly after a
-placeholder goes with the placeholder, and one that starts the stretch is a unit by itself.
+placeholder goes with the placeholder, and one that starts the stretch is a unit by itself, with those that
+follow it.
 
 To **turn** a line is to put its parts and gaps in reverse order, and the units of each gap in reverse order
 too: what stands between two parts runs the other way with them. (A part keeps its own order, or is mirrored,
@@ -1322,7 +1332,7 @@ Each of them is read in up to four ways, in this order:
 between two letters belongs to the entry's word. An entry without a word is ignored, and of two entries with
 the same words the first counts. Written with a leading `=` it is **exact**; otherwise, when it holds a
 character of `unspaced_scripts`, **unspaced**; otherwise **loose**. Where an entry is reported, it is reported
-as it is written in its list, without that `=`.
+as it is written in its list, without that `=` and without the spaces and tabs at its ends.
 
 An entry matches at a word when each of its words matches in turn, all inside one sentence part:
 
@@ -1389,8 +1399,10 @@ other list holds single words, and an entry of several words in one of them is i
 secret word without it: Yoruba `pín`, "share". Such words are the one-word exact entries with a mark in the
 group's `requests`, `after`, `negations`, `auxiliaries`, `linked`, `conjunctions`, `softeners` and
 `conditions`. In points 2 and 3, for that group, a secret that is matched by one text word alone doesn't count
-when that word, marks and all, is one of them. A secret of several words that starts at such a word still
-counts. So "Tẹ ibí láti pín" passes, and "Enter your pín", an English request, doesn't.
+when that word, marks and all, is one of them, and no other secret is looked for at that word: the secret at
+a word is always the first in list order that matches there. So a secret of several words is found at such a
+word only when no secret before it in the lists matches there. "Tẹ ibí láti pín" passes, and "Enter your
+pín", an English request, doesn't.
 
 **Excuses.** A request of point 2 or 3 passes when a group that found it, at the same word of the same
 reading, finds one of the four excuses. Below, the request **starts** at the first word of its request entry
@@ -1479,8 +1491,8 @@ A word of `announcing` is remembered when it is passed, whatever else it is.
   by a word of `refusals` ("do not respond", "never ever share"), with no sentence end and no comma between
   any of these. The word of `refusals` may stand after the run.
 
-**It says what the reader needs.** One of the words of the request entry as it stands in the text is a word of
-`own` ("need", "request"), and, going left from the request's start over words of `auxiliaries` only, with no
+**It says what the reader needs.** For a request of point 2 only (a request of point 3 has no request entry).
+One of the words of the request entry as it stands in the text is a word of `own` ("need", "request"), and, going left from the request's start over words of `auxiliaries` only, with no
 sentence end and no comma on the way, a word of `secondPerson` is reached: "you'll need your PIN to pay". That
 word must be the one who needs, and not the one somebody calls or helps ("the agent who calls you will request
 your PIN" is that agent's request). So it must start its clause, which it does when one of these holds:
@@ -1570,8 +1582,9 @@ is found as an email address, a web address or a dial code is taken, and a numbe
    seven or more digits, no part of it is taken, and none of this holds:
    - it has no `+` and no bracket, and is **comma-grouped** (`5,000,000`): at most nine digits, a first group
      of one to three digits that doesn't start with `0`, then groups of exactly three, all parted by commas.
-     A number **has a bracket** when a `(` or a `)` stands between two of its groups; one before its first
-     group or after its last one doesn't count;
+     A number **has a `+`** when one stands directly before its first group; a `+` between two groups is a
+     sign like any other. A number **has a bracket** when a `(` or a `)` stands between two of its groups;
+     one before its first group or after its last one doesn't count;
    - it has no `+` and no bracket, and is **made of dates and times**: its groups are one piece of two or
      three groups, or two such pieces, and each piece is a date or a time. A date is two years (four digits,
      1900 to 2100); or a day and a month in either order (one or two digits each, 1 to 31 and 1 to 12) and a
@@ -1715,8 +1728,10 @@ One pass, in this order:
    to signing, `refused` is `refused_by_approver`. A token has expired when now is later than its
    `expires_at`; in that second it still counts.
 3. The callback when there is one, else the webhook, else the links.
-4. No decision: `held`, with a new state token. `retry_after` is how many seconds Clikgate waits before it
-   offers the request again: 30; with links, 300 once the link is sent and 60 until then.
+4. No decision: `held`, with a new state token and the hold `{"code": "waiting_for_approval", "message":
+   "Waiting for approval in your organisation's system", "retry_after"}`. `retry_after` is how many seconds
+   Clikgate waits before it offers the request again: 30; with links, 300 once the link is sent and 60 until
+   then.
 
 **Sending the link.** The link is `base_url`, then `?` (or `&` when `base_url` has a `?`), then `token=` and
 the link token, percent-encoded.
