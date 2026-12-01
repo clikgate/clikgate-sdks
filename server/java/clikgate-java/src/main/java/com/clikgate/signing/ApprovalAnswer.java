@@ -36,6 +36,11 @@ public final class ApprovalAnswer {
     return new ApprovalAnswer("pending", null, null);
   }
 
+  /** A decision for the documents with this hash; what isn't a hash names nothing, and counts as pending. */
+  static ApprovalAnswer answer(String decision, @Nullable String documentsSha256, @Nullable String approver) {
+    return new ApprovalAnswer(decision, documentsSha256, approver);
+  }
+
   /** A decision that names no documents, as a careless callback might give it: it counts as pending. */
   static ApprovalAnswer bare(String decision) {
     return new ApprovalAnswer(decision, null, null);

@@ -128,6 +128,27 @@ class ClikgateSigningAutoConfigurationTest {
   }
 
   @Test
+  void anApprovalCallbackBeanAnswersInApprovalMode() throws Exception {
+    java.nio.file.Path rules = java.nio.file.Files.createTempFile("clikgate-signing", ".yaml");
+    rules.toFile().deleteOnExit();
+    java.nio.file.Files.write(rules, "mode: approval\n".getBytes(java.nio.charset.StandardCharsets.UTF_8));
+    String[] signing = {"clikgate.signing.key=" + key(SigningKeyRole.LIVE, 1), "clikgate.signing.rules=" + rules};
+    // Approval mode with no way to ask anybody stops the start
+    new ApplicationContextRunner()
+        .withConfiguration(AutoConfigurations.of(ClikgateAutoConfiguration.class))
+        .withPropertyValues(BASE)
+        .withPropertyValues(signing)
+        .run(ctx -> assertThat(ctx).hasFailed().getFailure().rootCause().hasMessageContaining("Approval mode needs a way to ask your people"));
+    // An ApprovalCallback bean of the application's own is that way
+    new ApplicationContextRunner()
+        .withConfiguration(AutoConfigurations.of(ClikgateAutoConfiguration.class))
+        .withPropertyValues(BASE)
+        .withPropertyValues(signing)
+        .withBean(com.clikgate.signing.ApprovalCallback.class, () -> view -> com.clikgate.signing.ApprovalAnswer.pending())
+        .run(ctx -> assertThat(ctx).hasNotFailed());
+  }
+
+  @Test
   void aBadKeyStopsTheStartWithoutShowingIt() {
     String test = key(SigningKeyRole.TEST, 3);
     new ApplicationContextRunner()

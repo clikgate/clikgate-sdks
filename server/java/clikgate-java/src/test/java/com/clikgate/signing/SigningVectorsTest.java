@@ -129,6 +129,8 @@ class SigningVectorsTest {
     }
     for (Map<String, @Nullable Object> item : list(fold, "samples")) f.equal(item.get("folded"), TextRules.fold((String) item.get("text")), "sample " + item.get("text"));
     t.equal(data.get("value_secret_words"), new ArrayList<Object>(TextRules.valueSecretWords()), "value secret words");
+    t.equal(data.get("value_request_words"), new ArrayList<Object>(TextRules.valueRequestWords()), "value request words");
+    t.equal(data.get("value_contact_words"), new ArrayList<Object>(TextRules.valueContactWords()), "value contact words");
     // What a phone reads each letter of a value as
     for (Map<String, @Nullable Object> script : list(data, "value_letters")) {
       for (Object rangeValue : Js.array(script.get("ranges"))) {
@@ -310,6 +312,10 @@ class SigningVectorsTest {
     for (Map<String, @Nullable Object> item : list(file, "invalid_messages")) t.equal(item.get("problem"), problem(Documents.readMessage((String) item.get("text"))), "invalid " + item.get("name"));
     for (Map<String, @Nullable Object> item : list(file, "revocations")) t.equal(item.get("problem"), problem(Documents.readRevocation((String) item.get("text"))), "revocation " + item.get("name"));
     for (Map<String, @Nullable Object> item : list(file, "setup_checks")) t.equal(item.get("problem"), problem(Documents.readSetupCheck((String) item.get("text"))), "setup check " + item.get("name"));
+    for (Map<String, @Nullable Object> item : list(file, "request_messages")) t.equal(item.get("problem"), problem(Documents.readMessage((String) item.get("text"), true)), "request message " + item.get("name"));
+    for (Map<String, @Nullable Object> item : list(file, "signed_previews")) {
+      t.equal(item.get("signed"), Documents.previewWithEnd((String) item.get("text"), Js.whole(item.get("not_after"))), "signed preview");
+    }
     for (Map<String, @Nullable Object> item : list(file, "digests")) t.equal(item.get("documents_sha256"), Documents.documentsDigest(strings(item.get("documents"))), "digest");
     t.done();
   }
@@ -376,7 +382,62 @@ class SigningVectorsTest {
     for (Map<String, @Nullable Object> item : list(file, "contact_details")) {
       t.equal(item.get("found"), findings(TextRules.contactDetails((String) item.get("text"), TextRules.contactAllowances(strings(item.get("allow")), strings(item.get("domains"))))), "contact " + item.get("text"));
     }
+    for (Map<String, @Nullable Object> item : list(file, "display_orders")) {
+      TextRules.DisplayOrders orders = TextRules.displayOrders((String) item.get("text"));
+      Map<String, @Nullable Object> got = new LinkedHashMap<>();
+      got.put("from_left", new ArrayList<Object>(orders.fromLeft));
+      got.put("from_right", new ArrayList<Object>(orders.fromRight));
+      Map<String, @Nullable Object> want = new LinkedHashMap<>();
+      want.put("from_left", item.get("from_left"));
+      want.put("from_right", item.get("from_right"));
+      t.equal(want, got, "display orders " + Json.stringify(item.get("text")));
+    }
+    for (Map<String, @Nullable Object> item : list(file, "joined_placeholders")) {
+      t.equal(item.get("joined"), new ArrayList<Object>(TextRules.joinedPlaceholders(TextRules.fold((String) item.get("text")))), "joined placeholders " + item.get("text"));
+    }
+    for (Map<String, @Nullable Object> item : list(file, "filled_in")) {
+      Map<String, String> fallbacks = new LinkedHashMap<>();
+      for (Map.Entry<String, @Nullable Object> e : Js.object(item.get("fallbacks")).entrySet()) fallbacks.put(e.getKey(), (String) e.getValue());
+      t.equal(item.get("shown"), TextRules.withFallbacks((String) item.get("text"), fallbacks), "filled in " + item.get("text"));
+    }
     for (Map<String, @Nullable Object> item : list(file, "placeholders")) t.equal(item.get("found"), new ArrayList<Object>(TextRules.placeholdersIn((String) item.get("text"))), "placeholders " + item.get("text"));
+    t.done();
+  }
+
+  @Test
+  void corpus() {
+    Cases t = new Cases("corpus.json");
+    Map<String, @Nullable Object> file = load("corpus.json");
+    Map<String, @Nullable Object> settings = Js.object(file.get("settings"));
+    TextRules.SecretRequestRules requests = TextRules.secretRequestRules(strings(settings.get("languages")), strings(settings.get("secret_words")), strings(settings.get("request_words")));
+    TextRules.WordList lists = TextRules.wordList(strings(settings.get("blocked_words")), strings(settings.get("allowed_phrases")));
+    TextRules.ContactAllowances allow = TextRules.contactAllowances(strings(settings.get("contact_details")), strings(settings.get("domains")));
+    for (Map<String, @Nullable Object> item : list(file, "texts")) {
+      String text = (String) item.get("text");
+      String direction = TextRules.textDirection(text);
+      t.equal(item.get("direction"), direction, "direction " + Json.stringify(text));
+      t.equal(item.get("joined_placeholders"), new ArrayList<Object>(TextRules.joinedPlaceholders(TextRules.fold(text))), "joined " + Json.stringify(text));
+      if (direction.equals("refused")) continue;
+      t.equal(item.get("secret_requests"), new ArrayList<Object>(TextRules.secretRequests(text, requests, lists)), "requests " + Json.stringify(text));
+      t.equal(item.get("blocked_words"), new ArrayList<Object>(TextRules.blockedWords(text, lists)), "blocked " + Json.stringify(text));
+      t.equal(item.get("contact_details"), findings(TextRules.contactDetails(text, allow)), "contacts " + Json.stringify(text));
+    }
+    for (Map<String, @Nullable Object> item : list(file, "values")) {
+      t.equal(item.get("accepted"), AppCheck.acceptPlaceholderValue((String) item.get("name"), (String) item.get("value")), "value " + item.get("name") + " " + Json.stringify(item.get("value")));
+    }
+    TextRules.SecretRequestRules everything = TextRules.secretRequestRules(strings(load("data.json").get("request_languages")), Collections.<String>emptyList(), Collections.<String>emptyList());
+    TextRules.WordList none = TextRules.wordList(Collections.<String>emptyList(), Collections.<String>emptyList());
+    TextRules.ContactAllowances nothing = TextRules.contactAllowances(Collections.<String>emptyList(), Collections.<String>emptyList());
+    for (Map<String, @Nullable Object> item : list(file, "edges")) {
+      String rule = (String) item.get("rule");
+      String text = (String) item.get("text");
+      Object found;
+      if (rule.equals("secret_requests")) found = new ArrayList<Object>(TextRules.secretRequests(text, everything, none));
+      else if (rule.equals("blocked_words")) found = new ArrayList<Object>(TextRules.blockedWords(text, TextRules.wordList(strings(item.get("blocked_words")), Collections.<String>emptyList())));
+      else if (rule.equals("contact_details")) found = findings(TextRules.contactDetails(text, nothing));
+      else found = "an edge of an unknown rule: " + rule;
+      t.equal(item.get("found"), found, "edge " + item.get("name"));
+    }
     t.done();
   }
 
@@ -526,9 +587,13 @@ class SigningVectorsTest {
   private static ApprovalAnswer answerFor(String answer, ApprovalView view) {
     switch (answer) {
       case "approved":
-        return view.approve("ngozi@payease.com");
+        return view.approve(view.getDocumentsSha256(), "ngozi@payease.com");
       case "refused":
-        return view.refuse("ngozi@payease.com");
+        return view.refuse(view.getDocumentsSha256(), "ngozi@payease.com");
+      case "approved_earlier_for_other_documents":
+        return view.approve(new String(new char[64]).replace('\0', '0'), "ngozi@payease.com");
+      case "approved_with_no_hash":
+        return view.approve(null, "ngozi@payease.com");
       case "approved_without_the_documents":
         return ApprovalAnswer.bare("approved");
       case "approved_for_other_documents":
@@ -586,6 +651,11 @@ class SigningVectorsTest {
         copy.put("id", id);
         signer.handle(copy, modes);
       }
+      for (Object documents : spec.get("earlier_documents") instanceof List ? Js.array(spec.get("earlier_documents")) : Collections.emptyList()) {
+        Map<String, @Nullable Object> copy = new LinkedHashMap<>(Js.object(item.get("request")));
+        copy.put("documents", documents);
+        signer.handle(copy, modes);
+      }
       Map<String, @Nullable Object> response = Js.object(Json.parse(signer.handle(item.get("request"), modes).toJson()));
       Map<String, @Nullable Object> expected = Js.object(item.get("response"));
       if (Boolean.TRUE.equals(item.get("deterministic"))) {
@@ -597,7 +667,8 @@ class SigningVectorsTest {
         a.put("signatures", null);
         b.put("signatures", null);
         t.equal(b, a, "case " + name);
-        List<String> documents = strings(Js.object(item.get("request")).get("documents"));
+        // For a preview the signatures are for the text the answer carries: the document with its end written in
+        List<String> documents = strings(response.get("signed_documents") != null ? response.get("signed_documents") : Js.object(item.get("request")).get("documents"));
         for (Object signatures : new Object[] {response.get("signatures"), expected.get("signatures")}) {
           List<@Nullable Object> perDocument = Js.array(signatures);
           for (int index = 0; index < perDocument.size(); index++) {
@@ -614,7 +685,25 @@ class SigningVectorsTest {
       }
     }
     for (Map<String, @Nullable Object> item : list(file, "startup_lines")) {
-      Signer signer = signer(Js.object(item.get("signer")), 0);
+      Map<String, @Nullable Object> spec = Js.object(item.get("signer"));
+      // Settings read from a file are named by the file's path; settings given as text here stand for settings in code
+      Signer signer;
+      if (spec.get("settings_path") instanceof String) {
+        String settings = (String) spec.get("settings");
+        SigningOptions options =
+            new SigningOptions()
+                .key(Vectors.pick(spec.get("key")))
+                .backupKey(Vectors.pick(spec.get("backup_key")))
+                .testKey(Vectors.pick(spec.get("test_key")))
+                .rules((String) spec.get("settings_path"))
+                .readFile(path -> settings)
+                .env(Collections.<String, String>emptyMap())
+                .logger(SigningLogger.NONE);
+        signer = Signer.create(options);
+        if (signer == null) throw new IllegalStateException("signing is off");
+      } else {
+        signer = signer(spec, 0);
+      }
       t.equal(item.get("line"), signer.startupLine((String) item.get("transport")), "startup line");
     }
     t.check(Pattern.compile((String) file.get("request_key_pattern")).matcher((String) file.get("route_request_key")).matches(), "request key pattern");
@@ -717,6 +806,16 @@ class SigningVectorsTest {
       for (AppCheck.Result result : AppCheck.verifyManifest(Js.object(item.get("manifest")), trust, state, Js.whole(item.get("now")))) results.add(resultAs(result));
       t.equal(item.get("results"), results, "manifest " + item.get("name"));
       t.equal(item.get("state_after"), stateAs(state), "manifest state " + item.get("name"));
+    }
+    for (Map<String, @Nullable Object> item : list(file, "deep_links")) {
+      String[] target = AppCheck.deepLinkTarget(item.get("path"), strings(item.get("app_schemes")));
+      Map<String, @Nullable Object> open = null;
+      if (target != null) {
+        open = new LinkedHashMap<>();
+        open.put("kind", target[0]);
+        open.put(target[0].equals("page") ? "path" : "address", target[1]);
+      }
+      t.equal(item.get("open"), open, "deep link " + item.get("path"));
     }
     for (Map<String, @Nullable Object> item : list(file, "placeholder_values")) {
       t.equal(item.get("accepted"), AppCheck.acceptPlaceholderValue((String) item.get("name"), (String) item.get("value")), "placeholder " + item.get("name") + ": " + item.get("value"));

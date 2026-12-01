@@ -24,10 +24,10 @@ public final class Documents {
   private static final Pattern VARIANT = Pattern.compile("[a-z0-9_]{1,20}");
   private static final Pattern KEY_ID = Pattern.compile("[a-z2-7]{16}");
   private static final Pattern PREVIEW_DEVICE = Pattern.compile("[A-Za-z0-9_-]{16,64}");
-  /** How long a preview in a Live app may last after it is signed, in seconds. */
-  static final long LIVE_PREVIEW_SECONDS = 1800;
-  /** What a signer allows for clocks that differ, in seconds, on a preview's end. */
-  static final long LIVE_PREVIEW_CLOCK_SECONDS = 60;
+  /** How long a preview lasts from the moment it is signed, in seconds: the signer writes its end. */
+  static final long PREVIEW_SECONDS = 1800;
+  /** What a signer allows for clocks that differ, in seconds, on the limits of a window. */
+  static final long CLOCK_SECONDS = 300;
   private static final Pattern NONCE = Pattern.compile("[A-Za-z0-9_-]{16,64}");
 
   private static final List<String> MESSAGE_KEYS = Arrays.asList("apps", "message", "message_id", "mode", "not_after", "not_before", "org", "preview", "type", "v", "variant", "version");
@@ -289,6 +289,14 @@ public final class Documents {
    * right type. {@code message} must be an object with an integer {@code schema_version}.
    */
   public static Read<MessageDocument> readMessage(String text) {
+    return readMessage(text, false);
+  }
+
+  /**
+   * Reads a message document. {@code request} true reads the form a signer is asked to sign: a preview there has no
+   * end yet, because the signer writes it when it signs. The signed form of a preview always has an end.
+   */
+  public static Read<MessageDocument> readMessage(String text, boolean request) {
     Read<Map<String, @Nullable Object>> parsed = parse(text);
     if (!parsed.isOk()) return Read.fail(parsed.getProblem());
     Map<String, @Nullable Object> d = parsed.getDocument();
@@ -327,7 +335,7 @@ public final class Documents {
     if (notBefore != null && notAfter != null && Js.number(notBefore) >= Js.number(notAfter)) return bad("/not_after");
     // A preview is shown at once and always ends: it has no start, and it has an end
     if (preview && notBefore != null) return bad("/not_before");
-    if (preview && notAfter == null) return bad("/not_after");
+    if (preview && (notAfter == null) != request) return bad("/not_after");
     if (!Js.isObject(d.get("message"))) return bad("/message");
     if (!Js.isInteger(Js.object(d.get("message")).get("schema_version"), 1, MAX_VERSION)) return bad("/message/schema_version");
     return Read.ok(new MessageDocument(d));
@@ -387,5 +395,19 @@ public final class Documents {
   /** Escapes one step of a JSON pointer (RFC 6901). */
   static String pointer(String path, Object key) {
     return path + "/" + String.valueOf(key).replace("~", "~0").replace("/", "~1");
+  }
+
+  /**
+   * A preview as it is signed: the document a signer was asked for, with its end written in. The answer carries this
+   * text, because it is the one the signatures are for.
+   */
+  static String previewWithEnd(String text, long notAfter) {
+    Object value = CanonicalJson.read(text);
+    if (!Js.isObject(value)) throw new IllegalArgumentException("not a document");
+    Map<String, @Nullable Object> copy = new java.util.LinkedHashMap<>(Js.object(value));
+    copy.put("not_after", notAfter);
+    String signed = CanonicalJson.write(copy);
+    if (!readMessage(signed).isOk()) throw new IllegalArgumentException("not a valid preview");
+    return signed;
   }
 }

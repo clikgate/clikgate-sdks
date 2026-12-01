@@ -41,7 +41,7 @@ public final class SigningRoute {
      */
     public Request(String method, Map<String, String> headers, byte[] body, @Nullable String remoteAddress) {
       this.method = method;
-      TreeMap<String, String> h = new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
+      TreeMap<String, String> h = new TreeMap<>(Js.ASCII_CASE_INSENSITIVE);
       h.putAll(headers);
       this.headers = h;
       this.body = body;
@@ -99,7 +99,7 @@ public final class SigningRoute {
    * on.
    */
   public @Nullable Response beforeBody(String method, Map<String, String> headers, @Nullable String remoteAddress, long declaredLength) {
-    TreeMap<String, String> h = new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
+    TreeMap<String, String> h = new TreeMap<>(Js.ASCII_CASE_INSENSITIVE);
     h.putAll(headers);
     // ASCII only: a method is compared as the specification writes it, never through the runtime's case mapping
     if (!Js.asciiLower(method).equals("post")) return refuse(405, "method_not_allowed", "Use POST", "Allow", "POST");

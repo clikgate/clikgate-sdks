@@ -143,6 +143,9 @@ final class Js {
     return text.substring(0, i);
   }
 
+  /** Compares texts with {@code A} to {@code Z} read as {@code a} to {@code z} and nothing else: how header names are compared. */
+  static final java.util.Comparator<String> ASCII_CASE_INSENSITIVE = (a, b) -> asciiLower(a).compareTo(asciiLower(b));
+
   /** {@code A} to {@code Z} as {@code a} to {@code z}, and nothing else. */
   static String asciiLower(String text) {
     StringBuilder out = new StringBuilder(text.length());

@@ -289,7 +289,7 @@ Clikgate clikgate = Clikgate.builder()
 Clikgate.builder().signing(s -> s.rules("./clikgate-signing.yaml")).build();
 ```
 
-In approval mode, `s.approve(request -> …)` answers from your own approval tool with `request.approve("ada@payease.com")`, `request.refuse(…)` or `ApprovalAnswer.pending()`. Every decision names the exact documents it is for (`request.getDocumentsSha256()`); a decision for other documents counts as pending. Or the settings file's `approval.webhook` / `approval.links` ask your people; `clikgate.signing().approvalsHandler()` serves the review page of the links (put it behind your own sign-in: the servlet and the starter pass the signed-in user as the approver).
+In approval mode, `s.approve(request -> …)` answers from your own approval tool with `request.approve(storedHash, "ada@payease.com")`, `request.refuse(storedHash, …)` or `ApprovalAnswer.pending()`. `storedHash` is the `request.getDocumentsSha256()` your tool kept when the person decided: a decision counts only for the exact documents it was made for, never for other documents under the same request ID. Or the settings file's `approval.webhook` / `approval.links` ask your people; `clikgate.signing().approvalsHandler()` serves the review page of the links (put it behind your own sign-in: the servlet and the starter pass the signed-in user as the approver).
 
 **5. The signing route**, for a backend without a long-lived process. Set `CLIKGATE_SIGNING_REQUEST_KEY` (the request key from Settings › Signing; `CLIKGATE_SIGNING_ALLOWED_IPS` optionally limits the callers, and `CLIKGATE_SIGNING_TRUSTED_PROXIES` says how many proxies of your own stand in front) and mount the route:
 

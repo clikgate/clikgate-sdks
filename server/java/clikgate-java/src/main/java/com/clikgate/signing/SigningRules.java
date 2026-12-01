@@ -57,6 +57,8 @@ public final class SigningRules {
   final int requestsPerHour;
   /** The longest time a message is signed for at once, in days. */
   final int maxDays;
+  /** How long before it starts a message may be signed, in days. */
+  final int maxStartDays;
   final @Nullable Map<SigningKeyRole, List<String>> keys;
   final List<SigningPublicKey> publicKeys;
   final String source;
@@ -134,6 +136,16 @@ public final class SigningRules {
   }
 
   private static final Pattern KEY_TEXT = Pattern.compile("cg(sk|rk)_[A-Za-z0-9_]*");
+  private static final Pattern KEY_BODY = Pattern.compile("[a-z2-7]{40,}");
+
+  /** Replaces every text that could be a secret key or a request key, and nothing else (a path that was read is shown whole). */
+  public static String redactKeys(String text) {
+    Matcher m = KEY_TEXT.matcher(text);
+    StringBuffer replaced = new StringBuffer();
+    while (m.find()) m.appendReplacement(replaced, Matcher.quoteReplacement("cg" + m.group(1) + "_\u2026"));
+    m.appendTail(replaced);
+    return replaced.toString();
+  }
 
   private static boolean breaksRun(char c) {
     return c == ' ' || c == '\t' || c == '\r' || c == '\n' || c == '"' || c == '\'' || c == '`';
@@ -146,11 +158,12 @@ public final class SigningRules {
    * repeated in an error, a log line or a crash report.
    */
   public static String redact(String message) {
-    Matcher m = KEY_TEXT.matcher(message);
-    StringBuffer replaced = new StringBuffer();
-    while (m.find()) m.appendReplacement(replaced, Matcher.quoteReplacement("cg" + m.group(1) + "_\u2026"));
-    m.appendTail(replaced);
-    String text = replaced.toString();
+    // The body of a key that was parted from its prefix: a run of 40 or more base32 characters
+    Matcher body = KEY_BODY.matcher(redactKeys(message));
+    StringBuffer cut = new StringBuffer();
+    while (body.find()) body.appendReplacement(cut, Matcher.quoteReplacement(body.group().substring(0, 4) + "\u2026"));
+    body.appendTail(cut);
+    String text = cut.toString();
     StringBuilder out = new StringBuilder(text.length());
     for (int i = 0; i < text.length(); ) {
       if (breaksRun(text.charAt(i))) {
@@ -579,7 +592,8 @@ public final class SigningRules {
           }
           return pattern;
         };
-    List<Addresses.DomainPattern> linkDomains = web == null ? Collections.<Addresses.DomainPattern>emptyList() : or(web.list("link_domains", readPattern), Collections.<Addresses.DomainPattern>emptyList());
+    List<Addresses.DomainPattern> listedLinkDomains = web == null ? null : web.list("link_domains", readPattern);
+    List<Addresses.DomainPattern> linkDomains = or(listedLinkDomains, Collections.<Addresses.DomainPattern>emptyList());
     this.webLinkDomains = linkDomains;
     this.webDomains =
         web == null
@@ -589,6 +603,11 @@ public final class SigningRules {
                     "domains",
                     (value, line, name) -> {
                       Addresses.DomainPattern pattern = readPattern.read(value, line, name);
+                      // A wildcard reaches over every host under a domain: say which of them Clikgate serves links on
+                      if (pattern.subdomains && listedLinkDomains == null) {
+                        throw new RulesException(
+                            "\"" + value + "\" allows every host under " + pattern.host + ". Say which of your domains Clikgate serves links on: add \"link_domains\" under \"web\" (link_domains: [] when there is none)", line);
+                      }
                       // Where a link on a Clikgate link domain leads is decided by Clikgate when it is opened
                       if (Addresses.isClikgateLinkHost(pattern.host)) {
                         throw new RulesException("\"" + value + "\" is a Clikgate link domain. Its links go into a message as Clikgate link buttons, whose destination is signed; it can't be an allowed web domain", line);
@@ -671,7 +690,24 @@ public final class SigningRules {
     List<String> requestWords = requestsGroup == null ? Collections.<String>emptyList() : or(requestsGroup.list("request_words", SigningRules::words), Collections.<String>emptyList());
     List<String> blockedList = text == null ? Collections.<String>emptyList() : or(text.list("blocked_words", SigningRules::words), Collections.<String>emptyList());
     List<String> allowedPhrases = text == null ? Collections.<String>emptyList() : or(text.list("allowed_phrases", SigningRules::words), Collections.<String>emptyList());
-    List<String> contactList = text == null ? Collections.<String>emptyList() : or(text.list("contact_details", SigningRules::words), Collections.<String>emptyList());
+    List<String> contactList =
+        text == null
+            ? Collections.<String>emptyList()
+            : or(
+                text.list(
+                    "contact_details",
+                    (value, line, name) -> {
+                      String entry = words(value, line, name);
+                      String host = Js.asciiLower(Js.trimSpaces(entry));
+                      boolean linkHost = Addresses.isHost(host) && Addresses.isClikgateLinkHost(host);
+                      for (Addresses.DomainPattern item : linkDomains) linkHost |= Addresses.isHost(host) && Addresses.underDomain(host, item.host);
+                      if (linkHost) {
+                        throw new RulesException(
+                            "\"" + value + "\" is a domain that Clikgate serves links on. A link on it goes into a message as a Clikgate link button, whose destination is signed; it can't be allowed in text", line);
+                      }
+                      return entry;
+                    }),
+                Collections.<String>emptyList());
     this.placeholders =
         text == null
             ? new ArrayList<>(data.placeholders)
@@ -767,7 +803,7 @@ public final class SigningRules {
     this.linksImageHosts = imageHosts;
     this.linksMaxPerHour = maxPerHour;
 
-    Reader limits = top.group("limits", Arrays.asList("requests_per_hour", "max_days"));
+    Reader limits = top.group("limits", Arrays.asList("requests_per_hour", "max_days", "max_start_days"));
 
     Reader keysGroup = top.group("keys", Arrays.asList("live", "backup", "test"));
     Each<String> reference =
@@ -810,6 +846,7 @@ public final class SigningRules {
     this.approvalTimeoutHours = approval == null ? 72 : approval.whole("timeout_hours", 1, 720, 72);
     this.requestsPerHour = limits == null ? 0 : limits.whole("requests_per_hour", 0, 1_000_000, 0);
     this.maxDays = limits == null ? 90 : limits.whole("max_days", 1, 90, 90);
+    this.maxStartDays = limits == null ? 30 : limits.whole("max_start_days", 0, 365, 30);
     this.source = source;
 
     Map<String, @Nullable Object> s = new LinkedHashMap<>();
@@ -872,6 +909,7 @@ public final class SigningRules {
     Map<String, @Nullable Object> lim = new LinkedHashMap<>();
     lim.put("requests_per_hour", (long) requestsPerHour);
     lim.put("max_days", (long) maxDays);
+    lim.put("max_start_days", (long) maxStartDays);
     s.put("limits", lim);
     if (keys == null) {
       s.put("keys", null);

@@ -131,11 +131,11 @@ public final class Addresses {
     }
   }
 
-  private static <T> Read<T> fail(String problem) {
+  static <T> Read<T> fail(String problem) {
     return new Read<>(null, problem);
   }
 
-  private static <T> Read<T> ok(T value) {
+  static <T> Read<T> ok(T value) {
     return new Read<>(value, null);
   }
 
@@ -429,6 +429,35 @@ public final class Addresses {
       if (text.charAt(i) >= '0' && text.charAt(i) <= '9') count++;
     }
     return count;
+  }
+
+  /** An app link in its web form, as read: its host, the path the app is handed, and that path as an app path. */
+  public static final class HttpsAppLink {
+    final String host;
+    final String path;
+    final AppPath app;
+
+    HttpsAppLink(String host, String path, AppPath app) {
+      this.host = host;
+      this.path = path;
+      this.app = app;
+    }
+  }
+
+  /**
+   * Reads an app link in its web form, {@code https://host/a/b?x=1}: a page of the app, named by the path and
+   * parameters of the address. What the app is handed is the address after its host, {@code /} when nothing stands
+   * there, and {@code /} before the parameters when only parameters do. That path must read as an app path.
+   */
+  public static Read<HttpsAppLink> readHttpsAppLink(String text) {
+    Read<WebAddress> web = readWebAddress(text);
+    if (!web.ok()) return fail(web.problem);
+    if (web.value().fragment != null) return fail("fragment");
+    String rest = text.substring("https://".length() + web.value().host.length());
+    String path = rest.isEmpty() ? "/" : rest.startsWith("?") ? "/" + rest : rest;
+    Read<AppPath> app = readAppPath(path);
+    if (!app.ok()) return fail(app.problem);
+    return ok(new HttpsAppLink(web.value().host, path, app.value()));
   }
 
   /** True when {@code host} is {@code domain} or a host under it. */

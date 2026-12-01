@@ -24,7 +24,7 @@ public interface HttpFetch {
 
     public Response(int status, Map<String, String> headers, byte[] body) {
       this.status = status;
-      TreeMap<String, String> h = new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
+      TreeMap<String, String> h = new TreeMap<>(Js.ASCII_CASE_INSENSITIVE);
       h.putAll(headers);
       this.headers = Collections.unmodifiableMap(h);
       this.body = body;

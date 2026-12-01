@@ -82,8 +82,19 @@ final class Approval {
     }
 
     synchronized void add(String key, long nowSeconds) {
-      if (sent.size() >= MAX_NOTIFIED) sent.clear();
+      forget(sent, nowSeconds);
       sent.put(key, nowSeconds);
+    }
+
+    /** Makes room in a full memory: what is older than an hour goes first, then the oldest. The last hour is kept. */
+    static void forget(Map<String, Long> memory, long nowSeconds) {
+      if (memory.size() < MAX_NOTIFIED) return;
+      memory.values().removeIf(at -> at <= nowSeconds - 3600);
+      java.util.Iterator<String> oldest = memory.keySet().iterator();
+      while (memory.size() >= MAX_NOTIFIED && oldest.hasNext()) {
+        oldest.next();
+        oldest.remove();
+      }
     }
 
     /** How many links this process sent in the hour before {@code nowSeconds}. */
@@ -219,9 +230,13 @@ final class Approval {
   static String chatText(String value) {
     StringBuilder cleaned = new StringBuilder();
     if (Bytes.isWellFormed(value)) {
-      for (int i = 0; i < value.length(); i++) {
-        char c = value.charAt(i);
-        cleaned.append(c < 0x20 || c == 0x7f || c == '`' ? ' ' : c);
+      for (int i = 0; i < value.length(); ) {
+        int c = value.codePointAt(i);
+        i += Character.charCount(c);
+        // No invisible character: the remove ranges of the folding table hold the marks that turn a line around
+        if (c >= 0x80 && TextData.inRanges(c, TextData.get().foldRemove)) continue;
+        if (c < 0x20 || c == 0x7f || c == '`') cleaned.append(' ');
+        else cleaned.appendCodePoint(c);
       }
     }
     String clean = Js.firstCodePoints(cleaned.toString(), 120);

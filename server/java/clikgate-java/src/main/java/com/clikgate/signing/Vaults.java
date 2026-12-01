@@ -435,7 +435,7 @@ public final class Vaults {
     if (credentials.sessionToken != null) headers.put("x-amz-security-token", credentials.sessionToken);
     TreeMap<String, String> signed = new TreeMap<>();
     signed.put("host", uri.getPort() > 0 ? uri.getHost() + ":" + uri.getPort() : uri.getHost());
-    for (Map.Entry<String, String> h : headers.entrySet()) signed.put(h.getKey().toLowerCase(java.util.Locale.ROOT), h.getValue().trim().replaceAll("\\s+", " "));
+    for (Map.Entry<String, String> h : headers.entrySet()) signed.put(Js.asciiLower(h.getKey()), Js.trimSpaces(h.getValue()).replaceAll("[ \\t]+", " "));
     List<String> names = new ArrayList<>(signed.keySet());
     List<String> query = new ArrayList<>();
     if (uri.getRawQuery() != null && !uri.getRawQuery().isEmpty()) {

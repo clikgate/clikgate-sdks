@@ -145,8 +145,8 @@ class SigningClientTest {
         SigningStatus status = clikgate.signing().status();
         assertNotNull(status);
         assertEquals("the environment", status.getKeysFrom());
-        // A long path without spaces is shortened, as every configuration text is, in case it held a key
-        assertEquals(SigningRules.redact(rules.getPath()), status.getRules());
+        // A path that was read is no secret: it is shown whole
+        assertEquals(rules.getPath(), status.getRules());
         server.add(request("sgr_env_1"));
         assertTrue(server.awaitResults(1, 10_000), lines.all());
         assertEquals("signed", server.results.get("sgr_env_1").get("status"));
@@ -158,7 +158,7 @@ class SigningClientTest {
       assertEquals("info", on.get(0)[0]);
       assertEquals(
           "Clikgate signing is on: live key njqwrd5z7c3fhqdz (secret key), backup key j4ifijqjvixs2b3h (secret key), test key 2hiyfhg5v3ttnvud (secret key); keys from the environment; rules "
-              + SigningRules.redact(rules.getPath())
+              + rules.getPath()
               + "; mode rules; outgoing connection",
           on.get(0)[2]);
       String everything = lines.all();

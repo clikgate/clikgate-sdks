@@ -40,11 +40,10 @@ public final class Json {
     return value;
   }
 
-  /** Reads UTF-8 JSON; invalid UTF-8 is an error. A leading byte order mark is skipped. */
+  /** Reads UTF-8 JSON; invalid UTF-8 is an error, and so is a byte order mark before the value: it is not JSON. */
   public static @Nullable Object parse(byte[] bytes) {
     String text = Bytes.utf8Decode(bytes);
     if (text == null) throw new JsonException("not UTF-8");
-    if (text.startsWith("\ufeff")) text = text.substring(1);
     return parse(text);
   }
 

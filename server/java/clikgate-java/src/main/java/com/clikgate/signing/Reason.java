@@ -33,6 +33,22 @@ public final class Reason {
     this.kind = kind;
   }
 
+  /** The same reason for a text as a phone shows it when a placeholder has no value: with its fallback text in its place. */
+  Reason asShown() {
+    return new Reason(this, message + " (with a fallback text filled in)");
+  }
+
+  /** A copy with another message; the value is kept as it was already cut. */
+  private Reason(Reason from, String message) {
+    this.code = from.code;
+    this.message = message;
+    this.document = from.document;
+    this.path = from.path;
+    this.language = from.language;
+    this.value = from.value;
+    this.kind = from.kind;
+  }
+
   public String getCode() {
     return code;
   }
@@ -233,8 +249,9 @@ public final class Reason {
     return make("invalid_link", "A Clikgate link's destination can't be signed: " + cut(id), where, id);
   }
 
-  static Reason previewTooLong(Where where) {
-    return make("preview_too_long", "A preview on a phone is signed for 30 minutes at most", where);
+  static Reason startTooFar(Where where, long days) {
+    String text = Long.toString(days);
+    return make("start_too_far", "Your signing service signs a message at most " + text + " days before it starts. Clikgate asks again nearer the time", where, text);
   }
 
   static Reason domainNotAllowed(Where where, String host) {
@@ -243,6 +260,10 @@ public final class Reason {
 
   static Reason clikgateLinkRequired(Where where, String host) {
     return make("clikgate_link_required", "Use a Clikgate link button for " + cut(host) + ", so that where it leads is signed with the message", where, host);
+  }
+
+  static Reason appLinkOnLinkDomain(Where where, String host, String page) {
+    return make("clikgate_link_required", cut(host) + " is a domain your Clikgate links are on. Use a Clikgate link button, or the page's own path in your app: " + cut(page), where, host);
   }
 
   static Reason invalidWebAddress(Where where, String address, String problem) {
@@ -312,6 +333,10 @@ public final class Reason {
 
   static Reason placeholderNotAllowed(Where where, String name) {
     return make("placeholder_not_allowed", textOf(where.language) + " uses {" + cut(name) + "}, which your signing rules don't allow", where, name);
+  }
+
+  static Reason placeholderJoined(Where where, String name) {
+    return make("placeholder_not_allowed", textOf(where.language) + " has {" + cut(name) + "} written against the text next to it. Leave a space on both sides of it", where, name);
   }
 
   static Reason translationKeyNotAllowed(Where where, String key) {

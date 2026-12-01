@@ -8,6 +8,7 @@ import com.clikgate.PrivateMode;
 import com.clikgate.SendMode;
 import com.clikgate.servlet.jakarta.ClikgateFilter;
 import com.clikgate.servlet.jakarta.ClikgateInstallations;
+import com.clikgate.signing.ApprovalCallback;
 import com.clikgate.signing.SigningStatus;
 import jakarta.servlet.http.HttpServletRequest;
 import java.util.ArrayList;
@@ -53,7 +54,7 @@ public class ClikgateAutoConfiguration {
   /** The one client (create one and reuse it). Spring closes it on shutdown, which flushes queued goals. */
   @Bean(destroyMethod = "close")
   @ConditionalOnMissingBean
-  public Clikgate clikgate(ClikgateProperties p, ObjectProvider<OnError> onError) {
+  public Clikgate clikgate(ClikgateProperties p, ObjectProvider<OnError> onError, ObjectProvider<ApprovalCallback> approve) {
     Clikgate.Builder b =
         Clikgate.builder()
             .apiKey(p.getApiKey())
@@ -77,7 +78,13 @@ public class ClikgateAutoConfiguration {
       b.onError(handler);
     }
     ClikgateProperties.Signing sp = p.getSigning();
-    b.signing(s -> signing(s, sp, System::getenv));
+    // In approval mode, an ApprovalCallback bean of your own answers from your approval tool (signing.approve)
+    ApprovalCallback callback = approve.getIfAvailable();
+    b.signing(
+        s -> {
+          signing(s, sp, System::getenv);
+          if (callback != null) s.approve(callback);
+        });
     return b.build();
   }
 

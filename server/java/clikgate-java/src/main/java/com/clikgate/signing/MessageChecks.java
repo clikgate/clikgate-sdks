@@ -5,7 +5,9 @@ import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
+import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.Set;
 import java.util.regex.Pattern;
 import org.jspecify.annotations.Nullable;
 
@@ -44,6 +46,55 @@ public final class MessageChecks {
 
   private MessageChecks() {}
 
+  /** What a phone fills placeholders with when it is given no value: the fallback texts and the languages they are looked up by. */
+  static final class Fills {
+    /** The fallback texts: placeholder, then language. */
+    final Map<String, Map<String, String>> fallbacks = new LinkedHashMap<>();
+    /** The language a phone takes a fallback text from when the text's own language has none. */
+    @Nullable String defaultLanguage;
+    /** The languages of the message's texts, in canonical order. */
+    final List<String> languages = new ArrayList<>();
+  }
+
+  /** Reads the fallback texts of a message as a phone uses them. */
+  static Fills fillsOf(Map<String, @Nullable Object> message) {
+    Fills out = new Fills();
+    Object given = message.get("placeholder_fallbacks");
+    if (Js.isObject(given)) {
+      for (Map.Entry<String, @Nullable Object> e : Js.entries(Js.object(given))) {
+        if (!TextData.get().placeholders.contains(e.getKey()) || !Js.isObject(e.getValue())) continue;
+        Map<String, String> byLanguage = new LinkedHashMap<>();
+        for (Map.Entry<String, @Nullable Object> t : Js.entries(Js.object(e.getValue()))) {
+          if (t.getValue() instanceof String) byLanguage.put(t.getKey(), (String) t.getValue());
+        }
+        out.fallbacks.put(e.getKey(), byLanguage);
+      }
+    }
+    out.defaultLanguage = message.get("default_language") instanceof String ? (String) message.get("default_language") : null;
+    if (Js.isObject(message.get("translations"))) {
+      for (Map.Entry<String, @Nullable Object> e : Js.entries(Js.object(message.get("translations")))) {
+        if (SigningRules.LANGUAGE.matcher(e.getKey()).matches()) out.languages.add(e.getKey());
+      }
+    }
+    return out;
+  }
+
+  /**
+   * The fallback text of each placeholder for a text in {@code language}: the one written for that language, else the
+   * one written for the message's default language. A placeholder with neither isn't in the answer.
+   */
+  static Map<String, String> fallbacksFor(Fills fills, String language) {
+    Map<String, String> out = new LinkedHashMap<>();
+    for (String name : TextData.get().placeholders) {
+      Map<String, String> texts = fills.fallbacks.get(name);
+      if (texts == null) continue;
+      String text = texts.get(language);
+      if (text == null && fills.defaultLanguage != null) text = texts.get(fills.defaultLanguage);
+      if (text != null) out.put(name, text);
+    }
+    return out;
+  }
+
   /** Thrown inside a check to stop it once it has as many reasons as an answer carries. */
   private static final class Enough extends RuntimeException {
     private static final long serialVersionUID = 1L;
@@ -72,7 +123,10 @@ public final class MessageChecks {
     private final List<String> linkHosts;
     private int texts;
     private int textCodePoints;
+    private int shownCodePoints;
     private int actions;
+    /** What a phone fills placeholders with when it has no value. */
+    private Fills fills = new Fills();
 
     Check(SigningRules rules, int document, boolean enforce, List<String> linkHosts) {
       this.rules = rules;
@@ -97,6 +151,80 @@ public final class MessageChecks {
 
     // TEXT
 
+    /** Takes in what a phone fills placeholders with when it has no value: the fallback texts and their languages. */
+    void filledBy(Map<String, @Nullable Object> message) {
+      this.fills = fillsOf(message);
+    }
+
+    /**
+     * A text as a phone shows it when placeholders have no value: once for every choice of its placeholders that have a
+     * fallback text, with those replaced by it and the others left as they are. A text without a language (a value an
+     * action hands the app) is filled in for every language of the message.
+     */
+    private List<String> shown(String value, @Nullable String language) {
+      List<String> names = new ArrayList<>();
+      for (String name : TextData.get().placeholders) {
+        if (value.contains("{" + name + "}")) names.add(name);
+      }
+      List<String> out = new ArrayList<>();
+      if (names.isEmpty()) return out;
+      List<String> languages = new ArrayList<>();
+      if (language != null) languages.add(language);
+      else if (!fills.languages.isEmpty()) languages.addAll(fills.languages);
+      else if (fills.defaultLanguage != null) languages.add(fills.defaultLanguage);
+      for (String code : languages) {
+        Map<String, String> fallbacks = fallbacksFor(fills, code);
+        List<String[]> resolved = new ArrayList<>();
+        for (String name : names) {
+          String text = fallbacks.get(name);
+          if (text != null) resolved.add(new String[] {name, text});
+        }
+        // Every choice but the empty one, counted up in binary with the first name as the lowest digit
+        for (int mask = 1; mask < 1 << resolved.size(); mask++) {
+          Map<String, String> chosen = new LinkedHashMap<>();
+          for (int index = 0; index < resolved.size(); index++) {
+            if ((mask & (1 << index)) != 0) chosen.put(resolved.get(index)[0], resolved.get(index)[1]);
+          }
+          String filled = TextRules.withFallbacks(value, chosen);
+          if (!filled.equals(value) && !out.contains(filled)) out.add(filled);
+        }
+      }
+      return out;
+    }
+
+    /**
+     * Applies the text rules to one text. {@code found} holds what this text has been refused for already, so that the
+     * same finding is reported once, however many of its filled-in forms hold it. Returns false when the text wasn't
+     * looked at to the end.
+     */
+    private boolean read(String value, String path, @Nullable String language, boolean joins, Set<String> found, boolean filled) {
+      Reason.Where where = at(path, language);
+      TextRules.PreparedText prepared = TextRules.prepare(value);
+      // (A filled-in form is as long as its fallback texts make it: those are bounded together, where they are made)
+      if (!filled && prepared.foldedLength > TextData.get().maxTextCodePoints * MAX_FOLDED_GROWTH) {
+        report(Reason.invalidDocument(at(path)), found, filled);
+        return false;
+      }
+      // A text that hides the order it is read in isn't looked at any further: what the rules read is not what is shown
+      if (prepared.direction.equals("refused")) {
+        report(Reason.textDirection(where), found, filled);
+        return false;
+      }
+      if (joins) {
+        for (String name : TextRules.joinedPlaceholders(prepared.folded)) report(Reason.placeholderJoined(where, name), found, filled);
+      }
+      for (String words : TextRules.secretRequests(prepared, rules.requests, rules.words)) report(Reason.secretRequest(where, words), found, filled);
+      for (String word : TextRules.blockedWords(prepared, rules.words)) report(Reason.blockedWord(where, word), found, filled);
+      for (TextRules.ContactFinding item : TextRules.contactDetails(prepared, rules.contacts)) report(Reason.contactDetails(where, item.getKind(), item.getValue()), found, filled);
+      return true;
+    }
+
+    private void report(Reason reason, Set<String> found, boolean filled) {
+      String key = reason.getCode() + "\n" + (reason.getKind() == null ? "" : reason.getKind()) + "\n" + (reason.getValue() == null ? "" : reason.getValue());
+      if (!found.add(key)) return;
+      add(filled ? reason.asShown() : reason);
+    }
+
     void text(String value, String path, @Nullable String language, boolean placeholders) {
       // What a text may cost is bounded before anything looks at it
       TextData data = TextData.get();
@@ -119,19 +247,19 @@ public final class MessageChecks {
           if (!rules.placeholders.contains(name)) add(Reason.placeholderNotAllowed(where, name));
         }
       }
-      TextRules.PreparedText prepared = TextRules.prepare(value);
-      if (prepared.foldedLength > data.maxTextCodePoints * MAX_FOLDED_GROWTH) {
-        add(Reason.invalidDocument(at(path)));
-        return;
+      Set<String> seen = new java.util.HashSet<>();
+      // The text as it is written: a placeholder in it stands for whatever a phone may be given to put there
+      if (!read(value, path, language, placeholders, seen, false) || !placeholders) return;
+      // And as a phone shows it when it is given nothing: with the fallback texts in their places
+      for (String filled : shown(value, language)) {
+        shownCodePoints += Js.codePoints(filled);
+        if (shownCodePoints > data.maxShownTextCodePoints) {
+          // More than a signer reads: one reason, and the document's check ends
+          found.add(Reason.invalidDocument(at(path)));
+          throw new Enough();
+        }
+        read(filled, path, language, false, seen, true);
       }
-      // A text that hides the order it is read in isn't looked at any further: what the rules read is not what is shown
-      if (prepared.direction.equals("refused")) {
-        add(Reason.textDirection(where));
-        return;
-      }
-      for (String words : TextRules.secretRequests(prepared, rules.requests, rules.words)) add(Reason.secretRequest(where, words));
-      for (String word : TextRules.blockedWords(prepared, rules.words)) add(Reason.blockedWord(where, word));
-      for (TextRules.ContactFinding item : TextRules.contactDetails(prepared, rules.contacts)) add(Reason.contactDetails(where, item.getKind(), item.getValue()));
     }
 
     private boolean languageAllowed(String code) {
@@ -194,7 +322,28 @@ public final class MessageChecks {
       return false;
     }
 
-    /** The host of an https address must be one of the organisation's own. Returns false after adding the reason. */
+    /**
+     * The host of an app link in its web form ({@code https://host/page}). A phone opens the page by its path and asks
+     * nothing of the host, so the host only has to be one the organisation calls its own: one of {@code web.domains};
+     * or one of its own link domains, for a page it listed under {@code app.paths}. Anything else on a domain that
+     * Clikgate serves links on belongs in a Clikgate link button. Returns false after adding the reason.
+     */
+    private boolean appLinkHost(String host, List<String> segments, String path) {
+      if (linkHost(host)) {
+        boolean ownLinkDomain = false;
+        for (Addresses.DomainPattern pattern : rules.webLinkDomains) ownLinkDomain |= Addresses.underDomain(host, pattern.host);
+        if (ownLinkDomain && Addresses.pathParameters(segments, rules.appPaths) != null) return true;
+        add(Reason.appLinkOnLinkDomain(at(path), host, "/" + String.join("/", segments)));
+        return false;
+      }
+      if (!Addresses.domainAllowed(host, rules.webDomains)) {
+        add(Reason.domainNotAllowed(at(path), host));
+        return false;
+      }
+      return true;
+    }
+
+    /** The host of a web page must be one of the organisation's own. Returns false after adding the reason. */
     private boolean host(String host, String path) {
       if (linkHost(host)) {
         add(Reason.clikgateLinkRequired(at(path), host));
@@ -246,9 +395,15 @@ public final class MessageChecks {
       placeholders(parameters, path);
     }
 
-    /** A deep link: an app path, an app link on the app's own scheme, or an https link on an allowed domain. */
+    /**
+     * A deep link: a page of the app, written as an app path, as an app link on the app's own scheme, or as an app link
+     * in its web form ({@code https://host/page}). In all three the app is handed a path and its parameters, so those
+     * follow the app path rules whichever way they are written.
+     */
     void deepLink(String address, String path, List<Addresses.Parameter> extra) {
       Addresses.Read<Addresses.AppPath> read;
+      // The host of an app link in its web form
+      String linkHost = null;
       if (address.startsWith("/")) {
         read = Addresses.readAppPath(address);
       } else if (address.startsWith("https://")) {
@@ -257,17 +412,11 @@ public final class MessageChecks {
           add(Reason.invalidWebAddress(at(path), address, web.problem));
           return;
         }
-        Addresses.WebAddress value = web.value();
-        if (enforce && !host(value.host, path)) return;
-        // The phone hands the link to the app, so its path and parameters follow the app path rules too
-        if (value.fragment != null) {
-          add(Reason.invalidAppAddress(at(path), address));
-          return;
-        }
-        List<String> pairs = new ArrayList<>();
-        for (Addresses.Parameter p : value.parameters) pairs.add(p.name + "=" + p.value);
-        String query = String.join("&", pairs);
-        read = Addresses.readAppPath((value.path.isEmpty() ? "/" : value.path) + (query.isEmpty() ? "" : "?" + query));
+        // A phone opens the page by the path and parameters of the address, and never asks anybody where the address
+        // leads: so it must read as an app path, and it is checked as one
+        Addresses.Read<Addresses.HttpsAppLink> link = Addresses.readHttpsAppLink(address);
+        read = link.ok() ? Addresses.ok(link.value().app) : Addresses.<Addresses.AppPath>fail(String.valueOf(link.problem));
+        linkHost = web.value().host;
       } else {
         String scheme = Addresses.schemeOf(address);
         if (scheme == null) {
@@ -294,6 +443,7 @@ public final class MessageChecks {
         }
         all.add(parameter);
       }
+      if (linkHost != null && enforce && !appLinkHost(linkHost, read.value().segments, path)) return;
       appPath(read.value().segments, all, path);
     }
 
@@ -558,7 +708,10 @@ public final class MessageChecks {
         if (!fine) {
           add(Reason.invalidLink(at(Documents.pointer(deepPath, "data")), id));
         } else {
-          deepLink((String) Js.object(deep).get("path"), Documents.pointer(deepPath, "path"), extra);
+          // What a Clikgate link opens in the app is a path of the app: never another link
+          String page = (String) Js.object(deep).get("path");
+          if (!page.startsWith("/")) add(Reason.invalidAppAddress(at(Documents.pointer(deepPath, "path")), page));
+          else deepLink(page, Documents.pointer(deepPath, "path"), extra);
           // The texts among them are read by the app like a custom action's values
           for (String[] t : textsOf) value(t[0], t[1]);
         }
@@ -592,6 +745,7 @@ public final class MessageChecks {
       return out;
     }
     try {
+      check.filledBy(message);
       Map<String, @Nullable Object> links = check.links(message.get("links"), message.containsKey("links"));
       List<Used> used = new ArrayList<>();
       for (Map.Entry<String, @Nullable Object> entry : Js.entries(message)) {

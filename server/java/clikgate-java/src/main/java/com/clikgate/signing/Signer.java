@@ -38,6 +38,10 @@ public final class Signer {
   public static final String OPEN_PATHS_WARNING =
       "Clikgate signing: your signing settings list no app pages, so a message may open any page of your app, with whatever its path holds. If a page of your app takes a value from its path (a recipient, an amount), list your pages under \"app.paths\" and set \"app.other_paths: refuse\".";
 
+  /** The warning a start carries while a wildcard among the web domains may reach over a link domain nobody listed. */
+  public static final String WILDCARD_WARNING =
+      "Clikgate signing: \"web.domains\" allows every host under a domain, and \"web.link_domains\" lists none. If Clikgate serves links on a host of yours (go.example.com), list it under \"web.link_domains\": where such a link leads is decided when it is opened, and a web button on it would not be signed with its destination.";
+
   private final Map<SigningKeyRole, List<SigningKey>> slots;
   private final SigningRules rules;
   private final String keysFrom;
@@ -48,6 +52,8 @@ public final class Signer {
   /** Request IDs counted against the hourly limit, with the second each was first seen, oldest first. */
   private final Map<String, Long> recent = new LinkedHashMap<>();
   private final Approval.NotifiedMemory notified = new Approval.NotifiedMemory();
+  /** When this process last said that a request waits for its link, by request and documents. */
+  private final Map<String, Long> waitingForLink = new LinkedHashMap<>();
 
   // Only what deciding needs: never the options object, which may hold key text
   private final @Nullable SigningLogger logger;
@@ -238,7 +244,11 @@ public final class Signer {
   public void announce(@Nullable String transport) {
     logger().info("signing_on", startupLine(transport));
     if (rules.mode.equals("automatic")) logger().warn("signing_automatic_mode", AUTOMATIC_WARNING);
-    else if (rules.appPaths.isEmpty() && rules.otherPaths.equals("allow")) logger().warn("signing_app_paths_open", OPEN_PATHS_WARNING);
+    if (rules.mode.equals("automatic")) return;
+    if (rules.appPaths.isEmpty() && rules.otherPaths.equals("allow")) logger().warn("signing_app_paths_open", OPEN_PATHS_WARNING);
+    boolean wildcard = false;
+    for (Addresses.DomainPattern domain : rules.webDomains) wildcard |= domain.subdomains;
+    if (rules.webLinkDomains.isEmpty() && wildcard) logger().warn("signing_wildcard_without_link_domains", WILDCARD_WARNING);
   }
 
   private Map<String, @Nullable Object> info() {
@@ -313,7 +323,8 @@ public final class Signer {
     SigningRequest.Person publisher = request.publisher;
     // As soon as either list is set, an API key publishes only when the roles list api_key
     if (publisher.type.equals("api_key")) return roles == null ? emailDomains == null : roles.contains("api_key");
-    if (roles != null && !roles.contains(publisher.role == null ? "" : publisher.role)) return false;
+    // The word api_key among the roles lets API keys in, never a user whose role is called so
+    if (roles != null && ("api_key".equals(publisher.role) || !roles.contains(publisher.role == null ? "" : publisher.role))) return false;
     if (emailDomains != null) {
       // The part after the "@", with A to Z as a to z and nothing else changed
       String email = Js.asciiLower(publisher.email == null ? "" : publisher.email);
@@ -326,14 +337,16 @@ public final class Signer {
    * The hourly limit counts requests, not offers: a request that was counted, or that comes back with this signer's
    * own state token because it is waiting for approval, is never counted again.
    */
-  private synchronized boolean withinLimit(SigningRequest request, long nowSeconds, boolean waiting) {
+  private synchronized boolean withinLimit(SigningRequest request, String digest, long nowSeconds, boolean waiting) {
     int limit = rules.requestsPerHour;
     if (limit == 0) return true;
     java.util.Iterator<Map.Entry<String, Long>> oldest = recent.entrySet().iterator();
     while (oldest.hasNext() && oldest.next().getValue() <= nowSeconds - 3600) oldest.remove();
-    if (waiting || recent.containsKey(request.id)) return true;
+    // A request is counted by its ID together with its documents: the same ID with other documents is another request
+    String key = request.id + ":" + digest;
+    if (waiting || recent.containsKey(key)) return true;
     if (recent.size() >= limit) return false;
-    recent.put(request.id, nowSeconds);
+    recent.put(key, nowSeconds);
     return true;
   }
 
@@ -378,7 +391,7 @@ public final class Signer {
     if (enforce && !request.purpose.equals("setup_check") && !publisherAllowed(request)) return refused(request.id, Reason.publisherNotAllowed());
     List<SigningKey> keys = signingKeys(request.mode);
     String digest = Documents.documentsDigest(request.documents);
-    if (!withinLimit(request, now, Approval.isHeldAlready(request, digest, keys))) return refused(request.id, Reason.rateLimited());
+    if (!withinLimit(request, digest, now, Approval.isHeldAlready(request, digest, keys))) return refused(request.id, Reason.rateLimited());
 
     List<Reason> found = new ArrayList<>();
     String purpose = request.purpose.equals("setup_check") ? "setup-check" : "inapp-message";
@@ -393,14 +406,14 @@ public final class Signer {
       Object given = request.info.get("link_domains");
       if (given instanceof List) {
         for (Object item : (List<?>) given) {
-          if (linkDomains.size() >= 50) break;
           if (item instanceof String) linkDomains.add((String) item);
         }
       }
-      long maxSeconds = rules.maxDays * 86_400L;
+      long maxSeconds = rules.maxDays * 86_400L + Documents.CLOCK_SECONDS;
+      long maxStartSeconds = rules.maxStartDays * 86_400L + Documents.CLOCK_SECONDS;
       for (int index = 0; index < request.documents.size() && found.size() < Reason.MAX_REASONS; index++) {
         String text = request.documents.get(index);
-        Documents.Read<Documents.MessageDocument> document = Documents.readMessage(text);
+        Documents.Read<Documents.MessageDocument> document = Documents.readMessage(text, true);
         if (!document.isOk()) {
           // A setup check where a message belongs is a request that doesn't hold together
           found.add("setup_check".equals(Documents.documentType(text)) ? Reason.invalidDocument(Reason.Where.of(index, "/type")) : problem(document.getProblem(), index));
@@ -408,17 +421,21 @@ public final class Signer {
         }
         Documents.MessageDocument d = document.getDocument();
         Long notAfter = d.getNotAfter();
+        Long notBefore = d.getNotBefore();
+        // A published message is signed for a limited time, and not long before it starts; a preview has no window of
+        // its own (the signer writes its end when it signs). Both limits leave room for clocks that differ
+        boolean windowed = enforce && !d.isPreview();
         if (!d.getOrg().equals(request.organizationId)) found.add(Reason.organizationMismatch(Reason.Where.of(index, "/org")));
         else if (!d.getMode().equals(request.mode)) found.add(Reason.modeMismatch(Reason.Where.of(index, "/mode")));
         else if (d.isPreview() != request.purpose.equals("preview")) found.add(Reason.invalidDocument(Reason.Where.of(index, "/preview")));
         else if (notAfter != null && notAfter <= now) found.add(Reason.alreadyEnded(Reason.Where.of(index, "/not_after")));
-        // A preview in a Live app is for one phone and half an hour, in every mode: that is what makes it a preview
-        else if (d.isPreview() && d.getMode().equals("live") && notAfter != null && notAfter - now > Documents.LIVE_PREVIEW_SECONDS + Documents.LIVE_PREVIEW_CLOCK_SECONDS) {
-          found.add(Reason.previewTooLong(Reason.Where.of(index, "/not_after")));
-        }
         // A signature is good for a limited time: a message with no end, or a longer one, is asked for again
-        else if (enforce && (notAfter == null || notAfter - Math.max(now, d.getNotBefore() == null ? now : d.getNotBefore()) > maxSeconds)) {
+        else if (windowed && (notAfter == null || notAfter - Math.max(now, notBefore == null ? now : notBefore) > maxSeconds)) {
           found.add(Reason.windowTooLong(Reason.Where.of(index, "/not_after"), rules.maxDays));
+        }
+        // And it is not signed long before it starts: the rules that count are the ones in force near that time
+        else if (windowed && notBefore != null && notBefore - now > maxStartSeconds) {
+          found.add(Reason.startTooFar(Reason.Where.of(index, "/not_before"), rules.maxStartDays));
         } else found.addAll(MessageChecks.check(d, rules, index, enforce, linkDomains));
       }
     }
@@ -448,7 +465,7 @@ public final class Signer {
                 approve,
                 secret,
                 fetch(),
-                (code, message) -> logger().warn(code, "Clikgate signing: " + message),
+                (code, message) -> warnFor(request, digest, now, code, message),
                 notified);
         outcome = Approval.step(context);
       } catch (Exception e) {
@@ -473,9 +490,17 @@ public final class Signer {
       }
     }
 
+    // A preview is asked for without an end: the signer writes it, half an hour from now, and signs that text
+    boolean preview = request.purpose.equals("preview");
+    List<String> signedDocuments = request.documents;
+    if (preview) {
+      long previewEnd = nowSeconds() + Documents.PREVIEW_SECONDS;
+      signedDocuments = new ArrayList<>();
+      for (String text : request.documents) signedDocuments.add(Documents.previewWithEnd(text, previewEnd));
+    }
     List<Object> signatures = new ArrayList<>();
     try {
-      for (String text : request.documents) {
+      for (String text : signedDocuments) {
         byte[] bytes = text.getBytes(StandardCharsets.UTF_8);
         List<Object> forDocument = new ArrayList<>();
         for (SigningKey key : keys) forDocument.add(Signatures.sign(key, purpose, bytes).toMap());
@@ -489,8 +514,26 @@ public final class Signer {
     out.put("id", request.id);
     out.put("status", "signed");
     out.put("signatures", signatures);
+    if (preview) out.put("signed_documents", new ArrayList<Object>(signedDocuments));
     out.put("signer", info());
     return new SigningResponse(out);
+  }
+
+  /**
+   * A warning of the approval step. That a request waits for its link is said once an hour for each request and its
+   * documents, however often Clikgate offers it.
+   */
+  private void warnFor(SigningRequest request, String digest, long now, String code, String message) {
+    if (code.equals("approval_links_limit")) {
+      String key = request.id + ":" + digest;
+      synchronized (waitingForLink) {
+        Long told = waitingForLink.get(key);
+        if (told != null && told > now - 3600) return;
+        Approval.NotifiedMemory.forget(waitingForLink, now);
+        waitingForLink.put(key, now);
+      }
+    }
+    logger().warn(code, "Clikgate signing: " + message);
   }
 
   private SigningUnavailableException unavailable(SigningRequest request, Exception e) {
@@ -660,7 +703,8 @@ public final class Signer {
       } catch (RuntimeException e) {
         throw new SigningConfigurationException("signing_rules_invalid", "The signing settings file can't be read: " + path);
       }
-      return new Object[] {parsed, SigningRules.redact(path)};
+      // A path that was read is no secret: it is shown whole, with only a text in it that could be a key replaced
+      return new Object[] {parsed, SigningRules.redactKeys(path)};
     } catch (SigningRules.RulesException e) {
       throw new SigningConfigurationException("signing_rules_invalid", e.getMessage());
     }
@@ -764,7 +808,7 @@ public final class Signer {
     String key = options.requestKey != null ? options.requestKey : env(options).apply("CLIKGATE_SIGNING_REQUEST_KEY");
     if (key == null || key.isEmpty()) return null;
     if (!REQUEST_KEY.matcher(key).matches()) {
-      throw new SigningConfigurationException("signing_request_key_invalid", "signing.request_key must be the request key from Settings › Signing (it starts with cgrk_)");
+      throw new SigningConfigurationException("signing_request_key_invalid", "signing.request_key must be the request key from Settings › Signing (it starts with \"cgrk\" and an underscore)");
     }
     return key;
   }

@@ -24,33 +24,65 @@ final class TextData {
   static final class RequestWords {
     final List<String> requests;
     final List<String> after;
+    final List<String> own;
+    final List<String> secondPerson;
     final List<String> negations;
-    final List<String> bridges;
+    final List<String> subjectNegations;
+    final List<String> prepositions;
+    final List<String> determiners;
+    final List<String> pronouns;
+    final List<String> auxiliaries;
+    final List<String> linked;
+    final List<String> particles;
+    final List<String> conjunctions;
+    final List<String> softeners;
+    final List<String> emphasis;
     final List<String> voidBefore;
     final List<String> conditions;
     final List<String> ask;
     final List<String> objects;
     final List<String> to;
+    final List<String> askingForms;
+    final List<String> announcing;
     final List<String> hostile;
     final List<String> neutral;
     final List<String> warnings;
-    final List<String> voidAfter;
+    final List<String> verdicts;
+    final List<String> being;
+    final List<String> articles;
+    final List<String> refusals;
     final List<String> firstPerson;
 
     RequestWords(Map<String, @Nullable Object> raw) {
       requests = strings(raw.get("requests"));
       after = strings(raw.get("after"));
+      own = strings(raw.get("own"));
+      secondPerson = strings(raw.get("secondPerson"));
       negations = strings(raw.get("negations"));
-      bridges = strings(raw.get("bridges"));
+      subjectNegations = strings(raw.get("subjectNegations"));
+      prepositions = strings(raw.get("prepositions"));
+      determiners = strings(raw.get("determiners"));
+      pronouns = strings(raw.get("pronouns"));
+      auxiliaries = strings(raw.get("auxiliaries"));
+      linked = strings(raw.get("linked"));
+      particles = strings(raw.get("particles"));
+      conjunctions = strings(raw.get("conjunctions"));
+      softeners = strings(raw.get("softeners"));
+      emphasis = strings(raw.get("emphasis"));
       voidBefore = strings(raw.get("voidBefore"));
       conditions = strings(raw.get("conditions"));
       ask = strings(raw.get("ask"));
       objects = strings(raw.get("objects"));
       to = strings(raw.get("to"));
+      askingForms = strings(raw.get("askingForms"));
+      announcing = strings(raw.get("announcing"));
       hostile = strings(raw.get("hostile"));
       neutral = strings(raw.get("neutral"));
       warnings = strings(raw.get("warnings"));
-      voidAfter = strings(raw.get("voidAfter"));
+      verdicts = strings(raw.get("verdicts"));
+      being = strings(raw.get("being"));
+      articles = strings(raw.get("articles"));
+      refusals = strings(raw.get("refusals"));
       firstPerson = strings(raw.get("firstPerson"));
     }
   }
@@ -60,12 +92,16 @@ final class TextData {
     final int maxCharacters;
     final int maxWords;
     final int maxDigits;
+    final boolean year;
+    final boolean phrase;
     final Set<String> punctuation;
 
     ValueShape(Map<String, @Nullable Object> raw) {
       maxCharacters = (int) Js.whole(raw.get("max_characters"));
       maxWords = (int) Js.whole(raw.get("max_words"));
       maxDigits = (int) Js.whole(raw.get("max_digits"));
+      year = Boolean.TRUE.equals(raw.get("year"));
+      phrase = Boolean.TRUE.equals(raw.get("phrase"));
       punctuation = new LinkedHashSet<>(strings(raw.get("punctuation")));
     }
   }
@@ -107,6 +143,22 @@ final class TextData {
   final int[][] rightToLeft;
   final Set<Integer> directionOverrides;
   final Set<Integer> directionMarks;
+  final Set<Integer> rightToLeftMarks;
+  final int leftToRightMark;
+  final int joinedMiddle;
+  final Set<String> lineEnds;
+  final Set<String> numberJoiners;
+  /** For each placeholder: whether its value may be any few words. */
+  final Map<String, Boolean> placeholderWords;
+  /** For each placeholder: how many digits its value may bring. */
+  final Map<String, Integer> placeholderDigits;
+  final Set<String> placeholderSigns;
+  final Set<String> placeholderSoftSigns;
+  final int maxShownTextCodePoints;
+  final int[] valueYears;
+  final List<String> valueAbbreviations;
+  final List<String> valueRequestWords;
+  final List<String> valueContactWords;
   final Map<String, String> skeleton;
   final Set<String> innerSigns;
   final int[][] unspacedScripts;
@@ -129,7 +181,6 @@ final class TextData {
   final Set<String> currencySigns;
   final Set<String> currencyWords;
   final Set<String> currencyPrefixes;
-  final Set<String> numberSeparators;
   final Map<String, String> digitLetters;
   final List<String> topLevelDomains;
   final List<String> unicodeTopLevelDomains;
@@ -197,6 +248,28 @@ final class TextData {
     rightToLeft = ranges(d.get("right_to_left"));
     directionOverrides = ints(d.get("direction_overrides"));
     directionMarks = ints(d.get("direction_marks"));
+    rightToLeftMarks = ints(d.get("right_to_left_marks"));
+    leftToRightMark = (int) Js.whole(d.get("left_to_right_mark"));
+    joinedMiddle = (int) Js.whole(d.get("joined_middle"));
+    lineEnds = new LinkedHashSet<>(strings(d.get("line_ends")));
+    numberJoiners = new LinkedHashSet<>(strings(d.get("number_joiners")));
+    Map<String, Boolean> words = new LinkedHashMap<>();
+    Map<String, Integer> digits = new LinkedHashMap<>();
+    for (Map.Entry<String, @Nullable Object> e : Js.object(d.get("placeholder_values")).entrySet()) {
+      Map<String, @Nullable Object> v = Js.object(e.getValue());
+      words.put(e.getKey(), Boolean.TRUE.equals(v.get("words")));
+      digits.put(e.getKey(), (int) Js.whole(v.get("digits")));
+    }
+    placeholderWords = Collections.unmodifiableMap(words);
+    placeholderDigits = Collections.unmodifiableMap(digits);
+    placeholderSigns = new LinkedHashSet<>(strings(d.get("placeholder_signs")));
+    placeholderSoftSigns = new LinkedHashSet<>(strings(d.get("placeholder_soft_signs")));
+    maxShownTextCodePoints = (int) Js.whole(d.get("max_shown_text_code_points"));
+    List<@Nullable Object> years = Js.array(d.get("value_years"));
+    valueYears = new int[] {(int) Js.whole(years.get(0)), (int) Js.whole(years.get(1))};
+    valueAbbreviations = strings(d.get("value_abbreviations"));
+    valueRequestWords = strings(d.get("value_request_words"));
+    valueContactWords = strings(d.get("value_contact_words"));
     skeleton = stringMap(d.get("skeleton"));
     innerSigns = new LinkedHashSet<>(strings(d.get("inner_signs")));
     unspacedScripts = ranges(d.get("unspaced_scripts"));
@@ -222,7 +295,6 @@ final class TextData {
     currencySigns = new LinkedHashSet<>(strings(d.get("currency_signs")));
     currencyWords = new LinkedHashSet<>(strings(d.get("currency_words")));
     currencyPrefixes = new LinkedHashSet<>(strings(d.get("currency_prefixes")));
-    numberSeparators = new LinkedHashSet<>(strings(d.get("number_separators")));
     digitLetters = stringMap(d.get("digit_letters"));
     topLevelDomains = strings(d.get("top_level_domains"));
     unicodeTopLevelDomains = strings(d.get("unicode_top_level_domains"));

@@ -25,14 +25,21 @@ public final class ApprovalPage {
   private static final List<String> IMAGE_TYPES = Arrays.asList("image/png", "image/webp", "image/jpeg", "image/gif");
   private static final List<String> KNOWN_PARTS = Arrays.asList("assets", "content", "image_overrides", "links", "placeholder_fallbacks", "translations");
   /** The most pictures one page fetches, and the most bytes it reads for each. */
-  private static final int MAX_PICTURES = 12;
+  /**
+   * The most pictures one page fetches, and the most bytes for all of them together. They bound what a page costs and
+   * are far above what a message holds (a carousel of eight slides in three sizes is 24 pictures).
+   */
+  private static final int MAX_PICTURES = 60;
+  private static final long MAX_PAGE_PICTURE_BYTES = 20_971_520;
   private static final long MAX_PICTURE_BYTES = 1_048_576;
   /** The most characters of a document's own text the page prints. */
   private static final int MAX_RAW_CHARACTERS = 200_000;
   private static final String STYLE =
       "body{font:16px/1.5 system-ui,sans-serif;margin:0 auto;max-width:760px;padding:16px;color:#111;background:#fff}h1{font-size:22px}h2{font-size:18px;margin-top:28px}"
           + "table{border-collapse:collapse;width:100%}td,th{border:1px solid #ccc;padding:6px 8px;text-align:left;vertical-align:top;word-break:break-word}"
-          + "code,pre{font-size:14px}pre{white-space:pre-wrap;word-break:break-all}img{max-width:240px;max-height:240px;display:block}.warn{color:#a40000}button{font-size:16px;padding:10px 18px;margin-right:12px}input{font-size:16px;padding:8px;width:100%;box-sizing:border-box}";
+          + "code,pre{font-size:14px}pre{white-space:pre-wrap;word-break:break-all}img{max-width:240px;max-height:240px;display:block}.warn{color:#a40000}button{font-size:16px;padding:10px 18px;margin-right:12px}input{font-size:16px;padding:8px;width:100%;box-sizing:border-box}"
+          // A text of the message is set as a phone sets it: every line from its first letter, with its line breaks
+          + ".t{unicode-bidi:plaintext;white-space:pre-wrap;text-align:start;margin:0 0 4px}.l{color:#555;font-size:13px;margin-top:6px}.n{color:#555;font-size:14px;margin:0 0 6px}";
 
   private final Signer signer;
   private final SigningApi api;
@@ -86,58 +93,129 @@ public final class ApprovalPage {
     return "<code>" + escape(value) + "</code>";
   }
 
-  /** Every text of the app's own that a layout names ({@code translation_key}), with where it is. */
-  private static void translationKeys(@Nullable Object value, String path, List<String[]> out) {
-    if (Js.isArray(value)) {
-      List<@Nullable Object> list = Js.array(value);
-      for (int i = 0; i < list.size(); i++) translationKeys(list.get(i), path + "/" + i, out);
-    } else if (Js.isObject(value)) {
-      for (Map.Entry<String, @Nullable Object> e : Js.entries(Js.object(value))) {
-        if (e.getKey().equals("translation_key") && e.getValue() instanceof String) out.add(new String[] {path + "/" + e.getKey(), (String) e.getValue()});
-        else translationKeys(e.getValue(), path + "/" + e.getKey(), out);
-      }
-    }
+  /** A part of an action as the page prints it: the text itself, and never the word a missing value turns into. */
+  private static String said(@Nullable Object value) {
+    return value instanceof String ? (String) value : "(not given)";
   }
 
-  private static void actions(@Nullable Object value, String path, List<Object[]> out) {
-    if (Js.isArray(value)) {
-      List<@Nullable Object> list = Js.array(value);
-      for (int i = 0; i < list.size(); i++) actions(list.get(i), path + "/" + i, out);
-    } else if (Js.isObject(value)) {
-      for (Map.Entry<String, @Nullable Object> e : Js.entries(Js.object(value))) {
-        if ((e.getKey().equals("action") || e.getKey().equals("tap_action")) && Js.isObject(e.getValue())) out.add(new Object[] {path + "/" + e.getKey(), Js.object(e.getValue())});
-        else actions(e.getValue(), path + "/" + e.getKey(), out);
-      }
+  /**
+   * A page of the app as a button names it. An app link in its web form opens the page that its path and parameters
+   * name, whatever its host: the page says both, so nobody takes it for a web page.
+   */
+  private static String appPage(@Nullable Object value) {
+    if (!(value instanceof String)) return "an app page (not given)";
+    String text = (String) value;
+    if (text.startsWith("https://")) {
+      Addresses.Read<Addresses.HttpsAppLink> link = Addresses.readHttpsAppLink(text);
+      return link.ok() ? "the app page " + link.value().path + " (written as the app link " + text + ")" : "the app link " + text;
     }
+    return "the app page " + text;
   }
 
   private static String describe(Map<String, @Nullable Object> action, @Nullable Object links) {
-    String type = Js.string(action.get("type"));
+    String type = said(action.get("type"));
     if (type.equals("deep_link")) {
       Object fallback = action.get("fallback");
       String extra = "";
       if (Js.isObject(fallback)) {
-        Object target = Js.object(fallback).get("path") != null ? Js.object(fallback).get("path") : Js.object(fallback).get("url");
-        extra = " (if the app doesn't know it: " + (target == null ? "undefined" : Js.string(target)) + ")";
+        Map<String, @Nullable Object> other = Js.object(fallback);
+        extra = " (if the app doesn't know it: " + (other.get("url") instanceof String ? "the web page " + other.get("url") : appPage(other.get("path"))) + ")";
       }
-      return "Opens the app page " + Js.string(action.get("path")) + extra;
+      return "Opens " + appPage(action.get("path")) + extra;
     }
-    if (type.equals("web")) return "Opens the web page " + Js.string(action.get("url"));
+    if (type.equals("web")) return "Opens the web page " + said(action.get("url"));
     if (type.equals("clikgate_link")) {
-      Object link = Js.isObject(links) ? Js.object(links).get(Js.string(action.get("link_id"))) : null;
+      Object link = Js.isObject(links) ? Js.object(links).get(said(action.get("link_id"))) : null;
       List<String> parts = new ArrayList<>();
       if (Js.isObject(link) && Js.isObject(Js.object(link).get("deep_link"))) {
         Map<String, @Nullable Object> deep = Js.object(Js.object(link).get("deep_link"));
-        parts.add("the app page " + Js.string(deep.get("path")) + " with " + (deep.containsKey("data") ? Json.stringify(deep.get("data")) : ""));
+        Object data = deep.get("data");
+        boolean none = !Js.isObject(data) || Js.object(data).isEmpty();
+        parts.add(appPage(deep.get("path")) + (none ? "" : " with " + Json.stringify(data)));
       }
       if (Js.isObject(link) && Js.object(link).get("web_url") instanceof String) parts.add("the web page " + Js.object(link).get("web_url"));
       return "Opens a Clikgate link: " + (parts.isEmpty() ? "no destination listed" : String.join(", or ", parts));
     }
-    if (type.equals("custom")) return "Runs your app's own action " + Js.string(action.get("key")) + " with " + Json.stringify(action.get("values") == null ? new LinkedHashMap<String, Object>() : action.get("values"));
-    if (type.equals("message")) return "Shows another in-app message (" + Js.string(action.get("message_id")) + ")";
+    if (type.equals("custom")) return "Runs your app's own action " + said(action.get("key")) + " with " + Json.stringify(action.get("values") == null ? new LinkedHashMap<String, Object>() : action.get("values"));
+    if (type.equals("message")) return "Shows another in-app message (" + said(action.get("message_id")) + ")";
     if (type.equals("referral_invite")) return "Opens the referral share sheet. What it shares is decided by Clikgate when it is tapped, and is not signed";
     if (type.equals("close")) return "Closes the message";
     return "Unknown action: " + type;
+  }
+
+  /** A text of the message in a cell: set as a phone sets it, each line from its first letter. */
+  private static String cell(String value) {
+    return "<div class=\"t\" dir=\"auto\">" + escape(value) + "</div>";
+  }
+
+  /**
+   * One text as the page shows it: the way a phone draws it when it is given no values (its placeholders replaced by
+   * the fallback texts of its language), the text as it is written when that differs, and, for a text that mixes
+   * writing directions, the order a phone shows it in.
+   */
+  private static String words(String value, MessageChecks.Fills fills, @Nullable String language) {
+    List<String> names = TextRules.placeholdersIn(value);
+    String shown = language == null ? value : TextRules.withFallbacks(value, MessageChecks.fallbacksFor(fills, language));
+    StringBuilder html = new StringBuilder(cell(shown));
+    if (!shown.equals(value)) html.append("<div class=\"n\">As it is written: ").append(code(value)).append("</div>");
+    List<String> left = new ArrayList<>();
+    for (String name : TextRules.placeholdersIn(shown)) {
+      if (names.contains(name)) left.add(code("{" + name + "}"));
+    }
+    if (!left.isEmpty()) {
+      html.append("<div class=\"n\">").append(String.join(", ", left)).append(": filled in on the phone with a value that Clikgate sends when the message is delivered. Nobody signs that value.</div>");
+    } else if (!shown.equals(value)) {
+      html.append("<div class=\"n\">Shown here with its fallback texts. On a phone each name in braces may instead be a value that Clikgate sends when the message is delivered. Nobody signs that value.</div>");
+    }
+    if (TextRules.textDirection(shown).equals("mixed")) {
+      List<String> orders = TextRules.displayOrders(shown).fromLeft;
+      String order = orders.isEmpty() ? shown : orders.get(0);
+      html.append("<div class=\"n\">This text holds both writing directions, so a phone may show its parts in another order than they were typed in. Read from the left, it shows: <bdo dir=\"ltr\">")
+          .append(escape(order))
+          .append("</bdo></div>");
+    }
+    return html.toString();
+  }
+
+  /** One part of the layout outline: a block, or another part that shows a text, an image or does something when tapped. */
+  private static final class OutlineRow {
+    int depth;
+    String label = "";
+    /** The texts the part shows: the field that names each, and the text's ID. */
+    final List<String[]> texts = new ArrayList<>();
+    @Nullable String image;
+    final List<Object[]> taps = new ArrayList<>();
+    @Nullable String ownText;
+  }
+
+  /**
+   * The layout as an outline, in its own order: every block, and every other part that shows a text, an image or does
+   * something when it is tapped. A field of a part names a text when its value is the ID of a text of the message.
+   */
+  private static void outline(@Nullable Object value, String path, int depth, java.util.Set<String> textIds, List<OutlineRow> rows) {
+    if (Js.isArray(value)) {
+      List<@Nullable Object> list = Js.array(value);
+      for (int i = 0; i < list.size(); i++) outline(list.get(i), path + "/" + i, depth, textIds, rows);
+      return;
+    }
+    if (!Js.isObject(value)) return;
+    Map<String, @Nullable Object> object = Js.object(value);
+    boolean block = object.get("type") instanceof String;
+    OutlineRow row = new OutlineRow();
+    row.depth = depth;
+    row.label = block ? said(object.get("type")) + (object.get("id") instanceof String ? " " + object.get("id") : "") : path.isEmpty() ? "the whole message" : path;
+    for (Map.Entry<String, @Nullable Object> e : Js.entries(object)) {
+      String key = e.getKey();
+      Object item = e.getValue();
+      if ((key.equals("action") || key.equals("tap_action")) && Js.isObject(item)) row.taps.add(new Object[] {key, Js.object(item)});
+      else if ((key.equals("asset_id") || key.equals("image")) && item instanceof String) row.image = (String) item;
+      else if (key.equals("translation_key") && item instanceof String) row.ownText = (String) item;
+      else if (!key.equals("type") && !key.equals("id") && item instanceof String && textIds.contains(item)) row.texts.add(new String[] {key, (String) item});
+    }
+    if (block || !row.texts.isEmpty() || row.image != null || !row.taps.isEmpty() || row.ownText != null) rows.add(row);
+    for (Map.Entry<String, @Nullable Object> e : Js.entries(object)) {
+      if (!e.getKey().equals("action") && !e.getKey().equals("tap_action")) outline(e.getValue(), path + "/" + e.getKey(), block ? depth + 1 : depth, textIds, rows);
+    }
   }
 
   /** Fetches and checks pictures for a page: each distinct checksum once, only from the hosts the settings list. */
@@ -147,6 +225,7 @@ public final class ApprovalPage {
     private final HttpFetch fetch;
     private final Map<String, String> done = new LinkedHashMap<>();
     private int fetched;
+    private long bytes;
     boolean complete = true;
 
     Pictures(Signer signer, @Nullable Object urls, HttpFetch fetch) {
@@ -168,16 +247,17 @@ public final class ApprovalPage {
       if (!read.ok() || !Addresses.domainAllowed(read.value().host, signer.getRules().linksImageHosts)) {
         return missing("its address is not on a host listed under approval.links.image_hosts in your signing settings" + (read.ok() ? " (" + read.value().host + ")" : "") + ".");
       }
-      if (fetched >= MAX_PICTURES) return missing("this page shows at most " + MAX_PICTURES + " pictures.");
+      if (fetched >= MAX_PICTURES || bytes >= MAX_PAGE_PICTURE_BYTES) return missing("this page shows at most " + MAX_PICTURES + " pictures, of 20 MB together.");
       fetched++;
       try {
         HttpFetch.Response response = Approval.bounded(fetch, "GET", address, new LinkedHashMap<String, String>(), null, Duration.ofSeconds(10), MAX_PICTURE_BYTES);
-        byte[] bytes = response.getStatus() == 200 ? response.getBody() : null;
+        byte[] body = response.getStatus() == 200 ? response.getBody() : null;
+        bytes += body == null ? 0 : body.length;
         // Only the bytes with the signed checksum are the picture phones will show
-        if (bytes == null || bytes.length > MAX_PICTURE_BYTES || !Bytes.hexEncode(Bytes.sha256(bytes)).equals(checksum)) {
+        if (body == null || body.length > MAX_PICTURE_BYTES || !Bytes.hexEncode(Bytes.sha256(body)).equals(checksum)) {
           return missing("what was served for this picture does not match the checksum that would be signed.");
         }
-        return "<img alt=\"\" src=\"data:" + type + ";base64," + Base64.getEncoder().encodeToString(bytes) + "\">";
+        return "<img alt=\"\" src=\"data:" + type + ";base64," + Base64.getEncoder().encodeToString(body) + "\">";
       } catch (Exception e) {
         return missing("the picture couldn't be fetched, or is larger than 1 MB.");
       }
@@ -255,7 +335,7 @@ public final class ApprovalPage {
     html.append("</table><p>The three lines above are what Clikgate reports. Everything below is read from what would be signed.</p>");
     for (int index = 0; index < request.documents.size(); index++) {
       String text = request.documents.get(index);
-      Documents.Read<Documents.MessageDocument> read = Documents.readMessage(text);
+      Documents.Read<Documents.MessageDocument> read = Documents.readMessage(text, true);
       if (!read.isOk() || !read.getDocument().getMode().equals(mode)) {
         complete = false;
         html.append("<h2>Part ").append(index + 1).append("</h2><p class=\"warn\">This part can't be read, or isn't a ").append(escape(mode)).append(" message. It would not be signed.</p>");
@@ -273,25 +353,73 @@ public final class ApprovalPage {
       }
       html.append("<h2>").append(escape(d.getVariant() == null ? "The message" : "Variant " + d.getVariant())).append("</h2><table>");
       html.append(row("Message ID", code(d.getMessageId()))).append(row("Version", escape(String.valueOf(d.getVersion())))).append(row("Mode", escape(d.getMode())));
-      html.append(row("Shows in", escape(apps))).append(row("From", escape(time(d.getNotBefore())))).append(row("Until", escape(time(d.getNotAfter()))));
+      html.append(row("Shows in", escape(apps))).append(row("From", escape(time(d.getNotBefore())))).append(row("Until", escape(d.isPreview() ? "half an hour after it is signed" : time(d.getNotAfter()))));
       html.append(row("Preview", d.isPreview() ? "yes, on the one paired phone " + code(orEmpty(d.getPreviewDevice())) : "no")).append("</table>");
       StringBuilder other = new StringBuilder();
       for (Map.Entry<String, @Nullable Object> e : Js.entries(message)) {
         if (!KNOWN_PARTS.contains(e.getKey())) other.append(row(e.getKey(), code(Json.stringify(e.getValue()))));
       }
       html.append("<h2>Format, place and timing</h2>").append(other.length() == 0 ? "<p>None.</p>" : "<table>" + other + "</table>");
+      // The layout, block by block: its words in every language, its image, and what a tap does
+      MessageChecks.Fills fills = MessageChecks.fillsOf(message);
       Object translations = message.get("translations");
+      List<Map.Entry<String, @Nullable Object>> languages = new ArrayList<>();
       if (Js.isObject(translations)) {
-        for (Map.Entry<String, @Nullable Object> language : Js.entries(Js.object(translations))) {
-          StringBuilder rows = new StringBuilder();
-          if (Js.isObject(language.getValue())) {
-            for (Map.Entry<String, @Nullable Object> t : Js.entries(Js.object(language.getValue()))) {
-              rows.append("<tr><td>").append(code(t.getKey())).append("</td><td>").append(escape(Js.string(t.getValue()))).append("</td></tr>");
-            }
-          }
-          html.append("<h2>Text: ").append(escape(language.getKey())).append("</h2><table>").append(rows).append("</table>");
+        for (Map.Entry<String, @Nullable Object> e : Js.entries(Js.object(translations))) {
+          if (Js.isObject(e.getValue())) languages.add(e);
         }
       }
+      java.util.Set<String> textIds = new java.util.HashSet<>();
+      for (Map.Entry<String, @Nullable Object> language : languages) textIds.addAll(Js.object(language.getValue()).keySet());
+      List<OutlineRow> rows = new ArrayList<>();
+      outline(message.get("content"), "", 0, textIds, rows);
+      java.util.Set<String> used = new java.util.HashSet<>();
+      Map<String, @Nullable Object> assets = Js.isObject(message.get("assets")) ? Js.object(message.get("assets")) : null;
+      StringBuilder lines = new StringBuilder();
+      for (OutlineRow item : rows) {
+        StringBuilder parts = new StringBuilder();
+        for (String[] shown : item.texts) {
+          used.add(shown[1]);
+          parts.append("<div class=\"l\">").append(shown[0].equals("text") ? "Words" : "Words (" + escape(shown[0]) + ")").append(", text ").append(code(shown[1])).append("</div>");
+          for (Map.Entry<String, @Nullable Object> language : languages) {
+            Object value = Js.object(language.getValue()).get(shown[1]);
+            parts.append("<div class=\"l\">").append(escape(language.getKey())).append("</div>");
+            parts.append(value instanceof String ? words((String) value, fills, language.getKey()) : "<div class=\"n\">No text in this language.</div>");
+          }
+        }
+        if (item.ownText != null) parts.append("<div class=\"l\">A text of your own app</div><div class=\"n\">").append(code(item.ownText)).append(": built into your app. It is not part of the message and is not shown here.</div>");
+        if (item.image != null) {
+          // The picture of the first size here; every size is under "Images"
+          Object asset = assets == null ? null : assets.get(item.image);
+          List<Map.Entry<String, @Nullable Object>> variants =
+              Js.isObject(asset) && Js.isObject(Js.object(asset).get("variants")) ? Js.entries(Js.object(Js.object(asset).get("variants"))) : new ArrayList<Map.Entry<String, @Nullable Object>>();
+          Object first = variants.isEmpty() ? null : variants.get(0).getValue();
+          String checksum = Js.isObject(first) && Js.object(first).get("sha256") instanceof String ? (String) Js.object(first).get("sha256") : null;
+          Object contentType = Js.isObject(first) ? Js.object(first).get("content_type") : null;
+          String type = contentType instanceof String && IMAGE_TYPES.contains(contentType) ? (String) contentType : null;
+          parts.append("<div class=\"l\">Image ").append(code(item.image)).append("</div>").append(checksum == null ? "<div class=\"n\">Not among the images of this message.</div>" : pictures.show(checksum, type));
+        }
+        for (Object[] tap : item.taps) {
+          parts.append("<div class=\"l\">").append(tap[0].equals("action") ? "When it is tapped" : "When the message is tapped").append("</div><div class=\"n\">").append(escape(describe(Js.object(tap[1]), message.get("links")))).append("</div>");
+        }
+        StringBuilder indent = new StringBuilder();
+        for (int i = 0; i < Math.min(item.depth, 12); i++) indent.append("&nbsp;&nbsp;&nbsp;");
+        lines.append("<tr><td>").append(indent).append(code(item.label)).append("</td><td>").append(parts.length() == 0 ? "<div class=\"n\">Shows nothing of its own.</div>" : parts).append("</td></tr>");
+      }
+      html.append("<h2>What people see and can tap, block by block</h2>")
+          .append(lines.length() == 0 ? "<p>The layout has no blocks.</p>" : "<table><tr><th>Block</th><th>Its words, its image and what a tap does</th></tr>" + lines + "</table>");
+
+      // Every other text of the message: signed too, though no block names it
+      StringBuilder unused = new StringBuilder();
+      for (Map.Entry<String, @Nullable Object> language : languages) {
+        for (Map.Entry<String, @Nullable Object> e : Js.entries(Js.object(language.getValue()))) {
+          if (used.contains(e.getKey())) continue;
+          unused.append("<tr><td>").append(escape(language.getKey())).append("</td><td>").append(code(e.getKey())).append("</td><td>")
+              .append(e.getValue() instanceof String ? words((String) e.getValue(), fills, language.getKey()) : escape(Json.stringify(e.getValue()))).append("</td></tr>");
+        }
+      }
+      if (unused.length() > 0) html.append("<h2>Texts that no block names</h2><table><tr><th>Language</th><th>Text</th><th>Words</th></tr>").append(unused).append("</table>");
+
       Object fallbacks = message.get("placeholder_fallbacks");
       html.append("<h2>Shown when a value can&#39;t be filled in</h2>");
       if (!Js.isObject(fallbacks) || Js.object(fallbacks).isEmpty()) {
@@ -301,26 +429,10 @@ public final class ApprovalPage {
         for (Map.Entry<String, @Nullable Object> fallback : Js.entries(Js.object(fallbacks))) {
           if (!Js.isObject(fallback.getValue())) continue;
           for (Map.Entry<String, @Nullable Object> item : Js.entries(Js.object(fallback.getValue()))) {
-            html.append("<tr><td>").append(code("{" + fallback.getKey() + "}")).append("</td><td>").append(escape(item.getKey())).append("</td><td>").append(escape(Js.string(item.getValue()))).append("</td></tr>");
+            html.append("<tr><td>").append(code("{" + fallback.getKey() + "}")).append("</td><td>").append(escape(item.getKey())).append("</td><td>")
+                .append(item.getValue() instanceof String ? words((String) item.getValue(), fills, null) : escape(Json.stringify(item.getValue()))).append("</td></tr>");
           }
         }
-        html.append("</table>");
-      }
-      List<String[]> keys = new ArrayList<>();
-      translationKeys(message.get("content"), "", keys);
-      if (!keys.isEmpty()) {
-        html.append("<h2>Texts of your own app</h2><p>These blocks show a text that is built into your app. It is not part of the message and is not shown here.</p><table>");
-        for (String[] k : keys) html.append("<tr><td>").append(code(k[0])).append("</td><td>").append(code(k[1])).append("</td></tr>");
-        html.append("</table>");
-      }
-      List<Object[]> found = new ArrayList<>();
-      actions(message.get("content"), "", found);
-      html.append("<h2>Buttons and taps</h2>");
-      if (found.isEmpty()) {
-        html.append("<p>None.</p>");
-      } else {
-        html.append("<table>");
-        for (Object[] item : found) html.append("<tr><td>").append(code((String) item[0])).append("</td><td>").append(escape(describe(Js.object(item[1]), message.get("links")))).append("</td></tr>");
         html.append("</table>");
       }
       html.append("<h2>Images</h2>").append(images(d, pictures));

@@ -249,6 +249,28 @@ public final class AppCheck {
     return out;
   }
 
+  // OPENING A DEEP LINK
+
+  /**
+   * What a phone opens for the {@code path} of a {@code deep_link} action or of its fallback, or null when it opens
+   * nothing and goes on to the fallback: {@code ["page", path]} for a page of the app, handed to the app's own path
+   * handler, or {@code ["app_link", address]} for a link on the app's own scheme. {@code appSchemes} are the link
+   * schemes this app itself registered. An app link in its web form ({@code https://host/page}) is opened as the page
+   * it names; nothing is asked of the host.
+   */
+  public static @Nullable String[] deepLinkTarget(@Nullable Object path, List<String> appSchemes) {
+    if (!(path instanceof String)) return null;
+    String text = (String) path;
+    if (text.startsWith("/")) return Addresses.readAppPath(text).ok() ? new String[] {"page", text} : null;
+    if (text.startsWith("https://")) {
+      Addresses.Read<Addresses.HttpsAppLink> link = Addresses.readHttpsAppLink(text);
+      return link.ok() ? new String[] {"page", link.value().path} : null;
+    }
+    String scheme = Addresses.schemeOf(text);
+    if (scheme == null || data().unsafeSchemes.contains(scheme) || !appSchemes.contains(scheme) || !Addresses.readAppLink(text).ok()) return null;
+    return new String[] {"app_link", text};
+  }
+
   // VALUES FILLED IN ON THE PHONE
 
   private static TextData data() {
@@ -278,13 +300,27 @@ public final class AppCheck {
   }
 
   private static volatile @Nullable List<String[]> valueSecrets;
+  private static volatile @Nullable List<String[]> valuePhraseWords;
 
+  /** The secret words a value may not hold, from the tables: each a list of one or more words. */
   private static List<String[]> valueSecrets() {
     List<String[]> found = valueSecrets;
     if (found == null) {
       found = new ArrayList<>();
-      for (String item : TextRules.valueSecretWords()) found.add(item.split(" ", -1));
+      for (String item : data().valueSecretWords) found.add(item.split(" ", -1));
       valueSecrets = found;
+    }
+    return found;
+  }
+
+  /** What a name of several words may not hold: the request words of one word and the contact words. */
+  private static List<String[]> valuePhraseWords() {
+    List<String[]> found = valuePhraseWords;
+    if (found == null) {
+      found = new ArrayList<>();
+      for (String item : data().valueRequestWords) found.add(new String[] {item});
+      for (String item : data().valueContactWords) found.add(new String[] {item});
+      valuePhraseWords = found;
     }
     return found;
   }
@@ -310,8 +346,8 @@ public final class AppCheck {
     return replaced != null ? replaced : c;
   }
 
-  /** True when the words of a value, as a phone reads them, hold one of the built-in secret words. */
-  private static boolean holdsSecret(List<String> units) {
+  /** True when the words of a value, as a phone reads them, hold one of {@code words} (each a list of one or more words). */
+  private static boolean holdsWord(List<String> units, List<String[]> words) {
     for (int i = 0; i < units.size(); i++) {
       String unit = units.get(i);
       String pair = i + 1 < units.size() ? unit + units.get(i + 1) : null;
@@ -320,7 +356,7 @@ public final class AppCheck {
       if (unit.length() == 1 && (i == 0 || units.get(i - 1).length() != 1)) {
         for (int j = i; j < units.size() && units.get(j).length() == 1; j++) run.append(units.get(j));
       }
-      for (String[] secret : valueSecrets()) {
+      for (String[] secret : words) {
         if (secret.length == 1) {
           String word = secret[0];
           if (sameOrPlural(unit, word) || (pair != null && sameOrPlural(pair, word)) || (run.length() >= 2 && sameOrPlural(run.toString(), word))) return true;
@@ -360,14 +396,19 @@ public final class AppCheck {
     if (points.length < 1 || points.length > shape.maxCharacters) return false;
     TextData.ValueScript script = null;
     int letters = 0;
-    int digits = 0;
     int words = 1;
+    // The runs of digits, for the limit on digits and the one year
+    List<StringBuilder> runs = new ArrayList<>();
+    // The letters since the last character that wasn't a letter or a mark: how many, and what they are read as
+    int run = 0;
+    StringBuilder runBase = new StringBuilder();
     int marks = 0;
     String previous = "start";
     // For the address shapes: one character per code point, marks left out
     StringBuilder plain = new StringBuilder();
     Units u = new Units();
-    for (int point : points) {
+    for (int i = 0; i < points.length; i++) {
+      int point = points[i];
       String c = new String(Character.toChars(point));
       if (point == 0x20) {
         if (previous.equals("start") || previous.equals("space")) return false;
@@ -376,16 +417,40 @@ public final class AppCheck {
         u.end();
         previous = "space";
       } else if (isAsciiDigit(point)) {
-        digits++;
+        if (previous.equals("digit")) runs.get(runs.size() - 1).append(c);
+        else runs.add(new StringBuilder(c));
         plain.append(c);
         u.unit += skeleton(c);
         u.capitals = 0;
         u.lastCase = "none";
         previous = "digit";
       } else if (shape.punctuation.contains(c)) {
-        plain.append(c);
-        u.end();
-        previous = "punctuation";
+        // A sign between two letters or digits is read as the letter it is drawn as: "P!N", "passw()rd"
+        int end = i;
+        while (end < points.length && innerSign(points[end]) && shape.punctuation.contains(new String(Character.toChars(points[end])))) end++;
+        if (end > i && (previous.equals("letter") || previous.equals("mark") || previous.equals("digit")) && end < points.length && isLetterOrDigit(points[end])) {
+          for (int j = i; j < end; j++) {
+            String sign = new String(Character.toChars(points[j]));
+            String read = data().skeleton.get(sign);
+            u.unit += read != null ? read : "";
+            plain.append(sign);
+          }
+          u.capitals = 0;
+          u.lastCase = "none";
+          previous = "punctuation";
+          i = end - 1;
+        } else {
+          // A full stop ends an abbreviation or stands inside a number: after one letter ("J."), after a listed
+          // abbreviation ("Ltd."), or between two digits ("2.5")
+          if (c.equals(".")) {
+            boolean decimal = previous.equals("digit") && i + 1 < points.length && isAsciiDigit(points[i + 1]);
+            boolean shortened = (previous.equals("letter") || previous.equals("mark")) && (run == 1 || data().valueAbbreviations.contains(runBase.toString()));
+            if (!decimal && !shortened) return false;
+          }
+          plain.append(c);
+          u.end();
+          previous = "punctuation";
+        }
       } else if (TextData.inRanges(point, data().valueMarks) || (script != null && TextData.inRanges(point, script.marks))) {
         // A mark stands on a letter, and a letter carries only a few
         if (!previous.equals("letter") && !previous.equals("mark")) return false;
@@ -417,16 +482,38 @@ public final class AppCheck {
         u.capitals = letterCase.equals("upper") ? u.capitals + 1 : 0;
         u.lastCase = letterCase;
         plain.append(letterBase.equals(".") ? 'x' : letterBase.charAt(0));
+        if (!previous.equals("letter") && !previous.equals("mark")) {
+          run = 0;
+          runBase.setLength(0);
+        }
+        run++;
+        runBase.append(letterBase);
         previous = "letter";
       }
     }
     u.end();
-    if (previous.equals("space") || letters < 1 || digits > shape.maxDigits || words > shape.maxWords) return false;
+    if (previous.equals("space") || letters < 1 || words > shape.maxWords) return false;
+    // Digits: a few, or one year and nothing else
+    StringBuilder allDigits = new StringBuilder();
+    for (StringBuilder item : runs) allDigits.append(item);
+    int digits = allDigits.length();
+    boolean year = shape.year && runs.size() == 1 && digits == 4 && Integer.parseInt(runs.get(0).toString()) >= data().valueYears[0] && Integer.parseInt(runs.get(0).toString()) <= data().valueYears[1];
+    if (digits > shape.maxDigits && !year) return false;
     // How a web address is written: "www." in any case; a "." with two letters straight after it; or a "." between a
     // letter and two characters that read as letters ("help.c0m", "help.1o")
     String written = plain.toString();
     if (written.contains("www.") || DOT_TWO_LETTERS.matcher(written).find() || LETTER_DOT_TWO.matcher(written).find()) return false;
-    return !holdsSecret(u.units);
+    if (holdsWord(u.units, valueSecrets())) return false;
+    // A name of several words may not tell the reader to do something, or how to reach somebody
+    return !(shape.phrase && holdsWord(u.units, valuePhraseWords()));
+  }
+
+  private static boolean innerSign(int point) {
+    return data().innerSigns.contains(new String(Character.toChars(point)));
+  }
+
+  private static boolean isLetterOrDigit(int point) {
+    return isAsciiDigit(point) || scriptOf(point) != null;
   }
 
   private static boolean currencyWord(String word) {

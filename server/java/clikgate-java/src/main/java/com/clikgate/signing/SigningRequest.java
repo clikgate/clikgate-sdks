@@ -21,6 +21,9 @@ public final class SigningRequest {
 
   private static final Pattern ID = Documents.ID;
   private static final Pattern ROLE = Pattern.compile("[a-z][a-z0-9_]{0,39}");
+  /** The most link domains a request names. */
+  static final int MAX_LINK_DOMAINS = 50;
+
   /** The most code points an email address holds. */
   private static final int MAX_EMAIL_LENGTH = 254;
   private static final Pattern API_KEY_PREFIX = Pattern.compile("[A-Za-z0-9_]{1,40}");
@@ -249,6 +252,10 @@ public final class SigningRequest {
     }
     Read invalid = new Read(null, id, Reason.invalidRequest());
     if (!Js.isObject(value) || id.isEmpty() || !isUnicodeJson(value, 0)) return invalid;
+    // The organisation's link domains as Clikgate reports them: a list of at most 50, or nothing
+    Object given = Js.object(value).get("info");
+    Object linkDomains = Js.isObject(given) ? Js.object(given).get("link_domains") : null;
+    if (linkDomains != null && (!Js.isArray(linkDomains) || Js.array(linkDomains).size() > MAX_LINK_DOMAINS)) return invalid;
     Map<String, @Nullable Object> v = Js.object(value);
     Object protocol = v.get("protocol");
     if (!Js.same(protocol, (long) PROTOCOL)) {

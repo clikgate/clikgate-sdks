@@ -56,26 +56,28 @@ public final class ApprovalView {
   }
 
   /**
-   * Approved, for exactly these documents. Keep what was approved by {@link #getDocumentsSha256()}, never by the
-   * request ID alone.
+   * Approved, for the documents your tool approved: {@code documentsSha256} is the hash your tool stored when the
+   * person decided (from {@link #getDocumentsSha256()} at that time), not the one of the request in front of it now.
+   * It counts only when it is the hash of the documents in front of the signer, so a decision can never move to other
+   * documents.
    */
-  public ApprovalAnswer approve(@Nullable String approver) {
-    return ApprovalAnswer.approved(documentsSha256, approver);
+  public ApprovalAnswer approve(@Nullable String documentsSha256, @Nullable String approver) {
+    return ApprovalAnswer.answer("approved", documentsSha256, approver);
   }
 
-  /** Approved, for exactly these documents, with no approver's name. */
-  public ApprovalAnswer approve() {
-    return approve(null);
+  /** {@link #approve(String, String)} with no approver's name. */
+  public ApprovalAnswer approve(@Nullable String documentsSha256) {
+    return approve(documentsSha256, null);
   }
 
-  /** Refused, for exactly these documents. */
-  public ApprovalAnswer refuse(@Nullable String approver) {
-    return ApprovalAnswer.refused(documentsSha256, approver);
+  /** Refused, for the documents your tool refused, in the same way as {@link #approve(String, String)}. */
+  public ApprovalAnswer refuse(@Nullable String documentsSha256, @Nullable String approver) {
+    return ApprovalAnswer.answer("refused", documentsSha256, approver);
   }
 
-  /** Refused, for exactly these documents, with no approver's name. */
-  public ApprovalAnswer refuse() {
-    return refuse(null);
+  /** {@link #refuse(String, String)} with no approver's name. */
+  public ApprovalAnswer refuse(@Nullable String documentsSha256) {
+    return refuse(documentsSha256, null);
   }
 
   Map<String, @Nullable Object> toMap(boolean withDocuments) {
