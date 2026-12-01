@@ -17,14 +17,14 @@ public sealed class Reason
     /// <summary>The most reasons one answer carries.</summary>
     public const int MaxReasons = 20;
 
-    private Reason(string code, string message, Where where, string? value, string? kind)
+    private Reason(string code, string message, Where where, string? value, string? kind, bool cut = true)
     {
         Code = code;
         Message = message;
         Document = where.Document;
         Path = where.Path;
         Language = where.Language;
-        Value = value is null ? null : Cut(value);
+        Value = value is null || !cut ? value : Cut(value);
         Kind = kind;
     }
 
@@ -193,6 +193,12 @@ public sealed class Reason
         return Make("already_ended", "This message's end date has already passed", where);
     }
 
+    internal static Reason StartTooFar(Where where, long days)
+    {
+        var text = days.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        return Make("start_too_far", "Your signing service signs a message at most " + text + " days before it starts. Clikgate asks again nearer the time", where, text);
+    }
+
     internal static Reason WindowTooLong(Where where, long days)
     {
         var text = days.ToString(System.Globalization.CultureInfo.InvariantCulture);
@@ -224,9 +230,9 @@ public sealed class Reason
         return Make("invalid_link", "A Clikgate link's destination can't be signed: " + Cut(id), where, id);
     }
 
-    internal static Reason PreviewTooLong(Where where)
+    internal static Reason AppLinkOnLinkDomain(Where where, string host, string page)
     {
-        return Make("preview_too_long", "A preview on a phone is signed for 30 minutes at most", where);
+        return Make("clikgate_link_required", Cut(host) + " is a domain your Clikgate links are on. Use a Clikgate link button, or the page's own path in your app: " + Cut(page), where, host);
     }
 
     internal static Reason DomainNotAllowed(Where where, string host)
@@ -324,6 +330,14 @@ public sealed class Reason
     {
         return Make("placeholder_not_allowed", TextOf(where.Language) + " uses {" + Cut(name) + "}, which your signing rules don't allow", where, name);
     }
+
+    internal static Reason PlaceholderJoined(Where where, string name)
+    {
+        return Make("placeholder_not_allowed", TextOf(where.Language) + " has {" + Cut(name) + "} written against the text next to it. Leave a space on both sides of it", where, name);
+    }
+
+    /// <summary>The same reason for a text as a phone shows it when a placeholder has no value: with its fallback text in its place.</summary>
+    internal Reason AsShown() => new(Code, Message + " (with a fallback text filled in)", new Where(Document, Path, Language), Value, Kind, false);
 
     internal static Reason TranslationKeyNotAllowed(Where where, string key)
     {

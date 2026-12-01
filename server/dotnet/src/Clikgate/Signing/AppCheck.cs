@@ -24,6 +24,24 @@ public sealed class AppTrust(IReadOnlyList<SigningPublicKey> keys, string mode, 
     internal SigningPublicKey? Find(string? keyId) => Keys.FirstOrDefault(k => k.KeyId == keyId);
 }
 
+/// <summary>What a phone opens for a deep link: a <c>page</c> of the app (<see cref="Path"/>) or an <c>app_link</c> on its own scheme (<see cref="Address"/>).</summary>
+public sealed record DeepLinkTarget(string Kind, string? Path, string? Address)
+{
+    internal Dictionary<string, object?> ToMap()
+    {
+        var output = new Dictionary<string, object?>(StringComparer.Ordinal) { ["kind"] = Kind };
+        if (Path is not null)
+        {
+            output["path"] = Path;
+        }
+        if (Address is not null)
+        {
+            output["address"] = Address;
+        }
+        return output;
+    }
+}
+
 /// <summary>What the app remembers between runs. Both are kept for good.</summary>
 public sealed class AppState
 {
@@ -266,6 +284,37 @@ public static class AppCheck
         return Js.Arr(manifest["messages"]).Select(entry => VerifyMessage(entry, trust, state, nowSeconds, paired, previewId)).ToList();
     }
 
+    // OPENING A DEEP LINK
+
+    /// <summary>
+    /// What a phone opens for the <c>path</c> of a <c>deep_link</c> action or of its fallback, or null when it opens
+    /// nothing and goes on to the fallback. <paramref name="appSchemes"/> are the link schemes this app registered. An app
+    /// link in its web form (<c>https://host/page</c>) is opened as the page it names: the host is compared with
+    /// nothing, nothing is asked of it, and no browser is opened.
+    /// </summary>
+    public static DeepLinkTarget? DeepLinkTargetOf(object? path, IReadOnlyCollection<string> appSchemes)
+    {
+        if (path is not string text)
+        {
+            return null;
+        }
+        if (text.StartsWith("/", StringComparison.Ordinal))
+        {
+            return Addresses.ReadAppPath(text).Ok ? new DeepLinkTarget("page", text, null) : null;
+        }
+        if (text.StartsWith("https://", StringComparison.Ordinal))
+        {
+            var link = Addresses.ReadHttpsAppLink(text);
+            return link.Ok ? new DeepLinkTarget("page", link.Value!.Path, null) : null;
+        }
+        var scheme = Addresses.SchemeOf(text);
+        if (scheme is null || Data.UnsafeSchemes.Contains(scheme) || !appSchemes.Contains(scheme) || !Addresses.ReadAppLink(text).Ok)
+        {
+            return null;
+        }
+        return new DeepLinkTarget("app_link", null, text);
+    }
+
     // VALUES FILLED IN ON THE PHONE
 
     private static TextData Data => TextData.Instance;
@@ -308,10 +357,15 @@ public static class AppCheck
 
     private static bool SameOrPlural(string unit, string word) => unit == word || unit == word + "s" || unit == word + "es";
 
+    private static string Char(int codePoint) => codePoint >= 0xd800 && codePoint <= 0xdfff ? ((char)codePoint).ToString() : char.ConvertFromUtf32(codePoint);
+
     private static string Skeleton(string c) => Data.Skeleton.TryGetValue(c, out var replaced) ? replaced : c;
 
     /// <summary>True when the words of a value, as a phone reads them, hold one of the built-in secret words.</summary>
-    private static bool HoldsSecret(List<string> units)
+    /// <summary>What a name of several words may not hold: the request words of one word and the contact words.</summary>
+    private static readonly Lazy<List<string[]>> ValuePhraseWords = new(() => TextRules.ValueRequestWords().Concat(TextRules.ValueContactWords()).Select(item => new[] { item }).ToList());
+
+    private static bool HoldsWord(List<string> units, List<string[]> words)
     {
         for (var i = 0; i < units.Count; i++)
         {
@@ -326,7 +380,7 @@ public static class AppCheck
                     run += units[j];
                 }
             }
-            foreach (var secret in ValueSecrets.Value)
+            foreach (var secret in words)
             {
                 if (secret.Length == 1)
                 {
@@ -358,7 +412,11 @@ public static class AppCheck
         }
         TextData.ValueScript? script = null;
         var letters = 0;
-        var digits = 0;
+        // The runs of digits, for the limit on digits and the one year
+        var runs = new List<string>();
+        // The letters since the last character that wasn't a letter or a mark: how many, and what they are read as
+        var run = 0;
+        var runBase = string.Empty;
         var words = 1;
         var marks = 0;
         var previous = "start";
@@ -380,8 +438,10 @@ public static class AppCheck
             capitals = 0;
             lastCase = "none";
         }
-        foreach (var point in points)
+        bool IsLetterOrDigit(int index) => index < points.Count && (IsAsciiDigit(points[index]) || ScriptOf(points[index]) is not null);
+        for (var i = 0; i < points.Count; i++)
         {
+            var point = points[i];
             var c = point >= 0xd800 && point <= 0xdfff ? ((char)point).ToString() : char.ConvertFromUtf32(point);
             if (point == 0x20)
             {
@@ -396,7 +456,14 @@ public static class AppCheck
             }
             else if (IsAsciiDigit(point))
             {
-                digits++;
+                if (previous == "digit")
+                {
+                    runs[runs.Count - 1] += c;
+                }
+                else
+                {
+                    runs.Add(c);
+                }
                 plain.Append(c);
                 unit += Skeleton(c);
                 capitals = 0;
@@ -405,9 +472,42 @@ public static class AppCheck
             }
             else if (shape.Punctuation.Contains(c))
             {
-                plain.Append(c);
-                EndUnit();
-                previous = "punctuation";
+                // A sign between two letters or digits is read as the letter it is drawn as: "P!N", "passw()rd"
+                var end = i;
+                while (end < points.Count && Data.InnerSigns.Contains(Char(points[end])) && shape.Punctuation.Contains(Char(points[end])))
+                {
+                    end++;
+                }
+                if (end > i && previous is "letter" or "mark" or "digit" && IsLetterOrDigit(end))
+                {
+                    for (var j = i; j < end; j++)
+                    {
+                        var sign = Char(points[j]);
+                        unit += Data.Skeleton.TryGetValue(sign, out var read) ? read : string.Empty;
+                        plain.Append(sign);
+                    }
+                    capitals = 0;
+                    lastCase = "none";
+                    previous = "punctuation";
+                    i = end - 1;
+                }
+                else
+                {
+                    // A full stop ends an abbreviation or stands inside a number: after one letter ("J."), after a listed
+                    // abbreviation ("Ltd."), or between two digits ("2.5")
+                    if (c == ".")
+                    {
+                        var isDecimal = previous == "digit" && i + 1 < points.Count && IsAsciiDigit(points[i + 1]);
+                        var isShort = previous is "letter" or "mark" && (run == 1 || Data.ValueAbbreviations.Contains(runBase));
+                        if (!isDecimal && !isShort)
+                        {
+                            return false;
+                        }
+                    }
+                    plain.Append(c);
+                    EndUnit();
+                    previous = "punctuation";
+                }
             }
             else if (TextData.InRanges(point, Data.ValueMarks) || (script is not null && TextData.InRanges(point, script.Marks)))
             {
@@ -453,11 +553,25 @@ public static class AppCheck
                 capitals = letterCase == "upper" ? capitals + 1 : 0;
                 lastCase = letterCase;
                 plain.Append(letterBase == "." ? 'x' : letterBase[0]);
+                if (previous is not ("letter" or "mark"))
+                {
+                    run = 0;
+                    runBase = string.Empty;
+                }
+                run++;
+                runBase += letterBase;
                 previous = "letter";
             }
         }
         EndUnit();
-        if (previous == "space" || letters < 1 || digits > shape.MaxDigits || words > shape.MaxWords)
+        if (previous == "space" || letters < 1 || words > shape.MaxWords)
+        {
+            return false;
+        }
+        // Digits: a few, or one year and nothing else
+        var digits = runs.Sum(r => r.Length);
+        var year = shape.Year && runs.Count == 1 && digits == 4 && int.Parse(runs[0], System.Globalization.CultureInfo.InvariantCulture) is var y && y >= Data.ValueYears[0] && y <= Data.ValueYears[1];
+        if (digits > shape.MaxDigits && !year)
         {
             return false;
         }
@@ -468,7 +582,12 @@ public static class AppCheck
         {
             return false;
         }
-        return !HoldsSecret(units);
+        if (HoldsWord(units, ValueSecrets.Value))
+        {
+            return false;
+        }
+        // A name of several words may not tell the reader to do something, or how to reach somebody
+        return !(shape.Phrase && HoldsWord(units, ValuePhraseWords.Value));
     }
 
     private static bool CurrencyWord(string word) => Data.CurrencyWords.Contains(SigningText.AsciiLower(word));

@@ -41,6 +41,72 @@ public static class MessageChecks
 
     private static object? Get(Dictionary<string, object?> map, string key) => map.TryGetValue(key, out var v) ? v : null;
 
+    /// <summary>What a phone fills placeholders with when it is given no value: the fallback texts of a message, and the languages they are looked up by.</summary>
+    internal sealed class Fills
+    {
+        private readonly Dictionary<string, Dictionary<string, string>> _fallbacks;
+
+        private Fills(Dictionary<string, Dictionary<string, string>> fallbacks, string? defaultLanguage, List<string> languages)
+        {
+            _fallbacks = fallbacks;
+            DefaultLanguage = defaultLanguage;
+            Languages = languages;
+        }
+
+        /// <summary>The language a phone takes a fallback text from when the text's own language has none.</summary>
+        public string? DefaultLanguage { get; }
+
+        /// <summary>The languages of the message's texts, in canonical order.</summary>
+        public List<string> Languages { get; }
+
+        /// <summary>Reads the fallback texts of a message as a phone uses them.</summary>
+        public static Fills Of(Dictionary<string, object?> message)
+        {
+            var fallbacks = new Dictionary<string, Dictionary<string, string>>(StringComparer.Ordinal);
+            if (Get(message, "placeholder_fallbacks") is Dictionary<string, object?> given)
+            {
+                foreach (var e in Js.Entries(given))
+                {
+                    if (!TextData.Instance.Placeholders.Contains(e.Key) || e.Value is not Dictionary<string, object?> texts)
+                    {
+                        continue;
+                    }
+                    var byLanguage = new Dictionary<string, string>(StringComparer.Ordinal);
+                    foreach (var t in Js.Entries(texts))
+                    {
+                        if (t.Value is string text)
+                        {
+                            byLanguage[t.Key] = text;
+                        }
+                    }
+                    fallbacks[e.Key] = byLanguage;
+                }
+            }
+            var languages = Get(message, "translations") is Dictionary<string, object?> translations
+                ? Js.Entries(translations).Select(e => e.Key).Where(code => SigningRules.Language.IsMatch(code)).ToList()
+                : [];
+            return new Fills(fallbacks, Get(message, "default_language") as string, languages);
+        }
+
+        /// <summary>The fallback text of each placeholder for a text in <paramref name="language"/>, else for the default language.</summary>
+        public Dictionary<string, string> FallbacksFor(string language)
+        {
+            var output = new Dictionary<string, string>(StringComparer.Ordinal);
+            foreach (var name in TextData.Instance.Placeholders)
+            {
+                if (!_fallbacks.TryGetValue(name, out var texts))
+                {
+                    continue;
+                }
+                if (texts.TryGetValue(language, out var text) || (DefaultLanguage is not null && texts.TryGetValue(DefaultLanguage, out text)))
+                {
+                    output[name] = text;
+                }
+            }
+            return output;
+        }
+    }
+
     /// <summary>Thrown inside a check to stop it once it has as many reasons as an answer carries.</summary>
     private sealed class Enough : Exception
     {
@@ -51,6 +117,96 @@ public static class MessageChecks
         private int _texts;
         private int _textCodePoints;
         private int _actions;
+        private long _shownCodePoints;
+
+        /// <summary>What a phone fills placeholders with when it has no value.</summary>
+        private Fills _fills = Fills.Of(new Dictionary<string, object?>());
+
+        /// <summary>Takes in what a phone fills placeholders with when it has no value: the fallback texts and their languages.</summary>
+        public void FilledBy(Dictionary<string, object?> message) => _fills = Fills.Of(message);
+
+        /// <summary>
+        /// A text as a phone shows it when placeholders have no value: once for every choice of its placeholders that
+        /// have a fallback text, with those replaced by it and the others left as they are.
+        /// </summary>
+        private List<string> Shown(string value, string? language)
+        {
+            var names = TextData.Instance.Placeholders.Where(name => value.IndexOf("{" + name + "}", StringComparison.Ordinal) >= 0).ToList();
+            if (names.Count == 0)
+            {
+                return [];
+            }
+            var languages = language is not null ? [language] : _fills.Languages.Count > 0 ? _fills.Languages : _fills.DefaultLanguage is not null ? [_fills.DefaultLanguage] : new List<string>();
+            var output = new List<string>();
+            foreach (var code in languages)
+            {
+                var fallbacks = _fills.FallbacksFor(code);
+                var resolved = names.Where(fallbacks.ContainsKey).Select(name => (Name: name, Text: fallbacks[name])).ToList();
+                // Every choice but the empty one, counted up in binary with the first name as the lowest digit
+                for (var mask = 1; mask < 1 << resolved.Count; mask++)
+                {
+                    var chosen = new Dictionary<string, string>(StringComparer.Ordinal);
+                    for (var index = 0; index < resolved.Count; index++)
+                    {
+                        if ((mask & (1 << index)) != 0)
+                        {
+                            chosen[resolved[index].Name] = resolved[index].Text;
+                        }
+                    }
+                    var filled = TextRules.WithFallbacks(value, chosen);
+                    if (filled != value && !output.Contains(filled))
+                    {
+                        output.Add(filled);
+                    }
+                }
+            }
+            return output;
+        }
+
+        /// <summary>Applies the text rules to one text, reporting each finding once. Returns false when the text wasn't looked at to the end.</summary>
+        private bool Read(string value, string path, string? language, bool joins, HashSet<string> found, bool filled)
+        {
+            var where = At(path, language);
+            void Report(Reason reason)
+            {
+                if (found.Add(reason.Code + "\n" + (reason.Kind ?? string.Empty) + "\n" + (reason.Value ?? string.Empty)))
+                {
+                    Add(filled ? reason.AsShown() : reason);
+                }
+            }
+            var prepared = TextRules.Prepare(value);
+            if (!filled && prepared.FoldedLength > TextData.Instance.MaxTextCodePoints * MaxFoldedGrowth)
+            {
+                Report(Reason.InvalidDocument(At(path)));
+                return false;
+            }
+            // A text that hides the order it is read in isn't looked at any further: what the rules read is not what is shown
+            if (prepared.Direction == "refused")
+            {
+                Report(Reason.TextDirection(where));
+                return false;
+            }
+            if (joins)
+            {
+                foreach (var name in TextRules.JoinedPlaceholders(prepared.Folded))
+                {
+                    Report(Reason.PlaceholderJoined(where, name));
+                }
+            }
+            foreach (var words in TextRules.SecretRequests(prepared, rules.Requests, rules.WordList))
+            {
+                Report(Reason.SecretRequest(where, words));
+            }
+            foreach (var word in TextRules.BlockedWords(prepared, rules.WordList))
+            {
+                Report(Reason.BlockedWord(where, word));
+            }
+            foreach (var item in TextRules.ContactDetails(prepared, rules.Contacts))
+            {
+                Report(Reason.ContactDetails(where, item.Kind, item.Value));
+            }
+            return true;
+        }
 
         public List<Reason> Found { get; } = [];
 
@@ -101,29 +257,23 @@ public static class MessageChecks
                     }
                 }
             }
-            var prepared = TextRules.Prepare(value);
-            if (prepared.FoldedLength > data.MaxTextCodePoints * MaxFoldedGrowth)
+            var found = new HashSet<string>(StringComparer.Ordinal);
+            // The text as it is written: a placeholder in it stands for whatever a phone may be given to put there
+            if (!Read(value, path, language, placeholders, found, false) || !placeholders)
             {
-                Add(Reason.InvalidDocument(At(path)));
                 return;
             }
-            // A text that hides the order it is read in isn't looked at any further: what the rules read is not what is shown
-            if (prepared.Direction == "refused")
+            // And as a phone shows it when it is given nothing: with the fallback texts in their places
+            foreach (var filled in Shown(value, language))
             {
-                Add(Reason.TextDirection(where));
-                return;
-            }
-            foreach (var words in TextRules.SecretRequests(prepared, rules.Requests, rules.WordList))
-            {
-                Add(Reason.SecretRequest(where, words));
-            }
-            foreach (var word in TextRules.BlockedWords(prepared, rules.WordList))
-            {
-                Add(Reason.BlockedWord(where, word));
-            }
-            foreach (var item in TextRules.ContactDetails(prepared, rules.Contacts))
-            {
-                Add(Reason.ContactDetails(where, item.Kind, item.Value));
+                _shownCodePoints += SigningText.CodePointLength(filled);
+                if (_shownCodePoints > data.MaxShownTextCodePoints)
+                {
+                    // More than a signer reads: one reason, and the document's check ends
+                    Found.Add(Reason.InvalidDocument(At(path)));
+                    throw new Enough();
+                }
+                Read(filled, path, language, false, found, true);
             }
         }
 
@@ -197,7 +347,30 @@ public static class MessageChecks
             || rules.WebLinkDomains.Any(pattern => Addresses.UnderDomain(host, pattern.Host))
             || linkHosts.Any(item => Addresses.UnderDomain(host, item));
 
-        /// <summary>The host of an https address must be one of the organisation's own. Returns false after adding the reason.</summary>
+        /// <summary>
+        /// The host of an app link in its web form (<c>https://host/page</c>): one of <c>web.domains</c>, or one of the
+        /// organisation's own link domains for a page it listed under <c>app.paths</c>. Returns false after adding the reason.
+        /// </summary>
+        private bool AppLinkHost(string host, IReadOnlyList<string> segments, string path)
+        {
+            if (LinkHost(host))
+            {
+                if (rules.WebLinkDomains.Any(pattern => Addresses.UnderDomain(host, pattern.Host)) && Addresses.PathParameters(segments, rules.AppPaths) is not null)
+                {
+                    return true;
+                }
+                Add(Reason.AppLinkOnLinkDomain(At(path), host, "/" + string.Join("/", segments)));
+                return false;
+            }
+            if (!Addresses.DomainAllowed(host, rules.WebDomains))
+            {
+                Add(Reason.DomainNotAllowed(At(path), host));
+                return false;
+            }
+            return true;
+        }
+
+        /// <summary>The host of a web page must be one of the organisation's own. Returns false after adding the reason.</summary>
         private bool Host(string host, string path)
         {
             if (LinkHost(host))
@@ -280,6 +453,8 @@ public static class MessageChecks
         public void DeepLink(string address, string path, List<AddressParameter> extra)
         {
             AddressRead<AppPath> read;
+            // The host of an app link in its web form
+            string? host = null;
             if (address.StartsWith("/", StringComparison.Ordinal))
             {
                 read = Addresses.ReadAppPath(address);
@@ -292,16 +467,11 @@ public static class MessageChecks
                     Add(Reason.InvalidWebAddress(At(path), address, web.Problem!));
                     return;
                 }
-                var value = web.Value!;
-                if (enforce && !Host(value.Host, path))
-                {
-                    return;
-                }
-                // The phone hands the link to the app, so its path and parameters follow the app path rules too
-                var query = string.Join("&", value.Parameters.Select(p => p.Name + "=" + p.Value));
-                read = value.Fragment is null
-                    ? Addresses.ReadAppPath((value.Path.Length == 0 ? "/" : value.Path) + (query.Length == 0 ? string.Empty : "?" + query))
-                    : new AddressRead<AppPath>(null, "fragment");
+                // A phone opens the page by the path and parameters of the address, and never asks anybody where the
+                // address leads: so it must read as an app path, and it is checked as one
+                var link = Addresses.ReadHttpsAppLink(address);
+                read = link.Ok ? new AddressRead<AppPath>(link.Value!.App, null) : new AddressRead<AppPath>(null, link.Problem);
+                host = web.Value!.Host;
             }
             else
             {
@@ -332,6 +502,10 @@ public static class MessageChecks
                     return;
                 }
                 all.Add(parameter);
+            }
+            if (host is not null && enforce && !AppLinkHost(host, read.Value.Segments, path))
+            {
+                return;
             }
             AppPathCheck(read.Value.Segments, all, path);
         }
@@ -689,7 +863,16 @@ public static class MessageChecks
                 }
                 else
                 {
-                    DeepLink((string)Js.Obj(deep)["path"]!, Documents.Pointer(deepPath, "path"), extra);
+                    // What a Clikgate link opens in the app is a path of the app: never another link
+                    var page = (string)Js.Obj(deep)["path"]!;
+                    if (!page.StartsWith("/", StringComparison.Ordinal))
+                    {
+                        Add(Reason.InvalidAppAddress(At(Documents.Pointer(deepPath, "path")), page));
+                    }
+                    else
+                    {
+                        DeepLink(page, Documents.Pointer(deepPath, "path"), extra);
+                    }
                     // The texts among them are read by the app like a custom action's values
                     foreach (var (text, textPath) in texts)
                     {
@@ -720,6 +903,7 @@ public static class MessageChecks
         }
         try
         {
+            check.FilledBy(message);
             var links = check.Links(Get(message, "links"), message.ContainsKey("links"));
             var used = new List<(string Id, string Path)>();
             foreach (var entry in Js.Entries(message))

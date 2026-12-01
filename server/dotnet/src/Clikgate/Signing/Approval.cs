@@ -69,6 +69,8 @@ public sealed class ApprovalAnswer
     /// <summary>A decision that names no documents, as a careless callback might give it: it counts as pending.</summary>
     internal static ApprovalAnswer Bare(string decision) => new(decision, null, null);
 
+    internal static ApprovalAnswer Make(string decision, string? documentsSha256, string? approver) => new(decision, documentsSha256, approver);
+
     /// <summary>A name as it is kept: control characters as spaces, and at most 200 code points.</summary>
     internal static string ApproverName(string value) =>
         SigningText.FirstCodePoints(new string(value.Select(c => c < 0x20 || c == 0x7f ? ' ' : c).ToArray()), 200);
@@ -174,11 +176,15 @@ public sealed class ApprovalView
     /// <summary>One hash for these documents; an approval is for this hash only.</summary>
     public string DocumentsSha256 { get; }
 
-    /// <summary>Approved, for exactly these documents. Keep what was approved by <see cref="DocumentsSha256"/>, never by the request ID alone.</summary>
-    public ApprovalAnswer Approve(string? approver = null) => ApprovalAnswer.Approved(DocumentsSha256, approver);
+    /// <summary>
+    /// Approved, for the documents your tool approved: <paramref name="documentsSha256"/> is the hash your tool stored when
+    /// the person decided. It counts only when it is the hash of the documents in front of the signer now
+    /// (<see cref="DocumentsSha256"/>), so a decision can never move to other documents.
+    /// </summary>
+    public ApprovalAnswer Approve(string? documentsSha256, string? approver = null) => ApprovalAnswer.Make("approved", documentsSha256, approver);
 
-    /// <summary>Refused, for exactly these documents.</summary>
-    public ApprovalAnswer Refuse(string? approver = null) => ApprovalAnswer.Refused(DocumentsSha256, approver);
+    /// <summary>Refused, in the same way as <see cref="Approve"/>.</summary>
+    public ApprovalAnswer Refuse(string? documentsSha256, string? approver = null) => ApprovalAnswer.Make("refused", documentsSha256, approver);
 
     internal Dictionary<string, object?> ToMap(bool withDocuments)
     {
@@ -267,11 +273,32 @@ internal static class Approval
         {
             lock (_sent)
             {
-                if (_sent.Count >= MaxNotified)
-                {
-                    _sent.Clear();
-                }
+                Forget(_sent, nowSeconds);
                 _sent[key] = nowSeconds;
+            }
+        }
+
+        /// <summary>
+        /// Makes room in a memory of what happened when: what is older than an hour goes first, then the oldest entries.
+        /// What happened in the last hour is never forgotten for the sake of room, while there is any other.
+        /// </summary>
+        internal static void Forget(Dictionary<string, long> memory, long nowSeconds)
+        {
+            if (memory.Count < MaxNotified)
+            {
+                return;
+            }
+            foreach (var old in memory.Where(e => e.Value <= nowSeconds - 3600).Select(e => e.Key).ToList())
+            {
+                memory.Remove(old);
+            }
+            foreach (var oldest in memory.OrderBy(e => e.Value).Select(e => e.Key).ToList())
+            {
+                if (memory.Count < MaxNotified)
+                {
+                    break;
+                }
+                memory.Remove(oldest);
             }
         }
 
@@ -351,7 +378,17 @@ internal static class Approval
     /// </summary>
     public static string ChatText(string value)
     {
-        var clean = SigningText.FirstCodePoints(SigningBytes.IsWellFormed(value) ? new string(value.Select(c => c < 0x20 || c == 0x7f || c == '`' ? ' ' : c).ToArray()) : string.Empty, 120);
+        // No invisible character (the remove ranges of the folding table, which hold the marks that turn a line around)
+        var visible = new StringBuilder();
+        foreach (var c in SigningBytes.IsWellFormed(value) ? Js.Chars(value) : [])
+        {
+            var codePoint = Js.CodePoint(c);
+            if (codePoint < 0x80 || !TextData.InRanges(codePoint, TextData.Instance.FoldRemove))
+            {
+                visible.Append(c);
+            }
+        }
+        var clean = SigningText.FirstCodePoints(new string(visible.ToString().Select(c => c < 0x20 || c == 0x7f || c == '`' ? ' ' : c).ToArray()), 120);
         // Nothing but spaces is shown as a dash
         if (clean.Replace(" ", string.Empty).Length == 0)
         {

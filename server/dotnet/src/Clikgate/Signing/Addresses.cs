@@ -27,6 +27,9 @@ public sealed record WebAddress(string Host, string Path, IReadOnlyList<AddressP
 /// <summary>The address of a service the settings name: a web address with an optional port and no fragment.</summary>
 public sealed record ServiceAddress(string Host, int? Port, string Path, IReadOnlyList<AddressParameter> Parameters);
 
+/// <summary>An app link in its web form: its host, the path handed to the app, and that path as read.</summary>
+public sealed record HttpsAppLink(string Host, string Path, AppPath App);
+
 /// <summary>An app path as read: segments and parameters.</summary>
 public sealed record AppPath(IReadOnlyList<string> Segments, IReadOnlyList<AddressParameter> Parameters)
 {
@@ -321,6 +324,32 @@ public static class Addresses
             return Fail<AppPath>("path");
         }
         return ReadPathAndQuery("/" + rest);
+    }
+
+    /// <summary>
+    /// Reads an app link in its web form, <c>https://host/a/b?x=1</c>: a page of the app, named by the path and
+    /// parameters of the address. The path handed to the app is the address after its host (<c>/</c> when nothing
+    /// stands there, and <c>/</c> before the parameters when only parameters do); it must read as an app path.
+    /// </summary>
+    public static AddressRead<HttpsAppLink> ReadHttpsAppLink(string text)
+    {
+        var web = ReadWebAddress(text);
+        if (!web.Ok)
+        {
+            return Fail<HttpsAppLink>(web.Problem!);
+        }
+        if (web.Value!.Fragment is not null)
+        {
+            return Fail<HttpsAppLink>("fragment");
+        }
+        var rest = text.Substring("https://".Length + web.Value.Host.Length);
+        var path = rest.Length == 0 ? "/" : rest.StartsWith("?", StringComparison.Ordinal) ? "/" + rest : rest;
+        var app = ReadAppPath(path);
+        if (!app.Ok)
+        {
+            return Fail<HttpsAppLink>(app.Problem!);
+        }
+        return new AddressRead<HttpsAppLink>(new HttpsAppLink(web.Value.Host, path, app.Value!), null);
     }
 
     /// <summary>Reads a domain pattern, or null.</summary>

@@ -264,8 +264,8 @@ public class SigningClientTests
             Assert.True(clikgate.Signing.IsOn);
             var status = clikgate.Signing.Status()!;
             Assert.Equal("the environment", status.KeysFrom);
-            // The name of the settings goes through the redaction rule, like every configuration text
-            Assert.Equal(SigningRules.Redact(rules), status.Rules);
+            // A path that was read is shown whole; only a text in it that could be a key is replaced
+            Assert.Equal(SigningRules.RedactKeys(rules), status.Rules);
             server.Add(Request("sgr_env_1"));
             Assert.True(server.AwaitResults(1, 10_000), lines.Text());
             Assert.Equal("signed", server.Results["sgr_env_1"]["status"]);
@@ -275,7 +275,7 @@ public class SigningClientTests
         Assert.Single(on);
         Assert.Equal(ClikgateLogLevel.Info, on[0].Level);
         Assert.Equal(
-            "Clikgate signing is on: live key njqwrd5z7c3fhqdz (secret key), backup key j4ifijqjvixs2b3h (secret key), test key 2hiyfhg5v3ttnvud (secret key); keys from the environment; rules " + SigningRules.Redact(rules) + "; mode rules; outgoing connection",
+            "Clikgate signing is on: live key njqwrd5z7c3fhqdz (secret key), backup key j4ifijqjvixs2b3h (secret key), test key 2hiyfhg5v3ttnvud (secret key); keys from the environment; rules " + SigningRules.RedactKeys(rules) + "; mode rules; outgoing connection",
             on[0].Message);
         Assert.DoesNotContain("cgsk_", lines.Text(), StringComparison.Ordinal);
         Assert.Equal(new List<object?> { "live", "test" }, Arr(server.LeaseBodies[0]["modes"]));

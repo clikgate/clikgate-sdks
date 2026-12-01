@@ -381,7 +381,7 @@ public static class SigningKeys
         var match = TextPattern.Match(text);
         if (!match.Success)
         {
-            throw new KeyException("not_a_key", "Not a Clikgate signing key: a " + what + " key starts with cg" + kind + "_live_, cg" + kind + "_backup_ or cg" + kind + "_test_.");
+            throw new KeyException("not_a_key", "Not a Clikgate signing key: a " + what + " key starts with \"cg" + kind + "\" and then \"_live_\", \"_backup_\" or \"_test_\".");
         }
         if (match.Groups[1].Value != kind)
         {

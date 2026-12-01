@@ -41,6 +41,9 @@ public sealed class SigningRequest
     /// <summary>The largest request body, in bytes.</summary>
     public const int MaxRequestBytes = 4_194_304;
 
+    /// <summary>The most link domains a request may name under <c>info.link_domains</c>.</summary>
+    public const int MaxLinkDomains = 50;
+
     /// <summary>The most documents in one request.</summary>
     public const int MaxDocuments = 10;
 
@@ -271,6 +274,12 @@ public sealed class SigningRequest
             texts.Add(t);
         }
         if (v.ContainsKey("info") && !Js.IsObject(v["info"]))
+        {
+            return invalid;
+        }
+        // What Clikgate reports about the organisation's link domains is a short list of texts, or nothing
+        var linkDomains = Js.IsObject(Get(v, "info")) ? Get(Js.Obj(v["info"]), "link_domains") : null;
+        if (linkDomains is not null && (linkDomains is not List<object?> domainList || domainList.Count > MaxLinkDomains))
         {
             return invalid;
         }

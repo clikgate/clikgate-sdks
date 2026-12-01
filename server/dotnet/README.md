@@ -201,7 +201,13 @@ With ASP.NET Core, `Clikgate:Signing:Key`, `BackupKey`, `TestKey`, `Rules`, `Req
 new ClikgateOptions { Signing = { Rules = "./clikgate-signing.yaml" } };
 ```
 
-In approval mode, `Signing.Approve = view => Task.FromResult(view.Approve("ada@payease.com"))` answers from your own approval tool (or `view.Refuse(…)`, `ApprovalAnswer.Pending()`), or the settings file's `approval.webhook` / `approval.links` ask your people; `app.MapClikgateSigningApprovals("/clikgate/approvals")` serves the review page of the links. Every decision names the exact documents it is for (`view.DocumentsSha256`): keep what was approved by that hash, never by the request ID alone. An `approved` or `refused` without it, or for other documents, counts as pending.
+In approval mode, `Signing.Approve` answers from your own approval tool, or the settings file's `approval.webhook` / `approval.links` ask your people; `app.MapClikgateSigningApprovals("/clikgate/approvals")` serves the review page of the links (serve it behind your own sign-in: the signed-in user's name goes into the decision). Every decision names the exact documents it is for: when a person decides, keep `view.DocumentsSha256` in your tool, and answer with that stored hash, never one taken from the request in front of you:
+
+```csharp
+Signing = { Approve = view => Task.FromResult(myTool.Find(view.Id) is { } d ? view.Approve(d.DocumentsSha256, d.Approver) : ApprovalAnswer.Pending()) }
+```
+
+`view.Refuse(storedHash, …)` refuses. An answer counts only when the stored hash is the hash of the documents in front of the signer now, so a decision never moves to other documents. A preview (a draft on one paired phone) is signed for half an hour from the moment it is signed: the signer writes its end, and the answer carries the signed texts.
 
 **5. The signing route**, for a backend without a long-lived process. Set `CLIKGATE_SIGNING_REQUEST_KEY` (the request key from Settings › Signing; `CLIKGATE_SIGNING_ALLOWED_IPS` optionally limits the callers, and `CLIKGATE_SIGNING_TRUSTED_PROXIES`, one digit, says how many proxies of your own stand in front) and map the route:
 
@@ -219,7 +225,9 @@ await clikgate.Signing.RevokeAsync(SigningKeyRole.Live);
 
 It sends the notice to Clikgate and returns it with `Sent`; if sending failed, `clikgate.Signing.SubmitRevocationAsync(notice)` sends it again. The organisation is the argument, else `organization` of the settings, else the one your API key belongs to.
 
-**7. One start-up line** at Information level (`ILogger`, or `Trace` by default), when the client starts to take requests, says signing is on and which keys and rules are loaded, by key ID, never the key. It ends with `outgoing connection`, or `outgoing connection and signing route` when a request key is set:
+**Limits.** A published message is signed for at most `limits.max_days` (90) days and at most `limits.max_start_days` (30) days before it starts (`window_too_long`, `start_too_far`), with five minutes of room for clocks that differ: Clikgate asks again nearer the time.
+
+**7. One start-up line** at Information level (`ILogger`, or `Trace` by default), when the client starts to take requests, says signing is on and which keys and rules are loaded, by key ID, never the key. It is logged once per process; the settings file's path is shown whole. Up to three warnings follow it, each with its code: `signing_automatic_mode`, `signing_app_paths_open` (no app pages listed) and `signing_wildcard_without_link_domains` (a wildcard web domain and no `web.link_domains`). The line ends with `outgoing connection`, or `outgoing connection and signing route` when a request key is set:
 
 ```
 Clikgate signing is on: live key njqwrd5z7c3fhqdz (secret key), backup key j4ifijqjvixs2b3h (secret key), test key 2hiyfhg5v3ttnvud (secret key); keys from the environment; rules built-in; mode rules; outgoing connection

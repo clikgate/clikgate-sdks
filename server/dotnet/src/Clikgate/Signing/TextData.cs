@@ -26,37 +26,14 @@ internal sealed class TextData
         return copy.ToArray();
     }
 
-    /// <summary>The words of one language that turn a mention of a secret into a request for it, and the ones that undo that.</summary>
+    /// <summary>The words of one language that turn a mention of a secret into a request for it, and the ones that undo that, by list name.</summary>
     internal sealed class RequestWords(Dictionary<string, object?> raw)
     {
-        public List<string> Requests { get; } = Strings(raw, "requests");
-
-        public List<string> After { get; } = Strings(raw, "after");
-
-        public List<string> Negations { get; } = Strings(raw, "negations");
-
-        public List<string> Bridges { get; } = Strings(raw, "bridges");
-
-        public List<string> VoidBefore { get; } = Strings(raw, "voidBefore");
-
-        public List<string> Conditions { get; } = Strings(raw, "conditions");
-
-        public List<string> Ask { get; } = Strings(raw, "ask");
-
-        public List<string> Objects { get; } = Strings(raw, "objects");
-
-        public List<string> To { get; } = Strings(raw, "to");
-
-        public List<string> Hostile { get; } = Strings(raw, "hostile");
-
-        public List<string> Neutral { get; } = Strings(raw, "neutral");
-
-        public List<string> Warnings { get; } = Strings(raw, "warnings");
-
-        public List<string> VoidAfter { get; } = Strings(raw, "voidAfter");
-
-        public List<string> FirstPerson { get; } = Strings(raw, "firstPerson");
+        public List<string> this[string name] => Strings(raw, name);
     }
+
+    /// <summary>What a signer takes a filled-in value for: whether it may be any words, and how many digits it brings.</summary>
+    internal sealed record PlaceholderValue(bool Words, int Digits);
 
     /// <summary>The limits of one kind of value filled in on the phone.</summary>
     internal sealed class ValueShape(Dictionary<string, object?> raw)
@@ -66,6 +43,12 @@ internal sealed class TextData
         public int MaxWords { get; } = (int)Js.Whole(raw["max_words"]);
 
         public int MaxDigits { get; } = (int)Js.Whole(raw["max_digits"]);
+
+        /// <summary>It may instead hold one run of four digits that is a year.</summary>
+        public bool Year { get; } = raw.TryGetValue("year", out var y) && y is true;
+
+        /// <summary>It may be a phrase of several words.</summary>
+        public bool Phrase { get; } = raw.TryGetValue("phrase", out var p) && p is true;
 
         public HashSet<string> Punctuation { get; } = new(Strings(raw, "punctuation"), StringComparer.Ordinal);
     }
@@ -120,6 +103,19 @@ internal sealed class TextData
         RightToLeft = Ranges(d["right_to_left"]);
         DirectionOverrides = new HashSet<int>(Js.Arr(d["direction_overrides"]).Select(v => (int)Js.Whole(v)));
         DirectionMarks = new HashSet<int>(Js.Arr(d["direction_marks"]).Select(v => (int)Js.Whole(v)));
+        RightToLeftMarks = new HashSet<int>(Js.Arr(d["right_to_left_marks"]).Select(v => (int)Js.Whole(v)));
+        LeftToRightMark = (int)Js.Whole(d["left_to_right_mark"]);
+        JoinedMiddle = (int)Js.Whole(d["joined_middle"]);
+        LineEnds = new HashSet<string>(Strings(d, "line_ends"), StringComparer.Ordinal);
+        NumberJoiners = new HashSet<string>(Strings(d, "number_joiners"), StringComparer.Ordinal);
+        PlaceholderValues = Js.Obj(d["placeholder_values"]).ToDictionary(e => e.Key, e => new PlaceholderValue(Js.Obj(e.Value)["words"] is true, (int)Js.Whole(Js.Obj(e.Value)["digits"])), StringComparer.Ordinal);
+        PlaceholderSigns = new HashSet<string>(Strings(d, "placeholder_signs"), StringComparer.Ordinal);
+        PlaceholderSoftSigns = new HashSet<string>(Strings(d, "placeholder_soft_signs"), StringComparer.Ordinal);
+        MaxShownTextCodePoints = (int)Js.Whole(d["max_shown_text_code_points"]);
+        ValueYears = Js.Arr(d["value_years"]).Select(v => (int)Js.Whole(v)).ToArray();
+        ValueAbbreviations = Strings(d, "value_abbreviations");
+        ValueRequestWordsTable = Strings(d, "value_request_words");
+        ValueContactWords = Strings(d, "value_contact_words");
         Skeleton = StringMap(d["skeleton"]);
         InnerSigns = new HashSet<string>(Strings(d, "inner_signs"), StringComparer.Ordinal);
         UnspacedScripts = Ranges(d["unspaced_scripts"]);
@@ -144,7 +140,6 @@ internal sealed class TextData
         CurrencySigns = new HashSet<string>(Strings(d, "currency_signs"), StringComparer.Ordinal);
         CurrencyWords = new HashSet<string>(Strings(d, "currency_words"), StringComparer.Ordinal);
         CurrencyPrefixes = new HashSet<string>(Strings(d, "currency_prefixes"), StringComparer.Ordinal);
-        NumberSeparators = new HashSet<string>(Strings(d, "number_separators"), StringComparer.Ordinal);
         DigitLetters = StringMap(d["digit_letters"]);
         TopLevelDomains = Strings(d, "top_level_domains");
         UnicodeTopLevelDomains = Strings(d, "unicode_top_level_domains");
@@ -189,6 +184,37 @@ internal sealed class TextData
 
     public HashSet<int> DirectionMarks { get; }
 
+    public HashSet<int> RightToLeftMarks { get; }
+
+    public int LeftToRightMark { get; }
+
+    /// <summary>The longest middle word of three that are read as one.</summary>
+    public int JoinedMiddle { get; }
+
+    /// <summary>What ends a line for the order a screen shows.</summary>
+    public HashSet<string> LineEnds { get; }
+
+    /// <summary>The signs that join two digits into one number in a right-to-left part.</summary>
+    public HashSet<string> NumberJoiners { get; }
+
+    public Dictionary<string, PlaceholderValue> PlaceholderValues { get; }
+
+    public HashSet<string> PlaceholderSigns { get; }
+
+    public HashSet<string> PlaceholderSoftSigns { get; }
+
+    /// <summary>The most code points a text may hold as a phone shows it, its fallbacks filled in.</summary>
+    public int MaxShownTextCodePoints { get; }
+
+    /// <summary>The years a value may hold: from, to.</summary>
+    public int[] ValueYears { get; }
+
+    public List<string> ValueAbbreviations { get; }
+
+    public List<string> ValueRequestWordsTable { get; }
+
+    public List<string> ValueContactWords { get; }
+
     public Dictionary<string, string> Skeleton { get; }
 
     public HashSet<string> InnerSigns { get; }
@@ -232,7 +258,6 @@ internal sealed class TextData
 
     public HashSet<string> CurrencyPrefixes { get; }
 
-    public HashSet<string> NumberSeparators { get; }
 
     public Dictionary<string, string> DigitLetters { get; }
 

@@ -33,14 +33,10 @@ public static class SigningJson
         return value;
     }
 
-    /// <summary>Reads UTF-8 JSON; invalid UTF-8 is an error. A leading byte order mark is skipped.</summary>
+    /// <summary>Reads UTF-8 JSON; invalid UTF-8 is an error, and so is a byte order mark before the value.</summary>
     public static object? Parse(byte[] bytes)
     {
         var text = SigningBytes.Utf8Decode(bytes) ?? throw new SigningJsonException("not UTF-8");
-        if (text.Length > 0 && text[0] == '\ufeff')
-        {
-            text = text.Substring(1);
-        }
         return Parse(text);
     }
 

@@ -20,9 +20,10 @@ public sealed class ApprovalPage(Signer signer, ISigningApi api, IHttpFetch? fet
     private static readonly string[] ImageTypes = ["image/png", "image/webp", "image/jpeg", "image/gif"];
     private static readonly string[] KnownParts = ["assets", "content", "image_overrides", "links", "placeholder_fallbacks", "translations"];
 
-    /// <summary>The most pictures one page fetches, and the most bytes it reads for each.</summary>
-    private const int MaxPictures = 12;
+    /// <summary>The most pictures one page fetches, the most bytes it reads for each, and for all of them together.</summary>
+    private const int MaxPictures = 60;
     private const long MaxPictureBytes = 1_048_576;
+    private const long MaxPagePictureBytes = 20_971_520;
 
     /// <summary>The most characters of a document's own text the page prints.</summary>
     private const int MaxRawCharacters = 200_000;
@@ -30,7 +31,9 @@ public sealed class ApprovalPage(Signer signer, ISigningApi api, IHttpFetch? fet
     private const string Style =
         "body{font:16px/1.5 system-ui,sans-serif;margin:0 auto;max-width:760px;padding:16px;color:#111;background:#fff}h1{font-size:22px}h2{font-size:18px;margin-top:28px}"
         + "table{border-collapse:collapse;width:100%}td,th{border:1px solid #ccc;padding:6px 8px;text-align:left;vertical-align:top;word-break:break-word}"
-        + "code,pre{font-size:14px}pre{white-space:pre-wrap;word-break:break-all}img{max-width:240px;max-height:240px;display:block}.warn{color:#a40000}button{font-size:16px;padding:10px 18px;margin-right:12px}input{font-size:16px;padding:8px;width:100%;box-sizing:border-box}";
+        + "code,pre{font-size:14px}pre{white-space:pre-wrap;word-break:break-all}img{max-width:240px;max-height:240px;display:block}.warn{color:#a40000}button{font-size:16px;padding:10px 18px;margin-right:12px}input{font-size:16px;padding:8px;width:100%;box-sizing:border-box}"
+        // A text of the message is set as a phone sets it: every line from its first letter, with its line breaks
+        + ".t{unicode-bidi:plaintext;white-space:pre-wrap;text-align:start;margin:0 0 4px}.l{color:#555;font-size:13px;margin-top:6px}.n{color:#555;font-size:14px;margin:0 0 6px}";
 
     private static string Escape(string value) => value.Replace("&", "&amp;").Replace("<", "&lt;").Replace(">", "&gt;").Replace("\"", "&quot;").Replace("'", "&#39;");
 
@@ -60,77 +63,42 @@ public sealed class ApprovalPage(Signer signer, ISigningApi api, IHttpFetch? fet
 
     private static object? Get(Dictionary<string, object?> map, string key) => map.TryGetValue(key, out var v) ? v : null;
 
-    private static void Actions(object? value, string path, List<(string Path, Dictionary<string, object?> Action)> output)
-    {
-        if (Js.IsArray(value))
-        {
-            var list = Js.Arr(value);
-            for (var i = 0; i < list.Count; i++)
-            {
-                Actions(list[i], path + "/" + i.ToString(CultureInfo.InvariantCulture), output);
-            }
-        }
-        else if (Js.IsObject(value))
-        {
-            foreach (var e in Js.Entries(Js.Obj(value)))
-            {
-                if (e.Key is "action" or "tap_action" && Js.IsObject(e.Value))
-                {
-                    output.Add((path + "/" + e.Key, Js.Obj(e.Value)));
-                }
-                else
-                {
-                    Actions(e.Value, path + "/" + e.Key, output);
-                }
-            }
-        }
-    }
+    /// <summary>A part of an action as the page prints it: the text itself, and never the word a missing value turns into.</summary>
+    private static string Said(object? value) => value as string ?? "(not given)";
 
-    /// <summary>Every text of the app's own that a layout names (<c>translation_key</c>), with where it is.</summary>
-    private static void TranslationKeys(object? value, string path, List<(string Path, string Key)> output)
+    /// <summary>A page of the app as a button names it. An app link in its web form opens the page its path and parameters name.</summary>
+    private static string AppPage(object? value)
     {
-        if (Js.IsArray(value))
+        if (value is not string text)
         {
-            var list = Js.Arr(value);
-            for (var i = 0; i < list.Count; i++)
-            {
-                TranslationKeys(list[i], path + "/" + i.ToString(CultureInfo.InvariantCulture), output);
-            }
+            return "an app page (not given)";
         }
-        else if (Js.IsObject(value))
+        if (text.StartsWith("https://", StringComparison.Ordinal))
         {
-            foreach (var e in Js.Entries(Js.Obj(value)))
-            {
-                if (e.Key == "translation_key" && e.Value is string key)
-                {
-                    output.Add((path + "/" + e.Key, key));
-                }
-                else
-                {
-                    TranslationKeys(e.Value, path + "/" + e.Key, output);
-                }
-            }
+            var link = Addresses.ReadHttpsAppLink(text);
+            return link.Ok ? "the app page " + link.Value!.Path + " (written as the app link " + text + ")" : "the app link " + text;
         }
+        return "the app page " + text;
     }
 
     private static string Describe(Dictionary<string, object?> action, object? links)
     {
-        var type = Js.Str(Get(action, "type"));
+        var type = Said(Get(action, "type"));
         switch (type)
         {
             case "deep_link":
-                var fallback = Get(action, "fallback");
-                var extra = Js.IsObject(fallback) ? " (if the app doesn't know it: " + Js.Str(Get(Js.Obj(fallback), "path") ?? Get(Js.Obj(fallback), "url")) + ")" : string.Empty;
-                return "Opens the app page " + Js.Str(Get(action, "path")) + extra;
+                var other = Get(action, "fallback") as Dictionary<string, object?>;
+                var fallback = other is null ? string.Empty : " (if the app doesn't know it: " + (Get(other, "url") is string url ? "the web page " + url : AppPage(Get(other, "path"))) + ")";
+                return "Opens " + AppPage(Get(action, "path")) + fallback;
             case "web":
-                return "Opens the web page " + Js.Str(Get(action, "url"));
+                return "Opens the web page " + Said(Get(action, "url"));
             case "clikgate_link":
-                var link = Js.IsObject(links) ? Get(Js.Obj(links), Js.Str(Get(action, "link_id"))) : null;
+                var link = Js.IsObject(links) ? Get(Js.Obj(links), Said(Get(action, "link_id"))) : null;
                 var parts = new List<string>();
-                if (Js.IsObject(link) && Js.IsObject(Get(Js.Obj(link), "deep_link")))
+                if (Js.IsObject(link) && Get(Js.Obj(link), "deep_link") is Dictionary<string, object?> deep)
                 {
-                    var deep = Js.Obj(Js.Obj(link)["deep_link"]);
-                    parts.Add("the app page " + Js.Str(Get(deep, "path")) + " with " + (deep.TryGetValue("data", out var data) ? Json(data) : string.Empty));
+                    var data = Get(deep, "data") as Dictionary<string, object?>;
+                    parts.Add(AppPage(Get(deep, "path")) + (data is null || data.Count == 0 ? string.Empty : " with " + Json(data)));
                 }
                 if (Js.IsObject(link) && Get(Js.Obj(link), "web_url") is string web)
                 {
@@ -138,9 +106,9 @@ public sealed class ApprovalPage(Signer signer, ISigningApi api, IHttpFetch? fet
                 }
                 return "Opens a Clikgate link: " + (parts.Count == 0 ? "no destination listed" : string.Join(", or ", parts));
             case "custom":
-                return "Runs your app's own action " + Js.Str(Get(action, "key")) + " with " + Json(Get(action, "values") ?? new Dictionary<string, object?>());
+                return "Runs your app's own action " + Said(Get(action, "key")) + " with " + Json(Get(action, "values") ?? new Dictionary<string, object?>());
             case "message":
-                return "Shows another in-app message (" + Js.Str(Get(action, "message_id")) + ")";
+                return "Shows another in-app message (" + Said(Get(action, "message_id")) + ")";
             case "referral_invite":
                 return "Opens the referral share sheet. What it shares is decided by Clikgate when it is tapped, and is not signed";
             case "close":
@@ -150,11 +118,114 @@ public sealed class ApprovalPage(Signer signer, ISigningApi api, IHttpFetch? fet
         }
     }
 
+    /// <summary>A text of the message in a cell: set as a phone sets it, each line from its first letter.</summary>
+    private static string Cell(string value) => "<div class=\"t\" dir=\"auto\">" + Escape(value) + "</div>";
+
+    /// <summary>
+    /// One text as the page shows it: the way a phone draws it when it is given no values, the text as it is written when
+    /// that differs, and, for a text that mixes writing directions, the order a phone shows it in.
+    /// </summary>
+    private static string Words(string value, MessageChecks.Fills fills, string? language)
+    {
+        var names = TextRules.PlaceholdersIn(value);
+        var shown = language is null ? value : TextRules.WithFallbacks(value, fills.FallbacksFor(language));
+        var html = Cell(shown);
+        if (shown != value)
+        {
+            html += "<div class=\"n\">As it is written: " + Code(value) + "</div>";
+        }
+        var left = TextRules.PlaceholdersIn(shown).Where(names.Contains).ToList();
+        if (left.Count > 0)
+        {
+            html += "<div class=\"n\">" + string.Join(", ", left.Select(name => Code("{" + name + "}"))) + ": filled in on the phone with a value that Clikgate sends when the message is delivered. Nobody signs that value.</div>";
+        }
+        else if (shown != value)
+        {
+            html += "<div class=\"n\">Shown here with its fallback texts. On a phone each name in braces may instead be a value that Clikgate sends when the message is delivered. Nobody signs that value.</div>";
+        }
+        if (TextRules.TextDirection(shown) == "mixed")
+        {
+            var orders = TextRules.ShownOrders(shown).FromLeft;
+            var order = orders.Count > 0 ? orders[0] : shown;
+            html += "<div class=\"n\">This text holds both writing directions, so a phone may show its parts in another order than they were typed in. Read from the left, it shows: <bdo dir=\"ltr\">" + Escape(order) + "</bdo></div>";
+        }
+        return html;
+    }
+
+    private sealed class OutlineRow
+    {
+        public int Depth { get; set; }
+
+        public string Label { get; set; } = string.Empty;
+
+        public List<(string Field, string Id)> Texts { get; } = [];
+
+        public string? Image { get; set; }
+
+        public List<(string Field, Dictionary<string, object?> Action)> Taps { get; } = [];
+
+        public string? OwnText { get; set; }
+    }
+
+    /// <summary>The layout as an outline, in its own order: every block, and every other part that shows a text, an image or does something when tapped.</summary>
+    private static void Outline(object? value, string path, int depth, HashSet<string> textIds, List<OutlineRow> rows)
+    {
+        if (value is List<object?> list)
+        {
+            for (var i = 0; i < list.Count; i++)
+            {
+                Outline(list[i], path + "/" + i.ToString(CultureInfo.InvariantCulture), depth, textIds, rows);
+            }
+            return;
+        }
+        if (value is not Dictionary<string, object?> map)
+        {
+            return;
+        }
+        var block = Get(map, "type") is string;
+        var row = new OutlineRow
+        {
+            Depth = depth,
+            Label = block ? Said(Get(map, "type")) + (Get(map, "id") is string id ? " " + id : string.Empty) : path.Length == 0 ? "the whole message" : path,
+        };
+        foreach (var e in Js.Entries(map))
+        {
+            if (e.Key is "action" or "tap_action" && e.Value is Dictionary<string, object?> action)
+            {
+                row.Taps.Add((e.Key, action));
+            }
+            else if (e.Key is "asset_id" or "image" && e.Value is string image)
+            {
+                row.Image = image;
+            }
+            else if (e.Key == "translation_key" && e.Value is string own)
+            {
+                row.OwnText = own;
+            }
+            else if (e.Key is not ("type" or "id") && e.Value is string text && textIds.Contains(text))
+            {
+                row.Texts.Add((e.Key, text));
+            }
+        }
+        if (block || row.Texts.Count > 0 || row.Image is not null || row.Taps.Count > 0 || row.OwnText is not null)
+        {
+            rows.Add(row);
+        }
+        foreach (var e in Js.Entries(map))
+        {
+            if (e.Key is not ("action" or "tap_action"))
+            {
+                Outline(e.Value, path + "/" + e.Key, block ? depth + 1 : depth, textIds, rows);
+            }
+        }
+    }
+
     /// <summary>Fetches and checks pictures for a page: each distinct checksum once, only from the hosts the settings list.</summary>
     private sealed class Pictures(Signer signer, object? urls, IHttpFetch fetch)
     {
         private readonly Dictionary<string, string> _done = new(StringComparer.Ordinal);
         private int _fetched;
+        private long _bytes;
 
         public bool Complete { get; set; } = true;
 
@@ -180,15 +251,16 @@ public sealed class ApprovalPage(Signer signer, ISigningApi api, IHttpFetch? fet
             {
                 return Missing("its address is not on a host listed under approval.links.image_hosts in your signing settings" + (read.Ok ? " (" + read.Value!.Host + ")" : string.Empty) + ".");
             }
-            if (_fetched >= MaxPictures)
+            if (_fetched >= MaxPictures || _bytes >= MaxPagePictureBytes)
             {
-                return Missing("this page shows at most " + MaxPictures.ToString(CultureInfo.InvariantCulture) + " pictures.");
+                return Missing("this page shows at most " + MaxPictures.ToString(CultureInfo.InvariantCulture) + " pictures, of 20 MB together.");
             }
             _fetched++;
             try
             {
                 var response = await Fetches.BoundedAsync(fetch, "GET", address, new Dictionary<string, string>(), null, TimeSpan.FromSeconds(10), MaxPictureBytes, ct).ConfigureAwait(false);
                 var bytes = response.Status == 200 ? response.Body : null;
+                _bytes += bytes?.LongLength ?? 0;
                 // Only the bytes with the signed checksum are the picture phones will show
                 if (bytes is null || bytes.Length > MaxPictureBytes || SigningBytes.HexEncode(SigningBytes.Sha256(bytes)) != checksum)
                 {
@@ -269,7 +341,7 @@ public sealed class ApprovalPage(Signer signer, ISigningApi api, IHttpFetch? fet
         for (var index = 0; index < request.Documents.Count; index++)
         {
             var text = request.Documents[index];
-            var read = Documents.ReadMessage(text);
+            var read = Documents.ReadMessage(text, true);
             if (!read.Ok || read.Document!.Mode != mode)
             {
                 complete = false;
@@ -281,20 +353,76 @@ public sealed class ApprovalPage(Signer signer, ISigningApi api, IHttpFetch? fet
             var apps = d.AllApps ? "every app of the organisation" : string.Join(", ", d.Apps.Select(app => app.Identifier + " (" + app.Platform + ")"));
             html.Append("<h2>").Append(Escape(d.Variant is null ? "The message" : "Variant " + d.Variant)).Append("</h2><table>")
                 .Append(Row("Message ID", Code(d.MessageId))).Append(Row("Version", Escape(d.Version.ToString(CultureInfo.InvariantCulture)))).Append(Row("Mode", Escape(d.Mode)))
-                .Append(Row("Shows in", Escape(apps))).Append(Row("From", Escape(Time(d.NotBefore)))).Append(Row("Until", Escape(Time(d.NotAfter))))
+                .Append(Row("Shows in", Escape(apps))).Append(Row("From", Escape(Time(d.NotBefore)))).Append(Row("Until", Escape(d.Preview ? "half an hour after it is signed" : Time(d.NotAfter))))
                 .Append(Row("Preview", d.Preview ? "yes, on the one paired phone " + Code(d.PreviewDevice ?? string.Empty) : "no")).Append("</table>");
             var other = Js.Entries(message).Where(e => !KnownParts.Contains(e.Key)).ToList();
             html.Append("<h2>Format, place and timing</h2>").Append(other.Count == 0 ? "<p>None.</p>" : "<table>" + string.Concat(other.Select(e => Row(e.Key, Code(Json(e.Value))))) + "</table>");
-            if (Js.IsObject(Get(message, "translations")))
+            // The layout, block by block: its words in every language, its image, and what a tap does
+            var fills = MessageChecks.Fills.Of(message);
+            var languages = Get(message, "translations") is Dictionary<string, object?> translations
+                ? Js.Entries(translations).Where(e => e.Value is Dictionary<string, object?>).Select(e => (Language: e.Key, Texts: Js.Obj(e.Value))).ToList()
+                : [];
+            var textIds = new HashSet<string>(languages.SelectMany(l => l.Texts.Keys), StringComparer.Ordinal);
+            var rows = new List<OutlineRow>();
+            Outline(Get(message, "content"), string.Empty, 0, textIds, rows);
+            var used = new HashSet<string>(StringComparer.Ordinal);
+            var assets = Get(message, "assets") as Dictionary<string, object?>;
+            var lines = new List<string>();
+            foreach (var item in rows)
             {
-                foreach (var language in Js.Entries(Js.Obj(message["translations"])))
+                var parts = new StringBuilder();
+                foreach (var (field, id) in item.Texts)
                 {
-                    var rows = Js.IsObject(language.Value)
-                        ? string.Concat(Js.Entries(Js.Obj(language.Value)).Select(t => "<tr><td>" + Code(t.Key) + "</td><td>" + Escape(Js.Str(t.Value)) + "</td></tr>"))
-                        : string.Empty;
-                    html.Append("<h2>Text: ").Append(Escape(language.Key)).Append("</h2><table>").Append(rows).Append("</table>");
+                    used.Add(id);
+                    parts.Append("<div class=\"l\">").Append(field == "text" ? "Words" : "Words (" + Escape(field) + ")").Append(", text ").Append(Code(id)).Append("</div>");
+                    foreach (var (language, texts) in languages)
+                    {
+                        parts.Append("<div class=\"l\">").Append(Escape(language)).Append("</div>")
+                            .Append(Get(texts, id) is string value ? Words(value, fills, language) : "<div class=\"n\">No text in this language.</div>");
+                    }
+                }
+                if (item.OwnText is not null)
+                {
+                    parts.Append("<div class=\"l\">A text of your own app</div><div class=\"n\">").Append(Code(item.OwnText)).Append(": built into your app. It is not part of the message and is not shown here.</div>");
+                }
+                if (item.Image is not null)
+                {
+                    // The picture of the first size here; every size is under "Images"
+                    var asset = assets is null ? null : Get(assets, item.Image);
+                    var variants = asset is Dictionary<string, object?> found && Get(found, "variants") is Dictionary<string, object?> v ? Js.Entries(v) : [];
+                    var first = variants.Count > 0 ? variants[0].Value as Dictionary<string, object?> : null;
+                    var checksum = first is not null && Get(first, "sha256") is string sha ? sha : null;
+                    var type = first is not null && Get(first, "content_type") is string t && ImageTypes.Contains(t) ? t : null;
+                    parts.Append("<div class=\"l\">Image ").Append(Code(item.Image)).Append("</div>")
+                        .Append(checksum is null ? "<div class=\"n\">Not among the images of this message.</div>" : await pictures.ShowAsync(checksum, type, ct).ConfigureAwait(false));
+                }
+                foreach (var (field, action) in item.Taps)
+                {
+                    parts.Append("<div class=\"l\">").Append(field == "action" ? "When it is tapped" : "When the message is tapped").Append("</div><div class=\"n\">").Append(Escape(Describe(action, Get(message, "links")))).Append("</div>");
+                }
+                var indent = string.Concat(Enumerable.Repeat("&nbsp;&nbsp;&nbsp;", Math.Min(item.Depth, 12)));
+                lines.Add("<tr><td>" + indent + Code(item.Label) + "</td><td>" + (parts.Length == 0 ? "<div class=\"n\">Shows nothing of its own.</div>" : parts.ToString()) + "</td></tr>");
+            }
+            html.Append("<h2>What people see and can tap, block by block</h2>")
+                .Append(lines.Count == 0 ? "<p>The layout has no blocks.</p>" : "<table><tr><th>Block</th><th>Its words, its image and what a tap does</th></tr>" + string.Concat(lines) + "</table>");
+
+            // Every other text of the message: signed too, though no block names it
+            var unused = new List<string>();
+            foreach (var (language, texts) in languages)
+            {
+                foreach (var e in Js.Entries(texts))
+                {
+                    if (!used.Contains(e.Key))
+                    {
+                        unused.Add("<tr><td>" + Escape(language) + "</td><td>" + Code(e.Key) + "</td><td>" + (e.Value is string value ? Words(value, fills, language) : Escape(Json(e.Value))) + "</td></tr>");
+                    }
                 }
             }
+            if (unused.Count > 0)
+            {
+                html.Append("<h2>Texts that no block names</h2><table><tr><th>Language</th><th>Text</th><th>Words</th></tr>").Append(string.Concat(unused)).Append("</table>");
+            }
+
             var fallbacks = Js.IsObject(Get(message, "placeholder_fallbacks")) ? Js.Entries(Js.Obj(message["placeholder_fallbacks"])) : [];
             html.Append("<h2>Shown when a value can&#39;t be filled in</h2>");
             if (fallbacks.Count == 0)
@@ -308,23 +436,11 @@ public sealed class ApprovalPage(Signer signer, ISigningApi api, IHttpFetch? fet
                 {
                     foreach (var item in Js.IsObject(fallback.Value) ? Js.Entries(Js.Obj(fallback.Value)) : [])
                     {
-                        html.Append("<tr><td>").Append(Code("{" + fallback.Key + "}")).Append("</td><td>").Append(Escape(item.Key)).Append("</td><td>").Append(Escape(Js.Str(item.Value))).Append("</td></tr>");
+                        html.Append("<tr><td>").Append(Code("{" + fallback.Key + "}")).Append("</td><td>").Append(Escape(item.Key)).Append("</td><td>").Append(item.Value is string fallbackText ? Words(fallbackText, fills, null) : Escape(Json(item.Value))).Append("</td></tr>");
                     }
                 }
                 html.Append("</table>");
             }
-            var keys = new List<(string Path, string Key)>();
-            TranslationKeys(Get(message, "content"), string.Empty, keys);
-            if (keys.Count > 0)
-            {
-                html.Append("<h2>Texts of your own app</h2><p>These blocks show a text that is built into your app. It is not part of the message and is not shown here.</p><table>")
-                    .Append(string.Concat(keys.Select(k => "<tr><td>" + Code(k.Path) + "</td><td>" + Code(k.Key) + "</td></tr>"))).Append("</table>");
-            }
-            var found = new List<(string Path, Dictionary<string, object?> Action)>();
-            Actions(Get(message, "content"), string.Empty, found);
-            html.Append("<h2>Buttons and taps</h2>").Append(found.Count == 0
-                ? "<p>None.</p>"
-                : "<table>" + string.Concat(found.Select(f => "<tr><td>" + Code(f.Path) + "</td><td>" + Escape(Describe(f.Action, Get(message, "links"))) + "</td></tr>")) + "</table>");
             html.Append("<h2>Images</h2>").Append(await ImagesAsync(d, pictures, ct).ConfigureAwait(false));
             if (Js.IsObject(Get(message, "image_overrides")) && Js.Obj(message["image_overrides"]).Count > 0)
             {

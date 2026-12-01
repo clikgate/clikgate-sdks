@@ -155,6 +155,9 @@ public sealed class Signer
     /// <summary>The warning every start in <c>automatic</c> mode carries.</summary>
     public const string AutomaticWarning = "Clikgate signing is in automatic mode: every request from Clikgate is signed without being checked. That protects you from attacks on the network, not from misuse of a Clikgate account or of Clikgate itself.";
 
+    /// <summary>The warning a start carries while a wildcard is an allowed web domain and no link domain is listed.</summary>
+    public const string WildcardWarning = "Clikgate signing: \"web.domains\" allows every host under a domain, and \"web.link_domains\" lists none. If Clikgate serves links on a host of yours (go.example.com), list it under \"web.link_domains\": where such a link leads is decided when it is opened, and a web button on it would not be signed with its destination.";
+
     /// <summary>The warning a start carries while any app page may be opened and none is listed.</summary>
     public const string OpenPathsWarning = "Clikgate signing: your signing settings list no app pages, so a message may open any page of your app, with whatever its path holds. If a page of your app takes a value from its path (a recipient, an amount), list your pages under \"app.paths\" and set \"app.other_paths: refuse\".";
 
@@ -173,6 +176,9 @@ public sealed class Signer
     private readonly Dictionary<string, long> _recent = new(StringComparer.Ordinal);
     private readonly Queue<string> _recentOrder = new();
     private readonly Approval.NotifiedMemory _notified = new();
+
+    /// <summary>Requests that were told they wait for their link, with the second each was last told.</summary>
+    private readonly Dictionary<string, long> _waitingForLink = new(StringComparer.Ordinal);
     private readonly object _lock = new();
 
     // Only what deciding needs: never the options object, which may hold key text
@@ -350,10 +356,15 @@ public sealed class Signer
         if (Rules.Mode == "automatic")
         {
             Log("warn", "signing_automatic_mode", AutomaticWarning);
+            return;
         }
-        else if (Rules.AppPaths.Count == 0 && Rules.OtherPaths == "allow")
+        if (Rules.AppPaths.Count == 0 && Rules.OtherPaths == "allow")
         {
             Log("warn", "signing_app_paths_open", OpenPathsWarning);
+        }
+        if (Rules.WebLinkDomains.Count == 0 && Rules.WebDomains.Any(domain => domain.Subdomains))
+        {
+            Log("warn", "signing_wildcard_without_link_domains", WildcardWarning);
         }
     }
 
@@ -405,7 +416,8 @@ public sealed class Signer
         {
             return Rules.Roles is null ? Rules.EmailDomains is null : Rules.Roles.Contains("api_key");
         }
-        if (Rules.Roles is not null && !Rules.Roles.Contains(publisher.Role ?? string.Empty))
+        // The word api_key in the list stands for API keys: a user whose role has that name is not let in by it
+        if (Rules.Roles is not null && (publisher.Role == "api_key" || !Rules.Roles.Contains(publisher.Role ?? string.Empty)))
         {
             return false;
         }
@@ -422,7 +434,7 @@ public sealed class Signer
     /// The hourly limit counts requests, not offers: a request that was counted, or that comes back with this signer's own
     /// state token because it is waiting for approval, is never counted again.
     /// </summary>
-    private bool WithinLimit(SigningRequest request, long now, bool waiting)
+    private bool WithinLimit(SigningRequest request, string digest, long now, bool waiting)
     {
         var limit = Rules.RequestsPerHour;
         if (limit == 0)
@@ -435,7 +447,9 @@ public sealed class Signer
             {
                 _recent.Remove(_recentOrder.Dequeue());
             }
-            if (waiting || _recent.ContainsKey(request.Id))
+            // A request is its ID together with its documents: the same ID with other documents is another request
+            var key = request.Id + ":" + digest;
+            if (waiting || _recent.ContainsKey(key))
             {
                 return true;
             }
@@ -443,8 +457,8 @@ public sealed class Signer
             {
                 return false;
             }
-            _recent[request.Id] = now;
-            _recentOrder.Enqueue(request.Id);
+            _recent[key] = now;
+            _recentOrder.Enqueue(key);
             return true;
         }
     }
@@ -506,7 +520,7 @@ public sealed class Signer
         }
         var keys = SigningKeys(request.Mode);
         var digest = Documents.DocumentsDigest(request.Documents);
-        if (!WithinLimit(request, now, Approval.IsHeldAlready(request, digest, keys)))
+        if (!WithinLimit(request, digest, now, Approval.IsHeldAlready(request, digest, keys)))
         {
             return Refused(request.Id, [Reason.RateLimited()]);
         }
@@ -534,12 +548,15 @@ public sealed class Signer
         }
         else
         {
-            var linkDomains = request.Info.TryGetValue("link_domains", out var given) && given is List<object?> list ? list.OfType<string>().Take(50).ToList() : [];
-            var maxSeconds = Rules.MaxDays * 86_400L;
+            var linkDomains = request.Info.TryGetValue("link_domains", out var given) && given is List<object?> list ? list.OfType<string>().ToList() : [];
+            // A published message is signed for a limited time, and not long before it starts; a preview has no window of
+            // its own (the signer writes its end when it signs). Both limits leave room for clocks that differ
+            var maxSeconds = Rules.MaxDays * 86_400L + Documents.ClockSeconds;
+            var maxStartSeconds = Rules.MaxStartDays * 86_400L + Documents.ClockSeconds;
             for (var index = 0; index < request.Documents.Count && found.Count < Reason.MaxReasons; index++)
             {
                 var text = request.Documents[index];
-                var document = Documents.ReadMessage(text);
+                var document = Documents.ReadMessage(text, true);
                 if (!document.Ok)
                 {
                     // A setup check where a message belongs is a request that doesn't hold together
@@ -563,15 +580,15 @@ public sealed class Signer
                 {
                     found.Add(Reason.AlreadyEnded(Reason.Where.Of(index, "/not_after")));
                 }
-                // A preview in a Live app is for one phone and half an hour, in every mode: that is what makes it a preview
-                else if (d.Preview && d.Mode == "live" && d.NotAfter!.Value - now > Documents.LivePreviewSeconds + Documents.LivePreviewClockSeconds)
-                {
-                    found.Add(Reason.PreviewTooLong(Reason.Where.Of(index, "/not_after")));
-                }
                 // A signature is good for a limited time: a message with no end, or a longer one, is asked for again
-                else if (enforce && (d.NotAfter is not long end || end - Math.Max(now, d.NotBefore ?? now) > maxSeconds))
+                else if (enforce && !d.Preview && (d.NotAfter is not long end || end - Math.Max(now, d.NotBefore ?? now) > maxSeconds))
                 {
                     found.Add(Reason.WindowTooLong(Reason.Where.Of(index, "/not_after"), Rules.MaxDays));
+                }
+                // And it is not signed long before it starts: the rules that count are the ones in force near that time
+                else if (enforce && !d.Preview && d.NotBefore is long start && start - now > maxStartSeconds)
+                {
+                    found.Add(Reason.StartTooFar(Reason.Where.Of(index, "/not_before"), Rules.MaxStartDays));
                 }
                 else
                 {
@@ -596,7 +613,24 @@ public sealed class Signer
             Approval.Outcome outcome;
             try
             {
-                var context = new Approval.Context(request, digest, keys, now, Rules, _approve, _secret, FetchOf, (code, message) => Log("warn", code, "Clikgate signing: " + message), _notified);
+                var context = new Approval.Context(request, digest, keys, now, Rules, _approve, _secret, FetchOf, (code, message) =>
+                {
+                    // A request that waits for its link is offered again every minute: it is told once an hour
+                    if (code == "approval_links_limit")
+                    {
+                        var key = request.Id + ":" + digest;
+                        lock (_lock)
+                        {
+                            if (_waitingForLink.TryGetValue(key, out var told) && told > now - 3600)
+                            {
+                                return;
+                            }
+                            Approval.NotifiedMemory.Forget(_waitingForLink, now);
+                            _waitingForLink[key] = now;
+                        }
+                    }
+                    Log("warn", code, "Clikgate signing: " + message);
+                }, _notified);
                 outcome = await Approval.StepAsync(context, ct).ConfigureAwait(false);
             }
             catch (Exception e)
@@ -627,9 +661,14 @@ public sealed class Signer
             }
         }
         var signatures = new List<object?>();
+        // A preview lasts half an hour from the moment it is signed, however long it waited for a person: its end is
+        // written now, into the text that is signed, and the answer carries that text
+        var preview = request.Purpose == "preview";
+        var previewEnd = NowSeconds() + Documents.PreviewSeconds;
+        var signedDocuments = preview ? request.Documents.Select(text => Documents.PreviewWithEnd(text, previewEnd)).ToList() : request.Documents.ToList();
         try
         {
-            foreach (var text in request.Documents)
+            foreach (var text in signedDocuments)
             {
                 var bytes = SigningBytes.Utf8(text);
                 var forDocument = new List<object?>();
@@ -644,14 +683,19 @@ public sealed class Signer
         {
             throw Unavailable(request, e);
         }
-        return new SigningResponse(new Dictionary<string, object?>(StringComparer.Ordinal)
+        var signed = new Dictionary<string, object?>(StringComparer.Ordinal)
         {
             ["protocol"] = 1L,
             ["id"] = request.Id,
             ["status"] = "signed",
             ["signatures"] = signatures,
-            ["signer"] = Info(),
-        });
+        };
+        if (preview)
+        {
+            signed["signed_documents"] = signedDocuments.Select(text => (object?)text).ToList();
+        }
+        signed["signer"] = Info();
+        return new SigningResponse(signed);
     }
 
     private SigningUnavailableException Unavailable(SigningRequest request, Exception e)
@@ -764,7 +808,7 @@ public sealed class Signer
             {
                 throw new SigningConfigurationException("signing_rules_invalid", "The signing settings file can't be read: " + path);
             }
-            return (content is byte[] bytes ? SigningRules.Parse(bytes) : SigningRules.Parse((string)content), SigningRules.Redact(path!));
+            return (content is byte[] bytes ? SigningRules.Parse(bytes) : SigningRules.Parse((string)content), SigningRules.RedactKeys(path!));
         }
         catch (RulesException e)
         {
@@ -880,7 +924,7 @@ public sealed class Signer
         }
         if (!RequestKeyPattern.IsMatch(key!))
         {
-            throw new SigningConfigurationException("signing_request_key_invalid", "signing.request_key must be the request key from Settings › Signing (it starts with cgrk_)");
+            throw new SigningConfigurationException("signing_request_key_invalid", "signing.request_key must be the request key from Settings › Signing (it starts with \"cgrk\" and an underscore)");
         }
         return key;
     }

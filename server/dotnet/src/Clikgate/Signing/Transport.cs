@@ -562,7 +562,7 @@ public sealed class SigningRoute(Signer? signer)
     /// </summary>
     public Response? BeforeBody(string method, Func<string, string?> header, string? remoteAddress, long? declaredLength)
     {
-        if (!string.Equals(method, "POST", StringComparison.OrdinalIgnoreCase))
+        if (SigningText.AsciiLower(method) != "post")
         {
             return Refuse(405, "method_not_allowed", "Use POST", "Allow", "POST");
         }

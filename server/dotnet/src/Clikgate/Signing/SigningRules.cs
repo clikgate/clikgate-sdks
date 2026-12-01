@@ -56,6 +56,13 @@ public sealed class SigningRules
     }
 
     private static readonly Regex KeyText = new("cg(sk|rk)_[A-Za-z0-9_]*", RegexOptions.CultureInvariant);
+    private static readonly Regex KeyBody = new("[a-z2-7]{40,}", RegexOptions.CultureInvariant);
+
+    /// <summary>
+    /// The first half of <see cref="Redact"/>: a secret key or a request key, whole or in part, becomes its prefix and
+    /// <c>…</c>. For a text that is known not to be a key, such as the path of a settings file that was read.
+    /// </summary>
+    public static string RedactKeys(string text) => KeyText.Replace(text, m => "cg" + m.Groups[1].Value + "_\u2026");
 
     /// <summary>
     /// Takes anything that could be a key out of a message: a secret key or a request key, whole or in part, and any
@@ -65,7 +72,8 @@ public sealed class SigningRules
     /// </summary>
     public static string Redact(string message)
     {
-        var text = KeyText.Replace(message, m => "cg" + m.Groups[1].Value + "_\u2026");
+        // The body of a key that was parted from its prefix: a run of 40 or more of the characters a key is written in
+        var text = KeyBody.Replace(RedactKeys(message), m => m.Value.Substring(0, 4) + "\u2026");
         var output = new StringBuilder(text.Length);
         for (var i = 0; i < text.Length;)
         {
@@ -746,6 +754,9 @@ public sealed class SigningRules
     /// <summary>The longest time a message is signed for at once, in days.</summary>
     internal int MaxDays { get; }
 
+    /// <summary>The longest time before its start a message is signed, in days.</summary>
+    internal int MaxStartDays { get; }
+
     internal Dictionary<SigningKeyRole, List<string>>? Keys { get; }
 
     internal List<SigningPublicKey> PublicKeys { get; }
@@ -778,11 +789,18 @@ public sealed class SigningRules
             }
             return pattern;
         }
-        var linkDomains = web?.List("link_domains", ReadPattern) ?? [];
+        var listedLinkDomains = web?.List("link_domains", ReadPattern);
+        var linkDomains = listedLinkDomains ?? [];
         WebLinkDomains = linkDomains;
         WebDomains = web?.List("domains", (value, line, name) =>
         {
             var pattern = ReadPattern(value, line, name);
+            // A wildcard covers hosts nobody named. One of them may be a host that Clikgate serves links on, so whoever
+            // writes a wildcard says which those are, in the same file, even when the answer is none
+            if (pattern.Subdomains && listedLinkDomains is null)
+            {
+                throw new RulesException("\"" + value + "\" allows every host under " + pattern.Host + ". Say which of your domains Clikgate serves links on: add \"link_domains\" under \"web\" (link_domains: [] when there is none)", line);
+            }
             // Where a link on a Clikgate link domain leads is decided by Clikgate when it is opened
             if (Addresses.IsClikgateLinkHost(pattern.Host))
             {
@@ -826,7 +844,17 @@ public sealed class SigningRules
         var requestWords = requests?.List("request_words", Words) ?? [];
         var blocked = text?.List("blocked_words", Words) ?? [];
         var allowedPhrases = text?.List("allowed_phrases", Words) ?? [];
-        var contacts = text?.List("contact_details", Words) ?? [];
+        var contacts = text?.List("contact_details", (value, line, name) =>
+        {
+            var entry = Words(value, line, name);
+            // A domain that Clikgate serves links on can't be allowed in text either
+            var host = SigningText.AsciiLower(SigningText.TrimSpaces(entry));
+            if (Addresses.IsHost(host) && (Addresses.IsClikgateLinkHost(host) || linkDomains.Any(item => Addresses.UnderDomain(host, item.Host))))
+            {
+                throw new RulesException("\"" + value + "\" is a domain that Clikgate serves links on. A link on it goes into a message as a Clikgate link button, whose destination is signed; it can't be allowed in text", line);
+            }
+            return entry;
+        }) ?? [];
         Placeholders = text?.List("placeholders", (value, line, _) => data.Placeholders.Contains(value)
             ? value
             : throw new RulesException("\"" + value + "\" isn't a placeholder (" + string.Join(", ", data.Placeholders) + ")", line)) ?? [.. data.Placeholders];
@@ -875,7 +903,7 @@ public sealed class SigningRules
             throw new RulesException("\"approval\" takes \"webhook\" or \"links\", not both");
         }
 
-        var limits = top.Group("limits", ["requests_per_hour", "max_days"]);
+        var limits = top.Group("limits", ["requests_per_hour", "max_days", "max_start_days"]);
         var keysGroup = top.Group("keys", ["live", "backup", "test"]);
         string Reference(string value, int line, string name)
         {
@@ -914,6 +942,7 @@ public sealed class SigningRules
         ApprovalTimeoutHours = approval?.WholeNumber("timeout_hours", 1, 720, 72) ?? 72;
         RequestsPerHour = limits?.WholeNumber("requests_per_hour", 0, 1_000_000, 0) ?? 0;
         MaxDays = limits?.WholeNumber("max_days", 1, 90, 90) ?? 90;
+        MaxStartDays = limits?.WholeNumber("max_start_days", 0, 365, 30) ?? 30;
         Source = source;
     }
 
@@ -1045,7 +1074,7 @@ public sealed class SigningRules
                 ["max_per_hour"] = (long)LinksMaxPerHour,
             },
         },
-        ["limits"] = new Dictionary<string, object?>(StringComparer.Ordinal) { ["requests_per_hour"] = (long)RequestsPerHour, ["max_days"] = (long)MaxDays },
+        ["limits"] = new Dictionary<string, object?>(StringComparer.Ordinal) { ["requests_per_hour"] = (long)RequestsPerHour, ["max_days"] = (long)MaxDays, ["max_start_days"] = (long)MaxStartDays },
         ["keys"] = Keys is null ? null : new Dictionary<string, object?>(StringComparer.Ordinal)
         {
             ["live"] = Objects(Keys[SigningKeyRole.Live]),

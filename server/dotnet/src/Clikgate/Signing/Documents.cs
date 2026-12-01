@@ -155,11 +155,11 @@ public static class Documents
     private static readonly Regex KeyIdPattern = new("^[a-z2-7]{16}\\z", RegexOptions.CultureInvariant);
     private static readonly Regex PreviewDevicePattern = new("^[A-Za-z0-9_-]{16,64}\\z", RegexOptions.CultureInvariant);
 
-    /// <summary>How long a preview in a Live app may last after it is signed, in seconds.</summary>
-    public const long LivePreviewSeconds = 1800;
+    /// <summary>How long a preview lasts after it is signed, in seconds. A signer sets a preview's end itself, when it signs.</summary>
+    public const long PreviewSeconds = 1800;
 
-    /// <summary>What a signer allows for clocks that differ, in seconds, on a preview's end.</summary>
-    public const long LivePreviewClockSeconds = 60;
+    /// <summary>What a signer allows for clocks that differ, in seconds, when it holds a window to its limits.</summary>
+    public const long ClockSeconds = 300;
 
     private static readonly Regex NoncePattern = new("^[A-Za-z0-9_-]{16,64}\\z", RegexOptions.CultureInvariant);
     private static readonly string[] MessageKeys = ["apps", "message", "message_id", "mode", "not_after", "not_before", "org", "preview", "type", "v", "variant", "version"];
@@ -207,8 +207,14 @@ public static class Documents
         return parsed.Ok ? Get(parsed.Document!, "type") as string : null;
     }
 
-    /// <summary>Reads a message document from its canonical text.</summary>
-    public static DocumentRead<MessageDocument> ReadMessage(string text)
+    /// <summary>Reads a message document from its canonical text, in its signed form (what an app reads).</summary>
+    public static DocumentRead<MessageDocument> ReadMessage(string text) => ReadMessage(text, false);
+
+    /// <summary>
+    /// Reads a message document from its canonical text. With <paramref name="request"/>, the form a signer is asked to
+    /// sign: a preview then has no end yet, since the signer writes it when it signs.
+    /// </summary>
+    public static DocumentRead<MessageDocument> ReadMessage(string text, bool request)
     {
         var parsed = ParseText(text);
         if (!parsed.Ok)
@@ -306,7 +312,7 @@ public static class Documents
         {
             return Bad<MessageDocument>("/not_before");
         }
-        if (d["preview"] is not false && notAfter is null)
+        if (d["preview"] is not false && (notAfter is null) != request)
         {
             return Bad<MessageDocument>("/not_after");
         }
@@ -403,6 +409,22 @@ public static class Documents
             return Bad<SetupCheck>("/nonce");
         }
         return new DocumentRead<SetupCheck>(new SetupCheck(d), null);
+    }
+
+    /// <summary>A preview as it is signed: the document a signer was asked for, with its end written in.</summary>
+    public static string PreviewWithEnd(string text, long notAfter)
+    {
+        if (!Js.IsObject(CanonicalJson.Read(text)))
+        {
+            throw new ArgumentException("not a document", nameof(text));
+        }
+        var value = new Dictionary<string, object?>(Js.Obj(CanonicalJson.Read(text)), StringComparer.Ordinal) { ["not_after"] = notAfter };
+        var signed = CanonicalJson.Write(value);
+        if (!ReadMessage(signed).Ok)
+        {
+            throw new ArgumentException("not a valid preview", nameof(text));
+        }
+        return signed;
     }
 
     /// <summary>SHA-256 over the SHA-256 of each document, in order: what an approval names.</summary>

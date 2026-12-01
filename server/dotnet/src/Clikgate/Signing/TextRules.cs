@@ -145,9 +145,9 @@ public static class TextRules
     }
 
     /// <summary>
-    /// What a text does with the order it is read in: <c>refused</c> when it holds a direction override, or a direction
-    /// mark and no right-to-left letter; <c>mixed</c> when it holds direction marks next to right-to-left letters (its
-    /// words are then also read in reverse); <c>plain</c> otherwise.
+    /// What a text does with the order it is shown in: <c>refused</c> when it holds an embedding, an override or an
+    /// isolate, or a direction mark and no right-to-left character; <c>mixed</c> when it holds a right-to-left character
+    /// (it is then also read in the orders a screen shows it in); <c>plain</c> otherwise.
     /// </summary>
     public static string TextDirection(string text)
     {
@@ -172,11 +172,303 @@ public static class TextRules
                 rightToLeft = true;
             }
         }
-        if (!marks)
+        if (rightToLeft)
         {
-            return "plain";
+            return "mixed";
         }
-        return rightToLeft ? "mixed" : "refused";
+        return marks ? "refused" : "plain";
+    }
+
+    // THE ORDER A SCREEN SHOWS
+
+    private const int Neutral = 0;
+    private const int Left = 1;
+    private const int Right = 2;
+    private const int DigitSide = 3;
+
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<int, int> Kinds = new();
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<int, bool> DigitLikes = new();
+
+    private static string FromCodePoint(int codePoint) => codePoint >= 0xd800 && codePoint <= 0xdfff ? ((char)codePoint).ToString() : char.ConvertFromUtf32(codePoint);
+
+    /// <summary>True when the code point is read as digits and nothing else (<c>7</c>, a digit of any script, a circled digit).</summary>
+    private static bool DigitLike(int codePoint)
+    {
+        if (codePoint < 0x80)
+        {
+            return codePoint >= 0x30 && codePoint <= 0x39;
+        }
+        return DigitLikes.GetOrAdd(codePoint, point =>
+        {
+            var folded = Fold(FromCodePoint(point));
+            return folded.Length > 0 && folded.All(c => c >= '0' && c <= '9');
+        });
+    }
+
+    /// <summary>How a screen sets one code point: from the left, from the right, as a digit, or with whatever stands around it.</summary>
+    private static int KindOf(int codePoint)
+    {
+        if (codePoint < 0x80)
+        {
+            if ((codePoint >= 0x41 && codePoint <= 0x5a) || (codePoint >= 0x61 && codePoint <= 0x7a))
+            {
+                return Left;
+            }
+            return codePoint >= 0x30 && codePoint <= 0x39 ? DigitSide : Neutral;
+        }
+        return Kinds.GetOrAdd(codePoint, point =>
+        {
+            if (point == Data.LeftToRightMark)
+            {
+                return Left;
+            }
+            if (Data.RightToLeftMarks.Contains(point) || TextData.InRanges(point, Data.RightToLeft))
+            {
+                return Right;
+            }
+            // By what it is read as: a letter of any script is set from the left, and so is a sign that is read as one
+            var letter = false;
+            var digits = true;
+            var any = false;
+            foreach (var c in Js.Chars(Fold(FromCodePoint(point))))
+            {
+                any = true;
+                var cp = Js.CodePoint(c);
+                if (!(c.Length == 1 && c[0] >= '0' && c[0] <= '9'))
+                {
+                    digits = false;
+                }
+                if ((c.Length == 1 && c[0] >= 'a' && c[0] <= 'z') || (cp >= 0x80 && !TextData.InRanges(cp, Data.Separators) && !IsMark(cp)))
+                {
+                    letter = true;
+                }
+            }
+            return !any ? Neutral : letter ? Left : digits ? DigitSide : Neutral;
+        });
+    }
+
+    private readonly struct Segment(int from, int to, int side)
+    {
+        public int From { get; } = from;
+
+        public int To { get; } = to;
+
+        public int Side { get; } = side;
+    }
+
+    /// <summary>One line cut into its parts, with the side of its first strong character and the number of parts.</summary>
+    private static (List<Segment> Segments, int First, int Parts) SegmentsOf(List<int> line, bool[]? neutral, int offset)
+    {
+        var sides = new int[line.Count];
+        var first = Neutral;
+        for (var i = 0; i < line.Count; i++)
+        {
+            var kind = neutral is not null && neutral[offset + i] ? Neutral : KindOf(line[i]);
+            sides[i] = kind;
+            if (first == Neutral && (kind == Left || kind == Right))
+            {
+                first = kind;
+            }
+        }
+        var last = first == Neutral ? Left : first;
+        for (var i = 0; i < line.Count; i++)
+        {
+            var point = line[i];
+            if (i > 0 && point >= 0x300 && IsMark(point))
+            {
+                sides[i] = sides[i - 1];
+            }
+            else if (sides[i] == DigitSide)
+            {
+                sides[i] = last;
+            }
+            else if (sides[i] != Neutral)
+            {
+                last = sides[i];
+            }
+        }
+        var segments = new List<Segment>();
+        var parts = 0;
+        var at = 0;
+        while (at < line.Count)
+        {
+            if (sides[at] == Neutral)
+            {
+                var stop = at;
+                while (stop < line.Count && sides[stop] == Neutral)
+                {
+                    stop++;
+                }
+                segments.Add(new Segment(at, stop, Neutral));
+                at = stop;
+                continue;
+            }
+            var side = sides[at];
+            var end = at + 1;
+            for (var next = end; next < line.Count; next++)
+            {
+                if (sides[next] == Neutral)
+                {
+                    continue;
+                }
+                if (sides[next] != side)
+                {
+                    break;
+                }
+                end = next + 1;
+            }
+            segments.Add(new Segment(at, end, side));
+            parts++;
+            at = end;
+        }
+        return (segments, first, parts);
+    }
+
+    private sealed class Unit
+    {
+        public List<int> Points { get; } = [];
+
+        public bool Digit { get; set; }
+
+        public bool Joiner { get; set; }
+    }
+
+    /// <summary>A right-to-left part as a screen sets it, read from the left: its characters in reverse, with every number kept as it is.</summary>
+    private static List<int> Mirrored(List<int> part)
+    {
+        var units = new List<Unit>();
+        foreach (var point in part)
+        {
+            var tail = units.Count > 0 ? units[units.Count - 1] : null;
+            if (tail is not null && point >= 0x80 && (IsMark(point) || TextData.InRanges(point, Data.FoldRemove)))
+            {
+                tail.Points.Add(point);
+            }
+            else
+            {
+                var unit = new Unit { Digit = DigitLike(point), Joiner = point < 0x80 && Data.NumberJoiners.Contains(((char)point).ToString()) };
+                unit.Points.Add(point);
+                units.Add(unit);
+            }
+        }
+        var atoms = new List<List<int>>();
+        for (var i = 0; i < units.Count; i++)
+        {
+            var unit = units[i];
+            var before = i > 0 ? units[i - 1] : null;
+            var twoBefore = i > 1 ? units[i - 2] : null;
+            var after = i + 1 < units.Count ? units[i + 1] : null;
+            var tail = atoms.Count > 0 ? atoms[atoms.Count - 1] : null;
+            var joins = (unit.Digit && before is not null && (before.Digit || (before.Joiner && twoBefore?.Digit == true))) || (unit.Joiner && before?.Digit == true && after?.Digit == true);
+            if (joins && tail is not null)
+            {
+                tail.AddRange(unit.Points);
+            }
+            else
+            {
+                atoms.Add([.. unit.Points]);
+            }
+        }
+        var output = new List<int>(part.Count);
+        for (var i = atoms.Count - 1; i >= 0; i--)
+        {
+            output.AddRange(atoms[i]);
+        }
+        return output;
+    }
+
+    /// <summary>The orders a text with right-to-left characters is read in besides the one it was sent in.</summary>
+    public sealed class DisplayOrders(List<string> fromLeft, List<string> fromRight)
+    {
+        /// <summary>The text as an eye reads it from the left, in the orders that differ.</summary>
+        public IReadOnlyList<string> FromLeft { get; } = fromLeft;
+
+        /// <summary>The text as an eye reads it from the right, where that differs from the order it was sent in.</summary>
+        public IReadOnlyList<string> FromRight { get; } = fromRight;
+    }
+
+    private static string TextOf(List<int> points)
+    {
+        var output = new StringBuilder(points.Count);
+        foreach (var point in points)
+        {
+            Append(output, point);
+        }
+        return output.ToString();
+    }
+
+    /// <summary>
+    /// The orders a screen shows a text in. A screen sets every line by itself. <paramref name="neutral"/> marks
+    /// characters that take no side (by code point index).
+    /// </summary>
+    public static DisplayOrders ShownOrders(string value, bool[]? neutral = null)
+    {
+        var points = CodePoints(value);
+        var output = new List<int>[] { [], [], [], [], [] };
+        var start = 0;
+        for (var at = 0; at <= points.Count; at++)
+        {
+            var end = at == points.Count || Data.LineEnds.Contains(FromCodePoint(points[at]));
+            if (!end)
+            {
+                continue;
+            }
+            var line = points.GetRange(start, at - start);
+            var (segments, first, parts) = SegmentsOf(line, neutral, start);
+            List<int> Piece(Segment segment, bool mirror)
+            {
+                var part = line.GetRange(segment.From, segment.To - segment.From);
+                return mirror && segment.Side == Right ? Mirrored(part) : part;
+            }
+            void Write(List<int> target, bool turn, bool mirror)
+            {
+                if (turn && parts >= 2)
+                {
+                    for (var i = segments.Count - 1; i >= 0; i--)
+                    {
+                        target.AddRange(Piece(segments[i], mirror));
+                    }
+                }
+                else
+                {
+                    foreach (var segment in segments)
+                    {
+                        target.AddRange(Piece(segment, mirror));
+                    }
+                }
+            }
+            Write(output[0], first == Right, true);
+            Write(output[1], false, true);
+            Write(output[2], true, true);
+            Write(output[3], first == Left, false);
+            Write(output[4], true, false);
+            if (at < points.Count)
+            {
+                foreach (var target in output)
+                {
+                    target.Add(points[at]);
+                }
+            }
+            start = at + 1;
+        }
+        var texts = output.Select(TextOf).ToList();
+        var fromLeft = new List<string>();
+        foreach (var item in texts.Take(3))
+        {
+            if (!fromLeft.Contains(item))
+            {
+                fromLeft.Add(item);
+            }
+        }
+        var fromRight = new List<string>();
+        foreach (var item in texts.Skip(3))
+        {
+            if (item != value && !fromRight.Contains(item))
+            {
+                fromRight.Add(item);
+            }
+        }
+        return new DisplayOrders(fromLeft, fromRight);
     }
 
     // WORDS
@@ -226,22 +518,58 @@ public static class TextRules
         /// <summary>The sentence part this word is in ends with a question mark.</summary>
         public bool Question { get; set; }
 
+        /// <summary>The name of the placeholder this word is: a place a phone fills in, and no word of the text.</summary>
+        public string? Placeholder { get; set; }
+
         public Token Copy() => (Token)MemberwiseClone();
     }
 
     private static Token? TokenAt(List<Token> stream, int index) => index >= 0 && index < stream.Count ? stream[index] : null;
 
+    /// <summary>One past the <c>}</c> of the placeholder that starts at <paramref name="at"/>, with its name; else null.</summary>
+    private static (int End, string Name)? PlaceholderAt(List<string> chars, int at)
+    {
+        if (At(chars, at) != "{")
+        {
+            return null;
+        }
+        foreach (var name in Data.Placeholders)
+        {
+            if (At(chars, at + name.Length + 1) != "}")
+            {
+                continue;
+            }
+            var same = true;
+            for (var i = 0; i < name.Length && same; i++)
+            {
+                same = At(chars, at + 1 + i) == name[i].ToString();
+            }
+            if (same)
+            {
+                return (at + name.Length + 2, name);
+            }
+        }
+        return null;
+    }
+
+    /// <summary>True for a word character from U+0080 that isn't a mark.</summary>
+    private static bool IsForeign(string c)
+    {
+        var codePoint = Js.CodePoint(c);
+        return codePoint >= 0x80 && !TextData.InRanges(codePoint, Data.Separators) && !IsMark(codePoint);
+    }
+
     /// <summary>
-    /// The words of a folded text, with what stands between them. A word is a run of ASCII letters and digits and of
-    /// characters from U+0080 that aren't separators; with <paramref name="keepSigns"/>, a run of <c>@ $ ! |</c> with an
-    /// ASCII letter or digit on both sides is part of the word. A sentence part ends at a clause end that doesn't have a
-    /// word character directly on both sides, and at a blank line. One line break is a space.
+    /// The words of a folded text, with what stands between them. With <paramref name="latin"/> (the Latin reading), a
+    /// word also ends where an ASCII letter or digit meets a letter of another script, and a word of one such letter is
+    /// no word. A placeholder is one word, which matches no entry.
     /// </summary>
-    private static List<Token> Tokens(string folded, bool keepSigns)
+    private static List<Token> Tokens(string folded, bool keepSigns, bool latin = false)
     {
         var chars = Js.Chars(folded);
         var output = new List<Token>();
         var current = new StringBuilder();
+        var foreign = false;
         var pendingBreak = false;
         var pendingComma = false;
         var clauseStart = 0;
@@ -254,7 +582,8 @@ public static class TextRules
             }
             var raw = current.ToString();
             var bare = WithoutMarks(raw);
-            if (bare.Length > 0)
+            var length = SigningText.CodePointLength(bare);
+            if (bare.Length > 0 && !(latin && foreign && length == 1))
             {
                 if (pendingBreak)
                 {
@@ -277,8 +606,41 @@ public static class TextRules
         for (var i = 0; i < chars.Count; i++)
         {
             var c = chars[i];
+            var filled = c == "{" ? PlaceholderAt(chars, i) : null;
+            if (filled is { } placeholder)
+            {
+                Flush();
+                var word = "{" + placeholder.Name + "}";
+                if (pendingBreak)
+                {
+                    clauseStart = output.Count;
+                }
+                output.Add(new Token
+                {
+                    Raw = word,
+                    Bare = word,
+                    Key = word,
+                    BreakBefore = pendingBreak && output.Count > 0,
+                    CommaBefore = pendingComma && output.Count > 0,
+                    Placeholder = placeholder.Name,
+                });
+                pendingBreak = false;
+                pendingComma = false;
+                lineBreaks = 0;
+                i = placeholder.End - 1;
+                continue;
+            }
             if (IsWordChar(c))
             {
+                if (latin && !IsMark(Js.CodePoint(c)))
+                {
+                    var other = IsForeign(c);
+                    if (current.Length > 0 && other != foreign)
+                    {
+                        Flush();
+                    }
+                    foreign = other;
+                }
                 current.Append(c);
                 lineBreaks = 0;
                 continue;
@@ -380,19 +742,28 @@ public static class TextRules
         return joined ? output : null;
     }
 
-    /// <summary>The same words in reverse order: how a line set from right to left shows them.</summary>
-    private static List<Token> Reversed(List<Token> stream)
+    /// <summary>The readings of one folded text: with the signs inside words kept and as separators, each with single characters joined.</summary>
+    private static void ReadingsOf(string folded, bool latin, List<List<Token>> into)
     {
-        var output = new List<Token>(stream.Count);
-        for (var i = stream.Count - 1; i >= 0; i--)
+        var kept = Tokens(folded, true, latin);
+        var bases = new List<List<Token>> { kept };
+        if (kept.Any(token => Data.InnerSigns.Any(sign => token.Raw.IndexOf(sign, StringComparison.Ordinal) >= 0)))
         {
-            var copy = stream[i].Copy();
-            copy.BreakBefore = i < stream.Count - 1 && stream[i + 1].BreakBefore;
-            copy.CommaBefore = i < stream.Count - 1 && stream[i + 1].CommaBefore;
-            output.Add(copy);
+            bases.Add(Tokens(folded, false, latin));
         }
-        return output;
+        foreach (var stream in bases)
+        {
+            into.Add(stream);
+            var joined = JoinedSingles(stream);
+            if (joined is not null)
+            {
+                into.Add(joined);
+            }
+        }
     }
+
+    /// <summary>True when a folded text holds a letter or a digit of a script other than the Latin one.</summary>
+    private static bool HasForeign(string folded) => Js.Chars(folded).Any(c => Js.CodePoint(c) >= 0x80 && IsForeign(c));
 
     /// <summary>A text folded once, for the rules that look at it.</summary>
     internal sealed class PreparedText
@@ -415,14 +786,16 @@ public static class TextRules
         public int FoldedLength { get; }
 
         internal List<List<Token>>? Streams { get; set; }
+
+        internal DisplayOrders? Orders { get; set; }
     }
 
     internal static PreparedText Prepare(string value) => new(value);
 
     /// <summary>
-    /// Every way a text's words are read: as they are; with <c>@ $ ! |</c> between letters as separators instead of
-    /// letters, when that differs; each of those with runs of single characters joined, when there are any; and, for a
-    /// text that mixes directions, all of these in reverse.
+    /// Every way a text's words are read: as the text was sent; the same in the Latin reading, for a text that holds a
+    /// letter of another script; and, for a text with right-to-left characters, the same for every order a screen shows
+    /// it in.
     /// </summary>
     private static List<List<Token>> StreamsOf(PreparedText prepared)
     {
@@ -430,32 +803,44 @@ public static class TextRules
         {
             return prepared.Streams;
         }
-        var kept = Tokens(prepared.Folded, true);
-        var bases = new List<List<Token>> { kept };
-        var signs = kept.Any(token => Data.InnerSigns.Any(sign => token.Raw.IndexOf(sign, StringComparison.Ordinal) >= 0));
-        if (signs)
-        {
-            bases.Add(Tokens(prepared.Folded, false));
-        }
         var streams = new List<List<Token>>();
-        foreach (var stream in bases)
-        {
-            streams.Add(stream);
-            var joined = JoinedSingles(stream);
-            if (joined is not null)
-            {
-                streams.Add(joined);
-            }
-        }
+        ReadingsOf(prepared.Folded, false, streams);
         if (prepared.Direction == "mixed")
         {
-            foreach (var stream in streams.ToList())
+            var orders = OrdersOf(prepared);
+            foreach (var folded in orders.FromLeft)
             {
-                streams.Add(Reversed(stream));
+                ReadingsOf(folded, true, streams);
             }
+            foreach (var folded in orders.FromRight)
+            {
+                ReadingsOf(folded, false, streams);
+            }
+        }
+        else if (HasForeign(prepared.Folded))
+        {
+            ReadingsOf(prepared.Folded, true, streams);
         }
         prepared.Streams = streams;
         return streams;
+    }
+
+    /// <summary>The orders a screen shows a text in, each folded. Empty for a text without right-to-left characters.</summary>
+    private static DisplayOrders OrdersOf(PreparedText prepared)
+    {
+        if (prepared.Orders is null)
+        {
+            if (prepared.Direction != "mixed")
+            {
+                prepared.Orders = new DisplayOrders([], []);
+            }
+            else
+            {
+                var orders = ShownOrders(prepared.Value);
+                prepared.Orders = new DisplayOrders(orders.FromLeft.Select(Fold).ToList(), orders.FromRight.Select(Fold).ToList());
+            }
+        }
+        return prepared.Orders;
     }
 
     // LIST ENTRIES
@@ -538,15 +923,17 @@ public static class TextRules
         return output;
     }
 
+    /// <summary>True for a placeholder whose value may be any few words (a name).</summary>
+    private static bool AnyWords(Token token) => token.Placeholder is not null && Data.PlaceholderValues.TryGetValue(token.Placeholder, out var value) && value.Words;
+
     private static bool Plural(string key, string want) =>
         key.Length > want.Length && key.StartsWith(want, StringComparison.Ordinal)
         && (key.Length == want.Length + 1 ? key.EndsWith("s", StringComparison.Ordinal) : key.Length == want.Length + 2 && key.EndsWith("es", StringComparison.Ordinal));
 
     /// <summary>
     /// One past the last word when the words of an entry stand at <paramref name="at"/>, inside one sentence part; else
-    /// -1. A loose word matches a text word with the same letters once marks are set aside and look-alikes are read as
-    /// letters; it may also be two neighbouring text words run together. With <paramref name="noun"/>, a final <c>s</c>
-    /// or <c>es</c> on the text word is allowed. An exact word matches only itself, marks included.
+    /// -1. A loose word may also be two neighbouring text words run together, or three when the middle one is short. A
+    /// placeholder whose value may be any words stands for any one word of an entry of several words.
     /// </summary>
     private static int WordsEnd(List<Token> stream, int at, Kind kind, List<string> raws, List<string> keys, bool noun, int index = 0)
     {
@@ -558,6 +945,10 @@ public static class TextRules
         if (token is null || (index > 0 && token.BreakBefore))
         {
             return -1;
+        }
+        if (token.Placeholder is not null)
+        {
+            return keys.Count >= 2 && AnyWords(token) ? WordsEnd(stream, at + 1, kind, raws, keys, noun, index + 1) : -1;
         }
         if (kind == Kind.Exact)
         {
@@ -573,18 +964,43 @@ public static class TextRules
             }
         }
         var next = TokenAt(stream, at + 1);
-        if (next is not null && !next.BreakBefore && !next.CommaBefore)
+        if (next is not null && !next.BreakBefore && !next.CommaBefore && next.Placeholder is null)
         {
             var key = token.Key + next.Key;
             if (key == want || (noun && Plural(key, want)))
             {
-                return WordsEnd(stream, at + 2, kind, raws, keys, noun, index + 1);
+                var end = WordsEnd(stream, at + 2, kind, raws, keys, noun, index + 1);
+                if (end >= 0)
+                {
+                    return end;
+                }
+            }
+            // Three neighbouring words, when the middle one is short: "pass wo rd"
+            if (JoinsThree(stream, at))
+            {
+                var three = key + stream[at + 2].Key;
+                if (three == want || (noun && Plural(three, want)))
+                {
+                    return WordsEnd(stream, at + 3, kind, raws, keys, noun, index + 1);
+                }
             }
         }
         return -1;
     }
 
     private static int WordsEnd(List<Token> stream, int at, Entry item, bool noun) => WordsEnd(stream, at, item.Kind, item.Raws, item.Keys, noun);
+
+    /// <summary>True when the words at <paramref name="at"/> and the two after it may be read as one.</summary>
+    private static bool JoinsThree(List<Token> stream, int at)
+    {
+        var middle = TokenAt(stream, at + 1);
+        var last = TokenAt(stream, at + 2);
+        if (middle is null || last is null || last.BreakBefore || last.CommaBefore || last.Placeholder is not null)
+        {
+            return false;
+        }
+        return SigningText.CodePointLength(middle.Bare) <= Data.JoinedMiddle;
+    }
 
     /// <summary>Entries by their first word, so a text is walked once whatever the length of the list.</summary>
     private sealed class Index<T>
@@ -594,12 +1010,19 @@ public static class TextRules
         private readonly Dictionary<string, List<T>> _exact = new(StringComparer.Ordinal);
         private readonly Dictionary<T, int> _order = [];
 
-        public Index(List<T> items, Func<T, Kind> kind, Func<T, string> firstRaw, Func<T, string> firstKey)
+        /// <summary>The entries of several words, in the order of the list: what a placeholder may be the first word of.</summary>
+        private readonly List<T> _several = [];
+
+        public Index(List<T> items, Func<T, Kind> kind, Func<T, string> firstRaw, Func<T, string> firstKey, Func<T, int> words)
         {
             Size = items.Count;
             foreach (var item in items)
             {
                 _order[item] = _order.Count;
+                if (words(item) >= 2)
+                {
+                    _several.Add(item);
+                }
                 var exact = kind(item) == Kind.Exact;
                 var map = exact ? _exact : _loose;
                 var first = exact ? firstRaw(item) : firstKey(item);
@@ -617,6 +1040,10 @@ public static class TextRules
         public List<T> Candidates(List<Token> stream, int at, bool noun)
         {
             var token = stream[at];
+            if (token.Placeholder is not null)
+            {
+                return AnyWords(token) ? _several : [];
+            }
             var output = new List<T>();
             void Add(string key, Dictionary<string, List<T>> map)
             {
@@ -635,9 +1062,13 @@ public static class TextRules
             Add(token.Raw, _exact);
             var keys = new List<string> { token.Key };
             var next = TokenAt(stream, at + 1);
-            if (next is not null && !next.BreakBefore && !next.CommaBefore)
+            if (next is not null && !next.BreakBefore && !next.CommaBefore && next.Placeholder is null)
             {
                 keys.Add(token.Key + next.Key);
+                if (JoinsThree(stream, at))
+                {
+                    keys.Add(token.Key + next.Key + stream[at + 2].Key);
+                }
             }
             foreach (var key in keys)
             {
@@ -659,7 +1090,7 @@ public static class TextRules
         }
     }
 
-    private static Index<Entry> EntryIndex(List<Entry> items) => new(items, e => e.Kind, e => e.Raws[0], e => e.Keys[0]);
+    private static Index<Entry> EntryIndex(List<Entry> items) => new(items, e => e.Kind, e => e.Raws[0], e => e.Keys[0], e => e.Keys.Count);
 
     /// <summary>Single words compared strictly: a plain entry by the word without its marks, an exact one marks and all.</summary>
     private sealed class WordSet
@@ -881,39 +1312,27 @@ public static class TextRules
     {
         public Index<Pattern> Requests { get; set; } = null!;
 
-        public HashSet<string> RequestKeys { get; } = new(StringComparer.Ordinal);
-
-        public HashSet<string> RequestRaws { get; } = new(StringComparer.Ordinal);
-
         public Index<Entry> After { get; set; } = null!;
 
         public List<Entry> Negations { get; set; } = [];
 
-        public WordSet Bridges { get; set; } = null!;
-
-        public WordSet VoidBefore { get; set; } = null!;
+        public List<Entry> SubjectNegations { get; set; } = [];
 
         public List<Entry> Conditions { get; set; } = [];
 
-        public WordSet Ask { get; set; } = null!;
+        public Dictionary<string, WordSet> Sets { get; } = new(StringComparer.Ordinal);
 
-        public WordSet Objects { get; set; } = null!;
-
-        public WordSet To { get; set; } = null!;
-
-        public WordSet Hostile { get; set; } = null!;
-
-        public WordSet Neutral { get; set; } = null!;
-
-        public WordSet Warnings { get; set; } = null!;
-
-        public WordSet VoidAfter { get; set; } = null!;
-
-        public WordSet FirstPerson { get; set; } = null!;
+        public WordSet this[string name] => Sets[name];
 
         /// <summary>This language's own words that are written with a mark and would otherwise read as a secret word without it.</summary>
         public HashSet<string> OwnMarked { get; } = new(StringComparer.Ordinal);
     }
+
+    private static readonly string[] WordSetNames =
+    [
+        "own", "secondPerson", "prepositions", "determiners", "pronouns", "auxiliaries", "linked", "particles", "conjunctions", "softeners", "emphasis", "voidBefore",
+        "ask", "objects", "to", "askingForms", "announcing", "hostile", "neutral", "warnings", "verdicts", "being", "articles", "refusals", "firstPerson",
+    ];
 
     /// <summary>The prepared rule against requests for secrets: built once from the settings, used for every text.</summary>
     public sealed class SecretRequestRules
@@ -949,28 +1368,11 @@ public static class TextRules
             {
                 secretWords.AddRange(own);
             }
-            var requests = words.Requests.Concat(extraRequestList).Select(MakePattern).Where(p => p is not null).Select(p => p!).ToList();
+            var requests = words["requests"].Concat(extraRequestList).Select(MakePattern).Where(p => p is not null).Select(p => p!).ToList();
             var group = new RequestGroup();
-            foreach (var item in requests)
+            foreach (var name in new[] { "requests", "after", "negations", "auxiliaries", "linked", "conjunctions", "softeners", "conditions" })
             {
-                foreach (var part in item.Parts)
-                {
-                    for (var i = 0; i < part.Keys.Count; i++)
-                    {
-                        if (part.Kind == Kind.Exact)
-                        {
-                            group.RequestRaws.Add(part.Raws[i]);
-                        }
-                        else
-                        {
-                            group.RequestKeys.Add(part.Keys[i]);
-                        }
-                    }
-                }
-            }
-            foreach (var list in new[] { words.Requests, words.After, words.Negations, words.Bridges, words.Conditions })
-            {
-                foreach (var item in Entries(list))
+                foreach (var item in Entries(words[name]))
                 {
                     if (item.Kind == Kind.Exact && item.Raws.Count == 1 && item.Raws[0] != item.Bares[0])
                     {
@@ -978,32 +1380,88 @@ public static class TextRules
                     }
                 }
             }
-            group.Requests = new Index<Pattern>(requests, p => p.Kind, p => p.Raws[0], p => p.Keys[0]);
-            group.After = EntryIndex(Entries(words.After).Where(e => e.Kind != Kind.Unspaced).ToList());
-            group.Negations = Entries(words.Negations).Where(e => e.Kind != Kind.Unspaced).ToList();
-            group.Bridges = new WordSet(words.Bridges);
-            group.VoidBefore = new WordSet(words.VoidBefore);
-            group.Conditions = Entries(words.Conditions).Where(e => e.Kind != Kind.Unspaced).ToList();
-            group.Ask = new WordSet(words.Ask);
-            group.Objects = new WordSet(words.Objects);
-            group.To = new WordSet(words.To);
-            group.Hostile = new WordSet(words.Hostile);
-            group.Neutral = new WordSet(words.Neutral);
-            group.Warnings = new WordSet(words.Warnings);
-            group.VoidAfter = new WordSet(words.VoidAfter);
-            group.FirstPerson = new WordSet(words.FirstPerson);
+            List<Entry> Several(string name) => Entries(words[name]).Where(e => e.Kind != Kind.Unspaced).ToList();
+            group.Requests = new Index<Pattern>(requests, p => p.Kind, p => p.Raws[0], p => p.Keys[0], p => p.Keys.Count);
+            group.After = EntryIndex(Several("after"));
+            group.Negations = Several("negations");
+            group.SubjectNegations = Several("subjectNegations");
+            group.Conditions = Several("conditions");
+            foreach (var name in WordSetNames)
+            {
+                group.Sets[name] = new WordSet(words[name]);
+            }
             groups.Add(group);
         }
         var secrets = groups.Count == 0 ? [] : Entries(secretWords.Concat(extraSecrets)).Where(e => e.Kind != Kind.Unspaced).ToList();
         return new SecretRequestRules(groups, EntryIndex(secrets));
     }
 
-    private static bool IsRequestWord(RequestGroup group, Token token) => group.RequestKeys.Contains(token.Key) || group.RequestRaws.Contains(token.Raw);
-
-    /// <summary>Where a negation that reaches the word at <paramref name="at"/> starts, or -1.</summary>
-    private static int NegationBefore(RequestGroup group, List<Token> stream, int at)
+    /// <summary>The request entries of one group as they stand in one reading.</summary>
+    private sealed class Requests(int length)
     {
-        for (int i = at - 1, steps = 0; i >= 0 && steps < Data.NegationReach; i--, steps++)
+        /// <summary>For each word, one past the last word of the longest request entry that starts there (0: none).</summary>
+        public int[] Ends { get; } = new int[length];
+
+        /// <summary>For each word that such an entry ends on, where the entry starts (-1: none).</summary>
+        public int[] StartOf { get; } = Enumerable.Repeat(-1, length).ToArray();
+
+        public Pattern?[] Found { get; } = new Pattern?[length];
+    }
+
+    private static Requests RequestsOf(RequestGroup group, List<Token> stream)
+    {
+        var output = new Requests(stream.Count);
+        for (var at = 0; at < stream.Count; at++)
+        {
+            Pattern? best = null;
+            var bestEnd = -1;
+            foreach (var request in group.Requests.Candidates(stream, at, false))
+            {
+                var end = PatternEnd(stream, request, at);
+                if (end >= 0 && (best is null || request.Words > best.Words))
+                {
+                    best = request;
+                    bestEnd = end;
+                }
+            }
+            if (best is null)
+            {
+                continue;
+            }
+            output.Ends[at] = bestEnd;
+            output.Found[at] = best;
+            if (output.StartOf[bestEnd - 1] == -1)
+            {
+                output.StartOf[bestEnd - 1] = at;
+            }
+        }
+        return output;
+    }
+
+    /// <summary>Where a negation that ends on the word at <paramref name="end"/> starts, or -1.</summary>
+    private static int NegationEnding(RequestGroup group, List<Token> stream, int end)
+    {
+        foreach (var negation in group.Negations)
+        {
+            var start = end - negation.Bares.Count + 1;
+            if (!StrictAt(stream, start, negation))
+            {
+                continue;
+            }
+            var voided = start > 0 && !stream[start].BreakBefore && group["voidBefore"].Has(stream[start - 1]);
+            if (!voided)
+            {
+                return start;
+            }
+        }
+        return -1;
+    }
+
+    /// <summary>Where a negation that reaches the word at <paramref name="at"/> starts, or -1, through the words of one verb group.</summary>
+    private static int NegationBefore(RequestGroup group, List<Token> stream, int at, Requests requests)
+    {
+        var i = at - 1;
+        for (var steps = 0; i >= 0 && steps < Data.NegationReach; steps++)
         {
             var next = stream[i + 1];
             var current = stream[i];
@@ -1011,28 +1469,100 @@ public static class TextRules
             {
                 return -1;
             }
-            if (next.CommaBefore && !IsRequestWord(group, current))
+            var start = NegationEnding(group, stream, i);
+            var entryStart = requests.StartOf[i];
+            var coordinated = entryStart >= 0 && (next.CommaBefore || group["conjunctions"].Has(next));
+            if (next.CommaBefore && !coordinated && !(start >= 0 && group["emphasis"].Has(next)))
             {
                 return -1;
             }
-            foreach (var negation in group.Negations)
+            if (start >= 0)
             {
-                var start = i - negation.Bares.Count + 1;
-                if (!StrictAt(stream, start, negation))
+                return start;
+            }
+            if (coordinated)
+            {
+                i = entryStart - 1;
+                continue;
+            }
+            if (group["auxiliaries"].Has(current))
+            {
+                i--;
+                continue;
+            }
+            if (group["linked"].Has(current))
+            {
+                var j = i + 1;
+                while (j < at && !stream[j].BreakBefore && (group["linked"].Has(stream[j]) || group["particles"].Has(stream[j])))
                 {
+                    j++;
+                }
+                if (j < at && (group["to"].Has(stream[j]) || group["conjunctions"].Has(stream[j])))
+                {
+                    i--;
                     continue;
                 }
-                // "why not", "why don't you": a suggestion, not a negation
-                var voided = start > 0 && !stream[start].BreakBefore && group.VoidBefore.Has(stream[start - 1]);
-                if (!voided)
+            }
+            if (group["conjunctions"].Has(current) && (requests.Ends[i + 1] > 0 || group["ask"].Has(next)))
+            {
+                i--;
+                continue;
+            }
+            if (group["softeners"].Has(current) && i > 0 && !current.BreakBefore
+                && (NegationEnding(group, stream, i - 1) >= 0 || group["auxiliaries"].Has(stream[i - 1]) || group["to"].Has(stream[i - 1])))
+            {
+                i--;
+                continue;
+            }
+            // The noun of a negation that is the one who acts, directly before the first auxiliary of the verb group
+            if (!group["auxiliaries"].Has(next) || current.CommaBefore)
+            {
+                return -1;
+            }
+            return SubjectNegation(group, stream, i);
+        }
+        return -1;
+    }
+
+    /// <summary>Where the negation starts whose noun is the word at <paramref name="noun"/>, or -1.</summary>
+    private static int SubjectNegation(RequestGroup group, List<Token> stream, int noun)
+    {
+        // A pronoun is no noun: "no we will ask you" is "no", and then a sentence of its own
+        if (group["pronouns"].Has(stream[noun]) || group["firstPerson"].Has(stream[noun]))
+        {
+            return -1;
+        }
+        int Ending(int end)
+        {
+            if (end < 0 || stream[end + 1].BreakBefore || stream[end + 1].CommaBefore)
+            {
+                return -1;
+            }
+            foreach (var negation in group.SubjectNegations)
+            {
+                var start = end - negation.Bares.Count + 1;
+                if (StrictAt(stream, start, negation))
                 {
                     return start;
                 }
             }
-            if (!group.Bridges.Has(current) && !IsRequestWord(group, current))
-            {
-                return -1;
-            }
+            return -1;
+        }
+        // "no agent will"
+        var direct = Ending(noun - 1);
+        if (direct >= 0)
+        {
+            return direct;
+        }
+        // "no one from PayEase will", "nobody at the bank will"
+        var before = noun - 1;
+        if (before >= 1 && !stream[noun].BreakBefore && !stream[noun].CommaBefore && group["determiners"].Has(stream[before]))
+        {
+            before--;
+        }
+        if (before >= 1 && !stream[before + 1].BreakBefore && !stream[before + 1].CommaBefore && group["prepositions"].Has(stream[before]))
+        {
+            return Ending(before - 1);
         }
         return -1;
     }
@@ -1058,42 +1588,51 @@ public static class TextRules
         return false;
     }
 
-    /// <summary>True when the word at <paramref name="at"/> is negated, and the negation isn't part of a threat.</summary>
-    private static bool Negated(RequestGroup group, List<Token> stream, int at)
+    /// <summary>True when the word at <paramref name="at"/> is negated, and no condition word stands left of the negation.</summary>
+    private static bool Negated(RequestGroup group, List<Token> stream, int at, Requests requests)
     {
-        var start = NegationBefore(group, stream, at);
+        var start = NegationBefore(group, stream, at, requests);
         return start >= 0 && !ConditionBefore(group, stream, start);
     }
-
-    private static bool NegationEndingAt(RequestGroup group, List<Token> stream, int end) =>
-        group.Negations.Any(negation => StrictAt(stream, end - negation.Bares.Count + 1, negation));
 
     /// <summary>True when a warning stands in the words <paramref name="from"/> up to <paramref name="to"/>.</summary>
     private static bool WarningIn(RequestGroup group, List<Token> stream, int from, int to)
     {
-        for (var i = Math.Max(0, from); i < to && i < stream.Count; i++)
+        var negation = false;
+        var first = Math.Max(0, from);
+        bool Open(int index) => index < stream.Count && !stream[index].BreakBefore && !stream[index].CommaBefore;
+        for (var i = first; i < to && i < stream.Count; i++)
         {
             var token = stream[i];
-            if (group.Warnings.Has(token))
+            if (group["warnings"].Has(token) && !negation)
             {
-                var before = i > 0 && !token.BreakBefore && NegationEndingAt(group, stream, i - 1);
-                if (!before)
+                return true;
+            }
+            if (group["verdicts"].Has(token) && i > first && !token.BreakBefore && !token.CommaBefore)
+            {
+                var one = stream[i - 1];
+                if (group["being"].Has(one))
+                {
+                    return true;
+                }
+                if (group["articles"].Has(one) && i - 1 > first && !one.BreakBefore && !one.CommaBefore && group["being"].Has(stream[i - 2]))
                 {
                     return true;
                 }
             }
-            foreach (var negation in group.Negations)
+            foreach (var entry in group.Negations)
             {
-                if (!StrictAt(stream, i, negation))
+                if (!StrictAt(stream, i, entry))
                 {
                     continue;
                 }
-                var end = i + negation.Bares.Count;
-                var one = TokenAt(stream, end);
-                var two = TokenAt(stream, end + 1);
-                var voided = (one is not null && !one.BreakBefore && group.VoidAfter.Has(one))
-                    || (one is not null && two is not null && !one.BreakBefore && !two.BreakBefore && group.VoidAfter.Has(two));
-                if (!voided)
+                negation = true;
+                var next = i + entry.Bares.Count;
+                for (var passed = 0; passed < 2 && Open(next) && (group["auxiliaries"].Has(stream[next]) || group["softeners"].Has(stream[next])); passed++)
+                {
+                    next++;
+                }
+                if (Open(next) && group["refusals"].Has(stream[next]))
                 {
                     return true;
                 }
@@ -1102,45 +1641,112 @@ public static class TextRules
         return false;
     }
 
-    /// <summary>True when the request at <paramref name="at"/> is someone else's, reported in a warning.</summary>
-    private static bool Reported(RequestGroup group, List<Token> stream, int at, int secretEnd)
+    /// <summary>True when the hostile word at <paramref name="subject"/> is the one who asks with the word at <paramref name="ask"/>.</summary>
+    private static bool AsksWith(RequestGroup group, List<Token> stream, int subject, int ask)
     {
-        if (at < 2 || stream[at].BreakBefore || !group.To.Has(stream[at - 1]))
+        for (var k = subject + 1; k <= ask; k++)
         {
-            return false;
-        }
-        var i = at - 2;
-        bool Skippable(Token? token) => group.Objects.Has(token) || group.Bridges.Has(token);
-        while (i >= 0 && !stream[i + 1].BreakBefore && !group.Ask.Has(stream[i]) && Skippable(stream[i]))
-        {
-            i--;
-        }
-        if (i < 0 || stream[i + 1].BreakBefore || !group.Ask.Has(stream[i]))
-        {
-            return false;
-        }
-        for (var j = i + 1; j < at; j++)
-        {
-            if (group.FirstPerson.Has(stream[j]))
+            if (stream[k].CommaBefore)
             {
                 return false;
             }
         }
-        for (var j = i - 1; j >= 0 && j >= i - Data.ReportReach; j--)
+        var at = subject + 1;
+        while (at < ask && group["auxiliaries"].Has(stream[at]))
         {
-            if (stream[j + 1].BreakBefore || group.FirstPerson.Has(stream[j]))
+            at++;
+        }
+        if (at == ask)
+        {
+            return true;
+        }
+        if (!group["neutral"].Has(stream[at]) || !group["conjunctions"].Has(stream[ask - 1]) || ask - 1 - (at + 1) > 3)
+        {
+            return false;
+        }
+        for (var j = at + 1; j < ask - 1; j++)
+        {
+            if (group["firstPerson"].Has(stream[j]))
             {
                 return false;
             }
-            if (group.Hostile.Has(stream[j]))
+        }
+        return true;
+    }
+
+    /// <summary>True when the request that starts at <paramref name="at"/> and ends before <paramref name="end"/> is someone else's, reported in a warning.</summary>
+    private static bool Reported(RequestGroup group, List<Token> stream, int at, int end, int secretEnd)
+    {
+        // The asking word: one of the request entry's own words, or the one left of the `to` word before the request
+        var ask = -1;
+        for (var j = at; j < end && ask < 0; j++)
+        {
+            if (group["ask"].Has(stream[j]))
             {
-                return true;
+                ask = j;
             }
-            if (!group.Neutral.Has(stream[j]))
+        }
+        if (ask < 0)
+        {
+            if (at < 2 || stream[at].BreakBefore || !group["to"].Has(stream[at - 1]))
+            {
+                return false;
+            }
+            bool Skippable(Token? token) =>
+                group["objects"].Has(token) || group["auxiliaries"].Has(token) || group["linked"].Has(token) || group["conjunctions"].Has(token) || group["softeners"].Has(token);
+            var i = at - 2;
+            while (i >= 0 && !stream[i + 1].BreakBefore && !group["ask"].Has(stream[i]) && Skippable(stream[i]))
+            {
+                i--;
+            }
+            if (i < 0 || stream[i + 1].BreakBefore || !group["ask"].Has(stream[i]))
+            {
+                return false;
+            }
+            for (var j = i + 1; j < at; j++)
+            {
+                if (group["firstPerson"].Has(stream[j]))
+                {
+                    return false;
+                }
+            }
+            ask = i;
+        }
+        // Who asks: looked for up to a few words left of the asking word
+        var announced = false;
+        for (var j = ask - 1; j >= 0 && j >= ask - Data.ReportReach; j--)
+        {
+            var token = stream[j];
+            if (stream[j + 1].BreakBefore || group["firstPerson"].Has(token))
+            {
+                return false;
+            }
+            if (group["announcing"].Has(token))
+            {
+                announced = true;
+            }
+            if (group["hostile"].Has(token))
+            {
+                if (AsksWith(group, stream, j, ask))
+                {
+                    return true;
+                }
+                continue;
+            }
+            if (!group["neutral"].Has(token))
             {
                 continue;
             }
-            // The start of the sentence part the subject is in
+            // Right after an auxiliary it is a verb ("may call", "will text"), and who asks stands further left
+            if (j > 0 && !token.BreakBefore && group["auxiliaries"].Has(stream[j - 1]))
+            {
+                continue;
+            }
+            // Somebody will ask: an announcement, whatever is said around it
+            if (announced)
+            {
+                return false;
+            }
             var partStart = j;
             while (partStart > 0 && !stream[partStart].BreakBefore)
             {
@@ -1155,9 +1761,33 @@ public static class TextRules
             {
                 partEnd++;
             }
-            return ConditionBefore(group, stream, j) && WarningIn(group, stream, secretEnd, Math.Min(partEnd, secretEnd + Data.WarningReach));
+            var general = group["askingForms"].Has(stream[ask]) || ConditionBefore(group, stream, j);
+            return general && WarningIn(group, stream, secretEnd, Math.Min(partEnd, secretEnd + Data.WarningReach));
         }
         return false;
+    }
+
+    /// <summary>True when the request says what the reader needs, and so asks nothing ("you'll need your PIN to pay").</summary>
+    private static bool ReadersOwn(RequestGroup group, List<Token> stream, int at, int end)
+    {
+        var own = false;
+        for (var j = at; j < end; j++)
+        {
+            if (group["own"].Has(stream[j]))
+            {
+                own = true;
+            }
+        }
+        if (!own)
+        {
+            return false;
+        }
+        var i = at - 1;
+        while (i >= 0 && !stream[i + 1].BreakBefore && !stream[i + 1].CommaBefore && group["auxiliaries"].Has(stream[i]))
+        {
+            i--;
+        }
+        return i >= 0 && !stream[i + 1].BreakBefore && !stream[i + 1].CommaBefore && group["secondPerson"].Has(stream[i]);
     }
 
     private sealed class Found(string value, bool excused)
@@ -1178,8 +1808,8 @@ public static class TextRules
 
     /// <summary>
     /// The requests for secrets in a text: a request word followed, within a few words and inside one sentence part, by
-    /// a secret word; unless the request is negated, is someone else's reported in a warning, or stands inside an allowed
-    /// phrase. Each is returned once, as <c>&lt;request word&gt; \u2026 &lt;secret word&gt;</c> in the lists' own spelling.
+    /// a secret word; unless the request is negated, is someone else's reported in a warning, says what the reader needs,
+    /// or stands inside an allowed phrase. Each is returned once, as <c>&lt;request word&gt; … &lt;secret word&gt;</c>.
     /// </summary>
     public static List<string> SecretRequests(string text, SecretRequestRules rules, WordList list) => SecretRequests(Prepare(text), rules, list);
 
@@ -1206,6 +1836,7 @@ public static class TextRules
                 earlier.Excused = true;
             }
         }
+        const string Ellipsis = " … ";
         for (var index = 0; index < streams.Count; index++)
         {
             var stream = streams[index];
@@ -1230,25 +1861,49 @@ public static class TextRules
                 continue;
             }
             var covered = AllowedRanges(stream, list);
-            bool Excused(RequestGroup group, int at, int from, int to) =>
-                Inside(from, to, covered) || (!stream[at].Question && Negated(group, stream, at)) || Reported(group, stream, at, to);
+            // A value a phone fills in is not signed and may be any few words: it is read as a word that asks. Nothing
+            // excuses it but an allowed phrase
+            for (var at = 0; at < stream.Count; at++)
+            {
+                var name = stream[at].Placeholder;
+                if (name is null || !(Data.PlaceholderValues.TryGetValue(name, out var value) && value.Words))
+                {
+                    continue;
+                }
+                for (var start = at + 1; start <= at + 1 + Data.RequestReach && start < stream.Count; start++)
+                {
+                    if (stream[start].BreakBefore)
+                    {
+                        break;
+                    }
+                    if (!secretsAt.TryGetValue(start, out var secret))
+                    {
+                        continue;
+                    }
+                    Note(index + ":" + at + ":value", "{" + name + "}" + Ellipsis + secret.Written, Inside(at, secret.End, covered));
+                    break;
+                }
+            }
             foreach (RequestGroup group in rules.Groups)
             {
+                var requests = RequestsOf(group, stream);
+                bool Excused(int at, int end, int to) =>
+                    Inside(at, to, covered) || (!stream[at].Question && Negated(group, stream, at, requests)) || Reported(group, stream, at, end, to) || ReadersOwn(group, stream, at, end);
                 for (var at = 0; at < stream.Count; at++)
                 {
-                    // The longest request entry that starts here
-                    Pattern? best = null;
-                    var bestEnd = -1;
-                    foreach (var request in group.Requests.Candidates(stream, at, false))
-                    {
-                        var end = PatternEnd(stream, request, at);
-                        if (end >= 0 && (best is null || request.Words > best.Words))
-                        {
-                            best = request;
-                            bestEnd = end;
-                        }
-                    }
+                    var bestEnd = requests.Ends[at];
+                    var best = requests.Found[at];
                     if (best is null)
+                    {
+                        continue;
+                    }
+                    // An entry that a placeholder stands in for a word of is the same request as the placeholder's own
+                    var known = false;
+                    for (var j = at; j < bestEnd && !known; j++)
+                    {
+                        known = stream[j].Placeholder is not null && found.ContainsKey(index + ":" + j + ":value");
+                    }
+                    if (known)
                     {
                         continue;
                     }
@@ -1262,7 +1917,7 @@ public static class TextRules
                         {
                             continue;
                         }
-                        Note(index + ":" + at, best.Written + " \u2026 " + secret.Written, Excused(group, at, at, secret.End));
+                        Note(index + ":" + at, best.Written + Ellipsis + secret.Written, Excused(at, bestEnd, secret.End));
                         break;
                     }
                 }
@@ -1299,7 +1954,7 @@ public static class TextRules
                         {
                             continue;
                         }
-                        Note(index + ":" + start + ":after", secret.Written + " \u2026 " + matched.Written, Excused(group, start, start, end));
+                        Note(index + ":" + start + ":after", secret.Written + Ellipsis + matched.Written, Excused(start, secret.End, end));
                         break;
                     }
                 }
@@ -1376,6 +2031,10 @@ public static class TextRules
 
     private static bool InRange(string value, long low, long high)
     {
+        if (value.Length == 0 || value.Length > 18)
+        {
+            return false;
+        }
         var number = long.Parse(value, System.Globalization.CultureInfo.InvariantCulture);
         return number >= low && number <= high;
     }
@@ -1399,6 +2058,45 @@ public static class TextRules
             return (InRange(a, 1, 31) && InRange(b, 1, 12)) || (InRange(a, 1, 12) && InRange(b, 1, 31));
         }
         return Year(a) && Short(b) && Short(c) && InRange(b, 1, 12) && InRange(c, 1, 31);
+    }
+
+    /// <summary><c>8:00</c>, <c>08:00</c>, <c>23:59:59</c>: an hour, then minutes, then perhaps seconds, joined by colons.</summary>
+    private static bool IsTime(List<string> groups, List<string> separators)
+    {
+        if (groups.Count != 2 && groups.Count != 3)
+        {
+            return false;
+        }
+        var hour = groups[0];
+        if (hour.Length > 2 || !InRange(hour, 0, 23))
+        {
+            return false;
+        }
+        return groups.Skip(1).All(group => group.Length == 2 && InRange(group, 0, 59)) && separators.All(separator => separator == ":");
+    }
+
+    /// <summary>A date, a time, or two of them side by side.</summary>
+    private static bool IsDatesAndTimes(List<string> groups, List<string> separators)
+    {
+        bool Piece(int from, int to) =>
+            IsDate(groups.GetRange(from, to - from)) || IsTime(groups.GetRange(from, to - from), separators.Skip(from).Take(Math.Max(0, to - 1 - from)).ToList());
+        foreach (var first in new[] { 2, 3 })
+        {
+            if (first > groups.Count || !Piece(0, first))
+            {
+                continue;
+            }
+            if (first == groups.Count)
+            {
+                return true;
+            }
+            var rest = groups.Count - first;
+            if ((rest == 2 || rest == 3) && Piece(first, groups.Count))
+            {
+                return true;
+            }
+        }
+        return false;
     }
 
     /// <summary>The groups without a decimal part.</summary>
@@ -1428,19 +2126,26 @@ public static class TextRules
         return groups.Skip(1).All(group => group.Length == 3);
     }
 
+    /// <summary>The most digits a count or an amount holds before its decimal part.</summary>
+    private const int MaxAmountDigits = 9;
+
     private static bool CommaGrouped(List<string> groups, List<string> separators)
     {
         var whole = WholePart(groups, separators);
-        return Grouped(whole.Groups, whole.Separators, [","]);
+        return string.Concat(whole.Groups).Length <= MaxAmountDigits && Grouped(whole.Groups, whole.Separators, [","]);
     }
 
     private static bool LooksLikeAmount(List<string> groups, List<string> separators)
     {
         var whole = WholePart(groups, separators);
         var first = whole.Groups[0];
+        if (string.Concat(whole.Groups).Length > MaxAmountDigits)
+        {
+            return false;
+        }
         if (whole.Groups.Count == 1)
         {
-            return first.Length <= 9 && (first == "0" || !first.StartsWith("0", StringComparison.Ordinal));
+            return first == "0" || !first.StartsWith("0", StringComparison.Ordinal);
         }
         return Grouped(whole.Groups, whole.Separators, [",", ".", " "]);
     }
@@ -1456,15 +2161,13 @@ public static class TextRules
     }
 
     /// <summary>
-    /// The contact details in a text, in the order found, each kind and value once. The text is folded first and its
-    /// marks are set aside, so digits of any script, full-width forms and letters with accents count.
+    /// The contact details in a text, in the order found, each kind and value once: in the text as it was sent, then as a
+    /// screen shows it to an eye that reads from the left.
     /// </summary>
     public static List<ContactFinding> ContactDetails(string text, ContactAllowances allow) => ContactDetails(Prepare(text), allow);
 
     internal static List<ContactFinding> ContactDetails(PreparedText prepared, ContactAllowances allow)
     {
-        var chars = Js.Chars(WithoutMarks(prepared.Folded));
-        var length = chars.Count;
         var found = new List<ContactFinding>();
         var seen = new HashSet<string>(StringComparer.Ordinal);
         void Add(string kind, string item)
@@ -1474,6 +2177,19 @@ public static class TextRules
                 found.Add(new ContactFinding(kind, item));
             }
         }
+        ContactsIn(prepared.Folded, allow, Add);
+        foreach (var folded in OrdersOf(prepared).FromLeft)
+        {
+            ContactsIn(folded, allow, Add);
+        }
+        return found;
+    }
+
+    /// <summary>The contact details of one folded text.</summary>
+    private static void ContactsIn(string folded, ContactAllowances allow, Action<string, string> add)
+    {
+        var chars = Js.Chars(WithoutMarks(folded));
+        var length = chars.Count;
         bool AllowedText(string item) => allow.Entries.Contains(item);
         // Positions already explained as part of an email, a web address or a dial code
         var taken = new bool[length];
@@ -1484,6 +2200,7 @@ public static class TextRules
                 taken[j] = true;
             }
         }
+        bool IsTaken(int at) => at >= 0 && at < length && taken[at];
         bool IsLocal(string? c) => IsAsciiWord(c) || c is "." or "_" or "%" or "+" or "-";
         // A label of a host: ASCII letters, digits and hyphens, or letters of another script
         bool IsLabel(string? c) => IsAsciiWord(c) || c == "-" || (c is not null && Js.CodePoint(c) >= 0x80 && IsWordChar(c));
@@ -1514,7 +2231,8 @@ public static class TextRules
             }
             return (at, labels);
         }
-        bool IsSpace(string c) => Data.Spaces.Contains(c) || Data.LineBreaks.Contains(c) || c == "\u2029";
+        var paragraph = ((char)0x2029).ToString();
+        bool IsSpace(string c) => Data.Spaces.Contains(c) || Data.LineBreaks.Contains(c) || c == paragraph;
         int UntilSpace(int from)
         {
             var at = from;
@@ -1547,7 +2265,7 @@ public static class TextRules
             Take(start, domain.End);
             if (!AllowedText(item))
             {
-                Add("email_address", item);
+                add("email_address", item);
             }
         }
 
@@ -1571,12 +2289,13 @@ public static class TextRules
                 Take(start, end);
                 if (!(Slice(chars, start, i) == "https" && target.Labels.Count >= 2 && HostAllowed(string.Join(".", target.Labels), allow)))
                 {
-                    Add("web_address", Slice(chars, start, end));
+                    add("web_address", Slice(chars, start, end));
                 }
                 i = end;
                 continue;
             }
-            if (!IsLabel(chars[i]) || IsLabel(before) || before == "." || before == "@")
+            // A dot before it hides nothing: ".evil.com" is looked at like "evil.com"
+            if (!IsLabel(chars[i]) || IsLabel(before) || before == "@")
             {
                 continue;
             }
@@ -1584,15 +2303,16 @@ public static class TextRules
             var lastLabel = host.Labels[host.Labels.Count - 1];
             var second = host.Labels.Count >= 2 ? host.Labels[host.Labels.Count - 2] : null;
             var path = At(chars, host.End) == "/";
-            var isAddress = host.Labels.Count >= 2 && second is not null && second.Any(c => !((c >= '0' && c <= '9') || c == '-'))
-                && !IsLabel(At(chars, host.End)) && (host.Labels[0] == "www" || Tlds.Contains(lastLabel));
+            // "5.am" and "10.pm" are times of day, and the only numbers before a top-level domain that are no address
+            var hour = host.Labels.Count == 2 && second is not null && second.Length is >= 1 and <= 2 && second.All(c => c >= '0' && c <= '9') && lastLabel is "am" or "pm";
+            var isAddress = host.Labels.Count >= 2 && !hour && !IsLabel(At(chars, host.End)) && (host.Labels[0] == "www" || Tlds.Contains(lastLabel));
             if (isAddress)
             {
                 var end = path ? UntilSpace(host.End) : host.End;
                 Take(i, end);
                 if (!HostAllowed(string.Join(".", host.Labels), allow))
                 {
-                    Add("web_address", Slice(chars, i, end));
+                    add("web_address", Slice(chars, i, end));
                 }
             }
             i = Math.Max(i, host.End - 1);
@@ -1621,37 +2341,8 @@ public static class TextRules
             var item = Slice(chars, i, end);
             if (!AllowedText(item))
             {
-                Add("social_handle", item);
+                add("social_handle", item);
             }
-        }
-
-        // Dial codes: *123#, *123*4*5#, #123#
-        for (var i = 0; i < length; i++)
-        {
-            if ((chars[i] != "*" && chars[i] != "#") || !IsDigit(At(chars, i + 1)))
-            {
-                continue;
-            }
-            var at = i;
-            while ((At(chars, at) is "*" or "#") && IsDigit(At(chars, at + 1)))
-            {
-                at++;
-                while (IsDigit(At(chars, at)))
-                {
-                    at++;
-                }
-            }
-            if (At(chars, at) != "#")
-            {
-                continue;
-            }
-            var item = Slice(chars, i, at + 1);
-            Take(i, at + 1);
-            if (!AllowedText(item))
-            {
-                Add("ussd_code", item);
-            }
-            i = at;
         }
 
         // Letters written for digits inside a run of digits: "O8O3 l23 4567"
@@ -1684,25 +2375,105 @@ public static class TextRules
             i = end;
         }
 
+        // Dial codes: *123#, *123*4*5#, #123#, with spaces or without, and with letters read as digits
+        int PastSpaces(int from)
+        {
+            var at = from;
+            while (At(chars, at) is { } c && Data.Spaces.Contains(c))
+            {
+                at++;
+            }
+            return at;
+        }
+        for (var i = 0; i < length; i++)
+        {
+            if ((chars[i] != "*" && chars[i] != "#") || taken[i])
+            {
+                continue;
+            }
+            var at = i;
+            var spaced = false;
+            while (true)
+            {
+                var from = PastSpaces(at + 1);
+                var to = from;
+                while (IsDigit(At(digits, to)))
+                {
+                    to++;
+                }
+                var sign = PastSpaces(to);
+                if (to == from || (At(chars, sign) != "*" && At(chars, sign) != "#"))
+                {
+                    break;
+                }
+                if (from != at + 1 || sign != to)
+                {
+                    spaced = true;
+                }
+                at = sign;
+            }
+            // A code ends with "#". Written with spaces, it is one only when no letter or digit follows it
+            if (at == i || At(chars, at) != "#" || (spaced && IsAsciiWord(At(chars, at + 1))))
+            {
+                continue;
+            }
+            var item = Slice(chars, i, at + 1);
+            Take(i, at + 1);
+            if (!AllowedText(item))
+            {
+                add("ussd_code", item);
+            }
+            i = at;
+        }
+
+        // Where a placeholder starts, with its end and the digits its value can bring
+        var filled = new Dictionary<int, (int End, int Digits)>();
+        for (var i = 0; i < length; i++)
+        {
+            var placeholder = chars[i] == "{" ? PlaceholderAt(chars, i) : null;
+            if (placeholder is not { } p)
+            {
+                continue;
+            }
+            var brings = Data.PlaceholderValues.TryGetValue(p.Name, out var value) ? value.Digits : 0;
+            if (brings > 0)
+            {
+                filled[i] = (p.End, brings);
+            }
+            i = p.End - 1;
+        }
+
         // Phone and account numbers: 7 or more digits, alone or in groups
         bool IsLineBreak(string? c) => c is not null && Data.LineBreaks.Contains(c);
-        void Report(int from, int end, List<string> groups, List<string> separators, bool plus, bool brackets)
+        void Report(int from, int end, List<string> groups, List<string> separators, bool plus, bool brackets, List<int> brought)
         {
             var all = string.Concat(groups);
-            if (all.Length < 7)
+            var values = brought.Sum();
+            if (all.Length + values < 7)
             {
                 return;
             }
             for (var j = from; j < end; j++)
             {
-                if (j >= 0 && j < length && taken[j])
+                if (IsTaken(j))
                 {
                     return;
                 }
             }
+            if (values > 0)
+            {
+                // A number that a value is part of: no shape excuses it. A placeholder by itself is no number, nor are
+                // two groups that are each a name or a year
+                var pair = groups.Count == 2 && groups.Select((group, index) => brought[index] > 0 ? brought[index] <= 4 : group.Length == 4 && InRange(group, 1900, 2100)).All(x => x);
+                if (groups.Count >= 2 && !pair)
+                {
+                    add("phone_or_account_number", Slice(chars, from, end));
+                }
+                return;
+            }
             if (!plus && !brackets)
             {
-                if (CommaGrouped(groups, separators) || IsDate(groups))
+                if (CommaGrouped(groups, separators) || IsDatesAndTimes(groups, separators))
                 {
                     return;
                 }
@@ -1715,11 +2486,11 @@ public static class TextRules
             {
                 return;
             }
-            Add("phone_or_account_number", Slice(chars, from, end));
+            add("phone_or_account_number", Slice(chars, from, end));
         }
         for (var i = 0; i < length; i++)
         {
-            if (!IsDigit(digits[i]) || IsDigit(At(digits, i - 1)))
+            if (!filled.ContainsKey(i) && (!IsDigit(digits[i]) || IsDigit(At(digits, i - 1))))
             {
                 continue;
             }
@@ -1729,19 +2500,34 @@ public static class TextRules
             var ends = new List<int>();
             var separators = new List<string>();
             var lineBreakAfter = new List<bool>();
+            var valuesOf = new List<int>();
+            var values = 0;
             var at = i;
             var brackets = false;
             while (true)
             {
                 var start = at;
-                while (IsDigit(At(digits, at)))
+                var isValue = filled.TryGetValue(at, out var value);
+                if (isValue)
                 {
-                    at++;
+                    at = value.End;
+                    groups.Add(string.Empty);
+                    valuesOf.Add(value.Digits);
+                    values += value.Digits;
                 }
-                groups.Add(Slice(digits, start, at));
+                else
+                {
+                    while (IsDigit(At(digits, at)))
+                    {
+                        at++;
+                    }
+                    groups.Add(Slice(digits, start, at));
+                    valuesOf.Add(0);
+                }
                 starts.Add(start);
                 ends.Add(at);
-                // What may stand between two groups: any run of spaces, at most one line break and at most three other separators
+                // What may stand between two groups: any run of spaces, at most one line break, and at most three other
+                // characters that are no letters, no digits and no currency signs
                 var next = at;
                 var others = 0;
                 var breaks = 0;
@@ -1764,13 +2550,15 @@ public static class TextRules
                         }
                         continue;
                     }
-                    if (!Data.NumberSeparators.Contains(c) || others == 3)
+                    if (IsWordChar(c) || Data.CurrencySigns.Contains(c) || filled.ContainsKey(next) || others == 3)
                     {
                         break;
                     }
                     others++;
                 }
-                if (next == at || breaks > 1 || !IsDigit(At(digits, next)))
+                // A placeholder stands for digits: it joins the group next to it with or without anything between them
+                var touching = isValue || filled.ContainsKey(next);
+                if ((next == at && !touching) || breaks > 1 || !(IsDigit(At(digits, next)) || filled.ContainsKey(next)))
                 {
                     break;
                 }
@@ -1786,13 +2574,13 @@ public static class TextRules
                 lineBreakAfter.Add(breaks > 0);
                 at = next;
             }
-            var from = plus ? i - 1 : i;
+            var numberFrom = plus ? i - 1 : i;
             var last = ends[ends.Count - 1];
             i = last - 1;
-            var total = string.Concat(groups).Length;
+            var total = string.Concat(groups).Length + values;
             if (total >= 10 || !lineBreakAfter.Contains(true))
             {
-                Report(from, last, groups, separators, plus, brackets);
+                Report(numberFrom, last, groups, separators, plus, brackets, valuesOf);
                 continue;
             }
             // A number of fewer than ten digits doesn't run over a line break: each line's part is looked at by itself
@@ -1803,19 +2591,15 @@ public static class TextRules
                 {
                     continue;
                 }
-                Report(first == 0 ? from : starts[first], ends[j], groups.Skip(first).Take(j + 1 - first).ToList(), separators.Skip(first).Take(j - first).ToList(), plus && first == 0, brackets);
+                Report(first == 0 ? numberFrom : starts[first], ends[j], groups.GetRange(first, j + 1 - first), separators.GetRange(first, j - first), plus && first == 0, brackets, valuesOf.GetRange(first, j + 1 - first));
                 first = j + 1;
             }
         }
-        return found;
     }
 
     private static bool TwoOrMoreLetters(string text) => text.Length >= 2 && text.All(c => c >= 'a' && c <= 'z');
 
-    /// <summary>
-    /// True when the number from <paramref name="from"/> to <paramref name="to"/> stands right after or right before a
-    /// currency sign or word, with at most one space between. A currency prefix counts only straight before the digits.
-    /// </summary>
+    /// <summary>True when the number stands right after or right before a currency sign or word, with at most one space between.</summary>
     private static bool IsAmount(List<string> chars, int from, int to)
     {
         var before = from - 1;
@@ -1886,6 +2670,157 @@ public static class TextRules
         return output;
     }
 
+    /// <summary>
+    /// The placeholders of a folded text that are joined to what stands next to them, each once, in the order found. A
+    /// placeholder must be a word of its own.
+    /// </summary>
+    public static List<string> JoinedPlaceholders(string folded)
+    {
+        var chars = Js.Chars(folded);
+        var output = new List<string>();
+        var ends = new HashSet<int>();
+        var starts = new List<(int Start, int End, string Name)>();
+        var startSet = new HashSet<int>();
+        for (var i = 0; i < chars.Count; i++)
+        {
+            var placeholder = chars[i] == "{" ? PlaceholderAt(chars, i) : null;
+            if (placeholder is not { } p)
+            {
+                continue;
+            }
+            starts.Add((i, p.End, p.Name));
+            startSet.Add(i);
+            ends.Add(p.End);
+            i = p.End - 1;
+        }
+        // A letter, a digit or a mark of any script; or the brace of another placeholder
+        bool Word(int at) => IsWordChar(At(chars, at)) || (at >= 0 && ends.Contains(at + 1)) || startSet.Contains(at);
+        bool Sign(int at) => At(chars, at) is { } c && Data.PlaceholderSigns.Contains(c);
+        bool Currency(int from, int to, bool prefix)
+        {
+            var text = Slice(chars, from, to);
+            return Data.CurrencyWords.Contains(text) || (prefix && Data.CurrencyPrefixes.Contains(text));
+        }
+        foreach (var (start, end, name) in starts)
+        {
+            var joined = false;
+            // Before it
+            if (Word(start - 1))
+            {
+                // A currency word may stand directly before an amount: "NGN{reward_amount}"
+                var from = start - 1;
+                while (IsLetter(At(chars, from - 1)))
+                {
+                    from--;
+                }
+                joined = !(name == "reward_amount" && IsLetter(At(chars, start - 1)) && !Word(from - 1) && Currency(from, start, true));
+            }
+            else if (Sign(start - 1))
+            {
+                var from = start - 1;
+                var hard = false;
+                while (Sign(from))
+                {
+                    if (!Data.PlaceholderSoftSigns.Contains(chars[from]))
+                    {
+                        hard = true;
+                    }
+                    from--;
+                }
+                joined = hard || Word(from);
+            }
+            // After it
+            if (!joined && Word(end))
+            {
+                var to = end;
+                while (IsLetter(At(chars, to)))
+                {
+                    to++;
+                }
+                joined = !(name == "reward_amount" && IsLetter(At(chars, end)) && !Word(to) && Currency(end, to, false));
+            }
+            else if (!joined && Sign(end))
+            {
+                var to = end;
+                var hard = false;
+                while (Sign(to))
+                {
+                    if (!Data.PlaceholderSoftSigns.Contains(chars[to]))
+                    {
+                        hard = true;
+                    }
+                    to++;
+                }
+                joined = hard || Word(to);
+            }
+            if (joined && !output.Contains(name))
+            {
+                output.Add(name);
+            }
+        }
+        return output;
+    }
+
+    /// <summary>A text as a phone shows it when some of its placeholders have no value: each replaced by its fallback text, in one pass.</summary>
+    public static string WithFallbacks(string value, IReadOnlyDictionary<string, string> fallbacks)
+    {
+        var chars = Js.Chars(value);
+        var output = new StringBuilder(value.Length);
+        for (var i = 0; i < chars.Count; i++)
+        {
+            var placeholder = chars[i] == "{" ? PlaceholderAt(chars, i) : null;
+            if (placeholder is { } p && fallbacks.TryGetValue(p.Name, out var filled))
+            {
+                output.Append(filled);
+                i = p.End - 1;
+            }
+            else
+            {
+                output.Append(chars[i]);
+            }
+        }
+        return output.ToString();
+    }
+
+    private static bool AsciiWordText(string text, bool spaces) => text.Length > 0 && text.All(c => (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || (spaces && c == ' '));
+
+    /// <summary>The built-in request words of one word as a phone compares them, in every language.</summary>
+    public static List<string> ValueRequestWords()
+    {
+        var output = new List<string>();
+        foreach (var language in Data.RequestLanguages)
+        {
+            if (!Data.RequestWordsByLanguage.TryGetValue(language, out var words))
+            {
+                continue;
+            }
+            foreach (var item in Entries(words["requests"].Concat(words["after"])))
+            {
+                var word = item.Keys[0];
+                if (item.Kind == Kind.Loose && item.Keys.Count == 1 && AsciiWordText(word, false) && !output.Contains(word))
+                {
+                    output.Add(word);
+                }
+            }
+        }
+        return output;
+    }
+
+    /// <summary>The contact words as a phone compares them.</summary>
+    public static List<string> ValueContactWords()
+    {
+        var output = new List<string>();
+        foreach (var item in Entries(Data.ValueContactWords))
+        {
+            var word = item.Keys[0];
+            if (item.Keys.Count == 1 && !output.Contains(word))
+            {
+                output.Add(word);
+            }
+        }
+        return output;
+    }
+
     /// <summary>The built-in secret words as a phone compares them: folded, without marks, look-alikes read as letters.</summary>
     public static List<string> ValueSecretWords()
     {
@@ -1895,7 +2830,7 @@ public static class TextRules
             foreach (var item in Entries(list))
             {
                 var words = string.Join(" ", item.Keys);
-                if (item.Kind != Kind.Unspaced && words.Length > 0 && words.All(c => (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == ' ') && !output.Contains(words))
+                if (item.Kind != Kind.Unspaced && AsciiWordText(words, true) && !output.Contains(words))
                 {
                     output.Add(words);
                 }

@@ -80,6 +80,8 @@ public class SigningVectorsTests
             f.Equal(Get(item, "folded"), TextRules.Fold((string)Get(item, "text")!), "sample " + Get(item, "text"));
         }
         t.Equal(data["value_secret_words"], TextRules.ValueSecretWords().Cast<object?>().ToList(), "value secret words");
+        t.Equal(data["value_request_words"], TextRules.ValueRequestWords().Cast<object?>().ToList(), "value request words");
+        t.Equal(data["value_contact_words"], TextRules.ValueContactWords().Cast<object?>().ToList(), "value contact words");
         // What a phone reads each letter of a value as
         foreach (var script in List(data, "value_letters"))
         {
@@ -256,6 +258,14 @@ public class SigningVectorsTests
         {
             t.Equal(Get(item, "problem"), Problem(Documents.ReadMessage((string)Get(item, "text")!)), "invalid " + Get(item, "name"));
         }
+        foreach (var item in List(file, "request_messages"))
+        {
+            t.Equal(Get(item, "problem"), Problem(Documents.ReadMessage((string)Get(item, "text")!, true)), "request message " + Get(item, "name"));
+        }
+        foreach (var item in List(file, "signed_previews"))
+        {
+            t.Equal(Get(item, "signed"), Documents.PreviewWithEnd((string)Get(item, "text")!, (long)Get(item, "not_after")!), "signed preview");
+        }
         foreach (var item in List(file, "revocations"))
         {
             t.Equal(Get(item, "problem"), Problem(Documents.ReadRevocation((string)Get(item, "text")!)), "revocation " + Get(item, "name"));
@@ -341,6 +351,79 @@ public class SigningVectorsTests
         foreach (var item in List(file, "placeholders"))
         {
             t.Equal(Get(item, "found"), TextRules.PlaceholdersIn((string)Get(item, "text")!).Cast<object?>().ToList(), "placeholders " + Get(item, "text"));
+        }
+        foreach (var item in List(file, "display_orders"))
+        {
+            var orders = TextRules.ShownOrders((string)Get(item, "text")!);
+            t.Equal(Get(item, "from_left"), orders.FromLeft.Cast<object?>().ToList(), "from left " + SigningJson.Stringify(Get(item, "text")));
+            t.Equal(Get(item, "from_right"), orders.FromRight.Cast<object?>().ToList(), "from right " + SigningJson.Stringify(Get(item, "text")));
+        }
+        foreach (var item in List(file, "joined_placeholders"))
+        {
+            t.Equal(Get(item, "joined"), TextRules.JoinedPlaceholders(TextRules.Fold((string)Get(item, "text")!)).Cast<object?>().ToList(), "joined " + Get(item, "text"));
+        }
+        foreach (var item in List(file, "filled_in"))
+        {
+            var fallbacks = Obj(Get(item, "fallbacks")).ToDictionary(e => e.Key, e => (string)e.Value!, StringComparer.Ordinal);
+            t.Equal(Get(item, "shown"), TextRules.WithFallbacks((string)Get(item, "text")!, fallbacks), "filled in " + Get(item, "text"));
+        }
+        t.Done();
+    }
+
+    private static List<object?> Found(List<ContactFinding> found) =>
+        found.Select(f => (object?)new Dictionary<string, object?>(StringComparer.Ordinal) { ["kind"] = f.Kind, ["value"] = f.Value }).ToList();
+
+    [Fact]
+    public void Corpus()
+    {
+        var t = new Cases("corpus.json");
+        var file = Load("corpus.json");
+        var settings = Obj(file["settings"]);
+        var requests = TextRules.MakeSecretRequestRules(Strings(settings["languages"]), Strings(settings["secret_words"]), Strings(settings["request_words"]));
+        var lists = TextRules.MakeWordList(Strings(settings["blocked_words"]), Strings(settings["allowed_phrases"]));
+        var allow = TextRules.MakeContactAllowances(Strings(settings["contact_details"]), Strings(settings["domains"]));
+        foreach (var item in List(file, "texts"))
+        {
+            var text = (string)Get(item, "text")!;
+            var shown = SigningJson.Stringify(text);
+            var direction = TextRules.TextDirection(text);
+            t.Equal(Get(item, "direction"), direction, "direction " + shown);
+            t.Equal(Get(item, "joined_placeholders"), TextRules.JoinedPlaceholders(TextRules.Fold(text)).Cast<object?>().ToList(), "joined " + shown);
+            // A text that hides the order it is read in is refused, and no other rule looks at it
+            if (direction == "refused")
+            {
+                continue;
+            }
+            t.Equal(Get(item, "secret_requests"), TextRules.SecretRequests(text, requests, lists).Cast<object?>().ToList(), "secret requests " + shown);
+            t.Equal(Get(item, "blocked_words"), TextRules.BlockedWords(text, lists).Cast<object?>().ToList(), "blocked words " + shown);
+            t.Equal(Get(item, "contact_details"), Found(TextRules.ContactDetails(text, allow)), "contact details " + shown);
+        }
+        foreach (var item in List(file, "values"))
+        {
+            t.Equal(Get(item, "accepted"), AppCheck.AcceptPlaceholderValue((string)Get(item, "name")!, (string)Get(item, "value")!), "value " + Get(item, "name") + " " + SigningJson.Stringify(Get(item, "value")));
+        }
+        var everything = TextRules.MakeSecretRequestRules(Strings(Load("data.json")["request_languages"]), [], []);
+        var none = TextRules.MakeWordList([], []);
+        var nothing = TextRules.MakeContactAllowances([], []);
+        foreach (var item in List(file, "edges"))
+        {
+            var text = (string)Get(item, "text")!;
+            var name = "edge " + Get(item, "name");
+            switch (Get(item, "rule"))
+            {
+                case "secret_requests":
+                    t.Equal(Get(item, "found"), TextRules.SecretRequests(text, everything, none).Cast<object?>().ToList(), name);
+                    break;
+                case "blocked_words":
+                    t.Equal(Get(item, "found"), TextRules.BlockedWords(text, TextRules.MakeWordList(Strings(Get(item, "blocked_words")), [])).Cast<object?>().ToList(), name);
+                    break;
+                case "contact_details":
+                    t.Equal(Get(item, "found"), Found(TextRules.ContactDetails(text, nothing)), name);
+                    break;
+                default:
+                    t.Check(false, "an edge of an unknown rule: " + Get(item, "rule"));
+                    break;
+            }
         }
         t.Done();
     }
@@ -511,8 +594,10 @@ public class SigningVectorsTests
     /// <summary>What the approval callback of a case answers: see the description of requests.json.</summary>
     private static ApprovalAnswer AnswerFor(string answer, ApprovalView view) => answer switch
     {
-        "approved" => view.Approve("ngozi@payease.com"),
-        "refused" => view.Refuse("ngozi@payease.com"),
+        "approved" => view.Approve(view.DocumentsSha256, "ngozi@payease.com"),
+        "refused" => view.Refuse(view.DocumentsSha256, "ngozi@payease.com"),
+        "approved_earlier_for_other_documents" => view.Approve(new string('0', 64), "ngozi@payease.com"),
+        "approved_with_no_hash" => view.Approve(null, "ngozi@payease.com"),
         "approved_without_the_documents" => ApprovalAnswer.Bare("approved"),
         "approved_for_other_documents" => ApprovalAnswer.Approved(new string('0', 64)),
         "pending" => ApprovalAnswer.Pending(),
@@ -572,6 +657,11 @@ public class SigningVectorsTests
                 var copy = new Dictionary<string, object?>(Obj(Get(item, "request")), StringComparer.Ordinal) { ["id"] = id };
                 await signer.HandleAsync(copy, modes);
             }
+            foreach (var earlier in Arr(Get(spec, "earlier_documents") ?? new List<object?>()))
+            {
+                var copy = new Dictionary<string, object?>(Obj(Get(item, "request")), StringComparer.Ordinal) { ["documents"] = earlier };
+                await signer.HandleAsync(copy, modes);
+            }
             var response = Obj(SigningJson.Parse((await signer.HandleAsync(Get(item, "request"), modes)).ToJson()));
             var expected = Obj(Get(item, "response"));
             if (Get(item, "deterministic") is true)
@@ -583,7 +673,8 @@ public class SigningVectorsTests
             var a = new Dictionary<string, object?>(response, StringComparer.Ordinal) { ["signatures"] = null };
             var b = new Dictionary<string, object?>(expected, StringComparer.Ordinal) { ["signatures"] = null };
             t.Equal(b, a, "case " + name);
-            var documents = Strings(Obj(Get(item, "request"))["documents"]);
+            // For a preview the signatures are for the text the answer carries: the document with its end written in
+            var documents = Strings(Get(response, "signed_documents") ?? Obj(Get(item, "request"))["documents"]);
             foreach (var signatures in new[] { response["signatures"], expected["signatures"] })
             {
                 var perDocument = Arr(signatures);
@@ -600,7 +691,15 @@ public class SigningVectorsTests
         }
         foreach (var item in List(file, "startup_lines"))
         {
-            var signer = await SignerAsync(Obj(Get(item, "signer")), 0);
+            var spec = Obj(Get(item, "signer"));
+            // Settings read from a file are named by the file's path; settings given as text here stand for settings in code
+            var signer = Get(spec, "settings_path") is string settingsPath
+                ? await SignerAsync(new Dictionary<string, object?>(spec, StringComparer.Ordinal) { ["settings"] = null }, 0, o =>
+                {
+                    o.Rules = settingsPath;
+                    o.ReadFile = _ => (string)spec["settings"]!;
+                })
+                : await SignerAsync(spec, 0);
             t.Equal(Get(item, "line"), signer.StartupLine(Get(item, "transport") as string), "startup line");
         }
         t.Check(Regex.IsMatch((string)file["route_request_key"]!, "^" + (string)file["request_key_pattern"]! + "\\z"), "request key pattern");
@@ -716,6 +815,10 @@ public class SigningVectorsTests
         {
             t.Equal(Get(item, "results"), AppCheck.VerifyManifest(Obj(Get(item, "manifest")), shared, sequence, (long)Get(item, "now")!).Select(r => (object?)ResultAs(r)).ToList(), "manifest " + Get(item, "name"));
             t.Equal(Get(item, "state_after"), StateAs(sequence), "manifest state " + Get(item, "name"));
+        }
+        foreach (var item in List(file, "deep_links"))
+        {
+            t.Equal(Get(item, "open"), AppCheck.DeepLinkTargetOf(Get(item, "path"), Strings(Get(item, "app_schemes")))?.ToMap(), "deep link " + Get(item, "path"));
         }
         foreach (var item in List(file, "placeholder_values"))
         {

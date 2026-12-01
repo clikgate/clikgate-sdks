@@ -349,7 +349,8 @@ public static class Vaults
         var signed = new SortedDictionary<string, string>(StringComparer.Ordinal) { ["host"] = uri.IsDefaultPort ? uri.Host : uri.Host + ":" + uri.Port.ToString(CultureInfo.InvariantCulture) };
         foreach (var h in headers)
         {
-            signed[h.Key.ToLowerInvariant()] = Regex.Replace(h.Value.Trim(), "\\s+", " ");
+            // Header names in lowercase and values with their spaces drawn together: ASCII only
+            signed[SigningText.AsciiLower(h.Key)] = Regex.Replace(SigningText.TrimSpaces(h.Value), "[ \\t]+", " ");
         }
         var query = new List<string>();
         var raw = uri.Query.TrimStart('?');
