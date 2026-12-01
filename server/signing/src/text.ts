@@ -874,8 +874,14 @@ function pattern(written: string): Pattern | null {
   return { written: trimSpaces(exact ? written.slice(1) : written), kind: first.kind, raws: first.raws, keys: first.keys, parts, words: parts.reduce((sum, part) => sum + part.keys.length, 0) };
 }
 
-/** One past the last word of `item` when it stands at `at`, else -1. */
-function patternEnd(stream: readonly Token[], item: Pattern, at: number): number {
+/** The words `from` up to `to` of a reading. */
+type Span = readonly [from: number, to: number];
+
+/**
+ * One past the last word of `item` when it stands at `at`, else -1. `pieces` is given where each piece of the
+ * entry stands: the words between two pieces are no words of the entry.
+ */
+function patternEnd(stream: readonly Token[], item: Pattern, at: number, pieces: Span[] = []): number {
   let end = at;
   for (let index = 0; index < item.parts.length; index += 1) {
     const part = item.parts[index] as Entry;
@@ -886,6 +892,7 @@ function patternEnd(stream: readonly Token[], item: Pattern, at: number): number
       const partEnd = wordsEnd(stream, start, part, false);
       if (partEnd >= 0) {
         found = partEnd;
+        pieces.push([start, partEnd]);
         break;
       }
     }
@@ -1008,28 +1015,35 @@ interface Requests {
   ends: Int32Array;
   startOf: Int32Array;
   entries: Array<Pattern | null>;
+  /** For each word that an entry starts at: where the pieces of that entry stand. */
+  pieces: Array<Span[] | null>;
 }
 
 function requestsOf(group: RequestGroup, stream: readonly Token[]): Requests {
   const ends = new Int32Array(stream.length);
   const startOf = new Int32Array(stream.length).fill(-1);
   const found: Array<Pattern | null> = new Array<Pattern | null>(stream.length).fill(null);
+  const pieces: Array<Span[] | null> = new Array<Span[] | null>(stream.length).fill(null);
   for (let at = 0; at < stream.length; at += 1) {
     let best: Pattern | null = null;
     let bestEnd = -1;
+    let bestPieces: Span[] = [];
     for (const request of group.requests.candidates(stream, at, false)) {
-      const end = patternEnd(stream, request, at);
+      const stands: Span[] = [];
+      const end = patternEnd(stream, request, at, stands);
       if (end >= 0 && (best === null || request.words > best.words)) {
         best = request;
         bestEnd = end;
+        bestPieces = stands;
       }
     }
     if (best === null) continue;
     ends[at] = bestEnd;
     found[at] = best;
+    pieces[at] = bestPieces;
     if (startOf[bestEnd - 1] === -1) startOf[bestEnd - 1] = at;
   }
-  return { ends, startOf, entries: found };
+  return { ends, startOf, entries: found, pieces };
 }
 
 /** Where a negation that ends on the word at `end` starts, or -1. A negation right after a word of `voidBefore` is none ("why not"). */
@@ -1190,14 +1204,15 @@ function asksWith(group: RequestGroup, stream: readonly Token[], subject: number
 }
 
 /**
- * True when the request that starts at `at` and ends before `end` is someone else's, reported in a warning
- * (SPEC.md, "It is someone else's, in a warning"): "if anyone asks you to share your PIN, report it".
+ * True when the request that starts at `at` is someone else's, reported in a warning (SPEC.md, "It is someone
+ * else's, in a warning"): "if anyone asks you to share your PIN, report it". `words` are the words of the
+ * request entry as it stands in the text, without what stands between its pieces.
  */
-function reported(group: RequestGroup, stream: readonly Token[], at: number, end: number, secretEnd: number): boolean {
+function reported(group: RequestGroup, stream: readonly Token[], at: number, words: readonly Span[], secretEnd: number): boolean {
   // The asking word: one of the request entry's own words ("asks you for"), or the one left of the `to` word
   // before the request ("asks you to share")
   let ask = -1;
-  for (let j = at; j < end && ask < 0; j += 1) if (group.ask.has(stream[j])) ask = j;
+  for (const [from, to] of words) for (let j = from; j < to && ask < 0; j += 1) if (group.ask.has(stream[j])) ask = j;
   if (ask < 0) {
     if (at < 2 || (stream[at] as Token).breakBefore || !group.to.has(stream[at - 1])) return false;
     const skippable = (token: Token | undefined): boolean =>
@@ -1237,17 +1252,18 @@ function reported(group: RequestGroup, stream: readonly Token[], at: number, end
 }
 
 /**
- * True when the request that starts at `at` and ends before `end` says what the reader needs, and so asks
- * nothing: one of its words is a word of `own` ("need", "request") and, left of it through words of
+ * True when the request that starts at `at` says what the reader needs, and so asks nothing: one of the words
+ * of its entry (`words`: not what stands between its pieces) is a word of `own` ("need", "request") and, left
+ * of it through words of
  * `auxiliaries` only, stands a word of `secondPerson` ("you'll need your PIN to pay", "you can request a new
  * PIN"). That word must be the one who needs, not the one somebody calls ("the agent who calls you will request
  * your PIN"): it starts its clause. It is the first word of its sentence part or follows a comma; or it follows
  * a word of `subordinators` or a condition ("what you need", "if you need"); or it follows a word of `openers`
  * or of `conjunctions` that itself is the first word of its sentence part or follows a comma ("all you need").
  */
-function readersOwn(group: RequestGroup, stream: readonly Token[], at: number, end: number): boolean {
+function readersOwn(group: RequestGroup, stream: readonly Token[], at: number, words: readonly Span[]): boolean {
   let own = false;
-  for (let j = at; j < end; j += 1) if (group.own.has(stream[j])) own = true;
+  for (const [from, to] of words) for (let j = from; j < to; j += 1) if (group.own.has(stream[j])) own = true;
   if (!own) return false;
   let i = at - 1;
   while (i >= 0 && !(stream[i + 1] as Token).breakBefore && !(stream[i + 1] as Token).commaBefore && group.auxiliaries.has(stream[i])) i -= 1;
@@ -1306,10 +1322,10 @@ export function secretRequests(value: string | PreparedText, rules: SecretReques
     }
     for (const group of rules.groups) {
       const requests = requestsOf(group, stream);
-      // `at` to `end` is the request entry (for a request that follows its secret: the secret), `to` the end of
-      // everything the request is made of
-      const excused = (at: number, end: number, to: number): boolean =>
-        inside(at, to, covered) || (!(stream[at] as Token).question && negated(group, stream, at, requests)) || reported(group, stream, at, end, to) || readersOwn(group, stream, at, end);
+      // `at` is where the request starts, `words` the words of its entry (for a request that follows its secret:
+      // of the secret, and the reader's own need is then no excuse), `to` the end of everything it is made of
+      const excused = (at: number, words: readonly Span[], to: number, entry: boolean): boolean =>
+        inside(at, to, covered) || (!(stream[at] as Token).question && negated(group, stream, at, requests)) || reported(group, stream, at, words, to) || (entry && readersOwn(group, stream, at, words));
       for (let at = 0; at < stream.length; at += 1) {
         const bestEnd = requests.ends[at] as number;
         const best = requests.entries[at];
@@ -1324,7 +1340,7 @@ export function secretRequests(value: string | PreparedText, rules: SecretReques
           if (start > at && (stream[start] as Token).breakBefore) break;
           const secret = secretsAt.get(start);
           if (secret === undefined || (secret.marked !== null && group.ownMarked.has(secret.marked))) continue;
-          note(`${index}:${at}`, `${best.written} … ${secret.written}`, excused(at, bestEnd, secret.end));
+          note(`${index}:${at}`, `${best.written} … ${secret.written}`, excused(at, requests.pieces[at] ?? [[at, bestEnd]], secret.end, true));
           break;
         }
       }
@@ -1343,7 +1359,7 @@ export function secretRequests(value: string | PreparedText, rules: SecretReques
             }
           }
           if (matched === null) continue;
-          note(`${index}:${start}:after`, `${secret.written} … ${matched.written}`, excused(start, secret.end, end));
+          note(`${index}:${start}:after`, `${secret.written} … ${matched.written}`, excused(start, [[start, secret.end]], end, false));
           break;
         }
       }
@@ -1729,7 +1745,10 @@ function contactsIn(folded: string, allow: ContactAllowances, add: (kind: Contac
     let first = 0;
     for (let j = 0; j <= separators.length; j += 1) {
       if (j < separators.length && lineBreakAfter[j] !== true) continue;
-      report(first === 0 ? from : (starts[first] as number), ends[j] as number, groups.slice(first, j + 1), separators.slice(first, j), plus && first === 0, bracketAfter.slice(first, j).includes(true), valuesOf.slice(first, j + 1));
+      // A "+" directly before a line's first group belongs to that line's part, as it does to a number
+      const partStart = starts[first] as number;
+      const partPlus = first === 0 ? plus : chars[partStart - 1] === '+';
+      report(partPlus ? partStart - 1 : partStart, ends[j] as number, groups.slice(first, j + 1), separators.slice(first, j), partPlus, bracketAfter.slice(first, j).includes(true), valuesOf.slice(first, j + 1));
       first = j + 1;
     }
   }
