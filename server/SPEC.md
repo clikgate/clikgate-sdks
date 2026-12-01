@@ -1604,7 +1604,8 @@ same seven options, with the same names in each language's style. Section number
 - **`signing.revoke('live', organization?)`** makes the notice, sends it to Clikgate
   (`POST /v1/signing/revocations`) and returns it with `sent`. When sending fails, the error is logged, `sent` is
   false, and `signing.submit_revocation(notice)` sends the same notice again. The organisation is the first of: the
-  argument, `organization` of the settings, `organization_id` of `GET /v1/server-sdk/config` (section 12 of this document).
+  argument, `organization` of the settings, `organization_id` of `GET /v1/server-sdk/config` (section 12 of this
+  document).
 - Also: `signing.approve` (the approval callback, 12), `signing.on_decision`, `signing.status()` (key IDs, the
   mode, the rules; never a key), `signing.approvals.handler()` (the review page, 12).
 
@@ -1651,11 +1652,11 @@ app.post('/clikgate/sign', clikgate.signing.handler().express);
   (Ed25519 from Java 15; on Java 8 to 14, Bouncy Castle when it is on the classpath); .NET `ECDsa` for P-256 and a
   maintained library for Ed25519, in a signing assembly of its own. When the library a key needs is missing,
   construction fails with `ConfigurationError` `signing_unavailable`, which names what to install.
-- **Errors** are `ConfigurationError` at construction (section 5 of this document), with these codes: `signing_key_invalid`,
-  `signing_key_wrong_slot`, `signing_key_not_listed`, `signing_rules_invalid`, `signing_approval_not_set_up`,
-  `signing_request_key_invalid`, `signing_allowed_ips_invalid`, `signing_vault_unavailable`, `signing_unavailable`,
-  and `signing_no_keys` from `revoke` when there is no backup key or no main key to revoke. Everything that can be
-  checked without the network is checked in the constructor.
+- **Errors** are `ConfigurationError` at construction (section 5 of this document), with these codes:
+  `signing_key_invalid`, `signing_key_wrong_slot`, `signing_key_not_listed`, `signing_rules_invalid`,
+  `signing_approval_not_set_up`, `signing_request_key_invalid`, `signing_allowed_ips_invalid`,
+  `signing_vault_unavailable`, `signing_unavailable`, and `signing_no_keys` from `revoke` when there is no backup
+  key or no main key to revoke. Everything that can be checked without the network is checked in the constructor.
 - **A key in a vault** is read when signing starts. An SDK whose constructor can wait for that call raises
   `signing_vault_unavailable` from the constructor (Python, PHP, Java, .NET). An SDK whose constructor can't
   (Node) makes the client, logs the error, and fails `signing.ready()` with it. Either way that process signs
@@ -1667,18 +1668,18 @@ app.post('/clikgate/sign', clikgate.signing.handler().express);
 - **Never logged:** secret keys, the request key, vault credentials, documents, message text, and a publisher's
   email (a decision's log line names the publisher by ID).
 - **The outgoing connection** uses the SDK's request function (section 16 of this document), so there is no second
-  HTTP stack; a poll never keeps the process alive (section 9.3 of this document); `close()` stops it. Every call has a deadline for the whole call and a bound on
-  the answer (14), requests are decided one after another, and a request for a mode the API key doesn't cover is
-  refused (`mode_not_served`).
+  HTTP stack; a poll never keeps the process alive (section 9.3 of this document); `close()` stops it. Every call
+  has a deadline for the whole call and a bound on the answer (14), requests are decided one after another, and a
+  request for a mode the API key doesn't cover is refused (`mode_not_served`).
 - **PHP** has no long-lived process under FPM: the outgoing connection runs from a worker command
   (`vendor/bin/clikgate-signer`, `php artisan clikgate:signer`) that polls, by default without waiting and with a
   second between empty polls (`--wait=0..25`); the route is the other way.
 - **The route** needs the bytes of the body. An adapter for a framework that has already parsed the body answers
   `400 raw_body_required` and says where to mount the route (15).
 - **The start-up line** (13) is logged once per process at info level, and the SDK's default logger shows it even
-  though it otherwise shows warnings and above (section 15 of this document): it is the proof that signing is on. It is logged when the
-  process first starts taking requests: when the client starts to poll, or, in a process that doesn't poll (PHP
-  under FPM), when the route's handler is first made. Its last part is `outgoing connection`,
+  though it otherwise shows warnings and above (section 15 of this document): it is the proof that signing is on.
+  It is logged when the process first starts taking requests: when the client starts to poll, or, in a process
+  that doesn't poll (PHP under FPM), when the route's handler is first made. Its last part is `outgoing connection`,
   `outgoing connection and signing route` (the process polls and a request key is set) or `signing route` (it
   doesn't poll).
 - **Key vaults:** an SDK may call the vault through the cloud's own client library as an optional dependency, or
