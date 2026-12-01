@@ -26,6 +26,8 @@ final class TextData {
     final List<String> after;
     final List<String> own;
     final List<String> secondPerson;
+    final List<String> subordinators;
+    final List<String> openers;
     final List<String> negations;
     final List<String> subjectNegations;
     final List<String> prepositions;
@@ -58,6 +60,8 @@ final class TextData {
       after = strings(raw.get("after"));
       own = strings(raw.get("own"));
       secondPerson = strings(raw.get("secondPerson"));
+      subordinators = strings(raw.get("subordinators"));
+      openers = strings(raw.get("openers"));
       negations = strings(raw.get("negations"));
       subjectNegations = strings(raw.get("subjectNegations"));
       prepositions = strings(raw.get("prepositions"));

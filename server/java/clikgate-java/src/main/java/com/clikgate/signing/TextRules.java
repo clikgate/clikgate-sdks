@@ -210,11 +210,12 @@ public final class TextRules {
    * run of characters of one side, with what stands between them. What stands between two parts, and at the ends of
    * the line, belongs to neither.
    */
-  private static Segments segmentsOf(int[] line) {
+  private static Segments segmentsOf(int[] line, int[] spans, int offset) {
     Segments out = new Segments();
     int[] sides = new int[line.length];
     for (int i = 0; i < line.length; i++) {
-      int kind = kindOf(line[i]);
+      // A placeholder takes no side: a phone puts something there as a piece of its own
+      int kind = spans[offset + i] != 0 ? NEUTRAL : kindOf(line[i]);
       sides[i] = kind;
       if (out.first == NEUTRAL && (kind == LEFT || kind == RIGHT)) out.first = kind;
     }
@@ -248,40 +249,73 @@ public final class TextRules {
     return out;
   }
 
-  /**
-   * A right-to-left part as a screen sets it, read from the left: its characters in reverse, with every number kept as
-   * it is. A number is a run of digits, with any one of {@code + - , . / :} that has a digit directly on both sides; a
-   * mark and an invisible character stay with what they follow.
-   */
-  private static List<Integer> mirrored(int[] part) {
-    TextData d = data();
-    List<List<Integer>> unitPoints = new ArrayList<>();
-    List<Boolean> unitDigit = new ArrayList<>();
-    List<Boolean> unitJoiner = new ArrayList<>();
-    for (int point : part) {
-      if (!unitPoints.isEmpty() && point >= 0x80 && (isMark(point) || TextData.inRanges(point, d.foldRemove))) {
-        unitPoints.get(unitPoints.size() - 1).add(point);
-      } else {
-        List<Integer> points = new ArrayList<>();
-        points.add(point);
-        unitPoints.add(points);
-        unitDigit.add(digitLike(point));
-        unitJoiner.add(point < 0x80 && d.numberJoiners.contains(String.valueOf((char) point)));
-      }
+  /** A unit of a line: a placeholder whole, or one character with the marks and invisible characters after it. */
+  private static final class Unit {
+    final List<Integer> points = new ArrayList<>();
+    final boolean placeholder;
+
+    Unit(int point, boolean placeholder) {
+      points.add(point);
+      this.placeholder = placeholder;
     }
-    int n = unitPoints.size();
+  }
+
+  /**
+   * A stretch of a line cut into units: a placeholder whole, and every other character with the marks and the
+   * invisible characters that follow it. {@code spans} marks the placeholders of the stretch (1 for a {@code {}, 2
+   * for what follows it).
+   */
+  private static List<Unit> unitsOf(int[] stretch, int[] spans, int offset) {
+    TextData d = data();
+    List<Unit> units = new ArrayList<>();
+    for (int i = 0; i < stretch.length; i++) {
+      int point = stretch[i];
+      int span = spans[offset + i];
+      Unit tail = units.isEmpty() ? null : units.get(units.size() - 1);
+      if (span == 1) units.add(new Unit(point, true));
+      else if (tail != null && (span == 2 || (point >= 0x80 && (isMark(point) || TextData.inRanges(point, d.foldRemove))))) tail.points.add(point);
+      else units.add(new Unit(point, false));
+    }
+    return units;
+  }
+
+  /**
+   * A right-to-left part as a screen sets it, read from the left: its units in reverse, with every number kept as it
+   * is. A number is a run of digits, with any one of {@code + - , . / :} that has a digit directly on both sides.
+   */
+  private static List<Integer> mirrored(int[] part, int[] spans, int offset) {
+    TextData d = data();
+    List<Unit> units = unitsOf(part, spans, offset);
+    int n = units.size();
+    boolean[] digit = new boolean[n];
+    boolean[] joiner = new boolean[n];
+    for (int i = 0; i < n; i++) {
+      Unit unit = units.get(i);
+      int point = unit.points.get(0);
+      digit[i] = !unit.placeholder && digitLike(point);
+      joiner[i] = !unit.placeholder && point < 0x80 && d.numberJoiners.contains(String.valueOf((char) point));
+    }
     List<List<Integer>> atoms = new ArrayList<>();
     for (int i = 0; i < n; i++) {
-      boolean digit = unitDigit.get(i);
-      boolean joiner = unitJoiner.get(i);
-      boolean beforeDigit = i > 0 && unitDigit.get(i - 1);
-      boolean beforeJoiner = i > 0 && unitJoiner.get(i - 1);
-      boolean joins = (digit && i > 0 && (beforeDigit || (beforeJoiner && i > 1 && unitDigit.get(i - 2)))) || (joiner && beforeDigit && i + 1 < n && unitDigit.get(i + 1));
-      if (joins && !atoms.isEmpty()) atoms.get(atoms.size() - 1).addAll(unitPoints.get(i));
-      else atoms.add(new ArrayList<>(unitPoints.get(i)));
+      boolean beforeDigit = i > 0 && digit[i - 1];
+      boolean beforeJoiner = i > 0 && joiner[i - 1];
+      boolean joins = (digit[i] && i > 0 && (beforeDigit || (beforeJoiner && i > 1 && digit[i - 2]))) || (joiner[i] && beforeDigit && i + 1 < n && digit[i + 1]);
+      if (joins && !atoms.isEmpty()) atoms.get(atoms.size() - 1).addAll(units.get(i).points);
+      else atoms.add(new ArrayList<>(units.get(i).points));
     }
     List<Integer> out = new ArrayList<>();
     for (int i = atoms.size() - 1; i >= 0; i--) out.addAll(atoms.get(i));
+    return out;
+  }
+
+  /**
+   * What stands between two parts of a line that is set from the other side: it runs the other way too, so its units
+   * stand in reverse order.
+   */
+  private static List<Integer> turnedGap(int[] gap, int[] spans, int offset) {
+    List<Unit> units = unitsOf(gap, spans, offset);
+    List<Integer> out = new ArrayList<>();
+    for (int i = units.size() - 1; i >= 0; i--) out.addAll(units.get(i).points);
     return out;
   }
 
@@ -298,18 +332,25 @@ public final class TextRules {
     }
   }
 
-  private static void write(List<Integer> target, int[] line, Segments s, boolean turn, boolean mirror) {
+  private static void write(List<Integer> target, int[] line, int[] spans, int start, Segments s, boolean turn, boolean mirror) {
     if (turn && s.parts >= 2) {
-      for (int i = s.segments.size() - 1; i >= 0; i--) piece(target, line, s.segments.get(i), mirror);
+      for (int i = s.segments.size() - 1; i >= 0; i--) piece(target, line, spans, start, s.segments.get(i), true, mirror);
     } else {
-      for (int[] segment : s.segments) piece(target, line, segment, mirror);
+      for (int[] segment : s.segments) piece(target, line, spans, start, segment, false, mirror);
     }
   }
 
-  private static void piece(List<Integer> target, int[] line, int[] segment, boolean mirror) {
-    int[] part = Arrays.copyOfRange(line, segment[0], segment[1]);
-    if (mirror && segment[2] == RIGHT) target.addAll(mirrored(part));
-    else for (int point : part) target.add(point);
+  private static void piece(List<Integer> target, int[] line, int[] spans, int start, int[] segment, boolean turn, boolean mirror) {
+    int[] stretch = Arrays.copyOfRange(line, segment[0], segment[1]);
+    int offset = start + segment[0];
+    if (segment[2] == NEUTRAL) {
+      if (turn) target.addAll(turnedGap(stretch, spans, offset));
+      else for (int point : stretch) target.add(point);
+    } else if (mirror && segment[2] == RIGHT) {
+      target.addAll(mirrored(stretch, spans, offset));
+    } else {
+      for (int point : stretch) target.add(point);
+    }
   }
 
   /**
@@ -320,6 +361,17 @@ public final class TextRules {
   static DisplayOrders displayOrders(String value) {
     TextData d = data();
     int[] points = codePoints(value);
+    List<String> chars = Js.chars(value);
+    // For each character: 0, or 1 for the "{" of a placeholder and 2 for the rest of it
+    int[] spans = new int[points.length];
+    for (int i = 0; i < chars.size(); i++) {
+      Object[] found = chars.get(i).equals("{") ? placeholderAt(chars, i) : null;
+      if (found == null) continue;
+      int end = (Integer) found[0];
+      spans[i] = 1;
+      for (int j = i + 1; j < end; j++) spans[j] = 2;
+      i = end - 1;
+    }
     List<List<Integer>> out = new ArrayList<>();
     for (int i = 0; i < 5; i++) out.add(new ArrayList<Integer>());
     int start = 0;
@@ -327,12 +379,12 @@ public final class TextRules {
       boolean end = at == points.length || d.lineEnds.contains(new String(Character.toChars(points[at])));
       if (!end) continue;
       int[] line = Arrays.copyOfRange(points, start, at);
-      Segments s = segmentsOf(line);
-      write(out.get(0), line, s, s.first == RIGHT, true);
-      write(out.get(1), line, s, false, true);
-      write(out.get(2), line, s, true, true);
-      write(out.get(3), line, s, s.first == LEFT, false);
-      write(out.get(4), line, s, true, false);
+      Segments s = segmentsOf(line, spans, start);
+      write(out.get(0), line, spans, start, s, s.first == RIGHT, true);
+      write(out.get(1), line, spans, start, s, false, true);
+      write(out.get(2), line, spans, start, s, true, true);
+      write(out.get(3), line, spans, start, s, s.first == LEFT, false);
+      write(out.get(4), line, spans, start, s, true, false);
       if (at < points.length) {
         for (List<Integer> target : out) target.add(points[at]);
       }
@@ -691,7 +743,7 @@ public final class TextRules {
   /** Prepares a list entry: with a leading {@code =} it is exact; in a script written without spaces, unspaced; otherwise loose. */
   private static @Nullable Entry makeEntry(String written) {
     boolean exact = written.startsWith("=");
-    String shown = exact ? written.substring(1) : written;
+    String shown = Js.trimSpaces(exact ? written.substring(1) : written);
     String folded = fold(shown);
     List<Token> words = tokens(folded, true, false);
     if (words.isEmpty()) return null;
@@ -1075,7 +1127,7 @@ public final class TextRules {
     }
     if (parts.isEmpty()) return null;
     RequestPattern p = new RequestPattern();
-    p.written = body;
+    p.written = Js.trimSpaces(body);
     p.kind = parts.get(0).kind;
     p.raws = parts.get(0).raws;
     p.keys = parts.get(0).keys;
@@ -1085,7 +1137,7 @@ public final class TextRules {
   }
 
   /** One past the last word of the pattern when it stands at {@code at}, else -1. */
-  private static int patternEnd(List<Token> stream, RequestPattern item, int at) {
+  private static int patternEnd(List<Token> stream, RequestPattern item, int at, List<int[]> pieces) {
     int end = at;
     for (int index = 0; index < item.parts.size(); index++) {
       Entry part = item.parts.get(index);
@@ -1099,6 +1151,7 @@ public final class TextRules {
         int partEnd = wordsEnd(stream, start, part, false);
         if (partEnd >= 0) {
           found = partEnd;
+          pieces.add(new int[] {start, partEnd});
           break;
         }
       }
@@ -1113,6 +1166,8 @@ public final class TextRules {
     final Index<Entry> after;
     final WordSet own;
     final WordSet secondPerson;
+    final WordSet subordinators;
+    final WordSet openers;
     final List<Entry> negations;
     final List<Entry> subjectNegations;
     final WordSet prepositions;
@@ -1152,6 +1207,8 @@ public final class TextRules {
       after = entryIndex(notUnspaced(entries(words.after)));
       own = new WordSet(words.own);
       secondPerson = new WordSet(words.secondPerson);
+      subordinators = new WordSet(words.subordinators);
+      openers = new WordSet(words.openers);
       negations = notUnspaced(entries(words.negations));
       subjectNegations = notUnspaced(entries(words.subjectNegations));
       prepositions = new WordSet(words.prepositions);
@@ -1231,8 +1288,11 @@ public final class TextRules {
     /** For each word that such an entry ends on: where the entry starts (-1: none). */
     final int[] startOf;
     final RequestPattern[] entries;
+    /** For each word that an entry starts at: where the pieces of that entry stand. */
+    final List<List<int[]>> pieces = new ArrayList<>();
 
     Requests(int size) {
+      for (int i = 0; i < size; i++) pieces.add(null);
       ends = new int[size];
       startOf = new int[size];
       Arrays.fill(startOf, -1);
@@ -1245,16 +1305,20 @@ public final class TextRules {
     for (int at = 0; at < stream.size(); at++) {
       RequestPattern best = null;
       int bestEnd = -1;
+      List<int[]> bestPieces = new ArrayList<>();
       for (RequestPattern request : group.requests.candidates(stream, at, false)) {
-        int end = patternEnd(stream, request, at);
+        List<int[]> stands = new ArrayList<>();
+        int end = patternEnd(stream, request, at, stands);
         if (end >= 0 && (best == null || request.words > best.words)) {
           best = request;
           bestEnd = end;
+          bestPieces = stands;
         }
       }
       if (best == null) continue;
       out.ends[at] = bestEnd;
       out.entries[at] = best;
+      out.pieces.set(at, bestPieces);
       if (out.startOf[bestEnd - 1] == -1) out.startOf[bestEnd - 1] = at;
     }
     return out;
@@ -1296,8 +1360,9 @@ public final class TextRules {
       }
       if (group.linked.has(current)) {
         int j = i + 1;
+        // What follows it, up to and with the request's first word ("never ask you to request …")
         while (j < at && !stream.get(j).breakBefore && (group.linked.has(stream.get(j)) || group.particles.has(stream.get(j)))) j++;
-        if (j < at && (group.to.has(stream.get(j)) || group.conjunctions.has(stream.get(j)))) {
+        if (!stream.get(j).breakBefore && (group.to.has(stream.get(j)) || group.conjunctions.has(stream.get(j)))) {
           i--;
           continue;
         }
@@ -1403,11 +1468,13 @@ public final class TextRules {
   }
 
   /** True when the request that starts at {@code at} and ends before {@code end} is someone else's, reported in a warning. */
-  private static boolean reported(RequestGroup group, List<Token> stream, int at, int end, int secretEnd) {
+  private static boolean reported(RequestGroup group, List<Token> stream, int at, List<int[]> words, int secretEnd) {
     TextData d = data();
     int ask = -1;
-    for (int j = at; j < end && ask < 0; j++) {
-      if (group.ask.has(stream.get(j))) ask = j;
+    for (int[] span : words) {
+      for (int j = span[0]; j < span[1] && ask < 0; j++) {
+        if (group.ask.has(stream.get(j))) ask = j;
+      }
     }
     if (ask < 0) {
       if (at < 2 || stream.get(at).breakBefore || !group.to.has(stream.get(at - 1))) return false;
@@ -1419,7 +1486,8 @@ public final class TextRules {
       }
       ask = i;
     }
-    boolean announced = false;
+    // The asking word itself may say that somebody will ask ("demandera")
+    boolean announced = group.announcing.has(stream.get(ask));
     for (int j = ask - 1; j >= 0 && j >= ask - d.reportReach; j--) {
       Token token = stream.get(j);
       if (stream.get(j + 1).breakBefore || group.firstPerson.has(token)) return false;
@@ -1445,15 +1513,26 @@ public final class TextRules {
   }
 
   /** True when the request that starts at {@code at} and ends before {@code end} says what the reader needs, and so asks nothing. */
-  private static boolean readersOwn(RequestGroup group, List<Token> stream, int at, int end) {
+  private static boolean readersOwn(RequestGroup group, List<Token> stream, int at, List<int[]> words) {
     boolean own = false;
-    for (int j = at; j < end; j++) {
-      if (group.own.has(stream.get(j))) own = true;
+    for (int[] span : words) {
+      for (int j = span[0]; j < span[1]; j++) {
+        if (group.own.has(stream.get(j))) own = true;
+      }
     }
     if (!own) return false;
     int i = at - 1;
     while (i >= 0 && !stream.get(i + 1).breakBefore && !stream.get(i + 1).commaBefore && group.auxiliaries.has(stream.get(i))) i--;
-    return i >= 0 && !stream.get(i + 1).breakBefore && !stream.get(i + 1).commaBefore && group.secondPerson.has(stream.get(i));
+    if (i < 0 || stream.get(i + 1).breakBefore || stream.get(i + 1).commaBefore || !group.secondPerson.has(stream.get(i))) return false;
+    // The reader must be the one who needs, not the one somebody calls: it starts its clause
+    Token reader = stream.get(i);
+    if (i == 0 || reader.breakBefore || reader.commaBefore) return true;
+    Token before = stream.get(i - 1);
+    if (group.subordinators.has(before)) return true;
+    for (Entry condition : group.conditions) {
+      if (strictAt(stream, i - condition.bares.size(), condition)) return true;
+    }
+    return (group.openers.has(before) || group.conjunctions.has(before)) && (i == 1 || before.breakBefore || before.commaBefore);
   }
 
   private static final class Found {
@@ -1526,15 +1605,19 @@ public final class TextRules {
           int bestEnd = requests.ends[at];
           RequestPattern best = requests.entries[at];
           if (best == null) continue;
-          // An entry that a placeholder stands in for a word of is the same request as the placeholder's own
+          // An entry with a placeholder among its words is the same request as the placeholder's own, when that one is
+          // reported; when an allowed phrase excused the placeholder's own, the entry counts like any other
           boolean known = false;
-          for (int j = at; j < bestEnd && !known; j++) known = stream.get(j).placeholder != null && found.containsKey(index + ":" + j + ":value");
+          for (int j = at; j < bestEnd && !known; j++) {
+            Found value = found.get(index + ":" + j + ":value");
+            known = stream.get(j).placeholder != null && value != null && !value.excused;
+          }
           if (known) continue;
           for (int start = bestEnd; start <= bestEnd + d.requestReach && start < stream.size(); start++) {
             if (start > at && stream.get(start).breakBefore) break;
             SecretAt secret = secretsAt.get(start);
             if (secret == null || (secret.marked != null && group.ownMarked.contains(secret.marked))) continue;
-            note(found, index + ":" + at, best.written + " … " + secret.written, excused(group, stream, covered, requests, at, bestEnd, secret.end));
+            note(found, index + ":" + at, best.written + " … " + secret.written, excused(group, stream, covered, requests, at, requests.pieces.get(at) != null ? requests.pieces.get(at) : Collections.singletonList(new int[] {at, bestEnd}), secret.end, true));
             break;
           }
         }
@@ -1555,7 +1638,7 @@ public final class TextRules {
               }
             }
             if (matched == null) continue;
-            note(found, index + ":" + start + ":after", secret.written + " … " + matched.written, excused(group, stream, covered, requests, start, secret.end, end));
+            note(found, index + ":" + start + ":after", secret.written + " … " + matched.written, excused(group, stream, covered, requests, start, Collections.singletonList(new int[] {start, secret.end}), end, false));
             break;
           }
         }
@@ -1574,9 +1657,12 @@ public final class TextRules {
     else if (isExcused) earlier.excused = true;
   }
 
-  /** {@code at} to {@code end} is the request entry (for a request that follows its secret: the secret), {@code to} the end of everything it is made of. */
-  private static boolean excused(RequestGroup group, List<Token> stream, List<int[]> covered, Requests requests, int at, int end, int to) {
-    return inside(at, to, covered) || (!stream.get(at).question && negated(group, stream, at, requests)) || reported(group, stream, at, end, to) || readersOwn(group, stream, at, end);
+  /**
+   * {@code at} is where the request starts, {@code words} the words of its entry (for a request that follows its
+   * secret: of the secret, and the reader's own need is then no excuse), {@code to} the end of everything it is made of.
+   */
+  private static boolean excused(RequestGroup group, List<Token> stream, List<int[]> covered, Requests requests, int at, List<int[]> words, int to, boolean entry) {
+    return inside(at, to, covered) || (!stream.get(at).question && negated(group, stream, at, requests)) || reported(group, stream, at, words, to) || (entry && readersOwn(group, stream, at, words));
   }
 
   // CONTACT DETAILS
@@ -1966,10 +2052,10 @@ public final class TextRules {
       List<Integer> ends = new ArrayList<>();
       List<String> separators = new ArrayList<>();
       List<Boolean> lineBreakAfter = new ArrayList<>();
+      List<Boolean> bracketAfter = new ArrayList<>();
       List<Integer> valuesOf = new ArrayList<>();
       int values = 0;
       int at = i;
-      boolean brackets = false;
       while (true) {
         int start = at;
         int[] value = filled.get(at);
@@ -2005,7 +2091,7 @@ public final class TextRules {
         boolean touching = value != null || filled.containsKey(next);
         if ((next == at && !touching) || breaks > 1 || !(isDigit(at(digits, next)) || filled.containsKey(next))) break;
         String between = slice(chars, at, next);
-        if (between.indexOf('(') >= 0 || between.indexOf(')') >= 0) brackets = true;
+        bracketAfter.add(between.indexOf('(') >= 0 || between.indexOf(')') >= 0);
         // One separator character is itself; a run of spaces and line breaks is a space; anything else is kept whole
         String separator;
         if (between.length() == 1 && !d.lineBreaks.contains(between)) {
@@ -2026,24 +2112,28 @@ public final class TextRules {
       i = last - 1;
       int total = String.join("", groups).length() + values;
       if (total >= 10 || !lineBreakAfter.contains(true)) {
-        reportNumber(findings, chars, taken, allow, from, last, groups, separators, plus, brackets, valuesOf);
+        reportNumber(findings, chars, taken, allow, from, last, groups, separators, plus, bracketAfter.contains(true), valuesOf);
         continue;
       }
-      // A number of fewer than ten digits doesn't run over a line break: each line's part is looked at by itself
+      // A number of fewer than ten digits doesn't run over a line break: each line's part is looked at by itself, with
+      // the brackets that stand between its own groups
       int first = 0;
       for (int j = 0; j <= separators.size(); j++) {
         if (j < separators.size() && !lineBreakAfter.get(j)) continue;
+        // A "+" directly before a line's first group belongs to that line's part, as it does to a number
+        int partStart = starts.get(first);
+        boolean partPlus = first == 0 ? plus : "+".equals(at(chars, partStart - 1));
         reportNumber(
             findings,
             chars,
             taken,
             allow,
-            first == 0 ? from : starts.get(first),
+            partPlus ? partStart - 1 : partStart,
             ends.get(j),
             new ArrayList<>(groups.subList(first, j + 1)),
             new ArrayList<>(separators.subList(first, j)),
-            plus && first == 0,
-            brackets,
+            partPlus,
+            bracketAfter.subList(first, j).contains(true),
             new ArrayList<>(valuesOf.subList(first, j + 1)));
         first = j + 1;
       }
