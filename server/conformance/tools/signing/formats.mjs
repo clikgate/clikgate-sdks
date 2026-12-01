@@ -540,11 +540,39 @@ function documents() {
     return { name, text, problem };
   });
   const digests = [[valid[0].text], [valid[1].text, valid[3].text], [valid[3].text, valid[1].text]].map((list) => ({ documents: list, documents_sha256: core.documentsDigest(list) }));
+  // A document as a signer is asked to sign it. It differs from the signed form for a preview only: a preview is
+  // asked for without an end, and the signer writes the end into what it signs
+  const DEVICE = 'pvd_01JE0000000000000000000060';
+  const asked = [
+    ['a_published_message', message({ not_after: 1798761600 }), null],
+    ['a_published_message_without_an_end', message(), null],
+    ['a_preview_without_an_end', message({ preview: { device: DEVICE }, version: 7 }), null],
+    ['a_test_preview_without_an_end', message({ mode: 'test', preview: { device: DEVICE }, version: 7 }), null],
+    ['a_preview_that_names_its_end', message({ preview: { device: DEVICE }, version: 7, not_after: 1796085060 }), { code: 'invalid_document', path: '/not_after' }],
+    ['a_preview_with_a_start', message({ preview: { device: DEVICE }, version: 7, not_before: 1796083200 }), { code: 'invalid_document', path: '/not_before' }],
+    ['a_preview_without_a_phone', message({ preview: true }), { code: 'invalid_document', path: '/preview' }],
+  ].map(([name, document, problem]) => {
+    const text = core.canonicalize(document);
+    const read = core.readMessageDocument(text, 'request');
+    expectEqual(read.ok ? null : read.problem, problem, `document in a request: ${name}`);
+    return { name, text, problem };
+  });
+  const signedPreviews = [
+    [asked[2].text, 1796085000],
+    [asked[3].text, 0],
+    [core.canonicalize(message({ preview: { device: DEVICE }, version: 7 }, { translations: { en: { title: 'Fund your wallet' } } })), 253402300799],
+  ].map(([text, notAfter]) => {
+    const signed = core.previewWithEnd(text, notAfter);
+    expectEqual(core.readMessageDocument(signed).ok && !core.readMessageDocument(signed, 'request').ok, true, 'a signed preview reads as a signed document and not as a request');
+    return { text, not_after: notAfter, signed };
+  });
   return {
     description:
       'Documents (SPEC.md, "The message document", "Revocation", "Setup check"). messages: writing `document` canonically gives `text`, whose SHA-256 is `sha256`, and reading `text` succeeds. invalid_messages: reading `text` as a message document fails with `problem` (checks run in the order of SPEC.md; the first problem is reported). revocations and setup_checks: `problem` is null when the text is a good notice or check. digests: the one hash for a request\'s documents, in order.',
     messages: valid,
     invalid_messages: invalid,
+    request_messages: asked,
+    signed_previews: signedPreviews,
     revocations,
     setup_checks: setupChecks,
     digests,

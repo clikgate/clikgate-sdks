@@ -44,15 +44,20 @@ const codes = (response: { status: string; reasons?: Array<{ code: string }> }):
 
 test('an answer from the callback counts only when it is for the documents in front of the signer', async () => {
   const logger = memoryLogger();
-  let answer: (view: { documents_sha256: string; approve(approver?: string): unknown; refuse(approver?: string): unknown }) => unknown = () => 'pending';
+  let answer: (view: { documents_sha256: string; approve(documentsSha256: string, approver?: string): unknown; refuse(documentsSha256: string, approver?: string): unknown }) => unknown = () => 'pending';
   const signer = await createSigner({ key: live.secretText, rules: { mode: 'approval' }, approve: (view) => answer(view) as never, env: {}, now: () => NOW * 1000, logger });
   assert.ok(signer);
   const text = document();
   assert.equal((await signer.handle(request([text]))).status, 'held');
-  answer = (view) => view.approve('ngozi@payease.com');
+  answer = (view) => view.approve(view.documents_sha256, 'ngozi@payease.com');
   assert.equal((await signer.handle(request([text]))).status, 'signed');
-  answer = (view) => view.refuse();
+  answer = (view) => view.refuse(view.documents_sha256);
   assert.deepEqual(codes(await signer.handle(request([text]))), ['refused_by_approver']);
+  // The helper names what the caller's tool decided about: a hash it kept from another day's documents moves nothing
+  answer = (view) => view.approve('0'.repeat(64), 'ngozi@payease.com');
+  assert.equal((await signer.handle(request([text]))).status, 'held');
+  answer = (view) => view.approve(undefined as unknown as string);
+  assert.equal((await signer.handle(request([text]))).status, 'held');
   answer = (view) => ({ decision: 'approved', documents_sha256: view.documents_sha256 });
   assert.equal((await signer.handle(request([text]))).status, 'signed');
   // The bare word is not an answer for anything in particular
@@ -250,9 +255,17 @@ test('a process sends only so many approval links an hour; a request over that w
     assert.equal(answer.status === 'held' ? answer.hold.retry_after : 0, i < 3 ? 300 : 60);
   }
   assert.equal(posts.length, 3);
-  assert.ok(logger.lines.some((line) => line.code === 'approval_links_limit'));
+  const told = (): number => logger.lines.filter((line) => line.code === 'approval_links_limit').length;
+  assert.equal(told(), 7);
+  // A waiting request is offered again every minute: it is told once an hour, not every time
+  for (let minute = 1; minute <= 20; minute += 1) {
+    now = NOW + minute * 60;
+    assert.equal((await offer('sgr_flood_5')).status, 'held');
+  }
+  assert.equal(told(), 7);
+  assert.equal(posts.length, 3);
   // Nothing is refused: an hour later there is room again, and a waiting request gets its link
-  now += 3601;
+  now = NOW + 3601;
   assert.equal((await offer('sgr_flood_9')).status, 'held');
   assert.equal(posts.length, 4);
   // The default is thirty an hour

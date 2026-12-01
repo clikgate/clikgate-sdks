@@ -48,6 +48,7 @@ import {
   parseSecretKey,
   pathParameters,
   placeholdersIn,
+  previewWithEnd,
   publicKeyOf,
   readActionPattern,
   readAddressRange,
@@ -184,6 +185,11 @@ test('documents.json', () => {
     const read = readMessageDocument(item.text);
     assert.deepEqual(read.ok ? null : read.problem, item.problem, item.name);
   }
+  for (const item of file.request_messages) {
+    const read = readMessageDocument(item.text, 'request');
+    assert.deepEqual(read.ok ? null : read.problem, item.problem, item.name);
+  }
+  for (const item of file.signed_previews) assert.equal(previewWithEnd(item.text, item.not_after), item.signed);
   for (const item of file.revocations) {
     const read = readRevocationNotice(item.text);
     assert.deepEqual(read.ok ? null : read.problem, item.problem, item.name);
@@ -377,7 +383,7 @@ const summary = (settings: ReturnType<typeof loadRules>) => {
               max_per_hour: settings.approval.links.maxPerHour,
             },
     },
-    limits: { requests_per_hour: settings.limits.requestsPerHour, max_days: settings.limits.maxDays },
+    limits: { requests_per_hour: settings.limits.requestsPerHour, max_days: settings.limits.maxDays, max_start_days: settings.limits.maxStartDays },
     keys: settings.keys,
     public_keys: settings.publicKeys.map((item) => item.text),
   };
@@ -441,6 +447,7 @@ test('requests.json', async () => {
     signer.noteRevoked(item.signer.revoked_key_ids);
     const options = item.signer.modes === null ? {} : { modes: item.signer.modes };
     for (const id of item.signer.earlier_request_ids) await signer.handle({ ...item.request, id }, options);
+    for (const documents of item.signer.earlier_documents) await signer.handle({ ...item.request, documents }, options);
     const response = plain(await signer.handle(item.request, options)) as any;
     if (item.deterministic) {
       assert.deepEqual(response, item.response, item.name);
@@ -451,7 +458,9 @@ test('requests.json', async () => {
         signatures.forEach((list: any[], index: number) => {
           for (const signature of list) {
             const publicKey = signer.publicKeys().find((candidate) => candidate.keyId === signature.kid);
-            assert.ok(publicKey !== undefined && verifyDocument(publicKey, 'inapp-message', utf8(item.request.documents[index]), signature), item.name);
+            // For a preview the signatures are for the text the answer carries: the document with its end written in
+            const signedText = (response.signed_documents ?? item.request.documents)[index];
+            assert.ok(publicKey !== undefined && verifyDocument(publicKey, 'inapp-message', utf8(signedText), signature), item.name);
           }
         });
       }
@@ -494,9 +503,11 @@ test('requests.json', async () => {
 });
 
 /** What the approval callback of a case answers: see the description of requests.json. */
-function approvalAnswer(answer: string, view: { approve(approver?: string): unknown; refuse(approver?: string): unknown }): any {
-  if (answer === 'approved') return view.approve('ngozi@payease.com');
-  if (answer === 'refused') return view.refuse('ngozi@payease.com');
+function approvalAnswer(answer: string, view: { documents_sha256: string; approve(documentsSha256: string, approver?: string): unknown; refuse(documentsSha256: string, approver?: string): unknown }): any {
+  if (answer === 'approved') return view.approve(view.documents_sha256, 'ngozi@payease.com');
+  if (answer === 'refused') return view.refuse(view.documents_sha256, 'ngozi@payease.com');
+  if (answer === 'approved_earlier_for_other_documents') return view.approve('0'.repeat(64), 'ngozi@payease.com');
+  if (answer === 'approved_with_no_hash') return view.approve(undefined as unknown as string, 'ngozi@payease.com');
   if (answer === 'approved_without_the_documents') return 'approved';
   if (answer === 'approved_for_other_documents') return { decision: 'approved', documents_sha256: '0'.repeat(64) };
   return answer;

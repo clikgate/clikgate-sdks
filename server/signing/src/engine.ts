@@ -9,10 +9,11 @@ import { approvalStep, isHeldAlready, type ApprovalCallback, type FetchLike } fr
 import { asciiLower, utf8 } from './bytes.js';
 import { TABLE_VERSION, UNICODE_VERSION } from './data.js';
 import {
-  LIVE_PREVIEW_CLOCK_SECONDS,
-  LIVE_PREVIEW_SECONDS,
+  CLOCK_SECONDS,
+  PREVIEW_SECONDS,
   documentType,
   documentsDigest,
+  previewWithEnd,
   readMessageDocument,
   readSetupCheck,
   writeRevocationNotice,
@@ -186,6 +187,10 @@ const defaultLogger: SigningLogger = {
 export const AUTOMATIC_WARNING =
   'Clikgate signing is in automatic mode: every request from Clikgate is signed without being checked. That protects you from attacks on the network, not from misuse of a Clikgate account or of Clikgate itself.';
 
+/** The warning a start carries while a wildcard is an allowed web domain and no link domain is listed. */
+export const WILDCARD_WARNING =
+  'Clikgate signing: "web.domains" allows every host under a domain, and "web.link_domains" lists none. If Clikgate serves links on a host of yours (go.example.com), list it under "web.link_domains": where such a link leads is decided when it is opened, and a web button on it would not be signed with its destination.';
+
 /** The warning a start carries while any app page may be opened and none is listed. */
 export const OPEN_PATHS_WARNING =
   'Clikgate signing: your signing settings list no app pages, so a message may open any page of your app, with whatever its path holds. If a page of your app takes a value from its path (a recipient, an amount), list your pages under "app.paths" and set "app.other_paths: refuse".';
@@ -194,6 +199,19 @@ const TABLES = `${UNICODE_VERSION}-${TABLE_VERSION}`;
 const INSPECT = Symbol.for('nodejs.util.inspect.custom');
 /** How many requests a process remembers having sent an approval link for. */
 const MAX_NOTIFIED = 10_000;
+
+/**
+ * Makes room in a memory of what happened when: what is older than an hour goes first, then the oldest entries.
+ * What happened in the last hour is never forgotten for the sake of room, so an hourly count stays right.
+ */
+function forget(memory: Map<string, number>, nowSeconds: number): void {
+  if (memory.size < MAX_NOTIFIED) return;
+  for (const [key, at] of memory) if (at <= nowSeconds - 3600) memory.delete(key);
+  for (const key of memory.keys()) {
+    if (memory.size < MAX_NOTIFIED) break;
+    memory.delete(key);
+  }
+}
 
 /** Lets other work run between two documents: the rules never hold a server's event loop for a whole request. */
 const pause = (): Promise<void> => new Promise((resolve) => setImmediate(resolve));
@@ -217,10 +235,12 @@ export class Signer {
   readonly trustedProxies: number;
   readonly #slots: Record<KeyRole, SigningKey[]>;
   readonly #revoked = new Set<string>();
-  /** Request IDs counted against the hourly limit, with the second each was first seen. */
+  /** Requests counted against the hourly limit, each by its ID and its documents, with the second it was first seen. */
   readonly #recent = new Map<string, number>();
   /** Requests an approval link was sent for, by this process, with the second each was sent. */
   readonly #notified = new Map<string, number>();
+  /** Requests that were told they wait for their link, with the second each was last told. */
+  readonly #waitingForLink = new Map<string, number>();
   readonly #keysFrom: KeySource;
   readonly #rulesName: string;
   readonly #requestKey: string | null;
@@ -356,8 +376,12 @@ export class Signer {
     const line = this.startupLine(transport);
     if (this.#logger.info !== undefined) this.#logger.info(line, { code: 'signing_on' });
     else this.#logger.warn(line, { code: 'signing_on' });
-    if (this.rules.mode === 'automatic') this.#logger.warn(AUTOMATIC_WARNING, { code: 'signing_automatic_mode' });
-    else if (this.rules.app.paths.length === 0 && this.rules.app.otherPaths === 'allow') this.#logger.warn(OPEN_PATHS_WARNING, { code: 'signing_app_paths_open' });
+    if (this.rules.mode === 'automatic') {
+      this.#logger.warn(AUTOMATIC_WARNING, { code: 'signing_automatic_mode' });
+      return;
+    }
+    if (this.rules.app.paths.length === 0 && this.rules.app.otherPaths === 'allow') this.#logger.warn(OPEN_PATHS_WARNING, { code: 'signing_app_paths_open' });
+    if (this.rules.web.linkDomains.length === 0 && this.rules.web.domains.some((domain) => domain.subdomains)) this.#logger.warn(WILDCARD_WARNING, { code: 'signing_wildcard_without_link_domains' });
   }
 
   /** @internal The logger the signer was given, for the transports that run it. */
@@ -403,7 +427,8 @@ export class Signer {
     const { emailDomains, roles } = this.rules.publishers;
     const publisher = request.publisher;
     if (publisher.type === 'api_key') return roles === null ? emailDomains === null : roles.includes('api_key');
-    if (roles !== null && !roles.includes(publisher.role ?? '')) return false;
+    // The word `api_key` in the list stands for API keys: a user whose role has that name is not let in by it
+    if (roles !== null && (publisher.role === 'api_key' || !roles.includes(publisher.role ?? ''))) return false;
     if (emailDomains !== null) {
       // The part after the "@", with A to Z as a to z and nothing else changed: never the runtime's case mapping
       const email = asciiLower(publisher.email ?? '');
@@ -414,18 +439,21 @@ export class Signer {
 
   /**
    * The hourly limit counts requests, not offers: a request that was counted, or that comes back with this
-   * signer's own state token because it is waiting for approval, is never counted again.
+   * signer's own state token because it is waiting for approval, is never counted again. A request is its ID
+   * together with its documents: whoever sends the requests chooses the ID, so the same ID with other documents
+   * is another request.
    */
-  #withinLimit(request: SigningRequest, nowSeconds: number, waiting: boolean): boolean {
+  #withinLimit(request: SigningRequest, digest: string, nowSeconds: number, waiting: boolean): boolean {
     const limit = this.rules.limits.requestsPerHour;
     if (limit === 0) return true;
     for (const [id, seen] of this.#recent) {
       if (seen > nowSeconds - 3600) break;
       this.#recent.delete(id);
     }
-    if (waiting || this.#recent.has(request.id)) return true;
+    const key = `${request.id}:${digest}`;
+    if (waiting || this.#recent.has(key)) return true;
     if (this.#recent.size >= limit) return false;
-    this.#recent.set(request.id, nowSeconds);
+    this.#recent.set(key, nowSeconds);
     return true;
   }
 
@@ -462,7 +490,7 @@ export class Signer {
     if (enforce && request.purpose !== 'setup_check' && !this.#publisherAllowed(request)) return this.#refused(request.id, [reasons.publisherNotAllowed()]);
     const keys = this.signingKeys(request.mode);
     const digest = documentsDigest(request.documents);
-    if (!this.#withinLimit(request, now, isHeldAlready(request, digest, keys))) return this.#refused(request.id, [reasons.rateLimited()]);
+    if (!this.#withinLimit(request, digest, now, isHeldAlready(request, digest, keys))) return this.#refused(request.id, [reasons.rateLimited()]);
 
     const found: Reason[] = [];
     const purpose: SignaturePurpose = request.purpose === 'setup_check' ? 'setup-check' : 'inapp-message';
@@ -473,26 +501,30 @@ export class Signer {
       else if (check.document.org !== request.organization_id) found.push(reasons.organizationMismatch({ document: 0, path: '/org' }));
       else if (check.document.mode !== request.mode) found.push(reasons.modeMismatch({ document: 0, path: '/mode' }));
     } else {
-      const linkDomains = Array.isArray(request.info.link_domains) ? request.info.link_domains.filter((item): item is string => typeof item === 'string').slice(0, 50) : [];
+      const linkDomains = Array.isArray(request.info.link_domains) ? request.info.link_domains.filter((item): item is string => typeof item === 'string') : [];
       for (let index = 0; index < request.documents.length && found.length < MAX_REASONS; index += 1) {
         if (index > 0) await pause();
         const text = request.documents[index] as string;
-        const document = readMessageDocument(text);
+        const document = readMessageDocument(text, 'request');
         if (!document.ok) {
           // A setup check where a message belongs is a request that doesn't hold together
           found.push(documentType(text) === 'setup_check' ? reasons.invalidDocument({ document: index, path: '/type' }) : Signer.#problem(document.problem, index));
           continue;
         }
         const d = document.document;
-        const maxSeconds = this.rules.limits.maxDays * 86_400;
+        // A published message is signed for a limited time, and not long before it starts; a preview has no
+        // window of its own (the signer writes its end when it signs). Both limits leave room for clocks that differ
+        const windowed = enforce && d.preview === false;
+        const maxSeconds = this.rules.limits.maxDays * 86_400 + CLOCK_SECONDS;
+        const maxStartSeconds = this.rules.limits.maxStartDays * 86_400 + CLOCK_SECONDS;
         if (d.org !== request.organization_id) found.push(reasons.organizationMismatch({ document: index, path: '/org' }));
         else if (d.mode !== request.mode) found.push(reasons.modeMismatch({ document: index, path: '/mode' }));
         else if ((d.preview !== false) !== (request.purpose === 'preview')) found.push(reasons.invalidDocument({ document: index, path: '/preview' }));
         else if (d.not_after !== null && d.not_after <= now) found.push(reasons.alreadyEnded({ document: index, path: '/not_after' }));
-        // A preview in a Live app is for one phone and half an hour, in every mode: that is what makes it a preview
-        else if (d.preview !== false && d.mode === 'live' && (d.not_after as number) - now > LIVE_PREVIEW_SECONDS + LIVE_PREVIEW_CLOCK_SECONDS) found.push(reasons.previewTooLong({ document: index, path: '/not_after' }));
         // A signature is good for a limited time: a message with no end, or a longer one, is asked for again
-        else if (enforce && (d.not_after === null || d.not_after - Math.max(now, d.not_before ?? now) > maxSeconds)) found.push(reasons.windowTooLong({ document: index, path: '/not_after' }, this.rules.limits.maxDays));
+        else if (windowed && (d.not_after === null || d.not_after - Math.max(now, d.not_before ?? now) > maxSeconds)) found.push(reasons.windowTooLong({ document: index, path: '/not_after' }, this.rules.limits.maxDays));
+        // And it is not signed long before it starts: the rules that count are the ones in force near that time
+        else if (windowed && d.not_before !== null && d.not_before - now > maxStartSeconds) found.push(reasons.startTooFar({ document: index, path: '/not_before' }, this.rules.limits.maxStartDays));
         else found.push(...checkMessage(d, this.rules, index, enforce, { linkDomains }));
       }
     }
@@ -519,11 +551,21 @@ export class Signer {
         links: this.rules.approval.links,
         secret: this.#secret,
         fetch: this.#fetch ?? nodeFetch(),
-        warn: (code, message) => this.#logger.warn(`Clikgate signing: ${message}`, { code }),
+        warn: (code, message) => {
+          // A request that waits for its link is offered again every minute: it is told once an hour
+          if (code === 'approval_links_limit') {
+            const key = `${request.id}:${digest}`;
+            const told = this.#waitingForLink.get(key);
+            if (told !== undefined && told > now - 3600) return;
+            forget(this.#waitingForLink, now);
+            this.#waitingForLink.set(key, now);
+          }
+          this.#logger.warn(`Clikgate signing: ${message}`, { code });
+        },
         notified: {
           has: (key) => notified.has(key),
           add: (key, nowSeconds) => {
-            if (notified.size >= MAX_NOTIFIED) notified.clear();
+            forget(notified, nowSeconds);
             notified.set(key, nowSeconds);
           },
           sentInTheLastHour: (nowSeconds) => {
@@ -549,8 +591,13 @@ export class Signer {
     }
 
     const signatures: Signature[][] = [];
+    // A preview lasts half an hour from the moment it is signed, however long it waited for a person: its end
+    // is written now, into the text that is signed, and the answer carries that text
+    const preview = request.purpose === 'preview';
+    const previewEnd = this.nowSeconds() + PREVIEW_SECONDS;
+    const signedDocuments = preview ? request.documents.map((text) => previewWithEnd(text, previewEnd)) : request.documents;
     try {
-      for (const text of request.documents) {
+      for (const text of signedDocuments) {
         const bytes = utf8(text);
         const forDocument: Signature[] = [];
         for (const key of keys) forDocument.push(await signDocument(key, purpose, bytes));
@@ -562,7 +609,9 @@ export class Signer {
       this.#logger.error(`Clikgate signing: request ${request.id} could not be signed: ${why}`, { code: 'signing_failed', request_id: request.id });
       throw new SigningUnavailableError(why);
     }
-    const signed: SignedResponse = { protocol: 1, id: request.id, status: 'signed', signatures, signer: this.#info() };
+    const signed: SignedResponse = preview
+      ? { protocol: 1, id: request.id, status: 'signed', signatures, signed_documents: signedDocuments, signer: this.#info() }
+      : { protocol: 1, id: request.id, status: 'signed', signatures, signer: this.#info() };
     return signed;
   }
 
@@ -695,7 +744,7 @@ function requestKey(options: SignerOptions): string | null {
   const key = options.requestKey ?? (options.env ?? process.env).CLIKGATE_SIGNING_REQUEST_KEY;
   if (key === undefined || key === '') return null;
   if (!/^cgrk_[a-z2-7]{52}$/.test(key)) {
-    throw new SigningConfigurationError('signing_request_key_invalid', 'signing.request_key must be the request key from Settings › Signing (it starts with cgrk_)');
+    throw new SigningConfigurationError('signing_request_key_invalid', 'signing.request_key must be the request key from Settings › Signing (it starts with "cgrk" and an underscore)');
   }
   return key;
 }

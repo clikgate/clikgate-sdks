@@ -95,7 +95,7 @@ function parse(text: string, kind: 'sk' | 'pk'): { role: KeyRole; algorithm: Key
   const what = kind === 'sk' ? 'secret' : 'public';
   const match = TEXT.exec(text);
   if (match === null) {
-    throw new KeyError('not_a_key', `Not a Clikgate signing key: a ${what} key starts with cg${kind}_live_, cg${kind}_backup_ or cg${kind}_test_.`);
+    throw new KeyError('not_a_key', `Not a Clikgate signing key: a ${what} key starts with "cg${kind}" and then "_live_", "_backup_" or "_test_".`);
   }
   if (match[1] !== kind) {
     throw new KeyError(

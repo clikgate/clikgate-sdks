@@ -4,7 +4,8 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { inspect } from 'node:util';
 import { canonicalize } from '../src/canonical.js';
-import { AUTOMATIC_WARNING, OPEN_PATHS_WARNING, SigningConfigurationError, checkSignerOptions, createSigner, type DecisionRecord, type SignerOptions } from '../src/engine.js';
+import { readMessageDocument } from '../src/document.js';
+import { AUTOMATIC_WARNING, OPEN_PATHS_WARNING, SigningConfigurationError, WILDCARD_WARNING, checkSignerOptions, createSigner, type DecisionRecord, type SignerOptions } from '../src/engine.js';
 import { parseSecretKey } from '../src/keys.js';
 import type { SigningResponse } from '../src/request.js';
 import { RulesError, parseRules } from '../src/rules-file.js';
@@ -315,6 +316,39 @@ test('being told that another key is revoked changes nothing', async () => {
   signer?.noteRevoked([other.publicKey.keyId, backup.publicKey.keyId, 'aaaaaaaaaaaaaaaa']);
   assert.deepEqual(signer?.signingKeys('live').map((item) => item.publicKey.keyId), [live.publicKey.keyId, backup.publicKey.keyId]);
   assert.equal(logger.lines.length, 0);
+});
+
+test('a wildcard among the web domains needs the link domains stated, and warns at every start while there are none', async () => {
+  await assert.rejects(createSigner(base({ key: live.secretText, rules: { web: { domains: ['*.payease.com'] } } })), /link_domains/);
+  const none = memoryLogger();
+  (await createSigner(base({ key: live.secretText, rules: { web: { domains: ['*.payease.com'], link_domains: [] }, app: { other_paths: 'refuse' } }, logger: none })))?.announce();
+  assert.deepEqual(none.lines.map((line) => line.code), ['signing_on', 'signing_wildcard_without_link_domains']);
+  assert.equal(none.lines[1]?.message, WILDCARD_WARNING);
+  const listed = memoryLogger();
+  (await createSigner(base({ key: live.secretText, rules: { web: { domains: ['*.payease.com'], link_domains: ['go.payease.com'] }, app: { other_paths: 'refuse' } }, logger: listed })))?.announce();
+  assert.deepEqual(listed.lines.map((line) => line.code), ['signing_on']);
+});
+
+test('a preview lasts half an hour from the moment it is signed, however long it waited for a person', async () => {
+  let now = NOW;
+  let decided = false;
+  const signer = await createSigner(base({ key: live.secretText, rules: { mode: 'approval' }, approve: (view) => (decided ? view.approve(view.documents_sha256) : 'pending'), now: () => now * 1000 }));
+  const asked = document({ preview: { device: 'pvd_01JE0000000000000000000060' }, not_after: null });
+  const offer = (state: string | null) => signer?.handle(request([asked], { purpose: 'preview', expires_at: now + 900, signer_state: state }));
+  const first = await offer(null);
+  assert.equal(first?.status, 'held');
+  // Forty minutes later a person approves: the preview is signed then, for half an hour from then
+  now = NOW + 2400;
+  decided = true;
+  const second = await offer(first?.status === 'held' ? first.signer_state : null);
+  assert.equal(second?.status, 'signed');
+  const signed = second?.status === 'signed' ? (second.signed_documents ?? []) : [];
+  assert.equal(signed.length, 1);
+  const read = readMessageDocument(signed[0] as string);
+  assert.equal(read.ok && read.document.not_after, NOW + 2400 + 1800);
+  // A preview that names its own end is not a request a signer takes
+  const own = await signer?.handle(request([document({ preview: { device: 'pvd_01JE0000000000000000000060' }, not_after: now + 60 })], { id: 'sgr_2', purpose: 'preview', expires_at: now + 900 }));
+  assert.deepEqual(own?.status === 'refused' ? own.reasons.map((reason) => [reason.code, reason.path]) : null, [['invalid_document', '/not_after']]);
 });
 
 test('the starter settings file is the built-in rules, written out', async () => {

@@ -36,13 +36,17 @@ export {
 } from './keys.js';
 export { SIGNATURE_PURPOSES, ecdsaDerToRaw, ecdsaRawToDer, signDocument, signingInput, verifyDocument, type Signature, type SignaturePurpose } from './signature.js';
 export {
+  CLOCK_SECONDS,
+  PREVIEW_SECONDS,
   documentType,
   documentsDigest,
+  previewWithEnd,
   readMessageDocument,
   readRevocationNotice,
   readSetupCheck,
   writeRevocationNotice,
   type AppRef,
+  type DocumentForm,
   type DocumentProblem,
   type MessageDocument,
   type Mode,

@@ -929,7 +929,7 @@ const summary = (settings) => ({
             max_per_hour: settings.approval.links.maxPerHour,
           },
   },
-  limits: { requests_per_hour: settings.limits.requestsPerHour, max_days: settings.limits.maxDays },
+  limits: { requests_per_hour: settings.limits.requestsPerHour, max_days: settings.limits.maxDays, max_start_days: settings.limits.maxStartDays },
   keys: settings.keys,
   public_keys: settings.publicKeys.map((key) => key.text),
 });
@@ -955,6 +955,9 @@ function settingsFiles() {
     ['byte_order_mark', `${C(0xfeff)}mode: rules\n`],
     ['spaces_and_tabs_after_a_value', 'mode: rules \t\nweb:\n  domains: [payease.com] \t # ours\n'],
     ['unicode_escapes_in_quotes', 'text:\n  blocked_words: ["caf\\u00e9", "\\ud83e\\udd81"]\n'],
+    ['a_wildcard_with_the_link_domains_stated', 'web:\n  domains: ["*.payease.com"]\n  link_domains: []\n'],
+    ['a_contact_address_on_a_link_domain_is_not_a_host', 'web:\n  link_domains: [go.payease.com]\ntext:\n  contact_details: ["help@go.payease.com"]\n'],
+    ['limits', 'limits:\n  requests_per_hour: 100\n  max_days: 30\n  max_start_days: 0\n'],
     ['link_domains_and_translation_keys', 'web:\n  domains: [payease.com]\n  link_domains: [go.payease.com, "*.links.payease.com"]\ntext:\n  translation_keys: [onboarding.title, "promo.*"]\n'],
     ['signing_window', 'limits:\n  max_days: 30\n'],
     ['previews_in_the_store_app_without_approval', 'mode: approval\napproval:\n  live_previews: false\n  webhook:\n    url: https://admin.payease.example/approvals\n    secret_env: APPROVAL_SECRET\n'],
@@ -1017,8 +1020,16 @@ function settingsFiles() {
     ['clikgate_link_domain_as_a_web_domain', 'web:\n  domains: [ciz.to]\n', 2],
     ['host_on_a_clikgate_link_domain_as_a_web_domain', 'web:\n  domains: [payease.ciz.to]\n', 2],
     ['domain_in_both_lists', 'web:\n  link_domains: [go.payease.com]\n  domains: [payease.com, go.payease.com]\n', 3],
-    ['wildcard_over_a_country_second_level', 'web:\n  domains: ["*.co.uk"]\n', 2],
-    ['wildcard_over_a_hosting_service', 'web:\n  domains: ["*.vercel.app"]\n', 2],
+    // A wildcard covers hosts nobody named: the file must say which domains Clikgate serves links on, even when none
+    ['wildcard_without_link_domains', 'web:\n  domains: ["*.payease.com"]\n', 2],
+    ['wildcard_without_link_domains_in_a_longer_list', 'web:\n  parameters: [ref]\n  domains:\n    - payease.com\n    - "*.payease.com"\n', 5],
+    // A domain that Clikgate serves links on can't be allowed in text either
+    ['clikgate_link_domain_in_contact_details', 'text:\n  contact_details: [ciz.to]\n', 2],
+    ['host_on_a_clikgate_link_domain_in_contact_details', 'text:\n  contact_details: ["0700 729 3273", " Payease.CIZ.to "]\n', 2],
+    ['own_link_domain_in_contact_details', 'web:\n  link_domains: [go.payease.com]\ntext:\n  contact_details: [eu.go.payease.com]\n', 4],
+    ['max_start_days_over_a_year', 'limits:\n  max_start_days: 366\n', 2],
+    ['wildcard_over_a_country_second_level', 'web:\n  domains: ["*.co.uk"]\n  link_domains: []\n', 2],
+    ['wildcard_over_a_hosting_service', 'web:\n  link_domains: []\n  domains: ["*.vercel.app"]\n', 3],
     ['scheme_of_another_app', 'app:\n  schemes: [whatsapp]\n', 2],
     ['translation_key_with_a_space', 'text:\n  translation_keys: ["onboarding title"]\n', 2],
     ['max_days_over_ninety', 'limits:\n  max_days: 91\n', 2],
@@ -1048,14 +1059,21 @@ function settingsFiles() {
     [`"${secret}" isn't a domain`, `"cgsk_${C(0x2026)}" isn't a domain`],
     [`unknown setting "${requestKey}"`, `unknown setting "cgrk_${C(0x2026)}"`],
     [`The signing settings file can't be read: ${secret}`, `The signing settings file can't be read: cgsk_${C(0x2026)}`],
-    [`"${'a'.repeat(61)}" isn't an address`, `"${'a'.repeat(12)}${C(0x2026)}" isn't an address`],
-    [`"${'a'.repeat(60)}" isn't an address`, `"${'a'.repeat(60)}" isn't an address`],
+    [`"${'A'.repeat(61)}" isn't an address`, `"${'A'.repeat(12)}${C(0x2026)}" isn't an address`],
+    [`"${'A'.repeat(60)}" isn't an address`, `"${'A'.repeat(60)}" isn't an address`],
+    // The body of a key without its prefix: a run of 40 or more of a to z and 2 to 7 is cut after 4
+    [`"${secret.slice(12)}" isn't a domain`, `"abcd${C(0x2026)}" isn't a domain`],
+    [`unknown setting "${'k'.repeat(52)}"`, `unknown setting "kkkk${C(0x2026)}"`],
+    [`"${secret.slice(0, 20)}\n${secret.slice(20)}" isn't a domain`, `"cgsk_${C(0x2026)}\nijkl${C(0x2026)}" isn't a domain`],
+    [`"${'a'.repeat(40)}" isn't an address`, `"aaaa${C(0x2026)}" isn't an address`],
+    [`"${'a'.repeat(39)}" isn't an address`, `"${'a'.repeat(39)}" isn't an address`],
+    [`"${'a'.repeat(39)}8${'a'.repeat(39)}" isn't an address`, `"${'a'.repeat(12)}${C(0x2026)}" isn't an address`],
     ['"payease.com" is in "web.link_domains" too', '"payease.com" is in "web.link_domains" too'],
     // A run is counted in code points, and ends only at a space, a tab, a line break or a quote mark
     [`"${C(0x1f600).repeat(61)}" isn't an address`, `"${C(0x1f600).repeat(12)}${C(0x2026)}" isn't an address`],
     [`"${C(0x1f600).repeat(60)}" isn't an address`, `"${C(0x1f600).repeat(60)}" isn't an address`],
-    [`${'a'.repeat(40)}${C(0xa0)}${'b'.repeat(40)} isn't an address`, `${'a'.repeat(12)}${C(0x2026)} isn't an address`],
-    [`${'a'.repeat(40)}\t${'b'.repeat(40)} isn't an address`, `${'a'.repeat(40)}\t${'b'.repeat(40)} isn't an address`],
+    [`${'A'.repeat(40)}${C(0xa0)}${'B'.repeat(40)} isn't an address`, `${'A'.repeat(12)}${C(0x2026)} isn't an address`],
+    [`${'A'.repeat(40)}\t${'B'.repeat(40)} isn't an address`, `${'A'.repeat(40)}\t${'B'.repeat(40)} isn't an address`],
   ].map(([message, expected]) => {
     expectEqual(core.redact(message), expected, 'a message without what could be a key');
     return name(message, expected);
@@ -1228,7 +1246,7 @@ function checks() {
     ['links.a_wildcard_does_not_cover_a_link_domain', 'web:\n  domains: ["*.payease.com"]\n  link_domains: [go.payease.com]\n', { content: button({ type: 'web', url: 'https://go.payease.com/x9f' }) }, ['clikgate_link_required']],
     ['links.a_wildcard_covers_the_other_hosts', 'web:\n  domains: ["*.payease.com"]\n  link_domains: [go.payease.com]\n', { content: button({ type: 'web', url: 'https://shop.payease.com/' }) }, []],
     ['links.a_link_domain_named_by_the_request', 'web:\n  domains: [go.payease.com]\n', { content: button({ type: 'web', url: 'https://go.payease.com/x9f' }) }, ['clikgate_link_required'], ['go.payease.com']],
-    ['links.a_host_under_a_link_domain_named_by_the_request', 'web:\n  domains: ["*.payease.com"]\n', { content: button({ type: 'web', url: 'https://eu.go.payease.com/x9f' }) }, ['clikgate_link_required'], ['go.payease.com', 'not a host', 7]],
+    ['links.a_host_under_a_link_domain_named_by_the_request', 'web:\n  domains: ["*.payease.com"]\n  link_domains: []\n', { content: button({ type: 'web', url: 'https://eu.go.payease.com/x9f' }) }, ['clikgate_link_required'], ['go.payease.com', 'not a host', 7]],
     // An app link in its web form names a page of the app by its path, and a phone opens that page without asking
     // anybody where the address leads. On a domain that Clikgate serves links on, it is signed for a page the
     // organisation listed, on a domain the organisation itself calls its link domain; anything else there is taken

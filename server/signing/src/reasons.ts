@@ -24,7 +24,7 @@ export type ReasonCode =
   | 'mode_mismatch'
   | 'already_ended'
   | 'window_too_long'
-  | 'preview_too_long'
+  | 'start_too_far'
   | 'unsupported_schema_version'
   | 'asset_not_listed'
   | 'invalid_asset'
@@ -127,6 +127,8 @@ export const reasons = {
   alreadyEnded: (where: Where): Reason => make('already_ended', "This message's end date has already passed", where),
   windowTooLong: (where: Where, days: number): Reason =>
     make('window_too_long', `Your signing service signs a message for at most ${days} days at a time. Clikgate asks again before they are over`, where, { value: String(days) }),
+  startTooFar: (where: Where, days: number): Reason =>
+    make('start_too_far', `Your signing service signs a message at most ${days} days before it starts. Clikgate asks again nearer the time`, where, { value: String(days) }),
   unsupportedSchemaVersion: (where: Where): Reason =>
     make('unsupported_schema_version', 'This message uses a newer layout than the signing service knows. Update the Clikgate SDK on your signing server', where),
   assetNotListed: (where: Where, id: string): Reason => make('asset_not_listed', `An image in this message has no checksum to sign: ${cut(id)}`, where, { value: id }),
@@ -134,7 +136,6 @@ export const reasons = {
   linkNotListed: (where: Where, id: string): Reason => make('link_not_listed', `A Clikgate link in this message has no destination to sign: ${cut(id)}`, where, { value: id }),
   invalidLink: (where: Where, id: string): Reason => make('invalid_link', `A Clikgate link's destination can't be signed: ${cut(id)}`, where, { value: id }),
 
-  previewTooLong: (where: Where): Reason => make('preview_too_long', 'A preview on a phone is signed for 30 minutes at most', where),
   domainNotAllowed: (where: Where, host: string): Reason => make('domain_not_allowed', `Link not on your allowed domains: ${cut(host)}`, where, { value: host }),
   clikgateLinkRequired: (where: Where, host: string): Reason =>
     make('clikgate_link_required', `Use a Clikgate link button for ${cut(host)}, so that where it leads is signed with the message`, where, { value: host }),
