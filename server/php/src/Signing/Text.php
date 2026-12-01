@@ -16,8 +16,8 @@ namespace Clikgate\Signing;
  * @phpstan-type Pattern array{id: int, written: string, kind: string, raws: list<string>, keys: list<string>, parts: list<Entry>, words: int}
  * @phpstan-type Index array{exact: array<array-key, list<int>>, loose: array<array-key, list<int>>, several: list<int>, size: int}
  * @phpstan-type WordSet array{bares: array<array-key, true>, raws: array<array-key, true>}
- * @phpstan-type Group array{requests: Index, requestItems: list<Pattern>, after: Index, afterItems: list<Entry>, own: WordSet, secondPerson: WordSet, negations: list<Entry>, subjectNegations: list<Entry>, prepositions: WordSet, determiners: WordSet, pronouns: WordSet, auxiliaries: WordSet, linked: WordSet, particles: WordSet, conjunctions: WordSet, softeners: WordSet, emphasis: WordSet, voidBefore: WordSet, conditions: list<Entry>, ask: WordSet, objects: WordSet, to: WordSet, askingForms: WordSet, announcing: WordSet, hostile: WordSet, neutral: WordSet, warnings: WordSet, verdicts: WordSet, being: WordSet, articles: WordSet, refusals: WordSet, firstPerson: WordSet, ownMarked: array<array-key, true>}
- * @phpstan-type Requests array{ends: array<int, int>, startOf: array<int, int>, entries: array<int, Pattern>}
+ * @phpstan-type Group array{requests: Index, requestItems: list<Pattern>, after: Index, afterItems: list<Entry>, own: WordSet, secondPerson: WordSet, subordinators: WordSet, openers: WordSet, negations: list<Entry>, subjectNegations: list<Entry>, prepositions: WordSet, determiners: WordSet, pronouns: WordSet, auxiliaries: WordSet, linked: WordSet, particles: WordSet, conjunctions: WordSet, softeners: WordSet, emphasis: WordSet, voidBefore: WordSet, conditions: list<Entry>, ask: WordSet, objects: WordSet, to: WordSet, askingForms: WordSet, announcing: WordSet, hostile: WordSet, neutral: WordSet, warnings: WordSet, verdicts: WordSet, being: WordSet, articles: WordSet, refusals: WordSet, firstPerson: WordSet, ownMarked: array<array-key, true>}
+ * @phpstan-type Requests array{ends: array<int, int>, startOf: array<int, int>, entries: array<int, Pattern>, pieces: array<int, list<array{0: int, 1: int}>>}
  * @phpstan-type WordList array{blocked: Index, blockedItems: list<Entry>, blockedOrder: list<Entry>, allowed: list<Entry>}
  * @phpstan-type SecretRules array{groups: list<Group>, secrets: Index, secretItems: list<Entry>}
  * @phpstan-type Allowances array{entries: list<string>, domains: list<string>}
@@ -331,18 +331,19 @@ final class Text
      * A part is a longest run of characters of one side, with what stands between them. What stands between two
      * parts, and at the ends of the line, belongs to neither.
      *
-     * @param list<int>       $line
-     * @param list<int>|null  $neutral
+     * @param list<int>        $line
+     * @param array<int, int>  $spans the placeholders of the whole text: 1 for a `{`, 2 for what follows it
      *
      * @return array{segments: list<array{from: int, to: int, side: int}>, first: int, parts: int}
      */
-    private static function segmentsOf(array $line, ?array $neutral, int $offset): array
+    private static function segmentsOf(array $line, array $spans, int $offset): array
     {
         $count = \count($line);
         $sides = [];
         $first = self::NEUTRAL;
         for ($i = 0; $i < $count; ++$i) {
-            $kind = null !== $neutral && 1 === ($neutral[$offset + $i] ?? 0) ? self::NEUTRAL : self::kindOf($line[$i]);
+            // A placeholder takes no side: a phone puts something there as a piece of its own
+            $kind = 0 !== ($spans[$offset + $i] ?? 0) ? self::NEUTRAL : self::kindOf($line[$i]);
             $sides[$i] = $kind;
             if (self::NEUTRAL === $first && (self::LEFT === $kind || self::RIGHT === $kind)) {
                 $first = $kind;
@@ -392,29 +393,54 @@ final class Text
     }
 
     /**
-     * A right-to-left part as a screen sets it, read from the left: its characters in reverse, with every number
-     * kept as it is. A number is a run of digits, with any one of `+ - , . / :` that has a digit directly on both
-     * sides; a mark and an invisible character stay with what they follow.
+     * A stretch of a line cut into units: a placeholder whole, and every other character with the marks and the
+     * invisible characters that follow it. `$spans` marks the placeholders of the stretch (1 for a `{`, 2 for what
+     * follows it), by the place of each code point in the stretch.
      *
-     * @param list<int> $part
+     * @param list<int>       $stretch
+     * @param array<int, int> $spans
+     *
+     * @return list<array{points: non-empty-list<int>, placeholder: bool}>
+     */
+    private static function unitsOf(array $stretch, array $spans): array
+    {
+        $units = [];
+        foreach ($stretch as $i => $point) {
+            $span = $spans[$i] ?? 0;
+            $tail = \count($units) - 1;
+            if (1 === $span) {
+                $units[] = ['points' => [$point], 'placeholder' => true];
+            } elseif ($tail >= 0 && (2 === $span || ($point >= 0x80 && (self::isMarkPoint($point) || Bytes::inRanges($point, Data::FOLD_REMOVE))))) {
+                $unit = $units[$tail];
+                $unit['points'][] = $point;
+                $units[$tail] = $unit;
+            } else {
+                $units[] = ['points' => [$point], 'placeholder' => false];
+            }
+        }
+
+        return $units;
+    }
+
+    /**
+     * A right-to-left part as a screen sets it, read from the left: its units in reverse, with every number kept
+     * as it is. A number is a run of digits, with any one of `+ - , . / :` that has a digit directly on both sides.
+     *
+     * @param list<int>       $part
+     * @param array<int, int> $spans
      *
      * @return list<int>
      */
-    private static function mirrored(array $part): array
+    private static function mirrored(array $part, array $spans): array
     {
-        // Each unit: a code point with the marks and invisible characters that follow it
         $points = [];
         $digit = [];
         $joiner = [];
-        foreach ($part as $point) {
-            $tail = \count($points) - 1;
-            if ($tail >= 0 && $point >= 0x80 && (self::isMarkPoint($point) || Bytes::inRanges($point, Data::FOLD_REMOVE))) {
-                $points[$tail][] = $point;
-            } else {
-                $points[] = [$point];
-                $digit[] = self::digitLike($point);
-                $joiner[] = $point < 0x80 && self::has('joiners', Bytes::fromCodePoint($point));
-            }
+        foreach (self::unitsOf($part, $spans) as $unit) {
+            $point = $unit['points'][0];
+            $points[] = $unit['points'];
+            $digit[] = !$unit['placeholder'] && self::digitLike($point);
+            $joiner[] = !$unit['placeholder'] && $point < 0x80 && self::has('joiners', Bytes::fromCodePoint($point));
         }
         $atoms = [];
         $count = \count($points);
@@ -441,22 +467,56 @@ final class Text
     }
 
     /**
+     * What stands between two parts of a line that is set from the other side: it runs the other way too, so its
+     * units stand in reverse order. That puts a placeholder on the other side of a full stop next to it.
+     *
+     * @param list<int>       $gap
+     * @param array<int, int> $spans
+     *
+     * @return list<int>
+     */
+    private static function turnedGap(array $gap, array $spans): array
+    {
+        $out = [];
+        foreach (array_reverse(self::unitsOf($gap, $spans)) as $unit) {
+            foreach ($unit['points'] as $point) {
+                $out[] = $point;
+            }
+        }
+
+        return $out;
+    }
+
+    /**
      * The orders a screen shows a text in. A screen sets every line by itself. In a line set from the right, the
      * parts that run from the left stand in reverse order; in a line set from the left, an eye that reads from the
-     * right meets the parts in reverse order. `fromLeft`: the text as an eye reads it from the left, with every
-     * line set from its first letter or right-to-left character, with every line set from the left, and with every
-     * line set from the right (those that differ). `fromRight`: the text as an eye reads it from the right, where
-     * that differs from the order it was sent in. `$neutral` marks characters that take no side (the placeholders,
-     * which a phone fills in as a piece of their own), by the place of each code point.
-     *
-     * @param list<int>|null $neutral
+     * right meets the parts in reverse order. What stands between the parts of such a line runs the other way
+     * with them. A placeholder (`{`, one of the five names, `}`, as the text was sent) takes no side and stays
+     * whole: a phone puts something there as a piece of its own. `fromLeft`: the text as an eye reads it from the
+     * left, with every line set from its first letter or right-to-left character, with every line set from the
+     * left, and with every line set from the right (those that differ). `fromRight`: the text as an eye reads it
+     * from the right, where that differs from the order it was sent in.
      *
      * @return DisplayOrders
      */
-    public static function displayOrders(string $value, ?array $neutral = null): array
+    public static function displayOrders(string $value): array
     {
         $points = self::codePoints($value);
         $total = \count($points);
+        // For each character: 0, or 1 for the `{` of a placeholder and 2 for the rest of it
+        $chars = array_map(Bytes::fromCodePoint(...), $points);
+        $spans = array_fill(0, $total, 0);
+        for ($i = 0; $i < $total; ++$i) {
+            $found = '{' === $chars[$i] ? self::placeholderAt($chars, $i) : null;
+            if (null === $found) {
+                continue;
+            }
+            $spans[$i] = 1;
+            for ($j = $i + 1; $j < $found['end']; ++$j) {
+                $spans[$j] = 2;
+            }
+            $i = $found['end'] - 1;
+        }
         // 0: from the left, each line from its first strong character; 1: every line from the left; 2: every line
         // from the right; 3: from the right, each line from its first strong character; 4: from the right, every
         // line from the left
@@ -471,13 +531,19 @@ final class Text
                 continue;
             }
             $line = \array_slice($points, $start, $at - $start);
-            ['segments' => $segments, 'first' => $first, 'parts' => $parts] = self::segmentsOf($line, $neutral, $start);
-            $arrange = static function (bool $turn, bool $mirror) use ($segments, $parts, $line): string {
-                $order = $turn && $parts >= 2 ? array_reverse($segments) : $segments;
+            ['segments' => $segments, 'first' => $first, 'parts' => $parts] = self::segmentsOf($line, $spans, $start);
+            $arrange = static function (bool $turn, bool $mirror) use ($segments, $parts, $line, $spans, $start): string {
+                $turned = $turn && $parts >= 2;
                 $out = '';
-                foreach ($order as $segment) {
-                    $part = \array_slice($line, $segment['from'], $segment['to'] - $segment['from']);
-                    $out .= self::text($mirror && self::RIGHT === $segment['side'] ? self::mirrored($part) : $part);
+                foreach ($turned ? array_reverse($segments) : $segments as $segment) {
+                    $length = $segment['to'] - $segment['from'];
+                    $stretch = \array_slice($line, $segment['from'], $length);
+                    $marked = \array_slice($spans, $start + $segment['from'], $length);
+                    if (self::NEUTRAL === $segment['side']) {
+                        $out .= self::text($turned ? self::turnedGap($stretch, $marked) : $stretch);
+                    } else {
+                        $out .= self::text($mirror && self::RIGHT === $segment['side'] ? self::mirrored($stretch, $marked) : $stretch);
+                    }
                 }
 
                 return $out;
@@ -881,7 +947,7 @@ final class Text
     private static function entry(string $written, int $id = 0): ?array
     {
         $exact = str_starts_with($written, '=');
-        $shown = $exact ? substr($written, 1) : $written;
+        $shown = Bytes::trimSpaces($exact ? substr($written, 1) : $written);
         $folded = self::fold($shown);
         $words = self::tokens($folded, true);
         if ([] === $words) {
@@ -1310,16 +1376,18 @@ final class Text
             $words += \count($part['keys']);
         }
 
-        return ['id' => $id, 'written' => $shown, 'kind' => $first['kind'], 'raws' => $first['raws'], 'keys' => $first['keys'], 'parts' => $parts, 'words' => $words];
+        return ['id' => $id, 'written' => Bytes::trimSpaces($shown), 'kind' => $first['kind'], 'raws' => $first['raws'], 'keys' => $first['keys'], 'parts' => $parts, 'words' => $words];
     }
 
     /**
-     * One past the last word of `$item` when it stands at `$at`, else -1.
+     * One past the last word of `$item` when it stands at `$at`, else -1. `$pieces` is given where each piece of the
+     * entry stands: the words between two pieces are no words of the entry.
      *
-     * @param list<WordToken> $stream
-     * @param Pattern         $item
+     * @param list<WordToken>                 $stream
+     * @param Pattern                         $item
+     * @param list<array{0: int, 1: int}>     $pieces
      */
-    private static function patternEnd(array $stream, array $item, int $at): int
+    private static function patternEnd(array $stream, array $item, int $at, array &$pieces = []): int
     {
         $end = $at;
         foreach ($item['parts'] as $index => $part) {
@@ -1333,6 +1401,7 @@ final class Text
                 $partEnd = self::wordsEnd($stream, $start, $part, false);
                 if ($partEnd >= 0) {
                     $found = $partEnd;
+                    $pieces[] = [$start, $partEnd];
                     break;
                 }
             }
@@ -1393,6 +1462,8 @@ final class Text
                 'afterItems' => $after,
                 'own' => self::wordSet($words['own']),
                 'secondPerson' => self::wordSet($words['secondPerson']),
+                'subordinators' => self::wordSet($words['subordinators']),
+                'openers' => self::wordSet($words['openers']),
                 'negations' => self::spaced(self::entries($words['negations'])),
                 'subjectNegations' => self::spaced(self::entries($words['subjectNegations'])),
                 'prepositions' => self::wordSet($words['prepositions']),
@@ -1442,16 +1513,20 @@ final class Text
         $ends = [];
         $startOf = [];
         $entries = [];
+        $pieces = [];
         $length = \count($stream);
         for ($at = 0; $at < $length; ++$at) {
             $best = null;
             $bestEnd = -1;
+            $bestPieces = [];
             foreach (self::candidates($group['requests'], $stream, $at, false) as $place) {
                 $request = $group['requestItems'][$place];
-                $end = self::patternEnd($stream, $request, $at);
+                $stands = [];
+                $end = self::patternEnd($stream, $request, $at, $stands);
                 if ($end >= 0 && (null === $best || $request['words'] > $best['words'])) {
                     $best = $request;
                     $bestEnd = $end;
+                    $bestPieces = $stands;
                 }
             }
             if (null === $best) {
@@ -1459,10 +1534,11 @@ final class Text
             }
             $ends[$at] = $bestEnd;
             $entries[$at] = $best;
+            $pieces[$at] = $bestPieces;
             $startOf[$bestEnd - 1] ??= $at;
         }
 
-        return ['ends' => $ends, 'startOf' => $startOf, 'entries' => $entries];
+        return ['ends' => $ends, 'startOf' => $startOf, 'entries' => $entries, 'pieces' => $pieces];
     }
 
     /**
@@ -1532,7 +1608,8 @@ final class Text
                 while ($j < $at && !$stream[$j]['breakBefore'] && (self::inSet($group['linked'], $stream[$j]) || self::inSet($group['particles'], $stream[$j]))) {
                     ++$j;
                 }
-                if ($j < $at && (self::inSet($group['to'], $stream[$j]) || self::inSet($group['conjunctions'], $stream[$j]))) {
+                // What follows it, up to and with the request's first word ("never ask you to request …")
+                if (!$stream[$j]['breakBefore'] && (self::inSet($group['to'], $stream[$j]) || self::inSet($group['conjunctions'], $stream[$j]))) {
                     --$i;
                     continue;
                 }
@@ -1737,17 +1814,22 @@ final class Text
      * True when the request that starts at `$at` and ends before `$end` is someone else's, reported in a warning:
      * "if anyone asks you to share your PIN, report it".
      *
-     * @param Group           $group
-     * @param list<WordToken> $stream
+     * `$words` are the words of the request entry as it stands in the text, without what stands between its pieces.
+     *
+     * @param Group                       $group
+     * @param list<WordToken>             $stream
+     * @param list<array{0: int, 1: int}> $words
      */
-    private static function reported(array $group, array $stream, int $at, int $end, int $secretEnd): bool
+    private static function reported(array $group, array $stream, int $at, array $words, int $secretEnd): bool
     {
         // The asking word: one of the request entry's own words ("asks you for"), or the one left of the `to` word
         // before the request ("asks you to share")
         $ask = -1;
-        for ($j = $at; $j < $end && $ask < 0; ++$j) {
-            if (self::inSet($group['ask'], $stream[$j] ?? null)) {
-                $ask = $j;
+        foreach ($words as [$from, $to]) {
+            for ($j = $from; $j < $to && $ask < 0; ++$j) {
+                if (self::inSet($group['ask'], $stream[$j] ?? null)) {
+                    $ask = $j;
+                }
             }
         }
         if ($ask < 0) {
@@ -1768,8 +1850,9 @@ final class Text
             }
             $ask = $i;
         }
-        // Who asks: looked for up to `report_reach` words left of the asking word
-        $announced = false;
+        // Who asks: looked for up to `report_reach` words left of the asking word. The asking word itself may say
+        // that somebody will ask ("demandera")
+        $announced = self::inSet($group['announcing'], $stream[$ask]);
         $length = \count($stream);
         for ($j = $ask - 1; $j >= 0 && $j >= $ask - Data::REPORT_REACH; --$j) {
             $token = $stream[$j];
@@ -1817,19 +1900,26 @@ final class Text
     }
 
     /**
-     * True when the request that starts at `$at` and ends before `$end` says what the reader needs, and so asks
-     * nothing: one of its words is a word of `own` ("need", "request") and, left of it through auxiliaries only,
-     * stands a word of `secondPerson` ("you'll need your PIN to pay").
+     * True when the request that starts at `$at` says what the reader needs, and so asks nothing: one of the words
+     * of its entry (`$words`: not what stands between its pieces) is a word of `own` ("need", "request") and, left
+     * of it through auxiliaries only, stands a word of `secondPerson` that starts its clause ("you'll need your PIN
+     * to pay", but not "the agent who calls you will request your PIN"). It starts its clause when it is the first
+     * word of its sentence part or follows a comma; or follows a word of `subordinators` or a condition ("what you
+     * need", "if you need"); or follows a word of `openers` or of `conjunctions` that itself is the first word of
+     * its sentence part or follows a comma ("all you need").
      *
-     * @param Group           $group
-     * @param list<WordToken> $stream
+     * @param Group                       $group
+     * @param list<WordToken>             $stream
+     * @param list<array{0: int, 1: int}> $words
      */
-    private static function readersOwn(array $group, array $stream, int $at, int $end): bool
+    private static function readersOwn(array $group, array $stream, int $at, array $words): bool
     {
         $own = false;
-        for ($j = $at; $j < $end; ++$j) {
-            if (self::inSet($group['own'], $stream[$j] ?? null)) {
-                $own = true;
+        foreach ($words as [$from, $to]) {
+            for ($j = $from; $j < $to; ++$j) {
+                if (self::inSet($group['own'], $stream[$j] ?? null)) {
+                    $own = true;
+                }
             }
         }
         if (!$own) {
@@ -1839,8 +1929,50 @@ final class Text
         while ($i >= 0 && !$stream[$i + 1]['breakBefore'] && !$stream[$i + 1]['commaBefore'] && self::inSet($group['auxiliaries'], $stream[$i])) {
             --$i;
         }
+        if ($i < 0 || $stream[$i + 1]['breakBefore'] || $stream[$i + 1]['commaBefore'] || !self::inSet($group['secondPerson'], $stream[$i])) {
+            return false;
+        }
+        $reader = $stream[$i];
+        if (0 === $i || $reader['breakBefore'] || $reader['commaBefore']) {
+            return true;
+        }
+        $before = $stream[$i - 1];
+        if (self::inSet($group['subordinators'], $before)) {
+            return true;
+        }
+        foreach ($group['conditions'] as $condition) {
+            if (self::strictAt($stream, $i - \count($condition['bares']), $condition)) {
+                return true;
+            }
+        }
 
-        return $i >= 0 && !$stream[$i + 1]['breakBefore'] && !$stream[$i + 1]['commaBefore'] && self::inSet($group['secondPerson'], $stream[$i]);
+        return (self::inSet($group['openers'], $before) || self::inSet($group['conjunctions'], $before)) && (1 === $i || $before['breakBefore'] || $before['commaBefore']);
+    }
+
+    /**
+     * True when a request is excused: it lies inside an allowed phrase, it is negated (and isn't in a question), it
+     * is someone else's reported in a warning, or (for a request entry) it says what the reader needs. `$at` is
+     * where the request starts, `$words` the words of its entry, `$to` the end of everything it is made of.
+     *
+     * @param Group                       $group
+     * @param list<WordToken>             $stream
+     * @param Requests                    $requests
+     * @param list<array{0: int, 1: int}> $covered
+     * @param array<array-key, mixed>     $words
+     */
+    private static function excused(array $group, array $stream, array $requests, array $covered, int $at, array $words, int $to, bool $entry): bool
+    {
+        $spans = [];
+        foreach ($words as $span) {
+            if (\is_array($span) && \is_int($span[0] ?? null) && \is_int($span[1] ?? null)) {
+                $spans[] = [$span[0], $span[1]];
+            }
+        }
+
+        return self::inside($at, $to, $covered)
+            || (!$stream[$at]['question'] && self::negated($group, $stream, $at, $requests))
+            || self::reported($group, $stream, $at, $spans, $to)
+            || ($entry && self::readersOwn($group, $stream, $at, $spans));
     }
 
     /**
@@ -1911,19 +2043,18 @@ final class Text
             }
             foreach ($rules['groups'] as $group) {
                 $requests = self::requestsOf($group, $stream);
-                // `$at` to `$end` is the request entry (for a request that follows its secret: the secret), `$to` the
-                // end of everything the request is made of
-                $excused = static fn(int $at, int $end, int $to): bool => self::inside($at, $to, $covered)
-                    || (!$stream[$at]['question'] && self::negated($group, $stream, $at, $requests))
-                    || self::reported($group, $stream, $at, $end, $to)
-                    || self::readersOwn($group, $stream, $at, $end);
+                // `$at` is where the request starts, `$words` the words of its entry (for a request that follows its
+                // secret: of the secret, and the reader's own need is then no excuse), `$to` the end of everything
+                // it is made of
+                $excused = static fn(int $at, array $words, int $to, bool $entry): bool => self::excused($group, $stream, $requests, $covered, $at, $words, $to, $entry);
                 foreach ($requests['entries'] as $at => $best) {
                     $bestEnd = $requests['ends'][$at];
-                    // An entry that a placeholder stands in for a word of is the same request as the placeholder's
-                    // own, when that was found
+                    // An entry with a placeholder among its words is the same request as the placeholder's own, when
+                    // that one is reported: nothing more is looked for at this word. When an allowed phrase excused
+                    // the placeholder's own, the entry counts like any other
                     $known = false;
                     for ($j = $at; $j < $bestEnd && !$known; ++$j) {
-                        $known = null !== $stream[$j]['placeholder'] && isset($found["{$index}:{$j}:value"]);
+                        $known = null !== $stream[$j]['placeholder'] && false === ($found["{$index}:{$j}:value"]['excused'] ?? null);
                     }
                     if ($known) {
                         continue;
@@ -1936,7 +2067,7 @@ final class Text
                         if (null === $secret || (null !== $secret['marked'] && isset($group['ownMarked'][$secret['marked']]))) {
                             continue;
                         }
-                        $note("{$index}:{$at}", "{$best['written']} … {$secret['written']}", $excused($at, $bestEnd, $secret['end']));
+                        $note("{$index}:{$at}", "{$best['written']} … {$secret['written']}", $excused($at, $requests['pieces'][$at] ?? [[$at, $bestEnd]], $secret['end'], true));
                         break;
                     }
                 }
@@ -1964,7 +2095,7 @@ final class Text
                         if (null === $matched) {
                             continue;
                         }
-                        $note("{$index}:{$start}:after", "{$secret['written']} … {$matched['written']}", $excused($start, $secret['end'], $end));
+                        $note("{$index}:{$start}:after", "{$secret['written']} … {$matched['written']}", $excused($start, [[$start, $secret['end']]], $end, false));
                         break;
                     }
                 }
@@ -2515,11 +2646,11 @@ final class Text
             $ends = [];
             $separators = [];
             $lineBreakAfter = [];
+            $bracketAfter = [];
             // The digits that the values of the placeholders in this number can bring, for each group and in all
             $valuesOf = [];
             $values = 0;
             $at = $i;
-            $brackets = false;
             for (;;) {
                 $start = $at;
                 $value = $filled[$at] ?? null;
@@ -2568,9 +2699,7 @@ final class Text
                 }
                 $between = \array_slice($chars, $at, $next - $at);
                 $text = implode('', $between);
-                if (str_contains($text, '(') || str_contains($text, ')')) {
-                    $brackets = true;
-                }
+                $bracketAfter[] = str_contains($text, '(') || str_contains($text, ')');
                 // One separator character is itself; a run of spaces and line breaks is a space; anything else is kept whole
                 if (1 === \count($between) && !$isLineBreak($text)) {
                     $separators[] = $text;
@@ -2591,23 +2720,27 @@ final class Text
             $i = $end - 1;
             $total = \strlen(implode('', $groups)) + $values;
             if ($total >= 10 || !\in_array(true, $lineBreakAfter, true)) {
-                $report($from, $end, $groups, $separators, $plus, $brackets, $valuesOf);
+                $report($from, $end, $groups, $separators, $plus, \in_array(true, $bracketAfter, true), $valuesOf);
                 continue;
             }
-            // A number of fewer than ten digits doesn't run over a line break: each line's part is looked at by itself
+            // A number of fewer than ten digits doesn't run over a line break: each line's part is looked at by itself,
+            // with the brackets that stand between its own groups
             $first = 0;
             $count = \count($separators);
             for ($j = 0; $j <= $count; ++$j) {
                 if ($j < $count && true !== $lineBreakAfter[$j]) {
                     continue;
                 }
+                // A "+" directly before a line's first group belongs to that line's part, as it does to a number
+                $partStart = $starts[$first];
+                $partPlus = 0 === $first ? $plus : '+' === ($chars[$partStart - 1] ?? null);
                 $report(
-                    0 === $first ? $from : $starts[$first],
+                    $partPlus ? $partStart - 1 : $partStart,
                     $ends[$j],
                     \array_slice($groups, $first, $j + 1 - $first),
                     \array_slice($separators, $first, $j - $first),
-                    $plus && 0 === $first,
-                    $brackets,
+                    $partPlus,
+                    \in_array(true, \array_slice($bracketAfter, $first, $j - $first), true),
                     \array_slice($valuesOf, $first, $j + 1 - $first),
                 );
                 $first = $j + 1;
