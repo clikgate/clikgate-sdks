@@ -155,7 +155,7 @@ Then run the worker next to your queue workers (Supervisor, a container). It con
 php artisan clikgate:signer            # until stopped; --once for the scheduler, --wait=25 for long polls
 ```
 
-On a serverless host (Laravel Vapor, for example), use the signing route instead, with the request key shown once in Settings › Signing (`CLIKGATE_SIGNING_REQUEST_KEY=cgrk_…`). Requests without that key's signature are refused, and the route needs no CSRF token.
+On a serverless host (Laravel Vapor, for example), use the signing route instead, with the request key shown once in Settings › Signing (`CLIKGATE_SIGNING_REQUEST_KEY=cgrk_…`). Requests without that key's signature are refused, and the route needs no CSRF token. The route can stay in your routes file whatever the keys: while signing is off it answers `503 signing_off`.
 
 ```php
 // routes/web.php
@@ -166,15 +166,15 @@ Route::clikgateSigning('/clikgate/sign');
 
 | Key | |
 |---|---|
-| `key`, `backup_key`, `test_key` | The keys, from `CLIKGATE_SIGNING_KEY`, `…_BACKUP_KEY`, `…_TEST_KEY`. A list during a key change. A key vault reference works in place of a key: `gcp-kms://projects/…/cryptoKeys/…`, `aws-kms://arn:aws:kms:…`, `azure-kv://vault/key/version`; the key never leaves the vault. |
-| `rules` | The path of your settings file (`base_path('clikgate-signing.yaml')`), or the settings as an array. Default `CLIKGATE_SIGNING_RULES`, else the built-in rules (no web domain until you list one, no requests for a PIN, password or OTP, no contact details). |
-| `request_key`, `allowed_ips`, `trusted_proxies` | For `Route::clikgateSigning()`: the request key, the only addresses Clikgate may call from, and how many proxies of your own stand in front. |
-| `approve` | For `mode: approval`: an invokable class of yours, resolved from the container, given the request and returning `approved`, `refused` or `pending`. With approval links in the settings file instead, serve the review page with `Route::clikgateSigningApprovals('/clikgate/approvals')`. |
+| `key`, `backup_key`, `test_key` | The keys, from `CLIKGATE_SIGNING_KEY`, `…_BACKUP_KEY`, `…_TEST_KEY`. A list during a key change (or several keys in one value, separated by commas). A key vault reference works in place of a key: `gcp-kms://projects/…/cryptoKeys/…`, `aws-kms://arn:aws:kms:…`, `azure-kv://vault/key/version`; the key never leaves the vault. |
+| `rules` | The path of your settings file (`base_path('clikgate-signing.yaml')`), or the settings as an array of the same shape (`web`, `app`, `text`, `limits` with `max_days`, `approval`, …). Default `CLIKGATE_SIGNING_RULES`, else the built-in rules (no web domain until you list one, no requests for a PIN, password or OTP, no contact details, a signature good for at most 90 days). |
+| `request_key`, `allowed_ips`, `trusted_proxies` | For `Route::clikgateSigning()`: the request key, the only addresses Clikgate may call from, and how many proxies of your own stand in front (`CLIKGATE_SIGNING_TRUSTED_PROXIES`, one digit). |
+| `approve` | For `mode: approval`: an invokable class of yours, resolved from the container, given a `Clikgate\Signing\ApprovalRequest` and returning `$request->approve($who)`, `$request->refuse($who)` or `'pending'`. Every decision names the exact documents it is for: keep yours by `$request->documentsSha256`, never by the request ID alone; a bare `'approved'` counts for nothing. With approval links in the settings file instead, serve the review page with `Route::clikgateSigningApprovals('/clikgate/approvals')->middleware('auth')`: the signed-in user's email goes into the decision. |
 | `enabled` | `false` (`CLIKGATE_SIGNING_ENABLED=false`) keeps signing off. |
 
 - Every decision dispatches `Clikgate\Laravel\Events\SigningDecided` (request ID, status, reason codes, key IDs, publisher; never message text), for your own audit log.
-- When signing starts, one line goes to your log: `Clikgate signing is on: live key njqwrd5z7c3fhqdz (secret key), …; keys from the environment; rules built-in; mode rules; outgoing connection`. Keys appear only as key IDs. `Clikgate::signing()->status()` returns the same.
-- **If the main key is lost or exposed:** `php artisan clikgate:signing-revoke live` (or `Clikgate::signing()->revoke('live')`) with the backup key in the environment. Apps stop trusting the main key with no app release. It can't be undone: put the backup key in `CLIKGATE_SIGNING_KEY` on every signing server.
+- When a process first takes requests (the worker starts, or the signing route is first used), one line goes to your log: `Clikgate signing is on: live key njqwrd5z7c3fhqdz (secret key), …; keys from the environment; rules built-in; mode rules; outgoing connection`. Keys appear only as key IDs. `Clikgate::signing()->status()` returns the same.
+- **If the main key is lost or exposed:** `php artisan clikgate:signing-revoke live` (or `Clikgate::signing()->revoke('live')`) with the backup key in the environment. Apps stop trusting the main key with no app release. It can't be undone: put the backup key in `CLIKGATE_SIGNING_KEY` on every signing server. The notice names your organisation: `--organization`, else `organization` in your settings, else the one Clikgate reports for your API key.
 - A set-up problem (a key in the wrong slot, a settings file that doesn't read) throws `ConfigurationException` when the client is made, and the message never contains a key. See the PHP SDK's Message signing section for the codes and the PHP extensions it uses.
 - Rules catch harmful links, actions, requests for secrets and contact details. A misleading message that breaks no rule can still be signed: turn on `mode: approval` so a person on your team sees every message before your server signs it.
 

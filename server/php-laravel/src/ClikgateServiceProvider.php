@@ -14,6 +14,7 @@ use Clikgate\Laravel\Http\Controllers\KeepClickId;
 use Clikgate\Laravel\Http\Controllers\ReviewSigningRequest;
 use Clikgate\Laravel\Http\Controllers\SignRequest;
 use Clikgate\Laravel\Http\Middleware\CaptureClickId;
+use Clikgate\Signing\ApprovalRequest;
 use Clikgate\Signing\Signer;
 use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Cookie\Middleware\EncryptCookies;
@@ -61,6 +62,7 @@ final class ClikgateServiceProvider extends ServiceProvider
         });
         // Route::clikgateSigning('/clikgate/sign'): the signing route for serverless backends. Every method reaches the
         // handler (it answers 405 itself); CSRF is skipped because the request key's signature proves the sender.
+        // It exists whatever the keys: while signing is off it answers 503 signing_off, and booting never fails.
         Router::macro('clikgateSigning', function (string $uri = '/clikgate/sign'): \Illuminate\Routing\Route {
             /** @var Router $this */
             return $this->any($uri, SignRequest::class)->withoutMiddleware(ClikgateServiceProvider::CSRF_MIDDLEWARE);
@@ -183,7 +185,7 @@ final class ClikgateServiceProvider extends ServiceProvider
         if (null !== $app) {
             $approve = $c['approve'] ?? null;
             if (\is_string($approve) && '' !== $approve) {
-                $options['approve'] = static function (array $request) use ($app, $approve): mixed {
+                $options['approve'] = static function (ApprovalRequest $request) use ($app, $approve): mixed {
                     $handler = $app->make($approve);
 
                     return \is_callable($handler) ? $handler($request) : 'pending';

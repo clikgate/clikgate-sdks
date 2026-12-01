@@ -12,13 +12,14 @@ use Illuminate\Console\Command;
 /**
  * `php artisan clikgate:signing-revoke live`: when the main signing key is lost or exposed. Makes a revocation
  * notice signed with the backup key (which must be in this environment) and sends it to Clikgate, which delivers
- * it to every app: apps stop trusting the main key, with no app release. It can't be undone.
+ * it to every app: apps stop trusting the main key, with no app release. It can't be undone. The organisation is
+ * `--organization`, else `organization` of the signing settings, else the one Clikgate reports for the API key.
  */
 final class RevokeSigningKey extends Command
 {
     protected $signature = 'clikgate:signing-revoke
         {key=live : The key to revoke: only the main key (live) can be revoked}
-        {--organization= : Your organisation ID, when the settings file doesn\'t name it}
+        {--organization= : Your organisation ID (default: the settings file\'s, else the one Clikgate reports for your API key)}
         {--force : Don\'t ask for confirmation}';
 
     protected $description = 'Revoke the main Clikgate signing key with the backup key (cannot be undone)';

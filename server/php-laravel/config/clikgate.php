@@ -35,20 +35,22 @@ return [
     // Message signing (https://clikgate.com/docs/sdks/php/laravel#message-signing): your own server signs every
     // in-app message before it can be published. On when the keys are set, off without them. Keys go in .env (or
     // your secrets manager), never in this file. Each key may be a list during a key change, or a key vault
-    // reference (gcp-kms://…, aws-kms://…, azure-kv://…).
+    // reference (gcp-kms://…, aws-kms://…, azure-kv://…). Several keys may stand in one value, separated by commas.
     'signing' => [
         'enabled' => env('CLIKGATE_SIGNING_ENABLED', true),
         'key' => env('CLIKGATE_SIGNING_KEY'),
         'backup_key' => env('CLIKGATE_SIGNING_BACKUP_KEY'),
         'test_key' => env('CLIKGATE_SIGNING_TEST_KEY'),
-        // The path of your settings file (clikgate-signing.yaml), or the settings as an array; none: the built-in rules
+        // The path of your settings file (clikgate-signing.yaml), or the settings as an array of the same shape (web,
+        // app, text, limits with max_days, approval, …; a null value is a setting you didn't give); none: the built-in rules
         'rules' => env('CLIKGATE_SIGNING_RULES'),
         // For Route::clikgateSigning() (serverless): the request key from Settings › Signing, and optionally the only
-        // addresses Clikgate may call from and how many proxies of your own stand in front
+        // addresses Clikgate may call from and how many proxies of your own stand in front (one digit, 0 to 9)
         'request_key' => env('CLIKGATE_SIGNING_REQUEST_KEY'),
         'allowed_ips' => env('CLIKGATE_SIGNING_ALLOWED_IPS'),
         'trusted_proxies' => env('CLIKGATE_SIGNING_TRUSTED_PROXIES'),
-        // For mode: approval: an invokable class of yours, given the request, returning approved, refused or pending
+        // For mode: approval: an invokable class of yours, given a Clikgate\Signing\ApprovalRequest, returning
+        // $request->approve($who), $request->refuse($who) or 'pending'. Keep decisions by $request->documentsSha256
         'approve' => null,
     ],
 

@@ -8,6 +8,7 @@ use Clikgate\Clikgate as Client;
 use Clikgate\Laravel\ClikgateServiceProvider;
 use Clikgate\Laravel\Events\SigningDecided;
 use Clikgate\Laravel\Facades\Clikgate;
+use Clikgate\Signing\ApprovalRequest;
 use Clikgate\Signing\Canonical;
 use Clikgate\Signing\Keys;
 use Clikgate\Signing\Request as SigningRequest;
@@ -28,6 +29,8 @@ final class SigningTest extends TestCase
 
     /** @var array<string, string> */
     private static array $secrets = [];
+    /** When the test document ends: a week from the start of the tests. */
+    private static ?int $end = null;
 
     protected function getPackageProviders($app): array
     {
@@ -78,7 +81,8 @@ final class SigningTest extends TestCase
         return Canonical::canonicalize([
             'v' => 1, 'type' => 'inapp_message', 'org' => self::ORG, 'mode' => 'live', 'apps' => 'all',
             'message_id' => 'iam_01JE0000000000000000000010', 'version' => 1, 'variant' => null, 'preview' => false,
-            'not_before' => null, 'not_after' => null,
+            // A signature lets a message show for a limited time: this one ends in a week
+            'not_before' => null, 'not_after' => self::$end ??= time() + 7 * 86_400,
             'message' => ['schema_version' => 1, 'content' => ['schema_version' => 1, 'root' => ['id' => 'root', 'type' => 'container', 'children' => []]], 'translations' => ['en' => ['title' => 'Fund your wallet']], 'assets' => new \stdClass(), 'links' => new \stdClass()],
         ]);
     }
@@ -166,6 +170,18 @@ final class SigningTest extends TestCase
         $this->call('GET', '/clikgate/sign')->assertStatus(405);
     }
 
+    public function testTheSigningRouteAnswersSigningOffWithoutKeys(): void
+    {
+        foreach (['key', 'backup_key', 'test_key'] as $key) {
+            config()->set("clikgate.signing.{$key}", null);
+        }
+        $this->app->forgetInstance(Client::class);
+        $response = $this->call('POST', '/clikgate/sign', [], [], [], ['CONTENT_TYPE' => 'application/json'], '{}');
+        $response->assertStatus(503);
+        self::assertSame('signing_off', json_decode((string) $response->getContent(), true)['error']['code'] ?? null);
+        self::assertStringContainsString('no-store', (string) $response->headers->get('Cache-Control'));
+    }
+
     public function testTheWorkerCommandSignsOverTheOutgoingConnection(): void
     {
         $fake = $this->fakeClikgate();
@@ -221,11 +237,12 @@ final class ApproveEverything
     /** @var list<string> */
     public static array $seen = [];
 
-    /** @param array<string, mixed> $request */
-    public function __invoke(array $request): string
+    /** @return array<string, string> */
+    public function __invoke(ApprovalRequest $request): array
     {
-        self::$seen[] = (string) $request['id'];
+        self::$seen[] = $request->id;
 
-        return 'approved';
+        // The ready answer is tied to exactly these documents; a bare 'approved' would count for nothing
+        return $request->approve('ngozi@payease.com');
     }
 }
