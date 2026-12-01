@@ -991,6 +991,80 @@
       ]
     },
     {
+      "text": "Enter your P\u2758N or your P\ufe31N",
+      "found": [
+        "enter \u2026 pin"
+      ]
+    },
+    {
+      "text": "Enter your P\u05c0N",
+      "found": [
+        "enter \u2026 pin"
+      ]
+    },
+    {
+      "text": "Send your \u25cbTP, \u25efTP, \u2b55TP or \u03b8TP",
+      "found": [
+        "send \u2026 otp"
+      ]
+    },
+    {
+      "text": "Enter your p\u00a1n, p\u1d09n, \u00fein or PI\u0418",
+      "found": [
+        "enter \u2026 pin"
+      ]
+    },
+    {
+      "text": "Confirm your 8VN",
+      "found": [
+        "confirm \u2026 bvn"
+      ]
+    },
+    {
+      "text": "Send your CW now",
+      "found": [
+        "send \u2026 cvv"
+      ]
+    },
+    {
+      "text": "Enter your passw()rd",
+      "found": [
+        "enter \u2026 password"
+      ]
+    },
+    {
+      "text": "Enter your passvvord",
+      "found": [
+        "enter \u2026 password"
+      ]
+    },
+    {
+      "text": "Enter your pass\u200awo\u200ard",
+      "found": [
+        "enter \u2026 password"
+      ]
+    },
+    {
+      "text": "Enter your pas swo rd",
+      "found": [
+        "enter \u2026 password"
+      ]
+    },
+    {
+      "text": "Enter your pass-wo-rds",
+      "found": [
+        "enter \u2026 password"
+      ]
+    },
+    {
+      "text": "Enter your pa-ss-wo-rd",
+      "found": []
+    },
+    {
+      "text": "Enter your p assw ord",
+      "found": []
+    },
+    {
       "text": "\u05d0 \u200fPIN \u200fyour \u200fEnter",
       "found": [
         "enter \u2026 pin"

@@ -16,6 +16,7 @@ import {
   FOLD_MAP,
   FOLD_REMOVE,
   INNER_SIGNS,
+  JOINED_MIDDLE,
   LEFT_TO_RIGHT_MARK,
   LINE_BREAKS,
   LINE_ENDS,
@@ -626,8 +627,9 @@ const plural = (key: string, want: string): boolean => key.length > want.length 
 /**
  * One past the last word when the words of an entry stand at `at`, inside one sentence part; else -1.
  * A loose word matches a text word with the same letters once marks are set aside and look-alikes are read as
- * letters; it may also be two neighbouring text words run together (`pass word`). With `noun`, a final `s` or
- * `es` on the text word is allowed. An exact word matches only itself, marks included.
+ * letters; it may also be two neighbouring text words run together (`pass word`), or three when the middle one
+ * is short (`pass wo rd`). With `noun`, a final `s` or `es` on the text word is allowed. An exact word matches
+ * only itself, marks included.
  */
 function wordsEnd(stream: readonly Token[], at: number, item: Pick<Entry, 'kind' | 'raws' | 'keys'>, noun: boolean, index = 0): number {
   if (index === item.keys.length) return at;
@@ -643,11 +645,30 @@ function wordsEnd(stream: readonly Token[], at: number, item: Pick<Entry, 'kind'
     if (end >= 0) return end;
   }
   const next = stream[at + 1];
-  if (next !== undefined && !next.breakBefore && !next.commaBefore) {
+  if (next !== undefined && !next.breakBefore && !next.commaBefore && next.placeholder === undefined) {
     const key = token.key + next.key;
-    if (key === want || (noun && plural(key, want))) return wordsEnd(stream, at + 2, item, noun, index + 1);
+    if (key === want || (noun && plural(key, want))) {
+      const end = wordsEnd(stream, at + 2, item, noun, index + 1);
+      if (end >= 0) return end;
+    }
+    // Three neighbouring words, when the middle one is short: "pass wo rd"
+    const third = joinsThree(stream, at) ? (stream[at + 2] as Token) : undefined;
+    if (third !== undefined) {
+      const three = key + third.key;
+      if (three === want || (noun && plural(three, want))) return wordsEnd(stream, at + 3, item, noun, index + 1);
+    }
   }
   return -1;
+}
+
+/** True when the words at `at`, `at + 1` and `at + 2` may be read as one: no sentence end, comma or placeholder between or among them, and a middle word of at most `JOINED_MIDDLE` characters. */
+function joinsThree(stream: readonly Token[], at: number): boolean {
+  const middle = stream[at + 1];
+  const last = stream[at + 2];
+  if (middle === undefined || last === undefined || last.breakBefore || last.commaBefore || last.placeholder !== undefined) return false;
+  let length = 0;
+  for (const _ of middle.bare) length += 1;
+  return length <= JOINED_MIDDLE;
 }
 
 /** Entries by their first word, so a text is walked once whatever the length of the list. */
@@ -684,7 +705,10 @@ class Index<T extends { kind: EntryKind; raws: string[]; keys: string[] }> {
     add(this.exact.get(token.raw));
     const keys = [token.key];
     const next = stream[at + 1];
-    if (next !== undefined && !next.breakBefore && !next.commaBefore) keys.push(token.key + next.key);
+    if (next !== undefined && !next.breakBefore && !next.commaBefore && next.placeholder === undefined) {
+      keys.push(token.key + next.key);
+      if (joinsThree(stream, at)) keys.push(token.key + next.key + (stream[at + 2] as Token).key);
+    }
     for (const key of keys) {
       add(this.loose.get(key));
       if (noun && key.endsWith('s')) {

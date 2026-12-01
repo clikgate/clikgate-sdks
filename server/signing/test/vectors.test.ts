@@ -234,6 +234,7 @@ test('data.json and fold.json', () => {
     [file.number_joiners, Array.from(data.NUMBER_JOINERS)],
     [file.skeleton, data.SKELETON],
     [file.inner_signs, Array.from(data.INNER_SIGNS)],
+    [file.joined_middle, data.JOINED_MIDDLE],
     [file.unspaced_scripts, data.UNSPACED_SCRIPTS],
     [file.clause_ends, Array.from(data.CLAUSE_ENDS)],
     [file.question_marks, Array.from(data.QUESTION_MARKS)],

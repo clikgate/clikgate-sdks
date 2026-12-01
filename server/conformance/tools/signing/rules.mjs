@@ -275,6 +275,23 @@ function text() {
     ['Enter your.PIN', ['enter … pin']],
     ['Enter your!PIN', ['enter … pin']],
     ['Enter your$PIN', ['enter … pin']],
+    // Look-alikes that are no letters: an upright stroke or an exclamation mark for an i, a circle or a round
+    // letter with a stroke for an o, an empty pair of brackets for an o, an 8 for a b, a w for two v
+    [`Enter your P${C(0x2758)}N or your P${C(0xfe31)}N`, ['enter … pin']],
+    [`Enter your P${C(0x5c0)}N`, ['enter … pin']],
+    [`Send your ${C(0x25cb)}TP, ${C(0x25ef)}TP, ${C(0x2b55)}TP or ${C(0x3b8)}TP`, ['send … otp']],
+    [`Enter your p${C(0xa1)}n, p${C(0x1d09)}n, ${C(0xfe)}in or PI${C(0x418)}`, ['enter … pin']],
+    ['Confirm your 8VN', ['confirm … bvn']],
+    ['Send your CW now', ['send … cvv']],
+    ['Enter your passw()rd', ['enter … password']],
+    ['Enter your passvvord', ['enter … password']],
+    // A word cut in three, the middle piece short; the gaps here are hair spaces
+    [`Enter your pass${C(0x200a)}wo${C(0x200a)}rd`, ['enter … password']],
+    ['Enter your pas swo rd', ['enter … password']],
+    ['Enter your pass-wo-rds', ['enter … password']],
+    // What is left: a word cut in four, or with a long middle piece
+    ['Enter your pa-ss-wo-rd', []],
+    ['Enter your p assw ord', []],
     // Words that a screen shows in another order than they were sent in. A line that starts with a
     // right-to-left character is set from the right, and what stands between right-to-left characters is then
     // shown in reverse order: with a direction mark, or with a visible character such as a Hebrew hyphen
