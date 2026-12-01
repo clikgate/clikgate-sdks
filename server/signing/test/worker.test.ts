@@ -133,7 +133,9 @@ test('a lease that ran out gives the request to another server, and only one res
   };
   const logger = memoryLogger();
   const first = new SigningWorker(slow, hub.api(), { logger }).pollOnce();
-  await new Promise((resolve) => setTimeout(resolve, 5));
+  // Wait until the first server holds the lease, however busy the machine is: a fixed pause would be a guess
+  for (let i = 0; i < 2000 && hub.queue.get('sgr_slow')?.leases !== 1; i += 1) await new Promise((resolve) => setTimeout(resolve, 1));
+  assert.equal(hub.queue.get('sgr_slow')?.leases, 1);
   hub.expire('sgr_slow');
   await new SigningWorker(fast, hub.api()).pollOnce();
   release();
@@ -204,7 +206,8 @@ test('the loop backs off after failures, waits a minute when the key is refused,
   });
   worker.start();
   worker.start();
-  await new Promise((resolve) => setTimeout(resolve, 50));
+  // Until the request is signed, however busy the machine is: a fixed pause would be a guess
+  for (let i = 0; i < 5000 && decisions.length === 0; i += 1) await new Promise((resolve) => setTimeout(resolve, 1));
   await worker.stop();
   assert.deepEqual(sleeps.slice(0, 4), [500, 1000, 60_000, 2000]);
   assert.deepEqual(decisions, ['sgr_1']);

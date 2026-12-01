@@ -34,7 +34,7 @@ import {
   type SigningRequest,
   type SigningResponse,
 } from './request.js';
-import { RulesError, loadRules, parseRules, redact, type Rules, type RulesInput } from './rules-file.js';
+import { RulesError, loadRules, parseRules, redact, redactKeys, type Rules, type RulesInput } from './rules-file.js';
 import { checkMessage } from './rules.js';
 import { signDocument, type Signature, type SignaturePurpose } from './signature.js';
 import { vaultResolver } from './vault/index.js';
@@ -612,7 +612,8 @@ function readRules(options: SignerOptions, env: Record<string, string | undefine
     } catch {
       throw new SigningConfigurationError('signing_rules_invalid', `The signing settings file can't be read: ${path}`);
     }
-    return { rules: parseRules(content), name: redact(path) };
+    // The file was read and is a settings file: its path is shown whole. A path is not a secret
+    return { rules: parseRules(content), name: redactKeys(path) };
   } catch (error) {
     if (error instanceof RulesError) throw new SigningConfigurationError('signing_rules_invalid', error.message);
     throw error;

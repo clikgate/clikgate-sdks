@@ -518,8 +518,9 @@ Vectors: `verification.json` (`cases`, `manifests`, `placeholder_values`, `deep_
 ```
 
 A request is JSON (RFC 8259), **read by value**: a number is its value, so `1.0` and `1e0` are the integer 1,
-and of two equal keys in one object the last one counts. `NaN`, `Infinity` and an escape for half of a surrogate
-pair are not JSON. Anything below that is missing or of the wrong kind makes the request `invalid_request`.
+and of two equal keys in one object the last one counts. `NaN`, `Infinity`, an escape for half of a surrogate
+pair, and a byte order mark before the text are not JSON: a reader that would let one of them through puts its
+own check in front. Anything below that is missing or of the wrong kind makes the request `invalid_request`.
 
 - `protocol` is `1`. A larger whole number is `unsupported_protocol`.
 - `id` and `organization_id` are IDs (section 4). `mode` is `live` or `test`.
@@ -830,6 +831,10 @@ anything that could be a key taken out before it is raised or logged:
 1. every `cgsk_` or `cgrk_`, with the run of `A-Z a-z 0-9 _` after it, becomes that prefix and `…`;
 2. then every run of more than 60 characters that holds no space, tab, line break, `"`, `'` or `` ` `` is cut to
    its first 12 characters and `…`.
+
+The path of a settings file that was read is not a secret. Where a signer names it (the start-up line, its
+status) only point 1 applies, and the path is shown whole however long it is. In the error for a file that
+can't be read both points apply, because what stands in that setting may be a key.
 
 **With no file, the built-in rules apply:** no web domain is allowed; any app path is allowed without
 parameters and without seven or more digits; no app link scheme; no custom action; requests for secrets and
@@ -1198,6 +1203,13 @@ The signer asks for a decision each time the request is offered, in one of three
   200 with the same JSON as a callback.
 - **Links:** the signer sends a link to a review page (below).
 
+The body of a call to a webhook (this one, and the notify webhook below) is JSON as the signer's own encoder
+writes it. It is not canonical JSON, and two SDKs may write the same request with different bytes: `info` is
+passed on as Clikgate sent it and may hold numbers and names that have no canonical form. That is as it should
+be. The signature in the header is over the exact bytes that are sent; a receiver verifies it over the bytes it
+received, before it parses them, and nothing may depend on how a body is spelt. What identifies the content is
+`documents_sha256`, and each text in `documents` is a document's exact canonical text.
+
 Anything that isn't such an answer is `pending`: the bare words `approved` and `refused`, an answer for other
 documents, an error, another status, a missing secret, an answer over 65,536 bytes or later than 10 seconds.
 The signer logs a warning when an answer was a decision without the right `documents_sha256`. An approver's
@@ -1262,8 +1274,9 @@ the link token, percent-encoded.
 - **offers no approval when something that would be signed can't be shown** (an image, a document that can't be
   read or isn't of the link's mode). It says what is missing, still offers a refusal, and refuses an approval
   that is posted anyway;
-- decides nothing when the link is opened: only the page's own form does, so link previews and scanners are
-  harmless. The decision is handed to Clikgate (`POST /v1/signing/requests/{id}/approval`) as a decision token;
+- takes `GET` and `POST` only, told apart as the route tells its method (section 15), and decides nothing when
+  the link is opened: only the page's own form does, so link previews and scanners are harmless. The decision
+  is handed to Clikgate (`POST /v1/signing/requests/{id}/approval`) as a decision token;
 - is sent with `Cache-Control: no-store`, a content security policy that loads nothing from anywhere,
   `Referrer-Policy: no-referrer` and no permission to be framed.
 
@@ -1319,7 +1332,8 @@ Every server SDK and the standalone service offer the same seven things:
   ```
 
   `<source>` is `secret key`, `gcp-kms`, `aws-kms` or `azure-kv`. Several keys in a slot are listed with commas
-  between them; a slot without a key reads `no backup key`. `<transport>` says how requests reach this process:
+  between them; a slot without a key reads `no backup key`. The settings file is named by its path as it was
+  given, whole (section 9). `<transport>` says how requests reach this process:
   `outgoing connection` when it polls; `signing route` when it doesn't poll and has a request key;
   `outgoing connection and signing route` when it polls and has a request key. The line is logged **once per
   process**, when the process first starts taking requests: when it starts to poll, or, in a process that
@@ -1429,6 +1443,8 @@ The handler, in this order. The first line that applies is the answer:
   route then answers `503 signing_off` to every POST.
 - Everything above the body's size is decided without reading the body, and a body is never read past the
   limit. Nobody without the key can make a server read four megabytes.
+- The method and the names of headers are compared with `A` to `Z` read as `a` to `z` and no other letter
+  changed: `Post` is `POST`, and a word that only looks like it (`poſt`, with a long s) is not.
 - The header is read as in webhook verification: split at `,`, each part trimmed and split at its first `=`;
   `t` is 1 to 12 digits, and when it is given twice the last one counts; every `v1` value is a candidate; other
   parts are ignored. A header without a `t` or without a `v1` is `malformed_signature`.

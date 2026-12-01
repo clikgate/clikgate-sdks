@@ -49,7 +49,7 @@ export {
   type RevocationNotice,
   type SetupCheckDocument,
 } from './document.js';
-export { RulesError, defaultRules, loadRules, parseRules, redact, type Rules, type RulesInput, type RulesMode } from './rules-file.js';
+export { RulesError, defaultRules, loadRules, parseRules, redact, redactKeys, type Rules, type RulesInput, type RulesMode } from './rules-file.js';
 export { checkMessage } from './rules.js';
 export { reasons, languageName, MAX_REASONS, type Reason, type ReasonCode } from './reasons.js';
 export { blockedWords, contactAllowances, contactDetails, fold, placeholdersIn, secretRequestRules, secretRequests, textDirection, valueSecretWords, wordList, type ContactFinding, type ContactKind, type TextDirection } from './text.js';

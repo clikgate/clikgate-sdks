@@ -1,5 +1,5 @@
 {
-  "description": "Signing requests (SPEC.md, \"Signing requests\", \"Checks before signing\", \"Approval\", \"The signing route\"). cases: a signer with the vector keys named in `signer` (by slot), the settings `signer.settings` (null: the built-in rules), the approval callback's answer `signer.approve`, the clock at `signer.now`, taking requests for `signer.modes` (null: both; a server connected with a test API key takes [\"test\"]), after it handled copies of this request under each of `signer.earlier_request_ids` and after being told that `signer.revoked_key_ids` are revoked, answers `request` with exactly `response`. `signer.approve`: \"approved\" and \"refused\" are answers for exactly the request's documents (they carry its documents_sha256, and the approver \"ngozi@payease.com\"); \"approved_without_the_documents\" is the bare word \"approved\"; \"approved_for_other_documents\" is {\"decision\": \"approved\", \"documents_sha256\": 64 zeros}; any other word is returned as it is. With `deterministic` false (ECDSA keys) the signatures differ each time: check that yours verify. `signer.sdk` and `signer.core` in a response name the implementation: here \"vectors\" and the reference core's version; `signer.tables` names the tables of data.json and fold.json. startup_lines: the start-up line. route_signatures: checking a Clikgate-Signature header. route: the signing route end to end, on four set-ups: \"open\" (a request key), \"address_list\" (a request key, allowed addresses 203.0.113.0/24 and 2001:db8::/32, one trusted proxy), \"no_request_key\" (keys but no request key) and \"off\" (signing is off: no keys). A request's body is `body` (text), `body_base64` (bytes) or `body_filler` (the byte `byte` repeated `times` times). The clock is `now` and the request key `route_request_key` (not a real key; every request key matches `request_key_pattern`, a pattern for secret scanning). addresses, address_ranges, client_addresses: the address list. key_lists: one text may hold several keys, separated by commas, spaces, tabs or line breaks, and by nothing else. emails: whether a text is an email address a request may carry. chat_texts: a text from Clikgate as it is put into a chat message.",
+  "description": "Signing requests (SPEC.md, \"Signing requests\", \"Checks before signing\", \"Approval\", \"The signing route\"). cases: a signer with the vector keys named in `signer` (by slot), the settings `signer.settings` (null: the built-in rules), the approval callback's answer `signer.approve`, the clock at `signer.now`, taking requests for `signer.modes` (null: both; a server connected with a test API key takes [\"test\"]), after it handled copies of this request under each of `signer.earlier_request_ids` and after being told that `signer.revoked_key_ids` are revoked, answers `request` with exactly `response`. `signer.approve`: \"approved\" and \"refused\" are answers for exactly the request's documents (they carry its documents_sha256, and the approver \"ngozi@payease.com\"); \"approved_without_the_documents\" is the bare word \"approved\"; \"approved_for_other_documents\" is {\"decision\": \"approved\", \"documents_sha256\": 64 zeros}; any other word is returned as it is. With `deterministic` false (ECDSA keys) the signatures differ each time: check that yours verify. `signer.sdk` and `signer.core` in a response name the implementation: here \"vectors\" and the reference core's version; `signer.tables` names the tables of data.json and fold.json. startup_lines: the start-up line; with `signer.settings_path`, the settings were read from the file at that path, which the line shows whole. route_signatures: checking a Clikgate-Signature header. route: the signing route end to end, on four set-ups: \"open\" (a request key), \"address_list\" (a request key, allowed addresses 203.0.113.0/24 and 2001:db8::/32, one trusted proxy), \"no_request_key\" (keys but no request key) and \"off\" (signing is off: no keys). A request's body is `body` (text), `body_base64` (bytes) or `body_filler` (the byte `byte` repeated `times` times). The clock is `now` and the request key `route_request_key` (not a real key; every request key matches `request_key_pattern`, a pattern for secret scanning). addresses, address_ranges, client_addresses: the address list. key_lists: one text may hold several keys, separated by commas, spaces, tabs or line breaks, and by nothing else. emails: whether a text is an email address a request may carry. chat_texts: a text from Clikgate as it is put into a chat message.",
   "now": 1796083260,
   "cases": [
     {
@@ -6547,6 +6547,19 @@
       },
       "transport": null,
       "line": "Clikgate signing is on: no live key, no backup key, test key vsdzfifgvomztp5m (secret key); keys from code; rules built-in; mode rules"
+    },
+    {
+      "signer": {
+        "key": [
+          "ed25519 live key 1"
+        ],
+        "backup_key": [],
+        "test_key": [],
+        "settings": "mode: rules\n",
+        "settings_path": "/var/folders/zz/0123456789abcdefghijklmnopqrstuvwxyz/T/payease-production/config/clikgate-signing.yaml"
+      },
+      "transport": "outgoing connection",
+      "line": "Clikgate signing is on: live key njqwrd5z7c3fhqdz (secret key), no backup key, no test key; keys from code; rules /var/folders/zz/0123456789abcdefghijklmnopqrstuvwxyz/T/payease-production/config/clikgate-signing.yaml; mode rules; outgoing connection"
     }
   ],
   "route_request_key": "cgrk_kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk",
@@ -7066,6 +7079,66 @@
           "Clikgate-Signature": "t=1796083260,v1=1a190316bf4b27596639a98f2edf00a2c7b7ff82dac645a25c793414b0e70794"
         },
         "body": "{\"protocol\":1,\"id\":\"sgr_01JE0000000000000000000030\",\"purpose\":\"publish\",\"organization_id\":\"org_01JE0000000000000000000000\",\"mode\":\"live\",\"created_at\":1796083255,\"expires_at\":1796084155,\"publisher\":{\"type\":\"user\",\"id\":\"usr_01JE0000000000000000000020\",\"email\":\"ada@payease.com\",\"role\":\"marketing\"},\"approver\":{\"type\":\"user\",\"id\":\"usr_01JE0000000000000000000021\",\"email\":\"tunde@payease.com\",\"role\":\"admin\"},\"documents\":[\"{\\\"apps\\\":\\\"all\\\",\\\"message\\\":{\\\"assets\\\":{},\\\"content\\\":{\\\"root\\\":{\\\"children\\\":[],\\\"id\\\":\\\"root\\\",\\\"type\\\":\\\"container\\\"},\\\"schema_version\\\":1},\\\"links\\\":{},\\\"schema_version\\\":1,\\\"translations\\\":{}},\\\"message_id\\\":\\\"iam_01JE0000000000000000000010\\\",\\\"mode\\\":\\\"live\\\",\\\"not_after\\\":1798675260,\\\"not_before\\\":null,\\\"org\\\":\\\"org_01JE0000000000000000000000\\\",\\\"preview\\\":false,\\\"type\\\":\\\"inapp_message\\\",\\\"v\\\":1,\\\"variant\\\":null,\\\"version\\\":1}\"],\"info\":{\"message_name\":\"Fund \\ud83d your wallet\"}}",
+        "remote_address": "198.51.100.7"
+      },
+      "status": 400,
+      "error": "invalid_json",
+      "response_status": null
+    },
+    {
+      "name": "a_method_in_mixed_case",
+      "route": "open",
+      "request": {
+        "method": "Post",
+        "headers": {
+          "Clikgate-Signature": "t=1796083260,v1=89af0823f845e6d7f5d624a41e2d1b18fa8c81084bf2385ef5eb987b6c6cff4c"
+        },
+        "body": "{\"protocol\":1,\"id\":\"sgr_01JE0000000000000000000030\",\"purpose\":\"publish\",\"organization_id\":\"org_01JE0000000000000000000000\",\"mode\":\"live\",\"created_at\":1796083255,\"expires_at\":1796084155,\"publisher\":{\"type\":\"user\",\"id\":\"usr_01JE0000000000000000000020\",\"email\":\"ada@payease.com\",\"role\":\"marketing\"},\"approver\":{\"type\":\"user\",\"id\":\"usr_01JE0000000000000000000021\",\"email\":\"tunde@payease.com\",\"role\":\"admin\"},\"documents\":[\"{\\\"apps\\\":\\\"all\\\",\\\"message\\\":{\\\"assets\\\":{},\\\"content\\\":{\\\"root\\\":{\\\"children\\\":[],\\\"id\\\":\\\"root\\\",\\\"type\\\":\\\"container\\\"},\\\"schema_version\\\":1},\\\"links\\\":{},\\\"schema_version\\\":1,\\\"translations\\\":{}},\\\"message_id\\\":\\\"iam_01JE0000000000000000000010\\\",\\\"mode\\\":\\\"live\\\",\\\"not_after\\\":1798675260,\\\"not_before\\\":null,\\\"org\\\":\\\"org_01JE0000000000000000000000\\\",\\\"preview\\\":false,\\\"type\\\":\\\"inapp_message\\\",\\\"v\\\":1,\\\"variant\\\":null,\\\"version\\\":1}\"],\"info\":{\"message_name\":\"Fund your wallet\"}}",
+        "remote_address": "198.51.100.7"
+      },
+      "status": 200,
+      "error": null,
+      "response_status": "signed"
+    },
+    {
+      "name": "a_method_that_only_looks_like_post",
+      "route": "open",
+      "request": {
+        "method": "po\u017ft",
+        "headers": {
+          "Clikgate-Signature": "t=1796083260,v1=89af0823f845e6d7f5d624a41e2d1b18fa8c81084bf2385ef5eb987b6c6cff4c"
+        },
+        "body": "{\"protocol\":1,\"id\":\"sgr_01JE0000000000000000000030\",\"purpose\":\"publish\",\"organization_id\":\"org_01JE0000000000000000000000\",\"mode\":\"live\",\"created_at\":1796083255,\"expires_at\":1796084155,\"publisher\":{\"type\":\"user\",\"id\":\"usr_01JE0000000000000000000020\",\"email\":\"ada@payease.com\",\"role\":\"marketing\"},\"approver\":{\"type\":\"user\",\"id\":\"usr_01JE0000000000000000000021\",\"email\":\"tunde@payease.com\",\"role\":\"admin\"},\"documents\":[\"{\\\"apps\\\":\\\"all\\\",\\\"message\\\":{\\\"assets\\\":{},\\\"content\\\":{\\\"root\\\":{\\\"children\\\":[],\\\"id\\\":\\\"root\\\",\\\"type\\\":\\\"container\\\"},\\\"schema_version\\\":1},\\\"links\\\":{},\\\"schema_version\\\":1,\\\"translations\\\":{}},\\\"message_id\\\":\\\"iam_01JE0000000000000000000010\\\",\\\"mode\\\":\\\"live\\\",\\\"not_after\\\":1798675260,\\\"not_before\\\":null,\\\"org\\\":\\\"org_01JE0000000000000000000000\\\",\\\"preview\\\":false,\\\"type\\\":\\\"inapp_message\\\",\\\"v\\\":1,\\\"variant\\\":null,\\\"version\\\":1}\"],\"info\":{\"message_name\":\"Fund your wallet\"}}",
+        "remote_address": "198.51.100.7"
+      },
+      "status": 405,
+      "error": "method_not_allowed",
+      "response_status": null
+    },
+    {
+      "name": "a_method_that_only_looks_like_post_while_signing_is_off",
+      "route": "off",
+      "request": {
+        "method": "PO\u017fT",
+        "headers": {
+          "Clikgate-Signature": "t=1796083260,v1=89af0823f845e6d7f5d624a41e2d1b18fa8c81084bf2385ef5eb987b6c6cff4c"
+        },
+        "body": "{\"protocol\":1,\"id\":\"sgr_01JE0000000000000000000030\",\"purpose\":\"publish\",\"organization_id\":\"org_01JE0000000000000000000000\",\"mode\":\"live\",\"created_at\":1796083255,\"expires_at\":1796084155,\"publisher\":{\"type\":\"user\",\"id\":\"usr_01JE0000000000000000000020\",\"email\":\"ada@payease.com\",\"role\":\"marketing\"},\"approver\":{\"type\":\"user\",\"id\":\"usr_01JE0000000000000000000021\",\"email\":\"tunde@payease.com\",\"role\":\"admin\"},\"documents\":[\"{\\\"apps\\\":\\\"all\\\",\\\"message\\\":{\\\"assets\\\":{},\\\"content\\\":{\\\"root\\\":{\\\"children\\\":[],\\\"id\\\":\\\"root\\\",\\\"type\\\":\\\"container\\\"},\\\"schema_version\\\":1},\\\"links\\\":{},\\\"schema_version\\\":1,\\\"translations\\\":{}},\\\"message_id\\\":\\\"iam_01JE0000000000000000000010\\\",\\\"mode\\\":\\\"live\\\",\\\"not_after\\\":1798675260,\\\"not_before\\\":null,\\\"org\\\":\\\"org_01JE0000000000000000000000\\\",\\\"preview\\\":false,\\\"type\\\":\\\"inapp_message\\\",\\\"v\\\":1,\\\"variant\\\":null,\\\"version\\\":1}\"],\"info\":{\"message_name\":\"Fund your wallet\"}}",
+        "remote_address": "198.51.100.7"
+      },
+      "status": 405,
+      "error": "method_not_allowed",
+      "response_status": null
+    },
+    {
+      "name": "a_byte_order_mark_before_the_body",
+      "route": "open",
+      "request": {
+        "method": "POST",
+        "headers": {
+          "Clikgate-Signature": "t=1796083260,v1=40e077cfcb366022763fad7038284f975e04acccef969e629f8655c6c040d749"
+        },
+        "body_base64": "77u/eyJwcm90b2NvbCI6MSwiaWQiOiJzZ3JfMDFKRTAwMDAwMDAwMDAwMDAwMDAwMDAwMzAiLCJwdXJwb3NlIjoicHVibGlzaCIsIm9yZ2FuaXphdGlvbl9pZCI6Im9yZ18wMUpFMDAwMDAwMDAwMDAwMDAwMDAwMDAwMCIsIm1vZGUiOiJsaXZlIiwiY3JlYXRlZF9hdCI6MTc5NjA4MzI1NSwiZXhwaXJlc19hdCI6MTc5NjA4NDE1NSwicHVibGlzaGVyIjp7InR5cGUiOiJ1c2VyIiwiaWQiOiJ1c3JfMDFKRTAwMDAwMDAwMDAwMDAwMDAwMDAwMjAiLCJlbWFpbCI6ImFkYUBwYXllYXNlLmNvbSIsInJvbGUiOiJtYXJrZXRpbmcifSwiYXBwcm92ZXIiOnsidHlwZSI6InVzZXIiLCJpZCI6InVzcl8wMUpFMDAwMDAwMDAwMDAwMDAwMDAwMDAyMSIsImVtYWlsIjoidHVuZGVAcGF5ZWFzZS5jb20iLCJyb2xlIjoiYWRtaW4ifSwiZG9jdW1lbnRzIjpbIntcImFwcHNcIjpcImFsbFwiLFwibWVzc2FnZVwiOntcImFzc2V0c1wiOnt9LFwiY29udGVudFwiOntcInJvb3RcIjp7XCJjaGlsZHJlblwiOltdLFwiaWRcIjpcInJvb3RcIixcInR5cGVcIjpcImNvbnRhaW5lclwifSxcInNjaGVtYV92ZXJzaW9uXCI6MX0sXCJsaW5rc1wiOnt9LFwic2NoZW1hX3ZlcnNpb25cIjoxLFwidHJhbnNsYXRpb25zXCI6e319LFwibWVzc2FnZV9pZFwiOlwiaWFtXzAxSkUwMDAwMDAwMDAwMDAwMDAwMDAwMDEwXCIsXCJtb2RlXCI6XCJsaXZlXCIsXCJub3RfYWZ0ZXJcIjoxNzk4Njc1MjYwLFwibm90X2JlZm9yZVwiOm51bGwsXCJvcmdcIjpcIm9yZ18wMUpFMDAwMDAwMDAwMDAwMDAwMDAwMDAwMFwiLFwicHJldmlld1wiOmZhbHNlLFwidHlwZVwiOlwiaW5hcHBfbWVzc2FnZVwiLFwidlwiOjEsXCJ2YXJpYW50XCI6bnVsbCxcInZlcnNpb25cIjoxfSJdLCJpbmZvIjp7Im1lc3NhZ2VfbmFtZSI6IkZ1bmQgeW91ciB3YWxsZXQifX0=",
         "remote_address": "198.51.100.7"
       },
       "status": 400,

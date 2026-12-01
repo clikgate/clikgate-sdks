@@ -12,7 +12,7 @@
 //   PORT                              default 8080
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import { createApi, type ClikgateApi } from '../api.js';
-import { trimSpaces } from '../bytes.js';
+import { asciiLower, trimSpaces } from '../bytes.js';
 import { approvalPage } from '../approval-page.js';
 import { createSigner, type Signer, type SignerOptions, type SigningLogger } from '../engine.js';
 import { nodeRoute, readBody, routeHandler, type RouteRequest, type RouteResponse } from '../handler.js';
@@ -218,7 +218,7 @@ export function azureHandler(options: ServiceOptions = {}): (context: AzureConte
     try {
       const prepared = await once(options);
       const headers = request.headers ?? {};
-      const forwarded = Object.entries(headers).find(([name]) => name.toLowerCase() === 'x-forwarded-for')?.[1] ?? '';
+      const forwarded = Object.entries(headers).find(([name]) => asciiLower(name) === 'x-forwarded-for')?.[1] ?? '';
       const last = trimSpaces(forwarded.split(',').pop() ?? '');
       // The platform writes IPv4 callers as address:port
       const remoteAddress = /^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+:[0-9]+$/.test(last) ? last.slice(0, last.lastIndexOf(':')) : last;
