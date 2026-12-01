@@ -37,7 +37,16 @@ from ._core._util import Secret, ascii_lower, refuse_copy
 from ._core.api import ClikgateApi
 from ._core.approval import ApprovalRequest
 from ._core.approval_page import approval_page
-from ._core.engine import AUTOMATIC_WARNING, Signer, SigningConfigurationError, SigningLogger, check_signer_options, create_signer
+from ._core.engine import (
+    AUTOMATIC_WARNING,
+    OPEN_PATHS_WARNING,
+    WILDCARD_WARNING,
+    Signer,
+    SigningConfigurationError,
+    SigningLogger,
+    check_signer_options,
+    create_signer,
+)
 from ._core.handler import before_body, refuse, route_handler
 from ._core.http import Fetch
 from ._core.keys import MissingCryptoError, PublicKey, SigningKey, parse_public_key, signing_key_of
@@ -46,6 +55,8 @@ from ._core.worker import SigningWorker
 
 __all__ = [
     "AUTOMATIC_WARNING",
+    "OPEN_PATHS_WARNING",
+    "WILDCARD_WARNING",
     "ApprovalRequest",
     "ClikgateSigning",
     "PublicKey",

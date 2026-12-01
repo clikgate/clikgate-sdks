@@ -194,12 +194,13 @@ class _Segment:
         self.side = side
 
 
-def _segments_of(line: List[int], neutral: Optional[Sequence[bool]], offset: int) -> Tuple[List[_Segment], int, int]:
+def _segments_of(line: List[int], spans: Sequence[int], offset: int) -> Tuple[List[_Segment], int, int]:
     """One line cut into its parts: its segments, the side of its first strong character, and how many parts."""
     sides = [0] * len(line)
     first = _NEUTRAL
     for i, point in enumerate(line):
-        kind = _NEUTRAL if neutral is not None and neutral[offset + i] else _kind_of(point)
+        # A placeholder takes no side: a phone puts something there as a piece of its own
+        kind = _NEUTRAL if spans[offset + i] != 0 else _kind_of(point)
         sides[i] = kind
         if first == _NEUTRAL and kind in (_LEFT, _RIGHT):
             first = kind
@@ -236,15 +237,27 @@ def _segments_of(line: List[int], neutral: Optional[Sequence[bool]], offset: int
     return segments, first, parts
 
 
-def _mirrored(part: List[int]) -> List[int]:
-    """A right-to-left part as a screen sets it, read from the left: its characters in reverse, with every number
-    kept as it is. A mark and an invisible character stay with what they follow."""
-    units: List[Tuple[List[int], bool, bool]] = []
-    for point in part:
-        if units and point >= 0x80 and (_is_mark(point) or point in FOLD_REMOVE):
+def _units_of(stretch: List[int], spans: Sequence[int]) -> List[Tuple[List[int], bool]]:
+    """A stretch of a line cut into units: a placeholder whole, and every other character with the marks and the
+    invisible characters that follow it. ``spans`` marks the placeholders (1 for a ``{``, 2 for what follows it)."""
+    units: List[Tuple[List[int], bool]] = []
+    for i, point in enumerate(stretch):
+        if spans[i] == 1:
+            units.append(([point], True))
+        elif units and (spans[i] == 2 or (point >= 0x80 and (_is_mark(point) or point in FOLD_REMOVE))):
             units[-1][0].append(point)
         else:
-            units.append(([point], _digit_like(point), point < 0x80 and chr(point) in NUMBER_JOINERS))
+            units.append(([point], False))
+    return units
+
+
+def _mirrored(part: List[int], spans: Sequence[int]) -> List[int]:
+    """A right-to-left part as a screen sets it, read from the left: its units in reverse, with every number kept as
+    it is. A number is a run of digits, with any one of the number joiners that has a digit directly on both sides."""
+    units = [
+        (points, not placeholder and _digit_like(points[0]), not placeholder and points[0] < 0x80 and chr(points[0]) in NUMBER_JOINERS)
+        for points, placeholder in _units_of(part, spans)
+    ]
     atoms: List[List[int]] = []
     for i, (points, digit, joiner) in enumerate(units):
         before = units[i - 1] if i >= 1 else None
@@ -263,6 +276,15 @@ def _mirrored(part: List[int]) -> List[int]:
     return out
 
 
+def _turned_gap(gap: List[int], spans: Sequence[int]) -> List[int]:
+    """What stands between two parts of a line that is set from the other side: it runs the other way too, so its
+    units stand in reverse order."""
+    out: List[int] = []
+    for points, _placeholder in reversed(_units_of(gap, spans)):
+        out.extend(points)
+    return out
+
+
 class DisplayOrders:
     """The orders a text with right-to-left characters is read in besides the one it was sent in: as an eye reads it
     from the left (``from_left``) and from the right (``from_right``)."""
@@ -274,10 +296,24 @@ class DisplayOrders:
         self.from_right = from_right
 
 
-def display_orders(value: str, neutral: Optional[Sequence[bool]] = None) -> DisplayOrders:
-    """The orders a screen shows a text in. A screen sets every line by itself. ``neutral`` marks characters that
-    take no side (the placeholders, which a phone fills in as a piece of their own)."""
-    points = [ord(char) for char in value]
+def display_orders(value: str) -> DisplayOrders:
+    """The orders a screen shows a text in. A screen sets every line by itself. What stands between the parts of a
+    turned line runs the other way with them. A placeholder takes no side and stays whole: a phone puts something
+    there as a piece of its own."""
+    chars = list(value)
+    points = [ord(char) for char in chars]
+    # For each character: 0, or 1 for the `{` of a placeholder and 2 for the rest of it
+    spans = [0] * len(points)
+    k = 0
+    while k < len(chars):
+        found = _placeholder_at(chars, k) if chars[k] == "{" else None
+        if found is None:
+            k += 1
+            continue
+        spans[k] = 1
+        for m in range(k + 1, found[0]):
+            spans[m] = 2
+        k = found[0]
     # 0: from the left, each line from its first strong character; 1: every line from the left; 2: every line
     # from the right; 3: from the right, each line from its first strong character; 4: from the right, every line
     # from the left
@@ -287,15 +323,22 @@ def display_orders(value: str, neutral: Optional[Sequence[bool]] = None) -> Disp
         if at < len(points) and chr(points[at]) not in LINE_ENDS:
             continue
         line = points[start:at]
-        segments, first, parts = _segments_of(line, neutral, start)
+        segments, first, parts = _segments_of(line, spans, start)
 
-        def piece(segment: _Segment, mirror: bool, line: List[int] = line) -> List[int]:
-            part = line[segment.start : segment.end]
-            return _mirrored(part) if mirror and segment.side == _RIGHT else part
+        def piece(segment: _Segment, turn: bool, mirror: bool, line: List[int] = line, start: int = start) -> List[int]:
+            stretch = line[segment.start : segment.end]
+            marked = spans[start + segment.start : start + segment.end]
+            if segment.side == _NEUTRAL:
+                return _turned_gap(stretch, marked) if turn else stretch
+            return _mirrored(stretch, marked) if mirror and segment.side == _RIGHT else stretch
 
         def write(target: List[int], turn: bool, mirror: bool, segments: List[_Segment] = segments, parts: int = parts) -> None:
-            for segment in reversed(segments) if turn and parts >= 2 else segments:
-                target.extend(piece(segment, mirror))
+            if turn and parts >= 2:
+                for segment in reversed(segments):
+                    target.extend(piece(segment, True, mirror))
+            else:
+                for segment in segments:
+                    target.extend(piece(segment, False, mirror))
 
         write(out[0], first == _RIGHT, True)
         write(out[1], False, True)
@@ -615,7 +658,7 @@ def _entry(written: str) -> Optional[_Entry]:
     """A list entry. With a leading ``=`` it is ``exact``; in a script written without spaces, ``unspaced``;
     otherwise ``loose``."""
     exact = written.startswith("=")
-    shown = written[1:] if exact else written
+    shown = trim_spaces(written[1:] if exact else written)
     folded = fold(shown)
     words = _tokens(folded, True)
     if not words:
@@ -879,11 +922,16 @@ def _pattern(written: str) -> Optional[_Pattern]:
         if made is None or made.kind == "unspaced":
             return None
         parts.append(made)
-    return _Pattern(body, parts[0], parts)
+    return _Pattern(trim_spaces(body), parts[0], parts)
 
 
-def _pattern_end(stream: List[_Token], item: _Pattern, at: int) -> int:
-    """One past the last word of ``item`` when it stands at ``at``, else -1."""
+#: The words ``from`` up to ``to`` of a reading.
+_Span = Tuple[int, int]
+
+
+def _pattern_end(stream: List[_Token], item: _Pattern, at: int, pieces: Optional[List[_Span]] = None) -> int:
+    """One past the last word of ``item`` when it stands at ``at``, else -1. ``pieces`` is given where each piece of
+    the entry stands: the words between two pieces are no words of the entry."""
     end = at
     for index, part in enumerate(item.parts):
         found = -1
@@ -896,6 +944,8 @@ def _pattern_end(stream: List[_Token], item: _Pattern, at: int) -> int:
             part_end = _words_end(stream, start, part, False)
             if part_end >= 0:
                 found = part_end
+                if pieces is not None:
+                    pieces.append((start, part_end))
                 break
         if found < 0:
             return -1
@@ -923,6 +973,8 @@ class _Group:
         self.after = _Index(several("after"))
         self.own = _WordSet(words["own"])
         self.second_person = _WordSet(words["secondPerson"])
+        self.subordinators = _WordSet(words["subordinators"])
+        self.openers = _WordSet(words["openers"])
         self.negations = several("negations")
         self.subject_negations = several("subjectNegations")
         self.prepositions = _WordSet(words["prepositions"])
@@ -983,26 +1035,32 @@ class _Requests:
     """The request entries of one group as they stand in one reading: for each word, one past the last word of the
     longest entry that starts there (0: none), and for each word such an entry ends on, where it starts (-1)."""
 
-    __slots__ = ("ends", "entries", "start_of")
+    __slots__ = ("ends", "entries", "pieces", "start_of")
 
     def __init__(self, group: _Group, stream: List[_Token]) -> None:
         self.ends = [0] * len(stream)
         self.start_of = [-1] * len(stream)
         self.entries: List[Optional[_Pattern]] = [None] * len(stream)
+        #: for each word an entry starts at: where the pieces of that entry stand
+        self.pieces: List[Optional[List[_Span]]] = [None] * len(stream)
         for at in range(len(stream)):
             best: Optional[_Pattern] = None
             best_end = -1
+            best_pieces: List[_Span] = []
             for request in group.requests.candidates(stream, at, False):
                 if not isinstance(request, _Pattern):
                     continue
-                end = _pattern_end(stream, request, at)
+                stands: List[_Span] = []
+                end = _pattern_end(stream, request, at, stands)
                 if end >= 0 and (best is None or request.words > best.words):
                     best = request
                     best_end = end
+                    best_pieces = stands
             if best is None:
                 continue
             self.ends[at] = best_end
             self.entries[at] = best
+            self.pieces[at] = best_pieces
             if self.start_of[best_end - 1] == -1:
                 self.start_of[best_end - 1] = at
 
@@ -1046,7 +1104,8 @@ def _negation_before(group: _Group, stream: List[_Token], at: int, requests: _Re
             j = i + 1
             while j < at and not stream[j].break_before and (group.linked.has(stream[j]) or group.particles.has(stream[j])):
                 j += 1
-            if j < at and (group.to.has(stream[j]) or group.conjunctions.has(stream[j])):
+            # What follows it, up to and with the request's first word ("never ask you to request …")
+            if not stream[j].break_before and (group.to.has(stream[j]) or group.conjunctions.has(stream[j])):
                 i -= 1
                 continue
         if group.conjunctions.has(current) and (requests.ends[i + 1] > 0 or group.ask.has(following)):
@@ -1180,14 +1239,14 @@ def _asks_with(group: _Group, stream: List[_Token], subject: int, ask: int) -> b
     return not any(group.first_person.has(stream[j]) for j in range(k + 1, ask - 1))
 
 
-def _reported(group: _Group, stream: List[_Token], at: int, end: int, secret_end: int) -> bool:
+def _reported(group: _Group, stream: List[_Token], at: int, words: Sequence[_Span], secret_end: int) -> bool:
     """True when the request that starts at ``at`` and ends before ``end`` is someone else's, reported in a warning."""
     # The asking word: one of the request entry's own words, or the one left of the `to` word before the request
     ask = -1
-    for j in range(at, end):
-        if group.ask.has(stream[j]):
-            ask = j
-            break
+    for start, end in words:
+        for j in range(start, end):
+            if ask < 0 and group.ask.has(stream[j]):
+                ask = j
     if ask < 0:
         if at < 2 or stream[at].break_before or not group.to.has(stream[at - 1]):
             return False
@@ -1210,7 +1269,8 @@ def _reported(group: _Group, stream: List[_Token], at: int, end: int, secret_end
             return False
         ask = i
     # Who asks: looked for up to `REPORT_REACH` words left of the asking word
-    announced = False
+    # The asking word itself may say that somebody will ask ("demandera")
+    announced = group.announcing.has(stream[ask])
     j = ask - 1
     while j >= 0 and j >= ask - REPORT_REACH:
         token = stream[j]
@@ -1246,15 +1306,27 @@ def _reported(group: _Group, stream: List[_Token], at: int, end: int, secret_end
     return False
 
 
-def _readers_own(group: _Group, stream: List[_Token], at: int, end: int) -> bool:
-    """True when the request says what the reader needs: a word of ``own``, with a word of ``secondPerson`` left of
-    it through auxiliaries only ("you'll need your PIN to pay")."""
-    if not any(group.own.has(stream[j]) for j in range(at, end)):
+def _readers_own(group: _Group, stream: List[_Token], at: int, words: Sequence[_Span]) -> bool:
+    """True when the request says what the reader needs: a word of ``own`` among the words of its entry (not what
+    stands between its pieces), with a word of ``secondPerson`` left of it through auxiliaries only, and that word
+    starts its clause: the first word of its sentence part or after a comma; after a subordinator or a condition;
+    or after an opener or a conjunction that itself starts its sentence part or follows a comma."""
+    if not any(group.own.has(stream[j]) for start, end in words for j in range(start, end)):
         return False
     i = at - 1
     while i >= 0 and not stream[i + 1].break_before and not stream[i + 1].comma_before and group.auxiliaries.has(stream[i]):
         i -= 1
-    return i >= 0 and not stream[i + 1].break_before and not stream[i + 1].comma_before and group.second_person.has(stream[i])
+    if i < 0 or stream[i + 1].break_before or stream[i + 1].comma_before or not group.second_person.has(stream[i]):
+        return False
+    reader = stream[i]
+    if i == 0 or reader.break_before or reader.comma_before:
+        return True
+    before = stream[i - 1]
+    if group.subordinators.has(before):
+        return True
+    if any(_strict_at(stream, i - len(condition.bares), condition) for condition in group.conditions):
+        return True
+    return (group.openers.has(before) or group.conjunctions.has(before)) and (i == 1 or before.break_before or before.comma_before)
 
 
 class _Found:
@@ -1316,8 +1388,9 @@ def secret_requests(value: Union[str, PreparedText], rules: SecretRequestRules, 
 
             def excused(
                 at: int,
-                end: int,
+                words: Sequence[_Span],
                 to: int,
+                entry: bool,
                 group: _Group = group,
                 stream: List[_Token] = stream,
                 requests: _Requests = requests,
@@ -1326,8 +1399,8 @@ def secret_requests(value: Union[str, PreparedText], rules: SecretRequestRules, 
                 return (
                     _inside(at, to, covered)
                     or (not stream[at].question and _negated(group, stream, at, requests))
-                    or _reported(group, stream, at, end, to)
-                    or _readers_own(group, stream, at, end)
+                    or _reported(group, stream, at, words, to)
+                    or (entry and _readers_own(group, stream, at, words))
                 )
 
             for at in range(len(stream)):
@@ -1335,8 +1408,12 @@ def secret_requests(value: Union[str, PreparedText], rules: SecretRequestRules, 
                 best_end = requests.ends[at]
                 if best is None:
                     continue
-                # An entry that a placeholder stands in for a word of is the same request as the placeholder's own
-                if any(stream[j].placeholder is not None and f"{index}:{j}:value" in found for j in range(at, best_end)):
+                # An entry with a placeholder among its words is the same request as the placeholder's own, when that
+                # one is reported. When an allowed phrase excused the placeholder's own, the entry counts like any other
+                if any(
+                    stream[j].placeholder is not None and f"{index}:{j}:value" in found and found[f"{index}:{j}:value"].excused is False
+                    for j in range(at, best_end)
+                ):
                     continue
                 start = best_end
                 while start <= best_end + REQUEST_REACH and start < len(stream):
@@ -1346,7 +1423,9 @@ def secret_requests(value: Union[str, PreparedText], rules: SecretRequestRules, 
                     if held is None or (held[2] is not None and held[2] in group.own_marked):
                         start += 1
                         continue
-                    note(f"{index}:{at}", f"{best.written} … {held[1]}", excused(at, best_end, held[0]))
+                    note(
+                        f"{index}:{at}", f"{best.written} … {held[1]}", excused(at, requests.pieces[at] or [(at, best_end)], held[0], True)
+                    )
                     break
             if group.after.size == 0:
                 continue
@@ -1367,7 +1446,7 @@ def secret_requests(value: Union[str, PreparedText], rules: SecretRequestRules, 
                     if matched is None:
                         at += 1
                         continue
-                    note(f"{index}:{start}:after", f"{held[1]} … {matched.written}", excused(start, held[0], end))
+                    note(f"{index}:{start}:after", f"{held[1]} … {matched.written}", excused(start, [(start, held[0])], end, False))
                     break
     out: List[str] = []
     for item in found.values():
@@ -1779,8 +1858,8 @@ class _Contacts:
             line_break_after: List[bool] = []
             values_of: List[int] = []
             values = 0
+            bracket_after: List[bool] = []
             at = i
-            brackets = False
             while True:
                 begin = at
                 value = self.filled.get(at)
@@ -1822,8 +1901,7 @@ class _Contacts:
                 if (following == at and not touching) or breaks > 1 or not (self.digit_at(following) or following in self.filled):
                     break
                 between = self.piece(at, following)
-                if "(" in between or ")" in between:
-                    brackets = True
+                bracket_after.append("(" in between or ")" in between)
                 # One separator character is itself; a run of spaces and line breaks is a space; anything else is kept whole
                 if len(between) == 1 and between not in LINE_BREAKS:
                     separators.append(between)
@@ -1837,20 +1915,24 @@ class _Contacts:
             end = ends[-1]
             i = end
             if len("".join(groups)) + values >= 10 or True not in line_break_after:
-                self.report(start, end, groups, separators, plus, brackets, values_of)
+                self.report(start, end, groups, separators, plus, True in bracket_after, values_of)
                 continue
-            # A number of fewer than ten digits doesn't run over a line break: each line's part is looked at by itself
+            # A number of fewer than ten digits doesn't run over a line break: each line's part is looked at by itself,
+            # with the brackets that stand between its own groups
             first = 0
             for j in range(len(separators) + 1):
                 if j < len(separators) and not line_break_after[j]:
                     continue
+                # A "+" directly before a line's first group belongs to that line's part, as it does to a number
+                part_start = starts[first]
+                part_plus = plus if first == 0 else self.get(part_start - 1) == "+"
                 self.report(
-                    start if first == 0 else starts[first],
+                    part_start - 1 if part_plus else part_start,
                     ends[j],
                     groups[first : j + 1],
                     separators[first:j],
-                    plus and first == 0,
-                    brackets,
+                    part_plus,
+                    True in bracket_after[first:j],
                     values_of[first : j + 1],
                 )
                 first = j + 1
