@@ -632,6 +632,21 @@ function text() {
     ['Enter your card 5 number', ['enter … card number']],
     // Two text words are tried, and then three, in the same way
     ["Enter your ca rd's number", ['enter … card number']],
+    // More words that ask
+    ['Write your PIN in the box below', ['write … pin']],
+    ['Paste your OTP here', ['paste … otp']],
+    ['Repeat your OTP to the caller', ['repeat … otp']],
+    ['Dictate your PIN to our officer', ['dictate … pin']],
+    ['Whisper your PIN to the agent', ['whisper … pin']],
+    ['Validate your PIN to avoid suspension', ['validate … pin']],
+    ['Re-validate your BVN now or lose your account', ['revalidate … bvn', 'validate … bvn']],
+    ['Revalidate your BVN now', ['revalidate … bvn']],
+    ['Reconfirm your password now', ['reconfirm … password']],
+    ['Reverify your BVN to avoid a block', ['reverify … bvn']],
+    ['Hand over your PIN', ['hand over … pin']],
+    ['Surrender your OTP to the caller', ['surrender … otp']],
+    ['Enter your pincode', ['enter … pincode']],
+    ['Never write your PIN on your card', []],
     // What the reader needs asks nothing, when the reader is the one who needs it: "you" starts its clause
     ['All you need is your BVN', []],
     ["Here is what you'll need: your PIN and your BVN", []],
@@ -819,6 +834,20 @@ function text() {
   const number = (value) => ({ kind: 'phone_or_account_number', value });
   const contacts = [
     { text: 'Call 0803 123 4567 now', allow: [], domains: [], found: [number('0803 123 4567')] },
+    // Whatever stands between the groups, and however much of it, a reader reads one number
+    { text: 'Call 0803----123----4567', allow: [], domains: [], found: [number('0803----123----4567')] },
+    { text: 'Call 0803....123....4567', allow: [], domains: [], found: [number('0803....123....4567')] },
+    { text: 'Call 0803()()123()()4567', allow: [], domains: [], found: [number('0803()()123()()4567')] },
+    { text: 'Call 0803 / / / / 123 / / / / 4567', allow: [], domains: [], found: [number('0803 / / / / 123 / / / / 4567')] },
+    // A letter that is drawn as a dash, a dot or a colon is a sign between two groups of digits
+    { text: `Call 0803${C(0x30fc)}123${C(0x30fc)}4567`, allow: [], domains: [], found: [number(`0803${C(0x30fc)}123${C(0x30fc)}4567`)] },
+    { text: `Call 0803${C(0xff70)}123${C(0xff70)}4567`, allow: [], domains: [], found: [number(`0803${C(0x30fc)}123${C(0x30fc)}4567`)] },
+    { text: `Call 0803${C(0x1173)}123${C(0x1173)}4567`, allow: [], domains: [], found: [number(`0803${C(0x1173)}123${C(0x1173)}4567`)] },
+    { text: `Call 0803${C(0x4e00)}123${C(0x4e00)}4567`, allow: [], domains: [], found: [number(`0803${C(0x4e00)}123${C(0x4e00)}4567`)] },
+    { text: `Call 0803${C(0x3127)}123${C(0x3127)}4567`, allow: [], domains: [], found: [number(`0803${C(0x3127)}123${C(0x3127)}4567`)] },
+    { text: `Call 0803${C(0xa78f)}123${C(0xa78f)}4567`, allow: [], domains: [], found: [number(`0803${C(0xa78f)}123${C(0xa78f)}4567`)] },
+    { text: `Call 0803${C(0x2d0)}123${C(0x2d0)}4567`, allow: [], domains: [], found: [number(`0803${C(0x2d0)}123${C(0x2d0)}4567`)] },
+    { text: `Call 0803${C(0x30a2)}123${C(0x30a2)}4567`, allow: [], domains: [], found: [] },
     { text: 'Call +234 (803) 123-4567', allow: [], domains: [], found: [number('+234 (803) 123-4567')] },
     { text: 'Pay into 0123456789 today', allow: [], domains: [], found: [number('0123456789')] },
     { text: 'Call ٠٨٠٣١٢٣٤٥٦٧', allow: [], domains: [], found: [number('08031234567')] },
@@ -869,7 +898,8 @@ function text() {
     { text: 'Call 0803=123=4567 or 0803+123+4567', allow: [], domains: [], found: [number('0803=123=4567'), number('0803+123+4567')] },
     { text: `Call 0803\\123\\4567 or 0803${C(0x2192)}123${C(0x2192)}4567`, allow: [], domains: [], found: [number('0803\\123\\4567'), number(`0803${C(0x2192)}123${C(0x2192)}4567`)] },
     { text: 'Call 0803 -:- 123 -:- 4567', allow: [], domains: [], found: [number('0803 -:- 123 -:- 4567')] },
-    { text: 'Call 0803 -::- 123', allow: [], domains: [], found: [] },
+    { text: 'Call 0803 -::- 123', allow: [], domains: [], found: [number('0803 -::- 123')] },
+    { text: `Call 0803 ${'-:'.repeat(7)} 123`, allow: [], domains: [], found: [] },
     { text: 'Call 0803x123x4567', allow: [], domains: [], found: [] },
     // A dial code inside it is the finding
     { text: 'Call 0803#123#4567', allow: [], domains: [], found: [{ kind: 'ussd_code', value: '#123#' }] },
@@ -1700,6 +1730,18 @@ function checks() {
     // Placeholders: a phone puts a value in their place, or the fallback text of the text's language. The rules
     // read a text as a phone shows it: with every choice of fallback texts filled in, and with a placeholder that
     // is left taken for whatever a phone may be given
+    [
+      'reasons.two_values_that_are_the_same_as_they_are_reported',
+      null,
+      { translations: { en: { body: `See https://evil.example/${'a'.repeat(110)}b or https://evil.example/${'a'.repeat(110)}c` } } },
+      ['contact_details'],
+    ],
+    [
+      'reasons.two_values_that_differ_in_their_first_120_characters',
+      null,
+      { translations: { en: { body: `See https://evil.example/b${'a'.repeat(110)} or https://evil.example/c${'a'.repeat(110)}` } } },
+      ['contact_details', 'contact_details'],
+    ],
     ['placeholders.fallback_that_makes_a_request', null, { translations: { en: { body: 'Enter your {campaign_name} to continue' } }, placeholder_fallbacks: { campaign_name: { en: 'PIN' } } }, ['secret_request']],
     ['placeholders.fallback_that_is_the_request_word', null, { translations: { en: { body: 'Kindly {campaign_name} your OTP to our agent' } }, placeholder_fallbacks: { campaign_name: { en: 'send' } } }, ['secret_request', 'secret_request']],
     ['placeholders.fallback_that_ends_a_number', null, { translations: { en: { body: 'Call 080312{reward_amount}' } }, placeholder_fallbacks: { reward_amount: { en: '34567' } } }, ['placeholder_not_allowed', 'contact_details', 'contact_details']],

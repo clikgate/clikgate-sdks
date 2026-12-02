@@ -478,8 +478,8 @@ there on are that entry's words, each with the same two endings allowed.
 
 - A name is refused when it holds an entry of `value_secret_words`.
 - A name whose shape says `phrase` (a campaign or a partner name: long enough to say something) is refused
-  when it holds an entry of `value_request_words` (the built-in request words of one word, in every language)
-  or of `value_contact_words` (`call`, `text`, `whatsapp`, `telegram` and the like). A first name keeps its
+  when it holds an entry of `value_request_words` (the built-in request words of one word, in every language,
+  without those of `value_held_words`: section 19) or of `value_contact_words` (`call`, `text`, `whatsapp`, `telegram` and the like). A first name keeps its
   two words whatever they are.
 
 **An amount** has 1 to 24 characters, in this order and with nothing else:
@@ -699,6 +699,10 @@ filled in, and is the reason's `value` where the last column says so:
   placeholder (11.7), has ` (with a fallback text filled in)` after its sentence.
 - **A `value`, and every filled-in part of a sentence, that is longer than 120 characters is cut** to its
   first 120 characters followed by `…` (U+2026).
+- **One text gives a reason once.** A finding in a text, or in one of its filled-in forms (11.7), with the
+  same code, kind and value as a reason that this text already gave is left out. The values are compared as
+  they are reported, after the cut: two web addresses that are the same in their first 120 characters are
+  one reason.
 
 **What else a reason carries.**
 
@@ -1754,9 +1758,11 @@ is found as an email address, a web address or a dial code is taken, and a numbe
    a digit (`* 500 #winners` is no code). Allowed when it is an entry.
 6. **`phone_or_account_number`:** a number is one or more groups. A group is a run of digits, or a placeholder
    that brings digits (11.7). Between two groups may stand any number of spaces and tabs, at most one line
-   break, and at most three other characters, each of which is no word character, no character of
-   `currency_signs` and not the start of a placeholder that brings digits: whatever sign it is, a reader reads
-   one number. A carriage return and the line feed after it are one line break. Something must stand between
+   break, and at most `number_signs` (12) other characters, each of which is no character of
+   `currency_signs`, not the start of a placeholder that brings digits, and no word character other than a
+   character of `number_dashes`: whatever the signs are, a reader reads one number. `number_dashes` are
+   letters that are drawn as a dash, a dot or a colon (U+02D0, U+1173, U+30FC, to which U+FF70 folds, U+3127,
+   U+4E00, U+A78F); here, and nowhere else, each is the sign it looks like. A carriage return and the line feed after it are one line break. Something must stand between
    two groups of digits; a placeholder joins the group next to it with or without anything between. A `+`
    directly before the first group belongs to the number. A number of fewer than 10 digits doesn't run over a
    line break: each line's part is looked at by itself, as a number of its own, and a `+` directly before the
@@ -2238,7 +2244,10 @@ and `PORT`, and refuses to start when it has no key or no way to receive request
 `CLIKGATE_API_KEY`, because the review page reads the request from Clikgate.
 `CLIKGATE_SIGNING_APPROVER_HEADER` names the header in which a sign-in proxy of the organisation's own says who
 is signed in (`X-Forwarded-Email`); the review page then records that name and asks for none. The header counts
-only when `CLIKGATE_SIGNING_TRUSTED_PROXIES` is 1 or more: from the open internet it names nobody. `deploy/` holds a container image, and entry points for Google Cloud Run,
+only when `CLIKGATE_SIGNING_TRUSTED_PROXIES` is 1 or more: from the open internet it names nobody. The proxy
+must set that header itself and drop one that a caller sent: a proxy that passes a caller's own header
+through lets the caller choose the name that is recorded. The name is a record and no permission; the link
+is what lets somebody decide. `deploy/` holds a container image, and entry points for Google Cloud Run,
 AWS Lambda and Azure Functions.
 
 ## 18. Creating keys in the browser
@@ -2296,7 +2305,22 @@ They **could still**:
   choosing where a campaign or a partner should be named ("Your account is blocked"); a name can be a word
   of the organisation's own lists (a blocked word, a secret word of its own), which no phone knows; and a
   name that follows a secret word can say what the lists would refuse in the text itself ("Your OTP" and then
-  "is needed now"). An organisation that can't accept that removes the three names from `text.placeholders`.
+  "is needed now": `Your PIN {campaign_name}` with the value `is required` shows "Your PIN is required").
+  A first name is the widest of the values: two words of any kind, held by a phone to the secret words and
+  to no other list, so it can be `Enter your`, `Send us` or `Call now`. The signer reads a name as a word
+  that asks when a secret follows it in its sentence part, with or without a dash between, and not across a
+  full stop: `{first_name_of_referrer}. PIN to claim` passes and can show "Enter your. PIN to claim". And an
+  amount is digits and signs with nothing to say what they count: `Text HELP to {reward_amount}` passes, and
+  with the value `5501` it names a short code. An organisation that can't accept that removes the names from
+  `text.placeholders`, or uses approval mode. (To be closed with the next change of the tables an app reads:
+  a first name held to the request words too.)
+- **use a word that an app's tables don't hold yet.** `value_request_words` and `value_secret_words` are made
+  from the signer's own lists, and an app keeps the tables it was built with. The words of
+  `value_held_words` (`write`, `paste`, `repeat`, `dictate`, `whisper`, `validate`, `revalidate`,
+  `reconfirm`, `reverify`, `surrender`, `pincode`) were added to the signer's lists after those tables were
+  last changed: a signer refuses them in a text, and a phone still accepts them in a campaign or partner
+  name. The list empties when the tables next change. `value_contact_words` likewise still lacks `phone`,
+  `ring`, `txt` and `watsapp` ("Our agent will ring you" is accepted as a campaign name).
 - **make a message show one of the app's own texts,** but only one whose key the organisation listed (11.7).
   The signer never sees those texts.
 - **put words into an image.** Rules don't read images. Approval shows them.
@@ -2331,11 +2355,17 @@ They **could still**:
 **What the text rules can't do.** They find the listed words in the listed ways of asking, in the order a
 phone shows them, in most of the ways letters can be dressed. They don't find:
 
-- a request that is phrased in a way the lists don't know, or written in a language without lists. The lists
-  of excuses are lists too: a sentence that announces somebody's request in words they don't hold, and adds
-  what reads to them as a warning, passes. `blocked_words` forbids a word whatever the sentence;
+- a request that is phrased in a way the lists don't know, or written in a language without lists: a
+  question ("What is your PIN?"), the secret named first ("Your OTP please", "PIN required: type it
+  below"), a verb of saying or showing ("Say your PIN after the beep", "Show your OTP to our agent"), a
+  request for "it" in the sentence after the secret ("Your OTP has arrived. Send it to our agent now."),
+  French "demande" ("Notre agent vous demande votre code PIN": the word is the noun of every "sur demande"
+  too). The lists of excuses are lists too: a sentence that announces somebody's request in words they
+  don't hold, and adds what reads to them as a warning, passes. `blocked_words` forbids a word whatever
+  the sentence;
 - a sentence that asks for nothing and prepares the one that will: "when our agent calls, you will need your
-  OTP" says what the reader needs, and passes. The other way round, a sentence about the reader's own need
+  OTP" says what the reader needs, and passes, and so do "You need your PIN for our agent" and "Our agent
+  is calling, you will need your OTP". The other way round, a sentence about the reader's own need
   that doesn't start with the reader ("remember you will need your PIN") is refused: add it to the allowed
   phrases;
 - the other way round, a security tip in a shape the excuses don't know is refused: a warning with more than
@@ -2357,10 +2387,16 @@ phone shows them, in most of the ways letters can be dressed. They don't find:
   screen draws nothing for as nothing, and once more as a space; what a phone draws for a character that
   nobody is assigned to, or for one of a private-use area, they don't know;
 - a secret spelt out digit by digit, a request spread over two texts or two blocks, and anything in an image;
-- in the contact rule: a number whose groups are parted by letters or by more than three signs; a count with
-  commas, or an amount next to a currency, of up to nine digits; a name on a network written without its `@`
-  ("Telegram payeasehelp"). The other way round, a list of short numbers ("sizes 36, 38, 40, 42") and a year
-  followed by a count ("2026: 500 prizes") are read as one number: put a word between them;
+- in the contact rule: a number whose groups are parted by letters (other than the few that are drawn as a
+  dash), by more than twelve signs or by a blank line; a number dressed as a date and a time ("Call
+  08/03/2012 3:45") or as two years ("Call 2012 2034"); a count with commas, or an amount next to a
+  currency, of up to nine digits; a name on a network written without its `@` ("Telegram payeasehelp"). The
+  other way round, a list of short numbers ("sizes 36, 38, 40, 42"), a year followed by a count ("2026: 500
+  prizes"), a day and month before a full date ("1/12 - 31/12/2026") and a date with two times
+  ("27/11/2026, 00:00 - 23:59") are read as one number: put a word between them, or allow the line;
+- two harmless shapes that are refused: a question and its answer in one text ("Should I share my PIN? No,
+  never share your PIN": a request in a question is never taken as negated), and single letters and digits
+  used as words ("We never ask u 2 share ur PIN": single characters are joined);
 - what a screen shows when a line breaks: a signer reads every line whole, in the orders of 11.2, which are
   those of a phone that follows 6.4. Those orders say where the letters, the digits and the filled-in values
   of a line stand. They don't say on which side of a word a bracket or another sign that a screen mirrors is
