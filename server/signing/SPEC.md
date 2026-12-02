@@ -2419,6 +2419,15 @@ and what it adds up to is the last line of the list. They don't find:
   request for "it" in the sentence after the secret ("Your OTP has arrived. Send it to our agent now."),
   French "demande" ("Notre agent vous demande votre code PIN": the word is the noun of every "sur demande"
   too);
+- **a secret more than four words after its request word, and a secret that no list holds.** A secret makes a
+  request only when at most four words stand between it and the request word, in the same sentence part, and
+  the settings can't change that reach: "Send our support agent your OTP" is refused, and "Send our customer
+  care agent your OTP" is signed. The lists hold the usual short names of secrets, and not every secret:
+  "Send your Bank Verification Number" is signed although the lists hold `BVN`, and so are "Enter your
+  personal identification number", "Send us your seed phrase", "Send us your login details", "Send your 2FA
+  code" and "Share your private key". A word added to `secret_words` is found after a request word, within
+  the same four words. `blocked_words` refuses such words wherever they stand, and with them every tip that
+  names them; approval mode shows the message to a person;
 - **a writer who knows the shapes of the excuses.** The excuses are shapes of listed words, and each looks at
   the words it wants and not at what stands around them. Somebody who knows them can announce a call and
   tell the reader to obey, in words the lists do hold, and nothing in rules mode stops that. These pass: a
@@ -2484,6 +2493,16 @@ and what it adds up to is the last line of the list. They don't find:
   a line end nothing; a full stop anywhere else does: after such a word in another dress ("Enter y0ur. PIN",
   "Enter yo ur. PIN"), and after a request word spelt in letters ("E.N.T.E.R. your PIN", "S.E.N.D. your
   OTP");
+- **a request whose secrets follow as a list.** A hyphen, a dash, a bullet or a middle dot as the first
+  character of a line ends a sentence part (11.3), and so does the full stop of a number ("1."). A request at
+  the end of a line, with or without a colon, therefore reaches none of the items below it. "Your account
+  will be suspended. To keep it active, reply with:", then the lines "- Full name", "- BVN" and "- PIN", is
+  signed; so are "Please send:" with the lines "• your PIN" and "• your OTP", and "Enter the following:" with
+  the lines "1. Your card number" and "2. Your PIN"; and so is each of them with a line or paragraph
+  separator in place of the line break. This is the usual layout of a message that collects credentials. A
+  rule that lets such a line reach into the items of its list is planned for the next change of the vectors.
+  Until then, `blocked_words` with the secret words refuses it, and with them every tip that names those
+  words; approval mode shows it to a person;
 - a character that a font has no shape for, or draws nothing for. The rules read the invisible characters
   and the controls that a screen draws nothing for as nothing, and once more as a space; what a phone draws
   for a character that nobody is assigned to, or for one of a private-use area, they don't know, and a few
