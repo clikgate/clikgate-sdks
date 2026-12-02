@@ -426,7 +426,7 @@ function edges() {
   request('between.no_capital', 'enteryourpin', []);
   request('between.a_capital_of_another_style', `enter${C(0xff39)}our${C(0xff30)}in`, ['enter … pin']);
   request('between.capitals', 'EnterYourPIN', ['enter … pin']);
-  request('between.the_last_capital_of_a_run', 'Enter your PINcode', ['enter … pin']);
+  request('between.the_last_capital_of_a_run', 'Enter your OTPcode', ['enter … otp']);
   // Which reading decides
   request('readings.a_later_reading_excuses_nothing_for_the_first', `Hi Bru${C(0x200b)}no enter your PIN`, ['enter … pin']);
   request('readings.the_first_reading_excuses_for_the_later_ones', 'No one from PayEase will ever ask you to tell them your password.', []);
@@ -461,7 +461,11 @@ function edges() {
   // Between two groups: up to three characters that are no letters, digits or currency signs
   contact('number.two_signs_between_the_groups', 'Call 0803--123--4567', [number('0803--123--4567')]);
   contact('number.three_signs_between_the_groups', 'Call 0803---123---4567', [number('0803---123---4567')]);
-  contact('number.four_signs_between_the_groups', 'Call 0803----123----4567', []);
+  contact('number.twelve_signs_between_the_groups', `Call 0803${'-'.repeat(12)}123${'-'.repeat(12)}4567`, [number(`0803${'-'.repeat(12)}123${'-'.repeat(12)}4567`)]);
+  contact('number.thirteen_signs_between_the_groups', `Call 0803${'-'.repeat(13)}123${'-'.repeat(13)}4567`, []);
+  contact('number.twelve_signs_and_spaces_between_the_groups', `Call 0803 ${'- '.repeat(12)}123 ${'- '.repeat(12)}4567`, [number(`0803 ${'- '.repeat(12)}123 ${'- '.repeat(12)}4567`)]);
+  contact('number.a_letter_that_is_drawn_as_a_dash_between_the_groups', `Call 0803${C(0x30fc)}123${C(0x30fc)}4567`, [number(`0803${C(0x30fc)}123${C(0x30fc)}4567`)]);
+  contact('number.another_letter_between_the_groups', `Call 0803${C(0x30a2)}123${C(0x30a2)}4567`, []);
   contact('number.a_currency_sign_between_the_groups', `Call 0803${C(0x20a6)}123${C(0x20a6)}4567`, []);
   // Over a line break: a number of ten digits or more
   contact('number.nine_digits_over_a_line_break', 'Ref 12345\n6789', []);

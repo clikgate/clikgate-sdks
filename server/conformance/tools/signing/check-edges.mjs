@@ -157,8 +157,10 @@ const CHANGES = [
   // Contact details
   ['a number from six digits', 'text.js', 'if (all.length + values < 7)', 'if (all.length + values < 6)'],
   ['a number from eight digits', 'text.js', 'if (all.length + values < 7)', 'if (all.length + values < 8)'],
-  ['two signs between the groups of a number', 'text.js', '|| others === 3)', '|| others === 2)'],
-  ['four signs between the groups of a number', 'text.js', '|| others === 3)', '|| others === 4)'],
+  ['eleven signs between the groups of a number', 'data.js', 'export const NUMBER_SIGNS = 12;', 'export const NUMBER_SIGNS = 11;'],
+  ['thirteen signs between the groups of a number', 'data.js', 'export const NUMBER_SIGNS = 12;', 'export const NUMBER_SIGNS = 13;'],
+  ['a letter that is drawn as a dash parts a number', 'text.js', '(isWordChar(char) && !NUMBER_DASHES.includes(char))', 'isWordChar(char)'],
+  ['a value is compared whole with the ones reported before', 'reasons.js', 'if (extra.value !== undefined)\n        reason.value = cut(extra.value);', 'if (extra.value !== undefined)\n        reason.value = extra.value;'],
   ['a number of nine digits runs over a line break', 'text.js', 'if (total >= 10 || !lineBreakAfter.includes(true)) {', 'if (total >= 9 || !lineBreakAfter.includes(true)) {'],
   ['a number of ten digits does not run over a line break', 'text.js', 'if (total >= 10 || !lineBreakAfter.includes(true)) {', 'if (total >= 11 || !lineBreakAfter.includes(true)) {'],
   ['letters for digits in a run of two', 'text.js', 'if (end - i >= 3 && real >= 1', 'if (end - i >= 2 && real >= 1'],

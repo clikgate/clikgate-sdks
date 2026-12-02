@@ -27,7 +27,9 @@ import {
   MARKS,
   NEGATION_REACH,
   NONSPACING_MARKS,
+  NUMBER_DASHES,
   NUMBER_JOINERS,
+  NUMBER_SIGNS,
   OPEN_WORDS,
   PAUSES,
   PLACEHOLDERS,
@@ -51,6 +53,7 @@ import {
   UNICODE_TOP_LEVEL_DOMAINS,
   UNSPACED_SCRIPTS,
   VALUE_CONTACT_WORDS,
+  VALUE_HELD_WORDS,
   WARNING_REACH,
   inRanges,
 } from './data.js';
@@ -2046,9 +2049,9 @@ function contactsIn(folded: string, allow: ContactAllowances, add: (kind: Contac
       }
       starts.push(start);
       ends.push(at);
-      // What may stand between two groups: any run of spaces, at most one line break, and at most three other
-      // characters that are no letters, no digits and no currency signs. Whatever sign it is, a reader reads
-      // the groups as one number
+      // What may stand between two groups: any run of spaces, at most one line break, and at most `NUMBER_SIGNS`
+      // other characters that are no letters, no digits and no currency signs. Whatever sign it is, a reader
+      // reads the groups as one number. A letter that is drawn as a dash or a dot is a sign here
       let next = at;
       let others = 0;
       let breaks = 0;
@@ -2060,7 +2063,7 @@ function contactsIn(folded: string, allow: ContactAllowances, add: (kind: Contac
           if (breaks > 1) break;
           continue;
         }
-        if (isWordChar(char) || CURRENCY_SIGNS.includes(char) || filled.has(next) || others === 3) break;
+        if ((isWordChar(char) && !NUMBER_DASHES.includes(char)) || CURRENCY_SIGNS.includes(char) || filled.has(next) || others === NUMBER_SIGNS) break;
         others += 1;
       }
       // A placeholder stands for digits: it joins the group next to it with or without anything between them
@@ -2227,7 +2230,8 @@ export function valueRequestWords(): string[] {
     if (words === undefined) continue;
     for (const item of entries([...words.requests, ...words.after])) {
       const word = item.keys[0] as string;
-      if (item.kind === 'loose' && item.keys.length === 1 && /^[a-z0-9]+$/.test(word) && !out.includes(word)) out.push(word);
+      // A word that an app's tables don't hold yet is left out, by the word as it is written in its list
+      if (item.kind === 'loose' && item.keys.length === 1 && /^[a-z0-9]+$/.test(word) && !VALUE_HELD_WORDS.includes(item.bares[0] as string) && !out.includes(word)) out.push(word);
     }
   }
   return out;
@@ -2249,7 +2253,7 @@ export function valueSecretWords(): string[] {
   for (const list of Object.values(SECRET_WORDS)) {
     for (const item of entries(list)) {
       const words = item.keys.join(' ');
-      if (item.kind !== 'unspaced' && /^[a-z0-9 ]+$/.test(words) && !out.includes(words)) out.push(words);
+      if (item.kind !== 'unspaced' && /^[a-z0-9 ]+$/.test(words) && !VALUE_HELD_WORDS.includes(item.bares.join(' ')) && !out.includes(words)) out.push(words);
     }
   }
   return out;

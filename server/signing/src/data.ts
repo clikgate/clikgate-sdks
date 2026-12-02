@@ -180,6 +180,18 @@ export const COMMAS = `,${chars(0x060c, 0x3001)}`;
 export const LINE_BREAKS = chars(0x0a, 0x0d, 0x0b, 0x0c, 0x85, 0x2028);
 /** What ends a line on a screen: the line breaks and the paragraph separator. Each line is set by itself. */
 export const LINE_ENDS = chars(0x0a, 0x0d, 0x0b, 0x0c, 0x85, 0x2028, 0x2029);
+/**
+ * How many characters that are no spaces, no letters and no digits may stand between two groups of one
+ * number: `0803----123----4567` is one number, whatever the signs are.
+ */
+export const NUMBER_SIGNS = 12;
+/**
+ * Letters that are drawn as a dash, a dot or a colon: the long vowel marks of Japanese, a Korean vowel, the
+ * Chinese numeral one, a Bopomofo letter, the sinological dot and the triangular colon. Between two groups of
+ * digits a reader takes each for the sign it looks like, and so does the contact rule; anywhere else they
+ * are the letters they are.
+ */
+export const NUMBER_DASHES = chars(0x02d0, 0x1173, 0x30fc, 0x3127, 0x4e00, 0xa78f);
 /** A sign that belongs to a number when a digit stands directly on both sides of it (`1,500.50`, `12:30`). */
 export const NUMBER_JOINERS = '+-,./:';
 /** Spaces inside a line. */
@@ -419,6 +431,14 @@ export const VALUE_CONTACT_WORDS: readonly string[] = [
   'skype', 'gmail', 'yahoo', 'hotmail', 'outlook', 'ussd',
 ];
 
+/**
+ * Words of the signer's own lists that the tables an app reads don't hold yet: `value_request_words` is made
+ * from the request words of one word and `value_secret_words` from the secret words, and an app that was
+ * built with those tables keeps them. These words were added to the signer's lists after the tables were
+ * last changed; they join the tables, and leave this list, when the tables next change.
+ */
+export const VALUE_HELD_WORDS: readonly string[] = ['write', 'paste', 'repeat', 'dictate', 'whisper', 'validate', 'revalidate', 'reconfirm', 'reverify', 'surrender', 'pincode'];
+
 /** The most combining marks one letter of a value may carry. */
 export const VALUE_MAX_MARKS = 3;
 
@@ -435,7 +455,7 @@ export const VALUE_MAX_MARKS = 3;
  * - starting with `=` (`=pín`): it matches only this word with exactly these accents and tone marks.
  */
 export const SECRET_WORDS: Readonly<Record<string, readonly string[]>> = {
-  all: ['pin', 'otp', 'cvv', 'cvc', 'cvv2', 'bvn', 'nin', 'mpin', 'tpin', 'password', 'passcode', 'passphrase'],
+  all: ['pin', 'otp', 'cvv', 'cvc', 'cvv2', 'bvn', 'nin', 'mpin', 'tpin', 'password', 'passcode', 'passphrase', 'pincode'],
   en: [
     'one time password',
     'one time pin',
@@ -622,6 +642,17 @@ const EN_REQUESTS = [
   'respond',
   'reply with',
   'respond with',
+  'write',
+  'paste',
+  'repeat',
+  'dictate',
+  'whisper',
+  'validate',
+  'revalidate',
+  'reconfirm',
+  'reverify',
+  'surrender',
+  'hand over',
   'call ... with',
   // A channel is a request word only as a verb with its object: "text us your PIN". "Check your email for your
   // code" and "we'll text you a code" ask nothing

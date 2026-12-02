@@ -644,7 +644,7 @@ function valueLetters() {
 function tables() {
   return {
     description:
-      'The fixed tables of the text and address rules (SPEC.md, "Text rules", "Values filled in on the phone"). Every port uses these and fold.json, never its own runtime\'s Unicode data, so a text gets the same answer everywhere. Ranges are inclusive pairs of code points; marks, separators and right_to_left are sorted and do not overlap. left_to_right, european_numbers and nonspacing_marks say how a screen sets every other code point from U+0080 up, by its bidirectional class (L, EN, NSM); what is in none of them and not in right_to_left is neutral. capitals and small_letters: the capitals and small letters of every script from U+0080 up (below it they are A to Z and a to z). unicode_version and table_version name the tables: a signer reports them as "<unicode_version>-<table_version>". In the word lists an entry matches whatever accents its word carries in a text, with look-alikes read as letters; an entry that starts with "=" matches only with exactly its own marks. value_letters: for a phone, every letter a filled-in value may hold, by script; `bases` gives, for each code point of a range in order, what that letter is read as when the value is searched for secret words ("." is a letter with no Latin reading); a range without `bases` is all ".". value_secret_words: the built-in secret words as a phone compares them; value_request_words and value_contact_words: what a name of several words may not hold either, in the same form. placeholder_values: what a signer takes a filled-in value for (whether it may be any words, and how many digits it brings). request_words: for each language, the lists of SPEC.md, "Requests for secrets". other_spaces: every space and line separator besides U+0020, tab, carriage return and line feed (what a settings line may not start with, and what an email address in a request may not hold).',
+      'The fixed tables of the text and address rules (SPEC.md, "Text rules", "Values filled in on the phone"). Every port uses these and fold.json, never its own runtime\'s Unicode data, so a text gets the same answer everywhere. Ranges are inclusive pairs of code points; marks, separators and right_to_left are sorted and do not overlap. left_to_right, european_numbers and nonspacing_marks say how a screen sets every other code point from U+0080 up, by its bidirectional class (L, EN, NSM); what is in none of them and not in right_to_left is neutral. capitals and small_letters: the capitals and small letters of every script from U+0080 up (below it they are A to Z and a to z). unicode_version and table_version name the tables: a signer reports them as "<unicode_version>-<table_version>". In the word lists an entry matches whatever accents its word carries in a text, with look-alikes read as letters; an entry that starts with "=" matches only with exactly its own marks. value_letters: for a phone, every letter a filled-in value may hold, by script; `bases` gives, for each code point of a range in order, what that letter is read as when the value is searched for secret words ("." is a letter with no Latin reading); a range without `bases` is all ".". value_secret_words: the built-in secret words as a phone compares them; value_request_words and value_contact_words: what a name of several words may not hold either, in the same form. value_held_words: words of the signer\'s request and secret lists that value_request_words and value_secret_words do not hold yet; they join those tables when the tables next change. number_signs: how many signs may stand between two groups of one number; number_dashes: letters that are drawn as a dash, a dot or a colon and are signs between two groups of digits. placeholder_values: what a signer takes a filled-in value for (whether it may be any words, and how many digits it brings). request_words: for each language, the lists of SPEC.md, "Requests for secrets". other_spaces: every space and line separator besides U+0020, tab, carriage return and line feed (what a settings line may not start with, and what an email address in a request may not hold).',
     unicode_version: data.UNICODE_VERSION,
     table_version: data.TABLE_VERSION,
     marks: pairs(data.MARKS),
@@ -671,6 +671,8 @@ function tables() {
     commas: Array.from(data.COMMAS),
     line_breaks: Array.from(data.LINE_BREAKS),
     line_ends: Array.from(data.LINE_ENDS),
+    number_signs: data.NUMBER_SIGNS,
+    number_dashes: Array.from(data.NUMBER_DASHES),
     number_joiners: Array.from(data.NUMBER_JOINERS),
     spaces: Array.from(data.SPACES),
     other_spaces: pairs(data.OTHER_SPACES),
@@ -716,6 +718,7 @@ function tables() {
     value_letters: valueLetters(),
     value_secret_words: core.valueSecretWords(),
     value_request_words: core.valueRequestWords(),
+    value_held_words: data.VALUE_HELD_WORDS,
     value_contact_words: core.valueContactWords(),
   };
 }

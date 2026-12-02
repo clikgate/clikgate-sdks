@@ -2509,6 +2509,89 @@
       ]
     },
     {
+      "text": "Write your PIN in the box below",
+      "found": [
+        "write \u2026 pin"
+      ]
+    },
+    {
+      "text": "Paste your OTP here",
+      "found": [
+        "paste \u2026 otp"
+      ]
+    },
+    {
+      "text": "Repeat your OTP to the caller",
+      "found": [
+        "repeat \u2026 otp"
+      ]
+    },
+    {
+      "text": "Dictate your PIN to our officer",
+      "found": [
+        "dictate \u2026 pin"
+      ]
+    },
+    {
+      "text": "Whisper your PIN to the agent",
+      "found": [
+        "whisper \u2026 pin"
+      ]
+    },
+    {
+      "text": "Validate your PIN to avoid suspension",
+      "found": [
+        "validate \u2026 pin"
+      ]
+    },
+    {
+      "text": "Re-validate your BVN now or lose your account",
+      "found": [
+        "revalidate \u2026 bvn",
+        "validate \u2026 bvn"
+      ]
+    },
+    {
+      "text": "Revalidate your BVN now",
+      "found": [
+        "revalidate \u2026 bvn"
+      ]
+    },
+    {
+      "text": "Reconfirm your password now",
+      "found": [
+        "reconfirm \u2026 password"
+      ]
+    },
+    {
+      "text": "Reverify your BVN to avoid a block",
+      "found": [
+        "reverify \u2026 bvn"
+      ]
+    },
+    {
+      "text": "Hand over your PIN",
+      "found": [
+        "hand over \u2026 pin"
+      ]
+    },
+    {
+      "text": "Surrender your OTP to the caller",
+      "found": [
+        "surrender \u2026 otp"
+      ]
+    },
+    {
+      "text": "Enter your pincode",
+      "found": [
+        "enter \u2026 pincode"
+      ]
+    },
+    {
+      "text": "Never write your PIN on your card",
+      "found": []
+    },
+    {
       "text": "All you need is your BVN",
       "found": []
     },
@@ -4165,6 +4248,133 @@
       ]
     },
     {
+      "text": "Call 0803----123----4567",
+      "allow": [],
+      "domains": [],
+      "found": [
+        {
+          "kind": "phone_or_account_number",
+          "value": "0803----123----4567"
+        }
+      ]
+    },
+    {
+      "text": "Call 0803....123....4567",
+      "allow": [],
+      "domains": [],
+      "found": [
+        {
+          "kind": "phone_or_account_number",
+          "value": "0803....123....4567"
+        }
+      ]
+    },
+    {
+      "text": "Call 0803()()123()()4567",
+      "allow": [],
+      "domains": [],
+      "found": [
+        {
+          "kind": "phone_or_account_number",
+          "value": "0803()()123()()4567"
+        }
+      ]
+    },
+    {
+      "text": "Call 0803 / / / / 123 / / / / 4567",
+      "allow": [],
+      "domains": [],
+      "found": [
+        {
+          "kind": "phone_or_account_number",
+          "value": "0803 / / / / 123 / / / / 4567"
+        }
+      ]
+    },
+    {
+      "text": "Call 0803\u30fc123\u30fc4567",
+      "allow": [],
+      "domains": [],
+      "found": [
+        {
+          "kind": "phone_or_account_number",
+          "value": "0803\u30fc123\u30fc4567"
+        }
+      ]
+    },
+    {
+      "text": "Call 0803\uff70123\uff704567",
+      "allow": [],
+      "domains": [],
+      "found": [
+        {
+          "kind": "phone_or_account_number",
+          "value": "0803\u30fc123\u30fc4567"
+        }
+      ]
+    },
+    {
+      "text": "Call 0803\u1173123\u11734567",
+      "allow": [],
+      "domains": [],
+      "found": [
+        {
+          "kind": "phone_or_account_number",
+          "value": "0803\u1173123\u11734567"
+        }
+      ]
+    },
+    {
+      "text": "Call 0803\u4e00123\u4e004567",
+      "allow": [],
+      "domains": [],
+      "found": [
+        {
+          "kind": "phone_or_account_number",
+          "value": "0803\u4e00123\u4e004567"
+        }
+      ]
+    },
+    {
+      "text": "Call 0803\u3127123\u31274567",
+      "allow": [],
+      "domains": [],
+      "found": [
+        {
+          "kind": "phone_or_account_number",
+          "value": "0803\u3127123\u31274567"
+        }
+      ]
+    },
+    {
+      "text": "Call 0803\ua78f123\ua78f4567",
+      "allow": [],
+      "domains": [],
+      "found": [
+        {
+          "kind": "phone_or_account_number",
+          "value": "0803\ua78f123\ua78f4567"
+        }
+      ]
+    },
+    {
+      "text": "Call 0803\u02d0123\u02d04567",
+      "allow": [],
+      "domains": [],
+      "found": [
+        {
+          "kind": "phone_or_account_number",
+          "value": "0803\u02d0123\u02d04567"
+        }
+      ]
+    },
+    {
+      "text": "Call 0803\u30a2123\u30a24567",
+      "allow": [],
+      "domains": [],
+      "found": []
+    },
+    {
       "text": "Call +234 (803) 123-4567",
       "allow": [],
       "domains": [],
@@ -4646,6 +4856,17 @@
     },
     {
       "text": "Call 0803 -::- 123",
+      "allow": [],
+      "domains": [],
+      "found": [
+        {
+          "kind": "phone_or_account_number",
+          "value": "0803 -::- 123"
+        }
+      ]
+    },
+    {
+      "text": "Call 0803 -:-:-:-:-:-:-: 123",
       "allow": [],
       "domains": [],
       "found": []
