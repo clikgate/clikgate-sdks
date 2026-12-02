@@ -454,6 +454,7 @@ class _Token:
         "break_before",
         "comma_before",
         "cut",
+        "ends",
         "key",
         "offset",
         "pause_before",
@@ -504,6 +505,9 @@ class _Token:
         #: sentence end (a dash, a colon, an ellipsis, a word left out): a request is found across it, an excuse
         #: reads it as a comma
         self.pause_before = False
+        #: what ends a sentence part between the word before and this one (the ``_ENDS_…`` bits), kept so that a
+        #: reading that joins single letters into a word can ask again which ends hold
+        self.ends = 0
 
     def copy(self) -> _Token:
         made = _Token(
@@ -512,7 +516,26 @@ class _Token:
         made.question = self.question
         made.cut = self.cut
         made.pause_before = self.pause_before
+        made.ends = self.ends
         return made
+
+
+# What ends a sentence part between two words: directly after the word before (nothing but spaces and line breaks
+# between), or after something else; and whether a question mark is among it
+_ENDS_DIRECT = 1
+_ENDS_DIRECT_QUESTION = 2
+_ENDS_OTHER = 4
+_ENDS_OTHER_QUESTION = 8
+
+
+class _Stream(List[_Token]):
+    """The words of one reading, with what ends a sentence part after the last of them (``tail``)."""
+
+    tail = 0
+
+
+def _is_open_word(token: Optional[_Token]) -> bool:
+    return token is not None and token.placeholder is None and token.bare in OPEN_WORDS
 
 
 def _placeholder_at(chars: Sequence[str], at: int) -> Optional[Tuple[int, str]]:
@@ -528,12 +551,13 @@ def _placeholder_at(chars: Sequence[str], at: int) -> Optional[Tuple[int, str]]:
 
 
 class _Pending:
-    __slots__ = ("after_word", "brk", "clause_start", "comma", "digit", "foreign", "pause", "seen", "word_start")
+    __slots__ = ("after_word", "brk", "clause_start", "comma", "digit", "ends", "foreign", "pause", "seen", "word_start")
 
     def __init__(self) -> None:
         self.brk = False
         self.comma = False
         self.pause = False
+        self.ends = 0
         self.clause_start = 0
         self.foreign = False
         #: whether the last character of the word being read that is no mark was a digit
@@ -545,7 +569,7 @@ class _Pending:
         self.word_start = 0
 
 
-def _tokens(folded: str, keep_signs: bool, latin: bool = False, digits: bool = False) -> List[_Token]:
+def _tokens(folded: str, keep_signs: bool, latin: bool = False, digits: bool = False) -> _Stream:
     """The words of a folded text, with what stands between them. A word is a run of ASCII letters and digits and of
     characters from U+0080 that aren't separators; with ``keep_signs``, a run of inner signs between ASCII letters or
     digits is part of it. A sentence part ends at a clause end that doesn't have a word character directly on both
@@ -555,7 +579,7 @@ def _tokens(folded: str, keep_signs: bool, latin: bool = False, digits: bool = F
     character of its line, a full stop next to another is a pause, and nothing ends a sentence part directly after a
     word of ``OPEN_WORDS``."""
     chars = list(folded)
-    out: List[_Token] = []
+    out = _Stream()
     current: List[str] = []
     pending = _Pending()
     line_breaks = 0
@@ -568,10 +592,12 @@ def _tokens(folded: str, keep_signs: bool, latin: bool = False, digits: bool = F
         token.break_before = pending.brk and len(out) > 0
         token.comma_before = pending.comma and len(out) > 0
         token.pause_before = pending.pause and len(out) > 0
+        token.ends = pending.ends if len(out) > 0 else 0
         out.append(token)
         pending.brk = False
         pending.comma = False
         pending.pause = False
+        pending.ends = 0
 
     def flush() -> None:
         if not current:
@@ -644,11 +670,15 @@ def _tokens(folded: str, keep_signs: bool, latin: bool = False, digits: bool = F
                 continue
         flush()
         # The last word is one that never ends a sentence, and nothing but spaces and line breaks came after it
-        open_word = pending.after_word and out[-1].bare in OPEN_WORDS
+        direct = pending.after_word
+        open_word = direct and _is_open_word(out[-1])
+        end_kind = _ENDS_DIRECT if direct else _ENDS_OTHER
         if char in LINE_BREAKS:
             # A carriage return and its line feed are one line break
             if not (char == "\n" and _get(chars, i - 1) == "\r"):
                 line_breaks += 1
+            if line_breaks >= 2:
+                pending.ends |= end_kind
             if line_breaks >= 2 and not open_word:
                 pending.brk = True
             # One line break is a space for a request, and parts what is said for an excuse
@@ -664,6 +694,8 @@ def _tokens(folded: str, keep_signs: bool, latin: bool = False, digits: bool = F
         between = _word_char(_get(chars, i - 1)) and _word_char(_get(chars, i + 1))
         if char in PAUSES:
             # A hyphen, a dash or a bullet starts an item of a list at the start of a line, and is a pause anywhere else
+            if line_start:
+                pending.ends |= end_kind
             if line_start and not open_word:
                 pending.brk = True
             # Between two words that it does not join ("re-enter"), it parts what is said
@@ -674,10 +706,13 @@ def _tokens(folded: str, keep_signs: bool, latin: bool = False, digits: bool = F
             continue
         line_start = False
         ellipsis = char == "." and (_get(chars, i - 1) == "." or _get(chars, i + 1) == ".")
-        if (
-            # Directly between two word characters a mark ends nothing (`3.5`); a paragraph separator does
-            char in CLAUSE_ENDS and not (between and char != "\u2029") and not ellipsis and not open_word
-        ):
+        # Directly between two word characters a mark ends nothing (`3.5`, `your.pin`)
+        ending = char in CLAUSE_ENDS and not between and not ellipsis
+        if ending:
+            pending.ends |= end_kind
+            if char in QUESTION_MARKS:
+                pending.ends |= _ENDS_DIRECT_QUESTION if direct else _ENDS_OTHER_QUESTION
+        if ending and not open_word:
             pending.brk = True
             if char in QUESTION_MARKS:
                 for j in range(pending.clause_start, len(out)):
@@ -691,12 +726,42 @@ def _tokens(folded: str, keep_signs: bool, latin: bool = False, digits: bool = F
             pending.pause = True
         i += 1
     flush()
+    out.tail = pending.ends
     return out
+
+
+def _settle(stream: List[_Token], tail: int) -> None:
+    """Says again where the sentence parts of a reading end, from what stands between its words: for a reading whose
+    words are not the ones the text was cut into. The word before a sentence end is the word of the reading:
+    ``y.o.u.r.`` joined of its letters is ``your``, after which nothing ends a sentence part."""
+    start = 0
+
+    def asked(begin: int, end: int) -> None:
+        for j in range(begin, end):
+            stream[j].question = True
+
+    for i, token in enumerate(stream):
+        token.question = False
+        if i == 0:
+            token.break_before = False
+            continue
+        open_word = _is_open_word(stream[i - 1])
+        # An end directly after a word that never ends a sentence ends nothing, and parts what is said
+        if token.ends & _ENDS_DIRECT and open_word:
+            token.pause_before = True
+        token.break_before = bool(token.ends & _ENDS_OTHER) or (bool(token.ends & _ENDS_DIRECT) and not open_word)
+        if not token.break_before:
+            continue
+        if token.ends & _ENDS_OTHER_QUESTION or (token.ends & _ENDS_DIRECT_QUESTION and not open_word):
+            asked(start, i)
+        start = i
+    if tail & _ENDS_OTHER_QUESTION or (tail & _ENDS_DIRECT_QUESTION and not _is_open_word(stream[-1] if stream else None)):
+        asked(start, len(stream))
 
 
 def _joined_singles(plain: List[_Token]) -> Optional[List[_Token]]:
     """The same words with every run of two or more single-character words joined into one (``p i n``, ``o.t.p``)."""
-    out: List[_Token] = []
+    out = _Stream()
     run: List[_Token] = []
     joined = False
 
@@ -712,7 +777,7 @@ def _joined_singles(plain: List[_Token]) -> Optional[List[_Token]]:
             out.append(first)
             run.clear()
             return True
-        out.extend(run)
+        out.extend(token.copy() for token in run)
         run.clear()
         return False
 
@@ -721,9 +786,15 @@ def _joined_singles(plain: List[_Token]) -> Optional[List[_Token]]:
             run.append(token)
         else:
             joined = flush() or joined
-            out.append(token)
+            out.append(token.copy())
     joined = flush() or joined
-    return out if joined else None
+    if not joined:
+        return None
+    # The words of this reading are its own: which sentence ends hold is asked of them
+    tail = plain.tail if isinstance(plain, _Stream) else 0
+    _settle(out, tail)
+    out.tail = tail
+    return out
 
 
 def _readings_of(folded: str, latin: bool, into: List[List[_Token]]) -> None:
@@ -1616,7 +1687,8 @@ def _asks_with(group: _Group, stream: List[_Token], subject: int, ask: int) -> b
     posing = _entry_at(stream, k, group.posing) >= 0
     if not posing and not group.reaching.has(stream[k]) and not group.neutral.has(stream[k]):
         return False
-    joined = group.conjunctions.has(stream[ask - 1]) or group.relatives.has(stream[ask - 1])
+    # The word that joins the asking word stands after the verb: in "a scammer whoever asks" the verb is that word
+    joined = ask - 1 > k and (group.conjunctions.has(stream[ask - 1]) or group.relatives.has(stream[ask - 1]))
     # Somebody who pretends is known for what he is, whatever word he asks with
     if not joined and not posing and not group.asking_forms.has(stream[ask]):
         return False
@@ -1833,6 +1905,8 @@ def secret_requests(value: Union[str, PreparedText], rules: SecretRequestRules, 
             # The request entries that the excuses speak of, found in those words
             context = _Requests(group, view) if paused else requests
 
+            # An excuse holds only when it holds both ways: with a comma read at every pause, and with a space read
+            # there. So a pause carries no excuse across it, and gives none either
             def excused(
                 at: int,
                 words: Sequence[_Span],
@@ -1842,13 +1916,16 @@ def secret_requests(value: Union[str, PreparedText], rules: SecretRequestRules, 
                 stream: List[_Token] = stream,
                 view: List[_Token] = view,
                 context: _Requests = context,
+                requests: _Requests = requests,
                 covered: List[Tuple[int, int]] = covered,
+                paused: bool = paused,
             ) -> bool:
+                ways: List[Tuple[List[_Token], _Requests]] = [(view, context)] + ([(stream, requests)] if paused else [])
                 return (
                     _inside(stream, at, to, covered)
-                    or (not stream[at].question and _negated(group, view, at, context))
-                    or _reported(group, view, at, words, to)
-                    or (entry and _readers_own(group, view, at, words))
+                    or (not stream[at].question and all(_negated(group, read, at, found) for read, found in ways))
+                    or all(_reported(group, read, at, words, to) for read, _found in ways)
+                    or (entry and all(_readers_own(group, read, at, words) for read, _found in ways))
                 )
 
             for at in range(len(stream)):
@@ -2126,7 +2203,7 @@ class _Contacts:
         at = start
         while at < self.length and at - start < 200:
             char = self.chars[at]
-            if char in SPACES or char in LINE_BREAKS or char == "\u2029":
+            if char in SPACES or char in LINE_BREAKS:
                 break
             at += 1
         return at
@@ -2337,7 +2414,7 @@ class _Contacts:
                     if char in SPACES:
                         following += 1
                         continue
-                    if char in LINE_BREAKS:
+                    if _number_line_break(char):
                         if not (char == "\n" and self.get(following - 1) == "\r"):
                             breaks += 1
                         if breaks > 1:
@@ -2361,9 +2438,9 @@ class _Contacts:
                 between = self.piece(at, following)
                 bracket_after.append("(" in between or ")" in between)
                 # One separator character is itself; a run of spaces and line breaks is a space; anything else is kept whole
-                if len(between) == 1 and between not in LINE_BREAKS:
+                if len(between) == 1 and not _number_line_break(between):
                     separators.append(between)
-                elif all(item in SPACES or item in LINE_BREAKS for item in between):
+                elif all(item in SPACES or _number_line_break(item) for item in between):
                     separators.append(" ")
                 else:
                     separators.append(between)
@@ -2394,6 +2471,11 @@ class _Contacts:
                     values_of[first : j + 1],
                 )
                 first = j + 1
+
+
+def _number_line_break(char: str) -> bool:
+    """Between two groups of a number a paragraph separator is a sign like any other, not a line break."""
+    return char != "\u2029" and char in LINE_BREAKS
 
 
 def _contacts_in(folded: str, allow: ContactAllowances, add: Callable[[str, str], None]) -> None:

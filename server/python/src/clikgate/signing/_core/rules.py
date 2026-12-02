@@ -229,11 +229,18 @@ class _Check:
         if not self.enforce:
             return
         where = self.at(path, language)
+        # What this text has been refused for: one text gives a reason once
+        found: Set[str] = set()
         if placeholders:
             for name in placeholders_in(value):
-                if name not in self.rules.text_placeholders:
-                    self.add(reasons.placeholder_not_allowed(where, name))
-        found: Set[str] = set()
+                if name in self.rules.text_placeholders:
+                    continue
+                reason = reasons.placeholder_not_allowed(where, name)
+                key = f"{reason['code']}\n{reason.get('kind', '')}\n{reason.get('value', '')}"
+                if key in found:
+                    continue
+                found.add(key)
+                self.add(reason)
         # The text as it is written: a placeholder in it stands for whatever a phone may be given to put there
         if not self.read(value, path, language, placeholders, found, False) or not placeholders:
             return
