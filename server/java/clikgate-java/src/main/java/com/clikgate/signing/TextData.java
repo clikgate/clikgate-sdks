@@ -188,6 +188,9 @@ final class TextData {
   final List<String> valueAbbreviations;
   final List<String> valueRequestWords;
   final List<String> valueContactWords;
+  final List<String> valueHeldWords;
+  final int numberSigns;
+  final Set<String> numberDashes;
   final Map<String, String> skeleton;
   final Set<String> innerSigns;
   final int[][] unspacedScripts;
@@ -307,6 +310,9 @@ final class TextData {
     valueAbbreviations = strings(d.get("value_abbreviations"));
     valueRequestWords = strings(d.get("value_request_words"));
     valueContactWords = strings(d.get("value_contact_words"));
+    valueHeldWords = strings(d.get("value_held_words"));
+    numberSigns = (int) Js.whole(d.get("number_signs"));
+    numberDashes = new LinkedHashSet<>(strings(d.get("number_dashes")));
     skeleton = stringMap(d.get("skeleton"));
     innerSigns = new LinkedHashSet<>(strings(d.get("inner_signs")));
     unspacedScripts = ranges(d.get("unspaced_scripts"));

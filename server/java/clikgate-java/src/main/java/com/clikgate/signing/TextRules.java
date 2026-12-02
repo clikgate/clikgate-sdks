@@ -2436,8 +2436,9 @@ public final class TextRules {
         }
         starts.add(start);
         ends.add(at);
-        // What may stand between two groups: any run of spaces, at most one line break, and at most three other
-        // characters that are no letters, no digits and no currency signs
+        // What may stand between two groups: any run of spaces, at most one line break, and at most
+        // number_signs other characters that are no letters, no digits and no currency signs. A letter that is drawn
+        // as a dash or a dot is a sign here
         int next = at;
         int others = 0;
         int breaks = 0;
@@ -2449,7 +2450,7 @@ public final class TextRules {
             if (breaks > 1) break;
             continue;
           }
-          if (isWordChar(c) || d.currencySigns.contains(c) || filled.containsKey(next) || others == 3) break;
+          if ((isWordChar(c) && !d.numberDashes.contains(c)) || d.currencySigns.contains(c) || filled.containsKey(next) || others == d.numberSigns) break;
           others++;
         }
         // A placeholder stands for digits: it joins the group next to it with or without anything between them
@@ -2686,7 +2687,8 @@ public final class TextRules {
       all.addAll(words.after);
       for (Entry item : entries(all)) {
         String word = item.keys.get(0);
-        if (item.kind == Kind.LOOSE && item.keys.size() == 1 && ASCII_WORD.matcher(word).matches() && !out.contains(word)) out.add(word);
+        // A word that an app's tables don't hold yet is left out, by the word as it is written in its list
+        if (item.kind == Kind.LOOSE && item.keys.size() == 1 && ASCII_WORD.matcher(word).matches() && !d.valueHeldWords.contains(item.bares.get(0)) && !out.contains(word)) out.add(word);
       }
     }
     return out;
@@ -2711,7 +2713,7 @@ public final class TextRules {
     for (List<String> list : data().secretWords.values()) {
       for (Entry item : entries(list)) {
         String words = String.join(" ", item.keys);
-        if (item.kind != Kind.UNSPACED && ASCII_WORDS.matcher(words).matches() && !output.contains(words)) output.add(words);
+        if (item.kind != Kind.UNSPACED && ASCII_WORDS.matcher(words).matches() && !data().valueHeldWords.contains(String.join(" ", item.bares)) && !output.contains(words)) output.add(words);
       }
     }
     return output;

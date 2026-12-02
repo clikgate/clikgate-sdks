@@ -621,19 +621,25 @@ class SigningVectorsTest {
   }
 
   private static Signer signer(Map<String, @Nullable Object> spec, long now) {
+    // The clock of the case: now, and from the moment the approver is asked now_at_signing, where a case has one
+    long[] clock = {now};
     SigningOptions options =
         new SigningOptions()
             .key(Vectors.pick(spec.get("key")))
             .backupKey(Vectors.pick(spec.get("backup_key")))
             .testKey(Vectors.pick(spec.get("test_key")))
-            .now(() -> now * 1000)
+            .now(() -> clock[0] * 1000)
             .env(Collections.<String, String>emptyMap())
             .logger(SigningLogger.NONE)
             .sdk("vectors");
     if (spec.get("settings") != null) options.rules(SigningRules.parse((String) spec.get("settings")));
     if (spec.get("approve") instanceof String) {
       String answer = (String) spec.get("approve");
-      options.approve(view -> answerFor(answer, view));
+      options.approve(
+          view -> {
+            if (spec.get("now_at_signing") != null) clock[0] = Js.whole(spec.get("now_at_signing"));
+            return answerFor(answer, view);
+          });
     }
     Signer signer = Signer.create(options);
     if (signer == null) throw new IllegalStateException("signing is off");
