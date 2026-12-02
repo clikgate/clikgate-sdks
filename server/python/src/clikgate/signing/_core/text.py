@@ -44,6 +44,7 @@ from .data import (
     PLACEHOLDER_VALUES,
     PLACEHOLDERS,
     QUESTION_MARKS,
+    QUOTES,
     REPORT_REACH,
     REQUEST_GAP,
     REQUEST_LANGUAGES,
@@ -62,6 +63,7 @@ from .data import (
     VALUE_CONTACT_WORDS,
     VALUE_HELD_WORDS,
     WARNING_REACH,
+    WORD_JOINERS,
 )
 
 # FOLDING
@@ -447,7 +449,20 @@ def _get(items: Sequence[str], index: int) -> Optional[str]:
 
 
 class _Token:
-    __slots__ = ("bare", "break_before", "comma_before", "cut", "key", "offset", "placeholder", "question", "raw", "single", "size")
+    __slots__ = (
+        "bare",
+        "break_before",
+        "comma_before",
+        "cut",
+        "key",
+        "offset",
+        "pause_before",
+        "placeholder",
+        "question",
+        "raw",
+        "single",
+        "size",
+    )
 
     def __init__(
         self,
@@ -485,6 +500,10 @@ class _Token:
         #: the first reading of the same order has no word that starts here with as many characters: this reading
         #: made the word, and it is no word of a strictly compared list
         self.cut = False
+        #: something that parts what is said stands between the word before and this one, and is no comma and no
+        #: sentence end (a dash, a colon, an ellipsis, a word left out): a request is found across it, an excuse
+        #: reads it as a comma
+        self.pause_before = False
 
     def copy(self) -> _Token:
         made = _Token(
@@ -492,6 +511,7 @@ class _Token:
         )
         made.question = self.question
         made.cut = self.cut
+        made.pause_before = self.pause_before
         return made
 
 
@@ -508,11 +528,12 @@ def _placeholder_at(chars: Sequence[str], at: int) -> Optional[Tuple[int, str]]:
 
 
 class _Pending:
-    __slots__ = ("after_word", "brk", "clause_start", "comma", "digit", "foreign", "seen", "word_start")
+    __slots__ = ("after_word", "brk", "clause_start", "comma", "digit", "foreign", "pause", "seen", "word_start")
 
     def __init__(self) -> None:
         self.brk = False
         self.comma = False
+        self.pause = False
         self.clause_start = 0
         self.foreign = False
         #: whether the last character of the word being read that is no mark was a digit
@@ -546,9 +567,11 @@ def _tokens(folded: str, keep_signs: bool, latin: bool = False, digits: bool = F
             pending.clause_start = len(out)
         token.break_before = pending.brk and len(out) > 0
         token.comma_before = pending.comma and len(out) > 0
+        token.pause_before = pending.pause and len(out) > 0
         out.append(token)
         pending.brk = False
         pending.comma = False
+        pending.pause = False
 
     def flush() -> None:
         if not current:
@@ -571,7 +594,9 @@ def _tokens(folded: str, keep_signs: bool, latin: bool = False, digits: bool = F
             )
             pending.after_word = True
         else:
+            # A word that is left out stands between its neighbours like a sign
             pending.after_word = False
+            pending.pause = True
         current.clear()
         pending.digit = None
 
@@ -626,6 +651,8 @@ def _tokens(folded: str, keep_signs: bool, latin: bool = False, digits: bool = F
                 line_breaks += 1
             if line_breaks >= 2 and not open_word:
                 pending.brk = True
+            # One line break is a space for a request, and parts what is said for an excuse
+            pending.pause = True
             line_start = True
             i += 1
             continue
@@ -634,20 +661,22 @@ def _tokens(folded: str, keep_signs: bool, latin: bool = False, digits: bool = F
             continue
         line_breaks = 0
         pending.after_word = False
+        between = _word_char(_get(chars, i - 1)) and _word_char(_get(chars, i + 1))
         if char in PAUSES:
             # A hyphen, a dash or a bullet starts an item of a list at the start of a line, and is a pause anywhere else
             if line_start and not open_word:
                 pending.brk = True
+            # Between two words that it does not join ("re-enter"), it parts what is said
+            if not between:
+                pending.pause = True
             line_start = False
             i += 1
             continue
         line_start = False
         ellipsis = char == "." and (_get(chars, i - 1) == "." or _get(chars, i + 1) == ".")
         if (
-            char in CLAUSE_ENDS
-            and not (_word_char(_get(chars, i - 1)) and _word_char(_get(chars, i + 1)))
-            and not ellipsis
-            and not open_word
+            # Directly between two word characters a mark ends nothing (`3.5`); a paragraph separator does
+            char in CLAUSE_ENDS and not (between and char != "\u2029") and not ellipsis and not open_word
         ):
             pending.brk = True
             if char in QUESTION_MARKS:
@@ -655,6 +684,11 @@ def _tokens(folded: str, keep_signs: bool, latin: bool = False, digits: bool = F
                     out[j].question = True
         elif char in COMMAS:
             pending.comma = True
+        elif char not in QUOTES and not (between and char in WORD_JOINERS):
+            # Anything else between two words parts what is said: a mark that ends nothing, a colon, a bracket, a
+            # symbol. A request is read across it, an excuse is not. A quotation mark parts nothing, nor does a colon
+            # or a slash inside a word
+            pending.pause = True
         i += 1
     flush()
     return out
@@ -1192,7 +1226,7 @@ class _Group:
         self.warnings = several("warnings")
         self.cautions = _WordSet(words["cautions"])
         self.reaching = _WordSet(words["reaching"])
-        self.posing = _WordSet(words["posing"])
+        self.posing = several("posing")
         self.third_person = _WordSet(words["thirdPerson"])
         self.demonstratives = _WordSet(words["demonstratives"])
         self.relatives = _WordSet(words["relatives"])
@@ -1579,7 +1613,7 @@ def _asks_with(group: _Group, stream: List[_Token], subject: int, ask: int) -> b
         k += 1
     if k == ask:
         return True
-    posing = group.posing.has(stream[k])
+    posing = _entry_at(stream, k, group.posing) >= 0
     if not posing and not group.reaching.has(stream[k]) and not group.neutral.has(stream[k]):
         return False
     joined = group.conjunctions.has(stream[ask - 1]) or group.relatives.has(stream[ask - 1])
@@ -1631,24 +1665,23 @@ def _reported(group: _Group, stream: List[_Token], at: int, words: Sequence[_Spa
         if group.first_person.has(token):
             # The sender, as the one somebody pretends to be: "pretend to be us", "claiming to be from our team"
             k = j - 1
+            start = -1
             passed = 0
-            while (
-                passed < 3
-                and k >= 0
-                and _together(stream, k, j)
-                and (group.to.has(stream[k]) or group.being.has(stream[k]) or group.prepositions.has(stream[k]))
-            ):
+            while passed <= 3 and k >= 0 and _together(stream, k, j):
+                start = _entry_ending(stream, k, group.posing)
+                if start >= 0 or not (group.to.has(stream[k]) or group.being.has(stream[k]) or group.prepositions.has(stream[k])):
+                    break
                 k -= 1
                 passed += 1
-            if k < 0 or not _together(stream, k, j) or not group.posing.has(stream[k]):
+            if start < 0:
                 return False
-            j = k
+            j = start
             continue
         if group.announcing.has(token):
             announced = True
         before = stream[j - 1] if j > 0 and not token.break_before else None
         # Somebody who pretends is a hostile one: "someone pretending to be from PayEase"
-        pretender = group.neutral.has(token) and _together(stream, j, j + 1) and group.posing.has(stream[j + 1])
+        pretender = group.neutral.has(token) and _together(stream, j, j + 1) and _entry_at(stream, j + 1, group.posing) >= 0
         if group.hostile.has(token) or pretender:
             if _asks_with(group, stream, j, ask):
                 return True
@@ -1718,13 +1751,13 @@ def _readers_own(group: _Group, stream: List[_Token], at: int, words: Sequence[_
 
 
 class _Found:
-    __slots__ = ("excused", "first", "value")
+    __slots__ = ("excused", "reading", "value")
 
-    def __init__(self, value: str, excused: bool, first: bool) -> None:
+    def __init__(self, value: str, excused: bool, reading: int) -> None:
         self.value = value
         self.excused = excused
-        #: found by the first reading of its order
-        self.first = first
+        #: the reading that found it first
+        self.reading = reading
 
 
 def secret_requests(value: Union[str, PreparedText], rules: SecretRequestRules, words: WordList) -> List[str]:
@@ -1742,13 +1775,13 @@ def secret_requests(value: Union[str, PreparedText], rules: SecretRequestRules, 
     places = _places_of(text, streams, words)
     for index, stream in enumerate(streams):
         family = text.families[index]
-        first = text.firsts[family] == index
 
-        def note(key: str, written: str, is_excused: bool, first: bool = first) -> None:
+        # The first reading that finds a request decides whether it is excused; a later reading changes nothing
+        def note(key: str, written: str, is_excused: bool, reading: int = index) -> None:
             earlier = found.get(key)
             if earlier is None:
-                found[key] = _Found(written, is_excused, first)
-            elif is_excused and (first or not earlier.first):
+                found[key] = _Found(written, is_excused, reading)
+            elif is_excused and earlier.reading == reading:
                 earlier.excused = True
 
         def place(at: int, stream: List[_Token] = stream) -> int:
@@ -1782,8 +1815,23 @@ def secret_requests(value: Union[str, PreparedText], rules: SecretRequestRules, 
                     note(f"{family}:{place(at)}:value", f"{{{name}}} … {held[1]}", _inside(stream, at, held[0], covered))
                     break
                 start += 1
+        # The words as the excuses read them: with a comma wherever a pause stands. A request is found across a dash, a
+        # colon or an ellipsis; an excuse is not carried across one
+        paused = any(token.pause_before and not token.comma_before for token in stream)
+        view = stream
+        if paused:
+            view = []
+            for token in stream:
+                if token.pause_before and not token.comma_before:
+                    paused_token = token.copy()
+                    paused_token.comma_before = True
+                    view.append(paused_token)
+                else:
+                    view.append(token)
         for group in rules.groups:
             requests = _Requests(group, stream)
+            # The request entries that the excuses speak of, found in those words
+            context = _Requests(group, view) if paused else requests
 
             def excused(
                 at: int,
@@ -1792,14 +1840,15 @@ def secret_requests(value: Union[str, PreparedText], rules: SecretRequestRules, 
                 entry: bool,
                 group: _Group = group,
                 stream: List[_Token] = stream,
-                requests: _Requests = requests,
+                view: List[_Token] = view,
+                context: _Requests = context,
                 covered: List[Tuple[int, int]] = covered,
             ) -> bool:
                 return (
                     _inside(stream, at, to, covered)
-                    or (not stream[at].question and _negated(group, stream, at, requests))
-                    or _reported(group, stream, at, words, to)
-                    or (entry and _readers_own(group, stream, at, words))
+                    or (not stream[at].question and _negated(group, view, at, context))
+                    or _reported(group, view, at, words, to)
+                    or (entry and _readers_own(group, view, at, words))
                 )
 
             for at in range(len(stream)):

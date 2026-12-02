@@ -89,6 +89,10 @@ UNSPACED_SCRIPTS = Ranges(TABLES["unspaced_scripts"])
 CLAUSE_ENDS = _chars("clause_ends")
 #: Pauses: a hyphen, the dashes, the bullets. Inside a line they end nothing; first on a line they start an item.
 PAUSES = _chars("pauses")
+#: Quotation marks: for the excuses they part nothing.
+QUOTES = _chars("quotes")
+#: Signs that part nothing with a word character directly on both sides (a colon, a slash, the hyphens).
+WORD_JOINERS = _chars("word_joiners")
 #: Words that never end a sentence: a clause end right after one ends nothing.
 OPEN_WORDS: List[str] = list(TABLES["open_words"])
 QUESTION_MARKS = _chars("question_marks")
