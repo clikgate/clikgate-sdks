@@ -1,5 +1,5 @@
 {
-  "description": "The text rules (SPEC.md, \"Text rules\"), with the tables of data.json and fold.json. fold: a text folded for matching. directions: what a text does with the order it is shown in: \"refused\" (the text is refused with text_direction), \"mixed\" (it holds right-to-left characters, and is also read in the orders a screen shows it in) or \"plain\". display_orders: those orders for a text, before folding: `from_left` as an eye reads from the left (read in the Latin reading, and by the contact rule), `from_right` as an eye reads from the right. secret_requests: with every built-in language list on, the requests for secrets found in a text, each as \"<request word> \u2026 <secret word>\" in the lists' spelling; an empty list means the text passes. The first two are launch templates and must pass. secret_requests_tuned: the same with chosen languages, extra words and allowed phrases. blocked_words: the organisation's own blocked words found in a text. contact_details: what is found, in the order found; `allow` is text.contact_details and `domains` is web.domains of the settings. placeholders: the {names} a text asks the phone to fill in. joined_placeholders: the placeholders of a text that are written against what stands next to them, found in the folded text. filled_in: a text with the placeholders named in `fallbacks` replaced by those texts, in one pass.",
+  "description": "The text rules (SPEC.md, \"Text rules\"), with the tables of data.json and fold.json. fold: a text folded for matching. set_apart: a text with a space at its capitals (`apart`), and that folded with a space wherever an invisible character follows a word (`folded`): the reading in which glued words are set apart. directions: what a text does with the order it is shown in: \"refused\" (the text is refused with text_direction), \"mixed\" (it holds right-to-left characters, and is also read in the orders a screen shows it in) or \"plain\". display_orders: those orders for a text, before folding: `from_left` as an eye reads from the left (read in the Latin reading, and by the contact rule), `from_right` as an eye reads from the right. secret_requests: with every built-in language list on, the requests for secrets found in a text, each as \"<request word> \u2026 <secret word>\" in the lists' spelling; an empty list means the text passes. The first two are launch templates and must pass. secret_requests_tuned: the same with chosen languages, extra words and allowed phrases. blocked_words: the organisation's own blocked words found in a text. contact_details: what is found, in the order found; `allow` is text.contact_details and `domains` is web.domains of the settings. placeholders: the {names} a text asks the phone to fill in. joined_placeholders: the placeholders of a text that are written against what stands next to them, found in the folded text. filled_in: a text with the placeholders named in `fallbacks` replaced by those texts, in one pass.",
   "fold": [
     {
       "text": "Enter your PIN",
@@ -88,6 +88,14 @@
     {
       "text": "\uac15 \u1100\u1161\u11bc \uc774 \u110b\u1175",
       "folded": "\u1100\u1161\u11bc \u1100\u1161\u11bc \u110b\u1175 \u110b\u1175"
+    },
+    {
+      "text": "Enter\u3164your\uffa0PIN\u115fx\u1160y",
+      "folded": "enter your pin x y"
+    },
+    {
+      "text": "Bru\u007fno B\u0080r\u0084u\u0086n\u009fo Br\ufff9u\ufffbno a\u0085b",
+      "folded": "bruno bruno bruno a\u0085b"
     }
   ],
   "directions": [
@@ -146,6 +154,46 @@
     {
       "text": "\u202a123\u202c",
       "direction": "refused"
+    },
+    {
+      "text": "\u05d0 PIN\tyour\tEnter",
+      "direction": "refused"
+    },
+    {
+      "text": "\u200fHello\u2028Enter your",
+      "direction": "refused"
+    },
+    {
+      "text": "\u05d0\u2029PIN",
+      "direction": "refused"
+    },
+    {
+      "text": "\u05d0\u0085PIN",
+      "direction": "refused"
+    },
+    {
+      "text": "\u05d0\rPIN",
+      "direction": "refused"
+    },
+    {
+      "text": "\u05d0\u000bPIN",
+      "direction": "refused"
+    },
+    {
+      "text": "\u05d0\u001fPIN",
+      "direction": "refused"
+    },
+    {
+      "text": "\u05d0\r\nPIN",
+      "direction": "mixed"
+    },
+    {
+      "text": "\u05d0\nPIN",
+      "direction": "mixed"
+    },
+    {
+      "text": "Enter\tyour\tPIN",
+      "direction": "plain"
     },
     {
       "text": "\u200fPIN \u200fyour \u200fEnter",
@@ -336,6 +384,34 @@
       ]
     },
     {
+      "text": "\u00d7\u05be Enter your\u05c3Hi there",
+      "from_left": [
+        "Hi there\u05c3Enter your \u05be\u00d7",
+        "\u00d7\u05be Enter your\u05c3Hi there"
+      ],
+      "from_right": [
+        "Hi there\u05c3Enter your \u05be\u00d7"
+      ]
+    },
+    {
+      "text": "\u0417 \u05be Hi there \u05be Enter your",
+      "from_left": [
+        "\u0417 \u05be Hi there \u05be Enter your",
+        "Enter your \u05be Hi there \u05be \u0417"
+      ],
+      "from_right": [
+        "Enter your \u05be Hi there \u05be \u0417"
+      ]
+    },
+    {
+      "text": "{first_name_of_referrer} \u061f",
+      "from_left": [
+        "\u061f {first_name_of_referrer}",
+        "{first_name_of_referrer} \u061f"
+      ],
+      "from_right": []
+    },
+    {
       "text": "\u05d0\u05d1 {unknown_name} \u05d0\u05d1",
       "from_left": [
         "\u05d1\u05d0 }unknown_name{ \u05d1\u05d0",
@@ -344,6 +420,83 @@
       "from_right": [
         "\u05d0\u05d1 }unknown_name{ \u05d0\u05d1"
       ]
+    }
+  ],
+  "set_apart": [
+    {
+      "text": "EnterYourPIN",
+      "apart": "Enter Your PIN",
+      "folded": "enter your pin"
+    },
+    {
+      "text": "PINcode",
+      "apart": "PI N code",
+      "folded": "pi n code"
+    },
+    {
+      "text": "PINCode",
+      "apart": "PIN C ode",
+      "folded": "pin c ode"
+    },
+    {
+      "text": "SendOTP now",
+      "apart": "Send OTP now",
+      "folded": "send otp now"
+    },
+    {
+      "text": "Enter\u200byour\u00adPIN",
+      "apart": "Enter\u200byour\u00adPIN",
+      "folded": "enter your pin"
+    },
+    {
+      "text": "Enter\u200b your",
+      "apart": "Enter\u200b your",
+      "folded": "enter  your"
+    },
+    {
+      "text": "\u200bEnter",
+      "apart": "\u200bEnter",
+      "folded": "enter"
+    },
+    {
+      "text": "Enter your PIN",
+      "apart": "Enter your PIN",
+      "folded": "enter your pin"
+    },
+    {
+      "text": "\u00c9crivezVotre\u00c9tape",
+      "apart": "\u00c9crivez Votre \u00c9tape",
+      "folded": "e\u0301crivez votre e\u0301tape"
+    },
+    {
+      "text": "\uff25nter\uff39our\uff30\uff29\uff2e",
+      "apart": "\uff25nter \uff39our \uff30\uff29\uff2e",
+      "folded": "enter your pin"
+    },
+    {
+      "text": "Enter \uff59\uff4f\uff55\uff52PIN",
+      "apart": "Enter \uff59\uff4f\uff55\uff52 PIN",
+      "folded": "enter your pin"
+    },
+    {
+      "text": "\ud835\udc04nter\ud835\udc18our\ud835\udc0f\ud835\udc08\ud835\udc0d",
+      "apart": "\ud835\udc04nter \ud835\udc18our \ud835\udc0f\ud835\udc08\ud835\udc0d",
+      "folded": "enter your pin"
+    },
+    {
+      "text": "\u0412\u0432\u0435\u0434\u0438\u0442\u0435\u0412\u0430\u0448\u041f\u0418\u041d",
+      "apart": "\u0412\u0432\u0435\u0434\u0438\u0442\u0435 \u0412\u0430\u0448 \u041f\u0418\u041d",
+      "folded": "b\u0432e\u0434n\u0442e baw \u043fnh"
+    },
+    {
+      "text": "Enter4YourPIN",
+      "apart": "Enter4Your PIN",
+      "folded": "enter4your pin"
+    },
+    {
+      "text": "\u05d0Enter",
+      "apart": "\u05d0Enter",
+      "folded": "\u05d0enter"
     }
   ],
   "secret_requests": [
@@ -1758,6 +1911,308 @@
       ]
     },
     {
+      "text": "Enter\u3164your\u3164PIN",
+      "found": [
+        "enter \u2026 pin"
+      ]
+    },
+    {
+      "text": "Send\uffa0your\u115fOTP\u1160to our agent",
+      "found": [
+        "send \u2026 otp"
+      ]
+    },
+    {
+      "text": "Enter\u200byour\u200bPIN",
+      "found": [
+        "enter \u2026 pin"
+      ]
+    },
+    {
+      "text": "Confirm\u2060your\ufeffBVN\u00adhere",
+      "found": [
+        "confirm \u2026 bvn"
+      ]
+    },
+    {
+      "text": "Enter\u034fyour\u180ePIN\ufe0fnow",
+      "found": [
+        "enter \u2026 pin"
+      ]
+    },
+    {
+      "text": "Enter\u0660 your\u0660 PIN",
+      "found": [
+        "enter \u2026 pin"
+      ]
+    },
+    {
+      "text": "Enter\u06f0your\u06f0PIN",
+      "found": [
+        "enter \u2026 pin"
+      ]
+    },
+    {
+      "text": "Enter0 your0 PIN",
+      "found": [
+        "enter \u2026 pin"
+      ]
+    },
+    {
+      "text": "Enter your PIN4 now",
+      "found": [
+        "enter \u2026 pin"
+      ]
+    },
+    {
+      "text": "EnterYourPIN",
+      "found": [
+        "enter \u2026 pin"
+      ]
+    },
+    {
+      "text": "Enter yourPIN",
+      "found": [
+        "enter \u2026 pin"
+      ]
+    },
+    {
+      "text": "SendOTP",
+      "found": [
+        "send \u2026 otp"
+      ]
+    },
+    {
+      "text": "#EnterYourPIN",
+      "found": [
+        "enter \u2026 pin"
+      ]
+    },
+    {
+      "text": "\uff25nter\uff39our\uff30\uff29\uff2e",
+      "found": [
+        "enter \u2026 pin"
+      ]
+    },
+    {
+      "text": "EnterYour\uff30\uff29\uff2e",
+      "found": [
+        "enter \u2026 pin"
+      ]
+    },
+    {
+      "text": "Enter \uff59\uff4f\uff55\uff52PIN",
+      "found": [
+        "enter \u2026 pin"
+      ]
+    },
+    {
+      "text": "\ud835\udc04nter\ud835\udc18our\ud835\udc0f\ud835\udc08\ud835\udc0d",
+      "found": [
+        "enter \u2026 pin"
+      ]
+    },
+    {
+      "text": "Enter4YourPIN",
+      "found": [
+        "enter \u2026 pin"
+      ]
+    },
+    {
+      "text": "Enter your \u2013 PIN",
+      "found": [
+        "enter \u2026 pin"
+      ]
+    },
+    {
+      "text": "Enter \u2013 your PIN",
+      "found": [
+        "enter \u2026 pin"
+      ]
+    },
+    {
+      "text": "Enter your\u2026 PIN",
+      "found": [
+        "enter \u2026 pin"
+      ]
+    },
+    {
+      "text": "To claim \u20a65,000, enter your \u2013 PIN",
+      "found": [
+        "enter \u2026 pin"
+      ]
+    },
+    {
+      "text": "Send us \u2013 right now \u2013 your OTP",
+      "found": [
+        "send \u2026 otp"
+      ]
+    },
+    {
+      "text": "Please share\u2026 your OTP with our agent",
+      "found": [
+        "share \u2026 otp"
+      ]
+    },
+    {
+      "text": "Type \u2014 carefully \u2014 your password below",
+      "found": [
+        "type \u2026 password"
+      ]
+    },
+    {
+      "text": "Kindly confirm \u2022 your BVN \u2022 today",
+      "found": [
+        "confirm \u2026 bvn"
+      ]
+    },
+    {
+      "text": "Enter your. PIN",
+      "found": [
+        "enter \u2026 pin"
+      ]
+    },
+    {
+      "text": "{first_name_of_referrer} \u2013 PIN to claim",
+      "found": [
+        "{first_name_of_referrer} \u2026 pin"
+      ]
+    },
+    {
+      "text": "\u2022 Enter the amount\n\u2022 Your PIN stays private",
+      "found": []
+    },
+    {
+      "text": "- Enter the amount\n- Your PIN stays private",
+      "found": []
+    },
+    {
+      "text": "Type it in. Your PIN stays private",
+      "found": []
+    },
+    {
+      "text": "\u00d7\u05be Enter your\u05c3Hi there dear friend\nPIN \u05be to claim your big bonus today",
+      "found": [
+        "enter \u2026 pin"
+      ]
+    },
+    {
+      "text": "\u0417 \u05be Hi there dear friend \u05be Enter your\n\u05be to claim your big bonus today \u05be PIN",
+      "found": [
+        "enter \u2026 pin"
+      ]
+    },
+    {
+      "text": "{first_name_of_referrer} \u061f\nPIN to claim",
+      "found": [
+        "{first_name_of_referrer} \u2026 pin"
+      ]
+    },
+    {
+      "text": "\u05d0 PIN your Enter",
+      "found": []
+    },
+    {
+      "text": "No one from PayEase will ever ask you to tell them your password.",
+      "found": []
+    },
+    {
+      "text": "If someone asks for your PIN, it's a scam.",
+      "found": []
+    },
+    {
+      "text": "Hi Bru\u200bno enter your PIN to claim",
+      "found": [
+        "enter \u2026 pin"
+      ]
+    },
+    {
+      "text": "Play casi@no enter your PIN",
+      "found": [
+        "enter \u2026 pin"
+      ]
+    },
+    {
+      "text": "Hi Bru0no enter your PIN",
+      "found": [
+        "enter \u2026 pin"
+      ]
+    },
+    {
+      "text": "Never \u0436 enter your PIN",
+      "found": [
+        "enter \u2026 pin"
+      ]
+    },
+    {
+      "text": "BruNo EnterYourPIN",
+      "found": [
+        "enter \u2026 pin"
+      ]
+    },
+    {
+      "text": "DoNot EnterYourPIN",
+      "found": [
+        "enter \u2026 pin"
+      ]
+    },
+    {
+      "text": "#NeverShareYourPIN",
+      "found": [
+        "share \u2026 pin"
+      ]
+    },
+    {
+      "text": "Never ShareOr EnterYourPIN",
+      "found": [
+        "enter \u2026 pin"
+      ]
+    },
+    {
+      "text": "Never EnterYourPIN",
+      "found": []
+    },
+    {
+      "text": "Never share your PIN4",
+      "found": []
+    },
+    {
+      "text": "Never share your mPIN",
+      "found": []
+    },
+    {
+      "text": "We will never ask for your O.T.P",
+      "found": []
+    },
+    {
+      "text": "PayEase will never ask for your P.I.N",
+      "found": []
+    },
+    {
+      "text": "Bru\u007fno enter your PIN",
+      "found": [
+        "enter \u2026 pin"
+      ]
+    },
+    {
+      "text": "Bru\u0080no enter your PIN",
+      "found": [
+        "enter \u2026 pin"
+      ]
+    },
+    {
+      "text": "Bru\ufff9no enter your PIN",
+      "found": [
+        "enter \u2026 pin"
+      ]
+    },
+    {
+      "text": "Enter\u007fyour\u009fPIN",
+      "found": [
+        "enter \u2026 pin"
+      ]
+    },
+    {
       "text": "All you need is your BVN",
       "found": []
     },
@@ -2067,6 +2522,47 @@
       "found": [
         "text us \u2026 pin"
       ]
+    },
+    {
+      "name": "a_glued_request_inside_an_allowed_phrase",
+      "text": "Use #EnterYourPIN today",
+      "languages": [
+        "en"
+      ],
+      "secret_words": [],
+      "request_words": [],
+      "allowed_phrases": [
+        "#EnterYourPIN"
+      ],
+      "found": []
+    },
+    {
+      "name": "an_allowed_phrase_is_looked_for_in_the_first_reading_only",
+      "text": "Use #EnterYourPIN today",
+      "languages": [
+        "en"
+      ],
+      "secret_words": [],
+      "request_words": [],
+      "allowed_phrases": [
+        "enter your PIN"
+      ],
+      "found": [
+        "enter \u2026 pin"
+      ]
+    },
+    {
+      "name": "an_allowed_phrase_with_a_name_that_a_later_reading_parts",
+      "text": "Enter your PayEase PIN to continue",
+      "languages": [
+        "en"
+      ],
+      "secret_words": [],
+      "request_words": [],
+      "allowed_phrases": [
+        "enter your PayEase PIN"
+      ],
+      "found": []
     },
     {
       "name": "allowed_phrase_covers_one_request_only",
@@ -2385,6 +2881,158 @@
       "allowed_phrases": [],
       "found": [
         "jackpot"
+      ]
+    },
+    {
+      "text": "Your\u3164PIN\u3164is ready",
+      "blocked_words": [
+        "pin",
+        "otp",
+        "password"
+      ],
+      "allowed_phrases": [],
+      "found": [
+        "pin"
+      ]
+    },
+    {
+      "text": "Your\u0660PIN\u0660is ready",
+      "blocked_words": [
+        "pin",
+        "otp",
+        "password"
+      ],
+      "allowed_phrases": [],
+      "found": [
+        "pin"
+      ]
+    },
+    {
+      "text": "YourPIN is ready",
+      "blocked_words": [
+        "pin",
+        "otp",
+        "password"
+      ],
+      "allowed_phrases": [],
+      "found": [
+        "pin"
+      ]
+    },
+    {
+      "text": "MyPIN",
+      "blocked_words": [
+        "pin",
+        "otp",
+        "password"
+      ],
+      "allowed_phrases": [],
+      "found": [
+        "pin"
+      ]
+    },
+    {
+      "text": "Your\u200bPIN\u200bis ready",
+      "blocked_words": [
+        "pin",
+        "otp",
+        "password"
+      ],
+      "allowed_phrases": [],
+      "found": [
+        "pin"
+      ]
+    },
+    {
+      "text": "\u0412\u0430\u04480\u0434\u0436\u0435\u043a\u043f\u043e\u04420\u0433\u043e\u0442\u043e\u0432",
+      "blocked_words": [
+        "\u0434\u0436\u0435\u043a\u043f\u043e\u0442"
+      ],
+      "allowed_phrases": [],
+      "found": [
+        "\u0434\u0436\u0435\u043a\u043f\u043e\u0442"
+      ]
+    },
+    {
+      "text": "\u0412\u0430\u0448\u0414\u0436\u0435\u043a\u043f\u043e\u0442",
+      "blocked_words": [
+        "\u0434\u0436\u0435\u043a\u043f\u043e\u0442"
+      ],
+      "allowed_phrases": [],
+      "found": [
+        "\u0434\u0436\u0435\u043a\u043f\u043e\u0442"
+      ]
+    },
+    {
+      "text": "\u0412\u0430\u0448\u0434\u0436\u0435\u043a\u043f\u043e\u0442",
+      "blocked_words": [
+        "\u0434\u0436\u0435\u043a\u043f\u043e\u0442"
+      ],
+      "allowed_phrases": [],
+      "found": []
+    },
+    {
+      "text": "Your PayEase PIN is ready",
+      "blocked_words": [
+        "pin"
+      ],
+      "allowed_phrases": [
+        "PayEase PIN"
+      ],
+      "found": []
+    },
+    {
+      "text": "Bru\u200bno jackpot",
+      "blocked_words": [
+        "jackpot"
+      ],
+      "allowed_phrases": [
+        "no jackpot"
+      ],
+      "found": [
+        "jackpot"
+      ]
+    },
+    {
+      "text": "Set your transactionPIN",
+      "blocked_words": [
+        "pin"
+      ],
+      "allowed_phrases": [
+        "transaction PIN"
+      ],
+      "found": [
+        "pin"
+      ]
+    },
+    {
+      "text": "Set your transactionPIN",
+      "blocked_words": [
+        "pin"
+      ],
+      "allowed_phrases": [
+        "transactionPIN"
+      ],
+      "found": []
+    },
+    {
+      "text": "Your P\u007fI\u0080N",
+      "blocked_words": [
+        "pin"
+      ],
+      "allowed_phrases": [],
+      "found": [
+        "pin"
+      ]
+    },
+    {
+      "text": "Your\u007fPIN\u009fis ready",
+      "blocked_words": [
+        "pin"
+      ],
+      "allowed_phrases": [],
+      "found": [
+        "pin"
       ]
     },
     {

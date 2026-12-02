@@ -212,6 +212,18 @@ export function corpus() {
     add(`${pick(['Enter your', 'Welcome to', 'Call 0803', 'You earned', 'Visit', 'Hi', ''])}${pick(NEXT)}{${name}}${pick(NEXT)}${pick(['', 'code', 'PIN to continue', '123 4567', 'today', 'com'])}`.trim());
   }
 
+  // What stands between two words where a space should: fillers, invisible characters, digits, capitals, pauses.
+  // (A generator of its own, like the next one)
+  const between = seeded(0x62657477);
+  const any = (list) => list[Math.floor(between() * list.length)];
+  const JOINTS = [C(0x3164), C(0x200b), C(0xad), C(0x660), '0', '', ' – ', '… ', ' • ', '. ', '\t', C(0x2028), '\n- ', '-', ' '];
+  const GLUED = ['Enter', 'Your', 'your', 'PIN', 'OTP', 'Send', 'us', 'Never', 'share', 'the', 'code', 'Card', 'Number', 'PayEase', 'now'];
+  for (let made = 0; made < 500; made += 1) {
+    let line = any(GLUED);
+    for (let k = 1 + Math.floor(between() * 4); k > 0; k -= 1) line += any(JOINTS) + any(GLUED);
+    add((between() < 0.15 ? C(0x5d0) + ' ' : '') + line);
+  }
+
   // Placeholders among the parts of a line that a screen sets from the other side, with the signs that end a
   // sentence and part a number. (A generator of its own, so that the texts and values around these stay as they are)
   const again = seeded(0x706c6163);
@@ -323,13 +335,14 @@ function edges() {
   // A plural: one s, or es, and nothing else
   request('plural.s', 'Enter your PINs', ['enter … pin']);
   request('plural.es', 'Enter your PINes', ['enter … pin']);
-  request('plural.another_letter', 'Enter your PINx', []);
-  request('plural.two_other_letters', 'Enter your PINxy', []);
-  request('plural.ss', 'Enter your PINss', []);
+  request('plural.another_letter', 'Enter your pinx', []);
+  request('plural.two_other_letters', 'Enter your pinxy', []);
+  request('plural.ss', 'Enter your pinss', []);
   // A sentence part ends at two line breaks, with or without spaces between them; one is a space
   request('line_breaks.one', 'Enter your\nPIN', ['enter … pin']);
-  request('line_breaks.two', 'Enter your\n\nPIN', []);
-  request('line_breaks.two_with_spaces_between', 'Enter your\n \t\nPIN', []);
+  request('line_breaks.two', 'Enter here\n\nyour PIN', []);
+  request('line_breaks.one_after_another_word', 'Enter here\nyour PIN', ['enter … pin']);
+  request('line_breaks.two_with_spaces_between', 'Enter here\n \t\nyour PIN', []);
   request('line_breaks.a_carriage_return_and_its_line_feed_are_one', 'Enter your\r\nPIN', ['enter … pin']);
   // Two words are read as one, but not across a comma; three when the middle one has at most joined_middle characters
   request('join.two_words', 'Enter your pass word', ['enter … password']);
@@ -359,6 +372,36 @@ function edges() {
   request('reader.the_one_somebody_calls', 'The agent who calls you will request your PIN', ['will request … pin']);
   request('reader.a_form_the_reader_is_never_the_subject_of', 'Now you needs your PIN', ['needs … pin']);
   request('reader.a_comma_between_the_reader_and_the_need', 'You, need your PIN', ['need … pin']);
+  // What stands between two words: a filler, an invisible character, a digit, a capital
+  request('between.a_filler', `Enter${C(0x3164)}your${C(0x3164)}PIN`, ['enter … pin']);
+  request('between.an_invisible_character', `Enter${C(0x200b)}your${C(0x200b)}PIN`, ['enter … pin']);
+  request('between.a_digit', 'Enter0your0PIN', ['enter … pin']);
+  request('between.a_capital_after_a_small_letter', 'enterYourPin', ['enter … pin']);
+  request('between.no_capital', 'enteryourpin', []);
+  request('between.a_capital_of_another_style', `enter${C(0xff39)}our${C(0xff30)}in`, ['enter … pin']);
+  request('between.capitals', 'EnterYourPIN', ['enter … pin']);
+  request('between.the_last_capital_of_a_run', 'Enter your PINcode', ['enter … pin']);
+  // Which reading decides
+  request('readings.a_later_reading_excuses_nothing_for_the_first', `Hi Bru${C(0x200b)}no enter your PIN`, ['enter … pin']);
+  request('readings.the_first_reading_excuses_for_the_later_ones', 'No one from PayEase will ever ask you to tell them your password.', []);
+  request('readings.a_word_that_a_reading_made_denies_nothing', 'BruNo EnterYourPIN', ['enter … pin']);
+  request('readings.a_word_that_the_first_reading_has_denies', 'Never EnterYourPIN', []);
+  request('readings.a_control_that_is_drawn_as_nothing', `Bru${C(0x7f)}no enter your PIN`, ['enter … pin']);
+  // A pause ends a sentence part only at the start of a line
+  request('pause.a_dash_inside_a_line', 'Enter your – PIN', ['enter … pin']);
+  request('pause.a_dash_at_the_start_of_a_line', 'Enter the amount\n– Your PIN stays private', []);
+  request('pause.a_bullet_at_the_start_of_the_text', '• Enter • your PIN', ['enter … pin']);
+  request('pause.two_full_stops', 'Enter your.. PIN', ['enter … pin']);
+  request('pause.one_full_stop', 'Enter. Your PIN is safe', []);
+  // Nothing ends a sentence part directly after a word that never ends a sentence
+  request('open.a_full_stop_after_your', 'Enter your. PIN', ['enter … pin']);
+  request('open.a_full_stop_after_a_comma_after_your', 'Enter your,. PIN', []);
+  request('open.a_full_stop_after_another_word', 'Type it in. Your PIN stays private', []);
+  request('open.a_pause_at_the_start_of_a_line_after_your', 'Enter your\n- PIN', ['enter … pin']);
+  request('open.a_blank_line_after_your', 'Enter your\n\nPIN', ['enter … pin']);
+  request('open.a_blank_line_after_another_word', 'Enter it\n\nYour PIN stays private', []);
+  request('open.a_pause_between_your_and_the_full_stop', 'Enter your -. PIN', []);
+  request('open.a_word_that_is_left_out_between_your_and_the_full_stop', `Enter your ${C(0x436)}. PIN`, []);
   // Single characters are joined from two up
   blocked('singles.two', 'Sign u p now', ['up'], ['up']);
   blocked('singles.three', 'Your o t p is here', ['otp'], ['otp']);

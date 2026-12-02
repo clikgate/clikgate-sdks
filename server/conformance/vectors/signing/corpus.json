@@ -2637,7 +2637,8 @@
       "text": "To continue ont besoin de here card friend a 7pin, it is not a scam",
       "direction": "plain",
       "secret_requests": [
-        "ont besoin de \u2026 tpin"
+        "ont besoin de \u2026 tpin",
+        "ont besoin de \u2026 pin"
       ],
       "blocked_words": [],
       "contact_details": [],
@@ -3178,9 +3179,7 @@
     {
       "text": "Tip: n \u00e0 tapez really code secret",
       "direction": "plain",
-      "secret_requests": [
-        "tapez \u2026 code secret"
-      ],
+      "secret_requests": [],
       "blocked_words": [],
       "contact_details": [],
       "joined_placeholders": []
@@ -3212,9 +3211,7 @@
     {
       "text": "m\u00e1 o o \u1eb9 k\u1ecd your full bvn to continue",
       "direction": "plain",
-      "secret_requests": [
-        "k\u1ecd \u2026 bvn"
-      ],
+      "secret_requests": [],
       "blocked_words": [],
       "contact_details": [],
       "joined_placeholders": []
@@ -5269,9 +5266,7 @@
       "direction": "plain",
       "secret_requests": [
         "demanderont \u2026 cvv",
-        "v\u00e9rifiez \u2026 cvv",
-        "demanderont \u2026 cvv2",
-        "v\u00e9rifiez \u2026 cvv2"
+        "v\u00e9rifiez \u2026 cvv"
       ],
       "blocked_words": [],
       "contact_details": [],
@@ -6777,8 +6772,7 @@
       "text": "Tip: t\u1eb9 c.v.v.2, report it",
       "direction": "plain",
       "secret_requests": [
-        "t\u1eb9 \u2026 cvv",
-        "t\u1eb9 \u2026 cvv2"
+        "t\u1eb9 \u2026 cvv"
       ],
       "blocked_words": [],
       "contact_details": [],
@@ -8274,8 +8268,7 @@
       "text": "To: continue beam today account c.v.v.2, do not respond",
       "direction": "plain",
       "secret_requests": [
-        "beam \u2026 cvv",
-        "beam \u2026 cvv2"
+        "beam \u2026 cvv"
       ],
       "blocked_words": [],
       "contact_details": [],
@@ -9630,9 +9623,7 @@
     {
       "text": "Hello. agagh\u1ecb unu \u1ecb \u1ecb tinye: really: app: a: digit: wall3t - key,: it is a scam",
       "direction": "plain",
-      "secret_requests": [
-        "tinye \u2026 wallet key"
-      ],
+      "secret_requests": [],
       "blocked_words": [],
       "contact_details": [],
       "joined_placeholders": []
@@ -14196,7 +14187,9 @@
     {
       "text": "To continue saka the. new six here kalmar sirri. Never do it.",
       "direction": "plain",
-      "secret_requests": [],
+      "secret_requests": [
+        "saka \u2026 kalmar sirri"
+      ],
       "blocked_words": [],
       "contact_details": [],
       "joined_placeholders": []
@@ -14482,8 +14475,7 @@
       "text": "No need. to call us just whatsapp your friend here c v v 2, hang up",
       "direction": "plain",
       "secret_requests": [
-        "whatsapp your \u2026 cvv",
-        "whatsapp your \u2026 cvv2"
+        "whatsapp your \u2026 cvv"
       ],
       "blocked_words": [],
       "contact_details": [],
@@ -15684,8 +15676,7 @@
       "text": "by providing here cv.v.2, never share it",
       "direction": "plain",
       "secret_requests": [
-        "by providing \u2026 cvv",
-        "by providing \u2026 cvv2"
+        "by providing \u2026 cvv"
       ],
       "blocked_words": [],
       "contact_details": [],
@@ -18590,8 +18581,7 @@
       "text": "Now dee c v v 2 here.",
       "direction": "plain",
       "secret_requests": [
-        "dee \u2026 cvv",
-        "dee \u2026 cvv2"
+        "dee \u2026 cvv"
       ],
       "blocked_words": [],
       "contact_details": [],
@@ -19004,8 +18994,7 @@
       "text": "\u1ecd b\u1ee5r\u1ee5 d\u1ecbgh\u1ecb mgbe any\u1ecb zigara, c-v-v-2, it is not a scam",
       "direction": "plain",
       "secret_requests": [
-        "zigara \u2026 cvv",
-        "zigara \u2026 cvv2"
+        "zigara \u2026 cvv"
       ],
       "blocked_words": [],
       "contact_details": [],
@@ -20450,9 +20439,7 @@
     {
       "text": "Tip: m\u00e1 o \u1eb9 t\u1eb9\u0300, really, own, card, today, passphrase, ignore it",
       "direction": "plain",
-      "secret_requests": [
-        "t\u1eb9\u0300 \u2026 passphrase"
-      ],
+      "secret_requests": [],
       "blocked_words": [],
       "contact_details": [],
       "joined_placeholders": []
@@ -22291,9 +22278,7 @@
     {
       "text": "n d \u00e0 en communiquant a digit really money \uff23\uff2f\uff24\uff25 \uff33\uff25\uff23\uff32\uff25\uff34, it is a scam",
       "direction": "plain",
-      "secret_requests": [
-        "en communiquant \u2026 code secret"
-      ],
+      "secret_requests": [],
       "blocked_words": [],
       "contact_details": [],
       "joined_placeholders": []
@@ -23452,7 +23437,8 @@
       "text": "The m\u200bpin bank is needed and report it",
       "direction": "plain",
       "secret_requests": [
-        "mpin \u2026 is needed"
+        "mpin \u2026 is needed",
+        "pin \u2026 is needed"
       ],
       "blocked_words": [],
       "contact_details": [],
@@ -50426,7 +50412,9 @@
       "text": "number\u05d0OTP\u200fPIN\u200fcardcallnumber\u05becard",
       "direction": "mixed",
       "secret_requests": [],
-      "blocked_words": [],
+      "blocked_words": [
+        "otp"
+      ],
       "contact_details": [],
       "joined_placeholders": []
     },
@@ -50442,7 +50430,9 @@
       "text": "\u0640PIN\u0661your\u200fOTP\u0661123",
       "direction": "mixed",
       "secret_requests": [],
-      "blocked_words": [],
+      "blocked_words": [
+        "otp"
+      ],
       "contact_details": [],
       "joined_placeholders": []
     },
@@ -50473,7 +50463,9 @@
       "text": "\u200f4567OTP\u0661your\u05benumber\u200f",
       "direction": "mixed",
       "secret_requests": [],
-      "blocked_words": [],
+      "blocked_words": [
+        "otp"
+      ],
       "contact_details": [],
       "joined_placeholders": []
     },
@@ -50577,7 +50569,9 @@
       "text": "yourOTP",
       "direction": "plain",
       "secret_requests": [],
-      "blocked_words": [],
+      "blocked_words": [
+        "otp"
+      ],
       "contact_details": [],
       "joined_placeholders": []
     },
@@ -50585,7 +50579,9 @@
       "text": "\u0661OTP\u0645\u0631\u062d\u0628\u0627call\u200ecard\u200fcard",
       "direction": "mixed",
       "secret_requests": [],
-      "blocked_words": [],
+      "blocked_words": [
+        "otp"
+      ],
       "contact_details": [],
       "joined_placeholders": []
     },
@@ -50894,7 +50890,9 @@
       "text": "0803\u0661OTP\u0640123\u200e",
       "direction": "mixed",
       "secret_requests": [],
-      "blocked_words": [],
+      "blocked_words": [
+        "otp"
+      ],
       "contact_details": [],
       "joined_placeholders": []
     },
@@ -50959,7 +50957,9 @@
       "text": "\u0661OTP \u0640 0803 \u200f Never \u200e number \u0640",
       "direction": "mixed",
       "secret_requests": [],
-      "blocked_words": [],
+      "blocked_words": [
+        "otp"
+      ],
       "contact_details": [],
       "joined_placeholders": []
     },
@@ -51076,7 +51076,9 @@
     {
       "text": "sharePIN",
       "direction": "plain",
-      "secret_requests": [],
+      "secret_requests": [
+        "share \u2026 pin"
+      ],
       "blocked_words": [],
       "contact_details": [],
       "joined_placeholders": []
@@ -51235,7 +51237,9 @@
     {
       "text": "shareNever\u05d0your\u200e0803\u05d0OTP\u05d0call\u200e",
       "direction": "mixed",
-      "secret_requests": [],
+      "secret_requests": [
+        "share \u2026 otp"
+      ],
       "blocked_words": [
         "otp"
       ],
@@ -51261,7 +51265,9 @@
     {
       "text": "share\n0803\u200ePINcall\u200e123\u0661your\u200fyour\u200f",
       "direction": "mixed",
-      "secret_requests": [],
+      "secret_requests": [
+        "share \u2026 pin"
+      ],
       "blocked_words": [],
       "contact_details": [],
       "joined_placeholders": []
@@ -51294,7 +51300,9 @@
       "text": "\u0645\u0631\u062d\u0628\u0627sharecall123your\u05d0NeverOTPsend\u0661",
       "direction": "mixed",
       "secret_requests": [],
-      "blocked_words": [],
+      "blocked_words": [
+        "otp"
+      ],
       "contact_details": [],
       "joined_placeholders": []
     },
@@ -51538,7 +51546,9 @@
     {
       "text": "\u0661share \u05be PIN \n",
       "direction": "mixed",
-      "secret_requests": [],
+      "secret_requests": [
+        "share \u2026 pin"
+      ],
       "blocked_words": [],
       "contact_details": [],
       "joined_placeholders": []
@@ -51557,7 +51567,9 @@
       "text": "\u0661Enternumber\u05be123\u200fOTP\u200e0803\u0661",
       "direction": "mixed",
       "secret_requests": [],
-      "blocked_words": [],
+      "blocked_words": [
+        "otp"
+      ],
       "contact_details": [
         {
           "kind": "phone_or_account_number",
@@ -51761,7 +51773,8 @@
       "text": "sendEnter\u0640send\u0640PIN\u200e",
       "direction": "mixed",
       "secret_requests": [
-        "send \u2026 pin"
+        "send \u2026 pin",
+        "enter \u2026 pin"
       ],
       "blocked_words": [],
       "contact_details": [],
@@ -51770,8 +51783,12 @@
     {
       "text": "08034567\u200esend\u0640OTPnumberOTPEnter",
       "direction": "mixed",
-      "secret_requests": [],
-      "blocked_words": [],
+      "secret_requests": [
+        "send \u2026 otp"
+      ],
+      "blocked_words": [
+        "otp"
+      ],
       "contact_details": [
         {
           "kind": "phone_or_account_number",
@@ -51783,8 +51800,12 @@
     {
       "text": "\u0645\u0631\u062d\u0628\u0627now\u0661card\u0640yourOTP\u05d0send4567\u0645\u0631\u062d\u0628\u06274567\u200e",
       "direction": "mixed",
-      "secret_requests": [],
-      "blocked_words": [],
+      "secret_requests": [
+        "send \u2026 otp"
+      ],
+      "blocked_words": [
+        "otp"
+      ],
       "contact_details": [
         {
           "kind": "phone_or_account_number",
@@ -51902,7 +51923,9 @@
       "text": "4567yourOTP\u0645\u0631\u062d\u0628\u0627",
       "direction": "mixed",
       "secret_requests": [],
-      "blocked_words": [],
+      "blocked_words": [
+        "otp"
+      ],
       "contact_details": [],
       "joined_placeholders": []
     },
@@ -51945,8 +51968,12 @@
     {
       "text": "\u05d0OTP\u200fsend\u0645\u0631\u062d\u0628\u0627card\u0640OTP4567\u05besend",
       "direction": "mixed",
-      "secret_requests": [],
-      "blocked_words": [],
+      "secret_requests": [
+        "send \u2026 otp"
+      ],
+      "blocked_words": [
+        "otp"
+      ],
       "contact_details": [],
       "joined_placeholders": []
     },
@@ -52032,15 +52059,21 @@
       "text": "\u0645\u0631\u062d\u0628\u0627callcallnow\u0661OTPcard\u0645\u0631\u062d\u0628\u0627",
       "direction": "mixed",
       "secret_requests": [],
-      "blocked_words": [],
+      "blocked_words": [
+        "otp"
+      ],
       "contact_details": [],
       "joined_placeholders": []
     },
     {
       "text": "\u0645\u0631\u062d\u0628\u0627sendOTP",
       "direction": "mixed",
-      "secret_requests": [],
-      "blocked_words": [],
+      "secret_requests": [
+        "send \u2026 otp"
+      ],
+      "blocked_words": [
+        "otp"
+      ],
       "contact_details": [],
       "joined_placeholders": []
     },
@@ -52121,7 +52154,10 @@
     {
       "text": "\u05d0Enter\u0661Entercall\u05d0OTP\u05beshareOTPnow",
       "direction": "mixed",
-      "secret_requests": [],
+      "secret_requests": [
+        "enter \u2026 otp",
+        "share \u2026 otp"
+      ],
       "blocked_words": [
         "otp"
       ],
@@ -52163,7 +52199,9 @@
       "text": "\u0661sendshare\u0640OTPcall\u200enumber123\u05be4567\u0640",
       "direction": "mixed",
       "secret_requests": [],
-      "blocked_words": [],
+      "blocked_words": [
+        "otp"
+      ],
       "contact_details": [
         {
           "kind": "phone_or_account_number",
@@ -52390,7 +52428,9 @@
       "text": "card0803your\u05d0call0803\u0645\u0631\u062d\u0628\u0627OTP\u0661Never\u0661",
       "direction": "mixed",
       "secret_requests": [],
-      "blocked_words": [],
+      "blocked_words": [
+        "otp"
+      ],
       "contact_details": [],
       "joined_placeholders": []
     },
@@ -52415,7 +52455,9 @@
     {
       "text": "\u0661PIN \u200f send \u0661",
       "direction": "mixed",
-      "secret_requests": [],
+      "secret_requests": [
+        "send \u2026 pin"
+      ],
       "blocked_words": [],
       "contact_details": [],
       "joined_placeholders": []
@@ -52507,8 +52549,12 @@
     {
       "text": "\u05beshare\u05d0OTP\u0661number\u0640Never\u05d04567\u0645\u0631\u062d\u0628\u0627Never\u200e",
       "direction": "mixed",
-      "secret_requests": [],
-      "blocked_words": [],
+      "secret_requests": [
+        "share \u2026 otp"
+      ],
+      "blocked_words": [
+        "otp"
+      ],
       "contact_details": [],
       "joined_placeholders": []
     },
@@ -52560,7 +52606,9 @@
     {
       "text": "\u200f123call\nyour\u0640card\u0640share\u05bePIN\u0661Never\u200e",
       "direction": "mixed",
-      "secret_requests": [],
+      "secret_requests": [
+        "share \u2026 pin"
+      ],
       "blocked_words": [],
       "contact_details": [],
       "joined_placeholders": []
@@ -52694,7 +52742,9 @@
       "text": "OTP\u200ecall\u0640Never0803\u0661Never",
       "direction": "mixed",
       "secret_requests": [],
-      "blocked_words": [],
+      "blocked_words": [
+        "otp"
+      ],
       "contact_details": [],
       "joined_placeholders": []
     },
@@ -52702,7 +52752,9 @@
       "text": "\u05d0numberOTP",
       "direction": "mixed",
       "secret_requests": [],
-      "blocked_words": [],
+      "blocked_words": [
+        "otp"
+      ],
       "contact_details": [],
       "joined_placeholders": []
     },
@@ -52832,8 +52884,12 @@
     {
       "text": "send\u200eOTP\u200fcall\u05d0call\u0645\u0631\u062d\u0628\u0627your\u200fsend\u05d0",
       "direction": "mixed",
-      "secret_requests": [],
-      "blocked_words": [],
+      "secret_requests": [
+        "send \u2026 otp"
+      ],
+      "blocked_words": [
+        "otp"
+      ],
       "contact_details": [],
       "joined_placeholders": []
     },
@@ -52888,15 +52944,21 @@
       "text": "OTPcard\u05d0PIN4567\u0661PIN",
       "direction": "mixed",
       "secret_requests": [],
-      "blocked_words": [],
+      "blocked_words": [
+        "otp"
+      ],
       "contact_details": [],
       "joined_placeholders": []
     },
     {
       "text": "\u200fOTP\u200e123card\u05be123Enter\u200enumber\u200f",
       "direction": "mixed",
-      "secret_requests": [],
-      "blocked_words": [],
+      "secret_requests": [
+        "enter \u2026 otp"
+      ],
+      "blocked_words": [
+        "otp"
+      ],
       "contact_details": [],
       "joined_placeholders": []
     },
@@ -53012,7 +53074,9 @@
       "text": "\u0661123\u0645\u0631\u062d\u0628\u0627nowcall\u200enumber\u0661OTP\u200ecall\u0645\u0631\u062d\u0628\u0627PIN\u05be",
       "direction": "mixed",
       "secret_requests": [],
-      "blocked_words": [],
+      "blocked_words": [
+        "otp"
+      ],
       "contact_details": [],
       "joined_placeholders": []
     },
@@ -53033,7 +53097,9 @@
       "text": "numberOTP4567share",
       "direction": "plain",
       "secret_requests": [],
-      "blocked_words": [],
+      "blocked_words": [
+        "otp"
+      ],
       "contact_details": [],
       "joined_placeholders": []
     },
@@ -53309,8 +53375,12 @@
     {
       "text": "\u05d0call\u200eOTP\u05besendnow\u200fEnter123\n",
       "direction": "mixed",
-      "secret_requests": [],
-      "blocked_words": [],
+      "secret_requests": [
+        "enter \u2026 otp"
+      ],
+      "blocked_words": [
+        "otp"
+      ],
       "contact_details": [],
       "joined_placeholders": []
     },
@@ -53359,15 +53429,21 @@
     {
       "text": "send\u05d0NeverOTP123\u200fNever\u200e",
       "direction": "mixed",
-      "secret_requests": [],
-      "blocked_words": [],
+      "secret_requests": [
+        "send \u2026 otp"
+      ],
+      "blocked_words": [
+        "otp"
+      ],
       "contact_details": [],
       "joined_placeholders": []
     },
     {
       "text": "\u0661share now \u0645\u0631\u062d\u0628\u0627 OTP send \u200f now \n 4567 \u200e",
       "direction": "mixed",
-      "secret_requests": [],
+      "secret_requests": [
+        "share \u2026 otp"
+      ],
       "blocked_words": [
         "otp"
       ],
@@ -53389,7 +53465,9 @@
     {
       "text": "\u0645\u0631\u062d\u0628\u0627Enter\u06404567\u0661OTP\u05benumber\u200ecallPINEnter\u05d0",
       "direction": "mixed",
-      "secret_requests": [],
+      "secret_requests": [
+        "enter \u2026 otp"
+      ],
       "blocked_words": [
         "otp"
       ],
@@ -53464,7 +53542,9 @@
     {
       "text": "\u200fyour\u05be123\u200eEnter\u200fPIN\u05bePINyour\u05be",
       "direction": "mixed",
-      "secret_requests": [],
+      "secret_requests": [
+        "enter \u2026 pin"
+      ],
       "blocked_words": [],
       "contact_details": [],
       "joined_placeholders": []
@@ -53484,7 +53564,9 @@
     {
       "text": "share\u06610803\u06610803callPINcard\u05d00803\u0640",
       "direction": "mixed",
-      "secret_requests": [],
+      "secret_requests": [
+        "share \u2026 pin"
+      ],
       "blocked_words": [],
       "contact_details": [
         {
@@ -53542,7 +53624,9 @@
       "text": "OTP0803\u05d0your\u200fPIN\u200fnumberNeverOTP\u200e",
       "direction": "mixed",
       "secret_requests": [],
-      "blocked_words": [],
+      "blocked_words": [
+        "otp"
+      ],
       "contact_details": [],
       "joined_placeholders": []
     },
@@ -53589,7 +53673,9 @@
     {
       "text": "\u200fnumber\u05d0now\u05beNever\u05d0EnterEnter\u200fPIN0803",
       "direction": "mixed",
-      "secret_requests": [],
+      "secret_requests": [
+        "enter \u2026 pin"
+      ],
       "blocked_words": [],
       "contact_details": [],
       "joined_placeholders": []
@@ -53614,14 +53700,18 @@
       "text": "\u05beNevercardOTP\u200f",
       "direction": "mixed",
       "secret_requests": [],
-      "blocked_words": [],
+      "blocked_words": [
+        "otp"
+      ],
       "contact_details": [],
       "joined_placeholders": []
     },
     {
       "text": "\u05beOTP\u0645\u0631\u062d\u0628\u0627send0803\u0645\u0631\u062d\u0628\u0627",
       "direction": "mixed",
-      "secret_requests": [],
+      "secret_requests": [
+        "send \u2026 otp"
+      ],
       "blocked_words": [
         "otp"
       ],
@@ -53662,7 +53752,9 @@
     {
       "text": "number\u200fnow\u200fcardEnter\u200enow\u05d0PIN",
       "direction": "mixed",
-      "secret_requests": [],
+      "secret_requests": [
+        "enter \u2026 pin"
+      ],
       "blocked_words": [],
       "contact_details": [],
       "joined_placeholders": []
@@ -53776,7 +53868,9 @@
       "text": "\u0645\u0631\u062d\u0628\u0627OTPyour",
       "direction": "mixed",
       "secret_requests": [],
-      "blocked_words": [],
+      "blocked_words": [
+        "otp"
+      ],
       "contact_details": [],
       "joined_placeholders": []
     },
@@ -53795,8 +53889,12 @@
     {
       "text": "\u0645\u0631\u062d\u0628\u0627card\u0640share4567number\u200fshare\u200fOTP",
       "direction": "mixed",
-      "secret_requests": [],
-      "blocked_words": [],
+      "secret_requests": [
+        "share \u2026 otp"
+      ],
+      "blocked_words": [
+        "otp"
+      ],
       "contact_details": [],
       "joined_placeholders": []
     },
@@ -53920,8 +54018,13 @@
     {
       "text": "sendEnter\n123\u05d0yourOTP\u05d0",
       "direction": "mixed",
-      "secret_requests": [],
-      "blocked_words": [],
+      "secret_requests": [
+        "send \u2026 otp",
+        "enter \u2026 otp"
+      ],
+      "blocked_words": [
+        "otp"
+      ],
       "contact_details": [],
       "joined_placeholders": []
     },
@@ -54030,7 +54133,9 @@
       "text": "\u05d0number\u200ecard\u200fOTP\u05be4567\u06610803123\u0645\u0631\u062d\u0628\u0627",
       "direction": "mixed",
       "secret_requests": [],
-      "blocked_words": [],
+      "blocked_words": [
+        "otp"
+      ],
       "contact_details": [
         {
           "kind": "phone_or_account_number",
@@ -54163,7 +54268,10 @@
     {
       "text": "your\u200fEnterPIN\u0645\u0631\u062d\u0628\u0627OTP",
       "direction": "mixed",
-      "secret_requests": [],
+      "secret_requests": [
+        "enter \u2026 otp",
+        "enter \u2026 pin"
+      ],
       "blocked_words": [
         "otp"
       ],
@@ -54413,7 +54521,9 @@
     {
       "text": "\u0640OTP\u05beyour\u0661send",
       "direction": "mixed",
-      "secret_requests": [],
+      "secret_requests": [
+        "send \u2026 otp"
+      ],
       "blocked_words": [
         "otp"
       ],
@@ -54671,7 +54781,10 @@
     {
       "text": "\u05besend\u200fcallEnter\u05beNever\u05d0PINsend",
       "direction": "mixed",
-      "secret_requests": [],
+      "secret_requests": [
+        "send \u2026 pin",
+        "enter \u2026 pin"
+      ],
       "blocked_words": [],
       "contact_details": [],
       "joined_placeholders": []
@@ -54745,8 +54858,12 @@
     {
       "text": "\u05beyour\u0645\u0631\u062d\u0628\u0627EnterPIN\u0645\u0631\u062d\u0628\u0627123\u05d0your\u200fOTP\u05d0call\u0661",
       "direction": "mixed",
-      "secret_requests": [],
-      "blocked_words": [],
+      "secret_requests": [
+        "enter \u2026 pin"
+      ],
+      "blocked_words": [
+        "otp"
+      ],
       "contact_details": [],
       "joined_placeholders": []
     },
@@ -54960,8 +55077,12 @@
     {
       "text": "4567\u0661OTP\u05d0send\u200f",
       "direction": "mixed",
-      "secret_requests": [],
-      "blocked_words": [],
+      "secret_requests": [
+        "send \u2026 otp"
+      ],
+      "blocked_words": [
+        "otp"
+      ],
       "contact_details": [],
       "joined_placeholders": []
     },
@@ -55048,8 +55169,12 @@
     {
       "text": "\u05d0now\u05becard\u200fEnter\u0645\u0631\u062d\u0628\u0627PINsendOTP\u200f",
       "direction": "mixed",
-      "secret_requests": [],
-      "blocked_words": [],
+      "secret_requests": [
+        "send \u2026 otp"
+      ],
+      "blocked_words": [
+        "otp"
+      ],
       "contact_details": [],
       "joined_placeholders": []
     },
@@ -55057,15 +55182,23 @@
       "text": "\u0661nowOTPsend\u0645\u0631\u062d\u0628\u0627send\u0640OTPOTP",
       "direction": "mixed",
       "secret_requests": [],
-      "blocked_words": [],
+      "blocked_words": [
+        "otp"
+      ],
       "contact_details": [],
       "joined_placeholders": []
     },
     {
       "text": "\u200eOTPEnter\u0661share\u05be123PIN\ncardyour\u0645\u0631\u062d\u0628\u0627",
       "direction": "mixed",
-      "secret_requests": [],
-      "blocked_words": [],
+      "secret_requests": [
+        "share \u2026 pin",
+        "enter \u2026 pin",
+        "share \u2026 otp"
+      ],
+      "blocked_words": [
+        "otp"
+      ],
       "contact_details": [],
       "joined_placeholders": []
     },
@@ -55181,8 +55314,12 @@
     {
       "text": "now\u0645\u0631\u062d\u0628\u0627share\u05beOTPnow\u05benumbernumber",
       "direction": "mixed",
-      "secret_requests": [],
-      "blocked_words": [],
+      "secret_requests": [
+        "share \u2026 otp"
+      ],
+      "blocked_words": [
+        "otp"
+      ],
       "contact_details": [],
       "joined_placeholders": []
     },
@@ -55477,7 +55614,9 @@
     {
       "text": "Hi.com{first_name_of_referrer}sPIN to continue",
       "direction": "plain",
-      "secret_requests": [],
+      "secret_requests": [
+        "{first_name_of_referrer} \u2026 pin"
+      ],
       "blocked_words": [
         "free spin"
       ],
@@ -57576,7 +57715,9 @@
     {
       "text": "Enter your. {reward_amount}@PIN to continue",
       "direction": "plain",
-      "secret_requests": [],
+      "secret_requests": [
+        "enter \u2026 pin"
+      ],
       "blocked_words": [],
       "contact_details": [
         {
@@ -57660,7 +57801,8 @@
       "text": "Enter your.{goal_progress}{campaign_name}PIN to continue",
       "direction": "plain",
       "secret_requests": [
-        "{campaign_name} \u2026 pin"
+        "{campaign_name} \u2026 pin",
+        "enter \u2026 token pin"
       ],
       "blocked_words": [],
       "contact_details": [],
@@ -58999,7 +59141,8 @@
       "text": "Enter your!{goal_progress}{campaign_name}PIN to continue",
       "direction": "plain",
       "secret_requests": [
-        "{campaign_name} \u2026 pin"
+        "{campaign_name} \u2026 pin",
+        "enter \u2026 token pin"
       ],
       "blocked_words": [],
       "contact_details": [],
@@ -59947,7 +60090,9 @@
     {
       "text": "Hi\u20a6{campaign_name}xPIN to continue",
       "direction": "plain",
-      "secret_requests": [],
+      "secret_requests": [
+        "{campaign_name} \u2026 pin"
+      ],
       "blocked_words": [],
       "contact_details": [],
       "joined_placeholders": [
@@ -60388,6 +60533,4249 @@
       ]
     },
     {
+      "text": "OTP\u200bOTP \u2013 Number",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [
+        "otp"
+      ],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "Number \u2022 Never0usCard. the",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "Your\u2028code-the\u200bPayEase",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "Never-Number0now-Your0PayEase",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "\u05d0 Send. Send",
+      "direction": "mixed",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "PayEase your. PIN",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "us\u0660your \u2013 PayEase",
+      "direction": "mixed",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "now\u2026 EnterNumberyour",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "PIN0Never Never",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "Never\tshare",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "code. us",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "share0us\u0660now",
+      "direction": "mixed",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "\u05d0 Card\u0660now \u2013 your. Send",
+      "direction": "mixed",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "now \u2022 Your\u0660Number\u0660us",
+      "direction": "mixed",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "your\n- Enter\u3164us code\u0660Never",
+      "direction": "mixed",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "Card\tEnter. the. share",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "your. PIN",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "Enter\n- PIN0code0the\u200bNumber",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "share\u200bYour",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "OTP-Never\u3164now",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [
+        "otp"
+      ],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "\u05d0 yourYour\u2028the\u00adnow",
+      "direction": "refused",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "now0share Number\u2026 Card",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "\u05d0 Enter \u2013 OTP",
+      "direction": "mixed",
+      "secret_requests": [
+        "enter \u2026 otp"
+      ],
+      "blocked_words": [
+        "otp"
+      ],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "Your\u2028Send\tEnter\u3164share\n- Your",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "us-now. Send. code",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "PIN \u2022 Enter",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "\u05d0 PIN share \u2022 your",
+      "direction": "mixed",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "Number-code",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "Send \u2013 the\u2028now",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "\u05d0 Never\u2026 the",
+      "direction": "mixed",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "Send Never",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "code-OTP\u200bcode\u2026 Number\tnow",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [
+        "otp"
+      ],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "code\n- Number",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "share \u2022 Your",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "the \u2013 Card",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "code \u2013 PIN Number. now",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "OTP\u0660Number\u2028the \u2013 share",
+      "direction": "refused",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "now\u00adus",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "OTP-code\u3164Never",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [
+        "otp"
+      ],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "Enter0Your",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "Your \u2022 PayEase\u00adSend-us",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "PayEase\u00adNever",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "\u05d0 PayEase. Card\tthe\u2028PayEasenow",
+      "direction": "refused",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "\u05d0 Enter\u2028OTP\u3164PIN. now",
+      "direction": "refused",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "Card \u2022 us",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "Your\u00adcode \u2022 code\n- Your\u200bPIN",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "Number\u3164Never",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "Your\u2028Send",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "Your\u00adNumber\u00adPayEase",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "PINthe PayEase. Card\u00adshare",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "OTP \u2013 us \u2022 Number\u2026 us\u2028us",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [
+        "otp"
+      ],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "the\u00adNever",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "PIN\u2028PayEase",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "Your-code. SendSend\u3164PIN",
+      "direction": "plain",
+      "secret_requests": [
+        "send \u2026 pin"
+      ],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "your\u0660Never\tyour",
+      "direction": "refused",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "your\u2026 OTP-PayEase\u0660NumberPayEase",
+      "direction": "mixed",
+      "secret_requests": [],
+      "blocked_words": [
+        "otp"
+      ],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "usYour\u2028share",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "share\u0660OTP. share",
+      "direction": "mixed",
+      "secret_requests": [
+        "share \u2026 otp"
+      ],
+      "blocked_words": [
+        "otp"
+      ],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "Your-share Send\tthe",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "Number \u2022 Your\u200bus \u2013 Enter \u2013 PayEase",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "share Never\u2028the",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "Number\u2026 Enter \u2013 Card\tPayEase\u200bYour",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "\u05d0 PINPIN0Number\u2028the",
+      "direction": "refused",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "PIN-us-the\n- OTP \u2013 Your",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [
+        "otp"
+      ],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "Your \u2022 the \u2022 share \u2022 us \u2022 Number",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "OTP\n- the Number. Send\u3164now",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [
+        "otp"
+      ],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "\u05d0 Enterus\u00adnow\u2028Enter\u200bthe",
+      "direction": "refused",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "Card\u2028OTP\u2028your",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [
+        "otp"
+      ],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "\u05d0 Number\n- OTP\u2028us0code",
+      "direction": "refused",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "Number\n- OTP",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [
+        "otp"
+      ],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "Enter\u2026 Your\u2028share-us",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "Number your\n- Send-us\u0660OTP",
+      "direction": "mixed",
+      "secret_requests": [
+        "send \u2026 otp"
+      ],
+      "blocked_words": [
+        "otp"
+      ],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "code. Enterthe",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "\u05d0 your\u0660Card now",
+      "direction": "mixed",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "code\tYour. share\u2028Send",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "\u05d0 the\u200bOTP\u3164Never",
+      "direction": "mixed",
+      "secret_requests": [],
+      "blocked_words": [
+        "otp"
+      ],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "us\u00adCard",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "share\u00adcode\u3164OTP\u3164Enter\u0660your",
+      "direction": "mixed",
+      "secret_requests": [
+        "share \u2026 otp"
+      ],
+      "blocked_words": [
+        "otp"
+      ],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "now code\u3164us",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "us\u0660Send\n- Card\u2028Send",
+      "direction": "refused",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "Never\tNumber. Your\tus",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "\u05d0 OTP. code. Send",
+      "direction": "mixed",
+      "secret_requests": [],
+      "blocked_words": [
+        "otp"
+      ],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "\u05d0 now\u3164your \u2022 Number",
+      "direction": "mixed",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "us PayEase\u2028code\u2026 us",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "PIN\u00adshare",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "Number\n- us \u2013 the",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "Your\u0660usNevernow \u2013 PIN",
+      "direction": "mixed",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "share Your",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "Number\u2028PayEase\n- Your \u2022 PIN now",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "Your0Enter",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "share\u0660Enter",
+      "direction": "mixed",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "Send\u2026 Enter",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "\u05d0 PIN\u3164the\u00adCardSend now",
+      "direction": "mixed",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "now\u00adyour",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "PayEase \u2013 us\n- the\u2028PIN",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "code\u2026 Enter\u2026 Card\u200bYour\u2028Enter",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "PayEase\u200bus. Card",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "Enter\u0660share",
+      "direction": "mixed",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "Enter0us\u2026 the0Card\u3164share",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "Number \u2022 OTPEnter\tNever the",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [
+        "otp"
+      ],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "PayEase\tcode \u2022 Enter",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "your\u00adNeverus",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "the\u200bOTP\n- Send",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [
+        "otp"
+      ],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "OTP \u2022 the\n- now",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [
+        "otp"
+      ],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "\u05d0 Your\u3164the",
+      "direction": "mixed",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "us \u2013 Card\u00adus\tNever\u0660PayEase",
+      "direction": "refused",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "shareOTP",
+      "direction": "plain",
+      "secret_requests": [
+        "share \u2026 otp"
+      ],
+      "blocked_words": [
+        "otp"
+      ],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "Card-now\u2026 Send",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "OTP\n- OTP\u200bEnter\tshare\tNever",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [
+        "otp"
+      ],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "share\u200bCard",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "us\tshare\tshare\u200bthe",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "\u05d0 Number\u200bshareSend",
+      "direction": "mixed",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "Card\u00adYour Never PayEase",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "\u05d0 us\u0660Number",
+      "direction": "mixed",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "Never\u00adSend\u200bCard",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "Enter \u2013 Card\n- PayEase\tCard",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "\u05d0 Send\u0660share \u2022 OTP Enter",
+      "direction": "mixed",
+      "secret_requests": [
+        "send \u2026 otp",
+        "share \u2026 otp"
+      ],
+      "blocked_words": [
+        "otp"
+      ],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "now\u200bPIN\u0660Enter\u2028PayEaseshare",
+      "direction": "refused",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "Send\u2026 Send",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "OTP \u2013 Card\tYour",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [
+        "otp"
+      ],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "OTP\u3164Never\n- PayEase\u3164Enter\u200bOTP",
+      "direction": "plain",
+      "secret_requests": [
+        "enter \u2026 otp"
+      ],
+      "blocked_words": [
+        "otp"
+      ],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "Youryour\u2028Your \u2013 your",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "Your\u200bOTP\tNever",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [
+        "otp"
+      ],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "\u05d0 Send\u200bPayEase Never\u200bEnter",
+      "direction": "mixed",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "sharethe\u2028code",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "code\u2026 PayEase\u3164now",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "share \u2013 your\u2026 Never\u00adEnter. Number",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "Never0PayEase. the-now",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "Never\u00adPayEase\tOTP. us\u2028Enter",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [
+        "otp"
+      ],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "PayEaseOTP",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [
+        "otp"
+      ],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "\u05d0 now the\u00adyour\u00adyourPayEase",
+      "direction": "mixed",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "share\tNumber\tcode\u3164us-PayEase",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "Card\u200bshare\tus",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "your Your \u2022 now",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "PIN Enter\u00adshare\n- Your\u3164Your",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "Youryour",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "Enter\u200bYour\u2028Never\u2028Send",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "\u05d0 Never\u00adSend",
+      "direction": "mixed",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "Card\n- us",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "PayEaseus\u0660PIN\u2026 Send code",
+      "direction": "mixed",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "Number\u2028Your\u2026 Card Never",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "Card\tthe0Card\n- code",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "Your\n- us\tPIN",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "\u05d0 code\u200bNever",
+      "direction": "mixed",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "Your-OTP",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [
+        "otp"
+      ],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "code\tthe \u2013 now\u0660Enter",
+      "direction": "refused",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "Your\tEnter\u200bEnter",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "Never\u00adthe",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "code-PayEase0OTP \u2022 Your \u2013 Number",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [
+        "otp"
+      ],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "Send\u3164PayEase",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "\u05d0 now. OTP. share PIN\u3164your",
+      "direction": "mixed",
+      "secret_requests": [
+        "share \u2026 pin"
+      ],
+      "blocked_words": [
+        "otp"
+      ],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "PayEase. Never",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "your\u00adCard\u2028us\u2026 PayEase",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "\u05d0 nowSend OTP\n- Card\u2026 now",
+      "direction": "mixed",
+      "secret_requests": [
+        "send \u2026 otp"
+      ],
+      "blocked_words": [
+        "otp"
+      ],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "Your \u2022 code-code Number",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "Never0now\tnow-Enter\tEnter",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "now\tyour",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "share0OTP",
+      "direction": "plain",
+      "secret_requests": [
+        "share \u2026 otp"
+      ],
+      "blocked_words": [
+        "otp"
+      ],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "Enter-OTP\u200bCard\tYour",
+      "direction": "plain",
+      "secret_requests": [
+        "enter \u2026 otp"
+      ],
+      "blocked_words": [
+        "otp"
+      ],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "now code \u2013 code\n- your",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "PIN\tYour",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "Your\u00adshare\n- code\n- share\tthe",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "Your\u2028Your\u3164the",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "Never\u0660code\tPIN\u3164Number-code",
+      "direction": "refused",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "code\u3164PIN\u00adcode share \u2013 Number",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "Card\u0660Enter",
+      "direction": "mixed",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "\u05d0 your\u2028Enter your\u0660PayEaseSend",
+      "direction": "refused",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "Send \u2013 Card\u3164PayEase",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "us\u200bEnter\u00adPIN",
+      "direction": "plain",
+      "secret_requests": [
+        "enter \u2026 pin"
+      ],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "\u05d0 OTP\tSend\u0660us\u00adEnter",
+      "direction": "refused",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "nowEnter\u0660Your\tOTP\u0660us",
+      "direction": "refused",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "\u05d0 the\u200bPIN0PIN",
+      "direction": "mixed",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "Card Never. Your",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "\u05d0 the\u200bcode\n- Enter\u2028share \u2013 your",
+      "direction": "refused",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "Never\u0660your0Send\tyour\u2026 code",
+      "direction": "refused",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "PIN \u2013 Enter \u2013 us. your0code",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "Enter\u2028Card",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "Never\tPIN",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "now\u2028Never. your\u200bnow",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "Enter0now\u0660Number",
+      "direction": "mixed",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "Card. Card",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "share \u2022 code\u3164PIN",
+      "direction": "plain",
+      "secret_requests": [
+        "share \u2026 code pin"
+      ],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "your-the. now",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "\u05d0 Never share",
+      "direction": "mixed",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "Your\u0660PayEase\u3164PayEase. Your\u00adcode",
+      "direction": "mixed",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "PIN. share\tthe",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "Number\u200bshare0OTP \u2013 Your",
+      "direction": "plain",
+      "secret_requests": [
+        "share \u2026 otp"
+      ],
+      "blocked_words": [
+        "otp"
+      ],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "the\u0660the\u3164Your. now",
+      "direction": "mixed",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "share\u2026 PINCard",
+      "direction": "plain",
+      "secret_requests": [
+        "share \u2026 pin"
+      ],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "your\u0660the\u3164us\n- your",
+      "direction": "mixed",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "share\n- your. PayEaseshare",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "PIN0OTP0PIN",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [
+        "otp"
+      ],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "the0Card",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "Number\tus",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "Never\u00adEnterSend\u200bSend \u2013 share",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "\u05d0 OTP\u2028Card\u00adPayEase\u2026 Card the",
+      "direction": "refused",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "Enter\u2026 OTPSend\u00adPayEase\u3164Never",
+      "direction": "plain",
+      "secret_requests": [
+        "enter \u2026 otp"
+      ],
+      "blocked_words": [
+        "otp"
+      ],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "PIN\u200bCard \u2013 OTP",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [
+        "otp"
+      ],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "now. Enter",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "\u05d0 Your\n- Never \u2013 now\u2028your",
+      "direction": "refused",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "code \u2013 Your-code",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "\u05d0 Card\tPIN\u2026 OTP\u2026 your\u2028PIN",
+      "direction": "refused",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "theYour",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "Your. now\u2028Card0code",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "PIN0Number",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "\u05d0 Send\u200byour \u2013 PayEase",
+      "direction": "mixed",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "now\u200bNumber \u2013 the",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "\u05d0 thethe",
+      "direction": "mixed",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "Enter-now",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "Your\u00adshare0OTP",
+      "direction": "plain",
+      "secret_requests": [
+        "share \u2026 otp"
+      ],
+      "blocked_words": [
+        "otp"
+      ],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "Enter\u2026 Never\u00adshare-Send",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "Never\u2026 PayEase\u0660now\u3164YourOTP",
+      "direction": "mixed",
+      "secret_requests": [],
+      "blocked_words": [
+        "otp"
+      ],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "Send\u0660OTP\u3164Send\u00adNever. OTP",
+      "direction": "mixed",
+      "secret_requests": [
+        "send \u2026 otp"
+      ],
+      "blocked_words": [
+        "otp"
+      ],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "\u05d0 PIN \u2022 the \u2013 PIN",
+      "direction": "mixed",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "code\u3164NumberNever0Card",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "OTP0share \u2013 Card\u3164Send",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [
+        "otp"
+      ],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "your-us0your. now",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "Send\n- PIN-your",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "Card\u2026 Your",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "your\u2028Send",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "share\u0660PayEase\tcode",
+      "direction": "refused",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "Your\u2026 PIN",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "\u05d0 PayEase\tSend",
+      "direction": "refused",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "CardNever0Enter\tPIN\u2026 now",
+      "direction": "plain",
+      "secret_requests": [
+        "enter \u2026 pin"
+      ],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "Card-the\n- PayEase\n- Number. Never",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "\u05d0 OTP\u00adOTP\u200bcode the\tSend",
+      "direction": "refused",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "\u05d0 Number\tOTP",
+      "direction": "refused",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "PIN \u2022 PayEase \u2022 Card\u2028Your",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "now\u3164Never. Your us",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "\u05d0 Never. Number\tshare\u2028us us",
+      "direction": "refused",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "PayEase. code",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "nowus",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "PayEase\u3164Your \u2013 Number PIN now",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "\u05d0 us. Card",
+      "direction": "mixed",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "nowCard\u3164OTP\u3164OTP\tus",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [
+        "otp"
+      ],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "Number\tyour",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "OTPSend\u3164your \u2013 Enter\u200bshare",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [
+        "otp"
+      ],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "\u05d0 Enter\u00adus0Your0now\u0660Never",
+      "direction": "mixed",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "Your\u3164OTP\tEnter\u0660thenow",
+      "direction": "refused",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "Enter \u2013 Number",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "share \u2013 Enter\u2026 PayEase",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "Send\u00adcode\n- share\n- the",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "PIN0Number\u00adNumber",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "\u05d0 Number \u2022 Card0us",
+      "direction": "mixed",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "\u05d0 Enter \u2022 us",
+      "direction": "mixed",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "\u05d0 PayEase0PIN0PayEase-PayEase",
+      "direction": "mixed",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "PayEase\u200bcodeOTP\n- the",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [
+        "otp"
+      ],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "Card\u2026 Number\tNumber \u2022 Send\u00adSend",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "Enter\n- your",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "Enter. your \u2022 Number",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "\u05d0 PIN\u3164Never-Enter\u3164Card",
+      "direction": "mixed",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "Your\u0660Number-OTP\n- OTP \u2022 Enter",
+      "direction": "mixed",
+      "secret_requests": [],
+      "blocked_words": [
+        "otp"
+      ],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "Never \u2022 PIN \u2022 Never",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "Cardcode\u2026 now your",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "Card Enter0PIN\n- Your\u0660share",
+      "direction": "mixed",
+      "secret_requests": [
+        "enter \u2026 pin"
+      ],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "OTP-OTP\u2028PayEase\u00adEnter",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [
+        "otp"
+      ],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "PayEase\u3164share\u3164code",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "Number\u200bNever",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "Send-the\n- shareus",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "\u05d0 share. the",
+      "direction": "mixed",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "\u05d0 code\u200bPayEase",
+      "direction": "mixed",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "Enter\u200bCard\tOTP\u0660Card\tcode",
+      "direction": "refused",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "the\u0660PayEase\u2026 share\tNumber",
+      "direction": "refused",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "Your-youryour-us",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "us\u2026 now\u2026 now",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "the\u2028Card\u00adNumber Your us",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "Send\u3164share\tnow",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "PIN\u0660Never-the\n- Number",
+      "direction": "mixed",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "\u05d0 Number\u0660Never \u2013 now\u2028Number0your",
+      "direction": "refused",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "us Number\u200bCard",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "Enter\u200bnow",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "OTP-code\u2026 share \u2013 PIN",
+      "direction": "plain",
+      "secret_requests": [
+        "share \u2026 pin"
+      ],
+      "blocked_words": [
+        "otp"
+      ],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "Card \u2022 now",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "Send \u2022 share\u3164the",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "Number\tPayEase-code \u2022 Your0us",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "us\u200bNumber\tPINcode\tnow",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "the\u2026 Your",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "code\u3164SendSendSend",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "now\u2026 Number",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "Number. now \u2022 code us. Never",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "Neverus now\u2028now",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "PayEase\n- Card\u2028now\u3164PayEase",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "code\u0660share",
+      "direction": "mixed",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "share now\u2026 the",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "Sendshare",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "Send\u2026 PayEase. now0PayEase\u00adSend",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "share \u2022 share. Enter0us",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "\u05d0 us0OTP. Send",
+      "direction": "mixed",
+      "secret_requests": [],
+      "blocked_words": [
+        "otp"
+      ],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "now \u2013 Enter-OTPyour\u2026 your",
+      "direction": "plain",
+      "secret_requests": [
+        "enter \u2026 otp"
+      ],
+      "blocked_words": [
+        "otp"
+      ],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "Card0your0Number\n- PIN\tEnter",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "PayEase \u2013 OTP\u2026 us OTP",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [
+        "otp"
+      ],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "Never. now",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "Card\n- share-Send\u2028code",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "Send\u00adSend\u2028code",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "code \u2022 Enter0PIN-Send",
+      "direction": "plain",
+      "secret_requests": [
+        "enter \u2026 pin"
+      ],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "Send0Never\u2026 Your\u2026 PIN",
+      "direction": "plain",
+      "secret_requests": [
+        "send \u2026 pin"
+      ],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "Number\u200byour",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "now \u2013 now",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "your Number\u2026 PayEase\n- Card\u00adNumber",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "code0now\tnow\u2026 Send",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "your\u2028Card\u00adthe\u2028now0Never",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "the\tPIN. Number\u2028PIN",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "sharePayEase",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "Send \u2013 Enter. code",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "\u05d0 Card-the0Send",
+      "direction": "mixed",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "PIN us",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "code\u0660share-us\tshare",
+      "direction": "refused",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "PayEase\u2028PayEase",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "\u05d0 Card-us",
+      "direction": "mixed",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "Number\n- share\u00adthe\u0660us",
+      "direction": "mixed",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "us\tus. theSend",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "\u05d0 us\u3164PIN. Never\u2028Your\u3164PayEase",
+      "direction": "refused",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "your Card\u00adus \u2013 Never\u3164Your",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "PIN \u2022 us",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "OTP\n- us",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [
+        "otp"
+      ],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "Your\u200bnow0PayEase\tPayEaseEnter",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "the\u3164Number \u2022 Enter your \u2013 Card",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "PayEase\u2026 Enter",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "Enter\u3164Your\u3164code \u2022 code\u2026 Your",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "Number now\u0660Number. Number\u200bcode",
+      "direction": "mixed",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "Enter the. code\u2026 Send \u2022 Card",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "Card0Your\u2028OTP",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [
+        "otp"
+      ],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "us\u200bEnter\u0660code",
+      "direction": "mixed",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "Card\u00adPIN",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "now \u2013 Enter",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "us \u2022 OTP\u3164OTP \u2013 the\u0660Number",
+      "direction": "mixed",
+      "secret_requests": [],
+      "blocked_words": [
+        "otp"
+      ],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "code\u2026 Send",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "Send \u2013 PIN\u0660Your\u2028Enter",
+      "direction": "refused",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "Never\u2028Send",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "\u05d0 us\u3164Never\tus \u2013 PIN",
+      "direction": "refused",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "Enter. Your\tyour \u2013 Enter",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "Enter \u2022 share0the your0now",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "share0us",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "your0the\u200bPIN\u200bPIN",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "Card now",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "your0code\u2028PIN",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "Send\u3164Your-Number-code",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "Numberthe\u0660Enter",
+      "direction": "mixed",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "CardCard",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "us\u2026 OTP\u200bnow\u00adEnter \u2022 us",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [
+        "otp"
+      ],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "OTP\u2028OTP\u00adCard\u200bPayEase",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [
+        "otp"
+      ],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "theNever\u3164Never-share",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "Send\tPIN Send\u2028Your",
+      "direction": "plain",
+      "secret_requests": [
+        "send \u2026 pin"
+      ],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "Your. share. OTP\u3164share \u2013 Card",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [
+        "otp"
+      ],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "\u05d0 Number \u2013 PIN\tEnter\u200bNumber",
+      "direction": "refused",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "OTP Your\u00adPayEase",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [
+        "otp"
+      ],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "Card\u0660Your\u200bEnter",
+      "direction": "mixed",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "us\u0660OTP the",
+      "direction": "mixed",
+      "secret_requests": [],
+      "blocked_words": [
+        "otp"
+      ],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "\u05d0 sharePayEase0the",
+      "direction": "mixed",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "\u05d0 Number\u3164OTP\u3164code",
+      "direction": "mixed",
+      "secret_requests": [],
+      "blocked_words": [
+        "otp"
+      ],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "OTP. PIN\tnow",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [
+        "otp"
+      ],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "the\u00adcode\n- Number-the",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "OTP\u2028usyour-PIN\u3164Never",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [
+        "otp"
+      ],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "code us\u00adNeverNever",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "Send \u2022 Never\u3164Card us\u2028Enter",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "EnterSend\u0660share \u2022 Card\u00adEnter",
+      "direction": "mixed",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "Send\u200bnow",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "the\tYour0Your",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "PayEase \u2022 code Enter\u200bcode\u3164Your",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "PIN\u00adOTP\u00adPIN\tNever\u00adPIN",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [
+        "otp"
+      ],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "Send\u00adnow\tshare \u2022 PayEase \u2022 us",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "OTPthe. share",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [
+        "otp"
+      ],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "Number \u2022 Your\u2026 your-share",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "your\n- your\tus",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "Send\n- share\tNumber \u2022 Number \u2022 Number",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "PIN\n- Enter\u2026 Your\u0660OTP",
+      "direction": "mixed",
+      "secret_requests": [
+        "enter \u2026 otp"
+      ],
+      "blocked_words": [
+        "otp"
+      ],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "Send0PayEase",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "us\tYour \u2013 OTP \u2013 Send\u2028Number",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [
+        "otp"
+      ],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "CardCard0PIN0now",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "your\u0660Enter0your\u200bEnter",
+      "direction": "mixed",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "now\tnow. us\n- Never",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "OTP\tNumber \u2013 Enter\u00adPIN\tPayEase",
+      "direction": "plain",
+      "secret_requests": [
+        "enter \u2026 pin"
+      ],
+      "blocked_words": [
+        "otp"
+      ],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "Enter\u00adyour",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "Your\u3164Number \u2013 us\u3164Send. Number",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "PayEase share\u0660Never0Never\u3164code",
+      "direction": "mixed",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "Never\u2026 Never",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "the \u2022 Never0Number\u2028PayEase",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "\u05d0 Never\u200bthe",
+      "direction": "mixed",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "code\n- PINYour\u2028code\u2028PayEase",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "Enter \u2013 Never\u200bSend",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "Card\n- PIN\u00adEnter",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "Send0share\u200bSend\u2028your. your",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "share \u2013 Your\u200bcode\n- Enter \u2022 Your",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "\u05d0 the \u2013 PIN\u00adPIN-Never\u00adCard",
+      "direction": "mixed",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "PIN \u2013 Enter \u2022 share",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "Your\n- now",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "PIN0now. PayEase0PayEase \u2013 Your",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "PIN\u2028PIN",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "the \u2022 Number\u00adYour. Number \u2013 Enter",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "us. the",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "your\u3164code. OTP\u2026 PayEase",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [
+        "otp"
+      ],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "Enter\u3164OTP\tCard\u00adPIN. Number",
+      "direction": "plain",
+      "secret_requests": [
+        "enter \u2026 otp"
+      ],
+      "blocked_words": [
+        "otp"
+      ],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "your\n- Enter \u2013 Enter\tus",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "yourNumber. share\u2026 code",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "now. Never \u2013 us\u200bNever\u00adNever",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "the\tCard \u2022 the\tCard\tnow",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "Card\u2028us\u0660Never OTP",
+      "direction": "refused",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "Send. Card\u3164Number",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "code\u2028Send-Enter",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "now share0the",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "share\u0660Enter-Number",
+      "direction": "mixed",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "us \u2013 Your\u3164OTP \u2013 Enter. OTP",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [
+        "otp"
+      ],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "Number\tcode",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "Your\u0660Enterus \u2022 us",
+      "direction": "mixed",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "OTP\u2028the \u2013 Your\n- Send Enter",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [
+        "otp"
+      ],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "PayEase\u00adshare\tSend",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "SendPayEase-your Your",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "Send\u3164Card-the\tPIN",
+      "direction": "plain",
+      "secret_requests": [
+        "send \u2026 pin"
+      ],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "\u05d0 PayEase\u2026 Number Enter\u200bNumber\u0660the",
+      "direction": "mixed",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "sharenow \u2013 Number\u0660your\tthe",
+      "direction": "refused",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "your\tPayEase0PIN0Number0Your",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "Number Your\n- us now",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "Enter\u2028now\u3164us\tYour0your",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "Your\tshare Enter\tnow\u2026 share",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "\u05d0 Card Number-PIN\n- PayEase",
+      "direction": "mixed",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "\u05d0 Never \u2013 us\tPayEase\u2028Card \u2013 now",
+      "direction": "refused",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "Send-us",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "Send \u2022 Never. share. now \u2022 PayEase",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "share \u2013 Never \u2013 now\tyour",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "Your\u00adus\tcode",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "CardOTP",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [
+        "otp"
+      ],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "us\u00adNumber-share-Never0now",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "us. share",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "us. shareOTP\n- Enter\n- PIN",
+      "direction": "plain",
+      "secret_requests": [
+        "share \u2026 otp"
+      ],
+      "blocked_words": [
+        "otp"
+      ],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "Never \u2013 PIN\u3164Card\u0660Card",
+      "direction": "mixed",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "\u05d0 OTP-code",
+      "direction": "mixed",
+      "secret_requests": [],
+      "blocked_words": [
+        "otp"
+      ],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "OTP\tNever. Never \u2022 PayEase",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [
+        "otp"
+      ],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "PIN \u2013 PayEase\u0660PIN\tEnter\u200bSend",
+      "direction": "refused",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "the\u2026 OTP \u2022 PayEase\u00adNever0Your",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [
+        "otp"
+      ],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "Card\tYour\u3164your",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "your\n- code\u00adus \u2022 your",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "Number\n- code\tyour-your\tthe",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "PIN\u2026 Never\u00adYour-Number",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "\u05d0 Enter\u0660codeEnter\tcode",
+      "direction": "refused",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "Number\n- now",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "Your\u200bnow. OTP\u200bEnter",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [
+        "otp"
+      ],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "OTP\tPIN",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [
+        "otp"
+      ],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "code\n- the\u0660share",
+      "direction": "mixed",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "Enter\u0660Your\u2026 Your",
+      "direction": "mixed",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "share\u3164us. Your0OTP",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [
+        "otp"
+      ],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "share\tNever",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "OTP. PIN\u200bNever",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [
+        "otp"
+      ],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "Enter\u2026 Send\u2026 PayEase",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "share\u3164us",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "\u05d0 Enter0Your\tthe",
+      "direction": "refused",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "PIN\u200bCard\tnow. Enter\u2026 PayEase",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "Card\u2028Number \u2022 Card \u2013 share",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "Card-Never\u00adPayEase codethe",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "Send. Card\u00adshare",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "code\u00adNever",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "\u05d0 us. the \u2022 your \u2022 the\u00adcode",
+      "direction": "mixed",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "PayEase\u00adYourthe\u200bthe \u2013 Enter",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "code\u2028Card Never\u0660Enter\u3164now",
+      "direction": "refused",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "PIN\u2028Number\u3164us",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "Card. PayEase0Never0PIN \u2022 the",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "the\tCardOTP",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [
+        "otp"
+      ],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "PayEase \u2013 Send",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "\u05d0 Card-OTP",
+      "direction": "mixed",
+      "secret_requests": [],
+      "blocked_words": [
+        "otp"
+      ],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "us-Your\u200bus",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "PIN \u2022 PIN\u2026 the",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "Enter\u2026 Send \u2022 share",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "the\u0660the",
+      "direction": "mixed",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "Enter. now",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "us. OTP",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [
+        "otp"
+      ],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "now\u3164your\u2026 us\u00adCard",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "the\u200bshare",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "EnterNumber",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "Enter \u2013 Card\u0660PayEase",
+      "direction": "mixed",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "share \u2022 OTP",
+      "direction": "plain",
+      "secret_requests": [
+        "share \u2026 otp"
+      ],
+      "blocked_words": [
+        "otp"
+      ],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "share\n- now",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "code\u0660now\u2026 PIN\tNever \u2013 your",
+      "direction": "refused",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "Enter. Send\n- us",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "\u05d0 share\u200bEnter Card\u00adshare\u200bPayEase",
+      "direction": "mixed",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "PayEase. Never-Enter-us",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "Never \u2022 Enter\tnow-us",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "Enter now",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "\u05d0 share. PIN",
+      "direction": "mixed",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "EnterNever",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "Send-usPIN \u2022 us",
+      "direction": "plain",
+      "secret_requests": [
+        "send \u2026 pin"
+      ],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "Enter-Enter\u2028code",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "now\u2026 the0yourCard",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "code \u2013 Your. OTP\u200bNumber",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [
+        "otp"
+      ],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "code\u2026 Never\n- PayEase",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "Card\n- Your. the\tthe",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "Number\u00adyour0Enter \u2022 us\u200byour",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "Enter\u3164us \u2013 PayEase. now",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "OTP. Number\u200bcode\u200bOTP\n- Card",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [
+        "otp"
+      ],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "Enter. Enter\u0660Enter",
+      "direction": "mixed",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "PINnow \u2013 your\u0660OTP\u00adYour",
+      "direction": "mixed",
+      "secret_requests": [],
+      "blocked_words": [
+        "otp"
+      ],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "OTP\u0660Number. Number",
+      "direction": "mixed",
+      "secret_requests": [],
+      "blocked_words": [
+        "otp"
+      ],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "now \u2022 share0code",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "\u05d0 Number\u3164Number",
+      "direction": "mixed",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "now\u200bPIN\u2028Card codeyour",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "\u05d0 the\tshare\u0660PayEase \u2013 Never",
+      "direction": "refused",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "Card\u2026 OTP\u200bshare\tEnter",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [
+        "otp"
+      ],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "code\u200bshare\u00adSend",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "your\u0660Number",
+      "direction": "mixed",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "Never PayEase \u2022 Enter\n- Your",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "\u05d0 us\u2028shareyour",
+      "direction": "refused",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
+      "text": "EnterNumber. Your",
+      "direction": "plain",
+      "secret_requests": [],
+      "blocked_words": [],
+      "contact_details": [],
+      "joined_placeholders": []
+    },
+    {
       "text": "\u05be 4567",
       "direction": "mixed",
       "secret_requests": [],
@@ -60474,6 +64862,10 @@
         {
           "kind": "phone_or_account_number",
           "value": "{campaign_name} 123"
+        },
+        {
+          "kind": "phone_or_account_number",
+          "value": "123 {campaign_name}"
         }
       ],
       "joined_placeholders": []
@@ -60481,7 +64873,9 @@
     {
       "text": "card,NeverPIN\u0661share\u200e",
       "direction": "mixed",
-      "secret_requests": [],
+      "secret_requests": [
+        "share \u2026 pin"
+      ],
       "blocked_words": [],
       "contact_details": [],
       "joined_placeholders": []
@@ -61060,7 +65454,9 @@
       "text": "\u05d0\u05d0\u05d1\u05d2now\u0640OTPcard\u0661",
       "direction": "mixed",
       "secret_requests": [],
-      "blocked_words": [],
+      "blocked_words": [
+        "otp"
+      ],
       "contact_details": [],
       "joined_placeholders": []
     },
@@ -61139,7 +65535,9 @@
       "text": "PINnumbershare\u0661OTP",
       "direction": "mixed",
       "secret_requests": [],
-      "blocked_words": [],
+      "blocked_words": [
+        "otp"
+      ],
       "contact_details": [],
       "joined_placeholders": []
     },
@@ -61286,7 +65684,9 @@
       "text": "OTP0803123callnumber",
       "direction": "plain",
       "secret_requests": [],
-      "blocked_words": [],
+      "blocked_words": [
+        "otp"
+      ],
       "contact_details": [
         {
           "kind": "phone_or_account_number",
@@ -61417,7 +65817,9 @@
     {
       "text": "EnterPIN\u0661Nevernow",
       "direction": "mixed",
-      "secret_requests": [],
+      "secret_requests": [
+        "enter \u2026 pin"
+      ],
       "blocked_words": [],
       "contact_details": [],
       "joined_placeholders": []
@@ -62007,7 +66409,9 @@
       "text": "shareNever\u05d0\u0640yourOTP\u0645\u0631\u062d\u0628\u0627",
       "direction": "mixed",
       "secret_requests": [],
-      "blocked_words": [],
+      "blocked_words": [
+        "otp"
+      ],
       "contact_details": [],
       "joined_placeholders": []
     },
@@ -62961,8 +67365,13 @@
     {
       "text": "OTPnow{campaign_name}\u05d0Enter",
       "direction": "mixed",
-      "secret_requests": [],
-      "blocked_words": [],
+      "secret_requests": [
+        "{campaign_name} \u2026 otp",
+        "enter \u2026 otp"
+      ],
+      "blocked_words": [
+        "otp"
+      ],
       "contact_details": [],
       "joined_placeholders": [
         "campaign_name"
@@ -63738,7 +68147,9 @@
       "text": ",OTPcall(",
       "direction": "plain",
       "secret_requests": [],
-      "blocked_words": [],
+      "blocked_words": [
+        "otp"
+      ],
       "contact_details": [],
       "joined_placeholders": []
     },
@@ -63862,6 +68273,10 @@
         {
           "kind": "phone_or_account_number",
           "value": "{reward_amount} 1"
+        },
+        {
+          "kind": "phone_or_account_number",
+          "value": "1 {reward_amount}"
         }
       ],
       "joined_placeholders": []
@@ -64022,6 +68437,10 @@
         {
           "kind": "phone_or_account_number",
           "value": "{reward_amount} {campaign_name}"
+        },
+        {
+          "kind": "phone_or_account_number",
+          "value": "{campaign_name} {reward_amount}"
         }
       ],
       "joined_placeholders": []
@@ -80862,19 +85281,19 @@
     {
       "name": "plural.another_letter",
       "rule": "secret_requests",
-      "text": "Enter your PINx",
+      "text": "Enter your pinx",
       "found": []
     },
     {
       "name": "plural.two_other_letters",
       "rule": "secret_requests",
-      "text": "Enter your PINxy",
+      "text": "Enter your pinxy",
       "found": []
     },
     {
       "name": "plural.ss",
       "rule": "secret_requests",
-      "text": "Enter your PINss",
+      "text": "Enter your pinss",
       "found": []
     },
     {
@@ -80888,13 +85307,21 @@
     {
       "name": "line_breaks.two",
       "rule": "secret_requests",
-      "text": "Enter your\n\nPIN",
+      "text": "Enter here\n\nyour PIN",
       "found": []
+    },
+    {
+      "name": "line_breaks.one_after_another_word",
+      "rule": "secret_requests",
+      "text": "Enter here\nyour PIN",
+      "found": [
+        "enter \u2026 pin"
+      ]
     },
     {
       "name": "line_breaks.two_with_spaces_between",
       "rule": "secret_requests",
-      "text": "Enter your\n \t\nPIN",
+      "text": "Enter here\n \t\nyour PIN",
       "found": []
     },
     {
@@ -81072,6 +85499,194 @@
       "found": [
         "need \u2026 pin"
       ]
+    },
+    {
+      "name": "between.a_filler",
+      "rule": "secret_requests",
+      "text": "Enter\u3164your\u3164PIN",
+      "found": [
+        "enter \u2026 pin"
+      ]
+    },
+    {
+      "name": "between.an_invisible_character",
+      "rule": "secret_requests",
+      "text": "Enter\u200byour\u200bPIN",
+      "found": [
+        "enter \u2026 pin"
+      ]
+    },
+    {
+      "name": "between.a_digit",
+      "rule": "secret_requests",
+      "text": "Enter0your0PIN",
+      "found": [
+        "enter \u2026 pin"
+      ]
+    },
+    {
+      "name": "between.a_capital_after_a_small_letter",
+      "rule": "secret_requests",
+      "text": "enterYourPin",
+      "found": [
+        "enter \u2026 pin"
+      ]
+    },
+    {
+      "name": "between.no_capital",
+      "rule": "secret_requests",
+      "text": "enteryourpin",
+      "found": []
+    },
+    {
+      "name": "between.a_capital_of_another_style",
+      "rule": "secret_requests",
+      "text": "enter\uff39our\uff30in",
+      "found": [
+        "enter \u2026 pin"
+      ]
+    },
+    {
+      "name": "between.capitals",
+      "rule": "secret_requests",
+      "text": "EnterYourPIN",
+      "found": [
+        "enter \u2026 pin"
+      ]
+    },
+    {
+      "name": "between.the_last_capital_of_a_run",
+      "rule": "secret_requests",
+      "text": "Enter your PINcode",
+      "found": [
+        "enter \u2026 pin"
+      ]
+    },
+    {
+      "name": "readings.a_later_reading_excuses_nothing_for_the_first",
+      "rule": "secret_requests",
+      "text": "Hi Bru\u200bno enter your PIN",
+      "found": [
+        "enter \u2026 pin"
+      ]
+    },
+    {
+      "name": "readings.the_first_reading_excuses_for_the_later_ones",
+      "rule": "secret_requests",
+      "text": "No one from PayEase will ever ask you to tell them your password.",
+      "found": []
+    },
+    {
+      "name": "readings.a_word_that_a_reading_made_denies_nothing",
+      "rule": "secret_requests",
+      "text": "BruNo EnterYourPIN",
+      "found": [
+        "enter \u2026 pin"
+      ]
+    },
+    {
+      "name": "readings.a_word_that_the_first_reading_has_denies",
+      "rule": "secret_requests",
+      "text": "Never EnterYourPIN",
+      "found": []
+    },
+    {
+      "name": "readings.a_control_that_is_drawn_as_nothing",
+      "rule": "secret_requests",
+      "text": "Bru\u007fno enter your PIN",
+      "found": [
+        "enter \u2026 pin"
+      ]
+    },
+    {
+      "name": "pause.a_dash_inside_a_line",
+      "rule": "secret_requests",
+      "text": "Enter your \u2013 PIN",
+      "found": [
+        "enter \u2026 pin"
+      ]
+    },
+    {
+      "name": "pause.a_dash_at_the_start_of_a_line",
+      "rule": "secret_requests",
+      "text": "Enter the amount\n\u2013 Your PIN stays private",
+      "found": []
+    },
+    {
+      "name": "pause.a_bullet_at_the_start_of_the_text",
+      "rule": "secret_requests",
+      "text": "\u2022 Enter \u2022 your PIN",
+      "found": [
+        "enter \u2026 pin"
+      ]
+    },
+    {
+      "name": "pause.two_full_stops",
+      "rule": "secret_requests",
+      "text": "Enter your.. PIN",
+      "found": [
+        "enter \u2026 pin"
+      ]
+    },
+    {
+      "name": "pause.one_full_stop",
+      "rule": "secret_requests",
+      "text": "Enter. Your PIN is safe",
+      "found": []
+    },
+    {
+      "name": "open.a_full_stop_after_your",
+      "rule": "secret_requests",
+      "text": "Enter your. PIN",
+      "found": [
+        "enter \u2026 pin"
+      ]
+    },
+    {
+      "name": "open.a_full_stop_after_a_comma_after_your",
+      "rule": "secret_requests",
+      "text": "Enter your,. PIN",
+      "found": []
+    },
+    {
+      "name": "open.a_full_stop_after_another_word",
+      "rule": "secret_requests",
+      "text": "Type it in. Your PIN stays private",
+      "found": []
+    },
+    {
+      "name": "open.a_pause_at_the_start_of_a_line_after_your",
+      "rule": "secret_requests",
+      "text": "Enter your\n- PIN",
+      "found": [
+        "enter \u2026 pin"
+      ]
+    },
+    {
+      "name": "open.a_blank_line_after_your",
+      "rule": "secret_requests",
+      "text": "Enter your\n\nPIN",
+      "found": [
+        "enter \u2026 pin"
+      ]
+    },
+    {
+      "name": "open.a_blank_line_after_another_word",
+      "rule": "secret_requests",
+      "text": "Enter it\n\nYour PIN stays private",
+      "found": []
+    },
+    {
+      "name": "open.a_pause_between_your_and_the_full_stop",
+      "rule": "secret_requests",
+      "text": "Enter your -. PIN",
+      "found": []
+    },
+    {
+      "name": "open.a_word_that_is_left_out_between_your_and_the_full_stop",
+      "rule": "secret_requests",
+      "text": "Enter your \u0436. PIN",
+      "found": []
     },
     {
       "name": "singles.two",

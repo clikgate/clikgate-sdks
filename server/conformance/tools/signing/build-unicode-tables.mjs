@@ -12,6 +12,9 @@
 //   node build-unicode-tables.mjs --download          fetch the pinned files into a temporary folder and build
 //   node build-unicode-tables.mjs --ucd <folder>      build from files already fetched
 //   node build-unicode-tables.mjs --ucd <folder> --check   fail when the checked-in files differ
+//   … --tables-only                                    leave the top-level domains as they are (the root zone's
+//                                                      list changes every day, and the pinned one can't be
+//                                                      fetched again once it has)
 //
 // This is not part of `npm run vectors`: the tables change only when someone decides to move to a newer Unicode
 // version or a newer list of top-level domains, and then every port takes the new tables with the new vectors.
@@ -23,7 +26,7 @@ import { fileURLToPath } from 'node:url';
 
 export const UNICODE_VERSION = '18.0.0';
 /** Raised whenever the tables change. A signer reports it, so servers on different tables can be told apart. */
-export const TABLE_VERSION = 2;
+export const TABLE_VERSION = 3;
 
 const SOURCES = {
   'UnicodeData.txt': { url: `https://www.unicode.org/Public/${UNICODE_VERSION}/ucd/UnicodeData.txt`, sha256: '0736451de439ae7baf1425136617da495e09ee5afbe6e394374db7009ea08950' },
@@ -37,6 +40,7 @@ const SOURCES = {
 
 const args = process.argv.slice(2);
 const check = args.includes('--check');
+const tablesOnly = args.includes('--tables-only');
 let folder = args.includes('--ucd') ? args[args.indexOf('--ucd') + 1] : null;
 if (folder === null || folder === undefined) {
   if (!args.includes('--download')) {
@@ -45,6 +49,7 @@ if (folder === null || folder === undefined) {
   }
   folder = mkdtempSync(join(tmpdir(), 'clikgate-ucd-'));
   for (const [name, source] of Object.entries(SOURCES)) {
+    if (tablesOnly && name === 'tlds-alpha-by-domain.txt') continue;
     const response = await fetch(source.url);
     if (!response.ok) throw new Error(`${source.url} answered ${response.status}`);
     writeFileSync(join(folder, name), Buffer.from(await response.arrayBuffer()));
@@ -96,11 +101,52 @@ const characters = new Map();
 }
 
 const ignorable = new Set();
+// Capitals and small letters, of every script that has the two: where a capital follows a small letter, two
+// words that were written without a space part ("EnterYourPIN")
+const capitals = new Set();
+const smallLetters = new Set();
+const PROPERTIES = { Default_Ignorable_Code_Point: ignorable, Uppercase: capitals, Lowercase: smallLetters };
 for (const line of lines(read('DerivedCoreProperties.txt'))) {
   const [range, property] = line.split(';').map((item) => item.trim());
-  if (property !== 'Default_Ignorable_Code_Point') continue;
+  const into = PROPERTIES[property];
+  if (into === undefined) continue;
   const [low, high] = range.split('..').map((item) => parseInt(item, 16));
-  for (let point = low; point <= (high ?? low); point += 1) ignorable.add(point);
+  for (let point = low; point <= (high ?? low); point += 1) into.add(point);
+}
+for (let point = 0; point < 0x80; point += 1) {
+  if (capitals.has(point) !== (point >= 0x41 && point <= 0x5a) || smallLetters.has(point) !== (point >= 0x61 && point <= 0x7a)) throw new Error('the letters below U+0080 are not A to Z and a to z');
+}
+const inSet = (set) => {
+  const out = [];
+  for (const point of Array.from(set).sort((a, b) => a - b)) {
+    if (point < 0x80) continue;
+    const tail = out[out.length - 1];
+    if (tail !== undefined && tail[1] === point - 1) tail[1] = point;
+    else out.push([point, point]);
+  }
+  return out;
+};
+// The Hangul fillers are among them, and are not invisible in the way the others are: a screen draws each as a
+// blank as wide as a letter. They are read as the space they are drawn as, and so are not dropped
+const FILLERS = [0x115f, 0x1160, 0x3164, 0xffa0];
+for (const point of FILLERS) {
+  if (!ignorable.has(point)) throw new Error(`U+${point.toString(16)} is no longer a default ignorable code point`);
+  ignorable.delete(point);
+}
+// What a screen draws nothing for and the Unicode data does not call ignorable: the controls from U+0080 to
+// U+009F (U+0085 excepted, which is a line break) and the interlinear annotation characters. They are dropped
+// like the invisible characters, so a word that one of them stands in is the word a reader sees. (U+007F, the
+// one such character below U+0080, is dropped by the folding itself.)
+const UNDRAWN = [
+  [0x80, 0x84],
+  [0x86, 0x9f],
+  [0xfff9, 0xfffb],
+];
+for (const [low, high] of UNDRAWN) {
+  for (let point = low; point <= high; point += 1) {
+    if (ignorable.has(point)) throw new Error(`U+${point.toString(16)} is a default ignorable code point now`);
+    ignorable.add(point);
+  }
 }
 
 /**
@@ -224,6 +270,7 @@ function byName(name) {
 function step(point) {
   if (point < 0x80) return point >= 0x41 && point <= 0x5a ? [point + 0x20] : null;
   if (ignorable.has(point)) return [];
+  if (FILLERS.includes(point)) return [0x20];
   const entry = characters.get(point);
   if (entry === undefined) return null;
   // Hangul syllables come apart by arithmetic, in the folding itself
@@ -347,9 +394,27 @@ for (let point = 0x80; point <= 0x10ffff; point += 1) {
   else rightToLeft.push([point, point]);
 }
 
+// How a screen sets every other code point, by its bidirectional class and by nothing else: a letter of any
+// script from the left (class L), a European digit as a digit (EN), a mark with what it stands on (NSM).
+// Everything that is in none of these and not right-to-left is neutral. What a character is read as (the folding
+// table) says nothing about where a screen puts it
+const byClass = (wanted) => {
+  const out = [];
+  for (let point = 0x80; point <= 0x10ffff; point += 1) {
+    if (bidiOf(point) !== wanted) continue;
+    const tail = out[out.length - 1];
+    if (tail !== undefined && tail[1] === point - 1) tail[1] = point;
+    else out.push([point, point]);
+  }
+  return out;
+};
+const leftToRight = byClass('L');
+const europeanNumbers = byClass('EN');
+const nonspacingMarks = byClass('NSM');
+
 // TOP-LEVEL DOMAINS
 
-const tldLines = read('tlds-alpha-by-domain.txt').split('\n');
+const tldLines = tablesOnly ? ['# Version 0'] : read('tlds-alpha-by-domain.txt').split('\n');
 const tldVersion = /Version (\d+)/.exec(tldLines[0])?.[1] ?? '';
 const tlds = tldLines
   .slice(1)
@@ -428,7 +493,7 @@ export const UNICODE_VERSION = '${UNICODE_VERSION}';
 /** Raised whenever a table changes. */
 export const TABLE_VERSION = ${TABLE_VERSION};
 
-${constant('FOLD_REMOVE_TEXT', 'Code points that are dropped (hex ranges): invisible characters, direction marks, variation selectors, tags.', pairs(remove))}
+${constant('FOLD_REMOVE_TEXT', 'Code points that are dropped (hex ranges): invisible characters, direction marks, variation selectors, tags, and the controls a screen draws nothing for.', pairs(remove))}
 ${constant(
   'FOLD_MAP_TEXT',
   'What each other code point is read as: `code point=code point+code point`. Decomposed, look-alikes to the Latin letter or digit they stand for, lowercase, digits of every script to 0-9. A code point that isn’t listed stays as it is.',
@@ -441,6 +506,11 @@ ${constant(
   'What a screen sets from right to left (hex ranges): every code point of bidirectional class R, AL or AN, without the direction marks.',
   pairs(rightToLeft),
 )}
+${constant('LEFT_TO_RIGHT_TEXT', 'What a screen sets from left to right, from U+0080 up (hex ranges): every code point of bidirectional class L.', pairs(leftToRight))}
+${constant('EUROPEAN_NUMBERS_TEXT', 'What a screen sets as a digit, from U+0080 up (hex ranges): every code point of bidirectional class EN.', pairs(europeanNumbers))}
+${constant('NONSPACING_MARKS_TEXT', 'What a screen sets with the character it stands on (hex ranges): every code point of bidirectional class NSM.', pairs(nonspacingMarks))}
+${constant('CAPITALS_TEXT', 'Capitals, from U+0080 up (hex ranges): every code point with the Uppercase property.', pairs(inSet(capitals)))}
+${constant('SMALL_LETTERS_TEXT', 'Small letters, from U+0080 up (hex ranges): every code point with the Lowercase property.', pairs(inSet(smallLetters)))}
 `;
 
 const tldFile = `// GENERATED by server/conformance/tools/signing/build-unicode-tables.mjs from the root zone's list of top-level
@@ -455,7 +525,7 @@ ${constant('UNICODE_TLDS_TEXT', 'The top-level domains of other scripts, in thei
 
 const src = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..', 'signing', 'src');
 let stale = 0;
-for (const [name, text] of [
+for (const [name, text] of tablesOnly ? [['unicode-data.ts', unicodeFile]] : [
   ['unicode-data.ts', unicodeFile],
   ['tlds.ts', tldFile],
 ]) {
@@ -469,5 +539,6 @@ for (const [name, text] of [
 }
 if (stale > 0) process.exit(1);
 console.log(
-  `${check ? 'up to date' : 'wrote'}: Unicode ${UNICODE_VERSION}, table ${TABLE_VERSION}: ${map.size} folded code points, ${remove.length} removed ranges, ${marks.length} mark ranges, ${separators.length} separator ranges, ${rightToLeft.length} right-to-left ranges; ${tlds.length} top-level domains (${unicodeTlds.length} in other scripts), list ${tldVersion}`,
+  `${check ? 'up to date' : 'wrote'}: Unicode ${UNICODE_VERSION}, table ${TABLE_VERSION}: ${map.size} folded code points, ${remove.length} removed ranges, ${marks.length} mark ranges, ${separators.length} separator ranges, ${rightToLeft.length} right-to-left ranges` +
+    (tablesOnly ? '; the list of top-level domains was left as it is' : `; ${tlds.length} top-level domains (${unicodeTlds.length} in other scripts), list ${tldVersion}`),
 );

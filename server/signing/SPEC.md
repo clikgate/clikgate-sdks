@@ -612,7 +612,7 @@ the document of the request with its `not_after` written in (section 4). The sig
 and those texts are what is stored and delivered. No other answer has that key. `signer` is `{"core", "sdk", "mode", "rules",
 "tables"}`: the versions of the core and of the SDK it runs in, the mode, `built-in` or `sha256:<hex>` of the
 settings (section 9), and the version of the tables the text rules use (`<unicode_version>-<table_version>` of
-`data.json`, such as `18.0.0-2`). The `id` of an answer to a request whose `id` can't be read is `""`.
+`data.json`, such as `18.0.0-3`). The `id` of an answer to a request whose `id` can't be read is `""`.
 
 **What Clikgate does with a `signed` answer.** For a preview it takes each text of `signed_documents` in place
 of the document it sent, after checking that the two are the same document but for `not_after`, and that the
@@ -1180,8 +1180,10 @@ A text is folded before anything is looked for in it, so that capitals, accents,
 digits of every script compare as one thing. Folding uses the table of `fold.json` and nothing else: no
 normalisation and no case mapping of the runtime. For each character, in order:
 
-1. below U+0080: `A` to `Z` become `a` to `z`; every other character stays;
-2. in a range of `remove`: it is dropped (invisible characters, direction marks, variation selectors, tags);
+1. below U+0080: `A` to `Z` become `a` to `z`; U+007F is dropped; every other character stays;
+2. in a range of `remove`: it is dropped (invisible characters, direction marks, variation selectors, tags,
+   and the controls that a screen draws nothing for: U+0080 to U+009F without U+0085, which is a line break,
+   and U+FFF9 to U+FFFB);
 3. from U+AC00 to U+D7A3, a Hangul syllable: it comes apart by arithmetic. With `i` its distance from U+AC00,
    it becomes U+1100 + `i div 588`, U+1161 + `(i mod 588) div 28` and, when `i mod 28` isn't 0,
    U+11A7 + `i mod 28`;
@@ -1194,12 +1196,18 @@ were typed in doesn't matter.
 (small capitals, enclosed and squared letters, mathematical alphabets, letters of other scripts that copy
 Latin ones), lowercases, and turns the digits and numerals of every script into `0` to `9`. It also reads a few
 signs as the ASCII sign or letter they are drawn as: an upright stroke of any script as `|`, a character drawn
-as an exclamation mark as `!`, a circle as `o`, and the full stops U+3002 and U+FF61, which a browser takes for
-the dot of a web address, as `.`. The letters a Hangul syllable comes apart into are never look-alikes, so a
+as an exclamation mark as `!`, a circle as `o`, the full stops U+3002 and U+FF61, which a browser takes for
+the dot of a web address, as `.`, and the four Hangul fillers (U+115F, U+1160, U+3164, U+FFA0), which a screen
+draws as a blank as wide as a letter, as a space. The letters a Hangul syllable comes apart into are never look-alikes, so a
 syllable and the same syllable typed letter by letter fold alike, and folding a folded text changes nothing.
 The table was made once from the Unicode data of `unicode_version` and is then fixed: a character that isn't
 in it is kept as it is, whatever a newer runtime knows about it. The pair `<unicode_version>-<table_version>`
 names the tables, and a signer reports it (7.2).
+
+**Folding apart.** One reading of a text (11.3) folds it a second way: the same steps, except that a character
+that is dropped (U+007F, or one of `remove`) leaves a space when the last character of the result so far is a
+word character (11.3). A reader sees nothing where such a character stands; two words that it holds together
+are one word in the text as folded and two in the text folded apart, and both are read.
 
 ### 11.2 The order a screen shows
 
@@ -1210,7 +1218,10 @@ than they were sent in. The rules read a text in every order a screen may show i
 
 - `refused`: the text holds a character of `direction_overrides` (the embeddings, the overrides and the
   isolates, U+202A to U+202E and U+2066 to U+2069: they nest, and no reading follows them), or a character of
-  `direction_marks` (U+061C, U+200E, U+200F) and no character of `right_to_left`. Such a text is refused
+  `direction_marks` (U+061C, U+200E, U+200F) and no character of `right_to_left`; or a character of
+  `right_to_left` together with a character of `line_controls` (a tab, U+000B, U+000C, U+001C to U+001F,
+  U+0085, U+2028, U+2029) or with a carriage return that no line feed follows: screens differ in whether
+  such a character parts a line, so the orders below would not be the ones shown. Such a text is refused
   (`text_direction`) and no other text rule looks at it: what the rules would read is not what is shown;
 - `mixed`: it holds a character of `right_to_left`, with or without a direction mark. `right_to_left` is every
   code point of bidirectional class R, AL or AN (punctuation, Arabic-Indic digits, and the code points of
@@ -1223,11 +1234,13 @@ to `z` is *left*, a digit is a *digit*, anything else is *neutral*. For a charac
 these that holds:
 
 1. it is of `right_to_left` or of `right_to_left_marks`: *right*;
-2. it is U+200E: *left*;
-3. its folded form (11.1, of that one character) holds a letter `a` to `z`, or a character from U+0080 that is
-   in neither `separators` nor `marks`: *left*;
-4. its folded form isn't empty and holds nothing but `0` to `9`: a *digit*;
-5. otherwise *neutral*.
+2. it is U+200E, or of `left_to_right` (every code point of bidirectional class L): *left*;
+3. it is of `european_numbers` (class EN): a *digit*;
+4. otherwise *neutral*.
+
+A screen sets a character by its class and by nothing else. What a character is read as (11.1) says nothing
+about where it is put: a multiplication sign is read as an `x` and set like a sign, a superscript two is a
+digit, and a Cyrillic letter that is read as a `3` is a letter.
 
 **A placeholder** here is `{`, one of the five names of `placeholders`, and `}`, in the text as it was sent.
 Every character of it is neutral whatever it is, and it stays whole wherever a line is taken apart: a phone
@@ -1238,8 +1251,9 @@ characters like any other.
 The **first strong character** of a line is its first left or right character. Going through the line from
 its start, every character gets a **side**: a left character the left; a right character the right; a digit
 the side of the last left or right character before it, or, with none before it, of the line's first strong
-character, or the left when the line has none; a character of `marks` that isn't the first of its line the
-side of the character before it (which may be none); every other neutral character none.
+character, or the left when the line has none; a character of `nonspacing_marks` (class NSM) that isn't the
+first of its line the side of the character before it (which may be none), whatever its own kind; every
+other neutral character none.
 
 A **part** is a longest stretch that starts and ends with a character that has a side, and in which every
 character that has a side has the same one. What stands before the first part, between two parts and after the
@@ -1253,8 +1267,11 @@ follow it.
 To **turn** a line is to put its parts and gaps in reverse order, and the units of each gap in reverse order
 too: what stands between two parts runs the other way with them. (A part keeps its own order, or is mirrored,
 as the table below says.) So in a line that is turned, a placeholder that was sent after a word and before a
-full stop stands after that full stop and before the word, which is where a phone shows the value. A line
-with fewer than two parts is never turned.
+full stop stands after that full stop and before the word, which is where a phone shows the value.
+
+A line with no part is never turned, and a line with one part only in this case: its part is a right part,
+and the order is one from the left. A screen sets such a line from the right, so what was sent before the
+part is shown after it (`{first_name_of_referrer} ؟` is shown as `؟ {first_name_of_referrer}`).
 
 **A right part, mirrored.** For an eye that reads from the left, a right part is taken as a screen sets it.
 Take its units. A unit is a digit when it is no placeholder and its first character is a digit of any script
@@ -1303,8 +1320,19 @@ a placeholder matches the same placeholder in a text, so an allowed phrase may h
   directly after it (`3.5`, `U.S.A`, `your.pin`). Every such character up to the next word ends the same part,
   and when any of them is one of `question_marks`, every word of that part is in a question (`PIN!?` as much as
   `PIN?!`).
+- A full stop that stands directly next to another full stop ends nothing: two or three of them are a pause
+  (folding writes an ellipsis as three).
+- A character of `pauses` (a hyphen, the dashes U+2013 to U+2015, the bullets and the middle dot) ends a
+  sentence part only as the first character of its line that is no space or tab: there it starts an item of a
+  list. Anywhere else a reader reads on over it ("Enter your – PIN"), and it ends nothing.
 - Two or more line breaks (`line_breaks`; a carriage return and its line feed are one) with nothing but spaces
   and tabs between them end a sentence part. One line break is a space.
+- **Nothing ends a sentence part directly after a word of `open_words`** (`your`, `our`, `my`, `the`, `their`,
+  `votre`, `vos`, `notre`, `nos`: words that never end a sentence), that is, when that word is the last word
+  before and nothing but spaces, tabs and line breaks stands between: no character of `clause_ends` ("Enter
+  your. PIN"), no pause at the start of a line, no blank line. The word is compared without its marks. A
+  placeholder is no such word, and a word that is left out (a word of marks only, a single foreign character
+  in the Latin reading) stands between like a sign.
 - A character of `commas` puts a comma between the words around it.
 
 **The Latin reading.** A **foreign character** is a word character from U+0080 that isn't in `marks`. In the
@@ -1319,9 +1347,20 @@ to read, in this order:
 1. the text as it was sent, in full;
 2. for a `plain` text that holds a foreign character: the text as it was sent, in the Latin reading;
 3. for a `mixed` text: each order from the left (11.2), folded, in the Latin reading; then each order from the
-   right, folded, in full.
+   right, folded, in full;
+4. the text **set apart**, when it folds apart (11.1) to another text than the text as sent folds to: points 1
+   to 3 again for it, each folding done apart.
 
-Each of them is read in up to four ways, in this order:
+**Set apart.** Words that are written without a space are parted where a reader parts them. Going through
+the text as it was sent, a space is put before a capital that directly follows a small letter
+(`EnterYourPIN` is `Enter Your PIN`), and before and after a capital that directly follows a capital and is
+directly followed by a small letter (`PINcode` is `PI N code`, `PINCode` is `PIN C ode`: that capital may end
+one word or start the next, and a word in two or three pieces is still found, below). A capital is `A` to `Z`
+or a character of `capitals`; a small letter is `a` to `z` or a character of `small_letters`: the letters of
+every script and every style that has the two. Folding apart then parts what an invisible character holds
+together.
+
+Each of them is read in up to six ways, in this order:
 
 1. with a run of `inner_signs` characters (`@ $ ! | ( )`) taken as part of a word when a letter `a` to `z` or
    a digit stands directly before and after the run (`p@ss`, `p!n`, `passw()rd`);
@@ -1329,7 +1368,30 @@ Each of them is read in up to four ways, in this order:
    marks aside, whatever stands between them, a placeholder excepted) joined into one word (`p i n`, `o.t.p`),
    when there is such a run;
 3. when the first way has a word that holds a character of `inner_signs`: with those characters as separators;
-4. this again with the one-character words joined, when there is such a run.
+4. this again with the one-character words joined, when there is such a run;
+5. when the first way has a word, no placeholder, that without its marks holds a digit and a character that is
+   no digit: with the characters of `inner_signs` as separators, and with a word also ending wherever a digit
+   and a word character that is neither a digit nor a mark meet (`enter0your` is `enter`, `0`, `your`; `pin4`
+   is `pin`, `4`). The digits of every script are `0` to `9` after folding;
+6. this again with the one-character words joined, when there is such a run.
+
+**Orders, places, and the words a reader sees.** Two readings are readings of one **order** when both read
+the text as it was sent, or both read the same order of 11.2 (the first from the left, the second from the
+left, the first from the right, and so on), whether of the text as sent or of the text set apart. The **first
+reading** of an order is the first way of the first of these texts: for the text as sent it reads in full,
+for an order from the left in the Latin reading.
+
+The **place** of a word is the number of word characters that stand before it in its order, and its **length**
+the number of its own; a placeholder counts as one word character, a sign inside a word as none, and a word
+that is left out (a word of marks only, a single foreign character in the Latin reading) is counted like any
+other. Every reading of one order has the same word characters in the same sequence, so a place names the
+same character in each of them.
+
+The first reading cuts a text where a reader sees it cut: at its spaces and its signs. A word of a later
+reading is **a reader's word** when the first reading of its order has a word at the same place with the
+same length. Any other word the reading **made**: it parted a word at a sign, a digit, a capital or an
+invisible character, or joined single letters into it. A made word is found as a secret word, a request
+word or a blocked word like any other; it is never a word of a strictly compared list (below).
 
 **List entries.** An entry is folded and split into words like a text in full, in its first way, so a sign
 between two letters belongs to the entry's word. An entry without a word is ignored, and of two entries with
@@ -1353,8 +1415,11 @@ An entry matches at a word when each of its words matches in turn, all inside on
 - **unspaced** entries are used for blocked words only (11.5).
 
 Some lists are compared **strictly**: a plain entry by the word without its marks (`bare`), an exact entry
-marks and all, with no look-alikes, no plural, no joining and no placeholder. These are the allowed phrases and
-every list of 11.4 other than `requests`, `after` and the secret words.
+marks and all, with no look-alikes, no plural, no joining and no placeholder, and never with a word that a
+reading made. These are the allowed phrases and every list of 11.4 other than `requests`, `after` and the
+secret words: the lists that excuse. What excuses a request must be words a reader sees: in `Bruno enter your
+PIN` with an invisible character after `Bru`, the reading that parts the name finds a `no`, and a reader
+doesn't.
 
 ### 11.4 Requests for secrets (`secret_request`)
 
@@ -1409,12 +1474,30 @@ a word is always the first in list order that matches there. So a secret of seve
 word only when no secret before it in the lists matches there. "Tẹ ibí láti pín" passes, and "Enter your
 pín", an English request, doesn't.
 
-**Excuses.** A request of point 2 or 3 passes when a group that found it, at the same word of the same
-reading, finds one of the four excuses. Below, the request **starts** at the first word of its request entry
-(point 3: of its secret) and **ends** after its secret (point 3: after its `after` entry).
+**The same request in two readings.** A request is named by its order (11.3) and by two places: where its
+request entry starts and where its secret starts (point 1: where its placeholder stands, and that it is of
+point 1; point 3: where its secret starts, and that it is of point 3). What another reading of that order, or
+another group, finds under the same name is the same request.
+
+**Excuses.** A request of point 2 or 3 passes when one of the four excuses below holds for it:
+
+- when the first reading of its order finds the request: in that reading, for a group that finds it there.
+  What a later reading makes of the same request changes nothing, either way: an excuse that only a later
+  reading finds is made of words no reader sees, and a later reading that parts a name in two (`PayEase`)
+  or joins `'s a` into one word loses an excuse that is there;
+- otherwise: in any later reading, for a group that finds it there. A word that the reading made is no word
+  of a list that excuses (11.3): `BruNo EnterYourPIN` and `#NeverShareYourPIN` are refused, `Never
+  EnterYourPIN` and `Never share your P.I.N` pass.
+
+Below, the request **starts** at the first word of its request entry (point 3: of its secret) and **ends**
+after its secret (point 3: after its `after` entry).
 
 1. **It is inside an allowed phrase:** the words from its start to its end lie within one match of an entry of
-   `allowed_phrases`.
+   `allowed_phrases`. Allowed phrases are looked for in the first reading of each order and in no other. A
+   request of any reading of that order lies within a match when its first word starts at or after the place
+   where the match's first word starts, and its last word ends at or before the place where the match's last
+   word ends (place plus length). So `#EnterYourPIN` is allowed by the phrase `#EnterYourPIN`, and not by
+   `enter your PIN`. This holds for a request of point 1 too.
 2. **It is negated,** and its first word isn't in a question.
 3. **It is someone else's, in a warning.**
 4. **It says what the reader needs.**
@@ -1515,10 +1598,11 @@ your PIN" is that agent's request). So it must start its clause, which it does w
 the reader needs in another way ("remember you will need your PIN", with nothing before "you" that starts a
 clause) is refused, and belongs among the allowed phrases.
 
-Each request that isn't excused is reported once, in the order found: the readings in their order; in a
-reading the requests of point 1, then for each group those of point 2 and those of point 3, each by where
-they stand. A request found by two groups at the same word of the same reading is reported as the first group
-found it.
+Each request that isn't excused is reported once, in the order found: the readings in their order (11.3: the
+text as sent with its orders, then the text set apart with its orders); in a reading the requests of point
+1, then for each group those of point 2 and those of point 3, each by where they stand. A request that was
+found before, by another group or in an earlier reading, is reported as it was first found, and two requests
+that are reported with the same words are reported once.
 
 The Yoruba, Hausa and Igbo lists are starter lists: requests, negations and the words of one verb group, and
 none of the lists about who asks. No word rule finds a request written in an image, spelt out digit by digit,
@@ -1528,7 +1612,10 @@ spread over two texts, or phrased in a way the lists don't know: see section 19.
 
 `text.blocked_words` are the organisation's own entries that may never appear, matched as in 11.3 in every
 reading. An occurrence whose words lie inside one match of an allowed phrase doesn't count; other occurrences
-in the same text do. An unspaced entry is looked for anywhere in the words of the first reading of the text
+in the same text do. As in 11.4, allowed phrases are looked for in the first reading of each order, and an
+occurrence of any reading of that order lies inside a match by the places of its words: `Your PayEase PIN`
+is allowed by the phrase `PayEase PIN` in the reading that parts the name too, and `transactionPIN` is
+allowed by `transactionPIN` and not by `transaction PIN`. An unspaced entry is looked for anywhere in the words of the first reading of the text
 as it was sent (without their marks) run together, after every occurrence of each unspaced allowed phrase,
 taken in list order, has been replaced in that run by a space: what stood on the two sides of an allowed
 phrase does not join. The entries found are reported in the order of the list, each once.
@@ -2166,6 +2253,16 @@ phone shows them, in most of the ways letters can be dressed. They don't find:
 - a look-alike that no table lists; a word cut into four pieces or more, or into three with a middle piece of
   more than three characters; a letter of another script used as a hyphen between words when it stands by
   itself between spaces and is longer than one character;
+- words written together with nothing between them and no capital ("enteryourpin"): a reading parts glued
+  words at a capital, a digit, a sign or an invisible character, and nowhere else. The other way round, a
+  warning whose words are glued ("#NeverShareYourPIN") is refused, because the words that excuse must be
+  words a reader sees: allow it as a phrase;
+- a request and its secret in two sentences ("Enter it here. Your PIN is all we need"). A full stop after a
+  word that never ends a sentence ("Enter your. PIN") and a dash or an ellipsis inside a line end nothing;
+  a full stop anywhere else does;
+- a character that a font has no shape for. The rules read the invisible characters and the controls that a
+  screen draws nothing for as nothing, and once more as a space; what a phone draws for a character that
+  nobody is assigned to, or for one of a private-use area, they don't know;
 - a secret spelt out digit by digit, a request spread over two texts or two blocks, and anything in an image;
 - in the contact rule: a number whose groups are parted by letters or by more than three signs; a count with
   commas, or an amount next to a currency, of up to nine digits; a name on a network written without its `@`
@@ -2174,7 +2271,15 @@ phone shows them, in most of the ways letters can be dressed. They don't find:
 - what a screen shows when a line breaks: a signer reads every line whole, in the orders of 11.2, which are
   those of a phone that follows 6.4. Those orders say where the letters, the digits and the filled-in values
   of a line stand. They don't say on which side of a word a bracket or another sign that a screen mirrors is
-  drawn: such a sign stays with the part or the gap it was sent in.
+  drawn: such a sign stays with the part or the gap it was sent in;
+- every rule of the Unicode bidirectional algorithm. 11.2 is a model of it: it sets every character by its
+  class, cuts a line into parts and turns the line. It does not follow the algorithm's rules for a number
+  with its signs and its currency next to right-to-left letters, for a sign between two directions, or for
+  brackets that pair; a text engine that does may show the signs of such a line, and a number inside a
+  right-to-left part, in another place than any of the orders read. A text that mixes directions and holds a
+  tab, a separator or a lone carriage return is refused rather than guessed at. An organisation that sends
+  right-to-left texts and can't accept the rest uses approval mode, where a person sees the message as a
+  phone shows it.
 
 The Yoruba, Hausa and Igbo lists are starter lists and need a native speaker's review, and so do the English
 and French lists of who asks and what a warning is. A word that a language writes with a mark, and that is a

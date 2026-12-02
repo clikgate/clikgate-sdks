@@ -4,6 +4,7 @@
 // (no normalisation, no case mapping, no character classes), so every port gives the same answer for the same
 // text, on every runtime.
 import {
+  CAPITALS,
   CLAUSE_ENDS,
   COMMAS,
   CONDITION_REACH,
@@ -13,16 +14,22 @@ import {
   DIGIT_LETTERS,
   DIRECTION_MARKS,
   DIRECTION_OVERRIDES,
+  EUROPEAN_NUMBERS,
   FOLD_MAP,
   FOLD_REMOVE,
   INNER_SIGNS,
   JOINED_MIDDLE,
+  LEFT_TO_RIGHT,
   LEFT_TO_RIGHT_MARK,
   LINE_BREAKS,
+  LINE_CONTROLS,
   LINE_ENDS,
   MARKS,
   NEGATION_REACH,
+  NONSPACING_MARKS,
   NUMBER_JOINERS,
+  OPEN_WORDS,
+  PAUSES,
   PLACEHOLDERS,
   PLACEHOLDER_SIGNS,
   PLACEHOLDER_SOFT_SIGNS,
@@ -38,6 +45,7 @@ import {
   SECRET_WORDS,
   SEPARATORS,
   SKELETON,
+  SMALL_LETTERS,
   SPACES,
   TOP_LEVEL_DOMAINS,
   UNICODE_TOP_LEVEL_DOMAINS,
@@ -60,21 +68,26 @@ function text(codePoints: readonly number[]): string {
 
 /**
  * Folds a text for matching, one code point at a time, with the folding table and nothing else:
- * 1. a code point of `FOLD_REMOVE` is dropped (invisible characters, direction marks, variation selectors);
+ * 1. a code point of `FOLD_REMOVE`, or U+007F, is dropped (invisible characters, direction marks, variation
+ *    selectors, and the controls a screen draws nothing for);
  * 2. a Hangul syllable comes apart into its letters, by arithmetic;
  * 3. any other code point is replaced by what `FOLD_MAP` gives for it, or kept when it isn't there. The table
  *    takes composed letters apart, reads look-alikes as the Latin letter or digit they stand for, lowercases, and
  *    turns the digits of every script into `0` to `9`;
  * 4. in every run of marks, the marks are put in ascending order, so the order they were typed in doesn't matter.
+ *
+ * With `apart`, a dropped code point that follows a word character leaves a space: the reading in which two
+ * words that an invisible character holds together are two words.
  */
-export function fold(value: string): string {
+export function fold(value: string, apart = false): string {
   const out: number[] = [];
   for (const char of value) {
     const codePoint = char.codePointAt(0) as number;
-    if (codePoint < 0x80) {
+    if (codePoint < 0x7f) {
       out.push(codePoint >= 0x41 && codePoint <= 0x5a ? codePoint + 0x20 : codePoint);
-    } else if (inRanges(codePoint, FOLD_REMOVE)) {
-      continue;
+    } else if (codePoint === 0x7f || inRanges(codePoint, FOLD_REMOVE)) {
+      const last = out[out.length - 1];
+      if (apart && last !== undefined && isWordPoint(last)) out.push(0x20);
     } else if (codePoint >= 0xac00 && codePoint <= 0xd7a3) {
       const index = codePoint - 0xac00;
       out.push(0x1100 + Math.floor(index / 588), 0x1161 + Math.floor((index % 588) / 28));
@@ -99,6 +112,41 @@ export function fold(value: string): string {
     i = end;
   }
   return text(out);
+}
+
+/** True for a code point that is part of a word in a folded text: `a` to `z`, a digit, or anything from U+0080 that isn't a separator. */
+function isWordPoint(codePoint: number): boolean {
+  if (codePoint < 0x80) return (codePoint >= 0x61 && codePoint <= 0x7a) || (codePoint >= 0x30 && codePoint <= 0x39);
+  return !inRanges(codePoint, SEPARATORS);
+}
+
+/**
+ * A text with its glued words set apart, before it is folded: a space where a small letter is followed by a
+ * capital ("EnterYourPIN"), and on both sides of the last capital of a run of capitals that a small letter
+ * follows ("PINcode", "PINCode": the capital may end the first word or start the second). A capital and a small
+ * letter are what the tables `CAPITALS` and `SMALL_LETTERS` say, in every script and every style of letter.
+ */
+export function capitalsApart(value: string): string {
+  const chars = Array.from(value);
+  const upper = (char: string | undefined): boolean => {
+    if (char === undefined) return false;
+    const codePoint = char.codePointAt(0) as number;
+    return codePoint < 0x80 ? codePoint >= 0x41 && codePoint <= 0x5a : inRanges(codePoint, CAPITALS);
+  };
+  const lower = (char: string | undefined): boolean => {
+    if (char === undefined) return false;
+    const codePoint = char.codePointAt(0) as number;
+    return codePoint < 0x80 ? codePoint >= 0x61 && codePoint <= 0x7a : inRanges(codePoint, SMALL_LETTERS);
+  };
+  let out = '';
+  for (let i = 0; i < chars.length; i += 1) {
+    const char = chars[i] as string;
+    const last = upper(char) && upper(chars[i - 1]) && lower(chars[i + 1]);
+    if (upper(char) && (lower(chars[i - 1]) || last)) out += ' ';
+    out += char;
+    if (last) out += ' ';
+  }
+  return out;
 }
 
 /** A folded text without its marks. */
@@ -127,14 +175,18 @@ export type TextDirection = 'plain' | 'mixed' | 'refused';
 export function textDirection(value: string): TextDirection {
   let marks = false;
   let rightToLeft = false;
-  for (const char of value) {
-    const codePoint = char.codePointAt(0) as number;
+  let controls = false;
+  const points = Array.from(value, (char) => char.codePointAt(0) as number);
+  for (let i = 0; i < points.length; i += 1) {
+    const codePoint = points[i] as number;
+    // A carriage return is a line end only with its line feed: by itself screens differ on it
+    if (codePoint === 0x0d ? points[i + 1] !== 0x0a : LINE_CONTROLS.includes(codePoint)) controls = true;
     if (codePoint < 0x590) continue;
     if (DIRECTION_OVERRIDES.includes(codePoint)) return 'refused';
     if (DIRECTION_MARKS.includes(codePoint)) marks = true;
     else if (inRanges(codePoint, RIGHT_TO_LEFT)) rightToLeft = true;
   }
-  if (rightToLeft) return 'mixed';
+  if (rightToLeft) return controls ? 'refused' : 'mixed';
   return marks ? 'refused' : 'plain';
 }
 
@@ -174,22 +226,12 @@ function kindOf(codePoint: number): Kind {
   }
   const known = kinds.get(codePoint);
   if (known !== undefined) return known;
+  // By its bidirectional class and by nothing else: what a character is read as says nothing about where a
+  // screen puts it
   let kind: Kind = NEUTRAL;
-  if (codePoint === LEFT_TO_RIGHT_MARK) kind = LEFT;
-  else if (RIGHT_TO_LEFT_MARKS.includes(codePoint) || inRanges(codePoint, RIGHT_TO_LEFT)) kind = RIGHT;
-  else {
-    // By what it is read as: a letter of any script is set from the left, and so is a sign that is read as one
-    let letter = false;
-    let digits = true;
-    let any = false;
-    for (const char of fold(String.fromCodePoint(codePoint))) {
-      any = true;
-      const point = char.codePointAt(0) as number;
-      if (char < '0' || char > '9') digits = false;
-      if ((char >= 'a' && char <= 'z') || (point >= 0x80 && !inRanges(point, SEPARATORS) && !isMark(point))) letter = true;
-    }
-    kind = !any ? NEUTRAL : letter ? LEFT : digits ? DIGIT : NEUTRAL;
-  }
+  if (RIGHT_TO_LEFT_MARKS.includes(codePoint) || inRanges(codePoint, RIGHT_TO_LEFT)) kind = RIGHT;
+  else if (codePoint === LEFT_TO_RIGHT_MARK || inRanges(codePoint, LEFT_TO_RIGHT)) kind = LEFT;
+  else if (inRanges(codePoint, EUROPEAN_NUMBERS)) kind = DIGIT;
   kinds.set(codePoint, kind);
   return kind;
 }
@@ -220,7 +262,7 @@ function segmentsOf(line: readonly number[], spans: Uint8Array, offset: number):
   let last: Kind = first === NEUTRAL ? LEFT : first;
   for (let i = 0; i < line.length; i += 1) {
     const point = line[i] as number;
-    if (i > 0 && point >= 0x300 && isMark(point)) sides[i] = sides[i - 1] as number;
+    if (i > 0 && point >= 0x300 && inRanges(point, NONSPACING_MARKS)) sides[i] = sides[i - 1] as number;
     else if (sides[i] === DIGIT) sides[i] = last;
     else if (sides[i] !== NEUTRAL) last = sides[i] as Kind;
   }
@@ -347,8 +389,11 @@ export function displayOrders(value: string): DisplayOrders {
       if (segment.side === NEUTRAL) return turn ? turnedGap(stretch, marked) : stretch;
       return mirror && segment.side === RIGHT ? mirrored(stretch, marked) : stretch;
     };
+    // A line of one part has nothing to put in another order but what stands around the part. A screen sets a
+    // line whose one part runs from the right from the right: what was sent before the part is shown after it
+    const alone = parts === 1 && segments.some((segment) => segment.side === RIGHT);
     const write = (target: number[], turn: boolean, mirror: boolean): void => {
-      if (turn && parts >= 2) for (let i = segments.length - 1; i >= 0; i -= 1) target.push(...piece(segments[i] as Segment, true, mirror));
+      if (turn && (parts >= 2 || (mirror && alone))) for (let i = segments.length - 1; i >= 0; i -= 1) target.push(...piece(segments[i] as Segment, true, mirror));
       else for (const segment of segments) target.push(...piece(segment, false, mirror));
     };
     write(out[0] as number[], first === RIGHT, true);
@@ -397,6 +442,19 @@ interface Token {
   question: boolean;
   /** The name of the placeholder this word is: a place a phone fills in, and no word of the text. */
   placeholder?: string;
+  /**
+   * How many word characters of the text stand before this word (a placeholder counts as one). Two readings of
+   * one text cut it into words differently; this says where a word stands whatever the cut.
+   */
+  offset: number;
+  /** How many word characters the word has (a placeholder: one). */
+  size: number;
+  /**
+   * The first reading of the same order has no word that starts here with as many characters: this reading
+   * made the word (it parted one at a capital, a digit, a sign or an invisible character, or joined single
+   * letters into it). A reader may not see it as a word, so it is no word of a strictly compared list.
+   */
+  cut?: boolean;
 }
 
 /** One past the `}` of the placeholder that starts at `at` (`{`, one of the five names, `}`), with its name; else null. */
@@ -427,8 +485,13 @@ function isForeign(char: string): boolean {
  *   script, and a word of one such letter is no word. So a letter of another script that stands between two
  *   words like a hyphen parts them and nothing more.
  * - A placeholder (`{campaign_name}`) is one word, which matches no entry: what a phone puts there is not known.
+ * - With `digits`: a word also ends where a letter and a digit meet (`enter0your` is three words).
+ * - A character of `PAUSES` (a hyphen, a dash, a bullet) ends a sentence part only as the first character of
+ *   its line. A full stop next to another full stop is a pause too. And nothing ends a sentence part directly
+ *   after a word of `OPEN_WORDS`, with only spaces and line breaks between: no mark ("Enter your. PIN"), no
+ *   pause at the start of a line, no blank line.
  */
-function tokens(folded: string, keepSigns: boolean, latin = false): Token[] {
+function tokens(folded: string, keepSigns: boolean, latin = false, digits = false): Token[] {
   const chars = Array.from(folded);
   const out: Token[] = [];
   let current = '';
@@ -437,6 +500,15 @@ function tokens(folded: string, keepSigns: boolean, latin = false): Token[] {
   let pendingComma = false;
   let clauseStart = 0;
   let lineBreaks = 0;
+  // Whether the last character of the word being read that is no mark was a digit
+  let digit: boolean | null = null;
+  // True until the first character of a line that is no space
+  let lineStart = true;
+  // True while nothing but spaces has been met since the last word
+  let afterWord = false;
+  // The word characters met so far, and how many stood before the word being read
+  let seen = 0;
+  let wordStart = 0;
   const flush = (): void => {
     if (current === '') return;
     const bare = withoutMarks(current);
@@ -444,11 +516,13 @@ function tokens(folded: string, keepSigns: boolean, latin = false): Token[] {
     for (const _ of bare) length += 1;
     if (bare !== '' && !(latin && foreign && length === 1)) {
       if (pendingBreak) clauseStart = out.length;
-      out.push({ raw: current, bare, key: skeleton(bare), single: bare.length === 1 && isAsciiWord(bare), breakBefore: pendingBreak && out.length > 0, commaBefore: pendingComma && out.length > 0, question: false });
+      out.push({ raw: current, bare, key: skeleton(bare), single: bare.length === 1 && isAsciiWord(bare), breakBefore: pendingBreak && out.length > 0, commaBefore: pendingComma && out.length > 0, question: false, offset: wordStart, size: seen - wordStart });
       pendingBreak = false;
       pendingComma = false;
-    }
+      afterWord = true;
+    } else afterWord = false;
     current = '';
+    digit = null;
   };
   for (let i = 0; i < chars.length; i += 1) {
     const char = chars[i] as string;
@@ -457,10 +531,13 @@ function tokens(folded: string, keepSigns: boolean, latin = false): Token[] {
       flush();
       const word = `{${filled.name}}`;
       if (pendingBreak) clauseStart = out.length;
-      out.push({ raw: word, bare: word, key: word, single: false, breakBefore: pendingBreak && out.length > 0, commaBefore: pendingComma && out.length > 0, question: false, placeholder: filled.name });
+      out.push({ raw: word, bare: word, key: word, single: false, breakBefore: pendingBreak && out.length > 0, commaBefore: pendingComma && out.length > 0, question: false, placeholder: filled.name, offset: seen, size: 1 });
+      seen += 1;
       pendingBreak = false;
       pendingComma = false;
       lineBreaks = 0;
+      lineStart = false;
+      afterWord = false;
       i = filled.end - 1;
       continue;
     }
@@ -470,8 +547,17 @@ function tokens(folded: string, keepSigns: boolean, latin = false): Token[] {
         if (current !== '' && other !== foreign) flush();
         foreign = other;
       }
+      if (digits && !isMark(char.codePointAt(0) as number)) {
+        // A letter after a digit, or a digit after a letter, starts a new word
+        const now = isDigit(char);
+        if (current !== '' && digit !== null && digit !== now) flush();
+        digit = now;
+      }
+      if (current === '') wordStart = seen;
+      seen += 1;
       current += char;
       lineBreaks = 0;
+      lineStart = false;
       continue;
     }
     if (keepSigns && INNER_SIGNS.includes(char) && isAsciiWord(chars[i - 1])) {
@@ -484,15 +570,27 @@ function tokens(folded: string, keepSigns: boolean, latin = false): Token[] {
       }
     }
     flush();
+    // The last word is one that never ends a sentence, and nothing but spaces and line breaks came after it
+    const open = afterWord && OPEN_WORDS.includes((out[out.length - 1] as Token).bare);
     if (LINE_BREAKS.includes(char)) {
       // A carriage return and its line feed are one line break
       if (!(char === '\n' && chars[i - 1] === '\r')) lineBreaks += 1;
-      if (lineBreaks >= 2) pendingBreak = true;
+      if (lineBreaks >= 2 && !open) pendingBreak = true;
+      lineStart = true;
       continue;
     }
     if (SPACES.includes(char)) continue;
     lineBreaks = 0;
-    if (CLAUSE_ENDS.includes(char) && !(isWordChar(chars[i - 1]) && isWordChar(chars[i + 1]))) {
+    afterWord = false;
+    if (PAUSES.includes(char)) {
+      // A hyphen, a dash or a bullet starts an item of a list at the start of a line, and is a pause anywhere else
+      if (lineStart && !open) pendingBreak = true;
+      lineStart = false;
+      continue;
+    }
+    lineStart = false;
+    const ellipsis = char === '.' && (chars[i - 1] === '.' || chars[i + 1] === '.');
+    if (CLAUSE_ENDS.includes(char) && !(isWordChar(chars[i - 1]) && isWordChar(chars[i + 1])) && !ellipsis && !open) {
       pendingBreak = true;
       if (QUESTION_MARKS.includes(char)) for (let j = clauseStart; j < out.length; j += 1) (out[j] as Token).question = true;
     } else if (COMMAS.includes(char)) {
@@ -512,7 +610,8 @@ function joinedSingles(plain: readonly Token[]): Token[] | null {
     const first = run[0];
     if (first !== undefined && run.length >= 2) {
       const bare = run.map((token) => token.bare).join('');
-      out.push({ ...first, raw: run.map((token) => token.raw).join(''), bare, key: skeleton(bare), single: false });
+      const last = run[run.length - 1] as Token;
+      out.push({ ...first, raw: run.map((token) => token.raw).join(''), bare, key: skeleton(bare), single: false, size: last.offset + last.size - first.offset });
       joined = true;
     } else out.push(...run);
     run = [];
@@ -533,12 +632,16 @@ function readingsOf(folded: string, latin: boolean, into: Token[][]): void {
   const kept = tokens(folded, true, latin);
   const base: Token[][] = [kept];
   let signs = false;
+  let lettersAndDigits = false;
   for (const token of kept) {
     for (const sign of INNER_SIGNS) {
       if (token.raw.includes(sign)) signs = true;
     }
+    if (token.placeholder === undefined && /[0-9]/.test(token.bare) && /[^0-9]/.test(token.bare)) lettersAndDigits = true;
   }
   if (signs) base.push(tokens(folded, false, latin));
+  // A word of letters and digits is also read with a word ending wherever the two meet ("enter0your")
+  if (lettersAndDigits) base.push(tokens(folded, false, latin, true));
   for (const stream of base) {
     into.push(stream);
     const joined = joinedSingles(stream);
@@ -563,26 +666,59 @@ function hasForeign(folded: string): boolean {
 function streamsOf(prepared: PreparedText): Token[][] {
   if (prepared.streams !== null) return prepared.streams as Token[][];
   const streams: Token[][] = [];
-  readingsOf(prepared.folded, false, streams);
-  if (prepared.direction === 'mixed') {
-    const orders = ordersOf(prepared);
-    for (const folded of orders.fromLeft) readingsOf(folded, true, streams);
-    for (const folded of orders.fromRight) readingsOf(folded, false, streams);
-  } else if (hasForeign(prepared.folded)) {
-    readingsOf(prepared.folded, true, streams);
+  // Which order of the text each reading reads: the same words stand at the same place in every reading of one order
+  const families: string[] = [];
+  const read = (folded: string, latin: boolean, family: string): void => {
+    readingsOf(folded, latin, streams);
+    while (families.length < streams.length) families.push(family);
+  };
+  const mixed = prepared.direction === 'mixed';
+  const texts: Array<{ folded: string; orders: DisplayOrders | null }> = [{ folded: prepared.folded, orders: mixed ? ordersOf(prepared) : null }];
+  // The same text with its glued words set apart: at a capital, and where an invisible character stands
+  const apart = capitalsApart(prepared.value);
+  const foldedApart = fold(apart, true);
+  if (foldedApart !== prepared.folded) texts.push({ folded: foldedApart, orders: mixed ? foldedOrders(apart, true) : null });
+  for (const item of texts) {
+    read(item.folded, false, 'sent');
+    if (item.orders !== null) {
+      item.orders.fromLeft.forEach((folded, index) => read(folded, true, `left ${index}`));
+      item.orders.fromRight.forEach((folded, index) => read(folded, false, `right ${index}`));
+    } else if (hasForeign(item.folded)) {
+      read(item.folded, true, 'sent');
+    }
   }
+  // The first reading of each order says which words a reader sees: a word of a later reading that it doesn't
+  // cut the same way was made by that reading
+  const firsts = new Map<string, number>();
+  const cuts = new Map<string, Set<string>>();
+  streams.forEach((stream, index) => {
+    const family = families[index] as string;
+    let seen = cuts.get(family);
+    if (seen === undefined) {
+      seen = new Set<string>();
+      for (const token of stream) seen.add(`${token.offset}:${token.size}`);
+      cuts.set(family, seen);
+      firsts.set(family, index);
+      return;
+    }
+    for (const token of stream) if (!seen.has(`${token.offset}:${token.size}`)) token.cut = true;
+  });
   prepared.streams = streams;
+  prepared.families = families;
+  prepared.firsts = firsts;
   return streams;
+}
+
+/** The orders a screen shows a text in, each folded. */
+function foldedOrders(value: string, apart: boolean): DisplayOrders {
+  const orders = displayOrders(value);
+  return { fromLeft: orders.fromLeft.map((item) => fold(item, apart)), fromRight: orders.fromRight.map((item) => fold(item, apart)) };
 }
 
 /** The orders a screen shows a text in, each folded. Empty for a text without right-to-left characters. */
 function ordersOf(prepared: PreparedText): DisplayOrders {
   if (prepared.orders === null) {
-    if (prepared.direction !== 'mixed') prepared.orders = { fromLeft: [], fromRight: [] };
-    else {
-      const orders = displayOrders(prepared.value);
-      prepared.orders = { fromLeft: orders.fromLeft.map(fold), fromRight: orders.fromRight.map(fold) };
-    }
+    prepared.orders = prepared.direction === 'mixed' ? foldedOrders(prepared.value, false) : { fromLeft: [], fromRight: [] };
   }
   return prepared.orders;
 }
@@ -597,6 +733,10 @@ export interface PreparedText {
   /** @internal */
   streams: unknown[] | null;
   /** @internal */
+  families: string[];
+  /** @internal */
+  firsts: Map<string, number>;
+  /** @internal */
   orders: DisplayOrders | null;
 }
 
@@ -604,7 +744,7 @@ export function prepareText(value: string): PreparedText {
   const folded = fold(value);
   let foldedLength = 0;
   for (const _ of folded) foldedLength += 1;
-  return { value, folded, direction: textDirection(value), foldedLength, streams: null, orders: null };
+  return { value, folded, direction: textDirection(value), foldedLength, streams: null, families: [], firsts: new Map(), orders: null };
 }
 
 const prepared = (value: string | PreparedText): PreparedText => (typeof value === 'string' ? prepareText(value) : value);
@@ -778,16 +918,16 @@ class WordSet {
   }
 
   has(token: Token | undefined): boolean {
-    return token !== undefined && (this.bares.has(token.bare) || this.raws.has(token.raw));
+    return token !== undefined && token.cut !== true && (this.bares.has(token.bare) || this.raws.has(token.raw));
   }
 }
 
-/** True when the words of a strictly compared entry stand at `at`, inside one sentence part. */
+/** True when the words of a strictly compared entry stand at `at`, inside one sentence part. A word that the reading made is none of them. */
 function strictAt(stream: readonly Token[], at: number, item: Entry): boolean {
   if (at < 0 || at + item.bares.length > stream.length) return false;
   for (let j = 0; j < item.bares.length; j += 1) {
     const token = stream[at + j] as Token;
-    if (j > 0 && token.breakBefore) return false;
+    if (token.cut === true || (j > 0 && token.breakBefore)) return false;
     if (item.kind === 'exact' ? token.raw !== item.raws[j] : token.bare !== item.bares[j]) return false;
   }
   return true;
@@ -808,19 +948,45 @@ export function wordList(blocked: readonly string[], allowedPhrases: readonly st
   return { blocked: new Index(list.filter((item) => item.kind !== 'unspaced')), blockedOrder: list, allowed: entries(allowedPhrases) };
 }
 
-/** The ranges of words that stand inside an allowed phrase. */
-function allowedRanges(stream: readonly Token[], list: WordList): Array<[number, number]> {
+/**
+ * Where the allowed phrases stand in the first reading of an order: for each match, the place of its first
+ * character and the place after its last. Allowed phrases are looked for in that reading and in no other: it
+ * is the one that cuts the text where a reader sees it cut.
+ */
+function allowedPlaces(stream: readonly Token[], list: WordList): Array<[number, number]> {
   const covered: Array<[number, number]> = [];
   for (const phrase of list.allowed) {
     if (phrase.kind === 'unspaced') continue;
     for (let i = 0; i + phrase.bares.length <= stream.length; i += 1) {
-      if (strictAt(stream, i, phrase)) covered.push([i, i + phrase.bares.length]);
+      if (!strictAt(stream, i, phrase)) continue;
+      const last = stream[i + phrase.bares.length - 1] as Token;
+      covered.push([(stream[i] as Token).offset, last.offset + last.size]);
     }
   }
   return covered;
 }
 
-const inside = (from: number, to: number, covered: ReadonlyArray<[number, number]>): boolean => covered.some(([low, high]) => from >= low && to <= high);
+/** The allowed places of each order of a text, made when first asked for. */
+function placesOf(text: PreparedText, streams: readonly Token[][], list: WordList): (family: string) => Array<[number, number]> {
+  const made = new Map<string, Array<[number, number]>>();
+  return (family) => {
+    let places = made.get(family);
+    if (places === undefined) {
+      places = allowedPlaces(streams[text.firsts.get(family) as number] as Token[], list);
+      made.set(family, places);
+    }
+    return places;
+  };
+}
+
+/** True when the words from `from` up to `to` of a reading stand inside one match of an allowed phrase. */
+const inside = (stream: readonly Token[], from: number, to: number, covered: ReadonlyArray<[number, number]>): boolean => {
+  if (covered.length === 0 || to <= from) return false;
+  const last = stream[to - 1] as Token;
+  const low = (stream[from] as Token).offset;
+  const high = last.offset + last.size;
+  return covered.some(([start, end]) => low >= start && high <= end);
+};
 
 /**
  * The blocked words in a text, as they are written in the list, in the list's order. An occurrence that lies
@@ -828,18 +994,21 @@ const inside = (from: number, to: number, covered: ReadonlyArray<[number, number
  */
 export function blockedWords(value: string | PreparedText, list: WordList): string[] {
   if (list.blockedOrder.length === 0) return [];
-  const streams = streamsOf(prepared(value));
+  const text = prepared(value);
+  const streams = streamsOf(text);
+  // An occurrence counts unless its words stand inside an allowed phrase of the first reading of its order
+  const places = placesOf(text, streams, list);
   const hit = new Set<Entry>();
-  for (const stream of streams) {
-    const covered = allowedRanges(stream, list);
+  streams.forEach((stream, index) => {
+    const covered = places(text.families[index] as string);
     for (let at = 0; at < stream.length; at += 1) {
       for (const item of list.blocked.candidates(stream, at, true)) {
         if (hit.has(item)) continue;
         const end = wordsEnd(stream, at, item, true);
-        if (end >= 0 && !inside(at, end, covered)) hit.add(item);
+        if (end >= 0 && !inside(stream, at, end, covered)) hit.add(item);
       }
     }
-  }
+  });
   // For scripts written without spaces: the text's words run together, with allowed phrases cut out of it
   const unspaced = list.blockedOrder.filter((item) => item.kind === 'unspaced');
   if (unspaced.length > 0) {
@@ -1284,16 +1453,25 @@ function readersOwn(group: RequestGroup, stream: readonly Token[], at: number, w
  */
 export function secretRequests(value: string | PreparedText, rules: SecretRequestRules, list: WordList): string[] {
   if (rules.groups.length === 0) return [];
-  const streams = streamsOf(prepared(value));
-  // Each request found, by where it stands; it is excused when any language that has this request word excuses it
-  const found = new Map<string, { value: string; excused: boolean }>();
-  const note = (key: string, written: string, isExcused: boolean): void => {
-    const earlier = found.get(key);
-    if (earlier === undefined) found.set(key, { value: written, excused: isExcused });
-    else if (isExcused) earlier.excused = true;
-  };
+  const text = prepared(value);
+  const streams = streamsOf(text);
+  // Each request found, by the order it is read in and where its words stand there: two readings of one order
+  // cut the same characters into words differently, and find the same request at the same place. What the
+  // first reading of an order finds, it alone excuses: it cuts the text where a reader sees it cut. What only
+  // later readings find is excused when one of them excuses it (any language that has this request word), and
+  // there a word that the reading made is no word of a list that is compared strictly
+  const found = new Map<string, { value: string; excused: boolean; first: boolean }>();
+  const places = placesOf(text, streams, list);
   for (let index = 0; index < streams.length; index += 1) {
     const stream = streams[index] as Token[];
+    const family = text.families[index] as string;
+    const first = text.firsts.get(family) === index;
+    const note = (key: string, written: string, isExcused: boolean): void => {
+      const earlier = found.get(key);
+      if (earlier === undefined) found.set(key, { value: written, excused: isExcused, first });
+      else if (isExcused && (first || !earlier.first)) earlier.excused = true;
+    };
+    const place = (at: number): number => (stream[at] as Token).offset;
     // Where each secret word starts, with where it ends: the first entry of the list that matches there
     const secretsAt = new Map<number, { end: number; written: string; marked: string | null }>();
     for (let at = 0; at < stream.length; at += 1) {
@@ -1306,7 +1484,7 @@ export function secretRequests(value: string | PreparedText, rules: SecretReques
       }
     }
     if (secretsAt.size === 0) continue;
-    const covered = allowedRanges(stream, list);
+    const covered = places(family);
     // A value a phone fills in is not signed and may be any few words: it is read as a word that asks. Nothing
     // excuses it but an allowed phrase, since the value may as well end one sentence and start the next
     for (let at = 0; at < stream.length; at += 1) {
@@ -1316,7 +1494,7 @@ export function secretRequests(value: string | PreparedText, rules: SecretReques
         if ((stream[start] as Token).breakBefore) break;
         const secret = secretsAt.get(start);
         if (secret === undefined) continue;
-        note(`${index}:${at}:value`, `{${name}} … ${secret.written}`, inside(at, secret.end, covered));
+        note(`${family}:${place(at)}:value`, `{${name}} … ${secret.written}`, inside(stream, at, secret.end, covered));
         break;
       }
     }
@@ -1325,7 +1503,7 @@ export function secretRequests(value: string | PreparedText, rules: SecretReques
       // `at` is where the request starts, `words` the words of its entry (for a request that follows its secret:
       // of the secret, and the reader's own need is then no excuse), `to` the end of everything it is made of
       const excused = (at: number, words: readonly Span[], to: number, entry: boolean): boolean =>
-        inside(at, to, covered) || (!(stream[at] as Token).question && negated(group, stream, at, requests)) || reported(group, stream, at, words, to) || (entry && readersOwn(group, stream, at, words));
+        inside(stream, at, to, covered) || (!(stream[at] as Token).question && negated(group, stream, at, requests)) || reported(group, stream, at, words, to) || (entry && readersOwn(group, stream, at, words));
       for (let at = 0; at < stream.length; at += 1) {
         const bestEnd = requests.ends[at] as number;
         const best = requests.entries[at];
@@ -1334,13 +1512,13 @@ export function secretRequests(value: string | PreparedText, rules: SecretReques
         // one is reported: nothing more is looked for at this word. When an allowed phrase excused the
         // placeholder's own, the entry counts like any other
         let known = false;
-        for (let j = at; j < bestEnd && !known; j += 1) known = (stream[j] as Token).placeholder !== undefined && found.get(`${index}:${j}:value`)?.excused === false;
+        for (let j = at; j < bestEnd && !known; j += 1) known = (stream[j] as Token).placeholder !== undefined && found.get(`${family}:${place(j)}:value`)?.excused === false;
         if (known) continue;
         for (let start = bestEnd; start <= bestEnd + REQUEST_REACH && start < stream.length; start += 1) {
           if (start > at && (stream[start] as Token).breakBefore) break;
           const secret = secretsAt.get(start);
           if (secret === undefined || (secret.marked !== null && group.ownMarked.has(secret.marked))) continue;
-          note(`${index}:${at}`, `${best.written} … ${secret.written}`, excused(at, requests.pieces[at] ?? [[at, bestEnd]], secret.end, true));
+          note(`${family}:${place(at)}:${place(start)}`, `${best.written} … ${secret.written}`, excused(at, requests.pieces[at] ?? [[at, bestEnd]], secret.end, true));
           break;
         }
       }
@@ -1359,7 +1537,7 @@ export function secretRequests(value: string | PreparedText, rules: SecretReques
             }
           }
           if (matched === null) continue;
-          note(`${index}:${start}:after`, `${secret.written} … ${matched.written}`, excused(start, [[start, secret.end]], end, false));
+          note(`${family}:${place(start)}:after`, `${secret.written} … ${matched.written}`, excused(start, [[start, secret.end]], end, false));
           break;
         }
       }
