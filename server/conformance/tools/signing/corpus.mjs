@@ -490,6 +490,9 @@ function edges() {
   contact('time.the_last_minute_of_the_day', 'Open 08:00-23:59', []);
   contact('time.the_twenty_fourth_hour', 'Open 08:00-24:00', [number('08:00-24:00')]);
   contact('time.the_sixtieth_minute', 'Open 08:00-17:60', [number('08:00-17:60')]);
+  contact('time.an_hour_of_three_digits', 'Open 008:00-017:00', [number('008:00-017:00')]);
+  contact('time.minutes_of_one_digit', 'Open 08:5:5-17:5:5', [number('08:5:5-17:5:5')]);
+  contact('time.hours_and_minutes_of_two_digits', 'Open 08:05:05-17:05:05', []);
   // A date's parts may be parted by whatever parts the groups of a number, but not by a bracket
   contact('date.other_signs_between_its_parts', 'From 01 -- 12 -- 2026', []);
   contact('date.a_bracket_between_its_parts', 'Open 12 (31) 2026', [number('12 (31) 2026')]);

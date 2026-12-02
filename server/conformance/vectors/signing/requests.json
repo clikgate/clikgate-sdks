@@ -1,5 +1,5 @@
 {
-  "description": "Signing requests (SPEC.md, \"Signing requests\", \"Checks before signing\", \"Approval\", \"The signing route\"). cases: a signer with the vector keys named in `signer` (by slot), the settings `signer.settings` (null: the built-in rules), the approval callback's answer `signer.approve`, the clock at `signer.now`, taking requests for `signer.modes` (null: both; a server connected with a test API key takes [\"test\"]), after it handled copies of this request under each of `signer.earlier_request_ids`, then copies under its own ID with each list of documents in `signer.earlier_documents`, and after being told that `signer.revoked_key_ids` are revoked, answers `request` with exactly `response`. A request for a preview is answered with `signed_documents`: each document with the end the signer wrote into it, which is what the signatures are for. `signer.approve`: \"approved\" and \"refused\" are the callback's answers approve(documents_sha256, \"ngozi@payease.com\") and refuse(\u2026) with the documents_sha256 of the request; \"approved_earlier_for_other_documents\" is approve(64 zeros, \u2026): the hash a tool kept for other documents; \"approved_with_no_hash\" is approve with no hash at all; \"approved_without_the_documents\" is the bare word \"approved\"; \"approved_for_other_documents\" is {\"decision\": \"approved\", \"documents_sha256\": 64 zeros}; any other word is returned as it is. With `deterministic` false (ECDSA keys) the signatures differ each time: check that yours verify. `signer.sdk` and `signer.core` in a response name the implementation: here \"vectors\" and the reference core's version; `signer.tables` names the tables of data.json and fold.json. startup_lines: the start-up line; with `signer.settings_path`, the settings were read from the file at that path, which the line shows whole. route_signatures: checking a Clikgate-Signature header. route: the signing route end to end, on four set-ups: \"open\" (a request key), \"address_list\" (a request key, allowed addresses 203.0.113.0/24 and 2001:db8::/32, one trusted proxy), \"no_request_key\" (keys but no request key) and \"off\" (signing is off: no keys). A request's body is `body` (text), `body_base64` (bytes) or `body_filler` (the byte `byte` repeated `times` times). The clock is `now` and the request key `route_request_key` (not a real key; every request key matches `request_key_pattern`, a pattern for secret scanning). addresses, address_ranges, client_addresses: the address list. key_lists: one text may hold several keys, separated by commas, spaces, tabs or line breaks, and by nothing else. emails: whether a text is an email address a request may carry. chat_texts: a text from Clikgate as it is put into a chat message.",
+  "description": "Signing requests (SPEC.md, \"Signing requests\", \"Checks before signing\", \"Approval\", \"The signing route\"). cases: a signer with the vector keys named in `signer` (by slot), the settings `signer.settings` (null: the built-in rules), the approval callback's answer `signer.approve`, the clock at `signer.now` (and, where a case has `signer.now_at_signing`, at that time from the moment the approval callback is asked: a signer reads its clock again when it signs, so a preview that waited ends half an hour after that), taking requests for `signer.modes` (null: both; a server connected with a test API key takes [\"test\"]), after it handled copies of this request under each of `signer.earlier_request_ids`, then copies under its own ID with each list of documents in `signer.earlier_documents`, and after being told that `signer.revoked_key_ids` are revoked, answers `request` with exactly `response`. A request for a preview is answered with `signed_documents`: each document with the end the signer wrote into it, which is what the signatures are for. `signer.approve`: \"approved\" and \"refused\" are the callback's answers approve(documents_sha256, \"ngozi@payease.com\") and refuse(\u2026) with the documents_sha256 of the request; \"approved_earlier_for_other_documents\" is approve(64 zeros, \u2026): the hash a tool kept for other documents; \"approved_with_no_hash\" is approve with no hash at all; \"approved_without_the_documents\" is the bare word \"approved\"; \"approved_for_other_documents\" is {\"decision\": \"approved\", \"documents_sha256\": 64 zeros}; any other word is returned as it is. With `deterministic` false (ECDSA keys) the signatures differ each time: check that yours verify. `signer.sdk` and `signer.core` in a response name the implementation: here \"vectors\" and the reference core's version; `signer.tables` names the tables of data.json and fold.json. startup_lines: the start-up line; with `signer.settings_path`, the settings were read from the file at that path, which the line shows whole. route_signatures: checking a Clikgate-Signature header. route: the signing route end to end, on four set-ups: \"open\" (a request key), \"address_list\" (a request key, allowed addresses 203.0.113.0/24 and 2001:db8::/32, one trusted proxy), \"no_request_key\" (keys but no request key) and \"off\" (signing is off: no keys). A request's body is `body` (text), `body_base64` (bytes) or `body_filler` (the byte `byte` repeated `times` times). The clock is `now` and the request key `route_request_key` (not a real key; every request key matches `request_key_pattern`, a pattern for secret scanning). addresses, address_ranges, client_addresses: the address list. key_lists: one text may hold several keys, separated by commas, spaces, tabs or line breaks, and by nothing else. emails: whether a text is an email address a request may carry. chat_texts: a text from Clikgate as it is put into a chat message.",
   "now": 1796083260,
   "cases": [
     {
@@ -3241,6 +3241,83 @@
         "earlier_documents": [],
         "modes": null,
         "now": 1796086860
+      },
+      "request": {
+        "protocol": 1,
+        "id": "sgr_01JE0000000000000000000030",
+        "purpose": "preview",
+        "organization_id": "org_01JE0000000000000000000000",
+        "mode": "live",
+        "created_at": 1796083255,
+        "expires_at": 1796090460,
+        "publisher": {
+          "type": "user",
+          "id": "usr_01JE0000000000000000000020",
+          "email": "ada@payease.com",
+          "role": "marketing"
+        },
+        "approver": {
+          "type": "user",
+          "id": "usr_01JE0000000000000000000021",
+          "email": "tunde@payease.com",
+          "role": "admin"
+        },
+        "documents": [
+          "{\"apps\":\"all\",\"message\":{\"assets\":{},\"content\":{\"root\":{\"children\":[],\"id\":\"root\",\"type\":\"container\"},\"schema_version\":1},\"links\":{},\"schema_version\":1,\"translations\":{}},\"message_id\":\"iam_01JE0000000000000000000010\",\"mode\":\"live\",\"not_after\":null,\"not_before\":null,\"org\":\"org_01JE0000000000000000000000\",\"preview\":{\"device\":\"pvd_01JE0000000000000000000060\"},\"type\":\"inapp_message\",\"v\":1,\"variant\":null,\"version\":2}"
+        ],
+        "info": {
+          "message_name": "Fund your wallet"
+        }
+      },
+      "response": {
+        "protocol": 1,
+        "id": "sgr_01JE0000000000000000000030",
+        "status": "signed",
+        "signatures": [
+          [
+            {
+              "kid": "njqwrd5z7c3fhqdz",
+              "sig": "vUrEJ8trwuHmCN-6rkguS-sxEarr2NS2wiZqkq3vTagRozfgEOclHqHkW6ptA505zSdEu_9K-BKHwoTztlnLBg"
+            },
+            {
+              "kid": "j4ifijqjvixs2b3h",
+              "sig": "_hP0dW7RDpmg61bzp0E8kDTQMtSN7zqOecIEjL3EdJYyw8MbOE9vW-o9Qi1EGzYzhc6BRLnykUePbLZxA9CcAQ"
+            }
+          ]
+        ],
+        "signed_documents": [
+          "{\"apps\":\"all\",\"message\":{\"assets\":{},\"content\":{\"root\":{\"children\":[],\"id\":\"root\",\"type\":\"container\"},\"schema_version\":1},\"links\":{},\"schema_version\":1,\"translations\":{}},\"message_id\":\"iam_01JE0000000000000000000010\",\"mode\":\"live\",\"not_after\":1796088660,\"not_before\":null,\"org\":\"org_01JE0000000000000000000000\",\"preview\":{\"device\":\"pvd_01JE0000000000000000000060\"},\"type\":\"inapp_message\",\"v\":1,\"variant\":null,\"version\":2}"
+        ],
+        "signer": {
+          "core": "1.0.0",
+          "sdk": "vectors",
+          "mode": "approval",
+          "rules": "sha256:1993476b030f765dc65fb46bbcf00d76a06cbd7f5ec81f49ff40b5548c9b541a",
+          "tables": "18.0.0-3"
+        }
+      },
+      "deterministic": true
+    },
+    {
+      "name": "approval.live_preview_that_waited_for_its_answer",
+      "signer": {
+        "key": [
+          "ed25519 live key 1"
+        ],
+        "backup_key": [
+          "ed25519 backup key 1"
+        ],
+        "test_key": [
+          "ed25519 test key 1"
+        ],
+        "settings": "mode: approval\n",
+        "approve": "approved",
+        "revoked_key_ids": [],
+        "earlier_request_ids": [],
+        "earlier_documents": [],
+        "modes": null,
+        "now": 1796083260,
+        "now_at_signing": 1796086860
       },
       "request": {
         "protocol": 1,

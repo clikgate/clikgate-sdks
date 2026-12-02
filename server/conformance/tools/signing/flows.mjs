@@ -47,13 +47,23 @@ const callback = (answer) => (view) => {
 
 async function signerFor(config) {
   const pick = (names) => (names ?? []).map((name) => KEYS[name].signingKey);
+  let clock = config.now ?? NOW;
   const signer = await core.createSigner({
     key: pick(config.key),
     backupKey: pick(config.backup_key),
     testKey: pick(config.test_key),
     ...(config.settings === null || config.settings === undefined ? {} : { rules: core.parseRules(config.settings) }),
-    ...(config.approve === undefined || config.approve === null ? {} : { approve: callback(config.approve) }),
-    now: () => (config.now ?? NOW) * 1000,
+    // A case may give a second clock reading: what the clock says from the moment the approver is asked. A
+    // signer reads its clock again when it signs
+    ...(config.approve === undefined || config.approve === null
+      ? {}
+      : {
+          approve: (view) => {
+            if (config.now_at_signing !== undefined) clock = config.now_at_signing;
+            return callback(config.approve)(view);
+          },
+        }),
+    now: () => clock * 1000,
     env: {},
     logger: quiet,
     sdk: 'vectors',
@@ -162,6 +172,9 @@ async function requests() {
     ['approval.live_preview_waits_like_a_live_message', { ...all, settings: approval(), approve: 'pending' }, request([livePreview()], { purpose: 'preview' }), 'held', []],
     // The wait doesn't use a preview up: approved an hour after it was asked for, it is signed for half an hour from then
     ['approval.live_preview_approved_an_hour_later', { ...all, settings: approval(), approve: 'approved', now: NOW + 3600 }, request([livePreview()], { purpose: 'preview', expires_at: NOW + 7200 }), 'signed', []],
+    // The half hour starts when the preview is signed, not when the request came in: here the approver's answer
+    // comes an hour after the request, and the clock is read again
+    ['approval.live_preview_that_waited_for_its_answer', { ...all, settings: approval(), approve: 'approved', now_at_signing: NOW + 3600 }, request([livePreview()], { purpose: 'preview', expires_at: NOW + 7200 }), 'signed', []],
     ['approval.live_preview_with_a_decision_from_the_review_page', { ...all, settings: approval(), approve: 'pending', now: NOW + 3600 }, request([livePreview()], { purpose: 'preview', expires_at: NOW + 7200, approvals: [await previewToken(NOW + 1800)] }), 'signed', []],
     ['approval.live_preview_with_a_decision_older_than_a_day', { ...all, settings: approval(), approve: 'pending', now: NOW + 25 * 3600 }, request([livePreview()], { purpose: 'preview', expires_at: NOW + 26 * 3600, approvals: [await previewToken(NOW)] }), 'held', []],
     ['approval.live_preview_when_the_settings_let_previews_through', { ...all, settings: approval('approval:\n  live_previews: false\n'), approve: 'pending' }, request([livePreview()], { purpose: 'preview' }), 'signed', []],
@@ -288,8 +301,9 @@ async function requests() {
       if (body.purpose === 'preview') {
         signedTexts.forEach((text, index) => {
           const read = core.readMessageDocument(text);
-          expectEqual(read.ok && read.document.not_after, (config.now ?? NOW) + 1800, `request ${name}: a preview ends half an hour after it is signed`);
-          expectEqual(text, core.previewWithEnd(body.documents[index], (config.now ?? NOW) + 1800), `request ${name}: the signed preview is the document sent, with its end`);
+          const signedAt = config.now_at_signing ?? config.now ?? NOW;
+          expectEqual(read.ok && read.document.not_after, signedAt + 1800, `request ${name}: a preview ends half an hour after it is signed`);
+          expectEqual(text, core.previewWithEnd(body.documents[index], signedAt + 1800), `request ${name}: the signed preview is the document sent, with its end`);
         });
       }
     }
@@ -307,6 +321,7 @@ async function requests() {
         earlier_documents: config.earlier_documents ?? [],
         modes: config.modes ?? null,
         now: config.now ?? NOW,
+        ...(config.now_at_signing === undefined ? {} : { now_at_signing: config.now_at_signing }),
       },
       request: body,
       response,
@@ -540,7 +555,7 @@ async function requests() {
 
   return {
     description:
-      'Signing requests (SPEC.md, "Signing requests", "Checks before signing", "Approval", "The signing route"). cases: a signer with the vector keys named in `signer` (by slot), the settings `signer.settings` (null: the built-in rules), the approval callback\'s answer `signer.approve`, the clock at `signer.now`, taking requests for `signer.modes` (null: both; a server connected with a test API key takes ["test"]), after it handled copies of this request under each of `signer.earlier_request_ids`, then copies under its own ID with each list of documents in `signer.earlier_documents`, and after being told that `signer.revoked_key_ids` are revoked, answers `request` with exactly `response`. A request for a preview is answered with `signed_documents`: each document with the end the signer wrote into it, which is what the signatures are for. `signer.approve`: "approved" and "refused" are the callback\'s answers approve(documents_sha256, "ngozi@payease.com") and refuse(…) with the documents_sha256 of the request; "approved_earlier_for_other_documents" is approve(64 zeros, …): the hash a tool kept for other documents; "approved_with_no_hash" is approve with no hash at all; "approved_without_the_documents" is the bare word "approved"; "approved_for_other_documents" is {"decision": "approved", "documents_sha256": 64 zeros}; any other word is returned as it is. With `deterministic` false (ECDSA keys) the signatures differ each time: check that yours verify. `signer.sdk` and `signer.core` in a response name the implementation: here "vectors" and the reference core\'s version; `signer.tables` names the tables of data.json and fold.json. startup_lines: the start-up line; with `signer.settings_path`, the settings were read from the file at that path, which the line shows whole. route_signatures: checking a Clikgate-Signature header. route: the signing route end to end, on four set-ups: "open" (a request key), "address_list" (a request key, allowed addresses 203.0.113.0/24 and 2001:db8::/32, one trusted proxy), "no_request_key" (keys but no request key) and "off" (signing is off: no keys). A request\'s body is `body` (text), `body_base64` (bytes) or `body_filler` (the byte `byte` repeated `times` times). The clock is `now` and the request key `route_request_key` (not a real key; every request key matches `request_key_pattern`, a pattern for secret scanning). addresses, address_ranges, client_addresses: the address list. key_lists: one text may hold several keys, separated by commas, spaces, tabs or line breaks, and by nothing else. emails: whether a text is an email address a request may carry. chat_texts: a text from Clikgate as it is put into a chat message.',
+      'Signing requests (SPEC.md, "Signing requests", "Checks before signing", "Approval", "The signing route"). cases: a signer with the vector keys named in `signer` (by slot), the settings `signer.settings` (null: the built-in rules), the approval callback\'s answer `signer.approve`, the clock at `signer.now` (and, where a case has `signer.now_at_signing`, at that time from the moment the approval callback is asked: a signer reads its clock again when it signs, so a preview that waited ends half an hour after that), taking requests for `signer.modes` (null: both; a server connected with a test API key takes ["test"]), after it handled copies of this request under each of `signer.earlier_request_ids`, then copies under its own ID with each list of documents in `signer.earlier_documents`, and after being told that `signer.revoked_key_ids` are revoked, answers `request` with exactly `response`. A request for a preview is answered with `signed_documents`: each document with the end the signer wrote into it, which is what the signatures are for. `signer.approve`: "approved" and "refused" are the callback\'s answers approve(documents_sha256, "ngozi@payease.com") and refuse(…) with the documents_sha256 of the request; "approved_earlier_for_other_documents" is approve(64 zeros, …): the hash a tool kept for other documents; "approved_with_no_hash" is approve with no hash at all; "approved_without_the_documents" is the bare word "approved"; "approved_for_other_documents" is {"decision": "approved", "documents_sha256": 64 zeros}; any other word is returned as it is. With `deterministic` false (ECDSA keys) the signatures differ each time: check that yours verify. `signer.sdk` and `signer.core` in a response name the implementation: here "vectors" and the reference core\'s version; `signer.tables` names the tables of data.json and fold.json. startup_lines: the start-up line; with `signer.settings_path`, the settings were read from the file at that path, which the line shows whole. route_signatures: checking a Clikgate-Signature header. route: the signing route end to end, on four set-ups: "open" (a request key), "address_list" (a request key, allowed addresses 203.0.113.0/24 and 2001:db8::/32, one trusted proxy), "no_request_key" (keys but no request key) and "off" (signing is off: no keys). A request\'s body is `body` (text), `body_base64` (bytes) or `body_filler` (the byte `byte` repeated `times` times). The clock is `now` and the request key `route_request_key` (not a real key; every request key matches `request_key_pattern`, a pattern for secret scanning). addresses, address_ranges, client_addresses: the address list. key_lists: one text may hold several keys, separated by commas, spaces, tabs or line breaks, and by nothing else. emails: whether a text is an email address a request may carry. chat_texts: a text from Clikgate as it is put into a chat message.',
     now: NOW,
     cases: out,
     startup_lines: lines,
