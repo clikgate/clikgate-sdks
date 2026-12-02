@@ -605,6 +605,13 @@ public static class TextRules
         /// <summary>The sentence part this word is in ends with a question mark.</summary>
         public bool Question { get; set; }
 
+        /// <summary>
+        /// Something that parts what is said stands between the word before and this one, and is no comma and no sentence
+        /// end: a dash, a bullet, a colon, an ellipsis, a mark that ends nothing, a word that is left out. A request is
+        /// found across it; an excuse is not carried across it: for the excuses it is a comma.
+        /// </summary>
+        public bool PauseBefore { get; set; }
+
         /// <summary>The name of the placeholder this word is: a place a phone fills in, and no word of the text.</summary>
         public string? Placeholder { get; set; }
 
@@ -619,6 +626,17 @@ public static class TextRules
 
         public Token Copy() => (Token)MemberwiseClone();
     }
+
+    /// <summary>A copy of the word with a comma before it.</summary>
+    private static Token WithComma(Token token)
+    {
+        var copy = token.Copy();
+        copy.CommaBefore = true;
+        return copy;
+    }
+
+    /// <summary>The paragraph separator: it ends a sentence part wherever it stands.</summary>
+    private const string Paragraph = "\u2029";
 
     private static Token? TokenAt(List<Token> stream, int index) => index >= 0 && index < stream.Count ? stream[index] : null;
 
@@ -668,6 +686,7 @@ public static class TextRules
         var foreign = false;
         var pendingBreak = false;
         var pendingComma = false;
+        var pendingPause = false;
         var clauseStart = 0;
         var lineBreaks = 0;
         // Whether the last character of the word being read that is no mark was a digit
@@ -704,14 +723,18 @@ public static class TextRules
                     CommaBefore = pendingComma && output.Count > 0,
                     Offset = wordStart,
                     Size = seen - wordStart,
+                    PauseBefore = pendingPause && output.Count > 0,
                 });
                 pendingBreak = false;
                 pendingComma = false;
+                pendingPause = false;
                 afterWord = true;
             }
             else
             {
+                // A word that is left out stands between its neighbours like a sign
                 afterWord = false;
+                pendingPause = true;
             }
             current.Clear();
             digit = null;
@@ -738,10 +761,12 @@ public static class TextRules
                     Placeholder = placeholder.Name,
                     Offset = seen,
                     Size = 1,
+                    PauseBefore = pendingPause && output.Count > 0,
                 });
                 seen++;
                 pendingBreak = false;
                 pendingComma = false;
+                pendingPause = false;
                 lineBreaks = 0;
                 lineStart = false;
                 afterWord = false;
@@ -810,6 +835,8 @@ public static class TextRules
                 {
                     pendingBreak = true;
                 }
+                // One line break is a space for a request, and parts what is said for an excuse
+                pendingPause = true;
                 lineStart = true;
                 continue;
             }
@@ -819,6 +846,7 @@ public static class TextRules
             }
             lineBreaks = 0;
             afterWord = false;
+            var between = IsWordChar(At(chars, i - 1)) && IsWordChar(At(chars, i + 1));
             if (Data.Pauses.Contains(c))
             {
                 // A hyphen, a dash or a bullet starts an item of a list at the start of a line, and is a pause anywhere else
@@ -826,12 +854,18 @@ public static class TextRules
                 {
                     pendingBreak = true;
                 }
+                // Between two words that it does not join ("re-enter"), it parts what is said
+                if (!between)
+                {
+                    pendingPause = true;
+                }
                 lineStart = false;
                 continue;
             }
             lineStart = false;
             var ellipsis = c == "." && (At(chars, i - 1) == "." || At(chars, i + 1) == ".");
-            if (Data.ClauseEnds.Contains(c) && !(IsWordChar(At(chars, i - 1)) && IsWordChar(At(chars, i + 1))) && !ellipsis && !open)
+            // Directly between two word characters a mark ends nothing (`3.5`, `your.pin`); a paragraph separator does
+            if (Data.ClauseEnds.Contains(c) && !(between && c != Paragraph) && !ellipsis && !open)
             {
                 pendingBreak = true;
                 if (Data.QuestionMarks.Contains(c))
@@ -845,6 +879,13 @@ public static class TextRules
             else if (Data.Commas.Contains(c))
             {
                 pendingComma = true;
+            }
+            else if (!Data.Quotes.Contains(c) && !(between && Data.WordJoiners.Contains(c)))
+            {
+                // Anything else that stands between two words parts what is said: a mark that ends nothing, a colon, a
+                // bracket, a symbol. A request is read across it, an excuse is not. A quotation mark parts nothing, and
+                // neither does a colon or a slash inside a word (`12:30`, `and/or`)
+                pendingPause = true;
             }
         }
         Flush();
@@ -1555,6 +1596,9 @@ public static class TextRules
         /// <summary>Telling-offs, some of several words ("report", "hang up").</summary>
         public List<Entry> Warnings { get; set; } = [];
 
+        /// <summary>Pretending, with what must follow the verb ("pretending to", "posing as").</summary>
+        public List<Entry> Posing { get; set; } = [];
+
         public Dictionary<string, WordSet> Sets { get; } = new(StringComparer.Ordinal);
 
         public WordSet this[string name] => Sets[name];
@@ -1566,7 +1610,7 @@ public static class TextRules
     private static readonly string[] WordSetNames =
     [
         "own", "secondPerson", "subordinators", "openers", "prepositions", "determiners", "pronouns", "auxiliaries", "linked", "particles", "conjunctions", "softeners", "emphasis", "voidBefore",
-        "ask", "objects", "to", "askingForms", "announcing", "hostile", "neutral", "cautions", "reaching", "posing", "thirdPerson", "demonstratives", "relatives", "verdicts", "being", "articles", "refusals", "firstPerson",
+        "ask", "objects", "to", "askingForms", "announcing", "hostile", "neutral", "cautions", "reaching", "thirdPerson", "demonstratives", "relatives", "verdicts", "being", "articles", "refusals", "firstPerson",
     ];
 
     /// <summary>The prepared rule against requests for secrets: built once from the settings, used for every text.</summary>
@@ -1622,6 +1666,7 @@ public static class TextRules
             group.SubjectNegations = Several("subjectNegations");
             group.Conditions = Several("conditions");
             group.Warnings = Several("warnings");
+            group.Posing = Several("posing");
             foreach (var name in WordSetNames)
             {
                 group.Sets[name] = new WordSet(words[name]);
@@ -2109,7 +2154,7 @@ public static class TextRules
         {
             return true;
         }
-        var posing = group["posing"].Has(stream[at]);
+        var posing = EntryAt(stream, at, group.Posing) >= 0;
         if (!posing && !group["reaching"].Has(stream[at]) && !group["neutral"].Has(stream[at]))
         {
             return false;
@@ -2193,15 +2238,21 @@ public static class TextRules
             {
                 // The sender, as the one somebody pretends to be: "pretend to be us", "claiming to be from our team"
                 var k = j - 1;
-                for (var passed = 0; passed < 3 && k >= 0 && Together(stream, k, j) && (group["to"].Has(stream[k]) || group["being"].Has(stream[k]) || group["prepositions"].Has(stream[k])); passed++)
+                var start = -1;
+                for (var passed = 0; passed <= 3 && k >= 0 && Together(stream, k, j); passed++)
                 {
+                    start = EntryEnding(stream, k, group.Posing);
+                    if (start >= 0 || !(group["to"].Has(stream[k]) || group["being"].Has(stream[k]) || group["prepositions"].Has(stream[k])))
+                    {
+                        break;
+                    }
                     k--;
                 }
-                if (k < 0 || !Together(stream, k, j) || !group["posing"].Has(stream[k]))
+                if (start < 0)
                 {
                     return false;
                 }
-                j = k + 1;
+                j = start + 1;
                 continue;
             }
             if (group["announcing"].Has(token))
@@ -2210,7 +2261,7 @@ public static class TextRules
             }
             var before = j > 0 && !token.BreakBefore ? stream[j - 1] : null;
             // Somebody who pretends is a hostile one: "someone pretending to be from PayEase"
-            var pretender = group["neutral"].Has(token) && Together(stream, j, j + 1) && group["posing"].Has(stream[j + 1]);
+            var pretender = group["neutral"].Has(token) && Together(stream, j, j + 1) && EntryAt(stream, j + 1, group.Posing) >= 0;
             if (group["hostile"].Has(token) || pretender)
             {
                 if (AsksWith(group, stream, j, ask))
@@ -2308,14 +2359,14 @@ public static class TextRules
         return (group["openers"].Has(before) || group["conjunctions"].Has(before)) && (i == 1 || before.BreakBefore || before.CommaBefore);
     }
 
-    private sealed class Found(string value, bool excused, bool first)
+    private sealed class Found(string value, bool excused, int reading)
     {
         public string Value { get; } = value;
 
         public bool Excused { get; set; } = excused;
 
-        /// <summary>The first reading of its order found it.</summary>
-        public bool First { get; } = first;
+        /// <summary>The reading that found it first, and alone decides whether it is excused.</summary>
+        public int Reading { get; } = reading;
     }
 
     private sealed class SecretAt(int end, string written, string? marked)
@@ -2342,8 +2393,8 @@ public static class TextRules
         }
         var streams = StreamsOf(prepared);
         var secrets = (Index<Entry>)rules.Secrets;
-        // Each request found, by the order it is read in and where its words stand there. What the first reading of an
-        // order finds, it alone excuses; what only later readings find is excused when one of them excuses it
+        // Each request found, by the order it is read in and where its words stand there. The first reading that finds a
+        // request decides whether it is excused, and what a later reading makes of it changes nothing
         var found = new Dictionary<string, Found>(StringComparer.Ordinal);
         var order = new List<Found>();
         var places = PlacesOf(prepared, streams, list);
@@ -2352,16 +2403,15 @@ public static class TextRules
         {
             var stream = streams[index];
             var family = prepared.Families[index];
-            var first = prepared.Firsts[family] == index;
             void Note(string key, string written, bool isExcused)
             {
                 if (!found.TryGetValue(key, out var earlier))
                 {
-                    var made = new Found(written, isExcused, first);
+                    var made = new Found(written, isExcused, index);
                     found[key] = made;
                     order.Add(made);
                 }
-                else if (isExcused && (first || !earlier.First))
+                else if (isExcused && earlier.Reading == index)
                 {
                     earlier.Excused = true;
                 }
@@ -2411,13 +2461,20 @@ public static class TextRules
                     break;
                 }
             }
+            // The words as the excuses read them: with a comma wherever a pause stands. A request is found across a dash, a
+            // colon or an ellipsis ("Enter your - PIN"); an excuse is not carried across one ("We never will - enter your PIN")
+            var paused = stream.Any(token => token.PauseBefore && !token.CommaBefore);
+            var view = paused ? stream.Select(token => token.PauseBefore && !token.CommaBefore ? WithComma(token) : token).ToList() : stream;
             foreach (RequestGroup group in rules.Groups)
             {
                 var requests = RequestsOf(group, stream);
+                // The request entries that the excuses speak of, found in those words
+                Requests? viewed = null;
+                Requests Context() => viewed ??= paused ? RequestsOf(group, view) : requests;
                 // `at` is where the request starts, `words` the words of its entry (for a request that follows its secret:
                 // of the secret, and the reader's own need is then no excuse), `to` the end of everything it is made of
                 bool Excused(int at, List<(int From, int To)> words, int to, bool entry) =>
-                    Inside(stream, at, to, covered) || (!stream[at].Question && Negated(group, stream, at, requests)) || Reported(group, stream, at, words, to) || (entry && ReadersOwn(group, stream, at, words));
+                    Inside(stream, at, to, covered) || (!stream[at].Question && Negated(group, view, at, Context())) || Reported(group, view, at, words, to) || (entry && ReadersOwn(group, view, at, words));
                 for (var at = 0; at < stream.Count; at++)
                 {
                     var bestEnd = requests.Ends[at];

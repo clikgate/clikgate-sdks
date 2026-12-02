@@ -111,6 +111,8 @@ internal sealed class TextData
         LineControls = new HashSet<int>(Js.Arr(d["line_controls"]).Select(v => (int)Js.Whole(v)));
         Pauses = new HashSet<string>(Strings(d, "pauses"), StringComparer.Ordinal);
         OpenWords = new HashSet<string>(Strings(d, "open_words"), StringComparer.Ordinal);
+        Quotes = new HashSet<string>(Strings(d, "quotes"), StringComparer.Ordinal);
+        WordJoiners = new HashSet<string>(Strings(d, "word_joiners"), StringComparer.Ordinal);
         RightToLeftMarks = new HashSet<int>(Js.Arr(d["right_to_left_marks"]).Select(v => (int)Js.Whole(v)));
         LeftToRightMark = (int)Js.Whole(d["left_to_right_mark"]);
         JoinedMiddle = (int)Js.Whole(d["joined_middle"]);
@@ -231,6 +233,12 @@ internal sealed class TextData
 
     /// <summary>The signs that join two digits into one number in a right-to-left part.</summary>
     public HashSet<string> NumberJoiners { get; }
+
+    /// <summary>Quotation marks, as folding leaves them: for the excuses they part nothing.</summary>
+    public HashSet<string> Quotes { get; }
+
+    /// <summary>Signs that part nothing when a word character stands directly on both sides of them.</summary>
+    public HashSet<string> WordJoiners { get; }
 
     /// <summary>How many signs may stand between two groups of one number.</summary>
     public int NumberSigns { get; }
