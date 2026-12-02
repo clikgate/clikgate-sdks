@@ -2389,8 +2389,10 @@ phone shows them, in most of the ways letters can be dressed. They don't find:
   request for "it" in the sentence after the secret ("Your OTP has arrived. Send it to our agent now."),
   French "demande" ("Notre agent vous demande votre code PIN": the word is the noun of every "sur demande"
   too). The lists of excuses are lists too: a sentence that announces somebody's request in words they
-  don't hold, and adds what reads to them as a warning, passes. `blocked_words` forbids a word whatever
-  the sentence;
+  don't hold, and adds what reads to them as a warning, passes. So does a refusal whose last words turn it
+  round: after somebody's request, "do not tell anyone else" and "do not share it yet" read as "do not tell
+  anyone" and "do not share it" (at most three words may follow, whatever they say). `blocked_words` forbids
+  a word whatever the sentence;
 - a sentence that asks for nothing and prepares the one that will: "when our agent calls, you will need your
   OTP" says what the reader needs, and passes, and so do "You need your PIN for our agent" and "Our agent
   is calling, you will need your OTP". The other way round, a sentence about the reader's own need
@@ -2408,8 +2410,9 @@ phone shows them, in most of the ways letters can be dressed. They don't find:
   words at a capital, a digit, a sign or an invisible character, and nowhere else. The other way round, a
   warning whose words are glued ("#NeverShareYourPIN") is refused, because the words that excuse must be
   words a reader sees: allow it as a phrase;
-- an excuse that is carried across a quotation mark: `We never will "enter your PIN now"` passes, as `We
-  will never ask you to "verify" your BVN` must. The other way round, a negation that is parted from its
+- an excuse that is carried across a quotation mark, or across a tab or a run of spaces: `We never will
+  "enter your PIN now"` passes, as `We will never ask you to "verify" your BVN` must, and so does "We never
+  will", ten spaces, "Enter your PIN". The other way round, a negation that is parted from its
   verb by a line break, a dash, a bracket or an emoji is refused ("We will never", new line, "ask for your
   PIN"; "Never 🙅 share your PIN"): write the sentence on one line without the sign, or allow it;
 - a request and its secret in two sentences ("Enter it here. Your PIN is all we need"). A full stop after a
