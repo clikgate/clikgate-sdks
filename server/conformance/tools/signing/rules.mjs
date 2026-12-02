@@ -657,6 +657,58 @@ function text() {
     ['You will, need your PIN to pay', ['need … pin']],
     // The sender is no noun for "no … will"
     ['No our will ask you to share your PIN', ['share … pin']],
+    // A mark between a digit and a letter goes with the digit
+    [`Enter your 4${C(0x301)}PIN`, ['enter … pin']],
+    // A question mark that ends nothing makes no question: after a word that never ends a sentence, between
+    // two word characters
+    ['Never share your PIN or your?!', []],
+    ['Never share your PIN or yours?!', ['share … pin']],
+    // Any run of full stops is a pause
+    ['Enter it.... PIN', ['enter … pin']],
+    ['Enter it. PIN', []],
+    // A paragraph separator ends a sentence part and starts no line: a pause after it is a pause
+    [`Enter your${C(0x2029)}- PIN`, ['enter … pin']],
+    [`Enter it${C(0x2029)}PIN`, []],
+    // The first reading that finds a request decides, also among the later readings: a letter of another
+    // script between "never" and the glued request is a word in the reading that finds it first
+    [`Never ${C(0x436)} EnterYourPIN`, ['enter … pin']],
+    [`no${C(0x436)}enter your PIN`, ['enter … pin']],
+    ["If someone asks for your ePIN, it's a scam.", []],
+    // A request that follows its secret is one request whatever asks: named by where the secret starts
+    ['Your PIN is required est requis', ['pin … is required']],
+    // A caution warns only at the end of its sentence part, and they or it is whoever asks only directly
+    // after a condition
+    ['If a caller asks you to share your OTP, be careful, and share it', ['share … otp']],
+    ['If, they ask for your PIN, hang up', ['ask for … pin']],
+    // After a telling-off, the one who asks again stands directly after the article
+    ['If a caller asks you to share your OTP, ignore the suspicious call', ['share … otp']],
+    // An excuse is not carried across anything that parts two words; a request is read across it
+    ['We never will – enter your PIN now', ['enter … pin']],
+    ['We never will - enter your PIN now', ['enter … pin']],
+    ['We never will... Enter your PIN now', ['enter … pin']],
+    ['We never will: enter your PIN now', ['enter … pin']],
+    ['We never will.Enter your PIN now', ['enter … pin']],
+    ['Never.Enter your PIN', ['enter … pin']],
+    ['We never will (enter your PIN now)', ['enter … pin']],
+    [`We never will ${C(0x1f600)} enter your PIN now`, ['enter … pin']],
+    ['We will never ask you to\nEnter your PIN', ['enter … pin']],
+    ['We will never\nask for your PIN', ['ask for … pin']],
+    [`We will never ask you to${C(0x2029)}Enter your PIN`, ['enter … pin']],
+    ['Never: share your PIN', ['share … pin']],
+    ['You – will need your PIN', ['need … pin']],
+    ['Hang up – a caller asks for your PIN', ['asks for … pin']],
+    [`Never ${C(0x436)} Enter${C(0x436)}your${C(0x436)}PIN`, ['enter … pin']],
+    // What parts nothing: a hyphen, a colon or a slash inside a word, and a quotation mark
+    ['Never re-enter your PIN on other sites', []],
+    [`Never re${C(0x2010)}enter your PIN on other sites`, []],
+    ['Never ever/even share your PIN', []],
+    ['Never share your one-time password', []],
+    ['We will never ask you to "verify" your BVN', []],
+    [`We${C(0x2019)}ll never ask for your ${C(0x2018)}PIN${C(0x2019)}`, []],
+    // A pause starts the clause that warns, and the clause the reader starts, as a comma does
+    ['If a caller asks for your PIN – hang up', []],
+    ['If a caller asks for your PIN: hang up', []],
+    ['To pay – you will need your PIN', []],
     // What the reader needs asks nothing, when the reader is the one who needs it: "you" starts its clause
     ['All you need is your BVN', []],
     ["Here is what you'll need: your PIN and your BVN", []],
@@ -760,6 +812,24 @@ function text() {
       secret_words: [],
       request_words: [],
       allowed_phrases: ['enter your PayEase PIN'],
+      found: [],
+    },
+    {
+      name: 'a_value_whose_secret_two_readings_find_differently',
+      text: '{campaign_name} p@ssword then your PIN',
+      languages: ['en'],
+      secret_words: [],
+      request_words: [],
+      allowed_phrases: ['{campaign_name} p@ssword'],
+      found: [],
+    },
+    {
+      name: 'a_marked_word_that_a_reading_made',
+      text: 'Tẹ ibí látiPín',
+      languages: ['yo'],
+      secret_words: [],
+      request_words: [],
+      allowed_phrases: [],
       found: [],
     },
     {

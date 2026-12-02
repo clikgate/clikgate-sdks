@@ -373,6 +373,8 @@ function edges() {
   request('report.a_question_and_no_warning', 'Did someone ask for your PIN? Share it now.', ['ask for … pin']);
   request('report.they_after_a_condition', 'If they ask for your PIN, hang up', []);
   request('report.they_without_a_condition', 'They ask for your PIN, hang up', ['ask for … pin']);
+  request('report.they_after_another_word', 'Sometimes they ask for your PIN, hang up', ['ask for … pin']);
+  request('report.they_after_a_condition_and_a_comma', 'If, they ask for your PIN, hang up', ['ask for … pin']);
   request('report.a_relative_before_the_asking_word', 'Anyone who asks for your PIN is a fraudster.', []);
   // The sender's own words make it the sender's request: between the asking word and the request, and left of the asking word
   request('first_person.the_reader_is_asked', 'If anyone asks you to share your PIN, report it', []);
@@ -429,6 +431,7 @@ function edges() {
   request('between.the_last_capital_of_a_run', 'Enter your OTPcode', ['enter … otp']);
   // Which reading decides
   request('readings.a_later_reading_excuses_nothing_for_the_first', `Hi Bru${C(0x200b)}no enter your PIN`, ['enter … pin']);
+  request('readings.of_the_later_readings_the_first_that_finds_it_decides', `Never ${C(0x436)} EnterYourPIN`, ['enter … pin']);
   request('readings.the_first_reading_excuses_for_the_later_ones', 'No one from PayEase will ever ask you to tell them your password.', []);
   request('readings.a_word_that_a_reading_made_denies_nothing', 'BruNo EnterYourPIN', ['enter … pin']);
   request('readings.a_word_that_the_first_reading_has_denies', 'Never EnterYourPIN', []);
@@ -439,6 +442,18 @@ function edges() {
   request('pause.a_bullet_at_the_start_of_the_text', '• Enter • your PIN', ['enter … pin']);
   request('pause.two_full_stops', 'Enter your.. PIN', ['enter … pin']);
   request('pause.one_full_stop', 'Enter. Your PIN is safe', []);
+  // An excuse is not carried across what parts two words
+  request('excuse.across_a_dash', 'We never will – enter your PIN now', ['enter … pin']);
+  request('excuse.across_a_hyphen_inside_a_word', 'Never re-enter your PIN', []);
+  request('excuse.across_a_colon', 'We never will: enter your PIN now', ['enter … pin']);
+  request('excuse.across_a_slash_inside_a_word', 'Never ever/even share your PIN', []);
+  request('excuse.across_a_line_break', 'We never will\nenter your PIN now', ['enter … pin']);
+  request('excuse.across_a_mark_that_ends_nothing', 'Never.Enter your PIN', ['enter … pin']);
+  request('excuse.across_a_quotation_mark', 'We will never ask you to "verify" your BVN', []);
+  request('excuse.across_a_bracket', 'We never will (enter your PIN now)', ['enter … pin']);
+  request('excuse.across_a_word_that_is_left_out', `Never ${C(0x436)} Enter${C(0x436)}your${C(0x436)}PIN`, ['enter … pin']);
+  request('excuse.a_paragraph_separator_between_two_words', `We will never ask you to${C(0x2029)}Enter your PIN`, ['enter … pin']);
+  request('excuse.a_pause_starts_the_clause_that_warns', 'If a caller asks for your PIN – hang up', []);
   // Nothing ends a sentence part directly after a word that never ends a sentence
   request('open.a_full_stop_after_your', 'Enter your. PIN', ['enter … pin']);
   request('open.a_full_stop_after_a_comma_after_your', 'Enter your,. PIN', []);

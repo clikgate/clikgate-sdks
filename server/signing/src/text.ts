@@ -37,6 +37,7 @@ import {
   PLACEHOLDER_SOFT_SIGNS,
   PLACEHOLDER_VALUES,
   QUESTION_MARKS,
+  QUOTES,
   REPORT_REACH,
   REQUEST_GAP,
   REQUEST_LANGUAGES,
@@ -55,6 +56,7 @@ import {
   VALUE_CONTACT_WORDS,
   VALUE_HELD_WORDS,
   WARNING_REACH,
+  WORD_JOINERS,
   inRanges,
 } from './data.js';
 import { trimSpaces } from './bytes.js';
@@ -420,6 +422,8 @@ export function displayOrders(value: string): DisplayOrders {
 const isAsciiWord = (char: string | undefined): boolean => char !== undefined && ((char >= 'a' && char <= 'z') || (char >= '0' && char <= '9'));
 const isDigit = (char: string | undefined): boolean => char !== undefined && char >= '0' && char <= '9';
 const isLetter = (char: string | undefined): boolean => char !== undefined && char >= 'a' && char <= 'z';
+/** The paragraph separator: it ends a sentence part wherever it stands. */
+const PARAGRAPH = '\u2029';
 
 function isWordChar(char: string | undefined): boolean {
   if (char === undefined) return false;
@@ -452,6 +456,12 @@ interface Token {
   offset: number;
   /** How many word characters the word has (a placeholder: one). */
   size: number;
+  /**
+   * Something that parts what is said stands between the word before and this one, and is no comma and no
+   * sentence end: a dash, a bullet, a colon, an ellipsis, a mark that ends nothing, a word that is left out.
+   * A request is found across it. An excuse is not carried across it: for the excuses it is a comma.
+   */
+  pauseBefore: boolean;
   /**
    * The first reading of the same order has no word that starts here with as many characters: this reading
    * made the word (it parted one at a capital, a digit, a sign or an invisible character, or joined single
@@ -501,6 +511,7 @@ function tokens(folded: string, keepSigns: boolean, latin = false, digits = fals
   let foreign = false;
   let pendingBreak = false;
   let pendingComma = false;
+  let pendingPause = false;
   let clauseStart = 0;
   let lineBreaks = 0;
   // Whether the last character of the word being read that is no mark was a digit
@@ -519,11 +530,16 @@ function tokens(folded: string, keepSigns: boolean, latin = false, digits = fals
     for (const _ of bare) length += 1;
     if (bare !== '' && !(latin && foreign && length === 1)) {
       if (pendingBreak) clauseStart = out.length;
-      out.push({ raw: current, bare, key: skeleton(bare), single: bare.length === 1 && isAsciiWord(bare), breakBefore: pendingBreak && out.length > 0, commaBefore: pendingComma && out.length > 0, question: false, offset: wordStart, size: seen - wordStart });
+      out.push({ raw: current, bare, key: skeleton(bare), single: bare.length === 1 && isAsciiWord(bare), breakBefore: pendingBreak && out.length > 0, commaBefore: pendingComma && out.length > 0, question: false, offset: wordStart, size: seen - wordStart, pauseBefore: pendingPause && out.length > 0 });
       pendingBreak = false;
       pendingComma = false;
+      pendingPause = false;
       afterWord = true;
-    } else afterWord = false;
+    } else {
+      // A word that is left out stands between its neighbours like a sign
+      afterWord = false;
+      pendingPause = true;
+    }
     current = '';
     digit = null;
   };
@@ -534,10 +550,11 @@ function tokens(folded: string, keepSigns: boolean, latin = false, digits = fals
       flush();
       const word = `{${filled.name}}`;
       if (pendingBreak) clauseStart = out.length;
-      out.push({ raw: word, bare: word, key: word, single: false, breakBefore: pendingBreak && out.length > 0, commaBefore: pendingComma && out.length > 0, question: false, placeholder: filled.name, offset: seen, size: 1 });
+      out.push({ raw: word, bare: word, key: word, single: false, breakBefore: pendingBreak && out.length > 0, commaBefore: pendingComma && out.length > 0, question: false, placeholder: filled.name, offset: seen, size: 1, pauseBefore: pendingPause && out.length > 0 });
       seen += 1;
       pendingBreak = false;
       pendingComma = false;
+      pendingPause = false;
       lineBreaks = 0;
       lineStart = false;
       afterWord = false;
@@ -579,25 +596,36 @@ function tokens(folded: string, keepSigns: boolean, latin = false, digits = fals
       // A carriage return and its line feed are one line break
       if (!(char === '\n' && chars[i - 1] === '\r')) lineBreaks += 1;
       if (lineBreaks >= 2 && !open) pendingBreak = true;
+      // One line break is a space for a request ("Enter your", new line, "PIN"), and parts what is said for an excuse
+      pendingPause = true;
       lineStart = true;
       continue;
     }
     if (SPACES.includes(char)) continue;
     lineBreaks = 0;
     afterWord = false;
+    const between = isWordChar(chars[i - 1]) && isWordChar(chars[i + 1]);
     if (PAUSES.includes(char)) {
       // A hyphen, a dash or a bullet starts an item of a list at the start of a line, and is a pause anywhere else
       if (lineStart && !open) pendingBreak = true;
+      // Between two words that it does not join ("re-enter"), it parts what is said
+      if (!between) pendingPause = true;
       lineStart = false;
       continue;
     }
     lineStart = false;
     const ellipsis = char === '.' && (chars[i - 1] === '.' || chars[i + 1] === '.');
-    if (CLAUSE_ENDS.includes(char) && !(isWordChar(chars[i - 1]) && isWordChar(chars[i + 1])) && !ellipsis && !open) {
+    // Directly between two word characters a mark ends nothing (`3.5`, `your.pin`); a paragraph separator does
+    if (CLAUSE_ENDS.includes(char) && !(between && char !== PARAGRAPH) && !ellipsis && !open) {
       pendingBreak = true;
       if (QUESTION_MARKS.includes(char)) for (let j = clauseStart; j < out.length; j += 1) (out[j] as Token).question = true;
     } else if (COMMAS.includes(char)) {
       pendingComma = true;
+    } else if (!QUOTES.includes(char) && !(between && WORD_JOINERS.includes(char))) {
+      // Anything else that stands between two words parts what is said: a mark that ends nothing, a colon, a
+      // bracket, a symbol. A request is read across it, an excuse is not. A quotation mark parts nothing, and
+      // neither does a colon or a slash inside a word (`12:30`, `and/or`)
+      pendingPause = true;
     }
   }
   flush();
@@ -1622,20 +1650,20 @@ export function secretRequests(value: string | PreparedText, rules: SecretReques
   const text = prepared(value);
   const streams = streamsOf(text);
   // Each request found, by the order it is read in and where its words stand there: two readings of one order
-  // cut the same characters into words differently, and find the same request at the same place. What the
-  // first reading of an order finds, it alone excuses: it cuts the text where a reader sees it cut. What only
-  // later readings find is excused when one of them excuses it (any language that has this request word), and
-  // there a word that the reading made is no word of a list that is compared strictly
-  const found = new Map<string, { value: string; excused: boolean; first: boolean }>();
+  // cut the same characters into words differently, and find the same request at the same place. The first
+  // reading that finds a request decides whether it is excused (for any language that has this request word
+  // there), and what a later reading makes of it changes nothing. The first reading of an order cuts the text
+  // where a reader sees it cut; in a later reading a word that the reading made is no word of a list that is
+  // compared strictly
+  const found = new Map<string, { value: string; excused: boolean; reading: number }>();
   const places = placesOf(text, streams, list);
   for (let index = 0; index < streams.length; index += 1) {
     const stream = streams[index] as Token[];
     const family = text.families[index] as string;
-    const first = text.firsts.get(family) === index;
     const note = (key: string, written: string, isExcused: boolean): void => {
       const earlier = found.get(key);
-      if (earlier === undefined) found.set(key, { value: written, excused: isExcused, first });
-      else if (isExcused && (first || !earlier.first)) earlier.excused = true;
+      if (earlier === undefined) found.set(key, { value: written, excused: isExcused, reading: index });
+      else if (isExcused && earlier.reading === index) earlier.excused = true;
     };
     const place = (at: number): number => (stream[at] as Token).offset;
     // Where each secret word starts, with where it ends: the first entry of the list that matches there
@@ -1664,12 +1692,23 @@ export function secretRequests(value: string | PreparedText, rules: SecretReques
         break;
       }
     }
+    // The words as the excuses read them: with a comma wherever a pause stands. A request is found across a
+    // dash, a colon or an ellipsis ("Enter your – PIN"); an excuse is not carried across one ("We never will –
+    // enter your PIN")
+    const paused = stream.some((token) => token.pauseBefore && !token.commaBefore);
+    const view: readonly Token[] = paused ? stream.map((token) => (token.pauseBefore && !token.commaBefore ? { ...token, commaBefore: true } : token)) : stream;
     for (const group of rules.groups) {
       const requests = requestsOf(group, stream);
+      // The request entries that the excuses speak of, found in those words
+      let viewed: Requests | null = null;
+      const context = (): Requests => {
+        if (viewed === null) viewed = paused ? requestsOf(group, view) : requests;
+        return viewed;
+      };
       // `at` is where the request starts, `words` the words of its entry (for a request that follows its secret:
       // of the secret, and the reader's own need is then no excuse), `to` the end of everything it is made of
       const excused = (at: number, words: readonly Span[], to: number, entry: boolean): boolean =>
-        inside(stream, at, to, covered) || (!(stream[at] as Token).question && negated(group, stream, at, requests)) || reported(group, stream, at, words, to) || (entry && readersOwn(group, stream, at, words));
+        inside(stream, at, to, covered) || (!(stream[at] as Token).question && negated(group, view, at, context())) || reported(group, view, at, words, to) || (entry && readersOwn(group, view, at, words));
       for (let at = 0; at < stream.length; at += 1) {
         const bestEnd = requests.ends[at] as number;
         const best = requests.entries[at];
