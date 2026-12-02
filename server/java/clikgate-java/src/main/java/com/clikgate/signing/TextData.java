@@ -145,6 +145,19 @@ final class TextData {
   final int[][] marks;
   final int[][] separators;
   final int[][] rightToLeft;
+  /** How a screen sets a code point from U+0080 up, by its bidirectional class: from the left (L), as a digit (EN), with what it stands on (NSM). */
+  final int[][] leftToRight;
+  final int[][] europeanNumbers;
+  final int[][] nonspacingMarks;
+  /** Capitals and small letters from U+0080 up, of every script that has the two. */
+  final int[][] capitals;
+  final int[][] smallLetters;
+  /** Characters that part a line on some screens and not on others. */
+  final Set<Integer> lineControls;
+  /** A hyphen, the dashes, the bullets and the middle dot: they end a sentence part only at the start of a line. */
+  final Set<String> pauses;
+  /** Words that never end a sentence. */
+  final List<String> openWords;
   final Set<Integer> directionOverrides;
   final Set<Integer> directionMarks;
   final Set<Integer> rightToLeftMarks;
@@ -250,6 +263,14 @@ final class TextData {
     marks = ranges(d.get("marks"));
     separators = ranges(d.get("separators"));
     rightToLeft = ranges(d.get("right_to_left"));
+    leftToRight = ranges(d.get("left_to_right"));
+    europeanNumbers = ranges(d.get("european_numbers"));
+    nonspacingMarks = ranges(d.get("nonspacing_marks"));
+    capitals = ranges(d.get("capitals"));
+    smallLetters = ranges(d.get("small_letters"));
+    lineControls = ints(d.get("line_controls"));
+    pauses = new LinkedHashSet<>(strings(d.get("pauses")));
+    openWords = strings(d.get("open_words"));
     directionOverrides = ints(d.get("direction_overrides"));
     directionMarks = ints(d.get("direction_marks"));
     rightToLeftMarks = ints(d.get("right_to_left_marks"));

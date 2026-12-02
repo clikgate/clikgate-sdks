@@ -368,6 +368,10 @@ class SigningVectorsTest {
     Cases t = new Cases("text.json");
     Map<String, @Nullable Object> file = load("text.json");
     for (Map<String, @Nullable Object> item : list(file, "fold")) t.equal(item.get("folded"), TextRules.fold((String) item.get("text")), "fold " + item.get("text"));
+    for (Map<String, @Nullable Object> item : list(file, "set_apart")) {
+      t.equal(item.get("apart"), TextRules.capitalsApart((String) item.get("text")), "apart " + item.get("text"));
+      t.equal(item.get("folded"), TextRules.fold((String) item.get("apart"), true), "folded apart " + item.get("text"));
+    }
     for (Map<String, @Nullable Object> item : list(file, "directions")) t.equal(item.get("direction"), TextRules.textDirection((String) item.get("text")), "direction " + Json.stringify(item.get("text")));
     TextRules.SecretRequestRules everything = TextRules.secretRequestRules(strings(load("data.json").get("request_languages")), Collections.<String>emptyList(), Collections.<String>emptyList());
     TextRules.WordList none = TextRules.wordList(Collections.<String>emptyList(), Collections.<String>emptyList());
