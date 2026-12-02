@@ -86623,6 +86623,34 @@
       ]
     },
     {
+      "name": "time.an_hour_of_three_digits",
+      "rule": "contact_details",
+      "text": "Open 008:00-017:00",
+      "found": [
+        {
+          "kind": "phone_or_account_number",
+          "value": "008:00-017:00"
+        }
+      ]
+    },
+    {
+      "name": "time.minutes_of_one_digit",
+      "rule": "contact_details",
+      "text": "Open 08:5:5-17:5:5",
+      "found": [
+        {
+          "kind": "phone_or_account_number",
+          "value": "08:5:5-17:5:5"
+        }
+      ]
+    },
+    {
+      "name": "time.hours_and_minutes_of_two_digits",
+      "rule": "contact_details",
+      "text": "Open 08:05:05-17:05:05",
+      "found": []
+    },
+    {
       "name": "date.other_signs_between_its_parts",
       "rule": "contact_details",
       "text": "From 01 -- 12 -- 2026",

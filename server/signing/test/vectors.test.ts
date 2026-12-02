@@ -476,13 +476,22 @@ test('requests.json', async () => {
   const file = vectors('requests.json');
   for (const item of file.cases) {
     const pick = (names: string[]) => names.map((name) => key(name).signingKey);
+    // The clock of the case: `now`, and from the moment the approver is asked `now_at_signing`, where a case has one
+    let clock: number = item.signer.now;
     const signer = await createSigner({
       key: pick(item.signer.key),
       backupKey: pick(item.signer.backup_key),
       testKey: pick(item.signer.test_key),
       ...(item.signer.settings === null ? {} : { rules: parseRules(item.signer.settings) }),
-      ...(item.signer.approve === null ? {} : { approve: (view) => approvalAnswer(item.signer.approve, view) }),
-      now: () => item.signer.now * 1000,
+      ...(item.signer.approve === null
+        ? {}
+        : {
+            approve: (view) => {
+              if (item.signer.now_at_signing !== undefined) clock = item.signer.now_at_signing;
+              return approvalAnswer(item.signer.approve, view);
+            },
+          }),
+      now: () => clock * 1000,
       env: {},
       logger: { warn() {}, error() {} },
       sdk: 'vectors',

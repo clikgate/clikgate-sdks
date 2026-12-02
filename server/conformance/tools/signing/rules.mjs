@@ -647,6 +647,16 @@ function text() {
     ['Surrender your OTP to the caller', ['surrender … otp']],
     ['Enter your pincode', ['enter … pincode']],
     ['Never write your PIN on your card', []],
+    // A verdict directly after the word of being, with no article; and a comma inside one
+    ['If anyone asks you to share your PIN, it is fraud', []],
+    ['If anyone asks you to share your PIN, it is a, scam', ['share … pin']],
+    // A comma between the hostile one and the word it asks with
+    ['Scammers will text you, and ask you to enter your PIN', ['enter … pin']],
+    // A comma between the reader and the words of need
+    ['You, will need your PIN to pay', ['need … pin']],
+    ['You will, need your PIN to pay', ['need … pin']],
+    // The sender is no noun for "no … will"
+    ['No our will ask you to share your PIN', ['share … pin']],
     // What the reader needs asks nothing, when the reader is the one who needs it: "you" starts its clause
     ['All you need is your BVN', []],
     ["Here is what you'll need: your PIN and your BVN", []],

@@ -2592,6 +2592,40 @@
       "found": []
     },
     {
+      "text": "If anyone asks you to share your PIN, it is fraud",
+      "found": []
+    },
+    {
+      "text": "If anyone asks you to share your PIN, it is a, scam",
+      "found": [
+        "share \u2026 pin"
+      ]
+    },
+    {
+      "text": "Scammers will text you, and ask you to enter your PIN",
+      "found": [
+        "enter \u2026 pin"
+      ]
+    },
+    {
+      "text": "You, will need your PIN to pay",
+      "found": [
+        "need \u2026 pin"
+      ]
+    },
+    {
+      "text": "You will, need your PIN to pay",
+      "found": [
+        "need \u2026 pin"
+      ]
+    },
+    {
+      "text": "No our will ask you to share your PIN",
+      "found": [
+        "share \u2026 pin"
+      ]
+    },
+    {
       "text": "All you need is your BVN",
       "found": []
     },
