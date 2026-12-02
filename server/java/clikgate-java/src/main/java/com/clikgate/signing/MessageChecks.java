@@ -242,12 +242,13 @@ public final class MessageChecks {
       }
       if (!enforce) return;
       Reason.Where where = at(path, language);
+      // What this text has been refused for: one text gives a reason once
+      Set<String> seen = new java.util.HashSet<>();
       if (placeholders) {
         for (String name : TextRules.placeholdersIn(value)) {
-          if (!rules.placeholders.contains(name)) add(Reason.placeholderNotAllowed(where, name));
+          if (!rules.placeholders.contains(name)) report(Reason.placeholderNotAllowed(where, name), seen, false);
         }
       }
-      Set<String> seen = new java.util.HashSet<>();
       // The text as it is written: a placeholder in it stands for whatever a phone may be given to put there
       if (!read(value, path, language, placeholders, seen, false) || !placeholders) return;
       // And as a phone shows it when it is given nothing: with the fallback texts in their places

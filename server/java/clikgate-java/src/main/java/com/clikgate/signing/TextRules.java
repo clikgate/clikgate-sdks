@@ -488,6 +488,13 @@ public final class TextRules {
     boolean single;
     /** A sentence part ended between the word before and this one. */
     boolean breakBefore;
+    /**
+     * What stands between the word before and this one that ends a sentence part (ENDS_...): an end with nothing but
+     * spaces and line breaks between that word and it, which ends nothing after a word that never ends a sentence, or
+     * any other end; each with whether a question mark is among it. Kept so that a way that joins single letters into
+     * a word can ask again which ends hold.
+     */
+    int ends;
     /** A comma stands between the word before and this one. */
     boolean commaBefore;
     /**
@@ -514,6 +521,7 @@ public final class TextRules {
       t.key = key;
       t.single = single;
       t.breakBefore = breakBefore;
+      t.ends = ends;
       t.commaBefore = commaBefore;
       t.pauseBefore = pauseBefore;
       t.question = question;
@@ -541,17 +549,35 @@ public final class TextRules {
     return null;
   }
 
-  /** The paragraph separator: it ends a sentence part wherever it stands. */
+  /** The paragraph separator: a line break for the words of a text, and a sign between the groups of a number. */
   private static final String PARAGRAPH = "\u2029";
 
+  // What ends a sentence part between two words: directly after the word before (nothing but spaces and line breaks
+  // between), or after something else; and whether a question mark is among it
+  private static final int ENDS_DIRECT = 1;
+  private static final int ENDS_DIRECT_QUESTION = 2;
+  private static final int ENDS_OTHER = 4;
+  private static final int ENDS_OTHER_QUESTION = 8;
+
+  /** The words of one way of reading a text, with what ends a sentence part after its last word. */
+  private static final class Reading extends ArrayList<Token> {
+    private static final long serialVersionUID = 1L;
+    int tail;
+  }
+
+  private static boolean isOpenWord(@Nullable Token token) {
+    return token != null && token.placeholder == null && data().openWords.contains(token.bare);
+  }
+
   private static final class Tokenizer {
-    final List<Token> output = new ArrayList<>();
+    final Reading output = new Reading();
     final StringBuilder current = new StringBuilder();
     final boolean latin;
     boolean foreign;
     boolean pendingBreak;
     boolean pendingComma;
     boolean pendingPause;
+    int ends;
     int clauseStart;
     /** Whether the last character of the word being read that is no mark was a digit; null at a word's start. */
     @Nullable Boolean digit;
@@ -579,12 +605,14 @@ public final class TextRules {
         token.breakBefore = pendingBreak && !output.isEmpty();
         token.commaBefore = pendingComma && !output.isEmpty();
         token.pauseBefore = pendingPause && !output.isEmpty();
+        token.ends = output.isEmpty() ? 0 : ends;
         token.offset = wordStart;
         token.size = seen - wordStart;
         output.add(token);
         pendingBreak = false;
         pendingComma = false;
         pendingPause = false;
+        ends = 0;
         afterWord = true;
       } else {
         // A word that is left out stands between its neighbours like a sign
@@ -634,6 +662,7 @@ public final class TextRules {
         token.breakBefore = t.pendingBreak && !t.output.isEmpty();
         token.commaBefore = t.pendingComma && !t.output.isEmpty();
         token.pauseBefore = t.pendingPause && !t.output.isEmpty();
+        token.ends = t.output.isEmpty() ? 0 : t.ends;
         token.placeholder = (String) filled[1];
         token.offset = t.seen;
         token.size = 1;
@@ -642,6 +671,7 @@ public final class TextRules {
         t.pendingBreak = false;
         t.pendingComma = false;
         t.pendingPause = false;
+        t.ends = 0;
         lineBreaks = 0;
         lineStart = false;
         t.afterWord = false;
@@ -678,10 +708,12 @@ public final class TextRules {
       }
       t.flush();
       // The last word is one that never ends a sentence, and nothing but spaces and line breaks came after it
-      boolean open = t.afterWord && d.openWords.contains(t.output.get(t.output.size() - 1).bare);
+      boolean direct = t.afterWord;
+      boolean open = direct && isOpenWord(t.output.get(t.output.size() - 1));
       if (d.lineBreaks.contains(c)) {
         // A carriage return and its line feed are one line break
         if (!(c.equals("\n") && "\r".equals(at(chars, i - 1)))) lineBreaks++;
+        if (lineBreaks >= 2) t.ends |= direct ? ENDS_DIRECT : ENDS_OTHER;
         if (lineBreaks >= 2 && !open) t.pendingBreak = true;
         // One line break is a space for a request ("Enter your", new line, "PIN"), and parts what is said for an excuse
         t.pendingPause = true;
@@ -694,6 +726,7 @@ public final class TextRules {
       boolean between = isWordChar(at(chars, i - 1)) && isWordChar(at(chars, i + 1));
       if (d.pauses.contains(c)) {
         // A hyphen, a dash or a bullet starts an item of a list at the start of a line, and is a pause anywhere else
+        if (lineStart) t.ends |= direct ? ENDS_DIRECT : ENDS_OTHER;
         if (lineStart && !open) t.pendingBreak = true;
         // Between two words that it does not join ("re-enter"), it parts what is said
         if (!between) t.pendingPause = true;
@@ -702,8 +735,13 @@ public final class TextRules {
       }
       lineStart = false;
       boolean ellipsis = c.equals(".") && (".".equals(at(chars, i - 1)) || ".".equals(at(chars, i + 1)));
-      // Directly between two word characters a mark ends nothing ("3.5", "your.pin"); a paragraph separator does
-      if (d.clauseEnds.contains(c) && !(between && !c.equals(PARAGRAPH)) && !ellipsis && !open) {
+      // Directly between two word characters a mark ends nothing ("3.5", "your.pin")
+      boolean ending = d.clauseEnds.contains(c) && !between && !ellipsis;
+      if (ending) {
+        boolean asked = d.questionMarks.contains(c);
+        t.ends |= (direct ? ENDS_DIRECT : ENDS_OTHER) | (asked ? (direct ? ENDS_DIRECT_QUESTION : ENDS_OTHER_QUESTION) : 0);
+      }
+      if (ending && !open) {
         t.pendingBreak = true;
         if (d.questionMarks.contains(c)) {
           for (int j = t.clauseStart; j < t.output.size(); j++) t.output.get(j).question = true;
@@ -718,12 +756,50 @@ public final class TextRules {
       }
     }
     t.flush();
+    t.output.tail = t.ends;
     return t.output;
+  }
+
+  /**
+   * Says again where the sentence parts of a way end, from what stands between its words: for a way whose words are
+   * not the ones the text was cut into. The word before a sentence end is the word of the way that is read:
+   * "y.o.u.r." joined of its letters is "your", after which nothing ends a sentence part.
+   */
+  private static void settle(List<Token> stream, int tail) {
+    int start = 0;
+    for (int i = 0; i < stream.size(); i++) {
+      Token token = stream.get(i);
+      token.question = false;
+      if (i == 0) {
+        token.breakBefore = false;
+        continue;
+      }
+      boolean open = isOpenWord(stream.get(i - 1));
+      // An end directly after a word that never ends a sentence ends nothing, and parts what is said
+      if ((token.ends & ENDS_DIRECT) != 0 && open) token.pauseBefore = true;
+      token.breakBefore = (token.ends & ENDS_OTHER) != 0 || ((token.ends & ENDS_DIRECT) != 0 && !open);
+      if (!token.breakBefore) continue;
+      if ((token.ends & ENDS_OTHER_QUESTION) != 0 || ((token.ends & ENDS_DIRECT_QUESTION) != 0 && !open)) asked(stream, start, i);
+      start = i;
+    }
+    if ((tail & ENDS_OTHER_QUESTION) != 0 || ((tail & ENDS_DIRECT_QUESTION) != 0 && !stream.isEmpty() && !isOpenWord(stream.get(stream.size() - 1)))) asked(stream, start, stream.size());
+  }
+
+  /**
+   * A line break between two groups of a number. A paragraph separator is a sign there like any other: a screen that
+   * draws nothing for it shows the groups together.
+   */
+  private static boolean numberLineBreak(String c) {
+    return !c.equals(PARAGRAPH) && data().lineBreaks.contains(c);
+  }
+
+  private static void asked(List<Token> stream, int from, int to) {
+    for (int j = from; j < to; j++) stream.get(j).question = true;
   }
 
   /** The same words with every run of two or more single-character words joined into one, or null when there is none. */
   private static @Nullable List<Token> joinedSingles(List<Token> plain) {
-    List<Token> output = new ArrayList<>();
+    Reading output = new Reading();
     List<Token> run = new ArrayList<>();
     boolean joined = false;
     for (int i = 0; i <= plain.size(); i++) {
@@ -749,12 +825,17 @@ public final class TextRules {
         output.add(first);
         joined = true;
       } else {
-        output.addAll(run);
+        for (Token r : run) output.add(r.copy());
       }
       run = new ArrayList<>();
-      if (token != null) output.add(token);
+      if (token != null) output.add(token.copy());
     }
-    return joined ? output : null;
+    if (!joined) return null;
+    // The words of this way are its own: which sentence ends hold is asked of them
+    int tail = plain instanceof Reading ? ((Reading) plain).tail : 0;
+    settle(output, tail);
+    output.tail = tail;
+    return output;
   }
 
   /** The readings of one folded text: with the signs inside words kept and as separators, each with single characters joined. */
@@ -1818,7 +1899,9 @@ public final class TextRules {
     if (k == ask) return true;
     boolean posing = entryAt(stream, k, group.posing) >= 0;
     if (!posing && !group.reaching.has(stream.get(k)) && !group.neutral.has(stream.get(k))) return false;
-    boolean joined = group.conjunctions.has(stream.get(ask - 1)) || group.relatives.has(stream.get(ask - 1));
+    // The word that joins the asking word stands after the verb: in "a scammer whoever asks" the verb is that word
+    // itself, and nothing joins
+    boolean joined = ask - 1 > k && (group.conjunctions.has(stream.get(ask - 1)) || group.relatives.has(stream.get(ask - 1)));
     // Somebody who pretends is known for what he is, whatever word he asks with
     if (!joined && !posing && !group.askingForms.has(stream.get(ask))) return false;
     int until = joined ? ask - 1 : ask;
@@ -2016,7 +2099,7 @@ public final class TextRules {
       for (RequestGroup group : rules.groups) {
         Requests requests = requestsOf(group, stream);
         // The request entries that the excuses speak of, found in those words
-        Context context = new Context(group, view, paused ? null : requests);
+        Context context = new Context(group, view, requests, paused);
         for (int at = 0; at < stream.size(); at++) {
           int bestEnd = requests.ends[at];
           RequestPattern best = requests.entries[at];
@@ -2071,12 +2154,18 @@ public final class TextRules {
   private static final class Context {
     final RequestGroup group;
     final List<Token> view;
+    /** The request entries found in the words as they are read. */
+    final Requests plain;
+    /** A pause stands somewhere, so the view differs from the words as they are read. */
+    final boolean paused;
     private @Nullable Requests found;
 
-    Context(RequestGroup group, List<Token> view, @Nullable Requests found) {
+    Context(RequestGroup group, List<Token> view, Requests plain, boolean paused) {
       this.group = group;
       this.view = view;
-      this.found = found;
+      this.plain = plain;
+      this.paused = paused;
+      this.found = paused ? null : plain;
     }
 
     Requests requests() {
@@ -2100,8 +2189,14 @@ public final class TextRules {
    * secret: of the secret, and the reader's own need is then no excuse), {@code to} the end of everything it is made of.
    */
   private static boolean excused(RequestGroup group, List<Token> stream, List<int[]> covered, Context context, int at, List<int[]> words, int to, boolean entry) {
+    // An excuse holds only when it holds both ways: with a comma read at every pause, and with a space read there. So
+    // a pause carries no excuse across it, and gives none either
     List<Token> view = context.view;
-    return inside(stream, at, to, covered) || (!stream.get(at).question && negated(group, view, at, context.requests())) || reported(group, view, at, words, to) || (entry && readersOwn(group, view, at, words));
+    boolean paused = context.paused;
+    return inside(stream, at, to, covered)
+        || (!stream.get(at).question && negated(group, view, at, context.requests()) && (!paused || negated(group, stream, at, context.plain)))
+        || (reported(group, view, at, words, to) && (!paused || reported(group, stream, at, words, to)))
+        || (entry && readersOwn(group, view, at, words) && (!paused || readersOwn(group, stream, at, words)));
   }
 
   // CONTACT DETAILS
@@ -2319,7 +2414,7 @@ public final class TextRules {
   }
 
   private static boolean isSpace(String c) {
-    return data().spaces.contains(c) || data().lineBreaks.contains(c) || c.equals(" ");
+    return data().spaces.contains(c) || data().lineBreaks.contains(c);
   }
 
   private static int untilSpace(List<String> chars, int from) {
@@ -2519,7 +2614,7 @@ public final class TextRules {
         for (; next < length; next++) {
           String c = chars.get(next);
           if (d.spaces.contains(c)) continue;
-          if (d.lineBreaks.contains(c)) {
+          if (numberLineBreak(c)) {
             if (!(c.equals("\n") && "\r".equals(at(chars, next - 1)))) breaks++;
             if (breaks > 1) break;
             continue;
@@ -2534,12 +2629,12 @@ public final class TextRules {
         bracketAfter.add(between.indexOf('(') >= 0 || between.indexOf(')') >= 0);
         // One separator character is itself; a run of spaces and line breaks is a space; anything else is kept whole
         String separator;
-        if (between.length() == 1 && !d.lineBreaks.contains(between)) {
+        if (between.length() == 1 && !numberLineBreak(between)) {
           separator = between;
         } else {
           boolean blank = true;
           for (String item : Js.chars(between)) {
-            if (!d.spaces.contains(item) && !d.lineBreaks.contains(item)) blank = false;
+            if (!d.spaces.contains(item) && !numberLineBreak(item)) blank = false;
           }
           separator = blank ? " " : between;
         }
