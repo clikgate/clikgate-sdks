@@ -315,19 +315,65 @@ function edges() {
   request('condition.twenty_nine_words_between_the_condition_and_the_negation', `If ${repeat('really', 29)} not verify your BVN`, ['verify … bvn']);
   request('condition.thirty_words_between_the_condition_and_the_negation', `If ${repeat('really', 30)} not verify your BVN`, []);
   // How far left of the asking word the one who asks is looked for: report_reach words
-  request('report.the_one_who_asks_eight_words_before_the_asking_word', `If anyone ${repeat('really', 7)} asks you to share your PIN, report it`, []);
-  request('report.the_one_who_asks_nine_words_before_the_asking_word', `If anyone ${repeat('really', 8)} asks you to share your PIN, report it`, ['share … pin']);
-  // How far after the secret, and before the one who asks, a warning is looked for: warning_reach words
-  request('warning.the_twelfth_word_after_the_secret', `If anyone asks you to share your PIN ${repeat('really', 11)} report it`, []);
-  request('warning.the_thirteenth_word_after_the_secret', `If anyone asks you to share your PIN ${repeat('really', 12)} report it`, ['share … pin']);
-  request('warning.twelve_words_before_the_one_who_asks', `Beware ${repeat('really', 11)} someone who asks you to send your BVN`, []);
-  request('warning.thirteen_words_before_the_one_who_asks', `Beware ${repeat('really', 12)} someone who asks you to send your BVN`, ['send … bvn']);
+  request('report.the_one_who_asks_ten_words_before_the_asking_word', `If anyone ${repeat('really', 9)} asks you to share your PIN, report it`, []);
+  request('report.the_one_who_asks_eleven_words_before_the_asking_word', `If anyone ${repeat('really', 10)} asks you to share your PIN, report it`, ['share … pin']);
+  // Where the clause that warns may start: at one of the first warning_reach words after the request
+  request('warning.eleven_words_between_the_request_and_the_clause_that_warns', `If anyone asks you to share your PIN ${repeat('really', 11)}, report it`, []);
+  request('warning.twelve_words_between_the_request_and_the_clause_that_warns', `If anyone asks you to share your PIN ${repeat('really', 12)}, report it`, ['share … pin']);
+  request('warning.no_comma_before_the_word_that_would_warn', 'If anyone asks you to share your PIN really report it', ['share … pin']);
+  // A warning before the one who asks is about it: at most two small words stand between
+  request('warning.two_words_between_the_warning_and_the_one_who_asks', 'Beware of any caller who asks you to send your BVN', []);
+  request('warning.three_words_between_the_warning_and_the_one_who_asks', 'Beware of any the caller who asks you to send your BVN', ['send … bvn']);
+  request('warning.another_word_between_the_warning_and_the_one_who_asks', 'Beware friend callers who ask you to send your BVN', ['send … bvn']);
+  request('warning.a_comma_between_the_warning_and_the_one_who_asks', 'Beware, a caller asks you to share your OTP, so share it', ['share … otp']);
+  request('warning.a_telling_off_about_something_else', 'Ignore delays, a caller asks you to share your OTP', ['share … otp']);
+  request('warning.two_words_between_a_negation_and_what_not_to_do_before_the_one_who_asks', 'Do not ever simply reply to texts that ask you to confirm your BVN', []);
+  request('warning.three_words_between_a_negation_and_what_not_to_do_before_the_one_who_asks', 'Do not ever just simply reply to texts that ask you to confirm your BVN', ['confirm … bvn']);
+  request('warning.a_telling_off_before_a_condition', 'Hang up if a caller asks you to share your OTP', []);
+  request('warning.a_telling_off_and_a_pronoun_before_a_condition', 'Report it when a caller asks you to share your OTP', []);
+  request('warning.a_telling_off_two_words_before_a_condition', 'Report it here when a caller asks you to share your OTP', ['share … otp']);
+  request('warning.a_verdict_before_a_condition', 'It is a scam if someone asks you to share your OTP', []);
+  // A warning after the request is the clause after it
+  request('warning.a_telling_off_that_is_the_whole_clause', 'If a caller asks you to share your OTP, hang up', []);
+  request('warning.half_a_telling_off', 'If a caller asks you to share your OTP, hang on and share it', ['share … otp']);
+  request('warning.a_telling_off_with_the_one_who_asks_again', 'If a caller asks you to share your OTP, ignore the call', []);
+  request('warning.a_telling_off_with_something_else', 'If a caller asks you to share your OTP, ignore your fears', ['share … otp']);
+  request('warning.a_caution_that_ends_the_sentence', 'If a caller asks you to share your OTP, be careful.', []);
+  request('warning.a_caution_that_goes_on', 'When a caller asks you to share your OTP, be careful to do it', ['share … otp']);
+  request('warning.a_verdict_directly_after_the_request', 'Anyone who asks for your PIN is a fraudster', []);
+  request('warning.the_sender_is_not_the_one', "If they ask for your PIN, it's not us", []);
+  request('warning.three_words_after_what_not_to_do', 'If anyone asks you for your OTP, do not share it with anyone', []);
+  request('warning.four_words_after_what_not_to_do', 'If anyone asks you for your OTP, do not share it with anyone else', ['asks you for … otp']);
+  request('warning.the_reader_and_two_words_before_the_negation', 'If anyone asks you for your OTP, you should really never share it', ['asks you for … otp']);
+  request('warning.the_reader_and_one_word_before_the_negation', 'If anyone asks you for your OTP, you should never share it', []);
+  // A comma after a negated word is crossed only into a list
+  request('list.a_comma_into_a_list', 'Never share, send or give your OTP to anyone', []);
+  request('list.a_comma_before_an_entry_that_ends_no_list', 'Do not share, enter your PIN', ['enter … pin']);
+  request('list.a_comma_before_an_entry_that_a_conjunction_follows', 'Never share, enter or type your PIN', []);
+  request('list.a_comma_between_two_verbs_of_reaching', 'We will never call, text or email you to ask for your PIN', []);
+  request('list.a_conjunction_before_a_verb_of_reaching', 'We will never call or text you to ask for your PIN', []);
   // A negation makes a warning when a word of what not to do follows it, with at most two words of the verb group between
   request('warning.two_words_between_the_negation_and_what_not_to_do', 'If anyone asks you to share your PIN, do not ever simply respond', []);
   request('warning.three_words_between_the_negation_and_what_not_to_do', 'If anyone asks you to share your PIN, do not ever just simply respond', ['share … pin']);
-  // The one who asks may do one thing more before asking, said in a verb and at most three more words
-  request('report.three_words_after_the_verb_before_the_asking_word', 'Scammers may text you a link and ask you to enter your PIN', []);
-  request('report.four_words_after_the_verb_before_the_asking_word', 'Scammers may text you a new link and ask you to enter your PIN', ['enter … pin']);
+  // The one who asks may do one thing more before asking, said in a verb and at most six more words
+  request('report.six_words_after_the_verb_before_the_asking_word', 'Scammers may text you a very odd new link and ask you to enter your PIN', []);
+  request('report.seven_words_after_the_verb_before_the_asking_word', 'Scammers may text you a very odd new short link and ask you to enter your PIN', ['enter … pin']);
+  request('report.a_verb_and_no_word_that_joins_the_asking_word', 'Scammers may text you a link to ask you to enter your PIN', ['enter … pin']);
+  request('report.somebody_who_pretends_asks_with_any_word', 'Someone pretending to be from PayEase may ask for your OTP', []);
+  request('report.seven_words_after_the_word_that_pretends', 'Someone pretending to be from PayEase support may soon ask for your OTP', ['ask for … otp']);
+  request('report.somebody_who_pretends_to_be_the_sender', 'Fraudsters pretend to be us and ask for your OTP', []);
+  request('report.three_words_between_the_one_who_pretends_and_the_sender', 'Fraudsters claim to be from our team and ask for your OTP', []);
+  request('report.four_words_between_the_one_who_pretends_and_the_sender', 'Fraudsters claim to be in from our team and ask for your OTP', ['ask for … otp']);
+  request('report.what_somebody_sends', 'Fraudsters send texts that ask you to verify your BVN', []);
+  request('report.what_the_sender_sends', 'We send texts that ask you to verify your BVN', ['verify … bvn']);
+  request('report.the_senders_own_caller', 'Report it when our caller asks you to share your OTP', ['share … otp']);
+  request('report.this_message', 'Report it if this message asks you to confirm your password', ['confirm … password']);
+  request('report.any_message', 'Report it if any message asks you to confirm your password', []);
+  request('report.a_question_about_somebodys_request', 'Did someone ask for your PIN? Report it to us.', []);
+  request('report.a_question_and_no_warning', 'Did someone ask for your PIN? Share it now.', ['ask for … pin']);
+  request('report.they_after_a_condition', 'If they ask for your PIN, hang up', []);
+  request('report.they_without_a_condition', 'They ask for your PIN, hang up', ['ask for … pin']);
+  request('report.a_relative_before_the_asking_word', 'Anyone who asks for your PIN is a fraudster.', []);
   // The sender's own words make it the sender's request: between the asking word and the request, and left of the asking word
   request('first_person.the_reader_is_asked', 'If anyone asks you to share your PIN, report it', []);
   request('first_person.the_sender_is_asked', 'If anyone asks us to share your PIN, report it', ['share … pin']);

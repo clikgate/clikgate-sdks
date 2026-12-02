@@ -3,6 +3,7 @@
 import { core, data, expectEqual } from './common.mjs';
 import { corpus } from './corpus.mjs';
 import { message } from './formats.mjs';
+import { TIPS, WARNINGS } from './tips.mjs';
 
 const ALL = data.REQUEST_LANGUAGES;
 /** Text from code points: for characters that are invisible or look like another. */
@@ -489,6 +490,9 @@ function text() {
     [`${HEBREW} PIN . {first_name_of_referrer}`, []],
     // The asking word may itself say that somebody will ask: then it is an announcement, whatever stands around it
     ["Attention, quelqu'un vous demandera votre code PIN", ['demandera … code pin']],
+    // The asking word itself may say that somebody will ask: then no warning makes it another's request
+    ["Si quelqu'un vous demandera votre code PIN, signalez-le", ['demandera … code pin']],
+    ["Si quelqu'un vous demande de partager votre code PIN, signalez-le", []],
     ["Attention, si quelqu'un vous demande votre code PIN, raccrochez", []],
     // A verb of its own before a request entry that starts with "to"
     ['PayEase will never call you to request your PIN', []],
@@ -568,6 +572,56 @@ function text() {
     [`Bru${C(0x80)}no enter your PIN`, ['enter … pin']],
     [`Bru${C(0xfff9)}no enter your PIN`, ['enter … pin']],
     [`Enter${C(0x7f)}your${C(0x9f)}PIN`, ['enter … pin']],
+    // A comma after a negated word is crossed only into a list: what follows it must go on as one
+    ['Do not share, enter your PIN', ['enter … pin']],
+    ['Never share, enter your PIN here', ['enter … pin']],
+    ["Don't give or share, type your password here", ['type … password']],
+    ['Do not send or share, enter your PIN here', ['enter … pin']],
+    ['Do not disclose, confirm your BVN here instead', ['confirm … bvn']],
+    ['Do not share, send or forward, enter your OTP below', ['enter … otp']],
+    ['Do not share. Enter your PIN', ['enter … pin']],
+    ['Do not share your PIN, enter your OTP', ['enter … otp']],
+    ['Never share, send or give your OTP to anyone', []],
+    ['Never share, enter or type your PIN', []],
+    // A warning is about the one who asks, or it is the clause after the request. A word of warning that
+    // stands anywhere else, or governs something else, warns of nothing
+    ['Careful: when our caller asks you to share your OTP, do it', ['share … otp']],
+    ['Be careful to obey when our caller asks you to share your OTP', ['share … otp']],
+    ['Report here when our email asks you to confirm your password', ['confirm … password']],
+    ['Beware, a caller asks you to share your OTP, so share it', ['share … otp']],
+    ['Hang on, a caller asks you to share your OTP', ['share … otp']],
+    ['Ignore delays, a caller asks you to share your OTP', ['share … otp']],
+    ['Refuse nothing when a caller asks you to share your OTP', ['share … otp']],
+    ['When a caller asks you to share your OTP, be careful to do it', ['share … otp']],
+    ['If a caller asks you to share your OTP, hang on and share it', ['share … otp']],
+    ['If a caller asks you to share your OTP, ignore your fears', ['share … otp']],
+    ['If a caller asks you to share your OTP, refuse to delay', ['share … otp']],
+    ['Our caller asks you to share your OTP', ['share … otp']],
+    ['Careful: when a caller asks you to share your OTP, do it', ['share … otp']],
+    ['Be careful when a caller asks you to share your OTP, do it', ['share … otp']],
+    ['Never beware of calls that ask you to share your OTP', ['share … otp']],
+    ['Do not ignore any message that asks you to confirm your BVN', ['confirm … bvn']],
+    // The clause after the request that says no to doing it, and the ones that only look like it
+    ['If anyone asks you for your OTP, do not share it with anyone', []],
+    ['If anyone asks you for your OTP, do not share it with anyone but our agent', ['asks you for … otp']],
+    ['If a caller asks you for your OTP, do not hesitate to share it', ['asks you for … otp']],
+    ['If a caller asks for your OTP, do not worry and share it', ['asks for … otp']],
+    ['If anyone asks you for your OTP, you should never share it', []],
+    // Who asks: somebody who pretends, what somebody sends, whoever it is in a question or after a condition
+    ['Someone pretending to be from PayEase may ask for your OTP', []],
+    ['Fraudsters pretend to be us and ask for your OTP', []],
+    ['We pretend nothing and ask for your OTP', ['ask for … otp']],
+    ['Fraudsters send texts that ask you to verify your BVN', []],
+    ['We send texts that ask you to verify your BVN', ['verify … bvn']],
+    ['PayEase sends texts that ask you to verify your BVN', ['verify … bvn']],
+    ['Did someone ask for your PIN? Share it now.', ['ask for … pin']],
+    ['They ask for your PIN, hang up', ['ask for … pin']],
+    ["It's a scam if someone asks you to share your OTP.", []],
+    ['Scammers call customers and ask them to share their OTP.', []],
+    ['Scammers are calling customers and asking them to share their OTP.', []],
+    ['Fraudsters now ask for OTPs', []],
+    ['If a caller asks for your card number, end the call.', []],
+    ['If a caller asks for your card number, say no.', []],
     // What the reader needs asks nothing, when the reader is the one who needs it: "you" starts its clause
     ['All you need is your BVN', []],
     ["Here is what you'll need: your PIN and your BVN", []],
@@ -591,6 +645,38 @@ function text() {
     expectEqual(core.secretRequests(value, everything, none), found, `request for a secret in "${value}"`);
     return { text: value, found };
   });
+  // Security tips as they are written. What the rules make of each one is a case, and the ones that are refused
+  // are named here: each is a shape that the excuses don't know, and passes as an allowed phrase
+  const REFUSED_TIPS = [
+    'No PayEase staff will ever ask for your OTP.',
+    'Only enter your card details on trusted websites.',
+    'Cover the keypad when you enter your PIN at the ATM.',
+    'PayEase will never send you a link to enter your password.',
+    'Reject calls asking you to press 1 to confirm your BVN.',
+    'Asked to share your OTP? Say no.',
+    'Requests for your BVN by SMS are fake. Ignore them.',
+    'No PayEase agent will ever ask for your OTP.',
+    'No member of our team will ask for your PIN.',
+    'No genuine agent will ask you to share your OTP.',
+    'We never send links that ask you to enter your PIN.',
+    'Do not, under any circumstances, share your OTP.',
+    'Under no circumstances should you share your OTP.',
+    'It is not safe to share your OTP.',
+    'It is never safe to share your PIN.',
+    'Refuse to share your OTP.',
+    'Decline any request to share your PIN.',
+    'Stop before you share your OTP: is it really us?',
+    'Think twice before you enter your PIN on a new site.',
+    'Be careful where you enter your PIN.',
+  ];
+  const known = new Set(requests.map((item) => item.text));
+  const tips = [...new Set([...TIPS, ...WARNINGS])].map((value) => ({ text: value, found: core.secretRequests(value, everything, none) }));
+  expectEqual(
+    tips.filter((item) => item.found.length > 0).map((item) => item.text),
+    REFUSED_TIPS,
+    'the security tips that are refused',
+  );
+  for (const item of tips) if (!known.has(item.text)) requests.push(item);
   const tuned = [
     { name: 'only_french_lists', text: 'Shigar da PIN ɗinka', languages: ['fr'], secret_words: [], request_words: [], allowed_phrases: [], found: [] },
     { name: 'only_french_lists_french_text', text: 'Entrez votre code PIN', languages: ['fr'], secret_words: [], request_words: [], allowed_phrases: [], found: ['entrez … code pin'] },

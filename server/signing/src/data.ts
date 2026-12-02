@@ -573,6 +573,18 @@ export interface RequestWords {
   readonly neutral: readonly string[];
   /** What a warning tells the reader to do: `report`, `ignore`, `hang up`. */
   readonly warnings: readonly string[];
+  /** What tells the reader to take care and nothing more: `careful`, `beware`. A warning only about what it names ("beware of calls") or as the last word of a sentence. */
+  readonly cautions: readonly string[];
+  /** The verbs of reaching somebody, as the hostile one's own verb before it asks: `call`, `texting`, `send`. */
+  readonly reaching: readonly string[];
+  /** The verbs of pretending: `pretending`, `pose`. Somebody who does it is a hostile one. */
+  readonly posing: readonly string[];
+  /** `they`, `he`, `she`, `it`: directly after a condition, whoever it may be who asks. */
+  readonly thirdPerson: readonly string[];
+  /** `this`, `these`: with one of them before it, the one who asks is the sender's own ("this message"). */
+  readonly demonstratives: readonly string[];
+  /** `who`, `that`, `which`: before the asking word they speak of whoever asks, like a condition. */
+  readonly relatives: readonly string[];
   /** What a warning calls the request: `scam`, `fraud`, `a scammer`. It counts only as "is a scam", after a word of `being`. */
   readonly verdicts: readonly string[];
   readonly being: readonly string[];
@@ -691,8 +703,11 @@ const EN_NEGATIONS = [
   'couldnt',
   'couldn t',
 ];
-const EN_AUXILIARIES = ['ever', 'to', 'be', 'been', 'have', 'has', 'had', 'need', 'want', 'try', 'attempt', 'agree', 'should', 'would', 'will', 'shall', 'can', 'could', 'may', 'might', 'must', 're', 'll', 'going'];
-const EN_LINKED = ['you', 'us', 'anyone', 'anybody', 'them', 'call', 'ask', 'asks', 'asked', 'asking', 'told'];
+const EN_AUXILIARIES = [
+  'ever', 'to', 'be', 'been', 'have', 'has', 'had', 'need', 'want', 'try', 'attempt', 'agree', 'should', 'would', 'will', 'shall', 'can', 'could', 'may', 'might', 'must', 're', 'll', 'going', 'is', 'are',
+  'do', 'does', 'now', 'often', 'also', 'still', 'always',
+];
+const EN_LINKED = ['you', 'us', 'anyone', 'anybody', 'them', 'call', 'text', 'sms', 'email', 'message', 'contact', 'phone', 'ring', 'write', 'ask', 'asks', 'asked', 'asking', 'told'];
 const EN_CONJUNCTIONS = ['and', 'or', 'nor'];
 const EN_SOFTENERS = ['please', 'just', 'simply', 'even', 'kindly'];
 const EN_CONDITIONS = ['if', 'unless', 'until', 'till', 'when', 'whenever', 'once', 'otherwise'];
@@ -703,7 +718,12 @@ const EN_ASK = [
 const EN_OBJECTS = ['you', 'me', 'him', 'her', 'them', 'anyone', 'people', 'customers', 'users'];
 const EN_HOSTILE = ['scammer', 'scammers', 'fraudster', 'fraudsters', 'impostor', 'impostors', 'imposter', 'imposters', 'criminal', 'criminals', 'thief', 'thieves', 'stranger', 'strangers', 'hacker', 'hackers'];
 const EN_NEUTRAL = ['anyone', 'someone', 'anybody', 'somebody', 'whoever', 'caller', 'callers', 'call', 'calls', 'message', 'messages', 'email', 'emails', 'sms', 'text', 'texts', 'people'];
-const EN_WARNINGS = ['report', 'ignore', 'refuse', 'decline', 'reject', 'beware', 'careful', 'hang', 'block', 'delete'];
+const EN_WARNINGS = ['report', 'ignore', 'refuse', 'decline', 'reject', 'hang up', 'say no', 'end', 'block', 'delete'];
+const EN_REACHING = [
+  'call', 'calls', 'calling', 'text', 'texts', 'texting', 'message', 'messages', 'messaging', 'email', 'emails', 'emailing', 'sms', 'phone', 'phones', 'phoning', 'ring', 'rings', 'ringing', 'contact', 'contacts',
+  'contacting', 'write', 'writes', 'writing', 'send', 'sends', 'sending',
+];
+const EN_POSING = ['pretend', 'pretends', 'pretending', 'pose', 'poses', 'posing', 'claim', 'claims', 'claiming', 'impersonate', 'impersonates', 'impersonating'];
 const EN_VERDICTS = [
   'scam', 'scams', 'fraud', 'fraudulent', 'fake', 'phishing', 'suspicious', 'scammer', 'scammers', 'fraudster', 'fraudsters', 'impostor', 'impostors', 'imposter', 'imposters', 'criminal', 'criminals', 'thief', 'thieves',
 ];
@@ -719,7 +739,7 @@ const ENGLISH: RequestWords = {
   openers: EN_OPENERS,
   negations: EN_NEGATIONS,
   subjectNegations: ['no', 'nobody', 'no one'],
-  prepositions: ['from', 'at', 'in', 'of'],
+  prepositions: ['from', 'at', 'in', 'of', 'to', 'on', 'about', 'with', 'by'],
   determiners: ['the', 'our', 'your', 'this', 'that', 'any'],
   pronouns: ['i', 'we', 'you', 'u', 'he', 'she', 'it', 'they', 'this', 'that', 'these', 'those', 'there', 'here', 'now', 'then', 'so', 'yes', 'ok', 'okay'],
   auxiliaries: EN_AUXILIARIES,
@@ -738,6 +758,12 @@ const ENGLISH: RequestWords = {
   hostile: EN_HOSTILE,
   neutral: EN_NEUTRAL,
   warnings: EN_WARNINGS,
+  cautions: ['careful', 'beware'],
+  reaching: EN_REACHING,
+  posing: EN_POSING,
+  thirdPerson: ['they', 'he', 'she', 'it'],
+  demonstratives: ['this', 'these'],
+  relatives: ['who', 'that', 'which', 'whoever'],
   verdicts: EN_VERDICTS,
   being: ['is', 'are', 's', 're', 'be'],
   articles: ['a', 'an', 'the'],
@@ -769,6 +795,12 @@ const starter = (words: Pick<RequestWords, 'requests' | 'after' | 'negations' | 
   hostile: [],
   neutral: [],
   warnings: [],
+  cautions: [],
+  reaching: [],
+  posing: [],
+  thirdPerson: [],
+  demonstratives: [],
+  relatives: [],
   verdicts: [],
   being: [],
   articles: [],
@@ -878,7 +910,13 @@ export const REQUEST_WORDS: Readonly<Record<string, RequestWords>> = {
     announcing: ['demandera', 'demanderont', 'va', 'vont'],
     hostile: ['escroc', 'escrocs', 'fraudeur', 'fraudeurs', 'inconnu', 'inconnus', 'arnaqueur', 'arnaqueurs', 'pirate', 'pirates'],
     neutral: ['quelqu', 'personne', 'appel', 'message', 'sms', 'courriel', 'email'],
-    warnings: ['signalez', 'signaler', 'ignorez', 'ignorer', 'refusez', 'refuser', 'raccrochez', 'raccrocher', 'méfiez', 'attention', 'bloquez', 'supprimez'],
+    warnings: ['signalez', 'signaler', 'ignorez', 'ignorer', 'refusez', 'refuser', 'raccrochez', 'raccrocher', 'bloquez', 'supprimez'],
+    cautions: ['méfiez', 'attention'],
+    reaching: [],
+    posing: [],
+    thirdPerson: [],
+    demonstratives: [],
+    relatives: [],
     verdicts: ['arnaque', 'fraude', 'escroquerie', 'escroc', 'escrocs', 'fraudeur', 'fraudeurs', 'arnaqueur', 'arnaqueurs'],
     being: ['est', 'sont'],
     articles: ['un', 'une', 'le', 'la', 'l', 'des'],
@@ -915,7 +953,7 @@ export const REQUEST_REACH = 4;
 /** How many words `...` in a request entry stands for, at most; also the reach of an `after` word. */
 export const REQUEST_GAP = 3;
 /** How far back from "asks you to" a warning's subject (`anyone`, `scammers`) is looked for. */
-export const REPORT_REACH = 8;
+export const REPORT_REACH = 10;
 /** How many words left of a request word a negation is looked for. */
 export const NEGATION_REACH = 12;
 /** How many words left of a negation, or of a warning's subject, a condition (`if`) is looked for. */
