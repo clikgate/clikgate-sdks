@@ -174,6 +174,17 @@ export const PAUSES = `-${chars(0x00b7, 0x2022, 0x2023, 0x2043, 0x2219, 0x25e6, 
  * them ends nothing: "Enter your. PIN" is one sentence part.
  */
 export const OPEN_WORDS: readonly string[] = ['your', 'our', 'my', 'the', 'their', 'votre', 'vos', 'notre', 'nos'];
+/**
+ * Quotation marks, as folding leaves them. A word in quotation marks is said like any other: for the excuses
+ * they part nothing.
+ */
+export const QUOTES = `"'\`${chars(0x00ab, 0x00bb, 0x2018, 0x2019, 0x201a, 0x201b, 0x201c, 0x201d, 0x201e, 0x201f, 0x2032, 0x2039, 0x203a, 0x300c, 0x300d, 0x300e, 0x300f)}`;
+/**
+ * Signs that part nothing when a word character stands directly on both sides of them: a colon, a slash and
+ * the hyphens of every kind (`12:30`, `and/or`, a Hebrew maqaf). A character of `PAUSES` in that place parts
+ * nothing either (`re-enter`).
+ */
+export const WORD_JOINERS = `:/${chars(0x058a, 0x05be, 0x2010, 0x2011, 0x2012)}`;
 export const QUESTION_MARKS = `?${chars(0x061f)}`;
 export const COMMAS = `,${chars(0x060c, 0x3001)}`;
 /** Line breaks. One is a space; two or more with only spaces between them end a sentence part. */

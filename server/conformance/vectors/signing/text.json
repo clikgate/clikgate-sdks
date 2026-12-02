@@ -2626,6 +2626,208 @@
       ]
     },
     {
+      "text": "Enter your 4\u0301PIN",
+      "found": [
+        "enter \u2026 pin"
+      ]
+    },
+    {
+      "text": "Never share your PIN or your?!",
+      "found": []
+    },
+    {
+      "text": "Never share your PIN or yours?!",
+      "found": [
+        "share \u2026 pin"
+      ]
+    },
+    {
+      "text": "Enter it.... PIN",
+      "found": [
+        "enter \u2026 pin"
+      ]
+    },
+    {
+      "text": "Enter it. PIN",
+      "found": []
+    },
+    {
+      "text": "Enter your\u2029- PIN",
+      "found": [
+        "enter \u2026 pin"
+      ]
+    },
+    {
+      "text": "Enter it\u2029PIN",
+      "found": []
+    },
+    {
+      "text": "Never \u0436 EnterYourPIN",
+      "found": [
+        "enter \u2026 pin"
+      ]
+    },
+    {
+      "text": "no\u0436enter your PIN",
+      "found": [
+        "enter \u2026 pin"
+      ]
+    },
+    {
+      "text": "If someone asks for your ePIN, it's a scam.",
+      "found": []
+    },
+    {
+      "text": "Your PIN is required est requis",
+      "found": [
+        "pin \u2026 is required"
+      ]
+    },
+    {
+      "text": "If a caller asks you to share your OTP, be careful, and share it",
+      "found": [
+        "share \u2026 otp"
+      ]
+    },
+    {
+      "text": "If, they ask for your PIN, hang up",
+      "found": [
+        "ask for \u2026 pin"
+      ]
+    },
+    {
+      "text": "If a caller asks you to share your OTP, ignore the suspicious call",
+      "found": [
+        "share \u2026 otp"
+      ]
+    },
+    {
+      "text": "We never will \u2013 enter your PIN now",
+      "found": [
+        "enter \u2026 pin"
+      ]
+    },
+    {
+      "text": "We never will - enter your PIN now",
+      "found": [
+        "enter \u2026 pin"
+      ]
+    },
+    {
+      "text": "We never will... Enter your PIN now",
+      "found": [
+        "enter \u2026 pin"
+      ]
+    },
+    {
+      "text": "We never will: enter your PIN now",
+      "found": [
+        "enter \u2026 pin"
+      ]
+    },
+    {
+      "text": "We never will.Enter your PIN now",
+      "found": [
+        "enter \u2026 pin"
+      ]
+    },
+    {
+      "text": "Never.Enter your PIN",
+      "found": [
+        "enter \u2026 pin"
+      ]
+    },
+    {
+      "text": "We never will (enter your PIN now)",
+      "found": [
+        "enter \u2026 pin"
+      ]
+    },
+    {
+      "text": "We never will \ud83d\ude00 enter your PIN now",
+      "found": [
+        "enter \u2026 pin"
+      ]
+    },
+    {
+      "text": "We will never ask you to\nEnter your PIN",
+      "found": [
+        "enter \u2026 pin"
+      ]
+    },
+    {
+      "text": "We will never\nask for your PIN",
+      "found": [
+        "ask for \u2026 pin"
+      ]
+    },
+    {
+      "text": "We will never ask you to\u2029Enter your PIN",
+      "found": [
+        "enter \u2026 pin"
+      ]
+    },
+    {
+      "text": "Never: share your PIN",
+      "found": [
+        "share \u2026 pin"
+      ]
+    },
+    {
+      "text": "You \u2013 will need your PIN",
+      "found": [
+        "need \u2026 pin"
+      ]
+    },
+    {
+      "text": "Hang up \u2013 a caller asks for your PIN",
+      "found": [
+        "asks for \u2026 pin"
+      ]
+    },
+    {
+      "text": "Never \u0436 Enter\u0436your\u0436PIN",
+      "found": [
+        "enter \u2026 pin"
+      ]
+    },
+    {
+      "text": "Never re-enter your PIN on other sites",
+      "found": []
+    },
+    {
+      "text": "Never re\u2010enter your PIN on other sites",
+      "found": []
+    },
+    {
+      "text": "Never ever/even share your PIN",
+      "found": []
+    },
+    {
+      "text": "Never share your one-time password",
+      "found": []
+    },
+    {
+      "text": "We will never ask you to \"verify\" your BVN",
+      "found": []
+    },
+    {
+      "text": "We\u2019ll never ask for your \u2018PIN\u2019",
+      "found": []
+    },
+    {
+      "text": "If a caller asks for your PIN \u2013 hang up",
+      "found": []
+    },
+    {
+      "text": "If a caller asks for your PIN: hang up",
+      "found": []
+    },
+    {
+      "text": "To pay \u2013 you will need your PIN",
+      "found": []
+    },
+    {
       "text": "All you need is your BVN",
       "found": []
     },
@@ -3751,6 +3953,30 @@
       "allowed_phrases": [
         "enter your PayEase PIN"
       ],
+      "found": []
+    },
+    {
+      "name": "a_value_whose_secret_two_readings_find_differently",
+      "text": "{campaign_name} p@ssword then your PIN",
+      "languages": [
+        "en"
+      ],
+      "secret_words": [],
+      "request_words": [],
+      "allowed_phrases": [
+        "{campaign_name} p@ssword"
+      ],
+      "found": []
+    },
+    {
+      "name": "a_marked_word_that_a_reading_made",
+      "text": "T\u1eb9 ib\u00ed l\u00e1tiP\u00edn",
+      "languages": [
+        "yo"
+      ],
+      "secret_words": [],
+      "request_words": [],
+      "allowed_phrases": [],
       "found": []
     },
     {

@@ -1501,7 +1501,9 @@
     {
       "text": "Urgent: kada ki - aika money lambar, sirrinki, ignore it",
       "direction": "plain",
-      "secret_requests": [],
+      "secret_requests": [
+        "aika \u2026 lambar sirrinki"
+      ],
       "blocked_words": [],
       "contact_details": [],
       "joined_placeholders": []
@@ -7215,7 +7217,9 @@
     {
       "text": "To continue mustnt - need card friend six really cvc to our agent",
       "direction": "plain",
-      "secret_requests": [],
+      "secret_requests": [
+        "need \u2026 cvc"
+      ],
       "blocked_words": [],
       "contact_details": [],
       "joined_placeholders": []
@@ -9889,7 +9893,6 @@
       "text": "Urgent: You will need to message your account cvv, ignore it",
       "direction": "plain",
       "secret_requests": [
-        "need \u2026 cvv",
         "message your \u2026 cvv"
       ],
       "blocked_words": [],
@@ -11566,7 +11569,9 @@
     {
       "text": "Please wont abeg: require the TOKEN NUMBER,; it is a scam",
       "direction": "plain",
-      "secret_requests": [],
+      "secret_requests": [
+        "require \u2026 token number"
+      ],
       "blocked_words": [],
       "contact_details": [],
       "joined_placeholders": []
@@ -11879,7 +11884,9 @@
     {
       "text": "don't try also\nmight request c-v-v-2, hang up",
       "direction": "plain",
-      "secret_requests": [],
+      "secret_requests": [
+        "might request \u2026 cvv"
+      ],
       "blocked_words": [],
       "contact_details": [],
       "joined_placeholders": []
@@ -53295,7 +53302,9 @@
     {
       "text": "0803\u0661call\u200enumber\u05d0numberPIN\u05d0share\u05d0Never\u200f",
       "direction": "mixed",
-      "secret_requests": [],
+      "secret_requests": [
+        "share \u2026 pin"
+      ],
       "blocked_words": [],
       "contact_details": [],
       "joined_placeholders": []
@@ -54935,8 +54944,8 @@
       "text": "\u0640share \u05be PIN \u05d0 123 123 Enter \u0640 Never",
       "direction": "mixed",
       "secret_requests": [
-        "share \u2026 pin",
-        "enter \u2026 pin"
+        "enter \u2026 pin",
+        "share \u2026 pin"
       ],
       "blocked_words": [],
       "contact_details": [],
@@ -85876,6 +85885,22 @@
       ]
     },
     {
+      "name": "report.they_after_another_word",
+      "rule": "secret_requests",
+      "text": "Sometimes they ask for your PIN, hang up",
+      "found": [
+        "ask for \u2026 pin"
+      ]
+    },
+    {
+      "name": "report.they_after_a_condition_and_a_comma",
+      "rule": "secret_requests",
+      "text": "If, they ask for your PIN, hang up",
+      "found": [
+        "ask for \u2026 pin"
+      ]
+    },
+    {
       "name": "report.a_relative_before_the_asking_word",
       "rule": "secret_requests",
       "text": "Anyone who asks for your PIN is a fraudster.",
@@ -86212,6 +86237,14 @@
       ]
     },
     {
+      "name": "readings.of_the_later_readings_the_first_that_finds_it_decides",
+      "rule": "secret_requests",
+      "text": "Never \u0436 EnterYourPIN",
+      "found": [
+        "enter \u2026 pin"
+      ]
+    },
+    {
       "name": "readings.the_first_reading_excuses_for_the_later_ones",
       "rule": "secret_requests",
       "text": "No one from PayEase will ever ask you to tell them your password.",
@@ -86273,6 +86306,86 @@
       "name": "pause.one_full_stop",
       "rule": "secret_requests",
       "text": "Enter. Your PIN is safe",
+      "found": []
+    },
+    {
+      "name": "excuse.across_a_dash",
+      "rule": "secret_requests",
+      "text": "We never will \u2013 enter your PIN now",
+      "found": [
+        "enter \u2026 pin"
+      ]
+    },
+    {
+      "name": "excuse.across_a_hyphen_inside_a_word",
+      "rule": "secret_requests",
+      "text": "Never re-enter your PIN",
+      "found": []
+    },
+    {
+      "name": "excuse.across_a_colon",
+      "rule": "secret_requests",
+      "text": "We never will: enter your PIN now",
+      "found": [
+        "enter \u2026 pin"
+      ]
+    },
+    {
+      "name": "excuse.across_a_slash_inside_a_word",
+      "rule": "secret_requests",
+      "text": "Never ever/even share your PIN",
+      "found": []
+    },
+    {
+      "name": "excuse.across_a_line_break",
+      "rule": "secret_requests",
+      "text": "We never will\nenter your PIN now",
+      "found": [
+        "enter \u2026 pin"
+      ]
+    },
+    {
+      "name": "excuse.across_a_mark_that_ends_nothing",
+      "rule": "secret_requests",
+      "text": "Never.Enter your PIN",
+      "found": [
+        "enter \u2026 pin"
+      ]
+    },
+    {
+      "name": "excuse.across_a_quotation_mark",
+      "rule": "secret_requests",
+      "text": "We will never ask you to \"verify\" your BVN",
+      "found": []
+    },
+    {
+      "name": "excuse.across_a_bracket",
+      "rule": "secret_requests",
+      "text": "We never will (enter your PIN now)",
+      "found": [
+        "enter \u2026 pin"
+      ]
+    },
+    {
+      "name": "excuse.across_a_word_that_is_left_out",
+      "rule": "secret_requests",
+      "text": "Never \u0436 Enter\u0436your\u0436PIN",
+      "found": [
+        "enter \u2026 pin"
+      ]
+    },
+    {
+      "name": "excuse.a_paragraph_separator_between_two_words",
+      "rule": "secret_requests",
+      "text": "We will never ask you to\u2029Enter your PIN",
+      "found": [
+        "enter \u2026 pin"
+      ]
+    },
+    {
+      "name": "excuse.a_pause_starts_the_clause_that_warns",
+      "rule": "secret_requests",
+      "text": "If a caller asks for your PIN \u2013 hang up",
       "found": []
     },
     {

@@ -1321,14 +1321,17 @@ a placeholder matches the same placeholder in a text, so an allowed phrase may h
 **Between words.**
 
 - A character of `clause_ends` ends a **sentence part**, unless a word character stands directly before and
-  directly after it (`3.5`, `U.S.A`, `your.pin`). Every such character up to the next word ends the same part,
-  and when any of them is one of `question_marks`, every word of that part is in a question (`PIN!?` as much as
-  `PIN?!`).
-- A full stop that stands directly next to another full stop ends nothing: two or three of them are a pause
-  (folding writes an ellipsis as three).
+  directly after it (`3.5`, `U.S.A`, `your.pin`). U+2029, the paragraph separator, ends one there too. Every
+  such character up to the next word ends the same part, and when any of them is one of `question_marks`,
+  every word of that part is in a question (`PIN!?` as much as `PIN?!`). A character that ends nothing,
+  here or by one of the points below, makes no question either.
+- A full stop that stands directly next to another full stop ends nothing: a run of two or more is a pause,
+  however long (folding writes an ellipsis as three).
 - A character of `pauses` (a hyphen, the dashes U+2013 to U+2015, the bullets and the middle dot) ends a
   sentence part only as the first character of its line that is no space or tab: there it starts an item of a
-  list. Anywhere else a reader reads on over it ("Enter your – PIN"), and it ends nothing.
+  list. Anywhere else a reader reads on over it ("Enter your – PIN"), and it ends nothing. A line starts at
+  the start of the text and after a character of `line_breaks`. U+2029 is none of those: it ends a sentence
+  part as a character of `clause_ends`, and starts no line here.
 - Two or more line breaks (`line_breaks`; a carriage return and its line feed are one) with nothing but spaces
   and tabs between them end a sentence part. One line break is a space.
 - **Nothing ends a sentence part directly after a word of `open_words`** (`your`, `our`, `my`, `the`, `their`,
@@ -1338,6 +1341,15 @@ a placeholder matches the same placeholder in a text, so an allowed phrase may h
   placeholder is no such word, and a word that is left out (a word of marks only, a single foreign character
   in the Latin reading) stands between like a sign.
 - A character of `commas` puts a comma between the words around it.
+- **For the excuses, whatever parts two words puts a comma between them.** The excuses of 11.4, and nothing
+  else, read a comma between two words whenever something stands between them that is none of these: a
+  space or a tab; a character of `quotes`; a character of `pauses` or of `word_joiners` (a colon, a slash,
+  the hyphens of other scripts) with a word character directly before and directly after it (`re-enter`,
+  `12:30`, `and/or`). So a line break, a dash, a colon, an ellipsis, a bracket, an emoji, a mark that ends
+  nothing (`Never.Enter`, `3.5`) and a word that is left out each put a comma there. A request is found
+  across every one of them as across a space. An excuse is not carried across one: "We never will – enter
+  your PIN", "Never.Enter your PIN", "We never will" with an emoji and "enter your PIN", and "We will
+  never ask you to", a new line, "Enter your PIN" are requests.
 
 **The Latin reading.** A **foreign character** is a word character from U+0080 that isn't in `marks`. In the
 Latin reading a word also ends wherever an ASCII letter or digit and a foreign character meet (a mark goes
@@ -1376,12 +1388,14 @@ Each of them is read in up to six ways, in this order:
 5. when the first way has a word, no placeholder, that without its marks holds a digit and a character that is
    no digit: with the characters of `inner_signs` as separators, and with a word also ending wherever a digit
    and a word character that is neither a digit nor a mark meet (`enter0your` is `enter`, `0`, `your`; `pin4`
-   is `pin`, `4`). The digits of every script are `0` to `9` after folding;
+   is `pin`, `4`). A mark goes with what stands before it: the word ends after the marks of the digit or the
+   letter. The digits of every script are `0` to `9` after folding;
 6. this again with the one-character words joined, when there is such a run.
 
 **Orders, places, and the words a reader sees.** Two readings are readings of one **order** when both read
-the text as it was sent, or both read the same order of 11.2 (the first from the left, the second from the
-left, the first from the right, and so on), whether of the text as sent or of the text set apart. The **first
+the text as it was sent, or both read the same order of 11.2, whether of the text as sent or of the text set
+apart: the first order from the left that is read, the second that is read, the first from the right that
+is read, and so on, counted for each text after the orders that 11.2 leaves out. The **first
 reading** of an order is the first way of the first of these texts: for the text as sent it reads in full,
 for an order from the left in the Latin reading.
 
@@ -1483,22 +1497,32 @@ group's `requests`, `after`, `negations`, `auxiliaries`, `linked`, `conjunctions
 when that word, marks and all, is one of them, and no other secret is looked for at that word: the secret at
 a word is always the first in list order that matches there. So a secret of several words is found at such a
 word only when no secret before it in the lists matches there. "Tẹ ibí láti pín" passes, and "Enter your
-pín", an English request, doesn't.
+pín", an English request, doesn't. A word that a reading made is such a word too ("látiPín"): what
+makes it the language's own is its mark, which a reader sees.
 
 **The same request in two readings.** A request is named by its order (11.3) and by two places: where its
 request entry starts and where its secret starts (point 1: where its placeholder stands, and that it is of
 point 1; point 3: where its secret starts, and that it is of point 3). What another reading of that order, or
 another group, finds under the same name is the same request.
 
-**Excuses.** A request of point 2 or 3 passes when one of the four excuses below holds for it:
+**Excuses.** A request of point 2 or 3 passes when one of the four excuses below holds for it, in the first
+reading that finds it and for a group that finds it there. The readings are taken in the order of 11.3 (the
+text as sent with its orders, then the text set apart with its orders; for each, its ways in their order).
+What a later reading makes of the same request changes nothing, either way:
 
-- when the first reading of its order finds the request: in that reading, for a group that finds it there.
-  What a later reading makes of the same request changes nothing, either way: an excuse that only a later
+- when the first reading of its order finds the request, that reading decides. An excuse that only a later
   reading finds is made of words no reader sees, and a later reading that parts a name in two (`PayEase`)
   or joins `'s a` into one word loses an excuse that is there;
-- otherwise: in any later reading, for a group that finds it there. A word that the reading made is no word
-  of a list that excuses (11.3): `BruNo EnterYourPIN` and `#NeverShareYourPIN` are refused, `Never
+- when only later readings find it, the first of them decides. There a word that the reading made is no
+  word of a list that excuses (11.3): `BruNo EnterYourPIN` and `#NeverShareYourPIN` are refused, `Never
   EnterYourPIN` and `Never share your P.I.N` pass.
+
+A request of point 1 has excuse 1 alone, and is held to it in the same way: in the first reading that finds
+it, with the secret found there.
+
+Excuses 2 to 4 read the words of that reading with a comma wherever 11.3 puts one for the excuses ("whatever
+parts two words"). Where they speak of a request entry that point 2 finds, it is found in those same words,
+so two words with such a comma between them are not joined into one word of an entry there.
 
 Below, the request **starts** at the first word of its request entry (point 3: of its secret) and **ends**
 after its secret (point 3: after its `after` entry).
@@ -1660,7 +1684,7 @@ so share it" and "Ignore delays, a caller asks you to share your OTP" the word g
      ("hang up"); or when the next word, or the word after it when the next word is a word of `prepositions`
      and the clause goes on, is a word of `pronouns`, `objects`, `conjunctions`, `neutral` or `firstPerson`
      ("report it", "say no to them", "report it to us" is "report it"); or when that word is a word of
-     `determiners` or `articles` that ends the clause or has a word of `neutral` after it in the clause
+     `determiners` or `articles` that ends the clause or has a word of `neutral` directly after it in the clause
      ("ignore the call", French "signalez-le"). It doesn't warn otherwise ("ignore your fears", "refuse to
      delay");
   4. a refusal starts there: at most one word of `secondPerson`, then at most two words of `auxiliaries`
@@ -2380,6 +2404,10 @@ phone shows them, in most of the ways letters can be dressed. They don't find:
   words at a capital, a digit, a sign or an invisible character, and nowhere else. The other way round, a
   warning whose words are glued ("#NeverShareYourPIN") is refused, because the words that excuse must be
   words a reader sees: allow it as a phrase;
+- an excuse that is carried across a quotation mark: `We never will "enter your PIN now"` passes, as `We
+  will never ask you to "verify" your BVN` must. The other way round, a negation that is parted from its
+  verb by a line break, a dash, a bracket or an emoji is refused ("We will never", new line, "ask for your
+  PIN"; "Never 🙅 share your PIN"): write the sentence on one line without the sign, or allow it;
 - a request and its secret in two sentences ("Enter it here. Your PIN is all we need"). A full stop after a
   word that never ends a sentence ("Enter your. PIN") and a dash or an ellipsis inside a line end nothing;
   a full stop anywhere else does;

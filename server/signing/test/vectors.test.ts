@@ -242,6 +242,8 @@ test('data.json and fold.json', () => {
     [file.small_letters, data.SMALL_LETTERS],
     [file.line_controls, data.LINE_CONTROLS],
     [file.pauses, Array.from(data.PAUSES)],
+    [file.quotes, Array.from(data.QUOTES)],
+    [file.word_joiners, Array.from(data.WORD_JOINERS)],
     [file.open_words, data.OPEN_WORDS],
     [file.direction_overrides, data.DIRECTION_OVERRIDES],
     [file.direction_marks, data.DIRECTION_MARKS],
