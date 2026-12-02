@@ -124,6 +124,8 @@ const CHANGES = [
   ['a relative before the asking word says nothing', 'text.js', '|| group.relatives.has(stream[ask - 1]) || stream[ask].question ||', '|| stream[ask].question ||'],
   ['a question about somebody\'s request is no general one', 'text.js', '|| group.relatives.has(stream[ask - 1]) || stream[ask].question ||', '|| group.relatives.has(stream[ask - 1]) ||'],
   ['after a word of to a word for somebody is a verb', 'text.js', '(group.auxiliaries.has(before) && !group.to.has(before))', 'group.auxiliaries.has(before)'],
+  ['the first number of text words that fits one word of an entry is taken, whatever follows', 'text.js', 'const end = wordsEnd(stream, at + 1, item, noun, index + 1);\n        if (end >= 0)\n            return end;', 'return wordsEnd(stream, at + 1, item, noun, index + 1);'],
+  ['two text words that fit one word of an entry are taken, whatever follows', 'text.js', 'const end = wordsEnd(stream, at + 2, item, noun, index + 1);\n            if (end >= 0)\n                return end;', 'return wordsEnd(stream, at + 2, item, noun, index + 1);'],
   // Words
   ['a plural in es is not allowed', 'text.js', "key.length === want.length + 2 && key.endsWith('es'));", 'false);'],
   ['any two letters are taken for a plural', 'text.js', "key.length === want.length + 2 && key.endsWith('es'));", 'key.length === want.length + 2);'],

@@ -1407,7 +1407,13 @@ An entry matches at a word when each of its words matches in turn, all inside on
   most `joined_middle` characters without its marks (`pass wo rd`). Words are joined only when no sentence end
   and no comma stands between them and none of them is a placeholder. For secret words and blocked words the
   text may also end in `s` or `es` (`passwords`). For each word of the entry, one text word is tried before
-  two, and two before three;
+  two, and two before three, and a try that fits is taken only when the rest of the entry follows it: when
+  one text word matches the entry's word and the entry's next words don't match what comes after, two text
+  words are tried for that word, and then three. So `card's number` holds the entry `card number`: `card`
+  alone is followed by `s`, which is not `number`, and `card` with `s` is its plural, followed by `number`.
+  The choices are tried depth first: for the entry's first word one text word, with every choice for the
+  words after it; then two; then three. The first choice that matches the whole entry is the match, and
+  says where the entry ends;
 - **a placeholder for a word:** a placeholder whose value may be any words (11.7) stands for any one word of
   an entry of two or more words, exact or loose ("Enter your {campaign_name} code" holds `verification code`).
   For a request entry with `...`, that is a piece of two or more words. It never stands for an entry of one

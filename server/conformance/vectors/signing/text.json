@@ -2467,6 +2467,48 @@
       "found": []
     },
     {
+      "text": "Enter your card's number",
+      "found": [
+        "enter \u2026 card number"
+      ]
+    },
+    {
+      "text": "Send us your card's details",
+      "found": [
+        "send \u2026 card details"
+      ]
+    },
+    {
+      "text": "Confirm your card\u2019s details to continue",
+      "found": [
+        "confirm \u2026 card details"
+      ]
+    },
+    {
+      "text": "Enter the SMS's code",
+      "found": [
+        "enter \u2026 sms code"
+      ]
+    },
+    {
+      "text": "Enter your card s number",
+      "found": [
+        "enter \u2026 card number"
+      ]
+    },
+    {
+      "text": "Enter your card 5 number",
+      "found": [
+        "enter \u2026 card number"
+      ]
+    },
+    {
+      "text": "Enter your ca rd's number",
+      "found": [
+        "enter \u2026 card number"
+      ]
+    },
+    {
       "text": "All you need is your BVN",
       "found": []
     },
@@ -4063,6 +4105,44 @@
       "allowed_phrases": [],
       "found": [
         "pin"
+      ]
+    },
+    {
+      "text": "Your wallet's key is ready",
+      "blocked_words": [
+        "wallet key"
+      ],
+      "allowed_phrases": [],
+      "found": [
+        "wallet key"
+      ]
+    },
+    {
+      "text": "Your wallet s key is ready",
+      "blocked_words": [
+        "wallet key"
+      ],
+      "allowed_phrases": [],
+      "found": [
+        "wallet key"
+      ]
+    },
+    {
+      "text": "Your wallet's old key is ready",
+      "blocked_words": [
+        "wallet key"
+      ],
+      "allowed_phrases": [],
+      "found": []
+    },
+    {
+      "text": "Your card's {campaign_name} is ready",
+      "blocked_words": [
+        "card number"
+      ],
+      "allowed_phrases": [],
+      "found": [
+        "card number"
       ]
     },
     {
