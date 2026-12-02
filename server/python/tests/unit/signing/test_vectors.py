@@ -386,6 +386,13 @@ def test_text() -> None:
     cases = Cases("text.json")
     for item in file["fold"]:
         cases.check(f"fold {item['text']!r}", lambda item=item: same(item["folded"], text.fold(item["text"])))
+    for item in file["set_apart"]:
+
+        def set_apart(item: Dict[str, Any] = item) -> None:
+            same(item["apart"], text.capitals_apart(item["text"]), "apart")
+            same(item["folded"], text.fold(item["apart"], True), "folded")
+
+        cases.check(f"set apart {item['text']!r}", set_apart)
     for item in file["directions"]:
         cases.check(f"direction {item['text']!r}", lambda item=item: same(item["direction"], text.text_direction(item["text"])))
     for item in file["display_orders"]:
@@ -662,11 +669,13 @@ def test_requests() -> None:
 
         def one(item: Dict[str, Any] = item) -> None:
             spec = item["signer"]
+            # The clock of the case: `now`, and from the moment the approver is asked `now_at_signing`, where a case has one
+            clock = [spec["now"]]
             options: Dict[str, Any] = {
                 "key": pick(spec["key"]),
                 "backup_key": pick(spec["backup_key"]),
                 "test_key": pick(spec["test_key"]),
-                "now": lambda: spec["now"] * 1000,
+                "now": lambda: clock[0] * 1000,
                 "env": {},
                 "logger": Quiet(),
                 "sdk": "vectors",
@@ -674,7 +683,13 @@ def test_requests() -> None:
             if spec["settings"] is not None:
                 options["rules"] = rules_file.parse_rules(spec["settings"])
             if spec["approve"] is not None:
-                options["approve"] = lambda request: _approval_answer(spec["approve"], request)
+
+                def approve(request: Any) -> Any:
+                    if "now_at_signing" in spec:
+                        clock[0] = spec["now_at_signing"]
+                    return _approval_answer(spec["approve"], request)
+
+                options["approve"] = approve
             signer = create_signer(options)
             assert signer is not None
             signer.note_revoked(spec["revoked_key_ids"])

@@ -55,6 +55,16 @@ MARKS = Ranges(TABLES["marks"])
 SEPARATORS = Ranges(TABLES["separators"])
 #: Letters of scripts written from right to left.
 RIGHT_TO_LEFT = Ranges(TABLES["right_to_left"])
+#: How a screen sets every other code point from U+0080 up, by its bidirectional class: from the left (L), as a
+#: digit (EN), or with the character it stands on (NSM). Anything else that isn't right-to-left is neutral.
+LEFT_TO_RIGHT = Ranges(TABLES["left_to_right"])
+EUROPEAN_NUMBERS = Ranges(TABLES["european_numbers"])
+NONSPACING_MARKS = Ranges(TABLES["nonspacing_marks"])
+#: Capitals and small letters from U+0080 up, of every script that has the two.
+CAPITALS = Ranges(TABLES["capitals"])
+SMALL_LETTERS = Ranges(TABLES["small_letters"])
+#: Characters that part a line or a paragraph on some screens and not on others.
+LINE_CONTROLS: FrozenSet[int] = frozenset(TABLES["line_controls"])
 DIRECTION_OVERRIDES: FrozenSet[int] = frozenset(TABLES["direction_overrides"])
 DIRECTION_MARKS: FrozenSet[int] = frozenset(TABLES["direction_marks"])
 #: The direction marks that are set from the right, and the one set from the left.
@@ -64,6 +74,10 @@ LEFT_TO_RIGHT_MARK: int = TABLES["left_to_right_mark"]
 LINE_ENDS = _chars("line_ends")
 #: A sign that belongs to a number when a digit stands directly on both sides of it.
 NUMBER_JOINERS = _chars("number_joiners")
+#: The most signs that may stand between two groups of one number, and the letters drawn as a dash or a dot that
+#: count as a sign there.
+NUMBER_SIGNS: int = TABLES["number_signs"]
+NUMBER_DASHES = _chars("number_dashes")
 
 # WORDS
 
@@ -73,6 +87,10 @@ INNER_SIGNS = _chars("inner_signs")
 JOINED_MIDDLE: int = TABLES["joined_middle"]
 UNSPACED_SCRIPTS = Ranges(TABLES["unspaced_scripts"])
 CLAUSE_ENDS = _chars("clause_ends")
+#: Pauses: a hyphen, the dashes, the bullets. Inside a line they end nothing; first on a line they start an item.
+PAUSES = _chars("pauses")
+#: Words that never end a sentence: a clause end right after one ends nothing.
+OPEN_WORDS: List[str] = list(TABLES["open_words"])
 QUESTION_MARKS = _chars("question_marks")
 COMMAS = _chars("commas")
 LINE_BREAKS = _chars("line_breaks")
@@ -129,6 +147,8 @@ VALUE_MAX_MARKS: int = TABLES["value_max_marks"]
 VALUE_SECRET_WORDS: List[str] = list(TABLES["value_secret_words"])
 VALUE_REQUEST_WORDS: List[str] = list(TABLES["value_request_words"])
 VALUE_CONTACT_WORDS: List[str] = list(TABLES["value_contact_words"])
+#: Words an app's tables don't hold yet: left out of what a phone compares a value with.
+VALUE_HELD_WORDS: List[str] = list(TABLES["value_held_words"])
 VALUE_YEARS: List[int] = list(TABLES["value_years"])
 VALUE_ABBREVIATIONS: List[str] = list(TABLES["value_abbreviations"])
 

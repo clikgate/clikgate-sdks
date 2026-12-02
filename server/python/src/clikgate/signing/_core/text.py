@@ -11,6 +11,7 @@ from typing import Callable, Dict, Iterable, List, Mapping, Optional, Sequence, 
 
 from ._util import trim_spaces
 from .data import (
+    CAPITALS,
     CLAUSE_ENDS,
     COMMAS,
     CONDITION_REACH,
@@ -20,16 +21,24 @@ from .data import (
     DIGIT_LETTERS,
     DIRECTION_MARKS,
     DIRECTION_OVERRIDES,
+    EUROPEAN_NUMBERS,
     FOLD_MAP,
     FOLD_REMOVE,
     INNER_SIGNS,
     JOINED_MIDDLE,
+    LEFT_TO_RIGHT,
     LEFT_TO_RIGHT_MARK,
     LINE_BREAKS,
+    LINE_CONTROLS,
     LINE_ENDS,
     MARKS,
     NEGATION_REACH,
+    NONSPACING_MARKS,
+    NUMBER_DASHES,
     NUMBER_JOINERS,
+    NUMBER_SIGNS,
+    OPEN_WORDS,
+    PAUSES,
     PLACEHOLDER_SIGNS,
     PLACEHOLDER_SOFT_SIGNS,
     PLACEHOLDER_VALUES,
@@ -45,11 +54,13 @@ from .data import (
     SECRET_WORDS,
     SEPARATORS,
     SKELETON,
+    SMALL_LETTERS,
     SPACES,
     TOP_LEVEL_DOMAINS,
     UNICODE_TOP_LEVEL_DOMAINS,
     UNSPACED_SCRIPTS,
     VALUE_CONTACT_WORDS,
+    VALUE_HELD_WORDS,
     WARNING_REACH,
 )
 
@@ -60,18 +71,20 @@ def _is_mark(code_point: int) -> bool:
     return code_point >= 0x300 and code_point in MARKS
 
 
-def fold(value: str) -> str:
+def fold(value: str, apart: bool = False) -> str:
     """Folds a text for matching, one code point at a time, with the folding table and nothing else: a code point of
-    the table's ``remove`` ranges is dropped; a Hangul syllable comes apart into its letters by arithmetic; any other
-    code point is replaced by what the table's ``map`` gives for it (A to Z by arithmetic), or kept. Then every run
-    of marks is put in ascending order."""
+    the table's ``remove`` ranges, or U+007F, is dropped; a Hangul syllable comes apart into its letters by
+    arithmetic; any other code point is replaced by what the table's ``map`` gives for it (A to Z by arithmetic), or
+    kept. Then every run of marks is put in ascending order. With ``apart``, a dropped code point that follows a word
+    character leaves a space."""
     out: List[int] = []
     for char in value:
         code_point = ord(char)
-        if code_point < 0x80:
+        if code_point < 0x7F:
             out.append(code_point + 0x20 if 0x41 <= code_point <= 0x5A else code_point)
-        elif code_point in FOLD_REMOVE:
-            continue
+        elif code_point == 0x7F or code_point in FOLD_REMOVE:
+            if apart and out and _is_word_point(out[-1]):
+                out.append(0x20)
         elif 0xAC00 <= code_point <= 0xD7A3:
             index = code_point - 0xAC00
             out.append(0x1100 + index // 588)
@@ -98,6 +111,42 @@ def fold(value: str) -> str:
     return "".join(chr(item) for item in out)
 
 
+def _is_word_point(code_point: int) -> bool:
+    """True for a code point that is part of a word in a folded text."""
+    if code_point < 0x80:
+        return 0x61 <= code_point <= 0x7A or 0x30 <= code_point <= 0x39
+    return code_point not in SEPARATORS
+
+
+def capitals_apart(value: str) -> str:
+    """A text with its glued words set apart, before it is folded: a space where a small letter is followed by a
+    capital ("EnterYourPIN"), and on both sides of the last capital of a run of capitals that a small letter follows
+    ("PINcode"). Capitals and small letters are what the tables say, in every script and style of letter."""
+    chars = list(value)
+
+    def upper(index: int) -> bool:
+        if not 0 <= index < len(chars):
+            return False
+        code_point = ord(chars[index])
+        return 0x41 <= code_point <= 0x5A if code_point < 0x80 else code_point in CAPITALS
+
+    def lower(index: int) -> bool:
+        if not 0 <= index < len(chars):
+            return False
+        code_point = ord(chars[index])
+        return 0x61 <= code_point <= 0x7A if code_point < 0x80 else code_point in SMALL_LETTERS
+
+    out: List[str] = []
+    for i, char in enumerate(chars):
+        last = upper(i) and upper(i - 1) and lower(i + 1)
+        if upper(i) and (lower(i - 1) or last):
+            out.append(" ")
+        out.append(char)
+        if last:
+            out.append(" ")
+    return "".join(out)
+
+
 def _without_marks(folded: str) -> str:
     """A folded text without its marks."""
     return "".join(char for char in folded if not _is_mark(ord(char)))
@@ -114,8 +163,12 @@ def text_direction(value: str) -> str:
     (it is then also read in the orders a screen shows it in); ``plain`` otherwise."""
     marks = False
     right_to_left = False
-    for char in value:
-        code_point = ord(char)
+    controls = False
+    points = [ord(char) for char in value]
+    for i, code_point in enumerate(points):
+        # A carriage return is a line end only with its line feed: by itself screens differ on it
+        if (code_point == 0x0D and (i + 1 >= len(points) or points[i + 1] != 0x0A)) or (code_point != 0x0D and code_point in LINE_CONTROLS):
+            controls = True
         if code_point < 0x590:
             continue
         if code_point in DIRECTION_OVERRIDES:
@@ -125,7 +178,7 @@ def text_direction(value: str) -> str:
         elif code_point in RIGHT_TO_LEFT:
             right_to_left = True
     if right_to_left:
-        return "mixed"
+        return "refused" if controls else "mixed"
     return "refused" if marks else "plain"
 
 
@@ -163,23 +216,15 @@ def _kind_of(code_point: int) -> int:
     known = _kinds.get(code_point)
     if known is not None:
         return known
-    if code_point == LEFT_TO_RIGHT_MARK:
-        kind = _LEFT
-    elif code_point in RIGHT_TO_LEFT_MARKS or code_point in RIGHT_TO_LEFT:
+    # By its bidirectional class and by nothing else: what a character is read as says nothing about where a screen
+    # puts it
+    kind = _NEUTRAL
+    if code_point in RIGHT_TO_LEFT_MARKS or code_point in RIGHT_TO_LEFT:
         kind = _RIGHT
-    else:
-        # By what it is read as: a letter of any script is set from the left, and so is a sign read as one
-        letter = False
-        digits = True
-        any_char = False
-        for char in fold(chr(code_point)):
-            any_char = True
-            point = ord(char)
-            if not "0" <= char <= "9":
-                digits = False
-            if "a" <= char <= "z" or (point >= 0x80 and point not in SEPARATORS and not _is_mark(point)):
-                letter = True
-        kind = _NEUTRAL if not any_char else _LEFT if letter else _DIGIT if digits else _NEUTRAL
+    elif code_point == LEFT_TO_RIGHT_MARK or code_point in LEFT_TO_RIGHT:
+        kind = _LEFT
+    elif code_point in EUROPEAN_NUMBERS:
+        kind = _DIGIT
     _kinds[code_point] = kind
     return kind
 
@@ -206,7 +251,7 @@ def _segments_of(line: List[int], spans: Sequence[int], offset: int) -> Tuple[Li
             first = kind
     last = _LEFT if first == _NEUTRAL else first
     for i, point in enumerate(line):
-        if i > 0 and point >= 0x300 and _is_mark(point):
+        if i > 0 and point >= 0x300 and point in NONSPACING_MARKS:
             sides[i] = sides[i - 1]
         elif sides[i] == _DIGIT:
             sides[i] = last
@@ -332,8 +377,14 @@ def display_orders(value: str) -> DisplayOrders:
                 return _turned_gap(stretch, marked) if turn else stretch
             return _mirrored(stretch, marked) if mirror and segment.side == _RIGHT else stretch
 
-        def write(target: List[int], turn: bool, mirror: bool, segments: List[_Segment] = segments, parts: int = parts) -> None:
-            if turn and parts >= 2:
+        # A line of one part has nothing to put in another order but what stands around the part. A screen sets a
+        # line whose one part runs from the right from the right
+        alone = parts == 1 and any(segment.side == _RIGHT for segment in segments)
+
+        def write(
+            target: List[int], turn: bool, mirror: bool, segments: List[_Segment] = segments, parts: int = parts, alone: bool = alone
+        ) -> None:
+            if turn and (parts >= 2 or (mirror and alone)):
                 for segment in reversed(segments):
                     target.extend(piece(segment, True, mirror))
             else:
@@ -396,10 +447,19 @@ def _get(items: Sequence[str], index: int) -> Optional[str]:
 
 
 class _Token:
-    __slots__ = ("bare", "break_before", "comma_before", "key", "placeholder", "question", "raw", "single")
+    __slots__ = ("bare", "break_before", "comma_before", "cut", "key", "offset", "placeholder", "question", "raw", "single", "size")
 
     def __init__(
-        self, raw: str, bare: str, key: str, single: bool, break_before: bool, comma_before: bool, placeholder: Optional[str] = None
+        self,
+        raw: str,
+        bare: str,
+        key: str,
+        single: bool,
+        break_before: bool,
+        comma_before: bool,
+        placeholder: Optional[str] = None,
+        offset: int = 0,
+        size: int = 0,
     ) -> None:
         #: the word as folded, marks included
         self.raw = raw
@@ -417,10 +477,21 @@ class _Token:
         self.question = False
         #: the name of the placeholder this word is: a place a phone fills in, and no word of the text
         self.placeholder = placeholder
+        #: how many word characters of the text stand before this word (a placeholder counts as one): where a word
+        #: stands whatever the cut of a reading
+        self.offset = offset
+        #: how many word characters the word has (a placeholder: one)
+        self.size = size
+        #: the first reading of the same order has no word that starts here with as many characters: this reading
+        #: made the word, and it is no word of a strictly compared list
+        self.cut = False
 
     def copy(self) -> _Token:
-        made = _Token(self.raw, self.bare, self.key, self.single, self.break_before, self.comma_before, self.placeholder)
+        made = _Token(
+            self.raw, self.bare, self.key, self.single, self.break_before, self.comma_before, self.placeholder, self.offset, self.size
+        )
         made.question = self.question
+        made.cut = self.cut
         return made
 
 
@@ -437,26 +508,38 @@ def _placeholder_at(chars: Sequence[str], at: int) -> Optional[Tuple[int, str]]:
 
 
 class _Pending:
-    __slots__ = ("brk", "clause_start", "comma", "foreign")
+    __slots__ = ("after_word", "brk", "clause_start", "comma", "digit", "foreign", "seen", "word_start")
 
     def __init__(self) -> None:
         self.brk = False
         self.comma = False
         self.clause_start = 0
         self.foreign = False
+        #: whether the last character of the word being read that is no mark was a digit
+        self.digit: Optional[bool] = None
+        #: true while nothing but spaces has been met since the last word
+        self.after_word = False
+        #: the word characters met so far, and how many stood before the word being read
+        self.seen = 0
+        self.word_start = 0
 
 
-def _tokens(folded: str, keep_signs: bool, latin: bool = False) -> List[_Token]:
+def _tokens(folded: str, keep_signs: bool, latin: bool = False, digits: bool = False) -> List[_Token]:
     """The words of a folded text, with what stands between them. A word is a run of ASCII letters and digits and of
     characters from U+0080 that aren't separators; with ``keep_signs``, a run of inner signs between ASCII letters or
     digits is part of it. A sentence part ends at a clause end that doesn't have a word character directly on both
     sides, and at a blank line. With ``latin``, a word also ends where an ASCII letter or digit meets a letter of
-    another script, and a word of one such letter is no word. A placeholder is one word, which matches no entry."""
+    another script, and a word of one such letter is no word. A placeholder is one word, which matches no entry.
+    With ``digits``, a word also ends where a letter and a digit meet. A pause ends a sentence part only as the first
+    character of its line, a full stop next to another is a pause, and nothing ends a sentence part directly after a
+    word of ``OPEN_WORDS``."""
     chars = list(folded)
     out: List[_Token] = []
     current: List[str] = []
     pending = _Pending()
     line_breaks = 0
+    # True until the first character of a line that is no space
+    line_start = True
 
     def push(token: _Token) -> None:
         if pending.brk:
@@ -473,8 +556,24 @@ def _tokens(folded: str, keep_signs: bool, latin: bool = False) -> List[_Token]:
         raw = "".join(current)
         bare = _without_marks(raw)
         if bare != "" and not (latin and pending.foreign and len(bare) == 1):
-            push(_Token(raw, bare, _skeleton(bare), len(bare) == 1 and _ascii_word(bare), False, False))
+            push(
+                _Token(
+                    raw,
+                    bare,
+                    _skeleton(bare),
+                    len(bare) == 1 and _ascii_word(bare),
+                    False,
+                    False,
+                    None,
+                    pending.word_start,
+                    pending.seen - pending.word_start,
+                )
+            )
+            pending.after_word = True
+        else:
+            pending.after_word = False
         current.clear()
+        pending.digit = None
 
     i = 0
     while i < len(chars):
@@ -483,8 +582,11 @@ def _tokens(folded: str, keep_signs: bool, latin: bool = False) -> List[_Token]:
         if filled is not None:
             flush()
             word = "{" + filled[1] + "}"
-            push(_Token(word, word, word, False, False, False, filled[1]))
+            push(_Token(word, word, word, False, False, False, filled[1], pending.seen, 1))
+            pending.seen += 1
             line_breaks = 0
+            line_start = False
+            pending.after_word = False
             i = filled[0]
             continue
         if _word_char(char):
@@ -493,8 +595,18 @@ def _tokens(folded: str, keep_signs: bool, latin: bool = False) -> List[_Token]:
                 if current and other != pending.foreign:
                     flush()
                 pending.foreign = other
+            if digits and not _is_mark(ord(char)):
+                # A letter after a digit, or a digit after a letter, starts a new word
+                now = _digit(char)
+                if current and pending.digit is not None and pending.digit != now:
+                    flush()
+                pending.digit = now
+            if not current:
+                pending.word_start = pending.seen
+            pending.seen += 1
             current.append(char)
             line_breaks = 0
+            line_start = False
             i += 1
             continue
         if keep_signs and char in INNER_SIGNS and _ascii_word(_get(chars, i - 1)):
@@ -506,19 +618,37 @@ def _tokens(folded: str, keep_signs: bool, latin: bool = False) -> List[_Token]:
                 i = end
                 continue
         flush()
+        # The last word is one that never ends a sentence, and nothing but spaces and line breaks came after it
+        open_word = pending.after_word and out[-1].bare in OPEN_WORDS
         if char in LINE_BREAKS:
             # A carriage return and its line feed are one line break
             if not (char == "\n" and _get(chars, i - 1) == "\r"):
                 line_breaks += 1
-            if line_breaks >= 2:
+            if line_breaks >= 2 and not open_word:
                 pending.brk = True
+            line_start = True
             i += 1
             continue
         if char in SPACES:
             i += 1
             continue
         line_breaks = 0
-        if char in CLAUSE_ENDS and not (_word_char(_get(chars, i - 1)) and _word_char(_get(chars, i + 1))):
+        pending.after_word = False
+        if char in PAUSES:
+            # A hyphen, a dash or a bullet starts an item of a list at the start of a line, and is a pause anywhere else
+            if line_start and not open_word:
+                pending.brk = True
+            line_start = False
+            i += 1
+            continue
+        line_start = False
+        ellipsis = char == "." and (_get(chars, i - 1) == "." or _get(chars, i + 1) == ".")
+        if (
+            char in CLAUSE_ENDS
+            and not (_word_char(_get(chars, i - 1)) and _word_char(_get(chars, i + 1)))
+            and not ellipsis
+            and not open_word
+        ):
             pending.brk = True
             if char in QUESTION_MARKS:
                 for j in range(pending.clause_start, len(out)):
@@ -544,6 +674,7 @@ def _joined_singles(plain: List[_Token]) -> Optional[List[_Token]]:
             first.bare = bare
             first.key = _skeleton(bare)
             first.single = False
+            first.size = run[-1].offset + run[-1].size - run[0].offset
             out.append(first)
             run.clear()
             return True
@@ -568,6 +699,12 @@ def _readings_of(folded: str, latin: bool, into: List[List[_Token]]) -> None:
     base = [kept]
     if any(sign in token.raw for token in kept for sign in INNER_SIGNS):
         base.append(_tokens(folded, False, latin))
+    # A word of letters and digits is also read with a word ending wherever the two meet ("enter0your")
+    if any(
+        token.placeholder is None and any("0" <= c <= "9" for c in token.bare) and any(not "0" <= c <= "9" for c in token.bare)
+        for token in kept
+    ):
+        base.append(_tokens(folded, False, latin, True))
     for stream in base:
         into.append(stream)
         joined = _joined_singles(stream)
@@ -582,7 +719,7 @@ def _has_foreign(folded: str) -> bool:
 class PreparedText:
     """A text folded once, for the three rules that look at it."""
 
-    __slots__ = ("direction", "folded", "folded_length", "orders", "streams", "value")
+    __slots__ = ("direction", "families", "firsts", "folded", "folded_length", "orders", "streams", "value")
 
     def __init__(self, value: str) -> None:
         self.value = value
@@ -591,6 +728,9 @@ class PreparedText:
         #: the number of code points of the folded text
         self.folded_length = len(self.folded)
         self.streams: Optional[List[List[_Token]]] = None
+        #: which order of the text each reading reads, and the first reading of each order
+        self.families: List[str] = []
+        self.firsts: Dict[str, int] = {}
         self.orders: Optional[DisplayOrders] = None
 
 
@@ -602,34 +742,64 @@ def _prepared(value: Union[str, PreparedText]) -> PreparedText:
     return PreparedText(value) if isinstance(value, str) else value
 
 
+def _folded_orders(value: str, apart: bool) -> DisplayOrders:
+    """The orders a screen shows a text in, each folded."""
+    orders = display_orders(value)
+    return DisplayOrders([fold(item, apart) for item in orders.from_left], [fold(item, apart) for item in orders.from_right])
+
+
 def _orders_of(prepared: PreparedText) -> DisplayOrders:
     """The orders a screen shows a text in, each folded. Empty for a text without right-to-left characters."""
     if prepared.orders is None:
-        if prepared.direction != "mixed":
-            prepared.orders = DisplayOrders([], [])
-        else:
-            orders = display_orders(prepared.value)
-            prepared.orders = DisplayOrders([fold(item) for item in orders.from_left], [fold(item) for item in orders.from_right])
+        prepared.orders = _folded_orders(prepared.value, False) if prepared.direction == "mixed" else DisplayOrders([], [])
     return prepared.orders
 
 
 def _streams_of(prepared: PreparedText) -> List[List[_Token]]:
-    """Every way a text's words are read: as the text was sent; the same in the Latin reading, for a text that holds
-    a letter of another script; and, for a text with right-to-left characters, the same for every order a screen
-    shows it in (from the left in the Latin reading, from the right in full)."""
+    """Every way a text's words are read: as the text was sent, and with its glued words set apart (at a capital, and
+    where an invisible character stands); each in the Latin reading too for a text that holds a letter of another
+    script, and, for a text with right-to-left characters, in every order a screen shows it in. The first reading of
+    each order says which words a reader sees: a word of a later reading that it doesn't cut the same way is ``cut``."""
     if prepared.streams is not None:
         return prepared.streams
     streams: List[List[_Token]] = []
-    _readings_of(prepared.folded, False, streams)
-    if prepared.direction == "mixed":
-        orders = _orders_of(prepared)
-        for folded in orders.from_left:
-            _readings_of(folded, True, streams)
-        for folded in orders.from_right:
-            _readings_of(folded, False, streams)
-    elif _has_foreign(prepared.folded):
-        _readings_of(prepared.folded, True, streams)
+    families: List[str] = []
+
+    def read(folded: str, latin: bool, family: str) -> None:
+        _readings_of(folded, latin, streams)
+        while len(families) < len(streams):
+            families.append(family)
+
+    mixed = prepared.direction == "mixed"
+    texts: List[Tuple[str, Optional[DisplayOrders]]] = [(prepared.folded, _orders_of(prepared) if mixed else None)]
+    apart = capitals_apart(prepared.value)
+    folded_apart = fold(apart, True)
+    if folded_apart != prepared.folded:
+        texts.append((folded_apart, _folded_orders(apart, True) if mixed else None))
+    for folded, orders in texts:
+        read(folded, False, "sent")
+        if orders is not None:
+            for index, item in enumerate(orders.from_left):
+                read(item, True, f"left {index}")
+            for index, item in enumerate(orders.from_right):
+                read(item, False, f"right {index}")
+        elif _has_foreign(folded):
+            read(folded, True, "sent")
+    firsts: Dict[str, int] = {}
+    cuts: Dict[str, Set[Tuple[int, int]]] = {}
+    for index, stream in enumerate(streams):
+        family = families[index]
+        seen = cuts.get(family)
+        if seen is None:
+            cuts[family] = {(token.offset, token.size) for token in stream}
+            firsts[family] = index
+            continue
+        for token in stream:
+            if (token.offset, token.size) not in seen:
+                token.cut = True
     prepared.streams = streams
+    prepared.families = families
+    prepared.firsts = firsts
     return streams
 
 
@@ -812,7 +982,7 @@ class _WordSet:
                 self.bares.add(item.bares[0])
 
     def has(self, token: Optional[_Token]) -> bool:
-        return token is not None and (token.bare in self.bares or token.raw in self.raws)
+        return token is not None and not token.cut and (token.bare in self.bares or token.raw in self.raws)
 
 
 def _at(stream: List[_Token], index: int) -> Optional[_Token]:
@@ -825,7 +995,7 @@ def _strict_at(stream: List[_Token], at: int, item: _Entry) -> bool:
         return False
     for j in range(len(item.bares)):
         token = stream[at + j]
-        if j > 0 and token.break_before:
+        if token.cut or (j > 0 and token.break_before):
             return False
         if (token.raw != item.raws[j]) if item.kind == "exact" else (token.bare != item.bares[j]):
             return False
@@ -853,20 +1023,41 @@ def word_list(blocked: Sequence[str], allowed_phrases: Sequence[str]) -> WordLis
     return WordList(blocked, allowed_phrases)
 
 
-def _allowed_ranges(stream: List[_Token], words: WordList) -> List[Tuple[int, int]]:
-    """The ranges of words that stand inside an allowed phrase."""
+def _allowed_places(stream: List[_Token], words: WordList) -> List[Tuple[int, int]]:
+    """Where the allowed phrases stand in the first reading of an order: for each match, the place of its first
+    character and the place after its last."""
     covered: List[Tuple[int, int]] = []
     for phrase in words.allowed:
         if phrase.kind == "unspaced":
             continue
         for i in range(len(stream) - len(phrase.bares) + 1):
-            if _strict_at(stream, i, phrase):
-                covered.append((i, i + len(phrase.bares)))
+            if not _strict_at(stream, i, phrase):
+                continue
+            last = stream[i + len(phrase.bares) - 1]
+            covered.append((stream[i].offset, last.offset + last.size))
     return covered
 
 
-def _inside(start: int, end: int, covered: List[Tuple[int, int]]) -> bool:
-    return any(start >= low and end <= high for low, high in covered)
+def _places_of(text: PreparedText, streams: List[List[_Token]], words: WordList) -> Callable[[str], List[Tuple[int, int]]]:
+    """The allowed places of each order of a text, made when first asked for."""
+    made: Dict[str, List[Tuple[int, int]]] = {}
+
+    def places(family: str) -> List[Tuple[int, int]]:
+        if family not in made:
+            made[family] = _allowed_places(streams[text.firsts[family]], words)
+        return made[family]
+
+    return places
+
+
+def _inside(stream: List[_Token], start: int, end: int, covered: List[Tuple[int, int]]) -> bool:
+    """True when the words ``start`` up to ``end`` of a reading stand inside one match of an allowed phrase."""
+    if not covered or end <= start:
+        return False
+    last = stream[end - 1]
+    low = stream[start].offset
+    high = last.offset + last.size
+    return any(low >= begin and high <= finish for begin, finish in covered)
 
 
 def blocked_words(value: Union[str, PreparedText], words: WordList) -> List[str]:
@@ -874,16 +1065,19 @@ def blocked_words(value: Union[str, PreparedText], words: WordList) -> List[str]
     allowed phrase doesn't count; any other occurrence of the same word still does."""
     if not words.blocked_order:
         return []
-    streams = _streams_of(_prepared(value))
+    text = _prepared(value)
+    streams = _streams_of(text)
+    # An occurrence counts unless its words stand inside an allowed phrase of the first reading of its order
+    places = _places_of(text, streams, words)
     hit: Set[int] = set()
-    for stream in streams:
-        covered = _allowed_ranges(stream, words)
+    for index, stream in enumerate(streams):
+        covered = places(text.families[index])
         for at in range(len(stream)):
             for item in words.blocked.candidates(stream, at, True):
                 if id(item) in hit:
                     continue
                 end = _words_end(stream, at, item, True)
-                if end >= 0 and not _inside(at, end, covered):
+                if end >= 0 and not _inside(stream, at, end, covered):
                     hit.add(id(item))
     # For scripts written without spaces: the text's words run together, with allowed phrases cut out of it
     unspaced = [item for item in words.blocked_order if item.kind == "unspaced"]
@@ -995,7 +1189,13 @@ class _Group:
         self.announcing = _WordSet(words["announcing"])
         self.hostile = _WordSet(words["hostile"])
         self.neutral = _WordSet(words["neutral"])
-        self.warnings = _WordSet(words["warnings"])
+        self.warnings = several("warnings")
+        self.cautions = _WordSet(words["cautions"])
+        self.reaching = _WordSet(words["reaching"])
+        self.posing = _WordSet(words["posing"])
+        self.third_person = _WordSet(words["thirdPerson"])
+        self.demonstratives = _WordSet(words["demonstratives"])
+        self.relatives = _WordSet(words["relatives"])
         self.verdicts = _WordSet(words["verdicts"])
         self.being = _WordSet(words["being"])
         self.articles = _WordSet(words["articles"])
@@ -1077,6 +1277,19 @@ def _negation_ending(group: _Group, stream: List[_Token], end: int) -> int:
     return -1
 
 
+def _listed(group: _Group, stream: List[_Token], start: int, requests: _Requests) -> bool:
+    """True when the request entry that starts at ``start`` is not the last of a list: a comma and another request
+    entry follow it, or a word of ``conjunctions`` and another request entry."""
+    end = requests.ends[start]
+    after = _at(stream, end)
+    if end <= 0 or after is None or after.break_before:
+        return False
+    if group.conjunctions.has(after):
+        following = _at(stream, end + 1)
+        return following is not None and not following.break_before and requests.ends[end + 1] > 0
+    return after.comma_before and requests.ends[end] > 0
+
+
 def _negation_before(group: _Group, stream: List[_Token], at: int, requests: _Requests) -> int:
     """Where a negation that reaches the word at ``at`` starts, or -1: reached through the words of one verb group."""
     i = at - 1
@@ -1089,8 +1302,14 @@ def _negation_before(group: _Group, stream: List[_Token], at: int, requests: _Re
             return -1
         start = _negation_ending(group, stream, i)
         entry_start = requests.start_of[i]
-        coordinated = entry_start >= 0 and (following.comma_before or group.conjunctions.has(following))
-        if following.comma_before and not coordinated and not (start >= 0 and group.emphasis.has(following)):
+        # A comma after a request entry is crossed only into a list ("never share, send or give"); in "do not share,
+        # enter your PIN" what follows the comma is a sentence of its own
+        coordinated = entry_start >= 0 and (
+            _listed(group, stream, i + 1, requests) if following.comma_before else group.conjunctions.has(following)
+        )
+        # Two verbs of reaching somebody are one list too: "never call, text or email you to ask"
+        reaching = group.linked.has(current) and group.linked.has(following)
+        if following.comma_before and not coordinated and not reaching and not (start >= 0 and group.emphasis.has(following)):
             return -1
         if start >= 0:
             return start
@@ -1108,7 +1327,7 @@ def _negation_before(group: _Group, stream: List[_Token], at: int, requests: _Re
             if not stream[j].break_before and (group.to.has(stream[j]) or group.conjunctions.has(stream[j])):
                 i -= 1
                 continue
-        if group.conjunctions.has(current) and (requests.ends[i + 1] > 0 or group.ask.has(following)):
+        if group.conjunctions.has(current) and (requests.ends[i + 1] > 0 or group.ask.has(following) or group.linked.has(following)):
             i -= 1
             continue
         if (
@@ -1181,66 +1400,200 @@ def _negated(group: _Group, stream: List[_Token], at: int, requests: _Requests) 
     return start >= 0 and not _condition_before(group, stream, start)
 
 
-def _warning_in(group: _Group, stream: List[_Token], start: int, end: int) -> bool:
-    """True when a warning stands in the words ``start`` up to ``end``: a word of ``warnings`` with no negation before
-    it there; a verdict after a word of ``being`` (and perhaps an article); or a negation followed by a refusal."""
-    negation = False
-    first = max(0, start)
+def _entry_at(stream: List[_Token], at: int, items: Sequence[_Entry]) -> int:
+    """One past the last word of the entry of ``items`` that stands at ``at``, inside one sentence part and with no
+    comma in it; else -1."""
+    for item in items:
+        if not _strict_at(stream, at, item):
+            continue
+        if not any(stream[at + j].comma_before for j in range(1, len(item.bares))):
+            return at + len(item.bares)
+    return -1
 
-    def open_at(index: int) -> bool:
-        return index < len(stream) and not stream[index].break_before and not stream[index].comma_before
 
-    i = first
-    while i < end and i < len(stream):
-        token = stream[i]
-        if group.warnings.has(token) and not negation:
+def _entry_ending(stream: List[_Token], end: int, items: Sequence[_Entry]) -> int:
+    """Where the entry of ``items`` that ends on the word at ``end`` starts, with no comma in it; else -1."""
+    for item in items:
+        start = end - len(item.bares) + 1
+        if start >= 0 and _entry_at(stream, start, [item]) == end + 1:
+            return start
+    return -1
+
+
+def _together(stream: List[_Token], start: int, end: int) -> bool:
+    """True when the words ``start`` and ``end`` stand in one sentence part with no comma between them."""
+    if start < 0 or end >= len(stream):
+        return False
+    return not any(stream[j].break_before or stream[j].comma_before for j in range(start + 1, end + 1))
+
+
+def _negation_just_before(group: _Group, stream: List[_Token], at: int) -> bool:
+    """True when a negation ends directly before the word at ``at``, with at most two auxiliaries or softeners between."""
+    i = at - 1
+    passed = 0
+    while passed <= 2 and i >= 0 and _together(stream, i, at):
+        if _negation_ending(group, stream, i) >= 0:
             return True
-        if group.verdicts.has(token) and i > first and not token.break_before and not token.comma_before:
-            one = stream[i - 1]
-            if group.being.has(one):
-                return True
-            if (
-                group.articles.has(one)
-                and i - 1 > first
-                and not one.break_before
-                and not one.comma_before
-                and group.being.has(stream[i - 2])
-            ):
-                return True
-        for entry in group.negations:
-            if not _strict_at(stream, i, entry):
-                continue
-            negation = True
-            following = i + len(entry.bares)
-            passed = 0
-            while (
-                passed < 2 and open_at(following) and (group.auxiliaries.has(stream[following]) or group.softeners.has(stream[following]))
-            ):
-                following += 1
-                passed += 1
-            if open_at(following) and group.refusals.has(stream[following]):
-                return True
-        i += 1
+        if not group.auxiliaries.has(stream[i]) and not group.softeners.has(stream[i]):
+            return False
+        i -= 1
+        passed += 1
     return False
 
 
-def _asks_with(group: _Group, stream: List[_Token], subject: int, ask: int) -> bool:
-    """True when the hostile word at ``subject`` is the one who asks with the word at ``ask``."""
-    for k in range(subject + 1, ask + 1):
-        if stream[k].comma_before:
+def _telling_ending(group: _Group, stream: List[_Token], end: int) -> int:
+    """Where a telling-off that ends on the word at ``end`` starts, or -1: an entry of ``warnings`` with no negation
+    before it, or a negation followed by a word of ``refusals``."""
+    start = _entry_ending(stream, end, group.warnings)
+    if start >= 0:
+        return -1 if _negation_just_before(group, stream, start) else start
+    if group.refusals.has(_at(stream, end)) and _negation_just_before(group, stream, end):
+        return end
+    return -1
+
+
+def _verdict_at(group: _Group, stream: List[_Token], at: int) -> int:
+    """One past a verdict that starts at ``at`` ("is a scam", "is not us"), else -1."""
+    if not group.being.has(_at(stream, at)):
+        return -1
+    following = at + 1
+    if not _together(stream, at, following):
+        return -1
+    if _negation_ending(group, stream, following) == following:
+        return following + 2 if _together(stream, following, following + 1) and group.first_person.has(stream[following + 1]) else -1
+    if group.articles.has(stream[following]):
+        following += 1
+    return following + 1 if _together(stream, at, following) and group.verdicts.has(stream[following]) else -1
+
+
+def _warned_before(group: _Group, stream: List[_Token], subject: int) -> bool:
+    """True when a warning stands before the one who asks, at ``subject``, and is about it: a telling-off or a caution
+    and at most two small words ("ignore any message", "beware of calls"); or, before a condition directly before the
+    subject, a verdict or a telling-off with at most one pronoun or object after it ("hang up if anyone …")."""
+    i = subject - 1
+    article = i >= 0 and (group.articles.has(stream[i]) or group.determiners.has(stream[i]))
+    condition = _entry_ending(stream, i - 1 if article else i, group.conditions)
+    if condition >= 0 and _together(stream, condition, subject):
+        before = condition - 1
+        if before < 0 or not _together(stream, before, condition):
             return False
+        # "it is a scam if", "that's fraud when"
+        for start in range(before - 2, before + 1):
+            if start >= 0 and _verdict_at(group, stream, start) == before + 1:
+                return True
+        if group.pronouns.has(stream[before]) or group.objects.has(stream[before]):
+            before -= 1
+        return before >= 0 and _together(stream, before, condition) and _telling_ending(group, stream, before) >= 0
+    passed = 0
+    while (
+        passed < 2 and i >= 0 and (group.determiners.has(stream[i]) or group.articles.has(stream[i]) or group.prepositions.has(stream[i]))
+    ):
+        i -= 1
+        passed += 1
+    if i < 0 or not _together(stream, i, subject):
+        return False
+    return _telling_ending(group, stream, i) >= 0 or (group.cautions.has(stream[i]) and not _negation_just_before(group, stream, i))
+
+
+def _warned_after(group: _Group, stream: List[_Token], secret_end: int) -> bool:
+    """True when a warning follows the request whose secret ends before ``secret_end``: a verdict directly after the
+    secret, or the clause after the next comma or sentence end when it is a verdict, a telling-off with little after
+    it, a caution that ends its sentence part, or a short refusal ("do not share it")."""
+    if secret_end < len(stream) and _together(stream, secret_end - 1, secret_end) and _verdict_at(group, stream, secret_end) >= 0:
+        return True
+    at = secret_end
+    while at < len(stream) and at < secret_end + WARNING_REACH and not stream[at].comma_before and not stream[at].break_before:
+        at += 1
+    if at >= len(stream) or at >= secret_end + WARNING_REACH:
+        return False
+    clause_start = at
+
+    def in_clause(index: int) -> bool:
+        return index < len(stream) and _together(stream, clause_start, index)
+
+    while in_clause(at + 1) and group.softeners.has(stream[at]):
+        at += 1
+    clause_start = at
+    # "it's a scam", "is fraud"
+    if _verdict_at(group, stream, at) >= 0 or (
+        group.pronouns.has(stream[at]) and in_clause(at + 1) and _verdict_at(group, stream, at + 1) >= 0
+    ):
+        return True
+    # "be careful.", "beware."
+    caution = at + 1 if group.being.has(stream[at]) and in_clause(at + 1) else at
+    if group.cautions.has(stream[caution]):
+        return caution + 1 == len(stream) or stream[caution + 1].break_before
+    # "report it", "do not respond", "hang up on them"
+    end = _entry_at(stream, at, group.warnings)
+    if end < 0:
+        start = at
+        if in_clause(start + 1) and group.second_person.has(stream[start]):
+            start += 1
+        passed = 0
+        while passed < 2 and in_clause(start + 1) and group.auxiliaries.has(stream[start]):
+            start += 1
+            passed += 1
+        negation = _entry_at(stream, start, group.negations)
+        if negation < 0:
+            return False
+        following = negation
+        passed = 0
+        while (
+            passed < 2
+            and in_clause(following)
+            and not group.refusals.has(stream[following])
+            and (group.auxiliaries.has(stream[following]) or group.softeners.has(stream[following]))
+        ):
+            following += 1
+            passed += 1
+        if not in_clause(following) or not group.refusals.has(stream[following]):
+            return False
+        # What follows the refusal in its clause is short: "it", "it with anyone", "to such calls"
+        return not in_clause(following + 4)
+    if not in_clause(end):
+        return True
+    if group.prepositions.has(stream[end]) and in_clause(end + 1):
+        end += 1
+    word = stream[end]
+    if (
+        group.pronouns.has(word)
+        or group.objects.has(word)
+        or group.conjunctions.has(word)
+        or group.neutral.has(word)
+        or group.first_person.has(word)
+    ):
+        return True
+    # "ignore the call"; in French the pronoun is written like the article, and ends the clause
+    return (group.determiners.has(word) or group.articles.has(word)) and (not in_clause(end + 1) or group.neutral.has(_at(stream, end + 1)))
+
+
+def _asks_with(group: _Group, stream: List[_Token], subject: int, ask: int) -> bool:
+    """True when the hostile one at ``subject`` is the one who asks with the word at ``ask``: only auxiliaries between
+    them; or those, then a verb of its own (reaching, posing or neutral), at most six more words, and the asking word,
+    which is an asking form or follows a conjunction or a relative. No comma between, and none of the six words is the
+    sender's, unless the verb is one of posing."""
+    if any(stream[k].comma_before for k in range(subject + 1, ask + 1)):
+        return False
     k = subject + 1
     while k < ask and group.auxiliaries.has(stream[k]):
         k += 1
     if k == ask:
         return True
-    if not group.neutral.has(stream[k]) or not group.conjunctions.has(stream[ask - 1]) or ask - 1 - (k + 1) > 3:
+    posing = group.posing.has(stream[k])
+    if not posing and not group.reaching.has(stream[k]) and not group.neutral.has(stream[k]):
         return False
-    return not any(group.first_person.has(stream[j]) for j in range(k + 1, ask - 1))
+    joined = group.conjunctions.has(stream[ask - 1]) or group.relatives.has(stream[ask - 1])
+    # Somebody who pretends is known for what he is, whatever word he asks with
+    if not joined and not posing and not group.asking_forms.has(stream[ask]):
+        return False
+    until = ask - 1 if joined else ask
+    if until - (k + 1) > 6:
+        return False
+    return posing or not any(group.first_person.has(stream[j]) for j in range(k + 1, until))
 
 
 def _reported(group: _Group, stream: List[_Token], at: int, words: Sequence[_Span], secret_end: int) -> bool:
-    """True when the request that starts at ``at`` and ends before ``end`` is someone else's, reported in a warning."""
+    """True when the request that starts at ``at`` is someone else's, reported in a warning."""
     # The asking word: one of the request entry's own words, or the one left of the `to` word before the request
     ask = -1
     for start, end in words:
@@ -1268,41 +1621,76 @@ def _reported(group: _Group, stream: List[_Token], at: int, words: Sequence[_Spa
         if any(group.first_person.has(stream[j]) for j in range(i + 1, at)):
             return False
         ask = i
-    # Who asks: looked for up to `REPORT_REACH` words left of the asking word
-    # The asking word itself may say that somebody will ask ("demandera")
+    # Who asks: looked for up to `REPORT_REACH` words left of the asking word. The asking word itself may announce
     announced = group.announcing.has(stream[ask])
     j = ask - 1
     while j >= 0 and j >= ask - REPORT_REACH:
         token = stream[j]
-        if stream[j + 1].break_before or group.first_person.has(token):
+        if stream[j + 1].break_before:
             return False
+        if group.first_person.has(token):
+            # The sender, as the one somebody pretends to be: "pretend to be us", "claiming to be from our team"
+            k = j - 1
+            passed = 0
+            while (
+                passed < 3
+                and k >= 0
+                and _together(stream, k, j)
+                and (group.to.has(stream[k]) or group.being.has(stream[k]) or group.prepositions.has(stream[k]))
+            ):
+                k -= 1
+                passed += 1
+            if k < 0 or not _together(stream, k, j) or not group.posing.has(stream[k]):
+                return False
+            j = k
+            continue
         if group.announcing.has(token):
             announced = True
-        if group.hostile.has(token):
+        before = stream[j - 1] if j > 0 and not token.break_before else None
+        # Somebody who pretends is a hostile one: "someone pretending to be from PayEase"
+        pretender = group.neutral.has(token) and _together(stream, j, j + 1) and group.posing.has(stream[j + 1])
+        if group.hostile.has(token) or pretender:
             if _asks_with(group, stream, j, ask):
                 return True
             j -= 1
             continue
-        if not group.neutral.has(token):
-            j -= 1
-            continue
-        # Right after an auxiliary it is a verb ("may call", "will text"), and who asks stands further left
-        if j > 0 and not token.break_before and group.auxiliaries.has(stream[j - 1]):
-            j -= 1
-            continue
+        # "they", "it" directly after a condition are whoever it may be: "if they ask for your PIN, …"
+        whoever = (
+            group.third_person.has(token)
+            and before is not None
+            and not token.comma_before
+            and _entry_ending(stream, j - 1, group.conditions) >= 0
+        )
+        if not whoever:
+            if not group.neutral.has(token):
+                j -= 1
+                continue
+            # Right after a verb of its own group, or after the hostile one, it is a verb, and who asks stands further
+            # left. After a word of `to` it is what the verb is about ("reply to texts that ask")
+            if before is not None and ((group.auxiliaries.has(before) and not group.to.has(before)) or group.hostile.has(before)):
+                j -= 1
+                continue
+            # Right after a verb of reaching somebody it is what somebody sends, and who sends it stands further left
+            if before is not None and group.reaching.has(before):
+                j -= 1
+                continue
+            # The sender's own: "our caller", "this message"
+            if before is not None and (group.first_person.has(before) or group.demonstratives.has(before)):
+                return False
         # Somebody will ask: an announcement, whatever is said around it
         if announced:
             return False
-        part_start = j
-        while part_start > 0 and not stream[part_start].break_before:
-            part_start -= 1
-        if _warning_in(group, stream, max(part_start, j - WARNING_REACH), j):
+        if not whoever and _warned_before(group, stream, j):
             return True
-        part_end = secret_end
-        while part_end < len(stream) and not stream[part_end].break_before:
-            part_end += 1
-        general = group.asking_forms.has(stream[ask]) or _condition_before(group, stream, j)
-        return general and _warning_in(group, stream, secret_end, min(part_end, secret_end + WARNING_REACH))
+        # A question about somebody's request speaks of whoever asks, like a condition
+        general = (
+            whoever
+            or group.asking_forms.has(stream[ask])
+            or group.relatives.has(stream[ask - 1])
+            or stream[ask].question
+            or _condition_before(group, stream, j)
+        )
+        return general and _warned_after(group, stream, secret_end)
     return False
 
 
@@ -1330,11 +1718,13 @@ def _readers_own(group: _Group, stream: List[_Token], at: int, words: Sequence[_
 
 
 class _Found:
-    __slots__ = ("excused", "value")
+    __slots__ = ("excused", "first", "value")
 
-    def __init__(self, value: str, excused: bool) -> None:
+    def __init__(self, value: str, excused: bool, first: bool) -> None:
         self.value = value
         self.excused = excused
+        #: found by the first reading of its order
+        self.first = first
 
 
 def secret_requests(value: Union[str, PreparedText], rules: SecretRequestRules, words: WordList) -> List[str]:
@@ -1343,18 +1733,27 @@ def secret_requests(value: Union[str, PreparedText], rules: SecretRequestRules, 
     what the reader needs, or stands inside an allowed phrase. Each once, as ``<request word> … <secret word>``."""
     if not rules.groups:
         return []
-    streams = _streams_of(_prepared(value))
-    # Each request found, by where it stands; it is excused when any language that has this request word excuses it
+    text = _prepared(value)
+    streams = _streams_of(text)
+    # Each request found, by the order it is read in and where its words stand there. What the first reading of an
+    # order finds, it alone excuses: it cuts the text where a reader sees it cut. What only later readings find is
+    # excused when one of them excuses it (any language that has this request word)
     found: Dict[str, _Found] = {}
-
-    def note(key: str, written: str, is_excused: bool) -> None:
-        earlier = found.get(key)
-        if earlier is None:
-            found[key] = _Found(written, is_excused)
-        elif is_excused:
-            earlier.excused = True
-
+    places = _places_of(text, streams, words)
     for index, stream in enumerate(streams):
+        family = text.families[index]
+        first = text.firsts[family] == index
+
+        def note(key: str, written: str, is_excused: bool, first: bool = first) -> None:
+            earlier = found.get(key)
+            if earlier is None:
+                found[key] = _Found(written, is_excused, first)
+            elif is_excused and (first or not earlier.first):
+                earlier.excused = True
+
+        def place(at: int, stream: List[_Token] = stream) -> int:
+            return stream[at].offset
+
         # Where each secret word starts: its end, its spelling and, for a single word with marks, that word
         secrets_at: Dict[int, Tuple[int, str, Optional[str]]] = {}
         for at in range(len(stream)):
@@ -1367,7 +1766,7 @@ def secret_requests(value: Union[str, PreparedText], rules: SecretRequestRules, 
                 break
         if not secrets_at:
             continue
-        covered = _allowed_ranges(stream, words)
+        covered = places(family)
         # A value a phone fills in is not signed and may be any few words: it is read as a word that asks. Nothing
         # excuses it but an allowed phrase
         for at in range(len(stream)):
@@ -1380,7 +1779,7 @@ def secret_requests(value: Union[str, PreparedText], rules: SecretRequestRules, 
                     break
                 held = secrets_at.get(start)
                 if held is not None:
-                    note(f"{index}:{at}:value", f"{{{name}}} … {held[1]}", _inside(at, held[0], covered))
+                    note(f"{family}:{place(at)}:value", f"{{{name}}} … {held[1]}", _inside(stream, at, held[0], covered))
                     break
                 start += 1
         for group in rules.groups:
@@ -1397,7 +1796,7 @@ def secret_requests(value: Union[str, PreparedText], rules: SecretRequestRules, 
                 covered: List[Tuple[int, int]] = covered,
             ) -> bool:
                 return (
-                    _inside(at, to, covered)
+                    _inside(stream, at, to, covered)
                     or (not stream[at].question and _negated(group, stream, at, requests))
                     or _reported(group, stream, at, words, to)
                     or (entry and _readers_own(group, stream, at, words))
@@ -1411,7 +1810,9 @@ def secret_requests(value: Union[str, PreparedText], rules: SecretRequestRules, 
                 # An entry with a placeholder among its words is the same request as the placeholder's own, when that
                 # one is reported. When an allowed phrase excused the placeholder's own, the entry counts like any other
                 if any(
-                    stream[j].placeholder is not None and f"{index}:{j}:value" in found and found[f"{index}:{j}:value"].excused is False
+                    stream[j].placeholder is not None
+                    and f"{family}:{place(j)}:value" in found
+                    and found[f"{family}:{place(j)}:value"].excused is False
                     for j in range(at, best_end)
                 ):
                     continue
@@ -1424,7 +1825,9 @@ def secret_requests(value: Union[str, PreparedText], rules: SecretRequestRules, 
                         start += 1
                         continue
                     note(
-                        f"{index}:{at}", f"{best.written} … {held[1]}", excused(at, requests.pieces[at] or [(at, best_end)], held[0], True)
+                        f"{family}:{place(at)}:{place(start)}",
+                        f"{best.written} … {held[1]}",
+                        excused(at, requests.pieces[at] or [(at, best_end)], held[0], True),
                     )
                     break
             if group.after.size == 0:
@@ -1446,7 +1849,7 @@ def secret_requests(value: Union[str, PreparedText], rules: SecretRequestRules, 
                     if matched is None:
                         at += 1
                         continue
-                    note(f"{index}:{start}:after", f"{held[1]} … {matched.written}", excused(start, [(start, held[0])], end, False))
+                    note(f"{family}:{place(start)}:after", f"{held[1]} … {matched.written}", excused(start, [(start, held[0])], end, False))
                     break
     out: List[str] = []
     for item in found.values():
@@ -1875,8 +2278,8 @@ class _Contacts:
                     values_of.append(0)
                 starts.append(begin)
                 ends.append(at)
-                # Between two groups: any run of spaces, at most one line break, and at most three other characters
-                # that are no letters, no digits and no currency signs
+                # Between two groups: any run of spaces, at most one line break, and at most `NUMBER_SIGNS` other
+                # characters that are no letters, no digits and no currency signs
                 following = at
                 others = 0
                 breaks = 0
@@ -1892,7 +2295,13 @@ class _Contacts:
                             break
                         following += 1
                         continue
-                    if _word_char(char) or char in CURRENCY_SIGNS or following in self.filled or others == 3:
+                    # A letter that is drawn as a dash or a dot is a sign here
+                    if (
+                        (_word_char(char) and char not in NUMBER_DASHES)
+                        or char in CURRENCY_SIGNS
+                        or following in self.filled
+                        or others == NUMBER_SIGNS
+                    ):
                         break
                     others += 1
                     following += 1
@@ -2084,7 +2493,14 @@ def value_request_words() -> List[str]:
             continue
         for item in _entries([*words["requests"], *words["after"]]):
             word = item.keys[0]
-            if item.kind == "loose" and len(item.keys) == 1 and _PLAIN_WORD.fullmatch(word) is not None and word not in out:
+            # A word that an app's tables don't hold yet is left out, by the word as it is written in its list
+            if (
+                item.kind == "loose"
+                and len(item.keys) == 1
+                and _PLAIN_WORD.fullmatch(word) is not None
+                and item.bares[0] not in VALUE_HELD_WORDS
+                and word not in out
+            ):
                 out.append(word)
     return out
 
@@ -2100,6 +2516,11 @@ def value_secret_words() -> List[str]:
     for items in SECRET_WORDS.values():
         for item in _entries(items):
             words = " ".join(item.keys)
-            if item.kind != "unspaced" and _PLAIN_WORDS.fullmatch(words) is not None and words not in out:
+            if (
+                item.kind != "unspaced"
+                and _PLAIN_WORDS.fullmatch(words) is not None
+                and " ".join(item.bares) not in VALUE_HELD_WORDS
+                and words not in out
+            ):
                 out.append(words)
     return out

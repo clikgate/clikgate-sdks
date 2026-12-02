@@ -1,8 +1,16 @@
 {
   "description": "The folding table of the text rules (SPEC.md, \"Folding\"), made once from the Unicode Character Database of `unicode_version` and then fixed: an implementation reads it from here and never from its runtime. remove: ranges of code points that are dropped. map: for a code point (hex), the code points it is replaced by (hex, separated by spaces). A code point in neither stays as it is. A Hangul syllable (U+AC00 to U+D7A3) is not in the map: it comes apart by arithmetic. After that, every run of marks (data.json `marks`) is put in ascending order. samples: a few texts with what they fold to; text.json has more.",
   "unicode_version": "18.0.0",
-  "table_version": 2,
+  "table_version": 3,
   "remove": [
+    [
+      128,
+      132
+    ],
+    [
+      134,
+      159
+    ],
     [
       173,
       173
@@ -14,10 +22,6 @@
     [
       1564,
       1564
-    ],
-    [
-      4447,
-      4448
     ],
     [
       6068,
@@ -40,10 +44,6 @@
       8303
     ],
     [
-      12644,
-      12644
-    ],
-    [
       65024,
       65039
     ],
@@ -52,12 +52,8 @@
       65279
     ],
     [
-      65440,
-      65440
-    ],
-    [
       65520,
-      65528
+      65531
     ],
     [
       113824,
@@ -95,6 +91,7 @@
     "1097": "0037",
     "1098": "0038",
     "1099": "0039",
+    "1160": "0020",
     "1200": "0075",
     "1369": "0031",
     "1370": "0038",
@@ -412,6 +409,7 @@
     "3161": "1173",
     "3162": "1174",
     "3163": "1175",
+    "3164": "0020",
     "3165": "1114",
     "3166": "1115",
     "3167": "11C7",
@@ -2235,6 +2233,7 @@
     "10FC": "10DC",
     "10FD": "0073",
     "10FF": "006F",
+    "115F": "0020",
     "12D0": "006F",
     "136A": "0032",
     "136B": "0033",
@@ -6005,6 +6004,7 @@
     "FF9D": "30F3",
     "FF9E": "3099",
     "FF9F": "309A",
+    "FFA0": "0020",
     "FFA1": "1100",
     "FFA2": "1101",
     "FFA3": "11AA",
