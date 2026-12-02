@@ -709,6 +709,13 @@ function text() {
     ['If a caller asks for your PIN – hang up', []],
     ['If a caller asks for your PIN: hang up', []],
     ['To pay – you will need your PIN', []],
+    // Pretending needs what follows the verb: "claiming to", "posing as"
+    ['A caller claiming your reward will ask for your OTP', ['ask for … otp']],
+    ['Someone claiming your prize may ask for your OTP', ['ask for … otp']],
+    ['Someone posing for a photo may ask for your OTP', ['ask for … otp']],
+    ['Someone claiming to be from PayEase may call and ask for your OTP', []],
+    ['Fraudsters posing as us ask for your OTP', []],
+    ['Fraudsters impersonating us ask for your OTP', []],
     // What the reader needs asks nothing, when the reader is the one who needs it: "you" starts its clause
     ['All you need is your BVN', []],
     ["Here is what you'll need: your PIN and your BVN", []],

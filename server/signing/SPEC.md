@@ -1461,11 +1461,11 @@ the order the languages are chosen, then the organisation's `secret_words`. Each
 | `negations`, `subjectNegations`, `prepositions`, `determiners`, `pronouns` | words that say the opposite; those of them that are the one who acts ("no", "nobody"), and what may stand between such a one and its verb |
 | `auxiliaries`, `linked`, `particles`, `conjunctions`, `softeners`, `emphasis`, `voidBefore`, `conditions` | what may stand between a negation and the request, and what undoes a negation |
 | `ask`, `objects`, `to`, `askingForms`, `announcing`, `hostile`, `neutral`, `firstPerson` | somebody asks the reader to do it: the asking word, who is asked, who asks |
-| `reaching`, `posing`, `thirdPerson`, `demonstratives`, `relatives` | more about who asks: the verbs of reaching somebody and of pretending, `they` and `it`, `this` and `these`, `who` and `that` |
+| `reaching`, `posing`, `thirdPerson`, `demonstratives`, `relatives` | more about who asks: the verbs of reaching somebody; the verbs of pretending with what must follow them (`pretending to`, `posing as`); `they` and `it`; `this` and `these`; `who` and `that` |
 | `warnings`, `cautions`, `verdicts`, `being`, `articles`, `refusals` | what makes a sentence about somebody's request a warning |
 
-`requests`, `after`, `negations`, `subjectNegations`, `conditions` and `warnings` hold entries of one or more
-words. Every other list holds single words, and an entry of several words in one of them is ignored. All but `requests` and
+`requests`, `after`, `negations`, `subjectNegations`, `conditions`, `warnings` and `posing` hold entries of one
+or more words. Every other list holds single words, and an entry of several words in one of them is ignored. All but `requests` and
 `after` are compared strictly (11.3).
 
 **The secrets of a reading.** At each word, the first secret word in list order that matches there.
@@ -1592,12 +1592,15 @@ Then who asks. Go left from the asking word, at most `report_reach` words, insid
 word, the first of these that holds:
 
 - it is a word of `firstPerson`. It may be the sender as somebody pretends to be it: going left from the word
-  before it over at most three words, each of `to`, `being` or `prepositions`, a word of `posing` is reached,
-  with no comma and no sentence end between that word and this one ("pretend to be us", "claiming to be from
-  our team"). Then the search goes on left of the word of `posing`. Otherwise: no excuse;
-- it is a word of `hostile` ("scammers"), or a word of `neutral` with a word of `posing` directly after it
-  and no comma or sentence end between the two ("someone pretending to be from PayEase"): when it is the one
-  who asks (below), excused. Otherwise it is passed over ("to stop fraudsters, an agent may ask …");
+  before it over at most three words, each of `to`, `being` or `prepositions`, a word is reached on which an
+  entry of `posing` ends (that word may itself be one of the three, or the fourth), with no comma and no
+  sentence end between it and this one ("pretend to be us", "claiming to be from our team", "posing as
+  us"). Then the search goes on left of that entry's first word. Otherwise: no excuse;
+- it is a word of `hostile` ("scammers"), or a word of `neutral` with an entry of `posing` starting directly
+  after it and no comma or sentence end between the two ("someone pretending to be from PayEase"): when it
+  is the one who asks (below), excused. Otherwise it is passed over ("to stop fraudsters, an agent may ask
+  …"). An entry of `posing` holds what must follow the verb: "a caller claiming your reward" pretends
+  nothing;
 - it is a word of `thirdPerson` (`they`, `it`) with no comma before it, and an entry of `conditions` with no
   comma inside it ends directly before it, in its sentence part ("if they ask for your PIN"): it is whoever
   may ask, and the search ends here;
@@ -1629,9 +1632,10 @@ stands anywhere from the word after it up to and including the asking word, and 
 the asking word is:
 
 - any number of words of `auxiliaries`, and nothing more; or
-- those, then a verb of its own, which is one word of `reaching`, `posing` or `neutral` ("call", "sending",
-  "pretending"), and then at most six more words. A word of `conjunctions` or of `relatives` directly before
-  the asking word is not one of the six. Unless the verb is a word of `posing`, the asking word then is a
+- those, then a verb of its own, which is one word of `reaching` or `neutral` or the first word of an entry
+  of `posing` that stands there ("call", "sending", "pretending to"), and then at most six more words,
+  counted from the word after that first word. A word of `conjunctions` or of `relatives` directly before
+  the asking word is not one of the six. Unless the verb is an entry of `posing`, the asking word then is a
   word of `askingForms` or has such a word of `conjunctions` or `relatives` directly before it ("scammers are
   calling customers and asking them …", "fraudsters send links that ask you …"), and none of the six is a
   word of `firstPerson`. Somebody who pretends is known for what he is whatever word he asks with, and the

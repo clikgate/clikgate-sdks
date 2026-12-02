@@ -608,7 +608,10 @@ export interface RequestWords {
   readonly cautions: readonly string[];
   /** The verbs of reaching somebody, as the hostile one's own verb before it asks: `call`, `texting`, `send`. */
   readonly reaching: readonly string[];
-  /** The verbs of pretending: `pretending`, `pose`. Somebody who does it is a hostile one. */
+  /**
+   * The verbs of pretending, with what must follow them: `pretending to`, `posing as`, `impersonating`.
+   * Somebody who does it is a hostile one. "Claiming your reward" is no pretending.
+   */
   readonly posing: readonly string[];
   /** `they`, `he`, `she`, `it`: directly after a condition, whoever it may be who asks. */
   readonly thirdPerson: readonly string[];
@@ -765,7 +768,7 @@ const EN_REACHING = [
   'call', 'calls', 'calling', 'text', 'texts', 'texting', 'message', 'messages', 'messaging', 'email', 'emails', 'emailing', 'sms', 'phone', 'phones', 'phoning', 'ring', 'rings', 'ringing', 'contact', 'contacts',
   'contacting', 'write', 'writes', 'writing', 'send', 'sends', 'sending',
 ];
-const EN_POSING = ['pretend', 'pretends', 'pretending', 'pose', 'poses', 'posing', 'claim', 'claims', 'claiming', 'impersonate', 'impersonates', 'impersonating'];
+const EN_POSING = ['pretend to', 'pretends to', 'pretending to', 'pose as', 'poses as', 'posing as', 'claim to', 'claims to', 'claiming to', 'impersonate', 'impersonates', 'impersonating'];
 const EN_VERDICTS = [
   'scam', 'scams', 'fraud', 'fraudulent', 'fake', 'phishing', 'suspicious', 'scammer', 'scammers', 'fraudster', 'fraudsters', 'impostor', 'impostors', 'imposter', 'imposters', 'criminal', 'criminals', 'thief', 'thieves',
 ];
