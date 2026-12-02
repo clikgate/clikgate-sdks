@@ -11,7 +11,7 @@ namespace Clikgate\Signing;
  * here asks the runtime about Unicode (no normalisation, no case mapping, no character classes), so every Clikgate
  * SDK gives the same answer for the same text.
  *
- * @phpstan-type WordToken array{raw: string, bare: string, key: string, single: bool, breakBefore: bool, commaBefore: bool, question: bool, placeholder: ?string, offset: int, size: int, pauseBefore: bool, cut: bool}
+ * @phpstan-type WordToken array{raw: string, bare: string, key: string, single: bool, breakBefore: bool, commaBefore: bool, question: bool, placeholder: ?string, offset: int, size: int, pauseBefore: bool, cut: bool, ends: int}
  * @phpstan-type Entry array{id: int, written: string, kind: string, raws: list<string>, bares: list<string>, keys: list<string>, run: string}
  * @phpstan-type Pattern array{id: int, written: string, kind: string, raws: list<string>, keys: list<string>, parts: list<Entry>, words: int}
  * @phpstan-type Index array{exact: array<array-key, list<int>>, loose: array<array-key, list<int>>, several: list<int>, size: int}
@@ -33,7 +33,14 @@ final class Text
     /** The most digits a count or an amount holds before its decimal part: a longer number is taken for a phone or account number. */
     private const MAX_AMOUNT_DIGITS = 9;
     /** The paragraph separator: it ends a sentence part wherever it stands. */
+    /** The paragraph separator: a line break for the words of a text, and a sign between the groups of a number. */
     private const PARAGRAPH = "\u{2029}";
+    // What ends a sentence part between two words: directly after the word before (nothing but spaces and line
+    // breaks between), or after something else; and whether a question mark is among it
+    private const ENDS_DIRECT = 1;
+    private const ENDS_DIRECT_QUESTION = 2;
+    private const ENDS_OTHER = 4;
+    private const ENDS_OTHER_QUESTION = 8;
     /** The words that say how to reach somebody, which a name of several words may not hold. */
     private const VALUE_CONTACT_WORDS = [
         'call', 'dial', 'text', 'sms', 'email', 'mail', 'message', 'dm', 'inbox', 'chat', 'whatsapp', 'telegram', 'instagram', 'facebook', 'messenger', 'twitter', 'tiktok',
@@ -718,7 +725,7 @@ final class Text
      *
      * @return list<WordToken>
      */
-    private static function tokens(string $folded, bool $keepSigns, bool $latin = false, bool $digits = false): array
+    private static function tokens(string $folded, bool $keepSigns, bool $latin = false, bool $digits = false, int &$tail = 0): array
     {
         $chars = Bytes::chars($folded);
         $length = \count($chars);
@@ -726,7 +733,7 @@ final class Text
         // What is being read: the word so far and what stood before it. `digit`: whether the last character of
         // the word that is no mark was a digit; `afterWord`: nothing but spaces met since the last word; `seen`:
         // the word characters met so far, and `wordStart` how many stood before the word being read
-        $state = ['current' => '', 'foreign' => false, 'pendingBreak' => false, 'pendingComma' => false, 'pendingPause' => false, 'clauseStart' => 0, 'digit' => null, 'afterWord' => false, 'seen' => 0, 'wordStart' => 0];
+        $state = ['current' => '', 'foreign' => false, 'pendingBreak' => false, 'pendingComma' => false, 'pendingPause' => false, 'ends' => 0, 'clauseStart' => 0, 'digit' => null, 'afterWord' => false, 'seen' => 0, 'wordStart' => 0];
         $lineBreaks = 0;
         // True until the first character of a line that is no space
         $lineStart = true;
@@ -740,11 +747,12 @@ final class Text
                 if ($state['pendingBreak']) {
                     $state['clauseStart'] = $count;
                 }
-                $out[] = ['raw' => $word, 'bare' => $word, 'key' => $word, 'single' => false, 'breakBefore' => $state['pendingBreak'] && $count > 0, 'commaBefore' => $state['pendingComma'] && $count > 0, 'question' => false, 'placeholder' => $filled['name'], 'offset' => $state['seen'], 'size' => 1, 'pauseBefore' => $state['pendingPause'] && $count > 0, 'cut' => false];
+                $out[] = ['raw' => $word, 'bare' => $word, 'key' => $word, 'single' => false, 'breakBefore' => $state['pendingBreak'] && $count > 0, 'commaBefore' => $state['pendingComma'] && $count > 0, 'question' => false, 'placeholder' => $filled['name'], 'offset' => $state['seen'], 'size' => 1, 'pauseBefore' => $state['pendingPause'] && $count > 0, 'cut' => false, 'ends' => $count > 0 ? $state['ends'] : 0];
                 ++$state['seen'];
                 $state['pendingBreak'] = false;
                 $state['pendingComma'] = false;
                 $state['pendingPause'] = false;
+                $state['ends'] = 0;
                 $lineBreaks = 0;
                 $lineStart = false;
                 $state['afterWord'] = false;
@@ -789,12 +797,15 @@ final class Text
             }
             self::flushWord($out, $state, $latin);
             // The last word is one that never ends a sentence, and nothing but spaces and line breaks came after it
-            $lastWord = $out[\count($out) - 1] ?? null;
-            $open = $state['afterWord'] && null !== $lastWord && self::has('open', $lastWord['bare']);
+            $direct = $state['afterWord'];
+            $open = $direct && self::isOpenWord($out[\count($out) - 1] ?? null);
             if (self::has('lines', $char)) {
                 // A carriage return and its line feed are one line break
                 if (!("\n" === $char && "\r" === ($chars[$i - 1] ?? null))) {
                     ++$lineBreaks;
+                }
+                if ($lineBreaks >= 2) {
+                    $state['ends'] |= $direct ? self::ENDS_DIRECT : self::ENDS_OTHER;
                 }
                 if ($lineBreaks >= 2 && !$open) {
                     $state['pendingBreak'] = true;
@@ -812,6 +823,9 @@ final class Text
             $between = self::isWordChar($chars[$i - 1] ?? null) && self::isWordChar($chars[$i + 1] ?? null);
             if (self::has('pauses', $char)) {
                 // A hyphen, a dash or a bullet starts an item of a list at the start of a line, and is a pause anywhere else
+                if ($lineStart) {
+                    $state['ends'] |= $direct ? self::ENDS_DIRECT : self::ENDS_OTHER;
+                }
                 if ($lineStart && !$open) {
                     $state['pendingBreak'] = true;
                 }
@@ -824,8 +838,13 @@ final class Text
             }
             $lineStart = false;
             $ellipsis = '.' === $char && ('.' === ($chars[$i - 1] ?? null) || '.' === ($chars[$i + 1] ?? null));
-            // Directly between two word characters a mark ends nothing (`3.5`, `your.pin`); a paragraph separator does
-            if (self::has('clause', $char) && !($between && self::PARAGRAPH !== $char) && !$ellipsis && !$open) {
+            // Directly between two word characters a mark ends nothing (`3.5`, `your.pin`)
+            $ending = self::has('clause', $char) && !$between && !$ellipsis;
+            if ($ending) {
+                $question = self::has('question', $char);
+                $state['ends'] |= $direct ? (self::ENDS_DIRECT | ($question ? self::ENDS_DIRECT_QUESTION : 0)) : (self::ENDS_OTHER | ($question ? self::ENDS_OTHER_QUESTION : 0));
+            }
+            if ($ending && !$open) {
                 $state['pendingBreak'] = true;
                 if (self::has('question', $char)) {
                     $count = \count($out);
@@ -845,8 +864,66 @@ final class Text
             }
         }
         self::flushWord($out, $state, $latin);
+        $tail = $state['ends'];
 
         return $out;
+    }
+
+    /**
+     * True for a word that never ends a sentence: a full stop directly after it ends nothing.
+     *
+     * @param WordToken|null $token
+     */
+    private static function isOpenWord(?array $token): bool
+    {
+        return null !== $token && null === $token['placeholder'] && self::has('open', $token['bare']);
+    }
+
+    /**
+     * Says again where the sentence parts of a way end, from what stands between its words: for a way whose words
+     * are not the ones the text was cut into. The word before a sentence end is the word of the way that is read:
+     * `y.o.u.r.` joined of its letters is `your`, after which nothing ends a sentence part.
+     *
+     * @param list<WordToken> $stream
+     */
+    private static function settle(array &$stream, int $tail): void
+    {
+        $start = 0;
+        $count = \count($stream);
+        // Where each sentence part ends with a question mark: [from, to)
+        $asked = [];
+        $open = false;
+        foreach ($stream as $i => $token) {
+            $token['question'] = false;
+            if (0 === $i) {
+                $token['breakBefore'] = false;
+            } else {
+                $ends = $token['ends'];
+                // An end directly after a word that never ends a sentence ends nothing, and parts what is said
+                if (0 !== ($ends & self::ENDS_DIRECT) && $open) {
+                    $token['pauseBefore'] = true;
+                }
+                $token['breakBefore'] = 0 !== ($ends & self::ENDS_OTHER) || (0 !== ($ends & self::ENDS_DIRECT) && !$open);
+                if ($token['breakBefore']) {
+                    if (0 !== ($ends & self::ENDS_OTHER_QUESTION) || (0 !== ($ends & self::ENDS_DIRECT_QUESTION) && !$open)) {
+                        $asked[] = [$start, $i];
+                    }
+                    $start = $i;
+                }
+            }
+            $open = self::isOpenWord($token);
+            $stream[$i] = $token;
+        }
+        if (0 !== ($tail & self::ENDS_OTHER_QUESTION) || (0 !== ($tail & self::ENDS_DIRECT_QUESTION) && !$open)) {
+            $asked[] = [$start, $count];
+        }
+        foreach ($asked as [$from, $to]) {
+            for ($j = $from; $j < $to; ++$j) {
+                $token = $stream[$j];
+                $token['question'] = true;
+                $stream[$j] = $token;
+            }
+        }
     }
 
     /**
@@ -854,7 +931,7 @@ final class Text
      * in the Latin reading neither is a word of one letter of another script.
      *
      * @param list<WordToken>                                                                                                                                                         $out
-     * @param array{current: string, foreign: bool, pendingBreak: bool, pendingComma: bool, pendingPause: bool, clauseStart: int, digit: ?bool, afterWord: bool, seen: int, wordStart: int} $state
+     * @param array{current: string, foreign: bool, pendingBreak: bool, pendingComma: bool, pendingPause: bool, ends: int, clauseStart: int, digit: ?bool, afterWord: bool, seen: int, wordStart: int} $state
      */
     private static function flushWord(array &$out, array &$state, bool $latin): void
     {
@@ -881,10 +958,12 @@ final class Text
                 'size' => $state['seen'] - $state['wordStart'],
                 'pauseBefore' => $state['pendingPause'] && $count > 0,
                 'cut' => false,
+                'ends' => $count > 0 ? $state['ends'] : 0,
             ];
             $state['pendingBreak'] = false;
             $state['pendingComma'] = false;
             $state['pendingPause'] = false;
+            $state['ends'] = 0;
             $state['afterWord'] = true;
         } else {
             // A word that is left out stands between its neighbours like a sign
@@ -902,7 +981,7 @@ final class Text
      *
      * @return list<WordToken>|null
      */
-    private static function joinedSingles(array $plain): ?array
+    private static function joinedSingles(array $plain, int $tail): ?array
     {
         $out = [];
         $run = [];
@@ -916,8 +995,13 @@ final class Text
             }
         }
         $joined = self::flushRun($out, $run) || $joined;
+        if (!$joined) {
+            return null;
+        }
+        // The words of this way are its own: which sentence ends hold is asked of them
+        self::settle($out, $tail);
 
-        return $joined ? $out : null;
+        return $out;
     }
 
     /**
@@ -958,7 +1042,8 @@ final class Text
      */
     private static function readingsOf(string $folded, bool $latin, array &$into): void
     {
-        $kept = self::tokens($folded, true, $latin);
+        $tails = [0, 0, 0];
+        $kept = self::tokens($folded, true, $latin, false, $tails[0]);
         $base = [$kept];
         $signs = false;
         $lettersAndDigits = false;
@@ -973,15 +1058,15 @@ final class Text
             }
         }
         if ($signs) {
-            $base[] = self::tokens($folded, false, $latin);
+            $base[] = self::tokens($folded, false, $latin, false, $tails[\count($base)]);
         }
         // A word of letters and digits is also read with a word ending wherever the two meet ("enter0your")
         if ($lettersAndDigits) {
-            $base[] = self::tokens($folded, false, $latin, true);
+            $base[] = self::tokens($folded, false, $latin, true, $tails[\count($base)]);
         }
-        foreach ($base as $stream) {
+        foreach ($base as $index => $stream) {
             $into[] = $stream;
-            $joined = self::joinedSingles($stream);
+            $joined = self::joinedSingles($stream, $tails[$index]);
             if (null !== $joined) {
                 $into[] = $joined;
             }
@@ -2242,7 +2327,9 @@ final class Text
         if (!$posing && !self::inSet($group['reaching'], $stream[$k]) && !self::inSet($group['neutral'], $stream[$k])) {
             return false;
         }
-        $joined = self::inSet($group['conjunctions'], $stream[$ask - 1] ?? null) || self::inSet($group['relatives'], $stream[$ask - 1] ?? null);
+        // The word that joins the asking word stands after the verb: in "a scammer whoever asks" the verb is that
+        // word itself, and nothing joins
+        $joined = $ask - 1 > $k && (self::inSet($group['conjunctions'], $stream[$ask - 1] ?? null) || self::inSet($group['relatives'], $stream[$ask - 1] ?? null));
         // Somebody who pretends is known for what he is, whatever word he asks with
         if (!$joined && !$posing && !self::inSet($group['askingForms'], $stream[$ask])) {
             return false;
@@ -2450,10 +2537,11 @@ final class Text
      * @param list<WordToken>             $stream
      * @param list<WordToken>             $view
      * @param callable(): Requests        $context
+     * @param Requests                    $requests the request entries found in `$stream`
      * @param list<array{0: int, 1: int}> $covered
      * @param array<array-key, mixed>     $words
      */
-    private static function excused(array $group, array $stream, array $view, callable $context, array $covered, int $at, array $words, int $to, bool $entry): bool
+    private static function excused(array $group, array $stream, array $view, callable $context, array $requests, array $covered, int $at, array $words, int $to, bool $entry): bool
     {
         $spans = [];
         foreach ($words as $span) {
@@ -2462,10 +2550,20 @@ final class Text
             }
         }
 
-        return self::inside($stream, $at, $to, $covered)
-            || (!$stream[$at]['question'] && self::negated($group, $view, $at, $context()))
-            || self::reported($group, $view, $at, $spans, $to)
-            || ($entry && self::readersOwn($group, $view, $at, $spans));
+        if (self::inside($stream, $at, $to, $covered)) {
+            return true;
+        }
+        // An excuse holds only when it holds both ways: with a comma read at every pause, and with a space read
+        // there. So a pause carries no excuse across it, and gives none either
+        $paused = $view !== $stream;
+        if (!$stream[$at]['question'] && self::negated($group, $view, $at, $context()) && (!$paused || self::negated($group, $stream, $at, $requests))) {
+            return true;
+        }
+        if (self::reported($group, $view, $at, $spans, $to) && (!$paused || self::reported($group, $stream, $at, $spans, $to))) {
+            return true;
+        }
+
+        return $entry && self::readersOwn($group, $view, $at, $spans) && (!$paused || self::readersOwn($group, $stream, $at, $spans));
     }
 
     /**
@@ -2565,7 +2663,7 @@ final class Text
                 // `$at` is where the request starts, `$words` the words of its entry (for a request that follows its
                 // secret: of the secret, and the reader's own need is then no excuse), `$to` the end of everything
                 // it is made of
-                $excused = static fn(int $at, array $words, int $to, bool $entry): bool => self::excused($group, $stream, $view, $context, $covered, $at, $words, $to, $entry);
+                $excused = static fn(int $at, array $words, int $to, bool $entry): bool => self::excused($group, $stream, $view, $context, $requests, $covered, $at, $words, $to, $entry);
                 foreach ($requests['entries'] as $at => $best) {
                     $bestEnd = $requests['ends'][$at];
                     // An entry with a placeholder among its words is the same request as the placeholder's own, when
@@ -2930,7 +3028,7 @@ final class Text
 
             return ['end' => $at, 'labels' => $labels];
         };
-        $isSpace = static fn(string $char): bool => self::has('spaces', $char) || self::has('lines', $char) || "\u{2029}" === $char;
+        $isSpace = static fn(string $char): bool => self::has('spaces', $char) || self::has('lines', $char);
         $untilSpace = static function (int $from) use ($chars, $length, $isSpace): int {
             $at = $from;
             while ($at < $length && $at - $from < 200 && !$isSpace($chars[$at])) {
@@ -3108,7 +3206,9 @@ final class Text
         }
 
         // Phone and account numbers: 7 or more digits, alone or in groups
-        $isLineBreak = static fn(?string $char): bool => self::has('lines', $char);
+        // Between two groups of a number a paragraph separator is a sign like any other, not a line break: a screen
+        // that draws nothing for it shows the groups together
+        $isLineBreak = static fn(?string $char): bool => self::PARAGRAPH !== $char && self::has('lines', $char);
         $report = static function (int $from, int $end, array $groups, array $separators, bool $plus, bool $brackets, array $brought) use (&$taken, $chars, $allow, $add, $slice): void {
             /** @var list<string> $groups */
             /** @var list<string> $separators */

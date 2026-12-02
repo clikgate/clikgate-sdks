@@ -238,14 +238,22 @@ final class MessageCheck
             return;
         }
         $where = $this->at($path, $language);
+        // What this text has been refused for: one text gives a reason once
+        $found = [];
         if ($placeholders) {
             foreach (Text::placeholdersIn($value) as $name) {
-                if (!\in_array($name, $this->rules->placeholders, true)) {
-                    $this->add(Reasons::placeholderNotAllowed($where, $name));
+                if (\in_array($name, $this->rules->placeholders, true)) {
+                    continue;
                 }
+                $reason = Reasons::placeholderNotAllowed($where, $name);
+                $key = $reason['code'] . "\n" . ($reason['kind'] ?? '') . "\n" . ($reason['value'] ?? '');
+                if (isset($found[$key])) {
+                    continue;
+                }
+                $found[$key] = true;
+                $this->add($reason);
             }
         }
-        $found = [];
         // The text as it is written: a placeholder in it stands for whatever a phone may be given to put there
         if (!$this->read($value, $path, $language, $placeholders, $found, false) || !$placeholders) {
             return;

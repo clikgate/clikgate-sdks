@@ -3101,7 +3101,7 @@ final class Data
         [63744, 64255],
         [131072, 195103],
     ];
-    public const CLAUSE_ENDS = ['.', '!', '?', ';', "\u{2029}", "\u{3002}", "\u{61F}", "\u{61B}", "\u{6D4}", "\u{964}", "\u{965}"];
+    public const CLAUSE_ENDS = ['.', '!', '?', ';', "\u{3002}", "\u{61F}", "\u{61B}", "\u{6D4}", "\u{964}", "\u{965}"];
     public const PAUSES = [
         '-',
         "\u{B7}",
@@ -3140,7 +3140,7 @@ final class Data
     public const WORD_JOINERS = [':', '/', "\u{58A}", "\u{5BE}", "\u{2010}", "\u{2011}", "\u{2012}"];
     public const QUESTION_MARKS = ['?', "\u{61F}"];
     public const COMMAS = [',', "\u{60C}", "\u{3001}"];
-    public const LINE_BREAKS = ["\u{A}", "\u{D}", "\u{B}", "\u{C}", "\u{85}", "\u{2028}"];
+    public const LINE_BREAKS = ["\u{A}", "\u{D}", "\u{B}", "\u{C}", "\u{85}", "\u{2028}", "\u{2029}"];
     public const LINE_ENDS = ["\u{A}", "\u{D}", "\u{B}", "\u{C}", "\u{85}", "\u{2028}", "\u{2029}"];
     public const NUMBER_SIGNS = 12;
     public const NUMBER_DASHES = ["\u{2D0}", "\u{1173}", "\u{30FC}", "\u{3127}", "\u{4E00}", "\u{A78F}"];
