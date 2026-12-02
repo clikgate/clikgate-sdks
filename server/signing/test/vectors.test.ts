@@ -28,6 +28,7 @@ import {
   domainAllowed,
   ecdsaDerToRaw,
   ecdsaRawToDer,
+  capitalsApart,
   fold,
   isCanonicalNumber,
   isClikgateLinkHost,
@@ -234,6 +235,14 @@ test('data.json and fold.json', () => {
     [file.marks, data.MARKS],
     [file.separators, data.SEPARATORS],
     [file.right_to_left, data.RIGHT_TO_LEFT],
+    [file.left_to_right, data.LEFT_TO_RIGHT],
+    [file.european_numbers, data.EUROPEAN_NUMBERS],
+    [file.nonspacing_marks, data.NONSPACING_MARKS],
+    [file.capitals, data.CAPITALS],
+    [file.small_letters, data.SMALL_LETTERS],
+    [file.line_controls, data.LINE_CONTROLS],
+    [file.pauses, Array.from(data.PAUSES)],
+    [file.open_words, data.OPEN_WORDS],
     [file.direction_overrides, data.DIRECTION_OVERRIDES],
     [file.direction_marks, data.DIRECTION_MARKS],
     [file.right_to_left_marks, data.RIGHT_TO_LEFT_MARKS],
@@ -301,6 +310,10 @@ test('data.json and fold.json', () => {
 test('text.json', () => {
   const file = vectors('text.json');
   for (const item of file.fold) assert.equal(fold(item.text), item.folded);
+  for (const item of file.set_apart) {
+    assert.equal(capitalsApart(item.text), item.apart, item.text);
+    assert.equal(fold(item.apart, true), item.folded, item.text);
+  }
   for (const item of file.directions) assert.equal(textDirection(item.text), item.direction, JSON.stringify(item.text));
   for (const item of file.display_orders) {
     const orders = displayOrders(item.text);

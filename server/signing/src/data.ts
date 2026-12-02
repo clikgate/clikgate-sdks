@@ -2,7 +2,20 @@
 // `server/conformance/vectors/signing/data.json` and `fold.json`, and never asks its own runtime about Unicode, so
 // one text gets one answer in every language and on every runtime. Ranges are inclusive pairs of code points.
 import { TLDS_TEXT, TLD_LIST_VERSION, UNICODE_TLDS_TEXT } from './tlds.js';
-import { FOLD_MAP_TEXT, FOLD_REMOVE_TEXT, MARKS_TEXT, RIGHT_TO_LEFT_TEXT, SEPARATORS_TEXT, TABLE_VERSION, UNICODE_VERSION } from './unicode-data.js';
+import {
+  CAPITALS_TEXT,
+  EUROPEAN_NUMBERS_TEXT,
+  FOLD_MAP_TEXT,
+  FOLD_REMOVE_TEXT,
+  LEFT_TO_RIGHT_TEXT,
+  MARKS_TEXT,
+  NONSPACING_MARKS_TEXT,
+  RIGHT_TO_LEFT_TEXT,
+  SEPARATORS_TEXT,
+  SMALL_LETTERS_TEXT,
+  TABLE_VERSION,
+  UNICODE_VERSION,
+} from './unicode-data.js';
 
 export { TABLE_VERSION, TLD_LIST_VERSION, UNICODE_VERSION };
 
@@ -58,6 +71,28 @@ export const SEPARATORS: readonly Range[] = readRanges(SEPARATORS_TEXT);
  * not in it. A text that holds one of these is read in the order it was sent and in the orders a screen shows it.
  */
 export const RIGHT_TO_LEFT: readonly Range[] = readRanges(RIGHT_TO_LEFT_TEXT);
+/**
+ * How a screen sets every other code point from U+0080 up, by its bidirectional class: from the left (class L),
+ * as a digit (EN), or with the character it stands on (NSM). What is in none of these, and not right-to-left, is
+ * neutral. What a character is read as says nothing about where a screen puts it: a multiplication sign is read
+ * as an x and set like a sign.
+ */
+export const LEFT_TO_RIGHT: readonly Range[] = readRanges(LEFT_TO_RIGHT_TEXT);
+export const EUROPEAN_NUMBERS: readonly Range[] = readRanges(EUROPEAN_NUMBERS_TEXT);
+export const NONSPACING_MARKS: readonly Range[] = readRanges(NONSPACING_MARKS_TEXT);
+/**
+ * Capitals and small letters from U+0080 up, of every script that has the two (the Uppercase and Lowercase
+ * properties). Below U+0080 they are `A` to `Z` and `a` to `z`. Where a capital follows a small letter, two
+ * words that were written without a space part.
+ */
+export const CAPITALS: readonly Range[] = readRanges(CAPITALS_TEXT);
+export const SMALL_LETTERS: readonly Range[] = readRanges(SMALL_LETTERS_TEXT);
+/**
+ * Characters that part a line or a paragraph on some screens and not on others: a tab, the other controls that
+ * separate, and the line and paragraph separators. A text that holds one of them, or a carriage return with no
+ * line feed after it, next to a right-to-left character is refused: where a screen puts its words is not known.
+ */
+export const LINE_CONTROLS: readonly number[] = [0x09, 0x0b, 0x0c, 0x1c, 0x1d, 0x1e, 0x1f, 0x85, 0x2028, 0x2029];
 
 /**
  * Invisible characters that set the order of what follows them: the embeddings, the overrides and the isolates.
@@ -127,7 +162,18 @@ export const UNSPACED_SCRIPTS: readonly Range[] = [
  * Characters that end a sentence part, unless a word character stands directly on both sides (`3.5`, `U.S.A`,
  * `your.PIN`). A colon doesn't end one: what follows it belongs to what came before.
  */
-export const CLAUSE_ENDS = `.!?;${chars(0x00b7, 0x2022, 0x2023, 0x2043, 0x2219, 0x25e6, 0x2013, 0x2014, 0x2015, 0x2029, 0x3002, 0x061f, 0x061b, 0x06d4, 0x0964, 0x0965)}`;
+export const CLAUSE_ENDS = `.!?;${chars(0x2029, 0x3002, 0x061f, 0x061b, 0x06d4, 0x0964, 0x0965)}`;
+/**
+ * Pauses: a hyphen, the dashes, the bullets and the middle dot. Inside a line a reader reads on over one
+ * ("Enter your – PIN"), so it ends nothing. As the first character of a line it starts an item of a list, and
+ * ends the sentence part before it.
+ */
+export const PAUSES = `-${chars(0x00b7, 0x2022, 0x2023, 0x2043, 0x2219, 0x25e6, 0x2013, 0x2014, 0x2015)}`;
+/**
+ * Words that never end a sentence. A full stop, or any other character of `CLAUSE_ENDS`, directly after one of
+ * them ends nothing: "Enter your. PIN" is one sentence part.
+ */
+export const OPEN_WORDS: readonly string[] = ['your', 'our', 'my', 'the', 'their', 'votre', 'vos', 'notre', 'nos'];
 export const QUESTION_MARKS = `?${chars(0x061f)}`;
 export const COMMAS = `,${chars(0x060c, 0x3001)}`;
 /** Line breaks. One is a space; two or more with only spaces between them end a sentence part. */

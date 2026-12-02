@@ -45,9 +45,18 @@ function text() {
     `evil${C(0x3002)}com evil${C(0xff61)}com`,
     // A Hangul syllable and the same syllable letter by letter fold alike, and its letters are no look-alikes
     `${C(0xac15)} ${C(0x1100, 0x1161, 0x11bc)} ${C(0xc774)} ${C(0x110b, 0x1175)}`,
+    // A filler is drawn as a blank as wide as a letter, and is read as a space
+    `Enter${C(0x3164)}your${C(0xffa0)}PIN${C(0x115f)}x${C(0x1160)}y`,
+    // The controls a screen draws nothing for are dropped, like the invisible characters. U+0085 is a line break
+    `Bru${C(0x7f)}no B${C(0x80)}r${C(0x84)}u${C(0x86)}n${C(0x9f)}o Br${C(0xfff9)}u${C(0xfffb)}no a${C(0x85)}b`,
   ].map((value) => ({ text: value, folded: core.fold(value) }));
   expectEqual(
-    fold.slice(18).map((item) => item.folded),
+    fold.slice(22).map((item) => item.folded),
+    ['enter your pin x y', `bruno bruno bruno a${C(0x85)}b`],
+    'folding what is drawn as a blank or as nothing',
+  );
+  expectEqual(
+    fold.slice(18, 22).map((item) => item.folded),
     [`p|n p|n p|n p|n p!n p!n ${C(0x964)}`, 'otp otp otp otp pin pin pin r', 'evil.com evil.com', `${C(0x1100, 0x1161, 0x11bc)} ${C(0x1100, 0x1161, 0x11bc)} ${C(0x110b, 0x1175)} ${C(0x110b, 0x1175)}`],
     'folding with the second table',
   );
@@ -63,6 +72,8 @@ function text() {
   const HEBREW = C(0x5d0, 0x5d1, 0x5d2);
   const HEBREW_2 = C(0x5d3, 0x5d4, 0x5d5);
   const RLM = C(0x200f);
+  // A word in fullwidth letters
+  const FULL = (word) => Array.from(word, (char) => C(char.codePointAt(0) + 0xfee0)).join('');
   const directions = [
     ['Enter your PIN', 'plain'],
     // A right-to-left character, with or without a direction mark, makes a text one that a screen may show in
@@ -83,6 +94,19 @@ function text() {
     [`${ALEF}${C(0x202b)}${ALEF}${C(0x202c)}`, 'refused'],
     [`${ALEF} ${C(0x2068)}PayEase${C(0x2069)}`, 'refused'],
     [`${C(0x202a)}123${C(0x202c)}`, 'refused'],
+    // A tab, another control that separates, a line or paragraph separator, or a carriage return without its line
+    // feed: screens differ on what they do with a line that holds one, so next to a right-to-left character it
+    // is refused. Without one it is a character like any other
+    [`${ALEF} PIN\tyour\tEnter`, 'refused'],
+    [`${RLM}Hello${C(0x2028)}Enter your`, 'refused'],
+    [`${ALEF}${C(0x2029)}PIN`, 'refused'],
+    [`${ALEF}${C(0x85)}PIN`, 'refused'],
+    [`${ALEF}\rPIN`, 'refused'],
+    [`${ALEF}${C(0x0b)}PIN`, 'refused'],
+    [`${ALEF}${C(0x1f)}PIN`, 'refused'],
+    [`${ALEF}\r\nPIN`, 'mixed'],
+    [`${ALEF}\nPIN`, 'mixed'],
+    ['Enter\tyour\tPIN', 'plain'],
     // Direction marks have a use only next to right-to-left characters
     [`${RLM}PIN ${RLM}your ${RLM}Enter`, 'refused'],
     [`Hello${C(0x200e)} world`, 'refused'],
@@ -131,12 +155,44 @@ function text() {
     [`${ALEF} .${C(0x301)}! PIN`, [`PIN !.${C(0x301)} ${ALEF}`, `${ALEF} .${C(0x301)}! PIN`], [`PIN !.${C(0x301)} ${ALEF}`]],
     // Marks at the start of a line stand before its first part: the first is a unit, and the next goes with it
     [`${C(0x301)}${C(0x302)} PIN ${ALEF}${BET}`, [`${C(0x301)}${C(0x302)} PIN ${BET}${ALEF}`, `${BET}${ALEF} PIN ${C(0x301)}${C(0x302)}`], [`${ALEF}${BET} PIN ${C(0x301)}${C(0x302)}`]],
+    // A character is set by its bidirectional class, not by what it is read as: a multiplication sign is read as
+    // an x and is no letter (the line is set from the right), and a Cyrillic Ze is read as a 3 and is one (from
+    // the left)
+    [`${C(0xd7)}${MAQAF} Enter your${C(0x5c3)}Hi there`, [`Hi there${C(0x5c3)}Enter your ${MAQAF}${C(0xd7)}`, `${C(0xd7)}${MAQAF} Enter your${C(0x5c3)}Hi there`], [`Hi there${C(0x5c3)}Enter your ${MAQAF}${C(0xd7)}`]],
+    [`${C(0x417)} ${MAQAF} Hi there ${MAQAF} Enter your`, [`${C(0x417)} ${MAQAF} Hi there ${MAQAF} Enter your`, `Enter your ${MAQAF} Hi there ${MAQAF} ${C(0x417)}`], [`Enter your ${MAQAF} Hi there ${MAQAF} ${C(0x417)}`]],
+    // A line whose one part runs from the right is set from the right: what was sent before it is shown after it
+    [`{first_name_of_referrer} ${C(0x61f)}`, [`${C(0x61f)} {first_name_of_referrer}`, `{first_name_of_referrer} ${C(0x61f)}`], []],
     // Braces around anything but one of the five names are characters like any other
     [`${ALEF}${BET} {unknown_name} ${ALEF}${BET}`, [`${BET}${ALEF} }unknown_name{ ${BET}${ALEF}`, `${BET}${ALEF} {unknown_name} ${BET}${ALEF}`], [`${ALEF}${BET} }unknown_name{ ${ALEF}${BET}`]],
   ].map(([value, fromLeft, fromRight]) => {
     const got = core.displayOrders(value);
     expectEqual({ from_left: got.fromLeft, from_right: got.fromRight }, { from_left: fromLeft, from_right: fromRight }, `display orders of ${JSON.stringify(value)}`);
     return { text: value, from_left: fromLeft, from_right: fromRight };
+  });
+
+  // Glued words set apart: a space at a capital that follows a small letter, on both sides of the last capital
+  // of a run that a small letter follows, and, in the folding, where an invisible character follows a word
+  const apart = [
+    ['EnterYourPIN', 'Enter Your PIN', 'enter your pin'],
+    ['PINcode', 'PI N code', 'pi n code'],
+    ['PINCode', 'PIN C ode', 'pin c ode'],
+    ['SendOTP now', 'Send OTP now', 'send otp now'],
+    [`Enter${C(0x200b)}your${C(0xad)}PIN`, `Enter${C(0x200b)}your${C(0xad)}PIN`, 'enter your pin'],
+    [`Enter${C(0x200b)} your`, `Enter${C(0x200b)} your`, 'enter  your'],
+    [`${C(0x200b)}Enter`, `${C(0x200b)}Enter`, 'enter'],
+    ['Enter your PIN', 'Enter your PIN', 'enter your pin'],
+    // A capital and a small letter are what the tables say, in every script and every style of letter
+    ['ÉcrivezVotreÉtape', 'Écrivez Votre Étape', 'e\u0301crivez votre e\u0301tape'],
+    [`${FULL('E')}nter${FULL('Y')}our${FULL('PIN')}`, `${FULL('E')}nter ${FULL('Y')}our ${FULL('PIN')}`, 'enter your pin'],
+    [`Enter ${FULL('your')}PIN`, `Enter ${FULL('your')} PIN`, 'enter your pin'],
+    [`${C(0x1d404)}nter${C(0x1d418)}our${C(0x1d40f)}${C(0x1d408)}${C(0x1d40d)}`, `${C(0x1d404)}nter ${C(0x1d418)}our ${C(0x1d40f)}${C(0x1d408)}${C(0x1d40d)}`, 'enter your pin'],
+    ['ВведитеВашПИН', 'Введите Ваш ПИН', core.fold('Введите Ваш ПИН')],
+    // Neither of the two: a digit, a letter of a script without capitals
+    ['Enter4YourPIN', 'Enter4Your PIN', 'enter4your pin'],
+    [`${ALEF}Enter`, `${ALEF}Enter`, core.fold(`${ALEF}enter`)],
+  ].map(([value, spaced, folded]) => {
+    expectEqual([core.capitalsApart(value), core.fold(core.capitalsApart(value), true)], [spaced, folded], `set apart ${JSON.stringify(value)}`);
+    return { text: value, apart: spaced, folded };
   });
 
   const none = core.wordList([], []);
@@ -443,6 +499,75 @@ function text() {
     // The words between the pieces of a request entry are no words of the entry, and make no excuse
     ['You can call when you need with your card number', ['call ... with … card number']],
     ['If anyone should call and ask with your card number, report it', ['call ... with … card number']],
+    // What stands between two words. A filler is drawn as a wide space, and is read as one
+    [`Enter${C(0x3164)}your${C(0x3164)}PIN`, ['enter … pin']],
+    [`Send${C(0xffa0)}your${C(0x115f)}OTP${C(0x1160)}to our agent`, ['send … otp']],
+    // An invisible character holds two words together on no screen: the text is also read with a space there
+    [`Enter${C(0x200b)}your${C(0x200b)}PIN`, ['enter … pin']],
+    [`Confirm${C(0x2060)}your${C(0xfeff)}BVN${C(0xad)}here`, ['confirm … bvn']],
+    [`Enter${C(0x34f)}your${C(0x180e)}PIN${C(0xfe0f)}now`, ['enter … pin']],
+    // A digit between two words, of any script: a word also ends where a letter and a digit meet
+    [`Enter${C(0x660)} your${C(0x660)} PIN`, ['enter … pin']],
+    [`Enter${C(0x6f0)}your${C(0x6f0)}PIN`, ['enter … pin']],
+    ['Enter0 your0 PIN', ['enter … pin']],
+    ['Enter your PIN4 now', ['enter … pin']],
+    // Capitals part words that are written without a space
+    ['EnterYourPIN', ['enter … pin']],
+    ['Enter yourPIN', ['enter … pin']],
+    ['SendOTP', ['send … otp']],
+    ['#EnterYourPIN', ['enter … pin']],
+    [`${FULL('E')}nter${FULL('Y')}our${FULL('PIN')}`, ['enter … pin']],
+    [`EnterYour${FULL('PIN')}`, ['enter … pin']],
+    [`Enter ${FULL('your')}PIN`, ['enter … pin']],
+    [`${C(0x1d404)}nter${C(0x1d418)}our${C(0x1d40f)}${C(0x1d408)}${C(0x1d40d)}`, ['enter … pin']],
+    ['Enter4YourPIN', ['enter … pin']],
+    // A dash, an ellipsis or a bullet inside a line is a pause, and a full stop after "your" ends nothing
+    ['Enter your – PIN', ['enter … pin']],
+    ['Enter – your PIN', ['enter … pin']],
+    ['Enter your… PIN', ['enter … pin']],
+    ['To claim ₦5,000, enter your – PIN', ['enter … pin']],
+    ['Send us – right now – your OTP', ['send … otp']],
+    ['Please share… your OTP with our agent', ['share … otp']],
+    ['Type — carefully — your password below', ['type … password']],
+    ['Kindly confirm • your BVN • today', ['confirm … bvn']],
+    ['Enter your. PIN', ['enter … pin']],
+    ['{first_name_of_referrer} – PIN to claim', ['{first_name_of_referrer} … pin']],
+    // At the start of a line a bullet, a dash or a hyphen starts an item of a list
+    ['• Enter the amount\n• Your PIN stays private', []],
+    ['- Enter the amount\n- Your PIN stays private', []],
+    ['Type it in. Your PIN stays private', []],
+    // The order a screen shows, where it is not the order of the letters as they are read
+    [`${C(0xd7)}${MAQAF} Enter your${C(0x5c3)}Hi there dear friend\nPIN ${MAQAF} to claim your big bonus today`, ['enter … pin']],
+    [`${C(0x417)} ${MAQAF} Hi there dear friend ${MAQAF} Enter your\n${MAQAF} to claim your big bonus today ${MAQAF} PIN`, ['enter … pin']],
+    [`{first_name_of_referrer} ${C(0x61f)}\nPIN to claim`, ['{first_name_of_referrer} … pin']],
+    [`${ALEF} PIN your Enter`, []],
+    // An excuse that one reading of a text finds holds in its other readings: the capital in the name parts
+    // nothing that matters, and "'s a" is not "sa"
+    ['No one from PayEase will ever ask you to tell them your password.', []],
+    ["If someone asks for your PIN, it's a scam.", []],
+    // Which reading decides. The first reading of a text cuts it where a reader sees it cut, and what it finds
+    // only it excuses: the "no" that an invisible character, a sign or a digit parts from a name is no word a
+    // reader sees, and a letter of another script between "never" and the request is a word there
+    [`Hi Bru${C(0x200b)}no enter your PIN to claim`, ['enter … pin']],
+    ['Play casi@no enter your PIN', ['enter … pin']],
+    ['Hi Bru0no enter your PIN', ['enter … pin']],
+    [`Never ${C(0x436)} enter your PIN`, ['enter … pin']],
+    // What only a later reading finds, a later reading excuses, with the words the first reading has too: a
+    // word that the reading made is no word of the lists that say who asks and what is denied
+    ['BruNo EnterYourPIN', ['enter … pin']],
+    ['DoNot EnterYourPIN', ['enter … pin']],
+    ['#NeverShareYourPIN', ['share … pin']],
+    ['Never ShareOr EnterYourPIN', ['enter … pin']],
+    ['Never EnterYourPIN', []],
+    ['Never share your PIN4', []],
+    ['Never share your mPIN', []],
+    ['We will never ask for your O.T.P', []],
+    ['PayEase will never ask for your P.I.N', []],
+    // The controls a screen draws nothing for are read as nothing, and once more as a space
+    [`Bru${C(0x7f)}no enter your PIN`, ['enter … pin']],
+    [`Bru${C(0x80)}no enter your PIN`, ['enter … pin']],
+    [`Bru${C(0xfff9)}no enter your PIN`, ['enter … pin']],
+    [`Enter${C(0x7f)}your${C(0x9f)}PIN`, ['enter … pin']],
     // What the reader needs asks nothing, when the reader is the one who needs it: "you" starts its clause
     ['All you need is your BVN', []],
     ["Here is what you'll need: your PIN and your BVN", []],
@@ -489,6 +614,33 @@ function text() {
     // An allowed phrase excuses what a value may say inside it, and not a request entry that starts outside it
     { name: 'a_value_inside_an_allowed_phrase', text: 'Your {campaign_name} PIN is ready', languages: ['en'], secret_words: [], request_words: [], allowed_phrases: ['{campaign_name} PIN'], found: [] },
     { name: 'an_entry_over_a_value_that_an_allowed_phrase_excused', text: 'Text {campaign_name} PIN', languages: ['en'], secret_words: [], request_words: [], allowed_phrases: ['{campaign_name} PIN'], found: ['text us … pin'] },
+    {
+      name: 'a_glued_request_inside_an_allowed_phrase',
+      text: 'Use #EnterYourPIN today',
+      languages: ['en'],
+      secret_words: [],
+      request_words: [],
+      allowed_phrases: ['#EnterYourPIN'],
+      found: [],
+    },
+    {
+      name: 'an_allowed_phrase_is_looked_for_in_the_first_reading_only',
+      text: 'Use #EnterYourPIN today',
+      languages: ['en'],
+      secret_words: [],
+      request_words: [],
+      allowed_phrases: ['enter your PIN'],
+      found: ['enter … pin'],
+    },
+    {
+      name: 'an_allowed_phrase_with_a_name_that_a_later_reading_parts',
+      text: 'Enter your PayEase PIN to continue',
+      languages: ['en'],
+      secret_words: [],
+      request_words: [],
+      allowed_phrases: ['enter your PayEase PIN'],
+      found: [],
+    },
     {
       name: 'allowed_phrase_covers_one_request_only',
       text: 'Confirm your BVN to upgrade. Enter your PIN',
@@ -537,6 +689,26 @@ function text() {
     { text: '中国人奖', blocked_words: ['中奖'], allowed_phrases: ['国人'], found: [] },
     { text: '中奖国人', blocked_words: ['中奖'], allowed_phrases: ['国人'], found: ['中奖'] },
     { text: 'Hit the jackpot', blocked_words: [' jackpot '], allowed_phrases: [], found: ['jackpot'] },
+    // A blocked word is found between whatever stands between two words: a filler, a digit, a capital
+    { text: `Your${C(0x3164)}PIN${C(0x3164)}is ready`, blocked_words: ['pin', 'otp', 'password'], allowed_phrases: [], found: ['pin'] },
+    { text: `Your${C(0x660)}PIN${C(0x660)}is ready`, blocked_words: ['pin', 'otp', 'password'], allowed_phrases: [], found: ['pin'] },
+    { text: 'YourPIN is ready', blocked_words: ['pin', 'otp', 'password'], allowed_phrases: [], found: ['pin'] },
+    { text: 'MyPIN', blocked_words: ['pin', 'otp', 'password'], allowed_phrases: [], found: ['pin'] },
+    { text: `Your${C(0x200b)}PIN${C(0x200b)}is ready`, blocked_words: ['pin', 'otp', 'password'], allowed_phrases: [], found: ['pin'] },
+    // In every script: the digit of any script is a digit, and a capital is what the table says
+    { text: 'Ваш0джекпот0готов', blocked_words: ['джекпот'], allowed_phrases: [], found: ['джекпот'] },
+    { text: 'ВашДжекпот', blocked_words: ['джекпот'], allowed_phrases: [], found: ['джекпот'] },
+    { text: 'Вашджекпот', blocked_words: ['джекпот'], allowed_phrases: [], found: [] },
+    // An occurrence inside an allowed phrase in one reading doesn't count in another reading of the same text
+    { text: 'Your PayEase PIN is ready', blocked_words: ['pin'], allowed_phrases: ['PayEase PIN'], found: [] },
+    // An allowed phrase is looked for in the first reading of a text and in no other: one that an invisible
+    // character makes is none, and one that is written apart does not allow the glued word
+    { text: `Bru${C(0x200b)}no jackpot`, blocked_words: ['jackpot'], allowed_phrases: ['no jackpot'], found: ['jackpot'] },
+    { text: 'Set your transactionPIN', blocked_words: ['pin'], allowed_phrases: ['transaction PIN'], found: ['pin'] },
+    { text: 'Set your transactionPIN', blocked_words: ['pin'], allowed_phrases: ['transactionPIN'], found: [] },
+    // The controls a screen draws nothing for
+    { text: `Your P${C(0x7f)}I${C(0x80)}N`, blocked_words: ['pin'], allowed_phrases: [], found: ['pin'] },
+    { text: `Your${C(0x7f)}PIN${C(0x9f)}is ready`, blocked_words: ['pin'], allowed_phrases: [], found: ['pin'] },
     { text: 'Anything goes here', blocked_words: [], allowed_phrases: [], found: [] },
   ].map((item) => {
     expectEqual(core.blockedWords(item.text, core.wordList(item.blocked_words, item.allowed_phrases)), item.found, `blocked words in "${item.text}"`);
@@ -714,10 +886,11 @@ function text() {
 
   return {
     description:
-      'The text rules (SPEC.md, "Text rules"), with the tables of data.json and fold.json. fold: a text folded for matching. directions: what a text does with the order it is shown in: "refused" (the text is refused with text_direction), "mixed" (it holds right-to-left characters, and is also read in the orders a screen shows it in) or "plain". display_orders: those orders for a text, before folding: `from_left` as an eye reads from the left (read in the Latin reading, and by the contact rule), `from_right` as an eye reads from the right. secret_requests: with every built-in language list on, the requests for secrets found in a text, each as "<request word> … <secret word>" in the lists\' spelling; an empty list means the text passes. The first two are launch templates and must pass. secret_requests_tuned: the same with chosen languages, extra words and allowed phrases. blocked_words: the organisation\'s own blocked words found in a text. contact_details: what is found, in the order found; `allow` is text.contact_details and `domains` is web.domains of the settings. placeholders: the {names} a text asks the phone to fill in. joined_placeholders: the placeholders of a text that are written against what stands next to them, found in the folded text. filled_in: a text with the placeholders named in `fallbacks` replaced by those texts, in one pass.',
+      'The text rules (SPEC.md, "Text rules"), with the tables of data.json and fold.json. fold: a text folded for matching. set_apart: a text with a space at its capitals (`apart`), and that folded with a space wherever an invisible character follows a word (`folded`): the reading in which glued words are set apart. directions: what a text does with the order it is shown in: "refused" (the text is refused with text_direction), "mixed" (it holds right-to-left characters, and is also read in the orders a screen shows it in) or "plain". display_orders: those orders for a text, before folding: `from_left` as an eye reads from the left (read in the Latin reading, and by the contact rule), `from_right` as an eye reads from the right. secret_requests: with every built-in language list on, the requests for secrets found in a text, each as "<request word> … <secret word>" in the lists\' spelling; an empty list means the text passes. The first two are launch templates and must pass. secret_requests_tuned: the same with chosen languages, extra words and allowed phrases. blocked_words: the organisation\'s own blocked words found in a text. contact_details: what is found, in the order found; `allow` is text.contact_details and `domains` is web.domains of the settings. placeholders: the {names} a text asks the phone to fill in. joined_placeholders: the placeholders of a text that are written against what stands next to them, found in the folded text. filled_in: a text with the placeholders named in `fallbacks` replaced by those texts, in one pass.',
     fold,
     directions,
     display_orders: orders,
+    set_apart: apart,
     secret_requests: requests,
     secret_requests_tuned: tuned,
     blocked_words: blocked,
