@@ -247,17 +247,23 @@ public static class MessageChecks
                 return;
             }
             var where = At(path, language);
+            // What this text has been refused for: one text gives a reason once
+            var found = new HashSet<string>(StringComparer.Ordinal);
             if (placeholders)
             {
                 foreach (var name in TextRules.PlaceholdersIn(value))
                 {
-                    if (!rules.Placeholders.Contains(name))
+                    if (rules.Placeholders.Contains(name))
                     {
-                        Add(Reason.PlaceholderNotAllowed(where, name));
+                        continue;
+                    }
+                    var reason = Reason.PlaceholderNotAllowed(where, name);
+                    if (found.Add(reason.Code + "\n" + (reason.Kind ?? string.Empty) + "\n" + (reason.Value ?? string.Empty)))
+                    {
+                        Add(reason);
                     }
                 }
             }
-            var found = new HashSet<string>(StringComparer.Ordinal);
             // The text as it is written: a placeholder in it stands for whatever a phone may be given to put there
             if (!Read(value, path, language, placeholders, found, false) || !placeholders)
             {

@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Runtime.CompilerServices;
 using System.Text;
 using System.Text.RegularExpressions;
 
@@ -599,6 +600,14 @@ public static class TextRules
         /// <summary>A sentence part ended between the word before and this one.</summary>
         public bool BreakBefore { get; set; }
 
+        /// <summary>
+        /// What stands between the word before and this one that ends a sentence part (the <c>Ends…</c> flags): an end
+        /// directly after that word, which ends nothing after a word that never ends a sentence, or any other end; each
+        /// with whether a question mark is among it. Kept so that a way that joins single letters into a word can ask
+        /// again which ends hold.
+        /// </summary>
+        public int Ends { get; set; }
+
         /// <summary>A comma stands between the word before and this one.</summary>
         public bool CommaBefore { get; set; }
 
@@ -635,8 +644,20 @@ public static class TextRules
         return copy;
     }
 
-    /// <summary>The paragraph separator: it ends a sentence part wherever it stands.</summary>
+    /// <summary>The paragraph separator: a line break for the words of a text, and a sign between the groups of a number.</summary>
     private const string Paragraph = "\u2029";
+
+    // What ends a sentence part between two words: directly after the word before (nothing but spaces and line breaks
+    // between), or after something else; and whether a question mark is among it
+    private const int EndsDirect = 1;
+    private const int EndsDirectQuestion = 2;
+    private const int EndsOther = 4;
+    private const int EndsOtherQuestion = 8;
+
+    /// <summary>What ends a sentence part after the last word of a cut text, for each cut.</summary>
+    private static readonly ConditionalWeakTable<List<Token>, StrongBox<int>> Tails = new();
+
+    private static bool IsOpenWord(Token? token) => token is not null && token.Placeholder is null && Data.OpenWords.Contains(token.Bare);
 
     private static Token? TokenAt(List<Token> stream, int index) => index >= 0 && index < stream.Count ? stream[index] : null;
 
@@ -687,6 +708,7 @@ public static class TextRules
         var pendingBreak = false;
         var pendingComma = false;
         var pendingPause = false;
+        var ends = 0;
         var clauseStart = 0;
         var lineBreaks = 0;
         // Whether the last character of the word being read that is no mark was a digit
@@ -724,10 +746,12 @@ public static class TextRules
                     Offset = wordStart,
                     Size = seen - wordStart,
                     PauseBefore = pendingPause && output.Count > 0,
+                    Ends = output.Count > 0 ? ends : 0,
                 });
                 pendingBreak = false;
                 pendingComma = false;
                 pendingPause = false;
+                ends = 0;
                 afterWord = true;
             }
             else
@@ -762,11 +786,13 @@ public static class TextRules
                     Offset = seen,
                     Size = 1,
                     PauseBefore = pendingPause && output.Count > 0,
+                    Ends = output.Count > 0 ? ends : 0,
                 });
                 seen++;
                 pendingBreak = false;
                 pendingComma = false;
                 pendingPause = false;
+                ends = 0;
                 lineBreaks = 0;
                 lineStart = false;
                 afterWord = false;
@@ -823,13 +849,18 @@ public static class TextRules
             }
             Flush();
             // The last word is one that never ends a sentence, and nothing but spaces and line breaks came after it
-            var open = afterWord && Data.OpenWords.Contains(output[output.Count - 1].Bare);
+            var direct = afterWord;
+            var open = direct && IsOpenWord(output[output.Count - 1]);
             if (Data.LineBreaks.Contains(c))
             {
                 // A carriage return and its line feed are one line break
                 if (!(c == "\n" && At(chars, i - 1) == "\r"))
                 {
                     lineBreaks++;
+                }
+                if (lineBreaks >= 2)
+                {
+                    ends |= direct ? EndsDirect : EndsOther;
                 }
                 if (lineBreaks >= 2 && !open)
                 {
@@ -850,6 +881,10 @@ public static class TextRules
             if (Data.Pauses.Contains(c))
             {
                 // A hyphen, a dash or a bullet starts an item of a list at the start of a line, and is a pause anywhere else
+                if (lineStart)
+                {
+                    ends |= direct ? EndsDirect : EndsOther;
+                }
                 if (lineStart && !open)
                 {
                     pendingBreak = true;
@@ -864,8 +899,13 @@ public static class TextRules
             }
             lineStart = false;
             var ellipsis = c == "." && (At(chars, i - 1) == "." || At(chars, i + 1) == ".");
-            // Directly between two word characters a mark ends nothing (`3.5`, `your.pin`); a paragraph separator does
-            if (Data.ClauseEnds.Contains(c) && !(between && c != Paragraph) && !ellipsis && !open)
+            // Directly between two word characters a mark ends nothing (`3.5`, `your.pin`)
+            var ending = Data.ClauseEnds.Contains(c) && !between && !ellipsis;
+            if (ending)
+            {
+                ends |= (direct ? EndsDirect : EndsOther) | (Data.QuestionMarks.Contains(c) ? (direct ? EndsDirectQuestion : EndsOtherQuestion) : 0);
+            }
+            if (ending && !open)
             {
                 pendingBreak = true;
                 if (Data.QuestionMarks.Contains(c))
@@ -889,7 +929,55 @@ public static class TextRules
             }
         }
         Flush();
+        Tails.Add(output, new StrongBox<int>(ends));
         return output;
+    }
+
+    /// <summary>
+    /// Says again where the sentence parts of a way end, from what stands between its words: for a way whose words are
+    /// not the ones the text was cut into. The word before a sentence end is the word of the way that is read:
+    /// <c>y.o.u.r.</c> joined of its letters is <c>your</c>, after which nothing ends a sentence part.
+    /// </summary>
+    private static void Settle(List<Token> stream, int tail)
+    {
+        var start = 0;
+        void Asked(int from, int to)
+        {
+            for (var j = from; j < to; j++)
+            {
+                stream[j].Question = true;
+            }
+        }
+        for (var i = 0; i < stream.Count; i++)
+        {
+            var token = stream[i];
+            token.Question = false;
+            if (i == 0)
+            {
+                token.BreakBefore = false;
+                continue;
+            }
+            var open = IsOpenWord(stream[i - 1]);
+            // An end directly after a word that never ends a sentence ends nothing, and parts what is said
+            if ((token.Ends & EndsDirect) != 0 && open)
+            {
+                token.PauseBefore = true;
+            }
+            token.BreakBefore = (token.Ends & EndsOther) != 0 || ((token.Ends & EndsDirect) != 0 && !open);
+            if (!token.BreakBefore)
+            {
+                continue;
+            }
+            if ((token.Ends & EndsOtherQuestion) != 0 || ((token.Ends & EndsDirectQuestion) != 0 && !open))
+            {
+                Asked(start, i);
+            }
+            start = i;
+        }
+        if ((tail & EndsOtherQuestion) != 0 || ((tail & EndsDirectQuestion) != 0 && !IsOpenWord(TokenAt(stream, stream.Count - 1))))
+        {
+            Asked(start, stream.Count);
+        }
     }
 
     /// <summary>The same words with every run of two or more single-character words joined into one, or null when there is none.</summary>
@@ -915,7 +1003,7 @@ public static class TextRules
             }
             else
             {
-                output.AddRange(run);
+                output.AddRange(run.Select(token => token.Copy()));
             }
             run = [];
         }
@@ -928,11 +1016,19 @@ public static class TextRules
             else
             {
                 Flush();
-                output.Add(token);
+                output.Add(token.Copy());
             }
         }
         Flush();
-        return joined ? output : null;
+        if (!joined)
+        {
+            return null;
+        }
+        // The words of this way are its own: which sentence ends hold is asked of them
+        var tail = Tails.TryGetValue(plain, out var box) ? box.Value : 0;
+        Settle(output, tail);
+        Tails.Add(output, new StrongBox<int>(tail));
+        return output;
     }
 
     /// <summary>The readings of one folded text: with the signs inside words kept and as separators, each with single characters joined.</summary>
@@ -2159,7 +2255,9 @@ public static class TextRules
         {
             return false;
         }
-        var joined = group["conjunctions"].Has(stream[ask - 1]) || group["relatives"].Has(stream[ask - 1]);
+        // The word that joins the asking word stands after the verb: in "a scammer whoever asks" the verb is that word
+        // itself, and nothing joins
+        var joined = ask - 1 > at && (group["conjunctions"].Has(stream[ask - 1]) || group["relatives"].Has(stream[ask - 1]));
         // Somebody who pretends is known for what he is, whatever word he asks with
         if (!joined && !posing && !group["askingForms"].Has(stream[ask]))
         {
@@ -2473,8 +2571,14 @@ public static class TextRules
                 Requests Context() => viewed ??= paused ? RequestsOf(group, view) : requests;
                 // `at` is where the request starts, `words` the words of its entry (for a request that follows its secret:
                 // of the secret, and the reader's own need is then no excuse), `to` the end of everything it is made of
+                // An excuse holds only when it holds both ways: with a comma read at every pause, and with a space read
+                // there. So a pause carries no excuse across it, and gives none either
+                bool Both(Func<List<Token>, Requests, bool> holds) => holds(view, Context()) && (!paused || holds(stream, requests));
                 bool Excused(int at, List<(int From, int To)> words, int to, bool entry) =>
-                    Inside(stream, at, to, covered) || (!stream[at].Question && Negated(group, view, at, Context())) || Reported(group, view, at, words, to) || (entry && ReadersOwn(group, view, at, words));
+                    Inside(stream, at, to, covered) ||
+                    (!stream[at].Question && Both((read, found) => Negated(group, read, at, found))) ||
+                    Both((read, _) => Reported(group, read, at, words, to)) ||
+                    (entry && Both((read, _) => ReadersOwn(group, read, at, words)));
                 for (var at = 0; at < stream.Count; at++)
                 {
                     var bestEnd = requests.Ends[at];
@@ -2817,8 +2921,7 @@ public static class TextRules
             }
             return (at, labels);
         }
-        var paragraph = ((char)0x2029).ToString();
-        bool IsSpace(string c) => Data.Spaces.Contains(c) || Data.LineBreaks.Contains(c) || c == paragraph;
+        bool IsSpace(string c) => Data.Spaces.Contains(c) || Data.LineBreaks.Contains(c);
         int UntilSpace(int from)
         {
             var at = from;
@@ -3030,7 +3133,9 @@ public static class TextRules
         }
 
         // Phone and account numbers: 7 or more digits, alone or in groups
-        bool IsLineBreak(string? c) => c is not null && Data.LineBreaks.Contains(c);
+        // Between two groups of a number a paragraph separator is a sign like any other, not a line break: a screen that
+        // draws nothing for it shows the groups together
+        bool IsLineBreak(string? c) => c is not null && c != Paragraph && Data.LineBreaks.Contains(c);
         void Report(int from, int end, List<string> groups, List<string> separators, bool plus, bool brackets, List<int> brought)
         {
             var all = string.Concat(groups);
