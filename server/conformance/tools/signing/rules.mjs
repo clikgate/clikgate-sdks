@@ -622,6 +622,16 @@ function text() {
     ['Fraudsters now ask for OTPs', []],
     ['If a caller asks for your card number, end the call.', []],
     ['If a caller asks for your card number, say no.', []],
+    // One word of an entry may be two or three words of the text, and the first number of words that fits is
+    // not the only one tried: `card` alone doesn't have `number` after it, `card s` does
+    ["Enter your card's number", ['enter … card number']],
+    ["Send us your card's details", ['send … card details']],
+    ['Confirm your card’s details to continue', ['confirm … card details']],
+    ["Enter the SMS's code", ['enter … sms code']],
+    ['Enter your card s number', ['enter … card number']],
+    ['Enter your card 5 number', ['enter … card number']],
+    // Two text words are tried, and then three, in the same way
+    ["Enter your ca rd's number", ['enter … card number']],
     // What the reader needs asks nothing, when the reader is the one who needs it: "you" starts its clause
     ['All you need is your BVN', []],
     ["Here is what you'll need: your PIN and your BVN", []],
@@ -795,6 +805,11 @@ function text() {
     // The controls a screen draws nothing for
     { text: `Your P${C(0x7f)}I${C(0x80)}N`, blocked_words: ['pin'], allowed_phrases: [], found: ['pin'] },
     { text: `Your${C(0x7f)}PIN${C(0x9f)}is ready`, blocked_words: ['pin'], allowed_phrases: [], found: ['pin'] },
+    // A word of an entry is two words of the text when its next word follows only then
+    { text: "Your wallet's key is ready", blocked_words: ['wallet key'], allowed_phrases: [], found: ['wallet key'] },
+    { text: 'Your wallet s key is ready', blocked_words: ['wallet key'], allowed_phrases: [], found: ['wallet key'] },
+    { text: "Your wallet's old key is ready", blocked_words: ['wallet key'], allowed_phrases: [], found: [] },
+    { text: "Your card's {campaign_name} is ready", blocked_words: ['card number'], allowed_phrases: [], found: ['card number'] },
     { text: 'Anything goes here', blocked_words: [], allowed_phrases: [], found: [] },
   ].map((item) => {
     expectEqual(core.blockedWords(item.text, core.wordList(item.blocked_words, item.allowed_phrases)), item.found, `blocked words in "${item.text}"`);
