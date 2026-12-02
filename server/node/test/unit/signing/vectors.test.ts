@@ -33,6 +33,7 @@ import {
   domainAllowed,
   ecdsaDerToRaw,
   ecdsaRawToDer,
+  capitalsApart,
   fold,
   isCanonicalNumber,
   isClikgateLinkHost,
@@ -252,12 +253,24 @@ test('data.json and fold.json', () => {
     [file.marks, data.MARKS],
     [file.separators, data.SEPARATORS],
     [file.right_to_left, data.RIGHT_TO_LEFT],
+    [file.left_to_right, data.LEFT_TO_RIGHT],
+    [file.european_numbers, data.EUROPEAN_NUMBERS],
+    [file.nonspacing_marks, data.NONSPACING_MARKS],
+    [file.capitals, data.CAPITALS],
+    [file.small_letters, data.SMALL_LETTERS],
+    [file.line_controls, data.LINE_CONTROLS],
+    [file.pauses, Array.from(data.PAUSES)],
+    [file.quotes, Array.from(data.QUOTES)],
+    [file.word_joiners, Array.from(data.WORD_JOINERS)],
+    [file.open_words, data.OPEN_WORDS],
     [file.direction_overrides, data.DIRECTION_OVERRIDES],
     [file.direction_marks, data.DIRECTION_MARKS],
     [file.right_to_left_marks, data.RIGHT_TO_LEFT_MARKS],
     [file.left_to_right_mark, data.LEFT_TO_RIGHT_MARK],
     [file.line_ends, Array.from(data.LINE_ENDS)],
     [file.number_joiners, Array.from(data.NUMBER_JOINERS)],
+    [file.number_signs, data.NUMBER_SIGNS],
+    [file.number_dashes, Array.from(data.NUMBER_DASHES)],
     [file.skeleton, data.SKELETON],
     [file.inner_signs, Array.from(data.INNER_SIGNS)],
     [file.joined_middle, data.JOINED_MIDDLE],
@@ -296,6 +309,7 @@ test('data.json and fold.json', () => {
     [file.value_max_marks, data.VALUE_MAX_MARKS],
     [file.value_secret_words, valueSecretWords()],
     [file.value_request_words, valueRequestWords()],
+    [file.value_held_words, data.VALUE_HELD_WORDS],
     [file.value_contact_words, valueContactWords()],
     [file.value_years, data.VALUE_YEARS],
     [file.value_abbreviations, data.VALUE_ABBREVIATIONS],
@@ -319,6 +333,10 @@ test('data.json and fold.json', () => {
 test('text.json', () => {
   const file = vectors('text.json');
   for (const item of file.fold) assert.equal(fold(item.text), item.folded);
+  for (const item of file.set_apart) {
+    assert.equal(capitalsApart(item.text), item.apart, item.text);
+    assert.equal(fold(item.apart, true), item.folded, item.text);
+  }
   for (const item of file.directions) assert.equal(textDirection(item.text), item.direction, JSON.stringify(item.text));
   for (const item of file.display_orders) {
     const orders = displayOrders(item.text);
@@ -478,13 +496,22 @@ test('requests.json', async () => {
   const file = vectors('requests.json');
   for (const item of file.cases) {
     const pick = (names: string[]) => names.map((name) => key(name).signingKey);
+    // The clock of the case: `now`, and from the moment the approver is asked `now_at_signing`, where a case has one
+    let clock: number = item.signer.now;
     const signer = await createSigner({
       key: pick(item.signer.key),
       backupKey: pick(item.signer.backup_key),
       testKey: pick(item.signer.test_key),
       ...(item.signer.settings === null ? {} : { rules: parseRules(item.signer.settings) }),
-      ...(item.signer.approve === null ? {} : { approve: (view) => approvalAnswer(item.signer.approve, view) }),
-      now: () => item.signer.now * 1000,
+      ...(item.signer.approve === null
+        ? {}
+        : {
+            approve: (view) => {
+              if (item.signer.now_at_signing !== undefined) clock = item.signer.now_at_signing;
+              return approvalAnswer(item.signer.approve, view);
+            },
+          }),
+      now: () => clock * 1000,
       env: {},
       logger: { warn() {}, error() {} },
       sdk: 'vectors',

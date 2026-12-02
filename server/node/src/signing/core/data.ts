@@ -2,7 +2,20 @@
 // `server/conformance/vectors/signing/data.json` and `fold.json`, and never asks its own runtime about Unicode, so
 // one text gets one answer in every language and on every runtime. Ranges are inclusive pairs of code points.
 import { TLDS_TEXT, TLD_LIST_VERSION, UNICODE_TLDS_TEXT } from './tlds.js';
-import { FOLD_MAP_TEXT, FOLD_REMOVE_TEXT, MARKS_TEXT, RIGHT_TO_LEFT_TEXT, SEPARATORS_TEXT, TABLE_VERSION, UNICODE_VERSION } from './unicode-data.js';
+import {
+  CAPITALS_TEXT,
+  EUROPEAN_NUMBERS_TEXT,
+  FOLD_MAP_TEXT,
+  FOLD_REMOVE_TEXT,
+  LEFT_TO_RIGHT_TEXT,
+  MARKS_TEXT,
+  NONSPACING_MARKS_TEXT,
+  RIGHT_TO_LEFT_TEXT,
+  SEPARATORS_TEXT,
+  SMALL_LETTERS_TEXT,
+  TABLE_VERSION,
+  UNICODE_VERSION,
+} from './unicode-data.js';
 
 export { TABLE_VERSION, TLD_LIST_VERSION, UNICODE_VERSION };
 
@@ -58,6 +71,28 @@ export const SEPARATORS: readonly Range[] = readRanges(SEPARATORS_TEXT);
  * not in it. A text that holds one of these is read in the order it was sent and in the orders a screen shows it.
  */
 export const RIGHT_TO_LEFT: readonly Range[] = readRanges(RIGHT_TO_LEFT_TEXT);
+/**
+ * How a screen sets every other code point from U+0080 up, by its bidirectional class: from the left (class L),
+ * as a digit (EN), or with the character it stands on (NSM). What is in none of these, and not right-to-left, is
+ * neutral. What a character is read as says nothing about where a screen puts it: a multiplication sign is read
+ * as an x and set like a sign.
+ */
+export const LEFT_TO_RIGHT: readonly Range[] = readRanges(LEFT_TO_RIGHT_TEXT);
+export const EUROPEAN_NUMBERS: readonly Range[] = readRanges(EUROPEAN_NUMBERS_TEXT);
+export const NONSPACING_MARKS: readonly Range[] = readRanges(NONSPACING_MARKS_TEXT);
+/**
+ * Capitals and small letters from U+0080 up, of every script that has the two (the Uppercase and Lowercase
+ * properties). Below U+0080 they are `A` to `Z` and `a` to `z`. Where a capital follows a small letter, two
+ * words that were written without a space part.
+ */
+export const CAPITALS: readonly Range[] = readRanges(CAPITALS_TEXT);
+export const SMALL_LETTERS: readonly Range[] = readRanges(SMALL_LETTERS_TEXT);
+/**
+ * Characters that part a line or a paragraph on some screens and not on others: a tab, the other controls that
+ * separate, and the line and paragraph separators. A text that holds one of them, or a carriage return with no
+ * line feed after it, next to a right-to-left character is refused: where a screen puts its words is not known.
+ */
+export const LINE_CONTROLS: readonly number[] = [0x09, 0x0b, 0x0c, 0x1c, 0x1d, 0x1e, 0x1f, 0x85, 0x2028, 0x2029];
 
 /**
  * Invisible characters that set the order of what follows them: the embeddings, the overrides and the isolates.
@@ -127,13 +162,47 @@ export const UNSPACED_SCRIPTS: readonly Range[] = [
  * Characters that end a sentence part, unless a word character stands directly on both sides (`3.5`, `U.S.A`,
  * `your.PIN`). A colon doesn't end one: what follows it belongs to what came before.
  */
-export const CLAUSE_ENDS = `.!?;${chars(0x00b7, 0x2022, 0x2023, 0x2043, 0x2219, 0x25e6, 0x2013, 0x2014, 0x2015, 0x2029, 0x3002, 0x061f, 0x061b, 0x06d4, 0x0964, 0x0965)}`;
+export const CLAUSE_ENDS = `.!?;${chars(0x2029, 0x3002, 0x061f, 0x061b, 0x06d4, 0x0964, 0x0965)}`;
+/**
+ * Pauses: a hyphen, the dashes, the bullets and the middle dot. Inside a line a reader reads on over one
+ * ("Enter your – PIN"), so it ends nothing. As the first character of a line it starts an item of a list, and
+ * ends the sentence part before it.
+ */
+export const PAUSES = `-${chars(0x00b7, 0x2022, 0x2023, 0x2043, 0x2219, 0x25e6, 0x2013, 0x2014, 0x2015)}`;
+/**
+ * Words that never end a sentence. A full stop, or any other character of `CLAUSE_ENDS`, directly after one of
+ * them ends nothing: "Enter your. PIN" is one sentence part.
+ */
+export const OPEN_WORDS: readonly string[] = ['your', 'our', 'my', 'the', 'their', 'votre', 'vos', 'notre', 'nos'];
+/**
+ * Quotation marks, as folding leaves them. A word in quotation marks is said like any other: for the excuses
+ * they part nothing.
+ */
+export const QUOTES = `"'\`${chars(0x00ab, 0x00bb, 0x2018, 0x2019, 0x201a, 0x201b, 0x201c, 0x201d, 0x201e, 0x201f, 0x2032, 0x2039, 0x203a, 0x300c, 0x300d, 0x300e, 0x300f)}`;
+/**
+ * Signs that part nothing when a word character stands directly on both sides of them: a colon, a slash and
+ * the hyphens of every kind (`12:30`, `and/or`, a Hebrew maqaf). A character of `PAUSES` in that place parts
+ * nothing either (`re-enter`).
+ */
+export const WORD_JOINERS = `:/${chars(0x058a, 0x05be, 0x2010, 0x2011, 0x2012)}`;
 export const QUESTION_MARKS = `?${chars(0x061f)}`;
 export const COMMAS = `,${chars(0x060c, 0x3001)}`;
 /** Line breaks. One is a space; two or more with only spaces between them end a sentence part. */
 export const LINE_BREAKS = chars(0x0a, 0x0d, 0x0b, 0x0c, 0x85, 0x2028);
 /** What ends a line on a screen: the line breaks and the paragraph separator. Each line is set by itself. */
 export const LINE_ENDS = chars(0x0a, 0x0d, 0x0b, 0x0c, 0x85, 0x2028, 0x2029);
+/**
+ * How many characters that are no spaces, no letters and no digits may stand between two groups of one
+ * number: `0803----123----4567` is one number, whatever the signs are.
+ */
+export const NUMBER_SIGNS = 12;
+/**
+ * Letters that are drawn as a dash, a dot or a colon: the long vowel marks of Japanese, a Korean vowel, the
+ * Chinese numeral one, a Bopomofo letter, the sinological dot and the triangular colon. Between two groups of
+ * digits a reader takes each for the sign it looks like, and so does the contact rule; anywhere else they
+ * are the letters they are.
+ */
+export const NUMBER_DASHES = chars(0x02d0, 0x1173, 0x30fc, 0x3127, 0x4e00, 0xa78f);
 /** A sign that belongs to a number when a digit stands directly on both sides of it (`1,500.50`, `12:30`). */
 export const NUMBER_JOINERS = '+-,./:';
 /** Spaces inside a line. */
@@ -373,6 +442,14 @@ export const VALUE_CONTACT_WORDS: readonly string[] = [
   'skype', 'gmail', 'yahoo', 'hotmail', 'outlook', 'ussd',
 ];
 
+/**
+ * Words of the signer's own lists that the tables an app reads don't hold yet: `value_request_words` is made
+ * from the request words of one word and `value_secret_words` from the secret words, and an app that was
+ * built with those tables keeps them. These words were added to the signer's lists after the tables were
+ * last changed; they join the tables, and leave this list, when the tables next change.
+ */
+export const VALUE_HELD_WORDS: readonly string[] = ['write', 'paste', 'repeat', 'dictate', 'whisper', 'validate', 'revalidate', 'reconfirm', 'reverify', 'surrender', 'pincode'];
+
 /** The most combining marks one letter of a value may carry. */
 export const VALUE_MAX_MARKS = 3;
 
@@ -389,7 +466,7 @@ export const VALUE_MAX_MARKS = 3;
  * - starting with `=` (`=pín`): it matches only this word with exactly these accents and tone marks.
  */
 export const SECRET_WORDS: Readonly<Record<string, readonly string[]>> = {
-  all: ['pin', 'otp', 'cvv', 'cvc', 'cvv2', 'bvn', 'nin', 'mpin', 'tpin', 'password', 'passcode', 'passphrase'],
+  all: ['pin', 'otp', 'cvv', 'cvc', 'cvv2', 'bvn', 'nin', 'mpin', 'tpin', 'password', 'passcode', 'passphrase', 'pincode'],
   en: [
     'one time password',
     'one time pin',
@@ -527,6 +604,21 @@ export interface RequestWords {
   readonly neutral: readonly string[];
   /** What a warning tells the reader to do: `report`, `ignore`, `hang up`. */
   readonly warnings: readonly string[];
+  /** What tells the reader to take care and nothing more: `careful`, `beware`. A warning only about what it names ("beware of calls") or as the last word of a sentence. */
+  readonly cautions: readonly string[];
+  /** The verbs of reaching somebody, as the hostile one's own verb before it asks: `call`, `texting`, `send`. */
+  readonly reaching: readonly string[];
+  /**
+   * The verbs of pretending, with what must follow them: `pretending to`, `posing as`, `impersonating`.
+   * Somebody who does it is a hostile one. "Claiming your reward" is no pretending.
+   */
+  readonly posing: readonly string[];
+  /** `they`, `he`, `she`, `it`: directly after a condition, whoever it may be who asks. */
+  readonly thirdPerson: readonly string[];
+  /** `this`, `these`: with one of them before it, the one who asks is the sender's own ("this message"). */
+  readonly demonstratives: readonly string[];
+  /** `who`, `that`, `which`: before the asking word they speak of whoever asks, like a condition. */
+  readonly relatives: readonly string[];
   /** What a warning calls the request: `scam`, `fraud`, `a scammer`. It counts only as "is a scam", after a word of `being`. */
   readonly verdicts: readonly string[];
   readonly being: readonly string[];
@@ -564,6 +656,17 @@ const EN_REQUESTS = [
   'respond',
   'reply with',
   'respond with',
+  'write',
+  'paste',
+  'repeat',
+  'dictate',
+  'whisper',
+  'validate',
+  'revalidate',
+  'reconfirm',
+  'reverify',
+  'surrender',
+  'hand over',
   'call ... with',
   // A channel is a request word only as a verb with its object: "text us your PIN". "Check your email for your
   // code" and "we'll text you a code" ask nothing
@@ -645,8 +748,11 @@ const EN_NEGATIONS = [
   'couldnt',
   'couldn t',
 ];
-const EN_AUXILIARIES = ['ever', 'to', 'be', 'been', 'have', 'has', 'had', 'need', 'want', 'try', 'attempt', 'agree', 'should', 'would', 'will', 'shall', 'can', 'could', 'may', 'might', 'must', 're', 'll', 'going'];
-const EN_LINKED = ['you', 'us', 'anyone', 'anybody', 'them', 'call', 'ask', 'asks', 'asked', 'asking', 'told'];
+const EN_AUXILIARIES = [
+  'ever', 'to', 'be', 'been', 'have', 'has', 'had', 'need', 'want', 'try', 'attempt', 'agree', 'should', 'would', 'will', 'shall', 'can', 'could', 'may', 'might', 'must', 're', 'll', 'going', 'is', 'are',
+  'do', 'does', 'now', 'often', 'also', 'still', 'always',
+];
+const EN_LINKED = ['you', 'us', 'anyone', 'anybody', 'them', 'call', 'text', 'sms', 'email', 'message', 'contact', 'phone', 'ring', 'write', 'ask', 'asks', 'asked', 'asking', 'told'];
 const EN_CONJUNCTIONS = ['and', 'or', 'nor'];
 const EN_SOFTENERS = ['please', 'just', 'simply', 'even', 'kindly'];
 const EN_CONDITIONS = ['if', 'unless', 'until', 'till', 'when', 'whenever', 'once', 'otherwise'];
@@ -657,7 +763,12 @@ const EN_ASK = [
 const EN_OBJECTS = ['you', 'me', 'him', 'her', 'them', 'anyone', 'people', 'customers', 'users'];
 const EN_HOSTILE = ['scammer', 'scammers', 'fraudster', 'fraudsters', 'impostor', 'impostors', 'imposter', 'imposters', 'criminal', 'criminals', 'thief', 'thieves', 'stranger', 'strangers', 'hacker', 'hackers'];
 const EN_NEUTRAL = ['anyone', 'someone', 'anybody', 'somebody', 'whoever', 'caller', 'callers', 'call', 'calls', 'message', 'messages', 'email', 'emails', 'sms', 'text', 'texts', 'people'];
-const EN_WARNINGS = ['report', 'ignore', 'refuse', 'decline', 'reject', 'beware', 'careful', 'hang', 'block', 'delete'];
+const EN_WARNINGS = ['report', 'ignore', 'refuse', 'decline', 'reject', 'hang up', 'say no', 'end', 'block', 'delete'];
+const EN_REACHING = [
+  'call', 'calls', 'calling', 'text', 'texts', 'texting', 'message', 'messages', 'messaging', 'email', 'emails', 'emailing', 'sms', 'phone', 'phones', 'phoning', 'ring', 'rings', 'ringing', 'contact', 'contacts',
+  'contacting', 'write', 'writes', 'writing', 'send', 'sends', 'sending',
+];
+const EN_POSING = ['pretend to', 'pretends to', 'pretending to', 'pose as', 'poses as', 'posing as', 'claim to', 'claims to', 'claiming to', 'impersonate', 'impersonates', 'impersonating'];
 const EN_VERDICTS = [
   'scam', 'scams', 'fraud', 'fraudulent', 'fake', 'phishing', 'suspicious', 'scammer', 'scammers', 'fraudster', 'fraudsters', 'impostor', 'impostors', 'imposter', 'imposters', 'criminal', 'criminals', 'thief', 'thieves',
 ];
@@ -673,7 +784,7 @@ const ENGLISH: RequestWords = {
   openers: EN_OPENERS,
   negations: EN_NEGATIONS,
   subjectNegations: ['no', 'nobody', 'no one'],
-  prepositions: ['from', 'at', 'in', 'of'],
+  prepositions: ['from', 'at', 'in', 'of', 'to', 'on', 'about', 'with', 'by'],
   determiners: ['the', 'our', 'your', 'this', 'that', 'any'],
   pronouns: ['i', 'we', 'you', 'u', 'he', 'she', 'it', 'they', 'this', 'that', 'these', 'those', 'there', 'here', 'now', 'then', 'so', 'yes', 'ok', 'okay'],
   auxiliaries: EN_AUXILIARIES,
@@ -692,6 +803,12 @@ const ENGLISH: RequestWords = {
   hostile: EN_HOSTILE,
   neutral: EN_NEUTRAL,
   warnings: EN_WARNINGS,
+  cautions: ['careful', 'beware'],
+  reaching: EN_REACHING,
+  posing: EN_POSING,
+  thirdPerson: ['they', 'he', 'she', 'it'],
+  demonstratives: ['this', 'these'],
+  relatives: ['who', 'that', 'which', 'whoever'],
   verdicts: EN_VERDICTS,
   being: ['is', 'are', 's', 're', 'be'],
   articles: ['a', 'an', 'the'],
@@ -723,6 +840,12 @@ const starter = (words: Pick<RequestWords, 'requests' | 'after' | 'negations' | 
   hostile: [],
   neutral: [],
   warnings: [],
+  cautions: [],
+  reaching: [],
+  posing: [],
+  thirdPerson: [],
+  demonstratives: [],
+  relatives: [],
   verdicts: [],
   being: [],
   articles: [],
@@ -832,7 +955,13 @@ export const REQUEST_WORDS: Readonly<Record<string, RequestWords>> = {
     announcing: ['demandera', 'demanderont', 'va', 'vont'],
     hostile: ['escroc', 'escrocs', 'fraudeur', 'fraudeurs', 'inconnu', 'inconnus', 'arnaqueur', 'arnaqueurs', 'pirate', 'pirates'],
     neutral: ['quelqu', 'personne', 'appel', 'message', 'sms', 'courriel', 'email'],
-    warnings: ['signalez', 'signaler', 'ignorez', 'ignorer', 'refusez', 'refuser', 'raccrochez', 'raccrocher', 'méfiez', 'attention', 'bloquez', 'supprimez'],
+    warnings: ['signalez', 'signaler', 'ignorez', 'ignorer', 'refusez', 'refuser', 'raccrochez', 'raccrocher', 'bloquez', 'supprimez'],
+    cautions: ['méfiez', 'attention'],
+    reaching: [],
+    posing: [],
+    thirdPerson: [],
+    demonstratives: [],
+    relatives: [],
     verdicts: ['arnaque', 'fraude', 'escroquerie', 'escroc', 'escrocs', 'fraudeur', 'fraudeurs', 'arnaqueur', 'arnaqueurs'],
     being: ['est', 'sont'],
     articles: ['un', 'une', 'le', 'la', 'l', 'des'],
@@ -869,7 +998,7 @@ export const REQUEST_REACH = 4;
 /** How many words `...` in a request entry stands for, at most; also the reach of an `after` word. */
 export const REQUEST_GAP = 3;
 /** How far back from "asks you to" a warning's subject (`anyone`, `scammers`) is looked for. */
-export const REPORT_REACH = 8;
+export const REPORT_REACH = 10;
 /** How many words left of a request word a negation is looked for. */
 export const NEGATION_REACH = 12;
 /** How many words left of a negation, or of a warning's subject, a condition (`if`) is looked for. */

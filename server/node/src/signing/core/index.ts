@@ -60,6 +60,7 @@ export {
   blockedWords,
   contactAllowances,
   contactDetails,
+  capitalsApart,
   displayOrders,
   fold,
   joinedPlaceholders,
