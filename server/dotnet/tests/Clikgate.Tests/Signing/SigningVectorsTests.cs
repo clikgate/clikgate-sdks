@@ -323,6 +323,12 @@ public class SigningVectorsTests
         {
             t.Equal(Get(item, "folded"), TextRules.Fold((string)Get(item, "text")!), "fold " + Get(item, "text"));
         }
+        foreach (var item in List(file, "set_apart"))
+        {
+            var text = (string)Get(item, "text")!;
+            t.Equal(Get(item, "apart"), TextRules.CapitalsApart(text), "set apart " + text);
+            t.Equal(Get(item, "folded"), TextRules.Fold((string)Get(item, "apart")!, true), "folded apart " + text);
+        }
         foreach (var item in List(file, "directions"))
         {
             t.Equal(Get(item, "direction"), TextRules.TextDirection((string)Get(item, "text")!), "direction " + SigningJson.Stringify(Get(item, "text")));

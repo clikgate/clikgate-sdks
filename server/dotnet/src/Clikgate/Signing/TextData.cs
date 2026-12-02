@@ -103,6 +103,14 @@ internal sealed class TextData
         RightToLeft = Ranges(d["right_to_left"]);
         DirectionOverrides = new HashSet<int>(Js.Arr(d["direction_overrides"]).Select(v => (int)Js.Whole(v)));
         DirectionMarks = new HashSet<int>(Js.Arr(d["direction_marks"]).Select(v => (int)Js.Whole(v)));
+        LeftToRight = Ranges(d["left_to_right"]);
+        EuropeanNumbers = Ranges(d["european_numbers"]);
+        NonspacingMarks = Ranges(d["nonspacing_marks"]);
+        Capitals = Ranges(d["capitals"]);
+        SmallLetters = Ranges(d["small_letters"]);
+        LineControls = new HashSet<int>(Js.Arr(d["line_controls"]).Select(v => (int)Js.Whole(v)));
+        Pauses = new HashSet<string>(Strings(d, "pauses"), StringComparer.Ordinal);
+        OpenWords = new HashSet<string>(Strings(d, "open_words"), StringComparer.Ordinal);
         RightToLeftMarks = new HashSet<int>(Js.Arr(d["right_to_left_marks"]).Select(v => (int)Js.Whole(v)));
         LeftToRightMark = (int)Js.Whole(d["left_to_right_mark"]);
         JoinedMiddle = (int)Js.Whole(d["joined_middle"]);
@@ -185,6 +193,30 @@ internal sealed class TextData
     public HashSet<int> DirectionMarks { get; }
 
     public HashSet<int> RightToLeftMarks { get; }
+
+    /// <summary>Code points from U+0080 a screen sets from the left (bidirectional class L).</summary>
+    public int[][] LeftToRight { get; }
+
+    /// <summary>Code points from U+0080 a screen sets as a digit (class EN).</summary>
+    public int[][] EuropeanNumbers { get; }
+
+    /// <summary>Code points a screen sets with the character they stand on (class NSM).</summary>
+    public int[][] NonspacingMarks { get; }
+
+    /// <summary>Capitals from U+0080 up.</summary>
+    public int[][] Capitals { get; }
+
+    /// <summary>Small letters from U+0080 up.</summary>
+    public int[][] SmallLetters { get; }
+
+    /// <summary>Characters that part a line or a paragraph on some screens and not on others.</summary>
+    public HashSet<int> LineControls { get; }
+
+    /// <summary>Pauses: a hyphen, the dashes, the bullets and the middle dot.</summary>
+    public HashSet<string> Pauses { get; }
+
+    /// <summary>Words that never end a sentence.</summary>
+    public HashSet<string> OpenWords { get; }
 
     public int LeftToRightMark { get; }
 
