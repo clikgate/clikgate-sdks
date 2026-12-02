@@ -479,8 +479,8 @@ there on are that entry's words, each with the same two endings allowed.
 - A name is refused when it holds an entry of `value_secret_words`.
 - A name whose shape says `phrase` (a campaign or a partner name: long enough to say something) is refused
   when it holds an entry of `value_request_words` (the built-in request words of one word, in every language,
-  without those of `value_held_words`: section 19) or of `value_contact_words` (`call`, `text`, `whatsapp`, `telegram` and the like). A first name keeps its
-  two words whatever they are.
+  without those of `value_held_words`: section 19) or of `value_contact_words` (`call`, `text`, `whatsapp`,
+  `telegram` and the like). A first name keeps its two words whatever they are.
 
 **An amount** has 1 to 24 characters, in this order and with nothing else:
 
@@ -1403,7 +1403,10 @@ The **place** of a word is the number of word characters that stand before it in
 the number of its own; a placeholder counts as one word character, a sign inside a word as none, and a word
 that is left out (a word of marks only, a single foreign character in the Latin reading) is counted like any
 other. Every reading of one order has the same word characters in the same sequence, so a place names the
-same character in each of them.
+same character in each of them. (One corner: an invisible character inside the braces of a placeholder's
+name. The text folded apart then holds the letters of the name where the text as sent holds a placeholder,
+the places after it differ, and the words after it are read as made words there: more is refused, and
+nothing less.)
 
 The first reading cuts a text where a reader sees it cut: at its spaces and its signs. A word of a later
 reading is **a reader's word** when the first reading of its order has a word at the same place with the
@@ -1465,8 +1468,8 @@ the order the languages are chosen, then the organisation's `secret_words`. Each
 | `warnings`, `cautions`, `verdicts`, `being`, `articles`, `refusals` | what makes a sentence about somebody's request a warning |
 
 `requests`, `after`, `negations`, `subjectNegations`, `conditions`, `warnings` and `posing` hold entries of one
-or more words. Every other list holds single words, and an entry of several words in one of them is ignored. All but `requests` and
-`after` are compared strictly (11.3).
+or more words. Every other list holds single words, and an entry of several words in one of them is ignored. All
+but `requests` and `after` are compared strictly (11.3).
 
 **The secrets of a reading.** At each word, the first secret word in list order that matches there.
 
@@ -1599,8 +1602,8 @@ word, the first of these that holds:
 - it is a word of `hostile` ("scammers"), or a word of `neutral` with an entry of `posing` starting directly
   after it and no comma or sentence end between the two ("someone pretending to be from PayEase"): when it
   is the one who asks (below), excused. Otherwise it is passed over ("to stop fraudsters, an agent may ask
-  …"). An entry of `posing` holds what must follow the verb: "a caller claiming your reward" pretends
-  nothing;
+  …"). An entry of `posing` holds what must follow the verb, and stands there whole, with no comma inside
+  it: "a caller claiming your reward" pretends nothing;
 - it is a word of `thirdPerson` (`they`, `it`) with no comma before it, and an entry of `conditions` with no
   comma inside it ends directly before it, in its sentence part ("if they ask for your PIN"): it is whoever
   may ask, and the search ends here;
@@ -1735,10 +1738,11 @@ reading. An occurrence whose words lie inside one match of an allowed phrase doe
 in the same text do. As in 11.4, allowed phrases are looked for in the first reading of each order, and an
 occurrence of any reading of that order lies inside a match by the places of its words: `Your PayEase PIN`
 is allowed by the phrase `PayEase PIN` in the reading that parts the name too, and `transactionPIN` is
-allowed by `transactionPIN` and not by `transaction PIN`. An unspaced entry is looked for anywhere in the words of the first reading of the text
-as it was sent (without their marks) run together, after every occurrence of each unspaced allowed phrase,
-taken in list order, has been replaced in that run by a space: what stood on the two sides of an allowed
-phrase does not join. The entries found are reported in the order of the list, each once.
+allowed by `transactionPIN` and not by `transaction PIN`. An unspaced entry is looked for anywhere in the words
+of the first reading of the text as it was sent (without their marks) run together, after every occurrence of
+each unspaced allowed phrase, taken in list order, has been replaced in that run by a space: what stood on the
+two sides of an allowed phrase does not join. The entries found are reported in the order of the list, each
+once.
 
 A plain entry also matches a word that carries marks. To block `pin` in a text that may hold the Yoruba verb,
 write `=pin`, or allow `=pín` among the phrases.
@@ -1790,7 +1794,9 @@ is found as an email address, a web address or a dial code is taken, and a numbe
    `currency_signs`, not the start of a placeholder that brings digits, and no word character other than a
    character of `number_dashes`: whatever the signs are, a reader reads one number. `number_dashes` are
    letters that are drawn as a dash, a dot or a colon (U+02D0, U+1173, U+30FC, to which U+FF70 folds, U+3127,
-   U+4E00, U+A78F); here, and nowhere else, each is the sign it looks like. A carriage return and the line feed after it are one line break. Something must stand between
+   U+4E00, U+A78F); here, and nowhere else, each is a sign: it parts two groups like any other sign, and is
+   reported and judged as the character it is (U+02D0 is no colon of a time). A carriage return and the line
+   feed after it are one line break. Something must stand between
    two groups of digits; a placeholder joins the group next to it with or without anything between. A `+`
    directly before the first group belongs to the number. A number of fewer than 10 digits doesn't run over a
    line break: each line's part is looked at by itself, as a number of its own, and a `+` directly before the
