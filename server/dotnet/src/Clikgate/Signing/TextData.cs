@@ -116,6 +116,9 @@ internal sealed class TextData
         JoinedMiddle = (int)Js.Whole(d["joined_middle"]);
         LineEnds = new HashSet<string>(Strings(d, "line_ends"), StringComparer.Ordinal);
         NumberJoiners = new HashSet<string>(Strings(d, "number_joiners"), StringComparer.Ordinal);
+        NumberSigns = (int)Js.Whole(d["number_signs"]);
+        NumberDashes = new HashSet<string>(Strings(d, "number_dashes"), StringComparer.Ordinal);
+        ValueHeldWords = new HashSet<string>(Strings(d, "value_held_words"), StringComparer.Ordinal);
         PlaceholderValues = Js.Obj(d["placeholder_values"]).ToDictionary(e => e.Key, e => new PlaceholderValue(Js.Obj(e.Value)["words"] is true, (int)Js.Whole(Js.Obj(e.Value)["digits"])), StringComparer.Ordinal);
         PlaceholderSigns = new HashSet<string>(Strings(d, "placeholder_signs"), StringComparer.Ordinal);
         PlaceholderSoftSigns = new HashSet<string>(Strings(d, "placeholder_soft_signs"), StringComparer.Ordinal);
@@ -228,6 +231,15 @@ internal sealed class TextData
 
     /// <summary>The signs that join two digits into one number in a right-to-left part.</summary>
     public HashSet<string> NumberJoiners { get; }
+
+    /// <summary>How many signs may stand between two groups of one number.</summary>
+    public int NumberSigns { get; }
+
+    /// <summary>Letters that are drawn as a dash, a dot or a colon: signs between two groups of digits.</summary>
+    public HashSet<string> NumberDashes { get; }
+
+    /// <summary>Words of the signer's request and secret lists that the tables an app reads don't hold yet.</summary>
+    public HashSet<string> ValueHeldWords { get; }
 
     public Dictionary<string, PlaceholderValue> PlaceholderValues { get; }
 

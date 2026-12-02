@@ -1552,6 +1552,9 @@ public static class TextRules
 
         public List<Entry> Conditions { get; set; } = [];
 
+        /// <summary>Telling-offs, some of several words ("report", "hang up").</summary>
+        public List<Entry> Warnings { get; set; } = [];
+
         public Dictionary<string, WordSet> Sets { get; } = new(StringComparer.Ordinal);
 
         public WordSet this[string name] => Sets[name];
@@ -1563,7 +1566,7 @@ public static class TextRules
     private static readonly string[] WordSetNames =
     [
         "own", "secondPerson", "subordinators", "openers", "prepositions", "determiners", "pronouns", "auxiliaries", "linked", "particles", "conjunctions", "softeners", "emphasis", "voidBefore",
-        "ask", "objects", "to", "askingForms", "announcing", "hostile", "neutral", "warnings", "verdicts", "being", "articles", "refusals", "firstPerson",
+        "ask", "objects", "to", "askingForms", "announcing", "hostile", "neutral", "cautions", "reaching", "posing", "thirdPerson", "demonstratives", "relatives", "verdicts", "being", "articles", "refusals", "firstPerson",
     ];
 
     /// <summary>The prepared rule against requests for secrets: built once from the settings, used for every text.</summary>
@@ -1618,6 +1621,7 @@ public static class TextRules
             group.Negations = Several("negations");
             group.SubjectNegations = Several("subjectNegations");
             group.Conditions = Several("conditions");
+            group.Warnings = Several("warnings");
             foreach (var name in WordSetNames)
             {
                 group.Sets[name] = new WordSet(words[name]);
@@ -1696,6 +1700,22 @@ public static class TextRules
         return -1;
     }
 
+    /// <summary>True when the request entry that starts at <paramref name="start"/> is not the last of a list.</summary>
+    private static bool Listed(RequestGroup group, List<Token> stream, int start, Requests requests)
+    {
+        var end = start < requests.Ends.Length ? requests.Ends[start] : 0;
+        var after = TokenAt(stream, end);
+        if (end <= 0 || after is null || after.BreakBefore)
+        {
+            return false;
+        }
+        if (group["conjunctions"].Has(after))
+        {
+            return end + 1 < stream.Count && !stream[end + 1].BreakBefore && requests.Ends[end + 1] > 0;
+        }
+        return after.CommaBefore && requests.Ends[end] > 0;
+    }
+
     /// <summary>Where a negation that reaches the word at <paramref name="at"/> starts, or -1, through the words of one verb group.</summary>
     private static int NegationBefore(RequestGroup group, List<Token> stream, int at, Requests requests)
     {
@@ -1710,8 +1730,12 @@ public static class TextRules
             }
             var start = NegationEnding(group, stream, i);
             var entryStart = requests.StartOf[i];
-            var coordinated = entryStart >= 0 && (next.CommaBefore || group["conjunctions"].Has(next));
-            if (next.CommaBefore && !coordinated && !(start >= 0 && group["emphasis"].Has(next)))
+            // A comma after a request entry is crossed only into a list: the entry after the comma is itself followed by a
+            // comma or a conjunction and one more entry ("never share, send or give")
+            var coordinated = entryStart >= 0 && (next.CommaBefore ? Listed(group, stream, i + 1, requests) : group["conjunctions"].Has(next));
+            // Two verbs of reaching somebody are one list too: "never call, text or email you to ask"
+            var reaching = group["linked"].Has(current) && group["linked"].Has(next);
+            if (next.CommaBefore && !coordinated && !reaching && !(start >= 0 && group["emphasis"].Has(next)))
             {
                 return -1;
             }
@@ -1743,7 +1767,7 @@ public static class TextRules
                     continue;
                 }
             }
-            if (group["conjunctions"].Has(current) && (requests.Ends[i + 1] > 0 || group["ask"].Has(next)))
+            if (group["conjunctions"].Has(current) && (requests.Ends[i + 1] > 0 || group["ask"].Has(next) || group["linked"].Has(next)))
             {
                 i--;
                 continue;
@@ -1835,53 +1859,238 @@ public static class TextRules
         return start >= 0 && !ConditionBefore(group, stream, start);
     }
 
-    /// <summary>True when a warning stands in the words <paramref name="from"/> up to <paramref name="to"/>.</summary>
-    private static bool WarningIn(RequestGroup group, List<Token> stream, int from, int to)
+    /// <summary>One past the last word of the entry of <paramref name="list"/> that stands at <paramref name="at"/>, inside one sentence part and with no comma in it; else -1.</summary>
+    private static int EntryAt(List<Token> stream, int at, List<Entry> list)
     {
-        var negation = false;
-        var first = Math.Max(0, from);
-        bool Open(int index) => index < stream.Count && !stream[index].BreakBefore && !stream[index].CommaBefore;
-        for (var i = first; i < to && i < stream.Count; i++)
+        foreach (var item in list)
         {
-            var token = stream[i];
-            if (group["warnings"].Has(token) && !negation)
+            if (!StrictAt(stream, at, item))
+            {
+                continue;
+            }
+            var comma = false;
+            for (var j = 1; j < item.Bares.Count; j++)
+            {
+                if (stream[at + j].CommaBefore)
+                {
+                    comma = true;
+                }
+            }
+            if (!comma)
+            {
+                return at + item.Bares.Count;
+            }
+        }
+        return -1;
+    }
+
+    /// <summary>Where the entry of <paramref name="list"/> that ends on the word at <paramref name="end"/> starts, with no comma in it; else -1.</summary>
+    private static int EntryEnding(List<Token> stream, int end, List<Entry> list)
+    {
+        foreach (var item in list)
+        {
+            var start = end - item.Bares.Count + 1;
+            if (start >= 0 && EntryAt(stream, start, [item]) == end + 1)
+            {
+                return start;
+            }
+        }
+        return -1;
+    }
+
+    /// <summary>True when the words <paramref name="from"/> and <paramref name="to"/> stand in one sentence part with no comma between them.</summary>
+    private static bool Together(List<Token> stream, int from, int to)
+    {
+        if (from < 0 || to >= stream.Count)
+        {
+            return false;
+        }
+        for (var j = from + 1; j <= to; j++)
+        {
+            if (stream[j].BreakBefore || stream[j].CommaBefore)
+            {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /// <summary>True when a negation ends directly before the word at <paramref name="at"/>, with at most two words of auxiliaries or softeners between.</summary>
+    private static bool NegationJustBefore(RequestGroup group, List<Token> stream, int at)
+    {
+        var i = at - 1;
+        for (var passed = 0; passed <= 2 && i >= 0 && Together(stream, i, at); passed++)
+        {
+            if (NegationEnding(group, stream, i) >= 0)
             {
                 return true;
             }
-            if (group["verdicts"].Has(token) && i > first && !token.BreakBefore && !token.CommaBefore)
+            if (!group["auxiliaries"].Has(stream[i]) && !group["softeners"].Has(stream[i]))
             {
-                var one = stream[i - 1];
-                if (group["being"].Has(one))
-                {
-                    return true;
-                }
-                if (group["articles"].Has(one) && i - 1 > first && !one.BreakBefore && !one.CommaBefore && group["being"].Has(stream[i - 2]))
-                {
-                    return true;
-                }
+                return false;
             }
-            foreach (var entry in group.Negations)
-            {
-                if (!StrictAt(stream, i, entry))
-                {
-                    continue;
-                }
-                negation = true;
-                var next = i + entry.Bares.Count;
-                for (var passed = 0; passed < 2 && Open(next) && (group["auxiliaries"].Has(stream[next]) || group["softeners"].Has(stream[next])); passed++)
-                {
-                    next++;
-                }
-                if (Open(next) && group["refusals"].Has(stream[next]))
-                {
-                    return true;
-                }
-            }
+            i--;
         }
         return false;
     }
 
-    /// <summary>True when the hostile word at <paramref name="subject"/> is the one who asks with the word at <paramref name="ask"/>.</summary>
+    /// <summary>Where a telling-off that ends on the word at <paramref name="end"/> starts, or -1.</summary>
+    private static int TellingEnding(RequestGroup group, List<Token> stream, int end)
+    {
+        var start = EntryEnding(stream, end, group.Warnings);
+        if (start >= 0)
+        {
+            return NegationJustBefore(group, stream, start) ? -1 : start;
+        }
+        if (group["refusals"].Has(TokenAt(stream, end)) && NegationJustBefore(group, stream, end))
+        {
+            return end;
+        }
+        return -1;
+    }
+
+    /// <summary>One past a verdict that starts at <paramref name="at"/> ("is a scam", "is not us"), else -1.</summary>
+    private static int VerdictAt(RequestGroup group, List<Token> stream, int at)
+    {
+        if (!group["being"].Has(TokenAt(stream, at)))
+        {
+            return -1;
+        }
+        var next = at + 1;
+        if (!Together(stream, at, next))
+        {
+            return -1;
+        }
+        if (NegationEnding(group, stream, next) == next)
+        {
+            return Together(stream, next, next + 1) && group["firstPerson"].Has(stream[next + 1]) ? next + 2 : -1;
+        }
+        if (group["articles"].Has(stream[next]))
+        {
+            next++;
+        }
+        return Together(stream, at, next) && group["verdicts"].Has(stream[next]) ? next + 1 : -1;
+    }
+
+    /// <summary>True when a warning stands before the one who asks, at <paramref name="subject"/>, and is about it.</summary>
+    private static bool WarnedBefore(RequestGroup group, List<Token> stream, int subject)
+    {
+        var i = subject - 1;
+        var article = i >= 0 && (group["articles"].Has(stream[i]) || group["determiners"].Has(stream[i]));
+        // "… if a caller asks", "… when someone asks"
+        var condition = EntryEnding(stream, article ? i - 1 : i, group.Conditions);
+        if (condition >= 0 && Together(stream, condition, subject))
+        {
+            var before = condition - 1;
+            if (before < 0 || !Together(stream, before, condition))
+            {
+                return false;
+            }
+            // "it is a scam if", "that's fraud when"
+            for (var from = before - 2; from <= before; from++)
+            {
+                if (from >= 0 && VerdictAt(group, stream, from) == before + 1)
+                {
+                    return true;
+                }
+            }
+            if (group["pronouns"].Has(stream[before]) || group["objects"].Has(stream[before]))
+            {
+                before--;
+            }
+            return before >= 0 && Together(stream, before, condition) && TellingEnding(group, stream, before) >= 0;
+        }
+        for (var passed = 0; passed < 2 && i >= 0 && (group["determiners"].Has(stream[i]) || group["articles"].Has(stream[i]) || group["prepositions"].Has(stream[i])); passed++)
+        {
+            i--;
+        }
+        if (i < 0 || !Together(stream, i, subject))
+        {
+            return false;
+        }
+        return TellingEnding(group, stream, i) >= 0 || (group["cautions"].Has(stream[i]) && !NegationJustBefore(group, stream, i));
+    }
+
+    /// <summary>True when a warning follows the request whose secret ends before <paramref name="secretEnd"/>.</summary>
+    private static bool WarnedAfter(RequestGroup group, List<Token> stream, int secretEnd)
+    {
+        if (secretEnd < stream.Count && Together(stream, secretEnd - 1, secretEnd) && VerdictAt(group, stream, secretEnd) >= 0)
+        {
+            return true;
+        }
+        var at = secretEnd;
+        while (at < stream.Count && at < secretEnd + Data.WarningReach && !stream[at].CommaBefore && !stream[at].BreakBefore)
+        {
+            at++;
+        }
+        if (at >= stream.Count || at >= secretEnd + Data.WarningReach)
+        {
+            return false;
+        }
+        bool InClause(int index) => index < stream.Count && Together(stream, at, index);
+        while (InClause(at + 1) && group["softeners"].Has(stream[at]))
+        {
+            at++;
+        }
+        // "it's a scam", "is fraud"
+        if (VerdictAt(group, stream, at) >= 0 || (group["pronouns"].Has(stream[at]) && InClause(at + 1) && VerdictAt(group, stream, at + 1) >= 0))
+        {
+            return true;
+        }
+        // "be careful.", "beware."
+        var caution = group["being"].Has(stream[at]) && InClause(at + 1) ? at + 1 : at;
+        if (group["cautions"].Has(stream[caution]))
+        {
+            return caution + 1 == stream.Count || stream[caution + 1].BreakBefore;
+        }
+        // "report it", "do not respond", "hang up on them"
+        var end = EntryAt(stream, at, group.Warnings);
+        if (end < 0)
+        {
+            var start = at;
+            if (InClause(start + 1) && group["secondPerson"].Has(stream[start]))
+            {
+                start++;
+            }
+            for (var passed = 0; passed < 2 && InClause(start + 1) && group["auxiliaries"].Has(stream[start]); passed++)
+            {
+                start++;
+            }
+            var negation = EntryAt(stream, start, group.Negations);
+            if (negation < 0)
+            {
+                return false;
+            }
+            var next = negation;
+            for (var passed = 0; passed < 2 && InClause(next) && !group["refusals"].Has(stream[next]) && (group["auxiliaries"].Has(stream[next]) || group["softeners"].Has(stream[next])); passed++)
+            {
+                next++;
+            }
+            if (!InClause(next) || !group["refusals"].Has(stream[next]))
+            {
+                return false;
+            }
+            // What follows the refusal in its clause is short: "it", "it with anyone", "to such calls"
+            return !InClause(next + 4);
+        }
+        if (!InClause(end))
+        {
+            return true;
+        }
+        if (group["prepositions"].Has(stream[end]) && InClause(end + 1))
+        {
+            end++;
+        }
+        var word = stream[end];
+        if (group["pronouns"].Has(word) || group["objects"].Has(word) || group["conjunctions"].Has(word) || group["neutral"].Has(word) || group["firstPerson"].Has(word))
+        {
+            return true;
+        }
+        // "ignore the call"; in French the pronoun is written like the article, and ends the clause ("signalez-le")
+        return (group["determiners"].Has(word) || group["articles"].Has(word)) && (!InClause(end + 1) || group["neutral"].Has(stream[end + 1]));
+    }
+
+    /// <summary>True when the hostile one at <paramref name="subject"/> is the one who asks with the word at <paramref name="ask"/>.</summary>
     private static bool AsksWith(RequestGroup group, List<Token> stream, int subject, int ask)
     {
         for (var k = subject + 1; k <= ask; k++)
@@ -1900,15 +2109,30 @@ public static class TextRules
         {
             return true;
         }
-        if (!group["neutral"].Has(stream[at]) || !group["conjunctions"].Has(stream[ask - 1]) || ask - 1 - (at + 1) > 3)
+        var posing = group["posing"].Has(stream[at]);
+        if (!posing && !group["reaching"].Has(stream[at]) && !group["neutral"].Has(stream[at]))
         {
             return false;
         }
-        for (var j = at + 1; j < ask - 1; j++)
+        var joined = group["conjunctions"].Has(stream[ask - 1]) || group["relatives"].Has(stream[ask - 1]);
+        // Somebody who pretends is known for what he is, whatever word he asks with
+        if (!joined && !posing && !group["askingForms"].Has(stream[ask]))
         {
-            if (group["firstPerson"].Has(stream[j]))
+            return false;
+        }
+        var until = joined ? ask - 1 : ask;
+        if (until - (at + 1) > 6)
+        {
+            return false;
+        }
+        if (!posing)
+        {
+            for (var j = at + 1; j < until; j++)
             {
-                return false;
+                if (group["firstPerson"].Has(stream[j]))
+                {
+                    return false;
+                }
             }
         }
         return true;
@@ -1961,15 +2185,33 @@ public static class TextRules
         for (var j = ask - 1; j >= 0 && j >= ask - Data.ReportReach; j--)
         {
             var token = stream[j];
-            if (stream[j + 1].BreakBefore || group["firstPerson"].Has(token))
+            if (stream[j + 1].BreakBefore)
             {
                 return false;
+            }
+            if (group["firstPerson"].Has(token))
+            {
+                // The sender, as the one somebody pretends to be: "pretend to be us", "claiming to be from our team"
+                var k = j - 1;
+                for (var passed = 0; passed < 3 && k >= 0 && Together(stream, k, j) && (group["to"].Has(stream[k]) || group["being"].Has(stream[k]) || group["prepositions"].Has(stream[k])); passed++)
+                {
+                    k--;
+                }
+                if (k < 0 || !Together(stream, k, j) || !group["posing"].Has(stream[k]))
+                {
+                    return false;
+                }
+                j = k + 1;
+                continue;
             }
             if (group["announcing"].Has(token))
             {
                 announced = true;
             }
-            if (group["hostile"].Has(token))
+            var before = j > 0 && !token.BreakBefore ? stream[j - 1] : null;
+            // Somebody who pretends is a hostile one: "someone pretending to be from PayEase"
+            var pretender = group["neutral"].Has(token) && Together(stream, j, j + 1) && group["posing"].Has(stream[j + 1]);
+            if (group["hostile"].Has(token) || pretender)
             {
                 if (AsksWith(group, stream, j, ask))
                 {
@@ -1977,36 +2219,43 @@ public static class TextRules
                 }
                 continue;
             }
-            if (!group["neutral"].Has(token))
+            // "they", "it" directly after a condition are whoever it may be: "if they ask for your PIN, …"
+            var whoever = group["thirdPerson"].Has(token) && before is not null && !token.CommaBefore && EntryEnding(stream, j - 1, group.Conditions) >= 0;
+            if (!whoever)
             {
-                continue;
-            }
-            // Right after an auxiliary it is a verb ("may call", "will text"), and who asks stands further left
-            if (j > 0 && !token.BreakBefore && group["auxiliaries"].Has(stream[j - 1]))
-            {
-                continue;
+                if (!group["neutral"].Has(token))
+                {
+                    continue;
+                }
+                // Right after a verb of its own group, or after the hostile one, it is a verb, and who asks stands further
+                // left. After a word of `to` it is what the verb is about
+                if (before is not null && ((group["auxiliaries"].Has(before) && !group["to"].Has(before)) || group["hostile"].Has(before)))
+                {
+                    continue;
+                }
+                // Right after a verb of reaching somebody it is what somebody sends, and who sends it stands further left
+                if (before is not null && group["reaching"].Has(before))
+                {
+                    continue;
+                }
+                // The sender's own: "our caller", "this message"
+                if (before is not null && (group["firstPerson"].Has(before) || group["demonstratives"].Has(before)))
+                {
+                    return false;
+                }
             }
             // Somebody will ask: an announcement, whatever is said around it
             if (announced)
             {
                 return false;
             }
-            var partStart = j;
-            while (partStart > 0 && !stream[partStart].BreakBefore)
-            {
-                partStart--;
-            }
-            if (WarningIn(group, stream, Math.Max(partStart, j - Data.WarningReach), j))
+            if (!whoever && WarnedBefore(group, stream, j))
             {
                 return true;
             }
-            var partEnd = secretEnd;
-            while (partEnd < stream.Count && !stream[partEnd].BreakBefore)
-            {
-                partEnd++;
-            }
-            var general = group["askingForms"].Has(stream[ask]) || ConditionBefore(group, stream, j);
-            return general && WarningIn(group, stream, secretEnd, Math.Min(partEnd, secretEnd + Data.WarningReach));
+            // A question about somebody's request speaks of whoever asks, like a condition
+            var general = whoever || group["askingForms"].Has(stream[ask]) || group["relatives"].Has(TokenAt(stream, ask - 1)) || stream[ask].Question || ConditionBefore(group, stream, j);
+            return general && WarnedAfter(group, stream, secretEnd);
         }
         return false;
     }
@@ -2806,8 +3055,9 @@ public static class TextRules
                 }
                 starts.Add(start);
                 ends.Add(at);
-                // What may stand between two groups: any run of spaces, at most one line break, and at most three other
-                // characters that are no letters, no digits and no currency signs
+                // What may stand between two groups: any run of spaces, at most one line break, and at most NumberSigns
+                // other characters that are no letters, no digits and no currency signs. A letter that is drawn as a dash
+                // or a dot is a sign here
                 var next = at;
                 var others = 0;
                 var breaks = 0;
@@ -2830,7 +3080,7 @@ public static class TextRules
                         }
                         continue;
                     }
-                    if (IsWordChar(c) || Data.CurrencySigns.Contains(c) || filled.ContainsKey(next) || others == 3)
+                    if ((IsWordChar(c) && !Data.NumberDashes.Contains(c)) || Data.CurrencySigns.Contains(c) || filled.ContainsKey(next) || others == Data.NumberSigns)
                     {
                         break;
                     }
@@ -3077,7 +3327,8 @@ public static class TextRules
             foreach (var item in Entries(words["requests"].Concat(words["after"])))
             {
                 var word = item.Keys[0];
-                if (item.Kind == Kind.Loose && item.Keys.Count == 1 && AsciiWordText(word, false) && !output.Contains(word))
+                // A word that an app's tables don't hold yet is left out, by the word as it is written in its list
+                if (item.Kind == Kind.Loose && item.Keys.Count == 1 && AsciiWordText(word, false) && !Data.ValueHeldWords.Contains(item.Bares[0]) && !output.Contains(word))
                 {
                     output.Add(word);
                 }
@@ -3110,7 +3361,7 @@ public static class TextRules
             foreach (var item in Entries(list))
             {
                 var words = string.Join(" ", item.Keys);
-                if (item.Kind != Kind.Unspaced && AsciiWordText(words, true) && !output.Contains(words))
+                if (item.Kind != Kind.Unspaced && AsciiWordText(words, true) && !Data.ValueHeldWords.Contains(string.Join(" ", item.Bares)) && !output.Contains(words))
                 {
                     output.Add(words);
                 }

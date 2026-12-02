@@ -612,12 +612,15 @@ public class SigningVectorsTests
 
     internal static async Task<Signer> SignerAsync(Dictionary<string, object?> spec, long now, Action<SigningOptions>? more = null)
     {
+        // The clock reads the case's "now" until the approver is asked, and "now_at_signing" from then on, when the
+        // case has one: the approver may take its time
+        long[] clock = [now];
         var options = new SigningOptions
         {
             LiveSigningKeys = Pick(Get(spec, "key")),
             BackupSigningKeys = Pick(Get(spec, "backup_key")),
             TestSigningKeys = Pick(Get(spec, "test_key")),
-            Now = () => now * 1000,
+            Now = () => clock[0] * 1000,
             Env = _ => null,
             Sdk = "vectors",
         };
@@ -627,7 +630,14 @@ public class SigningVectorsTests
         }
         if (Get(spec, "approve") is string answer)
         {
-            options.Approve = view => Task.FromResult(AnswerFor(answer, view));
+            options.Approve = view =>
+            {
+                if (Get(spec, "now_at_signing") is long atSigning)
+                {
+                    clock[0] = atSigning;
+                }
+                return Task.FromResult(AnswerFor(answer, view));
+            };
         }
         more?.Invoke(options);
         return await Signer.CreateAsync(options) ?? throw new InvalidOperationException("signing is off");
