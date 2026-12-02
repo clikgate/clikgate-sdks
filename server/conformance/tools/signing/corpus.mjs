@@ -362,8 +362,10 @@ function edges() {
   request('report.somebody_who_pretends_asks_with_any_word', 'Someone pretending to be from PayEase may ask for your OTP', []);
   request('report.seven_words_after_the_word_that_pretends', 'Someone pretending to be from PayEase support may soon ask for your OTP', ['ask for … otp']);
   request('report.somebody_who_pretends_to_be_the_sender', 'Fraudsters pretend to be us and ask for your OTP', []);
-  request('report.three_words_between_the_one_who_pretends_and_the_sender', 'Fraudsters claim to be from our team and ask for your OTP', []);
-  request('report.four_words_between_the_one_who_pretends_and_the_sender', 'Fraudsters claim to be in from our team and ask for your OTP', ['ask for … otp']);
+  request('report.three_words_between_the_one_who_pretends_and_the_sender', 'Fraudsters claim to be in from us and ask for your OTP', []);
+  request('report.four_words_between_the_one_who_pretends_and_the_sender', 'Fraudsters claim to be in at from us and ask for your OTP', ['ask for … otp']);
+  request('report.a_word_of_pretending_without_what_must_follow_it', 'A caller claiming your reward will ask for your OTP', ['ask for … otp']);
+  request('report.a_word_of_pretending_with_what_must_follow_it', 'A caller claiming to be us will ask for your OTP', []);
   request('report.what_somebody_sends', 'Fraudsters send texts that ask you to verify your BVN', []);
   request('report.what_the_sender_sends', 'We send texts that ask you to verify your BVN', ['verify … bvn']);
   request('report.the_senders_own_caller', 'Report it when our caller asks you to share your OTP', ['share … otp']);

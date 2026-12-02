@@ -2828,6 +2828,36 @@
       "found": []
     },
     {
+      "text": "A caller claiming your reward will ask for your OTP",
+      "found": [
+        "ask for \u2026 otp"
+      ]
+    },
+    {
+      "text": "Someone claiming your prize may ask for your OTP",
+      "found": [
+        "ask for \u2026 otp"
+      ]
+    },
+    {
+      "text": "Someone posing for a photo may ask for your OTP",
+      "found": [
+        "ask for \u2026 otp"
+      ]
+    },
+    {
+      "text": "Someone claiming to be from PayEase may call and ask for your OTP",
+      "found": []
+    },
+    {
+      "text": "Fraudsters posing as us ask for your OTP",
+      "found": []
+    },
+    {
+      "text": "Fraudsters impersonating us ask for your OTP",
+      "found": []
+    },
+    {
       "text": "All you need is your BVN",
       "found": []
     },

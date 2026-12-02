@@ -85809,16 +85809,30 @@
     {
       "name": "report.three_words_between_the_one_who_pretends_and_the_sender",
       "rule": "secret_requests",
-      "text": "Fraudsters claim to be from our team and ask for your OTP",
+      "text": "Fraudsters claim to be in from us and ask for your OTP",
       "found": []
     },
     {
       "name": "report.four_words_between_the_one_who_pretends_and_the_sender",
       "rule": "secret_requests",
-      "text": "Fraudsters claim to be in from our team and ask for your OTP",
+      "text": "Fraudsters claim to be in at from us and ask for your OTP",
       "found": [
         "ask for \u2026 otp"
       ]
+    },
+    {
+      "name": "report.a_word_of_pretending_without_what_must_follow_it",
+      "rule": "secret_requests",
+      "text": "A caller claiming your reward will ask for your OTP",
+      "found": [
+        "ask for \u2026 otp"
+      ]
+    },
+    {
+      "name": "report.a_word_of_pretending_with_what_must_follow_it",
+      "rule": "secret_requests",
+      "text": "A caller claiming to be us will ask for your OTP",
+      "found": []
     },
     {
       "name": "report.what_somebody_sends",

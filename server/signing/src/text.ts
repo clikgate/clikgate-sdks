@@ -1132,7 +1132,7 @@ interface RequestGroup {
   warnings: Entry[];
   cautions: WordSet;
   reaching: WordSet;
-  posing: WordSet;
+  posing: Entry[];
   thirdPerson: WordSet;
   demonstratives: WordSet;
   relatives: WordSet;
@@ -1203,7 +1203,7 @@ export function secretRequestRules(languages: readonly string[], extraSecrets: r
       warnings: several(words.warnings),
       cautions: new WordSet(words.cautions),
       reaching: new WordSet(words.reaching),
-      posing: new WordSet(words.posing),
+      posing: several(words.posing),
       thirdPerson: new WordSet(words.thirdPerson),
       demonstratives: new WordSet(words.demonstratives),
       relatives: new WordSet(words.relatives),
@@ -1535,7 +1535,7 @@ function asksWith(group: RequestGroup, stream: readonly Token[], subject: number
   let k = subject + 1;
   while (k < ask && group.auxiliaries.has(stream[k])) k += 1;
   if (k === ask) return true;
-  const posing = group.posing.has(stream[k]);
+  const posing = entryAt(stream, k, group.posing) >= 0;
   if (!posing && !group.reaching.has(stream[k]) && !group.neutral.has(stream[k])) return false;
   const joined = group.conjunctions.has(stream[ask - 1]) || group.relatives.has(stream[ask - 1]);
   // Somebody who pretends is known for what he is, whatever word he asks with ("someone pretending to be
@@ -1576,15 +1576,20 @@ function reported(group: RequestGroup, stream: readonly Token[], at: number, wor
     if (group.firstPerson.has(token)) {
       // The sender, as the one somebody pretends to be: "pretend to be us", "claiming to be from our team"
       let k = j - 1;
-      for (let passed = 0; passed < 3 && k >= 0 && together(stream, k, j) && (group.to.has(stream[k]) || group.being.has(stream[k]) || group.prepositions.has(stream[k])); passed += 1) k -= 1;
-      if (k < 0 || !together(stream, k, j) || !group.posing.has(stream[k])) return false;
-      j = k + 1;
+      let start = -1;
+      for (let passed = 0; passed <= 3 && k >= 0 && together(stream, k, j); passed += 1) {
+        start = entryEnding(stream, k, group.posing);
+        if (start >= 0 || !(group.to.has(stream[k]) || group.being.has(stream[k]) || group.prepositions.has(stream[k]))) break;
+        k -= 1;
+      }
+      if (start < 0) return false;
+      j = start + 1;
       continue;
     }
     if (group.announcing.has(token)) announced = true;
     const before = j > 0 && !token.breakBefore ? stream[j - 1] : undefined;
     // Somebody who pretends is a hostile one: "someone pretending to be from PayEase"
-    const pretender = group.neutral.has(token) && together(stream, j, j + 1) && group.posing.has(stream[j + 1]);
+    const pretender = group.neutral.has(token) && together(stream, j, j + 1) && entryAt(stream, j + 1, group.posing) >= 0;
     if (group.hostile.has(token) || pretender) {
       if (asksWith(group, stream, j, ask)) return true;
       continue;
