@@ -11,12 +11,12 @@ namespace Clikgate\Signing;
  * here asks the runtime about Unicode (no normalisation, no case mapping, no character classes), so every Clikgate
  * SDK gives the same answer for the same text.
  *
- * @phpstan-type WordToken array{raw: string, bare: string, key: string, single: bool, breakBefore: bool, commaBefore: bool, question: bool, placeholder: ?string}
+ * @phpstan-type WordToken array{raw: string, bare: string, key: string, single: bool, breakBefore: bool, commaBefore: bool, question: bool, placeholder: ?string, offset: int, size: int, pauseBefore: bool, cut: bool}
  * @phpstan-type Entry array{id: int, written: string, kind: string, raws: list<string>, bares: list<string>, keys: list<string>, run: string}
  * @phpstan-type Pattern array{id: int, written: string, kind: string, raws: list<string>, keys: list<string>, parts: list<Entry>, words: int}
  * @phpstan-type Index array{exact: array<array-key, list<int>>, loose: array<array-key, list<int>>, several: list<int>, size: int}
  * @phpstan-type WordSet array{bares: array<array-key, true>, raws: array<array-key, true>}
- * @phpstan-type Group array{requests: Index, requestItems: list<Pattern>, after: Index, afterItems: list<Entry>, own: WordSet, secondPerson: WordSet, subordinators: WordSet, openers: WordSet, negations: list<Entry>, subjectNegations: list<Entry>, prepositions: WordSet, determiners: WordSet, pronouns: WordSet, auxiliaries: WordSet, linked: WordSet, particles: WordSet, conjunctions: WordSet, softeners: WordSet, emphasis: WordSet, voidBefore: WordSet, conditions: list<Entry>, ask: WordSet, objects: WordSet, to: WordSet, askingForms: WordSet, announcing: WordSet, hostile: WordSet, neutral: WordSet, warnings: WordSet, verdicts: WordSet, being: WordSet, articles: WordSet, refusals: WordSet, firstPerson: WordSet, ownMarked: array<array-key, true>}
+ * @phpstan-type Group array{requests: Index, requestItems: list<Pattern>, after: Index, afterItems: list<Entry>, own: WordSet, secondPerson: WordSet, subordinators: WordSet, openers: WordSet, negations: list<Entry>, subjectNegations: list<Entry>, prepositions: WordSet, determiners: WordSet, pronouns: WordSet, auxiliaries: WordSet, linked: WordSet, particles: WordSet, conjunctions: WordSet, softeners: WordSet, emphasis: WordSet, voidBefore: WordSet, conditions: list<Entry>, ask: WordSet, objects: WordSet, to: WordSet, askingForms: WordSet, announcing: WordSet, hostile: WordSet, neutral: WordSet, warnings: list<Entry>, cautions: WordSet, reaching: WordSet, posing: list<Entry>, thirdPerson: WordSet, demonstratives: WordSet, relatives: WordSet, verdicts: WordSet, being: WordSet, articles: WordSet, refusals: WordSet, firstPerson: WordSet, ownMarked: array<array-key, true>}
  * @phpstan-type Requests array{ends: array<int, int>, startOf: array<int, int>, entries: array<int, Pattern>, pieces: array<int, list<array{0: int, 1: int}>>}
  * @phpstan-type WordList array{blocked: Index, blockedItems: list<Entry>, blockedOrder: list<Entry>, allowed: list<Entry>}
  * @phpstan-type SecretRules array{groups: list<Group>, secrets: Index, secretItems: list<Entry>}
@@ -32,6 +32,8 @@ final class Text
     private const DIGIT = 3;
     /** The most digits a count or an amount holds before its decimal part: a longer number is taken for a phone or account number. */
     private const MAX_AMOUNT_DIGITS = 9;
+    /** The paragraph separator: it ends a sentence part wherever it stands. */
+    private const PARAGRAPH = "\u{2029}";
     /** The words that say how to reach somebody, which a name of several words may not hold. */
     private const VALUE_CONTACT_WORDS = [
         'call', 'dial', 'text', 'sms', 'email', 'mail', 'message', 'dm', 'inbox', 'chat', 'whatsapp', 'telegram', 'instagram', 'facebook', 'messenger', 'twitter', 'tiktok',
@@ -76,6 +78,8 @@ final class Text
             'ends' => self::set('ends', Data::LINE_ENDS),
             'spaces' => self::set('spaces', Data::SPACES),
             'clause' => self::set('clause', Data::CLAUSE_ENDS),
+            'pauses' => self::set('pauses', Data::PAUSES),
+            'open' => self::set('open', Data::OPEN_WORDS),
             'question' => self::set('question', Data::QUESTION_MARKS),
             'commas' => self::set('commas', Data::COMMAS),
             'joiners' => self::set('joiners', Data::NUMBER_JOINERS),
@@ -83,6 +87,10 @@ final class Text
             'soft' => self::set('soft', Data::PLACEHOLDER_SOFT_SIGNS),
             'currencyWords' => self::set('currencyWords', Data::CURRENCY_WORDS),
             'prefixes' => self::set('prefixes', Data::CURRENCY_PREFIXES),
+            'quotes' => self::set('quotes', Data::QUOTES),
+            'wordJoiners' => self::set('wordJoiners', Data::WORD_JOINERS),
+            'numberDashes' => self::set('numberDashes', Data::NUMBER_DASHES),
+            'held' => self::set('held', Data::VALUE_HELD_WORDS),
             default => self::set('currency', Data::CURRENCY_SIGNS),
         };
 
@@ -150,14 +158,17 @@ final class Text
 
     /**
      * Folds a text for matching, one code point at a time, with the folding table and nothing else:
-     * 1. below U+0080, `A` to `Z` become `a` to `z`;
-     * 2. a code point of the table's `remove` ranges is dropped (invisible characters, direction marks, variation
-     *    selectors);
+     * 1. below U+007F, `A` to `Z` become `a` to `z`;
+     * 2. a code point of the table's `remove` ranges, or U+007F, is dropped (invisible characters, direction marks,
+     *    variation selectors, and the controls a screen draws nothing for);
      * 3. a Hangul syllable comes apart into its letters, by arithmetic;
      * 4. any other code point is replaced by what the table's `map` gives for it, or kept when it isn't there;
      * 5. in every run of marks, the marks are put in ascending order, so the order they were typed in doesn't matter.
+     *
+     * With `$apart`, a dropped code point that follows a word character leaves a space: the reading in which two
+     * words that an invisible character holds together are two words.
      */
-    public static function fold(string $value): string
+    public static function fold(string $value, bool $apart = false): string
     {
         if (null === self::$foldMap) {
             self::$foldMap = [];
@@ -168,10 +179,13 @@ final class Text
         $map = self::$foldMap;
         $out = [];
         foreach (self::codePoints($value) as $codePoint) {
-            if ($codePoint < 0x80) {
+            if ($codePoint < 0x7F) {
                 $out[] = $codePoint >= 0x41 && $codePoint <= 0x5A ? $codePoint + 0x20 : $codePoint;
-            } elseif (Bytes::inRanges($codePoint, Data::FOLD_REMOVE)) {
-                continue;
+            } elseif (0x7F === $codePoint || Bytes::inRanges($codePoint, Data::FOLD_REMOVE)) {
+                $last = $out[\count($out) - 1] ?? null;
+                if ($apart && null !== $last && self::isWordPoint($last)) {
+                    $out[] = 0x20;
+                }
             } elseif ($codePoint >= 0xAC00 && $codePoint <= 0xD7A3) {
                 $index = $codePoint - 0xAC00;
                 $out[] = 0x1100 + intdiv($index, 588);
@@ -208,6 +222,45 @@ final class Text
         }
 
         return self::text(array_values($out));
+    }
+
+    /** True for a code point that is part of a word in a folded text: `a` to `z`, a digit, or anything from U+0080 that isn't a separator. */
+    private static function isWordPoint(int $codePoint): bool
+    {
+        if ($codePoint < 0x80) {
+            return ($codePoint >= 0x61 && $codePoint <= 0x7A) || ($codePoint >= 0x30 && $codePoint <= 0x39);
+        }
+
+        return !Bytes::inRanges($codePoint, Data::SEPARATORS);
+    }
+
+    /**
+     * A text with its glued words set apart, before it is folded: a space where a small letter is followed by a
+     * capital ("EnterYourPIN"), and on both sides of the last capital of a run of capitals that a small letter
+     * follows ("PINcode", "PINCode"). A capital and a small letter are what the tables `capitals` and
+     * `small_letters` say, in every script and every style of letter.
+     */
+    public static function capitalsApart(string $value): string
+    {
+        $points = self::codePoints($value);
+        $upper = static fn(?int $point): bool => null !== $point && ($point < 0x80 ? $point >= 0x41 && $point <= 0x5A : Bytes::inRanges($point, Data::CAPITALS));
+        $lower = static fn(?int $point): bool => null !== $point && ($point < 0x80 ? $point >= 0x61 && $point <= 0x7A : Bytes::inRanges($point, Data::SMALL_LETTERS));
+        $out = '';
+        $count = \count($points);
+        for ($i = 0; $i < $count; ++$i) {
+            $point = $points[$i];
+            $isUpper = $upper($point);
+            $last = $isUpper && $upper($points[$i - 1] ?? null) && $lower($points[$i + 1] ?? null);
+            if ($isUpper && ($lower($points[$i - 1] ?? null) || $last)) {
+                $out .= ' ';
+            }
+            $out .= Bytes::fromCodePoint($point);
+            if ($last) {
+                $out .= ' ';
+            }
+        }
+
+        return $out;
     }
 
     /** A folded text without its marks. */
@@ -247,7 +300,13 @@ final class Text
     {
         $marks = false;
         $rightToLeft = false;
-        foreach (self::codePoints($value) as $codePoint) {
+        $controls = false;
+        $points = self::codePoints($value);
+        foreach ($points as $i => $codePoint) {
+            // A carriage return is a line end only with its line feed: by itself screens differ on it
+            if (0x0D === $codePoint ? 0x0A !== ($points[$i + 1] ?? null) : \in_array($codePoint, Data::LINE_CONTROLS, true)) {
+                $controls = true;
+            }
             if ($codePoint < 0x590) {
                 continue;
             }
@@ -261,7 +320,7 @@ final class Text
             }
         }
         if ($rightToLeft) {
-            return 'mixed';
+            return $controls ? 'refused' : 'mixed';
         }
 
         return $marks ? 'refused' : 'plain';
@@ -300,25 +359,15 @@ final class Text
         if (isset(self::$kinds[$codePoint])) {
             return self::$kinds[$codePoint];
         }
-        if (Data::LEFT_TO_RIGHT_MARK === $codePoint) {
-            $kind = self::LEFT;
-        } elseif (\in_array($codePoint, Data::RIGHT_TO_LEFT_MARKS, true) || Bytes::inRanges($codePoint, Data::RIGHT_TO_LEFT)) {
+        // By its bidirectional class and by nothing else: what a character is read as says nothing about where a
+        // screen puts it
+        $kind = self::NEUTRAL;
+        if (\in_array($codePoint, Data::RIGHT_TO_LEFT_MARKS, true) || Bytes::inRanges($codePoint, Data::RIGHT_TO_LEFT)) {
             $kind = self::RIGHT;
-        } else {
-            // By what it is read as: a letter of any script is set from the left, and so is a sign that is read as one
-            $letter = false;
-            $digits = true;
-            $any = false;
-            foreach (self::codePoints(self::fold(Bytes::fromCodePoint($codePoint))) as $point) {
-                $any = true;
-                if ($point < 0x30 || $point > 0x39) {
-                    $digits = false;
-                }
-                if (($point >= 0x61 && $point <= 0x7A) || ($point >= 0x80 && !Bytes::inRanges($point, Data::SEPARATORS) && !self::isMarkPoint($point))) {
-                    $letter = true;
-                }
-            }
-            $kind = !$any ? self::NEUTRAL : ($letter ? self::LEFT : ($digits ? self::DIGIT : self::NEUTRAL));
+        } elseif (Data::LEFT_TO_RIGHT_MARK === $codePoint || Bytes::inRanges($codePoint, Data::LEFT_TO_RIGHT)) {
+            $kind = self::LEFT;
+        } elseif (Bytes::inRanges($codePoint, Data::EUROPEAN_NUMBERS)) {
+            $kind = self::DIGIT;
         }
 
         return self::$kinds[$codePoint] = $kind;
@@ -352,7 +401,7 @@ final class Text
         $last = self::NEUTRAL === $first ? self::LEFT : $first;
         for ($i = 0; $i < $count; ++$i) {
             $point = $line[$i];
-            if ($i > 0 && $point >= 0x300 && self::isMarkPoint($point)) {
+            if ($i > 0 && $point >= 0x300 && Bytes::inRanges($point, Data::NONSPACING_MARKS)) {
                 $sides[$i] = $sides[$i - 1];
             } elseif (self::DIGIT === $sides[$i]) {
                 $sides[$i] = $last;
@@ -532,8 +581,16 @@ final class Text
             }
             $line = \array_slice($points, $start, $at - $start);
             ['segments' => $segments, 'first' => $first, 'parts' => $parts] = self::segmentsOf($line, $spans, $start);
-            $arrange = static function (bool $turn, bool $mirror) use ($segments, $parts, $line, $spans, $start): string {
-                $turned = $turn && $parts >= 2;
+            // A line of one part has nothing to put in another order but what stands around the part. A screen sets a
+            // line whose one part runs from the right from the right: what was sent before the part is shown after it
+            $alone = false;
+            foreach ($segments as $segment) {
+                if (1 === $parts && self::RIGHT === $segment['side']) {
+                    $alone = true;
+                }
+            }
+            $arrange = static function (bool $turn, bool $mirror) use ($segments, $parts, $line, $spans, $start, $alone): string {
+                $turned = $turn && ($parts >= 2 || ($mirror && $alone));
                 $out = '';
                 foreach ($turned ? array_reverse($segments) : $segments as $segment) {
                     $length = $segment['to'] - $segment['from'];
@@ -654,47 +711,69 @@ final class Text
      * - With `$latin` (the Latin reading): a word also ends where an ASCII letter or digit meets a letter of another
      *   script, and a word of one such letter is no word.
      * - A placeholder (`{campaign_name}`) is one word, which matches no entry: what a phone puts there is not known.
+     * - With `$digits`: a word also ends where a letter and a digit meet (`enter0your` is three words).
+     * - A pause (a hyphen, a dash, a bullet) ends a sentence part only as the first character of its line. A full
+     *   stop next to another full stop is a pause too. And nothing ends a sentence part directly after a word that
+     *   never ends one (`your`), with only spaces and line breaks between.
      *
      * @return list<WordToken>
      */
-    private static function tokens(string $folded, bool $keepSigns, bool $latin = false): array
+    private static function tokens(string $folded, bool $keepSigns, bool $latin = false, bool $digits = false): array
     {
         $chars = Bytes::chars($folded);
         $length = \count($chars);
         $out = [];
-        $current = '';
-        $foreign = false;
-        $pendingBreak = false;
-        $pendingComma = false;
-        $clauseStart = 0;
+        // What is being read: the word so far and what stood before it. `digit`: whether the last character of
+        // the word that is no mark was a digit; `afterWord`: nothing but spaces met since the last word; `seen`:
+        // the word characters met so far, and `wordStart` how many stood before the word being read
+        $state = ['current' => '', 'foreign' => false, 'pendingBreak' => false, 'pendingComma' => false, 'pendingPause' => false, 'clauseStart' => 0, 'digit' => null, 'afterWord' => false, 'seen' => 0, 'wordStart' => 0];
         $lineBreaks = 0;
+        // True until the first character of a line that is no space
+        $lineStart = true;
         for ($i = 0; $i < $length; ++$i) {
             $char = $chars[$i];
             $filled = '{' === $char ? self::placeholderAt($chars, $i) : null;
             if (null !== $filled) {
-                self::flushWord($out, $current, $foreign, $pendingBreak, $pendingComma, $clauseStart, $latin);
+                self::flushWord($out, $state, $latin);
                 $word = "{{$filled['name']}}";
                 $count = \count($out);
-                if ($pendingBreak) {
-                    $clauseStart = $count;
+                if ($state['pendingBreak']) {
+                    $state['clauseStart'] = $count;
                 }
-                $out[] = ['raw' => $word, 'bare' => $word, 'key' => $word, 'single' => false, 'breakBefore' => $pendingBreak && $count > 0, 'commaBefore' => $pendingComma && $count > 0, 'question' => false, 'placeholder' => $filled['name']];
-                $pendingBreak = false;
-                $pendingComma = false;
+                $out[] = ['raw' => $word, 'bare' => $word, 'key' => $word, 'single' => false, 'breakBefore' => $state['pendingBreak'] && $count > 0, 'commaBefore' => $state['pendingComma'] && $count > 0, 'question' => false, 'placeholder' => $filled['name'], 'offset' => $state['seen'], 'size' => 1, 'pauseBefore' => $state['pendingPause'] && $count > 0, 'cut' => false];
+                ++$state['seen'];
+                $state['pendingBreak'] = false;
+                $state['pendingComma'] = false;
+                $state['pendingPause'] = false;
                 $lineBreaks = 0;
+                $lineStart = false;
+                $state['afterWord'] = false;
                 $i = $filled['end'] - 1;
                 continue;
             }
             if (self::isWordChar($char)) {
                 if ($latin && !self::isMark($char)) {
                     $other = self::isForeign($char);
-                    if ('' !== $current && $other !== $foreign) {
-                        self::flushWord($out, $current, $foreign, $pendingBreak, $pendingComma, $clauseStart, $latin);
+                    if ('' !== $state['current'] && $other !== $state['foreign']) {
+                        self::flushWord($out, $state, $latin);
                     }
-                    $foreign = $other;
+                    $state['foreign'] = $other;
                 }
-                $current .= $char;
+                if ($digits && !self::isMark($char)) {
+                    // A letter after a digit, or a digit after a letter, starts a new word
+                    $now = self::isDigit($char);
+                    if ('' !== $state['current'] && null !== $state['digit'] && $state['digit'] !== $now) {
+                        self::flushWord($out, $state, $latin);
+                    }
+                    $state['digit'] = $now;
+                }
+                if ('' === $state['current']) {
+                    $state['wordStart'] = $state['seen'];
+                }
+                ++$state['seen'];
+                $state['current'] .= $char;
                 $lineBreaks = 0;
+                $lineStart = false;
                 continue;
             }
             if ($keepSigns && self::has('inner', $char) && self::isAsciiWord($chars[$i - 1] ?? null)) {
@@ -703,41 +782,69 @@ final class Text
                     ++$end;
                 }
                 if (self::isAsciiWord($chars[$end] ?? null)) {
-                    $current .= implode('', \array_slice($chars, $i, $end - $i));
+                    $state['current'] .= implode('', \array_slice($chars, $i, $end - $i));
                     $i = $end - 1;
                     continue;
                 }
             }
-            self::flushWord($out, $current, $foreign, $pendingBreak, $pendingComma, $clauseStart, $latin);
+            self::flushWord($out, $state, $latin);
+            // The last word is one that never ends a sentence, and nothing but spaces and line breaks came after it
+            $lastWord = $out[\count($out) - 1] ?? null;
+            $open = $state['afterWord'] && null !== $lastWord && self::has('open', $lastWord['bare']);
             if (self::has('lines', $char)) {
                 // A carriage return and its line feed are one line break
                 if (!("\n" === $char && "\r" === ($chars[$i - 1] ?? null))) {
                     ++$lineBreaks;
                 }
-                if ($lineBreaks >= 2) {
-                    $pendingBreak = true;
+                if ($lineBreaks >= 2 && !$open) {
+                    $state['pendingBreak'] = true;
                 }
+                // One line break is a space for a request ("Enter your", new line, "PIN"), and parts what is said for an excuse
+                $state['pendingPause'] = true;
+                $lineStart = true;
                 continue;
             }
             if (self::has('spaces', $char)) {
                 continue;
             }
             $lineBreaks = 0;
-            if (self::has('clause', $char) && !(self::isWordChar($chars[$i - 1] ?? null) && self::isWordChar($chars[$i + 1] ?? null))) {
-                $pendingBreak = true;
+            $state['afterWord'] = false;
+            $between = self::isWordChar($chars[$i - 1] ?? null) && self::isWordChar($chars[$i + 1] ?? null);
+            if (self::has('pauses', $char)) {
+                // A hyphen, a dash or a bullet starts an item of a list at the start of a line, and is a pause anywhere else
+                if ($lineStart && !$open) {
+                    $state['pendingBreak'] = true;
+                }
+                // Between two words that it does not join ("re-enter"), it parts what is said
+                if (!$between) {
+                    $state['pendingPause'] = true;
+                }
+                $lineStart = false;
+                continue;
+            }
+            $lineStart = false;
+            $ellipsis = '.' === $char && ('.' === ($chars[$i - 1] ?? null) || '.' === ($chars[$i + 1] ?? null));
+            // Directly between two word characters a mark ends nothing (`3.5`, `your.pin`); a paragraph separator does
+            if (self::has('clause', $char) && !($between && self::PARAGRAPH !== $char) && !$ellipsis && !$open) {
+                $state['pendingBreak'] = true;
                 if (self::has('question', $char)) {
                     $count = \count($out);
-                    for ($j = $clauseStart; $j < $count; ++$j) {
+                    for ($j = $state['clauseStart']; $j < $count; ++$j) {
                         $token = $out[$j];
                         $token['question'] = true;
                         $out[$j] = $token;
                     }
                 }
             } elseif (self::has('commas', $char)) {
-                $pendingComma = true;
+                $state['pendingComma'] = true;
+            } elseif (!self::has('quotes', $char) && !($between && self::has('wordJoiners', $char))) {
+                // Anything else that stands between two words parts what is said: a mark that ends nothing, a colon, a
+                // bracket, a symbol. A request is read across it, an excuse is not. A quotation mark parts nothing, and
+                // neither does a colon or a slash inside a word (`12:30`, `and/or`)
+                $state['pendingPause'] = true;
             }
         }
-        self::flushWord($out, $current, $foreign, $pendingBreak, $pendingComma, $clauseStart, $latin);
+        self::flushWord($out, $state, $latin);
 
         return $out;
     }
@@ -746,33 +853,46 @@ final class Text
      * Ends the word being read, if any, and adds it with what stood before it. A word of marks only is no word, and
      * in the Latin reading neither is a word of one letter of another script.
      *
-     * @param list<WordToken> $out
+     * @param list<WordToken>                                                                                                                                                         $out
+     * @param array{current: string, foreign: bool, pendingBreak: bool, pendingComma: bool, pendingPause: bool, clauseStart: int, digit: ?bool, afterWord: bool, seen: int, wordStart: int} $state
      */
-    private static function flushWord(array &$out, string &$current, bool $foreign, bool &$pendingBreak, bool &$pendingComma, int &$clauseStart, bool $latin): void
+    private static function flushWord(array &$out, array &$state, bool $latin): void
     {
+        $current = $state['current'];
         if ('' === $current) {
             return;
         }
         $bare = self::withoutMarks($current);
-        if ('' !== $bare && !($latin && $foreign && 1 === Bytes::codePointLength($bare))) {
+        if ('' !== $bare && !($latin && $state['foreign'] && 1 === Bytes::codePointLength($bare))) {
             $count = \count($out);
-            if ($pendingBreak) {
-                $clauseStart = $count;
+            if ($state['pendingBreak']) {
+                $state['clauseStart'] = $count;
             }
             $out[] = [
                 'raw' => $current,
                 'bare' => $bare,
                 'key' => self::skeleton($bare),
                 'single' => self::isAsciiWord($bare),
-                'breakBefore' => $pendingBreak && $count > 0,
-                'commaBefore' => $pendingComma && $count > 0,
+                'breakBefore' => $state['pendingBreak'] && $count > 0,
+                'commaBefore' => $state['pendingComma'] && $count > 0,
                 'question' => false,
                 'placeholder' => null,
+                'offset' => $state['wordStart'],
+                'size' => $state['seen'] - $state['wordStart'],
+                'pauseBefore' => $state['pendingPause'] && $count > 0,
+                'cut' => false,
             ];
-            $pendingBreak = false;
-            $pendingComma = false;
+            $state['pendingBreak'] = false;
+            $state['pendingComma'] = false;
+            $state['pendingPause'] = false;
+            $state['afterWord'] = true;
+        } else {
+            // A word that is left out stands between its neighbours like a sign
+            $state['afterWord'] = false;
+            $state['pendingPause'] = true;
         }
-        $current = '';
+        $state['current'] = '';
+        $state['digit'] = null;
     }
 
     /**
@@ -816,6 +936,8 @@ final class Text
             $first['bare'] = $bare;
             $first['key'] = self::skeleton($bare);
             $first['single'] = false;
+            $last = $run[\count($run) - 1];
+            $first['size'] = $last['offset'] + $last['size'] - $first['offset'];
             $out[] = $first;
             $joined = true;
         } else {
@@ -839,15 +961,23 @@ final class Text
         $kept = self::tokens($folded, true, $latin);
         $base = [$kept];
         $signs = false;
+        $lettersAndDigits = false;
         foreach ($kept as $token) {
             foreach (Data::INNER_SIGNS as $sign) {
                 if (str_contains($token['raw'], $sign)) {
                     $signs = true;
                 }
             }
+            if (null === $token['placeholder'] && 1 === preg_match('/[0-9]/', $token['bare']) && 1 === preg_match('/[^0-9]/', $token['bare'])) {
+                $lettersAndDigits = true;
+            }
         }
         if ($signs) {
             $base[] = self::tokens($folded, false, $latin);
+        }
+        // A word of letters and digits is also read with a word ending wherever the two meet ("enter0your")
+        if ($lettersAndDigits) {
+            $base[] = self::tokens($folded, false, $latin, true);
         }
         foreach ($base as $stream) {
             $into[] = $stream;
@@ -888,20 +1018,76 @@ final class Text
             return $prepared->streams;
         }
         $streams = [];
-        self::readingsOf($prepared->folded, false, $streams);
-        if ('mixed' === $prepared->direction) {
-            $orders = self::ordersOf($prepared);
-            foreach ($orders['fromLeft'] as $folded) {
-                self::readingsOf($folded, true, $streams);
-            }
-            foreach ($orders['fromRight'] as $folded) {
-                self::readingsOf($folded, false, $streams);
-            }
-        } elseif (self::hasForeign($prepared->folded)) {
-            self::readingsOf($prepared->folded, true, $streams);
+        // Which order of the text each reading reads: the same words stand at the same place in every reading of one order
+        $families = [];
+        $mixed = 'mixed' === $prepared->direction;
+        $texts = [['folded' => $prepared->folded, 'orders' => $mixed ? self::ordersOf($prepared) : null]];
+        // The same text with its glued words set apart: at a capital, and where an invisible character stands
+        $apart = self::capitalsApart($prepared->value);
+        $foldedApart = self::fold($apart, true);
+        if ($foldedApart !== $prepared->folded) {
+            $texts[] = ['folded' => $foldedApart, 'orders' => $mixed ? self::foldedOrders($apart, true) : null];
         }
+        $read = static function (string $folded, bool $latin, string $family) use (&$streams, &$families): void {
+            self::readingsOf($folded, $latin, $streams);
+            while (\count($families) < \count($streams)) {
+                $families[] = $family;
+            }
+        };
+        foreach ($texts as $item) {
+            $read($item['folded'], false, 'sent');
+            if (null !== $item['orders']) {
+                foreach ($item['orders']['fromLeft'] as $index => $folded) {
+                    $read($folded, true, "left {$index}");
+                }
+                foreach ($item['orders']['fromRight'] as $index => $folded) {
+                    $read($folded, false, "right {$index}");
+                }
+            } elseif (self::hasForeign($item['folded'])) {
+                $read($item['folded'], true, 'sent');
+            }
+        }
+        // The first reading of each order says which words a reader sees: a word of a later reading that it doesn't
+        // cut the same way was made by that reading
+        $firsts = [];
+        $cuts = [];
+        foreach ($streams as $index => $stream) {
+            $family = $families[$index] ?? 'sent';
+            if (!isset($cuts[$family])) {
+                $cuts[$family] = [];
+                foreach ($stream as $token) {
+                    $cuts[$family]["{$token['offset']}:{$token['size']}"] = true;
+                }
+                $firsts[$family] = $index;
+                continue;
+            }
+            foreach ($stream as $at => $token) {
+                if (!isset($cuts[$family]["{$token['offset']}:{$token['size']}"])) {
+                    $token['cut'] = true;
+                    $stream[$at] = $token;
+                }
+            }
+            $streams[$index] = $stream;
+        }
+        $prepared->families = $families;
+        $prepared->firsts = $firsts;
 
         return $prepared->streams = $streams;
+    }
+
+    /**
+     * The orders a screen shows a text in, each folded.
+     *
+     * @return DisplayOrders
+     */
+    private static function foldedOrders(string $value, bool $apart): array
+    {
+        $orders = self::displayOrders($value);
+
+        return [
+            'fromLeft' => array_map(static fn(string $item): string => self::fold($item, $apart), $orders['fromLeft']),
+            'fromRight' => array_map(static fn(string $item): string => self::fold($item, $apart), $orders['fromRight']),
+        ];
     }
 
     /**
@@ -911,16 +1097,7 @@ final class Text
      */
     private static function ordersOf(PreparedText $prepared): array
     {
-        if (null === $prepared->orders) {
-            if ('mixed' !== $prepared->direction) {
-                $prepared->orders = ['fromLeft' => [], 'fromRight' => []];
-            } else {
-                $orders = self::displayOrders($prepared->value);
-                $prepared->orders = ['fromLeft' => array_map(self::fold(...), $orders['fromLeft']), 'fromRight' => array_map(self::fold(...), $orders['fromRight'])];
-            }
-        }
-
-        return $prepared->orders;
+        return $prepared->orders ??= 'mixed' === $prepared->direction ? self::foldedOrders($prepared->value, false) : ['fromLeft' => [], 'fromRight' => []];
     }
 
     /** A text folded once, for the three rules that look at it. */
@@ -1209,7 +1386,7 @@ final class Text
      */
     private static function inSet(array $set, ?array $token): bool
     {
-        return null !== $token && (isset($set['bares'][$token['bare']]) || isset($set['raws'][$token['raw']]));
+        return null !== $token && !$token['cut'] && (isset($set['bares'][$token['bare']]) || isset($set['raws'][$token['raw']]));
     }
 
     /**
@@ -1226,7 +1403,8 @@ final class Text
         }
         for ($j = 0; $j < $count; ++$j) {
             $token = $stream[$at + $j];
-            if ($j > 0 && $token['breakBefore']) {
+            // A word that the reading made is none of them
+            if ($token['cut'] || ($j > 0 && $token['breakBefore'])) {
                 return false;
             }
             if ('exact' === $item['kind'] ? $token['raw'] !== $item['raws'][$j] : $token['bare'] !== $item['bares'][$j]) {
@@ -1257,14 +1435,16 @@ final class Text
     }
 
     /**
-     * The ranges of words that stand inside an allowed phrase.
+     * Where the allowed phrases stand in the first reading of an order: for each match, the place of its first
+     * character and the place after its last. Allowed phrases are looked for in that reading and in no other: it
+     * is the one that cuts the text where a reader sees it cut.
      *
      * @param list<WordToken> $stream
      * @param WordList        $list
      *
      * @return list<array{0: int, 1: int}>
      */
-    private static function allowedRanges(array $stream, array $list): array
+    private static function allowedPlaces(array $stream, array $list): array
     {
         $covered = [];
         $length = \count($stream);
@@ -1274,20 +1454,47 @@ final class Text
             }
             $count = \count($phrase['bares']);
             for ($i = 0; $i + $count <= $length; ++$i) {
-                if (self::strictAt($stream, $i, $phrase)) {
-                    $covered[] = [$i, $i + $count];
+                if (!self::strictAt($stream, $i, $phrase)) {
+                    continue;
                 }
+                $last = $stream[$i + $count - 1];
+                $covered[] = [$stream[$i]['offset'], $last['offset'] + $last['size']];
             }
         }
 
         return $covered;
     }
 
-    /** @param list<array{0: int, 1: int}> $covered */
-    private static function inside(int $from, int $to, array $covered): bool
+    /**
+     * The allowed places of the order a reading reads, made when first asked for.
+     *
+     * @param list<list<WordToken>>                       $streams
+     * @param WordList                                    $list
+     * @param array<string, list<array{0: int, 1: int}>>  $made
+     *
+     * @return list<array{0: int, 1: int}>
+     */
+    private static function placesOf(PreparedText $text, array $streams, array $list, string $family, array &$made): array
     {
-        foreach ($covered as [$low, $high]) {
-            if ($from >= $low && $to <= $high) {
+        return $made[$family] ??= self::allowedPlaces($streams[$text->firsts[$family] ?? 0] ?? [], $list);
+    }
+
+    /**
+     * True when the words from `$from` up to `$to` of a reading stand inside one match of an allowed phrase.
+     *
+     * @param list<WordToken>             $stream
+     * @param list<array{0: int, 1: int}> $covered
+     */
+    private static function inside(array $stream, int $from, int $to, array $covered): bool
+    {
+        if ([] === $covered || $to <= $from) {
+            return false;
+        }
+        $low = $stream[$from]['offset'];
+        $last = $stream[$to - 1];
+        $high = $last['offset'] + $last['size'];
+        foreach ($covered as [$start, $end]) {
+            if ($low >= $start && $high <= $end) {
                 return true;
             }
         }
@@ -1308,10 +1515,13 @@ final class Text
         if ([] === $list['blockedOrder']) {
             return [];
         }
-        $streams = self::streamsOf(self::prepared($value));
+        $text = self::prepared($value);
+        $streams = self::streamsOf($text);
+        // An occurrence counts unless its words stand inside an allowed phrase of the first reading of its order
+        $made = [];
         $hit = [];
-        foreach ($streams as $stream) {
-            $covered = self::allowedRanges($stream, $list);
+        foreach ($streams as $index => $stream) {
+            $covered = self::placesOf($text, $streams, $list, $text->families[$index] ?? 'sent', $made);
             $length = \count($stream);
             for ($at = 0; $at < $length; ++$at) {
                 foreach (self::candidates($list['blocked'], $stream, $at, true) as $place) {
@@ -1320,7 +1530,7 @@ final class Text
                         continue;
                     }
                     $end = self::wordsEnd($stream, $at, $item, true);
-                    if ($end >= 0 && !self::inside($at, $end, $covered)) {
+                    if ($end >= 0 && !self::inside($stream, $at, $end, $covered)) {
                         $hit[$item['id']] = true;
                     }
                 }
@@ -1484,7 +1694,13 @@ final class Text
                 'announcing' => self::wordSet($words['announcing']),
                 'hostile' => self::wordSet($words['hostile']),
                 'neutral' => self::wordSet($words['neutral']),
-                'warnings' => self::wordSet($words['warnings']),
+                'warnings' => self::spaced(self::entries($words['warnings'])),
+                'cautions' => self::wordSet($words['cautions']),
+                'reaching' => self::wordSet($words['reaching']),
+                'posing' => self::spaced(self::entries($words['posing'])),
+                'thirdPerson' => self::wordSet($words['thirdPerson']),
+                'demonstratives' => self::wordSet($words['demonstratives']),
+                'relatives' => self::wordSet($words['relatives']),
                 'verdicts' => self::wordSet($words['verdicts']),
                 'being' => self::wordSet($words['being']),
                 'articles' => self::wordSet($words['articles']),
@@ -1565,6 +1781,30 @@ final class Text
     }
 
     /**
+     * True when the request entry that starts at `$start` is not the last of a list: a comma and another request
+     * entry follow it, or a word of `conjunctions` and another request entry.
+     *
+     * @param Group           $group
+     * @param list<WordToken> $stream
+     * @param Requests        $requests
+     */
+    private static function listed(array $group, array $stream, int $start, array $requests): bool
+    {
+        $end = $requests['ends'][$start] ?? 0;
+        $after = $stream[$end] ?? null;
+        if ($end <= 0 || null === $after || $after['breakBefore']) {
+            return false;
+        }
+        if (self::inSet($group['conjunctions'], $after)) {
+            $following = $stream[$end + 1] ?? null;
+
+            return null !== $following && !$following['breakBefore'] && ($requests['ends'][$end + 1] ?? 0) > 0;
+        }
+
+        return $after['commaBefore'] && ($requests['ends'][$end] ?? 0) > 0;
+    }
+
+    /**
      * Where a negation that reaches the word at `$at` starts, or -1. Going left from the word, inside its sentence
      * part, a negation must be reached through the words of one verb group: auxiliaries; a linked word when what
      * follows it, after any more of them and any particles, is a word of `to` or of `conjunctions`; a conjunction
@@ -1588,8 +1828,13 @@ final class Text
             }
             $start = self::negationEnding($group, $stream, $i);
             $entryStart = $requests['startOf'][$i] ?? -1;
-            $coordinated = $entryStart >= 0 && ($next['commaBefore'] || self::inSet($group['conjunctions'], $next));
-            if ($next['commaBefore'] && !$coordinated && !($start >= 0 && self::inSet($group['emphasis'], $next))) {
+            // A comma after a request entry is crossed only into a list: the entry after the comma is itself followed
+            // by a comma or a conjunction and one more entry ("never share, send or give"). In "do not share, enter
+            // your PIN" what follows the comma is a sentence of its own
+            $coordinated = $entryStart >= 0 && ($next['commaBefore'] ? self::listed($group, $stream, $i + 1, $requests) : self::inSet($group['conjunctions'], $next));
+            // Two verbs of reaching somebody are one list too: "never call, text or email you to ask"
+            $reaching = self::inSet($group['linked'], $current) && self::inSet($group['linked'], $next);
+            if ($next['commaBefore'] && !$coordinated && !$reaching && !($start >= 0 && self::inSet($group['emphasis'], $next))) {
                 return -1;
             }
             if ($start >= 0) {
@@ -1614,7 +1859,7 @@ final class Text
                     continue;
                 }
             }
-            if (self::inSet($group['conjunctions'], $current) && (($requests['ends'][$i + 1] ?? 0) > 0 || self::inSet($group['ask'], $next))) {
+            if (self::inSet($group['conjunctions'], $current) && (($requests['ends'][$i + 1] ?? 0) > 0 || self::inSet($group['ask'], $next) || self::inSet($group['linked'], $next))) {
                 --$i;
                 continue;
             }
@@ -1717,56 +1962,264 @@ final class Text
     }
 
     /**
-     * True when a warning stands in the words `$from` up to `$to`: a word of `warnings` with no negation before it
-     * among these words; a word of `verdicts` directly after a word of `being`, or after one and a word of
-     * `articles` ("it is a scam"); or a negation followed by a word of `refusals`, with at most two auxiliaries and
-     * softeners between them and no comma.
+     * One past the last word of the entry of `$list` that stands at `$at`, inside one sentence part and with no
+     * comma in it; else -1.
+     *
+     * @param list<WordToken> $stream
+     * @param list<Entry>     $list
+     */
+    private static function entryAt(array $stream, int $at, array $list): int
+    {
+        foreach ($list as $item) {
+            if (!self::strictAt($stream, $at, $item)) {
+                continue;
+            }
+            $comma = false;
+            $count = \count($item['bares']);
+            for ($j = 1; $j < $count; ++$j) {
+                if ($stream[$at + $j]['commaBefore']) {
+                    $comma = true;
+                }
+            }
+            if (!$comma) {
+                return $at + $count;
+            }
+        }
+
+        return -1;
+    }
+
+    /**
+     * Where the entry of `$list` that ends on the word at `$end` starts, with no comma in it; else -1.
+     *
+     * @param list<WordToken> $stream
+     * @param list<Entry>     $list
+     */
+    private static function entryEnding(array $stream, int $end, array $list): int
+    {
+        foreach ($list as $item) {
+            $start = $end - \count($item['bares']) + 1;
+            if ($start >= 0 && self::entryAt($stream, $start, [$item]) === $end + 1) {
+                return $start;
+            }
+        }
+
+        return -1;
+    }
+
+    /**
+     * True when the words `$from` and `$to` stand in one sentence part with no comma between them (`$from` before `$to`).
+     *
+     * @param list<WordToken> $stream
+     */
+    private static function together(array $stream, int $from, int $to): bool
+    {
+        if ($from < 0 || $to >= \count($stream)) {
+            return false;
+        }
+        for ($j = $from + 1; $j <= $to; ++$j) {
+            if ($stream[$j]['breakBefore'] || $stream[$j]['commaBefore']) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /**
+     * True when a negation ends directly before the word at `$at`, with at most two auxiliaries or softeners between.
      *
      * @param Group           $group
      * @param list<WordToken> $stream
      */
-    private static function warningIn(array $group, array $stream, int $from, int $to): bool
+    private static function negationJustBefore(array $group, array $stream, int $at): bool
     {
-        $negation = false;
-        $length = \count($stream);
-        $first = max(0, $from);
-        $open = static fn(int $index): bool => $index < $length && !$stream[$index]['breakBefore'] && !$stream[$index]['commaBefore'];
-        for ($i = $first; $i < $to && $i < $length; ++$i) {
-            $token = $stream[$i];
-            if (self::inSet($group['warnings'], $token) && !$negation) {
+        $i = $at - 1;
+        for ($passed = 0; $passed <= 2 && $i >= 0 && self::together($stream, $i, $at); ++$passed) {
+            if (self::negationEnding($group, $stream, $i) >= 0) {
                 return true;
             }
-            if (self::inSet($group['verdicts'], $token) && $i > $first && !$token['breakBefore'] && !$token['commaBefore']) {
-                $one = $stream[$i - 1];
-                if (self::inSet($group['being'], $one)) {
-                    return true;
-                }
-                if (self::inSet($group['articles'], $one) && $i - 1 > $first && !$one['breakBefore'] && !$one['commaBefore'] && self::inSet($group['being'], $stream[$i - 2])) {
-                    return true;
-                }
+            if (!self::inSet($group['auxiliaries'], $stream[$i]) && !self::inSet($group['softeners'], $stream[$i])) {
+                return false;
             }
-            foreach ($group['negations'] as $entry) {
-                if (!self::strictAt($stream, $i, $entry)) {
-                    continue;
-                }
-                $negation = true;
-                $next = $i + \count($entry['bares']);
-                for ($passed = 0; $passed < 2 && $open($next) && (self::inSet($group['auxiliaries'], $stream[$next]) || self::inSet($group['softeners'], $stream[$next])); ++$passed) {
-                    ++$next;
-                }
-                if ($open($next) && self::inSet($group['refusals'], $stream[$next])) {
-                    return true;
-                }
-            }
+            --$i;
         }
 
         return false;
     }
 
     /**
-     * True when the hostile word at `$subject` is the one who asks with the word at `$ask`: between them stand
-     * only auxiliaries, and then, at most, a verb of its own (a word of `neutral`) with up to three more words
-     * and a conjunction directly before the asking word; no comma stands anywhere between.
+     * Where a telling-off that ends on the word at `$end` starts, or -1: an entry of `warnings` ("report", "hang
+     * up") with no negation before it, or a negation followed by a word of `refusals` ("do not reply").
+     *
+     * @param Group           $group
+     * @param list<WordToken> $stream
+     */
+    private static function tellingEnding(array $group, array $stream, int $end): int
+    {
+        $start = self::entryEnding($stream, $end, $group['warnings']);
+        if ($start >= 0) {
+            return self::negationJustBefore($group, $stream, $start) ? -1 : $start;
+        }
+        if (self::inSet($group['refusals'], $stream[$end] ?? null) && self::negationJustBefore($group, $stream, $end)) {
+            return $end;
+        }
+
+        return -1;
+    }
+
+    /**
+     * One past a verdict that starts at `$at`: a word of `being`, perhaps a word of `articles`, a word of `verdicts`
+     * ("is a scam"); or a word of `being`, a negation and the sender ("is not us"). Else -1.
+     *
+     * @param Group           $group
+     * @param list<WordToken> $stream
+     */
+    private static function verdictAt(array $group, array $stream, int $at): int
+    {
+        if (!self::inSet($group['being'], $stream[$at] ?? null)) {
+            return -1;
+        }
+        $next = $at + 1;
+        if (!self::together($stream, $at, $next)) {
+            return -1;
+        }
+        if (self::negationEnding($group, $stream, $next) === $next) {
+            return self::together($stream, $next, $next + 1) && self::inSet($group['firstPerson'], $stream[$next + 1] ?? null) ? $next + 2 : -1;
+        }
+        if (self::inSet($group['articles'], $stream[$next] ?? null)) {
+            ++$next;
+        }
+
+        return self::together($stream, $at, $next) && self::inSet($group['verdicts'], $stream[$next] ?? null) ? $next + 1 : -1;
+    }
+
+    /**
+     * True when a warning stands before the one who asks, at `$subject`, and is about it: a telling-off or a caution,
+     * then at most two determiners, articles and prepositions ("ignore any message", "beware of calls"); or, before a
+     * condition that stands directly before the subject, a verdict ("it is a scam if someone …") or a telling-off
+     * with at most one pronoun or object after it ("hang up if anyone …"). No comma and no sentence end stands
+     * anywhere between.
+     *
+     * @param Group           $group
+     * @param list<WordToken> $stream
+     */
+    private static function warnedBefore(array $group, array $stream, int $subject): bool
+    {
+        $i = $subject - 1;
+        $article = $i >= 0 && (self::inSet($group['articles'], $stream[$i]) || self::inSet($group['determiners'], $stream[$i]));
+        // "… if a caller asks", "… when someone asks"
+        $condition = self::entryEnding($stream, $article ? $i - 1 : $i, $group['conditions']);
+        if ($condition >= 0 && self::together($stream, $condition, $subject)) {
+            $before = $condition - 1;
+            if ($before < 0 || !self::together($stream, $before, $condition)) {
+                return false;
+            }
+            // "it is a scam if", "that's fraud when"
+            for ($from = $before - 2; $from <= $before; ++$from) {
+                if ($from >= 0 && self::verdictAt($group, $stream, $from) === $before + 1) {
+                    return true;
+                }
+            }
+            if (self::inSet($group['pronouns'], $stream[$before]) || self::inSet($group['objects'], $stream[$before])) {
+                --$before;
+            }
+
+            return $before >= 0 && self::together($stream, $before, $condition) && self::tellingEnding($group, $stream, $before) >= 0;
+        }
+        for ($passed = 0; $passed < 2 && $i >= 0 && (self::inSet($group['determiners'], $stream[$i]) || self::inSet($group['articles'], $stream[$i]) || self::inSet($group['prepositions'], $stream[$i])); ++$passed) {
+            --$i;
+        }
+        if ($i < 0 || !self::together($stream, $i, $subject)) {
+            return false;
+        }
+
+        return self::tellingEnding($group, $stream, $i) >= 0 || (self::inSet($group['cautions'], $stream[$i]) && !self::negationJustBefore($group, $stream, $i));
+    }
+
+    /**
+     * True when a warning follows the request whose secret ends before `$secretEnd`: a verdict directly after the
+     * secret ("… is a scam"), or the clause after the next comma or sentence end, when it is a verdict (with or
+     * without a pronoun before it); a telling-off at its start with after it nothing, a pronoun or object, the one
+     * who asks again, a conjunction, or a preposition and one of those; a caution that ends its sentence part; or a
+     * refusal (a negation and a word of `refusals`) with at most three more words in its clause. Softeners at the
+     * start of the clause are passed over.
+     *
+     * @param Group           $group
+     * @param list<WordToken> $stream
+     */
+    private static function warnedAfter(array $group, array $stream, int $secretEnd): bool
+    {
+        $length = \count($stream);
+        if ($secretEnd < $length && self::together($stream, $secretEnd - 1, $secretEnd) && self::verdictAt($group, $stream, $secretEnd) >= 0) {
+            return true;
+        }
+        $at = $secretEnd;
+        while ($at < $length && $at < $secretEnd + Data::WARNING_REACH && !$stream[$at]['commaBefore'] && !$stream[$at]['breakBefore']) {
+            ++$at;
+        }
+        if ($at >= $length || $at >= $secretEnd + Data::WARNING_REACH) {
+            return false;
+        }
+        $inClause = static fn(int $index): bool => $index < $length && self::together($stream, $at, $index);
+        while ($inClause($at + 1) && self::inSet($group['softeners'], $stream[$at])) {
+            ++$at;
+        }
+        // "it's a scam", "is fraud"
+        if (self::verdictAt($group, $stream, $at) >= 0 || (self::inSet($group['pronouns'], $stream[$at]) && $inClause($at + 1) && self::verdictAt($group, $stream, $at + 1) >= 0)) {
+            return true;
+        }
+        // "be careful.", "beware."
+        $caution = self::inSet($group['being'], $stream[$at]) && $inClause($at + 1) ? $at + 1 : $at;
+        if (self::inSet($group['cautions'], $stream[$caution])) {
+            return $caution + 1 === $length || $stream[$caution + 1]['breakBefore'];
+        }
+        // "report it", "do not respond", "hang up on them"
+        $end = self::entryAt($stream, $at, $group['warnings']);
+        if ($end < 0) {
+            $start = $at;
+            if ($inClause($start + 1) && self::inSet($group['secondPerson'], $stream[$start])) {
+                ++$start;
+            }
+            for ($passed = 0; $passed < 2 && $inClause($start + 1) && self::inSet($group['auxiliaries'], $stream[$start]); ++$passed) {
+                ++$start;
+            }
+            $negation = self::entryAt($stream, $start, $group['negations']);
+            if ($negation < 0) {
+                return false;
+            }
+            $next = $negation;
+            for ($passed = 0; $passed < 2 && $inClause($next) && !self::inSet($group['refusals'], $stream[$next]) && (self::inSet($group['auxiliaries'], $stream[$next]) || self::inSet($group['softeners'], $stream[$next])); ++$passed) {
+                ++$next;
+            }
+            if (!$inClause($next) || !self::inSet($group['refusals'], $stream[$next])) {
+                return false;
+            }
+
+            // What follows the refusal in its clause is short: "it", "it with anyone", "to such calls"
+            return !$inClause($next + 4);
+        }
+        if (!$inClause($end)) {
+            return true;
+        }
+        if (self::inSet($group['prepositions'], $stream[$end]) && $inClause($end + 1)) {
+            ++$end;
+        }
+        $word = $stream[$end];
+        if (self::inSet($group['pronouns'], $word) || self::inSet($group['objects'], $word) || self::inSet($group['conjunctions'], $word) || self::inSet($group['neutral'], $word) || self::inSet($group['firstPerson'], $word)) {
+            return true;
+        }
+
+        // "ignore the call"; in French the pronoun is written like the article, and ends the clause ("signalez-le")
+        return (self::inSet($group['determiners'], $word) || self::inSet($group['articles'], $word)) && (!$inClause($end + 1) || self::inSet($group['neutral'], $stream[$end + 1] ?? null));
+    }
+
+    /**
+     * True when the hostile one at `$subject` is the one who asks with the word at `$ask`. Between them stand only
+     * auxiliaries; or those, then a verb of its own (a word of `reaching`, `posing` or `neutral`), at most six more
+     * words, and then the asking word, which is a word of `askingForms` or has a conjunction or a word of
+     * `relatives` directly before it. No comma stands anywhere between, and none of the six words is the sender's,
+     * unless the verb is a word of `posing` ("pretend to be us").
      *
      * @param Group           $group
      * @param list<WordToken> $stream
@@ -1785,12 +2238,24 @@ final class Text
         if ($k === $ask) {
             return true;
         }
-        if (!self::inSet($group['neutral'], $stream[$k]) || !self::inSet($group['conjunctions'], $stream[$ask - 1]) || $ask - 1 - ($k + 1) > 3) {
+        $posing = self::entryAt($stream, $k, $group['posing']) >= 0;
+        if (!$posing && !self::inSet($group['reaching'], $stream[$k]) && !self::inSet($group['neutral'], $stream[$k])) {
             return false;
         }
-        for ($j = $k + 1; $j < $ask - 1; ++$j) {
-            if (self::inSet($group['firstPerson'], $stream[$j])) {
-                return false;
+        $joined = self::inSet($group['conjunctions'], $stream[$ask - 1] ?? null) || self::inSet($group['relatives'], $stream[$ask - 1] ?? null);
+        // Somebody who pretends is known for what he is, whatever word he asks with
+        if (!$joined && !$posing && !self::inSet($group['askingForms'], $stream[$ask])) {
+            return false;
+        }
+        $until = $joined ? $ask - 1 : $ask;
+        if ($until - ($k + 1) > 6) {
+            return false;
+        }
+        if (!$posing) {
+            for ($j = $k + 1; $j < $until; ++$j) {
+                if (self::inSet($group['firstPerson'], $stream[$j])) {
+                    return false;
+                }
             }
         }
 
@@ -1853,47 +2318,72 @@ final class Text
         // Who asks: looked for up to `report_reach` words left of the asking word. The asking word itself may say
         // that somebody will ask ("demandera")
         $announced = self::inSet($group['announcing'], $stream[$ask]);
-        $length = \count($stream);
         for ($j = $ask - 1; $j >= 0 && $j >= $ask - Data::REPORT_REACH; --$j) {
             $token = $stream[$j];
-            if ($stream[$j + 1]['breakBefore'] || self::inSet($group['firstPerson'], $token)) {
+            if ($stream[$j + 1]['breakBefore']) {
                 return false;
+            }
+            if (self::inSet($group['firstPerson'], $token)) {
+                // The sender, as the one somebody pretends to be: "pretend to be us", "claiming to be from our team"
+                $k = $j - 1;
+                $start = -1;
+                for ($passed = 0; $passed <= 3 && $k >= 0 && self::together($stream, $k, $j); ++$passed) {
+                    $start = self::entryEnding($stream, $k, $group['posing']);
+                    if ($start >= 0 || !(self::inSet($group['to'], $stream[$k]) || self::inSet($group['being'], $stream[$k]) || self::inSet($group['prepositions'], $stream[$k]))) {
+                        break;
+                    }
+                    --$k;
+                }
+                if ($start < 0) {
+                    return false;
+                }
+                $j = $start + 1;
+                continue;
             }
             if (self::inSet($group['announcing'], $token)) {
                 $announced = true;
             }
-            if (self::inSet($group['hostile'], $token)) {
+            $before = $j > 0 && !$token['breakBefore'] ? $stream[$j - 1] : null;
+            // Somebody who pretends is a hostile one: "someone pretending to be from PayEase"
+            $pretender = self::inSet($group['neutral'], $token) && self::together($stream, $j, $j + 1) && self::entryAt($stream, $j + 1, $group['posing']) >= 0;
+            if (self::inSet($group['hostile'], $token) || $pretender) {
                 if (self::asksWith($group, $stream, $j, $ask)) {
                     return true;
                 }
                 continue;
             }
-            if (!self::inSet($group['neutral'], $token)) {
-                continue;
-            }
-            // Right after an auxiliary it is a verb ("may call", "will text"), and who asks stands further left
-            if ($j > 0 && !$token['breakBefore'] && self::inSet($group['auxiliaries'], $stream[$j - 1])) {
-                continue;
+            // "they", "it" directly after a condition are whoever it may be: "if they ask for your PIN, …"
+            $whoever = self::inSet($group['thirdPerson'], $token) && null !== $before && !$token['commaBefore'] && self::entryEnding($stream, $j - 1, $group['conditions']) >= 0;
+            if (!$whoever) {
+                if (!self::inSet($group['neutral'], $token)) {
+                    continue;
+                }
+                // Right after a verb of its own group, or after the hostile one, it is a verb ("may call", "scammers
+                // call and ask"), and who asks stands further left. After a word of `to` it is what the verb is about
+                if (null !== $before && ((self::inSet($group['auxiliaries'], $before) && !self::inSet($group['to'], $before)) || self::inSet($group['hostile'], $before))) {
+                    continue;
+                }
+                // Right after a verb of reaching somebody it is what somebody sends, and who sends it stands further left
+                if (null !== $before && self::inSet($group['reaching'], $before)) {
+                    continue;
+                }
+                // The sender's own: "our caller", "this message"
+                if (null !== $before && (self::inSet($group['firstPerson'], $before) || self::inSet($group['demonstratives'], $before))) {
+                    return false;
+                }
             }
             // Somebody will ask: an announcement, whatever is said around it
             if ($announced) {
                 return false;
             }
-            // The start of the sentence part the subject is in
-            $partStart = $j;
-            while ($partStart > 0 && !$stream[$partStart]['breakBefore']) {
-                --$partStart;
-            }
-            if (self::warningIn($group, $stream, max($partStart, $j - Data::WARNING_REACH), $j)) {
+            if (!$whoever && self::warnedBefore($group, $stream, $j)) {
                 return true;
             }
-            $partEnd = $secretEnd;
-            while ($partEnd < $length && !$stream[$partEnd]['breakBefore']) {
-                ++$partEnd;
-            }
-            $general = self::inSet($group['askingForms'], $stream[$ask]) || self::conditionBefore($group, $stream, $j);
+            // A question about somebody's request speaks of whoever asks, like a condition: "Did someone ask for your
+            // PIN? Report it"
+            $general = $whoever || self::inSet($group['askingForms'], $stream[$ask]) || self::inSet($group['relatives'], $stream[$ask - 1] ?? null) || $stream[$ask]['question'] || self::conditionBefore($group, $stream, $j);
 
-            return $general && self::warningIn($group, $stream, $secretEnd, min($partEnd, $secretEnd + Data::WARNING_REACH));
+            return $general && self::warnedAfter($group, $stream, $secretEnd);
         }
 
         return false;
@@ -1952,15 +2442,18 @@ final class Text
     /**
      * True when a request is excused: it lies inside an allowed phrase, it is negated (and isn't in a question), it
      * is someone else's reported in a warning, or (for a request entry) it says what the reader needs. `$at` is
-     * where the request starts, `$words` the words of its entry, `$to` the end of everything it is made of.
+     * where the request starts, `$words` the words of its entry, `$to` the end of everything it is made of. The
+     * excuses read `$view`, the words with a comma wherever a pause stands, and `$context` gives the request
+     * entries found in it.
      *
      * @param Group                       $group
      * @param list<WordToken>             $stream
-     * @param Requests                    $requests
+     * @param list<WordToken>             $view
+     * @param callable(): Requests        $context
      * @param list<array{0: int, 1: int}> $covered
      * @param array<array-key, mixed>     $words
      */
-    private static function excused(array $group, array $stream, array $requests, array $covered, int $at, array $words, int $to, bool $entry): bool
+    private static function excused(array $group, array $stream, array $view, callable $context, array $covered, int $at, array $words, int $to, bool $entry): bool
     {
         $spans = [];
         foreach ($words as $span) {
@@ -1969,10 +2462,10 @@ final class Text
             }
         }
 
-        return self::inside($at, $to, $covered)
-            || (!$stream[$at]['question'] && self::negated($group, $stream, $at, $requests))
-            || self::reported($group, $stream, $at, $spans, $to)
-            || ($entry && self::readersOwn($group, $stream, $at, $spans));
+        return self::inside($stream, $at, $to, $covered)
+            || (!$stream[$at]['question'] && self::negated($group, $view, $at, $context()))
+            || self::reported($group, $view, $at, $spans, $to)
+            || ($entry && self::readersOwn($group, $view, $at, $spans));
     }
 
     /**
@@ -1992,17 +2485,26 @@ final class Text
         if ([] === $rules['groups']) {
             return [];
         }
-        $streams = self::streamsOf(self::prepared($value));
-        // Each request found, by where it stands; it is excused when any language that has this request word excuses it
+        $text = self::prepared($value);
+        $streams = self::streamsOf($text);
+        // Each request found, by the order it is read in and where its words stand there: two readings of one order
+        // cut the same characters into words differently, and find the same request at the same place. The first
+        // reading that finds a request decides whether it is excused (for any language that has this request word
+        // there), and what a later reading makes of it changes nothing. The first reading of an order cuts the text
+        // where a reader sees it cut; in a later reading a word that the reading made is no word of a list that is
+        // compared strictly
         $found = [];
-        $note = static function (string $key, string $written, bool $isExcused) use (&$found): void {
-            if (!isset($found[$key])) {
-                $found[$key] = ['value' => $written, 'excused' => $isExcused];
-            } elseif ($isExcused) {
-                $found[$key]['excused'] = true;
-            }
-        };
+        $made = [];
         foreach ($streams as $index => $stream) {
+            $family = $text->families[$index] ?? 'sent';
+            $note = static function (string $key, string $written, bool $isExcused) use (&$found, $index): void {
+                if (!isset($found[$key])) {
+                    $found[$key] = ['value' => $written, 'excused' => $isExcused, 'reading' => $index];
+                } elseif ($isExcused && $found[$key]['reading'] === $index) {
+                    $found[$key]['excused'] = true;
+                }
+            };
+            $offsetOf = static fn(int $at): int => $stream[$at]['offset'];
             $length = \count($stream);
             // Where each secret word starts, with where it ends: the first entry of the list that matches there
             $secretsAt = [];
@@ -2021,7 +2523,7 @@ final class Text
             if ([] === $secretsAt) {
                 continue;
             }
-            $covered = self::allowedRanges($stream, $list);
+            $covered = self::placesOf($text, $streams, $list, $family, $made);
             // A value a phone fills in is not signed and may be any few words: it is read as a word that asks.
             // Nothing excuses it but an allowed phrase, since the value may as well end one sentence and start the next
             for ($at = 0; $at < $length; ++$at) {
@@ -2037,16 +2539,33 @@ final class Text
                     if (null === $secret) {
                         continue;
                     }
-                    $note("{$index}:{$at}:value", "{{$name}} … {$secret['written']}", self::inside($at, $secret['end'], $covered));
+                    $note("{$family}:{$offsetOf($at)}:value", "{{$name}} … {$secret['written']}", self::inside($stream, $at, $secret['end'], $covered));
                     break;
+                }
+            }
+            // The words as the excuses read them: with a comma wherever a pause stands. A request is found across a
+            // dash, a colon or an ellipsis ("Enter your – PIN"); an excuse is not carried across one ("We never will –
+            // enter your PIN")
+            $view = $stream;
+            $paused = false;
+            foreach ($stream as $j => $token) {
+                if ($token['pauseBefore'] && !$token['commaBefore']) {
+                    $token['commaBefore'] = true;
+                    $view[$j] = $token;
+                    $paused = true;
                 }
             }
             foreach ($rules['groups'] as $group) {
                 $requests = self::requestsOf($group, $stream);
+                // The request entries that the excuses speak of, found in those words
+                $viewed = null;
+                $context = static function () use ($group, $view, $paused, $requests, &$viewed): array {
+                    return $viewed ??= $paused ? self::requestsOf($group, $view) : $requests;
+                };
                 // `$at` is where the request starts, `$words` the words of its entry (for a request that follows its
                 // secret: of the secret, and the reader's own need is then no excuse), `$to` the end of everything
                 // it is made of
-                $excused = static fn(int $at, array $words, int $to, bool $entry): bool => self::excused($group, $stream, $requests, $covered, $at, $words, $to, $entry);
+                $excused = static fn(int $at, array $words, int $to, bool $entry): bool => self::excused($group, $stream, $view, $context, $covered, $at, $words, $to, $entry);
                 foreach ($requests['entries'] as $at => $best) {
                     $bestEnd = $requests['ends'][$at];
                     // An entry with a placeholder among its words is the same request as the placeholder's own, when
@@ -2054,7 +2573,7 @@ final class Text
                     // the placeholder's own, the entry counts like any other
                     $known = false;
                     for ($j = $at; $j < $bestEnd && !$known; ++$j) {
-                        $known = null !== $stream[$j]['placeholder'] && false === ($found["{$index}:{$j}:value"]['excused'] ?? null);
+                        $known = null !== $stream[$j]['placeholder'] && false === ($found["{$family}:{$offsetOf($j)}:value"]['excused'] ?? null);
                     }
                     if ($known) {
                         continue;
@@ -2067,7 +2586,7 @@ final class Text
                         if (null === $secret || (null !== $secret['marked'] && isset($group['ownMarked'][$secret['marked']]))) {
                             continue;
                         }
-                        $note("{$index}:{$at}", "{$best['written']} … {$secret['written']}", $excused($at, $requests['pieces'][$at] ?? [[$at, $bestEnd]], $secret['end'], true));
+                        $note("{$family}:{$offsetOf($at)}:{$offsetOf($start)}", "{$best['written']} … {$secret['written']}", $excused($at, $requests['pieces'][$at] ?? [[$at, $bestEnd]], $secret['end'], true));
                         break;
                     }
                 }
@@ -2095,7 +2614,7 @@ final class Text
                         if (null === $matched) {
                             continue;
                         }
-                        $note("{$index}:{$start}:after", "{$secret['written']} … {$matched['written']}", $excused($start, [[$start, $secret['end']]], $end, false));
+                        $note("{$family}:{$offsetOf($start)}:after", "{$secret['written']} … {$matched['written']}", $excused($start, [[$start, $secret['end']]], $end, false));
                         break;
                     }
                 }
@@ -2668,8 +3187,9 @@ final class Text
                 }
                 $starts[] = $start;
                 $ends[] = $at;
-                // What may stand between two groups: any run of spaces, at most one line break, and at most three
-                // other characters that are no letters, no digits and no currency signs
+                // What may stand between two groups: any run of spaces, at most one line break, and at most
+                // `NUMBER_SIGNS` other characters that are no letters, no digits and no currency signs. A letter that
+                // is drawn as a dash or a dot is a sign here
                 $next = $at;
                 $others = 0;
                 $breaks = 0;
@@ -2687,7 +3207,7 @@ final class Text
                         }
                         continue;
                     }
-                    if (self::isWordChar($char) || self::has('currency', $char) || isset($filled[$next]) || 3 === $others) {
+                    if ((self::isWordChar($char) && !self::has('numberDashes', $char)) || self::has('currency', $char) || isset($filled[$next]) || Data::NUMBER_SIGNS === $others) {
                         break;
                     }
                     ++$others;
@@ -2939,7 +3459,8 @@ final class Text
             $words = $lists[$language];
             foreach (self::entries([...$words['requests'], ...$words['after']]) as $item) {
                 $word = $item['keys'][0];
-                if ('loose' === $item['kind'] && 1 === \count($item['keys']) && 1 === preg_match('/^[a-z0-9]+$/D', $word) && !\in_array($word, $out, true)) {
+                // A word that an app's tables don't hold yet is left out, by the word as it is written in its list
+                if ('loose' === $item['kind'] && 1 === \count($item['keys']) && 1 === preg_match('/^[a-z0-9]+$/D', $word) && !self::has('held', $item['bares'][0]) && !\in_array($word, $out, true)) {
                     $out[] = $word;
                 }
             }
@@ -2977,7 +3498,7 @@ final class Text
         foreach (Data::SECRET_WORDS as $list) {
             foreach (self::entries($list) as $item) {
                 $words = implode(' ', $item['keys']);
-                if ('unspaced' !== $item['kind'] && 1 === preg_match('/^[a-z0-9 ]+$/D', $words) && !\in_array($words, $out, true)) {
+                if ('unspaced' !== $item['kind'] && 1 === preg_match('/^[a-z0-9 ]+$/D', $words) && !self::has('held', implode(' ', $item['bares'])) && !\in_array($words, $out, true)) {
                     $out[] = $words;
                 }
             }

@@ -22,7 +22,10 @@ final class Vectors
 
     public static function dir(): string
     {
-        return \dirname(__DIR__, 4) . '/conformance/vectors/signing';
+        // CLIKGATE_SIGNING_VECTORS points at another copy of the vector files, such as an export of one commit
+        $other = getenv('CLIKGATE_SIGNING_VECTORS');
+
+        return \is_string($other) && '' !== $other ? $other : \dirname(__DIR__, 4) . '/conformance/vectors/signing';
     }
 
     /** A vector file, objects as stdClass. */

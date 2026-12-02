@@ -341,6 +341,12 @@ final class VectorsTest extends TestCase
         foreach ($file->fold as $index => $item) {
             $this->check('text.json', "fold {$index}", static fn() => self::same($item->folded, Text::fold($item->text)));
         }
+        foreach ($file->set_apart as $index => $item) {
+            $this->check('text.json', "set_apart {$index}", static function () use ($item): void {
+                self::same($item->apart, Text::capitalsApart($item->text), 'apart');
+                self::same($item->folded, Text::fold($item->apart, true), 'folded');
+            });
+        }
         foreach ($file->directions as $index => $item) {
             $this->check('text.json', "direction {$index}", static fn() => self::same($item->direction, Text::textDirection($item->text)));
         }
@@ -565,11 +571,13 @@ final class VectorsTest extends TestCase
         $file = Vectors::file('requests.json');
         foreach ($file->cases as $item) {
             $this->check('requests.json', $item->name, static function () use ($item): void {
+                // The clock of the case: `now`, and from the moment the approver is asked `now_at_signing`, where a case has one
+                $clock = new \ArrayObject(['now' => $item->signer->now]);
                 $options = [
                     'key' => self::pick($item->signer->key),
                     'backupKey' => self::pick($item->signer->backup_key),
                     'testKey' => self::pick($item->signer->test_key),
-                    'now' => static fn(): int => $item->signer->now * 1000,
+                    'now' => static fn(): int => $clock['now'] * 1000,
                     'env' => [],
                     'logger' => new NullLogger(),
                     'sdk' => 'vectors',
@@ -579,7 +587,13 @@ final class VectorsTest extends TestCase
                 }
                 if (null !== $item->signer->approve) {
                     $answer = $item->signer->approve;
-                    $options['approve'] = static fn(ApprovalRequest $request): mixed => self::approvalAnswer($answer, $request);
+                    $options['approve'] = static function (ApprovalRequest $request) use ($answer, $item, $clock): mixed {
+                        if (isset($item->signer->now_at_signing)) {
+                            $clock['now'] = $item->signer->now_at_signing;
+                        }
+
+                        return self::approvalAnswer($answer, $request);
+                    };
                 }
                 $signer = Signer::create($options);
                 self::same(true, null !== $signer, 'signer');

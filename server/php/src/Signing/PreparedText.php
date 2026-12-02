@@ -32,6 +32,24 @@ final class PreparedText
     public ?array $orders = null;
 
     /**
+     * Which order of the text each reading reads.
+     *
+     * @internal
+     *
+     * @var list<string>
+     */
+    public array $families = [];
+
+    /**
+     * For each order, the place of its first reading.
+     *
+     * @internal
+     *
+     * @var array<string, int>
+     */
+    public array $firsts = [];
+
+    /**
      * @param string $direction    `plain`, `mixed` or `refused`
      * @param int    $foldedLength the number of code points of the folded text
      */

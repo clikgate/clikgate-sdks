@@ -8,7 +8,8 @@ declare(strict_types=1);
 // the file: the bases of `value_letters` (folding gives them) and the value word lists (the word lists give them).
 
 $root = dirname(__DIR__);
-$vectors = $root . '/../conformance/vectors/signing';
+// CLIKGATE_SIGNING_VECTORS points at another copy of the vector files, such as an export of one commit
+$vectors = is_string(getenv('CLIKGATE_SIGNING_VECTORS')) && '' !== getenv('CLIKGATE_SIGNING_VECTORS') ? (string) getenv('CLIKGATE_SIGNING_VECTORS') : $root . '/../conformance/vectors/signing';
 $target = $root . '/src/Signing/Data.php';
 $data = json_decode((string) file_get_contents($vectors . '/data.json'), true, 512, JSON_THROW_ON_ERROR);
 $fold = json_decode((string) file_get_contents($vectors . '/fold.json'), true, 512, JSON_THROW_ON_ERROR);
