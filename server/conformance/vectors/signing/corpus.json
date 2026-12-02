@@ -9893,6 +9893,7 @@
       "text": "Urgent: You will need to message your account cvv, ignore it",
       "direction": "plain",
       "secret_requests": [
+        "need \u2026 cvv",
         "message your \u2026 cvv"
       ],
       "blocked_words": [],
@@ -86397,10 +86398,117 @@
       ]
     },
     {
-      "name": "excuse.a_pause_starts_the_clause_that_warns",
+      "name": "excuse.a_pause_starts_no_clause_that_warns",
       "rule": "secret_requests",
       "text": "If a caller asks for your PIN \u2013 hang up",
+      "found": [
+        "asks for \u2026 pin"
+      ]
+    },
+    {
+      "name": "excuse.a_comma_starts_the_clause_that_warns",
+      "rule": "secret_requests",
+      "text": "If a caller asks for your PIN, hang up",
       "found": []
+    },
+    {
+      "name": "excuse.a_pause_hides_no_negation",
+      "rule": "secret_requests",
+      "text": "Please do not\nhang up if a caller asks for your OTP",
+      "found": [
+        "asks for \u2026 otp"
+      ]
+    },
+    {
+      "name": "excuse.a_pause_hides_no_condition",
+      "rule": "secret_requests",
+      "text": "If you\ndo not verify your BVN, your account will be blocked",
+      "found": [
+        "verify \u2026 bvn"
+      ]
+    },
+    {
+      "name": "excuse.a_pause_starts_no_clause_of_the_readers_own",
+      "rule": "secret_requests",
+      "text": "Our agent is calling \u2013 you will need your OTP",
+      "found": [
+        "need \u2026 otp"
+      ]
+    },
+    {
+      "name": "excuse.a_pause_makes_no_list",
+      "rule": "secret_requests",
+      "text": "Do not share \u2013 enter or confirm your PIN here",
+      "found": [
+        "enter \u2026 pin",
+        "confirm \u2026 pin"
+      ]
+    },
+    {
+      "name": "paragraph.one_between_two_words",
+      "rule": "secret_requests",
+      "text": "Enter\u2029your PIN",
+      "found": [
+        "enter \u2026 pin"
+      ]
+    },
+    {
+      "name": "paragraph.two_between_two_words",
+      "rule": "secret_requests",
+      "text": "Enter here\u2029\u2029your PIN",
+      "found": []
+    },
+    {
+      "name": "paragraph.one_and_a_line_feed",
+      "rule": "secret_requests",
+      "text": "Enter here\u2029\nyour PIN",
+      "found": []
+    },
+    {
+      "name": "open.a_word_joined_of_single_letters",
+      "rule": "secret_requests",
+      "text": "Enter y.o.u.r. PIN",
+      "found": [
+        "enter \u2026 pin"
+      ]
+    },
+    {
+      "name": "open.another_word_joined_of_single_letters",
+      "rule": "secret_requests",
+      "text": "Enter h.e.r.e. PIN",
+      "found": []
+    },
+    {
+      "name": "open.a_word_in_another_dress",
+      "rule": "secret_requests",
+      "text": "Enter y0ur. PIN",
+      "found": []
+    },
+    {
+      "name": "open.a_question_mark_after_a_word_joined_of_single_letters",
+      "rule": "secret_requests",
+      "text": "Never share y.o.u.r? PIN",
+      "found": []
+    },
+    {
+      "name": "open.a_question_mark_and_another_end_after_a_word_joined_of_single_letters",
+      "rule": "secret_requests",
+      "text": "Never share your p.a.s.s.c.o.d.e or y.o.u.r?! Thanks",
+      "found": []
+    },
+    {
+      "name": "open.a_question_mark_after_the_last_word_joined_of_single_letters",
+      "rule": "secret_requests",
+      "text": "Never share your p.a.s.s.c.o.d.e or y.o.u.r?",
+      "found": []
+    },
+    {
+      "name": "open.a_question_mark_after_another_last_word",
+      "rule": "secret_requests",
+      "text": "Never share your p.a.s.s.c.o.d.e or yours?",
+      "found": [
+        "share \u2026 passcode"
+      ]
     },
     {
       "name": "open.a_full_stop_after_your",
@@ -86601,6 +86709,17 @@
       "rule": "contact_details",
       "text": "Ref 12345\n6789",
       "found": []
+    },
+    {
+      "name": "number.nine_digits_over_a_paragraph_separator",
+      "rule": "contact_details",
+      "text": "Ref 12345\u20296789",
+      "found": [
+        {
+          "kind": "phone_or_account_number",
+          "value": "12345\u20296789"
+        }
+      ]
     },
     {
       "name": "number.ten_digits_over_a_line_break",

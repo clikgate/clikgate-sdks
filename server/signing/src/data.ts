@@ -162,7 +162,7 @@ export const UNSPACED_SCRIPTS: readonly Range[] = [
  * Characters that end a sentence part, unless a word character stands directly on both sides (`3.5`, `U.S.A`,
  * `your.PIN`). A colon doesn't end one: what follows it belongs to what came before.
  */
-export const CLAUSE_ENDS = `.!?;${chars(0x2029, 0x3002, 0x061f, 0x061b, 0x06d4, 0x0964, 0x0965)}`;
+export const CLAUSE_ENDS = `.!?;${chars(0x3002, 0x061f, 0x061b, 0x06d4, 0x0964, 0x0965)}`;
 /**
  * Pauses: a hyphen, the dashes, the bullets and the middle dot. Inside a line a reader reads on over one
  * ("Enter your – PIN"), so it ends nothing. As the first character of a line it starts an item of a list, and
@@ -187,8 +187,11 @@ export const QUOTES = `"'\`${chars(0x00ab, 0x00bb, 0x2018, 0x2019, 0x201a, 0x201
 export const WORD_JOINERS = `:/${chars(0x058a, 0x05be, 0x2010, 0x2011, 0x2012)}`;
 export const QUESTION_MARKS = `?${chars(0x061f)}`;
 export const COMMAS = `,${chars(0x060c, 0x3001)}`;
-/** Line breaks. One is a space; two or more with only spaces between them end a sentence part. */
-export const LINE_BREAKS = chars(0x0a, 0x0d, 0x0b, 0x0c, 0x85, 0x2028);
+/**
+ * Line breaks, the paragraph separator among them: a screen sets one like the others. One is a space; two or
+ * more with only spaces between them end a sentence part.
+ */
+export const LINE_BREAKS = chars(0x0a, 0x0d, 0x0b, 0x0c, 0x85, 0x2028, 0x2029);
 /** What ends a line on a screen: the line breaks and the paragraph separator. Each line is set by itself. */
 export const LINE_ENDS = chars(0x0a, 0x0d, 0x0b, 0x0c, 0x85, 0x2028, 0x2029);
 /**
