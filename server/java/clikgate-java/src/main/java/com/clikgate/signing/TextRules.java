@@ -1396,7 +1396,13 @@ public final class TextRules {
     final WordSet announcing;
     final WordSet hostile;
     final WordSet neutral;
-    final WordSet warnings;
+    final List<Entry> warnings;
+    final WordSet cautions;
+    final WordSet reaching;
+    final WordSet posing;
+    final WordSet thirdPerson;
+    final WordSet demonstratives;
+    final WordSet relatives;
     final WordSet verdicts;
     final WordSet being;
     final WordSet articles;
@@ -1437,7 +1443,13 @@ public final class TextRules {
       announcing = new WordSet(words.announcing);
       hostile = new WordSet(words.hostile);
       neutral = new WordSet(words.neutral);
-      warnings = new WordSet(words.warnings);
+      warnings = notUnspaced(entries(words.warnings));
+      cautions = new WordSet(words.cautions);
+      reaching = new WordSet(words.reaching);
+      posing = new WordSet(words.posing);
+      thirdPerson = new WordSet(words.thirdPerson);
+      demonstratives = new WordSet(words.demonstratives);
+      relatives = new WordSet(words.relatives);
       verdicts = new WordSet(words.verdicts);
       being = new WordSet(words.being);
       articles = new WordSet(words.articles);
@@ -1543,6 +1555,15 @@ public final class TextRules {
     return -1;
   }
 
+  /** True when the request entry that starts at {@code start} is not the last of a list. */
+  private static boolean listed(RequestGroup group, List<Token> stream, int start, Requests requests) {
+    int end = requests.ends[start];
+    Token after = tokenAt(stream, end);
+    if (end <= 0 || after == null || after.breakBefore) return false;
+    if (group.conjunctions.has(after)) return end + 1 < stream.size() && !stream.get(end + 1).breakBefore && requests.ends[end + 1] > 0;
+    return after.commaBefore && requests.ends[end] > 0;
+  }
+
   /**
    * Where a negation that reaches the word at {@code at} starts, or -1. Going left from the word, inside its sentence
    * part, a negation must be reached through the words of one verb group.
@@ -1555,8 +1576,12 @@ public final class TextRules {
       if (next.breakBefore) return -1;
       int start = negationEnding(group, stream, i);
       int entryStart = requests.startOf[i];
-      boolean coordinated = entryStart >= 0 && (next.commaBefore || group.conjunctions.has(next));
-      if (next.commaBefore && !coordinated && !(start >= 0 && group.emphasis.has(next))) return -1;
+      // A comma after a request entry is crossed only into a list: the entry after the comma is itself followed by
+      // a comma or a conjunction and one more entry ("never share, send or give")
+      boolean coordinated = entryStart >= 0 && (next.commaBefore ? listed(group, stream, i + 1, requests) : group.conjunctions.has(next));
+      // Two verbs of reaching somebody are one list too: "never call, text or email you to ask"
+      boolean reaching = group.linked.has(current) && group.linked.has(next);
+      if (next.commaBefore && !coordinated && !reaching && !(start >= 0 && group.emphasis.has(next))) return -1;
       if (start >= 0) return start;
       if (coordinated) {
         i = entryStart - 1;
@@ -1575,7 +1600,7 @@ public final class TextRules {
           continue;
         }
       }
-      if (group.conjunctions.has(current) && (requests.ends[i + 1] > 0 || group.ask.has(next))) {
+      if (group.conjunctions.has(current) && (requests.ends[i + 1] > 0 || group.ask.has(next) || group.linked.has(next))) {
         i--;
         continue;
       }
@@ -1633,27 +1658,126 @@ public final class TextRules {
     return index < stream.size() && !stream.get(index).breakBefore && !stream.get(index).commaBefore;
   }
 
-  /** True when a warning stands in the words {@code from} up to {@code to}. */
-  private static boolean warningIn(RequestGroup group, List<Token> stream, int from, int to) {
-    boolean negation = false;
-    int first = Math.max(0, from);
-    for (int i = first; i < to && i < stream.size(); i++) {
-      Token token = stream.get(i);
-      if (group.warnings.has(token) && !negation) return true;
-      if (group.verdicts.has(token) && i > first && !token.breakBefore && !token.commaBefore) {
-        Token one = stream.get(i - 1);
-        if (group.being.has(one)) return true;
-        if (group.articles.has(one) && i - 1 > first && !one.breakBefore && !one.commaBefore && group.being.has(stream.get(i - 2))) return true;
+  /** One past the last word of the entry of {@code list} that stands at {@code at}, inside one sentence part and with no comma in it; else -1. */
+  private static int entryAt(List<Token> stream, int at, List<Entry> list) {
+    for (Entry item : list) {
+      if (!strictAt(stream, at, item)) continue;
+      boolean comma = false;
+      for (int j = 1; j < item.bares.size(); j++) {
+        if (stream.get(at + j).commaBefore) comma = true;
       }
-      for (Entry entry : group.negations) {
-        if (!strictAt(stream, i, entry)) continue;
-        negation = true;
-        int next = i + entry.bares.size();
-        for (int passed = 0; passed < 2 && open(stream, next) && (group.auxiliaries.has(stream.get(next)) || group.softeners.has(stream.get(next))); passed++) next++;
-        if (open(stream, next) && group.refusals.has(stream.get(next))) return true;
-      }
+      if (!comma) return at + item.bares.size();
+    }
+    return -1;
+  }
+
+  /** Where the entry of {@code list} that ends on the word at {@code end} starts, with no comma in it; else -1. */
+  private static int entryEnding(List<Token> stream, int end, List<Entry> list) {
+    for (Entry item : list) {
+      int start = end - item.bares.size() + 1;
+      if (start >= 0 && entryAt(stream, start, Collections.singletonList(item)) == end + 1) return start;
+    }
+    return -1;
+  }
+
+  /** True when the words {@code from} and {@code to} stand in one sentence part with no comma between them. */
+  private static boolean together(List<Token> stream, int from, int to) {
+    if (from < 0 || to >= stream.size()) return false;
+    for (int j = from + 1; j <= to; j++) {
+      if (stream.get(j).breakBefore || stream.get(j).commaBefore) return false;
+    }
+    return true;
+  }
+
+  /** True when a negation ends directly before the word at {@code at}, with at most two words of auxiliaries or softeners between. */
+  private static boolean negationJustBefore(RequestGroup group, List<Token> stream, int at) {
+    int i = at - 1;
+    for (int passed = 0; passed <= 2 && i >= 0 && together(stream, i, at); passed++) {
+      if (negationEnding(group, stream, i) >= 0) return true;
+      if (!group.auxiliaries.has(stream.get(i)) && !group.softeners.has(stream.get(i))) return false;
+      i--;
     }
     return false;
+  }
+
+  /**
+   * Where a telling-off that ends on the word at {@code end} starts, or -1: an entry of {@code warnings} with no
+   * negation before it, or a negation followed by a word of {@code refusals}.
+   */
+  private static int tellingEnding(RequestGroup group, List<Token> stream, int end) {
+    int start = entryEnding(stream, end, group.warnings);
+    if (start >= 0) return negationJustBefore(group, stream, start) ? -1 : start;
+    if (group.refusals.has(tokenAt(stream, end)) && negationJustBefore(group, stream, end)) return end;
+    return -1;
+  }
+
+  /** One past a verdict that starts at {@code at} ("is a scam", "is not us"), else -1. */
+  private static int verdictAt(RequestGroup group, List<Token> stream, int at) {
+    if (!group.being.has(tokenAt(stream, at))) return -1;
+    int next = at + 1;
+    if (!together(stream, at, next)) return -1;
+    if (negationEnding(group, stream, next) == next) return together(stream, next, next + 1) && group.firstPerson.has(tokenAt(stream, next + 1)) ? next + 2 : -1;
+    if (group.articles.has(tokenAt(stream, next))) next++;
+    return together(stream, at, next) && group.verdicts.has(tokenAt(stream, next)) ? next + 1 : -1;
+  }
+
+  /** True when a warning stands before the one who asks, at {@code subject}, and is about it. */
+  private static boolean warnedBefore(RequestGroup group, List<Token> stream, int subject) {
+    int i = subject - 1;
+    boolean article = i >= 0 && (group.articles.has(stream.get(i)) || group.determiners.has(stream.get(i)));
+    // "… if a caller asks", "… when someone asks"
+    int condition = entryEnding(stream, article ? i - 1 : i, group.conditions);
+    if (condition >= 0 && together(stream, condition, subject)) {
+      int before = condition - 1;
+      if (before < 0 || !together(stream, before, condition)) return false;
+      // "it is a scam if", "that's fraud when"
+      for (int from = before - 2; from <= before; from++) {
+        if (from >= 0 && verdictAt(group, stream, from) == before + 1) return true;
+      }
+      if (group.pronouns.has(stream.get(before)) || group.objects.has(stream.get(before))) before--;
+      return before >= 0 && together(stream, before, condition) && tellingEnding(group, stream, before) >= 0;
+    }
+    for (int passed = 0; passed < 2 && i >= 0 && (group.determiners.has(stream.get(i)) || group.articles.has(stream.get(i)) || group.prepositions.has(stream.get(i))); passed++) i--;
+    if (i < 0 || !together(stream, i, subject)) return false;
+    return tellingEnding(group, stream, i) >= 0 || (group.cautions.has(stream.get(i)) && !negationJustBefore(group, stream, i));
+  }
+
+  /** True when a warning follows the request whose secret ends before {@code secretEnd}. */
+  private static boolean warnedAfter(RequestGroup group, List<Token> stream, int secretEnd) {
+    int size = stream.size();
+    if (secretEnd < size && together(stream, secretEnd - 1, secretEnd) && verdictAt(group, stream, secretEnd) >= 0) return true;
+    int at = secretEnd;
+    int reach = data().warningReach;
+    while (at < size && at < secretEnd + reach && !stream.get(at).commaBefore && !stream.get(at).breakBefore) at++;
+    if (at >= size || at >= secretEnd + reach) return false;
+    final int clause = at;
+    java.util.function.IntPredicate inClause = index -> index < size && together(stream, clause, index);
+    while (inClause.test(at + 1) && group.softeners.has(stream.get(at))) at++;
+    // "it's a scam", "is fraud"
+    if (verdictAt(group, stream, at) >= 0 || (group.pronouns.has(stream.get(at)) && inClause.test(at + 1) && verdictAt(group, stream, at + 1) >= 0)) return true;
+    // "be careful.", "beware."
+    int caution = group.being.has(stream.get(at)) && inClause.test(at + 1) ? at + 1 : at;
+    if (group.cautions.has(stream.get(caution))) return caution + 1 == size || stream.get(caution + 1).breakBefore;
+    // "report it", "do not respond", "hang up on them"
+    int end = entryAt(stream, at, group.warnings);
+    if (end < 0) {
+      int start = at;
+      if (inClause.test(start + 1) && group.secondPerson.has(stream.get(start))) start++;
+      for (int passed = 0; passed < 2 && inClause.test(start + 1) && group.auxiliaries.has(stream.get(start)); passed++) start++;
+      int negation = entryAt(stream, start, group.negations);
+      if (negation < 0) return false;
+      int next = negation;
+      for (int passed = 0; passed < 2 && inClause.test(next) && !group.refusals.has(stream.get(next)) && (group.auxiliaries.has(stream.get(next)) || group.softeners.has(stream.get(next))); passed++) next++;
+      if (!inClause.test(next) || !group.refusals.has(stream.get(next))) return false;
+      // What follows the refusal in its clause is short: "it", "it with anyone", "to such calls"
+      return !inClause.test(next + 4);
+    }
+    if (!inClause.test(end)) return true;
+    if (group.prepositions.has(stream.get(end)) && inClause.test(end + 1)) end++;
+    Token word = stream.get(end);
+    if (group.pronouns.has(word) || group.objects.has(word) || group.conjunctions.has(word) || group.neutral.has(word) || group.firstPerson.has(word)) return true;
+    // "ignore the call"; in French the pronoun is written like the article, and ends the clause ("signalez-le")
+    return (group.determiners.has(word) || group.articles.has(word)) && (!inClause.test(end + 1) || group.neutral.has(stream.get(end + 1)));
   }
 
   /** True when the hostile word at {@code subject} is the one who asks with the word at {@code ask}. */
@@ -1664,9 +1788,17 @@ public final class TextRules {
     int k = subject + 1;
     while (k < ask && group.auxiliaries.has(stream.get(k))) k++;
     if (k == ask) return true;
-    if (!group.neutral.has(stream.get(k)) || !group.conjunctions.has(stream.get(ask - 1)) || ask - 1 - (k + 1) > 3) return false;
-    for (int j = k + 1; j < ask - 1; j++) {
-      if (group.firstPerson.has(stream.get(j))) return false;
+    boolean posing = group.posing.has(stream.get(k));
+    if (!posing && !group.reaching.has(stream.get(k)) && !group.neutral.has(stream.get(k))) return false;
+    boolean joined = group.conjunctions.has(stream.get(ask - 1)) || group.relatives.has(stream.get(ask - 1));
+    // Somebody who pretends is known for what he is, whatever word he asks with
+    if (!joined && !posing && !group.askingForms.has(stream.get(ask))) return false;
+    int until = joined ? ask - 1 : ask;
+    if (until - (k + 1) > 6) return false;
+    if (!posing) {
+      for (int j = k + 1; j < until; j++) {
+        if (group.firstPerson.has(stream.get(j))) return false;
+      }
     }
     return true;
   }
@@ -1698,24 +1830,41 @@ public final class TextRules {
     boolean announced = group.announcing.has(stream.get(ask));
     for (int j = ask - 1; j >= 0 && j >= ask - d.reportReach; j--) {
       Token token = stream.get(j);
-      if (stream.get(j + 1).breakBefore || group.firstPerson.has(token)) return false;
+      if (stream.get(j + 1).breakBefore) return false;
+      if (group.firstPerson.has(token)) {
+        // The sender, as the one somebody pretends to be: "pretend to be us", "claiming to be from our team"
+        int k = j - 1;
+        for (int passed = 0; passed < 3 && k >= 0 && together(stream, k, j) && (group.to.has(stream.get(k)) || group.being.has(stream.get(k)) || group.prepositions.has(stream.get(k))); passed++) k--;
+        if (k < 0 || !together(stream, k, j) || !group.posing.has(stream.get(k))) return false;
+        j = k + 1;
+        continue;
+      }
       if (group.announcing.has(token)) announced = true;
-      if (group.hostile.has(token)) {
+      Token before = j > 0 && !token.breakBefore ? stream.get(j - 1) : null;
+      // Somebody who pretends is a hostile one: "someone pretending to be from PayEase"
+      boolean pretender = group.neutral.has(token) && together(stream, j, j + 1) && group.posing.has(stream.get(j + 1));
+      if (group.hostile.has(token) || pretender) {
         if (asksWith(group, stream, j, ask)) return true;
         continue;
       }
-      if (!group.neutral.has(token)) continue;
-      // Right after an auxiliary it is a verb ("may call", "will text"), and who asks stands further left
-      if (j > 0 && !token.breakBefore && group.auxiliaries.has(stream.get(j - 1))) continue;
+      // "they", "it" directly after a condition are whoever it may be: "if they ask for your PIN, …"
+      boolean whoever = group.thirdPerson.has(token) && before != null && !token.commaBefore && entryEnding(stream, j - 1, group.conditions) >= 0;
+      if (!whoever) {
+        if (!group.neutral.has(token)) continue;
+        // Right after a verb of its own group, or after the hostile one, it is a verb, and who asks stands further
+        // left. After a word of to it is what the verb is about ("reply to texts that ask")
+        if (before != null && ((group.auxiliaries.has(before) && !group.to.has(before)) || group.hostile.has(before))) continue;
+        // Right after a verb of reaching somebody it is what somebody sends, and who sends it stands further left
+        if (before != null && group.reaching.has(before)) continue;
+        // The sender's own: "our caller", "this message"
+        if (before != null && (group.firstPerson.has(before) || group.demonstratives.has(before))) return false;
+      }
       // Somebody will ask: an announcement, whatever is said around it
       if (announced) return false;
-      int partStart = j;
-      while (partStart > 0 && !stream.get(partStart).breakBefore) partStart--;
-      if (warningIn(group, stream, Math.max(partStart, j - d.warningReach), j)) return true;
-      int partEnd = secretEnd;
-      while (partEnd < stream.size() && !stream.get(partEnd).breakBefore) partEnd++;
-      boolean general = group.askingForms.has(stream.get(ask)) || conditionBefore(group, stream, j);
-      return general && warningIn(group, stream, secretEnd, Math.min(partEnd, secretEnd + d.warningReach));
+      if (!whoever && warnedBefore(group, stream, j)) return true;
+      // A question about somebody's request speaks of whoever asks, like a condition
+      boolean general = whoever || group.askingForms.has(stream.get(ask)) || group.relatives.has(tokenAt(stream, ask - 1)) || stream.get(ask).question || conditionBefore(group, stream, j);
+      return general && warnedAfter(group, stream, secretEnd);
     }
     return false;
   }

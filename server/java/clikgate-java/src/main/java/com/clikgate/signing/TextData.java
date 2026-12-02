@@ -54,6 +54,12 @@ final class TextData {
     final List<String> articles;
     final List<String> refusals;
     final List<String> firstPerson;
+    final List<String> cautions;
+    final List<String> reaching;
+    final List<String> posing;
+    final List<String> thirdPerson;
+    final List<String> demonstratives;
+    final List<String> relatives;
 
     RequestWords(Map<String, @Nullable Object> raw) {
       requests = strings(raw.get("requests"));
@@ -88,6 +94,12 @@ final class TextData {
       articles = strings(raw.get("articles"));
       refusals = strings(raw.get("refusals"));
       firstPerson = strings(raw.get("firstPerson"));
+      cautions = strings(raw.get("cautions"));
+      reaching = strings(raw.get("reaching"));
+      posing = strings(raw.get("posing"));
+      thirdPerson = strings(raw.get("thirdPerson"));
+      demonstratives = strings(raw.get("demonstratives"));
+      relatives = strings(raw.get("relatives"));
     }
   }
 
