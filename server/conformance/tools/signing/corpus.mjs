@@ -455,7 +455,24 @@ function edges() {
   request('excuse.across_a_bracket', 'We never will (enter your PIN now)', ['enter … pin']);
   request('excuse.across_a_word_that_is_left_out', `Never ${C(0x436)} Enter${C(0x436)}your${C(0x436)}PIN`, ['enter … pin']);
   request('excuse.a_paragraph_separator_between_two_words', `We will never ask you to${C(0x2029)}Enter your PIN`, ['enter … pin']);
-  request('excuse.a_pause_starts_the_clause_that_warns', 'If a caller asks for your PIN – hang up', []);
+  request('excuse.a_pause_starts_no_clause_that_warns', 'If a caller asks for your PIN – hang up', ['asks for … pin']);
+  request('excuse.a_comma_starts_the_clause_that_warns', 'If a caller asks for your PIN, hang up', []);
+  request('excuse.a_pause_hides_no_negation', 'Please do not\nhang up if a caller asks for your OTP', ['asks for … otp']);
+  request('excuse.a_pause_hides_no_condition', 'If you\ndo not verify your BVN, your account will be blocked', ['verify … bvn']);
+  request('excuse.a_pause_starts_no_clause_of_the_readers_own', 'Our agent is calling – you will need your OTP', ['need … otp']);
+  request('excuse.a_pause_makes_no_list', 'Do not share – enter or confirm your PIN here', ['enter … pin', 'confirm … pin']);
+  // A paragraph separator is a line break
+  request('paragraph.one_between_two_words', `Enter${C(0x2029)}your PIN`, ['enter … pin']);
+  request('paragraph.two_between_two_words', `Enter here${C(0x2029)}${C(0x2029)}your PIN`, []);
+  request('paragraph.one_and_a_line_feed', `Enter here${C(0x2029)}\nyour PIN`, []);
+  // The word before a sentence end is the word of the way that is read
+  request('open.a_word_joined_of_single_letters', 'Enter y.o.u.r. PIN', ['enter … pin']);
+  request('open.another_word_joined_of_single_letters', 'Enter h.e.r.e. PIN', []);
+  request('open.a_word_in_another_dress', 'Enter y0ur. PIN', []);
+  request('open.a_question_mark_after_a_word_joined_of_single_letters', 'Never share y.o.u.r? PIN', []);
+  request('open.a_question_mark_and_another_end_after_a_word_joined_of_single_letters', 'Never share your p.a.s.s.c.o.d.e or y.o.u.r?! Thanks', []);
+  request('open.a_question_mark_after_the_last_word_joined_of_single_letters', 'Never share your p.a.s.s.c.o.d.e or y.o.u.r?', []);
+  request('open.a_question_mark_after_another_last_word', 'Never share your p.a.s.s.c.o.d.e or yours?', ['share … passcode']);
   // Nothing ends a sentence part directly after a word that never ends a sentence
   request('open.a_full_stop_after_your', 'Enter your. PIN', ['enter … pin']);
   request('open.a_full_stop_after_a_comma_after_your', 'Enter your,. PIN', []);
@@ -486,6 +503,7 @@ function edges() {
   contact('number.a_currency_sign_between_the_groups', `Call 0803${C(0x20a6)}123${C(0x20a6)}4567`, []);
   // Over a line break: a number of ten digits or more
   contact('number.nine_digits_over_a_line_break', 'Ref 12345\n6789', []);
+  contact('number.nine_digits_over_a_paragraph_separator', `Ref 12345${C(0x2029)}6789`, [number(`12345${C(0x2029)}6789`)]);
   contact('number.ten_digits_over_a_line_break', 'Ref 12345\n67890', [number('12345\n67890')]);
   contact('number.eleven_digits_over_two_line_breaks', 'Ref 12345\n\n678901', []);
   // Letters written for digits: in a run of three or more characters that no letter or digit touches

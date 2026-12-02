@@ -702,7 +702,8 @@ filled in, and is the reason's `value` where the last column says so:
 - **One text gives a reason once.** A finding in a text, or in one of its filled-in forms (11.7), with the
   same code, kind and value as a reason that this text already gave is left out. The values are compared as
   they are reported, after the cut: two web addresses that are the same in their first 120 characters are
-  one reason.
+  one reason. It holds from the first reason of a text on: a placeholder that isn't allowed and is also
+  written against the word next to it (11.7) gives one reason, the first, which names it as not allowed.
 
 **What else a reason carries.**
 
@@ -1321,25 +1322,30 @@ a placeholder matches the same placeholder in a text, so an allowed phrase may h
 **Between words.**
 
 - A character of `clause_ends` ends a **sentence part**, unless a word character stands directly before and
-  directly after it (`3.5`, `U.S.A`, `your.pin`). U+2029, the paragraph separator, ends one there too. Every
-  such character up to the next word ends the same part, and when any of them is one of `question_marks`,
-  every word of that part is in a question (`PIN!?` as much as `PIN?!`). A character that ends nothing,
-  here or by one of the points below, makes no question either.
+  directly after it (`3.5`, `U.S.A`, `your.pin`). Every such character up to the next word ends the same
+  part, and when any of them is one of `question_marks`, every word of that part is in a question (`PIN!?`
+  as much as `PIN?!`). A character that ends nothing, here or by one of the points below, makes no question
+  either.
 - A full stop that stands directly next to another full stop ends nothing: a run of two or more is a pause,
   however long (folding writes an ellipsis as three).
 - A character of `pauses` (a hyphen, the dashes U+2013 to U+2015, the bullets and the middle dot) ends a
   sentence part only as the first character of its line that is no space or tab: there it starts an item of a
   list. Anywhere else a reader reads on over it ("Enter your – PIN"), and it ends nothing. A line starts at
-  the start of the text and after a character of `line_breaks`. U+2029 is none of those: it ends a sentence
-  part as a character of `clause_ends`, and starts no line here.
+  the start of the text and after a character of `line_breaks`.
 - Two or more line breaks (`line_breaks`; a carriage return and its line feed are one) with nothing but spaces
-  and tabs between them end a sentence part. One line break is a space.
+  and tabs between them end a sentence part. One line break is a space. The paragraph separator, U+2029, is
+  a line break like the others: a screen sets it as one, so `Enter`, U+2029, `your PIN` is read as "Enter",
+  new line, "your PIN" is, and two of them are a blank line.
 - **Nothing ends a sentence part directly after a word of `open_words`** (`your`, `our`, `my`, `the`, `their`,
   `votre`, `vos`, `notre`, `nos`: words that never end a sentence), that is, when that word is the last word
   before and nothing but spaces, tabs and line breaks stands between: no character of `clause_ends` ("Enter
-  your. PIN"), no pause at the start of a line, no blank line. The word is compared without its marks. A
-  placeholder is no such word, and a word that is left out (a word of marks only, a single foreign character
-  in the Latin reading) stands between like a sign.
+  your. PIN"), no pause at the start of a line, no blank line. The word is the word of the way that is being
+  read (below): a word that a way joined of single letters counts (`Enter y.o.u.r. PIN` is a request), and
+  so does one that the text set apart parted at a capital (`EnterYour. PIN`). So for a way that joins single
+  letters, which ends hold is asked again of its own words. The word is compared without its marks and as it
+  is spelt, not through `skeleton`: `y0ur` is no such word. A placeholder is no such word, and a word that is
+  left out (a word of marks only, a single foreign character in the Latin reading) stands between like a
+  sign.
 - A character of `commas` puts a comma between the words around it.
 - **For the excuses, whatever parts two words puts a comma between them.** The excuses of 11.4, and nothing
   else, read a comma between two words whenever something stands between them that is none of these: a
@@ -1408,7 +1414,8 @@ name. The text folded apart then holds the letters of the name where the text as
 the places after it differ, and the words after it are read as made words there: more is refused, and
 nothing less.)
 
-The first reading cuts a text where a reader sees it cut: at its spaces and its signs. A word of a later
+The first reading cuts a text at its spaces and its signs, which is where a reader sees it cut in all but a
+few texts (section 19 names them: a name with a narrow space or a sign in it). A word of a later
 reading is **a reader's word** when the first reading of its order has a word at the same place with the
 same length. Any other word the reading **made**: it parted a word at a sign, a digit, a capital or an
 invisible character, or joined single letters into it. A made word is found as a secret word, a request
@@ -1444,9 +1451,9 @@ An entry matches at a word when each of its words matches in turn, all inside on
 Some lists are compared **strictly**: a plain entry by the word without its marks (`bare`), an exact entry
 marks and all, with no look-alikes, no plural, no joining and no placeholder, and never with a word that a
 reading made. These are the allowed phrases and every list of 11.4 other than `requests`, `after` and the
-secret words: the lists that excuse. What excuses a request must be words a reader sees: in `Bruno enter your
-PIN` with an invisible character after `Bru`, the reading that parts the name finds a `no`, and a reader
-doesn't.
+secret words: the lists that excuse. What excuses a request must be words of the first reading: in `Bruno
+enter your PIN` with an invisible character after `Bru`, the reading that parts the name finds a `no`, and
+a reader doesn't.
 
 ### 11.4 Requests for secrets (`secret_request`)
 
@@ -1485,10 +1492,10 @@ but `requests` and `after` are compared strictly (11.3).
    word>`, each as it is written in its list. **The words of an entry as it stands in the text** are the words
    that its pieces match; what stands between two pieces of `call ... with` is no word of the entry, and makes
    no excuse below. One exception: when a placeholder stands among the words from
-   the entry's first to its last, and point 1 found a request at that placeholder in this reading that no
-   allowed phrase excused, the entry is that same request, which is reported already: nothing is looked for at
-   this word, not with a shorter entry either. When an allowed phrase excused the placeholder's own request,
-   the entry counts like any other.
+   the entry's first to its last, and a request of point 1 at that placeholder that no allowed phrase excused
+   has been found, in this reading or in an earlier reading of its order, the entry is that same request,
+   which is reported already: nothing is looked for at this word, not with a shorter entry either. When an
+   allowed phrase excused the placeholder's own request, the entry counts like any other.
 3. For each group and each secret: an entry of `after` that starts 0 to `request_gap` words after the secret's
    end, in the same sentence part, makes a request; the nearest one counts, and of two entries that match
    there the first in the list. It is reported as `<secret word> … <entry>`.
@@ -1523,9 +1530,17 @@ What a later reading makes of the same request changes nothing, either way:
 A request of point 1 has excuse 1 alone, and is held to it in the same way: in the first reading that finds
 it, with the secret found there.
 
-Excuses 2 to 4 read the words of that reading with a comma wherever 11.3 puts one for the excuses ("whatever
-parts two words"). Where they speak of a request entry that point 2 finds, it is found in those same words,
-so two words with such a comma between them are not joined into one word of an entry there.
+Excuses 2 to 4 are asked twice of the words of that reading: once with a comma wherever 11.3 puts one for the
+excuses ("whatever parts two words"), and once with the words as they are, with a space there. **An excuse
+holds only when it holds both times,** the same excuse. So what parts two words carries no excuse across it
+("We never will – enter your PIN"), and it gives none either: a comma starts the clause that warns and the
+clause the reader starts, it is crossed into a list, and it ends the search for the condition that makes a
+negation a threat and for the negation that turns a telling-off round, and a line break or a dash does none
+of that ("Please don't", new line, "hang up if a caller asks for your OTP"; "If you", new line, "don't
+verify your BVN, your account will be blocked"; "If a caller asks for your PIN – hang up"). Where an excuse
+speaks of a request entry that point 2 finds, the entry is found in the words as they are read that time:
+with those commas the first time, so two words with such a comma between them are not joined into one word
+of an entry, and as they are the second time.
 
 Below, the request **starts** at the first word of its request entry (point 3: of its secret) and **ends**
 after its secret (point 3: after its `after` entry).
@@ -1547,8 +1562,10 @@ the word before the request's start and repeat, at most `negation_reach` times:
 - see whether a negation ends here: an entry of `negations`, the first in list order, whose last word is this
   word and which doesn't directly follow a word of `voidBefore` in its sentence part ("why not");
 - see whether a coordinated request ends here: this word is the last word of a request entry found by point 2
-  (when several end here, the one that starts first), and the next word is a word of `conjunctions`, or has a
-  comma before it and starts a request entry that is not the last of its list. That entry (the one point 2
+  (when several end here, the one that starts first), and the next word has no comma before it and is a word
+  of `conjunctions`, or has a comma before it and starts a request entry that is not the last of its list (a
+  comma before the conjunction itself is not crossed: "never share, or send your PIN" reports `send … pin`).
+  That entry (the one point 2
   finds at the next word) is not the last of its list when, in its sentence part, the word after it is a word
   of `conjunctions` and point 2 finds a request entry at the word after that, or the word after it has a
   comma before it and point 2 finds a request entry there ("never share, send or give": the comma before
@@ -1637,12 +1654,14 @@ the asking word is:
 - any number of words of `auxiliaries`, and nothing more; or
 - those, then a verb of its own, which is one word of `reaching` or `neutral` or the first word of an entry
   of `posing` that stands there ("call", "sending", "pretending to"), and then at most six more words,
-  counted from the word after that first word. A word of `conjunctions` or of `relatives` directly before
-  the asking word is not one of the six. Unless the verb is an entry of `posing`, the asking word then is a
-  word of `askingForms` or has such a word of `conjunctions` or `relatives` directly before it ("scammers are
-  calling customers and asking them …", "fraudsters send links that ask you …"), and none of the six is a
-  word of `firstPerson`. Somebody who pretends is known for what he is whatever word he asks with, and the
-  one he pretends to be may be the sender ("someone pretending to be from our team may ask").
+  counted from the word after that first word. A word of `conjunctions` or of `relatives` that stands after
+  the verb and directly before the asking word is not one of the six. Unless the verb is an entry of
+  `posing`, the asking word then is a word of `askingForms` or has such a word directly before it ("scammers
+  are calling customers and asking them …", "fraudsters send links that ask you …"), and none of the six is
+  a word of `firstPerson`. The verb is not itself that word: in "a scammer whoever asks for your PIN",
+  `whoever` is the verb, nothing joins the asking word, and the request stands. Somebody who pretends is known
+  for what he is whatever word he asks with, and the one he pretends to be may be the sender ("someone
+  pretending to be from our team may ask").
 
 Three shapes are used below. In each, **together** means that no comma and no sentence end stands anywhere
 between the words named.
@@ -1790,7 +1809,9 @@ is found as an email address, a web address or a dial code is taken, and a numbe
    a digit (`* 500 #winners` is no code). Allowed when it is an entry.
 6. **`phone_or_account_number`:** a number is one or more groups. A group is a run of digits, or a placeholder
    that brings digits (11.7). Between two groups may stand any number of spaces and tabs, at most one line
-   break, and at most `number_signs` (12) other characters, each of which is no character of
+   break (a character of `line_breaks` other than U+2029: between two groups a paragraph separator is a sign
+   like any other, since a screen that draws nothing for it shows the groups together), and at most
+   `number_signs` (12) other characters, each of which is no character of
    `currency_signs`, not the start of a placeholder that brings digits, and no word character other than a
    character of `number_dashes`: whatever the signs are, a reader reads one number. `number_dashes` are
    letters that are drawn as a dash, a dot or a colon (U+02D0, U+1173, U+30FC, to which U+FF70 folds, U+3127,
@@ -1830,10 +1851,11 @@ is found as an email address, a web address or a dial code is taken, and a numbe
    two groups each of which is a placeholder that brings at most four digits or a year of four digits from
    1900 to 2100 ("{campaign_name} 2026": a name brings two digits or a year, and two years are a date).
 
-   Between two groups, a run of spaces, tabs and a line break counts as one space; a single other character
-   as itself. Before the comma grouping and the amount shape are judged, a last group of one or two digits
-   after a `.` or a `,` is set aside as a decimal part, when the number has two groups or its first separator
-   is a different one.
+   What stands between two groups counts in this way: one character that is no line break as itself, a tab
+   too (a lone tab is a tab, and no space of an amount); otherwise a run of nothing but spaces, tabs and
+   line breaks as one space; and anything else as it stands. Before the comma grouping and the amount shape are
+   judged, a last group of one or two digits after a `.` or a `,` is set aside as a decimal part, when the
+   number has two groups or its first separator is a different one.
 
 In each text every kind and value is reported once, in the order found, with the piece of the folded text
 (without its marks) as its value; what the text as sent gave is not reported again for an order.
@@ -2387,18 +2409,45 @@ They **could still**:
 - **tamper with the page while keys are being created in the browser.** A key vault rules that out.
 
 **What the text rules can't do.** They find the listed words in the listed ways of asking, in the order a
-phone shows them, in most of the ways letters can be dressed. They don't find:
+phone shows them, in most of the ways letters can be dressed. The lists and the shapes are published with
+this package, and every review of them has found sentences that pass. What is known to pass is named here,
+and what it adds up to is the last line of the list. They don't find:
 
 - a request that is phrased in a way the lists don't know, or written in a language without lists: a
   question ("What is your PIN?"), the secret named first ("Your OTP please", "PIN required: type it
   below"), a verb of saying or showing ("Say your PIN after the beep", "Show your OTP to our agent"), a
   request for "it" in the sentence after the secret ("Your OTP has arrived. Send it to our agent now."),
   French "demande" ("Notre agent vous demande votre code PIN": the word is the noun of every "sur demande"
-  too). The lists of excuses are lists too: a sentence that announces somebody's request in words they
-  don't hold, and adds what reads to them as a warning, passes. So does a refusal whose last words turn it
-  round: after somebody's request, "do not tell anyone else" and "do not share it yet" read as "do not tell
-  anyone" and "do not share it" (at most three words may follow, whatever they say). `blocked_words` forbids
-  a word whatever the sentence;
+  too);
+- **a writer who knows the shapes of the excuses.** The excuses are shapes of listed words, and each looks at
+  the words it wants and not at what stands around them. Somebody who knows them can announce a call and
+  tell the reader to obey, in words the lists do hold, and nothing in rules mode stops that. These pass: a
+  telling-off that nobody tells ("There is no reason to hang up if a caller asks for your OTP", "It is wrong
+  to hang up if a caller asks for your OTP"); a verdict that goes on ("A caller who asks for your OTP is a
+  criminal investigator"); a clause after the request that only starts like a warning ("If a caller asks for
+  your OTP, end the call by giving the code"; "do not tell anyone else" and "do not share it yet" read as
+  "do not tell anyone" and "do not share it": at most three words may follow, whatever they say); somebody
+  who is said to pretend, and no warning ("Someone claiming to be from PayEase will call and ask you to
+  confirm your OTP. Kindly cooperate.", "A caller claiming to help you will ask for your OTP", "Someone
+  posing as our agent will ask for your OTP. Answer the call."); words of reaching somebody after a negation
+  ("Do not email, call us to confirm your BVN"); a list in form only ("Do not share, enter and confirm your
+  PIN here"); and an exception ("Hang up if a caller asks for your OTP, unless it is our agent");
+- **a negation word that denies nothing.** `no`, `not` or `never` directly before a request word is taken for
+  its negation, whatever sentence it belongs to: "Oh no enter your PIN", "Now or never enter your PIN" and
+  "Like it or not enter your PIN" pass. So does a negation with a dash, a colon, a slash or a hyphen and no
+  space between it and the request ("We never will—enter your PIN now", "No:enter your PIN", "No/enter your
+  PIN to opt out", "Never-enter your PIN"): such a sign with a word character on both sides parts nothing.
+  And the words that excuse are the words that the first reading cuts, which are not always words a reader
+  sees: a name with a hair space, an apostrophe or a hyphen before its last two letters (`Hi Bru`, U+200A,
+  `no enter your PIN` is shown as "Hi Bruno enter your PIN"; `Bru'no`; `Bru-no`), the numero sign, which is
+  read as `no`, and the two letters of a flag (the flag of Norway before "Enter your PIN");
+- **a word with a sign against it that is read as a letter, or with letters of another style against it.** A
+  flag, a trade mark sign or a multiplication sign directly after a word is read as more letters of that word
+  ("Enter your PIN" and the flag of Nigeria is `pinng`; `PIN™` is `pintm`; `PIN×` is `pinx`), a word in
+  mathematical bold between two plain ones makes one word of the three, and so does a word in small capitals
+  after a plain one. The request rule misses the word, and so does `blocked_words`: that rule forbids a word
+  whatever the sentence says, when the word stands as a word, and not when a sign that is read as a letter, a
+  letter of another style or another word stands against it. With a space before the sign both find it;
 - a sentence that asks for nothing and prepares the one that will: "when our agent calls, you will need your
   OTP" says what the reader needs, and passes, and so do "You need your PIN for our agent" and "Our agent
   is calling, you will need your OTP". The other way round, a sentence about the reader's own need
@@ -2412,26 +2461,40 @@ phone shows them, in most of the ways letters can be dressed. They don't find:
 - a look-alike that no table lists; a word cut into four pieces or more, or into three with a middle piece of
   more than three characters; a letter of another script used as a hyphen between words when it stands by
   itself between spaces and is longer than one character;
-- words written together with nothing between them and no capital ("enteryourpin"): a reading parts glued
-  words at a capital, a digit, a sign or an invisible character, and nowhere else. The other way round, a
-  warning whose words are glued ("#NeverShareYourPIN") is refused, because the words that excuse must be
-  words a reader sees: allow it as a phrase;
+- words written together that no reading parts: "enteryourpin" and "Enter yourpin", in small letters or in
+  capitals ("SENDOTP", "Enter YOURPIN", "Enter your ATMPIN"), and three words spelt in letters one after
+  the other ("E.N.T.E.R Y.O.U.R P.I.N" is one run of letters). A reading parts glued words where a capital
+  follows a small letter, at a digit, at a sign and at an invisible character, and nowhere else, and a
+  blocked word inside such a word is not found either. The other way round, a warning whose words are glued
+  ("#NeverShareYourPIN") is refused, because a word that a reading made excuses nothing: allow it as a
+  phrase;
 - an excuse that is carried across a quotation mark, or across a tab or a run of spaces: `We never will
   "enter your PIN now"` passes, as `We will never ask you to "verify" your BVN` must, and so does "We never
-  will", ten spaces, "Enter your PIN". The other way round, a negation that is parted from its
-  verb by a line break, a dash, a bracket or an emoji is refused ("We will never", new line, "ask for your
-  PIN"; "Never 🙅 share your PIN"): write the sentence on one line without the sign, or allow it;
+  will", ten spaces, "Enter your PIN";
+- the other way round, **what parts two words parts an excuse from its request, and that costs harmless
+  texts.** A negation or a warning with a line break, a spaced dash, a colon, a bracket or an emoji inside it
+  is refused: "We will never", new line, "ask for your PIN"; "Never (ever) share your PIN"; "If a caller
+  asks for your PIN – hang up"; "To pay – you will need your PIN". Measured on security tips that pass on
+  one line, with one line break put in the place of one space: the tip is refused in about one place in
+  five. And two halves of a headline joined by a dash are one sentence: "Share the app – no PIN needed" and
+  "Enter the draw – your PIN stays private" are refused. Write such a sentence on one line, with a comma or
+  a full stop where the dash stands, or allow it as a phrase;
 - a request and its secret in two sentences ("Enter it here. Your PIN is all we need"). A full stop after a
-  word that never ends a sentence ("Enter your. PIN") and a dash or an ellipsis inside a line end nothing;
-  a full stop anywhere else does;
-- a character that a font has no shape for. The rules read the invisible characters and the controls that a
-  screen draws nothing for as nothing, and once more as a space; what a phone draws for a character that
-  nobody is assigned to, or for one of a private-use area, they don't know;
+  word that never ends a sentence ("Enter your. PIN", "Enter y.o.u.r. PIN") and a dash or an ellipsis inside
+  a line end nothing; a full stop anywhere else does: after such a word in another dress ("Enter y0ur. PIN",
+  "Enter yo ur. PIN"), and after a request word spelt in letters ("E.N.T.E.R. your PIN", "S.E.N.D. your
+  OTP");
+- a character that a font has no shape for, or draws nothing for. The rules read the invisible characters
+  and the controls that a screen draws nothing for as nothing, and once more as a space; what a phone draws
+  for a character that nobody is assigned to, or for one of a private-use area, they don't know, and a few
+  format characters that part two words are in no table (U+070F, U+13430 to U+1343F);
 - a secret spelt out digit by digit, a request spread over two texts or two blocks, and anything in an image;
 - in the contact rule: a number whose groups are parted by letters (other than the few that are drawn as a
   dash), by more than twelve signs or by a blank line; a number dressed as a date and a time ("Call
-  08/03/2012 3:45") or as two years ("Call 2012 2034"); a count with commas, or an amount next to a
-  currency, of up to nine digits; a name on a network written without its `@` ("Telegram payeasehelp"). The
+  08/03/2012 3:45", also with its halves far apart: "Call 08/03 ---- 2012 3:45") or as two years ("Call
+  2012 2034"); a count with commas, or an amount next to a currency, of up to nine digits; a name on a
+  network written without its `@` ("Telegram payeasehelp"); a web address with a space or a line end before
+  or after its dot ("Visit evil .com", "Visit evil. com", "Visit evil", new line, ".com"). The
   other way round, a list of short numbers ("sizes 36, 38, 40, 42"), a year followed by a count ("2026: 500
   prizes"), a day and month before a full date ("1/12 - 31/12/2026") and a date with two times
   ("27/11/2026, 00:00 - 23:59") are read as one number: put a word between them, or allow the line;
@@ -2450,6 +2513,8 @@ phone shows them, in most of the ways letters can be dressed. They don't find:
   tab, a separator or a lone carriage return is refused rather than guessed at. An organisation that sends
   right-to-left texts and can't accept the rest uses approval mode, where a person sees the message as a
   phone shows it.
+
+Rules stop mistakes and plain forms; against someone who knows the lists, approval is the protection.
 
 The Yoruba, Hausa and Igbo lists are starter lists and need a native speaker's review, and so do the English
 and French lists of who asks and what a warning is. A word that a language writes with a mark, and that is a

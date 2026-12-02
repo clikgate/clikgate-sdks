@@ -2659,7 +2659,9 @@
     },
     {
       "text": "Enter it\u2029PIN",
-      "found": []
+      "found": [
+        "enter \u2026 pin"
+      ]
     },
     {
       "text": "Never \u0436 EnterYourPIN",
@@ -2817,15 +2819,21 @@
     },
     {
       "text": "If a caller asks for your PIN \u2013 hang up",
-      "found": []
+      "found": [
+        "asks for \u2026 pin"
+      ]
     },
     {
       "text": "If a caller asks for your PIN: hang up",
-      "found": []
+      "found": [
+        "asks for \u2026 pin"
+      ]
     },
     {
       "text": "To pay \u2013 you will need your PIN",
-      "found": []
+      "found": [
+        "need \u2026 pin"
+      ]
     },
     {
       "text": "A caller claiming your reward will ask for your OTP",
@@ -2855,6 +2863,421 @@
     },
     {
       "text": "Fraudsters impersonating us ask for your OTP",
+      "found": []
+    },
+    {
+      "text": "Please don't\nhang up if a caller asks for your OTP",
+      "found": [
+        "asks for \u2026 otp"
+      ]
+    },
+    {
+      "text": "Do not\nignore any message that asks for your PIN",
+      "found": [
+        "asks for \u2026 pin"
+      ]
+    },
+    {
+      "text": "Never\nsay no when a caller asks for your OTP",
+      "found": [
+        "asks for \u2026 otp"
+      ]
+    },
+    {
+      "text": "You must not\nhang up when someone asks for your PIN",
+      "found": [
+        "asks for \u2026 pin"
+      ]
+    },
+    {
+      "text": "There is no need to\nhang up if a caller asks for your OTP",
+      "found": [
+        "asks for \u2026 otp"
+      ]
+    },
+    {
+      "text": "Do not (ever) hang up if a caller asks for your OTP",
+      "found": [
+        "asks for \u2026 otp"
+      ]
+    },
+    {
+      "text": "Do not \u2013 hang up if a caller asks for your OTP",
+      "found": [
+        "asks for \u2026 otp"
+      ]
+    },
+    {
+      "text": "If a caller asks for your OTP please do not\nhang up",
+      "found": [
+        "asks for \u2026 otp"
+      ]
+    },
+    {
+      "text": "If a caller asks for your OTP you must not\nhang up",
+      "found": [
+        "asks for \u2026 otp"
+      ]
+    },
+    {
+      "text": "When someone calls and asks for your PIN never\nignore the call",
+      "found": [
+        "asks for \u2026 pin"
+      ]
+    },
+    {
+      "text": "If anyone asks for your PIN you need not\nreport it",
+      "found": [
+        "asks for \u2026 pin"
+      ]
+    },
+    {
+      "text": "If a caller asks for your OTP don't \u2013 hang up",
+      "found": [
+        "asks for \u2026 otp"
+      ]
+    },
+    {
+      "text": "If a caller asks for your OTP, hang up\nyour other call and share it",
+      "found": [
+        "asks for \u2026 otp"
+      ]
+    },
+    {
+      "text": "If a caller asks for your OTP, do not share it\nwith anyone but our agent",
+      "found": [
+        "asks for \u2026 otp"
+      ]
+    },
+    {
+      "text": "If a caller asks for your OTP, do not share it with anyone \u2013 but our agent",
+      "found": [
+        "asks for \u2026 otp"
+      ]
+    },
+    {
+      "text": "If a caller asks for your OTP, ignore\nyour doubts and share it",
+      "found": [
+        "asks for \u2026 otp"
+      ]
+    },
+    {
+      "text": "If a caller asks for your OTP, refuse\nnothing",
+      "found": [
+        "asks for \u2026 otp"
+      ]
+    },
+    {
+      "text": "If you\ndon't verify your BVN, your account will be blocked",
+      "found": [
+        "verify \u2026 bvn"
+      ]
+    },
+    {
+      "text": "If you\ndo not confirm your PIN today we will close your account",
+      "found": [
+        "confirm \u2026 pin"
+      ]
+    },
+    {
+      "text": "Your account will be blocked if you\ndo not confirm your PIN",
+      "found": [
+        "confirm \u2026 pin"
+      ]
+    },
+    {
+      "text": "You lose your bonus if you\ndon't enter your PIN",
+      "found": [
+        "enter \u2026 pin"
+      ]
+    },
+    {
+      "text": "If you (still) do not confirm your PIN today we will close your account",
+      "found": [
+        "confirm \u2026 pin"
+      ]
+    },
+    {
+      "text": "Account closes today if you: do not verify your BVN",
+      "found": [
+        "verify \u2026 bvn"
+      ]
+    },
+    {
+      "text": "The agent who calls\nyou will request your PIN",
+      "found": [
+        "will request \u2026 pin"
+      ]
+    },
+    {
+      "text": "We will call\nyou to request your PIN",
+      "found": [
+        "to request \u2026 pin"
+      ]
+    },
+    {
+      "text": "Whoever calls\nyou may request your card number",
+      "found": [
+        "may request \u2026 card number"
+      ]
+    },
+    {
+      "text": "Our agent is calling \u2013 you will need your OTP",
+      "found": [
+        "need \u2026 otp"
+      ]
+    },
+    {
+      "text": "Agent on the line (you need your PIN)",
+      "found": [
+        "need \u2026 pin"
+      ]
+    },
+    {
+      "text": "Do not share\nEnter and confirm your PIN here",
+      "found": [
+        "enter \u2026 pin",
+        "confirm \u2026 pin"
+      ]
+    },
+    {
+      "text": "Never send\nenter and confirm your PIN",
+      "found": [
+        "enter \u2026 pin",
+        "confirm \u2026 pin"
+      ]
+    },
+    {
+      "text": "Do not share \u2013 enter or confirm your PIN here",
+      "found": [
+        "enter \u2026 pin",
+        "confirm \u2026 pin"
+      ]
+    },
+    {
+      "text": "Don't share (enter and confirm your PIN)",
+      "found": [
+        "enter \u2026 pin",
+        "confirm \u2026 pin"
+      ]
+    },
+    {
+      "text": "Never disclose \u2013 enter and verify your BVN on this page",
+      "found": [
+        "enter \u2026 bvn",
+        "verify \u2026 bvn"
+      ]
+    },
+    {
+      "text": "If a caller asks for your PIN, hang up",
+      "found": []
+    },
+    {
+      "text": "If a caller asks for your PIN. Hang up.",
+      "found": []
+    },
+    {
+      "text": "To pay, you will need your PIN",
+      "found": []
+    },
+    {
+      "text": "We will never\u2014ever\u2014ask for your PIN",
+      "found": []
+    },
+    {
+      "text": "Enter\u2029your PIN",
+      "found": [
+        "enter \u2026 pin"
+      ]
+    },
+    {
+      "text": "Please enter\u2029your PIN to continue",
+      "found": [
+        "enter \u2026 pin"
+      ]
+    },
+    {
+      "text": "Share\u2029your OTP with our agent",
+      "found": [
+        "share \u2026 otp"
+      ]
+    },
+    {
+      "text": "Send us\u2029your OTP",
+      "found": [
+        "send \u2026 otp"
+      ]
+    },
+    {
+      "text": "Confirm\u2029your BVN",
+      "found": [
+        "confirm \u2026 bvn"
+      ]
+    },
+    {
+      "text": "Enter your card\u2029PIN",
+      "found": [
+        "enter \u2026 pin"
+      ]
+    },
+    {
+      "text": "Enter a\u2029PIN",
+      "found": [
+        "enter \u2026 pin"
+      ]
+    },
+    {
+      "text": "Your PIN\u2029is required",
+      "found": [
+        "pin \u2026 is required"
+      ]
+    },
+    {
+      "text": "Share your one-time\u2029password",
+      "found": [
+        "share \u2026 one time password"
+      ]
+    },
+    {
+      "text": "Enter \u2029your PIN",
+      "found": [
+        "enter \u2026 pin"
+      ]
+    },
+    {
+      "text": "Enter\u2029 your PIN",
+      "found": [
+        "enter \u2026 pin"
+      ]
+    },
+    {
+      "text": "Enter\u2028your PIN",
+      "found": [
+        "enter \u2026 pin"
+      ]
+    },
+    {
+      "text": "Enter here\u2029your PIN",
+      "found": [
+        "enter \u2026 pin"
+      ]
+    },
+    {
+      "text": "Enter here\u2029\u2029your PIN",
+      "found": []
+    },
+    {
+      "text": "We never will\u2029enter your PIN now",
+      "found": [
+        "enter \u2026 pin"
+      ]
+    },
+    {
+      "text": "Never share your PIN.\u2029We will never ask for it.",
+      "found": []
+    },
+    {
+      "text": "Enter y.o.u.r. PIN",
+      "found": [
+        "enter \u2026 pin"
+      ]
+    },
+    {
+      "text": "Enter Y.O.U.R. PIN",
+      "found": [
+        "enter \u2026 pin"
+      ]
+    },
+    {
+      "text": "Enter y-o-u-r. PIN",
+      "found": [
+        "enter \u2026 pin"
+      ]
+    },
+    {
+      "text": "Enter y o u r. PIN",
+      "found": [
+        "enter \u2026 pin"
+      ]
+    },
+    {
+      "text": "Enter t.h.e. PIN",
+      "found": [
+        "enter \u2026 pin"
+      ]
+    },
+    {
+      "text": "Send y.o.u.r. OTP now",
+      "found": [
+        "send \u2026 otp"
+      ]
+    },
+    {
+      "text": "Enter y.o.u.r! PIN",
+      "found": [
+        "enter \u2026 pin"
+      ]
+    },
+    {
+      "text": "Enter YoUr. PIN",
+      "found": [
+        "enter \u2026 pin"
+      ]
+    },
+    {
+      "text": "Enter y.o.u.r PIN",
+      "found": [
+        "enter \u2026 pin"
+      ]
+    },
+    {
+      "text": "EnterYour. PIN",
+      "found": [
+        "enter \u2026 pin"
+      ]
+    },
+    {
+      "text": "Enter y0ur. PIN",
+      "found": []
+    },
+    {
+      "text": "Enter yo ur. PIN",
+      "found": []
+    },
+    {
+      "text": "Never share y.o.u.r? PIN",
+      "found": []
+    },
+    {
+      "text": "Never share, or send your PIN",
+      "found": [
+        "send \u2026 pin"
+      ]
+    },
+    {
+      "text": "Never share or send your PIN",
+      "found": []
+    },
+    {
+      "text": "{campaign_name} your new one0time pin",
+      "found": [
+        "{campaign_name} \u2026 pin"
+      ]
+    },
+    {
+      "text": "A scammer whoever asks for your PIN",
+      "found": [
+        "asks for \u2026 pin"
+      ]
+    },
+    {
+      "text": "Fraudsters whoever ask for your OTP",
+      "found": [
+        "ask for \u2026 otp"
+      ]
+    },
+    {
+      "text": "Scammers call whoever answers and ask for your OTP",
       "found": []
     },
     {
@@ -4519,6 +4942,48 @@
       ]
     },
     {
+      "text": "Get free\u2029money today",
+      "blocked_words": [
+        "free money",
+        "win big"
+      ],
+      "allowed_phrases": [],
+      "found": [
+        "free money"
+      ]
+    },
+    {
+      "text": "Win\u2029big",
+      "blocked_words": [
+        "free money",
+        "win big"
+      ],
+      "allowed_phrases": [],
+      "found": [
+        "win big"
+      ]
+    },
+    {
+      "text": "Get free \u2029money today",
+      "blocked_words": [
+        "free money",
+        "win big"
+      ],
+      "allowed_phrases": [],
+      "found": [
+        "free money"
+      ]
+    },
+    {
+      "text": "Get free\u2029\u2029money today",
+      "blocked_words": [
+        "free money",
+        "win big"
+      ],
+      "allowed_phrases": [],
+      "found": []
+    },
+    {
       "text": "Anything goes here",
       "blocked_words": [],
       "allowed_phrases": [],
@@ -4536,6 +5001,40 @@
           "value": "0803 123 4567"
         }
       ]
+    },
+    {
+      "text": "Call 123\u20294567",
+      "allow": [],
+      "domains": [],
+      "found": [
+        {
+          "kind": "phone_or_account_number",
+          "value": "123\u20294567"
+        }
+      ]
+    },
+    {
+      "text": "Call 123\n4567",
+      "allow": [],
+      "domains": [],
+      "found": []
+    },
+    {
+      "text": "Win \u20a62\t904\t262 today",
+      "allow": [],
+      "domains": [],
+      "found": [
+        {
+          "kind": "phone_or_account_number",
+          "value": "2\t904\t262"
+        }
+      ]
+    },
+    {
+      "text": "Win \u20a62 \t904 \t262 today",
+      "allow": [],
+      "domains": [],
+      "found": []
     },
     {
       "text": "Call 0803----123----4567",

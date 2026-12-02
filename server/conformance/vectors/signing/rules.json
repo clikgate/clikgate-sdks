@@ -4320,6 +4320,57 @@
       ]
     },
     {
+      "name": "reasons.a_placeholder_that_is_not_allowed_and_is_written_against_its_neighbour",
+      "settings": "# clikgate-signing.yaml\nversion: 1\nmode: rules\norganization: org_01JE0000000000000000000000\n\nweb:\n  domains: [payease.com, \"*.payease.com\"]\n  link_domains: [go.payease.com]\n  parameters: [ref]\n\napp:\n  schemes: [payease]\n  paths:\n    - /wallet/fund?amount=\n    - /offers/*\n    - /product/*?ref=&size=\n  other_paths: refuse\n\ncustom_actions:\n  - open_kyc\n  - open_offer?offer_id=\n\ntext:\n  secret_requests:\n    languages: [en, pcm, fr]\n    secret_words: [\"wallet key\"]\n  blocked_words: [\"jackpot\"]\n  allowed_phrases: [\"Confirm your BVN to upgrade\"]\n  contact_details: [\"0700 729 3273\", \"help@payease.com\", \"*737#\", \"@payease\"]\n  placeholders: [campaign_name, first_name_of_referrer]\n  translation_keys: [onboarding.title, \"promo.*\"]\n\nlanguages: [en, yo, fr]\n\npublishers:\n  email_domains: [payease.com]\n  roles: [owner, admin, marketing]\n\nlimits:\n  requests_per_hour: 600\n",
+      "link_domains": [],
+      "document": "{\"apps\":\"all\",\"message\":{\"assets\":{},\"content\":{\"root\":{\"children\":[],\"id\":\"root\",\"type\":\"container\"},\"schema_version\":1},\"links\":{},\"schema_version\":1,\"translations\":{\"en\":{\"body\":\"Hello x{partner_display_name} today\"}}},\"message_id\":\"iam_01JE0000000000000000000010\",\"mode\":\"live\",\"not_after\":null,\"not_before\":null,\"org\":\"org_01JE0000000000000000000000\",\"preview\":false,\"type\":\"inapp_message\",\"v\":1,\"variant\":null,\"version\":1}",
+      "enforce": true,
+      "reasons": [
+        {
+          "code": "placeholder_not_allowed",
+          "message": "The English text uses {partner_display_name}, which your signing rules don't allow",
+          "document": 0,
+          "path": "/message/translations/en/body",
+          "language": "en",
+          "value": "partner_display_name"
+        }
+      ]
+    },
+    {
+      "name": "reasons.a_placeholder_that_is_allowed_and_is_written_against_its_neighbour",
+      "settings": "# clikgate-signing.yaml\nversion: 1\nmode: rules\norganization: org_01JE0000000000000000000000\n\nweb:\n  domains: [payease.com, \"*.payease.com\"]\n  link_domains: [go.payease.com]\n  parameters: [ref]\n\napp:\n  schemes: [payease]\n  paths:\n    - /wallet/fund?amount=\n    - /offers/*\n    - /product/*?ref=&size=\n  other_paths: refuse\n\ncustom_actions:\n  - open_kyc\n  - open_offer?offer_id=\n\ntext:\n  secret_requests:\n    languages: [en, pcm, fr]\n    secret_words: [\"wallet key\"]\n  blocked_words: [\"jackpot\"]\n  allowed_phrases: [\"Confirm your BVN to upgrade\"]\n  contact_details: [\"0700 729 3273\", \"help@payease.com\", \"*737#\", \"@payease\"]\n  placeholders: [campaign_name, first_name_of_referrer]\n  translation_keys: [onboarding.title, \"promo.*\"]\n\nlanguages: [en, yo, fr]\n\npublishers:\n  email_domains: [payease.com]\n  roles: [owner, admin, marketing]\n\nlimits:\n  requests_per_hour: 600\n",
+      "link_domains": [],
+      "document": "{\"apps\":\"all\",\"message\":{\"assets\":{},\"content\":{\"root\":{\"children\":[],\"id\":\"root\",\"type\":\"container\"},\"schema_version\":1},\"links\":{},\"schema_version\":1,\"translations\":{\"en\":{\"body\":\"Hello x{campaign_name} today\"}}},\"message_id\":\"iam_01JE0000000000000000000010\",\"mode\":\"live\",\"not_after\":null,\"not_before\":null,\"org\":\"org_01JE0000000000000000000000\",\"preview\":false,\"type\":\"inapp_message\",\"v\":1,\"variant\":null,\"version\":1}",
+      "enforce": true,
+      "reasons": [
+        {
+          "code": "placeholder_not_allowed",
+          "message": "The English text has {campaign_name} written against the text next to it. Leave a space on both sides of it",
+          "document": 0,
+          "path": "/message/translations/en/body",
+          "language": "en",
+          "value": "campaign_name"
+        }
+      ]
+    },
+    {
+      "name": "reasons.a_placeholder_that_is_not_allowed_and_stands_by_itself",
+      "settings": "# clikgate-signing.yaml\nversion: 1\nmode: rules\norganization: org_01JE0000000000000000000000\n\nweb:\n  domains: [payease.com, \"*.payease.com\"]\n  link_domains: [go.payease.com]\n  parameters: [ref]\n\napp:\n  schemes: [payease]\n  paths:\n    - /wallet/fund?amount=\n    - /offers/*\n    - /product/*?ref=&size=\n  other_paths: refuse\n\ncustom_actions:\n  - open_kyc\n  - open_offer?offer_id=\n\ntext:\n  secret_requests:\n    languages: [en, pcm, fr]\n    secret_words: [\"wallet key\"]\n  blocked_words: [\"jackpot\"]\n  allowed_phrases: [\"Confirm your BVN to upgrade\"]\n  contact_details: [\"0700 729 3273\", \"help@payease.com\", \"*737#\", \"@payease\"]\n  placeholders: [campaign_name, first_name_of_referrer]\n  translation_keys: [onboarding.title, \"promo.*\"]\n\nlanguages: [en, yo, fr]\n\npublishers:\n  email_domains: [payease.com]\n  roles: [owner, admin, marketing]\n\nlimits:\n  requests_per_hour: 600\n",
+      "link_domains": [],
+      "document": "{\"apps\":\"all\",\"message\":{\"assets\":{},\"content\":{\"root\":{\"children\":[],\"id\":\"root\",\"type\":\"container\"},\"schema_version\":1},\"links\":{},\"schema_version\":1,\"translations\":{\"en\":{\"body\":\"Hello {partner_display_name} today\"}}},\"message_id\":\"iam_01JE0000000000000000000010\",\"mode\":\"live\",\"not_after\":null,\"not_before\":null,\"org\":\"org_01JE0000000000000000000000\",\"preview\":false,\"type\":\"inapp_message\",\"v\":1,\"variant\":null,\"version\":1}",
+      "enforce": true,
+      "reasons": [
+        {
+          "code": "placeholder_not_allowed",
+          "message": "The English text uses {partner_display_name}, which your signing rules don't allow",
+          "document": 0,
+          "path": "/message/translations/en/body",
+          "language": "en",
+          "value": "partner_display_name"
+        }
+      ]
+    },
+    {
       "name": "reasons.two_values_that_are_the_same_as_they_are_reported",
       "settings": null,
       "link_domains": [],

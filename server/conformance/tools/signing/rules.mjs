@@ -666,9 +666,10 @@ function text() {
     // Any run of full stops is a pause
     ['Enter it.... PIN', ['enter … pin']],
     ['Enter it. PIN', []],
-    // A paragraph separator ends a sentence part and starts no line: a pause after it is a pause
+    // A paragraph separator is a line break: after a word that never ends a sentence a pause that starts the
+    // next line ends nothing, and one paragraph separator between two words is a space
     [`Enter your${C(0x2029)}- PIN`, ['enter … pin']],
-    [`Enter it${C(0x2029)}PIN`, []],
+    [`Enter it${C(0x2029)}PIN`, ['enter … pin']],
     // The first reading that finds a request decides, also among the later readings: a letter of another
     // script between "never" and the glued request is a word in the reading that finds it first
     [`Never ${C(0x436)} EnterYourPIN`, ['enter … pin']],
@@ -705,10 +706,10 @@ function text() {
     ['Never share your one-time password', []],
     ['We will never ask you to "verify" your BVN', []],
     [`We${C(0x2019)}ll never ask for your ${C(0x2018)}PIN${C(0x2019)}`, []],
-    // A pause starts the clause that warns, and the clause the reader starts, as a comma does
-    ['If a caller asks for your PIN – hang up', []],
-    ['If a caller asks for your PIN: hang up', []],
-    ['To pay – you will need your PIN', []],
+    // A pause starts no clause that warns and no clause of the reader's own: a comma or a full stop does
+    ['If a caller asks for your PIN – hang up', ['asks for … pin']],
+    ['If a caller asks for your PIN: hang up', ['asks for … pin']],
+    ['To pay – you will need your PIN', ['need … pin']],
     // Pretending needs what follows the verb: "claiming to", "posing as"
     ['A caller claiming your reward will ask for your OTP', ['ask for … otp']],
     ['Someone claiming your prize may ask for your OTP', ['ask for … otp']],
@@ -716,6 +717,95 @@ function text() {
     ['Someone claiming to be from PayEase may call and ask for your OTP', []],
     ['Fraudsters posing as us ask for your OTP', []],
     ['Fraudsters impersonating us ask for your OTP', []],
+    // A pause gives no excuse either. An excuse holds only when it holds with a comma read at every pause and
+    // with a space read there. Read as a comma alone, a line break, a dash or a bracket would hide the negation
+    // before a telling-off
+    ['Please don\'t\nhang up if a caller asks for your OTP', ['asks for … otp']],
+    ['Do not\nignore any message that asks for your PIN', ['asks for … pin']],
+    ['Never\nsay no when a caller asks for your OTP', ['asks for … otp']],
+    ['You must not\nhang up when someone asks for your PIN', ['asks for … pin']],
+    ['There is no need to\nhang up if a caller asks for your OTP', ['asks for … otp']],
+    ['Do not (ever) hang up if a caller asks for your OTP', ['asks for … otp']],
+    ['Do not – hang up if a caller asks for your OTP', ['asks for … otp']],
+    // start the clause that warns, after the negation
+    ['If a caller asks for your OTP please do not\nhang up', ['asks for … otp']],
+    ['If a caller asks for your OTP you must not\nhang up', ['asks for … otp']],
+    ['When someone calls and asks for your PIN never\nignore the call', ['asks for … pin']],
+    ['If anyone asks for your PIN you need not\nreport it', ['asks for … pin']],
+    ['If a caller asks for your OTP don\'t – hang up', ['asks for … otp']],
+    // end the clause that warns, before the words that turn it round
+    ['If a caller asks for your OTP, hang up\nyour other call and share it', ['asks for … otp']],
+    ['If a caller asks for your OTP, do not share it\nwith anyone but our agent', ['asks for … otp']],
+    ['If a caller asks for your OTP, do not share it with anyone – but our agent', ['asks for … otp']],
+    ['If a caller asks for your OTP, ignore\nyour doubts and share it', ['asks for … otp']],
+    ['If a caller asks for your OTP, refuse\nnothing', ['asks for … otp']],
+    // hide the condition before a negation: the threat
+    ['If you\ndon\'t verify your BVN, your account will be blocked', ['verify … bvn']],
+    ['If you\ndo not confirm your PIN today we will close your account', ['confirm … pin']],
+    ['Your account will be blocked if you\ndo not confirm your PIN', ['confirm … pin']],
+    ['You lose your bonus if you\ndon\'t enter your PIN', ['enter … pin']],
+    ['If you (still) do not confirm your PIN today we will close your account', ['confirm … pin']],
+    ['Account closes today if you: do not verify your BVN', ['verify … bvn']],
+    // make the reader the one who needs
+    ['The agent who calls\nyou will request your PIN', ['will request … pin']],
+    ['We will call\nyou to request your PIN', ['to request … pin']],
+    ['Whoever calls\nyou may request your card number', ['may request … card number']],
+    ['Our agent is calling – you will need your OTP', ['need … otp']],
+    ['Agent on the line (you need your PIN)', ['need … pin']],
+    // and make a list
+    ['Do not share\nEnter and confirm your PIN here', ['enter … pin', 'confirm … pin']],
+    ['Never send\nenter and confirm your PIN', ['enter … pin', 'confirm … pin']],
+    ['Do not share – enter or confirm your PIN here', ['enter … pin', 'confirm … pin']],
+    ['Don\'t share (enter and confirm your PIN)', ['enter … pin', 'confirm … pin']],
+    ['Never disclose – enter and verify your BVN on this page', ['enter … bvn', 'verify … bvn']],
+    // With a comma or a full stop where the pause stands, the same sentences warn
+    ['If a caller asks for your PIN, hang up', []],
+    ['If a caller asks for your PIN. Hang up.', []],
+    ['To pay, you will need your PIN', []],
+    ['We will never—ever—ask for your PIN', []],
+    // A paragraph separator is a line break like the others: one is a space for a request, two end a sentence
+    // part as a blank line does
+    [`Enter${C(0x2029)}your PIN`, ['enter … pin']],
+    [`Please enter${C(0x2029)}your PIN to continue`, ['enter … pin']],
+    [`Share${C(0x2029)}your OTP with our agent`, ['share … otp']],
+    [`Send us${C(0x2029)}your OTP`, ['send … otp']],
+    [`Confirm${C(0x2029)}your BVN`, ['confirm … bvn']],
+    [`Enter your card${C(0x2029)}PIN`, ['enter … pin']],
+    [`Enter a${C(0x2029)}PIN`, ['enter … pin']],
+    [`Your PIN${C(0x2029)}is required`, ['pin … is required']],
+    [`Share your one-time${C(0x2029)}password`, ['share … one time password']],
+    [`Enter ${C(0x2029)}your PIN`, ['enter … pin']],
+    [`Enter${C(0x2029)} your PIN`, ['enter … pin']],
+    [`Enter${C(0x2028)}your PIN`, ['enter … pin']],
+    [`Enter here${C(0x2029)}your PIN`, ['enter … pin']],
+    [`Enter here${C(0x2029)}${C(0x2029)}your PIN`, []],
+    [`We never will${C(0x2029)}enter your PIN now`, ['enter … pin']],
+    [`Never share your PIN.${C(0x2029)}We will never ask for it.`, []],
+    // The word before a sentence end is the word of the way that is read: one that a way joined of single
+    // letters counts, and it is compared as it is spelt
+    ['Enter y.o.u.r. PIN', ['enter … pin']],
+    ['Enter Y.O.U.R. PIN', ['enter … pin']],
+    ['Enter y-o-u-r. PIN', ['enter … pin']],
+    ['Enter y o u r. PIN', ['enter … pin']],
+    ['Enter t.h.e. PIN', ['enter … pin']],
+    ['Send y.o.u.r. OTP now', ['send … otp']],
+    ['Enter y.o.u.r! PIN', ['enter … pin']],
+    ['Enter YoUr. PIN', ['enter … pin']],
+    ['Enter y.o.u.r PIN', ['enter … pin']],
+    ['EnterYour. PIN', ['enter … pin']],
+    ['Enter y0ur. PIN', []],
+    ['Enter yo ur. PIN', []],
+    ['Never share y.o.u.r? PIN', []],
+    // A comma before the conjunction itself is not crossed into a list
+    ['Never share, or send your PIN', ['send … pin']],
+    ['Never share or send your PIN', []],
+    // A request entry over a placeholder is the placeholder's own request, also in a later way of reading in
+    // which the secret stands too far from the placeholder
+    ['{campaign_name} your new one0time pin', ['{campaign_name} … pin']],
+    // The word that joins the asking word to the hostile one's verb stands after the verb, and is not it
+    ['A scammer whoever asks for your PIN', ['asks for … pin']],
+    ['Fraudsters whoever ask for your OTP', ['ask for … otp']],
+    ['Scammers call whoever answers and ask for your OTP', []],
     // What the reader needs asks nothing, when the reader is the one who needs it: "you" starts its clause
     ['All you need is your BVN', []],
     ["Here is what you'll need: your PIN and your BVN", []],
@@ -912,6 +1002,11 @@ function text() {
     { text: 'Your wallet s key is ready', blocked_words: ['wallet key'], allowed_phrases: [], found: ['wallet key'] },
     { text: "Your wallet's old key is ready", blocked_words: ['wallet key'], allowed_phrases: [], found: [] },
     { text: "Your card's {campaign_name} is ready", blocked_words: ['card number'], allowed_phrases: [], found: ['card number'] },
+    // A paragraph separator inside a blocked phrase is a line break like the others
+    { text: `Get free${C(0x2029)}money today`, blocked_words: ['free money', 'win big'], allowed_phrases: [], found: ['free money'] },
+    { text: `Win${C(0x2029)}big`, blocked_words: ['free money', 'win big'], allowed_phrases: [], found: ['win big'] },
+    { text: `Get free ${C(0x2029)}money today`, blocked_words: ['free money', 'win big'], allowed_phrases: [], found: ['free money'] },
+    { text: `Get free${C(0x2029)}${C(0x2029)}money today`, blocked_words: ['free money', 'win big'], allowed_phrases: [], found: [] },
     { text: 'Anything goes here', blocked_words: [], allowed_phrases: [], found: [] },
   ].map((item) => {
     expectEqual(core.blockedWords(item.text, core.wordList(item.blocked_words, item.allowed_phrases)), item.found, `blocked words in "${item.text}"`);
@@ -921,6 +1016,13 @@ function text() {
   const number = (value) => ({ kind: 'phone_or_account_number', value });
   const contacts = [
     { text: 'Call 0803 123 4567 now', allow: [], domains: [], found: [number('0803 123 4567')] },
+    // Between two groups of a number a paragraph separator is a sign like any other, not a line break: a
+    // screen that draws nothing for it shows the groups together
+    { text: `Call 123${C(0x2029)}4567`, allow: [], domains: [], found: [number(`123${C(0x2029)}4567`)] },
+    { text: 'Call 123\n4567', allow: [], domains: [], found: [] },
+    // One tab between two groups is a tab, and no space of an amount; a run of spaces and tabs is one space
+    { text: `Win ${C(0x20a6)}2\t904\t262 today`, allow: [], domains: [], found: [number('2\t904\t262')] },
+    { text: `Win ${C(0x20a6)}2 \t904 \t262 today`, allow: [], domains: [], found: [] },
     // Whatever stands between the groups, and however much of it, a reader reads one number
     { text: 'Call 0803----123----4567', allow: [], domains: [], found: [number('0803----123----4567')] },
     { text: 'Call 0803....123....4567', allow: [], domains: [], found: [number('0803....123....4567')] },
@@ -1817,6 +1919,11 @@ function checks() {
     // Placeholders: a phone puts a value in their place, or the fallback text of the text's language. The rules
     // read a text as a phone shows it: with every choice of fallback texts filled in, and with a placeholder that
     // is left taken for whatever a phone may be given
+    // One text gives a reason once, the first: a placeholder that is not allowed and is also written against
+    // the word next to it
+    ['reasons.a_placeholder_that_is_not_allowed_and_is_written_against_its_neighbour', SETTINGS, withText({ en: { body: 'Hello x{partner_display_name} today' } }), ['placeholder_not_allowed']],
+    ['reasons.a_placeholder_that_is_allowed_and_is_written_against_its_neighbour', SETTINGS, withText({ en: { body: 'Hello x{campaign_name} today' } }), ['placeholder_not_allowed']],
+    ['reasons.a_placeholder_that_is_not_allowed_and_stands_by_itself', SETTINGS, withText({ en: { body: 'Hello {partner_display_name} today' } }), ['placeholder_not_allowed']],
     [
       'reasons.two_values_that_are_the_same_as_they_are_reported',
       null,

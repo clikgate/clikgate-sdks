@@ -422,8 +422,17 @@ export function displayOrders(value: string): DisplayOrders {
 const isAsciiWord = (char: string | undefined): boolean => char !== undefined && ((char >= 'a' && char <= 'z') || (char >= '0' && char <= '9'));
 const isDigit = (char: string | undefined): boolean => char !== undefined && char >= '0' && char <= '9';
 const isLetter = (char: string | undefined): boolean => char !== undefined && char >= 'a' && char <= 'z';
-/** The paragraph separator: it ends a sentence part wherever it stands. */
+/** The paragraph separator: a line break for the words of a text, and a sign between the groups of a number. */
 const PARAGRAPH = '\u2029';
+// What ends a sentence part between two words: directly after the word before (nothing but spaces and line
+// breaks between), or after something else; and whether a question mark is among it
+const ENDS_DIRECT = 1;
+const ENDS_DIRECT_QUESTION = 2;
+const ENDS_OTHER = 4;
+const ENDS_OTHER_QUESTION = 8;
+/** What ends a sentence part after the last word of a cut text, for each cut. */
+const TAILS = new WeakMap<readonly Token[], number>();
+const isOpenWord = (token: Token | undefined): boolean => token !== undefined && token.placeholder === undefined && OPEN_WORDS.includes(token.bare);
 
 function isWordChar(char: string | undefined): boolean {
   if (char === undefined) return false;
@@ -443,6 +452,13 @@ interface Token {
   single: boolean;
   /** A sentence part ended between the word before and this one. */
   breakBefore: boolean;
+  /**
+   * What stands between the word before and this one that ends a sentence part (`ENDS_…`): an end with
+   * nothing but spaces and line breaks between that word and it, which ends nothing after a word that never
+   * ends a sentence, or any other end; each with whether a question mark is among it. Kept so that a way
+   * that joins single letters into a word can ask again which ends hold.
+   */
+  ends: number;
   /** A comma stands between the word before and this one. */
   commaBefore: boolean;
   /** The sentence part this word is in ends with a question mark. */
@@ -512,6 +528,7 @@ function tokens(folded: string, keepSigns: boolean, latin = false, digits = fals
   let pendingBreak = false;
   let pendingComma = false;
   let pendingPause = false;
+  let ends = 0;
   let clauseStart = 0;
   let lineBreaks = 0;
   // Whether the last character of the word being read that is no mark was a digit
@@ -530,10 +547,11 @@ function tokens(folded: string, keepSigns: boolean, latin = false, digits = fals
     for (const _ of bare) length += 1;
     if (bare !== '' && !(latin && foreign && length === 1)) {
       if (pendingBreak) clauseStart = out.length;
-      out.push({ raw: current, bare, key: skeleton(bare), single: bare.length === 1 && isAsciiWord(bare), breakBefore: pendingBreak && out.length > 0, commaBefore: pendingComma && out.length > 0, question: false, offset: wordStart, size: seen - wordStart, pauseBefore: pendingPause && out.length > 0 });
+      out.push({ raw: current, bare, key: skeleton(bare), single: bare.length === 1 && isAsciiWord(bare), breakBefore: pendingBreak && out.length > 0, commaBefore: pendingComma && out.length > 0, question: false, offset: wordStart, size: seen - wordStart, pauseBefore: pendingPause && out.length > 0, ends: out.length > 0 ? ends : 0 });
       pendingBreak = false;
       pendingComma = false;
       pendingPause = false;
+      ends = 0;
       afterWord = true;
     } else {
       // A word that is left out stands between its neighbours like a sign
@@ -550,11 +568,12 @@ function tokens(folded: string, keepSigns: boolean, latin = false, digits = fals
       flush();
       const word = `{${filled.name}}`;
       if (pendingBreak) clauseStart = out.length;
-      out.push({ raw: word, bare: word, key: word, single: false, breakBefore: pendingBreak && out.length > 0, commaBefore: pendingComma && out.length > 0, question: false, placeholder: filled.name, offset: seen, size: 1, pauseBefore: pendingPause && out.length > 0 });
+      out.push({ raw: word, bare: word, key: word, single: false, breakBefore: pendingBreak && out.length > 0, commaBefore: pendingComma && out.length > 0, question: false, placeholder: filled.name, offset: seen, size: 1, pauseBefore: pendingPause && out.length > 0, ends: out.length > 0 ? ends : 0 });
       seen += 1;
       pendingBreak = false;
       pendingComma = false;
       pendingPause = false;
+      ends = 0;
       lineBreaks = 0;
       lineStart = false;
       afterWord = false;
@@ -591,10 +610,12 @@ function tokens(folded: string, keepSigns: boolean, latin = false, digits = fals
     }
     flush();
     // The last word is one that never ends a sentence, and nothing but spaces and line breaks came after it
-    const open = afterWord && OPEN_WORDS.includes((out[out.length - 1] as Token).bare);
+    const direct = afterWord;
+    const open = direct && isOpenWord(out[out.length - 1]);
     if (LINE_BREAKS.includes(char)) {
       // A carriage return and its line feed are one line break
       if (!(char === '\n' && chars[i - 1] === '\r')) lineBreaks += 1;
+      if (lineBreaks >= 2) ends |= direct ? ENDS_DIRECT : ENDS_OTHER;
       if (lineBreaks >= 2 && !open) pendingBreak = true;
       // One line break is a space for a request ("Enter your", new line, "PIN"), and parts what is said for an excuse
       pendingPause = true;
@@ -607,6 +628,7 @@ function tokens(folded: string, keepSigns: boolean, latin = false, digits = fals
     const between = isWordChar(chars[i - 1]) && isWordChar(chars[i + 1]);
     if (PAUSES.includes(char)) {
       // A hyphen, a dash or a bullet starts an item of a list at the start of a line, and is a pause anywhere else
+      if (lineStart) ends |= direct ? ENDS_DIRECT : ENDS_OTHER;
       if (lineStart && !open) pendingBreak = true;
       // Between two words that it does not join ("re-enter"), it parts what is said
       if (!between) pendingPause = true;
@@ -615,8 +637,10 @@ function tokens(folded: string, keepSigns: boolean, latin = false, digits = fals
     }
     lineStart = false;
     const ellipsis = char === '.' && (chars[i - 1] === '.' || chars[i + 1] === '.');
-    // Directly between two word characters a mark ends nothing (`3.5`, `your.pin`); a paragraph separator does
-    if (CLAUSE_ENDS.includes(char) && !(between && char !== PARAGRAPH) && !ellipsis && !open) {
+    // Directly between two word characters a mark ends nothing (`3.5`, `your.pin`)
+    const ending = CLAUSE_ENDS.includes(char) && !between && !ellipsis;
+    if (ending) ends |= (direct ? ENDS_DIRECT : ENDS_OTHER) | (QUESTION_MARKS.includes(char) ? (direct ? ENDS_DIRECT_QUESTION : ENDS_OTHER_QUESTION) : 0);
+    if (ending && !open) {
       pendingBreak = true;
       if (QUESTION_MARKS.includes(char)) for (let j = clauseStart; j < out.length; j += 1) (out[j] as Token).question = true;
     } else if (COMMAS.includes(char)) {
@@ -629,7 +653,36 @@ function tokens(folded: string, keepSigns: boolean, latin = false, digits = fals
     }
   }
   flush();
+  TAILS.set(out, ends);
   return out;
+}
+
+/**
+ * Says again where the sentence parts of a way end, from what stands between its words: for a way whose words
+ * are not the ones the text was cut into. The word before a sentence end is the word of the way that is read:
+ * `y.o.u.r.` joined of its letters is `your`, after which nothing ends a sentence part.
+ */
+function settle(stream: Token[], tail: number): void {
+  let start = 0;
+  const asked = (from: number, to: number): void => {
+    for (let j = from; j < to; j += 1) (stream[j] as Token).question = true;
+  };
+  for (let i = 0; i < stream.length; i += 1) {
+    const token = stream[i] as Token;
+    token.question = false;
+    if (i === 0) {
+      token.breakBefore = false;
+      continue;
+    }
+    const open = isOpenWord(stream[i - 1]);
+    // An end directly after a word that never ends a sentence ends nothing, and parts what is said
+    if ((token.ends & ENDS_DIRECT) !== 0 && open) token.pauseBefore = true;
+    token.breakBefore = (token.ends & ENDS_OTHER) !== 0 || ((token.ends & ENDS_DIRECT) !== 0 && !open);
+    if (!token.breakBefore) continue;
+    if ((token.ends & ENDS_OTHER_QUESTION) !== 0 || ((token.ends & ENDS_DIRECT_QUESTION) !== 0 && !open)) asked(start, i);
+    start = i;
+  }
+  if ((tail & ENDS_OTHER_QUESTION) !== 0 || ((tail & ENDS_DIRECT_QUESTION) !== 0 && !isOpenWord(stream[stream.length - 1]))) asked(start, stream.length);
 }
 
 /** The same words with every run of two or more single-character words joined into one (`p i n`, `o.t.p`). */
@@ -644,18 +697,23 @@ function joinedSingles(plain: readonly Token[]): Token[] | null {
       const last = run[run.length - 1] as Token;
       out.push({ ...first, raw: run.map((token) => token.raw).join(''), bare, key: skeleton(bare), single: false, size: last.offset + last.size - first.offset });
       joined = true;
-    } else out.push(...run);
+    } else for (const token of run) out.push({ ...token });
     run = [];
   };
   for (const token of plain) {
     if (token.single) run.push(token);
     else {
       flush();
-      out.push(token);
+      out.push({ ...token });
     }
   }
   flush();
-  return joined ? out : null;
+  if (!joined) return null;
+  // The words of this way are its own: which sentence ends hold is asked of them
+  const tail = TAILS.get(plain) ?? 0;
+  settle(out, tail);
+  TAILS.set(out, tail);
+  return out;
 }
 
 /** The readings of one folded text: with the signs inside words kept and as separators, each with single characters joined. */
@@ -1537,7 +1595,9 @@ function asksWith(group: RequestGroup, stream: readonly Token[], subject: number
   if (k === ask) return true;
   const posing = entryAt(stream, k, group.posing) >= 0;
   if (!posing && !group.reaching.has(stream[k]) && !group.neutral.has(stream[k])) return false;
-  const joined = group.conjunctions.has(stream[ask - 1]) || group.relatives.has(stream[ask - 1]);
+  // The word that joins the asking word stands after the verb: in "a scammer whoever asks" the verb is that
+  // word itself, and nothing joins
+  const joined = ask - 1 > k && (group.conjunctions.has(stream[ask - 1]) || group.relatives.has(stream[ask - 1]));
   // Somebody who pretends is known for what he is, whatever word he asks with ("someone pretending to be
   // from the bank may ask")
   if (!joined && !posing && !group.askingForms.has(stream[ask])) return false;
@@ -1712,8 +1772,15 @@ export function secretRequests(value: string | PreparedText, rules: SecretReques
       };
       // `at` is where the request starts, `words` the words of its entry (for a request that follows its secret:
       // of the secret, and the reader's own need is then no excuse), `to` the end of everything it is made of
+      // An excuse holds only when it holds both ways: with a comma read at every pause, and with a space read
+      // there. So a pause carries no excuse across it, and gives none either: it starts no clause that warns,
+      // makes no list, and hides neither a condition nor a negation
+      const both = (holds: (words: readonly Token[], found: Requests) => boolean): boolean => holds(view, context()) && (!paused || holds(stream, requests));
       const excused = (at: number, words: readonly Span[], to: number, entry: boolean): boolean =>
-        inside(stream, at, to, covered) || (!(stream[at] as Token).question && negated(group, view, at, context())) || reported(group, view, at, words, to) || (entry && readersOwn(group, view, at, words));
+        inside(stream, at, to, covered) ||
+        (!(stream[at] as Token).question && both((read, found) => negated(group, read, at, found))) ||
+        both((read) => reported(group, read, at, words, to)) ||
+        (entry && both((read) => readersOwn(group, read, at, words)));
       for (let at = 0; at < stream.length; at += 1) {
         const bestEnd = requests.ends[at] as number;
         const best = requests.entries[at];
@@ -1923,7 +1990,7 @@ function contactsIn(folded: string, allow: ContactAllowances, add: (kind: Contac
     }
     return { end: at, labels };
   };
-  const isSpace = (char: string): boolean => SPACES.includes(char) || LINE_BREAKS.includes(char) || char.codePointAt(0) === 0x2029;
+  const isSpace = (char: string): boolean => SPACES.includes(char) || LINE_BREAKS.includes(char);
   const untilSpace = (from: number): number => {
     let at = from;
     while (at < length && at - from < 200 && !isSpace(chars[at] as string)) at += 1;
@@ -2043,7 +2110,9 @@ function contactsIn(folded: string, allow: ContactAllowances, add: (kind: Contac
   }
 
   // Phone and account numbers: 7 or more digits, alone or in groups
-  const isLineBreak = (char: string | undefined): boolean => char !== undefined && LINE_BREAKS.includes(char);
+  // Between two groups of a number a paragraph separator is a sign like any other, not a line break: a screen
+  // that draws nothing for it shows the groups together
+  const isLineBreak = (char: string | undefined): boolean => char !== undefined && char !== PARAGRAPH && LINE_BREAKS.includes(char);
   const report = (from: number, end: number, groups: readonly string[], separators: readonly string[], plus: boolean, brackets: boolean, brought: readonly number[]): void => {
     const all = groups.join('');
     let values = 0;

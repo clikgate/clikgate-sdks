@@ -219,12 +219,18 @@ class Check {
     }
     if (!this.enforce) return;
     const where = this.at(path, language);
+    // What this text has been refused for: one text gives a reason once
+    const found = new Set<string>();
     if (placeholders) {
       for (const name of placeholdersIn(value)) {
-        if (!this.rules.text.placeholders.includes(name)) this.add(reasons.placeholderNotAllowed(where, name));
+        if (this.rules.text.placeholders.includes(name)) continue;
+        const reason = reasons.placeholderNotAllowed(where, name);
+        const key = `${reason.code}\n${reason.kind ?? ''}\n${reason.value ?? ''}`;
+        if (found.has(key)) continue;
+        found.add(key);
+        this.add(reason);
       }
     }
-    const found = new Set<string>();
     // The text as it is written: a placeholder in it stands for whatever a phone may be given to put there
     if (!this.read(value, path, language, placeholders, found, false) || !placeholders) return;
     // And as a phone shows it when it is given nothing: with the fallback texts in their places
