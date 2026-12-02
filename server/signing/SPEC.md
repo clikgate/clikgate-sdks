@@ -1437,10 +1437,11 @@ the order the languages are chosen, then the organisation's `secret_words`. Each
 | `negations`, `subjectNegations`, `prepositions`, `determiners`, `pronouns` | words that say the opposite; those of them that are the one who acts ("no", "nobody"), and what may stand between such a one and its verb |
 | `auxiliaries`, `linked`, `particles`, `conjunctions`, `softeners`, `emphasis`, `voidBefore`, `conditions` | what may stand between a negation and the request, and what undoes a negation |
 | `ask`, `objects`, `to`, `askingForms`, `announcing`, `hostile`, `neutral`, `firstPerson` | somebody asks the reader to do it: the asking word, who is asked, who asks |
-| `warnings`, `verdicts`, `being`, `articles`, `refusals` | what makes a sentence about somebody's request a warning |
+| `reaching`, `posing`, `thirdPerson`, `demonstratives`, `relatives` | more about who asks: the verbs of reaching somebody and of pretending, `they` and `it`, `this` and `these`, `who` and `that` |
+| `warnings`, `cautions`, `verdicts`, `being`, `articles`, `refusals` | what makes a sentence about somebody's request a warning |
 
-`requests`, `after`, `negations`, `subjectNegations` and `conditions` hold entries of one or more words. Every
-other list holds single words, and an entry of several words in one of them is ignored. All but `requests` and
+`requests`, `after`, `negations`, `subjectNegations`, `conditions` and `warnings` hold entries of one or more
+words. Every other list holds single words, and an entry of several words in one of them is ignored. All but `requests` and
 `after` are compared strictly (11.3).
 
 **The secrets of a reading.** At each word, the first secret word in list order that matches there.
@@ -1509,10 +1510,17 @@ the word before the request's start and repeat, at most `negation_reach` times:
 - see whether a negation ends here: an entry of `negations`, the first in list order, whose last word is this
   word and which doesn't directly follow a word of `voidBefore` in its sentence part ("why not");
 - see whether a coordinated request ends here: this word is the last word of a request entry found by point 2
-  (when several end here, the one that starts first), and the next word has a comma before it or is a word of
-  `conjunctions` ("never share, send or give");
-- a comma stands between this word and the next: go on only when a coordinated request ends here, or when a
-  negation ends here and the next word is a word of `emphasis` ("never, ever"). Otherwise there is no negation;
+  (when several end here, the one that starts first), and the next word is a word of `conjunctions`, or has a
+  comma before it and starts a request entry that is not the last of its list. That entry (the one point 2
+  finds at the next word) is not the last of its list when, in its sentence part, the word after it is a word
+  of `conjunctions` and point 2 finds a request entry at the word after that, or the word after it has a
+  comma before it and point 2 finds a request entry there ("never share, send or give": the comma before
+  "send" is crossed, because "or give" follows). In "do not share, enter your PIN" nothing follows "enter"
+  that makes a list of it: what stands after the comma is a sentence of its own;
+- a comma stands between this word and the next: go on only when a coordinated request ends here; or when
+  this word and the next are both words of `linked` ("never call, text or email you to ask"); or when a
+  negation ends here and the next word is a word of `emphasis` ("never, ever"). Otherwise there is no
+  negation;
 - a negation ends here: it is found, and it starts where that entry starts;
 - a coordinated request ends here: go to the word before that request entry's first word;
 - this word is a word of `auxiliaries`: go one word left;
@@ -1522,7 +1530,7 @@ the word before the request's start and repeat, at most `negation_reach` times:
   "never call and ask", and "never call you to request", where `to request` is the request entry): go one word
   left;
 - it is a word of `conjunctions`, and a request entry was found at the next word or the next word is a word of
-  `ask`: go one word left;
+  `ask` or of `linked`: go one word left;
 - it is a word of `softeners` ("just", "please"), isn't the first word of its sentence part, and directly
   follows a negation, a word of `auxiliaries` or a word of `to`: go one word left;
 - otherwise this word may be the noun of a negation that is the one who acts. That holds when the next word
@@ -1549,35 +1557,109 @@ of `firstPerson` stands between that word and the request's start. Without an as
 Then who asks. Go left from the asking word, at most `report_reach` words, inside the sentence part. At each
 word, the first of these that holds:
 
-- it is a word of `firstPerson`: no excuse;
-- it is a word of `hostile` ("scammers") and it is the one who asks: excused. It is the one who asks when no
-  comma stands anywhere from the word after it up to and including the asking word, and what stands between
-  it and the asking word is: any number of words of `auxiliaries`; and then nothing more, or one word of
-  `neutral` (a verb of its own: "call", "text"), at most three more words, none of `firstPerson`, and a word
-  of `conjunctions` directly before the asking word ("scammers may text you a link and ask you to …"). A
-  hostile word that isn't the one who asks is passed over ("to stop fraudsters, an agent may ask …");
-- it is a word of `neutral` ("anyone", "a call") that directly follows a word of `auxiliaries` in its sentence
-  part: it is a verb ("may call"), and is passed over;
-- it is a word of `neutral`: the search ends here. No excuse when the asking word itself, or a word that was
-  passed on the way from it, is a word of `announcing` ("will", "may", French "demandera"): somebody will ask,
-  whatever is said around it. Excused when a warning
-  stands in the up to `warning_reach` words before it, inside its sentence part. Excused when the asking word
-  is a word of `askingForms` ("anyone asking you to …") or a condition stands left of this word (as for a
-  negation), and a warning stands in the up to `warning_reach` words after the request's end, inside the
-  sentence part. Otherwise no excuse.
+- it is a word of `firstPerson`. It may be the sender as somebody pretends to be it: going left from the word
+  before it over at most three words, each of `to`, `being` or `prepositions`, a word of `posing` is reached,
+  with no comma and no sentence end between that word and this one ("pretend to be us", "claiming to be from
+  our team"). Then the search goes on left of the word of `posing`. Otherwise: no excuse;
+- it is a word of `hostile` ("scammers"), or a word of `neutral` with a word of `posing` directly after it
+  and no comma or sentence end between the two ("someone pretending to be from PayEase"): when it is the one
+  who asks (below), excused. Otherwise it is passed over ("to stop fraudsters, an agent may ask …");
+- it is a word of `thirdPerson` (`they`, `it`) with no comma before it, and an entry of `conditions` with no
+  comma inside it ends directly before it, in its sentence part ("if they ask for your PIN"): it is whoever
+  may ask, and the search ends here;
+- it is a word of `neutral` ("anyone", "a call"), and the word before it in its sentence part is:
+  - a word of `auxiliaries` that is no word of `to`, or a word of `hostile`: it is a verb ("may call",
+    "scammers call and ask"), and is passed over. After a word of `to` it is what the verb is about ("reply
+    to texts that ask");
+  - a word of `reaching`: it is what somebody sends ("fraudsters send texts that ask"), and is passed over;
+  - a word of `firstPerson` or of `demonstratives`: it is the sender's own ("our caller", "this message"),
+    and there is no excuse;
+  - anything else, or nothing: the search ends here;
+- any other word is passed over.
 
-A word of `announcing` is remembered when it is passed, whatever else it is.
+A word of `announcing` is remembered when it is passed, whatever else it is. Where the search ends:
 
-**A warning** stands in a run of words when, going through them in order, one of these is met:
+- no excuse when the asking word itself, or a word that was passed on the way from it, is a word of
+  `announcing` ("will", "may", French "demandera"): somebody will ask, whatever is said around it;
+- excused when the search ended at a word of `neutral` and a warning stands before that word and is about it
+  (below);
+- excused when the request is a general one and a warning follows the request (below). It is a general one
+  when the search ended at a word of `thirdPerson`; or the asking word is a word of `askingForms` ("anyone
+  asking you to …"); or the word directly before the asking word is a word of `relatives` ("anyone who
+  asks"); or the asking word is in a question ("Did someone ask for your PIN? Report it"); or a condition
+  stands left of the word where the search ended (as for a negation);
+- otherwise no excuse.
 
-- a word of `warnings` ("report", "ignore", "hang up"), with no entry of `negations` starting before it in the
-  run;
-- a word of `verdicts` ("scam", "a scammer") that isn't the first of the run, has no sentence end and no comma
-  before it, and directly follows a word of `being` ("is fraud"), or a word of `articles` that itself follows
-  a word of `being`, both inside the run and with no sentence end or comma between ("it is a scam");
-- an entry of `negations` starting here, followed, after at most two words of `auxiliaries` or `softeners`,
-  by a word of `refusals` ("do not respond", "never ever share"), with no sentence end and no comma between
-  any of these. The word of `refusals` may stand after the run.
+**The one who asks.** A hostile word, or a word of `neutral` that pretends, is the one who asks when no comma
+stands anywhere from the word after it up to and including the asking word, and what stands between it and
+the asking word is:
+
+- any number of words of `auxiliaries`, and nothing more; or
+- those, then a verb of its own, which is one word of `reaching`, `posing` or `neutral` ("call", "sending",
+  "pretending"), and then at most six more words. A word of `conjunctions` or of `relatives` directly before
+  the asking word is not one of the six. Unless the verb is a word of `posing`, the asking word then is a
+  word of `askingForms` or has such a word of `conjunctions` or `relatives` directly before it ("scammers are
+  calling customers and asking them …", "fraudsters send links that ask you …"), and none of the six is a
+  word of `firstPerson`. Somebody who pretends is known for what he is whatever word he asks with, and the
+  one he pretends to be may be the sender ("someone pretending to be from our team may ask").
+
+Three shapes are used below. In each, **together** means that no comma and no sentence end stands anywhere
+between the words named.
+
+- **A negation just before a word:** going left from the word before it over at most two words of
+  `auxiliaries` or `softeners`, a word is reached on which a negation ends (as above: an entry of
+  `negations` that doesn't follow a word of `voidBefore`), all together with the word.
+- **A telling-off** ends on a word when an entry of `warnings` with no comma inside it ends there and no
+  negation stands just before that entry's first word ("report", "hang up"); or when no such entry ends
+  there, the word is a word of `refusals` and a negation stands just before it ("do not reply", "never
+  respond").
+- **A verdict** starts at a word of `being` and is, together: that word, a negation of one word and a word of
+  `firstPerson` ("is not us"); or that word, at most one word of `articles`, and a word of `verdicts` ("is a
+  scam", "are fake").
+
+**A warning before the one who asks, and about it.** With `W` the word where the search ended:
+
+- when an entry of `conditions` ends directly before `W`, or directly before one word of `articles` or
+  `determiners` that stands directly before `W`, all together ("… if a caller asks"): the warning is what
+  stands directly before that condition, together with it. It is a verdict that ends there ("it is a scam if
+  someone asks …"); or a telling-off that ends there, or that ends one word earlier when the word there is a
+  word of `pronouns` or `objects` ("hang up if anyone …", "report it when someone …"). Nothing else is
+  looked at;
+- otherwise: going left from the word before `W` over at most two words of `determiners`, `articles` or
+  `prepositions`, a word is reached, together with `W`, on which a telling-off ends, or which is a word of
+  `cautions` with no negation just before it ("ignore any message", "do not reply to texts", "hang up on
+  callers", "beware of calls").
+
+A warning that stands anywhere else in the sentence is none: in "Beware, a caller asks you to share your OTP,
+so share it" and "Ignore delays, a caller asks you to share your OTP" the word governs something else.
+
+**A warning that follows the request.** One of:
+
+- a verdict starts at the word directly after the request's end, together with the word before it ("anyone
+  who asks for your PIN is a fraudster");
+- the clause after the request warns. The **clause** starts at the first word after the request's end that
+  has a comma or a sentence end before it, which must be one of the first `warning_reach` words after the
+  request's end, and runs up to the next comma or sentence end. Its words of `softeners` at its start are
+  passed over, as long as a word of the clause follows. Then the first of these that applies decides:
+  1. a verdict starts there, or the word there is a word of `pronouns` and a verdict starts at the next word
+     of the clause ("it's a scam", "that is fraud", "it's not us"): it warns;
+  2. the word there is a word of `cautions`, or it is a word of `being` and the next word of the clause is
+     one ("be careful"): it warns when that word of `cautions` is the last word of its sentence part, and not
+     otherwise ("be careful to do it");
+  3. an entry of `warnings` with no comma inside it starts there: it warns when the clause ends with it
+     ("hang up"); or when the next word, or the word after it when the next word is a word of `prepositions`
+     and the clause goes on, is a word of `pronouns`, `objects`, `conjunctions`, `neutral` or `firstPerson`
+     ("report it", "say no to them", "report it to us" is "report it"); or when that word is a word of
+     `determiners` or `articles` that ends the clause or has a word of `neutral` after it in the clause
+     ("ignore the call", French "signalez-le"). It doesn't warn otherwise ("ignore your fears", "refuse to
+     delay");
+  4. a refusal starts there: at most one word of `secondPerson`, then at most two words of `auxiliaries`
+     (each only when a word of the clause follows it), then an entry of `negations` with no comma inside it,
+     then at most two words of `auxiliaries` or `softeners` that are no words of `refusals`, then a word of
+     `refusals`, all in the clause; and at most three more words follow in the clause ("do not share it",
+     "you should never reply", "do not share it with anyone"). "Do not share it with anyone but our agent"
+     says who to share it with, and "do not hesitate to share it" holds no word of `refusals` where one must
+     stand.
 
 **It says what the reader needs.** For a request of point 2 only (a request of point 3 has no request entry).
 One of the words of the request entry as it stands in the text is a word of `own` ("need", "request"), and,
@@ -2250,6 +2332,11 @@ phone shows them, in most of the ways letters can be dressed. They don't find:
   OTP" says what the reader needs, and passes. The other way round, a sentence about the reader's own need
   that doesn't start with the reader ("remember you will need your PIN") is refused: add it to the allowed
   phrases;
+- the other way round, a security tip in a shape the excuses don't know is refused: a warning with more than
+  one word between "no" and its verb ("No PayEase agent will ever ask for your OTP"), a tip that limits
+  instead of denying ("Only enter your card details on trusted websites"), one that speaks of what the
+  reader does ("Cover the keypad when you enter your PIN"), one whose warning comes two clauses later. Each
+  passes as an allowed phrase, and the reasons of a refusal name the words that were read as a request;
 - a look-alike that no table lists; a word cut into four pieces or more, or into three with a middle piece of
   more than three characters; a letter of another script used as a hyphen between words when it stands by
   itself between spaces and is longer than one character;

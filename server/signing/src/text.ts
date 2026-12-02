@@ -1098,7 +1098,13 @@ interface RequestGroup {
   announcing: WordSet;
   hostile: WordSet;
   neutral: WordSet;
-  warnings: WordSet;
+  warnings: Entry[];
+  cautions: WordSet;
+  reaching: WordSet;
+  posing: WordSet;
+  thirdPerson: WordSet;
+  demonstratives: WordSet;
+  relatives: WordSet;
   verdicts: WordSet;
   being: WordSet;
   articles: WordSet;
@@ -1163,7 +1169,13 @@ export function secretRequestRules(languages: readonly string[], extraSecrets: r
       announcing: new WordSet(words.announcing),
       hostile: new WordSet(words.hostile),
       neutral: new WordSet(words.neutral),
-      warnings: new WordSet(words.warnings),
+      warnings: several(words.warnings),
+      cautions: new WordSet(words.cautions),
+      reaching: new WordSet(words.reaching),
+      posing: new WordSet(words.posing),
+      thirdPerson: new WordSet(words.thirdPerson),
+      demonstratives: new WordSet(words.demonstratives),
+      relatives: new WordSet(words.relatives),
       verdicts: new WordSet(words.verdicts),
       being: new WordSet(words.being),
       articles: new WordSet(words.articles),
@@ -1227,6 +1239,18 @@ function negationEnding(group: RequestGroup, stream: readonly Token[], end: numb
 }
 
 /**
+ * True when the request entry that starts at `start` is not the last of a list: a comma and another request
+ * entry follow it, or a word of `conjunctions` and another request entry.
+ */
+function listed(group: RequestGroup, stream: readonly Token[], start: number, requests: Requests): boolean {
+  const end = requests.ends[start] as number;
+  const after = stream[end];
+  if (end <= 0 || after === undefined || after.breakBefore) return false;
+  if (group.conjunctions.has(after)) return stream[end + 1] !== undefined && !(stream[end + 1] as Token).breakBefore && (requests.ends[end + 1] as number) > 0;
+  return after.commaBefore && (requests.ends[end] as number) > 0;
+}
+
+/**
  * Where a negation that reaches the word at `at` starts, or -1 (SPEC.md, "It is negated"). Going left from the
  * word, inside its sentence part, a negation must be reached through the words of one verb group:
  * - a word of `auxiliaries`;
@@ -1246,8 +1270,13 @@ function negationBefore(group: RequestGroup, stream: readonly Token[], at: numbe
     if (next.breakBefore) return -1;
     const start = negationEnding(group, stream, i);
     const entryStart = requests.startOf[i] as number;
-    const coordinated = entryStart >= 0 && (next.commaBefore || group.conjunctions.has(next));
-    if (next.commaBefore && !coordinated && !(start >= 0 && group.emphasis.has(next))) return -1;
+    // A comma after a request entry is crossed only into a list: the entry after the comma is itself followed
+    // by a comma or a conjunction and one more entry ("never share, send or give"). In "do not share, enter your
+    // PIN" what follows the comma is a sentence of its own
+    const coordinated = entryStart >= 0 && (next.commaBefore ? listed(group, stream, i + 1, requests) : group.conjunctions.has(next));
+    // Two verbs of reaching somebody are one list too: "never call, text or email you to ask"
+    const reaching = group.linked.has(current) && group.linked.has(next);
+    if (next.commaBefore && !coordinated && !reaching && !(start >= 0 && group.emphasis.has(next))) return -1;
     if (start >= 0) return start;
     if (coordinated) {
       i = entryStart - 1;
@@ -1266,7 +1295,7 @@ function negationBefore(group: RequestGroup, stream: readonly Token[], at: numbe
         continue;
       }
     }
-    if (group.conjunctions.has(current) && ((requests.ends[i + 1] as number) > 0 || group.ask.has(next))) {
+    if (group.conjunctions.has(current) && ((requests.ends[i + 1] as number) > 0 || group.ask.has(next) || group.linked.has(next))) {
       i -= 1;
       continue;
     }
@@ -1325,50 +1354,165 @@ function negated(group: RequestGroup, stream: readonly Token[], at: number, requ
   return start >= 0 && !conditionBefore(group, stream, start);
 }
 
-/**
- * True when a warning stands in the words `from` up to `to` (SPEC.md, "A warning"):
- * - a word of `warnings` ("report", "ignore") with no negation before it among these words;
- * - a word of `verdicts` ("scam", "a scammer") directly after a word of `being`, or after one and a word of
- *   `articles` ("it is a scam");
- * - a negation followed by a word of `refusals` ("do not respond", "never share"), with at most two words of
- *   `auxiliaries` and `softeners` between them and no comma.
- */
-function warningIn(group: RequestGroup, stream: readonly Token[], from: number, to: number): boolean {
-  let negation = false;
-  const first = Math.max(0, from);
-  for (let i = first; i < to && i < stream.length; i += 1) {
-    const token = stream[i] as Token;
-    if (group.warnings.has(token) && !negation) return true;
-    if (group.verdicts.has(token) && i > first && !token.breakBefore && !token.commaBefore) {
-      const one = stream[i - 1] as Token;
-      if (group.being.has(one)) return true;
-      if (group.articles.has(one) && i - 1 > first && !one.breakBefore && !one.commaBefore && group.being.has(stream[i - 2])) return true;
-    }
-    for (const entry of group.negations) {
-      if (!strictAt(stream, i, entry)) continue;
-      negation = true;
-      let next = i + entry.bares.length;
-      const open = (index: number): boolean => index < stream.length && !(stream[index] as Token).breakBefore && !(stream[index] as Token).commaBefore;
-      for (let passed = 0; passed < 2 && open(next) && (group.auxiliaries.has(stream[next]) || group.softeners.has(stream[next])); passed += 1) next += 1;
-      if (open(next) && group.refusals.has(stream[next])) return true;
-    }
+/** One past the last word of the entry of `list` that stands at `at`, inside one sentence part and with no comma in it; else -1. */
+function entryAt(stream: readonly Token[], at: number, list: readonly Entry[]): number {
+  for (const item of list) {
+    if (!strictAt(stream, at, item)) continue;
+    let comma = false;
+    for (let j = 1; j < item.bares.length; j += 1) if ((stream[at + j] as Token).commaBefore) comma = true;
+    if (!comma) return at + item.bares.length;
+  }
+  return -1;
+}
+
+/** Where the entry of `list` that ends on the word at `end` starts, with no comma in it; else -1. */
+function entryEnding(stream: readonly Token[], end: number, list: readonly Entry[]): number {
+  for (const item of list) {
+    const start = end - item.bares.length + 1;
+    if (start >= 0 && entryAt(stream, start, [item]) === end + 1) return start;
+  }
+  return -1;
+}
+
+/** True when the words `from` and `to` stand in one sentence part with no comma between them (`from` before `to`). */
+function together(stream: readonly Token[], from: number, to: number): boolean {
+  if (from < 0 || to >= stream.length) return false;
+  for (let j = from + 1; j <= to; j += 1) if ((stream[j] as Token).breakBefore || (stream[j] as Token).commaBefore) return false;
+  return true;
+}
+
+/** True when a negation ends directly before the word at `at`, with at most two words of `auxiliaries` or `softeners` between. */
+function negationJustBefore(group: RequestGroup, stream: readonly Token[], at: number): boolean {
+  let i = at - 1;
+  for (let passed = 0; passed <= 2 && i >= 0 && together(stream, i, at); passed += 1) {
+    if (negationEnding(group, stream, i) >= 0) return true;
+    if (!group.auxiliaries.has(stream[i]) && !group.softeners.has(stream[i])) return false;
+    i -= 1;
   }
   return false;
 }
 
 /**
- * True when the hostile word at `subject` is the one who asks with the word at `ask`: between them stand only
- * words of `auxiliaries`, and then, at most, a verb of its own (a word of `neutral`: "call", "text") with up to
- * three more words and a word of `conjunctions` directly before the asking word ("scammers may text you a link
- * and ask …"); no comma stands anywhere between. "To stop fraudsters, an agent may ask" names nobody who asks.
+ * Where a telling-off that ends on the word at `end` starts, or -1: an entry of `warnings` ("report", "hang
+ * up") with no negation before it, or a negation followed by a word of `refusals` ("do not reply", "never
+ * respond").
+ */
+function tellingEnding(group: RequestGroup, stream: readonly Token[], end: number): number {
+  const start = entryEnding(stream, end, group.warnings);
+  if (start >= 0) return negationJustBefore(group, stream, start) ? -1 : start;
+  if (group.refusals.has(stream[end]) && negationJustBefore(group, stream, end)) return end;
+  return -1;
+}
+
+/** One past a verdict that starts at `at`: a word of `being`, perhaps a word of `articles`, a word of `verdicts` ("is a scam"); or a word of `being`, "not" and the sender ("is not us"). Else -1. */
+function verdictAt(group: RequestGroup, stream: readonly Token[], at: number): number {
+  if (!group.being.has(stream[at])) return -1;
+  let next = at + 1;
+  if (!together(stream, at, next)) return -1;
+  if (negationEnding(group, stream, next) === next) return together(stream, next, next + 1) && group.firstPerson.has(stream[next + 1]) ? next + 2 : -1;
+  if (group.articles.has(stream[next])) next += 1;
+  return together(stream, at, next) && group.verdicts.has(stream[next]) ? next + 1 : -1;
+}
+
+/**
+ * True when a warning stands before the one who asks, at `subject`, and is about it (SPEC.md, "A warning"):
+ * - a telling-off, then at most two words of `determiners`, `articles` and `prepositions`: "ignore any message",
+ *   "do not reply to texts", "hang up on callers";
+ * - a caution the same way: "beware of calls", "careful with emails";
+ * - before a condition that stands directly before the subject: a verdict ("it is a scam if someone …"), or a
+ *   telling-off with at most one word of `pronouns` or `objects` after it ("hang up if anyone …", "report it
+ *   when someone …").
+ * No comma and no sentence end stands anywhere between.
+ */
+function warnedBefore(group: RequestGroup, stream: readonly Token[], subject: number): boolean {
+  let i = subject - 1;
+  const article = i >= 0 && (group.articles.has(stream[i]) || group.determiners.has(stream[i]));
+  // "… if a caller asks", "… when someone asks"
+  const condition = entryEnding(stream, article ? i - 1 : i, group.conditions);
+  if (condition >= 0 && together(stream, condition, subject)) {
+    let before = condition - 1;
+    if (before < 0 || !together(stream, before, condition)) return false;
+    // "it is a scam if", "that's fraud when"
+    for (let from = before - 2; from <= before; from += 1) if (from >= 0 && verdictAt(group, stream, from) === before + 1) return true;
+    if (group.pronouns.has(stream[before]) || group.objects.has(stream[before])) before -= 1;
+    return before >= 0 && together(stream, before, condition) && tellingEnding(group, stream, before) >= 0;
+  }
+  for (let passed = 0; passed < 2 && i >= 0 && (group.determiners.has(stream[i]) || group.articles.has(stream[i]) || group.prepositions.has(stream[i])); passed += 1) i -= 1;
+  if (i < 0 || !together(stream, i, subject)) return false;
+  return tellingEnding(group, stream, i) >= 0 || (group.cautions.has(stream[i]) && !negationJustBefore(group, stream, i));
+}
+
+/**
+ * True when a warning follows the request whose secret ends before `secretEnd` (SPEC.md, "A warning"): a verdict
+ * directly after the secret ("… is a scam"), or the clause after the next comma or sentence end, when it is
+ * - a verdict, with or without a word of `pronouns` before it: "it's a scam", "that is fraud", "it's not us";
+ * - a telling-off at its start, and after it nothing, a word of `pronouns` or `objects`, the one who asks again
+ *   ("the call"), a word of `conjunctions`, or a word of `prepositions` and one of those: "report it", "hang up",
+ *   "ignore the message", "say no to them";
+ * - a caution that ends its sentence part: "be careful."
+ * - a refusal: a negation and a word of `refusals`, with at most two words of `auxiliaries` or `softeners`
+ *   between, and before the negation at most one word of `secondPerson` and two of `auxiliaries` ("do not
+ *   share it", "you should never reply"). At most three more words follow in its clause: "do not share it with
+ *   anyone" warns, "do not share it with anyone but our agent" says who to share it with.
+ * Words of `softeners` at the start of the clause are passed over.
+ */
+function warnedAfter(group: RequestGroup, stream: readonly Token[], secretEnd: number): boolean {
+  if (secretEnd < stream.length && together(stream, secretEnd - 1, secretEnd) && verdictAt(group, stream, secretEnd) >= 0) return true;
+  let at = secretEnd;
+  while (at < stream.length && at < secretEnd + WARNING_REACH && !(stream[at] as Token).commaBefore && !(stream[at] as Token).breakBefore) at += 1;
+  if (at >= stream.length || at >= secretEnd + WARNING_REACH) return false;
+  const inClause = (index: number): boolean => index < stream.length && together(stream, at, index);
+  while (inClause(at + 1) && group.softeners.has(stream[at])) at += 1;
+  // "it's a scam", "is fraud"
+  if (verdictAt(group, stream, at) >= 0 || (group.pronouns.has(stream[at]) && inClause(at + 1) && verdictAt(group, stream, at + 1) >= 0)) return true;
+  // "be careful.", "beware."
+  const caution = group.being.has(stream[at]) && inClause(at + 1) ? at + 1 : at;
+  if (group.cautions.has(stream[caution])) return caution + 1 === stream.length || (stream[caution + 1] as Token).breakBefore;
+  // "report it", "do not respond", "hang up on them"
+  let end = entryAt(stream, at, group.warnings);
+  if (end < 0) {
+    let start = at;
+    if (inClause(start + 1) && group.secondPerson.has(stream[start])) start += 1;
+    for (let passed = 0; passed < 2 && inClause(start + 1) && group.auxiliaries.has(stream[start]); passed += 1) start += 1;
+    const negation = entryAt(stream, start, group.negations);
+    if (negation < 0) return false;
+    let next = negation;
+    for (let passed = 0; passed < 2 && inClause(next) && !group.refusals.has(stream[next]) && (group.auxiliaries.has(stream[next]) || group.softeners.has(stream[next])); passed += 1) next += 1;
+    if (!inClause(next) || !group.refusals.has(stream[next])) return false;
+    // What follows the refusal in its clause is short: "it", "it with anyone", "to such calls"
+    return !inClause(next + 4);
+  }
+  if (!inClause(end)) return true;
+  if (group.prepositions.has(stream[end]) && inClause(end + 1)) end += 1;
+  const word = stream[end] as Token;
+  if (group.pronouns.has(word) || group.objects.has(word) || group.conjunctions.has(word) || group.neutral.has(word) || group.firstPerson.has(word)) return true;
+  // "ignore the call"; in French the pronoun is written like the article, and ends the clause ("signalez-le")
+  return (group.determiners.has(word) || group.articles.has(word)) && (!inClause(end + 1) || group.neutral.has(stream[end + 1]));
+}
+
+/**
+ * True when the hostile one at `subject` is the one who asks with the word at `ask`. Between them stand only
+ * words of `auxiliaries`; or those, then a verb of its own (a word of `reaching`, `posing` or `neutral`: "call",
+ * "sending", "pretending"), at most six more words, and then the asking word, which is a word of `askingForms`
+ * or has a word of `conjunctions` or of `relatives` directly before it ("scammers are calling customers and
+ * asking them …", "fraudsters send links that ask you …"). No comma stands anywhere between, and none of the six
+ * words is the sender's, unless the verb is a word of `posing` ("pretend to be us"). "To stop fraudsters, an
+ * agent may ask" names nobody who asks.
  */
 function asksWith(group: RequestGroup, stream: readonly Token[], subject: number, ask: number): boolean {
   for (let k = subject + 1; k <= ask; k += 1) if ((stream[k] as Token).commaBefore) return false;
   let k = subject + 1;
   while (k < ask && group.auxiliaries.has(stream[k])) k += 1;
   if (k === ask) return true;
-  if (!group.neutral.has(stream[k]) || !group.conjunctions.has(stream[ask - 1]) || ask - 1 - (k + 1) > 3) return false;
-  for (let j = k + 1; j < ask - 1; j += 1) if (group.firstPerson.has(stream[j])) return false;
+  const posing = group.posing.has(stream[k]);
+  if (!posing && !group.reaching.has(stream[k]) && !group.neutral.has(stream[k])) return false;
+  const joined = group.conjunctions.has(stream[ask - 1]) || group.relatives.has(stream[ask - 1]);
+  // Somebody who pretends is known for what he is, whatever word he asks with ("someone pretending to be
+  // from the bank may ask")
+  if (!joined && !posing && !group.askingForms.has(stream[ask])) return false;
+  const until = joined ? ask - 1 : ask;
+  if (until - (k + 1) > 6) return false;
+  if (!posing) for (let j = k + 1; j < until; j += 1) if (group.firstPerson.has(stream[j])) return false;
   return true;
 }
 
@@ -1397,25 +1541,44 @@ function reported(group: RequestGroup, stream: readonly Token[], at: number, wor
   let announced = group.announcing.has(stream[ask]);
   for (let j = ask - 1; j >= 0 && j >= ask - REPORT_REACH; j -= 1) {
     const token = stream[j] as Token;
-    if ((stream[j + 1] as Token).breakBefore || group.firstPerson.has(token)) return false;
+    if ((stream[j + 1] as Token).breakBefore) return false;
+    if (group.firstPerson.has(token)) {
+      // The sender, as the one somebody pretends to be: "pretend to be us", "claiming to be from our team"
+      let k = j - 1;
+      for (let passed = 0; passed < 3 && k >= 0 && together(stream, k, j) && (group.to.has(stream[k]) || group.being.has(stream[k]) || group.prepositions.has(stream[k])); passed += 1) k -= 1;
+      if (k < 0 || !together(stream, k, j) || !group.posing.has(stream[k])) return false;
+      j = k + 1;
+      continue;
+    }
     if (group.announcing.has(token)) announced = true;
-    if (group.hostile.has(token)) {
+    const before = j > 0 && !token.breakBefore ? stream[j - 1] : undefined;
+    // Somebody who pretends is a hostile one: "someone pretending to be from PayEase"
+    const pretender = group.neutral.has(token) && together(stream, j, j + 1) && group.posing.has(stream[j + 1]);
+    if (group.hostile.has(token) || pretender) {
       if (asksWith(group, stream, j, ask)) return true;
       continue;
     }
-    if (!group.neutral.has(token)) continue;
-    // Right after an auxiliary it is a verb ("may call", "will text"), and who asks stands further left
-    if (j > 0 && !token.breakBefore && group.auxiliaries.has(stream[j - 1])) continue;
+    // "they", "it" directly after a condition are whoever it may be: "if they ask for your PIN, …"
+    const whoever = group.thirdPerson.has(token) && before !== undefined && !token.commaBefore && entryEnding(stream, j - 1, group.conditions) >= 0;
+    if (!whoever) {
+      if (!group.neutral.has(token)) continue;
+      // Right after a verb of its own group, or after the hostile one, it is a verb ("may call", "scammers call
+      // and ask"), and who asks stands further left. After a word of `to` it is what the verb is about ("reply
+      // to texts that ask")
+      if (before !== undefined && ((group.auxiliaries.has(before) && !group.to.has(before)) || group.hostile.has(before))) continue;
+      // Right after a verb of reaching somebody it is what somebody sends ("fraudsters send texts that ask"),
+      // and who sends it stands further left
+      if (before !== undefined && group.reaching.has(before)) continue;
+      // The sender's own: "our caller", "this message"
+      if (before !== undefined && (group.firstPerson.has(before) || group.demonstratives.has(before))) return false;
+    }
     // Somebody will ask: an announcement, whatever is said around it
     if (announced) return false;
-    // The start of the sentence part the subject is in
-    let partStart = j;
-    while (partStart > 0 && !(stream[partStart] as Token).breakBefore) partStart -= 1;
-    if (warningIn(group, stream, Math.max(partStart, j - WARNING_REACH), j)) return true;
-    let partEnd = secretEnd;
-    while (partEnd < stream.length && !(stream[partEnd] as Token).breakBefore) partEnd += 1;
-    const general = group.askingForms.has(stream[ask]) || conditionBefore(group, stream, j);
-    return general && warningIn(group, stream, secretEnd, Math.min(partEnd, secretEnd + WARNING_REACH));
+    if (!whoever && warnedBefore(group, stream, j)) return true;
+    // A question about somebody's request speaks of whoever asks, like a condition: "Did someone ask for your
+    // PIN? Report it"
+    const general = whoever || group.askingForms.has(stream[ask]) || group.relatives.has(stream[ask - 1]) || (stream[ask] as Token).question || conditionBefore(group, stream, j);
+    return general && warnedAfter(group, stream, secretEnd);
   }
   return false;
 }
