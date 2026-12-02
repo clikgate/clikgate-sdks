@@ -490,6 +490,12 @@ public final class TextRules {
     boolean breakBefore;
     /** A comma stands between the word before and this one. */
     boolean commaBefore;
+    /**
+     * Something that parts what is said stands between the word before and this one, and is no comma and no sentence
+     * end: a dash, a bullet, a colon, an ellipsis, a mark that ends nothing, a word that is left out. A request is
+     * found across it. An excuse is not carried across it: for the excuses it is a comma.
+     */
+    boolean pauseBefore;
     /** The sentence part this word is in ends with a question mark. */
     boolean question;
     /** The name of the placeholder this word is: a place a phone fills in, and no word of the text. */
@@ -509,6 +515,7 @@ public final class TextRules {
       t.single = single;
       t.breakBefore = breakBefore;
       t.commaBefore = commaBefore;
+      t.pauseBefore = pauseBefore;
       t.question = question;
       t.placeholder = placeholder;
       t.offset = offset;
@@ -534,6 +541,9 @@ public final class TextRules {
     return null;
   }
 
+  /** The paragraph separator: it ends a sentence part wherever it stands. */
+  private static final String PARAGRAPH = "\u2029";
+
   private static final class Tokenizer {
     final List<Token> output = new ArrayList<>();
     final StringBuilder current = new StringBuilder();
@@ -541,6 +551,7 @@ public final class TextRules {
     boolean foreign;
     boolean pendingBreak;
     boolean pendingComma;
+    boolean pendingPause;
     int clauseStart;
     /** Whether the last character of the word being read that is no mark was a digit; null at a word's start. */
     @Nullable Boolean digit;
@@ -567,14 +578,18 @@ public final class TextRules {
         token.single = bare.length() == 1 && isAsciiWord(bare);
         token.breakBefore = pendingBreak && !output.isEmpty();
         token.commaBefore = pendingComma && !output.isEmpty();
+        token.pauseBefore = pendingPause && !output.isEmpty();
         token.offset = wordStart;
         token.size = seen - wordStart;
         output.add(token);
         pendingBreak = false;
         pendingComma = false;
+        pendingPause = false;
         afterWord = true;
       } else {
+        // A word that is left out stands between its neighbours like a sign
         afterWord = false;
+        pendingPause = true;
       }
       current.setLength(0);
       digit = null;
@@ -618,6 +633,7 @@ public final class TextRules {
         token.key = word;
         token.breakBefore = t.pendingBreak && !t.output.isEmpty();
         token.commaBefore = t.pendingComma && !t.output.isEmpty();
+        token.pauseBefore = t.pendingPause && !t.output.isEmpty();
         token.placeholder = (String) filled[1];
         token.offset = t.seen;
         token.size = 1;
@@ -625,6 +641,7 @@ public final class TextRules {
         t.output.add(token);
         t.pendingBreak = false;
         t.pendingComma = false;
+        t.pendingPause = false;
         lineBreaks = 0;
         lineStart = false;
         t.afterWord = false;
@@ -666,27 +683,38 @@ public final class TextRules {
         // A carriage return and its line feed are one line break
         if (!(c.equals("\n") && "\r".equals(at(chars, i - 1)))) lineBreaks++;
         if (lineBreaks >= 2 && !open) t.pendingBreak = true;
+        // One line break is a space for a request ("Enter your", new line, "PIN"), and parts what is said for an excuse
+        t.pendingPause = true;
         lineStart = true;
         continue;
       }
       if (d.spaces.contains(c)) continue;
       lineBreaks = 0;
       t.afterWord = false;
+      boolean between = isWordChar(at(chars, i - 1)) && isWordChar(at(chars, i + 1));
       if (d.pauses.contains(c)) {
         // A hyphen, a dash or a bullet starts an item of a list at the start of a line, and is a pause anywhere else
         if (lineStart && !open) t.pendingBreak = true;
+        // Between two words that it does not join ("re-enter"), it parts what is said
+        if (!between) t.pendingPause = true;
         lineStart = false;
         continue;
       }
       lineStart = false;
       boolean ellipsis = c.equals(".") && (".".equals(at(chars, i - 1)) || ".".equals(at(chars, i + 1)));
-      if (d.clauseEnds.contains(c) && !(isWordChar(at(chars, i - 1)) && isWordChar(at(chars, i + 1))) && !ellipsis && !open) {
+      // Directly between two word characters a mark ends nothing ("3.5", "your.pin"); a paragraph separator does
+      if (d.clauseEnds.contains(c) && !(between && !c.equals(PARAGRAPH)) && !ellipsis && !open) {
         t.pendingBreak = true;
         if (d.questionMarks.contains(c)) {
           for (int j = t.clauseStart; j < t.output.size(); j++) t.output.get(j).question = true;
         }
       } else if (d.commas.contains(c)) {
         t.pendingComma = true;
+      } else if (!d.quotes.contains(c) && !(between && d.wordJoiners.contains(c))) {
+        // Anything else that stands between two words parts what is said: a mark that ends nothing, a colon, a
+        // bracket, a symbol. A request is read across it, an excuse is not. A quotation mark parts nothing, and
+        // neither does a colon or a slash inside a word ("12:30", "and/or")
+        t.pendingPause = true;
       }
     }
     t.flush();
@@ -1399,7 +1427,7 @@ public final class TextRules {
     final List<Entry> warnings;
     final WordSet cautions;
     final WordSet reaching;
-    final WordSet posing;
+    final List<Entry> posing;
     final WordSet thirdPerson;
     final WordSet demonstratives;
     final WordSet relatives;
@@ -1446,7 +1474,7 @@ public final class TextRules {
       warnings = notUnspaced(entries(words.warnings));
       cautions = new WordSet(words.cautions);
       reaching = new WordSet(words.reaching);
-      posing = new WordSet(words.posing);
+      posing = notUnspaced(entries(words.posing));
       thirdPerson = new WordSet(words.thirdPerson);
       demonstratives = new WordSet(words.demonstratives);
       relatives = new WordSet(words.relatives);
@@ -1788,7 +1816,7 @@ public final class TextRules {
     int k = subject + 1;
     while (k < ask && group.auxiliaries.has(stream.get(k))) k++;
     if (k == ask) return true;
-    boolean posing = group.posing.has(stream.get(k));
+    boolean posing = entryAt(stream, k, group.posing) >= 0;
     if (!posing && !group.reaching.has(stream.get(k)) && !group.neutral.has(stream.get(k))) return false;
     boolean joined = group.conjunctions.has(stream.get(ask - 1)) || group.relatives.has(stream.get(ask - 1));
     // Somebody who pretends is known for what he is, whatever word he asks with
@@ -1834,15 +1862,20 @@ public final class TextRules {
       if (group.firstPerson.has(token)) {
         // The sender, as the one somebody pretends to be: "pretend to be us", "claiming to be from our team"
         int k = j - 1;
-        for (int passed = 0; passed < 3 && k >= 0 && together(stream, k, j) && (group.to.has(stream.get(k)) || group.being.has(stream.get(k)) || group.prepositions.has(stream.get(k))); passed++) k--;
-        if (k < 0 || !together(stream, k, j) || !group.posing.has(stream.get(k))) return false;
-        j = k + 1;
+        int start = -1;
+        for (int passed = 0; passed <= 3 && k >= 0 && together(stream, k, j); passed++) {
+          start = entryEnding(stream, k, group.posing);
+          if (start >= 0 || !(group.to.has(stream.get(k)) || group.being.has(stream.get(k)) || group.prepositions.has(stream.get(k)))) break;
+          k--;
+        }
+        if (start < 0) return false;
+        j = start + 1;
         continue;
       }
       if (group.announcing.has(token)) announced = true;
       Token before = j > 0 && !token.breakBefore ? stream.get(j - 1) : null;
       // Somebody who pretends is a hostile one: "someone pretending to be from PayEase"
-      boolean pretender = group.neutral.has(token) && together(stream, j, j + 1) && group.posing.has(stream.get(j + 1));
+      boolean pretender = group.neutral.has(token) && together(stream, j, j + 1) && entryAt(stream, j + 1, group.posing) >= 0;
       if (group.hostile.has(token) || pretender) {
         if (asksWith(group, stream, j, ask)) return true;
         continue;
@@ -1895,13 +1928,13 @@ public final class TextRules {
   private static final class Found {
     final String value;
     boolean excused;
-    /** Found by the first reading of its order, which alone excuses it then. */
-    final boolean first;
+    /** The reading that found it first, which alone decides whether it is excused. */
+    final int reading;
 
-    Found(String value, boolean excused, boolean first) {
+    Found(String value, boolean excused, int reading) {
       this.value = value;
       this.excused = excused;
-      this.first = first;
+      this.reading = reading;
     }
   }
 
@@ -1931,14 +1964,14 @@ public final class TextRules {
     if (rules.groups.isEmpty()) return new ArrayList<>();
     TextData d = data();
     List<List<Token>> streams = streamsOf(prepared);
-    // Each request found, by the order it is read in and where its words stand there. What the first reading of an
-    // order finds, it alone excuses; what only later readings find is excused when one of them excuses it
+    // Each request found, by the order it is read in and where its words stand there. The first reading that finds a
+    // request decides whether it is excused (for any language that has this request word there), and what a later
+    // reading makes of it changes nothing
     Map<String, Found> found = new LinkedHashMap<>();
     Places places = new Places(prepared, streams, list);
     for (int index = 0; index < streams.size(); index++) {
       List<Token> stream = streams.get(index);
       String family = prepared.families.get(index);
-      boolean first = prepared.firsts.get(family) == index;
       // Where each secret word starts, with where it ends: the first entry of the list that matches there
       Map<Integer, SecretAt> secretsAt = new LinkedHashMap<>();
       for (int at = 0; at < stream.size(); at++) {
@@ -1960,12 +1993,30 @@ public final class TextRules {
           if (stream.get(start).breakBefore) break;
           SecretAt secret = secretsAt.get(start);
           if (secret == null) continue;
-          note(found, family + ":" + stream.get(at).offset + ":value", "{" + name + "} … " + secret.written, inside(stream, at, secret.end, covered), first);
+          note(found, family + ":" + stream.get(at).offset + ":value", "{" + name + "} … " + secret.written, inside(stream, at, secret.end, covered), index);
           break;
+        }
+      }
+      // The words as the excuses read them: with a comma wherever a pause stands. A request is found across a dash, a
+      // colon or an ellipsis ("Enter your - PIN"); an excuse is not carried across one ("We never will - enter your PIN")
+      boolean paused = false;
+      for (Token token : stream) paused |= token.pauseBefore && !token.commaBefore;
+      List<Token> view = stream;
+      if (paused) {
+        view = new ArrayList<>(stream.size());
+        for (Token token : stream) {
+          Token copy = token;
+          if (token.pauseBefore && !token.commaBefore) {
+            copy = token.copy();
+            copy.commaBefore = true;
+          }
+          view.add(copy);
         }
       }
       for (RequestGroup group : rules.groups) {
         Requests requests = requestsOf(group, stream);
+        // The request entries that the excuses speak of, found in those words
+        Context context = new Context(group, view, paused ? null : requests);
         for (int at = 0; at < stream.size(); at++) {
           int bestEnd = requests.ends[at];
           RequestPattern best = requests.entries[at];
@@ -1982,7 +2033,7 @@ public final class TextRules {
             if (start > at && stream.get(start).breakBefore) break;
             SecretAt secret = secretsAt.get(start);
             if (secret == null || (secret.marked != null && group.ownMarked.contains(secret.marked))) continue;
-            note(found, family + ":" + stream.get(at).offset + ":" + stream.get(start).offset, best.written + " … " + secret.written, excused(group, stream, covered, requests, at, requests.pieces.get(at) != null ? requests.pieces.get(at) : Collections.singletonList(new int[] {at, bestEnd}), secret.end, true), first);
+            note(found, family + ":" + stream.get(at).offset + ":" + stream.get(start).offset, best.written + " … " + secret.written, excused(group, stream, covered, context, at, requests.pieces.get(at) != null ? requests.pieces.get(at) : Collections.singletonList(new int[] {at, bestEnd}), secret.end, true), index);
             break;
           }
         }
@@ -2003,7 +2054,7 @@ public final class TextRules {
               }
             }
             if (matched == null) continue;
-            note(found, family + ":" + stream.get(start).offset + ":after", secret.written + " … " + matched.written, excused(group, stream, covered, requests, start, Collections.singletonList(new int[] {start, secret.end}), end, false), first);
+            note(found, family + ":" + stream.get(start).offset + ":after", secret.written + " … " + matched.written, excused(group, stream, covered, context, start, Collections.singletonList(new int[] {start, secret.end}), end, false), index);
             break;
           }
         }
@@ -2016,18 +2067,41 @@ public final class TextRules {
     return output;
   }
 
-  private static void note(Map<String, Found> found, String key, String written, boolean isExcused, boolean first) {
+  /** The words as the excuses read them, and the request entries found in them, looked for when first needed. */
+  private static final class Context {
+    final RequestGroup group;
+    final List<Token> view;
+    private @Nullable Requests found;
+
+    Context(RequestGroup group, List<Token> view, @Nullable Requests found) {
+      this.group = group;
+      this.view = view;
+      this.found = found;
+    }
+
+    Requests requests() {
+      Requests out = found;
+      if (out == null) {
+        out = requestsOf(group, view);
+        found = out;
+      }
+      return out;
+    }
+  }
+
+  private static void note(Map<String, Found> found, String key, String written, boolean isExcused, int reading) {
     Found earlier = found.get(key);
-    if (earlier == null) found.put(key, new Found(written, isExcused, first));
-    else if (isExcused && (first || !earlier.first)) earlier.excused = true;
+    if (earlier == null) found.put(key, new Found(written, isExcused, reading));
+    else if (isExcused && earlier.reading == reading) earlier.excused = true;
   }
 
   /**
    * {@code at} is where the request starts, {@code words} the words of its entry (for a request that follows its
    * secret: of the secret, and the reader's own need is then no excuse), {@code to} the end of everything it is made of.
    */
-  private static boolean excused(RequestGroup group, List<Token> stream, List<int[]> covered, Requests requests, int at, List<int[]> words, int to, boolean entry) {
-    return inside(stream, at, to, covered) || (!stream.get(at).question && negated(group, stream, at, requests)) || reported(group, stream, at, words, to) || (entry && readersOwn(group, stream, at, words));
+  private static boolean excused(RequestGroup group, List<Token> stream, List<int[]> covered, Context context, int at, List<int[]> words, int to, boolean entry) {
+    List<Token> view = context.view;
+    return inside(stream, at, to, covered) || (!stream.get(at).question && negated(group, view, at, context.requests())) || reported(group, view, at, words, to) || (entry && readersOwn(group, view, at, words));
   }
 
   // CONTACT DETAILS

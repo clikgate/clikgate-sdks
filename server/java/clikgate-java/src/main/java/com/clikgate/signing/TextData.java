@@ -170,6 +170,8 @@ final class TextData {
   final Set<String> pauses;
   /** Words that never end a sentence. */
   final List<String> openWords;
+  final Set<String> quotes;
+  final Set<String> wordJoiners;
   final Set<Integer> directionOverrides;
   final Set<Integer> directionMarks;
   final Set<Integer> rightToLeftMarks;
@@ -286,6 +288,8 @@ final class TextData {
     lineControls = ints(d.get("line_controls"));
     pauses = new LinkedHashSet<>(strings(d.get("pauses")));
     openWords = strings(d.get("open_words"));
+    quotes = new LinkedHashSet<>(strings(d.get("quotes")));
+    wordJoiners = new LinkedHashSet<>(strings(d.get("word_joiners")));
     directionOverrides = ints(d.get("direction_overrides"));
     directionMarks = ints(d.get("direction_marks"));
     rightToLeftMarks = ints(d.get("right_to_left_marks"));
