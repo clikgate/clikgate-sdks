@@ -40,6 +40,9 @@ public enum ClikgateLogLevel
 
     /// <summary>A failure that couldn't be thrown (background sends, <c>Goal()</c>).</summary>
     Error,
+
+    /// <summary>Information. The SDK logs one such line: the message signing start-up line (<c>signing_on</c>), with key IDs only.</summary>
+    Info,
 }
 
 /// <summary>
@@ -162,6 +165,14 @@ public sealed class ClikgateOptions
 
     /// <summary>Advanced (tests): the random source for backoff jitter, in [0, 1).</summary>
     public Func<double>? Random { get; set; }
+
+    /// <summary>
+    /// Message signing of in-app messages. Nothing to set when <c>CLIKGATE_SIGNING_KEY</c> (and the backup and test keys)
+    /// are in the environment; set <c>Key</c>, <c>BackupKey</c>, <c>TestKey</c> to give them from your own secrets manager
+    /// (they win over the environment), or <c>Rules</c> for your own settings file.
+    /// </summary>
+    /// <example><code>new ClikgateOptions { Signing = { Rules = "./clikgate-signing.yaml" } }</code></example>
+    public Clikgate.Signing.SigningOptions Signing { get; set; } = new();
 }
 
 internal sealed class SystemClock : IClikgateClock
@@ -186,6 +197,11 @@ internal sealed class TraceLogger : IClikgateLogger
         else if (level == ClikgateLogLevel.Error)
         {
             Trace.TraceError("[clikgate] {0} ({1})", message, code);
+        }
+        else if (level == ClikgateLogLevel.Info)
+        {
+            // Only the message signing start-up line: the proof that signing is on
+            Trace.TraceInformation("[clikgate] {0} ({1})", message, code);
         }
     }
 }

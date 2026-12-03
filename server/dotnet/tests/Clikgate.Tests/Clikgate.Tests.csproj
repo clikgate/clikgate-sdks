@@ -14,6 +14,7 @@
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="../../src/Clikgate/Clikgate.csproj" />
+    <ProjectReference Include="../../src/Clikgate.Signing/Clikgate.Signing.csproj" />
   </ItemGroup>
   <ItemGroup Condition="'$(TargetFramework)' != 'net472'">
     <ProjectReference Include="../../src/Clikgate.AspNetCore/Clikgate.AspNetCore.csproj" />

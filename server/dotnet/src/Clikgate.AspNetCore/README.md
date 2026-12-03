@@ -48,3 +48,13 @@ app.MapClikgateKeep("/cg/keep", new Clikgate.CookieOptions { Days = 90 }); // PO
 - **Visitor context for goals:** `HttpContext.GetClikgateContext()` (or `clikgate.ClickIds.Context(url, header)`) returns a `ClickContext` with `ClickId`, `KeptBy` (`server_cookie`, `script_cookie`, `form` or null), `BrowserEngine` and `Platform`. The SDK reads the `User-Agent` to work these out; the User-Agent itself is never sent. Use `new GoalOptions { Reference = "APP-55231" }.WithContext(ctx.GetClikgateContext())`, or set `KeptBy`, `BrowserEngine` and `Platform` yourself. These three fields are allowed in private mode.
 
 See the [Clikgate .NET README](https://github.com/clikgate/clikgate-sdks/tree/main/server/dotnet). Licence: MIT.
+
+## Message signing
+
+With the signing keys in the environment (`CLIKGATE_SIGNING_KEY`, `CLIKGATE_SIGNING_BACKUP_KEY`, `CLIKGATE_SIGNING_TEST_KEY`) or in `Clikgate:Signing:*`, the registered client signs in-app messages by itself over an outgoing connection, and logs one start-up line at Information level with the key IDs (never a key). A backend without a long-lived process maps the signing route instead, which answers only requests signed with the request key (`Clikgate:Signing:RequestKey` or `CLIKGATE_SIGNING_REQUEST_KEY`):
+
+```csharp
+app.MapClikgateSigning("/clikgate/sign");
+```
+
+Ed25519 keys need the `Clikgate.Signing` package. See "Message signing" in the [Clikgate README](https://github.com/clikgate/clikgate-sdks/blob/main/server/dotnet/README.md#message-signing-in-app-messages).

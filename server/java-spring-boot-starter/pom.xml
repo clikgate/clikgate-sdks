@@ -11,7 +11,7 @@
 
   <artifactId>clikgate-spring-boot-starter</artifactId>
   <name>Clikgate Spring Boot starter</name>
-  <description>Spring Boot 4 auto-configuration for the Clikgate Java SDK: a Clikgate bean from clikgate.* properties, the click-ID servlet filter, @ClikgateClickId and ClikgateContext.</description>
+  <description>Spring Boot 4 auto-configuration for the Clikgate Java SDK: a Clikgate bean from clikgate.* properties, the click-ID servlet filter, @ClikgateClickId, ClikgateContext and message signing (clikgate.signing.*).</description>
   <url>https://clikgate.com/docs/sdks/java#spring-boot</url>
 
   <properties>
@@ -62,6 +62,12 @@
       <groupId>jakarta.servlet</groupId>
       <artifactId>jakarta.servlet-api</artifactId>
       <scope>provided</scope>
+    </dependency>
+    <!-- optional: with Spring Boot Actuator, the message signing status appears in /actuator/info -->
+    <dependency>
+      <groupId>org.springframework.boot</groupId>
+      <artifactId>spring-boot-actuator</artifactId>
+      <optional>true</optional>
     </dependency>
     <dependency>
       <groupId>org.jspecify</groupId>

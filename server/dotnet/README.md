@@ -167,6 +167,77 @@ var ev = Webhooks.Verify(rawBodyBytes, request.Headers["Clikgate-Signature"], se
 - Deliveries are at-least-once: dedupe on `ev.Id`.
 - Use `Webhooks.VerifyAny(body, header, [newSecret, oldSecret])` while you rotate your own secrets.
 
+## Message signing (in-app messages)
+
+Your own server signs every in-app message before it can be published, and your app shows only messages that carry a signature from your keys. Clikgate stores and delivers signed messages but holds no signing key, so only messages your own server signed can appear in your app. Turn on approval in the settings file so a person on your team sees every message before your server signs it.
+
+**1. On by itself.** Put the three secret keys from Settings › In-app messages › Signing in the environment of the server that already runs this SDK. Nothing else to write: the client signs over an outgoing connection with its own API key, and opens no port and no route.
+
+```bash
+CLIKGATE_SIGNING_KEY=cgsk_live_…
+CLIKGATE_SIGNING_BACKUP_KEY=cgsk_backup_…
+CLIKGATE_SIGNING_TEST_KEY=cgsk_test_…
+```
+
+With several servers running, each request is signed once. Without these keys, signing stays off. Keys made in the dashboard are usually Ed25519, which .NET doesn't have built in: add the `Clikgate.Signing` package (Bouncy Castle) next to `Clikgate`, and the client finds it by itself. ECDSA P-256 keys need nothing more on .NET 8 and later.
+
+```bash
+dotnet add package Clikgate.Signing
+```
+
+**2. Keys in code**, for example from your own secrets manager. Keys given in code win, and then no key variable is read. One option may hold several keys (a key change), separated by commas, spaces, tabs or line breaks:
+
+```csharp
+var clikgate = new ClikgateClient(new ClikgateOptions { Signing = { Key = secrets["live"], BackupKey = secrets["backup"], TestKey = secrets["test"] } });
+```
+
+With ASP.NET Core, `Clikgate:Signing:Key`, `BackupKey`, `TestKey`, `Rules`, `RequestKey`, `AllowedIps`, `TrustedProxies` and `Enabled` are read from configuration. `Rules` also takes the settings as a dictionary; a null value in it is a setting that wasn't given.
+
+**3. Key vault references** in place of keys, in the same three variables or options: `gcp-kms://projects/…/cryptoKeys/…`, `aws-kms://<key ARN>` or `aws-kms://REGION/alias/NAME`, `azure-kv://<vault>/keys/<name>/<version>`. The key never leaves the vault: the SDK sends it a digest and checks every signature it returns. It signs in with what the process runs as (a service account file or the metadata server; the AWS environment, web identity, container or instance credentials; an Azure managed identity, workload identity or client secret).
+
+**4. Rules.** Without a settings file the built-in rules apply (no web domain, app paths without parameters, no custom action; requests for a PIN, OTP or password and contact details are refused). Give your own `clikgate-signing.yaml` with `CLIKGATE_SIGNING_RULES` or in code:
+
+```csharp
+new ClikgateOptions { Signing = { Rules = "./clikgate-signing.yaml" } };
+```
+
+In approval mode, `Signing.Approve` answers from your own approval tool, or the settings file's `approval.webhook` / `approval.links` ask your people; `app.MapClikgateSigningApprovals("/clikgate/approvals")` serves the review page of the links (serve it behind your own sign-in: the signed-in user's name goes into the decision). Every decision names the exact documents it is for: when a person decides, keep `view.DocumentsSha256` in your tool, and answer with that stored hash, never one taken from the request in front of you:
+
+```csharp
+Signing = { Approve = view => Task.FromResult(myTool.Find(view.Id) is { } d ? view.Approve(d.DocumentsSha256, d.Approver) : ApprovalAnswer.Pending()) }
+```
+
+`view.Refuse(storedHash, …)` refuses. An answer counts only when the stored hash is the hash of the documents in front of the signer now, so a decision never moves to other documents. A preview (a draft on one paired phone) is signed for half an hour from the moment it is signed: the signer writes its end, and the answer carries the signed texts.
+
+**5. The signing route**, for a backend without a long-lived process. Set `CLIKGATE_SIGNING_REQUEST_KEY` (the request key from Settings › Signing; `CLIKGATE_SIGNING_ALLOWED_IPS` optionally limits the callers, and `CLIKGATE_SIGNING_TRUSTED_PROXIES`, one digit, says how many proxies of your own stand in front) and map the route:
+
+```csharp
+app.MapClikgateSigning("/clikgate/sign");
+```
+
+Elsewhere, `clikgate.Signing.Handler().HandleAsync(method, header, body, remoteAddress)` returns the status, headers and body to send. The route answers only requests signed with the request key. With signing off it still exists and answers every POST `503 signing_off`, so mapping it never fails because the keys aren't set.
+
+**6. Revocation.** If the main key leaks, revoke it where the backup key is loaded. The backup key takes over at once, with no app release; then put the backup key in `CLIKGATE_SIGNING_KEY` on every signing server:
+
+```csharp
+await clikgate.Signing.RevokeAsync(SigningKeyRole.Live);
+```
+
+It sends the notice to Clikgate and returns it with `Sent`; if sending failed, `clikgate.Signing.SubmitRevocationAsync(notice)` sends it again. The organisation is the argument, else `organization` of the settings, else the one your API key belongs to.
+
+**Limits.** A published message is signed for at most `limits.max_days` (90) days and at most `limits.max_start_days` (30) days before it starts (`window_too_long`, `start_too_far`), with five minutes of room for clocks that differ: Clikgate asks again nearer the time.
+
+**7. One start-up line** at Information level (`ILogger`, or `Trace` by default), when the client starts to take requests, says signing is on and which keys and rules are loaded, by key ID, never the key. It is logged once per process; the settings file's path is shown whole. Up to three warnings follow it, each with its code: `signing_automatic_mode`, `signing_app_paths_open` (no app pages listed) and `signing_wildcard_without_link_domains` (a wildcard web domain and no `web.link_domains`). The line ends with `outgoing connection`, or `outgoing connection and signing route` when a request key is set:
+
+```
+Clikgate signing is on: live key njqwrd5z7c3fhqdz (secret key), backup key j4ifijqjvixs2b3h (secret key), test key 2hiyfhg5v3ttnvud (secret key); keys from the environment; rules built-in; mode rules; outgoing connection
+```
+
+- `clikgate.Signing.Status()` lists the loaded keys by key ID, where they came from, the rules, the mode and the version of the text rules' tables; `Signing.OnDecision` receives every decision for your own audit log (never the message text); `Signing.Enabled = false` keeps signing off.
+- A set-up that can't work fails in the constructor with a `ConfigurationException` (`signing_key_invalid`, `signing_key_wrong_slot`, `signing_rules_invalid`, `signing_request_key_invalid`, `signing_allowed_ips_invalid`, `signing_approval_not_set_up`, `signing_vault_unavailable`, `signing_unavailable`, …). No message, log line, `ToString()` or JSON of the options or of the signer ever contains a key: configuration errors go through the redaction rule of the specification.
+- On .NET Framework (the .NET Standard 2.0 build), sign in to Google Cloud KMS with your own access token, and P-256 secret keys need `Clikgate.Signing` too.
+- The formats, the settings file and the rules are in [`../signing/SPEC.md`](../signing/SPEC.md); this SDK passes every file of [`../conformance/vectors/signing`](../conformance/vectors/signing).
+
 ## Private mode
 
 - With `PrivateMode.Auto` (the default), the SDK reads your organisation's setting from `GET /v1/server-sdk/config` and caches it for 10 minutes.

@@ -395,6 +395,9 @@ public sealed class ServerSdkConfig(JsonObject? raw) : WireObject(raw)
     /// <summary>The organisation's click-ID parameter.</summary>
     public string? ClickIdParam => String("click_id_param");
 
+    /// <summary>The organisation's ID (<c>org_…</c>).</summary>
+    public string? OrganizationId => String("organization_id");
+
     /// <summary>The goals (<c>key</c>, <c>value_mode</c>, <c>default_currency</c>).</summary>
     public IReadOnlyList<JsonObject> Goals => (Raw["goals"] as JsonArray ?? []).OfType<JsonObject>().ToList();
 

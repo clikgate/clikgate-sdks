@@ -53,6 +53,94 @@ public static class ClikgateEndpointRouteBuilderExtensions
         }
     };
 
+    /// <summary>
+    /// Maps the message signing route, for a backend without a long-lived process (a serverless function): Clikgate posts
+    /// each signing request here, signed with the request key (<c>Clikgate:Signing:RequestKey</c> or
+    /// <c>CLIKGATE_SIGNING_REQUEST_KEY</c>). A backend that keeps running needs no route: the client signs over its
+    /// outgoing connection. Every method is mapped so the route answers <c>405</c> itself; the body is never echoed or
+    /// logged; antiforgery does not apply (it checks the request key's signature itself).
+    /// </summary>
+    /// <remarks>
+    /// With signing off (no keys) the route is still mapped and answers every POST <c>503 signing_off</c>, so mapping it
+    /// never fails because the keys aren't there. Everything that can be checked before the body (the method, the request
+    /// key, the address list, that a signature was sent, the declared length) is checked before a byte of it is read.
+    /// </remarks>
+    /// <param name="endpoints">The app.</param>
+    /// <param name="pattern">The route (default <c>/clikgate/sign</c>).</param>
+    /// <example><code>app.MapClikgateSigning("/clikgate/sign");</code></example>
+    public static IEndpointConventionBuilder MapClikgateSigning(this IEndpointRouteBuilder endpoints, string pattern = "/clikgate/sign")
+    {
+        var route = endpoints.ServiceProvider.GetRequiredService<ClikgateClient>().Signing.Handler();
+        return endpoints.Map(pattern, CreateClikgateSigningHandler(route)).WithDisplayName("Clikgate signing route");
+    }
+
+    /// <summary>The signing route as a <see cref="RequestDelegate"/>.</summary>
+    public static RequestDelegate CreateClikgateSigningHandler(Clikgate.Signing.SigningRoute route) => async context =>
+    {
+        var request = context.Request;
+        string? Header(string name) => request.Headers.TryGetValue(name, out var v) ? v.ToString() : null;
+        var remote = context.Connection.RemoteIpAddress?.ToString();
+        // Everything that can be said without the body is said before a byte of it is read
+        var output = route.BeforeBody(request.Method, Header, remote, request.ContentLength);
+        if (output is null)
+        {
+            var body = await ReadAsync(request.Body, Clikgate.Signing.SigningRequest.MaxRequestBytes).ConfigureAwait(false);
+            output = body is null
+                ? Clikgate.Signing.SigningRoute.TooLarge()
+                : await route.HandleAsync(request.Method, Header, body, remote, context.RequestAborted).ConfigureAwait(false);
+        }
+        await WriteAsync(context, output).ConfigureAwait(false);
+    };
+
+    /// <summary>
+    /// Maps the review page of approval links at the address of <c>approval.links.base_url</c> in the signing settings:
+    /// GET shows the message, the page's form POSTs the decision. Serve it behind your own sign-in
+    /// (<c>.RequireAuthorization()</c>): the signed-in user's name goes into the decision, and the page asks for none.
+    /// </summary>
+    /// <param name="endpoints">The app.</param>
+    /// <param name="pattern">The route.</param>
+    public static IEndpointConventionBuilder MapClikgateSigningApprovals(this IEndpointRouteBuilder endpoints, string pattern)
+    {
+        var page = endpoints.ServiceProvider.GetRequiredService<ClikgateClient>().Signing.ApprovalsHandler();
+        return endpoints.Map(pattern, async context =>
+        {
+            var body = await ReadAsync(context.Request.Body, 16_384).ConfigureAwait(false) ?? [];
+            var approver = context.User?.Identity is { IsAuthenticated: true } identity ? identity.Name : null;
+            var output = await page.HandleAsync(context.Request.Method, context.Request.Path + context.Request.QueryString, body, context.RequestAborted, approver).ConfigureAwait(false);
+            await WriteAsync(context, output).ConfigureAwait(false);
+        }).WithDisplayName("Clikgate signing approvals");
+    }
+
+    private static async Task WriteAsync(HttpContext context, Clikgate.Signing.SigningRoute.Response output)
+    {
+        var response = context.Response;
+        response.StatusCode = output.Status;
+        foreach (var h in output.Headers)
+        {
+            response.Headers[h.Key] = h.Value;
+        }
+        var bytes = System.Text.Encoding.UTF8.GetBytes(output.Body);
+        response.ContentLength = bytes.Length;
+        await response.Body.WriteAsync(bytes).ConfigureAwait(false);
+    }
+
+    /// <summary>The body, or null when it is larger than <paramref name="limit"/>.</summary>
+    private static async Task<byte[]?> ReadAsync(Stream body, int limit)
+    {
+        using var buffer = new MemoryStream();
+        var chunk = new byte[8192];
+        int n;
+        while ((n = await body.ReadAsync(chunk).ConfigureAwait(false)) > 0)
+        {
+            buffer.Write(chunk, 0, n);
+            if (buffer.Length > limit)
+            {
+                return null;
+            }
+        }
+        return buffer.ToArray();
+    }
+
     /// <summary>At most <c>MaxBody + 1</c> bytes: enough to refuse anything larger without reading it all.</summary>
     private static async Task<byte[]> ReadAsync(Stream body)
     {

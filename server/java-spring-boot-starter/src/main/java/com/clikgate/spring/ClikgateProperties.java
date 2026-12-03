@@ -1,7 +1,9 @@
 package com.clikgate.spring;
 
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import org.jspecify.annotations.Nullable;
 import org.springframework.boot.context.properties.ConfigurationProperties;
@@ -18,6 +20,8 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
  * clikgate.keep-route.enabled=true     # POST /cg/keep (off by default)
  * clikgate.identity-secret=${CLIKGATE_IDENTITY_SECRET}        # createIdentityToken(), server only
  * clikgate.identity-secrets.app_shop=${SHOP_IDENTITY_SECRET}  # several apps, by app ID
+ * clikgate.signing.rules=./clikgate-signing.yaml                # message signing (on by itself with CLIKGATE_SIGNING_KEY)
+ * clikgate.signing.path=/clikgate/sign                         # the signing route, for serverless only (off by default)
  * </pre>
  */
 @ConfigurationProperties(prefix = "clikgate")
@@ -54,6 +58,115 @@ public class ClikgateProperties {
   private final Cookie cookie = new Cookie();
   private final Filter filter = new Filter();
   private final KeepRoute keepRoute = new KeepRoute();
+  private final Signing signing = new Signing();
+
+  /**
+   * Message signing: your server signs every in-app message before it can be published. On by itself when
+   * {@code CLIKGATE_SIGNING_KEY} (and the backup and test keys) are in the environment: the client signs over an
+   * outgoing connection, with no route and no open port. Keys given here win over the environment.
+   */
+  public static class Signing {
+    /** false keeps signing off whatever keys are set. */
+    private boolean enabled = true;
+    /** The main key (cgsk_live_…) or a key vault reference (gcp-kms://, aws-kms://, azure-kv://). Default: CLIKGATE_SIGNING_KEY. */
+    private List<String> key = new ArrayList<>();
+    /** The backup key (cgsk_backup_…) or a key vault reference. Default: CLIKGATE_SIGNING_BACKUP_KEY. */
+    private List<String> backupKey = new ArrayList<>();
+    /** The test key (cgsk_test_…) or a key vault reference. Default: CLIKGATE_SIGNING_TEST_KEY. */
+    private List<String> testKey = new ArrayList<>();
+    /** The path of the settings file (clikgate-signing.yaml). Default: CLIKGATE_SIGNING_RULES, else the built-in rules. */
+    private @Nullable String rules;
+    /** For the signing route: the request key from Settings › Signing (cgrk_…). Default: CLIKGATE_SIGNING_REQUEST_KEY. */
+    private @Nullable String requestKey;
+    /** For the signing route: the only addresses requests may come from (203.0.113.0/24). Default: CLIKGATE_SIGNING_ALLOWED_IPS. */
+    private List<String> allowedIps = new ArrayList<>();
+    /** For the signing route: how many proxies of your own stand in front (X-Forwarded-For). */
+    private int trustedProxies = 0;
+    /** The signing route's path (POST), for backends without a long-lived process. Not registered unless set. */
+    private @Nullable String path;
+    /** The review page of approval links (approval.links.base_url in the settings file). Not registered unless set. */
+    private @Nullable String approvalsPath;
+
+    public boolean isEnabled() {
+      return enabled;
+    }
+
+    public void setEnabled(boolean enabled) {
+      this.enabled = enabled;
+    }
+
+    public List<String> getKey() {
+      return key;
+    }
+
+    public void setKey(List<String> key) {
+      this.key = key;
+    }
+
+    public List<String> getBackupKey() {
+      return backupKey;
+    }
+
+    public void setBackupKey(List<String> backupKey) {
+      this.backupKey = backupKey;
+    }
+
+    public List<String> getTestKey() {
+      return testKey;
+    }
+
+    public void setTestKey(List<String> testKey) {
+      this.testKey = testKey;
+    }
+
+    public @Nullable String getRules() {
+      return rules;
+    }
+
+    public void setRules(@Nullable String rules) {
+      this.rules = rules;
+    }
+
+    public @Nullable String getRequestKey() {
+      return requestKey;
+    }
+
+    public void setRequestKey(@Nullable String requestKey) {
+      this.requestKey = requestKey;
+    }
+
+    public List<String> getAllowedIps() {
+      return allowedIps;
+    }
+
+    public void setAllowedIps(List<String> allowedIps) {
+      this.allowedIps = allowedIps;
+    }
+
+    public int getTrustedProxies() {
+      return trustedProxies;
+    }
+
+    public void setTrustedProxies(int trustedProxies) {
+      this.trustedProxies = trustedProxies;
+    }
+
+    public @Nullable String getPath() {
+      return path;
+    }
+
+    public void setPath(@Nullable String path) {
+      this.path = path;
+    }
+
+    public @Nullable String getApprovalsPath() {
+      return approvalsPath;
+    }
+
+    public void setApprovalsPath(@Nullable String approvalsPath) {
+      this.approvalsPath = approvalsPath;
+    }
+  }
 
   /**
    * The {@code /cg/keep} route for the web script's {@code data-server-endpoint="/cg/keep"}. Off unless
@@ -273,5 +386,9 @@ public class ClikgateProperties {
 
   public Filter getFilter() {
     return filter;
+  }
+
+  public Signing getSigning() {
+    return signing;
   }
 }
