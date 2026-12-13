@@ -19,6 +19,8 @@ use Illuminate\Support\Facades\Facade;
  * @method static \Clikgate\People people()
  * @method static \Clikgate\Installs installs()
  * @method static \Clikgate\Codes codes()
+ * @method static \Clikgate\Customers customers()
+ * @method static \Clikgate\Segments segments()
  * @method static \Clikgate\ClickIds clickIds()
  * @method static \Clikgate\Generated\ApiClient api()
  * @method static \Clikgate\MessageSigning signing()

@@ -254,7 +254,7 @@ if (EventType::GoalCompleted === $event->type) {
 ```
 
 - Pass the **raw** body. Deliveries are at-least-once: dedupe on `$event->id`.
-- `$event` is a `Clikgate\Model\WebhookEvent` (`->id`, `->type`, `->apiVersion`, `->createdAt`, `->organizationId`, `->livemode`, `->data`). The typed accessors `asReferral()`, `asReferrer()`, `asGoalEvent()`, `asInstall()`, `asPayment()`, `asConversion()`, `asDeviceChange()` (`person.device_changed`) and `asAlreadyReferred()` (`referral.already_referred`: the attempt's IDs and the `winningReferralId` and `winningProgramId` that got the credit) return the model for their family of events (`referral.*`, …) and `null` for any other event. `Clikgate\Enum\EventType` holds every event type as a string constant, so compare `$event->type` with it directly. Array access keeps working: `$event['type']`, `$event['data']['object']`.
+- `$event` is a `Clikgate\Model\WebhookEvent` (`->id`, `->type`, `->apiVersion`, `->createdAt`, `->organizationId`, `->livemode`, `->data`). The typed accessors `asReferral()`, `asReferrer()`, `asGoalEvent()`, `asInstall()`, `asPayment()`, `asConversion()`, `asDeviceChange()` (`person.device_changed`), `asAlreadyReferred()` (`referral.already_referred`: the attempt's IDs and the `winningReferralId` and `winningProgramId` that got the credit), `asCustomerStatusChange()` (`customer.status_changed`) and `asSegmentMembership()` (`segment.entered`, `segment.left`) return the model for their family of events (`referral.*`, …) and `null` for any other event. `Clikgate\Enum\EventType` holds every event type as a string constant, so compare `$event->type` with it directly. Array access keeps working: `$event['type']`, `$event['data']['object']`.
 - Use `Webhooks::verifyAny($body, $header, [$newSecret, $oldSecret])` while you rotate your own secrets.
 
 ## Private mode
@@ -316,6 +316,44 @@ $redemption = $clikgate->codes->redeem(['externalId' => 'POS-991', 'code' => 'AD
 - **Programmes.** `archiveProgram()` keeps the programme's links and codes working, takes no new referrers or referrals and lets in-flight referrals finish. The default (your organisation's or an app's) can't be archived (`ConflictException`, `default_program`): make another programme the default first. `restoreProgram()` brings it back paused. Each returns a `Clikgate\Model\ReferralProgram` with `isDefault`, `defaultForAppId`, `locked` (the plan doesn't include referrals), `archivedAt` and `qualification` (`null` while no rule is set: referrals are recorded but never qualify, and `qualify()` throws `ConflictException` `qualification_not_set`).
 - **One new user, one programme.** A new user is credited in the first programme whose link or code they used. A later attempt in another programme is a referral with status `already_referred`, plus `winningReferralId` and `winningProgramId`; it earns nothing. An existing webhook endpoint receives `referral.already_referred` only once you add it to the endpoint's subscribed events (Developers › Webhooks in the dashboard); endpoints subscribed to every event get it automatically.
 - `findReferrer()` returns `null` only for a 404; every other error throws. The installs lookups currently need `appId`.
+
+## Customers and segments
+
+The Customer Trail, by your own customer ID (the one you identify users with): how each customer first arrived, what they did since and what they have paid so far (confirmed payments only). Segments are groups of customers defined by rules; membership updates by itself. Growth plan and above.
+
+```php
+$customer = $clikgate->customers->get((string) $user->id);      // the ID is sent in the body, never in a URL
+echo $customer->status['name'], ' ', $customer->paidSoFar['amount_minor'], ' ', $customer->firstArrivedFrom['channel'];
+
+foreach ($clikgate->customers->list(['filters' => ['status' => ['repeat'], 'first_seen_from' => '2026-09-01'], 'sort' => '-paid_minor']) as $c) {
+    echo $c->customerId, ' ', $c->confirmedPayments, "\n";
+}
+
+$timeline = $clikgate->customers->timeline((string) $user->id, ['limit' => 50]);   // newest first
+$older = $clikgate->customers->timeline((string) $user->id, ['before' => $timeline->nextCursor]);
+
+$clikgate->customers->setAttributes((string) $user->id, ['plan' => 'gold', 'orders_this_year' => 3, 'trial_source' => null]);  // null removes one
+$deletion = $clikgate->customers->delete((string) $user->id);    // trail, attributes and segment memberships
+$clikgate->customers->getDeletion($deletion->id);
+
+$segment = $clikgate->segments->create([
+    'name' => 'Ready to buy again',
+    'rules' => ['match' => 'all', 'conditions' => [
+        ['type' => 'status', 'values' => ['first_time_buyer']],
+        ['type' => 'goal', 'goal_key' => 'added_to_cart', 'when' => ['type' => 'last_days', 'days' => 30]],
+    ]],
+]);
+$list = $clikgate->segments->list();                              // ->data, ->limit, ->used
+foreach ($clikgate->segments->members($segment->id) as $member) { echo $member->customerId, ' ', $member->joinedAt, "\n"; }
+$summary = $clikgate->segments->summary($segment->id);           // size history, joined and left, where it is used
+$clikgate->segments->update($segment->id, ['description' => null]);
+$clikgate->segments->delete($segment->id);
+```
+
+- **Attributes:** up to 50 per customer; names like `plan` (`^[a-z][a-z0-9_]{0,39}$`), values text (up to 100 characters), numbers or true/false. The API refuses (`InvalidRequestException`, code `attribute_not_allowed`) values that look like an email address, a phone number, a BVN or NIN, a card or bank account number, and names such as `name`, `first_name`, `email`, `phone`, `address`, `bvn` or `dob`. Never store names or contact details.
+- `$segment->size` is `null` when fewer than 10 customers are in it (`sizeText` says "Fewer than 10"); `membersPage(...)->total` is the exact number.
+- Webhooks: `$event->asCustomerStatusChange()` (`customer.status_changed`) and `$event->asSegmentMembership()` (`segment.entered`, `segment.left`) give the customer ID, the status or segment ID and the time. `customerId` is `null` once the customer was deleted.
+- Errors: `PermissionException` with `customer_trail_unavailable` or `segments_unavailable` while the feature is off for your organisation, and `segment_limit_reached`; `NotFoundException` with `customer_not_found`; `ConflictException` with `segment_in_use`.
 
 ## Message signing
 

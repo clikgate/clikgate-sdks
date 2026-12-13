@@ -120,6 +120,40 @@ final class WebhookEvent extends Model
         return null === $o ? null : new ReferralAlreadyReferred($o);
     }
 
+    /** `customer.status_changed`: the customer ID, the new and previous status and when; else null. */
+    public function asCustomerStatusChange(): ?CustomerStatusChange
+    {
+        $o = $this->exactObject(['customer.status_changed']);
+
+        return null === $o ? null : new CustomerStatusChange($o);
+    }
+
+    /** `segment.entered` / `segment.left`: the customer ID, the segment ID and when; else null. */
+    public function asSegmentMembership(): ?SegmentMembership
+    {
+        $o = $this->exactObject(['segment.entered', 'segment.left']);
+
+        return null === $o ? null : new SegmentMembership($o);
+    }
+
+    /**
+     * @param list<string> $types
+     *
+     * @return array<string, mixed>|null
+     */
+    private function exactObject(array $types): ?array
+    {
+        if (!\in_array($this->type, $types, true)) {
+            return null;
+        }
+        $object = $this->data['object'] ?? null;
+        if (!\is_array($object) || ([] !== $object && array_is_list($object))) {
+            return null;
+        }
+        /** @var array<string, mixed> $object */
+        return $object;
+    }
+
     /** @return array<string, mixed>|null */
     private function objectOf(string $family): ?array
     {

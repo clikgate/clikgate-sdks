@@ -5,6 +5,15 @@ All notable changes to this package. The format follows [Keep a Changelog](https
 
 ## [2.2.0] - unreleased
 
+### Customers and segments
+
+- **Added:** `$clikgate->customers`, the Customer Trail by your own customer ID: `get($customerId)`, `list($params)` and `listPage($params)` (filters, a saved view, sort, paging), `timeline($customerId, ['before' => …, 'limit' => …])`, `setAttributes($customerId, $attributes)`, `delete($customerId)` and `getDeletion($deletionId)`. Customer IDs are always sent in the request body, never in a URL, and the SDK never logs them or puts them in its own error messages.
+- **Added:** `setAttributes` takes up to 50 attributes per customer; `null` removes one. The API refuses values that look like an email address, a phone number, a BVN or NIN, a card or bank account number, and names such as `name`, `email` or `phone` (`attribute_not_allowed`).
+- **Added:** `$clikgate->segments`: `list()`, `get($id)`, `create(['name' => …, 'rules' => …, 'description' => …])`, `update($id, […])`, `delete($id)`, `members($id)` and `membersPage($id, …)`, and `summary($id)`.
+- **Added:** typed models `Customer`, `CustomerPage`, `CustomerTimeline`, `TimelineEntry`, `CustomerDeletion`, `Segment`, `SegmentList`, `SegmentMember`, `SegmentMemberPage`, `SegmentSummary`, `CustomerStatusChange` and `SegmentMembership` in `Clikgate\Model`.
+- **Added:** webhook events `customer.status_changed`, `segment.entered` and `segment.left`: `$event->asCustomerStatusChange()` and `$event->asSegmentMembership()`, and `EventType::CustomerStatusChanged`, `SegmentEntered`, `SegmentLeft`. `EventType` also lists the in-app message events `InappMessagePublished`, `InappMessagePaused` and `InappMessageEnded`.
+- **Changed:** `$clikgate->api` is regenerated from the current API: it gains the Customer Trail, segments, in-app messages and message signing operations.
+
 ### Message signing
 
 - **Added:** `$clikgate->signing`: your own server signs every in-app message before it can be published, so your apps show only messages your server signed. It turns on by itself when `CLIKGATE_SIGNING_KEY`, `CLIKGATE_SIGNING_BACKUP_KEY` and `CLIKGATE_SIGNING_TEST_KEY` are set, and stays off without them. A native port of the signing core in `Clikgate\Signing` (canonical JSON, keys, signatures, the rules and the settings file, signing requests, approval, key vaults), using `ext-sodium` and `ext-openssl`; it passes every file of the shared signing vectors.

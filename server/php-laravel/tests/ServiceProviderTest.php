@@ -234,11 +234,22 @@ final class ServiceProviderTest extends TestCase
         self::assertInstanceOf(\Clikgate\People::class, Clikgate::people());
         self::assertInstanceOf(\Clikgate\Installs::class, Clikgate::installs());
         self::assertInstanceOf(\Clikgate\Codes::class, Clikgate::codes());
+        self::assertInstanceOf(\Clikgate\Customers::class, Clikgate::customers());
+        self::assertInstanceOf(\Clikgate\Segments::class, Clikgate::segments());
         $body = '{"id":"evt_1","object":"event","type":"referrer.created","data":{"object":{"object":"referrer","id":"rfr_1","customer_user_id":"user-42"}}}';
         $t = time();
         $event = Clikgate::verifyWebhook($body, "t={$t},v1=" . hash_hmac('sha256', "{$t}.{$body}", 'whsec_x'), 'whsec_x');
         self::assertSame('referrer.created', $event['type']);
         self::assertSame('user-42', $event->asReferrer()?->customerId);
+    }
+
+    public function testCustomerWebhookEventsPassThroughTheFacade(): void
+    {
+        $body = '{"id":"evt_1","object":"event","type":"segment.entered","data":{"object":{"object":"segment_membership","customer_id":"CUS-1","segment_id":"seg_1","occurred_at":"2026-10-26T11:00:00Z","livemode":false}}}';
+        $t = time();
+        $event = Clikgate::verifyWebhook($body, "t={$t},v1=" . hash_hmac('sha256', "{$t}.{$body}", 'whsec_x'), 'whsec_x');
+        self::assertSame('seg_1', $event->asSegmentMembership()?->segmentId);
+        self::assertNull($event->asCustomerStatusChange());
     }
 
     public function testDefaultReferrerPassesThroughTheFacade(): void

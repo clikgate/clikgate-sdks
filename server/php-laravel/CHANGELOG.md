@@ -4,6 +4,10 @@ All notable changes to this package. The format follows [Keep a Changelog](https
 
 ## [2.2.0] - unreleased
 
+### Customers and segments
+
+- **Added:** `Clikgate::customers()` and `Clikgate::segments()` through the facade (see `clikgate/clikgate-php` 2.2.0): the Customer Trail by your own customer ID and segments. `$event->asCustomerStatusChange()` and `$event->asSegmentMembership()` work on `Clikgate::verifyWebhook()` results. Nothing changes in the configuration.
+
 ### Message signing
 
 - **Added:** message signing through the client (see `clikgate/clikgate-php` 2.2.0): `config/clikgate.php` gains `signing` (`key`, `backup_key`, `test_key`, `rules`, `request_key`, `allowed_ips`, `trusted_proxies`, `approve`, `enabled`), read from the `CLIKGATE_SIGNING_*` variables. Signing is on when the keys are set and off without them.

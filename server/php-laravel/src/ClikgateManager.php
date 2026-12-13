@@ -9,6 +9,7 @@ use Clikgate\Clicks;
 use Clikgate\Clikgate as Client;
 use Clikgate\Codes;
 use Clikgate\Conversions;
+use Clikgate\Customers;
 use Clikgate\Exception\ConfigurationException;
 use Clikgate\Generated\ApiClient;
 use Clikgate\Goals;
@@ -22,6 +23,7 @@ use Clikgate\Payments;
 use Clikgate\People;
 use Clikgate\Privacy;
 use Clikgate\Referrals;
+use Clikgate\Segments;
 use Clikgate\Webhooks;
 use Illuminate\Contracts\Foundation\Application;
 
@@ -151,6 +153,18 @@ final class ClikgateManager
     public function codes(): Codes
     {
         return $this->client()->codes;
+    }
+
+    /** The Customer Trail, by your customer ID: `get()`, `list()`, `timeline()`, `setAttributes()`, `delete()`, `getDeletion()`. */
+    public function customers(): Customers
+    {
+        return $this->client()->customers;
+    }
+
+    /** Segments: `list()`, `get()`, `create()`, `update()`, `delete()`, `members()`, `summary()`. */
+    public function segments(): Segments
+    {
+        return $this->client()->segments;
     }
 
     public function clickIds(): ClickIds

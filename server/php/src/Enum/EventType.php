@@ -34,6 +34,7 @@ final class EventType
     public const ConversionReversed = 'conversion.reversed';
     public const ConversionUnattributed = 'conversion.unattributed';
     public const CreditNoteIssued = 'credit_note.issued';
+    public const CustomerStatusChanged = 'customer.status_changed';
     public const DomainGroupChanged = 'domain.group_changed';
     public const DomainSettingsUpdated = 'domain.settings_updated';
     public const DomainStatusChanged = 'domain.status_changed';
@@ -42,6 +43,9 @@ final class EventType
     public const GoalCompleted = 'goal.completed';
     public const GoalReversed = 'goal.reversed';
     public const IdentityDuplicateDetected = 'identity.duplicate_detected';
+    public const InappMessageEnded = 'inapp_message.ended';
+    public const InappMessagePaused = 'inapp_message.paused';
+    public const InappMessagePublished = 'inapp_message.published';
     public const InstallAttributed = 'install.attributed';
     public const InstallAttributionUpdated = 'install.attribution_updated';
     public const InstallOrganic = 'install.organic';
@@ -96,6 +100,8 @@ final class EventType
     public const ReferrerUnblocked = 'referrer.unblocked';
     public const SaleMatched = 'sale.matched';
     public const SaleRefunded = 'sale.refunded';
+    public const SegmentEntered = 'segment.entered';
+    public const SegmentLeft = 'segment.left';
     public const SkanPostbackReceived = 'skan.postback_received';
     public const SubscriptionActivated = 'subscription.activated';
     public const SubscriptionCancelled = 'subscription.cancelled';

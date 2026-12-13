@@ -80,6 +80,10 @@ final class Clikgate
     public readonly Installs $installs;
     /** Offline and referral codes: `redeem()`. */
     public readonly Codes $codes;
+    /** The Customer Trail, by your customer ID: `get()`, `list()`, `timeline()`, `setAttributes()`, `delete()`, `getDeletion()`. */
+    public readonly Customers $customers;
+    /** Segments: `list()`, `get()`, `create()`, `update()`, `delete()`, `members()`, `summary()`. */
+    public readonly Segments $segments;
     /** Click-ID helpers using this client's `clickIdParam` (or the organisation's, from config). */
     public readonly ClickIds $clickIds;
     /** Every API-key operation, generated from openapi.json ("advanced"). */
@@ -180,6 +184,8 @@ final class Clikgate
         $this->people = new People($this->core);
         $this->installs = new Installs($this->core);
         $this->codes = new Codes($this->core);
+        $this->customers = new Customers($this->core);
+        $this->segments = new Segments($this->core);
         $core = $this->core;
         $this->clickIds = new ClickIds(static function () use ($clickIdParam, $core): string {
             $fromConfig = $core->peekConfig()['click_id_param'] ?? null;

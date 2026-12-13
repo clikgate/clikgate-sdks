@@ -211,6 +211,11 @@ function helperInput(mixed $response): array|string
 }
 
 /** Drop null values (an option that wasn't given). */
+function customerParams(array $p): array
+{
+    return nn(['customerId' => $p['customer_id'] ?? null, 'filters' => $p['filters'] ?? null, 'viewId' => $p['view_id'] ?? null, 'sort' => $p['sort'] ?? null, 'limit' => $p['limit'] ?? null, 'cursor' => $p['cursor'] ?? null]);
+}
+
 function nn(array $a): array
 {
     return array_filter($a, static fn($v) => null !== $v);
@@ -394,6 +399,45 @@ function runCase(string $base, array $c): array
                 'installs.get_by_customer' => $client->installs->getByCustomer((string) $a['customer_id'], nn(['appId' => $a['app_id'] ?? null])),
                 'installs.get_by_installation' => $client->installs->getByInstallation((string) $a['installation_id'], nn(['appId' => $a['app_id'] ?? null])),
                 'codes.redeem' => $client->codes->redeem(nn(['externalId' => $a['external_id'] ?? null, 'code' => $a['code'] ?? null, 'channel' => $a['channel'] ?? null, 'appId' => $a['app_id'] ?? null, 'occurredAt' => $a['occurred_at'] ?? null, 'metadata' => $a['metadata'] ?? null, 'subject' => $a['subject'] ?? null, 'agentId' => $a['agent_id'] ?? null, 'location' => $a['location'] ?? null]), $ro),
+                'customers.get' => $client->customers->get((string) $a['customer_id'], $ro),
+                'customers.list' => (static function () use ($client, $a): array {
+                    $items = [];
+                    foreach ($client->customers->list(customerParams($a['params'] ?? [])) as $c) {
+                        $items[] = $c;
+                        if (isset($a['max_items']) && count($items) >= $a['max_items']) {
+                            break;
+                        }
+                    }
+
+                    return ['items' => $items];
+                })(),
+                'customers.list_page' => $client->customers->listPage(customerParams($a['params'] ?? []), $ro),
+                'customers.timeline' => $client->customers->timeline((string) $a['customer_id'], nn(['before' => $a['before'] ?? null, 'limit' => $a['limit'] ?? null]), $ro),
+                'customers.set_attributes' => $client->customers->setAttributes((string) $a['customer_id'], $a['attributes'] ?? null, $ro),
+                'customers.delete' => $client->customers->delete((string) $a['customer_id'], $ro),
+                'customers.get_deletion' => $client->customers->getDeletion((string) $a['id']),
+                'segments.list' => $client->segments->list(),
+                'segments.get' => $client->segments->get((string) $a['id']),
+                'segments.create' => $client->segments->create(nn(['name' => $a['name'] ?? null, 'rules' => $a['rules'] ?? null, 'description' => $a['description'] ?? null]), $ro),
+                'segments.update' => $client->segments->update((string) $a['id'], array_intersect_key($a, ['name' => 1, 'description' => 1, 'rules' => 1]), $ro),
+                'segments.delete' => (static function () use ($client, $a) {
+                    $client->segments->delete((string) $a['id']);
+
+                    return null;
+                })(),
+                'segments.members' => (static function () use ($client, $a): array {
+                    $items = [];
+                    foreach ($client->segments->members((string) $a['id'], nn(['limit' => $a['limit'] ?? null])) as $m) {
+                        $items[] = $m;
+                        if (isset($a['max_items']) && count($items) >= $a['max_items']) {
+                            break;
+                        }
+                    }
+
+                    return ['items' => $items];
+                })(),
+                'segments.members_page' => $client->segments->membersPage((string) $a['id'], nn(['limit' => $a['limit'] ?? null, 'startingAfter' => $a['starting_after'] ?? null])),
+                'segments.summary' => $client->segments->summary((string) $a['id']),
                 'webhooks.typed' => (static function () use ($a) {
                     $event = \Clikgate\Webhooks::verify($a['raw_body'], $a['header'] ?? null, (string) $a['secret'], (int) $a['tolerance'], (int) $a['now']);
 
@@ -406,6 +450,8 @@ function runCase(string $base, array $c): array
                         'conversion' => $event->asConversion(),
                         'device_change' => $event->asDeviceChange(),
                         'already_referred' => $event->asAlreadyReferred(),
+                        'customer_status_change' => $event->asCustomerStatusChange(),
+                        'segment_membership' => $event->asSegmentMembership(),
                     };
                 })(),
                 'webhooks.event_types' => (static function (): array {
