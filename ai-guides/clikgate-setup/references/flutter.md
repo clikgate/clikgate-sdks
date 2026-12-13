@@ -86,6 +86,24 @@ Inserted code sits between `// clikgate-setup:start` and `// clikgate-setup:end`
 
 6. In the dashboard (Connect › Apps › the app), add the Android SHA-256 signing fingerprints (the debug keystore, plus the Play App Signing key from Play Console › Protected with Play › Play Store protection › Manage Play app signing) and the Apple Team ID.
 
+## In-app messages: app variables (only with the Clikgate Engage add-on)
+
+Only when the app uses Clikgate Engage and the user asks for personal text in messages (for example "Hi Ada"). Names are shared with Clikgate; values stay on this device and are never sent to Clikgate.
+
+```dart
+ClikgateMessages.setLocalVariables([
+  ClikgateLocalVariable('first_name', description: 'Customer first name'),
+  ClikgateLocalVariable('balance', description: 'Wallet balance, formatted'),
+]);
+ClikgateMessages.onMessageValues((needed) async => {
+  'first_name': session.user?.firstName,
+  'balance': formatNaira(await wallet.currentBalance()),
+});
+```
+
+- From `package:clikgate_engage` (`Engage` and `LocalVariable` are the same names, shorter).
+- `onMessageValues` is called just before a message that uses the names is drawn, with only those names; answer by name within 300 ms, as text. Never put a value in a description, and never send values to your server or Clikgate yourself.
+
 ## Check
 
 - `dart run clikgate_flutter:doctor --json --domain acme.ciz.to,go.acme.com` (or `npx @clikgate/setup doctor …`)

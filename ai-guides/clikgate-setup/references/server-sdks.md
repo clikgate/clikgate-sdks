@@ -108,6 +108,24 @@ app.post('/webhooks/clikgate', express.raw({ type: 'application/json' }), (req, 
 - Keep the secret in `CLIKGATE_WEBHOOK_SECRET`.
 - `event.type` is a plain string such as `goal.completed`, `link.destination_changed` or `subscription.updated` (a Growth add-on was activated or set to end at renewal: `data.change`, `data.add_on_key`). Ignore types you don't handle.
 
+### Customer Trail and segments (2.2.0+)
+
+Only when the user asks for it (Growth and up). By your own internal customer ID, never an email or phone number:
+
+```ts
+const customer = await clikgate.customers.get(user.id);                    // status, paid_so_far (confirmed payments only)
+const timeline = await clikgate.customers.timeline(user.id);               // newest first; next page: { before: timeline.next_cursor }
+await clikgate.customers.setAttributes(user.id, { plan: 'gold', kyc_level: 2, old_flag: null }); // up to 50; null removes one
+const deletion = await clikgate.customers.delete(user.id);                 // trail, attributes and segment memberships
+for await (const member of clikgate.segments.members(segmentId)) console.log(member.customer_id);
+const membership = event.asSegmentMembership();       // segment.entered, segment.left (null for other types)
+const change = event.asCustomerStatusChange();        // customer.status_changed
+```
+
+- Also `customers.list` / `listPage` (filters, auto-paging), `customers.getDeletion(id)`, and `segments.list`, `get`, `create({ name, rules })`, `update`, `delete`, `membersPage`, `summary`.
+- Never send names, emails, phone numbers, BVN, NIN, card or account numbers as attributes: the API refuses them (`422 attribute_not_allowed`).
+- The other server SDKs have the same methods in their own naming: Python `clikgate.customers.set_attributes(...)`, `event.as_segment_membership()`; PHP `$clikgate->customers->setAttributes(...)`; Laravel `Clikgate::customers()`; Java `clikgate.customers().setAttributes(...)`; .NET `await clikgate.Customers.SetAttributesAsync(...)`, `event.AsSegmentMembership()`.
+
 ### Serverless and shutdown
 
 In a serverless function, call `await clikgate.flush()` before returning, or use `new Clikgate({ sendMode: 'sync' })` with `await clikgate.goals.send(…)`.

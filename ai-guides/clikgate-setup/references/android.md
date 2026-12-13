@@ -82,6 +82,21 @@ Artifact: `com.clikgate:clikgate-android:{{versions.android}}` (Maven Central), 
 
 5. In the dashboard (Connect › Apps › the app), add the SHA-256 fingerprints. Get the debug one with `keytool -list -v -keystore ~/.android/debug.keystore -alias androiddebugkey -storepass android`. With Play App Signing, get the release one from Play Console › Protected with Play › Play Store protection › Manage Play app signing, because the local keystore's fingerprint won't match users' devices.
 
+## In-app messages: app variables (only with the Clikgate Engage add-on)
+
+Only when the app uses Clikgate Engage and the user asks for personal text in messages (for example "Hi Ada"). Names are shared with Clikgate; values stay on this device and are never sent to Clikgate.
+
+```kotlin
+ClikgateMessages.setLocalVariables(listOf(
+    ClikgateLocalVariable("first_name", "Customer first name"),
+    ClikgateLocalVariable("balance", "Wallet balance, formatted"),
+))
+ClikgateMessages.onMessageValues { needed -> mapOf("first_name" to user.firstName, "balance" to wallet.shown) }
+```
+
+- Call `setLocalVariables` once in `Application.onCreate`; the function runs off the main thread.
+- `onMessageValues` is called just before a message that uses the names is drawn, with only those names; answer by name within 300 ms, as text. Never put a value in a description, and never send values to your server or Clikgate yourself.
+
 ## Check
 
 - `npx @clikgate/setup doctor --json --domain acme.ciz.to,go.acme.com`

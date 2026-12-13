@@ -73,6 +73,24 @@ iOS changes aren't build-tested by Clikgate's CI. Ask the user to build once in 
 
 Don't add App Tracking Transparency prompts or IDFA code: Clikgate doesn't use them.
 
+## In-app messages: app variables (only with the Clikgate Engage add-on)
+
+Only when the app uses Clikgate Engage and the user asks for personal text in messages (for example "Hi Ada"). Names are shared with Clikgate; values stay on this device and are never sent to Clikgate.
+
+```swift
+ClikgateMessages.setLocalVariables([
+    ClikgateLocalVariable("first_name", description: "Customer first name"),
+    ClikgateLocalVariable("balance", description: "Wallet balance, formatted"),
+])
+ClikgateMessages.onMessageValues { needed in
+    ["first_name": session.user?.firstName, "balance": await wallet.formattedBalance()]
+}
+// Without async: ClikgateMessages.onMessageValues { needed, reply in reply(["first_name": name]) }
+```
+
+- Import `ClikgateMessages` (the Clikgate Engage add-on).
+- `onMessageValues` is called just before a message that uses the names is drawn, with only those names; answer by name within 300 ms, as text. Never put a value in a description, and never send values to your server or Clikgate yourself.
+
 ## Check
 
 `npx @clikgate/setup doctor --json --domain acme.ciz.to,go.acme.com` checks every configuration's entitlements (`ios.entitlements.<Config>`) and that release builds cover every live domain (`ios.release_domains`).

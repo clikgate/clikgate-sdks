@@ -66,6 +66,27 @@ iOS link forwarding: the current template's `SceneDelegate` forwards links to `R
 
 5. In the dashboard, add the Android SHA-256 fingerprints (debug and Play App Signing) and the Apple Team ID.
 
+## In-app messages: app variables (only with the Clikgate Engage add-on)
+
+Only when the app uses Clikgate Engage and the user asks for personal text in messages (for example "Hi Ada"). Names are shared with Clikgate; values stay on this device and are never sent to Clikgate.
+
+```ts
+import { Engage } from '@clikgate/react-native-engage';
+
+Engage.setLocalVariables([
+  { name: 'first_name', description: 'Customer first name' },
+  { name: 'balance', description: 'Wallet balance, formatted' },
+]);
+Engage.onMessageValues(async (needed) => ({
+  first_name: session.user?.firstName,
+  balance: formatNaira(await wallet.currentBalance()),
+}));
+```
+
+- `Engage` is `ClikgateMessages` under a shorter name; call `setLocalVariables` once at start, best before `configure`.
+- `onMessageValues` is called just before a message that uses the names is drawn, with only those names; answer by name within 300 ms, as text. Never put a value in a description, and never send values to your server or Clikgate yourself.
+- **Stories need `<ClikgateOverlayHost />`** mounted once in your root component, next to your navigation: without it the story circles show in their place, but a tap on one opens nothing.
+
 ## Check
 
 `npx @clikgate/setup doctor --json --domain acme.ciz.to,go.acme.com`, then run a debug build and open a test link.
