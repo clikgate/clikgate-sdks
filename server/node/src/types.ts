@@ -1,7 +1,7 @@
 import type { GoalKind, GoalStatus, Provider } from './enums.js';
 import type { LinkInfoResponse } from './generated/index.js';
 import type { EventTypeValue } from './event-types.js';
-import type { ConversionObject, DeviceChange, Install, PaymentReport, Referral, ReferralAlreadyReferred, Referrer, WebhookGoalEvent } from './models.js';
+import type { ConversionObject, CustomerStatusChange, DeviceChange, Install, PaymentReport, Referral, ReferralAlreadyReferred, Referrer, SegmentMembership, WebhookGoalEvent } from './models.js';
 
 /** Wire objects returned by the hand-written resources. Keys are as the API sends them (snake_case). */
 
@@ -211,6 +211,10 @@ export interface WebhookEventAccessors {
   asDeviceChange(): DeviceChange | null;
   /** `referral.already_referred`: the attempt's IDs and the referral and programme that got the credit. */
   asAlreadyReferred(): ReferralAlreadyReferred | null;
+  /** `customer.status_changed`: the customer ID, the new and previous status and when. */
+  asCustomerStatusChange(): CustomerStatusChange | null;
+  /** `segment.entered` / `segment.left`: the customer ID, the segment ID and when. */
+  asSegmentMembership(): SegmentMembership | null;
   /** The same event, typed as the union discriminated by `type`. */
   typed(): TypedWebhookEvent;
 }
@@ -250,7 +254,17 @@ export interface WebhookEventOf<Type extends string, T> extends WebhookEventAcce
 }
 
 type Family<P extends string> = Extract<EventTypeValue, `${P}.${string}`>;
-type Typed = Family<'referral'> | Family<'referrer'> | Family<'goal'> | Family<'install'> | Family<'payment'> | Family<'conversion'> | 'person.device_changed';
+type Typed =
+  | Family<'referral'>
+  | Family<'referrer'>
+  | Family<'goal'>
+  | Family<'install'>
+  | Family<'payment'>
+  | Family<'conversion'>
+  | 'person.device_changed'
+  | 'customer.status_changed'
+  | 'segment.entered'
+  | 'segment.left';
 
 /**
  * Every webhook event this SDK release knows, discriminated by `type` (`event.typed()`):
@@ -268,6 +282,8 @@ export type TypedWebhookEvent =
   | WebhookEventOf<Family<'payment'>, PaymentReport>
   | WebhookEventOf<Family<'conversion'>, ConversionObject>
   | WebhookEventOf<'person.device_changed', DeviceChange>
+  | WebhookEventOf<'customer.status_changed', CustomerStatusChange>
+  | WebhookEventOf<'segment.entered' | 'segment.left', SegmentMembership>
   | WebhookEventOf<Exclude<EventTypeValue, Typed>, Record<string, unknown>>;
 
 /** QR code bytes. */

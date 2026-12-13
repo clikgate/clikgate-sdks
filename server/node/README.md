@@ -287,9 +287,10 @@ app.post('/webhooks/clikgate', express.raw({ type: 'application/json' }), (req, 
 
 - Typed accessors read `event.data.object`: `asReferral()` (`referral.*`), `asReferrer()` (`referrer.*`),
   `asGoalEvent()` (`goal.completed`, `goal.reversed`), `asInstall()` (`install.*`), `asPayment()` (`payment.*`) and
-  `asConversion()` (`conversion.*`), `asDeviceChange()` (`person.device_changed`) and `asAlreadyReferred()`
+  `asConversion()` (`conversion.*`), `asDeviceChange()` (`person.device_changed`), `asAlreadyReferred()`
   (`referral.already_referred`: the IDs of the attempt and the `winning_referral_id` and `winning_program_id` that got
-  the credit). Each returns `null` for an event of another family, so the same handler can take
+  the credit), `asCustomerStatusChange()` (`customer.status_changed`) and `asSegmentMembership()` (`segment.entered`,
+  `segment.left`). Each returns `null` for an event of another family, so the same handler can take
   every event. `event.data` stays the raw payload.
 - `EventType` holds every event type as a string (`EventType.ReferralQualified === 'referral.qualified'`); `event.type`
   stays a plain string, so a type added later is never an error. `event.typed()` gives the same event as a union
@@ -460,6 +461,51 @@ await clikgate.people.setLabel(person.id, 'Ada (VIP)');
 const install = await clikgate.installs.getByCustomer(user.id, { appId: 'app_01J…' });  // or getByInstallation
 const redemption = await clikgate.codes.redeem({ externalId: 'POS-991', code: 'ADA42', channel: 'pos', agentId: 'agent-9' });
 ```
+
+## Customers and segments
+
+The Customer Trail, by your own customer ID (the one you identify users with): how each customer first arrived, what
+they did since and what they have paid so far (confirmed payments only). Segments are groups of customers defined by
+rules; membership updates by itself. Growth plan and above.
+
+```ts
+const customer = await clikgate.customers.get(user.id);          // the ID is sent in the body, never in a URL
+console.log(customer.status.name, customer.paid_so_far, customer.first_arrived_from.channel, customer.segments);
+
+for await (const c of clikgate.customers.list({ filters: { status: ['repeat'], first_seen_from: '2026-09-01' }, sort: '-paid_minor' })) {
+  console.log(c.customer_id, c.confirmed_payments);
+}
+
+const timeline = await clikgate.customers.timeline(user.id, { limit: 50 });   // newest first
+const older = await clikgate.customers.timeline(user.id, { before: timeline.next_cursor! });
+
+await clikgate.customers.setAttributes(user.id, { plan: 'gold', orders_this_year: 3, trial_source: null });  // null removes one
+const deletion = await clikgate.customers.delete(user.id);       // trail, attributes and segment memberships
+await clikgate.customers.getDeletion(deletion.id);
+
+const segment = await clikgate.segments.create({
+  name: 'Ready to buy again',
+  rules: { match: 'all', conditions: [{ type: 'status', values: ['first_time_buyer'] }, { type: 'goal', goal_key: 'added_to_cart', when: { type: 'last_days', days: 30 } }] },
+});
+const { data: segments, limit, used } = await clikgate.segments.list();
+for await (const member of clikgate.segments.members(segment.id)) console.log(member.customer_id, member.joined_at);
+const summary = await clikgate.segments.summary(segment.id);    // size history, joined and left, where it is used
+await clikgate.segments.update(segment.id, { description: null });
+await clikgate.segments.delete(segment.id);
+```
+
+- **Attributes:** up to 50 per customer; names like `plan` (`^[a-z][a-z0-9_]{0,39}$`), values text (up to 100
+  characters), numbers or true/false. The API refuses (`InvalidRequestError`, code `attribute_not_allowed`) values
+  that look like an email address, a phone number, a BVN or NIN, a card or bank account number, and names such as
+  `name`, `first_name`, `email`, `phone`, `address`, `bvn` or `dob`. Never store names or contact details.
+- `segment.size` is `null` when fewer than 10 customers are in it (`size_text` says "Fewer than 10");
+  `membersPage(...).total` is the exact number.
+- Webhooks: `event.asCustomerStatusChange()` (`customer.status_changed`) and `event.asSegmentMembership()`
+  (`segment.entered`, `segment.left`) give the customer ID, the status or segment ID and the time. `customer_id` is
+  `null` once the customer was deleted.
+- Errors: `PermissionError` with `customer_trail_unavailable` or `segments_unavailable` while the feature is off for
+  your organisation, and `segment_limit_reached`; `NotFoundError` with `customer_not_found`; `ConflictError` with
+  `segment_in_use`.
 
 ## Errors
 

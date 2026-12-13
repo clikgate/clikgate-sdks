@@ -7,7 +7,7 @@ import { spawn, type ChildProcess } from 'node:child_process';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createInterface } from 'node:readline';
-import { Clikgate, ClikgateError, EventType, formatValue, type ReferrerLookup, type ReferralListParams, hashForAds, installationFromRequest, parseInstallationHeader, type Installation, type ClikgateOptions, type ErrorContext, type GoalOptions, type PaymentConfirmParams, type PaymentHelperOptions } from '../../src/index.js';
+import { Clikgate, ClikgateError, EventType, formatValue, type ReferrerLookup, type ReferralListParams, type CustomerListParams, type CustomerFilters, hashForAds, installationFromRequest, parseInstallationHeader, type Installation, type ClikgateOptions, type ErrorContext, type GoalOptions, type PaymentConfirmParams, type PaymentHelperOptions } from '../../src/index.js';
 
 type Json = null | boolean | number | string | Json[] | { [k: string]: Json };
 interface RunnerCase {
@@ -375,6 +375,59 @@ async function runCase(c: RunnerCase): Promise<Record<string, unknown>> {
             reqOpts,
           );
           break;
+        case 'customers.get':
+          result = await client.customers.get(a.customer_id as string, reqOpts);
+          break;
+        case 'customers.list': {
+          const p = (a.params ?? {}) as Record<string, unknown>;
+          result = { items: await client.customers.list(customerListParams(p)).toArray((a.max_items as number | undefined) ?? undefined) };
+          break;
+        }
+        case 'customers.list_page': {
+          const p = (a.params ?? {}) as Record<string, unknown>;
+          result = await client.customers.listPage({ ...customerListParams(p), cursor: p.cursor as string | undefined }, reqOpts);
+          break;
+        }
+        case 'customers.timeline':
+          result = await client.customers.timeline(a.customer_id as string, { before: a.before as Date | string | undefined, limit: a.limit as number | undefined }, reqOpts);
+          break;
+        case 'customers.set_attributes':
+          result = await client.customers.setAttributes(a.customer_id as string, a.attributes as Record<string, string | number | boolean | null>, reqOpts);
+          break;
+        case 'customers.delete':
+          result = await client.customers.delete(a.customer_id as string, reqOpts);
+          break;
+        case 'customers.get_deletion':
+          result = await client.customers.getDeletion(a.id as string);
+          break;
+        case 'segments.list':
+          result = await client.segments.list();
+          break;
+        case 'segments.get':
+          result = await client.segments.get(a.id as string);
+          break;
+        case 'segments.create':
+          result = await client.segments.create({ name: a.name as string, rules: a.rules as Record<string, unknown>, description: a.description as string | undefined }, reqOpts);
+          break;
+        case 'segments.update': {
+          const params: Record<string, unknown> = {};
+          for (const k of ['name', 'description', 'rules']) if (k in a) params[k] = a[k];
+          result = await client.segments.update(a.id as string, params, reqOpts);
+          break;
+        }
+        case 'segments.delete':
+          await client.segments.delete(a.id as string);
+          result = null;
+          break;
+        case 'segments.members':
+          result = { items: await client.segments.members(a.id as string, { limit: a.limit as number | undefined }).toArray((a.max_items as number | undefined) ?? undefined) };
+          break;
+        case 'segments.members_page':
+          result = await client.segments.membersPage(a.id as string, { limit: a.limit as number | undefined, startingAfter: a.starting_after as string | undefined });
+          break;
+        case 'segments.summary':
+          result = await client.segments.summary(a.id as string);
+          break;
         case 'webhooks.typed': {
           const event = client.webhooks.verify(a.raw_body as string, a.header as string, a.secret as string, { tolerance: a.tolerance as number, now: a.now as number });
           const as: Record<string, () => unknown> = {
@@ -386,6 +439,8 @@ async function runCase(c: RunnerCase): Promise<Record<string, unknown>> {
             conversion: () => event.asConversion(),
             device_change: () => event.asDeviceChange(),
             already_referred: () => event.asAlreadyReferred(),
+            customer_status_change: () => event.asCustomerStatusChange(),
+            segment_membership: () => event.asSegmentMembership(),
           };
           result = (as[a.as as string] ?? (() => { throw new Error(`unknown accessor ${String(a.as)}`); }))();
           break;
@@ -522,3 +577,7 @@ async function main(): Promise<void> {
 }
 
 void main();
+
+function customerListParams(p: Record<string, unknown>): CustomerListParams {
+  return { customerId: p.customer_id as string | undefined, filters: p.filters as CustomerFilters | undefined, viewId: p.view_id as string | undefined, sort: p.sort as string | undefined, limit: p.limit as number | undefined };
+}

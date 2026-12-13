@@ -15,6 +15,7 @@ import { KnownCustomers } from './known-customers.js';
 import { Clicks, Conversions, Links } from './resources.js';
 import { Referrals } from './referrals.js';
 import { Codes, Installs, People, Privacy } from './lookups.js';
+import { Customers, Segments } from './customers.js';
 import { registerShutdown, unregisterShutdown } from './shutdown.js';
 import { ClikgateSigning, type SigningOptions } from './signing/index.js';
 import { fetchTransport, nodeTransport, type FetchLike, type Transport } from './transport.js';
@@ -171,6 +172,10 @@ export class Clikgate {
   readonly installs: Installs;
   /** Offline and referral codes: `redeem`. */
   readonly codes: Codes;
+  /** The Customer Trail, by your customer ID: `get`, `list`, `timeline`, `setAttributes`, `delete`, `getDeletion`. */
+  readonly customers: Customers;
+  /** Segments: `list`, `get`, `create`, `update`, `delete`, `members`, `summary`. */
+  readonly segments: Segments;
   /** Click-ID helpers using this client's `clickIdParam` (or the organisation's from config). */
   readonly clickIds: ClickIds;
   /** Every API-key operation, generated from openapi.json ("advanced"). */
@@ -242,6 +247,8 @@ export class Clikgate {
     this.people = new People(this.core);
     this.installs = new Installs(this.core);
     this.codes = new Codes(this.core);
+    this.customers = new Customers(this.core);
+    this.segments = new Segments(this.core);
     const explicitParam = options.clickIdParam;
     this.clickIds = new ClickIds(() => explicitParam ?? configCache.peek()?.click_id_param ?? 'cgid');
     this.api = new ApiClient(requester);

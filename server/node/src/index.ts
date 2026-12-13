@@ -79,6 +79,19 @@ export type {
   DefaultReferrerCreateParams,
 } from './referrals.js';
 export type { Privacy, PrivacyRequestParams, People, PeopleSearchOptions, Installs, Codes, CodeRedeemParams } from './lookups.js';
+export type {
+  Customers,
+  CustomerFilters,
+  CustomerSort,
+  CustomerListParams,
+  CustomerListPageParams,
+  CustomerTimelineOptions,
+  CustomerAttributeValue,
+  Segments,
+  SegmentCreateParams,
+  SegmentUpdateParams,
+  SegmentMembersOptions,
+} from './customers.js';
 export type { PageIterator } from './pager.js';
 export { EventType, type EventTypeValue } from './event-types.js';
 export { currencyExponent, minorToAmount } from './currency.js';
@@ -98,6 +111,20 @@ export type {
   Person,
   PersonSummary,
   PersonSearchPage,
+  Customer,
+  CustomerPage,
+  CustomerStatusKey,
+  CustomerTimeline,
+  TimelineEntry,
+  CustomerDeletion,
+  FirstArrival,
+  Segment,
+  SegmentList,
+  SegmentMember,
+  SegmentMemberPage,
+  SegmentSummary,
+  CustomerStatusChange,
+  SegmentMembership,
   Install,
   PaymentReport,
   ConversionObject,

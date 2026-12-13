@@ -2,7 +2,7 @@ import type * as Gen from './generated/index.js';
 import type { ListPage } from './types.js';
 
 /**
- * Typed models of the referrals, privacy, people, installs and codes resources (SPEC sections 28-32).
+ * Typed models of the referrals, privacy, people, installs, codes, customers and segments resources (SPEC sections 28-32, 34).
  * Keys are as the API sends them (snake_case); unknown keys are kept. `amount` (on reward sides) and `created`
  * (on `getOrCreateReferrer`) are added by the SDK.
  */
@@ -363,3 +363,216 @@ export type PersonSearchPage = ListPage<PersonSummary>;
 export type LinkCreateParams = Gen.AddLinkSchema;
 /** The fields of `links.update` (the API's `UpdateLinkSchema`); `null` clears a field. */
 export type LinkUpdateParams = Gen.UpdateLinkSchema;
+
+// ---------------------------------------------------------------------------------------------
+// Customers and segments (SPEC 34)
+
+/** A customer status key. The organisation names them (`Customer.status.name`). */
+export type CustomerStatusKey = 'new' | 'first_time_buyer' | 'repeat' | 'inactive';
+
+/** How a customer first arrived. */
+export interface FirstArrival {
+  /** A channel word (`instagram`, `whatsapp`, …) or `direct`. */
+  channel: string;
+  campaign_id?: string | null;
+  link_id?: string | null;
+  /** The partner or agent whose link it was. */
+  partner_id?: string | null;
+  [key: string]: unknown;
+}
+
+/**
+ * One customer of the Customer Trail, by your own customer ID. Amounts are confirmed payments so far (history, never
+ * a forecast). `segments` and `attributes` are filled on `customers.get` and `customers.setAttributes`.
+ */
+export interface Customer {
+  object: 'customer';
+  /** The Customer Trail id (`ctm_…`). */
+  id: string;
+  /** Your customer ID (the one identify sent). `null` in private mode. */
+  customer_id: string | null;
+  /** `false` when the ID came without an identity token. */
+  customer_id_verified: boolean;
+  first_arrived_from: FirstArrival;
+  referred: boolean;
+  /** The referrer and their own customer ID (never a name). */
+  referred_by: { referrer_id: string | null; customer_id: string | null; [key: string]: unknown } | null;
+  first_seen_at: string | null;
+  identified_at: string | null;
+  /** `null` for organisations without an app. */
+  app_installed: boolean | null;
+  app_platform: string | null;
+  app_language: string | null;
+  country: string | null;
+  confirmed_payments: number;
+  /** Confirmed payments so far in the reporting currency (minor units). */
+  paid_so_far: { amount_minor: number; currency: string | null; [key: string]: unknown };
+  /** Confirmed payments so far per currency (minor units). */
+  paid_by_currency?: Record<string, number>;
+  first_payment_at: string | null;
+  last_payment_at: string | null;
+  average_payment_minor: number | null;
+  goals_reached: number;
+  friends_referred: number;
+  friends_referred_paid: number;
+  inapp_seen: number | null;
+  inapp_tapped: number | null;
+  last_activity: { type: string; at: string | null; goal_key?: string | null; link_id?: string | null; message_id?: string | null; platform?: string | null; [key: string]: unknown } | null;
+  status: { key: CustomerStatusKey | (string & {}); name: string; changed_at: string | null; [key: string]: unknown };
+  /** The segments the customer is in now. */
+  segments?: Array<{ id: string; name: string; [key: string]: unknown }> | null;
+  /** Your custom attributes. */
+  attributes?: Record<string, string | number | boolean> | null;
+  livemode: boolean;
+  [key: string]: unknown;
+}
+
+/** One page of `customers.list`. */
+export interface CustomerPage extends ListPage<Customer> {
+  /** The columns this organisation has (no app columns without an app). */
+  columns: string[];
+  private_mode: boolean;
+  [key: string]: unknown;
+}
+
+/** One entry of a customer's timeline. */
+export interface TimelineEntry {
+  /** `click`, `install`, `app_open`, `link_arrival`, `goal`, `payment`, `referred`, `referral_made`, `inapp_seen`, `inapp_tapped`, `signed_up`, `status_changed`, `segment_entered`, `segment_left`, `attributes_changed`, `custom_event`, or a newer type. */
+  type: string;
+  occurred_at: string;
+  /** The UTC day, for grouping. */
+  day: string;
+  source: 'app' | 'web' | 'server' | 'payment_provider' | 'clikgate' | (string & {});
+  /** Anonymous activity that joined at sign-up. */
+  before_sign_up: boolean;
+  after_first_payment: boolean;
+  /** IDs only. */
+  details?: Record<string, unknown>;
+  [key: string]: unknown;
+}
+
+/** One page of a customer's timeline, newest first. The next page: `timeline(customerId, { before: page.next_cursor })`. */
+export interface CustomerTimeline {
+  object: 'customer_timeline';
+  /** The Customer Trail id (`ctm_…`). */
+  customer: string;
+  identified_at: string | null;
+  /** Where the "first payment" divider goes. */
+  first_payment_at: string | null;
+  data: TimelineEntry[];
+  has_more: boolean;
+  next_cursor: string | null;
+  livemode: boolean;
+  [key: string]: unknown;
+}
+
+/** The confirmation record of a customer deletion (never the customer ID). */
+export interface CustomerDeletion {
+  object: 'customer_deletion';
+  id: string;
+  status: 'pending' | 'done' | (string & {});
+  requested_at: string;
+  due_by: string;
+  completed_at: string | null;
+  backups_clear_by: string | null;
+  /** What was removed, by kind. */
+  removed: Record<string, number>;
+  livemode: boolean;
+  [key: string]: unknown;
+}
+
+/** A segment: a named group of customers defined by rules. */
+export interface Segment {
+  object: 'segment';
+  /** `seg_…` */
+  id: string;
+  name: string;
+  description: string | null;
+  /** `{match: 'all' | 'any', conditions: [...]}` */
+  rules: Record<string, unknown>;
+  /** The ready-made segment this started as, or `null`. */
+  ready_made: string | null;
+  /** Rules that change with time alone; rechecked every hour. */
+  time_based: boolean;
+  /** Customers in it now; `null` when fewer than 10. */
+  size: number | null;
+  /** `"1,204 customers now"` or `"Fewer than 10"`. */
+  size_text: string;
+  size_updated_at: string | null;
+  last_recount_at: string | null;
+  created_at: string;
+  updated_at: string;
+  livemode: boolean;
+  [key: string]: unknown;
+}
+
+/** Every segment, with the plan's limit. */
+export interface SegmentList {
+  object: 'list';
+  data: Segment[];
+  /** Segments the plan allows (ready-made ones don't count), or `null`. */
+  limit: number | null;
+  used: number;
+  [key: string]: unknown;
+}
+
+/** A customer in a segment. */
+export interface SegmentMember {
+  object: 'segment_member';
+  /** The Customer Trail id (`ctm_…`). */
+  customer: string;
+  customer_id: string | null;
+  joined_at: string;
+  livemode: boolean;
+  [key: string]: unknown;
+}
+
+/** One page of `segments.members`, with the exact number of members. */
+export interface SegmentMemberPage extends ListPage<SegmentMember> {
+  total: number;
+  [key: string]: unknown;
+}
+
+/** A segment's page: size history, movement, sample members and where it is used. */
+export interface SegmentSummary {
+  object: 'segment_page';
+  segment: Segment;
+  /** One point per day, oldest first; `size` is `null` under 10. */
+  size_history: Array<{ day: string; size: number | null; [key: string]: unknown }>;
+  last_7_days: { joined: number; left: number; [key: string]: unknown };
+  last_30_days: { joined: number; left: number; [key: string]: unknown };
+  /** Up to 10 members, newest first. */
+  sample: Array<{ customer: string; customer_id: string | null; [key: string]: unknown }>;
+  where_used: {
+    inapp_messages: Array<Record<string, string>>;
+    segments: Array<Record<string, string>>;
+    export_schedules: Array<Record<string, string>>;
+    webhook_endpoints: number;
+    [key: string]: unknown;
+  };
+  livemode: boolean;
+  [key: string]: unknown;
+}
+
+/** `customer.status_changed`: a customer's status changed by your status rules. */
+export interface CustomerStatusChange {
+  object: 'customer_status_change';
+  /** Your customer ID; `null` after the customer was deleted. */
+  customer_id: string | null;
+  status: CustomerStatusKey | (string & {});
+  previous_status: CustomerStatusKey | (string & {}) | null;
+  occurred_at: string;
+  livemode: boolean;
+  [key: string]: unknown;
+}
+
+/** `segment.entered` / `segment.left`: a customer joined or left a segment. */
+export interface SegmentMembership {
+  object: 'segment_membership';
+  /** Your customer ID; `null` after the customer was deleted. */
+  customer_id: string | null;
+  segment_id: string;
+  occurred_at: string;
+  livemode: boolean;
+  [key: string]: unknown;
+}

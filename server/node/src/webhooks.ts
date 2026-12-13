@@ -82,6 +82,14 @@ function objectOf(event: Record<string, unknown>, family: string): Record<string
   return object && typeof object === 'object' && !Array.isArray(object) ? (object as Record<string, unknown>) : null;
 }
 
+function exactObject(event: Record<string, unknown>, types: string[]): Record<string, unknown> | null {
+  if (typeof event.type !== 'string' || !types.includes(event.type)) return null;
+  const data = event.data;
+  if (!data || typeof data !== 'object' || Array.isArray(data)) return null;
+  const object = (data as Record<string, unknown>).object;
+  return object && typeof object === 'object' && !Array.isArray(object) ? (object as Record<string, unknown>) : null;
+}
+
 /** @internal Add the typed accessors as non-enumerable methods (JSON.stringify(event) is unchanged). */
 export function withAccessors(event: Record<string, unknown>): WebhookEvent {
   const accessors: WebhookEventAccessors = {
@@ -103,6 +111,8 @@ export function withAccessors(event: Record<string, unknown>): WebhookEvent {
       const object = data && typeof data === 'object' ? data.object : null;
       return object && typeof object === 'object' && !Array.isArray(object) ? (object as unknown as ReturnType<WebhookEventAccessors['asDeviceChange']>) : null;
     },
+    asCustomerStatusChange: () => exactObject(event, ['customer.status_changed']) as ReturnType<WebhookEventAccessors['asCustomerStatusChange']>,
+    asSegmentMembership: () => exactObject(event, ['segment.entered', 'segment.left']) as ReturnType<WebhookEventAccessors['asSegmentMembership']>,
     asAlreadyReferred: () => {
       if (event.type !== 'referral.already_referred') return null;
       return objectOf(event, 'referral') as ReturnType<WebhookEventAccessors['asAlreadyReferred']>;
