@@ -91,7 +91,7 @@ def test_webhook_accessors_every_family() -> None:
 
 def test_event_type_values() -> None:
     values = [e.value for e in EventType]
-    assert len(values) == 98 == len(set(values))
+    assert len(values) == 104 == len(set(values))
     assert EventType.LINK_STATS_HOURLY.value == "link.stats.hourly"
 
 

@@ -29,6 +29,7 @@ from ._client import AsyncClikgate, Clikgate, PersonIdentified
 from ._core import ErrorContext, OnError
 from ._currency import currency_exponent, minor_to_amount
 from ._customer_id import CUSTOMER_ID_MAX_LENGTH, canonical_customer_id, customer_id_warning
+from ._customers import AsyncCustomers, AsyncSegments, Customers, Segments
 from ._enums import GoalKind, GoalStatus, Provider
 from ._errors import (
     AuthenticationError,
@@ -65,8 +66,15 @@ from ._lookups import AsyncCodes, AsyncInstalls, AsyncPeople, AsyncPrivacy, Code
 from ._models import (
     CodeRedemption,
     ConversionObject,
+    Customer,
+    CustomerDeletion,
+    CustomerFilters,
+    CustomerPage,
+    CustomerStatusChange,
+    CustomerTimeline,
     DeviceChange,
     DeviceChangeSide,
+    FirstArrival,
     Install,
     Job,
     JobResult,
@@ -88,6 +96,13 @@ from ._models import (
     ReferrerStats,
     RewardInfo,
     RewardSide,
+    Segment,
+    SegmentList,
+    SegmentMember,
+    SegmentMemberPage,
+    SegmentMembership,
+    SegmentSummary,
+    TimelineEntry,
     WebhookGoalEvent,
 )
 from ._money import MoneyInput, format_value
@@ -137,6 +152,24 @@ __all__ = [
     "AsyncCodes",
     "AsyncInstalls",
     "AsyncPeople",
+    "AsyncCustomers",
+    "AsyncSegments",
+    "Customers",
+    "Segments",
+    "Customer",
+    "CustomerDeletion",
+    "CustomerFilters",
+    "CustomerPage",
+    "CustomerStatusChange",
+    "CustomerTimeline",
+    "FirstArrival",
+    "Segment",
+    "SegmentList",
+    "SegmentMember",
+    "SegmentMemberPage",
+    "SegmentMembership",
+    "SegmentSummary",
+    "TimelineEntry",
     "AsyncPrivacy",
     "AsyncReferrals",
     "Codes",

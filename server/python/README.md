@@ -282,7 +282,7 @@ if referral is not None and event.type == EventType.REFERRAL_QUALIFIED:
 - Pass the **raw** body (`request.body` in Django, `request.get_data()` in Flask, `await request.body()` in Starlette).
 - Deliveries are at-least-once: dedupe on `event.id`.
 - `event` is a `WebhookEvent`: a `dict` (`event["data"]["object"]` keeps working) with the attributes `id`, `type`, `api_version`, `created_at`, `organization_id`, `livemode` and `data`.
-- Typed accessors give `data.object` for their family of events, or `None` for any other: `as_referral()` (`referral.*`, with reward `amount`s), `as_referrer()` (`referrer.*`), `as_goal_event()` (`goal.completed`, `goal.reversed`), `as_install()` (`install.*`), `as_payment()` (`payment.*`), `as_conversion()` (`conversion.*`), `as_device_change()` (`person.device_changed`) and `as_already_referred()` (`referral.already_referred`: the attempt's IDs and the `winning_referral_id` and `winning_program_id` that got the credit).
+- Typed accessors give `data.object` for their family of events, or `None` for any other: `as_referral()` (`referral.*`, with reward `amount`s), `as_referrer()` (`referrer.*`), `as_goal_event()` (`goal.completed`, `goal.reversed`), `as_install()` (`install.*`), `as_payment()` (`payment.*`), `as_conversion()` (`conversion.*`), `as_device_change()` (`person.device_changed`), `as_already_referred()` (`referral.already_referred`: the attempt's IDs and the `winning_referral_id` and `winning_program_id` that got the credit), `as_customer_status_change()` (`customer.status_changed`) and `as_segment_membership()` (`segment.entered`, `segment.left`).
 - `EventType` lists every event type (`EventType.REFERRAL_QUALIFIED == "referral.qualified"`). `event.typed()` returns the event typed as the `TypedWebhookEvent` union, which mypy narrows on `e["type"] == "referral.qualified"`.
 - Use `webhooks.verify_any(body, header, [new_secret, old_secret])` while you rotate your own secrets.
 
@@ -372,6 +372,53 @@ redemption = clikgate.codes.redeem(external_id="POS-991", code="ADA42", channel=
 ```
 
 All of it is on `AsyncClikgate` too (`await`, `async for`).
+
+## Customers and segments
+
+The Customer Trail, by your own customer ID (the one you identify users with): how each customer first arrived, what
+they did since and what they have paid so far (confirmed payments only). Segments are groups of customers defined by
+rules; membership updates by itself. Growth plan and above. The same methods are on `AsyncClikgate` (with `await` and
+`async for`).
+
+```python
+customer = clikgate.customers.get(user.id)          # the ID is sent in the body, never in a URL
+print(customer["status"]["name"], customer["paid_so_far"], customer["first_arrived_from"]["channel"])
+
+for c in clikgate.customers.list(filters={"status": ["repeat"], "first_seen_from": date(2026, 9, 1)}, sort="-paid_minor"):
+    print(c["customer_id"], c["confirmed_payments"])
+
+timeline = clikgate.customers.timeline(user.id, limit=50)   # newest first
+older = clikgate.customers.timeline(user.id, before=timeline["next_cursor"])
+
+clikgate.customers.set_attributes(user.id, {"plan": "gold", "orders_this_year": 3, "trial_source": None})  # None removes one
+deletion = clikgate.customers.delete(user.id)       # trail, attributes and segment memberships
+clikgate.customers.get_deletion(deletion["id"])
+
+segment = clikgate.segments.create(
+    name="Ready to buy again",
+    rules={"match": "all", "conditions": [{"type": "status", "values": ["first_time_buyer"]},
+                                          {"type": "goal", "goal_key": "added_to_cart", "when": {"type": "last_days", "days": 30}}]},
+)
+segments = clikgate.segments.list()                 # data, limit, used
+for member in clikgate.segments.members(segment["id"]):
+    print(member["customer_id"], member["joined_at"])
+summary = clikgate.segments.summary(segment["id"])  # size history, joined and left, where it is used
+clikgate.segments.update(segment["id"], description=None)   # only the arguments given are sent
+clikgate.segments.delete(segment["id"])
+```
+
+- **Attributes:** up to 50 per customer; names like `plan` (`^[a-z][a-z0-9_]{0,39}$`), values text (up to 100
+  characters), numbers or true/false. The API refuses (`InvalidRequestError`, code `attribute_not_allowed`) values
+  that look like an email address, a phone number, a BVN or NIN, a card or bank account number, and names such as
+  `name`, `first_name`, `email`, `phone`, `address`, `bvn` or `dob`. Never store names or contact details.
+- `segment["size"]` is `None` when fewer than 10 customers are in it (`size_text` says "Fewer than 10");
+  `members_page(...)["total"]` is the exact number.
+- Webhooks: `event.as_customer_status_change()` (`customer.status_changed`) and `event.as_segment_membership()`
+  (`segment.entered`, `segment.left`) give the customer ID, the status or segment ID and the time. `customer_id` is
+  `None` once the customer was deleted.
+- Errors: `PermissionError` with `customer_trail_unavailable` or `segments_unavailable` while the feature is off for
+  your organisation, and `segment_limit_reached`; `NotFoundError` with `customer_not_found`; `ConflictError` with
+  `segment_in_use`.
 
 ## Message signing
 

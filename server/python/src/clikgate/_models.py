@@ -1,4 +1,4 @@
-"""Typed models of the referrals, privacy, people, installs and codes resources (SPEC sections 28-32).
+"""Typed models of the referrals, privacy, people, installs, codes, customers and segments resources (SPEC 28-32, 34).
 
 They are ``TypedDict``\\ s over the wire JSON (``snake_case`` keys): results are plain ``dict``\\ s, typed for editors and
 mypy. Unknown keys are kept. ``amount`` (on reward sides) and ``created`` (on ``get_or_create_referrer``) are added by
@@ -20,6 +20,20 @@ from .api import (
 )
 
 __all__ = [
+    "Customer",
+    "CustomerDeletion",
+    "CustomerFilters",
+    "CustomerPage",
+    "CustomerStatusChange",
+    "CustomerTimeline",
+    "FirstArrival",
+    "Segment",
+    "SegmentList",
+    "SegmentMember",
+    "SegmentMemberPage",
+    "SegmentMembership",
+    "SegmentSummary",
+    "TimelineEntry",
     "CodeRedemption",
     "ConversionObject",
     "DeviceChange",
@@ -471,3 +485,285 @@ DeviceChange = TypedDict(
     },
     total=False,
 )
+
+
+# ---------------------------------------------------------------------------------------------
+# Customers and segments (SPEC 34)
+
+
+class FirstArrival(TypedDict, total=False):
+    """How a customer first arrived."""
+
+    #: A channel word (``instagram``, ``whatsapp``, ...) or ``direct``.
+    channel: str
+    campaign_id: Optional[str]
+    link_id: Optional[str]
+    #: The partner or agent whose link it was.
+    partner_id: Optional[str]
+
+
+class ReferredBy(TypedDict, total=False):
+    referrer_id: Optional[str]
+    #: The referrer's own customer ID (never a name).
+    customer_id: Optional[str]
+
+
+class PaidSoFar(TypedDict, total=False):
+    amount_minor: int
+    currency: Optional[str]
+
+
+class LastActivity(TypedDict, total=False):
+    type: str
+    at: Optional[str]
+    goal_key: Optional[str]
+    link_id: Optional[str]
+    message_id: Optional[str]
+    platform: Optional[str]
+
+
+class CustomerStatus(TypedDict, total=False):
+    #: ``new``, ``first_time_buyer``, ``repeat`` or ``inactive``.
+    key: str
+    #: The organisation's own name for the status.
+    name: str
+    changed_at: Optional[str]
+
+
+class SegmentRef(TypedDict, total=False):
+    id: str
+    name: str
+
+
+class Customer(TypedDict, total=False):
+    """One customer of the Customer Trail, by your own customer ID. Amounts are confirmed payments so far (history,
+    never a forecast). ``segments`` and ``attributes`` are filled on ``customers.get`` and ``set_attributes``."""
+
+    object: Literal["customer"]
+    #: The Customer Trail id (``ctm_…``).
+    id: str
+    #: Your customer ID; ``None`` in private mode.
+    customer_id: Optional[str]
+    customer_id_verified: bool
+    first_arrived_from: FirstArrival
+    referred: bool
+    referred_by: Optional[ReferredBy]
+    first_seen_at: Optional[str]
+    identified_at: Optional[str]
+    #: ``None`` for organisations without an app.
+    app_installed: Optional[bool]
+    app_platform: Optional[str]
+    app_language: Optional[str]
+    country: Optional[str]
+    confirmed_payments: int
+    #: Confirmed payments so far in the reporting currency (minor units).
+    paid_so_far: PaidSoFar
+    paid_by_currency: Dict[str, int]
+    first_payment_at: Optional[str]
+    last_payment_at: Optional[str]
+    average_payment_minor: Optional[int]
+    goals_reached: int
+    friends_referred: int
+    friends_referred_paid: int
+    inapp_seen: Optional[int]
+    inapp_tapped: Optional[int]
+    last_activity: Optional[LastActivity]
+    status: CustomerStatus
+    segments: Optional[List[SegmentRef]]
+    attributes: Optional[Dict[str, Any]]
+    livemode: bool
+
+
+class CustomerPage(TypedDict, total=False):
+    """One page of ``customers.list``."""
+
+    object: Literal["list"]
+    data: List[Customer]
+    has_more: bool
+    next_cursor: Optional[str]
+    #: The columns this organisation has (no app columns without an app).
+    columns: List[str]
+    private_mode: bool
+
+
+class CustomerFilters(TypedDict, total=False):
+    """Filters of ``customers.list``, with the API's wire names. Dates are ``YYYY-MM-DD`` strings or ``date`` objects."""
+
+    status: List[str]
+    first_channel: List[str]
+    campaign_id: List[str]
+    link_id: List[str]
+    partner_id: List[str]
+    referred: bool
+    referrer_id: List[str]
+    app_installed: bool
+    platform: List[str]
+    country: List[str]
+    segment_id: str
+    first_seen_from: Any
+    first_seen_to: Any
+    last_activity_from: Any
+    last_activity_to: Any
+    payments_min: int
+    payments_max: int
+    paid_min_minor: int
+    paid_max_minor: int
+
+
+class TimelineEntry(TypedDict, total=False):
+    """One entry of a customer's timeline. ``type`` is a plain string (``click``, ``install``, ``payment``, ...)."""
+
+    type: str
+    occurred_at: str
+    #: The UTC day, for grouping.
+    day: str
+    #: ``app``, ``web``, ``server``, ``payment_provider`` or ``clikgate``.
+    source: str
+    before_sign_up: bool
+    after_first_payment: bool
+    #: IDs only.
+    details: Dict[str, Any]
+
+
+class CustomerTimeline(TypedDict, total=False):
+    """One page of a customer's timeline, newest first; the next page: ``timeline(customer_id, before=page["next_cursor"])``."""
+
+    object: Literal["customer_timeline"]
+    #: The Customer Trail id (``ctm_…``).
+    customer: str
+    identified_at: Optional[str]
+    #: Where the "first payment" divider goes.
+    first_payment_at: Optional[str]
+    data: List[TimelineEntry]
+    has_more: bool
+    next_cursor: Optional[str]
+    livemode: bool
+
+
+class CustomerDeletion(TypedDict, total=False):
+    """The confirmation record of a customer deletion (never the customer ID)."""
+
+    object: Literal["customer_deletion"]
+    id: str
+    #: ``pending`` or ``done``.
+    status: str
+    requested_at: str
+    due_by: str
+    completed_at: Optional[str]
+    backups_clear_by: Optional[str]
+    #: What was removed, by kind.
+    removed: Dict[str, int]
+    livemode: bool
+
+
+class Segment(TypedDict, total=False):
+    """A segment: a named group of customers defined by rules."""
+
+    object: Literal["segment"]
+    id: str
+    name: str
+    description: Optional[str]
+    #: ``{"match": "all" | "any", "conditions": [...]}``
+    rules: Dict[str, Any]
+    ready_made: Optional[str]
+    #: Rules that change with time alone; rechecked every hour.
+    time_based: bool
+    #: Customers in it now; ``None`` when fewer than 10.
+    size: Optional[int]
+    #: ``"1,204 customers now"`` or ``"Fewer than 10"``.
+    size_text: str
+    size_updated_at: Optional[str]
+    last_recount_at: Optional[str]
+    created_at: str
+    updated_at: str
+    livemode: bool
+
+
+class SegmentList(TypedDict, total=False):
+    """Every segment, with the plan's limit."""
+
+    object: Literal["list"]
+    data: List[Segment]
+    #: Segments the plan allows (ready-made ones don't count), or ``None``.
+    limit: Optional[int]
+    used: int
+
+
+class SegmentMember(TypedDict, total=False):
+    """A customer in a segment."""
+
+    object: Literal["segment_member"]
+    #: The Customer Trail id (``ctm_…``).
+    customer: str
+    customer_id: Optional[str]
+    joined_at: str
+    livemode: bool
+
+
+class SegmentMemberPage(TypedDict, total=False):
+    """One page of ``segments.members``, with the exact number of members."""
+
+    object: Literal["list"]
+    data: List[SegmentMember]
+    has_more: bool
+    next_cursor: Optional[str]
+    total: int
+
+
+class SizePoint(TypedDict, total=False):
+    day: str
+    #: ``None`` under 10.
+    size: Optional[int]
+
+
+class MovementCounts(TypedDict, total=False):
+    joined: int
+    left: int
+
+
+class SampleMember(TypedDict, total=False):
+    customer: str
+    customer_id: Optional[str]
+
+
+class WhereUsed(TypedDict, total=False):
+    inapp_messages: List[Dict[str, str]]
+    segments: List[Dict[str, str]]
+    export_schedules: List[Dict[str, str]]
+    webhook_endpoints: int
+
+
+class SegmentSummary(TypedDict, total=False):
+    """A segment's page: size history, movement, sample members and where it is used."""
+
+    object: Literal["segment_page"]
+    segment: Segment
+    size_history: List[SizePoint]
+    last_7_days: MovementCounts
+    last_30_days: MovementCounts
+    sample: List[SampleMember]
+    where_used: WhereUsed
+    livemode: bool
+
+
+class CustomerStatusChange(TypedDict, total=False):
+    """``customer.status_changed``: a customer's status changed by your status rules."""
+
+    object: Literal["customer_status_change"]
+    #: Your customer ID; ``None`` after the customer was deleted.
+    customer_id: Optional[str]
+    status: str
+    previous_status: Optional[str]
+    occurred_at: str
+    livemode: bool
+
+
+class SegmentMembership(TypedDict, total=False):
+    """``segment.entered`` / ``segment.left``: a customer joined or left a segment."""
+
+    object: Literal["segment_membership"]
+    #: Your customer ID; ``None`` after the customer was deleted.
+    customer_id: Optional[str]
+    segment_id: str
+    occurred_at: str
+    livemode: bool

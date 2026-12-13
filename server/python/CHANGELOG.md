@@ -5,6 +5,15 @@ All notable changes to this package. The format follows [Keep a Changelog](https
 
 ## [2.2.0] - unreleased
 
+### Customers and segments
+
+- **Added:** `clikgate.customers`, the Customer Trail by your own customer ID: `get(customer_id)`, `list(...)` and `list_page(...)` (`filters`, a saved view, `sort`, paging), `timeline(customer_id, before=..., limit=...)`, `set_attributes(customer_id, attributes)`, `delete(customer_id)` and `get_deletion(deletion_id)`, on `Clikgate` and `AsyncClikgate`. Customer IDs are always sent in the request body, never in a URL, and the SDK never logs them or puts them in its own error messages.
+- **Added:** `set_attributes` takes up to 50 attributes per customer; `None` removes one. The API refuses values that look like an email address, a phone number, a BVN or NIN, a card or bank account number, and names such as `name`, `email` or `phone` (`attribute_not_allowed`).
+- **Added:** `clikgate.segments`: `list()`, `get(id)`, `create(name=..., rules=..., description=...)`, `update(id, ...)` (only the arguments given are sent; `description=None` clears it), `delete(id)`, `members(id)` and `members_page(id, ...)`, and `summary(id)`.
+- **Added:** `TypedDict`s `Customer`, `CustomerPage`, `CustomerTimeline`, `TimelineEntry`, `CustomerDeletion`, `CustomerFilters`, `Segment`, `SegmentList`, `SegmentMember`, `SegmentMemberPage` and `SegmentSummary`.
+- **Added:** webhook events `customer.status_changed`, `segment.entered` and `segment.left`: `event.as_customer_status_change()` and `event.as_segment_membership()`, members of `event.typed()`, and `EventType.CUSTOMER_STATUS_CHANGED`, `SEGMENT_ENTERED`, `SEGMENT_LEFT`. `EventType` also lists the in-app message events `INAPP_MESSAGE_PUBLISHED`, `INAPP_MESSAGE_PAUSED` and `INAPP_MESSAGE_ENDED`.
+- **Changed:** `clikgate.api` is regenerated from the current API: it gains the Customer Trail, segments, in-app messages and message signing operations.
+
 ### Message signing
 
 - **Added:** `clikgate.signing`: your own server signs every in-app message before it can be published, so your apps show only messages your server signed. It turns on by itself when `CLIKGATE_SIGNING_KEY`, `CLIKGATE_SIGNING_BACKUP_KEY` and `CLIKGATE_SIGNING_TEST_KEY` are set, and stays off without them. The outgoing connection runs on a background thread that never keeps your process alive (sync and async clients). A native port of the signing core (canonical JSON, keys, signatures, the rules and the settings file, signing requests, approval, key vaults); it passes every file of the shared signing vectors.

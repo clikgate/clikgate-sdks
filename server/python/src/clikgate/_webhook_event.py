@@ -5,7 +5,18 @@ from __future__ import annotations
 from typing import Any, Dict, Literal, Optional, TypedDict, Union, cast
 
 from ._currency import to_referral, to_referrer
-from ._models import ConversionObject, DeviceChange, Install, PaymentReport, Referral, ReferralAlreadyReferred, Referrer, WebhookGoalEvent
+from ._models import (
+    ConversionObject,
+    CustomerStatusChange,
+    DeviceChange,
+    Install,
+    PaymentReport,
+    Referral,
+    ReferralAlreadyReferred,
+    Referrer,
+    SegmentMembership,
+    WebhookGoalEvent,
+)
 
 __all__ = ["TypedWebhookEvent", "WebhookEvent"]
 
@@ -100,6 +111,20 @@ class WebhookEvent(Dict[str, Any]):
         if self.get("type") != "referral.already_referred":
             return None
         return cast(Optional[ReferralAlreadyReferred], self._object("referral"))
+
+    def as_customer_status_change(self) -> Optional[CustomerStatusChange]:
+        """``customer.status_changed``: the customer ID, the new and previous status and when; else ``None``."""
+        if self.get("type") != "customer.status_changed":
+            return None
+        obj = self.data.get("object")
+        return cast(CustomerStatusChange, obj) if isinstance(obj, dict) else None
+
+    def as_segment_membership(self) -> Optional[SegmentMembership]:
+        """``segment.entered`` / ``segment.left``: the customer ID, the segment ID and when; else ``None``."""
+        if self.get("type") not in ("segment.entered", "segment.left"):
+            return None
+        obj = self.data.get("object")
+        return cast(SegmentMembership, obj) if isinstance(obj, dict) else None
 
     def typed(self) -> TypedWebhookEvent:
         """The same event typed as :data:`TypedWebhookEvent`, narrowed by ``e["type"] == "referral.qualified"``.
@@ -288,6 +313,42 @@ class DeviceChangeWebhookEvent(TypedDict, total=False):
     data: DeviceChangeEventData
 
 
+class CustomerStatusEventData(TypedDict, total=False):
+    object: CustomerStatusChange
+    previous_attributes: Optional[Dict[str, Any]]
+
+
+class CustomerStatusWebhookEvent(TypedDict, total=False):
+    """A ``customer.status_changed`` event."""
+
+    id: str
+    object: Literal["event"]
+    type: Literal["customer.status_changed"]
+    api_version: str
+    created_at: str
+    organization_id: str
+    livemode: bool
+    data: CustomerStatusEventData
+
+
+class SegmentMembershipEventData(TypedDict, total=False):
+    object: SegmentMembership
+    previous_attributes: Optional[Dict[str, Any]]
+
+
+class SegmentMembershipWebhookEvent(TypedDict, total=False):
+    """A ``segment.entered`` or ``segment.left`` event."""
+
+    id: str
+    object: Literal["event"]
+    type: Literal["segment.entered", "segment.left"]
+    api_version: str
+    created_at: str
+    organization_id: str
+    livemode: bool
+    data: SegmentMembershipEventData
+
+
 class OtherEventData(TypedDict, total=False):
     object: Dict[str, Any]
     previous_attributes: Optional[Dict[str, Any]]
@@ -322,6 +383,9 @@ class OtherWebhookEvent(TypedDict, total=False):
         "fraud.install_flagged",
         "funnel.stuck",
         "identity.duplicate_detected",
+        "inapp_message.ended",
+        "inapp_message.paused",
+        "inapp_message.published",
         "invoice.issued",
         "invoice.paid",
         "invoice.voided",
@@ -388,5 +452,7 @@ TypedWebhookEvent = Union[
     PaymentWebhookEvent,
     ConversionWebhookEvent,
     DeviceChangeWebhookEvent,
+    CustomerStatusWebhookEvent,
+    SegmentMembershipWebhookEvent,
     OtherWebhookEvent,
 ]

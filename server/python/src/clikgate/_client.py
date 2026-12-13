@@ -21,6 +21,7 @@ from . import webhooks as _webhooks
 from ._click_ids import ClickIds
 from ._config import AsyncConfigCache, ConfigCache, LoggerLike
 from ._core import AsyncCore, Core, ErrorContext, OnError, PrivateMode, _CoreBase
+from ._customers import AsyncCustomers, AsyncSegments, Customers, Segments
 from ._enums import Provider
 from ._errors import ConfigurationError, as_clikgate_error, local_error
 from ._goals import AsyncGoals, AsyncSender, Goals, SyncSender, build_goal_wire, check_before_send, send_request
@@ -496,6 +497,10 @@ class Clikgate:
         self.installs = Installs(self._core)
         #: Offline and referral codes: ``redeem``.
         self.codes = Codes(self._core)
+        #: The Customer Trail, by your customer ID: ``get``, ``list``, ``timeline``, ``set_attributes``, ``delete``.
+        self.customers = Customers(self._core)
+        #: Segments: ``list``, ``get``, ``create``, ``update``, ``delete``, ``members``, ``summary``.
+        self.segments = Segments(self._core)
         explicit = r.click_id_param
         #: Click-ID helpers using this client's ``click_id_param`` (or the organisation's, from config).
         self.click_ids = ClickIds(lambda: explicit or (config.peek() or {}).get("click_id_param") or "cgid")
@@ -822,6 +827,8 @@ class AsyncClikgate:
         self.people = AsyncPeople(self._core)
         self.installs = AsyncInstalls(self._core)
         self.codes = AsyncCodes(self._core)
+        self.customers = AsyncCustomers(self._core)
+        self.segments = AsyncSegments(self._core)
         explicit = r.click_id_param
         self.click_ids = ClickIds(lambda: explicit or (config.peek() or {}).get("click_id_param") or "cgid")
         self.api = AsyncApiClient(requester)

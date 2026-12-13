@@ -348,6 +348,8 @@ _ACCESSORS = {
     "conversion": "as_conversion",
     "device_change": "as_device_change",
     "already_referred": "as_already_referred",
+    "customer_status_change": "as_customer_status_change",
+    "segment_membership": "as_segment_membership",
 }
 
 
@@ -362,6 +364,7 @@ def typed_call(client: Any, call: str, a: Dict[str, Any]) -> Optional[Tuple[Any,
     """The typed-surface calls (SPEC 28-32): (method, args, kwargs, is_iterator), or None for other calls."""
     ro = req_opts(a)
     r, p = client.referrals, client.people
+    cu, sg = client.customers, client.segments
     opt = {
         k: a[k]
         for k in ("display_name", "external_code", "reason", "attributes", "app_id", "occurred_at", "metadata")
@@ -432,6 +435,26 @@ def typed_call(client: Any, call: str, a: Dict[str, Any]) -> Optional[Tuple[Any,
             client.installs.get_by_installation,
             (a.get("installation_id"),),
             {"app_id": a.get("app_id")},
+            False,
+        ),
+        "customers.get": (cu.get, (a.get("customer_id"),), {}, False),
+        "customers.list": (cu.list, (), dict(a.get("params") or {}), True),
+        "customers.list_page": (cu.list_page, (), dict(a.get("params") or {}), False),
+        "customers.timeline": (cu.timeline, (a.get("customer_id"),), {"before": a.get("before"), "limit": a.get("limit")}, False),
+        "customers.set_attributes": (cu.set_attributes, (a.get("customer_id"), a.get("attributes")), {}, False),
+        "customers.delete": (cu.delete, (a.get("customer_id"),), {}, False),
+        "customers.get_deletion": (cu.get_deletion, (a.get("id"),), {}, False),
+        "segments.list": (sg.list, (), {}, False),
+        "segments.get": (sg.get, (a.get("id"),), {}, False),
+        "segments.summary": (sg.summary, (a.get("id"),), {}, False),
+        "segments.create": (sg.create, (), {"name": a.get("name"), "rules": a.get("rules"), "description": a.get("description")}, False),
+        "segments.update": (sg.update, (a.get("id"),), {k: a[k] for k in ("name", "description", "rules") if k in a}, False),
+        "segments.delete": (sg.delete, (a.get("id"),), {}, False),
+        "segments.members": (sg.members, (a.get("id"),), {"limit": a.get("limit")}, True),
+        "segments.members_page": (
+            sg.members_page,
+            (a.get("id"),),
+            {"limit": a.get("limit"), "starting_after": a.get("starting_after")},
             False,
         ),
         "codes.redeem": (
