@@ -282,8 +282,11 @@ class Clikgate {
   readonly people: People;
   readonly installs: Installs;
   readonly codes: Codes;
+  readonly customers: Customers;
+  readonly segments: Segments;
   readonly clickIds: ClickIds;
   readonly api: ApiClient;
+  readonly signing: ClikgateSigning;
   readonly webhooks: {verify: typeof webhooks.verify; verifyAny: typeof webhooks.verifyAny;};
   constructor(options?: ClikgateOptions);
   goal(key: string, options: GoalOptions): void;
@@ -312,6 +315,7 @@ interface ClikgateOptions {
   shutdownHooks?: boolean;
   identitySecret?: string;
   identitySecrets?: Record<string, string>;
+  signing?: SigningOptions;
 }
 
 class Goals { // clikgate.goals
@@ -397,6 +401,7 @@ interface PaymentConfirmParams {
   clickId?: string | null;
   goal?: string | null;
   test?: boolean | null;
+  customerId?: string | null;
   extra?: Record<string, unknown>;
 }
 
