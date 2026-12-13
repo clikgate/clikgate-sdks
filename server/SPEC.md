@@ -42,6 +42,7 @@ Contents:
 31. [Links: typed inputs, the full model and more methods](#31-links-typed-inputs-the-full-model-and-more-methods)
 32. [People, installs and codes](#32-people-installs-and-codes)
 33. [Message signing: `clikgate.signing`](#33-message-signing-clikgatesigning)
+34. [Customers and segments: `clikgate.customers`, `clikgate.segments`](#34-customers-and-segments-clikgatecustomers-clikgatesegments)
 
 ---
 
@@ -86,7 +87,7 @@ dotted method paths (`goals.send`). Each SDK maps them with its language's conve
 - **Results:**
   - Results are the wire objects. Node and Python return the JSON with its `snake_case` keys (typed as interfaces or TypedDicts).
   - Java, .NET and PHP MAY return typed models. Their conformance runner serialises them back to the wire JSON.
-  - The resources of sections 28-32 return typed models in every SDK (section 28).
+  - The resources of sections 28-32 and 34 return typed models in every SDK (section 28).
 - **Options:** argument objects use the language's case (`clickId` in Node, `click_id` in Python). SDKs convert to `snake_case` on the wire.
 
 ## 3. Client options
@@ -233,6 +234,13 @@ ClikgateError
   | `qualification_not_set` | 409 → `ConflictError` | — | a referral of a programme without a qualification rule can't be qualified by hand |
   | `owner_or_admin_required` | 403 → `PermissionError` | — | pausing, resuming, archiving, restoring or moving the default, by a dashboard member who isn't an Owner or Admin (API keys need `links:write`) |
   | `unknown_app` | 422 → `InvalidRequestError` (param `app_id`) | — | an `app_id` that isn't one of the organisation's apps, or isn't in the programme's apps |
+  | `plan_required`, `customer_trail_unavailable`, `segments_unavailable` | 403 → `PermissionError` | — | the Customer Trail and segments need Growth or above and are turned on per organisation (section 34) |
+  | `segment_limit_reached` | 403 → `PermissionError` | — | the plan's number of segments is used up (section 34) |
+  | `customer_not_found` | 404 → `NotFoundError` | — | no customer with this customer ID (section 34); the message never contains the ID |
+  | `private_mode` | 422 → `InvalidRequestError` | — | searching by customer ID in private mode (section 34) |
+  | `attribute_not_allowed`, `too_many_attributes` | 422 → `InvalidRequestError` (param `attributes.<name>` / `attributes`) | — | a customer attribute that looks like personal data, or more than 50 (section 34) |
+  | `personal_data_not_allowed` | 422 → `InvalidRequestError` | — | a segment rule's attribute value that looks like personal data (section 34) |
+  | `segment_in_use` | 409 → `ConflictError` | — | a segment that another segment uses can't be deleted (section 34) |
 
   Node also exports the `KnownErrorCode` union of these codes, plus every local code in this section.
 - `PrivateModeFieldRejectedError` exposes `field`, the field **name** only. Its message MUST NOT contain the rejected value, and SDKs MUST NOT log the value either.
@@ -655,7 +663,7 @@ hex = lowercase hex HMAC-SHA256(key = UTF-8 bytes of the whole secret including 
 - **Surface:** `client.api.<resource>.<operation>(…)` exposes every API-key operation in `openapi.json`. Resources come from the OpenAPI tag (`Ad Spend` becomes Node `adSpend`, Python `ad_spend`). Operations come from the summary (`List Links` becomes `listLinks` / `list_links`).
 - **One code path:** generated code MUST call the SDK's own request function, so the transport, User-Agent, retries, idempotency keys, errors and logging are the hand-written ones. There is no second HTTP stack.
 - **Scope:** the generator (`server/codegen/`) keeps the operations the backend marks `x-clikgate-auth: api_key`. It drops `dashboard_session`, `staff`, `public`, `sdk_key` and `cli` operations. The filter is shared by all languages, so every SDK exposes the same operations.
-- **Status:** the hand-written areas (goals, conversions, links, clicks, click IDs, webhooks, the private-mode guard, referrals, privacy, people, installs, codes) are what the docs teach. `api.*` is "advanced".
+- **Status:** the hand-written areas (goals, conversions, links, clicks, click IDs, webhooks, the private-mode guard, referrals, privacy, people, installs, codes, customers, segments) are what the docs teach. `api.*` is "advanced".
 - **Guard and goal keys:** the private-mode guard (section 12) and the goal key rules (section 7) belong to the hand-written goal and conversion methods. `api.goals.recordGoalEvent` sends what it is given (the server still enforces private mode). The docs point to `goals.send`.
 - **Regeneration:** one command, `node server/codegen/generate.mjs`. CI fails on drift (`--check`).
 
@@ -1214,7 +1222,7 @@ goal. Clikgate never hashes on the business's behalf in private mode: **hash on 
 
 ## 28. Typed models and referrals: `clikgate.referrals`
 
-Every method in sections 28-32 returns a **typed model**. Customer-owned free-form data stays a map: link
+Every method in sections 28-32 and 34 returns a **typed model**. Customer-owned free-form data stays a map: link
 `metadata`, referrer `attributes`, deep-link `deep_link_data`, code `metadata`.
 
 | Language | Models | Optional arguments |
@@ -1410,6 +1418,7 @@ working). It gains typed accessors that read `data.object`:
 | `as_payment()` | `payment.*` | `PaymentReport`: the payment report (`object: "payment_report"`, `id`, `provider`, `reference`, `source`, `goal`, `status`, `status_reason`, `click_id`, `installation_id`, `link_id`, `channel`, `confirmation`, `counted`, `goal_event_id`, `refunded_amount_minor`, `occurred_at`, `created_at`, `decided_at`, `expires_at`, `livemode`, …) |
 | `as_device_change()` | `person.device_changed` | `DeviceChange` (`object: "device_change"`): `id` (`{device_change_id}:{kind}`), `device_change_id`, `person_id`, `customer_id`, `app_id`, `kind` (`switch` \| `second_device`), `from` and `to` (each `{platform, device_model}`; PHP `->from` / `->to`, Java `getFrom()` / `getTo()`, .NET `From` / `To`), `from_last_seen_at`, `to_first_open_at`, `gap_days` (null for a second device), `livemode` |
 | `as_conversion()` | `conversion.*` | `Conversion` (`id`, `external_id`, `status`, `type`, `amount_minor`, `currency`, `reversed_amount_minor`, `click_id`, `link`, `campaign`, `metadata`, `goal`, `value`, `occurred_at`, `received_at`, `created_at`, `livemode`, …) |
+| `as_customer_status_change()`, `as_segment_membership()` | `customer.status_changed`; `segment.entered`, `segment.left` | `CustomerStatusChange`, `SegmentMembership` (section 34.3) |
 
 - **Matching** is by the type's family prefix (`referral.`, `referrer.`, `goal.`, `install.`, `payment.`,
   `conversion.`), so a newer type in a family (one this SDK release doesn't list) still gives the object. `app.reengaged`
@@ -1452,12 +1461,12 @@ upper-cased with `.` and `_` as word breaks (`link.stats.hourly` → `LINK_STATS
 itself stays a plain string (PHP `$event->type`, Python `event.type` and `event["type"]`), so an event type added later
 is never an error.
 
-The list (98 types; `build-cases.mjs` fails when it differs from the `webhooks` of the vendored public OpenAPI): `ab_test.likely_winner`, `alert.resolved`, `alert.triggered`, `app.push_credentials_invalid`,
+The list (104 types; `build-cases.mjs` fails when it differs from the `webhooks` of the vendored public OpenAPI): `ab_test.likely_winner`, `alert.resolved`, `alert.triggered`, `app.push_credentials_invalid`,
 `app.reengaged`, `app_banner.paused`, `app_banner.published`, `campaign.paused`, `campaign.resumed`,
 `challenge.cancelled`, `challenge.ended`, `challenge.finalized`, `challenge.scheduled`, `challenge.started`,
 `click.created`, `code.redeemed`, `conversion.attributed`, `conversion.reversed`, `conversion.unattributed`,
-`credit_note.issued`, `domain.group_changed`, `domain.settings_updated`, `domain.status_changed`,
-`fraud.install_flagged`, `funnel.stuck`, `goal.completed`, `goal.reversed`, `identity.duplicate_detected`,
+`credit_note.issued`, `customer.status_changed`, `domain.group_changed`, `domain.settings_updated`, `domain.status_changed`,
+`fraud.install_flagged`, `funnel.stuck`, `goal.completed`, `goal.reversed`, `identity.duplicate_detected`, `inapp_message.ended`, `inapp_message.paused`, `inapp_message.published`,
 `install.attributed`, `install.attribution_updated`, `install.organic`, `install.uninstall_reverted`,
 `install.uninstalled`, `invoice.issued`, `invoice.paid`, `invoice.voided`, `job.completed`,
 `leaderboard.period_closed`, `leaderboard.period_finalized`, `leaderboard.rank_changed`, `leaderboard.target_reached`,
@@ -1469,7 +1478,7 @@ The list (98 types; `build-cases.mjs` fails when it differs from the `webhooks` 
 `person.device_changed`, `privacy.request_completed`, `receipt.issued`, `referral.already_referred`, `referral.created`, `referral.disqualified`,
 `referral.holding`, `referral.qualified`, `referral.referee_uninstalled`, `referral.rejected`,
 `referral.step_completed`, `referrer.blocked`, `referrer.created`, `referrer.quality_changed`, `referrer.unblocked`,
-`sale.matched`, `sale.refunded`, `skan.postback_received`, `subscription.activated`, `subscription.cancelled`,
+`sale.matched`, `sale.refunded`, `segment.entered`, `segment.left`, `skan.postback_received`, `subscription.activated`, `subscription.cancelled`,
 `subscription.changed`, `subscription.expired`, `subscription.grace_started`, `subscription.renewed`,
 `subscription.trial_converted`, `subscription.trial_ended`, `subscription.trial_extended`, `subscription.trial_started`,
 `subscription.updated`, `usage.threshold_reached`, `webhook.test`, `webhook_endpoint.disabled`,
@@ -1481,7 +1490,7 @@ Suite `webhook_events`:
 
 | `call` | `args` | Canonical result |
 |---|---|---|
-| `webhooks.typed` | the `webhooks.verify` args + `as` (`referral` \| `referrer` \| `goal_event` \| `install` \| `payment` \| `conversion` \| `device_change` \| `already_referred`) | the typed object as wire JSON (with `amount`), or `null` on a mismatch |
+| `webhooks.typed` | the `webhooks.verify` args + `as` (`referral` \| `referrer` \| `goal_event` \| `install` \| `payment` \| `conversion` \| `device_change` \| `already_referred` \| `customer_status_change` \| `segment_membership`) | the typed object as wire JSON (with `amount`), or `null` on a mismatch |
 | `webhooks.event_types` | — | `{"value": [every EventType wire string, sorted]}` |
 
 ## 30. Privacy requests: `clikgate.privacy`
@@ -1696,3 +1705,184 @@ app.post('/clikgate/sign', clikgate.signing.handler().express);
 - **Key vaults:** an SDK may call the vault through the cloud's own client library as an optional dependency, or
   through its REST API as the reference does; either way the adapter passes `vaults.json` and verifies every
   signature it gets back.
+
+## 34. Customers and segments: `clikgate.customers`, `clikgate.segments`
+
+The Customer Trail: for each of your customers, how they first arrived, what they did since and what they have paid so
+far (confirmed payments only, never a forecast), by **your own customer ID** (the one `identifyUser` and the app SDKs
+send). Segments are named groups of customers defined by rules; membership updates by itself. Both need the Growth plan
+or above and are turned on per organisation. Every method returns a typed model (section 28) and uses the hand-written
+request function (retries, idempotency keys on POST and PATCH, errors, logging).
+
+### 34.1 Methods
+
+| Canonical | HTTP | Returns |
+|---|---|---|
+| `customers.get(customer_id)` | `POST /v1/customers/lookup` `{customer_id}` | `Customer` |
+| `customers.list({customer_id?, filters?, view_id?, sort?, limit?})` | `POST /v1/customers/search` (same body, plus `cursor`) | an auto-paging iterator of `Customer` |
+| `customers.list_page({customer_id?, filters?, view_id?, sort?, limit?, cursor?})` | `POST /v1/customers/search` | one page, `CustomerPage` |
+| `customers.timeline(customer_id, {before?, limit?})` | `POST /v1/customers/timeline` `{customer_id, before?, limit?}` | one page, `CustomerTimeline` |
+| `customers.set_attributes(customer_id, attributes)` | `POST /v1/customers/attributes` `{customer_id, attributes}` | `Customer` |
+| `customers.delete(customer_id)` | `POST /v1/customer-deletions` `{customer_id}` | `CustomerDeletion` (`201`) |
+| `customers.get_deletion(deletion_id)` | `GET /v1/customer-deletions/{deletion_id}` | `CustomerDeletion` |
+| `segments.list()` | `GET /v1/segments` | `SegmentList` (every segment; not paged) |
+| `segments.get(segment_id)` | `GET /v1/segments/{segment_id}` | `Segment` |
+| `segments.create({name, rules, description?})` | `POST /v1/segments` | `Segment` (`201`) |
+| `segments.update(segment_id, {name?, description?, rules?})` | `PATCH /v1/segments/{segment_id}` | `Segment` |
+| `segments.delete(segment_id)` | `DELETE /v1/segments/{segment_id}` | nothing (`204`): Node `void`, Python `None`, PHP `void`, Java `void`, .NET `Task` |
+| `segments.members(segment_id, {limit?})` | `GET /v1/segments/{segment_id}/members` | an auto-paging iterator of `SegmentMember` (section 11 pagination: `starting_after = next_cursor`) |
+| `segments.members_page(segment_id, {limit?, starting_after?})` | `GET /v1/segments/{segment_id}/members` | one page, `SegmentMemberPage` |
+| `segments.summary(segment_id)` | `GET /v1/segments/{segment_id}/summary` | `SegmentSummary` |
+
+| Language | Example |
+|---|---|
+| Node | `const customer = await clikgate.customers.get(user.id)` |
+| Python | `customer = clikgate.customers.get(user.id)` (also async) |
+| PHP | `$customer = $clikgate->customers->get($user->id)` |
+| Laravel | `Clikgate::customers()->get($user->id)` |
+| Java | `Customer customer = clikgate.customers().get(user.getId())` |
+| .NET | `var customer = await clikgate.Customers.GetAsync(user.Id)` |
+
+- **Customer IDs go in request bodies only.** Every method that takes a customer ID sends it in the JSON body, never in
+  a path or a query string, so it never reaches access logs, proxies or URLs. The SDKs never write a customer ID to a
+  log line, an error message or an exception text of their own; local errors name the **argument**
+  (`customer_id`), never its value. Results carry the IDs (they are your own data).
+- **Paging:**
+  - `customers.list` pages with the body's `cursor` (as `people.search`, section 32): the iterator sends
+    `cursor = next_cursor`, keeps the other fields, and stops when `has_more` is false or `next_cursor` is null. Each
+    page is a POST with its own idempotency key. `limit` is 1-100 (default 25).
+  - `customers.timeline` returns one page, newest first; the next page is `timeline(customer_id, {before:
+    page.next_cursor})`. `before` takes a datetime or an RFC 3339 string (section 4); `limit` is 1-500 (default 100).
+  - `segments.members` follows section 11 (`limit` 1-100, `starting_after`). `total` on each page is the exact
+    number of members.
+- **`customers.list` fields:** `customer_id` (an exact match, the only search), `filters`, `view_id` (a saved view,
+  `ctv_…`), `sort` (`-last_activity_at` by default; also `last_activity_at`, `-first_seen_at`, `first_seen_at`,
+  `-paid_minor`, `paid_minor`, `-payments_count`, `payments_count`), `limit`. Unset fields are omitted.
+- **Filters** (`CustomerFilters`, every field optional, sent with its wire name): `status` (list of `new`,
+  `first_time_buyer`, `repeat`, `inactive`), `first_channel`, `campaign_id`, `link_id`, `partner_id`, `referrer_id`,
+  `country` (lists of strings, up to 50 each), `platform` (list of `ios`, `android`, `web`), `referred`,
+  `app_installed` (booleans), `segment_id`, `first_seen_from`, `first_seen_to`, `last_activity_from`,
+  `last_activity_to` (dates, `YYYY-MM-DD`), `payments_min`, `payments_max`, `paid_min_minor`, `paid_max_minor`
+  (integers ≥ 0). Node, Python and PHP take a map with the wire keys (typed as `CustomerFilters` in Node and Python,
+  an array shape in PHP); Java takes `CustomerFilters.builder()` (`status(…)`, `firstSeenFrom(…)`, …) and .NET a
+  `CustomerFilters` record (`Status`, `FirstSeenFrom`, …). Dates given as date objects (`LocalDate`, `DateOnly`,
+  Python `date`) are sent as `YYYY-MM-DD`; strings are passed through.
+- **`customers.set_attributes`:** `attributes` is a map of up to **50** attributes per customer; a `null` value
+  removes that attribute and is **sent as `null`** (an explicit null, section 4). Names are short code names
+  (`^[a-z][a-z0-9_]{0,39}$`); values are text up to 100 characters, numbers or true/false. The API refuses, with
+  `422 attribute_not_allowed` (`InvalidRequestError`, `param` `attributes.<name>`; the message never repeats the
+  value): values that look like an email address, a phone number, a BVN or NIN (11 digits), a card number (13 to 19
+  digits passing the Luhn check) or a bank account number (10 digits), and names that name a person or contact
+  details (`name`, `first_name`, `email`, `phone`, `address`, `bvn`, `dob`, …). More than 50 is
+  `422 too_many_attributes`. The SDK checks neither locally: the API answers. The timeline records which attributes
+  changed, never their values. Never store names or contact details as attributes.
+- **`customers.delete`** removes the customer's trail row, events, attributes and segment memberships at once and
+  keeps a confirmation record (`CustomerDeletion`, without the ID). Their earlier `customer.status_changed` and
+  `segment.*` events lose the ID (`customer_id: null`). To erase the underlying clicks, installs and goal events too,
+  use a privacy request (section 30).
+- **`segments.create` / `update`:** `rules` is a map, `{"match": "all" | "any", "conditions": [...]}`, groups one
+  level deep, up to 30 conditions (the API's Segments guide lists the condition types). It is sent as given. In
+  `update`, unset fields are omitted and an explicit `null` `description` is sent as `null` (clears it). Java
+  `UpdateSegmentParams.builder()` (`.description(null)` sends null), .NET `UpdateSegmentParams` (a property set to
+  `null` is sent as null; unset properties are omitted), Node and Python `null` / `None`, PHP `null` in the array.
+  Java and .NET take `CreateSegmentParams` for `create`.
+- **Local checks** (`InvalidRequestError`, `http_status` null, nothing sent): an empty `customer_id`, `deletion_id` or
+  `segment_id` is `invalid_argument` (param the argument); `attributes` that isn't a map (null, a list) is
+  `invalid_argument` (param `attributes`); `segments.create` without `name` or `rules` is `invalid_argument` (param
+  that field).
+- **Errors from the API** (section 5): `403 plan_required`, `403 customer_trail_unavailable`,
+  `403 segments_unavailable` (the feature is off for the organisation) and `403 segment_limit_reached` are
+  `PermissionError`s; `404 customer_not_found` is a `NotFoundError`; `422 private_mode` (searching by customer ID in
+  private mode), `422 attribute_not_allowed`, `422 too_many_attributes` and `422 personal_data_not_allowed` (a
+  segment rule's attribute value that looks like personal data) are `InvalidRequestError`s; `409 segment_in_use` (a
+  segment another segment uses) is a `ConflictError`.
+- **Never logged:** customer IDs, attribute names and values, segment rules.
+
+### 34.2 Models
+
+**`Customer`** (`object: "customer"`): `id` (the Customer Trail id, `ctm_…`), `customer_id` (your customer ID; null in
+private mode), `customer_id_verified`, `first_arrived_from` (`{channel, campaign_id, link_id, partner_id}`),
+`referred`, `referred_by` (`{referrer_id, customer_id}` or null), `first_seen_at`, `identified_at`, `app_installed`
+(null without an app), `app_platform`, `app_language`, `country`, `confirmed_payments`, `paid_so_far`
+(`{amount_minor, currency}`: confirmed payments so far in the reporting currency), `paid_by_currency` (map of currency
+to minor units), `first_payment_at`, `last_payment_at`, `average_payment_minor`, `goals_reached`, `friends_referred`,
+`friends_referred_paid`, `inapp_seen`, `inapp_tapped`, `last_activity` (`{type, at, goal_key?, link_id?, message_id?,
+platform?}` or null), `status` (`{key, name, changed_at}`; `key` is `new`, `first_time_buyer`, `repeat` or
+`inactive`, `name` the organisation's own name for it), `segments` (`[{id, name}]`, on `get` and `set_attributes`),
+`attributes` (map, on `get` and `set_attributes`), `livemode`. Java `getCustomerId()`, .NET `CustomerId`, PHP
+`->customerId`.
+
+**`CustomerPage`** (`object: "list"`): `data` (`Customer[]`), `has_more`, `next_cursor`, `columns` (the columns this
+organisation has) and `private_mode`.
+
+**`CustomerTimeline`** (`object: "customer_timeline"`): `customer` (the `ctm_` id), `identified_at`,
+`first_payment_at` (where the "first payment" divider goes), `data` (**`TimelineEntry`**: `type`, `occurred_at`, `day`
+(UTC date), `source` (`app`, `web`, `server`, `payment_provider` or `clikgate`), `before_sign_up`,
+`after_first_payment`, `details` (map, IDs only)), `has_more`, `next_cursor`, `livemode`. Entry types are plain
+strings: `click`, `install`, `app_open`, `link_arrival`, `goal`, `payment`, `referred`, `referral_made`, `inapp_seen`,
+`inapp_tapped`, `signed_up`, `status_changed`, `segment_entered`, `segment_left`, `attributes_changed`,
+`custom_event`, and any added later.
+
+**`CustomerDeletion`** (`object: "customer_deletion"`): `id`, `status` (`pending` \| `done`), `requested_at`, `due_by`,
+`completed_at`, `backups_clear_by`, `removed` (map of kind to count), `livemode`.
+
+**`Segment`** (`object: "segment"`): `id` (`seg_…`), `name`, `description`, `rules` (map), `ready_made` (the ready-made
+segment it started as, or null), `time_based` (rechecked every hour), `size` (customers in it now; **null when fewer
+than 10**), `size_text` (`"1,204 customers now"` or `"Fewer than 10"`), `size_updated_at`, `last_recount_at`,
+`created_at`, `updated_at`, `livemode`.
+
+**`SegmentList`** (`object: "list"`): `data` (`Segment[]`), `limit` (segments the plan allows, or null) and `used`.
+
+**`SegmentMember`** (`object: "segment_member"`): `customer` (the `ctm_` id), `customer_id`, `joined_at`, `livemode`.
+**`SegmentMemberPage`** (`object: "list"`): `data`, `has_more`, `next_cursor`, `total`.
+
+**`SegmentSummary`** (`object: "segment_page"`): `segment` (`Segment`), `size_history` (`[{day, size}]`, oldest first;
+`size` null under 10), `last_7_days` and `last_30_days` (`{joined, left}`), `sample` (up to 10 `{customer,
+customer_id}`), `where_used` (`{inapp_messages: [{id, name, as}], segments: [{id, name}], export_schedules: [{id,
+name}], webhook_endpoints}`), `livemode`.
+
+Unknown fields are kept (section 23.3).
+
+### 34.3 Webhook events
+
+Three typed events (section 29), with accessors on `WebhookEvent`:
+
+| Canonical | Event types | Gives |
+|---|---|---|
+| `as_customer_status_change()` | `customer.status_changed` only | **`CustomerStatusChange`** (`object: "customer_status_change"`): `customer_id`, `status`, `previous_status` (null for the first change), `occurred_at`, `livemode` |
+| `as_segment_membership()` | `segment.entered` and `segment.left` only | **`SegmentMembership`** (`object: "segment_membership"`): `customer_id`, `segment_id`, `occurred_at`, `livemode` |
+
+- They match their exact types (not the family prefix), so a later `customer.*` or `segment.*` event about something
+  else never gives a wrong object; another type, or a `data.object` that isn't an object, gives null.
+- `customer_id` is null after the customer was deleted (`customers.delete`), also on a retry of an earlier delivery.
+- `customer.status_changed` is not sent in private mode. A customer's first status isn't a change.
+- Names: Node `event.asCustomerStatusChange()`, `event.asSegmentMembership()`; Python `as_customer_status_change()`,
+  `as_segment_membership()`; PHP `$event->asCustomerStatusChange()`; Java `event.asCustomerStatusChange()`; .NET
+  `event.AsCustomerStatusChange()`. The discriminated union (Node and Python `event.typed()`) has a member for
+  `customer.status_changed` and one for `segment.entered` / `segment.left`.
+- `EventType` gains `CUSTOMER_STATUS_CHANGED`, `SEGMENT_ENTERED`, `SEGMENT_LEFT` (and the in-app message events
+  `INAPP_MESSAGE_PUBLISHED`, `INAPP_MESSAGE_PAUSED`, `INAPP_MESSAGE_ENDED`, which stay untyped maps).
+- An existing webhook endpoint receives these only once you add them to its subscribed events (Developers › Webhooks
+  in the dashboard); endpoints subscribed to every event get them automatically.
+
+### 34.4 Conformance
+
+Suite `customers_segments` (and `webhook_events` for the accessors). Results are the wire objects:
+
+| `call` | `args` | Canonical result |
+|---|---|---|
+| `customers.get` | `customer_id` | the customer |
+| `customers.list` | `params?` (`customer_id`, `filters`, `view_id`, `sort`, `limit`), `max_items?` | `{"items": [customer, …]}` |
+| `customers.list_page` | `params?` (the same plus `cursor`) | the page |
+| `customers.timeline` | `customer_id`, `before?` (a string or `{"$datetime": …}`), `limit?` | the timeline page |
+| `customers.set_attributes` | `customer_id`, `attributes` | the customer |
+| `customers.delete` | `customer_id` | the deletion |
+| `customers.get_deletion` | `id` | the deletion |
+| `segments.list` | — | the segment list |
+| `segments.get`, `segments.summary` | `id` | the segment, the summary |
+| `segments.create` | `name`, `rules`, `description?` | the segment |
+| `segments.update` | `id`, `name?`, `description?` (a `null` here is sent as null), `rules?` | the segment |
+| `segments.delete` | `id` | `null` |
+| `segments.members` | `id`, `limit?`, `max_items?` | `{"items": [member, …]}` |
+| `segments.members_page` | `id`, `limit?`, `starting_after?` | the page |
+| `webhooks.typed` | `as`: `customer_status_change` \| `segment_membership` | the object or `null` |

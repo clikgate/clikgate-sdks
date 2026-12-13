@@ -1,7 +1,7 @@
 {
   "$schema": "../schema/case.schema.json",
   "suite": "webhook_events",
-  "description": "Typed webhook events: asReferral, asReferrer, asGoalEvent, asInstall, asPayment, asConversion, asDeviceChange, asAlreadyReferred and EventType (SPEC 29)",
+  "description": "Typed webhook events: asReferral, asReferrer, asGoalEvent, asInstall, asPayment, asConversion, asDeviceChange, asAlreadyReferred, asCustomerStatusChange, asSegmentMembership and EventType (SPEC 29, 34.3)",
   "cases": [
     {
       "id": "webhook_events.referral",
@@ -496,6 +496,195 @@
       "now_ms": 1793016000000
     },
     {
+      "id": "webhook_events.customer_status_change",
+      "description": "asCustomerStatusChange on customer.status_changed gives the status change (customer ID, statuses, time)",
+      "steps": [
+        {
+          "call": "webhooks.typed",
+          "args": {
+            "raw_body": "{\"id\":\"evt_01JCK8Z9V7Q4M2N6P8R0S2T4EV\",\"object\":\"event\",\"type\":\"customer.status_changed\",\"api_version\":\"2026-10-01\",\"created_at\":\"2026-10-26T12:00:00Z\",\"organization_id\":\"org_01JCK8Z9V7Q4M2N6P8R0S2T4OR\",\"livemode\":false,\"data\":{\"object\":{\"object\":\"customer_status_change\",\"customer_id\":\"CUS-1042\",\"status\":\"repeat\",\"previous_status\":\"first_time_buyer\",\"occurred_at\":\"2026-10-26T11:58:00Z\",\"livemode\":false},\"previous_attributes\":null}}",
+            "header": "t=1793016000,v1=34d8a1fe9e6fc7b8df9ed1d95e16275ec9efcf5ad6de2253b1d5a4df1df6f86d",
+            "secret": "whsec_test_5f2bc1d0a9e84f7b",
+            "now": 1793016000,
+            "tolerance": 300,
+            "as": "customer_status_change"
+          },
+          "expect": {
+            "result": {
+              "object": "customer_status_change",
+              "customer_id": "CUS-1042",
+              "status": "repeat",
+              "previous_status": "first_time_buyer",
+              "occurred_at": "2026-10-26T11:58:00Z",
+              "livemode": false
+            }
+          }
+        }
+      ],
+      "expect": {
+        "requests": []
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "webhook_events.customer_status_change.deleted_customer",
+      "description": "After the customer was deleted the event carries customer_id null",
+      "steps": [
+        {
+          "call": "webhooks.typed",
+          "args": {
+            "raw_body": "{\"id\":\"evt_01JCK8Z9V7Q4M2N6P8R0S2T4EV\",\"object\":\"event\",\"type\":\"customer.status_changed\",\"api_version\":\"2026-10-01\",\"created_at\":\"2026-10-26T12:00:00Z\",\"organization_id\":\"org_01JCK8Z9V7Q4M2N6P8R0S2T4OR\",\"livemode\":false,\"data\":{\"object\":{\"object\":\"customer_status_change\",\"customer_id\":null,\"status\":\"inactive\",\"previous_status\":\"repeat\",\"occurred_at\":\"2026-10-26T11:58:00Z\",\"livemode\":false},\"previous_attributes\":null}}",
+            "header": "t=1793016000,v1=d34d85dc6cb607613cd47b274a06853aa8972e441a579714a0932881a5de8920",
+            "secret": "whsec_test_5f2bc1d0a9e84f7b",
+            "now": 1793016000,
+            "tolerance": 300,
+            "as": "customer_status_change"
+          },
+          "expect": {
+            "result": {
+              "customer_id": null,
+              "status": "inactive",
+              "previous_status": "repeat"
+            }
+          }
+        }
+      ],
+      "expect": {
+        "requests": []
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "webhook_events.customer_status_change.mismatch",
+      "description": "asCustomerStatusChange on a segment event gives null",
+      "steps": [
+        {
+          "call": "webhooks.typed",
+          "args": {
+            "raw_body": "{\"id\":\"evt_01JCK8Z9V7Q4M2N6P8R0S2T4EV\",\"object\":\"event\",\"type\":\"segment.entered\",\"api_version\":\"2026-10-01\",\"created_at\":\"2026-10-26T12:00:00Z\",\"organization_id\":\"org_01JCK8Z9V7Q4M2N6P8R0S2T4OR\",\"livemode\":false,\"data\":{\"object\":{\"object\":\"segment_membership\",\"customer_id\":\"CUS-1042\",\"segment_id\":\"seg_01JCK8Z9V7Q4M2N6P8R0S2T4SG\",\"occurred_at\":\"2026-10-26T11:58:00Z\",\"livemode\":false},\"previous_attributes\":null}}",
+            "header": "t=1793016000,v1=2530526863420110be2b1ba0b3fbf3f4c3543edaf6b0626b168a847ef8aee8dd",
+            "secret": "whsec_test_5f2bc1d0a9e84f7b",
+            "now": 1793016000,
+            "tolerance": 300,
+            "as": "customer_status_change"
+          },
+          "expect": {
+            "result": null
+          }
+        }
+      ],
+      "expect": {
+        "requests": []
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "webhook_events.segment_membership.entered",
+      "description": "asSegmentMembership on segment.entered gives the customer ID, segment ID and time",
+      "steps": [
+        {
+          "call": "webhooks.typed",
+          "args": {
+            "raw_body": "{\"id\":\"evt_01JCK8Z9V7Q4M2N6P8R0S2T4EV\",\"object\":\"event\",\"type\":\"segment.entered\",\"api_version\":\"2026-10-01\",\"created_at\":\"2026-10-26T12:00:00Z\",\"organization_id\":\"org_01JCK8Z9V7Q4M2N6P8R0S2T4OR\",\"livemode\":false,\"data\":{\"object\":{\"object\":\"segment_membership\",\"customer_id\":\"CUS-1042\",\"segment_id\":\"seg_01JCK8Z9V7Q4M2N6P8R0S2T4SG\",\"occurred_at\":\"2026-10-26T11:58:00Z\",\"livemode\":false},\"previous_attributes\":null}}",
+            "header": "t=1793016000,v1=2530526863420110be2b1ba0b3fbf3f4c3543edaf6b0626b168a847ef8aee8dd",
+            "secret": "whsec_test_5f2bc1d0a9e84f7b",
+            "now": 1793016000,
+            "tolerance": 300,
+            "as": "segment_membership"
+          },
+          "expect": {
+            "result": {
+              "object": "segment_membership",
+              "customer_id": "CUS-1042",
+              "segment_id": "seg_01JCK8Z9V7Q4M2N6P8R0S2T4SG",
+              "occurred_at": "2026-10-26T11:58:00Z",
+              "livemode": false
+            }
+          }
+        }
+      ],
+      "expect": {
+        "requests": []
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "webhook_events.segment_membership.left",
+      "description": "asSegmentMembership on segment.left",
+      "steps": [
+        {
+          "call": "webhooks.typed",
+          "args": {
+            "raw_body": "{\"id\":\"evt_01JCK8Z9V7Q4M2N6P8R0S2T4EV\",\"object\":\"event\",\"type\":\"segment.left\",\"api_version\":\"2026-10-01\",\"created_at\":\"2026-10-26T12:00:00Z\",\"organization_id\":\"org_01JCK8Z9V7Q4M2N6P8R0S2T4OR\",\"livemode\":false,\"data\":{\"object\":{\"object\":\"segment_membership\",\"customer_id\":\"CUS-1042\",\"segment_id\":\"seg_01JCK8Z9V7Q4M2N6P8R0S2T4SG\",\"occurred_at\":\"2026-10-27T03:00:00Z\",\"livemode\":true},\"previous_attributes\":null}}",
+            "header": "t=1793016000,v1=134677cf16a20bfec3472dc92d1213691c22c4f04874274429ffe54bdcc4b191",
+            "secret": "whsec_test_5f2bc1d0a9e84f7b",
+            "now": 1793016000,
+            "tolerance": 300,
+            "as": "segment_membership"
+          },
+          "expect": {
+            "result": {
+              "segment_id": "seg_01JCK8Z9V7Q4M2N6P8R0S2T4SG",
+              "occurred_at": "2026-10-27T03:00:00Z",
+              "livemode": true
+            }
+          }
+        }
+      ],
+      "expect": {
+        "requests": []
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "webhook_events.segment_membership.other_segment_type",
+      "description": "asSegmentMembership matches segment.entered and segment.left only, not any segment.* type",
+      "steps": [
+        {
+          "call": "webhooks.typed",
+          "args": {
+            "raw_body": "{\"id\":\"evt_01JCK8Z9V7Q4M2N6P8R0S2T4EV\",\"object\":\"event\",\"type\":\"segment.recounted\",\"api_version\":\"2026-10-01\",\"created_at\":\"2026-10-26T12:00:00Z\",\"organization_id\":\"org_01JCK8Z9V7Q4M2N6P8R0S2T4OR\",\"livemode\":false,\"data\":{\"object\":{\"object\":\"segment\",\"id\":\"seg_01JCK8Z9V7Q4M2N6P8R0S2T4SG\"},\"previous_attributes\":null}}",
+            "header": "t=1793016000,v1=e56acaaad9da163d45afa9f6370606b491254797e15b4e15e53231e66f254ba3",
+            "secret": "whsec_test_5f2bc1d0a9e84f7b",
+            "now": 1793016000,
+            "tolerance": 300,
+            "as": "segment_membership"
+          },
+          "expect": {
+            "result": null
+          }
+        }
+      ],
+      "expect": {
+        "requests": []
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "webhook_events.segment_membership.mismatch",
+      "description": "asSegmentMembership on customer.status_changed gives null",
+      "steps": [
+        {
+          "call": "webhooks.typed",
+          "args": {
+            "raw_body": "{\"id\":\"evt_01JCK8Z9V7Q4M2N6P8R0S2T4EV\",\"object\":\"event\",\"type\":\"customer.status_changed\",\"api_version\":\"2026-10-01\",\"created_at\":\"2026-10-26T12:00:00Z\",\"organization_id\":\"org_01JCK8Z9V7Q4M2N6P8R0S2T4OR\",\"livemode\":false,\"data\":{\"object\":{\"object\":\"customer_status_change\",\"customer_id\":\"CUS-1042\",\"status\":\"repeat\",\"previous_status\":\"new\",\"occurred_at\":\"2026-10-26T11:58:00Z\",\"livemode\":false},\"previous_attributes\":null}}",
+            "header": "t=1793016000,v1=1d0584c50ec6b4f7f3afd93c2b830f94e034684576d2103ac888d9168905b90a",
+            "secret": "whsec_test_5f2bc1d0a9e84f7b",
+            "now": 1793016000,
+            "tolerance": 300,
+            "as": "segment_membership"
+          },
+          "expect": {
+            "result": null
+          }
+        }
+      ],
+      "expect": {
+        "requests": []
+      },
+      "now_ms": 1793016000000
+    },
+    {
       "id": "webhook_events.data_object_not_an_object",
       "description": "An accessor gives null when data.object is not an object",
       "steps": [
@@ -549,6 +738,7 @@
                 "conversion.reversed",
                 "conversion.unattributed",
                 "credit_note.issued",
+                "customer.status_changed",
                 "domain.group_changed",
                 "domain.settings_updated",
                 "domain.status_changed",
@@ -557,6 +747,9 @@
                 "goal.completed",
                 "goal.reversed",
                 "identity.duplicate_detected",
+                "inapp_message.ended",
+                "inapp_message.paused",
+                "inapp_message.published",
                 "install.attributed",
                 "install.attribution_updated",
                 "install.organic",
@@ -611,6 +804,8 @@
                 "referrer.unblocked",
                 "sale.matched",
                 "sale.refunded",
+                "segment.entered",
+                "segment.left",
                 "skan.postback_received",
                 "subscription.activated",
                 "subscription.cancelled",

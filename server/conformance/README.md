@@ -194,7 +194,21 @@ Result shapes are canonical JSON, the wire objects with `snake_case` keys. Typed
 | `installs.get_by_customer` | `customer_id`, `app_id?` | the install |
 | `installs.get_by_installation` | `installation_id`, `app_id?` | the install |
 | `codes.redeem` | `external_id`, `code`, `channel`, `app_id?`, `occurred_at?`, `metadata?`, `subject?`, `agent_id?`, `location?` | the redemption |
-| `webhooks.typed` | the `webhooks.verify` args + `as` (`referral` \| `referrer` \| `goal_event` \| `install` \| `payment` \| `conversion` \| `device_change` \| `already_referred`) | the typed object as wire JSON, or `null` on a type mismatch (SPEC 29) |
+| `customers.get` | `customer_id` | the customer (SPEC 34) |
+| `customers.list` | `params?` (`customer_id`, `filters`, `view_id`, `sort`, `limit`), `max_items?` | `{"items": [customer, …]}` (iterate lazily) |
+| `customers.list_page` | `params?` (the same plus `cursor`) | the page |
+| `customers.timeline` | `customer_id`, `before?` (a string or `$datetime`), `limit?` | the timeline page |
+| `customers.set_attributes` | `customer_id`, `attributes` (a `null` value is sent as null; `attributes: null` itself must be refused locally) | the customer |
+| `customers.delete` | `customer_id` | the deletion |
+| `customers.get_deletion` | `id` | the deletion |
+| `segments.list` | — | the segment list |
+| `segments.get`, `segments.summary` | `id` | the segment, the summary |
+| `segments.create` | `name`, `rules`, `description?` | the segment |
+| `segments.update` | `id`, `name?`, `description?`, `rules?`. Pass only the keys present; **a `description: null` here is an explicit null and must be sent as null** | the segment |
+| `segments.delete` | `id` | `null` |
+| `segments.members` | `id`, `limit?`, `max_items?` | `{"items": [member, …]}` (iterate lazily) |
+| `segments.members_page` | `id`, `limit?`, `starting_after?` | the page |
+| `webhooks.typed` | the `webhooks.verify` args + `as` (`referral` \| `referrer` \| `goal_event` \| `install` \| `payment` \| `conversion` \| `device_change` \| `already_referred` \| `customer_status_change` \| `segment_membership`) | the typed object as wire JSON, or `null` on a type mismatch (SPEC 29, 34.3) |
 | `webhooks.event_types` | — | `{"value": [every EventType wire string, sorted]}` |
 
 ### ErrorOutcome

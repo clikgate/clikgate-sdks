@@ -3690,13 +3690,419 @@ add('links_more', 'Links: archive, pause, resume, fetch by reference, the full l
   },
 ]);
 
+// Customers and segments (SPEC 34)
+const CTM = 'ctm_01JCK8Z9V7Q4M2N6P8R0S2T4CT';
+const SEG = 'seg_01JCK8Z9V7Q4M2N6P8R0S2T4SG';
+const SEG2 = 'seg_01JCK8Z9V7Q4M2N6P8R0S2T4S2';
+const CTD = 'ctd_01JCK8Z9V7Q4M2N6P8R0S2T4CD';
+const VIEW = 'ctv_01JCK8Z9V7Q4M2N6P8R0S2T4VW';
+const CUSTOMER_ID = 'CUS-1042';
+const customerWire = (over = {}) => ({
+  object: 'customer',
+  id: CTM,
+  customer_id: CUSTOMER_ID,
+  customer_id_verified: true,
+  first_arrived_from: { channel: 'instagram', campaign_id: 'cmp_01JCK8Z9V7Q4M2N6P8R0S2T4CP', link_id: LINK, partner_id: null },
+  referred: false,
+  referred_by: null,
+  first_seen_at: '2026-09-02T08:15:00Z',
+  identified_at: '2026-09-02T08:20:00Z',
+  app_installed: true,
+  app_platform: 'android',
+  app_language: 'yo-NG',
+  country: 'NG',
+  confirmed_payments: 3,
+  paid_so_far: { amount_minor: 4500000, currency: 'NGN' },
+  paid_by_currency: { NGN: 4500000 },
+  first_payment_at: '2026-09-03T10:00:00Z',
+  last_payment_at: '2026-10-20T19:30:00Z',
+  average_payment_minor: 1500000,
+  goals_reached: 7,
+  friends_referred: 1,
+  friends_referred_paid: 0,
+  inapp_seen: 4,
+  inapp_tapped: 1,
+  last_activity: { type: 'payment', at: '2026-10-20T19:30:00Z', goal_key: null, link_id: null, message_id: null, platform: 'android' },
+  status: { key: 'repeat', name: 'Repeat customer', changed_at: '2026-09-15T12:00:00Z' },
+  segments: [{ id: SEG, name: 'Paid more than three times' }],
+  attributes: { plan: 'gold', orders_this_year: 3 },
+  livemode: false,
+  ...over,
+});
+const customerRow = (n, over = {}) => customerWire({ id: `ctm_${n}`, customer_id: `CUS-${n}`, segments: null, attributes: null, ...over });
+const timelineWire = (over = {}) => ({
+  object: 'customer_timeline',
+  customer: CTM,
+  identified_at: '2026-09-02T08:20:00Z',
+  first_payment_at: '2026-09-03T10:00:00Z',
+  data: [
+    { type: 'payment', occurred_at: '2026-10-20T19:30:00Z', day: '2026-10-20', source: 'payment_provider', before_sign_up: false, after_first_payment: true, details: { amount_minor: 1500000, currency: 'NGN', goal_event_id: 'gev_1' } },
+    { type: 'click', occurred_at: '2026-09-02T08:15:00Z', day: '2026-09-02', source: 'web', before_sign_up: true, after_first_payment: false, details: { link_id: LINK, channel: 'instagram' } },
+  ],
+  has_more: true,
+  next_cursor: '2026-09-02T08:15:00Z',
+  livemode: false,
+  ...over,
+});
+const deletionWire = (over = {}) => ({
+  object: 'customer_deletion',
+  id: CTD,
+  status: 'done',
+  requested_at: '2026-10-26T12:00:00Z',
+  due_by: '2026-10-26T12:05:00Z',
+  completed_at: '2026-10-26T12:00:01Z',
+  backups_clear_by: '2027-01-24T12:00:00Z',
+  removed: { trail_events: 14, attributes: 2, segment_memberships: 1 },
+  livemode: false,
+  ...over,
+});
+const RULES = {
+  match: 'all',
+  conditions: [
+    { type: 'status', values: ['first_time_buyer'] },
+    { type: 'group', match: 'any', conditions: [{ type: 'goal', goal_key: 'added_to_cart', when: { type: 'last_days', days: 30 }, how_often: { op: 'at_least', count: 2 } }, { type: 'paid_so_far', op: 'gte', amount_minor: 5000000 }] },
+  ],
+};
+const segmentWire = (over = {}) => ({
+  object: 'segment',
+  id: SEG,
+  name: 'Ready to buy again',
+  description: 'First-time buyers who keep adding to cart',
+  rules: RULES,
+  ready_made: null,
+  time_based: true,
+  size: 1204,
+  size_text: '1,204 customers now',
+  size_updated_at: '2026-10-26T11:59:00Z',
+  last_recount_at: '2026-10-26T01:50:00Z',
+  created_at: '2026-10-01T09:00:00Z',
+  updated_at: '2026-10-20T09:00:00Z',
+  livemode: false,
+  ...over,
+});
+const memberWire = (n) => ({ object: 'segment_member', customer: `ctm_${n}`, customer_id: `CUS-${n}`, joined_at: '2026-10-25T09:00:00Z', livemode: false });
+const summaryWire = {
+  object: 'segment_page',
+  segment: segmentWire({ size: null, size_text: 'Fewer than 10' }),
+  size_history: [{ day: '2026-10-24', size: null }, { day: '2026-10-25', size: 12 }],
+  last_7_days: { joined: 14, left: 2 },
+  last_30_days: { joined: 40, left: 9 },
+  sample: [{ customer: CTM, customer_id: CUSTOMER_ID }],
+  where_used: { inapp_messages: [{ id: 'iam_01JCK8Z9V7Q4M2N6P8R0S2T4IM', name: 'Come back offer', as: 'audience' }], segments: [], export_schedules: [], webhook_endpoints: 1 },
+  livemode: false,
+};
+const LOOKUP = { method: 'POST', path: '/v1/customers/lookup', query: {} };
+const SEARCH = { method: 'POST', path: '/v1/customers/search', query: {} };
+const noId = (call, args, param) => ({
+  id: `${call}.empty_${param}`,
+  description: `${call}: an empty ${param} is refused locally with invalid_argument (param ${param}); nothing is sent`,
+  steps: [{ call, args, expect: { error: { class: 'InvalidRequestError', code: 'invalid_argument', param, http_status: null } } }],
+  expect: { requests: [] },
+});
+
+add('customers_segments', 'Customer Trail and segments: look up, list, timeline, attributes, deletion, segments and members (SPEC 34)', [
+  {
+    id: 'customers.get',
+    description: 'customers.get posts the customer ID in the body to /v1/customers/lookup (never in the URL) and returns the customer',
+    responses: [ok(customerWire())],
+    steps: [
+      {
+        call: 'customers.get',
+        args: { customer_id: CUSTOMER_ID },
+        expect: { result: { object: 'customer', id: CTM, customer_id: CUSTOMER_ID, status: { key: 'repeat', name: 'Repeat customer' }, paid_so_far: { amount_minor: 4500000, currency: 'NGN' }, first_arrived_from: { channel: 'instagram' }, segments: [{ id: SEG }], attributes: { plan: 'gold' } } },
+      },
+    ],
+    expect: { requests: [{ ...LOOKUP, json: { customer_id: CUSTOMER_ID } }], logs_exclude: [CUSTOMER_ID] },
+  },
+  {
+    id: 'customers.get.not_found',
+    description: 'A customer ID nobody identified is a NotFoundError (customer_not_found); the SDK never adds the ID to the message or the logs',
+    client: { max_retries: 0 },
+    responses: [err(404, 'not_found', 'customer_not_found', 'No customer with this customer ID.', 'customer_id')],
+    steps: [{ call: 'customers.get', args: { customer_id: 'CUS-404-ZZ' }, expect: { error: { class: 'NotFoundError', code: 'customer_not_found', http_status: 404, message_excludes: ['CUS-404-ZZ'] } } }],
+    expect: { requests: [{ ...LOOKUP, json: { customer_id: 'CUS-404-ZZ' } }], logs_exclude: ['CUS-404-ZZ'] },
+  },
+  {
+    id: 'customers.get.unavailable',
+    description: 'The Customer Trail turned off for the organisation is a PermissionError (customer_trail_unavailable)',
+    client: { max_retries: 0 },
+    responses: [err(403, 'permission', 'customer_trail_unavailable', 'The Customer Trail is not turned on for this organisation.')],
+    steps: [{ call: 'customers.get', args: { customer_id: CUSTOMER_ID }, expect: { error: { class: 'PermissionError', code: 'customer_trail_unavailable', http_status: 403, message_excludes: [CUSTOMER_ID] } } }],
+    expect: { requests: [{ ...LOOKUP }] },
+  },
+  {
+    id: 'customers.get.unknown_fields_kept',
+    description: 'Unknown customer fields are kept (forward compatibility)',
+    responses: [ok(customerWire({ future_field: { a: 1 } }))],
+    steps: [{ call: 'customers.get', args: { customer_id: CUSTOMER_ID }, expect: { result: { future_field: { a: 1 } } } }],
+    expect: { requests: [{ ...LOOKUP }] },
+  },
+  noId('customers.get', { customer_id: '' }, 'customer_id'),
+  {
+    id: 'customers.list.paginates',
+    description: 'customers.list posts the filters and follows next_cursor with the body cursor, keeping the other fields; each page has its own idempotency key',
+    responses: [
+      ok({ object: 'list', data: [customerRow(1), customerRow(2)], has_more: true, next_cursor: 'cur_2', columns: ['customer_id', 'status'], private_mode: false }),
+      ok({ object: 'list', data: [customerRow(3)], has_more: false, next_cursor: null, columns: ['customer_id', 'status'], private_mode: false }),
+    ],
+    steps: [
+      {
+        call: 'customers.list',
+        args: { params: { filters: { status: ['repeat', 'first_time_buyer'], first_seen_from: '2026-09-01', paid_min_minor: 100000, app_installed: true }, limit: 2 } },
+        expect: { result: { items: [{ id: 'ctm_1', customer_id: 'CUS-1' }, { id: 'ctm_2' }, { id: 'ctm_3' }] } },
+      },
+    ],
+    expect: {
+      requests: [
+        { ...SEARCH, json: { filters: { status: ['repeat', 'first_time_buyer'], first_seen_from: '2026-09-01', paid_min_minor: 100000, app_installed: true }, limit: 2 } },
+        { ...SEARCH, json: { filters: { status: ['repeat', 'first_time_buyer'], first_seen_from: '2026-09-01', paid_min_minor: 100000, app_installed: true }, limit: 2, cursor: 'cur_2' }, idempotency_key_differs_from: 0 },
+      ],
+    },
+  },
+  {
+    id: 'customers.list.lazy',
+    description: 'customers.list is lazy: taking 1 customer makes 1 request; with no params the body is {}',
+    responses: [ok({ object: 'list', data: [customerRow(1), customerRow(2)], has_more: true, next_cursor: 'cur_2', columns: ['customer_id'], private_mode: false })],
+    steps: [{ call: 'customers.list', args: { max_items: 1 }, expect: { result: { items: [{ id: 'ctm_1' }] } } }],
+    expect: { requests: [{ ...SEARCH, json: {} }] },
+  },
+  {
+    id: 'customers.list_page',
+    description: 'customers.list_page returns one page with columns and private_mode; customer_id (exact match), view_id, sort, limit and cursor are sent in the body',
+    responses: [ok({ object: 'list', data: [customerWire({ segments: null, attributes: null })], has_more: false, next_cursor: null, columns: ['customer_id', 'first_arrived_from', 'status'], private_mode: false })],
+    steps: [
+      {
+        call: 'customers.list_page',
+        args: { params: { customer_id: CUSTOMER_ID, view_id: VIEW, sort: '-paid_minor', limit: 10, cursor: 'cur_9' } },
+        expect: { result: { object: 'list', has_more: false, next_cursor: null, columns: ['customer_id', 'first_arrived_from', 'status'], private_mode: false, data: [{ id: CTM, customer_id: CUSTOMER_ID }] } },
+      },
+    ],
+    expect: { requests: [{ ...SEARCH, json: { customer_id: CUSTOMER_ID, view_id: VIEW, sort: '-paid_minor', limit: 10, cursor: 'cur_9' } }], logs_exclude: [CUSTOMER_ID] },
+  },
+  {
+    id: 'customers.list_page.private_mode',
+    description: 'Searching by customer ID in private mode is an InvalidRequestError (private_mode)',
+    client: { max_retries: 0 },
+    responses: [err(422, 'invalid_request', 'private_mode', 'Private mode keeps visitors only: search by customer ID is off.', 'customer_id')],
+    steps: [{ call: 'customers.list_page', args: { params: { customer_id: CUSTOMER_ID } }, expect: { error: { class: 'InvalidRequestError', code: 'private_mode', http_status: 422, message_excludes: [CUSTOMER_ID] } } }],
+    expect: { requests: [{ ...SEARCH, json: { customer_id: CUSTOMER_ID } }] },
+  },
+  {
+    id: 'customers.timeline',
+    description: 'customers.timeline posts the customer ID, before (formatted as RFC 3339 UTC) and limit; one page, newest first',
+    responses: [ok(timelineWire())],
+    steps: [
+      {
+        call: 'customers.timeline',
+        args: { customer_id: CUSTOMER_ID, before: { $datetime: '2026-10-26T11:00:00Z' }, limit: 50 },
+        expect: { result: { object: 'customer_timeline', customer: CTM, first_payment_at: '2026-09-03T10:00:00Z', has_more: true, next_cursor: '2026-09-02T08:15:00Z', data: [{ type: 'payment', source: 'payment_provider', after_first_payment: true, details: { amount_minor: 1500000 } }, { type: 'click', before_sign_up: true }] } },
+      },
+    ],
+    expect: { requests: [{ method: 'POST', path: '/v1/customers/timeline', query: {}, json: { customer_id: CUSTOMER_ID, before: '2026-10-26T11:00:00Z', limit: 50 } }], logs_exclude: [CUSTOMER_ID] },
+  },
+  {
+    id: 'customers.timeline.next_page',
+    description: 'The next page passes the previous next_cursor as before (a string is sent unchanged); unset fields are omitted',
+    responses: [ok(timelineWire({ data: [], has_more: false, next_cursor: null })), ok(timelineWire({ has_more: false, next_cursor: null }))],
+    steps: [
+      { call: 'customers.timeline', args: { customer_id: CUSTOMER_ID, before: '2026-09-02T08:15:00Z' }, expect: { result: { data: [], has_more: false, next_cursor: null } } },
+      { call: 'customers.timeline', args: { customer_id: CUSTOMER_ID }, expect: { result: { has_more: false } } },
+    ],
+    expect: {
+      requests: [
+        { method: 'POST', path: '/v1/customers/timeline', json: { customer_id: CUSTOMER_ID, before: '2026-09-02T08:15:00Z' } },
+        { method: 'POST', path: '/v1/customers/timeline', json: { customer_id: CUSTOMER_ID } },
+      ],
+    },
+  },
+  noId('customers.timeline', { customer_id: '' }, 'customer_id'),
+  {
+    id: 'customers.set_attributes',
+    description: 'customers.set_attributes posts the customer ID and the attributes; a null value (remove it) is sent as null',
+    responses: [ok(customerWire({ attributes: { plan: 'gold', orders_this_year: 3, vip: true } }))],
+    steps: [
+      {
+        call: 'customers.set_attributes',
+        args: { customer_id: CUSTOMER_ID, attributes: { plan: 'gold', orders_this_year: 3, vip: true, trial_source: null } },
+        expect: { result: { id: CTM, attributes: { plan: 'gold', orders_this_year: 3, vip: true } } },
+      },
+    ],
+    expect: { requests: [{ method: 'POST', path: '/v1/customers/attributes', query: {}, json: { customer_id: CUSTOMER_ID, attributes: { plan: 'gold', orders_this_year: 3, vip: true, trial_source: null } } }], logs_exclude: [CUSTOMER_ID, 'gold'] },
+  },
+  {
+    id: 'customers.set_attributes.not_allowed',
+    description: 'An attribute that looks like personal data is refused by the API (422 attribute_not_allowed): InvalidRequestError with the attribute name as param; the value is never in the message or the logs',
+    client: { max_retries: 0 },
+    responses: [err(422, 'invalid_request', 'attribute_not_allowed', 'This looks like an email address. Attributes never hold contact details.', 'attributes.contact')],
+    steps: [
+      {
+        call: 'customers.set_attributes',
+        args: { customer_id: CUSTOMER_ID, attributes: { contact: 'ada.obi@example.com' } },
+        expect: { error: { class: 'InvalidRequestError', code: 'attribute_not_allowed', param: 'attributes.contact', http_status: 422, message_excludes: ['ada.obi@example.com', CUSTOMER_ID] } },
+      },
+    ],
+    expect: { requests: [{ method: 'POST', path: '/v1/customers/attributes', json: { customer_id: CUSTOMER_ID, attributes: { contact: 'ada.obi@example.com' } } }], logs_exclude: ['ada.obi@example.com', CUSTOMER_ID] },
+  },
+  noId('customers.set_attributes', { customer_id: '', attributes: { plan: 'gold' } }, 'customer_id'),
+  {
+    id: 'customers.set_attributes.not_a_map',
+    description: 'customers.set_attributes without an attributes map is refused locally (invalid_argument, param attributes); nothing is sent',
+    steps: [{ call: 'customers.set_attributes', args: { customer_id: CUSTOMER_ID, attributes: null }, expect: { error: { class: 'InvalidRequestError', code: 'invalid_argument', param: 'attributes', http_status: null, message_excludes: [CUSTOMER_ID] } } }],
+    expect: { requests: [] },
+  },
+  {
+    id: 'customers.delete',
+    description: 'customers.delete posts the customer ID to /v1/customer-deletions; 201 returns the confirmation record (without the ID)',
+    responses: [ok(deletionWire(), 201)],
+    steps: [{ call: 'customers.delete', args: { customer_id: CUSTOMER_ID }, expect: { result: { object: 'customer_deletion', id: CTD, status: 'done', removed: { trail_events: 14 } } } }],
+    expect: { requests: [{ method: 'POST', path: '/v1/customer-deletions', query: {}, json: { customer_id: CUSTOMER_ID } }], logs_exclude: [CUSTOMER_ID] },
+  },
+  noId('customers.delete', { customer_id: '' }, 'customer_id'),
+  {
+    id: 'customers.get_deletion',
+    description: 'customers.get_deletion fetches the confirmation record by its id',
+    responses: [ok(deletionWire({ status: 'pending', completed_at: null }))],
+    steps: [{ call: 'customers.get_deletion', args: { id: CTD }, expect: { result: { id: CTD, status: 'pending', completed_at: null } } }],
+    expect: { requests: [{ method: 'GET', path: `/v1/customer-deletions/${CTD}`, query: {}, no_body: true }] },
+  },
+  noId('customers.get_deletion', { id: '' }, 'deletion_id'),
+  {
+    id: 'segments.list',
+    description: 'segments.list returns every segment with the plan limit and how many are used',
+    responses: [ok({ object: 'list', data: [segmentWire(), segmentWire({ id: SEG2, name: 'Came through referrals', ready_made: 'came_through_referrals', time_based: false, size: null, size_text: 'Fewer than 10' })], limit: 20, used: 1 })],
+    steps: [{ call: 'segments.list', args: {}, expect: { result: { object: 'list', limit: 20, used: 1, data: [{ id: SEG, size: 1204 }, { id: SEG2, size: null, size_text: 'Fewer than 10', ready_made: 'came_through_referrals' }] } } }],
+    expect: { requests: [{ method: 'GET', path: '/v1/segments', query: {}, no_body: true }] },
+  },
+  {
+    id: 'segments.get',
+    description: 'segments.get fetches a segment',
+    responses: [ok(segmentWire())],
+    steps: [{ call: 'segments.get', args: { id: SEG }, expect: { result: { object: 'segment', id: SEG, rules: RULES, time_based: true, size_text: '1,204 customers now' } } }],
+    expect: { requests: [{ method: 'GET', path: `/v1/segments/${SEG}`, query: {}, no_body: true }] },
+  },
+  noId('segments.get', { id: '' }, 'segment_id'),
+  {
+    id: 'segments.create',
+    description: 'segments.create posts the name, the rules as given and the description; 201 returns the segment',
+    responses: [ok(segmentWire(), 201)],
+    steps: [{ call: 'segments.create', args: { name: 'Ready to buy again', rules: RULES, description: 'First-time buyers who keep adding to cart' }, expect: { result: { id: SEG, name: 'Ready to buy again' } } }],
+    expect: { requests: [{ method: 'POST', path: '/v1/segments', query: {}, json: { name: 'Ready to buy again', rules: RULES, description: 'First-time buyers who keep adding to cart' } }] },
+  },
+  {
+    id: 'segments.create.limit_reached',
+    description: 'A plan whose segments are used up answers 403 segment_limit_reached: PermissionError',
+    client: { max_retries: 0 },
+    responses: [err(403, 'permission', 'segment_limit_reached', 'Your plan has up to 20 segments. Delete one or upgrade.')],
+    steps: [{ call: 'segments.create', args: { name: 'One more', rules: { match: 'all', conditions: [{ type: 'referred', value: true }] } }, expect: { error: { class: 'PermissionError', code: 'segment_limit_reached', http_status: 403 } } }],
+    expect: { requests: [{ method: 'POST', path: '/v1/segments', json: { name: 'One more', rules: { match: 'all', conditions: [{ type: 'referred', value: true }] } } }] },
+  },
+  {
+    id: 'segments.create.personal_data',
+    description: 'A rule whose attribute value looks like personal data is refused by the API (422 personal_data_not_allowed)',
+    client: { max_retries: 0 },
+    responses: [err(422, 'invalid_request', 'personal_data_not_allowed', 'This value looks like a phone number.', 'rules.conditions.0.value')],
+    steps: [
+      {
+        call: 'segments.create',
+        args: { name: 'Bad rule', rules: { match: 'all', conditions: [{ type: 'attribute', name: 'ref', op: 'eq', value: '+2348031234567' }] } },
+        expect: { error: { class: 'InvalidRequestError', code: 'personal_data_not_allowed', http_status: 422, message_excludes: ['+2348031234567'] } },
+      },
+    ],
+    expect: { requests: [{ method: 'POST', path: '/v1/segments' }], logs_exclude: ['+2348031234567'] },
+  },
+  {
+    id: 'segments.create.missing_rules',
+    description: 'segments.create without rules is refused locally (invalid_argument, param rules)',
+    steps: [{ call: 'segments.create', args: { name: 'No rules' }, expect: { error: { class: 'InvalidRequestError', code: 'invalid_argument', param: 'rules', http_status: null } } }],
+    expect: { requests: [] },
+  },
+  {
+    id: 'segments.update',
+    description: 'segments.update patches only the fields given',
+    responses: [ok(segmentWire({ name: 'Buying again soon' }))],
+    steps: [{ call: 'segments.update', args: { id: SEG, name: 'Buying again soon' }, expect: { result: { id: SEG, name: 'Buying again soon' } } }],
+    expect: { requests: [{ method: 'PATCH', path: `/v1/segments/${SEG}`, query: {}, json: { name: 'Buying again soon' } }] },
+  },
+  {
+    id: 'segments.update.clear_description',
+    description: 'segments.update sends an explicit null description as null (clears it), with the new rules',
+    responses: [ok(segmentWire({ description: null, rules: { match: 'any', conditions: [{ type: 'status', values: ['repeat'] }] } }))],
+    steps: [
+      {
+        call: 'segments.update',
+        args: { id: SEG, description: null, rules: { match: 'any', conditions: [{ type: 'status', values: ['repeat'] }] } },
+        expect: { result: { description: null, rules: { match: 'any' } } },
+      },
+    ],
+    expect: { requests: [{ method: 'PATCH', path: `/v1/segments/${SEG}`, json: { description: null, rules: { match: 'any', conditions: [{ type: 'status', values: ['repeat'] }] } } }] },
+  },
+  {
+    id: 'segments.delete',
+    description: 'segments.delete sends DELETE without a body; 204 gives null',
+    responses: [{ status: 204, headers: { 'x-request-id': 'req_ok' } }],
+    steps: [{ call: 'segments.delete', args: { id: SEG }, expect: { result: null } }],
+    expect: { requests: [{ method: 'DELETE', path: `/v1/segments/${SEG}`, query: {}, no_body: true }] },
+  },
+  {
+    id: 'segments.delete.in_use',
+    description: 'A segment another segment uses answers 409 segment_in_use: ConflictError',
+    client: { max_retries: 0 },
+    responses: [err(409, 'conflict', 'segment_in_use', 'Another segment uses this one.')],
+    steps: [{ call: 'segments.delete', args: { id: SEG }, expect: { error: { class: 'ConflictError', code: 'segment_in_use', http_status: 409 } } }],
+    expect: { requests: [{ method: 'DELETE', path: `/v1/segments/${SEG}` }] },
+  },
+  {
+    id: 'segments.members.paginates',
+    description: 'segments.members follows next_cursor with starting_after and keeps limit',
+    responses: [
+      ok({ object: 'list', data: [memberWire(1), memberWire(2)], has_more: true, next_cursor: 'ctm_2', total: 3 }),
+      ok({ object: 'list', data: [memberWire(3)], has_more: false, next_cursor: null, total: 3 }),
+    ],
+    steps: [{ call: 'segments.members', args: { id: SEG, limit: 2 }, expect: { result: { items: [{ object: 'segment_member', customer: 'ctm_1', customer_id: 'CUS-1' }, { customer: 'ctm_2' }, { customer: 'ctm_3' }] } } }],
+    expect: {
+      requests: [
+        { method: 'GET', path: `/v1/segments/${SEG}/members`, query: { limit: '2' }, no_body: true },
+        { method: 'GET', path: `/v1/segments/${SEG}/members`, query: { limit: '2', starting_after: 'ctm_2' }, no_body: true },
+      ],
+    },
+  },
+  {
+    id: 'segments.members.lazy',
+    description: 'segments.members is lazy: taking 1 member makes 1 request',
+    responses: [ok({ object: 'list', data: [memberWire(1), memberWire(2)], has_more: true, next_cursor: 'ctm_2', total: 9 })],
+    steps: [{ call: 'segments.members', args: { id: SEG, max_items: 1 }, expect: { result: { items: [{ customer: 'ctm_1' }] } } }],
+    expect: { requests: [{ method: 'GET', path: `/v1/segments/${SEG}/members`, query: {} }] },
+  },
+  {
+    id: 'segments.members_page',
+    description: 'segments.members_page returns one page with the exact total; limit and starting_after are sent when given',
+    responses: [ok({ object: 'list', data: [memberWire(7)], has_more: false, next_cursor: null, total: 7 })],
+    steps: [{ call: 'segments.members_page', args: { id: SEG, limit: 5, starting_after: 'ctm_6' }, expect: { result: { object: 'list', total: 7, has_more: false, next_cursor: null, data: [{ customer: 'ctm_7' }] } } }],
+    expect: { requests: [{ method: 'GET', path: `/v1/segments/${SEG}/members`, query: { limit: '5', starting_after: 'ctm_6' } }] },
+  },
+  noId('segments.members_page', { id: '' }, 'segment_id'),
+  {
+    id: 'segments.summary',
+    description: 'segments.summary gives the size history, joined and left, sample members and where the segment is used',
+    responses: [ok(summaryWire)],
+    steps: [
+      {
+        call: 'segments.summary',
+        args: { id: SEG },
+        expect: { result: { object: 'segment_page', segment: { id: SEG, size: null, size_text: 'Fewer than 10' }, size_history: [{ size: null }, { size: 12 }], last_7_days: { joined: 14, left: 2 }, sample: [{ customer: CTM, customer_id: CUSTOMER_ID }], where_used: { webhook_endpoints: 1, inapp_messages: [{ as: 'audience' }] } } },
+      },
+    ],
+    expect: { requests: [{ method: 'GET', path: `/v1/segments/${SEG}/summary`, query: {}, no_body: true }] },
+  },
+]);
+
 // Typed webhook events
 const EVENT_TYPES = [
   'ab_test.likely_winner', 'alert.resolved', 'alert.triggered', 'app.push_credentials_invalid', 'app.reengaged', 'app_banner.paused', 'app_banner.published',
   'campaign.paused', 'campaign.resumed', 'challenge.cancelled', 'challenge.ended', 'challenge.finalized', 'challenge.scheduled', 'challenge.started',
-  'click.created', 'code.redeemed', 'conversion.attributed', 'conversion.reversed', 'conversion.unattributed', 'credit_note.issued',
+  'click.created', 'code.redeemed', 'conversion.attributed', 'conversion.reversed', 'conversion.unattributed', 'credit_note.issued', 'customer.status_changed',
   'domain.group_changed', 'domain.settings_updated', 'domain.status_changed', 'fraud.install_flagged', 'funnel.stuck', 'goal.completed', 'goal.reversed',
-  'identity.duplicate_detected', 'install.attributed', 'install.attribution_updated', 'install.organic', 'install.uninstall_reverted', 'install.uninstalled',
+  'identity.duplicate_detected', 'inapp_message.ended', 'inapp_message.paused', 'inapp_message.published', 'install.attributed', 'install.attribution_updated', 'install.organic', 'install.uninstall_reverted', 'install.uninstalled',
   'invoice.issued', 'invoice.paid', 'invoice.voided', 'job.completed', 'leaderboard.period_closed', 'leaderboard.period_finalized', 'leaderboard.rank_changed',
   'leaderboard.target_reached', 'leaderboard.target_revoked', 'link.archived', 'link.created', 'link.destination_changed', 'link.expired', 'link.flagged',
   'link.paused', 'link.resumed', 'link.stats.hourly', 'link.updated', 'organization.deleted', 'organization.feature_changed', 'organization.feature_data_purged',
@@ -3704,7 +4110,7 @@ const EVENT_TYPES = [
   'partner_reward.reversed', 'payment.not_confirmed', 'payment.refunded', 'payment.rejected', 'payment.verified', 'person.device_changed',
   'privacy.request_completed', 'receipt.issued', 'referral.already_referred', 'referral.created', 'referral.disqualified', 'referral.holding', 'referral.qualified',
   'referral.referee_uninstalled', 'referral.rejected', 'referral.step_completed', 'referrer.blocked', 'referrer.created', 'referrer.quality_changed',
-  'referrer.unblocked', 'sale.matched', 'sale.refunded', 'skan.postback_received', 'subscription.activated', 'subscription.cancelled', 'subscription.changed',
+  'referrer.unblocked', 'sale.matched', 'sale.refunded', 'segment.entered', 'segment.left', 'skan.postback_received', 'subscription.activated', 'subscription.cancelled', 'subscription.changed',
   'subscription.expired', 'subscription.grace_started', 'subscription.renewed', 'subscription.trial_converted', 'subscription.trial_ended',
   'subscription.trial_extended', 'subscription.trial_started', 'subscription.updated', 'usage.threshold_reached', 'webhook.test', 'webhook_endpoint.disabled',
   'whatsapp.conversation_attributed',
@@ -3725,7 +4131,7 @@ const typed = (id, description, body, as, expectation) => ({
   steps: [{ call: 'webhooks.typed', args: { raw_body: body, header: hdr(NOW_S, sig(SECRET, NOW_S, body)), secret: SECRET, now: NOW_S, tolerance: 300, as }, expect: expectation }],
   expect: { requests: [] },
 });
-add('webhook_events', 'Typed webhook events: asReferral, asReferrer, asGoalEvent, asInstall, asPayment, asConversion, asDeviceChange, asAlreadyReferred and EventType (SPEC 29)', [
+add('webhook_events', 'Typed webhook events: asReferral, asReferrer, asGoalEvent, asInstall, asPayment, asConversion, asDeviceChange, asAlreadyReferred, asCustomerStatusChange, asSegmentMembership and EventType (SPEC 29, 34.3)', [
   typed('referral', 'asReferral on referral.qualified gives the typed referral, with reward amounts', typedEvent('referral.qualified', referralWire()), 'referral', {
     result: { id: REFERRAL, object: 'referral', status: 'qualified', referrer: { customer_user_id: 'user-42' }, reward_snapshot: REWARD_TYPED },
   }),
@@ -3759,6 +4165,21 @@ add('webhook_events', 'Typed webhook events: asReferral, asReferrer, asGoalEvent
     result: { id: ALREADY_REFERRED, status: 'already_referred', winning_program_id: PROGRAM },
   }),
   typed('already_referred.mismatch', 'asAlreadyReferred on another referral event gives null', typedEvent('referral.qualified', referralWire()), 'already_referred', { result: null }),
+  typed('customer_status_change', 'asCustomerStatusChange on customer.status_changed gives the status change (customer ID, statuses, time)', typedEvent('customer.status_changed', { object: 'customer_status_change', customer_id: 'CUS-1042', status: 'repeat', previous_status: 'first_time_buyer', occurred_at: '2026-10-26T11:58:00Z', livemode: false }), 'customer_status_change', {
+    result: { object: 'customer_status_change', customer_id: 'CUS-1042', status: 'repeat', previous_status: 'first_time_buyer', occurred_at: '2026-10-26T11:58:00Z', livemode: false },
+  }),
+  typed('customer_status_change.deleted_customer', 'After the customer was deleted the event carries customer_id null', typedEvent('customer.status_changed', { object: 'customer_status_change', customer_id: null, status: 'inactive', previous_status: 'repeat', occurred_at: '2026-10-26T11:58:00Z', livemode: false }), 'customer_status_change', {
+    result: { customer_id: null, status: 'inactive', previous_status: 'repeat' },
+  }),
+  typed('customer_status_change.mismatch', 'asCustomerStatusChange on a segment event gives null', typedEvent('segment.entered', { object: 'segment_membership', customer_id: 'CUS-1042', segment_id: 'seg_01JCK8Z9V7Q4M2N6P8R0S2T4SG', occurred_at: '2026-10-26T11:58:00Z', livemode: false }), 'customer_status_change', { result: null }),
+  typed('segment_membership.entered', 'asSegmentMembership on segment.entered gives the customer ID, segment ID and time', typedEvent('segment.entered', { object: 'segment_membership', customer_id: 'CUS-1042', segment_id: 'seg_01JCK8Z9V7Q4M2N6P8R0S2T4SG', occurred_at: '2026-10-26T11:58:00Z', livemode: false }), 'segment_membership', {
+    result: { object: 'segment_membership', customer_id: 'CUS-1042', segment_id: 'seg_01JCK8Z9V7Q4M2N6P8R0S2T4SG', occurred_at: '2026-10-26T11:58:00Z', livemode: false },
+  }),
+  typed('segment_membership.left', 'asSegmentMembership on segment.left', typedEvent('segment.left', { object: 'segment_membership', customer_id: 'CUS-1042', segment_id: 'seg_01JCK8Z9V7Q4M2N6P8R0S2T4SG', occurred_at: '2026-10-27T03:00:00Z', livemode: true }), 'segment_membership', {
+    result: { segment_id: 'seg_01JCK8Z9V7Q4M2N6P8R0S2T4SG', occurred_at: '2026-10-27T03:00:00Z', livemode: true },
+  }),
+  typed('segment_membership.other_segment_type', 'asSegmentMembership matches segment.entered and segment.left only, not any segment.* type', typedEvent('segment.recounted', { object: 'segment', id: 'seg_01JCK8Z9V7Q4M2N6P8R0S2T4SG' }), 'segment_membership', { result: null }),
+  typed('segment_membership.mismatch', 'asSegmentMembership on customer.status_changed gives null', typedEvent('customer.status_changed', { object: 'customer_status_change', customer_id: 'CUS-1042', status: 'repeat', previous_status: 'new', occurred_at: '2026-10-26T11:58:00Z', livemode: false }), 'segment_membership', { result: null }),
   typed('data_object_not_an_object', 'An accessor gives null when data.object is not an object', typedEvent('referral.created', 'ref_1'), 'referral', { result: null }),
   {
     id: 'webhook_events.event_types',
