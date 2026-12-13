@@ -51,6 +51,12 @@ public interface IClikgateClient : IAsyncDisposable, IDisposable
     /// <summary>Offline codes.</summary>
     Codes Codes { get; }
 
+    /// <summary>The Customer Trail, by your customer ID.</summary>
+    Customers Customers { get; }
+
+    /// <summary>Segments of customers.</summary>
+    Segments Segments { get; }
+
     /// <summary>Every API-key operation, generated from openapi.json ("advanced").</summary>
     Api.ApiClient Api { get; }
 
@@ -202,6 +208,8 @@ public sealed class ClikgateClient : IClikgateClient
         People = new People(_core);
         Installs = new Installs(_core);
         Codes = new Codes(_core);
+        Customers = new Customers(_core);
+        Segments = new Segments(_core);
         var core = _core;
         ClickIds = new ClickIds(() => explicitParam ?? core.PeekConfig()?.ClickIdParam ?? "cgid");
         Api = new Api.ApiClient(requester);
@@ -256,6 +264,12 @@ public sealed class ClikgateClient : IClikgateClient
 
     /// <inheritdoc/>
     public Codes Codes { get; }
+
+    /// <inheritdoc/>
+    public Customers Customers { get; }
+
+    /// <inheritdoc/>
+    public Segments Segments { get; }
 
     /// <inheritdoc/>
     public Api.ApiClient Api { get; }

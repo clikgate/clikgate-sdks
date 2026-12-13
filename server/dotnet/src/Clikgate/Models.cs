@@ -407,7 +407,7 @@ public sealed class ServerSdkConfig(JsonObject? raw) : WireObject(raw)
 
 /// <summary>
 /// A webhook event. Read <c>data.object</c> typed with <see cref="AsReferral"/>, <see cref="AsReferrer"/>,
-/// <see cref="AsGoalEvent"/>, <see cref="AsInstall"/>, <see cref="AsPayment"/>, <see cref="AsConversion"/>, <see cref="AsDeviceChange"/> or <see cref="AsAlreadyReferred"/>: each returns
+/// <see cref="AsGoalEvent"/>, <see cref="AsInstall"/>, <see cref="AsPayment"/>, <see cref="AsConversion"/>, <see cref="AsDeviceChange"/>, <see cref="AsAlreadyReferred"/>, <see cref="AsCustomerStatusChange"/> or <see cref="AsSegmentMembership"/>: each returns
 /// null when the event's type belongs to another family (or <c>data.object</c> isn't an object), like the <c>as</c> operator.
 /// </summary>
 /// <example><code>
@@ -460,6 +460,12 @@ public sealed class WebhookEvent(JsonObject? raw) : WireObject(raw)
 
     /// <summary>The attempt of a <c>referral.already_referred</c> event: its IDs and the referral and programme that got the credit. Null for any other event type.</summary>
     public ReferralAlreadyReferred? AsAlreadyReferred() => Type == EventType.REFERRAL_ALREADY_REFERRED ? Typed("referral.already_referred", o => new ReferralAlreadyReferred(o)) : null;
+
+    /// <summary>The status change of a <c>customer.status_changed</c> event (the customer ID, the new and previous status, when). Null for any other event type.</summary>
+    public CustomerStatusChange? AsCustomerStatusChange() => Type == EventType.CUSTOMER_STATUS_CHANGED ? Typed("customer.status_changed", o => new CustomerStatusChange(o)) : null;
+
+    /// <summary>The membership change of a <c>segment.entered</c> or <c>segment.left</c> event (the customer ID, the segment ID, when). Null for any other event type.</summary>
+    public SegmentMembership? AsSegmentMembership() => Type is EventType.SEGMENT_ENTERED or EventType.SEGMENT_LEFT ? Typed("segment.", o => new SegmentMembership(o)) : null;
 
     private T? Typed<T>(string prefix, Func<JsonObject, T> make)
         where T : class =>

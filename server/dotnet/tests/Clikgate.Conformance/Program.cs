@@ -357,6 +357,49 @@ internal static class Program
         EndingBefore = Arg(a, p, "ending_before"),
     };
 
+    private static List<string>? Strings(Dictionary<string, object?> f, string key) => f.TryGetValue(key, out var v) && v is List<object?> l ? l.Select(x => Convert.ToString(x, CultureInfo.InvariantCulture)!).ToList() : null;
+
+    private static long? Long(Dictionary<string, object?> f, string key) => f.TryGetValue(key, out var v) && v is long l ? l : null;
+
+    private static ListCustomersParams CustomerList(Dictionary<string, object?> p)
+    {
+        CustomerFilters? filters = null;
+        if (p.TryGetValue("filters", out var fv) && fv is Dictionary<string, object?> f)
+        {
+            filters = new CustomerFilters
+            {
+                Status = Strings(f, "status"),
+                FirstChannel = Strings(f, "first_channel"),
+                CampaignId = Strings(f, "campaign_id"),
+                LinkId = Strings(f, "link_id"),
+                PartnerId = Strings(f, "partner_id"),
+                Referred = f.TryGetValue("referred", out var r) ? r as bool? : null,
+                ReferrerId = Strings(f, "referrer_id"),
+                AppInstalled = f.TryGetValue("app_installed", out var ai) ? ai as bool? : null,
+                Platform = Strings(f, "platform"),
+                Country = Strings(f, "country"),
+                SegmentId = Str(f, "segment_id"),
+                FirstSeenFrom = Str(f, "first_seen_from"),
+                FirstSeenTo = Str(f, "first_seen_to"),
+                LastActivityFrom = Str(f, "last_activity_from"),
+                LastActivityTo = Str(f, "last_activity_to"),
+                PaymentsMin = Long(f, "payments_min"),
+                PaymentsMax = Long(f, "payments_max"),
+                PaidMinMinor = Long(f, "paid_min_minor"),
+                PaidMaxMinor = Long(f, "paid_max_minor"),
+            };
+        }
+        return new ListCustomersParams
+        {
+            CustomerId = Str(p, "customer_id"),
+            Filters = filters,
+            ViewId = Str(p, "view_id"),
+            Sort = Str(p, "sort"),
+            Limit = p.TryGetValue("limit", out var lv) && lv is long l ? (int)l : null,
+            Cursor = Str(p, "cursor"),
+        };
+    }
+
     private static object? As(WebhookEvent ev, string? accessor) => accessor switch
     {
         null => ev,
@@ -368,6 +411,8 @@ internal static class Program
         "conversion" => ev.AsConversion(),
         "device_change" => ev.AsDeviceChange(),
         "already_referred" => ev.AsAlreadyReferred(),
+        "customer_status_change" => ev.AsCustomerStatusChange(),
+        "segment_membership" => ev.AsSegmentMembership(),
         _ => throw new InvalidOperationException("runner: unknown accessor " + accessor),
     };
 
@@ -493,6 +538,57 @@ internal static class Program
                     Subject = Raw(a, p, "subject") is Dictionary<string, object?> sj ? new OfflineSubject { Type = Arg(sj, sj, "type") ?? string.Empty, Id = Arg(sj, sj, "id") } : null,
                     Location = Raw(a, p, "location") is Dictionary<string, object?> lc ? new OfflineLocation { Country = Arg(lc, lc, "country"), Region = Arg(lc, lc, "region"), City = Arg(lc, lc, "city"), StoreId = Arg(lc, lc, "store_id") } : null,
                 }, ro).ConfigureAwait(false);
+            case "customers.get":
+                return await client.Customers.GetAsync(Str(a, "customer_id")!, ro).ConfigureAwait(false);
+            case "customers.list":
+                return await ItemsAsync(client.Customers.ListAsync(CustomerList(p)), a.TryGetValue("max_items", out var cm) ? cm : null).ConfigureAwait(false);
+            case "customers.list_page":
+                return await client.Customers.ListPageAsync(CustomerList(p), ro).ConfigureAwait(false);
+            case "customers.timeline":
+                return await client.Customers.TimelineAsync(Str(a, "customer_id")!, new CustomerTimelineParams { Before = a.TryGetValue("before", out var b) ? b : null, Limit = a.TryGetValue("limit", out var tl) && tl is long tll ? (int)tll : null }, ro).ConfigureAwait(false);
+            case "customers.set_attributes":
+                return await client.Customers.SetAttributesAsync(Str(a, "customer_id")!, (a.TryGetValue("attributes", out var at) ? at as Dictionary<string, object?> : null)!, ro).ConfigureAwait(false);
+            case "customers.delete":
+                return await client.Customers.DeleteAsync(Str(a, "customer_id")!, ro).ConfigureAwait(false);
+            case "customers.get_deletion":
+                return await client.Customers.GetDeletionAsync(Str(a, "id")!).ConfigureAwait(false);
+            case "segments.list":
+                return await client.Segments.ListAsync().ConfigureAwait(false);
+            case "segments.get":
+                return await client.Segments.GetAsync(Str(a, "id")!).ConfigureAwait(false);
+            case "segments.summary":
+                return await client.Segments.SummaryAsync(Str(a, "id")!).ConfigureAwait(false);
+            case "segments.create":
+                return await client.Segments.CreateAsync(new CreateSegmentParams
+                {
+                    Name = Str(a, "name") ?? string.Empty,
+                    Rules = a.TryGetValue("rules", out var cr) ? cr as Dictionary<string, object?> : null,
+                    Description = Str(a, "description"),
+                }, ro).ConfigureAwait(false);
+            case "segments.update":
+                {
+                    var up = new UpdateSegmentParams();
+                    if (a.TryGetValue("name", out var un))
+                    {
+                        up = up with { Name = un as string };
+                    }
+                    if (a.TryGetValue("description", out var ud))
+                    {
+                        up = up with { Description = ud as string };
+                    }
+                    if (a.TryGetValue("rules", out var ur))
+                    {
+                        up = up with { Rules = ur as Dictionary<string, object?> };
+                    }
+                    return await client.Segments.UpdateAsync(Str(a, "id")!, up, ro).ConfigureAwait(false);
+                }
+            case "segments.delete":
+                await client.Segments.DeleteAsync(Str(a, "id")!).ConfigureAwait(false);
+                return null;
+            case "segments.members":
+                return await ItemsAsync(client.Segments.MembersAsync(Str(a, "id")!, a.TryGetValue("limit", out var ml) && ml is long mll ? (int)mll : null), a.TryGetValue("max_items", out var mm) ? mm : null).ConfigureAwait(false);
+            case "segments.members_page":
+                return await client.Segments.MembersPageAsync(Str(a, "id")!, a.TryGetValue("limit", out var pl) && pl is long pll ? (int)pll : null, Str(a, "starting_after")).ConfigureAwait(false);
             case "webhooks.typed":
                 return As(Webhooks.Verify(Bytes(a["raw_body"]), Str(a, "header"), Str(a, "secret")!, (long)a["tolerance"]!, (long)a["now"]!), Str(a, "as"));
             case "webhooks.event_types":

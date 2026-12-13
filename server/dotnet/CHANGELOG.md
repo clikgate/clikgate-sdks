@@ -5,6 +5,15 @@ All notable changes to these packages, which are released together. The format f
 
 ## [2.2.0] - unreleased
 
+### Customers and segments
+
+- **Added:** `client.Customers`, the Customer Trail by your own customer ID: `GetAsync(customerId)`, `ListAsync(ListCustomersParams)` and `ListPageAsync(…)` (filters with `CustomerFilters`, a saved view, sort, paging), `TimelineAsync(customerId, CustomerTimelineParams)`, `SetAttributesAsync(customerId, attributes)`, `DeleteAsync(customerId)` and `GetDeletionAsync(deletionId)`. Customer IDs are always sent in the request body, never in a URL, and the SDK never logs them or puts them in its own exception messages.
+- **Added:** `SetAttributesAsync` takes up to 50 attributes per customer; a null value removes one. The API refuses values that look like an email address, a phone number, a BVN or NIN, a card or bank account number, and names such as `name`, `email` or `phone` (`attribute_not_allowed`).
+- **Added:** `client.Segments`: `ListAsync()`, `GetAsync(id)`, `CreateAsync(CreateSegmentParams)`, `UpdateAsync(id, UpdateSegmentParams)` (only the properties you set are sent; null clears the description), `DeleteAsync(id)`, `MembersAsync(id)` and `MembersPageAsync(id, …)`, and `SummaryAsync(id)`. Both are on `IClikgateClient`, so `Clikgate.AspNetCore` gives them through DI.
+- **Added:** records `Customer`, `CustomerPage`, `CustomerTimeline`, `TimelineEntry`, `CustomerDeletion`, `Segment`, `SegmentList`, `SegmentMember`, `SegmentMemberPage`, `SegmentSummary`, `CustomerStatusChange` and `SegmentMembership`.
+- **Added:** webhook events `customer.status_changed`, `segment.entered` and `segment.left`: `ev.AsCustomerStatusChange()` and `ev.AsSegmentMembership()`, and `EventType.CUSTOMER_STATUS_CHANGED`, `SEGMENT_ENTERED`, `SEGMENT_LEFT`. `EventType` also lists the in-app message events `INAPP_MESSAGE_PUBLISHED`, `INAPP_MESSAGE_PAUSED` and `INAPP_MESSAGE_ENDED`.
+- **Changed:** `client.Api` is regenerated from the current API: it gains the Customer Trail, segments, in-app messages and message signing operations.
+
 ### Message signing
 
 Your own server signs every in-app message before it can be published; your app shows only messages that carry a signature from your keys. This SDK carries the signing core (`Clikgate.Signing` namespace) and passes every file of the shared signing vectors. The text rules use the fixed folding and character tables of the vectors (`fold.json`, `data.json`, embedded as they are), never the runtime's Unicode data, so a text gets the same answer on .NET Framework, .NET 8 and .NET 10. Texts are also checked as a phone shows them: in every order a screen sets a text with right-to-left letters, and with placeholders replaced by their fallback texts. The approval callback answers with the hash its own tool stored (`view.Approve(storedHash, approver)`); a preview is signed for half an hour from signing, and the answer carries the signed texts (`signed_documents`); `limits.max_start_days` and `start_too_far` bound how long before its start a message is signed.

@@ -347,7 +347,7 @@ app.MapPost("/webhooks/clikgate", async (HttpRequest req) =>
 
 - `GetOrCreateReferrerAsync(programId, customerId, ct)` is the short form of `GetOrCreateReferrerAsync(programId, new GetOrCreateReferrerParams { CustomerId = …, DisplayName = …, ExternalCode = …, Code = … })`. `referrer.Created` is true when this call created it.
 - `Code` gives a new referrer your own referral code instead of one Clikgate makes up: 3-32 characters of letters, digits, `_` or `-`, stored as you send it. It must be unique across your organisation (ignoring case), among referrers and link codes. It applies only when the referrer is created: an existing referrer keeps their code. The API answers `409 code_taken` (`ConflictException`), `422 invalid_code`, or `422 reserved_link_ending` when it ends in a hyphen and one letter, which is kept for share links (both `InvalidRequestException`). `ExternalCode` (your own code, 2-64 characters) can also be changed later with `UpdateReferrerAsync`.
-- `AsReferral()`, `AsReferrer()`, `AsGoalEvent()`, `AsInstall()`, `AsPayment()`, `AsConversion()`, `AsDeviceChange()` and `AsAlreadyReferred()` (`referral.already_referred`: the attempt's IDs and the referral and programme that got the credit) read `data.object` typed. Like the `as` operator, each returns null when the event belongs to another family. `EventType` members are `const string`s, so they also work in `switch`.
+- `AsReferral()`, `AsReferrer()`, `AsGoalEvent()`, `AsInstall()`, `AsPayment()`, `AsConversion()`, `AsDeviceChange()`, `AsAlreadyReferred()` (`referral.already_referred`: the attempt's IDs and the referral and programme that got the credit), `AsCustomerStatusChange()` (`customer.status_changed`) and `AsSegmentMembership()` (`segment.entered`, `segment.left`) read `data.object` typed. Like the `as` operator, each returns null when the event belongs to another family. `EventType` members are `const string`s, so they also work in `switch`.
 - Money in responses: `AmountMinor` stays the wire's minor units, and `Amount` is the same amount as an exact `decimal` in normal units (`50000` NGN is `500.00`, `1500` JPY is `1500`).
 - The new results are records: two results with the same JSON are equal, and `Raw` keeps every field.
 
@@ -381,6 +381,57 @@ var erasure = await clikgate.Privacy.CreateRequestAsync(new CreatePrivacyRequest
 - **Programmes.** `ArchiveProgramAsync` keeps the programme's links and codes working, takes no new referrers or referrals and lets in-flight referrals finish. The default (your organisation's or an app's) can't be archived (`ConflictException`, `default_program`): make another programme the default first. `RestoreProgramAsync` brings it back paused. Each returns a `ReferralProgram` with `IsDefault`, `DefaultForAppId`, `Locked` (the plan doesn't include referrals), `ArchivedAt` and `Qualification` (null while no rule is set: referrals are recorded but never qualify, and `QualifyAsync` throws `ConflictException` `qualification_not_set`).
 - **One new user, one programme.** A new user is credited in the first programme whose link or code they used. A later attempt in another programme is a referral with status `already_referred`, plus `WinningReferralId` and `WinningProgramId`; it earns nothing. An existing webhook endpoint receives `referral.already_referred` only once you add it to the endpoint's subscribed events (Developers › Webhooks in the dashboard); endpoints subscribed to every event get it automatically.
 - `People`: `GetAsync`, `SearchAsync` (lazy) and `SearchPageAsync`, `SetLabelAsync`. `Installs`: `GetByCustomerAsync`, `GetByInstallationAsync`. `Codes`: `RedeemAsync` (with the optional `Subject`, `AgentId` and `Location`). `Privacy`: `CreateRequestAsync`, `GetRequestAsync`. All are on `IClikgateClient`.
+
+## Customers and segments
+
+The Customer Trail, by your own customer ID (the one you identify users with): how each customer first arrived, what
+they did since and what they have paid so far (confirmed payments only). Segments are groups of customers defined by
+rules; membership updates by itself. Growth plan and above.
+
+```csharp
+var customer = await clikgate.Customers.GetAsync(user.Id);   // the ID is sent in the body, never in a URL
+Console.WriteLine($"{customer.Status?.Name} {customer.PaidSoFar?.AmountMinor} {customer.FirstArrivedFrom?.Channel}");
+
+await foreach (var c in clikgate.Customers.ListAsync(new ListCustomersParams
+{
+    Filters = new CustomerFilters { Status = ["repeat"], FirstSeenFrom = "2026-09-01" },
+    Sort = "-paid_minor",
+}))
+{
+    Console.WriteLine($"{c.CustomerId} {c.ConfirmedPayments}");
+}
+
+var timeline = await clikgate.Customers.TimelineAsync(user.Id, new CustomerTimelineParams { Limit = 50 });   // newest first
+var older = await clikgate.Customers.TimelineAsync(user.Id, new CustomerTimelineParams { Before = timeline.NextCursor });
+
+await clikgate.Customers.SetAttributesAsync(user.Id, new Dictionary<string, object?> { ["plan"] = "gold", ["orders_this_year"] = 3, ["trial_source"] = null });
+var deletion = await clikgate.Customers.DeleteAsync(user.Id);   // trail, attributes and segment memberships
+await clikgate.Customers.GetDeletionAsync(deletion.Id!);
+
+var segment = await clikgate.Segments.CreateAsync(new CreateSegmentParams
+{
+    Name = "Came through referrals",
+    Rules = new Dictionary<string, object?> { ["match"] = "all", ["conditions"] = new[] { new Dictionary<string, object?> { ["type"] = "referred", ["value"] = true } } },
+});
+var segments = await clikgate.Segments.ListAsync();   // Data, Limit, Used
+await foreach (var member in clikgate.Segments.MembersAsync(segment.Id!)) Console.WriteLine(member.CustomerId);
+var summary = await clikgate.Segments.SummaryAsync(segment.Id!);   // size history, joined and left, where it is used
+await clikgate.Segments.UpdateAsync(segment.Id!, new UpdateSegmentParams { Description = null });   // null clears it
+await clikgate.Segments.DeleteAsync(segment.Id!);
+```
+
+- **Attributes:** up to 50 per customer; names like `plan` (`^[a-z][a-z0-9_]{0,39}$`), values text (up to 100
+  characters), numbers or true/false; a null value removes one. The API refuses (`InvalidRequestException`, code
+  `attribute_not_allowed`) values that look like an email address, a phone number, a BVN or NIN, a card or bank account
+  number, and names such as `name`, `first_name`, `email`, `phone`, `address`, `bvn` or `dob`. Never store names or
+  contact details.
+- `Segment.Size` is null when fewer than 10 customers are in it (`SizeText` says "Fewer than 10");
+  `SegmentMemberPage.Total` is the exact number.
+- Webhooks: `ev.AsCustomerStatusChange()` (`customer.status_changed`) and `ev.AsSegmentMembership()`
+  (`segment.entered`, `segment.left`). `CustomerId` is null once the customer was deleted.
+- Errors: `PermissionException` with `customer_trail_unavailable` or `segments_unavailable` while the feature is off
+  for your organisation, and `segment_limit_reached`; `NotFoundException` with `customer_not_found`;
+  `ConflictException` with `segment_in_use`.
 
 ## Links and the rest of the API
 

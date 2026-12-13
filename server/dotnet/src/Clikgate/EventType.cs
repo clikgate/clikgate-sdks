@@ -264,6 +264,24 @@ public static class EventType
     /// <summary><c>credit_note.issued</c></summary>
     public const string CREDIT_NOTE_ISSUED = "credit_note.issued";
 
+    /// <summary><c>customer.status_changed</c></summary>
+    public const string CUSTOMER_STATUS_CHANGED = "customer.status_changed";
+
+    /// <summary><c>segment.entered</c></summary>
+    public const string SEGMENT_ENTERED = "segment.entered";
+
+    /// <summary><c>segment.left</c></summary>
+    public const string SEGMENT_LEFT = "segment.left";
+
+    /// <summary><c>inapp_message.published</c></summary>
+    public const string INAPP_MESSAGE_PUBLISHED = "inapp_message.published";
+
+    /// <summary><c>inapp_message.paused</c></summary>
+    public const string INAPP_MESSAGE_PAUSED = "inapp_message.paused";
+
+    /// <summary><c>inapp_message.ended</c></summary>
+    public const string INAPP_MESSAGE_ENDED = "inapp_message.ended";
+
     /// <summary><c>goal.completed</c></summary>
     public const string GOAL_COMPLETED = "goal.completed";
 
@@ -397,6 +415,12 @@ public static class EventType
         INVOICE_VOIDED,
         RECEIPT_ISSUED,
         CREDIT_NOTE_ISSUED,
+        CUSTOMER_STATUS_CHANGED,
+        SEGMENT_ENTERED,
+        SEGMENT_LEFT,
+        INAPP_MESSAGE_PUBLISHED,
+        INAPP_MESSAGE_PAUSED,
+        INAPP_MESSAGE_ENDED,
         GOAL_COMPLETED,
         GOAL_REVERSED,
         PAYMENT_VERIFIED,
