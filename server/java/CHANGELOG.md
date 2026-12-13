@@ -5,6 +5,15 @@ All notable changes to these artifacts, which are released together. The format 
 
 ## [2.2.0] - unreleased
 
+### Customers and segments
+
+- **Added:** `clikgate.customers()`, the Customer Trail by your own customer ID: `get(customerId)`, `list(ListCustomersParams)` and `listPage(…)` (typed `CustomerFilters`, a saved view, sort, paging), `timeline(customerId, CustomerTimelineParams)`, `setAttributes(customerId, attributes)`, `delete(customerId)` and `getDeletion(deletionId)`. Customer IDs are always sent in the request body, never in a URL, and the SDK never logs them or puts them in its own error messages.
+- **Added:** `setAttributes` takes up to 50 attributes per customer; a null value removes one and is sent as null. The API refuses values that look like an email address, a phone number, a BVN or NIN, a card or bank account number, and names such as `name`, `email` or `phone` (`attribute_not_allowed`).
+- **Added:** `clikgate.segments()`: `list()`, `get(id)`, `create(CreateSegmentParams)`, `update(id, UpdateSegmentParams)`, `delete(id)`, `members(id)` and `membersPage(id, limit, startingAfter)`, and `summary(id)`.
+- **Added:** typed models `Customer`, `CustomerPage`, `CustomerTimeline`, `TimelineEntry`, `CustomerDeletion`, `Segment`, `SegmentList`, `SegmentMember`, `SegmentMemberPage`, `SegmentSummary`, `CustomerStatusChange` and `SegmentMembership`.
+- **Added:** webhook events `customer.status_changed`, `segment.entered` and `segment.left`: `event.asCustomerStatusChange()` and `event.asSegmentMembership()`, and `EventType.CUSTOMER_STATUS_CHANGED`, `SEGMENT_ENTERED`, `SEGMENT_LEFT`. `EventType` also lists the in-app message events `INAPP_MESSAGE_PUBLISHED`, `INAPP_MESSAGE_PAUSED` and `INAPP_MESSAGE_ENDED`.
+- **Changed:** the generated `com.clikgate.api` classes are regenerated from the current API: they gain the Customer Trail, segments, in-app messages and message signing operations.
+
 ### Message signing
 
 Your own server signs every in-app message before it can be published; your app shows only messages that carry a signature from your keys. This SDK carries the signing core (`com.clikgate.signing`) and passes every file of the shared signing vectors.

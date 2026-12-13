@@ -117,6 +117,29 @@ public final class WebhookEvent extends WireObject {
     return typed("referral.already_referred", ReferralAlreadyReferred::new);
   }
 
+  /**
+   * The status change of a {@code customer.status_changed} event: the customer ID (null after the customer was
+   * deleted), the new and previous status and when. Null for any other event type.
+   */
+  public @Nullable CustomerStatusChange asCustomerStatusChange() {
+    if (!EventType.CUSTOMER_STATUS_CHANGED.equals(getType())) {
+      return null;
+    }
+    return typed(EventType.CUSTOMER_STATUS_CHANGED, CustomerStatusChange::new);
+  }
+
+  /**
+   * The membership of a {@code segment.entered} or {@code segment.left} event: the customer ID, the segment ID and
+   * when. Null for any other event type.
+   */
+  public @Nullable SegmentMembership asSegmentMembership() {
+    String type = getType();
+    if (!EventType.SEGMENT_ENTERED.equals(type) && !EventType.SEGMENT_LEFT.equals(type)) {
+      return null;
+    }
+    return typed(type, SegmentMembership::new);
+  }
+
   private <T> @Nullable T typed(String prefix, Function<Map<String, ?>, T> make) {
     String type = getType();
     if (type == null || !type.startsWith(prefix)) {

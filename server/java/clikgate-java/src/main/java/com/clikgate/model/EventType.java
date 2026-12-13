@@ -268,6 +268,24 @@ public final class EventType {
   /** {@code credit_note.issued} */
   public static final String CREDIT_NOTE_ISSUED = "credit_note.issued";
 
+  /** {@code customer.status_changed} */
+  public static final String CUSTOMER_STATUS_CHANGED = "customer.status_changed";
+
+  /** {@code segment.entered} */
+  public static final String SEGMENT_ENTERED = "segment.entered";
+
+  /** {@code segment.left} */
+  public static final String SEGMENT_LEFT = "segment.left";
+
+  /** {@code inapp_message.published} */
+  public static final String INAPP_MESSAGE_PUBLISHED = "inapp_message.published";
+
+  /** {@code inapp_message.paused} */
+  public static final String INAPP_MESSAGE_PAUSED = "inapp_message.paused";
+
+  /** {@code inapp_message.ended} */
+  public static final String INAPP_MESSAGE_ENDED = "inapp_message.ended";
+
   /** {@code goal.completed} */
   public static final String GOAL_COMPLETED = "goal.completed";
 
@@ -403,6 +421,12 @@ public final class EventType {
                   INVOICE_VOIDED,
                   RECEIPT_ISSUED,
                   CREDIT_NOTE_ISSUED,
+                  CUSTOMER_STATUS_CHANGED,
+                  SEGMENT_ENTERED,
+                  SEGMENT_LEFT,
+                  INAPP_MESSAGE_PUBLISHED,
+                  INAPP_MESSAGE_PAUSED,
+                  INAPP_MESSAGE_ENDED,
                   GOAL_COMPLETED,
                   GOAL_REVERSED,
                   PAYMENT_VERIFIED,

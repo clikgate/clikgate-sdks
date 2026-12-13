@@ -383,7 +383,7 @@ class AppController {
 
 - `getOrCreateReferrer(programId, customerId)` is the short form of `getOrCreateReferrer(programId, GetOrCreateReferrerParams.builder().customerId(…).displayName(…).externalCode(…).code(…).build())`. `referrer.isCreated()` is true when this call created it.
 - `code(…)` gives a new referrer your own referral code instead of one Clikgate makes up: 3-32 characters, letters, digits, `_` and `-`, stored as sent. It must be unique in your organisation, ignoring case. It applies only when the referrer is created; an existing referrer keeps theirs. A taken code throws `ConflictException` (`409 code_taken`), and an invalid one `InvalidRequestException` (`422 invalid_code`, or `422 reserved_link_ending` when it ends like a share link).
-- `event.asReferral()`, `asReferrer()`, `asGoalEvent()`, `asInstall()`, `asPayment()`, `asConversion()`, `asDeviceChange()` and `asAlreadyReferred()` (`referral.already_referred`: the attempt's IDs and the referral and programme that got the credit) read `data.object` typed. Each returns `null` (`@Nullable`) when the event belongs to another family, never a wrong object. `EventType` constants are strings, so they also work with `equals` and in a `switch`.
+- `event.asReferral()`, `asReferrer()`, `asGoalEvent()`, `asInstall()`, `asPayment()`, `asConversion()`, `asDeviceChange()`, `asAlreadyReferred()` (`referral.already_referred`: the attempt's IDs and the referral and programme that got the credit), `asCustomerStatusChange()` (`customer.status_changed`) and `asSegmentMembership()` (`segment.entered`, `segment.left`) read `data.object` typed. Each returns `null` (`@Nullable`) when the event belongs to another family, never a wrong object. `EventType` constants are strings, so they also work with `equals` and in a `switch`.
 - Money in responses: `amountMinor` stays the wire's minor units, and `getAmount()` is the same amount as an exact `BigDecimal` in normal units (`50000` NGN is `500.00`, `1500` JPY is `1500`).
 
 ## Referrals, people, installs, codes and privacy
@@ -418,6 +418,54 @@ PrivacyRequest erasure = clikgate.privacy().createRequest(
 - **Programmes.** `archiveProgram` keeps the programme's links and codes working, takes no new referrers or referrals and lets in-flight referrals finish. The default (your organisation's or an app's) can't be archived (`ConflictException`, `default_program`): make another programme the default first. `restoreProgram` brings it back paused. Each returns a `ReferralProgram` with `isDefault()`, `getDefaultForAppId()`, `isLocked()` (the plan doesn't include referrals), `getArchivedAt()` and `getQualification()` (null while no rule is set: referrals are recorded but never qualify, and `qualify` throws `ConflictException` `qualification_not_set`).
 - **One new user, one programme.** A new user is credited in the first programme whose link or code they used. A later attempt in another programme is a referral with status `already_referred`, plus `getWinningReferralId()` and `getWinningProgramId()`; it earns nothing. An existing webhook endpoint receives `referral.already_referred` only once you add it to the endpoint's subscribed events (Developers › Webhooks in the dashboard); endpoints subscribed to every event get it automatically.
 - `people()`: `get`, `search` (lazy) and `searchPage`, `setLabel`. `installs()`: `getByCustomer`, `getByInstallation`. `codes()`: `redeem` (with the optional `subject`, `agentId` and `location`). `privacy()`: `createRequest`, `getRequest`.
+
+## Customers and segments
+
+The Customer Trail, by your own customer ID (the one you identify users with): how each customer first arrived, what
+they did since and what they have paid so far (confirmed payments only). Segments are groups of customers defined by
+rules; membership updates by itself. Growth plan and above.
+
+```java
+Customer customer = clikgate.customers().get(user.getId());   // the ID is sent in the body, never in a URL
+System.out.println(customer.getStatus().getName() + " " + customer.getPaidSoFar().getAmountMinor() + " " + customer.getFirstArrivedFrom().getChannel());
+
+ListCustomersParams params = ListCustomersParams.builder()
+    .filters(CustomerFilters.builder().status("repeat").firstSeenFrom(LocalDate.of(2026, 9, 1)).build())
+    .sort("-paid_minor")
+    .build();
+for (Customer c : clikgate.customers().list(params)) {        // pages are fetched as you iterate
+  System.out.println(c.getCustomerId() + " " + c.getConfirmedPayments());
+}
+
+CustomerTimeline timeline = clikgate.customers().timeline(user.getId());   // newest first
+CustomerTimeline older = clikgate.customers().timeline(user.getId(), CustomerTimelineParams.builder().before(timeline.getNextCursor()).build());
+
+Map<String, Object> attributes = new HashMap<>();
+attributes.put("plan", "gold");
+attributes.put("trial_source", null);                          // null removes an attribute
+clikgate.customers().setAttributes(user.getId(), attributes);
+CustomerDeletion deletion = clikgate.customers().delete(user.getId());   // trail, attributes and segment memberships
+clikgate.customers().getDeletion(deletion.getId());
+
+Segment segment = clikgate.segments().create(CreateSegmentParams.builder().name("Ready to buy again").rules(rules).build());
+SegmentList segments = clikgate.segments().list();            // getData(), getLimit(), getUsed()
+for (SegmentMember m : clikgate.segments().members(segment.getId())) System.out.println(m.getCustomerId());
+SegmentSummary summary = clikgate.segments().summary(segment.getId());
+clikgate.segments().update(segment.getId(), UpdateSegmentParams.builder().description(null).build());
+clikgate.segments().delete(segment.getId());
+```
+
+- **Attributes:** up to 50 per customer; names like `plan` (`^[a-z][a-z0-9_]{0,39}$`), values text (up to 100
+  characters), numbers or true/false. The API refuses (`InvalidRequestException`, code `attribute_not_allowed`) values
+  that look like an email address, a phone number, a BVN or NIN, a card or bank account number, and names such as
+  `name`, `first_name`, `email`, `phone`, `address`, `bvn` or `dob`. Never store names or contact details.
+- `segment.getSize()` is null when fewer than 10 customers are in it (`getSizeText()` says "Fewer than 10");
+  `membersPage(...).getTotal()` is the exact number.
+- Webhooks: `event.asCustomerStatusChange()` (`customer.status_changed`) and `event.asSegmentMembership()`
+  (`segment.entered`, `segment.left`). `getCustomerId()` is null once the customer was deleted.
+- Errors: `PermissionException` with `customer_trail_unavailable` or `segments_unavailable` while the feature is off for
+  your organisation, and `segment_limit_reached`; `NotFoundException` with `customer_not_found`; `ConflictException`
+  with `segment_in_use`.
 
 ## Links and the rest of the API
 

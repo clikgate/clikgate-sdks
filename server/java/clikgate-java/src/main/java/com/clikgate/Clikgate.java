@@ -63,6 +63,8 @@ public final class Clikgate implements AutoCloseable {
   private final Referrals referrals;
   private final Privacy privacy;
   private final People people;
+  private final Customers customers;
+  private final Segments segments;
   private final Installs installs;
   private final Codes codes;
   private final ClickIds clickIds;
@@ -169,6 +171,8 @@ public final class Clikgate implements AutoCloseable {
     this.referrals = new Referrals(core);
     this.privacy = new Privacy(core);
     this.people = new People(core);
+    this.customers = new Customers(core);
+    this.segments = new Segments(core);
     this.installs = new Installs(core);
     this.codes = new Codes(core);
     Core c = core;
@@ -255,6 +259,19 @@ public final class Clikgate implements AutoCloseable {
   /** People: {@code get}, {@code search} and {@code setLabel}. */
   public People people() {
     return people;
+  }
+
+  /**
+   * The Customer Trail, by your customer ID: {@code get}, {@code list}, {@code listPage}, {@code timeline},
+   * {@code setAttributes}, {@code delete} and {@code getDeletion}.
+   */
+  public Customers customers() {
+    return customers;
+  }
+
+  /** Segments: {@code list}, {@code get}, {@code create}, {@code update}, {@code delete}, {@code members}, {@code membersPage} and {@code summary}. */
+  public Segments segments() {
+    return segments;
   }
 
   /** App installs: {@code getByCustomer} and {@code getByInstallation}. */

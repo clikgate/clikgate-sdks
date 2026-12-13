@@ -4,6 +4,10 @@ All notable changes to these artifacts, which are released together. The format 
 
 ## [2.2.0] - unreleased
 
+### Customers and segments
+
+- **Added:** the `Clikgate` bean carries the Customer Trail and segments of `clikgate-java` 2.2.0: `customers()` (`get`, `list`, `listPage`, `timeline`, `setAttributes`, `delete`, `getDeletion`), `segments()` (`list`, `get`, `create`, `update`, `delete`, `members`, `membersPage`, `summary`), `event.asCustomerStatusChange()` and `event.asSegmentMembership()`. Nothing changes in the auto-configuration or the properties.
+
 ### Message signing
 
 - **Added:** message signing of in-app messages on the `Clikgate` bean: on by itself with `CLIKGATE_SIGNING_KEY`, `CLIKGATE_SIGNING_BACKUP_KEY` and `CLIKGATE_SIGNING_TEST_KEY`, or from `clikgate.signing.key`, `backup-key`, `test-key` (secret keys or key vault references), `rules`, `request-key`, `allowed-ips`, `trusted-proxies` and `enabled`.

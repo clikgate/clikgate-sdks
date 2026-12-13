@@ -574,6 +574,50 @@ class ConformanceTest {
     return Collections.singletonMap("items", items);
   }
 
+  @SuppressWarnings("unchecked")
+  private static ListCustomersParams customerQuery(Map<String, Object> q, boolean withCursor) {
+    ListCustomersParams.Builder b = ListCustomersParams.builder()
+        .customerId(str(q, q, "customer_id"))
+        .viewId(str(q, q, "view_id"))
+        .sort(str(q, q, "sort"));
+    if (q.get("limit") != null) b.limit(((Number) q.get("limit")).intValue());
+    if (withCursor) b.cursor(str(q, q, "cursor"));
+    if (q.get("filters") != null) {
+      Map<String, Object> f = map(q.get("filters"));
+      CustomerFilters.Builder fb = CustomerFilters.builder();
+      for (Map.Entry<String, Object> e : f.entrySet()) {
+        Object v = e.getValue();
+        List<String> strings = new ArrayList<>();
+        for (Object o : list(v)) strings.add(String.valueOf(o));
+        String[] arr = strings.toArray(new String[0]);
+        switch (e.getKey()) {
+          case "status": fb.status(arr); break;
+          case "first_channel": fb.firstChannel(arr); break;
+          case "campaign_id": fb.campaignId(arr); break;
+          case "link_id": fb.linkId(arr); break;
+          case "partner_id": fb.partnerId(arr); break;
+          case "referrer_id": fb.referrerId(arr); break;
+          case "platform": fb.platform(arr); break;
+          case "country": fb.country(arr); break;
+          case "referred": fb.referred((Boolean) v); break;
+          case "app_installed": fb.appInstalled((Boolean) v); break;
+          case "segment_id": fb.segmentId((String) v); break;
+          case "first_seen_from": fb.firstSeenFrom((String) v); break;
+          case "first_seen_to": fb.firstSeenTo((String) v); break;
+          case "last_activity_from": fb.lastActivityFrom((String) v); break;
+          case "last_activity_to": fb.lastActivityTo((String) v); break;
+          case "payments_min": fb.paymentsMin(((Number) v).longValue()); break;
+          case "payments_max": fb.paymentsMax(((Number) v).longValue()); break;
+          case "paid_min_minor": fb.paidMinMinor(((Number) v).longValue()); break;
+          case "paid_max_minor": fb.paidMaxMinor(((Number) v).longValue()); break;
+          default: throw new IllegalStateException("runner: unknown filter " + e.getKey());
+        }
+      }
+      b.filters(fb.build());
+    }
+    return b.build();
+  }
+
   private static ListReferralsParams referralQuery(Map<String, Object> a, Map<String, Object> p) {
     ListReferralsParams.Builder b = ListReferralsParams.builder()
         .programId(str(a, p, "program_id"))
@@ -614,6 +658,10 @@ class ConformanceTest {
         return ev.asDeviceChange();
       case "already_referred":
         return ev.asAlreadyReferred();
+      case "customer_status_change":
+        return ev.asCustomerStatusChange();
+      case "segment_membership":
+        return ev.asSegmentMembership();
       default:
         throw new IllegalStateException("runner: unknown accessor " + as);
     }
@@ -762,6 +810,63 @@ class ConformanceTest {
             b.location(str(l, l, "country"), str(l, l, "region"), str(l, l, "city"), str(l, l, "store_id"));
           }
           return client.codes().redeem(b.build(), ro);
+        }
+      case "customers.get":
+        return client.customers().get(str(a, p, "customer_id"), ro);
+      case "customers.list":
+        return items(client.customers().list(customerQuery(map(a.get("params")), false)), a.get("max_items"));
+      case "customers.list_page":
+        return client.customers().listPage(customerQuery(map(a.get("params")), true), ro);
+      case "customers.timeline":
+        {
+          CustomerTimelineParams.Builder b = CustomerTimelineParams.builder();
+          Object before = a.get("before");
+          if (before instanceof java.time.Instant) b.before((java.time.Instant) before);
+          else if (before != null) b.before(String.valueOf(before));
+          Object limit = a.get("limit");
+          if (limit != null) b.limit(((Number) limit).intValue());
+          return client.customers().timeline(str(a, p, "customer_id"), b.build(), ro);
+        }
+      case "customers.set_attributes":
+        return client.customers().setAttributes(str(a, p, "customer_id"), a.get("attributes") == null ? null : map(a.get("attributes")), ro);
+      case "customers.delete":
+        return client.customers().delete(str(a, p, "customer_id"), ro);
+      case "customers.get_deletion":
+        return client.customers().getDeletion(str(a, p, "id"));
+      case "segments.list":
+        return client.segments().list();
+      case "segments.get":
+        return client.segments().get(str(a, p, "id"));
+      case "segments.summary":
+        return client.segments().summary(str(a, p, "id"));
+      case "segments.create":
+        {
+          CreateSegmentParams.Builder b = CreateSegmentParams.builder().description(str(a, p, "description"));
+          String name = str(a, p, "name");
+          if (name != null) b.name(name);
+          if (a.get("rules") != null) b.rules(map(a.get("rules")));
+          return client.segments().create(b.build(), ro);
+        }
+      case "segments.update":
+        {
+          UpdateSegmentParams.Builder b = UpdateSegmentParams.builder();
+          if (a.containsKey("name")) b.name(str(a, p, "name"));
+          if (a.containsKey("description")) b.description(str(a, p, "description"));
+          if (a.containsKey("rules")) b.rules(map(a.get("rules")));
+          return client.segments().update(str(a, p, "id"), b.build(), ro);
+        }
+      case "segments.delete":
+        client.segments().delete(str(a, p, "id"));
+        return null;
+      case "segments.members":
+        {
+          Object limit = a.get("limit");
+          return items(client.segments().members(str(a, p, "id"), limit == null ? null : ((Number) limit).intValue()), a.get("max_items"));
+        }
+      case "segments.members_page":
+        {
+          Object limit = a.get("limit");
+          return client.segments().membersPage(str(a, p, "id"), limit == null ? null : ((Number) limit).intValue(), str(a, p, "starting_after"));
         }
       case "webhooks.typed":
         {

@@ -42,6 +42,8 @@ class ClikgateAutoConfigurationTest {
           assertThat(c.referrals()).isNotNull();
           assertThat(c.privacy()).isNotNull();
           assertThat(c.people()).isNotNull();
+          assertThat(c.customers()).isNotNull();
+          assertThat(c.segments()).isNotNull();
           assertThat(c.installs()).isNotNull();
           assertThat(c.codes()).isNotNull();
           assertThat(c.links()).isNotNull();

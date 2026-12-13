@@ -1,0 +1,192 @@
+package com.clikgate;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import com.clikgate.exception.InvalidRequestException;
+import com.clikgate.exception.NotFoundException;
+import com.clikgate.internal.Json;
+import com.clikgate.model.Customer;
+import com.clikgate.model.CustomerDeletion;
+import com.clikgate.model.CustomerStatusChange;
+import com.clikgate.model.EventType;
+import com.clikgate.model.SegmentMember;
+import com.clikgate.model.SegmentMembership;
+import com.clikgate.model.WebhookEvent;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import org.junit.jupiter.api.Test;
+
+class CustomersTest {
+  private static final String CUSTOMER_ID = "CUS-77-secret";
+  private static final String CUSTOMER =
+      "{\"object\":\"customer\",\"id\":\"ctm_1\",\"customer_id\":\"" + CUSTOMER_ID + "\",\"customer_id_verified\":true,"
+          + "\"first_arrived_from\":{\"channel\":\"instagram\",\"campaign_id\":null,\"link_id\":\"lnk_1\",\"partner_id\":null},\"referred\":false,"
+          + "\"confirmed_payments\":3,\"paid_so_far\":{\"amount_minor\":4500000,\"currency\":\"NGN\"},\"goals_reached\":2,"
+          + "\"status\":{\"key\":\"repeat\",\"name\":\"Repeat\",\"changed_at\":null},\"segments\":[{\"id\":\"seg_1\",\"name\":\"A\"}],"
+          + "\"attributes\":{\"plan\":\"gold\"},\"livemode\":false}";
+
+  private static Clikgate client(TypedSurfaceTest.Scripted t) {
+    return Clikgate.builder().apiKey("cg_test_unit000000000000").transport(t).privateMode(PrivateMode.OFF).maxRetries(0).shutdownHooks(false).build();
+  }
+
+  @Test
+  void customerIdsGoInTheBodyNeverInTheUrl() throws Exception {
+    TypedSurfaceTest.Scripted t = new TypedSurfaceTest.Scripted()
+        .then(200, CUSTOMER)
+        .then(200, "{\"object\":\"customer_timeline\",\"customer\":\"ctm_1\",\"data\":[],\"has_more\":false,\"next_cursor\":null}")
+        .then(200, CUSTOMER)
+        .then(201, "{\"object\":\"customer_deletion\",\"id\":\"ctd_1\",\"status\":\"done\",\"removed\":{}}");
+    Clikgate c = client(t);
+    Customer customer = c.customers().get(CUSTOMER_ID);
+    assertEquals("repeat", customer.getStatus().getKey());
+    assertEquals(4500000L, customer.getPaidSoFar().getAmountMinor());
+    assertEquals("instagram", customer.getFirstArrivedFrom().getChannel());
+    assertEquals("seg_1", customer.getSegments().get(0).getId());
+    assertEquals(CUSTOMER_ID, customer.getCustomerId());
+    c.customers().timeline(CUSTOMER_ID, CustomerTimelineParams.builder().before(Instant.parse("2026-10-26T11:00:00Z")).limit(20).build());
+    Map<String, Object> attributes = new LinkedHashMap<>();
+    attributes.put("plan", "gold");
+    attributes.put("trial_source", null);
+    c.customers().setAttributes(CUSTOMER_ID, attributes);
+    CustomerDeletion deletion = c.customers().delete(CUSTOMER_ID);
+    assertEquals("ctd_1", deletion.getId());
+    List<String> paths = new ArrayList<>();
+    for (int i = 0; i < 4; i++) {
+      assertEquals("POST", t.requests.get(i).getMethod());
+      assertFalse(t.requests.get(i).getUrl().contains(CUSTOMER_ID));
+      assertFalse(t.requests.get(i).getUrl().contains("?"));
+      assertEquals(CUSTOMER_ID, t.body(i).get("customer_id"));
+      assertNotNull(t.requests.get(i).getHeaders().get("Idempotency-Key"));
+      paths.add(t.path(i));
+    }
+    assertEquals(Arrays.asList("/v1/customers/lookup", "/v1/customers/timeline", "/v1/customers/attributes", "/v1/customer-deletions"), paths);
+    assertEquals("2026-10-26T11:00:00Z", t.body(1).get("before"));
+    assertEquals(20, ((Number) t.body(1).get("limit")).intValue());
+    @SuppressWarnings("unchecked")
+    Map<String, Object> sent = (Map<String, Object>) t.body(2).get("attributes");
+    assertTrue(sent.containsKey("trial_source"));
+    assertNull(sent.get("trial_source"));
+  }
+
+  @Test
+  void localChecksNameTheArgumentNeverTheValue() {
+    TypedSurfaceTest.Scripted t = new TypedSurfaceTest.Scripted();
+    Clikgate c = client(t);
+    InvalidRequestException e = assertThrows(InvalidRequestException.class, () -> c.customers().get(""));
+    assertEquals("customer_id", e.getParam());
+    assertEquals("invalid_argument", e.getCode());
+    e = assertThrows(InvalidRequestException.class, () -> c.customers().setAttributes(CUSTOMER_ID, null));
+    assertEquals("attributes", e.getParam());
+    assertFalse(e.getMessage().contains(CUSTOMER_ID));
+    assertEquals("deletion_id", assertThrows(InvalidRequestException.class, () -> c.customers().getDeletion("")).getParam());
+    assertEquals("segment_id", assertThrows(InvalidRequestException.class, () -> c.segments().get("")).getParam());
+    assertEquals("segment_id", assertThrows(InvalidRequestException.class, () -> c.segments().members("")).getParam());
+    assertEquals("rules", assertThrows(InvalidRequestException.class, () -> c.segments().create(CreateSegmentParams.builder().name("A").build())).getParam());
+    assertEquals("name", assertThrows(InvalidRequestException.class, () -> c.segments().create(CreateSegmentParams.builder().rules(Collections.<String, Object>emptyMap()).build())).getParam());
+    assertTrue(t.requests.isEmpty());
+  }
+
+  @Test
+  void notFoundNeverCarriesTheId() {
+    TypedSurfaceTest.Scripted t = new TypedSurfaceTest.Scripted()
+        .then(404, "{\"error\":{\"type\":\"not_found\",\"code\":\"customer_not_found\",\"message\":\"No customer with this customer ID.\",\"param\":\"customer_id\",\"request_id\":\"req_1\"}}");
+    NotFoundException e = assertThrows(NotFoundException.class, () -> client(t).customers().get(CUSTOMER_ID));
+    assertEquals("customer_not_found", e.getCode());
+    assertFalse(e.getMessage().contains(CUSTOMER_ID));
+    assertFalse(String.valueOf(e).contains(CUSTOMER_ID));
+  }
+
+  @Test
+  void listPagesWithTheBodyCursorAndKeepsTheFilters() throws Exception {
+    TypedSurfaceTest.Scripted t = new TypedSurfaceTest.Scripted()
+        .then(200, "{\"object\":\"list\",\"data\":[{\"id\":\"ctm_1\"}],\"has_more\":true,\"next_cursor\":\"c2\",\"columns\":[],\"private_mode\":false}")
+        .then(200, "{\"object\":\"list\",\"data\":[{\"id\":\"ctm_2\"}],\"has_more\":false,\"next_cursor\":null,\"columns\":[],\"private_mode\":false}");
+    ListCustomersParams params = ListCustomersParams.builder()
+        .filters(CustomerFilters.builder().status("repeat").appInstalled(false).firstSeenFrom(LocalDate.of(2026, 9, 1)).build())
+        .sort("-paid_minor")
+        .build();
+    List<String> ids = new ArrayList<>();
+    for (Customer x : client(t).customers().list(params)) {
+      ids.add(x.getId());
+    }
+    assertEquals(Arrays.asList("ctm_1", "ctm_2"), ids);
+    Map<String, Object> second = t.body(1);
+    assertEquals("c2", second.get("cursor"));
+    assertEquals("-paid_minor", second.get("sort"));
+    @SuppressWarnings("unchecked")
+    Map<String, Object> filters = (Map<String, Object>) second.get("filters");
+    assertEquals(Collections.singletonList("repeat"), filters.get("status"));
+    assertEquals(Boolean.FALSE, filters.get("app_installed"));
+    assertEquals("2026-09-01", filters.get("first_seen_from"));
+    assertFalse(t.requests.get(0).getHeaders().get("Idempotency-Key").equals(t.requests.get(1).getHeaders().get("Idempotency-Key")));
+  }
+
+  @Test
+  void segmentsCreateUpdateDeleteMembersAndSummary() throws Exception {
+    String seg = "{\"object\":\"segment\",\"id\":\"seg_1\",\"name\":\"A\",\"rules\":{\"match\":\"all\",\"conditions\":[]},\"size\":null,\"size_text\":\"Fewer than 10\"}";
+    TypedSurfaceTest.Scripted t = new TypedSurfaceTest.Scripted()
+        .then(201, seg)
+        .then(200, seg)
+        .then(204, "")
+        .then(200, "{\"object\":\"list\",\"data\":[{\"customer\":\"ctm_1\"}],\"has_more\":true,\"next_cursor\":\"ctm_1\",\"total\":2}")
+        .then(200, "{\"object\":\"list\",\"data\":[{\"customer\":\"ctm_2\"}],\"has_more\":false,\"next_cursor\":null,\"total\":2}")
+        .then(200, "{\"object\":\"segment_page\",\"segment\":" + seg + ",\"sample\":[]}")
+        .then(200, "{\"object\":\"list\",\"data\":[" + seg + "],\"limit\":20,\"used\":1}");
+    Clikgate c = client(t);
+    Map<String, Object> rules = new LinkedHashMap<>();
+    rules.put("match", "all");
+    rules.put("conditions", new ArrayList<Object>());
+    assertNull(c.segments().create(CreateSegmentParams.builder().name("A").rules(rules).build()).getSize());
+    c.segments().update("seg_1", UpdateSegmentParams.builder().description(null).build());
+    c.segments().delete("seg_1");
+    List<String> members = new ArrayList<>();
+    for (SegmentMember m : c.segments().members("seg_1", 1)) {
+      members.add(m.getCustomer());
+    }
+    assertEquals(Arrays.asList("ctm_1", "ctm_2"), members);
+    assertEquals("seg_1", c.segments().summary("seg_1").getSegment().getId());
+    assertEquals(1L, c.segments().list().getUsed());
+    assertEquals("{\"description\":null}", new String(t.requests.get(1).getBody(), "UTF-8"));
+    assertEquals("PATCH", t.requests.get(1).getMethod());
+    assertEquals("DELETE", t.requests.get(2).getMethod());
+    assertTrue(t.path(4).endsWith("/v1/segments/seg_1/members?limit=1&starting_after=ctm_1"));
+  }
+
+  @SuppressWarnings("unchecked")
+  private static WebhookEvent event(String type, String object) throws Exception {
+    return new WebhookEvent((Map<String, Object>) Json.parse("{\"id\":\"evt_1\",\"object\":\"event\",\"type\":\"" + type + "\",\"data\":{\"object\":" + object + "}}"));
+  }
+
+  @Test
+  void webhookAccessorsForCustomerAndSegmentEvents() throws Exception {
+    WebhookEvent change = event(EventType.CUSTOMER_STATUS_CHANGED,
+        "{\"object\":\"customer_status_change\",\"customer_id\":null,\"status\":\"inactive\",\"previous_status\":\"repeat\",\"occurred_at\":\"2026-10-26T11:00:00Z\",\"livemode\":false}");
+    CustomerStatusChange s = change.asCustomerStatusChange();
+    assertEquals("inactive", s.getStatus());
+    assertEquals("repeat", s.getPreviousStatus());
+    assertNull(s.getCustomerId());
+    assertNull(change.asSegmentMembership());
+    for (String type : Arrays.asList(EventType.SEGMENT_ENTERED, EventType.SEGMENT_LEFT)) {
+      WebhookEvent ev = event(type, "{\"object\":\"segment_membership\",\"customer_id\":\"CUS-1\",\"segment_id\":\"seg_1\",\"occurred_at\":\"2026-10-26T11:00:00Z\"}");
+      SegmentMembership m = ev.asSegmentMembership();
+      assertEquals("seg_1", m.getSegmentId());
+      assertEquals("CUS-1", m.getCustomerId());
+      assertNull(ev.asCustomerStatusChange());
+    }
+    assertNull(event("segment.recounted", "{\"object\":\"segment\"}").asSegmentMembership());
+    assertNull(event(EventType.CUSTOMER_STATUS_CHANGED, "\"nope\"").asCustomerStatusChange());
+    assertTrue(EventType.ALL.contains("inapp_message.published"));
+    assertEquals(104, EventType.ALL.size());
+  }
+}
