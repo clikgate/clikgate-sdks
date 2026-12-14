@@ -1,0 +1,135 @@
+# Release the Go SDK (server/go, module github.com/clikgate/clikgate-go) with a CycloneDX SBOM attached to the
+# GitHub release.
+#
+# Tags. The release tag is server-go-v<semver>, like every other server SDK (server-<lang>-v<semver>). The Go
+# module form server/go/v<semver> is accepted too; it is the tag the Go toolchain itself would look for if the
+# module path were this repository's subdirectory (github.com/clikgate/clikgate-sdks/server/go).
+#
+# How Go users get the release. A Go module is published as its source: there is no registry upload. The module
+# path is github.com/clikgate/clikgate-go, so `go get` and the Go module proxy read the repository
+# github.com/clikgate/clikgate-go and its tags v<semver>. The publish job copies server/go (with its history,
+# through `git subtree split`) to that repository and tags it v<semver>; the proxy and pkg.go.dev pick the tag up
+# on the first `go get`. It needs the secret GO_MODULE_DEPLOY_KEY (an SSH deploy key with write access to
+# clikgate/clikgate-go) in the environment go-module.
+# The SBOM is attached to the GitHub release in this repository.
+name: server-go-release
+
+on:
+  push:
+    tags: ["server-go-v*", "server/go/v*"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: server-go-release
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: server/go
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: stable
+          cache-dependency-path: server/go/internal/frameworktest/go.sum
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+      - name: The tag's version is the SDK's Version constant
+        id: version
+        run: |
+          tag="$GITHUB_REF_NAME"
+          v="${tag#server-go-v}"
+          v="${v#server/go/v}"
+          if ! printf '%s' "$v" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+([-+][0-9A-Za-z.-]+)?$'; then
+            echo "tag $tag does not hold a semantic version"; exit 1
+          fi
+          if ! grep -Eq "^const Version = \"$v\"$" version.go; then
+            echo "version.go does not say Version = \"$v\""; exit 1
+          fi
+          echo "version=$v" >> "$GITHUB_OUTPUT"
+      - name: gofmt, vet, staticcheck, govulncheck, go mod verify
+        run: |
+          test -z "$(gofmt -l .)"
+          go mod verify
+          if grep -q '^require' go.mod; then echo "server/go/go.mod must have no require lines"; exit 1; fi
+          go vet ./...
+          go run honnef.co/go/tools/cmd/staticcheck@v0.8.2 ./...
+          go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./...
+      - name: Unit tests (race detector) and the secret scan of their output
+        run: |
+          go test -race -count=1 -v ./... 2>&1 | tee go-test-output.txt
+          go run ./internal/conformance -scan-file go-test-output.txt
+      - name: Conformance suite
+        run: go run ./internal/conformance
+      - name: Framework tests
+        working-directory: server/go/internal/frameworktest
+        run: go test -race -count=1 ./...
+      - name: Release scan (fails the release on internal comments, TODO notes, debug code, internal or staff URLs)
+        run: git ls-files -z . ':!:internal/frameworktest' ':!:*_test.go' | xargs -0 node ../scripts/scan-package.mjs
+      - name: CycloneDX SBOM (the module and the Go standard library; the module has no other dependencies)
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          go run github.com/CycloneDX/cyclonedx-gomod/cmd/cyclonedx-gomod@v1.9.0 mod -json -std -output-version 1.6 -output sbom.raw.json .
+          # cyclonedx-gomod reads the version from a git tag in the module's own form; set it from the release tag
+          jq --arg v "v$VERSION" '.metadata.component.version = $v' sbom.raw.json > "clikgate-go-$VERSION.cdx.json"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: sbom
+          path: server/go/clikgate-go-${{ steps.version.outputs.version }}.cdx.json
+          if-no-files-found: error
+
+  publish:
+    needs: verify
+    runs-on: ubuntu-latest
+    environment: go-module
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # git subtree split needs the history
+      - name: Copy server/go to github.com/clikgate/clikgate-go and tag v<semver>
+        env:
+          VERSION: ${{ needs.verify.outputs.version }}
+          DEPLOY_KEY: ${{ secrets.GO_MODULE_DEPLOY_KEY }}
+        run: |
+          if [ -z "$DEPLOY_KEY" ]; then echo "the secret GO_MODULE_DEPLOY_KEY is not set"; exit 1; fi
+          mkdir -p ~/.ssh
+          printf '%s\n' "$DEPLOY_KEY" > ~/.ssh/go_module_key
+          chmod 600 ~/.ssh/go_module_key
+          ssh-keyscan github.com >> ~/.ssh/known_hosts
+          export GIT_SSH_COMMAND="ssh -i ~/.ssh/go_module_key -o IdentitiesOnly=yes"
+          git config user.name "clikgate-admin"
+          git config user.email "348139953+clikgate-admin@users.noreply.github.com" # the annotated tag's author
+          # server/go's own history. The split is the same every time, so each release is a fast-forward of the
+          # module repository's main. internal/frameworktest comes along but has its own go.mod, so Go leaves it out
+          # of the module users download.
+          git subtree split --prefix=server/go -b go-module
+          git tag -a "v$VERSION" -m "clikgate-go v$VERSION" go-module
+          git push git@github.com:clikgate/clikgate-go.git "go-module:refs/heads/main" "refs/tags/v$VERSION"
+
+  release:
+    needs: [verify, publish]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # attach the SBOM to the GitHub release
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: sbom
+      - name: GitHub release with the SBOM
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.verify.outputs.version }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" --title "clikgate-go $VERSION" \
+            --notes "See server/go/CHANGELOG.md. Go users: go get github.com/clikgate/clikgate-go@v$VERSION" \
+            "clikgate-go-$VERSION.cdx.json"

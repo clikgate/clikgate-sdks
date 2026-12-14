@@ -1,0 +1,123 @@
+# Server SDK for Go (server/go): format, vet, staticcheck, govulncheck and coverage, then the unit tests, the
+# framework tests (a separate module with chi and gorilla/mux), the examples and the cross-language conformance
+# suite on the minimum Go (1.22) and the two newest stable releases, on Linux and Windows.
+# setup-go resolves "stable" and "oldstable" to the two newest Go releases when the job runs.
+# The race detector runs on Linux only: on Windows it needs cgo and a C compiler, which the hosted runners don't
+# promise for every Go line in the matrix, so the Windows jobs run the same tests without -race.
+name: server-go
+
+on:
+  push:
+    branches: [main]
+    paths: ["server/go/**", "server/conformance/**", "server/scripts/**", "server/SPEC.md", ".github/workflows/server-go.yml"]
+  pull_request:
+    paths: ["server/go/**", "server/conformance/**", "server/scripts/**", "server/SPEC.md", ".github/workflows/server-go.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: server-go-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  static:
+    name: format, vet, staticcheck, govulncheck, coverage
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: server/go
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: stable
+          # the SDK module has no dependencies (no go.sum); the framework test module has the only one
+          cache-dependency-path: server/go/internal/frameworktest/go.sum
+      # the release scan and the conformance case check need Node 18+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+      - name: gofmt
+        run: |
+          unformatted="$(gofmt -l .)"
+          if [ -n "$unformatted" ]; then
+            echo "These files need gofmt:"
+            echo "$unformatted"
+            exit 1
+          fi
+      - name: go mod verify (the SDK and the framework test module)
+        run: |
+          go mod verify
+          (cd internal/frameworktest && go mod verify)
+      - name: No dependencies in the SDK module (standard library only)
+        run: |
+          if grep -q '^require' go.mod; then echo "server/go/go.mod must have no require lines"; exit 1; fi
+      - run: go vet ./...
+      - name: staticcheck
+        run: go run honnef.co/go/tools/cmd/staticcheck@v0.8.2 ./...
+      - name: govulncheck
+        run: go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./...
+      - name: Coverage (summary in the job summary)
+        run: |
+          go test -count=1 -coverprofile="$RUNNER_TEMP/cover.out" ./... | tee "$RUNNER_TEMP/cover.txt"
+          {
+            echo "## Go SDK test coverage"
+            echo
+            echo '```'
+            grep -E '^(ok|FAIL|\?)' "$RUNNER_TEMP/cover.txt" || true
+            echo
+            go tool cover -func="$RUNNER_TEMP/cover.out" | tail -n 1
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Conformance cases are up to date
+        run: node ../conformance/tools/build-cases.mjs --check
+      - name: Release scan rules work (self-test)
+        run: node ../scripts/scan-package.mjs --self-test
+      - name: Release scan of the module's published files (no internal comments, TODO notes, debug code, internal or staff URLs)
+        run: git ls-files -z . ':!:internal/frameworktest' ':!:*_test.go' | xargs -0 node ../scripts/scan-package.mjs
+
+  test:
+    name: test (go ${{ matrix.go }}, ${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        go: ["1.22", oldstable, stable]
+    defaults:
+      run:
+        working-directory: server/go
+        shell: bash
+    env:
+      # -race on Linux only (see the note at the top)
+      RACE: ${{ matrix.os == 'ubuntu-latest' && 'yes' || '' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: ${{ matrix.go }}
+          cache-dependency-path: server/go/internal/frameworktest/go.sum
+      # the conformance mock server needs Node 18+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+      - run: go version
+      - name: Unit tests (output saved for the secret scan)
+        run: go test ${RACE:+-race} -count=1 -v ./... 2>&1 | tee go-test-output.txt
+      - name: No secrets in the test output (API keys, webhook secrets, click IDs, hashed identifiers, tokens)
+        run: go run ./internal/conformance -scan-file go-test-output.txt
+      - name: Conformance suite (all cases, mock server; also scans what the SDK logged and reported)
+        run: go run ./internal/conformance
+      - name: Framework tests (chi, gorilla/mux; a separate module)
+        working-directory: server/go/internal/frameworktest
+        run: go test ${RACE:+-race} -count=1 ./...
+      # The examples are part of the module, so `go test ./...` above already compiles them and runs their tests;
+      # this builds every example program as a binary too.
+      - name: The examples build
+        if: hashFiles('server/go/examples/**/*.go') != ''
+        run: |
+          mkdir -p "$RUNNER_TEMP/examples"
+          go vet ./examples/...
+          go build -o "$RUNNER_TEMP/examples/" ./examples/...

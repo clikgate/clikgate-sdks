@@ -39,7 +39,7 @@ export const ALLOWED_PATHS = [
 ];
 
 /** Server SDK reference pages that must link to the identify-users guide. */
-export const SDK_PAGES = ['node', 'python', 'php', 'php-laravel', 'java', 'java-spring-boot-starter', 'dotnet'].map((d) => `server/${d}/README.md`);
+export const SDK_PAGES = ['node', 'python', 'php', 'php-laravel', 'java', 'java-spring-boot-starter', 'dotnet', 'go'].map((d) => `server/${d}/README.md`);
 const IDENTIFY_LINK = 'clikgate.com/docs/identify-users';
 
 export function allowedPath(path) {
