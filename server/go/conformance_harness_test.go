@@ -27,6 +27,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/clikgate/clikgate-go/internal/logscan"
 )
 
 // harnessCalls are the step calls this runner knows.
@@ -410,6 +412,7 @@ func runCase(c harnessCase) ([]string, error) {
 	unused := len(r.api.responses)
 	r.api.mu.Unlock()
 	failures = append(failures, r.judge(recorded)...)
+	failures = append(failures, r.scanForSecrets()...)
 	if unused > 0 {
 		failures = append(failures, fmt.Sprintf("%d scripted responses were never requested", unused))
 	}
@@ -552,6 +555,20 @@ func (r *run) judge(recorded []recordedRequest) []string {
 				f = append(f, fmt.Sprintf("logs or on_error contain logs_exclude[%d]", i))
 			}
 		}
+	}
+	return f
+}
+
+// scanForSecrets checks what the client logged and reported (OnError) for secrets: API keys, webhook secrets,
+// click IDs, hashed identifiers, identity tokens, … (internal/logscan). Findings name the rule, never the value.
+func (r *run) scanForSecrets() []string {
+	r.mu.Lock()
+	onErr, _ := json.Marshal(r.onError)
+	text := strings.Join(r.lines, "\n") + "\n" + string(onErr)
+	r.mu.Unlock()
+	var f []string
+	for _, finding := range logscan.Scan("logs", text, nil) {
+		f = append(f, fmt.Sprintf("log scan: %s in the logs or on_error (line %d)", finding.Rule, finding.Line))
 	}
 	return f
 }
