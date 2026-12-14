@@ -112,7 +112,7 @@ const config = (over = {}) => ({
     { key: 'loan_disbursed', value_mode: 'required', default_currency: 'NGN' },
     { key: 'order_paid', value_mode: 'optional', default_currency: 'NGN' },
   ],
-  minimum_sdk_versions: { node: '1.0.0', python: '1.0.0', php: '1.0.0', java: '1.0.0', dotnet: '1.0.0' },
+  minimum_sdk_versions: { node: '1.0.0', python: '1.0.0', php: '1.0.0', java: '1.0.0', dotnet: '1.0.0', go: '1.0.0' },
   ...over,
 });
 const err = (status, type, code, message, param = null, request_id = 'req_01JCK8Z9V7Q4M2N6P8R0S2T4RQ', extra = {}) => ({
@@ -544,7 +544,7 @@ add('money', 'Money is always a decimal string on the wire (SPEC 8)', [
   fmt('decimal.integer', { $decimal: '2000000' }, { value: '2000000' }),
   fmt('decimal.exponent', { $decimal: '1E+3' }, { value: '1000' }, { languages: ['python', 'java', 'dotnet'] }),
   fmt('decimal.negative', { $decimal: '-1.50' }, invalid),
-  fmt('bigint', { $bigint: '9007199254740993' }, { value: '9007199254740993' }, { languages: ['node', 'python', 'java', 'php'] }),
+  fmt('bigint', { $bigint: '9007199254740993' }, { value: '9007199254740993' }, { languages: ['node', 'python', 'java', 'php', 'go'] }),
   fmt('float.node', { $float: 1500.5 }, { value: '1500.5' }, { languages: ['node'], warnings: ['inexact_number'] }),
   fmt('float.node.tenth', { $float: 0.1 }, { value: '0.1' }, { languages: ['node'], warnings: ['inexact_number'] }),
   fmt('float.node.large', { $float: 1e21 }, { value: '1000000000000000000000' }, { languages: ['node'], warnings: ['inexact_number'] }),
@@ -1489,7 +1489,7 @@ add('private_mode', 'Server SDK config and the private-mode guard (SPEC 12)', [
     id: 'private_mode.auto.minimum_version',
     description: 'Below the minimum SDK version: one warning per client',
     client: auto,
-    responses: [ok(config({ minimum_sdk_versions: { node: '99.0.0', python: '99.0.0', php: '99.0.0', java: '99.0.0', dotnet: '99.0.0' } })), created, created],
+    responses: [ok(config({ minimum_sdk_versions: { node: '99.0.0', python: '99.0.0', php: '99.0.0', java: '99.0.0', dotnet: '99.0.0', go: '99.0.0' } })), created, created],
     steps: [send, { call: 'goals.send', args: { key: 'account_opened', reference: 'APP-2' } }],
     expect: { requests: [CONFIG_GET, GOAL_POST, GOAL_POST], warnings: ['sdk_below_minimum_version'] },
   },

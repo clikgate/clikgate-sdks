@@ -18,7 +18,7 @@
       "properties": {
         "id": { "type": "string", "pattern": "^[a-z0-9_.-]+$" },
         "description": { "type": "string" },
-        "languages": { "type": "array", "items": { "enum": ["node", "python", "php", "java", "dotnet"] } },
+        "languages": { "type": "array", "items": { "enum": ["node", "python", "php", "java", "dotnet", "go"] } },
         "client": {
           "type": "object",
           "additionalProperties": false,

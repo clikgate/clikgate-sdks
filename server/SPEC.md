@@ -55,6 +55,7 @@ Contents:
 | PHP | `clikgate/clikgate-php` (+ `clikgate/clikgate-laravel`) | `server/php/`, `server/php-laravel/` | PHP 8.1 | `php` | `php` |
 | Java / Kotlin | `com.clikgate:clikgate-java` (+ `clikgate-spring-boot-starter`) | `server/java/`, `server/java-spring-boot-starter/` | Java 8 (bytecode 52) | `java` | `java` |
 | C# / .NET | `Clikgate` (+ `Clikgate.AspNetCore`) | `server/dotnet/` | .NET Standard 2.0 and .NET 8 | `dotnet` | `dotnet` |
+| Go | `github.com/clikgate/clikgate-go` | `server/go/` | Go 1.22 | `go` | `go` |
 
 - Licence: MIT, everywhere.
 - Runtime dependencies:
@@ -63,6 +64,7 @@ Contents:
   - PHP: PSR interfaces + `php-http/discovery`.
   - Java: Jackson databind only (declared, not shaded).
   - .NET: none on .NET 8; `System.Text.Json` on .NET Standard 2.0.
+  - Go: none (standard library only).
 - One client per process. Clients MUST be safe to share between threads, requests and async tasks. The docs say "create one client and reuse it".
 
 ## 2. Naming per language
@@ -135,10 +137,10 @@ Every request carries these headers:
 
   - `<runtime version>` has no leading `v`. For Java it is `java.version`; for .NET, `Environment.Version`.
   - **Sanitising (required by the backend parser):** `<sdk version>` and `<runtime version>` MUST match `^[0-9][0-9A-Za-z.+-]{0,39}$`. Replace any other character with `-` and truncate to 40 characters, so Java `1.8.0_402` becomes `1.8.0-402`. The backend keeps `sdk`, `sdk_version`, `runtime` and `runtime_version` (shown in Developers › SDKs and `GET /v1/developers/sdks`, with `latest_version`, `update_available` and `below_minimum`). A runtime version that fails the regex is silently stored as part of the runtime name.
-  - The runtime token is the lowercase SDK token (`node`, `python`, `php`, `java`, `dotnet`), never `.NET` or `OpenJDK`.
+  - The runtime token is the lowercase SDK token (`node`, `python`, `php`, `java`, `dotnet`, `go`), never `.NET` or `OpenJDK`.
   - `<os>` is lowercase: `linux`, `darwin`, `windows`, `freebsd`, … (Node `win32` becomes `windows`).
   - `<arch>` is normalised to `x64`, `arm64`, `x86` or `arm`. Anything else is passed through, lowercased, with spaces removed.
-  - Regex the conformance judge enforces: `^clikgate-(node|python|php|java|dotnet)/(\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?) \(([a-z]+) ([0-9][0-9A-Za-z.+-]{0,39}); ([^ ]+) ([^)]+)\)( .*)?$`.
+  - Regex the conformance judge enforces: `^clikgate-(node|python|php|java|dotnet|go)/(\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?) \(([a-z]+) ([0-9][0-9A-Za-z.+-]{0,39}); ([^ ]+) ([^)]+)\)( .*)?$`.
   - SDKs MAY append ` <framework>/<version>` after the closing parenthesis (for example ` express/5.3.0`), but only when the add-on knows it cheaply. The backend ignores anything after `)`.
 - **JSON bodies:**
   - UTF-8.
