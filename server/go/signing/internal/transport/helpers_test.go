@@ -252,6 +252,7 @@ type logLines struct {
 }
 
 func (l *logLines) Write(p []byte) (int, error) {
+	_, _ = collected.Write(p)
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	return l.buf.Write(p)

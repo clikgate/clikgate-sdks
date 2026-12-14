@@ -97,6 +97,7 @@ type logBuffer struct {
 }
 
 func (b *logBuffer) Write(p []byte) (int, error) {
+	_, _ = collected.Write(p)
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	return b.buf.Write(p)

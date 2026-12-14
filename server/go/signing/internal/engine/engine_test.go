@@ -39,6 +39,7 @@ type memoryLogger struct {
 }
 
 func (l *memoryLogger) add(level, message string, fields Fields) {
+	collected.Add(fmt.Sprintf("%s %s %v", level, message, fields))
 	code, _ := fields["code"].(string)
 	l.lines = append(l.lines, logLine{level: level, message: message, code: code})
 }
