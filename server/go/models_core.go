@@ -90,6 +90,20 @@ type Conversion struct {
 	Goal                string         `json:"goal"`
 	Metadata            map[string]any `json:"metadata"`
 	Livemode            bool           `json:"livemode"`
+	// Source and Trust say where the conversion came from and how far it is trusted.
+	Source string `json:"source"`
+	Trust  string `json:"trust"`
+	// Link and Campaign are the attributed link and campaign, or nil.
+	Link     *ObjectRef `json:"link"`
+	Campaign *ObjectRef `json:"campaign"`
+	// FirstForClick and IsFirstCustomer are nil when not known.
+	FirstForClick   *bool  `json:"first_for_click"`
+	IsFirstCustomer *bool  `json:"is_first_customer"`
+	InstallationID  string `json:"installation_id"`
+	ClickedAt       string `json:"clicked_at"`
+	OccurredAt      string `json:"occurred_at"`
+	ReceivedAt      string `json:"received_at"`
+	CreatedAt       string `json:"created_at"`
 }
 
 func (m *Conversion) UnmarshalJSON(b []byte) error {
@@ -114,60 +128,4 @@ func (m *Conversion) AsGoalEvent() *GoalEvent {
 		return nil
 	}
 	return &g
-}
-
-// Link is a short link. Metadata is your own data on the link.
-type Link struct {
-	rawObject
-	Object            string         `json:"object"`
-	ID                string         `json:"id"`
-	ShortURL          string         `json:"short_url"`
-	DestinationURL    string         `json:"destination_url"`
-	Domain            string         `json:"domain"`
-	Key               string         `json:"key"`
-	Status            string         `json:"status"`
-	ExternalReference string         `json:"external_reference"`
-	Metadata          map[string]any `json:"metadata"`
-	DomainBadge       string         `json:"domain_badge"`
-	Locked            bool           `json:"locked"`
-	LockedBy          string         `json:"locked_by"`
-	LockedAt          string         `json:"locked_at"`
-	Warnings          []LinkWarning  `json:"warnings"`
-	ExpiresAt         string         `json:"expires_at"`
-	CreatedAt         string         `json:"created_at"`
-	Livemode          bool           `json:"livemode"`
-}
-
-// LinkWarning is a warning about a link (no_preview, …).
-type LinkWarning struct {
-	Code    string `json:"code"`
-	Message string `json:"message"`
-	Param   string `json:"param"`
-}
-
-func (m *Link) UnmarshalJSON(b []byte) error {
-	type plain Link
-	return readModel(b, (*plain)(m), &m.rawObject)
-}
-func (m Link) MarshalJSON() ([]byte, error) {
-	type plain Link
-	return writeModel(m.rawObject, plain(m))
-}
-
-// Click is one click on a link.
-type Click struct {
-	rawObject
-	Object   string `json:"object"`
-	ID       string `json:"id"`
-	LinkID   string `json:"link_id"`
-	Livemode bool   `json:"livemode"`
-}
-
-func (m *Click) UnmarshalJSON(b []byte) error {
-	type plain Click
-	return readModel(b, (*plain)(m), &m.rawObject)
-}
-func (m Click) MarshalJSON() ([]byte, error) {
-	type plain Click
-	return writeModel(m.rawObject, plain(m))
 }
