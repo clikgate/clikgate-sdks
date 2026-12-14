@@ -366,7 +366,7 @@ func TestReferrersRequests(t *testing.T) {
 	if !strings.Contains(string(out), `"created":true`) || !strings.Contains(string(out), `"quality_score":0.875`) {
 		t.Errorf("the marshalled referrer must keep the wire fields and add created")
 	}
-	again, err := c.Referrals.GetOrCreateDefaultReferrer(ctx, GetOrCreateReferrerParams{CustomerID: "user-42", AppID: "app_1"})
+	again, err := c.Referrals.GetOrCreateDefaultReferrer(ctx, GetOrCreateReferrerParams{CustomerID: "user-42", AppID: String("app_1")})
 	if err != nil || again.Created == nil || *again.Created {
 		t.Fatalf("a 200 must give created false")
 	}

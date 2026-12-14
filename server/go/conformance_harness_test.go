@@ -270,18 +270,7 @@ func TestConformanceCases(t *testing.T) {
 	t.Logf("conformance cases run in-package: %d (skipped: %d, other areas or not expressible in Go)", ran, skipped)
 }
 
-// notForGo lists cases that can't apply to Go as written, with the reason.
-var notForGo = map[string]string{
-	// The config's minimum_sdk_versions has no "go" entry, so Go is (rightly) not below a minimum.
-	"private_mode.auto.minimum_version": "minimum versions list no go entry",
-	// A Go string option can't tell an explicit "" from "not given": "" means "not given".
-	"goals.send.invalid_provider.empty": "explicit empty string",
-}
-
 func runnable(c harnessCase) bool {
-	if _, skip := notForGo[c.ID]; skip {
-		return false
-	}
 	if len(c.Languages) > 0 {
 		return false
 	}
@@ -928,7 +917,7 @@ func (r *run) step(s harnessStep) (any, error) {
 		o.AppID, _ = a["app_id"].(string)
 		o.InstallationID, _ = a["installation_id"].(string)
 		o.CustomerID, _ = a["customer_id"].(string)
-		o.Label, _ = a["label"].(string)
+		o.Label = optString(a, "label")
 		switch inst := a["installation"].(type) {
 		case string:
 			o.InstallationHeader = inst
@@ -1119,7 +1108,9 @@ func goalOptionsFrom(a map[string]any) (GoalOptions, error) {
 	o.ClickID = str("click_id")
 	o.Code = str("code")
 	o.Currency = str("currency")
-	o.Provider = Provider(str("provider"))
+	if p, ok := a["provider"].(string); ok {
+		o.Provider = Ptr(Provider(p))
+	}
 	o.Label = str("label")
 	o.KeptBy = str("kept_by")
 	o.BrowserEngine = str("browser_engine")

@@ -17,13 +17,14 @@ import (
 const ReferrerImportBatchSize = 1000
 
 // GetOrCreateReferrerParams are the fields of GetOrCreateReferrer and GetOrCreateDefaultReferrer. CustomerID is
-// required; a field left "" is not sent.
+// required; a field left "" (or nil) is not sent.
 type GetOrCreateReferrerParams struct {
 	// CustomerID is your customer ID (sent as customer_user_id).
 	CustomerID string
 	// AppID is the app the referrer's link opens (one of the programme's apps, else 422 unknown_app). With the
-	// default programme, that app's own default programme is used when it has one.
-	AppID string
+	// default programme, that app's own default programme is used when it has one. nil means not given; use
+	// clikgate.String("app_01J…"). A pointer to "" is refused (invalid_argument).
+	AppID *string
 	// DisplayName is the name shown for the referrer.
 	DisplayName string
 	// Code is your own exact Clikgate code for a new referrer instead of a generated one: 3-32 letters, digits,
@@ -123,7 +124,12 @@ func (s *ReferralsService) createReferrer(ctx context.Context, program string, p
 		return nil, err
 	}
 	body := map[string]any{"customer_user_id": p.CustomerID}
-	setString(body, "app_id", p.AppID)
+	if p.AppID != nil {
+		if err := requireID(*p.AppID, "app_id"); err != nil {
+			return nil, err
+		}
+		body["app_id"] = *p.AppID
+	}
 	setString(body, "display_name", p.DisplayName)
 	setString(body, "code", p.Code)
 	setString(body, "external_code", p.ExternalCode)

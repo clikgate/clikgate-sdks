@@ -32,9 +32,10 @@ type GoalOptions struct {
 	Value Money
 	// Currency is an ISO 4217 code ("NGN"); without it the goal's default currency is used.
 	Currency string
-	// Provider is the payment gateway of a Payment goal (clikgate.ProviderPaystack, …), with Reference = the
-	// payment reference. Provider("newgateway") names a gateway added after this SDK release.
-	Provider Provider
+	// Provider is the payment gateway of a Payment goal, with Reference = the payment reference. nil means not
+	// given; use clikgate.Ptr(clikgate.ProviderPaystack), or clikgate.Ptr(clikgate.Provider("newgateway")) for a
+	// gateway added after this SDK release. A pointer to "" is refused (invalid_provider).
+	Provider *Provider
 	// IsFirst is your statement that this is the customer's first such event (from your server, this is what
 	// counts a new customer). nil means not given; use clikgate.Bool(true).
 	IsFirst *bool
@@ -171,7 +172,7 @@ func buildGoalWire(key string, o GoalOptions) (map[string]any, error) {
 	if o.ClickID != "" && o.Code != "" {
 		return nil, localError("click_id_and_code", "Send either ClickID or Code, not both.", "code")
 	}
-	if o.Provider != "" && !providerPattern.MatchString(string(o.Provider)) {
+	if o.Provider != nil && !providerPattern.MatchString(string(*o.Provider)) {
 		return nil, localError("invalid_provider", `provider must be a provider key such as "paystack" or "stripe" (lower case; see Provider).`, "provider")
 	}
 	if err := checkOneOf("kept_by", o.KeptBy, keptByValues); err != nil {
@@ -200,7 +201,9 @@ func buildGoalWire(key string, o GoalOptions) (map[string]any, error) {
 		wire["value"] = value
 	}
 	setString("currency", o.Currency)
-	setString("provider", string(o.Provider))
+	if o.Provider != nil {
+		wire["provider"] = string(*o.Provider)
+	}
 	if o.IsFirst != nil {
 		wire["is_first"] = *o.IsFirst
 	}

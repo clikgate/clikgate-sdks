@@ -32,14 +32,21 @@ func init() {
 	} {
 		harnessCalls[call] = true
 	}
-	// GetOrCreateReferrerParams.AppID is a plain string: "" means "not given", so an explicit "" can't be sent.
-	notForGo["referrals.get_or_create_default_referrer.empty_app_id"] = "explicit empty string"
 }
 
 // str reads a string argument ("" when absent, null or not a string).
 func str(a map[string]any, k string) string {
 	s, _ := a[k].(string)
 	return s
+}
+
+// optString reads an optional string argument: nil when absent or null, else a pointer (even to "").
+func optString(a map[string]any, k string) *string {
+	s, ok := a[k].(string)
+	if !ok {
+		return nil
+	}
+	return &s
 }
 
 // intArg reads an integer argument (0 when absent).
@@ -212,7 +219,7 @@ func (r *run) resourceStep(ctx context.Context, s harnessStep) (result any, err 
 
 	// Referrals.
 	case "referrals.get_or_create_referrer", "referrals.get_or_create_default_referrer":
-		p := GetOrCreateReferrerParams{CustomerID: str(a, "customer_id"), AppID: str(a, "app_id"),
+		p := GetOrCreateReferrerParams{CustomerID: str(a, "customer_id"), AppID: optString(a, "app_id"),
 			DisplayName: str(a, "display_name"), Code: str(a, "code"), ExternalCode: str(a, "external_code")}
 		if s.Call == "referrals.get_or_create_referrer" {
 			result, err = nilIfEmpty(c.Referrals.GetOrCreateReferrer(ctx, str(a, "program_id"), p, ro...))

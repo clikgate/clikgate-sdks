@@ -75,6 +75,12 @@ func Int(v int) *int { return &v }
 // Int64 is a helper for optional 64-bit integer fields: clikgate.Int64(150000).
 func Int64(v int64) *int64 { return &v }
 
+// Ptr returns a pointer to a copy of v, for optional fields of any type where "not given" (nil) differs from
+// the zero value:
+//
+//	opts := clikgate.GoalOptions{Reference: "T123456", Provider: clikgate.Ptr(clikgate.ProviderPaystack)}
+func Ptr[T any](v T) *T { return &v }
+
 // readModel is the body of every model's UnmarshalJSON: it reads the fields into p (the model seen as a plain
 // struct, so this function isn't called again) and keeps the JSON in r.
 func readModel[P any](data []byte, p *P, r *rawObject) error {

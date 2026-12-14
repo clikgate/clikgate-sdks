@@ -26,9 +26,9 @@ type IdentifyOptions struct {
 	// CustomerID is your signed-in user's ID, from your own sign-in check: never read it from the request. With a
 	// click or an installation, it links them to this customer. Refused in private mode.
 	CustomerID string
-	// Label is what your team sees instead of the click ID (1 to 80 characters; Growth plan and up). "" sends
-	// nothing; to clear a label use client.People.
-	Label string
+	// Label is what your team sees instead of the click ID (1 to 80 characters; Growth plan and up). nil sends
+	// nothing; clikgate.String("Ada") sets it, and clikgate.String("") clears it.
+	Label *string
 	// CustomerSince is when this person became your customer: "2024-03-02", RFC 3339 text, or clikgate.Time(t).
 	// Needs CustomerID. Clikgate keeps the earliest date it gets. Refused in private mode.
 	CustomerSince DateTime
@@ -89,7 +89,7 @@ var customerSincePattern = regexp.MustCompile(`^\d{4}-\d{2}-\d{2}(T.+)?$`)
 //	if inst := clikgate.InstallationFromContext(r.Context()); inst != nil {
 //		_, err := client.IdentifyUser(ctx, clikgate.IdentifyOptions{Installation: inst, CustomerID: user.ID})
 //	}
-//	_, err := client.IdentifyUser(ctx, clikgate.IdentifyOptions{ClickID: order.ClickID, CustomerID: "user_42", Label: "Ada (VIP)"})
+//	_, err := client.IdentifyUser(ctx, clikgate.IdentifyOptions{ClickID: order.ClickID, CustomerID: "user_42", Label: clikgate.String("Ada (VIP)")})
 func (c *Client) IdentifyUser(ctx context.Context, opts IdentifyOptions, reqOpts ...RequestOption) (*PersonIdentified, error) {
 	if ctx == nil {
 		ctx = context.Background()
@@ -119,7 +119,9 @@ func (c *Client) IdentifyUser(ctx context.Context, opts IdentifyOptions, reqOpts
 	set("app_id", appID)
 	set("installation_id", installationID)
 	set("customer_id", opts.CustomerID)
-	set("label", opts.Label)
+	if opts.Label != nil {
+		body["label"] = *opts.Label // "" is sent on purpose: it clears the label
+	}
 	if opts.CustomerSince != "" {
 		if opts.CustomerID == "" {
 			return nil, localError("invalid_request", "CustomerSince needs CustomerID.", "customer_since")
