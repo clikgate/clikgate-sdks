@@ -4,6 +4,8 @@ import (
 	"log/slog"
 	"net/http"
 	"time"
+
+	"github.com/clikgate/clikgate-go/signing"
 )
 
 // SendMode says how Client.Goal sends goals.
@@ -57,6 +59,7 @@ type settings struct {
 	clock           Clock
 	random          func() float64
 	extra           []func(*Client) error
+	signing         *signing.Options
 }
 
 // WithAPIKey sets the API key (cg_live_… or cg_test_…). The default is the CLIKGATE_API_KEY environment variable.
@@ -143,3 +146,12 @@ func WithClock(c Clock) Option { return func(s *settings) { s.clock = c } }
 // WithRandom replaces the random numbers of retry jitter (advanced, for tests). f returns numbers in [0, 1).
 // Idempotency keys never use it: they always come from crypto/rand.
 func WithRandom(f func() float64) Option { return func(s *settings) { s.random = f } }
+
+// WithSigning sets the message signing options (keys, rules, the signing route, approval). Without it, signing
+// still turns on by itself when CLIKGATE_SIGNING_KEY, CLIKGATE_SIGNING_BACKUP_KEY or CLIKGATE_SIGNING_TEST_KEY is
+// set. See client.Signing.
+//
+//	client, err := clikgate.New(clikgate.WithSigning(signing.Options{Rules: "./clikgate-signing.yaml"}))
+func WithSigning(opts signing.Options) Option {
+	return func(s *settings) { s.signing = &opts }
+}

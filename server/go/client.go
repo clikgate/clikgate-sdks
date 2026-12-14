@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/clikgate/clikgate-go/api"
+	"github.com/clikgate/clikgate-go/signing"
 )
 
 // Client talks to Clikgate. Make one when your program starts, share it everywhere (it is safe to use from many
@@ -54,6 +55,9 @@ type Client struct {
 	Webhooks *WebhooksService
 	// API is every API-key operation, generated from Clikgate's OpenAPI document ("advanced").
 	API *api.Client
+	// Signing is message signing: on by itself when signing keys are set (WithSigning or the
+	// CLIKGATE_SIGNING_* variables), off otherwise. Never nil.
+	Signing *signing.Signing
 
 	mode                 string
 	req                  *requester
@@ -240,6 +244,9 @@ func New(opts ...Option) (*Client, error) {
 		}
 	}
 	c.queue = newGoalQueue(c)
+	if err := c.setUpSigning(s, httpClient, random); err != nil {
+		return nil, err
+	}
 	return c, nil
 }
 
