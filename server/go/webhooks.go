@@ -29,7 +29,9 @@ const defaultTolerance = 300 * time.Second
 // VerifyOptions are the options of VerifyWebhookWithOptions.
 type VerifyOptions struct {
 	// Tolerance is how far the signature's time may be from now, in either direction. nil means 5 minutes. A
-	// pointer to 0 turns the time check off: for tests only, never in production.
+	// pointer to 0 turns the time check off: for tests only, never in production. The check is in whole seconds,
+	// so a part of a second counts as a whole one (500 ms allows 1 s). A negative tolerance is an
+	// InvalidRequestError invalid_argument, never "off".
 	Tolerance *time.Duration
 	// Now is the current time. The zero time means the real clock.
 	Now time.Time
@@ -49,7 +51,11 @@ func signatureError(code, message string) *Error {
 // event's ID to ignore one you have already handled.
 //
 //	func clikgateWebhook(w http.ResponseWriter, r *http.Request) {
-//		body, _ := io.ReadAll(io.LimitReader(r.Body, 1<<20))
+//		body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 1<<20)) // never cut a body short: refuse it
+//		if err != nil {
+//			http.Error(w, "body too large or unreadable", http.StatusRequestEntityTooLarge)
+//			return
+//		}
 //		event, err := clikgate.VerifyWebhook(body, r.Header.Get(clikgate.SignatureHeader), os.Getenv("CLIKGATE_WEBHOOK_SECRET"))
 //		if err != nil {
 //			http.Error(w, "bad signature", http.StatusBadRequest)
@@ -76,6 +82,9 @@ func VerifyWebhookWithOptions(body []byte, header string, secrets []string, opts
 		if s == "" {
 			return nil, localError("invalid_argument", "secrets must be a non-empty list of endpoint secrets.", "secrets")
 		}
+	}
+	if opts.Tolerance != nil && *opts.Tolerance < 0 {
+		return nil, localError("invalid_argument", "Tolerance can't be negative; 0 turns the time check off (tests only).", "tolerance")
 	}
 	return verifyWebhook(body, header, secrets, opts)
 }
@@ -157,13 +166,15 @@ func verifyWebhook(body []byte, header string, secrets []string, opts VerifyOpti
 		now = time.Now()
 	}
 	if tolerance > 0 {
+		// Whole seconds, rounded up: 500 ms allows a signature 1 s old
+		seconds := int64((tolerance + time.Second - 1) / time.Second)
 		diff := now.Unix() - sig.timestamp
 		if diff < 0 {
 			diff = -diff
 		}
-		if sig.tOverflow || time.Duration(diff) > tolerance/time.Second {
+		if sig.tOverflow || diff > seconds {
 			return nil, signatureError("timestamp_outside_tolerance", "The signature timestamp is more than "+
-				strconv.FormatInt(int64(tolerance/time.Second), 10)+" s from now; the request may be a replay, or this server's clock is wrong.")
+				strconv.FormatInt(seconds, 10)+" s from now; the request may be a replay, or this server's clock is wrong.")
 		}
 	}
 

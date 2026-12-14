@@ -28,6 +28,13 @@ type Call struct {
 	Body any
 	// IdempotencyKey overrides the random Idempotency-Key of a POST or PATCH. "" means a new random key.
 	IdempotencyKey string
+	// NoIdempotencyKey, when true, sends no Idempotency-Key at all. The signing connection's calls are never
+	// retried and their routes must not store answers, so they send none, as in the other SDKs.
+	NoIdempotencyKey bool
+	// LongPoll, when true, marks a call that may wait longer than the Timeout of an *http.Client given with
+	// WithHTTPClient (the signing connection's long poll waits 25 seconds). It is sent without that client
+	// Timeout and bounded by its own Timeout below instead.
+	LongPoll bool
 	// Timeout overrides the client's per-attempt timeout. 0 means the client's.
 	Timeout time.Duration
 	// MaxRetries overrides the client's retry count. nil means the client's.

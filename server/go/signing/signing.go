@@ -104,7 +104,6 @@ type Signing struct {
 	joined     bool        // signing is in a loop, or stopped: Join refuses
 	mu         sync.Mutex
 	startOnce  sync.Once
-	stopOnce   sync.Once
 	configured func(code, message string) error
 }
 
@@ -256,37 +255,40 @@ func (s *Signing) join(loop *lease.Loop) error {
 	if s.joined {
 		return errors.New("signing: already part of a leased-request loop")
 	}
+	worker := transport.NewWorker(s.signer, s.api, transport.WorkerOptions{SDK: s.conn.SDK})
+	if err := loop.Register(worker); err != nil {
+		return err
+	}
 	s.joined = true
+	s.worker = worker
+	// The start-up line only once signing is part of a loop that will poll
 	transportName := "outgoing connection"
 	if s.signer.HasRequestKey() {
 		transportName = "outgoing connection and signing route"
 	}
 	transport.AnnounceOnce(s.signer, transportName)
-	s.worker = transport.NewWorker(s.signer, s.api, transport.WorkerOptions{SDK: s.conn.SDK})
-	if s.worker.HoldsLiveKeyWithTestAPIKey() {
+	if worker.HoldsLiveKeyWithTestAPIKey() {
 		s.logger.Warn("Clikgate signing: this server holds a live signing key but is connected with a test API key. It takes Test requests only; a Live request is refused here", engine.Fields{"code": "signing_test_api_key"})
 	}
-	return loop.Register(s.worker)
+	return nil
 }
 
 // Stop ends the loop Start made and waits for its goroutine, or until ctx is done. A loop signing joined with Join
-// belongs to whoever made it: the client's Close stops that one. You don't need to call Stop with a client.
+// belongs to whoever made it: the client's Close stops that one. You don't need to call Stop with a client. Calling
+// it again waits again: it returns nil only once the loop has stopped.
 //
 //	err := s.Stop(ctx)
 func (s *Signing) Stop(ctx context.Context) error {
-	var err error
-	s.stopOnce.Do(func() {
-		// Nothing starts after a stop
-		s.startOnce.Do(func() {})
-		s.mu.Lock()
-		loop := s.loop
-		s.joined = true // and joins nothing after a stop
-		s.mu.Unlock()
-		if loop != nil {
-			err = loop.Stop(ctx)
-		}
-	})
-	return err
+	// Nothing starts after a stop
+	s.startOnce.Do(func() {})
+	s.mu.Lock()
+	loop := s.loop
+	s.joined = true // and joins nothing after a stop
+	s.mu.Unlock()
+	if loop == nil {
+		return nil
+	}
+	return loop.Stop(ctx)
 }
 
 // Enabled reports whether signing is on: keys are set, and Enabled isn't false.

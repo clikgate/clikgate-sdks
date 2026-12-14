@@ -102,7 +102,9 @@ func WithOnError(f func(err error)) Option { return func(s *settings) { s.onErro
 
 // WithHTTPClient sends every call through your own *http.Client (for mTLS, a bank network's proxy or tracing).
 // The SDK never follows redirects, so it uses a copy of your client with redirects turned off; your client is
-// not changed. The per-attempt timeout still applies.
+// not changed. The per-attempt timeout still applies. Your client's Timeout applies to every call but one: the
+// signing connection's long poll, which waits up to 25 seconds for work, is sent without it and ends at its own
+// deadline (35 seconds), so a Timeout of 10 seconds doesn't cut every poll.
 func WithHTTPClient(c *http.Client) Option { return func(s *settings) { s.httpClient = c } }
 
 // WithProxy sends calls through this proxy (http://host:port or http://user:password@host:port; HTTPS calls are

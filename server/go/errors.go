@@ -80,9 +80,10 @@ type codeSentinel string
 
 func (c codeSentinel) Error() string { return "clikgate: " + string(c) }
 
-// ErrQueueFull is the error of a goal dropped because the background queue was full. Client.Goal returns it (and
-// passes it to OnError) when the queue was full: the oldest queued goal was dropped to make room, and that goal is
-// the one named in OnError's context. errors.Is(err, ErrQueueFull) tells it apart.
+// ErrQueueFull says the background queue was full. Client.Goal returns it (and passes it to OnError) when the
+// queue was full: the oldest queued goal was dropped to make room, and that goal is the one the *SendFailure
+// names. The goal you passed to Goal was queued: don't send it again. errors.Is(err, ErrQueueFull) tells it
+// apart.
 var ErrQueueFull error = codeSentinel("queue_full")
 
 // ErrClientClosed is the error of a goal given to a client that was closed.
@@ -128,6 +129,11 @@ type Error struct {
 
 // Unwrap gives the context error behind a call that was cancelled or ran past its deadline, else nil.
 func (e *Error) Unwrap() error { return e.cause }
+
+// Timeout reports whether the call timed out (Kind is TimeoutError), as net.Error's Timeout does.
+//
+//	if err.Timeout() { … }
+func (e *Error) Timeout() bool { return e != nil && e.Kind == KindTimeout }
 
 // Error returns the message, prefixed with the class and code.
 func (e *Error) Error() string {

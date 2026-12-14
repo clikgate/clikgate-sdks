@@ -16,6 +16,7 @@ const (
 	WarnSDKBelowMinimumVersion      = "sdk_below_minimum_version"
 	WarnQueueFullDropped            = "queue_full_dropped"
 	WarnUnrecognisedPaymentResponse = "unrecognised_payment_response"
+	WarnLeaseStopTimeout            = "lease_stop_timeout"
 )
 
 // minLevelHandler passes on records at or above a level. The SDK wraps slog.Default() with it when no logger is

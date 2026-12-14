@@ -16,9 +16,9 @@ import (
 	"github.com/clikgate/clikgate-go/signing"
 )
 
-// leaseStopTimeout bounds how long Close waits for the leased-request loop to stop. A stop cancels the waiting
-// poll at once, so this is only reached when a handler (an approval callback of the application's own) doesn't
-// return.
+// leaseStopTimeout bounds how long Close waits for the leased-request loop to stop, inside Close's own deadline.
+// A stop cancels the waiting poll at once and lets a request in hand finish (its result is sent), so this is only
+// reached when a handler (an approval callback of the application's own) doesn't return.
 const leaseStopTimeout = 5 * time.Second
 
 // setUpLeases makes the client's leased-request loop: one loop for every kind of leased work. Each kind joins it
@@ -28,13 +28,16 @@ func (c *Client) setUpLeases(random func() float64) {
 	c.leases = lease.New(lease.Options{Logger: c.log.Slog(), Clock: c.clock, Random: random})
 }
 
-// startLeases starts the loop (one goroutine per kind that joined it) and has Close stop it.
+// startLeases starts the loop (one goroutine per kind that joined it) and has Close stop it, within Close's
+// deadline and at most leaseStopTimeout. A loop that didn't stop in time is logged: a handler is still running.
 func (c *Client) startLeases() {
 	c.leases.Start()
-	c.closers = append(c.closers, func() {
-		ctx, cancel := context.WithTimeout(context.Background(), leaseStopTimeout)
+	c.closers = append(c.closers, func(ctx context.Context) {
+		ctx, cancel := context.WithTimeout(ctx, leaseStopTimeout)
 		defer cancel()
-		_ = c.leases.Stop(ctx)
+		if c.leases.Stop(ctx) != nil {
+			c.log.Warn(WarnLeaseStopTimeout, "Clikgate: the signing connection didn't stop before Close's deadline; a request in hand (an approval or decision callback of yours) is still running.")
+		}
 	})
 }
 

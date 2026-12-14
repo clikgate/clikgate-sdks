@@ -78,7 +78,7 @@ func CreateIdentityToken(customerID string, opts IdentityTokenOptions) (string, 
 //	token, err = client.CreateIdentityToken(user.ID, clikgate.IdentityTokenOptions{AppID: "app_…"}) // several apps
 func (c *Client) CreateIdentityToken(customerID string, opts IdentityTokenOptions) (string, error) {
 	opts.Secret = ""
-	return createIdentityToken(secretSource{single: c.identitySecret, byApp: c.identitySecrets}, c.clock.Now(), customerID, opts)
+	return createIdentityToken(*c.identity, c.clock.Now(), customerID, opts)
 }
 
 func createIdentityToken(src secretSource, now time.Time, customerID string, opts IdentityTokenOptions) (string, error) {

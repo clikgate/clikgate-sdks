@@ -1,6 +1,7 @@
 package clikgate
 
 import (
+	"context"
 	"net"
 	"net/http"
 	"net/url"
@@ -70,15 +71,18 @@ type Client struct {
 	onError              func(error)
 	config               *configCache
 	queue                *goalQueue
-	identitySecret       string
-	identitySecrets      map[string]string
+	identity             *secretSource // behind a pointer, so printing a Client value never shows a secret
 	batchSize            int
 	flushInterval        time.Duration
 	maxQueueSize         int
 	leases               *lease.Loop
-	closers              []func()
+	closers              []func(ctx context.Context)
+	closersDone          chan struct{} // closed when every closer returned; made by the first Close
 	closeOnce            sync.Once
 }
+
+// defaultMaxQueueSize is how many goals the background queue holds when WithMaxQueueSize isn't given.
+const defaultMaxQueueSize = 1000
 
 var (
 	apiKeyPattern = regexp.MustCompile(`^cg_(live|test)_[A-Za-z0-9_]+$`)
@@ -165,7 +169,7 @@ func New(opts ...Option) (*Client, error) {
 		}
 		flushInterval = s.flushInterval
 	}
-	maxQueueSize := 1000
+	maxQueueSize := defaultMaxQueueSize
 	if s.maxQueueSize != 0 {
 		if s.maxQueueSize < 1 || s.maxQueueSize > 1_000_000 {
 			return nil, configError("invalid_option", "max_queue_size must be from 1 to 1,000,000.", "max_queue_size")
@@ -217,7 +221,11 @@ func New(opts ...Option) (*Client, error) {
 		c.explicitClickIDParam = *s.clickIDParam
 	}
 	c.log = newLogger(s.logger)
-	c.req = &requester{apiKey: apiKey, baseURL: baseURL, timeout: timeout, maxRetries: maxRetries, userAgent: userAgent(), http: httpClient, clock: clock, random: random}
+	// The long poll of the signing connection waits longer than an application's own client Timeout may allow, so
+	// it uses a copy without one; every attempt still has its own deadline
+	longPoll := *httpClient
+	longPoll.Timeout = 0
+	c.req = &requester{apiKey: apiKey, baseURL: baseURL, timeout: timeout, maxRetries: maxRetries, userAgent: userAgent(), http: httpClient, longPoll: &longPoll, clock: clock, random: random}
 	c.config = &configCache{req: c.req, clock: clock, log: c.log, timeout: timeout}
 	if err := c.loadIdentitySecrets(s); err != nil {
 		return nil, err

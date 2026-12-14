@@ -115,7 +115,7 @@ func (q *goalQueue) enqueue(wire map[string]any) error {
 		return nil
 	}
 	q.c.log.Warn(WarnQueueFullDropped, "The Clikgate goal queue is full; the oldest goal was dropped.", "max_queue_size", q.maxSize)
-	return q.c.report(localError("queue_full", "The background queue was full; this goal was dropped.", ""), OperationGoal,
+	return q.c.report(localError("queue_full", "The background queue was full: the oldest queued goal was dropped to make room. The goal you passed was queued; don't send it again.", ""), OperationGoal,
 		[]EventRef{q.c.eventRef(dropped.goal(), dropped.reference())}, true)
 }
 
@@ -374,10 +374,11 @@ func (c *Client) Flush(ctx context.Context) error {
 	return c.queue.syncSends.wait(ctx)
 }
 
-// Close stops the background goroutine and its timer, sends what is still queued, and waits for it (or for ctx).
-// Later Goal calls fail with client_closed. When ctx ends first, Close cancels the requests still running and
-// returns ctx.Err(); the goals that could not be sent are passed to OnError, never dropped silently. Calling Close
-// again is safe.
+// Close stops the background goroutine and its timer, sends what is still queued, stops the signing connection
+// (a request in hand is still answered), and waits for all of it, or for ctx. Both happen at once, within the one
+// deadline of ctx. Later Goal calls fail with client_closed. When ctx ends first, Close cancels the requests still
+// running and returns ctx.Err(); the goals that could not be sent are passed to OnError, never dropped silently.
+// Calling Close again is safe.
 //
 //	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 //	defer cancel()
@@ -387,9 +388,15 @@ func (c *Client) Close(ctx context.Context) error {
 		ctx = context.Background()
 	}
 	c.closeOnce.Do(func() {
-		for _, f := range c.closers {
-			f()
-		}
+		// The signing connection stops while the queue drains, under the same deadline
+		c.closersDone = make(chan struct{})
+		closeCtx := ctx
+		go func() {
+			defer close(c.closersDone)
+			for _, f := range c.closers {
+				f(closeCtx)
+			}
+		}()
 	})
 	q := c.queue
 	q.close()
@@ -400,7 +407,15 @@ func (c *Client) Close(ctx context.Context) error {
 		return ctx.Err()
 	}
 	q.cancel()
-	return q.syncSends.wait(ctx)
+	if err := q.syncSends.wait(ctx); err != nil {
+		return err
+	}
+	select {
+	case <-c.closersDone:
+		return nil
+	case <-ctx.Done():
+		return ctx.Err()
+	}
 }
 
 // inflight counts work in progress and lets callers wait until there is none.

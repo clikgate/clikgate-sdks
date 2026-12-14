@@ -55,7 +55,7 @@ func newHandler(client *clikgate.Client, webhookSecret string) (http.Handler, er
 	mux := http.NewServeMux()
 	mux.HandleFunc("/applications", s.createApplication)
 	mux.HandleFunc("/applications/approve", s.approve)
-	mux.HandleFunc("/webhooks/clikgate", s.webhook)
+	mux.HandleFunc("POST /webhooks/clikgate", s.webhook) // Go 1.22 patterns: POST only
 	mux.Handle("/cg/keep", keep)
 	// 1. capture: every request goes through the middleware.
 	return clikgate.Middleware(client)(mux), nil
@@ -100,9 +100,9 @@ func (s *server) approve(w http.ResponseWriter, r *http.Request) {
 
 // webhook verifies a webhook over the exact bytes received (4. webhook).
 func (s *server) webhook(w http.ResponseWriter, r *http.Request) {
-	body, err := io.ReadAll(io.LimitReader(r.Body, 1<<20))
+	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 1<<20))
 	if err != nil {
-		http.Error(w, "unreadable body", http.StatusBadRequest)
+		http.Error(w, "body too large or unreadable", http.StatusRequestEntityTooLarge)
 		return
 	}
 	event, err := clikgate.VerifyWebhook(body, r.Header.Get(clikgate.SignatureHeader), s.webhookSecret)

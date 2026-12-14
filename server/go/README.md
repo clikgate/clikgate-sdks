@@ -84,9 +84,9 @@ func main() {
 
 	// Webhooks need the raw body, exactly as received.
 	mux.HandleFunc("POST /webhooks/clikgate", func(w http.ResponseWriter, r *http.Request) {
-		body, err := io.ReadAll(io.LimitReader(r.Body, 1<<20))
+		body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 1<<20))
 		if err != nil {
-			http.Error(w, "unreadable body", http.StatusBadRequest)
+			http.Error(w, "body too large or unreadable", http.StatusRequestEntityTooLarge)
 			return
 		}
 		event, err := clikgate.VerifyWebhook(body, r.Header.Get(clikgate.SignatureHeader), os.Getenv("CLIKGATE_WEBHOOK_SECRET"))
@@ -381,9 +381,9 @@ conf, err = client.Payments.Confirm(ctx, clikgate.PaymentConfirmParams{
 
 ```go
 func clikgateWebhook(w http.ResponseWriter, r *http.Request) {
-	body, err := io.ReadAll(io.LimitReader(r.Body, 1<<20)) // the raw bytes, exactly as received
+	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 1<<20)) // the raw bytes, exactly as received
 	if err != nil {
-		http.Error(w, "unreadable body", http.StatusBadRequest)
+		http.Error(w, "body too large or unreadable", http.StatusRequestEntityTooLarge)
 		return
 	}
 	event, err := clikgate.VerifyWebhook(body, r.Header.Get(clikgate.SignatureHeader), os.Getenv("CLIKGATE_WEBHOOK_SECRET"))

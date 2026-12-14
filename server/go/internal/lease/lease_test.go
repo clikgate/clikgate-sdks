@@ -81,7 +81,7 @@ func (k *scriptedKind) Handle(ctx context.Context, item Item) {
 }
 
 func (k *scriptedKind) Notices() Notices {
-	return Notices{Refused: "refused", RefusedCode: "test_refused", Unreachable: "unreachable", UnreachableCode: "test_unreachable"}
+	return Notices{Refused: "refused", RefusedCode: "test_refused", Unreachable: "unreachable", UnreachableCode: "test_unreachable", TimedOut: "timed_out", TimedOutCode: "test_timed_out"}
 }
 
 func (k *scriptedKind) handledItems() []string {
@@ -405,5 +405,127 @@ func TestStatusErrorSaysOnlyTheStatusAndTheCode(t *testing.T) {
 	err := &StatusError{Status: 401, Code: "unauthorized"}
 	if err.Error() != "Clikgate answered 401 unauthorized" || !refused(err) || refused(&StatusError{Status: 500}) || refused(errors.New("x")) {
 		t.Errorf("StatusError is read wrongly")
+	}
+}
+
+// handingKind answers its first ask with two requests and blocks in Handle until released or until its ctx ends.
+type handingKind struct {
+	blockingKind
+	once     sync.Once
+	inHand   chan struct{}
+	release  chan struct{}
+	mu       sync.Mutex
+	handled  []string
+	ctxEnded bool
+}
+
+func (k *handingKind) Lease(ctx context.Context) ([]Item, error) {
+	first := false
+	k.once.Do(func() { first = true })
+	if first {
+		return []Item{{LeaseID: "lse_1"}, {LeaseID: "lse_2"}}, nil
+	}
+	return k.blockingKind.Lease(ctx)
+}
+
+func (k *handingKind) Handle(ctx context.Context, item Item) {
+	close(k.inHand)
+	select {
+	case <-k.release:
+	case <-ctx.Done():
+	}
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	k.handled = append(k.handled, item.LeaseID)
+	k.ctxEnded = ctx.Err() != nil
+}
+
+func newHandingKind() *handingKind {
+	return &handingKind{blockingKind: blockingKind{scriptedKind: scriptedKind{name: "signing"}, entered: make(chan struct{}, 1)},
+		inHand: make(chan struct{}), release: make(chan struct{})}
+}
+
+func TestStopLetsTheRequestInHandFinishAndLeavesTheRest(t *testing.T) {
+	kind := newHandingKind()
+	loop := New(Options{Logger: newLogger(&logBuffer{})})
+	_ = loop.Register(kind)
+	loop.Start()
+	<-kind.inHand
+	stopped := make(chan error, 1)
+	go func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		stopped <- loop.Stop(ctx)
+	}()
+	time.Sleep(50 * time.Millisecond) // Stop has cancelled the asking; the request is still in hand
+	close(kind.release)
+	if err := <-stopped; err != nil {
+		t.Fatalf("Stop: %v", err)
+	}
+	kind.mu.Lock()
+	defer kind.mu.Unlock()
+	if kind.ctxEnded {
+		t.Errorf("the request in hand saw its ctx end although Stop had time left")
+	}
+	if len(kind.handled) != 1 || kind.handled[0] != "lse_1" {
+		t.Errorf("handled = %v, want only the request in hand", kind.handled)
+	}
+}
+
+func TestStopEndsTheRequestInHandAtItsDeadline(t *testing.T) {
+	kind := newHandingKind()
+	loop := New(Options{Logger: newLogger(&logBuffer{})})
+	_ = loop.Register(kind)
+	loop.Start()
+	<-kind.inHand
+	ctx, cancel := context.WithTimeout(context.Background(), 100*time.Millisecond)
+	defer cancel()
+	if err := loop.Stop(ctx); !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("Stop = %v, want its deadline", err)
+	}
+	for i := 0; i < 200; i++ {
+		kind.mu.Lock()
+		done := len(kind.handled) == 1 && kind.ctxEnded
+		kind.mu.Unlock()
+		if done {
+			return
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	t.Errorf("the request in hand never saw its ctx end")
+}
+
+// timeoutError is a failed ask that timed out, as the client's *clikgate.Error and net.Error say it.
+type timeoutError struct{}
+
+func (timeoutError) Error() string { return "timed out" }
+func (timeoutError) Timeout() bool { return true }
+
+func TestFailedAsksThatTimedOutAreNotBlamedOnTheConnection(t *testing.T) {
+	kind := &scriptedKind{name: "signing", script: []func() ([]Item, error){
+		fail(timeoutError{}), fail(timeoutError{}), fail(timeoutError{}), items("lse_1"),
+	}}
+	clock := &fakeClock{now: time.Unix(1_796_083_260, 0)}
+	var logs logBuffer
+	loop := New(Options{Logger: newLogger(&logs), Clock: clock, Random: func() float64 { return 0.5 }})
+	_ = loop.Register(kind)
+	runUntil(t, loop, clock, func() bool { return len(kind.handledItems()) > 0 })
+	text := logs.String()
+	if !strings.Contains(text, "code=test_timed_out") || strings.Contains(text, "test_unreachable") {
+		t.Errorf("timed-out asks were logged as unreachable: %s", text)
+	}
+}
+
+func TestALeaseThatPanicsCountsAsAFailedAsk(t *testing.T) {
+	kind := &scriptedKind{name: "signing", script: []func() ([]Item, error){
+		func() ([]Item, error) { panic("a bug in reading an answer") },
+		items("lse_1"),
+	}}
+	clock := &fakeClock{now: time.Unix(1_796_083_260, 0)}
+	loop := New(Options{Logger: newLogger(&logBuffer{}), Clock: clock, Random: func() float64 { return 0.5 }})
+	_ = loop.Register(kind)
+	runUntil(t, loop, clock, func() bool { return len(kind.handledItems()) > 0 })
+	if waits := clock.waits(); len(waits) == 0 || waits[0] != 500*time.Millisecond {
+		t.Errorf("the panic was not counted as a failed ask: waits %v", waits)
 	}
 }

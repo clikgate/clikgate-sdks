@@ -1762,8 +1762,10 @@ Private mode is an organisation setting: Clikgate stores no personal data beyond
 
 ## Webhook verification
 
-1. Read the raw body (`io.ReadAll(io.LimitReader(r.Body, 1<<20))`). The bytes must be exactly as received:
-   re-encoding parsed JSON would change them.
+1. Read the raw body (`io.ReadAll(http.MaxBytesReader(w, r.Body, 1<<20))`). The bytes must be exactly as
+   received: re-encoding parsed JSON would change them. `http.MaxBytesReader` fails a body over 1 MiB (answer 413)
+   instead of cutting it short the way `io.LimitReader` does; a cut body would fail as `no_matching_signature`
+   and Clikgate would send it again and again. The examples take POST only (`"POST /webhooks/clikgate"`).
 2. `clikgate.VerifyWebhook(body, r.Header.Get(clikgate.SignatureHeader), secret)`.
 3. The SDK parses `t=` and every `v1=`, checks `t` is within 5 minutes of now in either direction (replay
    protection; the time is inside the signed message, so it can't be changed), computes

@@ -98,6 +98,8 @@ type signingHub struct {
 	results []map[string]any
 	leased  bool
 	body    []byte
+	// idempotent counts signing calls that came with an Idempotency-Key
+	idempotent int
 }
 
 func (h *signingHub) handler(t *testing.T) http.Handler {
@@ -106,6 +108,9 @@ func (h *signingHub) handler(t *testing.T) http.Handler {
 		h.mu.Lock()
 		defer h.mu.Unlock()
 		h.calls = append(h.calls, r.Method+" "+r.URL.Path)
+		if strings.HasPrefix(r.URL.Path, "/v1/signing/") && r.Header.Get("Idempotency-Key") != "" {
+			h.idempotent++
+		}
 		w.Header().Set("Content-Type", "application/json")
 		switch {
 		case r.URL.Path == "/v1/signing/requests/lease":

@@ -94,6 +94,17 @@ type Notices struct {
 	RefusedCode     string
 	Unreachable     string
 	UnreachableCode string
+	// TimedOut is said instead of Unreachable when the failed asks timed out: Clikgate was reached, or may have
+	// been, and the answer didn't come in time. "" means Unreachable is said.
+	TimedOut     string
+	TimedOutCode string
+}
+
+// timedOut reports whether a failed ask timed out: an error with a Timeout method that says so (the client's
+// *clikgate.Error and net.Error have one), or a deadline.
+func timedOut(err error) bool {
+	var timeout interface{ Timeout() bool }
+	return errors.Is(err, context.DeadlineExceeded) || (errors.As(err, &timeout) && timeout.Timeout())
 }
 
 // Kind is one kind of leased work.
@@ -141,7 +152,10 @@ type Loop struct {
 	started bool
 	stopped bool
 	cancel  context.CancelFunc
-	running sync.WaitGroup
+	// endHandling ends the context of requests being handled. Stop doesn't call it at once, so a request already
+	// in hand is decided and its result sent; it is called when Stop's own ctx ends, or every goroutine returned.
+	endHandling context.CancelFunc
+	running     sync.WaitGroup
 
 	// handling makes requests of every kind run one after another, never at once
 	handling sync.Mutex
@@ -197,18 +211,22 @@ func (l *Loop) Start() {
 	l.started = true
 	ctx, cancel := context.WithCancel(context.Background())
 	l.cancel = cancel
+	handling, endHandling := context.WithCancel(context.Background())
+	l.endHandling = endHandling
 	for _, kind := range l.kinds {
 		l.running.Add(1)
 		go func(kind Kind) {
 			defer l.running.Done()
-			l.run(ctx, kind)
+			l.run(ctx, handling, kind)
 		}(kind)
 	}
 }
 
-// Stop ends the loop: an ask that is waiting is cancelled, and a request being handled sees its ctx end. It waits
-// until every goroutine of the loop has returned, or until ctx is done (it then returns ctx.Err()). A stopped loop
-// can't be started again.
+// Stop ends the loop in two steps. First the asking stops: an ask that is waiting is cancelled, as is any wait,
+// and requests of the last answer not yet started are left (Clikgate offers them again when their lease runs out).
+// A request already being handled goes on, so a decided result is still sent. Stop waits until every goroutine of
+// the loop has returned; when ctx ends first, the request in hand sees its own ctx end too, and Stop returns
+// ctx.Err(). A stopped loop can't be started again.
 //
 //	err := loop.Stop(ctx)
 func (l *Loop) Stop(ctx context.Context) error {
@@ -217,7 +235,11 @@ func (l *Loop) Stop(ctx context.Context) error {
 	if l.cancel != nil {
 		l.cancel()
 	}
+	endHandling := l.endHandling
 	l.mu.Unlock()
+	if endHandling == nil {
+		return nil // never started
+	}
 	done := make(chan struct{})
 	go func() {
 		l.running.Wait()
@@ -225,8 +247,10 @@ func (l *Loop) Stop(ctx context.Context) error {
 	}()
 	select {
 	case <-done:
+		endHandling()
 		return nil
 	case <-ctx.Done():
+		endHandling()
 		return ctx.Err()
 	}
 }
@@ -244,13 +268,14 @@ func Backoff(failures int, random float64) time.Duration {
 	return time.Duration(math.Floor(random*ceiling)) * time.Millisecond
 }
 
-// run is the loop of one kind: ask, handle, wait, ask again, until ctx ends.
-func (l *Loop) run(ctx context.Context, kind Kind) {
+// run is the loop of one kind: ask, handle, wait, ask again, until ctx ends. Requests are handled with handling,
+// which outlives ctx (see Stop).
+func (l *Loop) run(ctx, handling context.Context, kind Kind) {
 	failures := 0
 	refusedLogged := false
 	for ctx.Err() == nil {
 		started := l.clock.Now()
-		items, err := kind.Lease(ctx)
+		items, err := l.ask(ctx, kind)
 		if ctx.Err() != nil {
 			return
 		}
@@ -263,7 +288,7 @@ func (l *Loop) run(ctx context.Context, kind Kind) {
 			// Not counted as a failure: the API key is wrong, and asking more often won't fix it
 			if !refusedLogged {
 				notices := kind.Notices()
-				l.logger.Error(notices.Refused, slog.String("code", notices.RefusedCode))
+				l.log(slog.LevelError, notices.Refused, notices.RefusedCode)
 				refusedLogged = true
 			}
 			wait = RefusedWait
@@ -271,7 +296,11 @@ func (l *Loop) run(ctx context.Context, kind Kind) {
 			failures++
 			if failures == failuresBeforeWarning {
 				notices := kind.Notices()
-				l.logger.Warn(notices.Unreachable, slog.String("code", notices.UnreachableCode))
+				if timedOut(err) && notices.TimedOut != "" {
+					l.log(slog.LevelWarn, notices.TimedOut, notices.TimedOutCode)
+				} else {
+					l.log(slog.LevelWarn, notices.Unreachable, notices.UnreachableCode)
+				}
 			}
 			wait = Backoff(failures, l.random())
 		default:
@@ -280,7 +309,7 @@ func (l *Loop) run(ctx context.Context, kind Kind) {
 				if ctx.Err() != nil {
 					return
 				}
-				l.dispatch(ctx, kind, item)
+				l.dispatch(handling, kind, item)
 			}
 			// A long poll paces the loop by itself. An empty answer that came back at once (no waiting asked
 			// for, or a server that didn't wait) must not turn into a busy loop
@@ -294,6 +323,27 @@ func (l *Loop) run(ctx context.Context, kind Kind) {
 	}
 }
 
+// errAskPanicked is the failure of an ask whose Lease panicked: counted as a failed ask.
+var errAskPanicked = errors.New("lease: the ask failed because of an internal error")
+
+// ask is kind.Lease, with a panic turned into a failed ask: a bug in reading an answer must not end the program
+// from a background goroutine.
+func (l *Loop) ask(ctx context.Context, kind Kind) (items []Item, err error) {
+	defer func() {
+		if recover() != nil {
+			items, err = nil, errAskPanicked
+		}
+	}()
+	return kind.Lease(ctx)
+}
+
+// log writes one line with its code. A logger handler of the application's that panics is ignored, so it can't
+// end the program from the loop's goroutine.
+func (l *Loop) log(level slog.Level, message, code string) {
+	defer func() { _ = recover() }()
+	l.logger.Log(context.Background(), level, message, slog.String("code", code))
+}
+
 // dispatch hands one request to the handler of its kind, one request at a time across every kind. A handler that
 // panics is logged, and the loop goes on.
 func (l *Loop) dispatch(ctx context.Context, from Kind, item Item) {
@@ -305,14 +355,14 @@ func (l *Loop) dispatch(ctx context.Context, from Kind, item Item) {
 	handler := l.byName[name]
 	l.mu.Unlock()
 	if handler == nil {
-		l.logger.Debug("Clikgate: a leased request of a kind this SDK doesn't handle was passed over", slog.String("code", "lease_unknown_kind"))
+		l.log(slog.LevelDebug, "Clikgate: a leased request of a kind this SDK doesn't handle was passed over", "lease_unknown_kind")
 		return
 	}
 	l.handling.Lock()
 	defer l.handling.Unlock()
 	defer func() {
 		if recover() != nil {
-			l.logger.Error("Clikgate: a leased request could not be handled because of an internal error", slog.String("code", "lease_handler_failed"))
+			l.log(slog.LevelError, "Clikgate: a leased request could not be handled because of an internal error", "lease_handler_failed")
 		}
 	}()
 	item.Kind = name

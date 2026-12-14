@@ -114,9 +114,18 @@ func (a *requesterAPI) Mode() sigcore.Mode { return a.mode }
 
 // call sends one call: never retried, one deadline for the whole call, a bound on the answer. With anyStatus
 // every answer comes back whatever its status; without it, an answer that isn't 2xx is the SDK's typed error.
+//
+// No call sends an Idempotency-Key: none is retried, and the signing routes must not store answers (a lease
+// answer holds message documents). The other SDKs send none either.
 func (a *requesterAPI) call(ctx context.Context, method, path string, body any, timeout time.Duration, maxBytes int64, anyStatus bool) (*api.Result, error) {
+	return a.send(ctx, method, path, body, timeout, maxBytes, anyStatus, false)
+}
+
+// send is call, with longPoll for the lease call: it waits longer than the Timeout an application's own
+// *http.Client may have, so it is sent without that Timeout and bounded by timeout instead.
+func (a *requesterAPI) send(ctx context.Context, method, path string, body any, timeout time.Duration, maxBytes int64, anyStatus, longPoll bool) (*api.Result, error) {
 	noRetries := 0
-	call := &api.Call{Method: method, Path: path, Timeout: timeout, MaxRetries: &noRetries, MaxResponseBytes: maxBytes, AnyStatus: anyStatus}
+	call := &api.Call{Method: method, Path: path, Timeout: timeout, MaxRetries: &noRetries, MaxResponseBytes: maxBytes, AnyStatus: anyStatus, NoIdempotencyKey: true, LongPoll: longPoll}
 	if body != nil {
 		data, err := marshalJSON(body)
 		if err != nil {
@@ -178,7 +187,7 @@ func (a *requesterAPI) Lease(ctx context.Context, body LeaseBody) (*LeaseAnswer,
 	// requests that were asked for, each at most as large as a request may be
 	timeout := time.Duration(body.WaitSeconds+10) * time.Second
 	limit := int64(MaxLeasedRequestBytes)*int64(body.MaxRequests) + 65_536
-	result, err := a.call(ctx, "POST", "/v1/signing/requests/lease", body, timeout, limit, true)
+	result, err := a.send(ctx, "POST", "/v1/signing/requests/lease", body, timeout, limit, true, true)
 	if err != nil {
 		return nil, err
 	}

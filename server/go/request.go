@@ -67,8 +67,10 @@ type requester struct {
 	maxRetries int
 	userAgent  string
 	http       *http.Client
-	clock      Clock
-	random     func() float64
+	// longPoll is http without its Timeout, for calls marked LongPoll; each attempt still has its own deadline
+	longPoll *http.Client
+	clock    Clock
+	random   func() float64
 }
 
 // newIdempotencyKey is a random UUID version 4 from crypto/rand (never from the test seam).
@@ -125,7 +127,7 @@ func (r *requester) Do(ctx context.Context, call *api.Call) (*api.Result, error)
 	if body != nil {
 		header.Set("Content-Type", "application/json")
 	}
-	if call.Method == http.MethodPost || call.Method == http.MethodPatch {
+	if (call.Method == http.MethodPost || call.Method == http.MethodPatch) && !call.NoIdempotencyKey {
 		key := call.IdempotencyKey
 		if key == "" {
 			key = newIdempotencyKey()
@@ -142,7 +144,7 @@ func (r *requester) Do(ctx context.Context, call *api.Call) (*api.Result, error)
 	}
 
 	for attempt := 0; ; attempt++ {
-		res, err := r.attempt(ctx, call.Method, target, header, body, timeout, call.MaxResponseBytes)
+		res, err := r.attempt(ctx, r.httpFor(call), call.Method, target, header, body, timeout, call.MaxResponseBytes)
 		if err != nil {
 			e := asError(err)
 			if attempt >= maxRetries || ctx.Err() != nil || e.Code == errTooLargeCode {
@@ -187,8 +189,16 @@ func contextError(err error) *Error {
 	return &Error{Kind: KindNetwork, Code: errCancelledCode, Message: "The call was cancelled.", cause: err}
 }
 
+// httpFor is the HTTP client of a call: the long-poll copy (no client Timeout) for a call marked LongPoll.
+func (r *requester) httpFor(call *api.Call) *http.Client {
+	if call.LongPoll && r.longPoll != nil {
+		return r.longPoll
+	}
+	return r.http
+}
+
 // attempt sends one HTTP request with its own deadline.
-func (r *requester) attempt(parent context.Context, method, target string, header http.Header, body []byte, timeout time.Duration, maxBytes int64) (*api.Result, error) {
+func (r *requester) attempt(parent context.Context, client *http.Client, method, target string, header http.Header, body []byte, timeout time.Duration, maxBytes int64) (*api.Result, error) {
 	ctx, cancel := context.WithTimeout(parent, timeout)
 	defer cancel()
 	var reader io.Reader
@@ -200,7 +210,7 @@ func (r *requester) attempt(parent context.Context, method, target string, heade
 		return nil, &Error{Kind: KindNetwork, Code: errNetworkCode, Message: "The request couldn't be made."}
 	}
 	req.Header = header.Clone()
-	resp, err := r.http.Do(req)
+	resp, err := client.Do(req)
 	if err != nil {
 		return nil, transportError(parent, ctx, err, timeout)
 	}

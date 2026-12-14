@@ -62,6 +62,8 @@ func (w *Worker) Notices() lease.Notices {
 		RefusedCode:     "signing_connection_refused",
 		Unreachable:     "Clikgate signing: Clikgate can't be reached. Publishing waits; trying again",
 		UnreachableCode: "signing_connection_failed",
+		TimedOut:        "Clikgate signing: the signing connection's calls to Clikgate time out before an answer comes. Publishing waits; trying again",
+		TimedOutCode:    "signing_connection_timeout",
 	}
 }
 
@@ -159,7 +161,13 @@ func (w *Worker) Handle(ctx context.Context, item lease.Item) {
 	if !ok {
 		return
 	}
-	if err := w.answer(ctx, leased); err != nil && ctx.Err() == nil {
+	err := w.answer(ctx, leased)
+	switch {
+	case err == nil:
+	case ctx.Err() != nil:
+		// The lease loop ends a request's ctx only when its Stop ran out of time
+		w.signer.Logger().Warn("Clikgate signing: the server stopped before a request in hand was answered; Clikgate will offer it again", engine.Fields{"code": "signing_result_not_sent"})
+	default:
 		w.signer.Logger().Warn("Clikgate signing: an answer couldn't be sent; Clikgate will offer the request again", engine.Fields{"code": "signing_result_failed"})
 	}
 }
