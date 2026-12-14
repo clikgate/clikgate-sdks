@@ -983,6 +983,9 @@ func (r *run) step(s harnessStep) (any, error) {
 		}
 		return event, nil
 	}
+	if result, err, handled := r.resourceStep(ctx, s); handled {
+		return result, err
+	}
 	return nil, errUnsupported
 }
 
