@@ -46,6 +46,36 @@ final class HashForAdsTest extends TestCase
         self::assertSame([], HashForAds::hash());
     }
 
+    /** The shared case ads_matching.hash_for_ads.final_sigma: a word-final capital sigma lowercases to ς. */
+    public function testFinalSigmaHashesAsInTheOtherSdks(): void
+    {
+        self::assertSame(['hashedEmail' => '5275af8a7ea0dd27f22f530f43cbfb3b7c9b884852d9e5feb27369c2aaac5df5'], HashForAds::hash('ΟΔΟΣ@EXAMPLE.COM'));
+        self::assertSame(['hashedEmail' => 'b9d231ae398776181c7ed7b21aa220050a51ef881d5e48a638805995d35269e5'], HashForAds::hash('ΣΑΣ.ΒΑΣ@EXAMPLE.GR'));
+    }
+
+    /** @return iterable<string, array{string, string}> what JavaScript's toLowerCase() and Python's lower() give */
+    public static function lowered(): iterable
+    {
+        yield 'end of a word' => ['ΟΔΟΣ@EXAMPLE.COM', 'οδος@example.com'];
+        yield 'across a dot' => ['ΣΑΣ.ΒΑΣ@EXAMPLE.GR', 'σασ.βας@example.gr'];
+        yield 'no letter before' => ['Σ@EXAMPLE.COM', 'σ@example.com'];
+        yield 'combining mark after' => ["ΑΣ\u{0301}@X", "ας\u{0301}@x"];
+        yield 'combining mark then letter' => ["ΑΣ\u{0301}Β@X", "ασ\u{0301}β@x"];
+        yield 'cased modifier letter is skipped before' => ["\u{02B0}Σ@X", "\u{02B0}σ@x"];
+        yield 'cased modifier letter is skipped after' => ["ΑΣ\u{02B0}@X", "ας\u{02B0}@x"];
+        yield 'two sigmas' => ['ΑΣ.Σ@X', 'ασ.ς@x'];
+        yield 'soft hyphen' => ["Α\u{00AD}Σ@X", "α\u{00AD}ς@x"];
+        yield 'astral letter before' => ["\u{1D400}Σ@X", "\u{1D400}ς@x"];
+        yield 'astral letter after' => ["ΑΣ\u{1D400}@X", "ασ\u{1D400}@x"];
+        yield 'digit before' => ['1Σ@X', '1σ@x'];
+    }
+
+    #[DataProvider('lowered')]
+    public function testLowercasingAppliesFinalSigma(string $email, string $lowered): void
+    {
+        self::assertSame(['hashedEmail' => hash('sha256', $lowered)], HashForAds::hash($email));
+    }
+
     /** @return iterable<string, array{string, string}> */
     public static function refused(): iterable
     {

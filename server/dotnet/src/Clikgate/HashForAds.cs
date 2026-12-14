@@ -63,7 +63,8 @@ public static class HashForAds
     /// <summary>
     /// Hashes an email and / or a phone. A null input gives no value (its property is null).
     /// <list type="bullet">
-    /// <item><description>email: trimmed and lowercased (culture-invariant); it must contain <c>@</c>.</description></item>
+    /// <item><description>email: trimmed and lowercased (culture-invariant, a word-final capital sigma becomes <c>ς</c> as in
+    /// JavaScript and Python); it must contain <c>@</c>.</description></item>
     /// <item><description>phone: must include its country code (start with <c>+</c> or <c>00</c>); spaces and punctuation
     /// are removed and the result must be 7-15 digits starting with 1-9. A national number such as <c>0803 123 4567</c>
     /// is refused: add the country code yourself, the SDK never guesses it.</description></item>
@@ -79,7 +80,7 @@ public static class HashForAds
         string? hashedDigits = null;
         if (email is not null)
         {
-            var value = Trim(email).ToLowerInvariant();
+            var value = Lower(Trim(email));
             if (value.IndexOf('@') < 0)
             {
                 throw Errors.Local("invalid_argument", "email must be an email address (it contains @).", "email");
@@ -131,6 +132,137 @@ public static class HashForAds
             }
         }
     }
+
+    /// <summary>
+    /// Lowercases culture-invariantly, with the one context rule JavaScript's <c>toLowerCase()</c> and Python's
+    /// <c>lower()</c> apply that <see cref="string.ToLowerInvariant()"/> doesn't: a capital sigma <c>Σ</c> becomes the
+    /// final <c>ς</c> where Unicode's Final_Sigma condition holds, else <c>σ</c>. So <c>ΟΔΟΣ@EXAMPLE.COM</c> hashes as
+    /// <c>οδος@example.com</c> in every SDK.
+    /// </summary>
+    internal static string Lower(string s)
+    {
+        if (s.IndexOf('\u03A3') < 0)
+        {
+            return s.ToLowerInvariant();
+        }
+        var chars = s.ToCharArray();
+        for (var i = 0; i < chars.Length; i++)
+        {
+            if (chars[i] == '\u03A3')
+            {
+                chars[i] = FinalSigma(s, i) ? '\u03C2' : '\u03C3';
+            }
+        }
+        return new string(chars).ToLowerInvariant();
+    }
+
+    /// <summary>
+    /// Unicode's Final_Sigma condition for the <c>Σ</c> at <paramref name="at"/>: a cased letter comes before it and
+    /// none after it, skipping case-ignorable characters (such as <c>.</c> and combining marks) on both sides.
+    /// </summary>
+    private static bool FinalSigma(string s, int at)
+    {
+        var before = false;
+        var j = at;
+        while (j > 0)
+        {
+            j--;
+            if (j > 0 && char.IsSurrogatePair(s[j - 1], s[j]))
+            {
+                j--;
+            }
+            if (CaseIgnorable(s, j))
+            {
+                continue;
+            }
+            before = Cased(s, j);
+            break;
+        }
+        if (!before)
+        {
+            return false;
+        }
+        j = at + 1;
+        while (j < s.Length)
+        {
+            if (!CaseIgnorable(s, j))
+            {
+                return !Cased(s, j);
+            }
+            j += char.IsSurrogatePair(s, j) ? 2 : 1;
+        }
+        return true;
+    }
+
+    /// <summary>Unicode's Cased property: upper, lower and title case letters, and Other_Lowercase and Other_Uppercase.</summary>
+    private static bool Cased(string s, int i)
+    {
+        switch (CharUnicodeInfo.GetUnicodeCategory(s, i))
+        {
+            case UnicodeCategory.UppercaseLetter:
+            case UnicodeCategory.LowercaseLetter:
+            case UnicodeCategory.TitlecaseLetter:
+                return true;
+            default:
+                return InRanges(CodePoint(s, i), OtherCased);
+        }
+    }
+
+    /// <summary>
+    /// Unicode's Case_Ignorable property: marks (Mn, Me), format characters (Cf), modifier letters and symbols (Lm,
+    /// Sk), and the Word_Break MidLetter, MidNumLet and Single_Quote characters.
+    /// </summary>
+    private static bool CaseIgnorable(string s, int i)
+    {
+        switch (CharUnicodeInfo.GetUnicodeCategory(s, i))
+        {
+            case UnicodeCategory.NonSpacingMark:
+            case UnicodeCategory.EnclosingMark:
+            case UnicodeCategory.Format:
+            case UnicodeCategory.ModifierLetter:
+            case UnicodeCategory.ModifierSymbol:
+                return true;
+            default:
+                return InRanges(CodePoint(s, i), WordBreakMid);
+        }
+    }
+
+    private static int CodePoint(string s, int i) => char.IsSurrogatePair(s, i) ? char.ConvertToUtf32(s, i) : s[i];
+
+    private static bool InRanges(int cp, int[] ranges)
+    {
+        for (var k = 0; k < ranges.Length; k += 2)
+        {
+            if (cp < ranges[k])
+            {
+                return false;
+            }
+            if (cp <= ranges[k + 1])
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /// <summary>Other_Lowercase and Other_Uppercase (cased characters outside Lu, Ll and Lt), as inclusive ranges.</summary>
+    private static readonly int[] OtherCased =
+    [
+        0x00AA, 0x00AA, 0x00BA, 0x00BA, 0x02B0, 0x02B8, 0x02C0, 0x02C1, 0x02E0, 0x02E4, 0x0345, 0x0345,
+        0x037A, 0x037A, 0x0558, 0x0558, 0x058B, 0x058C, 0x10FC, 0x10FC, 0x1D2C, 0x1D6A, 0x1D78, 0x1D78,
+        0x1D9B, 0x1DBF, 0x2071, 0x2071, 0x207F, 0x207F, 0x2090, 0x209F, 0x2160, 0x217F, 0x24B6, 0x24E9,
+        0x2C7C, 0x2C7D, 0xA69C, 0xA69D, 0xA770, 0xA770, 0xA7F1, 0xA7F4, 0xA7F8, 0xA7F9, 0xAB5C, 0xAB5F,
+        0xAB69, 0xAB69, 0x10780, 0x10780, 0x10783, 0x10785, 0x10787, 0x107B0, 0x107B2, 0x107BF,
+        0x1DFCD, 0x1DFFF, 0x1E030, 0x1E06D, 0x1F130, 0x1F149, 0x1F150, 0x1F169, 0x1F170, 0x1F189,
+    ];
+
+    /// <summary>Word_Break MidLetter, MidNumLet and Single_Quote (case-ignorable outside Mn, Me, Cf, Lm and Sk).</summary>
+    private static readonly int[] WordBreakMid =
+    [
+        0x0027, 0x0027, 0x002E, 0x002E, 0x003A, 0x003A, 0x00B7, 0x00B7, 0x0387, 0x0387, 0x055F, 0x055F,
+        0x05F4, 0x05F4, 0x2018, 0x2019, 0x2024, 0x2024, 0x2027, 0x2027, 0xFE13, 0xFE13, 0xFE52, 0xFE52,
+        0xFE55, 0xFE55, 0xFF07, 0xFF07, 0xFF0E, 0xFF0E, 0xFF1A, 0xFF1A,
+    ];
 
     /// <summary>Trims Unicode whitespace (and the BOM) at both ends.</summary>
     private static string Trim(string s)

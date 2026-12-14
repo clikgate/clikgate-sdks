@@ -40,6 +40,10 @@ Your own server signs every in-app message before it can be published; your app 
 
 - **Added:** `PaymentConfirmParams.CustomerId` and `PaymentHelperOptions.CustomerId`: your customer ID, so repeat payments from the same customer are recognised and their first payment is counted once (sent as `customer_id`, 1-128 characters; refused in private mode).
 
+### Hashed email for ad network matching
+
+- **Fixed:** `HashForAds.Hash` lowercases a capital sigma `Σ` at the end of a word to `ς`, as JavaScript, Python and the other Clikgate SDKs do (Unicode's Final_Sigma rule), so `ΟΔΟΣ@EXAMPLE.COM` gives the same `hashed_email` as `οδος@example.com` in every SDK. `ToLowerInvariant()` gave `σ`, so such an email hashed differently. Every other email hashes as before.
+
 ## [2.1.0] - 2026-11-21
 
 ### A typed surface for referrals, webhooks, privacy, people, installs and codes
