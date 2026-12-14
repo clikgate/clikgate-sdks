@@ -47,7 +47,7 @@ hashed.ApplyTo(&opts)
 err = client.Goal(ctx, "account_opened", opts)
 ```
 
-The email is trimmed and lowercased. The phone must include its country code (`+234…` or `00234…`); a national number such as `0803 123 4567` is an `InvalidRequestError` (`invalid_argument`), and the SDK never guesses the country. A hashed value that isn't 64 lowercase hex characters is refused before sending (`invalid_hashed_identifier`). `Conversions.Create` takes the same wire fields. Hashed values are never logged.
+The email is trimmed and lowercased the way JavaScript and Python lowercase (a Greek capital sigma at the end of a word becomes `ς`), so the same customer hashes the same from every Clikgate SDK. The phone must include its country code (`+234…` or `00234…`); a national number such as `0803 123 4567` is an `InvalidRequestError` (`invalid_argument`), and the SDK never guesses the country. A hashed value that isn't 64 lowercase hex characters is refused before sending (`invalid_hashed_identifier`). `Conversions.Create` takes the same wire fields. Hashed values are never logged.
 
 In private mode, hash on your own server: Clikgate never hashes for you there.
 
@@ -500,7 +500,7 @@ func handle(ctx context.Context, order Order) error {
 }
 ```
 
-In a long-running server, call `client.Close(ctx)` when it stops (see the end-to-end example: `signal.NotifyContext`, then `server.Shutdown`, then `client.Close`). `Close` sends what is queued, stops the background goroutine and the signing connection, and waits until done or until `ctx` ends; goals it couldn't send go to `OnError`, never dropped silently.
+In a long-running server, call `client.Close(ctx)` when it stops (see the end-to-end example: `signal.NotifyContext`, then `server.Shutdown`, then `client.Close`). `Close` sends what is queued and stops the signing connection at the same time, within the one deadline of `ctx`: a signing request already in hand still gets its answer sent, and a slow approval callback of yours can't hold the queued goals back. Goals it couldn't send go to `OnError`, never dropped silently.
 
 ## Private mode
 
@@ -728,7 +728,7 @@ client, err := clikgate.New(clikgate.WithOnError(func(err error) {
 }))
 ```
 
-**A full queue.** The background queue holds 1,000 goals by default (`WithMaxQueueSize`). When it is full, the oldest queued goal is dropped to make room for the new one: `Goal` returns a `SendFailure` for the dropped goal (`errors.Is(err, clikgate.ErrQueueFull)`), `OnError` is told, and a `queue_full_dropped` warning is logged. Nothing is ever dropped silently. After `Close`, `Goal` returns `ErrClientClosed`.
+**A full queue.** The background queue holds 1,000 goals by default (`WithMaxQueueSize`). When it is full, the oldest queued goal is dropped to make room for the new one: `Goal` returns a `SendFailure` for the dropped goal (`errors.Is(err, clikgate.ErrQueueFull)`), `OnError` is told, and a `queue_full_dropped` warning is logged. The goal you passed was queued: don't send it again. Nothing is ever dropped silently. After `Close`, `Goal` returns `ErrClientClosed`.
 
 - **Retries:** network errors, timeouts and HTTP 429, 500, 502, 503 and 504 are retried up to `WithMaxRetries` (default 3), with full-jitter backoff and `Retry-After`.
 - **No double counting:** each goal call sends a random `Idempotency-Key`, reused across its retries, and the API ignores a second event with the same goal and reference, so a retry or a resend never counts twice.
@@ -748,7 +748,7 @@ Pass any number to `clikgate.New`. A wrong option is a `ConfigurationError` from
 | `WithClickIDParam(name)` | from config, else `cgid` |
 | `WithLogger(l)` | `slog.Default()`, warnings and above (your own `*slog.Logger` is used as it is) |
 | `WithOnError(f)` | none (background failures are logged) |
-| `WithHTTPClient(c)` | built-in (your own `*http.Client` for mTLS, a bank network's proxy or tracing; redirects stay off) |
+| `WithHTTPClient(c)` | built-in (your own `*http.Client` for mTLS, a bank network's proxy or tracing; redirects stay off; its `Timeout` applies to every call except the signing connection's 25-second long poll, which has its own 35-second deadline) |
 | `WithProxy(url)` / `WithoutProxy()` | `HTTPS_PROXY` / `HTTP_PROXY` / `NO_PROXY` |
 | `WithBatchSize(n)` / `WithFlushInterval(d)` / `WithMaxQueueSize(n)` | 100 / 1 s / 1,000 |
 | `WithIdentitySecret(s)` / `WithIdentitySecrets(byApp)` | `CLIKGATE_IDENTITY_SECRET` / `CLIKGATE_IDENTITY_SECRETS` |

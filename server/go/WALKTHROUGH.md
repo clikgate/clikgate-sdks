@@ -134,6 +134,15 @@ return &copied, nil
 `*s.httpClient` follows the pointer and copies the struct; `&copied` takes the address of the copy. The SDK never
 follows redirects, so an API key is never sent to another host.
 
+`New` keeps a second copy with `Timeout` set to 0, `longPoll`, for the one call that waits on purpose: the signing
+connection's lease call, which can wait 25 seconds for work. A Go `http.Client` with `Timeout: 10 * time.Second`
+is common, and it would cut every such wait. The SDK still bounds that call by its own deadline (35 seconds), set
+on the request's context, so nothing can wait for ever. Every other call keeps the application's `Timeout`.
+
+The identity secrets sit behind a pointer (`identity *secretSource`), and the API key behind `req *requester`.
+When Go prints a struct with `%+v`, it shows a pointer field as an address, not what it points to, so even
+printing the `Client` value field by field shows no secret.
+
 At the end of `New` every service gets a pointer back to the client (`c.Goals = &GoalsService{c: c}`), the
 background queue is made (`newGoalQueue`), the leased-request loop is made (`setUpLeases`), signing is set up and
 joins that loop (`setUpSigning`), and the loop starts (`startLeases`). No goroutine is started without a reason:
@@ -143,6 +152,23 @@ that joined it, so none without signing keys.
 `Mode()` is a **method**: a function attached to a type. `func (c *Client) Mode() string` means "a method on
 `*Client`"; inside it, `c` is the client. Methods with a pointer **receiver** (`*Client`) can change the value
 and don't copy it.
+
+## `client_print.go`
+
+How a client looks when it is printed or logged. An application may well write `log.Printf("ready: %v", client)`
+or `slog.Info("ready", "clikgate", client)`; whoever reads that log must not get the identity secret, which would
+let them make identity tokens for any customer. So `*Client` has the five methods Go's printing looks for:
+
+- `String()` satisfies `fmt.Stringer` (`%v`, `%s`); `GoString()` satisfies `fmt.GoStringer` (`%#v`);
+- `Format(state, verb)` satisfies `fmt.Formatter`, which wins over the other two for **every** verb (`%+v`, `%q`,
+  …);
+- `MarshalJSON()` satisfies `json.Marshaler`; `LogValue()` satisfies `slog.LogValuer`.
+
+Each shows only `{"mode":"test","signing":…}`; the signing part is `client.Signing`'s own status (key IDs, never a
+key). `IdentityTokenOptions`, which has a `Secret` field, gets the same five methods and shows `"secret_set":true`
+instead. The methods on `IdentityTokenOptions` have **value** receivers, so they work on the struct and on a
+pointer to it; the ones on `Client` have pointer receivers, because a `Client` holds a `sync.Once`, which must
+never be copied (`go vet` checks this).
 
 ## `options.go`
 
@@ -329,8 +355,13 @@ What `Do` does, in order:
 2. Writes the body as JSON (`encodeJSON`), unless it is already raw JSON (`json.RawMessage`).
 3. Sets `Authorization: Bearer <key>`, `User-Agent`, `Accept`, and `Content-Type` when there is a body.
 4. On POST and PATCH, sets an `Idempotency-Key`: the caller's, or a new random UUID from `crypto/rand`. The same key
-   is reused for every retry of this call, so the server can tell a retry from a new request.
-5. Loops over attempts. Each attempt (`attempt`) has its own deadline:
+   is reused for every retry of this call, so the server can tell a retry from a new request. A call marked
+   `NoIdempotencyKey` sends none: the signing connection's calls, which are never retried, and whose routes must
+   not store their answers for a day (a lease answer holds message documents and the publisher's email). The other
+   SDKs send none on these calls either.
+5. Picks the HTTP client: the application's (or the built-in one), or for a call marked `LongPoll` the copy without
+   a `Timeout` (`httpFor`).
+6. Loops over attempts. Each attempt (`attempt`) has its own deadline:
 
 ```go
 ctx, cancel := context.WithTimeout(parent, timeout)
@@ -655,9 +686,13 @@ The queue's slice of goals is shared between `Goal` callers and the goroutine, s
   retried on their own.
 
 `Flush(ctx)` asks the goroutine to try everything queued now and waits, or returns `ctx.Err()` when the context
-ends first (the goals stay queued). `Close(ctx)` stops new goals, tells the goroutine to send what is left, and
-waits; when `ctx` ends first it cancels the running request and the goals that couldn't be sent are reported as
-dropped. `closeOnce` (a `sync.Once`) makes sure the client's other closers (signing) run only once.
+ends first (the goals stay queued). `Close(ctx)` does two things at the same time, under the one deadline of `ctx`:
+it tells the queue's goroutine to send what is left, and it runs the client's other closers (today: stopping the
+leased-request loop) in a goroutine of their own. It waits for both. When `ctx` ends first it cancels the running
+request, the goals that couldn't be sent are reported as dropped, and `Close` returns `ctx.Err()`. A signing
+request that is stuck in an application callback can no longer hold the goals back: they are sent while it waits.
+`closeOnce` (a `sync.Once`) makes sure the closers start only once; a second `Close` waits for the same
+`closersDone` channel.
 
 `inflight` counts Sync-mode sends in progress, so `Flush` and `Close` wait for them too. It uses a mutex and a
 channel that is closed when the count reaches zero, which lets a waiter also watch `ctx.Done()` in a `select`.
@@ -788,7 +823,9 @@ hex = HMAC-SHA256(key = the whole secret "whsec_…", message = "<t>." + the raw
 
 `verifyWebhook` runs the checks in order: the header is present and well formed (`parseSignature`); the time in it
 is within the tolerance (5 minutes by default, in either direction), which stops replays of old deliveries; a
-`v1` signature matches; the body is a JSON object.
+`v1` signature matches; the body is a JSON object. The check is in whole seconds: a tolerance with a part of a
+second is rounded **up** (500 ms allows 1 s), and a negative tolerance is refused as `invalid_argument` rather than
+read as "off" (only 0 turns the check off, for tests).
 
 The signature comparison is **constant-time**:
 
@@ -843,7 +880,15 @@ makes the two ways of writing "é" (one code point, or "e" plus a combining acce
 ## `ads_hashing.go`
 
 `HashForAds` hashes an email and a phone with SHA-256 on your own server, for ad network matching. The email is
-trimmed and lowercased; the phone must carry its country code (the SDK never guesses one). `HashedIdentifiers` has
+trimmed and lowercased; the phone must carry its country code (the SDK never guesses one).
+
+Lowercasing must give the same bytes as JavaScript's `toLowerCase()` and Python's `lower()`, or the same customer
+hashes differently from a Go service and a Node one. Go's `strings.ToLower` differs on two characters, so
+`lowerEmail` handles them: `İ` becomes `i` + a combining dot (two characters), and a capital sigma `Σ` becomes
+the final form `ς` at the end of a word and `σ` elsewhere. "End of a word" is Unicode's `Final_Sigma` rule
+(`finalSigma`): a cased letter before it and none after it, skipping "case-ignorable" characters such as `.` and
+accents (`cased`, `caseIgnorable`, built from the `unicode` package's tables). So `ΟΔΟΣ@EXAMPLE.COM` hashes as
+`οδος@example.com` in every SDK; the shared case `ads_matching.hash_for_ads.final_sigma` holds every SDK to it. `HashedIdentifiers` has
 an `ApplyTo` method that copies the hashes into `GoalOptions`. The input is never in an error message.
 
 ## `conversions.go`
@@ -958,12 +1003,18 @@ The client owns one leased-request loop (`internal/lease`) for every kind of lea
 `startLeases` starts it once every kind has joined and adds a closer that `Close` runs:
 
 ```go
-c.closers = append(c.closers, func() {
-	ctx, cancel := context.WithTimeout(context.Background(), leaseStopTimeout)
+c.closers = append(c.closers, func(ctx context.Context) {
+	ctx, cancel := context.WithTimeout(ctx, leaseStopTimeout)
 	defer cancel()
-	_ = c.leases.Stop(ctx)
+	if c.leases.Stop(ctx) != nil {
+		c.log.Warn(WarnLeaseStopTimeout, "…")
+	}
 })
 ```
+
+A closer gets `Close`'s own `ctx`, so the loop stops within `Close`'s deadline, and at most `leaseStopTimeout`
+(5 seconds) after it. `context.WithTimeout(ctx, …)` makes a child context that ends at whichever comes first: the
+parent's deadline or its own.
 
 `setUpSigning` fills a `signing.Connection` with the client's request function, API key mode, loggers, clock and
 HTTP client, and calls `signing.New`. Without keys, signing is off and joins nothing. With keys, it calls
@@ -1148,7 +1199,9 @@ type Kind interface {
 - an answer with requests: handle each, then ask again at once;
 - an empty answer that came back in under a second: wait a second (no busy loop);
 - a failed ask: wait `floor(random × min(30000, 500 × 2^failures))` ms and ask again, for ever; after the third
-  failure in a row log one warning;
+  failure in a row log one warning. When the asks timed out (the error has a `Timeout() bool` method that says
+  so, as `*clikgate.Error` and `net.Error` do), the warning is the kind's `TimedOut` notice ("calls time out")
+  rather than `Unreachable` ("can't be reached"), so a timeout is not blamed on the network;
 - Clikgate refused the API key (401 or 403): log an error once and ask again once a minute;
 - `ErrIdle` (nothing to ask for): ask again in a minute.
 
@@ -1160,16 +1213,22 @@ for _, kind := range l.kinds {
 	l.running.Add(1)
 	go func(kind Kind) {
 		defer l.running.Done()
-		l.run(ctx, kind)
+		l.run(ctx, handling, kind)
 	}(kind)
 }
 ```
 
+There are two contexts. `ctx` is for **asking**: the long poll and the waits. `handling` is for **requests in
+hand**: `dispatch` passes it to `Handle`. They end at different times (see `Stop`).
+
 `kind` is passed as an argument to the goroutine's function so each goroutine gets its own copy (before Go 1.22 a
 loop variable was shared between iterations, and this style is safe on every version).
 
-`Stop` cancels the loop's context (which ends a waiting poll at once), then waits for the WaitGroup in a helper
-goroutine so that it can also give up when the caller's `ctx` ends:
+`Stop` works in two steps. It cancels the asking context at once (a waiting poll ends, a wait ends, and requests
+of the last answer not yet started are left for Clikgate to offer again). A request already in hand keeps its
+`handling` context, so a signature already made is still sent. Then `Stop` waits for the WaitGroup in a helper
+goroutine, so that it can also give up when the caller's `ctx` ends; only then, or when everything returned, does
+it end `handling`:
 
 ```go
 done := make(chan struct{})
@@ -1179,15 +1238,21 @@ go func() {
 }()
 select {
 case <-done:
+	endHandling()
 	return nil
 case <-ctx.Done():
+	endHandling()
 	return ctx.Err()
 }
 ```
 
+Before this, `Stop` ended both at once: a request decided a moment before shutdown lost its result, and Clikgate
+had the request signed again after the lease ran out.
+
 `dispatch` hands one item to the handler registered for its kind, under the `handling` mutex so requests of every
 kind run one after another, and inside a deferred `recover()` so a handler that panics is logged and the loop goes
-on. `StatusError` carries an HTTP status and code so the loop can tell a refused API key from other failures
+on. `ask` wraps `Lease` the same way (a panic there counts as a failed ask), and `log` wraps every log line, so a
+logging handler of the application's that panics can't end the program from the loop's goroutine either. `StatusError` carries an HTTP status and code so the loop can tell a refused API key from other failures
 (`refused` uses `errors.As`).
 
 **Adding a second kind of leased work** means writing a type with `Name`, `Lease`, `Handle` and `Notices`, and
@@ -1524,15 +1589,18 @@ The package map.
 The calls to Clikgate's signing API (lease, result, get request, approval, revocation), defined as an
 `API` interface so tests can stand in for it. The real one sends through the SDK's own request function with no
 retries (the loop decides when to ask again), one deadline per call and a size bound on every answer. The lease
-call may wait as long as it asked to plus 10 seconds. `ReadLeaseAnswer` reads a lease answer strictly; an answer
-nobody can read counts as a failed poll, so the loop backs off.
+call may wait as long as it asked to plus 10 seconds, and is marked `LongPoll`, so an application's own
+`http.Client.Timeout` doesn't cut it. No call sends an `Idempotency-Key` (`NoIdempotencyKey`). `ReadLeaseAnswer`
+reads a lease answer strictly; an answer nobody can read counts as a failed poll, so the loop backs off.
 
 ### `signing/internal/transport/worker.go`
 
 `Worker`, signing's kind of leased work. It satisfies `lease.Kind`: `Lease` asks for up to 4
 requests (waiting up to 25 s) for the modes it has keys for; `Handle` has the signer decide and sends the answer
 with the lease ID. A key that can't sign sends nothing: Clikgate offers the request again when the lease runs
-out. It never takes Clikgate's word about which modes this server serves: with a test API key it only signs Test
+out. When the request's ctx ended before the answer was sent (the client's `Close` ran out of time), `Handle` logs
+the warning `signing_result_not_sent`; any other failure to send is `signing_result_failed`. `Notices` gives the
+loop its lines, including `signing_connection_timeout` for asks that timed out. It never takes Clikgate's word about which modes this server serves: with a test API key it only signs Test
 requests.
 
 ### `signing/internal/transport/route.go`
@@ -1596,9 +1664,19 @@ to one behaviour.
 
 ## `internal/logscan/logscan.go`
 
-`Scan` looks through text line by line for API keys, webhook secrets, signing and request keys, identity secrets,
-click IDs, hashed identifiers and identity tokens (regular expressions in `Rules`), and for exact values a test
-used. A finding names the rule and the line, never the value, so the report itself can't leak.
+`Scan` looks through text line by line for API keys (including ones with `_` right after the prefix), mobile SDK,
+site and setup keys (`cg_sdk_`, `cg_site_`, `cg_cli_`), webhook secrets, signing and request keys, a key body
+parted from its prefix, identity secrets, key vault credentials (AWS access key IDs, Vault tokens, Azure client
+secrets, PEM private keys, bearer tokens and `Authorization` headers, secret settings with a value), customer IDs
+written as a field, email addresses, click IDs, hashed identifiers and identity tokens (regular expressions in
+`Rules`), and for exact values a test used. A finding names the rule and the line, never the value, so the report
+itself can't leak.
+
+`Collector` and `Main` take it into the tests of the signing, transport, engine and lease packages and the root
+package's signing tests. Each of those packages has a `logscan_main_test.go` with a **`TestMain`**: a function Go
+runs instead of running the tests directly. It runs them (`m.Run()`), then scans everything the package's test
+loggers wrote (each test logger also writes to `collected`), and fails the package on any finding. So signing's
+log lines are held to the scanner too, not only to a few hand-written checks.
 
 ## `internal/frameworktest` (`doc.go`, `routers_test.go`, its own `go.mod`)
 
@@ -1701,8 +1779,9 @@ Failure messages in these tests name the case, never the value, because the test
   Sync-mode sends in flight. The goroutine tries every goal queued at that moment once; goals that fail with a
   retryable error go back in the queue. If `ctx` ends first, `Flush` returns `ctx.Err()` and the goals stay queued.
   Call it before a serverless function returns.
-- `Close(ctx)` runs the closers once (stopping signing), marks the queue closed (later `Goal` calls fail with
-  `client_closed`), and closes `closing`. The goroutine does a final drain in which nothing goes back in the queue:
+- `Close(ctx)` starts the closers once, in their own goroutine (stopping the signing connection, which lets a
+  request in hand send its result), and at the same time marks the queue closed (later `Goal` calls fail with
+  `client_closed`) and closes `closing`. It waits for both under the one deadline of `ctx`. The goroutine does a final drain in which nothing goes back in the queue:
   what can't be sent is reported as dropped. If `ctx` ends first, `Close` cancels the goroutine's context (`q.cancel()`),
   which stops the request in flight; the drain then reports everything left as dropped, and `Close` returns
   `ctx.Err()`. Calling `Close` again is safe.
@@ -1712,7 +1791,10 @@ Failure messages in these tests name the case, never the value, because the test
 The queue holds at most `maxQueueSize` goals (default 1,000). When a new goal arrives and the queue is full, the
 **oldest** goal is dropped to make room and the new one is queued. The SDK logs the warning `queue_full_dropped`,
 reports the dropped goal to `OnError` with code `queue_full`, and `Goal` returns that failure, so
-`errors.Is(err, clikgate.ErrQueueFull)` is true. Nothing is dropped silently.
+`errors.Is(err, clikgate.ErrQueueFull)` is true. Nothing is dropped silently. The error is about the **oldest**
+goal, and its message says so: "the oldest queued goal was dropped to make room. The goal you passed was queued;
+don't send it again." Otherwise a caller might send the goal it passed again, and never the one that was lost. The
+default is the constant `defaultMaxQueueSize` in `client.go`, one line to change.
 
 ## A synchronous call through the request pipeline
 
@@ -1805,8 +1887,10 @@ Private mode is an organisation setting: Clikgate stores no personal data beyond
    answer can't be sent, Clikgate offers the request again when the lease runs out.
 6. **Pacing.** The loop asks again at once after work, waits at least a second after an empty quick answer, backs
    off with full jitter (up to 30 s) after failures, and waits a minute after a refused API key.
-7. **Stopping.** `client.Close` runs the loop's closer: `Loop.Stop` cancels the loop's context (a waiting poll ends
-   at once) and waits up to 5 seconds for the goroutine.
+7. **Stopping.** `client.Close` runs the loop's closer while the goal queue drains, under `Close`'s deadline:
+   `Loop.Stop` cancels the asking (a waiting poll ends at once), lets a request in hand finish and send its result,
+   and waits up to 5 seconds (or less, if `Close`'s deadline comes first). A loop that didn't stop in time is logged
+   as `lease_stop_timeout`.
 8. **No port is opened.** Every connection goes out from your server. Backends that can't keep a connection (such
    as serverless functions) mount `client.Signing.Handler()` instead: the signing route, where Clikgate posts each
    request signed with your request key.
@@ -1866,6 +1950,9 @@ Private mode is an organisation setting: Clikgate stores no personal data beyond
 - "Every type that holds a signing key prints only its key ID, in every form: `fmt`, `%#v`, JSON and structured
   logs. The key material sits behind a private pointer, so even reflection shows an address, not bytes."
 - "Signing never logs message text; the decision record for audit logs carries no text either."
+- "The client itself prints as its mode and signing status in every form (`%v`, `%+v`, `%#v`, JSON, slog): the API
+  key and identity secrets sit behind private pointers. A test prints a client every way Go can."
+- "Every package whose tests log runs a log scan after its tests, and CI scans the whole test output."
 - "Webhook signatures and identity tokens are compared in constant time."
 
 ## How it handles retries and failures
