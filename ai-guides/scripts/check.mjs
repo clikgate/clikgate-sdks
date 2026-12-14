@@ -156,6 +156,8 @@ if (help) {
   for (const [file, s] of Object.entries(text)) {
     for (const m of s.matchAll(/`([a-z_]+\.[A-Za-z0-9_.<>|\\]+)`/g)) {
       const id = m[1];
+      // `clikgate.Name` with a capital is a Go identifier (package clikgate); check IDs are lowercase after the group
+      if (/^clikgate\.[A-Z]/.test(id)) continue;
       if (!groups.test(id) || /\.(md|json|ts|tsx|dart|kt|swift|xml|plist|gradle|yaml|kts|pbxproj|entitlements)$/.test(id)) continue;
       const norm = id.replace(/<[^>]+>/g, '*');
       const ok = known.includes(norm) || known.some((p) => asRegex(p).test(norm));
