@@ -7,7 +7,7 @@
 //   node server/codegen/generate.mjs --check               # CI drift check: fail if committed output differs
 //   node server/codegen/generate.mjs --lang node           # one language only
 //
-// Needs Java 11+ (OpenAPI Generator). The pinned JAR is downloaded once to server/codegen/.cache and
+// Needs Java 11+ (OpenAPI Generator) for every language but Go, whose layer is written by go.mjs. The pinned JAR is downloaded once to server/codegen/.cache and
 // verified against generator.json's SHA-256. See server/codegen/README.md.
 
 import { spawnSync } from 'node:child_process';
@@ -18,6 +18,7 @@ import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { enumSources, enumValues } from './enums.mjs';
 import { filterSpec, neverPublishedOperations, resourceName } from './filter.mjs';
+import { goSources } from './go.mjs';
 import { applyChange22 } from './removed.mjs';
 import { backendSpec, LEGACY_SPEC, PUBLIC_SPEC, vendoredSpec } from './source.mjs';
 
@@ -420,7 +421,24 @@ const POSTPROCESS = {
   },
 };
 
+/** Go: written by go.mjs from the filtered document (no OpenAPI Generator), then checked with gofmt when it is installed. */
+function generateGo() {
+  const { files } = goSources(spec, specSha);
+  const gofmt = spawnSync('gofmt', ['-l', '-e', '/dev/null'], { encoding: 'utf8' });
+  if (gofmt.error) {
+    console.log('go: gofmt not found; the generated files were not checked with it');
+    return files;
+  }
+  for (const [file, text] of Object.entries(files)) {
+    const r = spawnSync('gofmt', [], { input: text, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
+    if (r.status !== 0) die(`go: ${file} doesn't parse:\n${r.stderr.slice(0, 2000)}`);
+    if (r.stdout !== text) die(`go: gofmt would change ${file} (a bug in go.mjs)`);
+  }
+  return files;
+}
+
 function generate(name, lang, jar, workDir) {
+  if (lang.generator === 'builtin') return generateGo();
   const filtered = join(workDir, 'openapi.server.json');
   writeFileSync(filtered, JSON.stringify(spec, null, 2));
   const raw = join(workDir, `raw-${name}`);
@@ -457,7 +475,8 @@ function generate(name, lang, jar, workDir) {
 const only = opt('lang');
 const langs = Object.entries(config.languages).filter(([n]) => !only || n === only);
 if (langs.length === 0) die(`unknown language ${only}`);
-const jar = ensureJar();
+// Only the languages built with OpenAPI Generator need the JAR (and Java).
+const jar = langs.some(([, lang]) => lang.generator !== 'builtin') ? ensureJar() : null;
 const work = mkdtempSync(join(tmpdir(), 'clikgate-codegen-'));
 const drift = [];
 try {
@@ -479,10 +498,12 @@ try {
     }
     // Output folders that hold only generated files: a file the generator no longer writes (an operation group the
     // backend removed) is deleted, and --check reports it. Python's output folder also holds hand-written modules;
-    // Java's package-info.java is hand-written.
+    // Java's package-info.java is hand-written, and so is everything in Go's api package but *_gen.go.
     if (name !== 'python' && existsSync(outDir)) {
       for (const f of readdirSync(outDir, { withFileTypes: true })) {
         if (!f.isFile() || f.name in files || f.name === 'package-info.java') continue;
+        // Go's api package also holds hand-written files (call.go, encoding.go, tests): only *_gen.go are generated
+        if (name === 'go' && !f.name.endsWith('_gen.go')) continue;
         const stale = join(outDir, f.name);
         if (flag('check')) drift.push(`${relative(process.cwd(), stale)} (no longer generated: delete it)`);
         else rmSync(stale);

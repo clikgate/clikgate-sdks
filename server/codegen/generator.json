@@ -91,6 +91,10 @@
         "targetFramework": "net8.0",
         "nullableReferenceTypes": "true"
       }
+    },
+    "go": {
+      "generator": "builtin",
+      "output": "../go/api"
     }
   }
 }
