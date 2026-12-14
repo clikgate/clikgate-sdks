@@ -7,6 +7,7 @@ import (
 	"os"
 	"regexp"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/clikgate/clikgate-go/api"
@@ -70,6 +71,7 @@ type Client struct {
 	flushInterval        time.Duration
 	maxQueueSize         int
 	closers              []func()
+	closeOnce            sync.Once
 }
 
 var (
