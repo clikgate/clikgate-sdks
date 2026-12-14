@@ -1,31 +1,48 @@
 package clikgate
 
 import (
-	"encoding/json"
 	"os"
+	"strings"
 )
 
-// loadIdentitySecrets reads the identity secrets for CreateIdentityToken: the options, else
-// CLIKGATE_IDENTITY_SECRET and CLIKGATE_IDENTITY_SECRETS (a JSON object of app ID to secret). A malformed
-// CLIKGATE_IDENTITY_SECRETS is a ConfigurationError invalid_identity_secrets; its value is never repeated.
+// The environment variables of the identity secrets (SPEC 26).
+const (
+	// IdentitySecretEnv holds the single identity secret.
+	IdentitySecretEnv = "CLIKGATE_IDENTITY_SECRET"
+	// IdentitySecretsEnv holds several apps' identity secrets as a JSON object {"app_…": "cgis_…"}.
+	IdentitySecretsEnv = "CLIKGATE_IDENTITY_SECRETS"
+)
+
+// loadIdentitySecrets keeps the identity secrets given as options. The environment variables are read only when a
+// token is made (as in the Node and Python SDKs), so a malformed CLIKGATE_IDENTITY_SECRETS fails
+// CreateIdentityToken, never New: the rest of the client keeps working.
 func (c *Client) loadIdentitySecrets(s *settings) error {
 	if s.identitySecret != nil {
 		c.identitySecret = *s.identitySecret
-	} else {
-		c.identitySecret = os.Getenv("CLIKGATE_IDENTITY_SECRET")
 	}
-	if s.identitySecrets != nil {
-		c.identitySecrets = s.identitySecrets
-		return nil
-	}
-	raw := os.Getenv("CLIKGATE_IDENTITY_SECRETS")
-	if raw == "" {
-		return nil
-	}
-	var m map[string]string
-	if err := json.Unmarshal([]byte(raw), &m); err != nil || m == nil {
-		return configError("invalid_identity_secrets", "CLIKGATE_IDENTITY_SECRETS must be a JSON object of app IDs to identity secrets.", "identity_secrets")
-	}
-	c.identitySecrets = m
+	c.identitySecrets = s.identitySecrets // nil when the option wasn't given
 	return nil
+}
+
+// identitySecretsFromEnv reads CLIKGATE_IDENTITY_SECRETS: nil when it is unset or blank. A value that isn't a JSON
+// object of non-empty strings is a ConfigurationError invalid_identity_secrets; the value is never repeated.
+func identitySecretsFromEnv() (map[string]string, error) {
+	raw := os.Getenv(IdentitySecretsEnv)
+	if strings.TrimSpace(raw) == "" {
+		return nil, nil
+	}
+	bad := configError("invalid_identity_secrets", IdentitySecretsEnv+` must be a JSON object of app IDs to identity secrets, e.g. {"app_…": "cgis_…"}.`, IdentitySecretsEnv)
+	var parsed map[string]any
+	if err := decodeJSON([]byte(raw), &parsed); err != nil || parsed == nil {
+		return nil, bad
+	}
+	out := make(map[string]string, len(parsed))
+	for app, v := range parsed {
+		s, ok := v.(string)
+		if !ok || s == "" {
+			return nil, bad
+		}
+		out[app] = s
+	}
+	return out, nil
 }
