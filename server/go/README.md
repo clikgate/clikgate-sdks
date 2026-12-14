@@ -774,7 +774,7 @@ The behaviour of all the Clikgate server SDKs is defined in [`server/SPEC.md`](h
 
 ## Development
 
-Run these in `server/go`:
+The module is developed in the `server/go` folder of [clikgate-sdks](https://github.com/clikgate/clikgate-sdks) and copied to this repository on release (`server/scripts/export-go-module.sh`). Its tests read the shared conformance cases, vectors and `SPEC.md` from there, so run them in that repository, in `server/go`:
 
 ```bash
 gofmt -l .                           # prints nothing when every file is formatted

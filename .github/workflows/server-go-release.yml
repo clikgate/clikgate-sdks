@@ -95,6 +95,10 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0 # git subtree split needs the history
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: stable
+          cache: false
       - name: Copy server/go to github.com/clikgate/clikgate-go and tag v<semver>
         env:
           VERSION: ${{ needs.verify.outputs.version }}
@@ -106,14 +110,12 @@ jobs:
           chmod 600 ~/.ssh/go_module_key
           ssh-keyscan github.com >> ~/.ssh/known_hosts
           export GIT_SSH_COMMAND="ssh -i ~/.ssh/go_module_key -o IdentitiesOnly=yes"
-          git config user.name "clikgate-admin"
-          git config user.email "348139953+clikgate-admin@users.noreply.github.com" # the annotated tag's author
-          # server/go's own history. The split is the same every time, so each release is a fast-forward of the
-          # module repository's main. internal/frameworktest comes along but has its own go.mod, so Go leaves it out
-          # of the module users download.
-          git subtree split --prefix=server/go -b go-module
-          git tag -a "v$VERSION" -m "clikgate-go v$VERSION" go-module
-          git push git@github.com:clikgate/clikgate-go.git "go-module:refs/heads/main" "refs/tags/v$VERSION"
+          # server/scripts/export-go-module.sh: server/go's own history (git subtree split), so each release is a
+          # fast-forward of the module repository's main, checked to build on its own, with the annotated tag
+          # v<Version>. internal/frameworktest comes along but has its own go.mod, so Go leaves it out of the module
+          # users download. The same script makes a release from a workstation.
+          server/scripts/export-go-module.sh "$RUNNER_TEMP/clikgate-go" --tag
+          git -C "$RUNNER_TEMP/clikgate-go" push git@github.com:clikgate/clikgate-go.git main "refs/tags/v$VERSION"
 
   release:
     needs: [verify, publish]
