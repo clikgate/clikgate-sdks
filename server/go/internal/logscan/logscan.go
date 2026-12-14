@@ -45,8 +45,14 @@ var Rules = []Rule{
 	// Key vault credentials: an AWS access key ID, a HashiCorp Vault token, an Azure client secret, a PEM private
 	// key, a bearer token or an Authorization header, and the names of secret settings followed by a value.
 	{"vault_credential", regexp.MustCompile(`(?:A(?:KIA|SIA)[0-9A-Z]{16}|hv[sbr]\.[A-Za-z0-9_-]{20,}|[A-Za-z0-9_~.-]{3}8Q~[A-Za-z0-9_~.-]{31,34}|-----BEGIN [A-Z ]*PRIVATE KEY-----)`)},
-	{"bearer_token", regexp.MustCompile(`(?i)(?:bearer\s+[A-Za-z0-9._~+/-]{8,}|authorization["']?\s*[:=]\s*["']?\S{8,})`)},
-	{"secret_setting", regexp.MustCompile(`(?i)(?:client_secret|secret_access_key|aws_secret|x-vault-token|private_key)["']?\s*[:=]\s*["']?[A-Za-z0-9/+=_~.-]{8,}`)},
+	{"bearer_token", regexp.MustCompile(`(?i)(?:bearer\s+[A-Za-z0-9._~+/-]{8,}|authorization["']?\s*[:=]\s*["']?(?:[A-Za-z]+\s+)?\S{8,})`)},
+	{"secret_setting", regexp.MustCompile(`(?i)(?:client_secret|secret_?access_?key|aws_secret|session_?token|x-vault-token|vault_token|private_key|password|passwd|token|secret)["']?\s*[:=]\s*["']?[A-Za-z0-9/+=_~.-]{6,}`)},
+	// An AWS secret access key named in any spelling (SecretAccessKey: as Go prints a struct, secret_access_key=).
+	{"aws_secret_name", regexp.MustCompile(`(?i)secret_?access_?key`)},
+	// A URL with a password in it (a proxy, a vault address): scheme://user:password@host.
+	{"url_password", regexp.MustCompile(`://[^/\s:@]+:[^/\s@]+@`)},
+	// A JSON Web Token or an access token in that form, with or without "Bearer".
+	{"jwt", regexp.MustCompile(`eyJ[A-Za-z0-9_-]{10,}\.`)},
 	// A customer ID written as a field: customer_id=… or "customer_id":"…" (also customer_user_id).
 	{"customer_id", regexp.MustCompile(`(?i)customer_(?:user_)?id["']?\s*[:=]\s*["']?[^\s"',}\]<>]+`)},
 	// An email address.

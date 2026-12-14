@@ -137,11 +137,18 @@ follows redirects, so an API key is never sent to another host.
 `New` keeps a second copy with `Timeout` set to 0, `longPoll`, for the one call that waits on purpose: the signing
 connection's lease call, which can wait 25 seconds for work. A Go `http.Client` with `Timeout: 10 * time.Second`
 is common, and it would cut every such wait. The SDK still bounds that call by its own deadline (35 seconds), set
-on the request's context, so nothing can wait for ever. Every other call keeps the application's `Timeout`.
+on the request's context, so nothing can wait for ever. Every other call keeps the application's `Timeout`. A
+timeout inside the application's transport (`http.Transport.ResponseHeaderTimeout`, or one in its own
+`RoundTripper`) can't be lifted this way: under 35 seconds it still cuts the poll, and `WithHTTPClient`'s doc says
+so.
 
-The identity secrets sit behind a pointer (`identity *secretSource`), and the API key behind `req *requester`.
-When Go prints a struct with `%+v`, it shows a pointer field as an address, not what it points to, so even
-printing the `Client` value field by field shows no secret.
+The identity secrets and the API key are kept inside **closures**: `identity func() secretSource` on the client,
+and `apiKey func() string` on the requester. A closure is a function value that remembers the variables around it;
+calling `c.identity()` gives the secrets back. Why not a plain field or a pointer? Because of how `fmt` prints a
+struct it has no methods for. With `%v` it shows a pointer field as an address, but with a verb that doesn't suit
+a pointer (`%s`, `%q`, `%x`, …) it writes `%!s(*T=` and then prints what the pointer points to. One pointer hop
+hides nothing. A func is the one kind of value that every verb, `encoding/json` and `log/slog` show as an address
+(or skip), never as its contents.
 
 At the end of `New` every service gets a pointer back to the client (`c.Goals = &GoalsService{c: c}`), the
 background queue is made (`newGoalQueue`), the leased-request loop is made (`setUpLeases`), signing is set up and
@@ -169,6 +176,18 @@ key). `IdentityTokenOptions`, which has a `Secret` field, gets the same five met
 instead. The methods on `IdentityTokenOptions` have **value** receivers, so they work on the struct and on a
 pointer to it; the ones on `Client` have pointer receivers, because a `Client` holds a `sync.Once`, which must
 never be copied (`go vet` checks this).
+
+Those methods only help where `fmt` can call them. It can't on a field that isn't exported, such as an
+application's `type config struct{ opts signing.Options }`. So the secrets an application gives in code have their
+own type, `Secret` (`clikgate.Secret` and `signing.Secret` are the same type, from `internal/secret`): the key
+fields of `signing.Options` and `IdentityTokenOptions.Secret`. A `Secret` keeps its text in a closure and prints
+as `Secret(set)`. `clikgate.SecretText(text)` and `signing.SecretText(text)` make one. Reading the text back is
+`secret.Reveal`, in an `internal` package, so only the SDK's own code can do it.
+
+`client_print_test.go` prints the client, its value, `client.Signing`, the options and the application's own
+structs (with unexported fields) with twelve verbs, slog and JSON, and looks for every secret as text, as its body
+without the prefix, and the signing key's bytes as hex and as decimals. A failure names the form, never what it
+showed.
 
 ## `options.go`
 
@@ -333,7 +352,7 @@ through `requester.Do`. It adds the headers, sends the request, retries, and map
 
 ```go
 type requester struct {
-	apiKey     string
+	apiKey     func() string
 	baseURL    string
 	timeout    time.Duration
 	maxRetries int
@@ -693,6 +712,12 @@ request, the goals that couldn't be sent are reported as dropped, and `Close` re
 request that is stuck in an application callback can no longer hold the goals back: they are sent while it waits.
 `closeOnce` (a `sync.Once`) makes sure the closers start only once; a second `Close` waits for the same
 `closersDone` channel.
+
+`nil` from `Close` means everything stopped. When an application's signing callback (`Approve`, `OnDecision`) is
+still running past the deadline, the first `Close` returns `ctx.Err()`, and any later `Close` returns an error that
+matches `ErrStillRunning` until the callback returns. `Close` asks `c.stillRunning`, which is the lease loop's
+`Busy`: an `atomic.Int32` counting the loop's goroutines, read without a lock. (`sync/atomic` types change a number
+safely from several goroutines at once.)
 
 `inflight` counts Sync-mode sends in progress, so `Flush` and `Close` wait for them too. It uses a mutex and a
 channel that is closed when the count reaches zero, which lets a waiter also watch `ctx.Done()` in a `select`.
@@ -1251,7 +1276,10 @@ had the request signed again after the lease ran out.
 
 `dispatch` hands one item to the handler registered for its kind, under the `handling` mutex so requests of every
 kind run one after another, and inside a deferred `recover()` so a handler that panics is logged and the loop goes
-on. `ask` wraps `Lease` the same way (a panic there counts as a failed ask), and `log` wraps every log line, so a
+on. `ask` wraps `Lease` the same way: a panic there counts as a failed ask, and is logged once per run of failures
+at error level as `lease_ask_failed` with the panic's type (`%T`, never its value, which could hold part of an
+answer), with the stack (`runtime/debug.Stack`) at debug level; it is not blamed on the network. `dispatch` logs a
+handler's panic the same way (`lease_handler_failed`). `log` wraps every log line, so a
 logging handler of the application's that panics can't end the program from the loop's goroutine either. `StatusError` carries an HTTP status and code so the loop can tell a refused API key from other failures
 (`refused` uses `errors.As`).
 
@@ -1286,8 +1314,9 @@ Two rules run through all of them:
 
 - **Nothing asks Go about Unicode or JSON where Go's answer could differ from the reference.** The text rules use
   tables (no `unicode` package, no `strings.ToLower`); JSON is read with a reader written for the purpose.
-- **Nothing prints a key.** Every type that holds a key or a secret keeps it behind a pointer in a private field
-  and shows only key IDs when printed, logged or encoded.
+- **Nothing prints a key.** Every type that holds a key or a secret keeps it inside a closure in a private field
+  (a pointer is not enough: `fmt` follows one pointer for `%s`, `%x` and similar verbs) and shows only key IDs when
+  printed, logged or encoded.
 
 ## `signing/internal/sigcore`
 
@@ -1321,7 +1350,7 @@ invalid UTF-8), so it isn't used here. Numbers read by this reader are `float64`
 
 Keys as text (`cgsk_<role>_…` secret, `cgpk_<role>_…` public) with a checksum, key IDs, and
 `SigningKey`, the interface every key implements (`PublicKey`, `Source`, `Sign`). A `SecretKey` keeps its bytes
-behind a pointer (`material *secretMaterial`) and has `String`, `GoString`, `Format` and `MarshalJSON` that show
+in a closure behind a pointer (`material *secretMaterial`, whose `get` returns them; `sealMaterial` makes it) and has `String`, `GoString`, `Format` and `MarshalJSON` that show
 only role, algorithm and key ID. Only Go's own crypto is used (`crypto/ed25519`, `crypto/ecdsa`, `crypto/ecdh`).
 
 ### `signing/internal/sigcore/signature.go`
@@ -1445,7 +1474,7 @@ or logged.
 ### `signing/internal/engine/keys.go`
 
 `KeyInput` (a key option as text or as an own `SigningKey`) and `Secret` (the request key). Both keep
-their value behind a pointer and print as `Secret(…)` or key IDs only. `SplitKeyList` splits a text of several
+their value in `hidden`, whose text sits in a closure (`get`), and print as `Secret(…)` or key IDs only. `SplitKeyList` splits a text of several
 keys. The "slots" (live, backup, test) and which roles fit which slot are here, and `vaultKey` loads a key vault
 reference through the `VaultLoader`.
 
@@ -1669,7 +1698,9 @@ site and setup keys (`cg_sdk_`, `cg_site_`, `cg_cli_`), webhook secrets, signing
 parted from its prefix, identity secrets, key vault credentials (AWS access key IDs, Vault tokens, Azure client
 secrets, PEM private keys, bearer tokens and `Authorization` headers, secret settings with a value), customer IDs
 written as a field, email addresses, click IDs, hashed identifiers and identity tokens (regular expressions in
-`Rules`), and for exact values a test used. A finding names the rule and the line, never the value, so the report
+`Rules`), and for exact values a test used. More rules catch an `Authorization` header with any scheme (`Basic`
+too), a URL with a password (`scheme://user:password@host`), an AWS secret key named in any spelling, a JSON Web
+Token, and `password=`, `token=`, `secret=` and similar settings with a value. A finding names the rule and the line, never the value, so the report
 itself can't leak.
 
 `Collector` and `Main` take it into the tests of the signing, transport, engine and lease packages and the root
@@ -1788,7 +1819,7 @@ Failure messages in these tests name the case, never the value, because the test
 
 ## A full queue
 
-The queue holds at most `maxQueueSize` goals (default 1,000). When a new goal arrives and the queue is full, the
+The queue holds at most `maxQueueSize` goals (default 10,000, the figure of SPEC section 3). When a new goal arrives and the queue is full, the
 **oldest** goal is dropped to make room and the new one is queued. The SDK logs the warning `queue_full_dropped`,
 reports the dropped goal to `OnError` with code `queue_full`, and `Goal` returns that failure, so
 `errors.Is(err, clikgate.ErrQueueFull)` is true. Nothing is dropped silently. The error is about the **oldest**

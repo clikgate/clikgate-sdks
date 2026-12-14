@@ -27,7 +27,10 @@ func TestScanFindsEachRule(t *testing.T) {
 	if got := Scan("t", "cg_live_ab_cdefgh123", nil); len(got) == 0 || got[0].Rule != "api_key" {
 		t.Errorf("an API key with _ near the start was not found")
 	}
-	for _, sample := range []string{"cg_site_abcdef1", "cg_cli_abcdef12", "hvs.abcdefghijklmnopqrstuvwx", "-----BEGIN EC PRIVATE KEY-----", `"customer_user_id":"user-42"`} {
+	for _, sample := range []string{
+		"Authorization: Basic dXNlcjpwYXNzd29yZA==", "proxy http://ada:hunter22@127.0.0.1:3128", "http://ada:hunter22@localhost",
+		"SecretAccessKey:wJalrXUtnFEMIK7MDENGbPxRfiCYEXAMPLEKEY", "aws_secret_access_key", "token eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxIn0.x",
+		"password=hunter22", `"token": "abcdef123456"`, "vault_token=s.abcdefgh", "cg_site_abcdef1", "cg_cli_abcdef12", "hvs.abcdefghijklmnopqrstuvwx", "-----BEGIN EC PRIVATE KEY-----", `"customer_user_id":"user-42"`} {
 		if len(Scan("t", sample, nil)) == 0 {
 			t.Errorf("nothing found in a sample")
 		}

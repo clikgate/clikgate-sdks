@@ -32,9 +32,12 @@ package lease
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"math"
+	"runtime/debug"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -156,6 +159,7 @@ type Loop struct {
 	// in hand is decided and its result sent; it is called when Stop's own ctx ends, or every goroutine returned.
 	endHandling context.CancelFunc
 	running     sync.WaitGroup
+	active      atomic.Int32 // goroutines still running, for Busy
 
 	// handling makes requests of every kind run one after another, never at once
 	handling sync.Mutex
@@ -215,12 +219,20 @@ func (l *Loop) Start() {
 	l.endHandling = endHandling
 	for _, kind := range l.kinds {
 		l.running.Add(1)
+		l.active.Add(1)
 		go func(kind Kind) {
 			defer l.running.Done()
+			defer l.active.Add(-1)
 			l.run(ctx, handling, kind)
 		}(kind)
 	}
 }
+
+// Busy reports whether a goroutine of the loop is still running: after a Stop that ran out of time, a handler
+// (an application's callback) that hasn't returned.
+//
+//	if loop.Busy() { … }
+func (l *Loop) Busy() bool { return l.active.Load() > 0 }
 
 // Stop ends the loop in two steps. First the asking stops: an ask that is waiting is cancelled, as is any wait,
 // and requests of the last answer not yet started are left (Clikgate offers them again when their lease runs out).
@@ -272,7 +284,7 @@ func Backoff(failures int, random float64) time.Duration {
 // which outlives ctx (see Stop).
 func (l *Loop) run(ctx, handling context.Context, kind Kind) {
 	failures := 0
-	refusedLogged := false
+	refusedLogged, panicLogged := false, false
 	for ctx.Err() == nil {
 		started := l.clock.Now()
 		items, err := l.ask(ctx, kind)
@@ -292,6 +304,17 @@ func (l *Loop) run(ctx, handling context.Context, kind Kind) {
 				refusedLogged = true
 			}
 			wait = RefusedWait
+		case isPanic(err):
+			// A bug, not the network: said at once, under its own code, once per run of failures
+			failures++
+			if !panicLogged {
+				var p *panicked
+				errors.As(err, &p)
+				l.log(slog.LevelError, "Clikgate: asking for "+kind.Name()+" work failed because of an internal error", "lease_ask_failed", slog.String("panic_type", p.kind))
+				l.log(slog.LevelDebug, "Clikgate: where asking for work failed", "lease_ask_failed", slog.String("stack", string(p.stack)))
+				panicLogged = true
+			}
+			wait = Backoff(failures, l.random())
 		case err != nil:
 			failures++
 			if failures == failuresBeforeWarning {
@@ -304,7 +327,7 @@ func (l *Loop) run(ctx, handling context.Context, kind Kind) {
 			}
 			wait = Backoff(failures, l.random())
 		default:
-			failures, refusedLogged = 0, false
+			failures, refusedLogged, panicLogged = 0, false, false
 			for _, item := range items {
 				if ctx.Err() != nil {
 					return
@@ -323,15 +346,31 @@ func (l *Loop) run(ctx, handling context.Context, kind Kind) {
 	}
 }
 
-// errAskPanicked is the failure of an ask whose Lease panicked: counted as a failed ask.
-var errAskPanicked = errors.New("lease: the ask failed because of an internal error")
+// panicked is the failure of an ask whose Lease panicked: counted as a failed ask, and logged as an internal
+// error with the panic's type (its value isn't logged at error level: it could hold part of an answer).
+type panicked struct {
+	kind  string
+	stack []byte
+}
+
+func (p *panicked) Error() string {
+	return "lease: the ask failed because of an internal error (" + p.kind + ")"
+}
+
+func isPanic(err error) bool {
+	var p *panicked
+	return errors.As(err, &p)
+}
+
+// panicType names a recovered value's type ("runtime.boundsError", "string").
+func panicType(value any) string { return fmt.Sprintf("%T", value) }
 
 // ask is kind.Lease, with a panic turned into a failed ask: a bug in reading an answer must not end the program
 // from a background goroutine.
 func (l *Loop) ask(ctx context.Context, kind Kind) (items []Item, err error) {
 	defer func() {
-		if recover() != nil {
-			items, err = nil, errAskPanicked
+		if value := recover(); value != nil {
+			items, err = nil, &panicked{kind: panicType(value), stack: debug.Stack()}
 		}
 	}()
 	return kind.Lease(ctx)
@@ -339,9 +378,9 @@ func (l *Loop) ask(ctx context.Context, kind Kind) (items []Item, err error) {
 
 // log writes one line with its code. A logger handler of the application's that panics is ignored, so it can't
 // end the program from the loop's goroutine.
-func (l *Loop) log(level slog.Level, message, code string) {
+func (l *Loop) log(level slog.Level, message, code string, attrs ...any) {
 	defer func() { _ = recover() }()
-	l.logger.Log(context.Background(), level, message, slog.String("code", code))
+	l.logger.Log(context.Background(), level, message, append([]any{slog.String("code", code)}, attrs...)...)
 }
 
 // dispatch hands one request to the handler of its kind, one request at a time across every kind. A handler that
@@ -361,8 +400,9 @@ func (l *Loop) dispatch(ctx context.Context, from Kind, item Item) {
 	l.handling.Lock()
 	defer l.handling.Unlock()
 	defer func() {
-		if recover() != nil {
-			l.log(slog.LevelError, "Clikgate: a leased request could not be handled because of an internal error", "lease_handler_failed")
+		if value := recover(); value != nil {
+			l.log(slog.LevelError, "Clikgate: a leased request could not be handled because of an internal error", "lease_handler_failed", slog.String("panic_type", panicType(value)))
+			l.log(slog.LevelDebug, "Clikgate: where handling a leased request failed", "lease_handler_failed", slog.String("stack", string(debug.Stack())))
 		}
 	}()
 	item.Kind = name

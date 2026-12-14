@@ -104,7 +104,9 @@ func WithOnError(f func(err error)) Option { return func(s *settings) { s.onErro
 // The SDK never follows redirects, so it uses a copy of your client with redirects turned off; your client is
 // not changed. The per-attempt timeout still applies. Your client's Timeout applies to every call but one: the
 // signing connection's long poll, which waits up to 25 seconds for work, is sent without it and ends at its own
-// deadline (35 seconds), so a Timeout of 10 seconds doesn't cut every poll.
+// deadline (35 seconds), so a Timeout of 10 seconds doesn't cut every poll. A timeout inside your transport is
+// another matter: an http.Transport ResponseHeaderTimeout (or a timeout in your own RoundTripper) under 35 seconds
+// cuts every signing poll, and the SDK can't lift it; leave it out, or above 35 seconds, when signing is on.
 func WithHTTPClient(c *http.Client) Option { return func(s *settings) { s.httpClient = c } }
 
 // WithProxy sends calls through this proxy (http://host:port or http://user:password@host:port; HTTPS calls are
@@ -121,7 +123,7 @@ func WithBatchSize(n int) Option { return func(s *settings) { s.batchSize = n } 
 // WithFlushInterval sets how often queued goals are sent in the background (default 1 s).
 func WithFlushInterval(d time.Duration) Option { return func(s *settings) { s.flushInterval = d } }
 
-// WithMaxQueueSize sets how many goals the background queue holds (default 1,000). When it is full, the oldest
+// WithMaxQueueSize sets how many goals the background queue holds (default 10,000, as in the other SDKs). When it is full, the oldest
 // goal is dropped to make room: Goal returns ErrQueueFull, the SDK logs a warning, and OnError is told which goal
 // was dropped. Nothing is ever dropped silently.
 func WithMaxQueueSize(n int) Option { return func(s *settings) { s.maxQueueSize = n } }

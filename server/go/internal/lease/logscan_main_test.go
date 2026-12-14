@@ -12,5 +12,5 @@ import (
 var collected logscan.Collector
 
 func TestMain(m *testing.M) {
-	os.Exit(logscan.Main(m.Run, &collected, "the lease tests", nil, os.Stderr))
+	os.Exit(logscan.Main(m.Run, &collected, "the lease tests", []string{"lse_1", "lse_2"}, os.Stderr))
 }

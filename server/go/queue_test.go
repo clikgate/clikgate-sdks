@@ -279,3 +279,15 @@ func TestSendFailureMessage(t *testing.T) {
 		t.Error("Unwrap must reach the *Error")
 	}
 }
+
+// The default queue holds 10,000 goals, the max_queue_size of SPEC section 3, as in the other SDKs.
+func TestTheDefaultQueueHoldsTenThousandGoals(t *testing.T) {
+	c, err := New(WithAPIKey("cg_test_conformance0000000000"), WithBaseURL("http://localhost:1"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close(context.Background())
+	if c.maxQueueSize != 10_000 {
+		t.Errorf("the default queue holds %d goals, want 10,000", c.maxQueueSize)
+	}
+}

@@ -36,8 +36,8 @@ func TestCloseSendsTheResultOfARequestInHand(t *testing.T) {
 	release := make(chan struct{})
 	var once sync.Once
 	client, err := New(WithAPIKey("cg_test_conformance0000000000"), WithBaseURL(server.URL), WithClock(signingClock{}),
-		WithLogger(slog.New(slog.NewTextHandler(io.Discard, nil))),
-		WithSigning(signing.Options{TestKey: key, OnDecision: func(signing.DecisionRecord) {
+		WithLogger(slog.New(slog.NewTextHandler(&signingLogs{}, nil))),
+		WithSigning(signing.Options{TestKey: signing.SecretText(key), OnDecision: func(signing.DecisionRecord) {
 			once.Do(func() { close(decided) })
 			<-release
 		}}))
@@ -80,14 +80,13 @@ func TestCloseKeepsOneDeadlineAndSendsQueuedGoals(t *testing.T) {
 	}))
 	defer server.Close()
 	decided := make(chan struct{})
-	release := make(chan struct{})
-	defer close(release)
+	release := make(chan struct{}, 1)
 	var once sync.Once
 	var logs signingLogs
 	client, err := New(WithAPIKey("cg_test_conformance0000000000"), WithBaseURL(server.URL), WithClock(signingClock{}),
 		WithPrivateMode(PrivateOff), WithFlushInterval(time.Hour),
 		WithLogger(slog.New(slog.NewTextHandler(&logs, nil))),
-		WithSigning(signing.Options{TestKey: key, OnDecision: func(signing.DecisionRecord) {
+		WithSigning(signing.Options{TestKey: signing.SecretText(key), OnDecision: func(signing.DecisionRecord) {
 			once.Do(func() { close(decided) })
 			<-release // a callback of the application's own that doesn't return
 		}}))
@@ -116,6 +115,18 @@ func TestCloseKeepsOneDeadlineAndSendsQueuedGoals(t *testing.T) {
 	}
 	if !strings.Contains(logs.String(), WarnLeaseStopTimeout) {
 		t.Errorf("a signing connection that didn't stop in time was not logged")
+	}
+	// The callback is still running: a later Close says so instead of nil
+	if err := client.Close(context.Background()); !errors.Is(err, ErrStillRunning) {
+		t.Errorf("a second Close returned %v while the callback still runs, want ErrStillRunning", err)
+	}
+	release <- struct{}{} // the callback returns
+	deadline = time.Now().Add(2 * time.Second)
+	for time.Now().Before(deadline) && client.Close(context.Background()) != nil {
+		time.Sleep(5 * time.Millisecond)
+	}
+	if err := client.Close(context.Background()); err != nil {
+		t.Errorf("Close after the callback returned: %v", err)
 	}
 }
 
@@ -150,7 +161,7 @@ func TestTheLongPollOutlivesTheHTTPClientTimeout(t *testing.T) {
 	client, err := New(WithAPIKey("cg_test_conformance0000000000"), WithBaseURL(server.URL), WithClock(signingClock{}),
 		WithHTTPClient(&http.Client{Timeout: 100 * time.Millisecond}), // stands for the usual 10 s
 		WithLogger(slog.New(slog.NewTextHandler(&logs, &slog.HandlerOptions{Level: slog.LevelDebug}))),
-		WithSigning(signing.Options{TestKey: key}))
+		WithSigning(signing.Options{TestKey: signing.SecretText(key)}))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -178,7 +189,7 @@ func TestSigningCallsSendNoIdempotencyKey(t *testing.T) {
 	server := httptest.NewServer(hub.handler(t))
 	defer server.Close()
 	client, err := New(WithAPIKey("cg_test_conformance0000000000"), WithBaseURL(server.URL), WithClock(signingClock{}),
-		WithLogger(slog.New(slog.NewTextHandler(io.Discard, nil))), WithSigning(signing.Options{TestKey: key}))
+		WithLogger(slog.New(slog.NewTextHandler(&signingLogs{}, nil))), WithSigning(signing.Options{TestKey: signing.SecretText(key)}))
 	if err != nil {
 		t.Fatal(err)
 	}

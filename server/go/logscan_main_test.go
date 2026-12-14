@@ -12,5 +12,9 @@ import (
 var collected logscan.Collector
 
 func TestMain(m *testing.M) {
-	os.Exit(logscan.Main(m.Run, &collected, "the client's signing tests", []string{"cgis_PRINTSECRETPRINTSECRETPRINT00"}, os.Stderr))
+	os.Exit(logscan.Main(m.Run, &collected, "the client's signing tests", []string{
+		"cgis_PRINTSECRETPRINTSECRETPRINT00", "cgis_APPSECRETAPPSECRETAPPSECRET00", "cg_test_printkey0000000000000",
+		// the message text and message ID of signingRequestBody: signing never logs them
+		"Fund your wallet", "iam_1",
+	}, os.Stderr))
 }

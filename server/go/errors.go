@@ -86,6 +86,11 @@ func (c codeSentinel) Error() string { return "clikgate: " + string(c) }
 // apart.
 var ErrQueueFull error = codeSentinel("queue_full")
 
+// ErrStillRunning is the error of a Close that returned while a callback of yours was still running: a signing
+// approval or decision callback that didn't return before Close's deadline. Nothing more is sent to Clikgate for
+// that request (Clikgate offers it again when its lease runs out). errors.Is(err, ErrStillRunning) tells it apart.
+var ErrStillRunning error = codeSentinel("still_running")
+
 // ErrClientClosed is the error of a goal given to a client that was closed.
 var ErrClientClosed error = codeSentinel("client_closed")
 

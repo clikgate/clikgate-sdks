@@ -188,6 +188,7 @@ Two ways to tell Clikgate which of your users is using the app. Full guide: http
 // sign-in and "current user" responses: one extra field
 token, err := clikgate.CreateIdentityToken(user.ID, clikgate.IdentityTokenOptions{})              // reads CLIKGATE_IDENTITY_SECRET
 token, err = clikgate.CreateIdentityToken(user.ID, clikgate.IdentityTokenOptions{AppID: "app_…"}) // several apps: CLIKGATE_IDENTITY_SECRETS
+token, err = clikgate.CreateIdentityToken(user.ID, clikgate.IdentityTokenOptions{Secret: clikgate.SecretText(os.Getenv("MY_IDENTITY_SECRET"))}) // a secret given in code
 ```
 
 **Path B: the installation header, no secret or token.** The mobile SDK gives your app a `Clikgate-Installation` header (`<app_id>:<installation_id>`, not a secret), which the app sends to your server with its sign-in request and signed-in requests. After your own sign-in check succeeds, and at every signed-in app open, pass it to `IdentifyUser` with your signed-in user's ID. Your server never needs to know which Clikgate app ID belongs to which platform. Clikgate accepts installations active in the last 7 days.
@@ -447,10 +448,10 @@ Options, all in `clikgate.WithSigning(signing.Options{…})` (import `github.com
 
 | Field | |
 |---|---|
-| `Key`, `BackupKey`, `TestKey` | The keys in code, for example from your secrets manager: one key, or several separated by commas or spaces (during a key change). `KeyList`, `BackupKeyList` and `TestKeyList` take `signing.KeyText(…)` or `signing.OwnKey(…)` (a key that signs somewhere else). When any is given, none of the `CLIKGATE_SIGNING_*_KEY` variables is read. |
+| `Key`, `BackupKey`, `TestKey` | The keys in code, for example from your secrets manager, as a `signing.Secret`: `signing.SecretText(os.Getenv("MY_KEY"))`. One key, or several separated by commas or spaces (during a key change). A `Secret` prints as `Secret(set)` in every form, even inside a struct of yours. `KeyList`, `BackupKeyList` and `TestKeyList` take `signing.KeyText(…)` or `signing.OwnKey(…)` (a key that signs somewhere else). When any is given, none of the `CLIKGATE_SIGNING_*_KEY` variables is read. |
 | the same three | Key vault references instead of keys: `gcp-kms://projects/…/cryptoKeys/…`, `aws-kms://arn:aws:kms:…`, `azure-kv://vault/key/version`. The key never leaves the vault; the SDK signs in with what the process runs as (a service account file or the metadata server, AWS's usual credentials, an Azure managed identity or client secret). Vault keys are read when the client is made, so `clikgate.New` returns the error. |
 | `Rules`, `RulesSettings` | The path of your settings file (`clikgate-signing.yaml`), or the settings as a `map[string]any`. Default: `CLIKGATE_SIGNING_RULES`, else the built-in rules (no web domain allowed until you list one; app paths without parameters; no requests for a PIN, password or OTP; no phone numbers or other contact details). |
-| `RequestKey`, `AllowedIPs`, `TrustedProxies` | For the signing route: the request key, the only addresses Clikgate may call from (`203.0.113.0/24`), and how many proxies of your own stand in front (for `X-Forwarded-For`). Default: `CLIKGATE_SIGNING_REQUEST_KEY`, `CLIKGATE_SIGNING_ALLOWED_IPS`, `CLIKGATE_SIGNING_TRUSTED_PROXIES`. |
+| `RequestKey`, `AllowedIPs`, `TrustedProxies` | For the signing route: the request key (a `signing.Secret`), the only addresses Clikgate may call from (`203.0.113.0/24`), and how many proxies of your own stand in front (for `X-Forwarded-For`). Default: `CLIKGATE_SIGNING_REQUEST_KEY`, `CLIKGATE_SIGNING_ALLOWED_IPS`, `CLIKGATE_SIGNING_TRUSTED_PROXIES`. |
 | `Approve` | For `mode: approval`: a function that answers `view.Approve(documentsSHA256)`, `view.Refuse(documentsSHA256)` or a pending answer. Keep each decision in your own tool with the `DocumentsSHA256` the person saw, and answer with that stored hash: it counts only when it is the hash of the documents in front of the signer now. The settings file can name an approval webhook or approval links instead; `client.Signing.ApprovalsHandler()` serves the review page for links; put it behind your own sign-in and set `Approver` to name who is signed in. |
 | `OnDecision` | Called with every decision (request ID, status, reason codes, key IDs, publisher), for your own audit log. Never with message text. |
 | `Enabled` | `clikgate.Bool(false)` keeps signing off whatever is set. |
@@ -728,7 +729,7 @@ client, err := clikgate.New(clikgate.WithOnError(func(err error) {
 }))
 ```
 
-**A full queue.** The background queue holds 1,000 goals by default (`WithMaxQueueSize`). When it is full, the oldest queued goal is dropped to make room for the new one: `Goal` returns a `SendFailure` for the dropped goal (`errors.Is(err, clikgate.ErrQueueFull)`), `OnError` is told, and a `queue_full_dropped` warning is logged. The goal you passed was queued: don't send it again. Nothing is ever dropped silently. After `Close`, `Goal` returns `ErrClientClosed`.
+**A full queue.** The background queue holds 10,000 goals by default, as in the other SDKs (`WithMaxQueueSize`). When it is full, the oldest queued goal is dropped to make room for the new one: `Goal` returns a `SendFailure` for the dropped goal (`errors.Is(err, clikgate.ErrQueueFull)`), `OnError` is told, and a `queue_full_dropped` warning is logged. The goal you passed was queued: don't send it again. Nothing is ever dropped silently. After `Close`, `Goal` returns `ErrClientClosed`.
 
 - **Retries:** network errors, timeouts and HTTP 429, 500, 502, 503 and 504 are retried up to `WithMaxRetries` (default 3), with full-jitter backoff and `Retry-After`.
 - **No double counting:** each goal call sends a random `Idempotency-Key`, reused across its retries, and the API ignores a second event with the same goal and reference, so a retry or a resend never counts twice.
@@ -748,9 +749,9 @@ Pass any number to `clikgate.New`. A wrong option is a `ConfigurationError` from
 | `WithClickIDParam(name)` | from config, else `cgid` |
 | `WithLogger(l)` | `slog.Default()`, warnings and above (your own `*slog.Logger` is used as it is) |
 | `WithOnError(f)` | none (background failures are logged) |
-| `WithHTTPClient(c)` | built-in (your own `*http.Client` for mTLS, a bank network's proxy or tracing; redirects stay off; its `Timeout` applies to every call except the signing connection's 25-second long poll, which has its own 35-second deadline) |
+| `WithHTTPClient(c)` | built-in (your own `*http.Client` for mTLS, a bank network's proxy or tracing; redirects stay off; its `Timeout` applies to every call except the signing connection's 25-second long poll, which has its own 35-second deadline; a transport `ResponseHeaderTimeout` under 35 s does cut that poll, so keep it above 35 s or unset when signing is on) |
 | `WithProxy(url)` / `WithoutProxy()` | `HTTPS_PROXY` / `HTTP_PROXY` / `NO_PROXY` |
-| `WithBatchSize(n)` / `WithFlushInterval(d)` / `WithMaxQueueSize(n)` | 100 / 1 s / 1,000 |
+| `WithBatchSize(n)` / `WithFlushInterval(d)` / `WithMaxQueueSize(n)` | 100 / 1 s / 10,000 |
 | `WithIdentitySecret(s)` / `WithIdentitySecrets(byApp)` | `CLIKGATE_IDENTITY_SECRET` / `CLIKGATE_IDENTITY_SECRETS` |
 | `WithSigning(opts)` | from the `CLIKGATE_SIGNING_*` variables (off without keys) |
 | `WithClock(c)` / `WithRandom(f)` | the real clock / `math/rand` (for tests) |

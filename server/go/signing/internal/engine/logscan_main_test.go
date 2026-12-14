@@ -12,5 +12,7 @@ import (
 var collected logscan.Collector
 
 func TestMain(m *testing.M) {
-	os.Exit(logscan.Main(m.Run, &collected, "the engine tests", []string{"our-own-secret", "aws-secret-value", "aws-session-value", "azure-secret-value", "very-secret-key", "session-token-value", "test-secret"}, os.Stderr))
+	os.Exit(logscan.Main(m.Run, &collected, "the engine tests", []string{"our-own-secret", "aws-secret-value", "aws-session-value", "azure-secret-value", "very-secret-key", "session-token-value", "test-secret",
+		// the message texts of the test requests: signing never logs them (the publisher is named by ID on purpose)
+		"Fund your wallet", "Enter your PIN now", "Bienvenue chez", "Enter your {campaign_name}", "Add money", "A wallet"}, os.Stderr))
 }

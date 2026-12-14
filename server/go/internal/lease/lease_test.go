@@ -530,3 +530,20 @@ func TestALeaseThatPanicsCountsAsAFailedAsk(t *testing.T) {
 		t.Errorf("the panic was not counted as a failed ask: waits %v", waits)
 	}
 }
+
+func TestALeasePanicIsLoggedAsAnInternalErrorWithItsType(t *testing.T) {
+	boom := func() ([]Item, error) { panic("a bug in reading an answer") }
+	kind := &scriptedKind{name: "signing", script: []func() ([]Item, error){boom, boom, boom, boom, items("lse_1")}}
+	clock := &fakeClock{now: time.Unix(1_796_083_260, 0)}
+	var logs logBuffer
+	loop := New(Options{Logger: newLogger(&logs), Clock: clock, Random: func() float64 { return 0.5 }})
+	_ = loop.Register(kind)
+	runUntil(t, loop, clock, func() bool { return len(kind.handledItems()) > 0 })
+	text := logs.String()
+	if strings.Count(text, "level=ERROR") != 1 || !strings.Contains(text, "code=lease_ask_failed panic_type=string") {
+		t.Errorf("the panic was not logged once as lease_ask_failed with its type: %s", text)
+	}
+	if strings.Contains(text, "test_unreachable") || strings.Contains(text, "a bug in reading") {
+		t.Errorf("the panic was blamed on the network, or its value was logged")
+	}
+}

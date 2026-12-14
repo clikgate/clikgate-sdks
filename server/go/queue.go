@@ -380,6 +380,11 @@ func (c *Client) Flush(ctx context.Context) error {
 // running and returns ctx.Err(); the goals that could not be sent are passed to OnError, never dropped silently.
 // Calling Close again is safe.
 //
+// nil means everything stopped: nothing more will be sent, and no goroutine of the client is left. When a signing
+// callback of yours (Approve, OnDecision) is still running at the deadline, Close returns ctx.Err(), and a later
+// Close (or one without a deadline, after its 5-second limit for signing) returns an error matching
+// ErrStillRunning until that callback returns. Nothing more is sent for that request either way.
+//
 //	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 //	defer cancel()
 //	client.Close(ctx)
@@ -412,10 +417,13 @@ func (c *Client) Close(ctx context.Context) error {
 	}
 	select {
 	case <-c.closersDone:
-		return nil
 	case <-ctx.Done():
 		return ctx.Err()
 	}
+	if c.stillRunning != nil && c.stillRunning() {
+		return &Error{Kind: KindClikgate, Code: "still_running", Message: "Close returned while a signing callback of yours (approval or decision) was still running past its deadline. Nothing more is sent to Clikgate for that request."}
+	}
+	return nil
 }
 
 // inflight counts work in progress and lets callers wait until there is none.
