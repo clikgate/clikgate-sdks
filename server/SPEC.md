@@ -378,7 +378,8 @@ ClikgateError
 - **`background`** (default in Node, Python, Java and .NET):
   - **Enqueueing:** `goal()` validates, then appends the event to an in-memory FIFO queue, and returns.
   - **When the queue is full** (`max_queue_size`), the **oldest** event is dropped. The SDK warns `queue_full_dropped`, and `on_error` gets `InvalidRequestError queue_full` for the dropped event.
-    In Go, `Goal` also returns that same `queue_full` error (the failure of the dropped event, as `on_error` gets it). The goal passed in was queued, so don't send it again.
+    In Go, `Goal` also returns that same `queue_full` error (the failure of the dropped event, as `on_error` gets it). Don't retry Goal on queue_full. The goal you passed is already queued; an older one was dropped.
+    An accidental retry is still safe: Clikgate counts a goal once per organisation, goal and reference (section 7), so sending the same `reference` again never counts it twice.
   - **The sender** sends `POST /v1/goals/events/batch` when the queue reaches `batch_size`, when the `flush_interval` timer fires, on `flush()` and on shutdown. **At most one batch request is in flight per client**, so requests leave in queue order.
   - **The guard and config checks** (section 12) run in the sender, **before** each batch is built, so `privateMode: auto` can fetch config without blocking `goal()`. An event refused by the guard is dropped and passed to `on_error`; the rest of the batch goes on.
   - **Batch results:**

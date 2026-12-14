@@ -1827,12 +1827,16 @@ reports the dropped goal to `OnError` with code `queue_full`, and `Goal` returns
 `errors.Is(err, clikgate.ErrQueueFull)` is true. Nothing is dropped silently. The error is about the **oldest**
 goal, and its message says so: "the oldest queued goal was dropped to make room. The goal you passed was queued;
 don't send it again." Otherwise a caller might send the goal it passed again, and never the one that was lost. The
+README and SPEC say it in one sentence: "Don't retry Goal on queue_full. The goal you passed is already queued; an older one was dropped." An accidental retry is still safe: Clikgate counts a goal once per
+organisation, goal and reference, so sending the same `Reference` again never counts it twice. The
 default is the constant `defaultMaxQueueSize` in `client.go`, one line to change.
 
 Dropping the oldest, the warning and the `OnError` report are what every Clikgate server SDK does (the shared case
 `goals.background.queue_full` checks all three). Returning the same failure from `Goal` is the one Go-only part,
 written down in SPEC section 9: Go reports failures as return values, so `Goal` says what `OnError` says.
-`TestQueueFullDropsOldest` checks the return value, the warning and the `OnError` report together.
+`TestQueueFullDropsOldest` checks the return value, the warning and the `OnError` report together, then retries the
+passed goal with the same `Reference`: it is sent, and the server's duplicate `200` answer (the shared case
+`goals.send.duplicate_200`) is a success, never an error or an `OnError` report.
 
 ## A synchronous call through the request pipeline
 

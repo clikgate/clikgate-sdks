@@ -54,6 +54,35 @@ func TestQueueFullDropsOldest(t *testing.T) {
 	if first["reference"] != "A-2" {
 		t.Error("the batch must keep the queue order")
 	}
+
+	// An accidental retry of the goal that was passed (the caller ignored "don't retry Goal on queue_full") is
+	// sent, and Clikgate's duplicate answer for the same goal and reference is a success, never an error:
+	// a goal counts once per organisation, goal and reference (conformance case goals.send.duplicate_200).
+	ts.mu.Lock()
+	ts.answer = func(_ int, s seen) (int, string) {
+		if s.path == "/v1/goals/events" {
+			return 200, `{"object":"goal_event","id":"cnv_1","goal":"signup","reference":"A-3","status":"refused","reason":"already_counted_for_click","counted":false}`
+		}
+		return 200, `{"object":"list","data":[{"index":0,"ok":true,"status":200,"goal_event":{"object":"goal_event","id":"cnv_1","goal":"signup","reference":"A-3","status":"refused","reason":"already_counted_for_click","counted":false}}]}`
+	}
+	ts.mu.Unlock()
+	if err := c.Goal(ctx, "signup", GoalOptions{Reference: "A-3"}); err != nil {
+		t.Fatalf("a retried Goal must be queued: %v", err)
+	}
+	if err := c.Flush(ctx); err != nil {
+		t.Fatal(err)
+	}
+	reqs = ts.requests()
+	if len(reqs) != 2 || eventCount(reqs[1]) != 1 || reqs[1].body["events"].([]any)[0].(map[string]any)["reference"] != "A-3" {
+		t.Fatal("the retried goal must be sent with the same reference")
+	}
+	event, err := c.Goals.Send(ctx, "signup", GoalOptions{Reference: "A-3"})
+	if err != nil || event == nil || event.Reference != "A-3" || event.Counted {
+		t.Fatalf("a duplicate 200 must be a result, not an error: %v", err)
+	}
+	if n := len(fails.all()); n != 1 {
+		t.Fatalf("the duplicate must not reach OnError: %d reports", n)
+	}
 }
 
 func TestQueueRetriesThenDrops(t *testing.T) {
