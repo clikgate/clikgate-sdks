@@ -333,14 +333,15 @@ func TestSigningRevokeTakesTheOrganisationOfTheAPIKey(t *testing.T) {
 }
 
 // TestSigningOpensNoListener checks the module's own code: nothing in it listens on a port or starts a server.
-// The signing connection only connects out, and the route is a handler the application mounts itself.
+// The signing connection only connects out, and the route is a handler the application mounts itself. The
+// examples are left out: they are small applications, and an application starts its own server.
 func TestSigningOpensNoListener(t *testing.T) {
 	forbidden := map[string]bool{"Listen": true, "ListenPacket": true, "ListenTCP": true, "ListenUDP": true, "ListenUnix": true, "ListenAndServe": true, "ListenAndServeTLS": true, "Serve": true, "ServeTLS": true, "NewServer": true, "NewUnstartedServer": true}
 	err := filepath.WalkDir(".", func(path string, entry fs.DirEntry, err error) error {
 		if err != nil {
 			return err
 		}
-		if entry.IsDir() && path != "." && (strings.HasPrefix(entry.Name(), ".") || entry.Name() == "testdata") {
+		if entry.IsDir() && path != "." && (strings.HasPrefix(entry.Name(), ".") || entry.Name() == "testdata" || path == "examples") {
 			return filepath.SkipDir
 		}
 		if entry.IsDir() || !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") {
