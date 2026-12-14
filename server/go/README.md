@@ -751,7 +751,7 @@ Pass any number to `clikgate.New`. A wrong option is a `ConfigurationError` from
 | `WithOnError(f)` | none (background failures are logged) |
 | `WithHTTPClient(c)` | built-in (your own `*http.Client` for mTLS, a bank network's proxy or tracing; redirects stay off; its `Timeout` applies to every call except the signing connection's 25-second long poll, which has its own 35-second deadline; a transport `ResponseHeaderTimeout` under 35 s does cut that poll, so keep it above 35 s or unset when signing is on) |
 | `WithProxy(url)` / `WithoutProxy()` | `HTTPS_PROXY` / `HTTP_PROXY` / `NO_PROXY` |
-| `WithBatchSize(n)` / `WithFlushInterval(d)` / `WithMaxQueueSize(n)` | 100 / 1 s / 10,000 |
+| `WithBatchSize(n)` / `WithFlushInterval(d)` / `WithMaxQueueSize(n)` | 100 / 1 s / 10,000 (the queue is in memory: a bigger queue means more goals are at risk if the server crashes before they're sent; `Close` sends them on a normal stop) |
 | `WithIdentitySecret(s)` / `WithIdentitySecrets(byApp)` | `CLIKGATE_IDENTITY_SECRET` / `CLIKGATE_IDENTITY_SECRETS` |
 | `WithSigning(opts)` | from the `CLIKGATE_SIGNING_*` variables (off without keys) |
 | `WithClock(c)` / `WithRandom(f)` | the real clock / `math/rand` (for tests) |

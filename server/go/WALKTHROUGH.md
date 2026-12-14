@@ -1819,7 +1819,9 @@ Failure messages in these tests name the case, never the value, because the test
 
 ## A full queue
 
-The queue holds at most `maxQueueSize` goals (default 10,000, the figure of SPEC section 3). When a new goal arrives and the queue is full, the
+The queue holds at most `maxQueueSize` goals (default 10,000, the figure of SPEC section 3; `WithMaxQueueSize`
+changes it). The queue lives in memory, so a bigger queue means more goals are at risk if the server crashes
+before they're sent; a normal stop calls `Close`, which sends them. When a new goal arrives and the queue is full, the
 **oldest** goal is dropped to make room and the new one is queued. The SDK logs the warning `queue_full_dropped`,
 reports the dropped goal to `OnError` with code `queue_full`, and `Goal` returns that failure, so
 `errors.Is(err, clikgate.ErrQueueFull)` is true. Nothing is dropped silently. The error is about the **oldest**

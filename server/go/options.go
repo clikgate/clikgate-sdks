@@ -123,9 +123,10 @@ func WithBatchSize(n int) Option { return func(s *settings) { s.batchSize = n } 
 // WithFlushInterval sets how often queued goals are sent in the background (default 1 s).
 func WithFlushInterval(d time.Duration) Option { return func(s *settings) { s.flushInterval = d } }
 
-// WithMaxQueueSize sets how many goals the background queue holds (default 10,000, as in the other SDKs). When it is full, the oldest
-// goal is dropped to make room: Goal returns ErrQueueFull, the SDK logs a warning, and OnError is told which goal
-// was dropped. Nothing is ever dropped silently.
+// WithMaxQueueSize sets how many goals the background queue holds (default 10,000, as in the other SDKs). When it
+// is full, the oldest goal is dropped to make room: Goal returns ErrQueueFull, the SDK logs a warning, and OnError
+// is told which goal was dropped. Nothing is ever dropped silently. The queue lives in memory: a bigger queue
+// means more goals are at risk if the server crashes before they're sent (Close sends them on a normal stop).
 func WithMaxQueueSize(n int) Option { return func(s *settings) { s.maxQueueSize = n } }
 
 // WithIdentitySecret sets the identity secret for CreateIdentityToken. The default is CLIKGATE_IDENTITY_SECRET.
