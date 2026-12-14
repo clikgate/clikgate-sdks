@@ -2652,6 +2652,17 @@ add('ads_matching', 'Hashed email and phone for ad network matching: hash_for_ad
     expect: { requests: [] },
   },
   {
+    id: 'ads_matching.hash_for_ads.final_sigma',
+    description: 'A capital sigma lowercases as Unicode Final_Sigma says (JavaScript toLowerCase, Python lower): ς at the end of a word, σ before a letter, also across a "."',
+    steps: [
+      // "οδος@example.com"
+      { call: 'hash_for_ads', args: { email: 'ΟΔΟΣ@EXAMPLE.COM' }, expect: { result: { hashed_email: '5275af8a7ea0dd27f22f530f43cbfb3b7c9b884852d9e5feb27369c2aaac5df5' } } },
+      // "σασ.βας@example.gr"
+      { call: 'hash_for_ads', args: { email: 'ΣΑΣ.ΒΑΣ@EXAMPLE.GR' }, expect: { result: { hashed_email: 'b9d231ae398776181c7ed7b21aa220050a51ef881d5e48a638805995d35269e5' } } },
+    ],
+    expect: { requests: [] },
+  },
+  {
     id: 'ads_matching.hash_for_ads.refused',
     description: 'A phone without its country code, a too short phone or an email without @ is invalid_argument; the input is never echoed',
     steps: [

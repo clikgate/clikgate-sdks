@@ -1202,7 +1202,13 @@ goal. Clikgate never hashes on the business's behalf in private mode: **hash on 
   phone)` → `HashedIdentifiers`). Pure, offline, no client needed. It returns the goal options for the values given
   (absent or null inputs give no field), ready to pass to `goal()`:
   - **email:** trimmed (Unicode whitespace at both ends) and lowercased (locale-independent); it must contain `@`.
-    `hashed_email` = SHA-256 (UTF-8, lowercase hex) of that.
+    `hashed_email` = SHA-256 (UTF-8, lowercase hex) of that. Lowercasing is the Unicode full lowercase mapping
+    with its two context-free and context rules, as JavaScript `toLowerCase()` and Python `lower()` apply them:
+    `İ` (U+0130) becomes `i` + U+0307, and a capital sigma `Σ` becomes the final `ς` when Unicode's `Final_Sigma`
+    condition holds (a cased letter before it and none after it, skipping case-ignorable characters such as `.`
+    and combining marks), else `σ`. So `ΟΔΟΣ@EXAMPLE.COM` → `οδος@example.com` and `ΣΑΣ.ΒΑΣ@EXAMPLE.GR` →
+    `σασ.βας@example.gr` (case `ads_matching.hash_for_ads.final_sigma`). A runtime whose lowercasing skips
+    `Final_Sigma` applies it itself.
   - **phone:** must include its country code: after trimming it starts with `+` or `00`. Every non-digit is removed,
     a leading `00` is dropped, and the rest must be 7 to 15 digits starting with 1-9 (E.164, as the backend's
     `^\+[1-9]\d{6,14}$`). `hashed_phone_digits` = SHA-256 of the digits; `hashed_phone_e164` = SHA-256 of `+` and the
