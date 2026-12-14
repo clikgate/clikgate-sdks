@@ -2,7 +2,7 @@
 //
 // The TypeScript reference writes its tables out in source (and in the generated unicode-data.ts and tlds.ts);
 // this port reads the same tables from data.json and fold.json, copies of server/conformance/vectors/signing
-// embedded in the package. data_test.go fails when a copy differs from the vector file by one byte, so the
+// embedded in the package. vectors_test.go fails when a copy differs from the vector file by one byte, so the
 // tables can only change together with the vectors (SPEC.md section 20: "An implementation reads its tables
 // from fold.json and data.json, or from a copy made from them that its own tests hold to these two files").
 // Nothing here asks Go about Unicode, so one text gets one answer in every language and on every runtime.

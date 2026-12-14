@@ -96,12 +96,12 @@ func (it *Iter[T]) Current() T { return it.current }
 //	}
 func (it *Iter[T]) Err() error { return it.err }
 
-// Collect gathers up to max items (max <= 0 means every item) into a slice, fetching pages as needed.
+// Collect gathers up to limit items (limit <= 0 means every item) into a slice, fetching pages as needed.
 //
 //	links, err := client.Links.List(nil).Collect(ctx, 500)
-func (it *Iter[T]) Collect(ctx context.Context, max int) ([]T, error) {
+func (it *Iter[T]) Collect(ctx context.Context, limit int) ([]T, error) {
 	var out []T
-	for (max <= 0 || len(out) < max) && it.Next(ctx) {
+	for (limit <= 0 || len(out) < limit) && it.Next(ctx) {
 		out = append(out, it.Current())
 	}
 	return out, it.Err()

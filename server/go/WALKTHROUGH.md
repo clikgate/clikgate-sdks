@@ -135,8 +135,10 @@ return &copied, nil
 follows redirects, so an API key is never sent to another host.
 
 At the end of `New` every service gets a pointer back to the client (`c.Goals = &GoalsService{c: c}`), the
-background queue is made (`newGoalQueue`) and signing is set up (`setUpSigning`). No goroutine is started yet: the
-goal queue's goroutine starts with the first queued goal, and signing's only when signing keys are set.
+background queue is made (`newGoalQueue`), the leased-request loop is made (`setUpLeases`), signing is set up and
+joins that loop (`setUpSigning`), and the loop starts (`startLeases`). No goroutine is started without a reason:
+the goal queue's goroutine starts with the first queued goal, and the loop starts one goroutine per kind of work
+that joined it, so none without signing keys.
 
 `Mode()` is a **method**: a function attached to a type. `func (c *Client) Mode() string` means "a method on
 `*Client`"; inside it, `c` is the client. Methods with a pointer **receiver** (`*Client`) can change the value
@@ -950,17 +952,23 @@ telemetry.
 
 ## `signing_client.go`
 
-How the client sets up message signing. `setUpSigning` fills a `signing.Connection` with the client's request
-function, API key mode, loggers, clock and HTTP client, and calls `signing.New`. Without keys, signing is off and
-nothing starts. With keys, it calls `Start` and adds a closer that `Close` runs:
+How the client sets up its leased work and message signing.
+
+The client owns one leased-request loop (`internal/lease`) for every kind of leased work. `setUpLeases` makes it;
+`startLeases` starts it once every kind has joined and adds a closer that `Close` runs:
 
 ```go
 c.closers = append(c.closers, func() {
-	ctx, cancel := context.WithTimeout(context.Background(), signingStopTimeout)
+	ctx, cancel := context.WithTimeout(context.Background(), leaseStopTimeout)
 	defer cancel()
-	_ = made.Stop(ctx)
+	_ = c.leases.Stop(ctx)
 })
 ```
+
+`setUpSigning` fills a `signing.Connection` with the client's request function, API key mode, loggers, clock and
+HTTP client, and calls `signing.New`. Without keys, signing is off and joins nothing. With keys, it calls
+`made.Join(c.leases)`: signing registers its worker as the kind "signing" on the client's loop. A second kind of
+leased work would be one more join between `setUpLeases` and `startLeases`, with no change to signing's code.
 
 `ConfigError: func(code, message string) error { return configError(code, message, "signing") }` is how signing's
 problems come back as `*clikgate.Error` values of kind ConfigurationError, without the `signing` package importing
@@ -1089,17 +1097,22 @@ Each method satisfies one standard interface: `fmt.Stringer` (`%v`), `fmt.GoStri
 - `New(ctx, options, conn)` checks the options without the network first (`engine.CheckOptions`), then makes the
   signer (`engine.NewSigner`), which reads keys and, for a key in a key vault, reads its public half from the vault
   now. A set-up that can't work is an error here, never later.
-- `Start` starts the outgoing connection once (`startOnce`): it logs the start-up line once per process, makes the
-  signing worker, makes a lease loop, registers the worker as a kind of work and starts the loop.
+- `Join(loop)` is how the client runs signing: it logs the start-up line once per process, makes the signing
+  worker and registers it as a kind of work on a loop the client owns. Signing joins one loop at most: a second
+  `Join`, or one after `Start` or `Stop`, returns an error. `internal/lease` can only be imported inside this
+  module, so code outside it can't make a loop to pass in: only the client calls `Join`.
 
 ```go
-s.loop = lease.New(lease.Options{Logger: s.conn.Logger, Clock: s.conn.Clock, Random: s.conn.Random})
-// Signing is the only kind of leased work today; another kind is one more Register call
-_ = s.loop.Register(s.worker)
-s.loop.Start()
+s.worker = transport.NewWorker(s.signer, s.api, transport.WorkerOptions{SDK: s.conn.SDK})
+// …
+return loop.Register(s.worker)
 ```
 
-- `Stop(ctx)` stops the loop and waits for it, or for `ctx`.
+- `Start` is for signing used without the client: it makes a loop of its own, joins it and starts it, once
+  (`startOnce`). After a `Join` it does nothing, so signing never polls twice. `Join` first "uses up" `startOnce`
+  with an empty function; `Start` calls the private `join` from inside `startOnce`, because calling `Do` on a
+  `sync.Once` from inside that same `Do` would wait for ever (a **deadlock**).
+- `Stop(ctx)` stops the loop `Start` made and waits for it, or for `ctx`. The client's loop is the client's to stop.
 - `Handler()` is the signing route for serverless backends; `ApprovalsHandler()` is the review page.
 - `Revoke` makes a revocation notice signed with the backup key, switches this process to the backup key and sends
   the notice; `SubmitRevocation` sends it again if that failed.
@@ -1178,9 +1191,9 @@ on. `StatusError` carries an HTTP status and code so the loop can tell a refused
 (`refused` uses `errors.As`).
 
 **Adding a second kind of leased work** means writing a type with `Name`, `Lease`, `Handle` and `Notices`, and
-calling `Register` with it before `Start`. Neither the loop nor the signing engine, rules or transport change. One
-thing to know: today the loop is made inside `Signing.Start` (`signing/signing.go`), so the place that makes the
-loop and registers its kinds would move up to the client (or gain a second `Register` line next to the first).
+calling `Register` with it before `Start`, next to signing's `Join` in the client (`signing_client.go`). Neither the
+loop nor the signing package changes. `TestSigningJoinsALoopNextToAnotherKind` shows it: a made-up second kind and
+signing share one loop, and both are asked for work.
 
 ## `internal/lease/defaults.go`
 
@@ -1776,8 +1789,8 @@ Private mode is an organisation setting: Clikgate stores no personal data beyond
    `signing.Options` in code, the settings file's `keys`, or the environment (`CLIKGATE_SIGNING_KEY`,
    `CLIKGATE_SIGNING_BACKUP_KEY`, `CLIKGATE_SIGNING_TEST_KEY`). With none, signing is off: no goroutine, no
    connection. A key that can't be used (wrong slot, not listed, vault unreachable) is a ConfigurationError of `New`.
-2. **Start.** `Signing.Start` logs the start-up line once per process, makes a `transport.Worker`, makes a
-   `lease.Loop`, registers the worker as the kind "signing" and starts the loop: one goroutine.
+2. **Start.** `Signing.Join` logs the start-up line once per process, makes a `transport.Worker` and registers it
+   as the kind "signing" on the client's `lease.Loop`; the client then starts the loop: one goroutine.
 3. **Leasing.** The goroutine calls `Worker.Lease`, which posts to `/v1/signing/requests/lease` through the
    client's own `requester.Do` (the same API key, base URL, proxy and User-Agent), with no retries, a timeout of
    the wait plus 10 seconds, and a bound on the answer's size. The request waits up to 25 seconds for work. The
@@ -1790,14 +1803,13 @@ Private mode is an organisation setting: Clikgate stores no personal data beyond
    answer can't be sent, Clikgate offers the request again when the lease runs out.
 6. **Pacing.** The loop asks again at once after work, waits at least a second after an empty quick answer, backs
    off with full jitter (up to 30 s) after failures, and waits a minute after a refused API key.
-7. **Stopping.** `client.Close` runs the signing closer: `Signing.Stop` cancels the loop's context (a waiting poll
-   ends at once) and waits up to 5 seconds for the goroutine.
+7. **Stopping.** `client.Close` runs the loop's closer: `Loop.Stop` cancels the loop's context (a waiting poll ends
+   at once) and waits up to 5 seconds for the goroutine.
 8. **No port is opened.** Every connection goes out from your server. Backends that can't keep a connection (such
    as serverless functions) mount `client.Signing.Handler()` instead: the signing route, where Clikgate posts each
    request signed with your request key.
 9. **A second kind of leased work** would be a new type with `Name`, `Lease`, `Handle` and `Notices`, registered
-   on the loop. The loop and the signing engine, rules and transport don't change; only the few lines that make
-   the loop and register its kinds (today in `Signing.Start`) would move up to the client.
+   on the client's loop next to signing's `Join`. Neither the loop nor the signing package changes.
 
 ---
 

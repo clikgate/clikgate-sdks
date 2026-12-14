@@ -350,7 +350,7 @@ func (c *Client) sendGoalNow(ctx context.Context, wire map[string]any, shown []E
 //		Value:     "2000000",
 //		Currency:  "NGN",
 //	})
-//	if err == nil && event.Status == "counted" {
+//	if err == nil && event.Status == GoalStatusCounted {
 //		log.Print("counted")
 //	}
 func (s *GoalsService) Send(ctx context.Context, key string, opts GoalOptions, reqOpts ...RequestOption) (*GoalEvent, error) {

@@ -99,7 +99,8 @@ func (lg *logger) Debug(message string, attrs ...any) {
 	safely(func() { lg.l.Debug(message, attrs...) })
 }
 
-// Slog is the logger for lines every logger shows at info level (the signing start-up line).
+// Slog is the client's logger as an *slog.Logger, at the client's level (warnings and up by default), for the
+// packages the client hands it to (signing, the leased-request loop).
 func (lg *logger) Slog() *slog.Logger { return lg.l }
 
 // StartupSlog is the logger for the signing start-up line.

@@ -100,7 +100,9 @@ type Signing struct {
 	api        transport.API
 	logger     engine.Logger
 	worker     *transport.Worker
-	loop       *lease.Loop
+	loop       *lease.Loop // the loop Start made; nil when the client's loop runs signing
+	joined     bool        // signing is in a loop, or stopped: Join refuses
+	mu         sync.Mutex
 	startOnce  sync.Once
 	stopOnce   sync.Once
 	configured func(code, message string) error
@@ -211,9 +213,9 @@ func (s *Signing) mapError(err error) error {
 	return s.configured(CodeUnavailable, "Clikgate signing could not start.")
 }
 
-// Start starts the outgoing connection when signing is on: one goroutine that polls Clikgate, and the start-up
-// line (once per process). It does nothing when signing is off, and nothing the second time. The client calls it
-// when it is made; you don't need to.
+// Start starts the outgoing connection when signing is used without the client: it makes a leased-request loop of
+// its own, joins it (Join) and starts it. It does nothing when signing is off, the second time, or after Join. The
+// client doesn't call it: the client owns one loop for every kind of leased work and calls Join instead.
 //
 //	s.Start()
 func (s *Signing) Start() {
@@ -221,24 +223,54 @@ func (s *Signing) Start() {
 		return
 	}
 	s.startOnce.Do(func() {
-		transportName := "outgoing connection"
-		if s.signer.HasRequestKey() {
-			transportName = "outgoing connection and signing route"
+		loop := lease.New(lease.Options{Logger: s.conn.Logger, Clock: s.conn.Clock, Random: s.conn.Random})
+		if s.join(loop) != nil {
+			return
 		}
-		transport.AnnounceOnce(s.signer, transportName)
-		s.worker = transport.NewWorker(s.signer, s.api, transport.WorkerOptions{SDK: s.conn.SDK})
-		if s.worker.HoldsLiveKeyWithTestAPIKey() {
-			s.logger.Warn("Clikgate signing: this server holds a live signing key but is connected with a test API key. It takes Test requests only; a Live request is refused here", engine.Fields{"code": "signing_test_api_key"})
-		}
-		s.loop = lease.New(lease.Options{Logger: s.conn.Logger, Clock: s.conn.Clock, Random: s.conn.Random})
-		// Signing is the only kind of leased work today; another kind is one more Register call
-		_ = s.loop.Register(s.worker)
-		s.loop.Start()
+		s.mu.Lock()
+		s.loop = loop
+		s.mu.Unlock()
+		loop.Start()
 	})
 }
 
-// Stop ends the outgoing connection and waits for its goroutine, or until ctx is done. The client's Close calls
-// it; you don't need to.
+// Join registers signing as one kind of work of a leased-request loop that someone else owns, starts and stops:
+// the client's. It logs the start-up line (once per process) and makes the worker that leases signing requests.
+// It does nothing when signing is off. Signing joins one loop at most: a second Join, or a Join after Start or
+// Stop, is an error. Code outside this module can't make a loop, so only the client calls it.
+//
+//	if err := s.Join(loop); err != nil { … }
+func (s *Signing) Join(loop *lease.Loop) error {
+	if !s.on {
+		return nil
+	}
+	// After a Join, Start makes no loop of its own; after a Start (or Stop), s.joined is set and Join refuses
+	s.startOnce.Do(func() {})
+	return s.join(loop)
+}
+
+// join is Join without the Start guard: Start calls it from inside startOnce.
+func (s *Signing) join(loop *lease.Loop) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.joined {
+		return errors.New("signing: already part of a leased-request loop")
+	}
+	s.joined = true
+	transportName := "outgoing connection"
+	if s.signer.HasRequestKey() {
+		transportName = "outgoing connection and signing route"
+	}
+	transport.AnnounceOnce(s.signer, transportName)
+	s.worker = transport.NewWorker(s.signer, s.api, transport.WorkerOptions{SDK: s.conn.SDK})
+	if s.worker.HoldsLiveKeyWithTestAPIKey() {
+		s.logger.Warn("Clikgate signing: this server holds a live signing key but is connected with a test API key. It takes Test requests only; a Live request is refused here", engine.Fields{"code": "signing_test_api_key"})
+	}
+	return loop.Register(s.worker)
+}
+
+// Stop ends the loop Start made and waits for its goroutine, or until ctx is done. A loop signing joined with Join
+// belongs to whoever made it: the client's Close stops that one. You don't need to call Stop with a client.
 //
 //	err := s.Stop(ctx)
 func (s *Signing) Stop(ctx context.Context) error {
@@ -246,8 +278,12 @@ func (s *Signing) Stop(ctx context.Context) error {
 	s.stopOnce.Do(func() {
 		// Nothing starts after a stop
 		s.startOnce.Do(func() {})
-		if s.loop != nil {
-			err = s.loop.Stop(ctx)
+		s.mu.Lock()
+		loop := s.loop
+		s.joined = true // and joins nothing after a stop
+		s.mu.Unlock()
+		if loop != nil {
+			err = loop.Stop(ctx)
 		}
 	})
 	return err

@@ -13,11 +13,12 @@ type GoalEvent struct {
 	ID        string `json:"id"`
 	Goal      string `json:"goal"`
 	Reference string `json:"reference"`
-	// Status is counted, waiting, refused or received (GoalStatus). A value this SDK doesn't know is kept as is.
-	Status string `json:"status"`
+	// Status is counted, waiting, refused or received (the GoalStatus constants). GoalStatus is a string type, so a
+	// value this SDK doesn't know is kept as is.
+	Status GoalStatus `json:"status"`
 	// Reason says why a goal wasn't counted (waiting_for_confirmation, unattributed, …), or "" when counted.
 	Reason        string          `json:"reason"`
-	GoalKind      string          `json:"goal_kind"`
+	GoalKind      GoalKind        `json:"goal_kind"`
 	Counted       bool            `json:"counted"`
 	ValueIgnored  bool            `json:"value_ignored"`
 	EventStatus   string          `json:"event_status"`

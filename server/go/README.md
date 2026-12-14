@@ -26,12 +26,12 @@ Create one client when your program starts and share it everywhere: it is safe t
 
 ```go
 event, err := client.Goals.Send(ctx, "account_opened", clikgate.GoalOptions{ClickID: clickID, Reference: "APP-55231"})
-if err == nil && clikgate.GoalStatus(event.Status) == clikgate.GoalStatusRefused {
+if err == nil && event.Status == clikgate.GoalStatusRefused {
 	log.Print("not counted: ", event.Reason) // e.g. rejected_bot
 }
 ```
 
-`GoalStatus`, `GoalKind` and `Provider` are string types with generated constants. The result fields stay plain strings, so a status added after this release is never an error.
+`GoalStatus`, `GoalKind` and `Provider` are string types with generated constants. `GoalEvent.Status` and `GoalEvent.GoalKind` have those types, so they compare with the constants directly; as string types they still hold a status added after this release, which is never an error.
 
 ### Match by hashed email or phone (ad networks)
 

@@ -36,7 +36,7 @@ func isPlainDecimal(s string) bool {
 	return isDigits(s[:dot]) && isDigits(s[dot+1:])
 }
 
-// trimSpace removes white space at both ends, as the other SDKs do for money strings.
+// trimMoney removes white space at both ends, as the other SDKs do for money strings.
 func trimMoney(s string) string { return strings.TrimSpace(s) }
 
 // FormatValue turns a money amount into the plain decimal string the API takes (SPEC section 8). It accepts

@@ -8,6 +8,7 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/hex"
+	"errors"
 
 	"github.com/clikgate/clikgate-go/internal/lease"
 	"github.com/clikgate/clikgate-go/signing/internal/engine"
@@ -169,7 +170,7 @@ func (w *Worker) Handle(ctx context.Context, item lease.Item) {
 //	given, err := worker.PollOnce(ctx)
 func (w *Worker) PollOnce(ctx context.Context) (int, error) {
 	items, err := w.Lease(ctx)
-	if err == lease.ErrIdle {
+	if errors.Is(err, lease.ErrIdle) {
 		return 0, nil
 	}
 	if err != nil {

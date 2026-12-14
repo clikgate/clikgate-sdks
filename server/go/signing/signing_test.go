@@ -19,6 +19,7 @@ import (
 	"time"
 
 	"github.com/clikgate/clikgate-go/api"
+	"github.com/clikgate/clikgate-go/internal/lease"
 	"github.com/clikgate/clikgate-go/signing/internal/engine"
 	"github.com/clikgate/clikgate-go/signing/internal/sigcore"
 	"github.com/clikgate/clikgate-go/signing/internal/transport"
@@ -420,6 +421,92 @@ func TestStartLogsTheStartupLineOnceAndStopEndsTheConnection(t *testing.T) {
 	}
 	// Nothing starts after a stop
 	s.Start()
+}
+
+// otherKind is a second kind of leased work, made up for the test: it counts its asks and has no work.
+type otherKind struct {
+	mu    sync.Mutex
+	asked int
+}
+
+func (k *otherKind) Name() string { return "other" }
+func (k *otherKind) Lease(ctx context.Context) ([]lease.Item, error) {
+	k.mu.Lock()
+	k.asked++
+	k.mu.Unlock()
+	<-ctx.Done()
+	return nil, ctx.Err()
+}
+func (k *otherKind) Handle(context.Context, lease.Item) {}
+func (k *otherKind) Notices() lease.Notices             { return lease.Notices{} }
+
+func TestSigningJoinsALoopNextToAnotherKind(t *testing.T) {
+	transport.ResetAnnounced()
+	defer transport.ResetAnnounced()
+	var log logs
+	r := &requester{}
+	live := vectorKey(t, "ed25519 live key 1")
+	s, err := New(context.Background(), Options{Key: live.text, Env: noEnv}, connection(&log, r))
+	if err != nil {
+		t.Fatal("signing could not be set up")
+	}
+	// A second kind joins the same loop with no change to signing: one more Register
+	loop := lease.New(lease.Options{})
+	other := &otherKind{}
+	if err := loop.Register(other); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Join(loop); err != nil {
+		t.Fatalf("signing could not join the loop: %v", err)
+	}
+	if s.Join(loop) == nil || s.Join(lease.New(lease.Options{})) == nil {
+		t.Errorf("signing joined a second loop")
+	}
+	// Start makes no loop of its own after a Join
+	s.Start()
+	if s.loop != nil {
+		t.Errorf("Start made a second loop after Join")
+	}
+	loop.Start()
+	deadline := time.Now().Add(5 * time.Second)
+	for time.Now().Before(deadline) {
+		r.mu.Lock()
+		n := len(r.paths)
+		r.mu.Unlock()
+		other.mu.Lock()
+		asked := other.asked
+		other.mu.Unlock()
+		if n >= 1 && asked >= 1 {
+			break
+		}
+		time.Sleep(time.Millisecond)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	if err := loop.Stop(ctx); err != nil {
+		t.Fatal("the loop did not stop")
+	}
+	r.mu.Lock()
+	if len(r.paths) == 0 || r.paths[0] != "POST /v1/signing/requests/lease" {
+		t.Errorf("signing did not lease through the shared loop: %v", r.paths)
+	}
+	r.mu.Unlock()
+	if other.asked == 0 {
+		t.Errorf("the other kind was never asked")
+	}
+	// Stop has nothing of signing's own to stop; after it, signing joins nothing
+	if s.Stop(ctx) != nil {
+		t.Errorf("Stop failed")
+	}
+	stopped, _ := New(context.Background(), Options{Key: live.text, Env: noEnv}, connection(&log, &requester{}))
+	_ = stopped.Stop(ctx)
+	if stopped.Join(lease.New(lease.Options{})) == nil {
+		t.Errorf("signing joined a loop after Stop")
+	}
+	// Signing that is off joins nothing and starts nothing
+	if Off().Join(lease.New(lease.Options{})) != nil {
+		t.Errorf("signing that is off refused to join")
+	}
 }
 
 func TestRevokeSendsTheNoticeAndSaysWhenItCouldNot(t *testing.T) {

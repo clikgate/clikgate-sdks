@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/clikgate/clikgate-go/api"
+	"github.com/clikgate/clikgate-go/internal/lease"
 	"github.com/clikgate/clikgate-go/signing"
 )
 
@@ -74,6 +75,7 @@ type Client struct {
 	batchSize            int
 	flushInterval        time.Duration
 	maxQueueSize         int
+	leases               *lease.Loop
 	closers              []func()
 	closeOnce            sync.Once
 }
@@ -244,9 +246,12 @@ func New(opts ...Option) (*Client, error) {
 		}
 	}
 	c.queue = newGoalQueue(c)
+	// Leased work: every kind joins the one loop, then it starts
+	c.setUpLeases(random)
 	if err := c.setUpSigning(s, httpClient, random); err != nil {
 		return nil, err
 	}
+	c.startLeases()
 	return c, nil
 }
 

@@ -11,8 +11,9 @@
 //   - Lease asks Clikgate for work of that kind (one call) and returns the leased requests;
 //   - Handle decides one leased request and sends its result.
 //
-// Message signing is the only kind today (package signing registers it). Adding another kind later is one more
-// Register call with a new Kind: neither the loop nor the signing code changes.
+// Message signing is the only kind today: the client makes one loop and signing joins it. Adding another kind is
+// one more Register call with a new Kind, next to signing's in the client: neither the loop nor the signing code
+// changes.
 //
 // The pacing rules belong to the loop, the same for every kind (they are those of the signing specification,
 // "The outgoing connection"):
