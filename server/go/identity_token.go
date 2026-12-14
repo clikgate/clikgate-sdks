@@ -4,6 +4,7 @@ import (
 	"crypto/hmac"
 	"crypto/sha256"
 	"encoding/base64"
+	"github.com/clikgate/clikgate-go/internal/secret"
 	"os"
 	"runtime"
 	"strconv"
@@ -19,13 +20,25 @@ import (
 //	version 2: base64url(HMAC-SHA256(secret, "v2\n" + len(cid) + ":" + cid + "\n" + issuedAt + "\n" + since))
 //	           + "." + issuedAt + "." + since   (cid: the canonical customer ID; len: its length in UTF-8 bytes)
 
+// Secret is a secret text given in code, such as IdentityTokenOptions.Secret. It shows itself as Secret(set) or
+// Secret(not set) in every fmt verb, JSON and slog, and also inside your own structs, in fields that aren't
+// exported: the text sits inside a function, which Go always prints as an address. The zero Secret is "not set".
+// It is the same type as signing.Secret.
+type Secret = secret.Text
+
+// SecretText makes a Secret. SecretText("") is not set.
+//
+//	opts := clikgate.IdentityTokenOptions{Secret: clikgate.SecretText(os.Getenv("MY_IDENTITY_SECRET"))}
+func SecretText(text string) Secret { return secret.New(text) }
+
 // IdentityTokenOptions are the options of CreateIdentityToken.
 type IdentityTokenOptions struct {
 	// AppID picks that app's secret from WithIdentitySecrets or CLIKGATE_IDENTITY_SECRETS.
 	AppID string
-	// Secret is the identity secret to sign with (the package-level function only; the client uses its own).
-	// Default: the app's secret, else CLIKGATE_IDENTITY_SECRET.
-	Secret string
+	// Secret is the identity secret to sign with (the package-level function only; the client uses its own),
+	// made with SecretText. It never shows its text, even inside your own structs. Default: the app's secret, else
+	// CLIKGATE_IDENTITY_SECRET.
+	Secret Secret
 	// IssuedAt is when the token is issued, in Unix seconds. nil means now.
 	IssuedAt *int64
 	// CustomerSince is when this person became your customer (their account's creation time). It makes a
@@ -77,8 +90,8 @@ func CreateIdentityToken(customerID string, opts IdentityTokenOptions) (string, 
 //	token, err := client.CreateIdentityToken(user.ID, clikgate.IdentityTokenOptions{})
 //	token, err = client.CreateIdentityToken(user.ID, clikgate.IdentityTokenOptions{AppID: "app_…"}) // several apps
 func (c *Client) CreateIdentityToken(customerID string, opts IdentityTokenOptions) (string, error) {
-	opts.Secret = ""
-	return createIdentityToken(*c.identity, c.clock.Now(), customerID, opts)
+	opts.Secret = Secret{}
+	return createIdentityToken(c.identity(), c.clock.Now(), customerID, opts)
 }
 
 func createIdentityToken(src secretSource, now time.Time, customerID string, opts IdentityTokenOptions) (string, error) {
@@ -130,8 +143,8 @@ func signToken(secret, message string) string {
 // resolveSecret picks the secret (SPEC 26): opts.Secret; else, with AppID, that app's secret; else the single
 // secret; else a ConfigurationError.
 func resolveSecret(src secretSource, opts IdentityTokenOptions) (string, error) {
-	if opts.Secret != "" {
-		return opts.Secret, nil
+	if text := secret.Reveal(opts.Secret); text != "" {
+		return text, nil
 	}
 	byApp := src.byApp
 	if byApp == nil {

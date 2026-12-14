@@ -11,6 +11,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/clikgate/clikgate-go/internal/secret"
 	"github.com/clikgate/clikgate-go/signing/internal/engine"
 	"github.com/clikgate/clikgate-go/signing/internal/sigcore"
 )
@@ -22,18 +23,21 @@ import (
 // environment (CLIKGATE_SIGNING_KEY, CLIKGATE_SIGNING_BACKUP_KEY, CLIKGATE_SIGNING_TEST_KEY). When any key is given
 // here, none of the three variables is read.
 //
-// Never write a key in your code: read it from your secret store.
+// Never write a key in your code: read it from your secret store. The key fields are of type Secret (make one with
+// SecretText), which never shows its text, even when Options sit in an unexported field of your own config struct
+// and that struct is printed or logged. Prefer the environment or a key vault reference all the same.
 //
 //	client, err := clikgate.New(clikgate.WithSigning(signing.Options{Rules: "./clikgate-signing.yaml"}))
+//	opts := signing.Options{Key: signing.SecretText(os.Getenv("MY_SIGNING_KEY"))}
 type Options struct {
 	// Key is the main secret key (cgsk_live_…) or a key vault reference (gcp-kms://…, aws-kms://…,
 	// azure-kv://…); several keys in one text, separated by commas, spaces, tabs or line breaks, during a key
 	// change. Default: CLIKGATE_SIGNING_KEY.
-	Key string
+	Key Secret
 	// BackupKey is the backup key (cgsk_backup_…) or a key vault reference. Default: CLIKGATE_SIGNING_BACKUP_KEY.
-	BackupKey string
+	BackupKey Secret
 	// TestKey is the test key (cgsk_test_…) or a key vault reference. Default: CLIKGATE_SIGNING_TEST_KEY.
-	TestKey string
+	TestKey Secret
 	// KeyList, BackupKeyList and TestKeyList are the typed forms of the three key options: a list of keys, each
 	// made with KeyText or OwnKey. They are added to the text options.
 	KeyList, BackupKeyList, TestKeyList []KeyInput
@@ -55,7 +59,7 @@ type Options struct {
 
 	// RequestKey is, for the signing route, the request key from Settings › Signing (cgrk_…). Default:
 	// CLIKGATE_SIGNING_REQUEST_KEY.
-	RequestKey string
+	RequestKey Secret
 	// AllowedIPs are, for the signing route, the only addresses it answers (203.0.113.0/24, 2001:db8::/32).
 	// nil: CLIKGATE_SIGNING_ALLOWED_IPS.
 	AllowedIPs []string
@@ -70,6 +74,16 @@ type Options struct {
 	// Env reads an environment variable instead of os.LookupEnv (advanced, for tests).
 	Env func(name string) (string, bool)
 }
+
+// Secret is a key or other secret text given in code. It shows itself as Secret(set) or Secret(not set) in every
+// fmt verb, JSON and slog, and also inside your own structs, in fields that aren't exported: the text sits inside
+// a function, which Go always prints as an address. The zero Secret is "not set".
+type Secret = secret.Text
+
+// SecretText makes a Secret. SecretText("") is not set.
+//
+//	opts := signing.Options{Key: signing.SecretText(os.Getenv("MY_SIGNING_KEY"))}
+func SecretText(text string) Secret { return secret.New(text) }
 
 // KeyInput is one key option in its typed form: a key as text (KeyText) or a signing key of your own (OwnKey).
 // It never shows the key.
@@ -126,9 +140,9 @@ func (o Options) setNames() []string {
 			names = append(names, name)
 		}
 	}
-	add(o.Key != "", "Key")
-	add(o.BackupKey != "", "BackupKey")
-	add(o.TestKey != "", "TestKey")
+	add(o.Key.IsSet(), "Key")
+	add(o.BackupKey.IsSet(), "BackupKey")
+	add(o.TestKey.IsSet(), "TestKey")
 	add(len(o.KeyList) > 0, "KeyList")
 	add(len(o.BackupKeyList) > 0, "BackupKeyList")
 	add(len(o.TestKeyList) > 0, "TestKeyList")
@@ -137,7 +151,7 @@ func (o Options) setNames() []string {
 	add(o.Enabled != nil, "Enabled")
 	add(o.Approve != nil, "Approve")
 	add(o.OnDecision != nil, "OnDecision")
-	add(o.RequestKey != "", "RequestKey")
+	add(o.RequestKey.IsSet(), "RequestKey")
 	add(o.AllowedIPs != nil, "AllowedIPs")
 	add(o.TrustedProxies != nil, "TrustedProxies")
 	add(o.Approver != nil, "Approver")

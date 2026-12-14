@@ -16,6 +16,7 @@ import (
 
 	"github.com/clikgate/clikgate-go/api"
 	"github.com/clikgate/clikgate-go/internal/lease"
+	"github.com/clikgate/clikgate-go/internal/secret"
 	"github.com/clikgate/clikgate-go/signing/internal/engine"
 	"github.com/clikgate/clikgate-go/signing/internal/sigcore"
 	"github.com/clikgate/clikgate-go/signing/internal/transport"
@@ -163,9 +164,9 @@ func New(ctx context.Context, options Options, conn Connection) (*Signing, error
 
 // coreOptions are the signing core's options from the SDK's options and the client's connection.
 func (s *Signing) coreOptions(options Options) engine.Options {
-	inputs := func(text string, list []KeyInput) []KeyInput {
+	inputs := func(key Secret, list []KeyInput) []KeyInput {
 		out := []KeyInput{}
-		if text != "" {
+		if text := secret.Reveal(key); text != "" {
 			out = append(out, engine.KeyText(text))
 		}
 		return append(out, list...)
@@ -188,8 +189,8 @@ func (s *Signing) coreOptions(options Options) engine.Options {
 	if s.conn.Clock != nil {
 		core.Now = s.conn.Clock.Now
 	}
-	if options.RequestKey != "" {
-		core.RequestKey = engine.NewSecret(options.RequestKey)
+	if text := secret.Reveal(options.RequestKey); text != "" {
+		core.RequestKey = engine.NewSecret(text)
 	}
 	vaultOptions := vault.Options{LookupEnv: options.Env}
 	if s.conn.HTTPClient != nil {

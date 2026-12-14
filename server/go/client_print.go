@@ -58,7 +58,7 @@ func (c *Client) LogValue() slog.Value { return slog.StringValue(c.String()) }
 
 // shown is the options with the secret replaced by whether one is set.
 func (o IdentityTokenOptions) shown() map[string]any {
-	out := map[string]any{"app_id": o.AppID, "secret_set": o.Secret != ""}
+	out := map[string]any{"app_id": o.AppID, "secret_set": o.Secret.IsSet()}
 	if o.IssuedAt != nil {
 		out["issued_at"] = *o.IssuedAt
 	}

@@ -56,33 +56,33 @@ func TestIdentityTokenVectors(t *testing.T) {
 		t.Fatal("no vectors")
 	}
 	for _, c := range v.Vectors {
-		got, err := CreateIdentityToken(c.CustomerID, IdentityTokenOptions{Secret: c.Secret, IssuedAt: i64(c.IssuedAt)})
+		got, err := CreateIdentityToken(c.CustomerID, IdentityTokenOptions{Secret: SecretText(c.Secret), IssuedAt: i64(c.IssuedAt)})
 		if err != nil || got != c.Token {
 			t.Errorf("mismatch in case %s", c.Name)
 		}
 	}
 	for _, c := range v.V2 {
-		got, err := CreateIdentityToken(c.CustomerID, IdentityTokenOptions{Secret: c.Secret, IssuedAt: i64(c.IssuedAt), CustomerSince: since(c.CustomerSince)})
+		got, err := CreateIdentityToken(c.CustomerID, IdentityTokenOptions{Secret: SecretText(c.Secret), IssuedAt: i64(c.IssuedAt), CustomerSince: since(c.CustomerSince)})
 		if err != nil || got != c.Token {
 			t.Errorf("mismatch in v2 case %s", c.Name)
 		}
 	}
 	for _, c := range v.InvalidCustomerIDs {
-		_, err := CreateIdentityToken(c.CustomerID, IdentityTokenOptions{Secret: "cgis_test", IssuedAt: i64(1767225600)})
+		_, err := CreateIdentityToken(c.CustomerID, IdentityTokenOptions{Secret: SecretText("cgis_test"), IssuedAt: i64(1767225600)})
 		var e *Error
 		if !errors.As(err, &e) || e.Code != "invalid_customer_id" {
 			t.Errorf("case %s must be refused", c.Name)
 		}
 	}
 	for _, c := range v.V2InvalidCustomerSince {
-		_, err := CreateIdentityToken("user_42", IdentityTokenOptions{Secret: "cgis_test", IssuedAt: i64(c.IssuedAt), CustomerSince: since(c.CustomerSince)})
+		_, err := CreateIdentityToken("user_42", IdentityTokenOptions{Secret: SecretText("cgis_test"), IssuedAt: i64(c.IssuedAt), CustomerSince: since(c.CustomerSince)})
 		var e *Error
 		if !errors.As(err, &e) || e.Code != "invalid_argument" || e.Param != "customer_since" {
 			t.Errorf("case %s must be refused", c.Name)
 		}
 	}
 	for _, c := range v.Forgeries {
-		got, err := CreateIdentityToken(c.CustomerID, IdentityTokenOptions{Secret: c.Secret, IssuedAt: i64(c.IssuedAt), CustomerSince: since(c.CustomerSince)})
+		got, err := CreateIdentityToken(c.CustomerID, IdentityTokenOptions{Secret: SecretText(c.Secret), IssuedAt: i64(c.IssuedAt), CustomerSince: since(c.CustomerSince)})
 		if err != nil || got != c.RealToken || got == c.ForgedToken {
 			t.Errorf("mismatch in forgery case %s", c.Name)
 		}
@@ -94,14 +94,14 @@ func TestIdentityTokenServerOnly(t *testing.T) {
 	defer func() { currentGOOS = saved }()
 	for _, goos := range []string{"js", "wasip1", "android", "ios"} {
 		currentGOOS = goos
-		_, err := CreateIdentityToken("user_42", IdentityTokenOptions{Secret: "cgis_test"})
+		_, err := CreateIdentityToken("user_42", IdentityTokenOptions{Secret: SecretText("cgis_test")})
 		var e *Error
 		if !errors.As(err, &e) || e.Kind != KindServerOnly || e.Code != "server_only" {
 			t.Errorf("GOOS %s must be refused", goos)
 		}
 	}
 	currentGOOS = "linux"
-	if _, err := CreateIdentityToken("user_42", IdentityTokenOptions{Secret: "cgis_test"}); err != nil {
+	if _, err := CreateIdentityToken("user_42", IdentityTokenOptions{Secret: SecretText("cgis_test")}); err != nil {
 		t.Error("linux must work")
 	}
 }
@@ -109,7 +109,7 @@ func TestIdentityTokenServerOnly(t *testing.T) {
 func TestIdentitySecretResolution(t *testing.T) {
 	opts := IdentityTokenOptions{IssuedAt: i64(1767225600)}
 	want := func(secret string) string {
-		tok, _ := CreateIdentityToken("user_42", IdentityTokenOptions{Secret: secret, IssuedAt: i64(1767225600)})
+		tok, _ := CreateIdentityToken("user_42", IdentityTokenOptions{Secret: SecretText(secret), IssuedAt: i64(1767225600)})
 		return tok
 	}
 	code := func(err error) string {
@@ -160,7 +160,7 @@ func TestIdentitySecretResolution(t *testing.T) {
 	t.Setenv(IdentitySecretsEnv, "")
 	c, _, _ := newTestClient(t, nil, WithIdentitySecret("cgis_client"))
 	withSecret := opts
-	withSecret.Secret = "cgis_ignored"
+	withSecret.Secret = SecretText("cgis_ignored")
 	if tok, err := c.CreateIdentityToken("user_42", withSecret); err != nil || tok != want("cgis_client") {
 		t.Error("the client's secret must be used")
 	}

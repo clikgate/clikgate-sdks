@@ -1161,7 +1161,7 @@ func NewSigner(ctx context.Context, options Options) (*Signer, error) {
 				return nil, err
 			}
 			if key == nil {
-				if key, err = vaultKey(ctx, options.Vault, input.text.text, role); err != nil {
+				if key, err = vaultKey(ctx, options.Vault, input.text.value(), role); err != nil {
 					return nil, err
 				}
 			}

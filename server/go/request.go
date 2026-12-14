@@ -61,7 +61,8 @@ func isRetryable(err error) bool {
 // requester is the one HTTP pipeline every call goes through: the hand-written methods, the generated api
 // package and the signing connection. It adds the headers, retries with backoff, and maps errors.
 type requester struct {
-	apiKey     string
+	// apiKey returns the API key. A func, so no way of printing a requester (or a Client value) can show it
+	apiKey     func() string
 	baseURL    string
 	timeout    time.Duration
 	maxRetries int
@@ -121,7 +122,7 @@ func (r *requester) Do(ctx context.Context, call *api.Call) (*api.Result, error)
 		}
 	}
 	header := http.Header{}
-	header.Set("Authorization", "Bearer "+r.apiKey)
+	header.Set("Authorization", "Bearer "+r.apiKey())
 	header.Set("User-Agent", r.userAgent)
 	header.Set("Accept", "application/json")
 	if body != nil {

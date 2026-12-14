@@ -127,7 +127,18 @@ type PublicKey struct {
 // secretMaterial holds the bytes of a secret key. A SecretKey points to it and never holds the bytes directly, so
 // that printing a SecretKey through reflection (for example inside another struct) shows an address and no bytes.
 type secretMaterial struct {
-	bytes []byte
+	// get returns the bytes. A func, because every way Go shows a value prints a func as an address, even where
+	// fmt follows a pointer (%s, %x, … on a struct in an unexported field).
+	get func() []byte
+}
+
+// bytes gives the key material (not a copy: callers copy before handing it out).
+func (m *secretMaterial) bytes() []byte { return m.get() }
+
+// sealMaterial keeps a copy of bytes inside a closure.
+func sealMaterial(bytes []byte) *secretMaterial {
+	kept := append([]byte(nil), bytes...)
+	return &secretMaterial{get: func() []byte { return kept }}
 }
 
 // SecretKey is the secret half of a key. Its bytes are kept out of every printed and serialised form: String,
@@ -163,7 +174,7 @@ func (k SecretKey) Bytes() []byte {
 	if k.material == nil {
 		return nil
 	}
-	return append([]byte(nil), k.material.bytes...)
+	return append([]byte(nil), k.material.bytes()...)
 }
 
 // String gives "SecretKey(<role>, <algorithm>, <key ID>)": never the key.
@@ -379,7 +390,7 @@ func MakeSecretKey(role KeyRole, algorithm KeyAlgorithm, bytes []byte) (*SecretK
 		role:      role,
 		algorithm: algorithm,
 		keyID:     KeyID(algorithm, public),
-		material:  &secretMaterial{bytes: append([]byte(nil), bytes...)},
+		material:  sealMaterial(bytes),
 	}, nil
 }
 
@@ -401,10 +412,10 @@ func FormatSecretKey(key *SecretKey) (string, error) {
 	if key == nil || key.material == nil {
 		return "", errors.New("no secret key")
 	}
-	if err := checkSecret(key.algorithm, key.material.bytes); err != nil {
+	if err := checkSecret(key.algorithm, key.material.bytes()); err != nil {
 		return "", err
 	}
-	return formatKey("sk", key.role, key.algorithm, key.material.bytes), nil
+	return formatKey("sk", key.role, key.algorithm, key.material.bytes()), nil
 }
 
 // PublicKeyOf gives the public half of a secret key, with the same role.
@@ -415,10 +426,10 @@ func PublicKeyOf(key *SecretKey) (PublicKey, error) {
 	if key == nil || key.material == nil {
 		return PublicKey{}, errors.New("no secret key")
 	}
-	if err := checkSecret(key.algorithm, key.material.bytes); err != nil {
+	if err := checkSecret(key.algorithm, key.material.bytes()); err != nil {
 		return PublicKey{}, err
 	}
-	public, err := publicBytesOf(key.algorithm, key.material.bytes)
+	public, err := publicBytesOf(key.algorithm, key.material.bytes())
 	if err != nil {
 		return PublicKey{}, err
 	}
@@ -474,11 +485,11 @@ func LocalSigningKey(key *SecretKey) (SigningKey, error) {
 	}
 	out := &localKey{publicKey: public}
 	if key.algorithm == Ed25519 {
-		private := ed25519.NewKeyFromSeed(key.material.bytes)
+		private := ed25519.NewKeyFromSeed(key.material.bytes())
 		out.ed = &private
 		return out, nil
 	}
-	private, err := p256PrivateKey(key.material.bytes)
+	private, err := p256PrivateKey(key.material.bytes())
 	if err != nil {
 		return nil, err
 	}

@@ -71,18 +71,19 @@ type Client struct {
 	onError              func(error)
 	config               *configCache
 	queue                *goalQueue
-	identity             *secretSource // behind a pointer, so printing a Client value never shows a secret
+	identity             func() secretSource // a func, so no way of printing a Client value shows a secret
 	batchSize            int
 	flushInterval        time.Duration
 	maxQueueSize         int
 	leases               *lease.Loop
 	closers              []func(ctx context.Context)
+	stillRunning         func() bool   // reports work Close couldn't wait for (a callback past the deadline)
 	closersDone          chan struct{} // closed when every closer returned; made by the first Close
 	closeOnce            sync.Once
 }
 
 // defaultMaxQueueSize is how many goals the background queue holds when WithMaxQueueSize isn't given.
-const defaultMaxQueueSize = 1000
+const defaultMaxQueueSize = 10_000
 
 var (
 	apiKeyPattern = regexp.MustCompile(`^cg_(live|test)_[A-Za-z0-9_]+$`)
@@ -225,7 +226,7 @@ func New(opts ...Option) (*Client, error) {
 	// it uses a copy without one; every attempt still has its own deadline
 	longPoll := *httpClient
 	longPoll.Timeout = 0
-	c.req = &requester{apiKey: apiKey, baseURL: baseURL, timeout: timeout, maxRetries: maxRetries, userAgent: userAgent(), http: httpClient, longPoll: &longPoll, clock: clock, random: random}
+	c.req = &requester{apiKey: func() string { return apiKey }, baseURL: baseURL, timeout: timeout, maxRetries: maxRetries, userAgent: userAgent(), http: httpClient, longPoll: &longPoll, clock: clock, random: random}
 	c.config = &configCache{req: c.req, clock: clock, log: c.log, timeout: timeout}
 	if err := c.loadIdentitySecrets(s); err != nil {
 		return nil, err

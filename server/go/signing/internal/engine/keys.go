@@ -13,11 +13,18 @@ import (
 	"github.com/clikgate/clikgate-go/signing/internal/sigcore"
 )
 
-// hidden holds a secret text. Types point to it rather than holding the text, so that printing them through
-// reflection (inside another struct, in an unexported field) shows an address and never the text.
+// hidden holds a secret text inside a closure. Printing a type that holds one through reflection (inside another
+// struct, in an unexported field, with any fmt verb) shows a func's address and never the text.
 type hidden struct {
-	text string
+	// get returns the text. A func, because every way Go shows a value (fmt's verbs, JSON, slog) shows a func as
+	// an address, even where it would follow a pointer or can't call this type's own methods.
+	get func() string
 }
+
+func newHidden(text string) *hidden { return &hidden{get: func() string { return text }} }
+
+// value gives the text back.
+func (h *hidden) value() string { return h.get() }
 
 // KeyInput is one entry of a key option: a text (a secret key `cgsk_…`, several of them, or a key vault reference)
 // or a signing key of the application's own. Make one with KeyText or OwnKey. What it shows of itself is never the
@@ -32,7 +39,7 @@ type KeyInput struct {
 //
 //	options.Key = []KeyInput{KeyText(os.Getenv("MY_SIGNING_KEY"))}
 func KeyText(text string) KeyInput {
-	return KeyInput{text: &hidden{text: text}}
+	return KeyInput{text: newHidden(text)}
 }
 
 // OwnKey is a key option given as a signing key of the application's own (one that signs somewhere else, for
@@ -79,7 +86,7 @@ type Secret struct {
 //
 //	options.RequestKey = NewSecret(os.Getenv("MY_REQUEST_KEY"))
 func NewSecret(text string) Secret {
-	return Secret{value: &hidden{text: text}}
+	return Secret{value: newHidden(text)}
 }
 
 // Given reports whether the secret was set at all.
@@ -92,7 +99,7 @@ func (s Secret) text() string {
 	if s.value == nil {
 		return ""
 	}
-	return s.value.text
+	return s.value.value()
 }
 
 // String shows that there is a secret, never the secret.
@@ -146,7 +153,7 @@ func expand(inputs []KeyInput) []KeyInput {
 		if input.text == nil {
 			continue
 		}
-		for _, item := range SplitKeyList(input.text.text) {
+		for _, item := range SplitKeyList(input.text.value()) {
 			out = append(out, KeyText(item))
 		}
 	}
@@ -203,7 +210,7 @@ func localKey(input KeyInput, slot sigcore.KeyRole) (sigcore.SigningKey, error) 
 		}
 		return input.key, nil
 	}
-	text := input.text.text
+	text := input.text.value()
 	if vaultPrefix.MatchString(text) {
 		return nil, nil
 	}

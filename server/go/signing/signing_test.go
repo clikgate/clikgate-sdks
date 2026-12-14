@@ -199,7 +199,7 @@ func TestWithoutKeysSigningIsOffAndDoesNothing(t *testing.T) {
 func TestEnabledFalseKeepsSigningOff(t *testing.T) {
 	var log logs
 	off := false
-	s, err := New(context.Background(), Options{Key: vectorKey(t, "ed25519 live key 1").text, Enabled: &off, Env: noEnv}, connection(&log, nil))
+	s, err := New(context.Background(), Options{Key: SecretText(vectorKey(t, "ed25519 live key 1").text), Enabled: &off, Env: noEnv}, connection(&log, nil))
 	if err != nil || s.Enabled() {
 		t.Errorf("Enabled false didn't keep signing off")
 	}
@@ -214,7 +214,7 @@ func TestKeysInCodeWinAndTheEnvironmentIsReadOnlyWithout(t *testing.T) {
 		t.Fatal("keys in the environment didn't turn signing on")
 	}
 	e2 := &env{values: map[string]string{"CLIKGATE_SIGNING_KEY": "not a key"}}
-	inCode, err := New(context.Background(), Options{Key: live.text, Env: e2.lookup}, connection(&log, nil))
+	inCode, err := New(context.Background(), Options{Key: SecretText(live.text), Env: e2.lookup}, connection(&log, nil))
 	if err != nil || inCode.Status().KeysFrom != "code" {
 		t.Fatal("keys in code didn't win")
 	}
@@ -224,7 +224,7 @@ func TestKeysInCodeWinAndTheEnvironmentIsReadOnlyWithout(t *testing.T) {
 		}
 	}
 	// The typed form, and the text form with several keys
-	typed, err := New(context.Background(), Options{KeyList: []KeyInput{KeyText(live.text)}, TestKey: vectorKey(t, "ed25519 test key 1").text, Env: noEnv}, connection(&log, nil))
+	typed, err := New(context.Background(), Options{KeyList: []KeyInput{KeyText(live.text)}, TestKey: SecretText(vectorKey(t, "ed25519 test key 1").text), Env: noEnv}, connection(&log, nil))
 	if err != nil || len(typed.Status().Keys) != 2 {
 		t.Errorf("the typed key options were not loaded")
 	}
@@ -240,14 +240,14 @@ func TestConfigurationProblemsAreErrorsOfNewWithoutTheKey(t *testing.T) {
 		options Options
 		code    string
 	}{
-		{"not a key", Options{Key: "cgsk_live_nonsense" + live.text[20:]}, CodeKeyInvalid},
-		{"a test key in the main slot", Options{Key: testKey.text}, CodeKeyWrongSlot},
-		{"a request key of the wrong shape", Options{Key: live.text, RequestKey: "cgrk_short"}, CodeRequestKeyInvalid},
-		{"an address list that isn't one", Options{Key: live.text, AllowedIPs: []string{"203.0.113.0/99"}}, CodeAllowedIPsInvalid},
-		{"approval without a way to ask", Options{Key: live.text, RulesSettings: map[string]any{"mode": "approval"}}, CodeApprovalNotSetUp},
-		{"settings that aren't", Options{Key: live.text, RulesSettings: map[string]any{"mode": "sometimes"}}, CodeRulesInvalid},
-		{"a settings file that isn't there", Options{Key: live.text, Rules: filepath.Join(t.TempDir(), "missing.yaml")}, CodeRulesInvalid},
-		{"proxies out of range", Options{Key: live.text, TrustedProxies: &nine}, CodeInvalidOption},
+		{"not a key", Options{Key: SecretText("cgsk_live_nonsense" + live.text[20:])}, CodeKeyInvalid},
+		{"a test key in the main slot", Options{Key: SecretText(testKey.text)}, CodeKeyWrongSlot},
+		{"a request key of the wrong shape", Options{Key: SecretText(live.text), RequestKey: SecretText("cgrk_short")}, CodeRequestKeyInvalid},
+		{"an address list that isn't one", Options{Key: SecretText(live.text), AllowedIPs: []string{"203.0.113.0/99"}}, CodeAllowedIPsInvalid},
+		{"approval without a way to ask", Options{Key: SecretText(live.text), RulesSettings: map[string]any{"mode": "approval"}}, CodeApprovalNotSetUp},
+		{"settings that aren't", Options{Key: SecretText(live.text), RulesSettings: map[string]any{"mode": "sometimes"}}, CodeRulesInvalid},
+		{"a settings file that isn't there", Options{Key: SecretText(live.text), Rules: filepath.Join(t.TempDir(), "missing.yaml")}, CodeRulesInvalid},
+		{"proxies out of range", Options{Key: SecretText(live.text), TrustedProxies: &nine}, CodeInvalidOption},
 	}
 	for _, c := range cases {
 		c.options.Env = noEnv
@@ -264,7 +264,7 @@ func TestConfigurationProblemsAreErrorsOfNewWithoutTheKey(t *testing.T) {
 	// The client's own error type, when it gives one
 	conn := connection(&log, nil)
 	conn.ConfigError = func(code, message string) error { return fmt.Errorf("client error %s", code) }
-	if _, err := New(context.Background(), Options{Key: testKey.text, Env: noEnv}, conn); err == nil || err.Error() != "client error signing_key_wrong_slot" {
+	if _, err := New(context.Background(), Options{Key: SecretText(testKey.text), Env: noEnv}, conn); err == nil || err.Error() != "client error signing_key_wrong_slot" {
 		t.Errorf("the client's error type was not used")
 	}
 }
@@ -286,7 +286,7 @@ func TestNoKeyInAnyForm(t *testing.T) {
 	live := vectorKey(t, "ed25519 live key 1")
 	backup := vectorKey(t, "ed25519 backup key 1")
 	secrets := []string{live.text, live.text[12:], live.hex, backup.text[12:], backup.hex, requestKey}
-	options := Options{Key: live.text, BackupKey: backup.text, RequestKey: requestKey, KeyList: []KeyInput{KeyText(live.text)}, Env: noEnv}
+	options := Options{Key: SecretText(live.text), BackupKey: SecretText(backup.text), RequestKey: SecretText(requestKey), KeyList: []KeyInput{KeyText(live.text)}, Env: noEnv}
 	var log logs
 	s, err := New(context.Background(), options, connection(&log, nil))
 	if err != nil {
@@ -328,7 +328,7 @@ func signedRequest(t *testing.T) []byte {
 func TestTheRouteSignsWithTheRequestKeyOverHTTP(t *testing.T) {
 	var log logs
 	live := vectorKey(t, "ed25519 live key 1")
-	s, err := New(context.Background(), Options{Key: live.text, RequestKey: requestKey, Env: noEnv}, connection(&log, nil))
+	s, err := New(context.Background(), Options{Key: SecretText(live.text), RequestKey: SecretText(requestKey), Env: noEnv}, connection(&log, nil))
 	if err != nil {
 		t.Fatal("signing could not be set up")
 	}
@@ -375,13 +375,13 @@ func TestStartLogsTheStartupLineOnceAndStopEndsTheConnection(t *testing.T) {
 	r := &requester{}
 	live := vectorKey(t, "ed25519 live key 1")
 	before := runtime.NumGoroutine()
-	s, err := New(context.Background(), Options{Key: live.text, RequestKey: requestKey, Env: noEnv}, connection(&log, r))
+	s, err := New(context.Background(), Options{Key: SecretText(live.text), RequestKey: SecretText(requestKey), Env: noEnv}, connection(&log, r))
 	if err != nil {
 		t.Fatal("signing could not be set up")
 	}
 	s.Start()
 	s.Start()
-	other, _ := New(context.Background(), Options{Key: live.text, Env: noEnv}, connection(&log, &requester{}))
+	other, _ := New(context.Background(), Options{Key: SecretText(live.text), Env: noEnv}, connection(&log, &requester{}))
 	other.Start()
 	deadline := time.Now().Add(5 * time.Second)
 	for time.Now().Before(deadline) {
@@ -447,7 +447,7 @@ func TestSigningJoinsALoopNextToAnotherKind(t *testing.T) {
 	var log logs
 	r := &requester{}
 	live := vectorKey(t, "ed25519 live key 1")
-	s, err := New(context.Background(), Options{Key: live.text, Env: noEnv}, connection(&log, r))
+	s, err := New(context.Background(), Options{Key: SecretText(live.text), Env: noEnv}, connection(&log, r))
 	if err != nil {
 		t.Fatal("signing could not be set up")
 	}
@@ -499,7 +499,7 @@ func TestSigningJoinsALoopNextToAnotherKind(t *testing.T) {
 	if s.Stop(ctx) != nil {
 		t.Errorf("Stop failed")
 	}
-	stopped, _ := New(context.Background(), Options{Key: live.text, Env: noEnv}, connection(&log, &requester{}))
+	stopped, _ := New(context.Background(), Options{Key: SecretText(live.text), Env: noEnv}, connection(&log, &requester{}))
 	_ = stopped.Stop(ctx)
 	if stopped.Join(lease.New(lease.Options{})) == nil {
 		t.Errorf("signing joined a loop after Stop")
@@ -523,7 +523,7 @@ func TestRevokeSendsTheNoticeAndSaysWhenItCouldNot(t *testing.T) {
 	}}
 	conn := connection(&log, r)
 	conn.Organization = func(context.Context) (string, error) { return testOrg, nil }
-	s, err := New(context.Background(), Options{Key: live.text, BackupKey: backup.text, Env: noEnv}, conn)
+	s, err := New(context.Background(), Options{Key: SecretText(live.text), BackupKey: SecretText(backup.text), Env: noEnv}, conn)
 	if err != nil {
 		t.Fatal("signing could not be set up")
 	}
@@ -549,7 +549,7 @@ func TestRevokeSendsTheNoticeAndSaysWhenItCouldNot(t *testing.T) {
 	// Sending fails: logged, Sent false, and SubmitRevocation sends it again
 	failing := &requester{answer: func(*api.Call) (*api.Result, error) { return nil, errors.New("down") }}
 	var failLog logs
-	s2, _ := New(context.Background(), Options{Key: live.text, BackupKey: backup.text, Env: noEnv}, connection(&failLog, failing))
+	s2, _ := New(context.Background(), Options{Key: SecretText(live.text), BackupKey: SecretText(backup.text), Env: noEnv}, connection(&failLog, failing))
 	notice2, err := s2.Revoke(context.Background(), "live", testOrg)
 	if err != nil || notice2.Sent {
 		t.Fatal("a notice that couldn't be sent is not Sent false")
@@ -562,7 +562,7 @@ func TestRevokeSendsTheNoticeAndSaysWhenItCouldNot(t *testing.T) {
 		t.Errorf("the notice could not be sent again")
 	}
 	// Without a backup key there is nothing to revoke with
-	s3, _ := New(context.Background(), Options{Key: live.text, Env: noEnv}, connection(&log, r))
+	s3, _ := New(context.Background(), Options{Key: SecretText(live.text), Env: noEnv}, connection(&log, r))
 	if _, err := s3.Revoke(context.Background(), "live", testOrg); !errors.As(err, &problemErr) || problemErr.Code != CodeNoKeys {
 		t.Errorf("revoke without a backup key is not signing_no_keys")
 	}
@@ -572,7 +572,7 @@ func TestTheReviewPageIsServedWhenApprovalLinksAreSetUp(t *testing.T) {
 	live := vectorKey(t, "ed25519 live key 1")
 	var log logs
 	settings := map[string]any{"mode": "approval", "approval": map[string]any{"links": map[string]any{"base_url": "https://admin.example.com/approvals", "notify_webhook": "https://hooks.example.com/x", "notify_secret_env": "NOTIFY_SECRET"}}}
-	s, err := New(context.Background(), Options{Key: live.text, RulesSettings: settings, Env: noEnv, Approver: func(r *http.Request) string { return r.Header.Get("X-Email") }}, connection(&log, nil))
+	s, err := New(context.Background(), Options{Key: SecretText(live.text), RulesSettings: settings, Env: noEnv, Approver: func(r *http.Request) string { return r.Header.Get("X-Email") }}, connection(&log, nil))
 	if err != nil {
 		t.Fatal("signing could not be set up")
 	}
@@ -582,7 +582,7 @@ func TestTheReviewPageIsServedWhenApprovalLinksAreSetUp(t *testing.T) {
 		t.Errorf("the review page answered %d", recorder.Code)
 	}
 	// Signing on without approval links: the page isn't there
-	plain, _ := New(context.Background(), Options{Key: live.text, Env: noEnv}, connection(&log, nil))
+	plain, _ := New(context.Background(), Options{Key: SecretText(live.text), Env: noEnv}, connection(&log, nil))
 	recorder = httptest.NewRecorder()
 	plain.ApprovalsHandler().ServeHTTP(recorder, httptest.NewRequest("GET", "/approvals", nil))
 	if recorder.Code != 503 {

@@ -17,10 +17,11 @@ const (
 // token is made (as in the Node and Python SDKs), so a malformed CLIKGATE_IDENTITY_SECRETS fails
 // CreateIdentityToken, never New: the rest of the client keeps working.
 func (c *Client) loadIdentitySecrets(s *settings) error {
-	c.identity = &secretSource{byApp: s.identitySecrets} // byApp is nil when the option wasn't given
+	source := secretSource{byApp: s.identitySecrets} // byApp is nil when the option wasn't given
 	if s.identitySecret != nil {
-		c.identity.single = *s.identitySecret
+		source.single = *s.identitySecret
 	}
+	c.identity = func() secretSource { return source }
 	return nil
 }
 

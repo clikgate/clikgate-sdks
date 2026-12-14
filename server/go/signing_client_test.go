@@ -291,7 +291,7 @@ func TestSigningConfigurationProblemsAreConfigurationErrors(t *testing.T) {
 		t.Errorf("Enabled false didn't keep signing off")
 	}
 	// Keys in code win: the variable (which holds a key in the wrong slot) isn't read
-	client, err = New(WithAPIKey("cg_test_conformance0000000000"), WithSigning(signing.Options{TestKey: testKeyText}), WithBaseURL("http://127.0.0.1:1"), WithClock(signingClock{}))
+	client, err = New(WithAPIKey("cg_test_conformance0000000000"), WithSigning(signing.Options{TestKey: signing.SecretText(testKeyText)}), WithBaseURL("http://127.0.0.1:1"), WithClock(signingClock{}))
 	if err != nil || !client.Signing.Enabled() || client.Signing.Status().KeysFrom != "code" {
 		t.Fatal("keys in code did not win")
 	}
@@ -314,8 +314,8 @@ func TestSigningRevokeTakesTheOrganisationOfTheAPIKey(t *testing.T) {
 	hub := &signingHub{leased: true}
 	server := httptest.NewServer(hub.handler(t))
 	defer server.Close()
-	client, err := New(WithAPIKey("cg_live_conformance0000000000"), WithBaseURL(server.URL), WithClock(signingClock{}), WithSigning(signing.Options{Key: live, BackupKey: backup}),
-		WithLogger(slog.New(slog.NewTextHandler(io.Discard, nil))))
+	client, err := New(WithAPIKey("cg_live_conformance0000000000"), WithBaseURL(server.URL), WithClock(signingClock{}), WithSigning(signing.Options{Key: signing.SecretText(live), BackupKey: signing.SecretText(backup)}),
+		WithLogger(slog.New(slog.NewTextHandler(&signingLogs{}, nil))))
 	if err != nil {
 		t.Fatal("the client could not be made")
 	}
