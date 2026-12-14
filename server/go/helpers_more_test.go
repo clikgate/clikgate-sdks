@@ -223,12 +223,26 @@ func TestFormatValueRefusesFloats(t *testing.T) {
 	}
 }
 
-// TestNoFloatFields checks that no exported struct of goals, click IDs, identity, webhooks and known customers
-// holds a float: money and counts must never lose precision.
+// TestNoFloatFields checks that no exported struct of the SDK (options, params and models) holds a float: money and counts must never lose precision.
 func TestNoFloatFields(t *testing.T) {
 	types := []any{GoalOptions{}, BatchEvent{}, ReverseOptions{}, SendFailure{}, EventRef{}, CookieOptions{},
 		VisitorContext{}, KeepOptions{}, Installation{}, IdentifyOptions{}, PersonIdentified{}, IdentityTokenOptions{},
-		HashedIdentifiers{}, VerifyOptions{}, KnownCustomer{}, KnownCustomersImportResult{}, KnownCustomerRemoved{}}
+		HashedIdentifiers{}, VerifyOptions{}, KnownCustomer{}, KnownCustomersImportResult{}, KnownCustomerRemoved{},
+		// Links, payments, referrals, privacy, people, installs, codes, customers, segments and webhook objects.
+		GetOrCreateReferrerParams{}, ReferralListParams{}, CompleteStepParams{}, ReferrerImportRow{},
+		UpdateReferrerParams{}, FindReferrerParams{}, PrivacyRequestParams{}, PeopleSearchOptions{}, CodeRedeemParams{},
+		CodeSubject{}, CodeLocation{}, QROptions{}, PaymentConfirmParams{}, PaymentHelperOptions{},
+		PaymentConfirmation{}, PrivacyRequest{}, Person{}, PersonLink{}, PersonSummary{}, PersonSearchPage{}, Install{},
+		CodeRedemption{}, RedeemedCode{}, CodeReferralError{}, PaymentReport{}, WebhookGoalEvent{}, DeviceChange{},
+		DeviceChangeSide{}, CustomerFilters{}, CustomerListParams{}, CustomerTimelineOptions{}, SegmentCreateParams{},
+		SegmentUpdateParams{}, SegmentMembersOptions{}, ObjectRef{}, NamedRef{}, PersonRef{}, Link{}, LinkURL{},
+		LinkWarning{}, LinkChangeRequest{}, LinkUpdateResult{}, LinkPage{}, QRCode{}, Click{}, Referrer{},
+		ReferrerStats{}, RewardInfo{}, RewardSide{}, Referral{}, ReferralReferrer{}, ReferralReferee{}, ReferralStep{},
+		ReferralStateChange{}, ReferralAlreadyReferred{}, ReferralProgram{}, ListPage[*Referral]{}, Job{}, JobResult{},
+		JobError{}, Customer{}, FirstArrival{}, CustomerReferrer{}, CustomerPaid{}, CustomerActivity{},
+		CustomerStatus{}, CustomerPage{}, CustomerTimeline{}, TimelineEntry{}, CustomerDeletion{}, Segment{},
+		SegmentList{}, SegmentMember{}, SegmentMemberPage{}, SegmentSummary{}, SegmentSizeDay{}, SegmentMovement{},
+		SegmentSample{}, CustomerStatusChange{}, SegmentMembership{}, Conversion{}, WebhookEvent{}}
 	seenTypes := map[reflect.Type]bool{}
 	var walk func(reflect.Type, string)
 	walk = func(rt reflect.Type, path string) {
