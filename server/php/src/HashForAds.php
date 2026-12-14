@@ -174,10 +174,7 @@ final class HashForAds
     /** @param list<int> $ranges inclusive pairs, in order */
     private static function inRanges(string $char, array $ranges): bool
     {
-        $cp = mb_ord($char, 'UTF-8');
-        if (false === $cp) {
-            return false;
-        }
+        $cp = mb_ord($char, 'UTF-8'); // one valid UTF-8 character (from mb_str_split)
         for ($k = 0, $n = \count($ranges); $k < $n; $k += 2) {
             if ($cp < $ranges[$k]) {
                 return false;

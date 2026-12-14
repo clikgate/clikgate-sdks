@@ -2663,6 +2663,17 @@ add('ads_matching', 'Hashed email and phone for ad network matching: hash_for_ad
     expect: { requests: [] },
   },
   {
+    id: 'ads_matching.hash_for_ads.dotted_capital_i',
+    description: 'A capital I with dot above (U+0130) lowercases to two characters, i and U+0307, as JavaScript toLowerCase and Python lower do; a sigma after it is final',
+    steps: [
+      // "i\u0307stanbul@example.com"
+      { call: 'hash_for_ads', args: { email: 'İSTANBUL@EXAMPLE.COM' }, expect: { result: { hashed_email: '21b3d4ad954ffe193659bcdcff92053ab646244b3898969a09265d00b2af7ba4' } } },
+      // "i\u0307ς@example.com"
+      { call: 'hash_for_ads', args: { email: 'İΣ@EXAMPLE.COM' }, expect: { result: { hashed_email: '7aa9679736a8573a924d89e7dcc0ccbc16be1a1ce3ffa31431d08735aff7859c' } } },
+    ],
+    expect: { requests: [] },
+  },
+  {
     id: 'ads_matching.hash_for_ads.refused',
     description: 'A phone without its country code, a too short phone or an email without @ is invalid_argument; the input is never echoed',
     steps: [

@@ -53,6 +53,13 @@ final class HashForAdsTest extends TestCase
         self::assertSame(['hashedEmail' => 'b9d231ae398776181c7ed7b21aa220050a51ef881d5e48a638805995d35269e5'], HashForAds::hash('ΣΑΣ.ΒΑΣ@EXAMPLE.GR'));
     }
 
+    /** The shared case ads_matching.hash_for_ads.dotted_capital_i: İ lowercases to i + U+0307. */
+    public function testDottedCapitalIHashesAsInTheOtherSdks(): void
+    {
+        self::assertSame(['hashedEmail' => '21b3d4ad954ffe193659bcdcff92053ab646244b3898969a09265d00b2af7ba4'], HashForAds::hash('İSTANBUL@EXAMPLE.COM'));
+        self::assertSame(['hashedEmail' => '7aa9679736a8573a924d89e7dcc0ccbc16be1a1ce3ffa31431d08735aff7859c'], HashForAds::hash('İΣ@EXAMPLE.COM'));
+    }
+
     /** @return iterable<string, array{string, string}> what JavaScript's toLowerCase() and Python's lower() give */
     public static function lowered(): iterable
     {
@@ -68,6 +75,9 @@ final class HashForAdsTest extends TestCase
         yield 'astral letter before' => ["\u{1D400}Σ@X", "\u{1D400}ς@x"];
         yield 'astral letter after' => ["ΑΣ\u{1D400}@X", "ασ\u{1D400}@x"];
         yield 'digit before' => ['1Σ@X', '1σ@x'];
+        yield 'dotted capital i' => ['İSTANBUL@X', "i\u{0307}stanbul@x"];
+        yield 'sigma after a dotted capital i' => ['İΣ@X', "i\u{0307}ς@x"];
+        yield 'sigmas around a dotted capital i' => ['ΣİΣ@X', "σi\u{0307}ς@x"];
     }
 
     #[DataProvider('lowered')]

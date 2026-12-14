@@ -63,8 +63,9 @@ public static class HashForAds
     /// <summary>
     /// Hashes an email and / or a phone. A null input gives no value (its property is null).
     /// <list type="bullet">
-    /// <item><description>email: trimmed and lowercased (culture-invariant, a word-final capital sigma becomes <c>ς</c> as in
-    /// JavaScript and Python); it must contain <c>@</c>.</description></item>
+    /// <item><description>email: trimmed and lowercased (culture-invariant, as JavaScript and Python lowercase: a
+    /// word-final capital sigma becomes <c>ς</c>, and <c>İ</c> becomes <c>i</c> + U+0307); it must contain
+    /// <c>@</c>.</description></item>
     /// <item><description>phone: must include its country code (start with <c>+</c> or <c>00</c>); spaces and punctuation
     /// are removed and the result must be 7-15 digits starting with 1-9. A national number such as <c>0803 123 4567</c>
     /// is refused: add the country code yourself, the SDK never guesses it.</description></item>
@@ -134,26 +135,31 @@ public static class HashForAds
     }
 
     /// <summary>
-    /// Lowercases culture-invariantly, with the one context rule JavaScript's <c>toLowerCase()</c> and Python's
-    /// <c>lower()</c> apply that <see cref="string.ToLowerInvariant()"/> doesn't: a capital sigma <c>Σ</c> becomes the
-    /// final <c>ς</c> where Unicode's Final_Sigma condition holds, else <c>σ</c>. So <c>ΟΔΟΣ@EXAMPLE.COM</c> hashes as
-    /// <c>οδος@example.com</c> in every SDK.
+    /// Lowercases culture-invariantly, with the two rules JavaScript's <c>toLowerCase()</c> and Python's
+    /// <c>lower()</c> apply that <see cref="string.ToLowerInvariant()"/> doesn't (it maps one character to one):
+    /// <c>İ</c> (U+0130) becomes the two characters <c>i</c> + U+0307, and a capital sigma <c>Σ</c> becomes the final
+    /// <c>ς</c> where Unicode's Final_Sigma condition holds, else <c>σ</c>. So <c>ΟΔΟΣ@EXAMPLE.COM</c> hashes as
+    /// <c>οδος@example.com</c> and <c>İSTANBUL@EXAMPLE.COM</c> as <c>i̇stanbul@example.com</c> in every SDK.
     /// </summary>
     internal static string Lower(string s)
     {
-        if (s.IndexOf('\u03A3') < 0)
+        if (s.IndexOf('\u03A3') >= 0)
         {
-            return s.ToLowerInvariant();
-        }
-        var chars = s.ToCharArray();
-        for (var i = 0; i < chars.Length; i++)
-        {
-            if (chars[i] == '\u03A3')
+            var chars = s.ToCharArray();
+            for (var i = 0; i < chars.Length; i++)
             {
-                chars[i] = FinalSigma(s, i) ? '\u03C2' : '\u03C3';
+                if (chars[i] == '\u03A3')
+                {
+                    chars[i] = FinalSigma(s, i) ? '\u03C2' : '\u03C3';
+                }
             }
+            s = new string(chars);
         }
-        return new string(chars).ToLowerInvariant();
+        if (s.IndexOf('\u0130') >= 0)
+        {
+            s = s.Replace("\u0130", "i\u0307");
+        }
+        return s.ToLowerInvariant();
     }
 
     /// <summary>
