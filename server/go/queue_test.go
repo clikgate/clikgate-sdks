@@ -34,6 +34,11 @@ func TestQueueFullDropsOldest(t *testing.T) {
 	if !log.has(WarnQueueFullDropped) {
 		t.Error("want the queue_full_dropped warning")
 	}
+	// Goal's return value is the same failure OnError gets: about the oldest goal; the goal passed was queued
+	var returned *SendFailure
+	if !errors.As(err, &returned) || !returned.Dropped || len(returned.Events) != 1 || returned.Events[0].Reference != "A-1" {
+		t.Fatal("Goal must return the failure of the dropped oldest goal, not of the goal it was given")
+	}
 	got := fails.all()
 	if len(got) != 1 || !got[0].Dropped || len(got[0].Events) != 1 || got[0].Events[0].Reference != "A-1" {
 		t.Fatal("OnError must name the oldest goal, dropped")

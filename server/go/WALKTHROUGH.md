@@ -1829,6 +1829,11 @@ goal, and its message says so: "the oldest queued goal was dropped to make room.
 don't send it again." Otherwise a caller might send the goal it passed again, and never the one that was lost. The
 default is the constant `defaultMaxQueueSize` in `client.go`, one line to change.
 
+Dropping the oldest, the warning and the `OnError` report are what every Clikgate server SDK does (the shared case
+`goals.background.queue_full` checks all three). Returning the same failure from `Goal` is the one Go-only part,
+written down in SPEC section 9: Go reports failures as return values, so `Goal` says what `OnError` says.
+`TestQueueFullDropsOldest` checks the return value, the warning and the `OnError` report together.
+
 ## A synchronous call through the request pipeline
 
 Take `client.Links.Get(ctx, "lnk_…")`:

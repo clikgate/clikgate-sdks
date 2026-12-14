@@ -729,7 +729,7 @@ client, err := clikgate.New(clikgate.WithOnError(func(err error) {
 }))
 ```
 
-**A full queue.** The background queue holds 10,000 goals by default, as in the other SDKs (`WithMaxQueueSize`). When it is full, the oldest queued goal is dropped to make room for the new one: `Goal` returns a `SendFailure` for the dropped goal (`errors.Is(err, clikgate.ErrQueueFull)`), `OnError` is told, and a `queue_full_dropped` warning is logged. The goal you passed was queued: don't send it again. Nothing is ever dropped silently. After `Close`, `Goal` returns `ErrClientClosed`.
+**A full queue.** The background queue holds 10,000 goals by default, as in the other SDKs (`WithMaxQueueSize`). When it is full, the oldest queued goal is dropped to make room for the new one: `Goal` returns a `SendFailure` for the dropped goal (`errors.Is(err, clikgate.ErrQueueFull)`), `OnError` is told, and a `queue_full_dropped` warning is logged. The goal you passed was queued: don't send it again. Dropping the oldest goal, the warning and the `OnError` report are the same in every Clikgate server SDK; returning that same failure from `Goal` is the Go form of it. Nothing is ever dropped silently. After `Close`, `Goal` returns `ErrClientClosed`.
 
 - **Retries:** network errors, timeouts and HTTP 429, 500, 502, 503 and 504 are retried up to `WithMaxRetries` (default 3), with full-jitter backoff and `Retry-After`.
 - **No double counting:** each goal call sends a random `Idempotency-Key`, reused across its retries, and the API ignores a second event with the same goal and reference, so a retry or a resend never counts twice.
