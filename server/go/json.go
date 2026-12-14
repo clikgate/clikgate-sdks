@@ -63,18 +63,6 @@ func (r *rawObject) keep(data []byte) {
 	r.raw = append(json.RawMessage(nil), data...)
 }
 
-// rawMap is the kept JSON as a map (numbers as json.Number), or nil.
-func (r rawObject) rawMap() map[string]any {
-	if len(r.raw) == 0 {
-		return nil
-	}
-	var m map[string]any
-	if err := decodeJSON(r.raw, &m); err != nil {
-		return nil
-	}
-	return m
-}
-
 // String is a helper for optional string fields: clikgate.String("Ada").
 func String(v string) *string { return &v }
 
