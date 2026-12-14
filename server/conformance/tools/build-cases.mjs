@@ -112,7 +112,7 @@ const config = (over = {}) => ({
     { key: 'loan_disbursed', value_mode: 'required', default_currency: 'NGN' },
     { key: 'order_paid', value_mode: 'optional', default_currency: 'NGN' },
   ],
-  minimum_sdk_versions: { node: '1.0.0', python: '1.0.0', php: '1.0.0', java: '1.0.0', dotnet: '1.0.0', go: '1.0.0' },
+  minimum_sdk_versions: { node: '1.0.0', python: '1.0.0', php: '1.0.0', java: '1.0.0', dotnet: '1.0.0', go: '0.1.0' },
   ...over,
 });
 const err = (status, type, code, message, param = null, request_id = 'req_01JCK8Z9V7Q4M2N6P8R0S2T4RQ', extra = {}) => ({
