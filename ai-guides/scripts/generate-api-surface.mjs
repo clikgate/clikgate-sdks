@@ -466,7 +466,7 @@ const doc = [
   '## Server',
   '',
   node(),
-  'Python (`clikgate`), PHP (`clikgate/clikgate-php`), Java (`com.clikgate:clikgate-java`) and .NET (`Clikgate`) are **not available yet**. Use the HTTP API in [server-sdks.md](server-sdks.md).',
+  'Python (`clikgate`), PHP (`clikgate/clikgate-php`, `clikgate/clikgate-laravel`), Java (`com.clikgate:clikgate-java`) and .NET (`Clikgate`) are available too, with the same methods in each language\'s own naming. Their install lines and links to each SDK\'s README are in [server-sdks.md](server-sdks.md).',
   '',
 ].join('\n').replace(/\n{3,}/g, '\n\n');
 

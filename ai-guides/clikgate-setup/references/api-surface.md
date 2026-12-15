@@ -411,4 +411,4 @@ Webhooks: `webhooks.verify(rawBody, signatureHeader, secret, { tolerance? })` an
 
 Enums (constants and types, `import { GoalKind, GoalStatus, Provider } from '@clikgate/node';`): `GoalKind` (`GoalKind.Standard`, `GoalKind.Payment`); `GoalStatus` (`GoalStatus.Counted`, `GoalStatus.Waiting`, `GoalStatus.Refused`, `GoalStatus.Received`); `Provider` (`Provider.Paystack`, `Provider.Flutterwave`, `Provider.Monnify`, …, `Provider.Custom`). `Provider` lists every gateway; a provider key string works too.
 
-Python (`clikgate`), PHP (`clikgate/clikgate-php`), Java (`com.clikgate:clikgate-java`) and .NET (`Clikgate`) are **not available yet**. Use the HTTP API in [server-sdks.md](server-sdks.md).
+Python (`clikgate`), PHP (`clikgate/clikgate-php`, `clikgate/clikgate-laravel`), Java (`com.clikgate:clikgate-java`) and .NET (`Clikgate`) are available too, with the same methods in each language's own naming. Their install lines and links to each SDK's README are in [server-sdks.md](server-sdks.md).

@@ -83,7 +83,7 @@ Goals are usually created in the dashboard (Grow › Goals). A backend that mana
 | `/v1/goal-groups`, `/v1/goal-groups/{id}`, `POST /v1/goal-groups/reorder` | HTTP | goal groups: labels that organise goals in the dashboard (at most 20 per mode; a goal is in one group at most; `group_id` on `/v1/goals`). They never change counting, ad network sending or webhooks |
 | `/v1/funnels`, `/v1/funnels/{id}` | the client's `api.funnels` methods | funnels ending in an end goal |
 
-Don't create goals as a side effect of app or web code. In Python, PHP, Java and .NET, call the same HTTP paths.
+Don't create goals as a side effect of app or web code. The Python, PHP, Java and .NET SDKs have the same operations on the client's generated API: Python `clikgate.api.goals.create_goal(...)`, PHP `$clikgate->api->goals->createGoal(...)`, Java `clikgate.api().goals().createGoal(...)`, .NET `await clikgate.Api.Goals.CreateGoalAsync(...)` (see each SDK's README).
 
 ## Reversals (refunds, cancelled loans)
 

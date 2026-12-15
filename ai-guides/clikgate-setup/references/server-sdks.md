@@ -2,15 +2,15 @@
 
 Use a server SDK to send goals that happen on the backend (an account approved, a loan disbursed, an order paid), keep the click ID, verify Clikgate webhooks and manage links.
 
-| Language | Package | Status |
+| Language | Package | Install |
 |---|---|---|
-| Node.js / TypeScript (Node 18+) | `@clikgate/node` {{versions.node}} | **available**: `npm install @clikgate/node` |
-| Python | `clikgate` | **not available yet**: use the HTTP API below |
-| PHP / Laravel | `clikgate/clikgate-php`, `clikgate/clikgate-laravel` | **not available yet**: use the HTTP API below |
-| Java / Kotlin / Spring Boot | `com.clikgate:clikgate-java` | **not available yet**: use the HTTP API below |
-| C# / .NET | `Clikgate` | **not available yet**: use the HTTP API below |
+| Node.js / TypeScript (Node 18+) | `@clikgate/node` {{versions.node}} | `npm install @clikgate/node` |
+| Python (3.9+; Django, Flask, FastAPI) | `clikgate` (PyPI) | `pip install clikgate` |
+| PHP (8.1+) / Laravel (12 and 13) | `clikgate/clikgate-php`, `clikgate/clikgate-laravel` (Packagist) | `composer require clikgate/clikgate-php`, or `composer require clikgate/clikgate-laravel` |
+| Java / Kotlin (Java 8+) / Spring Boot 4 | `com.clikgate:clikgate-java`, `com.clikgate:clikgate-spring-boot-starter` (Maven Central) | `implementation("com.clikgate:clikgate-java:2.2.0")` |
+| C# / .NET (.NET Standard 2.0, .NET 8, .NET 10) | `Clikgate`, `Clikgate.AspNetCore` (NuGet) | `dotnet add package Clikgate` |
 
-Don't add a dependency on a package marked "not available yet": it isn't published. Tell the user it is coming, and use the HTTP API.
+Every SDK in this table is published and available: install it with the line shown. Use the SDK for the project's language. Use the HTTP API (at the end of this page) only for a language that isn't in the table. Don't invent other package names or install lines.
 
 ## Procedure
 
@@ -138,7 +138,74 @@ The SDK reads the organisation's private-mode setting itself (`privateMode: 'aut
 
 `clikgate.links.create({ destination_url, og_title, og_image_url })`, `clikgate.links.update(id, …)` (check `result.applied`: a change can wait for a second approver), and `clikgate.links.list(…)` (async iterable; `{ metadata: { seller_id: 'sel_ada' } }` filters by the link's own metadata, sent as `metadata[seller_id]=sel_ada`, and the `api.analytics` methods take the same `metadata` filter). With a `cg_test_` key, links use `dev.ciz.to` and may only point to the destinations in [test-links.md](test-links.md).
 
-## Other languages: the HTTP API (until their SDKs ship)
+## Python, PHP, Java and .NET
+
+These SDKs work like the Node SDK, in each language's own naming: one client, `goal()` that never throws, `goals.send()` that waits for the result, the click-ID middleware, payment helpers, identity tokens and webhook verification. Each SDK's README lists its methods and framework setup; follow it, and don't guess a method that isn't there.
+
+### Python (`clikgate`)
+
+```sh
+pip install clikgate                # extras: "clikgate[django]", "clikgate[flask]", "clikgate[fastapi]"
+```
+
+```python
+from decimal import Decimal
+from clikgate import Clikgate
+
+clikgate = Clikgate()  # reads CLIKGATE_API_KEY
+clikgate.goal("account_opened", click_id=click_id, reference="APP-55231", value=Decimal("2000000"))
+```
+
+README: https://github.com/clikgate/clikgate-sdks/blob/main/server/python/README.md
+
+### PHP (`clikgate/clikgate-php`) and Laravel (`clikgate/clikgate-laravel`)
+
+```sh
+composer require clikgate/clikgate-php
+composer require clikgate/clikgate-laravel   # Laravel: provider, facade, `clikgate` middleware, queued sending
+```
+
+```php
+$clikgate = new \Clikgate\Clikgate(); // reads CLIKGATE_API_KEY
+$clikgate->goal('account_opened', ['clickId' => $clickId, 'reference' => 'APP-55231', 'value' => '2000000']);
+```
+
+In Laravel, use the facade: `Clikgate::goal(...)` from `Clikgate\Laravel\Facades\Clikgate`. READMEs: https://github.com/clikgate/clikgate-php and https://github.com/clikgate/clikgate-laravel
+
+### Java and Kotlin (`com.clikgate:clikgate-java`)
+
+```kotlin
+implementation("com.clikgate:clikgate-java:2.2.0")
+// Spring Boot 4 (Java 17+): implementation("com.clikgate:clikgate-spring-boot-starter:2.2.0")
+// Servlet filter: implementation("com.clikgate:clikgate-servlet-jakarta:2.2.0") (or clikgate-servlet-javax)
+```
+
+Maven: `<groupId>com.clikgate</groupId>`, `<artifactId>clikgate-java</artifactId>` (or `clikgate-spring-boot-starter`), `<version>2.2.0</version>`.
+
+```java
+Clikgate clikgate = Clikgate.fromEnv(); // reads CLIKGATE_API_KEY
+clikgate.goal("account_opened", Goal.builder().clickId(clickId).reference("APP-55231").value(new BigDecimal("2000000")).build());
+```
+
+With the Spring Boot starter, set `clikgate.api-key=${CLIKGATE_API_KEY}` and inject the `Clikgate` bean. READMEs: https://github.com/clikgate/clikgate-sdks/blob/main/server/java/README.md and https://github.com/clikgate/clikgate-sdks/blob/main/server/java-spring-boot-starter/README.md
+
+### C# / .NET (`Clikgate`)
+
+```sh
+dotnet add package Clikgate
+dotnet add package Clikgate.AspNetCore     # ASP.NET Core: AddClikgate(), UseClikgateClickId()
+```
+
+```csharp
+using Clikgate;
+
+var clikgate = new ClikgateClient(); // reads CLIKGATE_API_KEY
+clikgate.Goal("account_opened", new GoalOptions { ClickId = clickId, Reference = "APP-55231", Value = 2_000_000m });
+```
+
+README: https://github.com/clikgate/clikgate-sdks/blob/main/server/dotnet/README.md
+
+## Other languages: the HTTP API
 
 ```sh
 curl https://api.clikgate.com/v1/goals/events \
