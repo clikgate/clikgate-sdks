@@ -60,9 +60,15 @@ func (h clickIDHelpers) keep(r *http.Request, cookie CookieOptions) (int, []stri
 	if !sameOrigin(r) {
 		return http.StatusForbidden, nil
 	}
-	// 3. A small JSON object whose click_id and page_click_id are the same valid click ID.
-	id, ok := readKeepBody(r)
+	// 3. A small JSON object whose click_id and page_click_id are the same valid click ID; "attribution" is the web
+	// script's consent statement (SPEC 13.2).
+	id, statement, stated, ok := readKeepBody(r)
 	if !ok {
+		return http.StatusBadRequest, nil
+	}
+	// SPEC 13.2: the web script's statement that this visitor allowed attribution (or doesn't need to). Without one (a
+	// script from before 13.2) consent is unknown and the edge rule decides on this request; any other value is refused.
+	if stated && statement != "allowed" || !stated && !CookieAllowed(r, nil) {
 		return http.StatusBadRequest, nil
 	}
 	// 4. The cookie name comes from configuration, never from the request.
@@ -71,7 +77,11 @@ func (h clickIDHelpers) keep(r *http.Request, cookie CookieOptions) (int, []stri
 		return http.StatusBadRequest, nil
 	}
 	marker := cookieLine(KeptCookie+"="+keptValue, cookie.Days, cookie.Domain, *cookie.Secure)
-	return http.StatusNoContent, []string{line, marker}
+	if !stated {
+		return http.StatusNoContent, []string{line, marker}
+	}
+	consent := cookieLine(ConsentCookie+"=1", cookie.Days, cookie.Domain, *cookie.Secure)
+	return http.StatusNoContent, []string{line, marker, consent}
 }
 
 // sameOrigin applies rule 2 of SPEC 13.1. When the browser sent Sec-Fetch-Site, it must be same-origin. Without
@@ -104,23 +114,26 @@ func requestHost(r *http.Request) string {
 }
 
 // readKeepBody reads at most 1024 bytes of UTF-8 JSON object and returns its click ID when click_id and
-// page_click_id are the same valid click ID.
-func readKeepBody(r *http.Request) (string, bool) {
+// page_click_id are the same valid click ID, plus the attribution statement: its value (a string, else "") and whether
+// the body has one.
+func readKeepBody(r *http.Request) (id string, statement string, stated bool, ok bool) {
 	if r.Body == nil {
-		return "", false
+		return "", "", false, false
 	}
 	data, err := io.ReadAll(io.LimitReader(r.Body, keepMaxBody+1))
 	if err != nil || len(data) > keepMaxBody || !utf8.Valid(data) {
-		return "", false
+		return "", "", false, false
 	}
 	var body map[string]any
 	if err := decodeJSON(data, &body); err != nil || body == nil {
-		return "", false
+		return "", "", false, false
 	}
-	id, ok := body["click_id"].(string)
+	id, idOK := body["click_id"].(string)
 	page, pageOK := body["page_click_id"].(string)
-	if !ok || !pageOK || !IsValidClickID(id) || id != page {
-		return "", false
+	if !idOK || !pageOK || !IsValidClickID(id) || id != page {
+		return "", "", false, false
 	}
-	return id, true
+	raw, stated := body["attribution"]
+	statement, _ = raw.(string)
+	return id, statement, stated, true
 }

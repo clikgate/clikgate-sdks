@@ -18,6 +18,63 @@ const ClickIDHeader = "Clikgate-Click-Id"
 // KeptCookie is the marker cookie that tells the web script (and Context) that your server kept the click ID.
 const KeptCookie = "_cg_kept"
 
+// ConsentCookie is the marker cookie (_cg_ok=1) the web script writes next to the click ID cookie when the visitor
+// allowed attribution or doesn't need to (SPEC 13.2). The /cg/keep handler and PersistWithConsent write it too.
+const ConsentCookie = "_cg_ok"
+
+// consentRegions are the default consent regions of SPEC 13.2: the EEA, the UK and Switzerland.
+var consentRegions = map[string]bool{}
+
+func init() {
+	for _, c := range strings.Fields("AT BE BG HR CY CZ DK EE FI FR DE GR HU IE IT LV LT LU MT NL PL PT RO SK SI ES SE IS LI NO GB CH") {
+		consentRegions[c] = true
+	}
+}
+
+// countryHeaders are read in order; the first two-letter value is the visitor's country.
+var countryHeaders = []string{"CF-IPCountry", "CloudFront-Viewer-Country", "X-Vercel-IP-Country"}
+
+// EdgeCountry is the visitor's country from the CDN's header (CF-IPCountry, CloudFront-Viewer-Country, then
+// X-Vercel-IP-Country), upper case, or "" when unknown (no header, XX or T1).
+//
+//	country := clikgate.EdgeCountry(r) // "DE"
+func EdgeCountry(r *http.Request) string {
+	if r == nil {
+		return ""
+	}
+	for _, name := range countryHeaders {
+		v := strings.ToUpper(strings.TrimSpace(r.Header.Get(name)))
+		if len(v) == 2 && v[0] >= 'A' && v[0] <= 'Z' && v[1] >= 'A' && v[1] <= 'Z' {
+			if v == "XX" || v == "T1" {
+				return ""
+			}
+			return v
+		}
+	}
+	return ""
+}
+
+// CookieAllowed says whether the click ID cookie may be read or written for this request (SPEC 13.2). With a
+// consent value (clikgate.Bool(true) or clikgate.Bool(false)) that value decides. With nil, the edge rule: the
+// cookie is used when the request carries the _cg_ok=1 marker, or when the visitor's country is unknown or outside
+// the EEA, the UK and Switzerland.
+//
+//	if clikgate.CookieAllowed(r, nil) { … }
+func CookieAllowed(r *http.Request, consent *bool) bool {
+	if consent != nil {
+		return *consent
+	}
+	if r == nil {
+		return true
+	}
+	for _, v := range cookieValues(r.Header, ConsentCookie) {
+		if v == "1" {
+			return true
+		}
+	}
+	return !consentRegions[EdgeCountry(r)]
+}
+
 const (
 	defaultClickIDParam = "cgid"
 	keptValue           = "s"
@@ -95,9 +152,9 @@ const (
 	fromHeader
 )
 
-// locate finds the click ID: the query parameter, then the _cg_<param> cookie, then the Clikgate-Click-Id header.
-// The first valid value wins; invalid values are skipped.
-func (h clickIDHelpers) locate(r *http.Request) (string, where) {
+// locate finds the click ID: the query parameter, then the _cg_<param> cookie (when CookieAllowed), then the
+// Clikgate-Click-Id header. The first valid value wins; invalid values are skipped.
+func (h clickIDHelpers) locate(r *http.Request, consent *bool) (string, where) {
 	if r == nil {
 		return "", fromNone
 	}
@@ -109,9 +166,11 @@ func (h clickIDHelpers) locate(r *http.Request) (string, where) {
 			}
 		}
 	}
-	for _, v := range cookieValues(r.Header, "_cg_"+param) {
-		if IsValidClickID(v) {
-			return v, fromCookie
+	if CookieAllowed(r, consent) {
+		for _, v := range cookieValues(r.Header, "_cg_"+param) {
+			if IsValidClickID(v) {
+				return v, fromCookie
+			}
 		}
 	}
 	if v := strings.TrimSpace(r.Header.Get(ClickIDHeader)); IsValidClickID(v) {
@@ -182,6 +241,15 @@ func requestIsHTTPS(r *http.Request) bool {
 }
 
 func (h clickIDHelpers) persist(w http.ResponseWriter, r *http.Request, id string, o CookieOptions) error {
+	_, err := h.persistWithConsent(w, r, id, o, nil)
+	return err
+}
+
+// persistWithConsent writes nothing when consent is false; when it is true it also writes the _cg_ok=1 marker.
+func (h clickIDHelpers) persistWithConsent(w http.ResponseWriter, r *http.Request, id string, o CookieOptions, consent *bool) (bool, error) {
+	if consent != nil && !*consent {
+		return false, nil
+	}
 	secure := requestIsHTTPS(r)
 	if o.Secure != nil {
 		secure = *o.Secure
@@ -189,15 +257,18 @@ func (h clickIDHelpers) persist(w http.ResponseWriter, r *http.Request, id strin
 	o.Secure = &secure
 	line, err := h.cookieHeader(id, o)
 	if err != nil {
-		return err
+		return false, err
 	}
 	w.Header().Add("Set-Cookie", line)
 	w.Header().Add("Set-Cookie", cookieLine(KeptCookie+"="+keptValue, o.Days, o.Domain, secure))
-	return nil
+	if consent != nil {
+		w.Header().Add("Set-Cookie", cookieLine(ConsentCookie+"=1", o.Days, o.Domain, secure))
+	}
+	return true, nil
 }
 
-func (h clickIDHelpers) context(r *http.Request) VisitorContext {
-	id, from := h.locate(r)
+func (h clickIDHelpers) context(r *http.Request, consent *bool) VisitorContext {
+	id, from := h.locate(r, consent)
 	v := VisitorContext{ClickID: id}
 	switch from {
 	case fromCookie:
@@ -402,7 +473,17 @@ func (s *ClickIDsService) CookieName() string { return s.helpers().cookieName() 
 //
 //	clickID := client.ClickIDs.FromRequest(r) // save it with the order or application
 func (s *ClickIDsService) FromRequest(r *http.Request) string {
-	id, _ := s.helpers().locate(r)
+	id, _ := s.helpers().locate(r, nil)
+	return id
+}
+
+// FromRequestWithConsent is FromRequest with the visitor's consent for the click ID cookie (SPEC 13.2):
+// clikgate.Bool(true) reads the cookie, clikgate.Bool(false) never does, nil applies the edge rule (as FromRequest).
+// The query parameter and the Clikgate-Click-Id header are read either way.
+//
+//	clickID := client.ClickIDs.FromRequestWithConsent(r, clikgate.Bool(bannerAllowsMarketing(r)))
+func (s *ClickIDsService) FromRequestWithConsent(r *http.Request, consent *bool) string {
+	id, _ := s.helpers().locate(r, consent)
 	return id
 }
 
@@ -427,6 +508,14 @@ func (s *ClickIDsService) Persist(w http.ResponseWriter, r *http.Request, id str
 	return s.helpers().persist(w, r, id, opts)
 }
 
+// PersistWithConsent is Persist with the visitor's consent (SPEC 13.2): clikgate.Bool(false) writes nothing and
+// answers false; clikgate.Bool(true) also writes the _cg_ok=1 marker; nil writes as Persist does.
+//
+//	kept, err := client.ClickIDs.PersistWithConsent(w, r, clickID, clikgate.CookieOptions{}, clikgate.Bool(allowed))
+func (s *ClickIDsService) PersistWithConsent(w http.ResponseWriter, r *http.Request, id string, opts CookieOptions, consent *bool) (bool, error) {
+	return s.helpers().persistWithConsent(w, r, id, opts, consent)
+}
+
 // FromPaymentMetadata finds the click ID in a payment gateway's payload: Paystack metadata (and custom_fields),
 // Flutterwave meta, Shopify note or cart attributes, WooCommerce order meta, or your own webhook. payload may be
 // the raw JSON (a string or []byte) or decoded JSON (map[string]any). "" when there is none.
@@ -441,7 +530,14 @@ func (s *ClickIDsService) FromPaymentMetadata(payload any) string {
 //
 //	opts := clikgate.GoalOptions{Reference: application.ID}
 //	client.ClickIDs.Context(r).ApplyTo(&opts)
-func (s *ClickIDsService) Context(r *http.Request) VisitorContext { return s.helpers().context(r) }
+func (s *ClickIDsService) Context(r *http.Request) VisitorContext { return s.helpers().context(r, nil) }
+
+// ContextWithConsent is Context with the visitor's consent for the click ID cookie (see FromRequestWithConsent).
+//
+//	client.ClickIDs.ContextWithConsent(r, clikgate.Bool(allowed)).ApplyTo(&opts)
+func (s *ClickIDsService) ContextWithConsent(r *http.Request, consent *bool) VisitorContext {
+	return s.helpers().context(r, consent)
+}
 
 // KeepHandler is the /cg/keep handler (see KeepClickIDHandler), using this client's click ID parameter.
 //
@@ -460,7 +556,7 @@ func (s *ClickIDsService) KeepHandler(opts KeepOptions) (http.Handler, error) {
 //
 //	clickID := clikgate.ClickIDFromRequest(r)
 func ClickIDFromRequest(r *http.Request) string {
-	id, _ := defaultClickIDs.locate(r)
+	id, _ := defaultClickIDs.locate(r, nil)
 	return id
 }
 
@@ -486,7 +582,7 @@ func ClickIDFromPaymentMetadata(payload any) string { return fromPaymentMetadata
 // ClickIDContext is ClickIDsService.Context with the parameter "cgid".
 //
 //	visitor := clikgate.ClickIDContext(r)
-func ClickIDContext(r *http.Request) VisitorContext { return defaultClickIDs.context(r) }
+func ClickIDContext(r *http.Request) VisitorContext { return defaultClickIDs.context(r, nil) }
 
 // KeepClickIDHandler is the /cg/keep handler with the parameter "cgid" (see ClickIDsService.KeepHandler).
 //

@@ -581,19 +581,58 @@ core function that implements exactly:
    an `Origin` header must be present and equal `<scheme>://<host>` where host is the request's `Host` (or the first
    `X-Forwarded-Host` value), compared case-insensitively including the port; scheme `https` or `http`; otherwise
    (`null`, missing, other host or port) `403`.
-3. **Body:** at most 1024 bytes of JSON object `{"click_id": "...", "page_click_id": "..."}` (other keys ignored).
-   Not JSON, not an object, too large, either value not a string matching `^clk_[0-9A-Z]{26}$`, or the two not equal
-   → `400`.
+3. **Body:** at most 1024 bytes of JSON object `{"click_id": "...", "page_click_id": "...", "attribution": "allowed"}`
+   (other keys ignored). Not JSON, not an object, too large, either value not a string matching `^clk_[0-9A-Z]{26}$`,
+   the two not equal → `400`. `attribution` is the script's consent statement (13.2): the web script sends
+   `"allowed"` only when the visitor allowed attribution, or the organisation's consent mode doesn't require consent
+   for the visitor's region. Present with any other value (`"denied"`, `true`, …) → `400`. **Absent** (a web script
+   from before 13.2) means consent unknown: the edge rule of 13.2 decides on this request's own headers (the
+   `_cg_ok=1` cookie, else the country headers). Allowed → the two cookies of before (no `_cg_ok`); not allowed →
+   `400`, nothing set.
 4. **Cookies:** the name is `_cg_<click_id_param>` from configuration (option, else loaded config, else `cgid`),
-   **never** from the request. Two `Set-Cookie` headers in this order:
-   `_cg_<param>=<id>; Path=/; Max-Age=<days*86400>[; Domain=<domain>]; SameSite=Lax[; Secure]` and
-   `_cg_kept=s; Path=/; Max-Age=<days*86400>[; Domain=<domain>]; SameSite=Lax[; Secure]`. Not `HttpOnly` (the web
-   script reads both). `secure` defaults to **true** here (not auto-detected).
+   **never** from the request. With the statement, three `Set-Cookie` headers in this order (without it, the first
+   two):
+   `_cg_<param>=<id>; Path=/; Max-Age=<days*86400>[; Domain=<domain>]; SameSite=Lax[; Secure]`,
+   `_cg_kept=s; Path=/; Max-Age=<days*86400>[; Domain=<domain>]; SameSite=Lax[; Secure]` and the consent marker
+   `_cg_ok=1` with the same attributes (13.2). Not `HttpOnly` (the web script reads them). `secure` defaults to
+   **true** here (not auto-detected).
 5. **Response:** `204` with an empty body. Every response (204, 400, 403, 405) carries `Cache-Control: no-store,
    private`, an empty body, no `Location`; never a redirect; the input is never echoed or logged.
 
 `days` must be 1–400 (browsers cap cookie lifetimes at 400 days); otherwise construction throws `InvalidRequestError
 invalid_argument`. Conformance: `conformance/cases/click_ids.json`, ids `click_ids.keep.*`.
+
+### 13.2 Consent before the click-ID cookie
+
+The rule: a website visit without consent never gets credit for a sale. A click ID kept in a cookie is a visitor
+tracked across visits, so the SDK uses the `_cg_<param>` cookie (reads it, or writes it from an add-on) only when
+the visitor allowed attribution or doesn't need to. The query parameter (this request only, nothing stored) and the
+`Clikgate-Click-Id` header (sent by the page, where the web script already applied consent) are not affected.
+
+- **The marker `_cg_ok=1`.** The web script writes it next to the click-ID cookie whenever it keeps a click ID with
+  attribution allowed (granted, or not required for the visitor's region under the organisation's consent mode),
+  and deletes both when attribution is withdrawn. `/cg/keep` (13.1) and `persist` with `consent: true` write it too.
+- **The `consent` option** (an addition: no existing signature changes). `from_request(request, {consent})`,
+  `context(request, {consent})` and `persist(response, id, {consent})` take an optional boolean; every add-on
+  (section 17) takes an optional `consent` that is a boolean or a function of the request returning a boolean (Node
+  `(req) => boolean`, Python `Callable[[request], bool]`, PHP `callable(ServerRequestInterface|Request): bool`, Java
+  `Predicate<HttpServletRequest>`, .NET `Func<HttpContext, bool>`, Go `func(*http.Request) bool`).
+  - `true`: the cookie may be used. `persist` and add-ons also write `_cg_ok=1` (same attributes as the click ID).
+  - `false`: the cookie is never read (`from_request` goes on to the header) and never written (`persist` writes
+    nothing and answers false where the language returns a value).
+- **Without the option: the edge rule.** The cookie may be used when the request carries `_cg_ok=1`, or when the
+  visitor's country is unknown or outside the default consent regions (the EEA, the UK and Switzerland). The country
+  is the first of the headers `CF-IPCountry`, `CloudFront-Viewer-Country`, `X-Vercel-IP-Country` (names in any case)
+  whose trimmed value is two letters; `XX` and `T1` are unknown. The default consent regions are `AT BE BG HR CY CZ
+  DK EE FI FR DE GR HU IE IT LV LT LU MT NL PL PT RO SK SI ES SE IS LI NO GB CH` (case-insensitive). So a visitor in
+  Germany is used only with the marker; a visitor in Nigeria, or behind a server that adds no country header, is
+  used as before. `persist` called directly without the option keeps writing as before (the application chose to
+  keep the click ID); it adds no marker.
+- **Organisations with another consent mode** (`required_everywhere`, other regions) or their own consent banner on
+  the server pass `consent` (for example from their consent cookie). Clikgate also checks consent on its side: a
+  goal or conversion whose `consent` doesn't allow `attribution` is never credited to its click.
+- Conformance: `conformance/cases/click_ids.json`, ids `click_ids.consent.*`; the runner passes `consent` from the
+  step's `args.consent` when present.
 
 **Visitor context for goals:** goals the business's server sends MAY carry `kept_by`
 (`server_cookie|script_cookie|form|payment_metadata|unknown`), `browser_engine`
@@ -673,7 +712,7 @@ hex = lowercase hex HMAC-SHA256(key = UTF-8 bytes of the whole secret including 
 
 ## 17. Framework add-ons
 
-Each add-on reads the click ID with `click_ids.from_request`. When the ID came from the **query string**, it also persists it with `click_ids.persist` ("last click wins", like the web script; option `persist`, default true). It exposes the ID:
+Each add-on reads the click ID with `click_ids.from_request`. When the ID came from the **query string**, it also persists it with `click_ids.persist` ("last click wins", like the web script; option `persist`, default true). Both follow section 13.2: the add-on's optional `consent` option (a boolean or a function of the request), else the edge rule; without consent the cookie is neither read nor written, and the query or header ID is still exposed. It exposes the ID:
 
 | Framework | Usage | Exposes |
 |---|---|---|

@@ -23,6 +23,21 @@ type MiddlewareOption func(*middlewareSettings)
 type middlewareSettings struct {
 	persist bool
 	cookie  CookieOptions
+	consent func(*http.Request) bool
+}
+
+// WithConsent tells the middleware whether the visitor allowed attribution (SPEC 13.2), for example from your
+// consent banner's cookie. When it answers false the click ID cookie is neither read nor written (a click ID in
+// the query string or the Clikgate-Click-Id header is still available); when it answers true the cookie is used
+// and kept with the _cg_ok=1 marker. Without it, the cookie is used when the web script marked it (_cg_ok=1) or
+// when the visitor's country is unknown or outside the EEA, the UK and Switzerland.
+//
+//	clikgate.Middleware(client, clikgate.WithConsent(func(r *http.Request) bool {
+//		c, err := r.Cookie("cookie_consent")
+//		return err == nil && c.Value == "all"
+//	}))
+func WithConsent(fn func(*http.Request) bool) MiddlewareOption {
+	return func(s *middlewareSettings) { s.consent = fn }
 }
 
 // WithPersist turns writing the click ID cookie on (the default) or off. When on, a click ID that arrives in the
@@ -71,9 +86,13 @@ func Middleware(client *Client, opts ...MiddlewareOption) func(http.Handler) htt
 				// Learn the organisation's click ID parameter in the background; never blocks a request.
 				warm.Do(func() { go client.config.get(context.Background()) })
 			}
-			id, from := helpers.locate(r)
-			if id != "" && from == fromQuery && s.persist {
-				_ = helpers.persist(w, r, id, s.cookie) // id is valid, so this can't fail
+			var consent *bool
+			if s.consent != nil {
+				consent = Bool(s.consent(r))
+			}
+			id, from := helpers.locate(r, consent)
+			if id != "" && from == fromQuery && s.persist && CookieAllowed(r, consent) {
+				_, _ = helpers.persistWithConsent(w, r, id, s.cookie, consent) // id is valid, so this can't fail
 			}
 			ctx := r.Context()
 			if id != "" {

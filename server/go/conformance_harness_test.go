@@ -871,9 +871,15 @@ func (r *run) step(s harnessStep) (any, error) {
 	case "click_ids.is_valid":
 		return map[string]any{"value": c.ClickIDs.IsValid(a["id"])}, nil
 	case "click_ids.from_request":
+		if consent, ok := a["consent"].(bool); ok {
+			return map[string]any{"value": orNull(c.ClickIDs.FromRequestWithConsent(requestFrom(a["request"]), &consent))}, nil
+		}
 		return map[string]any{"value": orNull(c.ClickIDs.FromRequest(requestFrom(a["request"])))}, nil
 	case "click_ids.context":
 		v := c.ClickIDs.Context(requestFrom(a["request"]))
+		if consent, ok := a["consent"].(bool); ok {
+			v = c.ClickIDs.ContextWithConsent(requestFrom(a["request"]), &consent)
+		}
 		return map[string]any{"click_id": orNull(v.ClickID), "kept_by": orNull(v.KeptBy), "browser_engine": v.BrowserEngine, "platform": v.Platform}, nil
 	case "click_ids.cookie_header":
 		id, _ := a["id"].(string)
@@ -890,7 +896,11 @@ func (r *run) step(s harnessStep) (any, error) {
 			}
 		}
 		id, _ := a["id"].(string)
-		if err := c.ClickIDs.Persist(w, nil, id, cookieOptionsFrom(a)); err != nil {
+		if consent, ok := a["consent"].(bool); ok {
+			if _, err := c.ClickIDs.PersistWithConsent(w, nil, id, cookieOptionsFrom(a), &consent); err != nil {
+				return nil, err
+			}
+		} else if err := c.ClickIDs.Persist(w, nil, id, cookieOptionsFrom(a)); err != nil {
 			return nil, err
 		}
 		return map[string]any{"set_cookie": stringsToAny(w.Header().Values("Set-Cookie"))}, nil
