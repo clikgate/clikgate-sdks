@@ -28,11 +28,11 @@ final class Fixtures
 
     /**
      * A message document that ends a week after {@see NOW} (a signature is good for a limited time), or a preview for
-     * one phone that ends ten minutes after it.
+     * one phone that ends ten minutes after it. Pass `$now` when the signer runs on the real clock (another process).
      *
      * @param array<string, mixed> $message
      */
-    public static function document(string $mode = 'live', int $version = 1, string $id = 'iam_01JE0000000000000000000010', array $message = [], bool $preview = false): string
+    public static function document(string $mode = 'live', int $version = 1, string $id = 'iam_01JE0000000000000000000010', array $message = [], bool $preview = false, int $now = self::NOW): string
     {
         return Canonical::canonicalize([
             'v' => 1,
@@ -45,7 +45,7 @@ final class Fixtures
             'variant' => null,
             'preview' => $preview ? ['device' => 'phone_0123456789abcdef'] : false,
             'not_before' => null,
-            'not_after' => self::NOW + ($preview ? 600 : 7 * 86_400),
+            'not_after' => $now + ($preview ? 600 : 7 * 86_400),
             'message' => $message + [
                 'schema_version' => 1,
                 'content' => ['schema_version' => 1, 'root' => ['id' => 'root', 'type' => 'container', 'children' => []]],
