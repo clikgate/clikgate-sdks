@@ -1,6 +1,8 @@
 #if !NET472
 using System.Collections.Generic;
+using System.Linq;
 using System.Threading.Tasks;
+using Clikgate.AspNetCore;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Configuration;
@@ -42,7 +44,7 @@ public class AspNetCoreTests
         Assert.Equal(IdentityTokens.Create("user_42", "cgis_aspnet_rider", long.Parse(rider[(rider.LastIndexOf('.') + 1)..], System.Globalization.CultureInfo.InvariantCulture)), rider);
     }
 
-    private const string Body = "{\"click_id\":\"" + Cid + "\",\"page_click_id\":\"" + Cid + "\"}";
+    private const string Body = "{\"click_id\":\"" + Cid + "\",\"page_click_id\":\"" + Cid + "\",\"attribution\":\"allowed\"}";
 
     private static async Task<HttpContext> KeepAsync(RequestDelegate pipeline, ServiceProvider sp, string method, string body, params string[] headers)
     {
@@ -85,7 +87,7 @@ public class AspNetCoreTests
         var pipeline = KeepPipeline(sp, new CookieOptions { Days = 90 });
         var ok = await KeepAsync(pipeline, sp, "POST", Body, "Sec-Fetch-Site", "same-origin");
         Assert.Equal(204, ok.Response.StatusCode);
-        Assert.Equal(["_cg_cgid=" + Cid + "; Path=/; Max-Age=7776000; SameSite=Lax; Secure", "_cg_kept=s; Path=/; Max-Age=7776000; SameSite=Lax; Secure"], ok.Response.Headers.SetCookie.ToArray());
+        Assert.Equal(["_cg_cgid=" + Cid + "; Path=/; Max-Age=7776000; SameSite=Lax; Secure", "_cg_kept=s; Path=/; Max-Age=7776000; SameSite=Lax; Secure", "_cg_ok=1; Path=/; Max-Age=7776000; SameSite=Lax; Secure"], ok.Response.Headers.SetCookie.ToArray());
         Assert.Equal(204, (await KeepAsync(pipeline, sp, "POST", Body, "Origin", "https://shop.example.com")).Response.StatusCode);
     }
 
@@ -105,12 +107,20 @@ public class AspNetCoreTests
         var get = await KeepAsync(pipeline, sp, "GET", string.Empty, "Sec-Fetch-Site", "same-origin");
         Assert.Equal(405, get.Response.StatusCode);
         Assert.Equal("POST", get.Response.Headers.Allow.ToString());
-        foreach (var bad in new[] { "{\"click_id\":\"<script>alert(1)</script>\",\"page_click_id\":\"<script>alert(1)</script>\"}", "[]", "nope", "{\"click_id\":\"" + Cid + "\"}", Body + new string(' ', 1024) })
+        foreach (var bad in new[] { "{\"click_id\":\"<script>alert(1)</script>\",\"page_click_id\":\"<script>alert(1)</script>\"}", "[]", "nope", "{\"click_id\":\"" + Cid + "\"}", "{\"click_id\":\"" + Cid + "\",\"page_click_id\":\"" + Cid + "\",\"attribution\":\"denied\"}", Body + new string(' ', 1024) })
         {
             var r = await KeepAsync(pipeline, sp, "POST", bad, "Sec-Fetch-Site", "same-origin");
             Assert.Equal(400, r.Response.StatusCode);
             Assert.Equal(0, r.Response.Headers.SetCookie.Count);
         }
+        // An older web script (no statement): the edge rule decides on the request (SPEC 13.2)
+        var old = "{\"click_id\":\"" + Cid + "\",\"page_click_id\":\"" + Cid + "\"}";
+        var eea = await KeepAsync(pipeline, sp, "POST", old, "Sec-Fetch-Site", "same-origin", "CF-IPCountry", "DE");
+        Assert.Equal(400, eea.Response.StatusCode);
+        Assert.Equal(0, eea.Response.Headers.SetCookie.Count);
+        var nigeria = await KeepAsync(pipeline, sp, "POST", old, "Sec-Fetch-Site", "same-origin", "CF-IPCountry", "NG");
+        Assert.Equal(204, nigeria.Response.StatusCode);
+        Assert.Equal(2, nigeria.Response.Headers.SetCookie.Count);
         Assert.Throws<InvalidRequestException>(() => KeepPipeline(sp, new CookieOptions { Days = 401 }));
     }
 
@@ -171,6 +181,103 @@ public class AspNetCoreTests
         var again = new DefaultHttpContext { RequestServices = sp };
         again.Request.Headers.Cookie = "_cg_cgid=" + Cid;
         Assert.Equal(Cid, again.GetClikgateClickId());
+    }
+
+    private static async Task<(string? Seen, string[] Cookies)> LandingAsync(ServiceProvider sp, ClickIdMiddlewareOptions? options, string query, params string[] headers)
+    {
+        var app = new ApplicationBuilder(sp);
+        string? seen = null;
+        app.UseClikgateClickId(options);
+        app.Run(ctx =>
+        {
+            seen = ctx.GetClikgateClickId();
+            return ctx.Response.StartAsync();
+        });
+        var pipeline = app.Build();
+        var ctx = new DefaultHttpContext { RequestServices = sp };
+        ctx.Request.Scheme = "https";
+        ctx.Request.Path = "/landing";
+        ctx.Request.QueryString = new QueryString(query);
+        for (var i = 0; i < headers.Length; i += 2)
+        {
+            ctx.Request.Headers.Append(headers[i], headers[i + 1]);
+        }
+        ctx.Response.Body = new System.IO.MemoryStream();
+        var feature = new ResponseFeature();
+        ctx.Features.Set<Microsoft.AspNetCore.Http.Features.IHttpResponseFeature>(feature);
+        await pipeline(ctx);
+        await feature.FireOnStartingAsync();
+        return (seen, ctx.Response.Headers.SetCookie.Select(c => c ?? string.Empty).ToArray());
+    }
+
+    private static void AssertSeen(string? seen, string[] cookies, (string? Seen, string[] Cookies) actual)
+    {
+        Assert.Equal(seen, actual.Seen);
+        Assert.Equal(cookies, actual.Cookies);
+    }
+
+    private const string Kept = "_cg_cgid=" + Cid + "; Path=/; Max-Age=2592000; SameSite=Lax; Secure";
+    private const string KeptMarker = "_cg_kept=s; Path=/; Max-Age=2592000; SameSite=Lax; Secure";
+    private const string OkMarker = "_cg_ok=1; Path=/; Max-Age=2592000; SameSite=Lax; Secure";
+
+    [Fact]
+    public async Task UseClikgateClickId_without_consent_in_the_eea()
+    {
+        await using var sp = Services();
+        // a visitor in Germany without the marker: the query ID is available but not kept, the cookie is not read
+        AssertSeen(Cid, [], await LandingAsync(sp, null, "?cgid=" + Cid, "CF-IPCountry", "DE"));
+        var (seen, cookies) = await LandingAsync(sp, null, string.Empty, "CF-IPCountry", "DE", "Cookie", "_cg_cgid=" + Cid);
+        Assert.Null(seen);
+        Assert.Empty(cookies);
+    }
+
+    [Fact]
+    public async Task UseClikgateClickId_reads_the_cookie_with_the_marker()
+    {
+        await using var sp = Services();
+        AssertSeen(Cid, [], await LandingAsync(sp, null, string.Empty, "CF-IPCountry", "DE", "Cookie", "_cg_cgid=" + Cid + "; _cg_ok=1"));
+    }
+
+    [Fact]
+    public async Task UseClikgateClickId_consent_hook()
+    {
+        await using var sp = Services();
+        var options = new ClickIdMiddlewareOptions { Consent = ctx => ctx.Request.Headers.Cookie.ToString().Contains("banner=yes", System.StringComparison.Ordinal) };
+        var (seen, cookies) = await LandingAsync(sp, options, "?cgid=" + Cid, "CF-IPCountry", "DE", "Cookie", "banner=yes");
+        Assert.Equal(Cid, seen);
+        Assert.Equal([Kept, KeptMarker, OkMarker], cookies);
+        // the hook says no: even in Nigeria the query ID is not kept and the cookie is not read
+        AssertSeen(Cid, [], await LandingAsync(sp, options, "?cgid=" + Cid, "CF-IPCountry", "NG"));
+        var (fromCookie, none) = await LandingAsync(sp, options, string.Empty, "CF-IPCountry", "NG", "Cookie", "_cg_cgid=" + Cid + "; _cg_ok=1");
+        Assert.Null(fromCookie);
+        Assert.Empty(none);
+        // the header still works
+        AssertSeen(Cid, [], await LandingAsync(sp, options, string.Empty, "CF-IPCountry", "NG", "Clikgate-Click-Id", Cid));
+    }
+
+    [Fact]
+    public async Task UseClikgateClickId_in_nigeria_as_before()
+    {
+        await using var sp = Services();
+        var (seen, cookies) = await LandingAsync(sp, null, "?cgid=" + Cid, "CF-IPCountry", "NG");
+        Assert.Equal(Cid, seen);
+        Assert.Equal([Kept, KeptMarker], cookies);
+        AssertSeen(Cid, [], await LandingAsync(sp, null, string.Empty, "CF-IPCountry", "NG", "Cookie", "_cg_cgid=" + Cid));
+    }
+
+    [Fact]
+    public async Task GetClikgateContext_follows_the_consent()
+    {
+        await using var sp = Services();
+        var ctx = new DefaultHttpContext { RequestServices = sp };
+        ctx.Request.Headers.Cookie = "_cg_cgid=" + Cid + "; _cg_kept=s";
+        ctx.Request.Headers["CF-IPCountry"] = "FR";
+        Assert.Null(ctx.GetClikgateContext().ClickId);
+        Assert.Equal("server_cookie", ctx.GetClikgateContext(true).KeptBy);
+        Assert.Equal(Cid, ctx.GetClikgateClickId(true));
+        Assert.Null(ctx.GetClikgateClickId());
+        ctx.Items["clikgate.consent"] = true; // what UseClikgateClickId() records from its Consent hook
+        Assert.Equal(Cid, ctx.GetClikgateContext().ClickId);
     }
 
     private sealed class ResponseFeature : Microsoft.AspNetCore.Http.Features.HttpResponseFeature

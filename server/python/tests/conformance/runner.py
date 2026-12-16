@@ -264,16 +264,18 @@ def local_step(client: Any, call: str, a: Dict[str, Any], run: Run) -> Tuple[boo
         return True, {"value": client.click_ids.is_valid(a.get("id"))}
     if call == "click_ids.from_request":
         r = a["request"]
-        return True, {"value": client.click_ids.from_request({"url": r["url"], "headers": r.get("headers") or {}})}
+        return True, {
+            "value": client.click_ids.from_request({"url": r["url"], "headers": r.get("headers") or {}}, consent=a.get("consent"))
+        }
     if call == "click_ids.cookie_header":
         return True, {"value": client.click_ids.cookie_header(a["id"], **cookie_kwargs(a))}
     if call == "click_ids.persist":
         res: List[Tuple[str, str]] = [("Set-Cookie", v) for v in a.get("existing_set_cookie") or []]
-        client.click_ids.persist(res, a["id"], **cookie_kwargs(a))
+        client.click_ids.persist(res, a["id"], consent=a.get("consent"), **cookie_kwargs(a))
         return True, {"set_cookie": [v for k, v in res if k.lower() == "set-cookie"]}
     if call == "click_ids.context":
         r = a["request"]
-        return True, dict(client.click_ids.context({"url": r["url"], "headers": r.get("headers") or {}}))
+        return True, dict(client.click_ids.context({"url": r["url"], "headers": r.get("headers") or {}}, consent=a.get("consent")))
     if call == "click_ids.keep":
         r = a["request"]
         route = client.click_ids.keep_route(**{k: a[k] for k in ("days", "secure", "domain") if a.get(k) is not None})

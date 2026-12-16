@@ -33,6 +33,21 @@ public sealed class ClickIds
 
     /// <summary>The marker cookie: <c>_cg_kept=s</c> says your server kept the click ID (<c>kept_by: server_cookie</c>).</summary>
     public const string Marker = "_cg_kept";
+
+    /// <summary>
+    /// The consent marker: <c>_cg_ok=1</c> says the click ID was kept with attribution allowed (SPEC 13.2). The web
+    /// script writes it, and so do the <c>/cg/keep</c> route and <see cref="Persist(Action{string, string}, string, CookieOptions?, bool?)"/>
+    /// with <c>consent: true</c>.
+    /// </summary>
+    public const string ConsentMarker = "_cg_ok";
+
+    /// <summary>The default consent regions (SPEC 13.2): the EEA, the UK and Switzerland, as upper-case country codes.</summary>
+    public static readonly IReadOnlyCollection<string> ConsentCountries = new HashSet<string>(
+        "AT BE BG HR CY CZ DK EE FI FR DE GR HU IE IT LV LT LU MT NL PL PT RO SK SI ES SE IS LI NO GB CH".Split(' '),
+        StringComparer.Ordinal);
+
+    private static readonly string[] CountryHeaders = ["CF-IPCountry", "CloudFront-Viewer-Country", "X-Vercel-IP-Country"];
+    private static readonly Regex CountryPattern = new("^[A-Z]{2}$", RegexOptions.CultureInvariant);
     private static readonly Regex Pattern = new("^clk_[0-9A-Z]{26}$", RegexOptions.CultureInvariant);
     private static readonly string[] PaymentKeys = ["cg_click_id", "cgid", "clikgate_click_id"];
     private static readonly string[] Containers = ["metadata", "meta", "meta_data", "note_attributes", "attributes", "custom_attributes", "customAttributes"];
@@ -63,9 +78,68 @@ public sealed class ClickIds
     /// <param name="url">The URL or path with its query string.</param>
     /// <param name="header">A case-insensitive header lookup (null when absent).</param>
     /// <example><code>var clickId = clikgate.ClickIds.FromRequest(url, name => headers[name]);</code></example>
-    public string? FromRequest(string? url, Func<string, string?> header) => Locate(url, header).ClickId;
+    /// <remarks>
+    /// The cookie is read only with consent (SPEC 13.2): the <c>_cg_ok=1</c> marker, or a visitor whose country (from your
+    /// CDN's header) is unknown or outside the EEA, the UK and Switzerland. Pass <c>consent</c> with the overload that
+    /// takes it when your own consent banner decides.
+    /// </remarks>
+    public string? FromRequest(string? url, Func<string, string?> header) => Locate(url, header, null).ClickId;
 
-    private (string? ClickId, string? Source) Locate(string? url, Func<string, string?> header)
+    /// <summary>
+    /// <see cref="FromRequest(string?, Func{string, string?})"/> with your consent decision (SPEC 13.2): <c>true</c> the
+    /// visitor allowed attribution (or doesn't need to), <c>false</c> the cookie is never read, <c>null</c> the edge rule.
+    /// </summary>
+    /// <example><code>var clickId = clikgate.ClickIds.FromRequest(url, name => headers[name], consent: banner.AllowsMarketing);</code></example>
+    public string? FromRequest(string? url, Func<string, string?> header, bool? consent) => Locate(url, header, consent).ClickId;
+
+    /// <summary><see cref="FromRequest(string?, Func{string, string?}, bool?)"/> with a header dictionary (names in any case).</summary>
+    public string? FromRequest(string? url, IEnumerable<KeyValuePair<string, string>> headers, bool? consent) => FromRequest(url, Lookup(headers), consent);
+
+    /// <summary>
+    /// May the <c>_cg_&lt;param&gt;</c> cookie be used for this request (SPEC 13.2)? <paramref name="consent"/> wins when given;
+    /// else the <c>_cg_ok=1</c> marker; else true when the visitor's country is unknown or outside the default consent regions.
+    /// </summary>
+    public bool CookieAllowed(Func<string, string?> header, bool? consent = null) => CookieConsented(header, consent);
+
+    /// <summary><see cref="CookieAllowed(Func{string, string?}, bool?)"/> with a header dictionary (names in any case).</summary>
+    public bool CookieAllowed(IEnumerable<KeyValuePair<string, string>> headers, bool? consent = null) => CookieConsented(Lookup(headers), consent);
+
+    /// <summary>
+    /// The visitor's country from the edge headers (SPEC 13.2): the first of <c>CF-IPCountry</c>,
+    /// <c>CloudFront-Viewer-Country</c>, <c>X-Vercel-IP-Country</c> holding two letters, upper case; null when unknown
+    /// (<c>XX</c>, <c>T1</c> or no header).
+    /// </summary>
+    public static string? EdgeCountry(Func<string, string?> header)
+    {
+        foreach (var name in CountryHeaders)
+        {
+            var v = (header(name) ?? string.Empty).Trim().ToUpperInvariant();
+            if (CountryPattern.IsMatch(v))
+            {
+                return v == "XX" || v == "T1" ? null : v;
+            }
+        }
+        return null;
+    }
+
+    /// <summary><see cref="EdgeCountry(Func{string, string?})"/> with a header dictionary (names in any case).</summary>
+    public static string? EdgeCountry(IEnumerable<KeyValuePair<string, string>> headers) => EdgeCountry(Lookup(headers));
+
+    private static bool CookieConsented(Func<string, string?> header, bool? consent)
+    {
+        if (consent.HasValue)
+        {
+            return consent.Value;
+        }
+        if (CookieValues(header("Cookie"), ConsentMarker).Contains("1"))
+        {
+            return true;
+        }
+        var country = EdgeCountry(header);
+        return country is null || !ConsentCountries.Contains(country);
+    }
+
+    private (string? ClickId, string? Source) Locate(string? url, Func<string, string?> header, bool? consent)
     {
         foreach (var v in QueryValues(url, ParamName))
         {
@@ -74,11 +148,14 @@ public sealed class ClickIds
                 return (v, "query");
             }
         }
-        foreach (var v in CookieValues(header("Cookie"), CookieName))
+        if (CookieConsented(header, consent))
         {
-            if (IsValid(v))
+            foreach (var v in CookieValues(header("Cookie"), CookieName))
             {
-                return (v, "cookie");
+                if (IsValid(v))
+                {
+                    return (v, "cookie");
+                }
             }
         }
         var h = header(Header)?.Trim();
@@ -92,9 +169,16 @@ public sealed class ClickIds
     /// <param name="url">The URL or path with its query string.</param>
     /// <param name="header">A case-insensitive header lookup (null when absent).</param>
     /// <example><code>var ctx = clikgate.ClickIds.Context(url, name => headers[name]);</code></example>
-    public ClickContext Context(string? url, Func<string, string?> header)
+    /// <remarks>The cookie is used only with consent (SPEC 13.2), as in <see cref="FromRequest(string?, Func{string, string?})"/>.</remarks>
+    public ClickContext Context(string? url, Func<string, string?> header) => Context(url, header, null);
+
+    /// <summary>
+    /// <see cref="Context(string?, Func{string, string?})"/> with your consent decision (SPEC 13.2): <c>true</c>, <c>false</c>
+    /// (the cookie is never read), or <c>null</c> for the edge rule.
+    /// </summary>
+    public ClickContext Context(string? url, Func<string, string?> header, bool? consent)
     {
-        var (clickId, source) = Locate(url, header);
+        var (clickId, source) = Locate(url, header, consent);
         string? keptBy = source switch
         {
             "cookie" => CookieValues(header("Cookie"), Marker).Contains("s") ? "server_cookie" : "script_cookie",
@@ -107,6 +191,9 @@ public sealed class ClickIds
 
     /// <summary><see cref="Context(string?, Func{string, string?})"/> with a header dictionary (names in any case).</summary>
     public ClickContext Context(string? url, IEnumerable<KeyValuePair<string, string>> headers) => Context(url, Lookup(headers));
+
+    /// <summary><see cref="Context(string?, Func{string, string?}, bool?)"/> with a header dictionary (names in any case).</summary>
+    public ClickContext Context(string? url, IEnumerable<KeyValuePair<string, string>> headers, bool? consent) => Context(url, Lookup(headers), consent);
 
     /// <summary>The browser engine from a <c>User-Agent</c> (SPEC 13.1): <c>webkit_ios</c>, <c>gecko</c>, <c>chromium</c>, <c>safari_mac</c> or <c>other</c>.</summary>
     public static string ParseBrowserEngine(string? userAgent)
@@ -195,11 +282,19 @@ public sealed class ClickIds
     /// The <c>Set-Cookie</c> value of the <c>_cg_kept=s</c> marker, with the same <c>Path</c>, <c>Max-Age</c>,
     /// <c>Domain</c>, <c>SameSite</c> and <c>Secure</c> as the click-ID cookie.
     /// </summary>
-    public string MarkerHeader(CookieOptions? options = null)
+    public string MarkerHeader(CookieOptions? options = null) => Attributes(Marker + "=s", options);
+
+    /// <summary>
+    /// The <c>Set-Cookie</c> value of the <c>_cg_ok=1</c> consent marker (SPEC 13.2), with the same attributes as the
+    /// click-ID cookie.
+    /// </summary>
+    public string ConsentMarkerHeader(CookieOptions? options = null) => Attributes(ConsentMarker + "=1", options);
+
+    private static string Attributes(string pair, CookieOptions? options)
     {
         var o = options ?? new CookieOptions();
         var sb = new StringBuilder();
-        sb.Append(Marker).Append("=s; Path=/; Max-Age=").Append(Math.Round(o.Days * 86400).ToString(CultureInfo.InvariantCulture));
+        sb.Append(pair).Append("; Path=/; Max-Age=").Append(Math.Round(o.Days * 86400).ToString(CultureInfo.InvariantCulture));
         if (!string.IsNullOrEmpty(o.Domain))
         {
             sb.Append("; Domain=").Append(o.Domain);
@@ -221,6 +316,28 @@ public sealed class ClickIds
     {
         appendHeader("Set-Cookie", CookieHeader(clickId, options));
         appendHeader("Set-Cookie", MarkerHeader(options));
+    }
+
+    /// <summary>
+    /// <see cref="Persist(Action{string, string}, string, CookieOptions?)"/> with the visitor's consent (SPEC 13.2):
+    /// <c>false</c> writes nothing and returns false; <c>true</c> also writes the <c>_cg_ok=1</c> marker; <c>null</c>
+    /// writes as before. Returns true when the cookie was written.
+    /// </summary>
+    /// <example><code>clikgate.ClickIds.Persist((name, value) => response.Headers.Append(name, value), clickId, null, consent: true);</code></example>
+    public bool Persist(Action<string, string> appendHeader, string clickId, CookieOptions? options, bool? consent)
+    {
+        if (consent == false)
+        {
+            return false;
+        }
+        var cookie = CookieHeader(clickId, options);
+        appendHeader("Set-Cookie", cookie);
+        appendHeader("Set-Cookie", MarkerHeader(options));
+        if (consent == true)
+        {
+            appendHeader("Set-Cookie", ConsentMarkerHeader(options));
+        }
+        return true;
     }
 
     /// <summary>

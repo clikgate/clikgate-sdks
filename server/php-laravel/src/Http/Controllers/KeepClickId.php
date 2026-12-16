@@ -13,12 +13,15 @@ use Illuminate\Http\Response;
 
 /**
  * The `/cg/keep` route (SPEC 13.1), registered with `Route::clikgateKeep('/cg/keep')`. The web script's
- * `data-server-endpoint="/cg/keep"` posts the click ID here and the response sets the `_cg_<param>` cookie and the
- * `_cg_kept=s` marker from your server. Days and domain come from `config/clikgate.php` (`cookie`); `Secure` is
+ * `data-server-endpoint="/cg/keep"` posts the click ID here and the response sets the `_cg_<param>` cookie, the
+ * `_cg_kept=s` marker and the `_cg_ok=1` consent marker from your server. The web script posts only when the visitor
+ * allowed attribution or doesn't need to, and says so in the body (`attribution: "allowed"`); another value keeps
+ * nothing, and without it (an older web script) the edge rule decides (SPEC 13.2). Days and domain come from
+ * `config/clikgate.php` (`cookie`); `Secure` is
  * always set unless `cookie.keep_secure` is false.
  *
  * The macro excludes Laravel's CSRF middleware for this route only: the route checks the origin itself
- * (`Sec-Fetch-Site: same-origin`, else `Origin` equal to the host), changes nothing but these two cookies, and
+ * (`Sec-Fetch-Site: same-origin`, else `Origin` equal to the host), changes nothing but these cookies, and
  * accepts nothing but a valid click ID.
  */
 final class KeepClickId

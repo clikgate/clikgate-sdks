@@ -246,6 +246,16 @@ function cookieOptions(array $a): array
     return $o;
 }
 
+/**
+ * The step's `consent` (SPEC 13.2), when present.
+ *
+ * @return array{consent?: bool}
+ */
+function consentOption(array $a): array
+{
+    return is_bool($a['consent'] ?? null) ? ['consent' => $a['consent']] : [];
+}
+
 /** JSON-ready: empty PHP arrays from JSON objects stay objects in the judge's eyes only if they were objects. */
 function canonical(mixed $v): mixed
 {
@@ -463,17 +473,17 @@ function runCase(string $base, array $c): array
                 'installations.parse_header' => ['value' => installationWire(\Clikgate\Installation::parseHeader($a['value'] ?? null))],
                 'installations.from_request' => ['value' => installationWire(\Clikgate\Installation::fromRequest(['headers' => $a['request']['headers'] ?? []]))],
                 'click_ids.is_valid' => ['value' => $client->clickIds->isValid($a['id'] ?? null)],
-                'click_ids.from_request' => ['value' => $client->clickIds->fromRequest(['url' => $a['request']['url'], 'headers' => $a['request']['headers'] ?? []])],
+                'click_ids.from_request' => ['value' => $client->clickIds->fromRequest(['url' => $a['request']['url'], 'headers' => $a['request']['headers'] ?? []], consentOption($a))],
                 'click_ids.cookie_header' => ['value' => $client->clickIds->cookieHeader((string) $a['id'], cookieOptions($a))],
                 'click_ids.persist' => (static function () use ($client, $a): array {
                     $lines = array_map(static fn(string $v): string => "Set-Cookie: {$v}", $a['existing_set_cookie'] ?? []);
-                    $lines = $client->clickIds->persist($lines, (string) $a['id'], cookieOptions($a));
+                    $lines = $client->clickIds->persist($lines, (string) $a['id'], cookieOptions($a) + consentOption($a));
 
                     return ['set_cookie' => array_map(static fn(string $l): string => substr($l, strlen('Set-Cookie: ')), $lines)];
                 })(),
                 'click_ids.from_payment_metadata' => ['value' => $client->clickIds->fromPaymentMetadata($a['payload'] ?? null)],
                 'click_ids.context' => (static function () use ($client, $a): array {
-                    $c = $client->clickIds->context(['url' => $a['request']['url'], 'headers' => $a['request']['headers'] ?? []]);
+                    $c = $client->clickIds->context(['url' => $a['request']['url'], 'headers' => $a['request']['headers'] ?? []], consentOption($a));
 
                     return ['click_id' => $c['clickId'], 'kept_by' => $c['keptBy'], 'browser_engine' => $c['browserEngine'], 'platform' => $c['platform']];
                 })(),

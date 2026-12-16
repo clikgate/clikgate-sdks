@@ -5,6 +5,8 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 
 import java.lang.reflect.Proxy;
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -86,5 +88,52 @@ class ClikgateFilterTest {
     HttpServletRequest none = request("/", null, new HashMap<>(), new HashMap<>(), false);
     new ClikgateFilter().doFilter(none, response(cookies), (rq, rs) -> {});
     assertNull(ClikgateFilter.clickId(none));
+  }
+
+  private static final String COOKIE = "_cg_cgid=" + CID + "; Path=/; Max-Age=2592000; SameSite=Lax; Secure";
+  private static final String KEPT = "_cg_kept=s; Path=/; Max-Age=2592000; SameSite=Lax; Secure";
+  private static final String OK = "_cg_ok=1; Path=/; Max-Age=2592000; SameSite=Lax; Secure";
+
+  /** Run the filter; answers the click ID it exposed and the cookies it set. */
+  private static Object[] run(ClikgateFilter filter, String query, String... kv) throws Exception {
+    Map<String, String> headers = new HashMap<>();
+    for (int i = 0; i + 1 < kv.length; i += 2) {
+      headers.put(kv[i], kv[i + 1]);
+    }
+    List<String> cookies = new ArrayList<>();
+    HttpServletRequest req = request("/landing", query, headers, new HashMap<>(), true);
+    filter.doFilter(req, response(cookies), (rq, rs) -> {});
+    return new Object[] {ClikgateFilter.clickId(req), cookies};
+  }
+
+  @Test
+  void withoutConsentInTheEeaNothingIsKeptOrRead() throws Exception {
+    assertEquals(Arrays.asList(CID, Collections.emptyList()), Arrays.asList(run(new ClikgateFilter(), "cgid=" + CID, "CF-IPCountry", "DE")));
+    assertEquals(Arrays.asList(null, Collections.emptyList()), Arrays.asList(run(new ClikgateFilter(), null, "CF-IPCountry", "DE", "Cookie", "_cg_cgid=" + CID)));
+  }
+
+  @Test
+  void theMarkerAllowsTheCookie() throws Exception {
+    assertEquals(Arrays.asList(CID, Collections.emptyList()), Arrays.asList(run(new ClikgateFilter(), null, "CF-IPCountry", "DE", "Cookie", "_cg_cgid=" + CID + "; _cg_ok=1")));
+  }
+
+  @Test
+  void aConsentHookKeepsWithTheMarker() throws Exception {
+    ClikgateFilter filter = new ClikgateFilter().consent(r -> "banner=yes".equals(r.getHeader("Cookie")));
+    assertEquals(Arrays.asList(CID, Arrays.asList(COOKIE, KEPT, OK)), Arrays.asList(run(filter, "cgid=" + CID, "CF-IPCountry", "DE", "Cookie", "banner=yes")));
+    assertEquals(Arrays.asList(CID, Collections.emptyList()), Arrays.asList(run(filter, "cgid=" + CID, "CF-IPCountry", "NG")));
+  }
+
+  @Test
+  void consentFalseInNigeriaDoesNotReadTheCookie() throws Exception {
+    ClikgateFilter filter = new ClikgateFilter().consent(false);
+    assertEquals(Arrays.asList(null, Collections.emptyList()), Arrays.asList(run(filter, null, "CF-IPCountry", "NG", "Cookie", "_cg_cgid=" + CID + "; _cg_ok=1")));
+    assertEquals(Arrays.asList(CID, Collections.emptyList()), Arrays.asList(run(filter, "cgid=" + CID, "CF-IPCountry", "NG")));
+  }
+
+  @Test
+  void inNigeriaAsBefore() throws Exception {
+    assertEquals(Arrays.asList(CID, Arrays.asList(COOKIE, KEPT)), Arrays.asList(run(new ClikgateFilter(), "cgid=" + CID, "CF-IPCountry", "NG")));
+    assertEquals(Arrays.asList(CID, Collections.emptyList()), Arrays.asList(run(new ClikgateFilter(), null, "CF-IPCountry", "NG", "Cookie", "_cg_cgid=" + CID)));
   }
 }

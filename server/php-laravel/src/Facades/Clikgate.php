@@ -22,6 +22,7 @@ use Illuminate\Support\Facades\Facade;
  * @method static \Clikgate\Customers customers()
  * @method static \Clikgate\Segments segments()
  * @method static \Clikgate\ClickIds clickIds()
+ * @method static void consentUsing(?callable $callback)
  * @method static \Clikgate\Generated\ApiClient api()
  * @method static \Clikgate\MessageSigning signing()
  * @method static array<string, mixed>|null config()

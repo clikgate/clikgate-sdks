@@ -20,6 +20,16 @@ export type RequestLike =
 /** Anything response-like that can carry `Set-Cookie`: Node `ServerResponse`/Express `res`, Fastify `reply`, Fetch `Response`/`Headers`. */
 export type ResponseLike = object;
 
+/**
+ * Consent before the click-ID cookie (SPEC 13.2): `true` the visitor allowed attribution (or doesn't need to), `false`
+ * they didn't. Without it, the edge rule: the cookie is used when the web script marked it `_cg_ok=1`, or when the
+ * visitor's country (`CF-IPCountry`, `CloudFront-Viewer-Country`, `X-Vercel-IP-Country`) is unknown or outside the
+ * EEA, the UK and Switzerland.
+ */
+export interface ConsentOption {
+  consent?: boolean;
+}
+
 /** Options for the click-ID cookie. */
 export interface PersistOptions {
   /** Lifetime in days (default 30). */
@@ -43,6 +53,34 @@ function header(headers: unknown, name: string): string | null {
     return typeof v === 'string' ? v : null;
   }
   return null;
+}
+
+/** The marker cookie the web script (and `/cg/keep`) writes when a click ID is kept with attribution allowed. */
+export const CONSENT_COOKIE = '_cg_ok';
+const COUNTRY_HEADERS = ['cf-ipcountry', 'cloudfront-viewer-country', 'x-vercel-ip-country'] as const;
+/** The default consent regions: the EEA, the UK and Switzerland. */
+export const CONSENT_COUNTRIES: ReadonlySet<string> = new Set(
+  'AT BE BG HR CY CZ DK EE FI FR DE GR HU IE IT LV LT LU MT NL PL PT RO SK SI ES SE IS LI NO GB CH'.split(' '),
+);
+
+/** The visitor's country from the edge headers (SPEC 13.2), or null when unknown. */
+export function edgeCountry(headers: unknown): string | null {
+  for (const name of COUNTRY_HEADERS) {
+    const value = header(headers, name)?.trim().toUpperCase();
+    if (value && /^[A-Z]{2}$/.test(value)) return value === 'XX' || value === 'T1' ? null : value;
+  }
+  return null;
+}
+
+/**
+ * May the `_cg_<param>` cookie be used for this request (SPEC 13.2)? `consent` wins; else the marker, else the edge
+ * rule (a country in the default consent regions needs the marker).
+ */
+export function cookieConsented(headers: unknown, consent?: boolean): boolean {
+  if (consent !== undefined) return consent;
+  if (cookieValue(header(headers, 'cookie'), CONSENT_COOKIE).includes('1')) return true;
+  const country = edgeCountry(headers);
+  return country === null || !CONSENT_COUNTRIES.has(country);
 }
 
 function requestUrl(req: RequestLike): URL | null {
@@ -140,26 +178,35 @@ export class ClickIds {
 
   /**
    * Read the click ID from a request: the query parameter, then the `_cg_<param>` cookie, then the
-   * `Clikgate-Click-Id` header. Only valid IDs are returned.
+   * `Clikgate-Click-Id` header. Only valid IDs are returned. The cookie is read only with consent (SPEC 13.2):
+   * `options.consent`, else the `_cg_ok=1` marker, else when the visitor's country (from your CDN's header) is unknown
+   * or outside the EEA, the UK and Switzerland.
    *
    * @example
    * app.post('/signup', (req, res) => {
    *   const clickId = clikgate.clickIds.fromRequest(req);  // save it with the application
    * });
    */
-  fromRequest(req: RequestLike): string | null {
-    return this.locate(req)?.id ?? null;
+  fromRequest(req: RequestLike, options: ConsentOption = {}): string | null {
+    return this.locate(req, options.consent)?.id ?? null;
   }
 
-  /** The click ID and where it was found (query, cookie or header). */
-  private locate(req: RequestLike): { id: string; from: 'query' | 'cookie' | 'header' } | null {
+  /** May the `_cg_<param>` cookie be read or written for this request (SPEC 13.2)? */
+  cookieAllowed(req: RequestLike, consent?: boolean): boolean {
+    return cookieConsented(req && typeof req === 'object' ? (req as { headers?: unknown }).headers : undefined, consent);
+  }
+
+  /** The click ID and where it was found (query, cookie or header). The cookie only with consent (SPEC 13.2). */
+  private locate(req: RequestLike, consent?: boolean): { id: string; from: 'query' | 'cookie' | 'header' } | null {
     if (!req || typeof req !== 'object') return null;
     const url = requestUrl(req);
     if (url) {
       for (const v of url.searchParams.getAll(this.param())) if (isValid(v)) return { id: v, from: 'query' };
     }
     const headers = (req as { headers?: unknown }).headers;
-    for (const v of cookieValue(header(headers, 'cookie'), this.cookieName)) if (isValid(v)) return { id: v, from: 'cookie' };
+    if (cookieConsented(headers, consent)) {
+      for (const v of cookieValue(header(headers, 'cookie'), this.cookieName)) if (isValid(v)) return { id: v, from: 'cookie' };
+    }
     const h = header(headers, CLICK_ID_HEADER)?.trim();
     return isValid(h) ? { id: h, from: 'header' } : null;
   }
@@ -178,8 +225,8 @@ export class ClickIds {
    *   clikgate.goal('account_opened', { reference: application.id, ...clikgate.clickIds.context(req) });
    * });
    */
-  context(req: RequestLike): ClickContext {
-    const found = this.locate(req);
+  context(req: RequestLike, options: ConsentOption = {}): ClickContext {
+    const found = this.locate(req, options.consent);
     const headers = req && typeof req === 'object' ? (req as { headers?: unknown }).headers : undefined;
     let keptBy: KeptBy | null = null;
     if (found?.from === 'cookie') keptBy = cookieValue(header(headers, 'cookie'), KEPT_COOKIE).includes(KEPT_VALUE) ? 'server_cookie' : 'script_cookie';
@@ -207,16 +254,22 @@ export class ClickIds {
   }
 
   /**
-   * Add the click-ID cookie to a response, keeping any `Set-Cookie` headers already there.
+   * Add the click-ID cookie to a response, keeping any `Set-Cookie` headers already there. `consent: false` writes
+   * nothing (and answers false); `consent: true` also writes the `_cg_ok=1` marker (SPEC 13.2).
    *
    * @example
    * const clickId = clikgate.clickIds.fromRequest(req);
    * if (clickId) clikgate.clickIds.persist(res, clickId);
    */
-  persist(res: ResponseLike, id: string, options: PersistOptions = {}): void {
-    const secure = options.secure ?? inferSecure(res);
-    appendSetCookie(res, this.cookieHeader(id, { ...options, secure }));
-    appendSetCookie(res, keptMarkerHeader({ ...options, secure }));
+  persist(res: ResponseLike, id: string, options: PersistOptions & ConsentOption = {}): boolean {
+    // SPEC 13.2: consent false writes nothing; consent true adds the _cg_ok marker
+    const { consent, ...cookie } = options;
+    if (consent === false) return false;
+    const secure = cookie.secure ?? inferSecure(res);
+    appendSetCookie(res, this.cookieHeader(id, { ...cookie, secure }));
+    appendSetCookie(res, keptMarkerHeader({ ...cookie, secure }));
+    if (consent === true) appendSetCookie(res, consentMarkerHeader({ ...cookie, secure }));
+    return true;
   }
 
   /**
@@ -357,6 +410,11 @@ const KEPT_VALUE = 's';
 const KEEP_MAX_BODY = 1024;
 const NO_STORE: ReadonlyArray<[string, string]> = [['Cache-Control', 'no-store, private']];
 
+/** @internal `_cg_ok=1` with the click-ID cookie's attributes (SPEC 13.2). */
+export function consentMarkerHeader(options: PersistOptions): string {
+  return keptMarkerHeader(options).replace(`${KEPT_COOKIE}=${KEPT_VALUE}`, `${CONSENT_COOKIE}=1`);
+}
+
 /** @internal `_cg_kept=s` with the click-ID cookie's attributes. */
 export function keptMarkerHeader(options: PersistOptions): string {
   const parts = [`${KEPT_COOKIE}=${KEPT_VALUE}`, 'Path=/', `Max-Age=${Math.round((options.days ?? 30) * 86400)}`];
@@ -428,11 +486,20 @@ async function keepCore(input: KeepInput, cookieHeader: (id: string, o: PersistO
     return refuse(400);
   }
   if (!body || typeof body !== 'object' || Array.isArray(body)) return refuse(400);
-  const { click_id: id, page_click_id: pageId } = body as Record<string, unknown>;
+  const { click_id: id, page_click_id: pageId, attribution } = body as Record<string, unknown>;
   if (!isValid(id) || !isValid(pageId) || id !== pageId) return refuse(400);
+  // SPEC 13.2: the web script's statement that this visitor allowed attribution (or doesn't need to). Without one (a
+  // script from before 13.2) consent is unknown and the edge rule decides on this request; any other value is refused.
+  const stated = 'attribution' in body;
+  if (stated ? attribution !== 'allowed' : !cookieConsented(input.headers)) return refuse(400);
   return {
     status: 204,
-    headers: [...NO_STORE, ['Set-Cookie', cookieHeader(id, cookie)], ['Set-Cookie', keptMarkerHeader(cookie)]],
+    headers: [
+      ...NO_STORE,
+      ['Set-Cookie', cookieHeader(id, cookie)],
+      ['Set-Cookie', keptMarkerHeader(cookie)],
+      ...(stated ? [['Set-Cookie', consentMarkerHeader(cookie)] as [string, string]] : []),
+    ],
   };
 }
 

@@ -191,11 +191,28 @@ $app->add(new \Clikgate\Psr15\ClikgateMiddleware($clikgate, ['days' => 90]));
 $app->any('/cg/keep', $clikgate->clickIds->keepRoute(['days' => 90])); // POST only; it answers 405 itself
 ```
 
-- **Same server only.** The route must be served by the same host as the website (same scheme, host and port), because the cookie is first-party. It accepts only a same-origin `POST` (`Sec-Fetch-Site: same-origin`, else an `Origin` equal to the host), a JSON body of at most 1 KB with the same valid click ID in `click_id` and `page_click_id`, and answers `204` with `Cache-Control: no-store, private`. It never redirects and never echoes or logs what it receives.
+- **Same server only.** The route must be served by the same host as the website (same scheme, host and port), because the cookie is first-party. It accepts only a same-origin `POST` (`Sec-Fetch-Site: same-origin`, else an `Origin` equal to the host), a JSON body of at most 1 KB with the same valid click ID in `click_id` and `page_click_id` and the web script's consent statement `"attribution": "allowed"` (without it, from an older script, the visitor's country decides, as for the cookie), and answers `204` with `Cache-Control: no-store, private`. It never redirects and never echoes or logs what it receives.
 - **The cookie name comes from your configuration** (`clickIdParam`, else `cgid`), never from the request. `days` is 1 to 400 (default 30); `Secure` is on unless you pass `'secure' => false`.
 - **The cookie is readable by the page on purpose** (not `HttpOnly`): the web script needs to read it. It only holds the click ID.
 - **Without PSR-15:** `$clikgate->clickIds->keepRouteCore(['days' => 90])->respond($method, $headers, $rawBody)` returns `['status' => …, 'headers' => [[name, value], …]]` to send yourself.
 - **Visitor context for goals:** `$clikgate->clickIds->context($request)` returns `clickId`, `keptBy` (`server_cookie`, `script_cookie`, `form` or null), `browserEngine` and `platform`. The SDK reads the `User-Agent` to work these out; the User-Agent itself is never sent. Spread it into the goal options: `$clikgate->goal('account_opened', ['reference' => 'APP-55231', ...$clikgate->clickIds->context($request)])`. These three fields are allowed in private mode.
+
+## Consent before the click-ID cookie
+
+A website visit without consent never gets credit for a sale. The SDK reads the `_cg_cgid` cookie (`fromRequest()`, `context()`) and `ClikgateMiddleware` writes it only when the visitor allowed attribution or doesn't need to:
+
+- **Without a `consent` option**, the cookie is used when the web script marked it (`_cg_ok=1`: it writes the marker when it keeps a click ID with attribution allowed), or when the visitor's country is unknown or outside the EEA, the UK and Switzerland. The country comes from your CDN: `CF-IPCountry`, `CloudFront-Viewer-Country` or `X-Vercel-IP-Country`.
+- **With your own consent banner**, or a consent mode other than the default, pass `consent`:
+
+```php
+$allowed = ($request->getCookieParams()['consent'] ?? '') === 'all';
+$clickId = $clikgate->clickIds->fromRequest($request, ['consent' => $allowed]);
+$response = $clikgate->clickIds->persist($response, $clickId, ['request' => $request, 'consent' => $allowed]); // false writes nothing
+$app->add(new \Clikgate\Psr15\ClikgateMiddleware($clikgate, ['consent' => fn (ServerRequestInterface $r): bool => ($r->getCookieParams()['consent'] ?? '') === 'all']));
+```
+
+- A click ID in the query string or the `Clikgate-Click-Id` header is always read: it is this request only, and the web script applies consent before it sends the header.
+- Clikgate checks consent on its side too: a goal whose `consent` doesn't allow `attribution` is never credited to its click.
 
 ## Money
 

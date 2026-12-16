@@ -6,7 +6,8 @@ import { capture, client } from './helpers.js';
 
 const CLICK = 'clk_01JCK8Z9V7Q4M2N6P8R0S2T4W6';
 const OTHER = 'clk_01JCK8Z9V7Q4M2N6P8R0S2T4W7';
-const BODY = JSON.stringify({ click_id: CLICK, page_click_id: CLICK });
+// The web script states attribution "allowed" (SPEC 13.2)
+const BODY = JSON.stringify({ click_id: CLICK, page_click_id: CLICK, attribution: 'allowed' });
 const major = Number(process.versions.node.split('.')[0]);
 
 function post(body: string | undefined, headers: Record<string, string> = { host: 'shop.example.com', 'sec-fetch-site': 'same-origin' }, method = 'POST'): Request {
@@ -24,13 +25,13 @@ test('keepRoute: 204 with the click-ID cookie and the marker, readable by the we
   assert.equal(r.cache, 'no-store, private');
   assert.equal(r.body, '');
   assert.equal(r.location, null);
-  assert.deepEqual(r.cookies, [`_cg_cgid=${CLICK}; Path=/; Max-Age=2592000; SameSite=Lax; Secure`, '_cg_kept=s; Path=/; Max-Age=2592000; SameSite=Lax; Secure']);
+  assert.deepEqual(r.cookies, [`_cg_cgid=${CLICK}; Path=/; Max-Age=2592000; SameSite=Lax; Secure`, '_cg_kept=s; Path=/; Max-Age=2592000; SameSite=Lax; Secure', '_cg_ok=1; Path=/; Max-Age=2592000; SameSite=Lax; Secure']);
   for (const c of r.cookies) assert.doesNotMatch(c, /HttpOnly/i);
 });
 
-test('keepRoute: days, domain and secure follow the options on both cookies', async () => {
+test('keepRoute: days, domain and secure follow the options on every cookie', async () => {
   const r = await call(clickIds.keepRoute({ days: 400, domain: '.example.com', secure: false }), post(BODY));
-  assert.deepEqual(r.cookies, [`_cg_cgid=${CLICK}; Path=/; Max-Age=34560000; Domain=.example.com; SameSite=Lax`, '_cg_kept=s; Path=/; Max-Age=34560000; Domain=.example.com; SameSite=Lax']);
+  assert.deepEqual(r.cookies, [`_cg_cgid=${CLICK}; Path=/; Max-Age=34560000; Domain=.example.com; SameSite=Lax`, '_cg_kept=s; Path=/; Max-Age=34560000; Domain=.example.com; SameSite=Lax', '_cg_ok=1; Path=/; Max-Age=34560000; Domain=.example.com; SameSite=Lax']);
 });
 
 test('keepRoute: days outside 1-400 is invalid_argument at construction', () => {
@@ -41,7 +42,7 @@ test('keepRoute: days outside 1-400 is invalid_argument at construction', () => 
 
 test('keepRoute: the cookie name comes from the client configuration', async () => {
   const c = new Clikgate({ apiKey: 'cg_test_unit000000', clickIdParam: 'ref', shutdownHooks: false, privateMode: false });
-  const r = await call(c.clickIds.keepRoute(), post(JSON.stringify({ click_id: CLICK, page_click_id: CLICK, name: 'session' })));
+  const r = await call(c.clickIds.keepRoute(), post(JSON.stringify({ click_id: CLICK, page_click_id: CLICK, attribution: 'allowed', name: 'session' })));
   assert.match(r.cookies[0]!, /^_cg_ref=/);
   await c.close(10);
 });
@@ -98,11 +99,11 @@ test('keepRoute: bad bodies are 400, never echoed, never redirected', async () =
     'null',
     '"clk_01JCK8Z9V7Q4M2N6P8R0S2T4W6"',
     JSON.stringify({ click_id: CLICK }),
-    JSON.stringify({ click_id: CLICK, page_click_id: OTHER }),
-    JSON.stringify({ click_id: '<script>alert(1)</script>', page_click_id: '<script>alert(1)</script>' }),
-    JSON.stringify({ click_id: CLICK.toLowerCase(), page_click_id: CLICK.toLowerCase() }),
-    JSON.stringify({ click_id: 42, page_click_id: 42 }),
-    JSON.stringify({ click_id: CLICK, page_click_id: CLICK, pad: 'x'.repeat(1024) }),
+    JSON.stringify({ click_id: CLICK, page_click_id: OTHER, attribution: 'allowed' }),
+    JSON.stringify({ click_id: '<script>alert(1)</script>', page_click_id: '<script>alert(1)</script>', attribution: 'allowed' }),
+    JSON.stringify({ click_id: CLICK.toLowerCase(), page_click_id: CLICK.toLowerCase(), attribution: 'allowed' }),
+    JSON.stringify({ click_id: 42, page_click_id: 42, attribution: 'allowed' }),
+    JSON.stringify({ click_id: CLICK, page_click_id: CLICK, pad: 'x'.repeat(1024), attribution: 'allowed' }),
   ];
   for (const body of bodies) {
     const r = await call(route, post(body));
@@ -112,10 +113,40 @@ test('keepRoute: bad bodies are 400, never echoed, never redirected', async () =
     assert.deepEqual(r.cookies, []);
   }
   // exactly 1024 bytes is accepted
-  const pad = 1024 - JSON.stringify({ click_id: CLICK, page_click_id: CLICK, p: '' }).length;
-  const exact = JSON.stringify({ click_id: CLICK, page_click_id: CLICK, p: 'x'.repeat(pad) });
+  const pad = 1024 - JSON.stringify({ click_id: CLICK, page_click_id: CLICK, attribution: 'allowed', p: '' }).length;
+  const exact = JSON.stringify({ click_id: CLICK, page_click_id: CLICK, attribution: 'allowed', p: 'x'.repeat(pad) });
   assert.equal(Buffer.byteLength(exact), 1024);
   assert.equal((await call(route, post(exact))).status, 204);
+});
+
+test('keepRoute: a statement other than "allowed" sets nothing (SPEC 13.2)', async () => {
+  const route = clickIds.keepRoute();
+  for (const body of [
+    JSON.stringify({ click_id: CLICK, page_click_id: CLICK, attribution: 'denied' }),
+    JSON.stringify({ click_id: CLICK, page_click_id: CLICK, attribution: true }),
+    JSON.stringify({ click_id: CLICK, page_click_id: CLICK, attribution: 'Allowed' }),
+  ]) {
+    const r = await call(route, post(body, { host: 'shop.example.com', 'sec-fetch-site': 'same-origin', 'cf-ipcountry': 'NG' }));
+    assert.equal(r.status, 400, body);
+    assert.deepEqual(r.cookies, []);
+  }
+});
+
+test('keepRoute: without a statement (an older web script) the edge rule decides (SPEC 13.2)', async () => {
+  const route = clickIds.keepRoute();
+  const old = JSON.stringify({ click_id: CLICK, page_click_id: CLICK });
+  const asBefore = [`_cg_cgid=${CLICK}; Path=/; Max-Age=2592000; SameSite=Lax; Secure`, '_cg_kept=s; Path=/; Max-Age=2592000; SameSite=Lax; Secure'];
+  const from = (extra: Record<string, string>) => post(old, { host: 'shop.example.com', 'sec-fetch-site': 'same-origin', ...extra });
+  for (const extra of <Record<string, string>[]>[{}, { 'cf-ipcountry': 'NG' }, { 'cf-ipcountry': 'XX' }, { 'cf-ipcountry': 'DE', cookie: '_cg_ok=1' }]) {
+    const r = await call(route, from(extra));
+    assert.equal(r.status, 204, JSON.stringify(extra));
+    assert.deepEqual(r.cookies, asBefore);
+  }
+  for (const extra of <Record<string, string>[]>[{ 'cf-ipcountry': 'DE' }, { 'cloudfront-viewer-country': 'GB' }, { 'x-vercel-ip-country': 'CH', cookie: '_cg_ok=0' }]) {
+    const r = await call(route, from(extra));
+    assert.equal(r.status, 400, JSON.stringify(extra));
+    assert.deepEqual(r.cookies, []);
+  }
 });
 
 test('keepRoute: never logs the input', async () => {
@@ -155,9 +186,9 @@ test('keepRoute.node on a plain node:http server', async () => {
   const ok = await serve((req, res) => route.node(req, res), { headers: SAME, body: BODY });
   assert.equal(ok.status, 204);
   assert.equal(ok.headers['cache-control'], 'no-store, private');
-  assert.deepEqual(ok.headers['set-cookie'], [`_cg_cgid=${CLICK}; Path=/; Max-Age=2592000; SameSite=Lax; Secure`, '_cg_kept=s; Path=/; Max-Age=2592000; SameSite=Lax; Secure']);
+  assert.deepEqual(ok.headers['set-cookie'], [`_cg_cgid=${CLICK}; Path=/; Max-Age=2592000; SameSite=Lax; Secure`, '_cg_kept=s; Path=/; Max-Age=2592000; SameSite=Lax; Secure', '_cg_ok=1; Path=/; Max-Age=2592000; SameSite=Lax; Secure']);
   assert.equal(ok.body, '');
-  const big = await serve((req, res) => route.node(req, res), { headers: SAME, body: JSON.stringify({ click_id: CLICK, page_click_id: CLICK, pad: 'x'.repeat(5000) }) });
+  const big = await serve((req, res) => route.node(req, res), { headers: SAME, body: JSON.stringify({ click_id: CLICK, page_click_id: CLICK, pad: 'x'.repeat(5000), attribution: 'allowed' }) });
   assert.equal(big.status, 400);
   assert.equal(big.headers['set-cookie'], undefined);
   const get = await serve((req, res) => route.node(req, res), { method: 'GET', headers: SAME });
@@ -181,9 +212,9 @@ test('keepRoute.express in an Express 5 app, with and without express.json()', a
     const handler = app as unknown as (req: IncomingMessage, res: ServerResponse) => void;
     const ok = await serve(handler, { headers: SAME, body: BODY });
     assert.equal(ok.status, 204);
-    assert.equal((ok.headers['set-cookie'] ?? []).length, 2);
+    assert.equal((ok.headers['set-cookie'] ?? []).length, 3);
     assert.match(ok.headers['set-cookie']![0]!, /Max-Age=7776000/);
-    const bad = await serve(handler, { headers: SAME, body: JSON.stringify({ click_id: CLICK, page_click_id: OTHER }) });
+    const bad = await serve(handler, { headers: SAME, body: JSON.stringify({ click_id: CLICK, page_click_id: OTHER, attribution: 'allowed' }) });
     assert.equal(bad.status, 400);
     assert.equal(bad.body, '');
     assert.equal(bad.headers['cache-control'], 'no-store, private');

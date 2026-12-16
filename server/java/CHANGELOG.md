@@ -5,6 +5,14 @@ All notable changes to these artifacts, which are released together. The format 
 
 ## [2.2.0] - unreleased
 
+### Consent before the click-ID cookie
+
+- **Changed:** a website visit without consent never gets credit for a sale, so the `_cg_<param>` cookie is read (`fromRequest`, `context`) and written (`ClikgateFilter`) only when the visitor allowed attribution or doesn't need to. Without a consent argument, the cookie is used when the web script marked it (`_cg_ok=1`), or when the visitor's country (`CF-IPCountry`, `CloudFront-Viewer-Country`, `X-Vercel-IP-Country`) is unknown or outside the EEA, the UK and Switzerland. Visitors elsewhere, and servers behind no CDN country header, work as before. A click ID in the query string or the `Clikgate-Click-Id` header is not affected.
+- **Added:** overloads with a trailing `@Nullable Boolean consent`: `fromRequest(url, header, consent)`, `context(url, header, consent)` (function or map of headers), and `persist(addHeader, clickId, options, consent)`, which returns false and writes nothing for `false`, and also writes `_cg_ok=1` for `true`. Existing methods keep their signatures.
+- **Added:** `ClickIds.cookieAllowed(header, consent)`, `ClickIds.edgeCountry(header)`, `consentMarkerHeader(options)`, and the constants `ClickIds.CONSENT_COOKIE` and `ClickIds.CONSENT_COUNTRIES`.
+- **Added:** `ClikgateFilter.consent(Predicate<HttpServletRequest>)` and `consent(boolean)` (and the `consent` init parameter) in both Servlet filters, and `ClikgateFilter.context(client, request, consent)`. Without consent the filter neither reads nor writes the cookie; a click ID in the query string or the header is still exposed.
+- **Changed:** the `/cg/keep` route sets `_cg_ok=1` next to the click-ID cookie and `_cg_kept=s` when the body says `"attribution": "allowed"` (the current web script sends it when the visitor allowed attribution or doesn't need to). A web script from before this change sends no statement: consent is then unknown, and the edge rule decides on the request (the `_cg_ok=1` cookie, else the visitor's country): outside the EEA, the UK and Switzerland it keeps the click ID exactly as before (no `_cg_ok`); inside them it answers `400` and sets nothing. Any other value gets `400`.
+
 ### Customers and segments
 
 - **Added:** `clikgate.customers()`, the Customer Trail by your own customer ID: `get(customerId)`, `list(ListCustomersParams)` and `listPage(…)` (typed `CustomerFilters`, a saved view, sort, paging), `timeline(customerId, CustomerTimelineParams)`, `setAttributes(customerId, attributes)`, `delete(customerId)` and `getDeletion(deletionId)`. Customer IDs are always sent in the request body, never in a URL, and the SDK never logs them or puts them in its own error messages.
