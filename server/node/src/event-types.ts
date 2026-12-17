@@ -48,6 +48,7 @@ export const EventType = {
   InstallOrganic: 'install.organic',
   InstallUninstallReverted: 'install.uninstall_reverted',
   InstallUninstalled: 'install.uninstalled',
+  InstallationUninstallCheckRequested: 'installation.uninstall_check_requested',
   InvoiceIssued: 'invoice.issued',
   InvoicePaid: 'invoice.paid',
   InvoiceVoided: 'invoice.voided',

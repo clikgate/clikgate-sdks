@@ -3,7 +3,7 @@ import type { ListPage } from './types.js';
 
 /**
  * Typed models of the referrals, privacy, people, installs, codes, customers, segments, flows, website messages,
- * discount code lists and customer imports resources (SPEC sections 28-32, 34-36).
+ * discount code lists, customer imports, installations and carts resources (SPEC sections 28-32, 34-38).
  * Keys are as the API sends them (snake_case); unknown keys are kept. `amount` (on reward sides) and `created`
  * (on `getOrCreateReferrer`) are added by the SDK.
  */
@@ -272,6 +272,11 @@ export interface PersonSummary extends Gen.PersonSummaryResponse {
 /** An app install. */
 export interface Install extends Gen.InstallInfoResponse {
   object: 'install';
+  /**
+   * Which route saw the uninstall: `clikgate_push` (Clikgate's own push check) or `server_report` (your server,
+   * `installations.reportUninstalled`); `null` while installed. A string: new values may be added.
+   */
+  uninstall_source?: 'clikgate_push' | 'server_report' | (string & {}) | null;
   [key: string]: unknown;
 }
 
@@ -1418,6 +1423,77 @@ export interface FlowAction {
   test: boolean;
   /** `null` when the person isn't an identified customer, and in private mode. */
   customer_id: string | null;
+  livemode: boolean;
+  [key: string]: unknown;
+}
+
+/** What happened to one reported push result. Never log `installation_id`. */
+export interface PushResultOutcome {
+  /** The item's position in the batch. */
+  index: number;
+  installation_id: string;
+  /** `applied`, `duplicate`, `stale`, `unknown_installation` or `route_off`. A string: new values may be added. */
+  outcome: 'applied' | 'duplicate' | 'stale' | 'unknown_installation' | 'route_off' | (string & {});
+  [key: string]: unknown;
+}
+
+/** The answer of `installations.reportPushResults`: one outcome per item, in order. */
+export interface PushResults {
+  object: 'push_results';
+  results: PushResultOutcome[];
+  livemode: boolean;
+  [key: string]: unknown;
+}
+
+/** One installation of an uninstall check request. `answered` and `result` come from `installations.getCheckRequest`. */
+export interface UninstallCheckInstallation {
+  installation_id: string;
+  answered?: boolean;
+  /** `unregistered`, `still_installed`, `no_push_token` or `no_answer`; `null` while waiting. */
+  result?: 'unregistered' | 'still_installed' | 'no_push_token' | 'no_answer' | (string & {}) | null;
+  [key: string]: unknown;
+}
+
+/**
+ * Installations for your server to check with its own silent push (`installation.uninstall_check_requested`, or
+ * `installations.getCheckRequest`). Installation IDs only: never device tokens or customer IDs. Fields the webhook
+ * doesn't carry (`status`, `reason`, `sent_at`, `installations_count`, `answered_count`) are `null` there.
+ */
+export interface UninstallCheckRequest {
+  object: 'uninstall_check_request';
+  /** `ucr_…`: send it as `checkRequestId` with each answer. */
+  id: string;
+  app_id: string;
+  /** `ios` or `android`. */
+  platform: 'ios' | 'android' | (string & {});
+  /** Answer before this time (24 hours after it was sent). */
+  respond_by: string;
+  installations: UninstallCheckInstallation[];
+  /** `open`, `answered`, `partly_answered` or `unanswered`. */
+  status: 'open' | 'answered' | 'partly_answered' | 'unanswered' | (string & {}) | null;
+  /** `schedule` or `referral_hold`. */
+  reason: 'schedule' | 'referral_hold' | (string & {}) | null;
+  sent_at: string | null;
+  installations_count: number | null;
+  answered_count: number | null;
+  livemode: boolean;
+  [key: string]: unknown;
+}
+
+/** The answer of `carts.reportEvents`. Cart events are never goals, never charged and never on a meter. */
+export interface CartEventsResult {
+  object: 'cart_events';
+  /** Events applied to the customer's cart and Customer Trail. */
+  accepted: number;
+  /** Events already applied (the same `eventId`). */
+  duplicates: number;
+  /** Events not applied (too old, or missing what their type needs). */
+  dropped: number;
+  /**
+   * Why nothing was stored (`cart_signals_off`, `no_person`, `unknown_person`, `consent_denied`), or `null`.
+   * A string: new values may be added.
+   */
+  not_stored: 'cart_signals_off' | 'no_person' | 'unknown_person' | 'consent_denied' | (string & {}) | null;
   livemode: boolean;
   [key: string]: unknown;
 }

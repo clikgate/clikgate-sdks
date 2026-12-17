@@ -7,7 +7,7 @@ import { spawn, type ChildProcess } from 'node:child_process';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createInterface } from 'node:readline';
-import { Clikgate, ClikgateError, EventType, formatValue, type ReferrerLookup, type ReferralListParams, type CustomerListParams, type CustomerFilters, type SegmentKind, type ImportRow, type FlowListParams, type PeriodParams, type WebsiteMessageCreateParams, type WebsiteMessageUpdateParams, hashForAds, installationFromRequest, parseInstallationHeader, type Installation, type ClikgateOptions, type ErrorContext, type GoalOptions, type PaymentConfirmParams, type PaymentHelperOptions } from '../../src/index.js';
+import { Clikgate, ClikgateError, EventType, formatValue, type ReferrerLookup, type ReferralListParams, type CustomerListParams, type CustomerFilters, type SegmentKind, type ImportRow, type FlowListParams, type PeriodParams, type WebsiteMessageCreateParams, type WebsiteMessageUpdateParams, hashForAds, installationFromRequest, installations, type ReportPushResultParams, parseInstallationHeader, type Installation, type ClikgateOptions, type ErrorContext, type GoalOptions, type PaymentConfirmParams, type PaymentHelperOptions } from '../../src/index.js';
 
 type Json = null | boolean | number | string | Json[] | { [k: string]: Json };
 interface RunnerCase {
@@ -480,6 +480,7 @@ async function runCase(c: RunnerCase): Promise<Record<string, unknown>> {
             flow_conversion: () => event.asFlowConversion(),
             flow_step_failure: () => event.asFlowStepFailure(),
             flow_action: () => event.asFlowAction(),
+            uninstall_check_request: () => event.asUninstallCheckRequest(),
           };
           result = (as[a.as as string] ?? (() => { throw new Error(`unknown accessor ${String(a.as)}`); }))();
           break;
@@ -704,6 +705,46 @@ async function runCase(c: RunnerCase): Promise<Record<string, unknown>> {
           result = out;
           break;
         }
+        case 'installations.report_uninstalled':
+          result = await client.installations.reportUninstalled(a.installation_id as string, pushParams(a), reqOpts);
+          break;
+        case 'installations.report_still_installed':
+          result = await client.installations.reportStillInstalled(a.installation_id as string, pushParams(a), reqOpts);
+          break;
+        case 'installations.report_no_push_token':
+          result = await client.installations.reportNoPushToken(a.installation_id as string, { appId: a.app_id as string, observedAt: a.observed_at as Date | string | undefined, checkRequestId: a.check_request_id as string | undefined }, reqOpts);
+          break;
+        case 'installations.report_push_results':
+          result = await client.installations.reportPushResults((a.items as Array<Record<string, unknown>>).map((i) => ({ ...pushParams(i), installationId: i.installation_id as string, result: i.result as string })), reqOpts);
+          break;
+        case 'installations.get_check_request':
+          result = await client.installations.getCheckRequest(a.request_id as string, reqOpts);
+          break;
+        case 'installations.push_result_from_apns':
+          result = { value: installations.pushResultFromApns(a.status as number, a.body as string | Record<string, unknown> | null | undefined) };
+          break;
+        case 'installations.push_result_from_fcm':
+          result = { value: client.installations.pushResultFromFcm(a.error as string | Record<string, unknown> | null | undefined) };
+          break;
+        case 'carts.report_events':
+          result = await client.carts.reportEvents(
+            {
+              customerId: a.customer_id as string | undefined,
+              clickId: a.click_id as string | undefined,
+              consent: a.consent as Record<string, unknown> | undefined,
+              events: (a.events as Array<Record<string, unknown>>).map((e) => ({
+                eventId: e.event_id as string,
+                type: e.type as string,
+                productId: e.product_id as string | null | undefined,
+                quantity: e.quantity as number | null | undefined,
+                unitAmountMinor: e.unit_amount_minor as number | null | undefined,
+                currency: e.currency as string | null | undefined,
+                occurredAt: e.occurred_at as Date | string | null | undefined,
+              })),
+            },
+            reqOpts,
+          );
+          break;
         case 'installations.parse_header':
           result = { value: installationWire(parseInstallationHeader(a.value)) };
           break;
@@ -794,6 +835,10 @@ async function main(): Promise<void> {
 }
 
 void main();
+
+function pushParams(a: Record<string, unknown>): ReportPushResultParams {
+  return { appId: a.app_id as string, observedAt: a.observed_at as Date | string | undefined, provider: a.provider as string | undefined, checkRequestId: a.check_request_id as string | undefined };
+}
 
 function customerListParams(p: Record<string, unknown>): CustomerListParams {
   return { customerId: p.customer_id as string | undefined, filters: p.filters as CustomerFilters | undefined, viewId: p.view_id as string | undefined, sort: p.sort as string | undefined, limit: p.limit as number | undefined };

@@ -121,6 +121,13 @@ export function withAccessors(event: Record<string, unknown>): WebhookEvent {
       // Nullable fields the payload leaves out are null on the model; everything else is kept as given.
       return o ? ({ ...o, event_name: o.event_name ?? null, customer_id: o.customer_id ?? null } as unknown as ReturnType<WebhookEventAccessors['asFlowAction']>) : null;
     },
+    asUninstallCheckRequest: () => {
+      const o = exactObject(event, ['installation.uninstall_check_requested']);
+      // Fields only getCheckRequest gives are null on the model; everything else is kept as given.
+      return o
+        ? ({ ...o, status: o.status ?? null, reason: o.reason ?? null, sent_at: o.sent_at ?? null, installations_count: o.installations_count ?? null, answered_count: o.answered_count ?? null } as unknown as ReturnType<WebhookEventAccessors['asUninstallCheckRequest']>)
+        : null;
+    },
     asAlreadyReferred: () => {
       if (event.type !== 'referral.already_referred') return null;
       return objectOf(event, 'referral') as ReturnType<WebhookEventAccessors['asAlreadyReferred']>;

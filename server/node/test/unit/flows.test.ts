@@ -270,7 +270,7 @@ test('webhooks: flow.entered / flow.exited, flow.converted and flow.step_failed 
     [EventType.FlowConverted, EventType.FlowEntered, EventType.FlowExited, EventType.FlowStepFailed],
     ['flow.converted', 'flow.entered', 'flow.exited', 'flow.step_failed'],
   );
-  assert.equal(Object.keys(EventType).length, 109);
+  assert.equal(Object.keys(EventType).length, 110);
 });
 
 test('webhooks: flow.action gives FlowAction, only for flow.action', () => {

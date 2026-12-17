@@ -291,8 +291,9 @@ app.post('/webhooks/clikgate', express.raw({ type: 'application/json' }), (req, 
   (`referral.already_referred`: the IDs of the attempt and the `winning_referral_id` and `winning_program_id` that got
   the credit), `asCustomerStatusChange()` (`customer.status_changed`), `asSegmentMembership()` (`segment.entered`,
   `segment.left`), `asFlowEntry()` (`flow.entered`, `flow.exited`), `asFlowConversion()` (`flow.converted`),
-  `asFlowStepFailure()` (`flow.step_failed`) and `asFlowAction()` (`flow.action`: what a flow's "Tell your server"
-  step sends; never log its `details` or `customer_id`). Each returns `null` for an event of another family, so the same handler
+  `asFlowStepFailure()` (`flow.step_failed`), `asFlowAction()` (`flow.action`: what a flow's "Tell your server"
+  step sends; never log its `details` or `customer_id`) and `asUninstallCheckRequest()`
+  (`installation.uninstall_check_requested`, see [Uninstalls reported by your server](#uninstalls-reported-by-your-server)). Each returns `null` for an event of another family, so the same handler
   can take every event. `event.data` stays the raw payload.
 - `EventType` holds every event type as a string (`EventType.ReferralQualified === 'referral.qualified'`); `event.type`
   stays a plain string, so a type added later is never an error. `event.typed()` gives the same event as a union
@@ -463,6 +464,64 @@ await clikgate.people.setLabel(person.id, 'Ada (VIP)');
 const install = await clikgate.installs.getByCustomer(user.id, { appId: 'app_01J…' });  // or getByInstallation
 const redemption = await clikgate.codes.redeem({ externalId: 'POS-991', code: 'ADA42', channel: 'pos', agentId: 'agent-9' });
 ```
+
+## Uninstalls reported by your server
+
+Your server already sends pushes with its own Apple push key and Firebase service account. When Apple or Firebase
+answers that a device is gone, the app was uninstalled: tell Clikgate. No push key or device token goes to Clikgate,
+and no method takes one. Store the installation ID next to each device token: read the `Clikgate-Installation` header
+(`installationFromRequest(req)`) on the call where your app registers its push token.
+
+```ts
+import { installations } from '@clikgate/node';
+
+// After each push your server sends
+if (installations.pushResultFromApns(res.status, body) === 'unregistered') {
+  await clikgate.installations.reportUninstalled(installationId, { appId, provider: 'apns' });
+}
+const result = installations.pushResultFromFcm(error?.code);   // null or '' is delivered
+if (result === 'unregistered') await clikgate.installations.reportUninstalled(installationId, { appId, provider: 'fcm' });
+
+// Clikgate asks about installations your pushes don't reach (answer before respond_by)
+const request = event.asUninstallCheckRequest();   // installation.uninstall_check_requested
+if (request) {
+  const { results } = await clikgate.installations.reportPushResults(
+    request.installations.map((i) => ({ appId: request.app_id, installationId: i.installation_id, result: 'still_installed', provider: 'fcm', checkRequestId: request.id })),
+  );
+  console.log(results.map((r) => r.outcome));   // applied, duplicate, stale, unknown_installation, route_off
+}
+const checked = await clikgate.installations.getCheckRequest('ucr_01J…');   // status, answered_count, installations
+```
+
+- `reportUninstalled`, `reportStillInstalled` and `reportNoPushToken(installationId, { appId, checkRequestId? })` send
+  one result and return its outcome; `reportPushResults(items)` sends up to 500 (the SDK never splits a batch).
+  `observedAt` (when the provider answered) is a `Date` or an RFC 3339 string; unset, it is now.
+- `pushResultFromApns(status, body?)`: `200` is `delivered`, `410` with reason `Unregistered` is `unregistered`.
+  `pushResultFromFcm(error?)` takes the error code (`UNREGISTERED`, `NOT_FOUND`,
+  `messaging/registration-token-not-registered`) or the FCM HTTP v1 error body. Anything else is `other`
+  (`PushResult.Other`): never report it.
+- The same uninstall reported again is `duplicate`, never a second uninstall; `Install.uninstall_source` says which
+  route saw it (`clikgate_push` or `server_report`). The API key needs the `installs:write` scope.
+- No items, an empty `installationId` or `appId` (`invalid_argument`) and more than 500 items (`too_many_items`) throw
+  `InvalidRequestError` before anything is sent. The SDK never logs installation IDs or puts them in its errors.
+
+## Cart events from your server
+
+```ts
+await clikgate.carts.reportEvents({
+  customerId: user.id,   // or clickId when there is no customer ID (and in private mode)
+  events: [{ eventId: 'cart-7f3a9c21', type: 'add_to_cart', productId: 'sku_123', quantity: 2, unitAmountMinor: 450000, currency: 'NGN' }],
+});
+```
+
+- They go where the website's cart events go: the Customer Trail, the customer's cart and the flows that start on cart
+  events. Cart events are never goals, never charged and never on a meter.
+- `type` is `add_to_cart`, `remove_from_cart`, `cart_viewed` or `checkout_started`; `productId` is needed for
+  `add_to_cart` and `remove_from_cart`. At most 50 events; `eventId` (8 to 64 letters, digits, `-` or `_`) makes a
+  resend safe. `occurredAt` defaults to now; events older than 7 days are dropped.
+- The answer (`CartEventsResult`) has `accepted`, `duplicates`, `dropped` and `not_stored` (why nothing was stored:
+  `cart_signals_off`, `no_person`, `unknown_person`, `consent_denied`). Pass `consent` as on goals. The API key needs
+  `conversions:write`. The SDK never logs the customer ID.
 
 ## Customers and segments
 
