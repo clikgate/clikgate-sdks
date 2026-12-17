@@ -4895,6 +4895,25 @@ add('flows_web_messages', 'Flows, website messages, discount code lists and cust
   },
   simple('website_messages.list_page', 'GET', '/v1/website-messages', ok(wmPage([wmWire()], false, null)), {}, { object: 'list', has_more: false, live_messages: 1, live_message_limit: 2, data: [{ id: WMS }] }),
   {
+    id: 'website_messages.list.q',
+    description: 'website_messages.list sends q (name contains, any case) with status on every page',
+    responses: [ok(wmPage([wmWire()], true, 'cur_2')), ok(wmPage([wmWire({ id: 'iam_2' })], false, null))],
+    steps: [{ call: 'website_messages.list', args: { params: { q: 'Spring Sale', status: 'live' } }, expect: { result: { items: [{ id: WMS }, { id: 'iam_2' }] } } }],
+    expect: {
+      requests: [
+        { method: 'GET', path: '/v1/website-messages', query: { q: 'Spring Sale', status: 'live' }, no_body: true },
+        { method: 'GET', path: '/v1/website-messages', query: { q: 'Spring Sale', status: 'live', starting_after: 'cur_2' }, no_body: true },
+      ],
+    },
+  },
+  {
+    id: 'website_messages.list_page.q',
+    description: 'website_messages.list_page sends q as given (percent and underscore are plain characters)',
+    responses: [ok(wmPage([], false, null))],
+    steps: [{ call: 'website_messages.list_page', args: { params: { q: '50%_off', limit: 5 } }, expect: { result: { object: 'list', has_more: false, data: [] } } }],
+    expect: { requests: [{ method: 'GET', path: '/v1/website-messages', query: { q: '50%_off', limit: '5' }, no_body: true }] },
+  },
+  {
     id: 'website_messages.list_page.unavailable',
     description: 'Website messages turned off is a PermissionError (website_messages_unavailable)',
     client: { max_retries: 0 },
@@ -4919,8 +4938,8 @@ add('flows_web_messages', 'Flows, website messages, discount code lists and cust
     expect: { requests: [{ method: 'PATCH', path: WMSP, json: { show_on_checkout: true } }] },
   },
   simple('website_messages.archive', 'DELETE', WMSP, ok(wmWire({ status: 'archived', archived_at: '2026-12-16T09:00:00Z' })), { message_id: WMS }, { status: 'archived' }),
-  simple('website_messages.versions', 'GET', `${WMSP}/versions`, ok({ object: 'list', data: [{ object: 'inapp_message_version', id: 'iav_1', version: 3, published_at: '2026-12-05T10:00:00Z' }] }), { message_id: WMS }, { object: 'list', data: [{ id: 'iav_1', version: 3 }] }),
-  simple('website_messages.checks', 'GET', `${WMSP}/checks`, ok({ object: 'inapp_publish_checks', ready: false, approval_required: false, problems: [{ code: 'placeholder_unfilled', severity: 'error', message: 'Fill in {{amount}}.' }], language_summary: 'English', admin_can_override: [], livemode: false }), { message_id: WMS }, { object: 'inapp_publish_checks', ready: false, problems: [{ code: 'placeholder_unfilled' }], language_summary: 'English' }),
+  simple('website_messages.versions', 'GET', `${WMSP}/versions`, ok({ object: 'list', data: [{ object: 'website_message_version', id: 'iav_1', message_id: WMS, version: 3, snapshot: { format: 'top_bar', content: { headline: 'Spring sale' } }, published_by: 'usr_1', approved_by: null, created_at: '2026-12-05T10:00:00Z', livemode: false }] }), { message_id: WMS }, { object: 'list', data: [{ object: 'website_message_version', id: 'iav_1', message_id: WMS, version: 3, snapshot: { format: 'top_bar' }, published_by: 'usr_1', approved_by: null, created_at: '2026-12-05T10:00:00Z', livemode: false }] }),
+  simple('website_messages.checks', 'GET', `${WMSP}/checks`, ok({ object: 'website_message_checks', ready: false, approval_required: true, problems: [{ path: 'content.en.headline', code: 'placeholder_unfilled', severity: 'error', message: 'Fill in {{amount}}.' }, { path: 'translations.fr', code: 'translation_missing', severity: 'warning', message: 'French has no headline.' }], language_summary: 'English, French', livemode: false }), { message_id: WMS }, { object: 'website_message_checks', ready: false, approval_required: true, problems: [{ path: 'content.en.headline', code: 'placeholder_unfilled', severity: 'error', message: 'Fill in {{amount}}.' }, { path: 'translations.fr', severity: 'warning' }], language_summary: 'English, French', livemode: false }),
   { ...simple('website_messages.publish', 'POST', `${WMSP}/publish`, ok(wmWire()), { message_id: WMS }, { status: 'live' }, { no_body: true }) },
   { ...simple('website_messages.approve', 'POST', `${WMSP}/approve`, ok(wmWire({ approved_by: 'usr_1' })), { message_id: WMS }, { approved_by: 'usr_1' }, { no_body: true }) },
   { ...simple('website_messages.pause', 'POST', `${WMSP}/pause`, ok(wmWire({ status: 'paused' })), { message_id: WMS }, { status: 'paused' }, { no_body: true }) },
@@ -5033,7 +5052,7 @@ const EVENT_TYPES = [
   'ab_test.likely_winner', 'alert.resolved', 'alert.triggered', 'app.push_credentials_invalid', 'app.reengaged', 'app_banner.paused', 'app_banner.published',
   'campaign.paused', 'campaign.resumed', 'challenge.cancelled', 'challenge.ended', 'challenge.finalized', 'challenge.scheduled', 'challenge.started',
   'click.created', 'code.redeemed', 'conversion.attributed', 'conversion.reversed', 'conversion.unattributed', 'credit_note.issued', 'customer.status_changed',
-  'domain.group_changed', 'domain.settings_updated', 'domain.status_changed', 'flow.converted', 'flow.entered', 'flow.exited', 'flow.step_failed', 'fraud.install_flagged', 'funnel.stuck', 'goal.completed', 'goal.reversed',
+  'domain.group_changed', 'domain.settings_updated', 'domain.status_changed', 'flow.action', 'flow.converted', 'flow.entered', 'flow.exited', 'flow.step_failed', 'fraud.install_flagged', 'funnel.stuck', 'goal.completed', 'goal.reversed',
   'identity.duplicate_detected', 'inapp_message.ended', 'inapp_message.paused', 'inapp_message.published', 'install.attributed', 'install.attribution_updated', 'install.organic', 'install.uninstall_reverted', 'install.uninstalled',
   'invoice.issued', 'invoice.paid', 'invoice.voided', 'job.completed', 'leaderboard.period_closed', 'leaderboard.period_finalized', 'leaderboard.rank_changed',
   'leaderboard.target_reached', 'leaderboard.target_revoked', 'link.archived', 'link.created', 'link.destination_changed', 'link.expired', 'link.flagged',
@@ -5063,7 +5082,7 @@ const typed = (id, description, body, as, expectation) => ({
   steps: [{ call: 'webhooks.typed', args: { raw_body: body, header: hdr(NOW_S, sig(SECRET, NOW_S, body)), secret: SECRET, now: NOW_S, tolerance: 300, as }, expect: expectation }],
   expect: { requests: [] },
 });
-add('webhook_events', 'Typed webhook events: asReferral, asReferrer, asGoalEvent, asInstall, asPayment, asConversion, asDeviceChange, asAlreadyReferred, asCustomerStatusChange, asSegmentMembership, asFlowEntry, asFlowConversion, asFlowStepFailure and EventType (SPEC 29, 34.3, 36.3)', [
+add('webhook_events', 'Typed webhook events: asReferral, asReferrer, asGoalEvent, asInstall, asPayment, asConversion, asDeviceChange, asAlreadyReferred, asCustomerStatusChange, asSegmentMembership, asFlowEntry, asFlowConversion, asFlowStepFailure, asFlowAction and EventType (SPEC 29, 34.3, 36.3)', [
   typed('referral', 'asReferral on referral.qualified gives the typed referral, with reward amounts', typedEvent('referral.qualified', referralWire()), 'referral', {
     result: { id: REFERRAL, object: 'referral', status: 'qualified', referrer: { customer_user_id: 'user-42' }, reward_snapshot: REWARD_TYPED },
   }),
@@ -5127,6 +5146,14 @@ add('webhook_events', 'Typed webhook events: asReferral, asReferrer, asGoalEvent
     result: { object: 'flow_step_result', step_id: 'stp_hook_1', step_type: 'webhook', reason: 'endpoint_error', attempts: 3, customer_id: null, livemode: false },
   }),
   typed('flow_step_failure.mismatch', 'asFlowStepFailure on flow.exited gives null', typedEvent('flow.exited', { object: 'flow_entry', flow_id: 'flw_01JCK8Z9V7Q4M2N6P8R0S2T4FL', version_id: 'flv_01JCK8Z9V7Q4M2N6P8R0S2T4FV', entry_id: 'fle_01JCK8Z9V7Q4M2N6P8R0S2T4FE', customer_id: null, exit_reason: 'removed', ended_at: null, livemode: false }), 'flow_step_failure', { result: null }),
+  typed('flow_action', 'asFlowAction on flow.action gives what a "Tell your server" step sends: the event name, details, quiet hours and the customer ID', typedEvent('flow.action', { object: 'flow_action', event_name: 'loan_due', flow_id: 'flw_01JCK8Z9V7Q4M2N6P8R0S2T4FL', step_id: 'stp_tell_1', entry_id: 'fle_01JCK8Z9V7Q4M2N6P8R0S2T4FE', details: { amount: '5000', due: '2026-12-20', code: 'SAVE10' }, in_quiet_hours: false, test: false, customer_id: 'CUS-1042', livemode: true }), 'flow_action', {
+    result: { object: 'flow_action', event_name: 'loan_due', flow_id: 'flw_01JCK8Z9V7Q4M2N6P8R0S2T4FL', step_id: 'stp_tell_1', entry_id: 'fle_01JCK8Z9V7Q4M2N6P8R0S2T4FE', details: { amount: '5000', due: '2026-12-20', code: 'SAVE10' }, in_quiet_hours: false, test: false, customer_id: 'CUS-1042', livemode: true },
+  }),
+  typed('flow_action.test_mode', 'asFlowAction from a test-mode flow: test is true, and event_name and customer_id may be null', typedEvent('flow.action', { object: 'flow_action', event_name: null, flow_id: 'flw_01JCK8Z9V7Q4M2N6P8R0S2T4FL', step_id: 'stp_tell_1', entry_id: 'fle_01JCK8Z9V7Q4M2N6P8R0S2T4FE', details: {}, in_quiet_hours: true, test: true, livemode: false }), 'flow_action', {
+    result: { object: 'flow_action', event_name: null, details: {}, in_quiet_hours: true, test: true, customer_id: null, livemode: false },
+  }),
+  typed('flow_action.mismatch', 'asFlowAction on flow.step_failed gives null (only flow.action)', typedEvent('flow.step_failed', { object: 'flow_step_result', flow_id: 'flw_01JCK8Z9V7Q4M2N6P8R0S2T4FL', version_id: 'flv_01JCK8Z9V7Q4M2N6P8R0S2T4FV', entry_id: 'fle_01JCK8Z9V7Q4M2N6P8R0S2T4FE', step_id: 'stp_hook_1', step_type: 'webhook', reason: 'endpoint_error', attempts: 3, customer_id: null, livemode: false }), 'flow_action', { result: null }),
+  typed('flow_entry.not_flow_action', 'asFlowEntry on flow.action gives null', typedEvent('flow.action', { object: 'flow_action', event_name: 'loan_due', flow_id: 'flw_01JCK8Z9V7Q4M2N6P8R0S2T4FL', step_id: 'stp_tell_1', entry_id: 'fle_01JCK8Z9V7Q4M2N6P8R0S2T4FE', details: {}, in_quiet_hours: false, test: false, customer_id: null, livemode: false }), 'flow_entry', { result: null }),
   typed('data_object_not_an_object', 'An accessor gives null when data.object is not an object', typedEvent('referral.created', 'ref_1'), 'referral', { result: null }),
   {
     id: 'webhook_events.event_types',

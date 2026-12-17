@@ -1430,7 +1430,7 @@ working). It gains typed accessors that read `data.object`:
 | `as_device_change()` | `person.device_changed` | `DeviceChange` (`object: "device_change"`): `id` (`{device_change_id}:{kind}`), `device_change_id`, `person_id`, `customer_id`, `app_id`, `kind` (`switch` \| `second_device`), `from` and `to` (each `{platform, device_model}`; PHP `->from` / `->to`, Java `getFrom()` / `getTo()`, .NET `From` / `To`), `from_last_seen_at`, `to_first_open_at`, `gap_days` (null for a second device), `livemode` |
 | `as_conversion()` | `conversion.*` | `Conversion` (`id`, `external_id`, `status`, `type`, `amount_minor`, `currency`, `reversed_amount_minor`, `click_id`, `link`, `campaign`, `metadata`, `goal`, `value`, `occurred_at`, `received_at`, `created_at`, `livemode`, …) |
 | `as_customer_status_change()`, `as_segment_membership()` | `customer.status_changed`; `segment.entered`, `segment.left` | `CustomerStatusChange`, `SegmentMembership` (section 34.3) |
-| `as_flow_entry()`, `as_flow_conversion()`, `as_flow_step_failure()` | `flow.entered`, `flow.exited`; `flow.converted`; `flow.step_failed` | `FlowEntry`, `FlowConversion`, `FlowStepFailure` (section 36.3) |
+| `as_flow_entry()`, `as_flow_conversion()`, `as_flow_step_failure()`, `as_flow_action()` | `flow.entered`, `flow.exited`; `flow.converted`; `flow.step_failed`; `flow.action` | `FlowEntry`, `FlowConversion`, `FlowStepFailure`, `FlowAction` (section 36.3) |
 
 - **Matching** is by the type's family prefix (`referral.`, `referrer.`, `goal.`, `install.`, `payment.`,
   `conversion.`), so a newer type in a family (one this SDK release doesn't list) still gives the object. `app.reengaged`
@@ -1473,12 +1473,12 @@ upper-cased with `.` and `_` as word breaks (`link.stats.hourly` → `LINK_STATS
 itself stays a plain string (PHP `$event->type`, Python `event.type` and `event["type"]`), so an event type added later
 is never an error.
 
-The list (108 types; `build-cases.mjs` fails when it differs from the `webhooks` of the vendored public OpenAPI): `ab_test.likely_winner`, `alert.resolved`, `alert.triggered`, `app.push_credentials_invalid`,
+The list (109 types; `build-cases.mjs` fails when it differs from the `webhooks` of the vendored public OpenAPI): `ab_test.likely_winner`, `alert.resolved`, `alert.triggered`, `app.push_credentials_invalid`,
 `app.reengaged`, `app_banner.paused`, `app_banner.published`, `campaign.paused`, `campaign.resumed`,
 `challenge.cancelled`, `challenge.ended`, `challenge.finalized`, `challenge.scheduled`, `challenge.started`,
 `click.created`, `code.redeemed`, `conversion.attributed`, `conversion.reversed`, `conversion.unattributed`,
 `credit_note.issued`, `customer.status_changed`, `domain.group_changed`, `domain.settings_updated`, `domain.status_changed`,
-`flow.converted`, `flow.entered`, `flow.exited`, `flow.step_failed`, `fraud.install_flagged`, `funnel.stuck`, `goal.completed`, `goal.reversed`, `identity.duplicate_detected`, `inapp_message.ended`, `inapp_message.paused`, `inapp_message.published`,
+`flow.action`, `flow.converted`, `flow.entered`, `flow.exited`, `flow.step_failed`, `fraud.install_flagged`, `funnel.stuck`, `goal.completed`, `goal.reversed`, `identity.duplicate_detected`, `inapp_message.ended`, `inapp_message.paused`, `inapp_message.published`,
 `install.attributed`, `install.attribution_updated`, `install.organic`, `install.uninstall_reverted`,
 `install.uninstalled`, `invoice.issued`, `invoice.paid`, `invoice.voided`, `job.completed`,
 `leaderboard.period_closed`, `leaderboard.period_finalized`, `leaderboard.rank_changed`, `leaderboard.target_reached`,
@@ -1502,7 +1502,7 @@ Suite `webhook_events`:
 
 | `call` | `args` | Canonical result |
 |---|---|---|
-| `webhooks.typed` | the `webhooks.verify` args + `as` (`referral` \| `referrer` \| `goal_event` \| `install` \| `payment` \| `conversion` \| `device_change` \| `already_referred` \| `customer_status_change` \| `segment_membership`) | the typed object as wire JSON (with `amount`), or `null` on a mismatch |
+| `webhooks.typed` | the `webhooks.verify` args + `as` (`referral` \| `referrer` \| `goal_event` \| `install` \| `payment` \| `conversion` \| `device_change` \| `already_referred` \| `customer_status_change` \| `segment_membership` \| `flow_entry` \| `flow_conversion` \| `flow_step_failure` \| `flow_action`) | the typed object as wire JSON (with `amount`), or `null` on a mismatch |
 | `webhooks.event_types` | — | `{"value": [every EventType wire string, sorted]}` |
 
 ## 30. Privacy requests: `clikgate.privacy`
@@ -2081,14 +2081,14 @@ logging). Customer IDs go in request bodies only, never in a path or a query str
 
 | Canonical | HTTP | Returns |
 |---|---|---|
-| `website_messages.list({status?, limit?})` | `GET /v1/website-messages` | an auto-paging iterator of `WebsiteMessage` (section 11 pagination) |
-| `website_messages.list_page({status?, limit?, starting_after?, ending_before?})` | `GET /v1/website-messages` | one page, `WebsiteMessagePage` |
+| `website_messages.list({status?, q?, limit?})` | `GET /v1/website-messages` | an auto-paging iterator of `WebsiteMessage` (section 11 pagination) |
+| `website_messages.list_page({status?, q?, limit?, starting_after?, ending_before?})` | `GET /v1/website-messages` | one page, `WebsiteMessagePage` |
 | `website_messages.get(message_id)` | `GET /v1/website-messages/{message_id}` | `WebsiteMessage` |
 | `website_messages.create({name, format, …})` | `POST /v1/website-messages` | `WebsiteMessage` (`201`) |
 | `website_messages.update(message_id, {…})` | `PATCH /v1/website-messages/{message_id}` | `WebsiteMessage` |
 | `website_messages.archive(message_id)` | `DELETE /v1/website-messages/{message_id}` (no body) | `WebsiteMessage` |
-| `website_messages.versions(message_id)` | `GET /v1/website-messages/{message_id}/versions` | `MessageVersionList` (not paged) |
-| `website_messages.checks(message_id)` | `GET /v1/website-messages/{message_id}/checks` | `PublishChecks` |
+| `website_messages.versions(message_id)` | `GET /v1/website-messages/{message_id}/versions` | `WebsiteMessageVersionList` (not paged) |
+| `website_messages.checks(message_id)` | `GET /v1/website-messages/{message_id}/checks` | `WebsiteMessageChecks` |
 | `website_messages.publish(message_id)`, `.approve`, `.pause`, `.end`, `.duplicate` | `POST /v1/website-messages/{message_id}/publish` (and `/approve`, `/pause`, `/end`, `/duplicate`; no body) | `WebsiteMessage` (`duplicate`: `201`, the copy) |
 | `website_messages.reject(message_id, reason)` | `POST /v1/website-messages/{message_id}/reject` `{reason}` | `WebsiteMessage` |
 | `website_messages.pick_winner(message_id, variant)` | `POST /v1/website-messages/{message_id}/winner` `{variant}` | `WebsiteMessage` |
@@ -2141,7 +2141,8 @@ Names follow section 2: Node `listPage`, `getVersion`, `restoreVersion`, `addPeo
 - **Paging:** `flows.list` and `website_messages.list` follow section 11 (`limit` 1-100, default 25). The flows page
   also carries the period totals (`live_flows`, `live_flow_limit`, `stopped`, `period_from`, `period_to`,
   `conversions`, `conversions_text`, `revenue`, `currency`, `hidden`).
-- **`q`** (flows): flows whose name contains the text, in any case (1 to 100 characters). **`status`**: flows
+- **`q`** (flows and website messages): the ones whose name contains the text, in any case (1 to 100 characters;
+  `%` and `_` are plain characters). **`status`**: flows
   `draft`, `waiting_for_approval`, `live`, `paused`, `archived`; website messages also `scheduled` and `ended`.
 - **Periods:** `from` and `to` are dates (`YYYY-MM-DD`, or the language's date type: `LocalDate`, `DateOnly`,
   `date`), in the organisation's time zone; the default is the last 30 days. A period the API refuses
@@ -2251,9 +2252,12 @@ Every model keeps unknown fields (section 23.3). `hidden` is a map of field name
 **`WebsiteMessagePage`** (`object: "list"`): `data` (`WebsiteMessage[]`), `has_more`, `next_cursor`,
 `live_messages`, `live_message_limit` (null: no limit).
 
-**`MessageVersionList`** (`object: "list"`): `data` (list of maps: the versions, as in-app messages show them).
-**`PublishChecks`** (`object: "inapp_publish_checks"`): `ready`, `approval_required`, `problems` (list of maps: `code`,
-`severity`, `message`, …), `language_summary`, `admin_can_override`, `livemode`.
+**`WebsiteMessageVersionList`** (`object: "list"`): `data` (**`WebsiteMessageVersion[]`**).
+**`WebsiteMessageVersion`** (`object: "website_message_version"`): `id` (`iav_…`), `message_id`, `version`, `snapshot`
+(map: the message as it was published), `published_by`, `approved_by`, `created_at`, `livemode`.
+**`WebsiteMessageChecks`** (`object: "website_message_checks"`): `ready`, `approval_required`, `problems`
+(**`WebsiteMessageProblem[]`**: `path`, `code`, `message`, `severity` `error` \| `warning`; errors block publishing),
+`language_summary`, `livemode`.
 
 **`WebsiteMessageResults`** (`object: "website_message_results"`): `message_id`, `date_from`, `date_to`, `totals`
 (**`WebsiteResultTotals`**: `views`, `people`, `closes`, `clicks`, `click_rate`, `answers`, `anonymous_answers`,
@@ -2280,16 +2284,22 @@ Typed `object` values are what the API sends; a runner serialises a model back t
 
 ### 36.3 Webhook events
 
-Four flow events (section 29): `flow.entered`, `flow.exited`, `flow.converted`, `flow.step_failed`. Typed accessors:
+Five flow events (section 29): `flow.entered`, `flow.exited`, `flow.converted`, `flow.step_failed` and `flow.action`. Typed accessors:
 
 | Canonical | Event types | Gives |
 |---|---|---|
 | `as_flow_entry()` | `flow.entered`, `flow.exited` | **`FlowEntry`** (`object: "flow_entry"`): `flow_id`, `version_id`, `entry_id` (`fle_…`), `customer_id` (null for people Clikgate doesn't know by customer ID, and in private mode), `entered_at`, `how` (`trigger` \| `manual` \| `api` \| `csv`), `control` (`flow.entered`), `exit_reason`, `ended_at` (`flow.exited`), `livemode` |
 | `as_flow_conversion()` | `flow.converted` | **`FlowConversion`** (`object: "flow_conversion"`): `flow_id`, `entry_id`, `conversion_id`, `measure`, `amount_minor`, `currency`, `converted_at`, `customer_id`, `livemode` |
 | `as_flow_step_failure()` | `flow.step_failed` | **`FlowStepFailure`** (`object: "flow_step_result"`): `flow_id`, `version_id`, `entry_id`, `step_id`, `step_type`, `reason`, `attempts`, `customer_id`, `livemode` |
+| `as_flow_action()` | `flow.action` | **`FlowAction`** (`object: "flow_action"`): `event_name` (the name the step gives the request, or null), `flow_id`, `step_id`, `entry_id`, `details` (map: the values the step sends), `in_quiet_hours`, `test` (sent from a test-mode flow), `customer_id` (null when the person isn't an identified customer, and in private mode), `livemode` |
 
 Each accessor matches only its listed types (not every `flow.*` type) and gives null otherwise. The fields of the
 other event type are null (`FlowEntry.exit_reason` on `flow.entered`). Test runs of a flow send no events.
+
+`flow.action` is what a flow's "Tell your server" step sends. It goes only to the webhook endpoint the step names,
+signed like every other event (section 14), with the same envelope (`id`, `type`, `api_version`, `created_at`,
+`organization_id`, `livemode`, `data.object`). Answer with a 2xx status; the flow retries other answers, then sends
+`flow.step_failed`. The SDKs never log `details` or `customer_id`.
 
 ### 36.4 Conformance
 
@@ -2314,7 +2324,7 @@ Suite `flows_web_messages`. Results are the wire objects:
 | `flows.pick_ab_test_winner` | `flow_id`, `step_id`, `path_key` | the flow |
 | `flows.breakdown` | `flow_id`, `category`, `params?` (`from`, `to`) | the breakdown |
 | `flows.export` | `flow_id`, `params?` (`report`, `from`, `to`) | `{"value": "<the CSV text>"}` |
-| `website_messages.list` | `params?` (`status`, `limit`), `max_items?` | `{"items": [message, …]}` |
+| `website_messages.list` | `params?` (`status`, `q`, `limit`), `max_items?` | `{"items": [message, …]}` |
 | `website_messages.list_page` | `params?` (also `starting_after`, `ending_before`) | the page |
 | `website_messages.get`, `.archive`, `.versions`, `.checks`, `.publish`, `.approve`, `.pause`, `.end`, `.duplicate` | `message_id` | the message (versions: the list; checks: the checks) |
 | `website_messages.create` | `params` | the message |
@@ -2332,5 +2342,5 @@ Suite `flows_web_messages`. Results are the wire objects:
 | `customer_imports.list` | — | the list |
 | `customer_imports.get` | `import_id` | the import |
 
-`webhook_events` gains `webhooks.typed` with `as` `flow_entry`, `flow_conversion` and `flow_step_failure`; those
-cases are in the suite `webhook_events` (ids `webhook_events.flow_*`).
+`webhook_events` gains `webhooks.typed` with `as` `flow_entry`, `flow_conversion`, `flow_step_failure` and
+`flow_action`; those cases are in the suite `webhook_events` (ids `webhook_events.flow_*`).
