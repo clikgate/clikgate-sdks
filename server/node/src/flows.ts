@@ -22,14 +22,14 @@ import type {
   FlowStatus,
   FlowVersion,
   FlowVersionList,
-  MessageVersionList,
-  PublishChecks,
   WebsiteMessage,
   WebsiteMessageAbBreakdown,
+  WebsiteMessageChecks,
   WebsiteMessageFormat,
   WebsiteMessagePage,
   WebsiteMessageResults,
   WebsiteMessageStatus,
+  WebsiteMessageVersionList,
 } from './models.js';
 
 /** A day: `'YYYY-MM-DD'` (in your organisation's time zone), or a `Date` (its UTC day is sent). */
@@ -514,6 +514,8 @@ function stepPath(flowId: string, stepId: string): string {
 /** Fields of `websiteMessages.list`. */
 export interface WebsiteMessageListParams {
   status?: WebsiteMessageStatus;
+  /** Messages whose name contains this text, in any case (1-100 characters). */
+  q?: string;
   /** 1-100 per page (default 25). */
   limit?: number;
 }
@@ -597,7 +599,7 @@ export class WebsiteMessages {
    * const page = await clikgate.websiteMessages.listPage({ status: 'live' });
    */
   async listPage(params: WebsiteMessageListPageParams = {}, requestOptions: RequestOptions = {}): Promise<WebsiteMessagePage> {
-    const query = defined({ status: params.status, limit: params.limit, starting_after: params.startingAfter, ending_before: params.endingBefore });
+    const query = defined({ status: params.status, q: params.q, limit: params.limit, starting_after: params.startingAfter, ending_before: params.endingBefore });
     const { data } = await this.core.requester.request<WebsiteMessagePage>({ method: 'GET', path: '/v1/website-messages', query, ...requestOptions });
     return data;
   }
@@ -670,8 +672,8 @@ export class WebsiteMessages {
    * @example
    * const { data } = await clikgate.websiteMessages.versions('iam_01J…');
    */
-  async versions(messageId: string, requestOptions: RequestOptions = {}): Promise<MessageVersionList> {
-    const { data } = await this.core.requester.request<MessageVersionList>({ method: 'GET', path: messagePath(messageId, '/versions'), ...requestOptions });
+  async versions(messageId: string, requestOptions: RequestOptions = {}): Promise<WebsiteMessageVersionList> {
+    const { data } = await this.core.requester.request<WebsiteMessageVersionList>({ method: 'GET', path: messagePath(messageId, '/versions'), ...requestOptions });
     return data;
   }
 
@@ -682,8 +684,8 @@ export class WebsiteMessages {
    * const checks = await clikgate.websiteMessages.checks('iam_01J…');
    * if (!checks.ready) console.log(checks.problems);
    */
-  async checks(messageId: string, requestOptions: RequestOptions = {}): Promise<PublishChecks> {
-    const { data } = await this.core.requester.request<PublishChecks>({ method: 'GET', path: messagePath(messageId, '/checks'), ...requestOptions });
+  async checks(messageId: string, requestOptions: RequestOptions = {}): Promise<WebsiteMessageChecks> {
+    const { data } = await this.core.requester.request<WebsiteMessageChecks>({ method: 'GET', path: messagePath(messageId, '/checks'), ...requestOptions });
     return data;
   }
 

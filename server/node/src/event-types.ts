@@ -30,6 +30,7 @@ export const EventType = {
   DomainGroupChanged: 'domain.group_changed',
   DomainSettingsUpdated: 'domain.settings_updated',
   DomainStatusChanged: 'domain.status_changed',
+  FlowAction: 'flow.action',
   FlowConverted: 'flow.converted',
   FlowEntered: 'flow.entered',
   FlowExited: 'flow.exited',

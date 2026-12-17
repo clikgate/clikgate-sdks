@@ -1163,22 +1163,45 @@ export interface WebsiteMessagePage extends ListPage<WebsiteMessage> {
   [key: string]: unknown;
 }
 
-/** A website message's versions (not paged), as in-app messages show them. */
-export interface MessageVersionList {
+/** One published version of a website message. */
+export interface WebsiteMessageVersion {
+  object: 'website_message_version';
+  /** `iav_…` */
+  id: string;
+  message_id: string;
+  version: number;
+  /** The message as it was published. */
+  snapshot: Record<string, unknown>;
+  published_by: string | null;
+  approved_by: string | null;
+  created_at: string;
+  livemode: boolean;
+  [key: string]: unknown;
+}
+
+/** A website message's versions (not paged). */
+export interface WebsiteMessageVersionList {
   object: 'list';
-  data: Array<Record<string, unknown>>;
+  data: WebsiteMessageVersion[];
+  [key: string]: unknown;
+}
+
+/** One problem found by `websiteMessages.checks`. Errors block publishing. */
+export interface WebsiteMessageProblem {
+  path: string;
+  code: string;
+  message: string;
+  severity: 'error' | 'warning' | (string & {});
   [key: string]: unknown;
 }
 
 /** What publishing a website message needs. */
-export interface PublishChecks {
-  object: 'inapp_publish_checks';
+export interface WebsiteMessageChecks {
+  object: 'website_message_checks';
   ready: boolean;
   approval_required: boolean;
-  /** Each `{code, severity, message, …}`. */
-  problems: Array<Record<string, unknown>>;
+  problems: WebsiteMessageProblem[];
   language_summary: unknown;
-  admin_can_override: boolean;
   livemode: boolean;
   [key: string]: unknown;
 }
@@ -1375,6 +1398,25 @@ export interface FlowStepFailure {
   step_type: string;
   reason: string;
   attempts: number;
+  customer_id: string | null;
+  livemode: boolean;
+  [key: string]: unknown;
+}
+
+/** `flow.action`: a flow's "Tell your server" step sent a request. Never log `details` or `customer_id`. */
+export interface FlowAction {
+  object: 'flow_action';
+  /** The name the step gives the request, or `null`. */
+  event_name: string | null;
+  flow_id: string;
+  step_id: string;
+  entry_id: string;
+  /** The values the step sends, as given. */
+  details: Record<string, unknown>;
+  in_quiet_hours: boolean;
+  /** Sent from a test-mode flow. */
+  test: boolean;
+  /** `null` when the person isn't an identified customer, and in private mode. */
   customer_id: string | null;
   livemode: boolean;
   [key: string]: unknown;

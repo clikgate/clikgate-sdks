@@ -116,6 +116,11 @@ export function withAccessors(event: Record<string, unknown>): WebhookEvent {
     asFlowEntry: () => exactObject(event, ['flow.entered', 'flow.exited']) as ReturnType<WebhookEventAccessors['asFlowEntry']>,
     asFlowConversion: () => exactObject(event, ['flow.converted']) as ReturnType<WebhookEventAccessors['asFlowConversion']>,
     asFlowStepFailure: () => exactObject(event, ['flow.step_failed']) as ReturnType<WebhookEventAccessors['asFlowStepFailure']>,
+    asFlowAction: () => {
+      const o = exactObject(event, ['flow.action']);
+      // Nullable fields the payload leaves out are null on the model; everything else is kept as given.
+      return o ? ({ ...o, event_name: o.event_name ?? null, customer_id: o.customer_id ?? null } as unknown as ReturnType<WebhookEventAccessors['asFlowAction']>) : null;
+    },
     asAlreadyReferred: () => {
       if (event.type !== 'referral.already_referred') return null;
       return objectOf(event, 'referral') as ReturnType<WebhookEventAccessors['asAlreadyReferred']>;

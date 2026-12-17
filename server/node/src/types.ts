@@ -8,6 +8,7 @@ import type {
   FlowConversion,
   FlowEntry,
   FlowStepFailure,
+  FlowAction,
   Install,
   PaymentReport,
   Referral,
@@ -235,6 +236,8 @@ export interface WebhookEventAccessors {
   asFlowConversion(): FlowConversion | null;
   /** `flow.step_failed`: a flow step could not run for someone. */
   asFlowStepFailure(): FlowStepFailure | null;
+  /** `flow.action`: a flow's "Tell your server" step sent a request. */
+  asFlowAction(): FlowAction | null;
   /** The same event, typed as the union discriminated by `type`. */
   typed(): TypedWebhookEvent;
 }
@@ -288,7 +291,8 @@ type Typed =
   | 'flow.entered'
   | 'flow.exited'
   | 'flow.converted'
-  | 'flow.step_failed';
+  | 'flow.step_failed'
+  | 'flow.action';
 
 /**
  * Every webhook event this SDK release knows, discriminated by `type` (`event.typed()`):
@@ -311,6 +315,7 @@ export type TypedWebhookEvent =
   | WebhookEventOf<'flow.entered' | 'flow.exited', FlowEntry>
   | WebhookEventOf<'flow.converted', FlowConversion>
   | WebhookEventOf<'flow.step_failed', FlowStepFailure>
+  | WebhookEventOf<'flow.action', FlowAction>
   | WebhookEventOf<Exclude<EventTypeValue, Typed>, Record<string, unknown>>;
 
 /** QR code bytes. */

@@ -46,10 +46,10 @@ test('webhook accessors: every family, and data.object that is not an object', (
   assert.equal(verify('app.reengaged', { object: 'install', id: 'ins_1' }).event.asInstall(), null);
 });
 
-test('EventType: 108 unique wire strings', () => {
+test('EventType: 109 unique wire strings', () => {
   const values = Object.values(EventType);
-  assert.equal(values.length, 108);
-  assert.equal(new Set(values).size, 108);
+  assert.equal(values.length, 109);
+  assert.equal(new Set(values).size, 109);
   assert.equal(EventType.LinkStatsHourly, 'link.stats.hourly');
 });
 

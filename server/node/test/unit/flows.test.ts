@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHmac } from 'node:crypto';
-import { ConflictError, EventType, InvalidRequestError, webhooks, type FlowConversion, type FlowEntry, type FlowPage, type FlowStepFailure } from '../../src/index.js';
+import { ConflictError, EventType, InvalidRequestError, webhooks, type FlowAction, type FlowConversion, type FlowEntry, type FlowPage, type FlowStepFailure, type WebsiteMessageChecks, type WebsiteMessageVersionList } from '../../src/index.js';
 import { capture, client } from './helpers.js';
 
 const CUSTOMER_ID = 'CUS-77-secret';
@@ -270,5 +270,63 @@ test('webhooks: flow.entered / flow.exited, flow.converted and flow.step_failed 
     [EventType.FlowConverted, EventType.FlowEntered, EventType.FlowExited, EventType.FlowStepFailed],
     ['flow.converted', 'flow.entered', 'flow.exited', 'flow.step_failed'],
   );
-  assert.equal(Object.keys(EventType).length, 108);
+  assert.equal(Object.keys(EventType).length, 109);
+});
+
+test('webhooks: flow.action gives FlowAction, only for flow.action', () => {
+  const secret = 'whsec_unit_flows';
+  const verify = (type: string, object: unknown) => {
+    const body = JSON.stringify({ id: 'evt_1', object: 'event', type, api_version: '2026-10-01', created_at: '2026-10-26T12:00:00Z', organization_id: 'org_1', livemode: false, data: { object } });
+    const t = 1_793_016_000;
+    return webhooks.verify(body, `t=${t},v1=${createHmac('sha256', secret).update(`${t}.${body}`).digest('hex')}`, secret, { now: t });
+  };
+  const actionObject = { object: 'flow_action', event_name: 'send_coupon', flow_id: FLOW, step_id: 'stp_srv_1', entry_id: 'fle_1', details: { coupon: 'WELCOME10', nested: { a: [1, 2] } }, in_quiet_hours: false, test: true, customer_id: 'CUS-1', livemode: false, future_field: 'kept' };
+  const event = verify(EventType.FlowAction, actionObject);
+  const action: FlowAction | null = event.asFlowAction();
+  assert.deepEqual(action, actionObject);
+  assert.equal(action?.event_name, 'send_coupon');
+  assert.deepEqual(action?.details, { coupon: 'WELCOME10', nested: { a: [1, 2] } });
+  assert.equal(action?.test, true);
+  assert.equal(event.asFlowStepFailure(), null);
+  assert.equal(event.asFlowEntry(), null);
+  const typed = event.typed();
+  if (typed.type === EventType.FlowAction) assert.equal(typed.data.object.step_id, 'stp_srv_1');
+  else assert.fail('narrowing');
+  const failed = verify(EventType.FlowStepFailed, { object: 'flow_step_result', flow_id: FLOW, entry_id: 'fle_1', step_id: 'stp_srv_1', livemode: false });
+  assert.equal(failed.asFlowAction(), null);
+  assert.equal(verify(EventType.FlowAction, 'nope').asFlowAction(), null);
+  const bare = verify(EventType.FlowAction, { object: 'flow_action', flow_id: FLOW, step_id: 'stp_srv_1', entry_id: 'fle_1', details: {}, in_quiet_hours: true, test: true, livemode: false }).asFlowAction();
+  assert.equal(bare?.event_name, null);
+  assert.equal(bare?.customer_id, null);
+  assert.equal(EventType.FlowAction, 'flow.action');
+});
+
+test('website messages: q is sent, versions and checks are typed', async () => {
+  const version = { object: 'website_message_version', id: 'iav_1', message_id: 'iam_1', version: 2, snapshot: { name: 'Bar', content: { blocks: [] } }, published_by: 'usr_1', approved_by: null, created_at: '2026-12-01T10:00:00Z', livemode: false };
+  const checksBody = { object: 'website_message_checks', ready: false, approval_required: true, problems: [{ path: 'content.blocks[0].text', code: 'text_missing', message: 'Add the text.', severity: 'error' }], language_summary: { missing: [] }, livemode: false };
+  const { calls, fetchLike } = capture([
+    { status: 200, json: { object: 'list', data: [], has_more: false, next_cursor: null, live_messages: 0, live_message_limit: null } },
+    { status: 200, json: { object: 'list', data: [], has_more: false, next_cursor: null, live_messages: 0, live_message_limit: null } },
+    { status: 200, json: { object: 'list', data: [version] } },
+    { status: 200, json: checksBody },
+  ]);
+  const c = client(fetchLike);
+  await c.websiteMessages.list({ status: 'live', q: '50%_off' }).toArray();
+  await c.websiteMessages.listPage({ q: 'Bar', limit: 5 });
+  const versions: WebsiteMessageVersionList = await c.websiteMessages.versions('iam_1');
+  assert.equal(versions.data[0]?.object, 'website_message_version');
+  assert.equal(versions.data[0]?.version, 2);
+  assert.equal(versions.data[0]?.approved_by, null);
+  assert.deepEqual(versions.data[0]?.snapshot, { name: 'Bar', content: { blocks: [] } });
+  const checks: WebsiteMessageChecks = await c.websiteMessages.checks('iam_1');
+  assert.equal(checks.object, 'website_message_checks');
+  assert.equal(checks.problems[0]?.path, 'content.blocks[0].text');
+  assert.equal(checks.problems[0]?.severity, 'error');
+  assert.equal('admin_can_override' in checks, false);
+  const urls = calls.map((x) => new URL(x.url));
+  assert.equal(urls[0]!.searchParams.get('q'), '50%_off');
+  assert.equal(urls[0]!.search, '?status=live&q=50%25_off');
+  assert.equal(urls[1]!.search, '?q=Bar&limit=5');
+  assert.equal(urls[2]!.pathname, '/v1/website-messages/iam_1/versions');
+  assert.equal(urls[3]!.pathname, '/v1/website-messages/iam_1/checks');
 });

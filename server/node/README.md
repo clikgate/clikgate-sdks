@@ -290,8 +290,9 @@ app.post('/webhooks/clikgate', express.raw({ type: 'application/json' }), (req, 
   `asConversion()` (`conversion.*`), `asDeviceChange()` (`person.device_changed`), `asAlreadyReferred()`
   (`referral.already_referred`: the IDs of the attempt and the `winning_referral_id` and `winning_program_id` that got
   the credit), `asCustomerStatusChange()` (`customer.status_changed`), `asSegmentMembership()` (`segment.entered`,
-  `segment.left`), `asFlowEntry()` (`flow.entered`, `flow.exited`), `asFlowConversion()` (`flow.converted`) and
-  `asFlowStepFailure()` (`flow.step_failed`). Each returns `null` for an event of another family, so the same handler
+  `segment.left`), `asFlowEntry()` (`flow.entered`, `flow.exited`), `asFlowConversion()` (`flow.converted`),
+  `asFlowStepFailure()` (`flow.step_failed`) and `asFlowAction()` (`flow.action`: what a flow's "Tell your server"
+  step sends; never log its `details` or `customer_id`). Each returns `null` for an event of another family, so the same handler
   can take every event. `event.data` stays the raw payload.
 - `EventType` holds every event type as a string (`EventType.ReferralQualified === 'referral.qualified'`); `event.type`
   stays a plain string, so a type added later is never an error. `event.typed()` gives the same event as a union
@@ -599,6 +600,8 @@ const message = await clikgate.websiteMessages.create({ name: 'Free delivery bar
 await clikgate.websiteMessages.publish(message.id);
 const stats = await clikgate.websiteMessages.results(message.id);
 console.log(stats.totals.views, stats.totals.click_rate, stats.verdict);
+const checks = await clikgate.websiteMessages.checks(message.id);     // ready, problems: path, code, message, severity
+for await (const m of clikgate.websiteMessages.list({ q: 'delivery' })) console.log(m.name);
 
 // Discount codes a flow step gives out, each once
 const list = await clikgate.discountCodeLists.create({ name: 'December 10% off', lowCodesAlert: 50 });

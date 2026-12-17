@@ -479,6 +479,7 @@ async function runCase(c: RunnerCase): Promise<Record<string, unknown>> {
             flow_entry: () => event.asFlowEntry(),
             flow_conversion: () => event.asFlowConversion(),
             flow_step_failure: () => event.asFlowStepFailure(),
+            flow_action: () => event.asFlowAction(),
           };
           result = (as[a.as as string] ?? (() => { throw new Error(`unknown accessor ${String(a.as)}`); }))();
           break;
@@ -578,12 +579,12 @@ async function runCase(c: RunnerCase): Promise<Record<string, unknown>> {
         }
         case 'website_messages.list': {
           const p = (a.params ?? {}) as Record<string, unknown>;
-          result = { items: await client.websiteMessages.list({ status: p.status as string | undefined, limit: p.limit as number | undefined }).toArray((a.max_items as number | undefined) ?? undefined) };
+          result = { items: await client.websiteMessages.list({ status: p.status as string | undefined, q: p.q as string | undefined, limit: p.limit as number | undefined }).toArray((a.max_items as number | undefined) ?? undefined) };
           break;
         }
         case 'website_messages.list_page': {
           const p = (a.params ?? {}) as Record<string, unknown>;
-          result = await client.websiteMessages.listPage({ status: p.status as string | undefined, limit: p.limit as number | undefined, startingAfter: p.starting_after as string | undefined, endingBefore: p.ending_before as string | undefined }, reqOpts);
+          result = await client.websiteMessages.listPage({ status: p.status as string | undefined, q: p.q as string | undefined, limit: p.limit as number | undefined, startingAfter: p.starting_after as string | undefined, endingBefore: p.ending_before as string | undefined }, reqOpts);
           break;
         }
         case 'website_messages.get':
