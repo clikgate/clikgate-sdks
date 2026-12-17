@@ -142,16 +142,18 @@ type Install struct {
 	CampaignID        string     `json:"campaign_id"`
 	FraudFlags        []string   `json:"fraud_flags"`
 	// CustomerID is your customer ID (customer_user_id), or "".
-	CustomerID            string     `json:"customer_user_id"`
-	IdentityVerified      bool       `json:"identity_verified"`
-	LastSeenAt            string     `json:"last_seen_at"`
-	ActiveDaysCount       int64      `json:"active_days_count"`
-	OptOut                bool       `json:"opt_out"`
-	UninstallStatus       string     `json:"uninstall_status"`
-	UninstalledDetectedAt string     `json:"uninstalled_detected_at"`
-	CreatedAt             string     `json:"created_at"`
-	Person                *PersonRef `json:"person"`
-	Livemode              bool       `json:"livemode"`
+	CustomerID            string `json:"customer_user_id"`
+	IdentityVerified      bool   `json:"identity_verified"`
+	LastSeenAt            string `json:"last_seen_at"`
+	ActiveDaysCount       int64  `json:"active_days_count"`
+	OptOut                bool   `json:"opt_out"`
+	UninstallStatus       string `json:"uninstall_status"`
+	UninstalledDetectedAt string `json:"uninstalled_detected_at"`
+	// UninstallSource says which route saw the uninstall: clikgate_push or server_report ("" when not uninstalled).
+	UninstallSource string     `json:"uninstall_source"`
+	CreatedAt       string     `json:"created_at"`
+	Person          *PersonRef `json:"person"`
+	Livemode        bool       `json:"livemode"`
 }
 
 // UnmarshalJSON reads the install and keeps its JSON as it was sent.

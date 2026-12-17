@@ -63,6 +63,11 @@ type Client struct {
 	DiscountCodeLists *DiscountCodeListsService
 	// CustomerImports imports your existing customers and their past payments.
 	CustomerImports *CustomerImportsService
+	// Installations reports what your own pushes say about app installations (uninstalls, still installed) and
+	// reads uninstall check requests.
+	Installations *InstallationsService
+	// Carts sends cart events from your server.
+	Carts *CartsService
 	// Webhooks verifies webhooks with this client's clock (the package-level VerifyWebhook needs no client).
 	Webhooks *WebhooksService
 	// API is every API-key operation, generated from Clikgate's OpenAPI document ("advanced").
@@ -261,6 +266,8 @@ func New(opts ...Option) (*Client, error) {
 	c.WebsiteMessages = &WebsiteMessagesService{c: c}
 	c.DiscountCodeLists = &DiscountCodeListsService{c: c}
 	c.CustomerImports = &CustomerImportsService{c: c}
+	c.Installations = &InstallationsService{c: c}
+	c.Carts = &CartsService{c: c}
 	c.Webhooks = &WebhooksService{c: c}
 	c.API = api.NewClient(c.req)
 

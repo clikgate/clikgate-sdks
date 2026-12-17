@@ -150,6 +150,10 @@ var (
 	ErrTooManyCodes error = codeSentinel("too_many_codes")
 	// ErrAttributeNotAllowed: an attribute that names a person or holds contact details.
 	ErrAttributeNotAllowed error = codeSentinel("attribute_not_allowed")
+	// ErrTooManyItems: more push results in one ReportPushResults call than it takes (500).
+	ErrTooManyItems error = codeSentinel("too_many_items")
+	// ErrUnknownField: a body field the API doesn't know.
+	ErrUnknownField error = codeSentinel("unknown_field")
 )
 
 // Error is every error the SDK returns for a Clikgate call. Read its fields with errors.As:

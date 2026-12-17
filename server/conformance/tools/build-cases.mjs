@@ -5110,6 +5110,273 @@ add('flows_web_messages', 'Flows, website messages, discount code lists and cust
   noArg('customer_imports.get', { import_id: '' }, 'import_id'),
 ]);
 
+// ---------------------------------------------------------------------------------------------
+// Uninstalls reported by the business's server (SPEC 37) and cart events from it (SPEC 38)
+const APP = 'app_01JCK8Z9V7Q4M2N6P8R0S2T4AP';
+const INST = '6a1f0c2e-0000-4000-8000-000000000001';
+const INST2 = '6a1f0c2e-0000-4000-8000-000000000002';
+const UCR = 'ucr_01JCK8Z9V7Q4M2N6P8R0S2T4UC';
+const PUSH_POST = { method: 'POST', path: '/v1/installations/push-results' };
+const pushOut = (outcomes) => ok({ object: 'push_results', results: outcomes.map(([installation_id, outcome], index) => ({ index, installation_id, outcome })), livemode: false });
+const pushItem = (over = {}) => ({ app_id: APP, installation_id: INST, result: 'unregistered', observed_at: '2026-10-26T11:58:00Z', ...over });
+const checkRequestWire = (over = {}) => ({
+  object: 'uninstall_check_request',
+  id: UCR,
+  app_id: APP,
+  platform: 'ios',
+  status: 'partly_answered',
+  reason: 'schedule',
+  sent_at: '2026-10-26T10:00:00Z',
+  respond_by: '2026-10-27T10:00:00Z',
+  installations_count: 2,
+  answered_count: 1,
+  installations: [
+    { installation_id: INST, answered: true, result: 'unregistered' },
+    { installation_id: INST2, answered: false, result: null },
+  ],
+  livemode: false,
+  ...over,
+});
+const helper = (call, id, description, args, value) => ({
+  id: `uninstall_reports.${id}`,
+  description,
+  steps: [{ call, args, expect: { result: { value } } }],
+  expect: { requests: [] },
+});
+add('uninstall_reports', 'Uninstalls reported by the business server: push results, check requests and the provider helpers (SPEC 37)', [
+  {
+    id: 'uninstall_reports.report_uninstalled',
+    description: 'reportUninstalled sends one unregistered item (an observed_at string passed through unchanged) with a random idempotency key, and returns its outcome',
+    responses: [pushOut([[INST, 'applied']])],
+    steps: [{ call: 'installations.report_uninstalled', args: { installation_id: INST, app_id: APP, observed_at: '2026-10-26T11:58:00Z', provider: 'apns' }, expect: { result: { index: 0, installation_id: INST, outcome: 'applied' } } }],
+    expect: { requests: [{ ...PUSH_POST, query: {}, headers: { 'idempotency-key': { $uuid4: true } }, json: { results: [pushItem({ provider: 'apns' })] } }] },
+  },
+  {
+    id: 'uninstall_reports.observed_at_defaults_to_now',
+    description: 'Without observed_at the SDK clock\'s now is sent; unset optional fields are omitted',
+    responses: [pushOut([[INST, 'applied']])],
+    steps: [{ call: 'installations.report_uninstalled', args: { installation_id: INST, app_id: APP } }],
+    expect: { requests: [{ ...PUSH_POST, json: { results: [pushItem({ observed_at: '2026-10-26T12:00:00Z' })] } }] },
+  },
+  {
+    id: 'uninstall_reports.still_installed_answers_a_request',
+    description: 'reportStillInstalled sends still_installed with the check request ID',
+    responses: [pushOut([[INST, 'applied']])],
+    steps: [{ call: 'installations.report_still_installed', args: { installation_id: INST, app_id: APP, observed_at: '2026-10-26T11:58:00Z', provider: 'fcm', check_request_id: UCR }, expect: { result: { outcome: 'applied' } } }],
+    expect: { requests: [{ ...PUSH_POST, json: { results: [pushItem({ result: 'still_installed', provider: 'fcm', check_request_id: UCR })] } }] },
+  },
+  {
+    id: 'uninstall_reports.no_push_token',
+    description: 'reportNoPushToken sends no_push_token with the check request ID',
+    responses: [pushOut([[INST, 'applied']])],
+    steps: [{ call: 'installations.report_no_push_token', args: { installation_id: INST, app_id: APP, check_request_id: UCR } }],
+    expect: { requests: [{ ...PUSH_POST, json: { results: [pushItem({ result: 'no_push_token', observed_at: '2026-10-26T12:00:00Z', check_request_id: UCR })] } }] },
+  },
+  {
+    id: 'uninstall_reports.batch_outcomes',
+    description: 'reportPushResults sends the items as given and returns every outcome typed; one bad item does not throw',
+    responses: [pushOut([[INST, 'applied'], [INST2, 'stale'], ['6a1f0c2e-0000-4000-8000-000000000003', 'unknown_installation'], ['6a1f0c2e-0000-4000-8000-000000000004', 'duplicate'], ['6a1f0c2e-0000-4000-8000-000000000005', 'route_off']])],
+    steps: [
+      {
+        call: 'installations.report_push_results',
+        args: {
+          items: [
+            pushItem({ provider: 'apns' }),
+            pushItem({ installation_id: INST2, result: 'still_installed' }),
+            pushItem({ installation_id: '6a1f0c2e-0000-4000-8000-000000000003' }),
+            pushItem({ installation_id: '6a1f0c2e-0000-4000-8000-000000000004' }),
+            pushItem({ installation_id: '6a1f0c2e-0000-4000-8000-000000000005' }),
+          ],
+        },
+        expect: {
+          result: {
+            object: 'push_results',
+            results: [
+              { index: 0, installation_id: INST, outcome: 'applied' },
+              { index: 1, installation_id: INST2, outcome: 'stale' },
+              { index: 2, outcome: 'unknown_installation' },
+              { index: 3, outcome: 'duplicate' },
+              { index: 4, outcome: 'route_off' },
+            ],
+          },
+        },
+      },
+    ],
+    expect: {
+      requests: [
+        {
+          ...PUSH_POST,
+          json: {
+            results: [
+              pushItem({ provider: 'apns' }),
+              pushItem({ installation_id: INST2, result: 'still_installed' }),
+              pushItem({ installation_id: '6a1f0c2e-0000-4000-8000-000000000003' }),
+              pushItem({ installation_id: '6a1f0c2e-0000-4000-8000-000000000004' }),
+              pushItem({ installation_id: '6a1f0c2e-0000-4000-8000-000000000005' }),
+            ],
+          },
+        },
+      ],
+    },
+  },
+  {
+    id: 'uninstall_reports.too_many_items',
+    description: 'More than 500 items is refused locally (too_many_items, param items); nothing is sent and nothing is split',
+    steps: [{ call: 'installations.report_push_results', args: { items: Array.from({ length: 501 }, () => pushItem()) }, expect: { error: { class: 'InvalidRequestError', code: 'too_many_items', param: 'items', http_status: null } } }],
+    expect: { requests: [] },
+  },
+  {
+    id: 'uninstall_reports.five_hundred_items',
+    description: '500 items are sent in one request',
+    responses: [pushOut(Array.from({ length: 500 }, () => [INST, 'duplicate']))],
+    steps: [{ call: 'installations.report_push_results', args: { items: Array.from({ length: 500 }, () => pushItem()) } }],
+    expect: { requests: [{ ...PUSH_POST, json: { results: Array.from({ length: 500 }, () => pushItem()) } }] },
+  },
+  {
+    id: 'uninstall_reports.no_items',
+    description: 'No items is invalid_argument (param items); nothing is sent',
+    steps: [{ call: 'installations.report_push_results', args: { items: [] }, expect: { error: { class: 'InvalidRequestError', code: 'invalid_argument', param: 'items', http_status: null } } }],
+    expect: { requests: [] },
+  },
+  {
+    id: 'uninstall_reports.empty_installation_id',
+    description: 'An empty installation ID is invalid_argument (param installation_id); nothing is sent',
+    steps: [{ call: 'installations.report_uninstalled', args: { installation_id: '', app_id: APP }, expect: { error: { class: 'InvalidRequestError', code: 'invalid_argument', param: 'installation_id', http_status: null } } }],
+    expect: { requests: [] },
+  },
+  {
+    id: 'uninstall_reports.empty_app_id',
+    description: 'An empty app ID is invalid_argument (param app_id); nothing is sent',
+    steps: [{ call: 'installations.report_still_installed', args: { installation_id: INST, app_id: '' }, expect: { error: { class: 'InvalidRequestError', code: 'invalid_argument', param: 'app_id', http_status: null } } }],
+    expect: { requests: [] },
+  },
+  {
+    id: 'uninstall_reports.retry_reuses_key',
+    description: 'A 503 then 200: the retry reuses the idempotency key and body (SPEC 6, 7)',
+    responses: [srv(), pushOut([[INST, 'applied']])],
+    steps: [{ call: 'installations.report_uninstalled', args: { installation_id: INST, app_id: APP, observed_at: '2026-10-26T11:58:00Z' }, expect: { result: { outcome: 'applied' } } }],
+    expect: { requests: [{ ...PUSH_POST, headers: { 'idempotency-key': { $uuid4: true } }, json: { results: [pushItem()] } }, { ...PUSH_POST, idempotency_key_same_as: 0, json: { results: [pushItem()] } }], sleeps_ms: [250] },
+  },
+  {
+    id: 'uninstall_reports.unknown_field',
+    description: 'The API\'s 422 unknown_field is an InvalidRequestError; the installation ID and the planted values never reach the error message, on_error or the logs',
+    client: { max_retries: 0 },
+    responses: [err(422, 'invalid_request', 'unknown_field', 'This field is not accepted.', 'results.0.token')],
+    steps: [{ call: 'installations.report_uninstalled', args: { installation_id: INST, app_id: APP, observed_at: '2026-10-26T11:58:00Z' }, expect: { error: { class: 'InvalidRequestError', code: 'unknown_field', http_status: 422, message_excludes: [INST] } } }],
+    expect: { requests: [{ ...PUSH_POST, json: { results: [pushItem()] } }], logs_exclude: [INST] },
+  },
+  {
+    id: 'uninstall_reports.permission',
+    description: 'A key without installs:write gets 403, a PermissionError',
+    client: { max_retries: 0 },
+    responses: [err(403, 'permission', 'insufficient_scope', 'This API key needs the installs:write scope.')],
+    steps: [{ call: 'installations.report_uninstalled', args: { installation_id: INST, app_id: APP }, expect: { error: { class: 'PermissionError', code: 'insufficient_scope', http_status: 403 } } }],
+    expect: { requests: [PUSH_POST] },
+  },
+  {
+    id: 'uninstall_reports.forward_compatible',
+    description: 'An outcome value this SDK release does not know, and unknown fields, parse without failing (SPEC 23.3)',
+    responses: [ok({ object: 'push_results', results: [{ index: 0, installation_id: INST, outcome: 'queued_for_review', note: 'new' }], livemode: false, extra: true })],
+    steps: [{ call: 'installations.report_uninstalled', args: { installation_id: INST, app_id: APP }, expect: { result: { index: 0, installation_id: INST, outcome: 'queued_for_review' } } }],
+    expect: { requests: [PUSH_POST] },
+  },
+  {
+    id: 'uninstall_reports.get_check_request',
+    description: 'getCheckRequest fetches a request with its answers',
+    responses: [ok(checkRequestWire())],
+    steps: [{ call: 'installations.get_check_request', args: { request_id: UCR }, expect: { result: { id: UCR, status: 'partly_answered', reason: 'schedule', answered_count: 1, installations: [{ installation_id: INST, answered: true, result: 'unregistered' }, { installation_id: INST2, answered: false, result: null }] } } }],
+    expect: { requests: [{ method: 'GET', path: `/v1/uninstall-check-requests/${UCR}`, query: {}, no_body: true, absent_headers: ['idempotency-key'] }] },
+  },
+  helper('installations.push_result_from_apns', 'apns.unregistered', 'APNs 410 with reason Unregistered is unregistered', { status: 410, body: '{"reason":"Unregistered","timestamp":1793015880000}' }, 'unregistered'),
+  helper('installations.push_result_from_apns', 'apns.unregistered_map', 'A parsed APNs body works the same', { status: 410, body: { reason: 'Unregistered' } }, 'unregistered'),
+  helper('installations.push_result_from_apns', 'apns.410_other_reason', 'APNs 410 with another reason is other', { status: 410, body: '{"reason":"ExpiredToken"}' }, 'other'),
+  helper('installations.push_result_from_apns', 'apns.delivered', 'APNs 200 is delivered', { status: 200, body: null }, 'delivered'),
+  helper('installations.push_result_from_apns', 'apns.bad_device_token', 'APNs 400 BadDeviceToken is other (never reported as an uninstall)', { status: 400, body: '{"reason":"BadDeviceToken"}' }, 'other'),
+  helper('installations.push_result_from_apns', 'apns.not_json', 'A body that is not JSON is other', { status: 410, body: 'Unregistered' }, 'other'),
+  helper('installations.push_result_from_apns', 'apns.server_error', 'APNs 500 is other', { status: 500, body: '{"reason":"InternalServerError"}' }, 'other'),
+  helper('installations.push_result_from_fcm', 'fcm.unregistered', 'FCM UNREGISTERED is unregistered', { error: 'UNREGISTERED' }, 'unregistered'),
+  helper('installations.push_result_from_fcm', 'fcm.not_found', 'FCM NOT_FOUND is unregistered (any case)', { error: 'not_found' }, 'unregistered'),
+  helper('installations.push_result_from_fcm', 'fcm.admin_code', 'The Firebase Admin SDK code is unregistered, with or without the messaging/ prefix', { error: 'messaging/registration-token-not-registered' }, 'unregistered'),
+  helper('installations.push_result_from_fcm', 'fcm.admin_code_bare', 'The Firebase Admin SDK code without its prefix is unregistered', { error: 'registration-token-not-registered' }, 'unregistered'),
+  helper('installations.push_result_from_fcm', 'fcm.v1_body', 'An FCM HTTP v1 error body: the errorCode in details wins', { error: { error: { code: 404, status: 'NOT_FOUND', details: [{ '@type': 'type.googleapis.com/google.firebase.fcm.v1.FcmError', errorCode: 'UNREGISTERED' }] } } }, 'unregistered'),
+  helper('installations.push_result_from_fcm', 'fcm.v1_body_status', 'An FCM HTTP v1 error body without details: error.status is read', { error: { error: { code: 404, status: 'NOT_FOUND' } } }, 'unregistered'),
+  helper('installations.push_result_from_fcm', 'fcm.v1_body_other', 'An FCM HTTP v1 error body for a quota is other', { error: { error: { code: 429, status: 'RESOURCE_EXHAUSTED', details: [{ '@type': 'type.googleapis.com/google.firebase.fcm.v1.FcmError', errorCode: 'QUOTA_EXCEEDED' }] } } }, 'other'),
+  helper('installations.push_result_from_fcm', 'fcm.invalid_argument', 'INVALID_ARGUMENT is other', { error: 'INVALID_ARGUMENT' }, 'other'),
+  helper('installations.push_result_from_fcm', 'fcm.quota', 'QUOTA_EXCEEDED is other', { error: 'QUOTA_EXCEEDED' }, 'other'),
+  helper('installations.push_result_from_fcm', 'fcm.unavailable', 'UNAVAILABLE is other', { error: 'UNAVAILABLE' }, 'other'),
+  helper('installations.push_result_from_fcm', 'fcm.success', 'No error is delivered', { error: null }, 'delivered'),
+  helper('installations.push_result_from_fcm', 'fcm.success_empty', 'An empty string is delivered', { error: '' }, 'delivered'),
+  helper('installations.push_result_from_fcm', 'fcm.empty_map', 'A map with neither errorCode nor status is other', { error: { error: { code: 500 } } }, 'other'),
+]);
+
+const CART_POST = { method: 'POST', path: '/v1/carts/events' };
+const cartOut = (over = {}) => ok({ object: 'cart_events', accepted: 1, duplicates: 0, dropped: 0, not_stored: null, livemode: false, ...over });
+const cartEvent = (over = {}) => ({ event_id: 'cart-7f3a9c21', type: 'add_to_cart', product_id: 'sku_123', quantity: 2, unit_amount_minor: 450000, currency: 'NGN', occurred_at: '2026-10-26T11:30:00Z', ...over });
+const CART_CUSTOMER = 'CUS-CART-1042';
+add('cart_events', 'Cart events from the business server (SPEC 38)', [
+  {
+    id: 'cart_events.report',
+    description: 'reportEvents sends the customer ID and the events as given, with a random idempotency key, and returns the typed result',
+    responses: [cartOut({ accepted: 2 })],
+    steps: [
+      {
+        call: 'carts.report_events',
+        args: { customer_id: CART_CUSTOMER, events: [cartEvent(), cartEvent({ event_id: 'cart-7f3a9c22', type: 'checkout_started', product_id: null, quantity: null, unit_amount_minor: null, currency: null })] },
+        expect: { result: { object: 'cart_events', accepted: 2, duplicates: 0, dropped: 0, not_stored: null } },
+      },
+    ],
+    expect: {
+      requests: [
+        {
+          ...CART_POST,
+          query: {},
+          headers: { 'idempotency-key': { $uuid4: true } },
+          json: { customer_id: CART_CUSTOMER, events: [cartEvent(), { event_id: 'cart-7f3a9c22', type: 'checkout_started', occurred_at: '2026-10-26T11:30:00Z' }] },
+        },
+      ],
+      logs_exclude: [CART_CUSTOMER],
+    },
+  },
+  {
+    id: 'cart_events.click_id_and_consent',
+    description: 'With a click ID and consent; occurred_at defaults to the SDK clock\'s now',
+    responses: [cartOut()],
+    steps: [{ call: 'carts.report_events', args: { click_id: CLICK, consent: { analytics: 'granted', attribution: 'granted', ad_user_data: 'denied', ad_personalization: 'denied' }, events: [{ event_id: 'cart-viewed-001', type: 'cart_viewed' }] } }],
+    expect: { requests: [{ ...CART_POST, json: { click_id: CLICK, consent: { analytics: 'granted', attribution: 'granted', ad_user_data: 'denied', ad_personalization: 'denied' }, events: [{ event_id: 'cart-viewed-001', type: 'cart_viewed', occurred_at: '2026-10-26T12:00:00Z' }] } }] },
+  },
+  {
+    id: 'cart_events.not_stored',
+    description: 'not_stored is returned as a string; a value this SDK release does not know parses (SPEC 23.3)',
+    responses: [cartOut({ accepted: 0, not_stored: 'consent_denied' }), cartOut({ accepted: 0, not_stored: 'paused_for_review' })],
+    steps: [
+      { call: 'carts.report_events', args: { customer_id: CART_CUSTOMER, events: [cartEvent()] }, expect: { result: { accepted: 0, not_stored: 'consent_denied' } } },
+      { call: 'carts.report_events', args: { customer_id: CART_CUSTOMER, events: [cartEvent()] }, expect: { result: { not_stored: 'paused_for_review' } } },
+    ],
+    expect: { requests: [CART_POST, CART_POST], logs_exclude: [CART_CUSTOMER] },
+  },
+  {
+    id: 'cart_events.no_events',
+    description: 'No events is invalid_argument (param events); nothing is sent',
+    steps: [{ call: 'carts.report_events', args: { customer_id: CART_CUSTOMER, events: [] }, expect: { error: { class: 'InvalidRequestError', code: 'invalid_argument', param: 'events', http_status: null, message_excludes: [CART_CUSTOMER] } } }],
+    expect: { requests: [], logs_exclude: [CART_CUSTOMER] },
+  },
+  {
+    id: 'cart_events.server_422',
+    description: 'The API\'s 422 (customer IDs refused in private mode) is a PrivateModeFieldRejectedError (SPEC 5); the customer ID is never in the message or the logs',
+    client: { max_retries: 0 },
+    responses: [err(422, 'invalid_request', 'private_mode_field_rejected', 'customer_id is not accepted in private mode.', 'customer_id')],
+    steps: [{ call: 'carts.report_events', args: { customer_id: CART_CUSTOMER, events: [cartEvent()] }, expect: { error: { class: 'PrivateModeFieldRejectedError', code: 'private_mode_field_rejected', param: 'customer_id', field: 'customer_id', http_status: 422, message_excludes: [CART_CUSTOMER] } } }],
+    expect: { requests: [CART_POST], logs_exclude: [CART_CUSTOMER] },
+  },
+  {
+    id: 'cart_events.retry_reuses_key',
+    description: 'A 503 then 200: the retry reuses the idempotency key and body',
+    responses: [srv(), cartOut()],
+    steps: [{ call: 'carts.report_events', args: { customer_id: CART_CUSTOMER, events: [cartEvent()] } }],
+    expect: { requests: [{ ...CART_POST, headers: { 'idempotency-key': { $uuid4: true } } }, { ...CART_POST, idempotency_key_same_as: 0, json: { customer_id: CART_CUSTOMER, events: [cartEvent()] } }], sleeps_ms: [250], logs_exclude: [CART_CUSTOMER] },
+  },
+]);
+
 // Typed webhook events
 const EVENT_TYPES = [
   'ab_test.likely_winner', 'alert.resolved', 'alert.triggered', 'app.push_credentials_invalid', 'app.reengaged', 'app_banner.paused', 'app_banner.published',
@@ -5117,7 +5384,7 @@ const EVENT_TYPES = [
   'click.created', 'code.redeemed', 'conversion.attributed', 'conversion.reversed', 'conversion.unattributed', 'credit_note.issued', 'customer.status_changed',
   'domain.group_changed', 'domain.settings_updated', 'domain.status_changed', 'flow.action', 'flow.converted', 'flow.entered', 'flow.exited', 'flow.step_failed', 'fraud.install_flagged', 'funnel.stuck', 'goal.completed', 'goal.reversed',
   'identity.duplicate_detected', 'inapp_message.ended', 'inapp_message.paused', 'inapp_message.published', 'install.attributed', 'install.attribution_updated', 'install.organic', 'install.uninstall_reverted', 'install.uninstalled',
-  'invoice.issued', 'invoice.paid', 'invoice.voided', 'job.completed', 'leaderboard.period_closed', 'leaderboard.period_finalized', 'leaderboard.rank_changed',
+  'installation.uninstall_check_requested', 'invoice.issued', 'invoice.paid', 'invoice.voided', 'job.completed', 'leaderboard.period_closed', 'leaderboard.period_finalized', 'leaderboard.rank_changed',
   'leaderboard.target_reached', 'leaderboard.target_revoked', 'link.archived', 'link.created', 'link.destination_changed', 'link.expired', 'link.flagged',
   'link.paused', 'link.resumed', 'link.stats.hourly', 'link.updated', 'organization.deleted', 'organization.feature_changed', 'organization.feature_data_purged',
   'partner.approved', 'partner_earning.approved', 'partner_payout.paid', 'partner_reward.applied', 'partner_reward.approved', 'partner_reward.removed',
@@ -5145,7 +5412,7 @@ const typed = (id, description, body, as, expectation) => ({
   steps: [{ call: 'webhooks.typed', args: { raw_body: body, header: hdr(NOW_S, sig(SECRET, NOW_S, body)), secret: SECRET, now: NOW_S, tolerance: 300, as }, expect: expectation }],
   expect: { requests: [] },
 });
-add('webhook_events', 'Typed webhook events: asReferral, asReferrer, asGoalEvent, asInstall, asPayment, asConversion, asDeviceChange, asAlreadyReferred, asCustomerStatusChange, asSegmentMembership, asFlowEntry, asFlowConversion, asFlowStepFailure, asFlowAction and EventType (SPEC 29, 34.3, 36.3)', [
+add('webhook_events', 'Typed webhook events: asReferral, asReferrer, asGoalEvent, asInstall, asPayment, asConversion, asDeviceChange, asAlreadyReferred, asCustomerStatusChange, asSegmentMembership, asFlowEntry, asFlowConversion, asFlowStepFailure, asFlowAction, asUninstallCheckRequest and EventType (SPEC 29, 34.3, 36.3, 37.3)', [
   typed('referral', 'asReferral on referral.qualified gives the typed referral, with reward amounts', typedEvent('referral.qualified', referralWire()), 'referral', {
     result: { id: REFERRAL, object: 'referral', status: 'qualified', referrer: { customer_user_id: 'user-42' }, reward_snapshot: REWARD_TYPED },
   }),
@@ -5217,6 +5484,11 @@ add('webhook_events', 'Typed webhook events: asReferral, asReferrer, asGoalEvent
   }),
   typed('flow_action.mismatch', 'asFlowAction on flow.step_failed gives null (only flow.action)', typedEvent('flow.step_failed', { object: 'flow_step_result', flow_id: 'flw_01JCK8Z9V7Q4M2N6P8R0S2T4FL', version_id: 'flv_01JCK8Z9V7Q4M2N6P8R0S2T4FV', entry_id: 'fle_01JCK8Z9V7Q4M2N6P8R0S2T4FE', step_id: 'stp_hook_1', step_type: 'webhook', reason: 'endpoint_error', attempts: 3, customer_id: null, livemode: false }), 'flow_action', { result: null }),
   typed('flow_entry.not_flow_action', 'asFlowEntry on flow.action gives null', typedEvent('flow.action', { object: 'flow_action', event_name: 'loan_due', flow_id: 'flw_01JCK8Z9V7Q4M2N6P8R0S2T4FL', step_id: 'stp_tell_1', entry_id: 'fle_01JCK8Z9V7Q4M2N6P8R0S2T4FE', details: {}, in_quiet_hours: false, test: false, customer_id: null, livemode: false }), 'flow_entry', { result: null }),
+  typed('uninstall_check_request', 'asUninstallCheckRequest on installation.uninstall_check_requested gives the request: installation IDs only', typedEvent('installation.uninstall_check_requested', { object: 'uninstall_check_request', id: UCR, app_id: APP, platform: 'android', respond_by: '2026-10-27T12:00:00Z', installations: [{ installation_id: INST }, { installation_id: INST2 }] }), 'uninstall_check_request', {
+    result: { object: 'uninstall_check_request', id: UCR, app_id: APP, platform: 'android', respond_by: '2026-10-27T12:00:00Z', installations: [{ installation_id: INST }, { installation_id: INST2 }] },
+  }),
+  typed('uninstall_check_request.mismatch', 'asUninstallCheckRequest on install.uninstalled gives null (only installation.uninstall_check_requested)', typedEvent('install.uninstalled', { object: 'install', id: 'ins_01JCK8Z9V7Q4M2N6P8R0S2T4IN', app_id: APP, installation_id: INST, uninstall_status: 'uninstalled', uninstall_source: 'server_report', livemode: false }), 'uninstall_check_request', { result: null }),
+  typed('install.uninstall_source', 'asInstall on install.uninstalled keeps uninstall_source', typedEvent('install.uninstalled', { object: 'install', id: 'ins_01JCK8Z9V7Q4M2N6P8R0S2T4IN', app_id: APP, installation_id: INST, uninstall_status: 'uninstalled', uninstall_source: 'server_report', livemode: false }), 'install', { result: { id: 'ins_01JCK8Z9V7Q4M2N6P8R0S2T4IN', uninstall_status: 'uninstalled', uninstall_source: 'server_report' } }),
   typed('data_object_not_an_object', 'An accessor gives null when data.object is not an object', typedEvent('referral.created', 'ref_1'), 'referral', { result: null }),
   {
     id: 'webhook_events.event_types',

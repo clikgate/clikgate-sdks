@@ -5,6 +5,15 @@ All notable changes to this module. The format follows [Keep a Changelog](https:
 
 ## [Unreleased]
 
+### Uninstalls reported by your server and cart events from your server
+
+- **Added:** `client.Installations`: `ReportUninstalled`, `ReportStillInstalled` and `ReportNoPushToken` (`ReportPushResultParams`; a batch of one, returning its `*PushResultOutcome`), `ReportPushResults` (up to 500 `clikgate.PushResultItem`, returning `*PushResults`) and `GetCheckRequest` (`*UninstallCheckRequest` with its status and answers). `ObservedAt` unset is the client clock's now. Installation IDs are never logged and never in the errors the SDK makes; no method takes a device token.
+- **Added:** the package functions `clikgate.PushResultFromAPNs(status, body)` and `clikgate.PushResultFromFCM(err)`, which read Apple's and Firebase's answer to one push as `PushResultUnregistered`, `PushResultDelivered` or `PushResultOther`.
+- **Added:** `client.Carts.ReportEvents` (`ReportCartEventsParams` with `CustomerID` or `ClickID`, `Consent` and `[]clikgate.CartEvent`), returning `*CartEventsResult` (`Accepted`, `Duplicates`, `Dropped`, `NotStored`). Customer IDs are never logged.
+- **Added:** the webhook event `installation.uninstall_check_requested` (`EventTypeInstallationUninstallCheckRequested`; `EventTypes()` now lists 110 types) and the typed accessor `AsUninstallCheckRequest`. `Install.UninstallSource` is `clikgate_push` or `server_report`.
+- **Added:** error code sentinels `ErrTooManyItems` and `ErrUnknownField`.
+- **Changed:** the generated `api` package follows the current public API (uninstall push results, uninstall check requests and server cart events).
+
 ### Flows, website messages, discount code lists and customer imports
 
 - **Added:** `client.Flows`: `List` and `ListPage` (`FlowListParams`, `*FlowPage` with the period totals), `Get`, `Create`, `Update`, `Archive`, `Check`, `Publish` (`FlowPublishParams`), `Approve`, `Reject`, `Pause`, `Resume`, `Duplicate`, `Versions`, `GetVersion`, `RestoreVersion`, `AddPeople`, `AddSegment`, `RemovePeople`, `RemoveEveryone`, `Results`, `Performance` (`FlowReportParams`), `AbTests`, `AbTestBreakdown`, `PickAbTestWinner`, `Breakdown` (`ReportPeriod`) and `Export` (CSV text, `FlowExportParams`). Customer IDs go in the body only and are never logged.

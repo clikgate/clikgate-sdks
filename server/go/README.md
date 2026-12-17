@@ -428,8 +428,10 @@ func clikgateWebhook(w http.ResponseWriter, r *http.Request) {
   (`referral.already_referred`: the IDs of the attempt and the `WinningReferralID` and `WinningProgramID` that got
   the credit), `AsCustomerStatusChange()` (`customer.status_changed`), `AsSegmentMembership()` (`segment.entered`,
   `segment.left`), `AsFlowEntry()` (`flow.entered`, `flow.exited`), `AsFlowConversion()` (`flow.converted`),
-  `AsFlowStepFailure()` (`flow.step_failed`) and `AsFlowAction()` (`flow.action`: what a flow's "Tell your server" step
-  sends, with `EventName`, `Details`, `InQuietHours` and `Test`; answer with a 2xx status). Each returns `nil` for an event of another family, so the same handler can take every event.
+  `AsFlowStepFailure()` (`flow.step_failed`), `AsFlowAction()` (`flow.action`: what a flow's "Tell your server" step
+  sends, with `EventName`, `Details`, `InQuietHours` and `Test`; answer with a 2xx status) and
+  `AsUninstallCheckRequest()` (`installation.uninstall_check_requested`, see
+  [Uninstalls reported by your server](#uninstalls-reported-by-your-server)). Each returns `nil` for an event of another family, so the same handler can take every event.
   `event.Data` stays the raw payload, and `event.RawJSON()` the whole event as sent.
 - The `EventType…` constants hold every event type as a string (`clikgate.EventTypeReferralQualified` is
   `"referral.qualified"`), and `clikgate.EventTypes()` lists them. `event.Type` stays a plain string, so a type added
@@ -869,6 +871,87 @@ imp, err = client.CustomerImports.Get(ctx, imp.ID) // Status: queued, running, d
   `ErrFlowNotPaused`, `ErrLiveFlowLimit` and `ErrNotWaitingForApproval` (a `ConflictError`); `ErrPeopleMissing`,
   `ErrPeriodInvalid`, `ErrPeriodTooLong`, `ErrTooManyCodes` and `ErrAttributeNotAllowed` (an `InvalidRequestError`).
 - The SDK never logs customer IDs, discount codes, attributes, payment amounts of imported rows or CSV contents.
+
+## Uninstalls reported by your server
+
+Your server already sends pushes with its own Apple push key and Firebase service account. When Apple or Firebase
+answers that a device is gone, the app was uninstalled: tell Clikgate, and uninstall tracking works without giving
+Clikgate your push keys or device tokens. No method here takes a device token. Store the installation ID next to each
+device token: read it with `clikgate.InstallationFromRequest(r)` on the call where your app registers its push token.
+
+```go
+// After each push your server sends:
+switch clikgate.PushResultFromAPNs(res.StatusCode, body) { // or clikgate.PushResultFromFCM(errorCode)
+case clikgate.PushResultUnregistered:
+	_, err = client.Installations.ReportUninstalled(ctx, installationID, clikgate.ReportPushResultParams{AppID: appID, Provider: "apns"})
+case clikgate.PushResultDelivered:
+	_, err = client.Installations.ReportStillInstalled(ctx, installationID, clikgate.ReportPushResultParams{AppID: appID, Provider: "apns"})
+} // never report PushResultOther: a bad token, a quota or a network problem says nothing about the app
+
+// Many at once (at most 500 items; the SDK never splits a batch):
+res, err := client.Installations.ReportPushResults(ctx, []clikgate.PushResultItem{
+	{AppID: appID, InstallationID: a, Result: clikgate.PushReportUnregistered, Provider: "fcm"},
+	{AppID: appID, InstallationID: b, Result: clikgate.PushReportNoPushToken},
+})
+if err == nil {
+	for _, out := range res.Results {
+		log.Print(out.Index, out.Outcome) // applied, duplicate, stale, unknown_installation or route_off
+	}
+}
+
+// The webhook installation.uninstall_check_requested asks about installations your pushes don't reach:
+if req := event.AsUninstallCheckRequest(); req != nil {
+	for _, inst := range req.Installations {
+		// send your own silent push to inst.InstallationID, then report the answer before req.RespondBy:
+		client.Installations.ReportStillInstalled(ctx, inst.InstallationID, clikgate.ReportPushResultParams{AppID: req.AppID, CheckRequestID: req.ID})
+	}
+}
+check, err := client.Installations.GetCheckRequest(ctx, "ucr_…") // Status, AnsweredCount and each answer
+```
+
+- `ReportUninstalled`, `ReportStillInstalled` and `ReportNoPushToken` (`ReportPushResultParams`: `AppID`,
+  `ObservedAt`, `Provider`, `CheckRequestID`; `ReportNoPushToken` doesn't send `Provider`) send a batch of one and
+  return its `*PushResultOutcome`. `ReportPushResults` takes `[]clikgate.PushResultItem` (`AppID`, `InstallationID`,
+  `Result`, `ObservedAt`, `Provider`, `CheckRequestID`) and returns `*PushResults`, one outcome per item: one bad item
+  never fails the batch. Results and outcomes are plain strings, so a value added later works.
+- `ObservedAt` is when the provider answered (`clikgate.Time(t)` or RFC 3339 text); unset, it is the client clock's
+  now. The API calls a time more than 5 minutes ahead, or before the app was last seen, `stale`.
+- An empty installation ID or app ID is an `InvalidRequestError` (`invalid_argument`, `Param` the argument, `Index`
+  set for an item), no items is `invalid_argument` (`items`) and more than 500 is `too_many_items`
+  (`errors.Is(err, clikgate.ErrTooManyItems)`); nothing is sent. Each call has its own random idempotency key, reused
+  across its retries, and the API applies a report once anyway: the same uninstall again is `duplicate`.
+- `PushResultFromAPNs(status, body)` (`body`: a string, `[]byte`, a parsed map or `nil`) gives `PushResultDelivered`
+  for 200, `PushResultUnregistered` for 410 with the reason `Unregistered`, else `PushResultOther`.
+  `PushResultFromFCM(err)` gives `PushResultDelivered` for `nil` or `""`; `UNREGISTERED`, `NOT_FOUND` (any case) and
+  `messaging/registration-token-not-registered` are `PushResultUnregistered`; a map is the FCM HTTP v1 error body.
+- The key needs the `installs:write` scope. Installation IDs are never logged, and never in the errors the SDK makes.
+
+## Cart events from your server
+
+When people add to cart on your app or website, your server can send the cart events itself. They go to the same
+place as the website's cart events (the Customer Trail, the customer's cart and the flows that start on cart events).
+Cart events are never goals, never charged and never on a meter.
+
+```go
+res, err := client.Carts.ReportEvents(ctx, clikgate.ReportCartEventsParams{
+	CustomerID: user.ID, // or ClickID when there is no customer ID (private mode refuses CustomerID)
+	Events: []clikgate.CartEvent{{
+		EventID: eventID, Type: clikgate.CartEventAddToCart, ProductID: "sku_123",
+		Quantity: clikgate.Int(2), UnitAmountMinor: clikgate.Int64(450000), Currency: "NGN",
+	}},
+})
+if err == nil {
+	log.Print(res.Accepted, res.Duplicates, res.Dropped, res.NotStored) // NotStored: "" or why nothing was stored
+}
+```
+
+- Types: `add_to_cart`, `remove_from_cart`, `cart_viewed`, `checkout_started` (`CartEvent…` constants). `ProductID`
+  is needed for `add_to_cart` and `remove_from_cart`. `EventID` is your own ID (8 to 64 letters, digits, `-` or `_`):
+  an event sent again is applied once. `OccurredAt` unset is the client clock's now; events older than 7 days are
+  dropped.
+- `Consent` is the four-purpose consent object, as on goals. At most 50 events; no events is an
+  `InvalidRequestError` (`invalid_argument`, `events`) and nothing is sent; the API checks the rest (`422`).
+- The key needs the `conversions:write` scope. Customer IDs are never logged.
 
 ## Errors
 
