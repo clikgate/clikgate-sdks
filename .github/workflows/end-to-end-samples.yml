@@ -99,3 +99,20 @@ jobs:
           dotnet-version: 10.0.x
       - name: Build and test the sample (and the SDK from this repository)
         run: dotnet test --project tests/Sample.Tests
+
+  go-nethttp:
+    name: Go (net/http)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: examples/end-to-end/go-nethttp
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: stable
+      - name: Vet and test the sample (and the SDK from this repository)
+        run: |
+          test -z "$(gofmt -l .)"
+          go vet ./...
+          go test ./...
