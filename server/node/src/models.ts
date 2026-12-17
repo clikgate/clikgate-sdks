@@ -559,6 +559,23 @@ export interface SegmentSummary {
   [key: string]: unknown;
 }
 
+/** One tag in use and how many customers have it. */
+export interface TagCount {
+  tag: string;
+  /** Customers with the tag; `null` when fewer than 10. */
+  customers: number | null;
+  /** `"1,204 customers"` or `"Fewer than 10"`. */
+  customers_text: string;
+  [key: string]: unknown;
+}
+
+/** The tags in use, most used first (up to 200). */
+export interface TagList {
+  object: 'list';
+  data: TagCount[];
+  [key: string]: unknown;
+}
+
 /** A segment's kind. */
 export type SegmentKind = 'rules' | 'manual';
 

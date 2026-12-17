@@ -97,6 +97,7 @@ export type {
   QuestionAnswers,
   QuestionAnswerListOptions,
   QuestionAnswerLookupOptions,
+  QuestionAnswerLookupPageOptions,
 } from './customers.js';
 export type { PageIterator } from './pager.js';
 export { EventType, type EventTypeValue } from './event-types.js';
@@ -137,6 +138,8 @@ export type {
   QuestionResult,
   OptionResult,
   AnonymousQuestionResult,
+  TagCount,
+  TagList,
   CustomerStatusChange,
   SegmentMembership,
   Install,

@@ -449,7 +449,13 @@ async function runCase(c: RunnerCase): Promise<Record<string, unknown>> {
           result = await client.questionAnswers.listPage(a.message_id as string, { questionId: a.question_id as string | undefined, limit: a.limit as number | undefined, startingAfter: a.starting_after as string | undefined });
           break;
         case 'question_answers.lookup':
-          result = await client.questionAnswers.lookup(a.customer_id as string, { messageId: a.message_id as string | undefined, limit: a.limit as number | undefined }, reqOpts);
+          result = { items: await client.questionAnswers.lookup(a.customer_id as string, { messageId: a.message_id as string | undefined, limit: a.limit as number | undefined }).toArray((a.max_items as number | undefined) ?? undefined) };
+          break;
+        case 'question_answers.lookup_page':
+          result = await client.questionAnswers.lookupPage(a.customer_id as string, { messageId: a.message_id as string | undefined, limit: a.limit as number | undefined, startingAfter: a.starting_after as string | undefined }, reqOpts);
+          break;
+        case 'customers.list_tags':
+          result = await client.customers.listTags();
           break;
         case 'question_answers.summary':
           result = await client.questionAnswers.summary(a.message_id as string);

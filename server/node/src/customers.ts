@@ -1,4 +1,5 @@
 import type { Core } from './core.js';
+import type { ExportColumn } from './enums.js';
 import { localError } from './errors.js';
 import { encodePathSegment, formatDate, requireId, type RequestOptions } from './http.js';
 import { defined, paginate, type PageIterator } from './pager.js';
@@ -9,6 +10,7 @@ import type {
   CustomerStatusKey,
   CustomerTimeline,
   GroupMembersChange,
+  TagList,
   QuestionAnswer,
   QuestionAnswerPage,
   QuestionSummary,
@@ -39,6 +41,8 @@ export interface CustomerFilters {
   country?: string[] | null;
   /** Customers in this segment now (`seg_…`). */
   segment_id?: string | null;
+  /** Customers with any of these tags (up to 20; compared without case). */
+  tag?: string[] | null;
   first_seen_from?: string | null;
   first_seen_to?: string | null;
   last_activity_from?: string | null;
@@ -97,30 +101,8 @@ export interface CustomerTagsParams {
   remove?: string[];
 }
 
-/** A Customer Trail export column. */
-export type CustomerExportColumn =
-  | 'customer_id'
-  | 'status'
-  | 'first_channel'
-  | 'first_campaign_id'
-  | 'first_link_id'
-  | 'first_partner_id'
-  | 'referred'
-  | 'referrer_id'
-  | 'first_seen_at'
-  | 'identified_at'
-  | 'app_installed'
-  | 'app_platform'
-  | 'app_language'
-  | 'country'
-  | 'confirmed_payments'
-  | 'paid_so_far_minor'
-  | 'currency'
-  | 'first_payment_at'
-  | 'last_payment_at'
-  | 'goals_reached'
-  | 'last_activity_at'
-  | (string & {});
+/** A Customer Trail export column: an {@link ExportColumn} (generated from the API's column list) or its wire string. */
+export type CustomerExportColumn = ExportColumn | (string & {});
 
 /** Fields of `customers.export`: the list as the Customer Trail shows it. */
 export interface CustomerExportParams {
@@ -130,7 +112,7 @@ export interface CustomerExportParams {
   filters?: CustomerFilters;
   /** Start from a saved view (`ctv_…`). */
   viewId?: string;
-  /** 1-30 columns, in order (default `customer_id`, `status`, `first_channel`, `confirmed_payments`, `paid_so_far_minor`, `currency`). */
+  /** 1-30 columns, in order (default `customer_id`, `status`, `first_channel`, `confirmed_payments`, `paid_so_far_minor`, `currency`). Use {@link ExportColumn}. */
   columns?: CustomerExportColumn[];
 }
 
@@ -254,11 +236,27 @@ export class Customers {
   }
 
   /**
+   * The tags your customers have, most used first (up to 200), with how many customers have each (`null` when
+   * fewer than 10). No customer IDs. Find the customers with a tag with `filters.tag` in `list` and `export`.
+   *
+   * @example
+   * const { data } = await clikgate.customers.listTags();
+   * for (const t of data) console.log(t.tag, t.customers_text);
+   */
+  async listTags(requestOptions: RequestOptions = {}): Promise<TagList> {
+    const { data } = await this.core.requester.request<TagList>({ method: 'GET', path: '/v1/customers/tags', ...requestOptions });
+    return data;
+  }
+
+  /**
    * The Customer Trail as a CSV file: a saved view's filters with `filters` on top, the customer ID search if any, and
    * the columns in order. Returns the file's text. Recorded in your organisation's audit log (never the customer ID).
    *
    * @example
-   * const csv = await clikgate.customers.export({ filters: { status: ['repeat'] }, columns: ['customer_id', 'status', 'paid_so_far_minor', 'currency'] });
+   * const csv = await clikgate.customers.export({
+   *   filters: { status: ['repeat'], tag: ['vip'] },
+   *   columns: [ExportColumn.CustomerId, ExportColumn.Status, ExportColumn.PaidSoFarMinor, ExportColumn.Currency],
+   * });
    * await fs.promises.writeFile('repeat-customers.csv', csv);
    */
   async export(params: CustomerExportParams = {}, requestOptions: RequestOptions = {}): Promise<string> {
@@ -481,12 +479,18 @@ export interface QuestionAnswerListOptions {
   startingAfter?: string;
 }
 
-/** Options of `questionAnswers.lookup`. */
+/** Options of `questionAnswers.lookup` (and `lookupPage`, which adds `startingAfter`). */
 export interface QuestionAnswerLookupOptions {
   /** Keep one message (`iam_…`). */
   messageId?: string;
-  /** 1-500 (default 100). */
+  /** 1-500 per page (default 100). */
   limit?: number;
+}
+
+/** Options of `questionAnswers.lookupPage`. */
+export interface QuestionAnswerLookupPageOptions extends QuestionAnswerLookupOptions {
+  /** The previous page's `next_cursor`. */
+  startingAfter?: string;
 }
 
 /**
@@ -523,15 +527,28 @@ export class QuestionAnswers {
   }
 
   /**
-   * One customer's answers by your own customer ID (sent in the body, never in a URL), newest first, as one page.
+   * One page of a customer's answers by your own customer ID (sent in the body, never in a URL), newest first. The
+   * next page: `lookupPage(customerId, { ...options, startingAfter: page.next_cursor })`.
    *
    * @example
-   * const { data } = await clikgate.questionAnswers.lookup(user.id, { messageId: 'iam_01J…' });
+   * const { data, next_cursor } = await clikgate.questionAnswers.lookupPage(user.id, { messageId: 'iam_01J…' });
    */
-  async lookup(customerId: string, options: QuestionAnswerLookupOptions = {}, requestOptions: RequestOptions = {}): Promise<QuestionAnswerPage> {
-    const body = customerBody(customerId, defined({ message_id: options.messageId, limit: options.limit }));
+  async lookupPage(customerId: string, options: QuestionAnswerLookupPageOptions = {}, requestOptions: RequestOptions = {}): Promise<QuestionAnswerPage> {
+    const body = customerBody(customerId, defined({ message_id: options.messageId, limit: options.limit, starting_after: options.startingAfter }));
     const { data } = await this.core.requester.request<QuestionAnswerPage>({ method: 'POST', path: '/v1/question-answers/lookup', body, ...requestOptions });
     return data;
+  }
+
+  /**
+   * Iterate over every answer of one customer, newest first, fetching pages lazily (each page is a POST with the
+   * previous page's cursor in the body).
+   *
+   * @example
+   * for await (const answer of clikgate.questionAnswers.lookup(user.id)) console.log(answer.message_id, answer.option_ids);
+   */
+  lookup(customerId: string, options: QuestionAnswerLookupOptions = {}, requestOptions: RequestOptions = {}): PageIterator<QuestionAnswer> {
+    requireId(customerId, 'customer_id');
+    return paginate((cursor) => this.lookupPage(customerId, { ...options, startingAfter: cursor ?? undefined }, requestOptions));
   }
 
   /**

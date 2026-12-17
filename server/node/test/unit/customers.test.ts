@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHmac } from 'node:crypto';
-import { EventType, InvalidRequestError, NotFoundError, webhooks, type Customer, type CustomerStatusChange, type SegmentMembership } from '../../src/index.js';
+import { EventType, ExportColumn, InvalidRequestError, NotFoundError, webhooks, type Customer, type CustomerStatusChange, type SegmentMembership } from '../../src/index.js';
 import { capture, client } from './helpers.js';
 
 const CUSTOMER_ID = 'CUS-77-secret';
@@ -138,7 +138,7 @@ test('tags, manual groups and question answers: customer IDs stay in bodies; CSV
   assert.equal(await c.customers.export({ columns: ['customer_id', 'status'] }), csv);
   assert.equal((await c.segments.create({ name: 'Beta testers', kind: 'manual' })).kind, 'manual');
   assert.equal((await c.segments.addMembers('seg_1', [CUSTOMER_ID])).changed, 1);
-  await c.questionAnswers.lookup(CUSTOMER_ID);
+  await c.questionAnswers.lookupPage(CUSTOMER_ID);
   assert.equal(await c.questionAnswers.export('iam_1'), csv);
   for (const call of calls) assert.ok(!call.url.includes(CUSTOMER_ID), call.url);
   assert.deepEqual(JSON.parse(calls[0]!.body), { customer_id: CUSTOMER_ID, add: ['vip'] });
@@ -158,7 +158,29 @@ test('tags, manual groups and question answers: local checks', async () => {
   await assert.rejects(c.questionAnswers.listPage(''), (e: unknown) => e instanceof InvalidRequestError && e.param === 'message_id');
   await assert.rejects(c.questionAnswers.summary(''), (e: unknown) => e instanceof InvalidRequestError && e.param === 'message_id');
   await assert.rejects(c.questionAnswers.export(''), (e: unknown) => e instanceof InvalidRequestError && e.param === 'message_id');
-  await assert.rejects(c.questionAnswers.lookup(''), (e: unknown) => e instanceof InvalidRequestError && e.param === 'customer_id');
+  await assert.rejects(c.questionAnswers.lookupPage(''), (e: unknown) => e instanceof InvalidRequestError && e.param === 'customer_id');
+  assert.throws(() => c.questionAnswers.lookup(''), (e: unknown) => e instanceof InvalidRequestError && e.param === 'customer_id');
   assert.throws(() => c.questionAnswers.list(''), (e: unknown) => e instanceof InvalidRequestError && e.param === 'message_id');
   assert.equal(calls.length, 0);
+});
+
+test('tags in use, the tag filter, export columns and paged answer lookups', async () => {
+  const { calls, fetchLike } = capture([
+    { status: 200, json: { object: 'list', data: [{ tag: 'vip', customers: null, customers_text: 'Fewer than 10' }] } },
+    { status: 200, text: 'customer_id\r\n', headers: { 'content-type': 'text/csv' } },
+    { status: 200, json: { object: 'list', data: [{ object: 'question_answer', id: 'qan_1' }], has_more: true, next_cursor: 'cur_1' } },
+    { status: 200, json: { object: 'list', data: [{ object: 'question_answer', id: 'qan_2' }], has_more: false, next_cursor: null } },
+  ]);
+  const c = client(fetchLike);
+  const tags = await c.customers.listTags();
+  assert.equal(tags.data[0]!.customers, null);
+  await c.customers.export({ filters: { tag: ['vip'] }, columns: [ExportColumn.CustomerId, ExportColumn.LastActivityAt] });
+  const answers = await c.questionAnswers.lookup(CUSTOMER_ID, { limit: 1 }).toArray();
+  assert.deepEqual(answers.map((a) => a.id), ['qan_1', 'qan_2']);
+  assert.equal(calls[0]!.method, 'GET');
+  assert.equal(new URL(calls[0]!.url).pathname, '/v1/customers/tags');
+  assert.deepEqual(JSON.parse(calls[1]!.body), { filters: { tag: ['vip'] }, columns: ['customer_id', 'last_activity_at'] });
+  assert.deepEqual(JSON.parse(calls[3]!.body), { customer_id: CUSTOMER_ID, limit: 1, starting_after: 'cur_1' });
+  assert.notEqual(calls[2]!.headers['idempotency-key'], calls[3]!.headers['idempotency-key']);
+  for (const call of calls) assert.ok(!call.url.includes(CUSTOMER_ID), call.url);
 });
