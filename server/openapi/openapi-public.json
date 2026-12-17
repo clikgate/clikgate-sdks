@@ -545,6 +545,7 @@
             "privacy:read",
             "people:read",
             "customers:read",
+            "flows:read",
             "org:manage"
           ]
         }
@@ -5559,6 +5560,7 @@
             "privacy:read",
             "people:read",
             "customers:read",
+            "flows:read",
             "org:manage"
           ]
         }
@@ -8400,6 +8402,7 @@
             "privacy:read",
             "people:read",
             "customers:read",
+            "flows:read",
             "org:manage"
           ]
         }
@@ -34546,6 +34549,7 @@
             "privacy:read",
             "people:read",
             "customers:read",
+            "flows:read",
             "org:manage"
           ]
         }
@@ -34807,6 +34811,7 @@
             "privacy:read",
             "people:read",
             "customers:read",
+            "flows:read",
             "org:manage"
           ]
         }
@@ -50178,6 +50183,7 @@
             "privacy:read",
             "people:read",
             "customers:read",
+            "flows:read",
             "org:manage"
           ]
         }
@@ -50654,6 +50660,7 @@
             "privacy:read",
             "people:read",
             "customers:read",
+            "flows:read",
             "org:manage"
           ]
         }
@@ -51107,6 +51114,7 @@
             "privacy:read",
             "people:read",
             "customers:read",
+            "flows:read",
             "org:manage"
           ]
         }
@@ -54521,6 +54529,7 @@
             "privacy:read",
             "people:read",
             "customers:read",
+            "flows:read",
             "org:manage"
           ]
         }
@@ -54651,6 +54660,7 @@
             "privacy:read",
             "people:read",
             "customers:read",
+            "flows:read",
             "org:manage"
           ]
         }
@@ -54917,6 +54927,7 @@
             "privacy:read",
             "people:read",
             "customers:read",
+            "flows:read",
             "org:manage"
           ]
         }
@@ -55206,6 +55217,7 @@
             "privacy:read",
             "people:read",
             "customers:read",
+            "flows:read",
             "org:manage"
           ]
         }
@@ -55457,6 +55469,7 @@
             "privacy:read",
             "people:read",
             "customers:read",
+            "flows:read",
             "org:manage"
           ]
         }
@@ -55629,6 +55642,7 @@
             "privacy:read",
             "people:read",
             "customers:read",
+            "flows:read",
             "org:manage"
           ]
         }
@@ -55751,6 +55765,7 @@
             "privacy:read",
             "people:read",
             "customers:read",
+            "flows:read",
             "org:manage"
           ]
         }
@@ -55873,6 +55888,7 @@
             "privacy:read",
             "people:read",
             "customers:read",
+            "flows:read",
             "org:manage"
           ]
         }
@@ -61857,6 +61873,7 @@
             "privacy:read",
             "people:read",
             "customers:read",
+            "flows:read",
             "org:manage"
           ]
         }
@@ -69693,6 +69710,7 @@
             "privacy:read",
             "people:read",
             "customers:read",
+            "flows:read",
             "org:manage"
           ]
         }
@@ -102331,7 +102349,7 @@
           "SDK protocol: SDK"
         ],
         "summary": "Sdk In-App Manifest",
-        "description": "The messages this device qualifies for. Small, sent over HTTPS only, and cached with an ETag (an unchanged\nmanifest answers 304). The manifest itself isn't signed and isn't trusted for content: it can only list, order\nor withhold messages. Each entry carries `signed` (the canonical text of the message document, signed by the\norganisation's own signer) and `signatures` (`[{kid, sig}]`); the app takes everything about the message from\n`signed` after checking a signature against its built-in public keys. Outside it are only delivery details:\n`id`, `version` and `variant` (an index that must equal the signed ones), `priority`, `limits`,\n`device_conditions`, `follow_on_only`, `preview`, `starts_later`, `goal_reached_at`, `arrival_trigger`,\n`segment_joined_at` (a \"Joined segment\" trigger: when the person joined) and, for\npreviews, `fingerprint`. A preview for a paired phone stays listed in its manifests until the end its signer\nwrote in (30 minutes), and `show_now` (open it at once) comes with the first answer that lists it only. Live\nmanifests list every revocation notice in `revocations`, read before the\nmessages. The app's languages go in the `Clikgate-App-Language`, `Clikgate-App-Languages` and\n`Clikgate-Phone-Language` headers. An Engage build that draws layout schema 2 (tappable blocks, `{{ }}`\nvariables, stories) sends `Clikgate-Layout-Schema: 2`; without it, a message using them comes as its signed\nversion-1 copy (no tap actions, variables as their fallbacks) and stories are left out.\n\n`active` false means show nothing, and `reason` says why. These values are fixed and only ever added to:\n`unavailable` (not on this plan or not turned on), `paused` (the organisation paused all messages), `stopped`\n(Clikgate stopped them for the organisation) and `nothing_published` (no message published in this mode yet).\nAn app treats a value it doesn't know like `unavailable`.",
+        "description": "The messages this device qualifies for. Small, sent over HTTPS only, and cached with an ETag (an unchanged\nmanifest answers 304). The manifest itself isn't signed and isn't trusted for content: it can only list, order\nor withhold messages. Each entry carries `signed` (the canonical text of the message document, signed by the\norganisation's own signer) and `signatures` (`[{kid, sig}]`); the app takes everything about the message from\n`signed` after checking a signature against its built-in public keys. Outside it are only delivery details:\n`id`, `version` and `variant` (an index that must equal the signed ones), `priority`, `limits`,\n`device_conditions`, `follow_on_only`, `preview`, `starts_later`, `goal_reached_at`, `arrival_trigger`,\n`segment_joined_at` (a \"Joined segment\" trigger: when the person joined) and, for\npreviews, `fingerprint`. A preview for a paired phone stays listed in its manifests until the end its signer\nwrote in (30 minutes), and `show_now` (open it at once) comes with the first answer that lists it only. Live\nmanifests list every revocation notice in `revocations`, read before the\nmessages. The app's languages go in the `Clikgate-App-Language`, `Clikgate-App-Languages` and\n`Clikgate-Phone-Language` headers. An Engage build that draws layout schema 2 (tappable blocks, `{{ }}`\nvariables, stories) sends `Clikgate-Layout-Schema: 2`; without it, a message using them comes as its signed\nversion-1 copy (no tap actions, variables as their fallbacks) and stories are left out. A message with a\nQuestion or a Reveal block (layout schema 3) is listed only when the request sends `Clikgate-Layout-Schema: 3`\nand names the block in `Clikgate-Layout-Blocks` (the blocks add-on); otherwise it is left out, with no copy.\n\n`active` false means show nothing, and `reason` says why. These values are fixed and only ever added to:\n`unavailable` (not on this plan or not turned on), `paused` (the organisation paused all messages), `stopped`\n(Clikgate stopped them for the organisation) and `nothing_published` (no message published in this mode yet).\nAn app treats a value it doesn't know like `unavailable`.",
         "operationId": "SDK_In_App_Manifest_v1_sdk_inapp_manifest_get",
         "parameters": [
           {
@@ -102495,10 +102513,28 @@
                   "type": "null"
                 }
               ],
-              "description": "The newest layout schema version this Engage build draws (2: tappable blocks, variables and stories). Without it, a phone gets version-1 layouts only.",
+              "description": "The newest layout schema version this Engage build draws (2: tappable blocks, variables and stories; 3: layouts that may hold the optional Question and Reveal blocks). Without it, a phone gets version-1 layouts only.",
               "title": "Clikgate-Layout-Schema"
             },
-            "description": "The newest layout schema version this Engage build draws (2: tappable blocks, variables and stories). Without it, a phone gets version-1 layouts only."
+            "description": "The newest layout schema version this Engage build draws (2: tappable blocks, variables and stories; 3: layouts that may hold the optional Question and Reveal blocks). Without it, a phone gets version-1 layouts only."
+          },
+          {
+            "name": "clikgate-layout-blocks",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The optional blocks this renderer draws, comma-separated: `question`, `reveal` or both, from what the blocks add-on registered. Left out when it draws none. Unknown names and spaces are ignored. A message with a Question or a Reveal block is sent only with `Clikgate-Layout-Schema: 3` and its block listed here.",
+              "title": "Clikgate-Layout-Blocks"
+            },
+            "description": "The optional blocks this renderer draws, comma-separated: `question`, `reveal` or both, from what the blocks add-on registered. Left out when it draws none. Unknown names and spaces are ignored. A message with a Question or a Reveal block is sent only with `Clikgate-Layout-Schema: 3` and its block listed here."
           },
           {
             "name": "if-none-match",
@@ -104131,33 +104167,34 @@
         }
       }
     },
-    "/v1/customer-deletions": {
+    "/v1/customers/export": {
       "post": {
         "tags": [
           "Customer Trail"
         ],
-        "summary": "Delete Customer",
-        "description": "Removes the customer's trail, custom attributes and segment membership (at once; the promise is 30 days, and\n90 days for backups) and keeps a confirmation record without the customer ID.",
-        "operationId": "Delete_Customer_v1_customer_deletions_post",
+        "summary": "Export Customers With Filters",
+        "description": "The Customer Trail CSV of the list as shown: a saved view's filters with the list's own on top, the customer ID\nsearch if any, and the columns in order. A body, so a customer ID never goes in an address. Recorded in the audit\nlog (the filters, and that a customer was searched for; never the customer ID).",
+        "operationId": "Export_Customers_With_Filters_v1_customers_export_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
         "requestBody": {
+          "required": true,
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/DeleteCustomerSchema"
+                "$ref": "#/components/schemas/ExportCustomersSchema"
               }
             }
-          },
-          "required": true
+          }
         },
         "responses": {
-          "201": {
-            "description": "Successful Response",
+          "200": {
+            "description": "The CSV file.",
             "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/CustomerDeletionResponse"
-                }
-              }
+              "text/csv": {}
             }
           },
           "422": {
@@ -104241,21 +104278,14 @@
             }
           }
         },
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ],
         "x-clikgate-auth": "api_key",
         "x-audience": "public",
         "x-clikgate-scopes": {
           "all_of": [
-            "customers:write"
+            "customers:read"
           ]
         }
-      }
-    },
-    "/v1/customers/export": {
+      },
       "get": {
         "tags": [
           "Customer Trail"
@@ -104399,6 +104429,130 @@
         "x-clikgate-scopes": {
           "all_of": [
             "customers:read"
+          ]
+        }
+      }
+    },
+    "/v1/customer-deletions": {
+      "post": {
+        "tags": [
+          "Customer Trail"
+        ],
+        "summary": "Delete Customer",
+        "description": "Removes the customer's trail, custom attributes and segment membership (at once; the promise is 30 days, and\n90 days for backups) and keeps a confirmation record without the customer ID.",
+        "operationId": "Delete_Customer_v1_customer_deletions_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DeleteCustomerSchema"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CustomerDeletionResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation error (also `reserved_domain`, `invalid_url`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request (invalid parameters, mode mismatch, ...)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, invalid or expired credentials",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Missing scope, role, feature or plan (e.g. `insufficient_scope`, `feature_disabled`, `plan_upgrade_required` with `required_plan`, `plan_limit_reached`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Resource not found (or not visible to the caller)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict (duplicate, state conflict, idempotency key reuse; `slug_conflict`, `domain_in_use`, `domain_has_links`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limited (see `Retry-After`); `usage_limit_reached` when a plan meter is used up",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "x-clikgate-auth": "api_key",
+        "x-audience": "public",
+        "x-clikgate-scopes": {
+          "all_of": [
+            "customers:write"
           ]
         }
       }
@@ -105276,8 +105430,9 @@
         "x-clikgate-auth": "api_key",
         "x-audience": "public",
         "x-clikgate-scopes": {
-          "all_of": [
-            "segments:write"
+          "any_of": [
+            "segments:write",
+            "customers:write"
           ]
         }
       }
@@ -105411,8 +105566,9 @@
         "x-clikgate-auth": "api_key",
         "x-audience": "public",
         "x-clikgate-scopes": {
-          "all_of": [
-            "segments:write"
+          "any_of": [
+            "segments:write",
+            "customers:write"
           ]
         }
       },
@@ -105527,8 +105683,9 @@
         "x-clikgate-auth": "api_key",
         "x-audience": "public",
         "x-clikgate-scopes": {
-          "all_of": [
-            "segments:write"
+          "any_of": [
+            "segments:write",
+            "customers:write"
           ]
         }
       }
@@ -106498,8 +106655,9 @@
         "x-clikgate-auth": "api_key",
         "x-audience": "public",
         "x-clikgate-scopes": {
-          "all_of": [
-            "segments:write"
+          "any_of": [
+            "segments:write",
+            "customers:write"
           ]
         }
       }
@@ -106756,8 +106914,9 @@
         "x-clikgate-auth": "api_key",
         "x-audience": "public",
         "x-clikgate-scopes": {
-          "all_of": [
-            "segments:write"
+          "any_of": [
+            "segments:write",
+            "customers:write"
           ]
         }
       },
@@ -106873,8 +107032,9 @@
         "x-clikgate-auth": "api_key",
         "x-audience": "public",
         "x-clikgate-scopes": {
-          "all_of": [
-            "segments:write"
+          "any_of": [
+            "segments:write",
+            "customers:write"
           ]
         }
       }
@@ -107158,6 +107318,141 @@
             "customers:read"
           ]
         }
+      },
+      "post": {
+        "tags": [
+          "Segments"
+        ],
+        "summary": "Add Group Members",
+        "description": "Manual groups only (`409 not_a_manual_group` for a rules segment). Customer IDs not in the Customer Trail are\ncounted in `not_found`.",
+        "operationId": "Add_Group_Members_v1_segments__segment_id__members_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "segment_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^seg_[0-9A-Za-z]{26}$",
+              "title": "Segment Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GroupMembersSchema"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GroupMembersChangeResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation error (also `reserved_domain`, `invalid_url`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request (invalid parameters, mode mismatch, ...)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, invalid or expired credentials",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Missing scope, role, feature or plan (e.g. `insufficient_scope`, `feature_disabled`, `plan_upgrade_required` with `required_plan`, `plan_limit_reached`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Resource not found (or not visible to the caller)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict (duplicate, state conflict, idempotency key reuse; `slug_conflict`, `domain_in_use`, `domain_has_links`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limited (see `Retry-After`); `usage_limit_reached` when a plan meter is used up",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "x-clikgate-auth": "api_key",
+        "x-audience": "public",
+        "x-clikgate-scopes": {
+          "any_of": [
+            "segments:write",
+            "customers:write"
+          ]
+        }
       }
     },
     "/v1/segments/{segment_id}/export": {
@@ -107297,6 +107592,816 @@
         "x-clikgate-scopes": {
           "all_of": [
             "customers:read"
+          ]
+        }
+      }
+    },
+    "/v1/question-answers/lookup": {
+      "post": {
+        "tags": [
+          "Question answers"
+        ],
+        "summary": "Look Up Question Answers",
+        "operationId": "Look_Up_Question_Answers_v1_question_answers_lookup_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LookupAnswersSchema"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QuestionAnswerListResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation error (also `reserved_domain`, `invalid_url`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request (invalid parameters, mode mismatch, ...)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, invalid or expired credentials",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Missing scope, role, feature or plan (e.g. `insufficient_scope`, `feature_disabled`, `plan_upgrade_required` with `required_plan`, `plan_limit_reached`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Resource not found (or not visible to the caller)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict (duplicate, state conflict, idempotency key reuse; `slug_conflict`, `domain_in_use`, `domain_has_links`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limited (see `Retry-After`); `usage_limit_reached` when a plan meter is used up",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "x-clikgate-auth": "api_key",
+        "x-audience": "public",
+        "x-clikgate-scopes": {
+          "all_of": [
+            "customers:read"
+          ]
+        }
+      }
+    },
+    "/v1/question-answers": {
+      "get": {
+        "tags": [
+          "Question answers"
+        ],
+        "summary": "List Question Answers",
+        "description": "Newest first.",
+        "operationId": "List_Question_Answers_v1_question_answers_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "message_id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^iam_[0-9A-Za-z]{26}$",
+              "description": "The message (`iam_\u2026`).",
+              "title": "Message Id"
+            },
+            "description": "The message (`iam_\u2026`)."
+          },
+          {
+            "name": "question_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 40
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Question Id"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 500,
+              "minimum": 1,
+              "default": 100,
+              "title": "Limit"
+            }
+          },
+          {
+            "name": "starting_after",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 300
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Starting After"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QuestionAnswerListResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation error (also `reserved_domain`, `invalid_url`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request (invalid parameters, mode mismatch, ...)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, invalid or expired credentials",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Missing scope, role, feature or plan (e.g. `insufficient_scope`, `feature_disabled`, `plan_upgrade_required` with `required_plan`, `plan_limit_reached`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Resource not found (or not visible to the caller)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict (duplicate, state conflict, idempotency key reuse; `slug_conflict`, `domain_in_use`, `domain_has_links`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limited (see `Retry-After`); `usage_limit_reached` when a plan meter is used up",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "x-clikgate-auth": "api_key",
+        "x-audience": "public",
+        "x-clikgate-scopes": {
+          "all_of": [
+            "customers:read"
+          ]
+        }
+      }
+    },
+    "/v1/question-answers/summary": {
+      "get": {
+        "tags": [
+          "Question answers"
+        ],
+        "summary": "Fetch Question Summary",
+        "description": "Responses, count and share per option, average rating; groups under 10 are \"Fewer than 10\".",
+        "operationId": "Fetch_Question_Summary_v1_question_answers_summary_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "message_id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^iam_[0-9A-Za-z]{26}$",
+              "description": "The message (`iam_\u2026`).",
+              "title": "Message Id"
+            },
+            "description": "The message (`iam_\u2026`)."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QuestionSummaryResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation error (also `reserved_domain`, `invalid_url`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request (invalid parameters, mode mismatch, ...)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, invalid or expired credentials",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Missing scope, role, feature or plan (e.g. `insufficient_scope`, `feature_disabled`, `plan_upgrade_required` with `required_plan`, `plan_limit_reached`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Resource not found (or not visible to the caller)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict (duplicate, state conflict, idempotency key reuse; `slug_conflict`, `domain_in_use`, `domain_has_links`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limited (see `Retry-After`); `usage_limit_reached` when a plan meter is used up",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "x-clikgate-auth": "api_key",
+        "x-audience": "public",
+        "x-clikgate-scopes": {
+          "all_of": [
+            "customers:read"
+          ]
+        }
+      }
+    },
+    "/v1/question-answers/export": {
+      "get": {
+        "tags": [
+          "Question answers"
+        ],
+        "summary": "Export Question Answers",
+        "description": "Recorded in the audit log. The `text` column is filled only for Owners and Admins.",
+        "operationId": "Export_Question_Answers_v1_question_answers_export_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "message_id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^iam_[0-9A-Za-z]{26}$",
+              "description": "The message (`iam_\u2026`).",
+              "title": "Message Id"
+            },
+            "description": "The message (`iam_\u2026`)."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The CSV file.",
+            "content": {
+              "text/csv": {}
+            }
+          },
+          "422": {
+            "description": "Validation error (also `reserved_domain`, `invalid_url`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request (invalid parameters, mode mismatch, ...)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, invalid or expired credentials",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Missing scope, role, feature or plan (e.g. `insufficient_scope`, `feature_disabled`, `plan_upgrade_required` with `required_plan`, `plan_limit_reached`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Resource not found (or not visible to the caller)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict (duplicate, state conflict, idempotency key reuse; `slug_conflict`, `domain_in_use`, `domain_has_links`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limited (see `Retry-After`); `usage_limit_reached` when a plan meter is used up",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "x-clikgate-auth": "api_key",
+        "x-audience": "public",
+        "x-clikgate-scopes": {
+          "all_of": [
+            "customers:read"
+          ]
+        }
+      }
+    },
+    "/v1/customers/tags": {
+      "post": {
+        "tags": [
+          "Customer Trail"
+        ],
+        "summary": "Set Customer Tags",
+        "description": "Tags are shown on the Customer Trail (up to 50 per customer, 40 characters each). Tags that look like an email\naddress, a phone number or another contact detail are refused (`422 tag_not_allowed`).",
+        "operationId": "Set_Customer_Tags_v1_customers_tags_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetTagsSchema"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CustomerResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation error (also `reserved_domain`, `invalid_url`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request (invalid parameters, mode mismatch, ...)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, invalid or expired credentials",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Missing scope, role, feature or plan (e.g. `insufficient_scope`, `feature_disabled`, `plan_upgrade_required` with `required_plan`, `plan_limit_reached`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Resource not found (or not visible to the caller)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict (duplicate, state conflict, idempotency key reuse; `slug_conflict`, `domain_in_use`, `domain_has_links`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limited (see `Retry-After`); `usage_limit_reached` when a plan meter is used up",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "x-clikgate-auth": "api_key",
+        "x-audience": "public",
+        "x-clikgate-scopes": {
+          "any_of": [
+            "segments:write",
+            "customers:write"
+          ]
+        }
+      }
+    },
+    "/v1/segments/{segment_id}/members/remove": {
+      "post": {
+        "tags": [
+          "Segments"
+        ],
+        "summary": "Remove Group Members",
+        "operationId": "Remove_Group_Members_v1_segments__segment_id__members_remove_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "segment_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^seg_[0-9A-Za-z]{26}$",
+              "title": "Segment Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GroupMembersSchema"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GroupMembersChangeResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation error (also `reserved_domain`, `invalid_url`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request (invalid parameters, mode mismatch, ...)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, invalid or expired credentials",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Missing scope, role, feature or plan (e.g. `insufficient_scope`, `feature_disabled`, `plan_upgrade_required` with `required_plan`, `plan_limit_reached`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Resource not found (or not visible to the caller)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict (duplicate, state conflict, idempotency key reuse; `slug_conflict`, `domain_in_use`, `domain_has_links`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limited (see `Retry-After`); `usage_limit_reached` when a plan meter is used up",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "x-clikgate-auth": "api_key",
+        "x-audience": "public",
+        "x-clikgate-scopes": {
+          "any_of": [
+            "segments:write",
+            "customers:write"
           ]
         }
       }
@@ -113681,6 +114786,30 @@
             "title": "Change Pct",
             "description": "Per cent change (`null` when the previous value is 0)"
           },
+          "hidden": {
+            "additionalProperties": {
+              "type": "string",
+              "enum": [
+                "fewer_than_10",
+                "withheld"
+              ]
+            },
+            "type": "object",
+            "title": "Hidden",
+            "description": "Column -> why its value is null: new paying customers of 1 to 9 (`fewer_than_10`, \"Fewer than 10\"), or a number withheld so a small group can't be worked out by subtraction (`withheld`, \"Hidden\"); the cost per new paying customer is hidden with its count."
+          },
+          "previous_hidden": {
+            "additionalProperties": {
+              "type": "string",
+              "enum": [
+                "fewer_than_10",
+                "withheld"
+              ]
+            },
+            "type": "object",
+            "title": "Previous Hidden",
+            "description": "The same for `previous`."
+          },
           "notes": {
             "items": {
               "$ref": "#/components/schemas/AdPlatformNote"
@@ -118929,18 +120058,34 @@
             ],
             "title": "Description"
           },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "rules",
+              "manual"
+            ],
+            "title": "Kind",
+            "description": "`rules` (default): members follow the rules. `manual`: a group you add people to.",
+            "default": "rules"
+          },
           "rules": {
-            "additionalProperties": true,
-            "type": "object",
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Rules",
-            "description": "{\"match\": \"all\" | \"any\", \"conditions\": [...]} with groups one level deep and up to 30 conditions; see the Segments guide for every condition type."
+            "description": "{\"match\": \"all\" | \"any\", \"conditions\": [...]} with groups one level deep and up to 30 conditions; see the Segments guide for every condition type. Required for `rules`; not allowed for `manual`."
           }
         },
         "additionalProperties": false,
         "type": "object",
         "required": [
-          "name",
-          "rules"
+          "name"
         ],
         "title": "AddSegmentSchema"
       },
@@ -121810,6 +122955,70 @@
         ],
         "title": "AnnouncementStatus",
         "description": "`draft` is stored; `scheduled`, `published` and `expired` follow from `publish_at` and\n`expires_at` once the business publishes (see `announcement_service.status_of`)."
+      },
+      "AnonymousQuestionResult": {
+        "properties": {
+          "responses": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Responses",
+            "description": "Anonymous answers given (not skipped); null when fewer than 10."
+          },
+          "responses_text": {
+            "type": "string",
+            "title": "Responses Text"
+          },
+          "responses_withheld": {
+            "type": "boolean",
+            "title": "Responses Withheld",
+            "description": "`responses` is hidden (\"Hidden\") only so that a count of 1 to 9 can't be worked out by subtraction.",
+            "default": false
+          },
+          "skipped": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Skipped",
+            "description": "Anonymous skips; null when fewer than 10."
+          },
+          "options": {
+            "items": {
+              "$ref": "#/components/schemas/OptionResult"
+            },
+            "type": "array",
+            "title": "Options",
+            "description": "Choice questions: count and share of the anonymous answers."
+          },
+          "ratings": {
+            "items": {
+              "$ref": "#/components/schemas/OptionResult"
+            },
+            "type": "array",
+            "title": "Ratings",
+            "description": "Rating questions: count and share per rating, as option_id 1-5."
+          }
+        },
+        "type": "object",
+        "required": [
+          "responses",
+          "responses_text",
+          "skipped",
+          "options",
+          "ratings"
+        ],
+        "title": "AnonymousQuestionResult",
+        "description": "Answers from people Clikgate doesn't know (an installation never identified, a visit without consent): totals\nonly, never their words. Separate from the identified numbers above, so nothing is counted twice."
       },
       "AnonymousSignupEventSchema": {
         "properties": {
@@ -132554,7 +133763,8 @@
             "anyOf": [
               {
                 "items": {
-                  "type": "string"
+                  "type": "string",
+                  "pattern": "^rfr_[0-9A-Za-z]{26}$"
                 },
                 "type": "array",
                 "maxItems": 50
@@ -133017,6 +134227,20 @@
             ],
             "title": "Attributes"
           },
+          "tags": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tags"
+          },
           "livemode": {
             "type": "boolean",
             "title": "Livemode"
@@ -133053,7 +134277,8 @@
           "day": {
             "type": "string",
             "format": "date",
-            "title": "Day"
+            "title": "Day",
+            "description": "The day in the organisation's time zone (its `timezone` setting; UTC when unset)."
           },
           "source": {
             "type": "string",
@@ -136852,8 +138077,16 @@
             "title": "Goals"
           },
           "new_paying_customers": {
-            "type": "integer",
-            "title": "New Paying Customers"
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "New Paying Customers",
+            "description": "A count of people; null when 1 to 9 (shown as \"Fewer than 10\")."
           },
           "confirmed_revenue_minor": {
             "type": "integer",
@@ -137956,6 +139189,37 @@
               }
             ],
             "title": "Change Pct"
+          },
+          "hidden": {
+            "additionalProperties": {
+              "type": "string",
+              "enum": [
+                "fewer_than_10",
+                "withheld"
+              ]
+            },
+            "type": "object",
+            "title": "Hidden",
+            "description": "Column id -> why its value is null: a group of 1 to 9 people (`fewer_than_10`, \"Fewer than 10\") or a number withheld so a small group can't be worked out by subtraction (`withheld`, \"Hidden\")."
+          },
+          "previous_hidden": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "string",
+                  "enum": [
+                    "fewer_than_10",
+                    "withheld"
+                  ]
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Previous Hidden",
+            "description": "The same for `previous` (comparison)."
           }
         },
         "type": "object",
@@ -138066,6 +139330,37 @@
             ],
             "title": "Change Pct"
           },
+          "hidden": {
+            "additionalProperties": {
+              "type": "string",
+              "enum": [
+                "fewer_than_10",
+                "withheld"
+              ]
+            },
+            "type": "object",
+            "title": "Hidden",
+            "description": "Column id -> why its value is null: a group of 1 to 9 people (`fewer_than_10`, \"Fewer than 10\") or a number withheld so a small group can't be worked out by subtraction (`withheld`, \"Hidden\")."
+          },
+          "previous_hidden": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "string",
+                  "enum": [
+                    "fewer_than_10",
+                    "withheld"
+                  ]
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Previous Hidden",
+            "description": "The same for `previous` (comparison)."
+          },
           "level": {
             "type": "integer",
             "title": "Level"
@@ -138119,6 +139414,36 @@
               }
             ],
             "title": "Change Pct"
+          },
+          "hidden": {
+            "additionalProperties": {
+              "type": "string",
+              "enum": [
+                "fewer_than_10",
+                "withheld"
+              ]
+            },
+            "type": "object",
+            "title": "Hidden",
+            "description": "Column id -> `withheld` when a people total is hidden to protect a group."
+          },
+          "previous_hidden": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "string",
+                  "enum": [
+                    "fewer_than_10",
+                    "withheld"
+                  ]
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Previous Hidden"
           }
         },
         "type": "object",
@@ -138290,6 +139615,61 @@
           "from": "2026-10-01T00:00:00Z",
           "to": "2026-10-20T00:00:00Z"
         }
+      },
+      "ExportCustomersSchema": {
+        "properties": {
+          "customer_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 128,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Customer Id",
+            "description": "The search, if any (exact)."
+          },
+          "filters": {
+            "$ref": "#/components/schemas/CustomerFilters"
+          },
+          "view_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^ctv_[0-9A-Za-z]{26}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "View Id",
+            "description": "Start from a saved view."
+          },
+          "columns": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array",
+                "maxItems": 30,
+                "minItems": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Columns",
+            "description": "Export columns in order (default: the standard set)."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "ExportCustomersSchema",
+        "description": "The CSV of exactly what the Customer Trail list shows: its filters (on top of a saved view's, like the search),\nthe customer ID search if any, and the columns in order. A body, so the customer ID never goes in an address."
       },
       "ExportDelivery": {
         "type": "string",
@@ -143415,6 +144795,83 @@
         ],
         "title": "GroupInfoResponse"
       },
+      "GroupMembersChangeResponse": {
+        "properties": {
+          "object": {
+            "type": "string",
+            "const": "group_members_change",
+            "title": "Object",
+            "default": "group_members_change"
+          },
+          "changed": {
+            "type": "integer",
+            "title": "Changed",
+            "description": "Added (or removed) now."
+          },
+          "unchanged": {
+            "type": "integer",
+            "title": "Unchanged",
+            "description": "Already in the group (or not in it)."
+          },
+          "not_found": {
+            "type": "integer",
+            "title": "Not Found",
+            "description": "No customer with that ID in the Customer Trail."
+          },
+          "size": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Size",
+            "description": "Members now; null when fewer than 10."
+          },
+          "size_text": {
+            "type": "string",
+            "title": "Size Text"
+          },
+          "livemode": {
+            "type": "boolean",
+            "title": "Livemode",
+            "description": "true for live-environment data, false for test mode."
+          }
+        },
+        "type": "object",
+        "required": [
+          "changed",
+          "unchanged",
+          "not_found",
+          "size",
+          "size_text",
+          "livemode"
+        ],
+        "title": "GroupMembersChangeResponse"
+      },
+      "GroupMembersSchema": {
+        "properties": {
+          "customer_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "maxItems": 1000,
+            "minItems": 1,
+            "title": "Customer Ids",
+            "description": "Your own customer IDs, exactly as identify() sent them."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "customer_ids"
+        ],
+        "title": "GroupMembersSchema",
+        "description": "Customer IDs to add to (or remove from) a manual group."
+      },
       "HashedIdentifiersNoticeResponse": {
         "properties": {
           "object": {
@@ -145256,6 +146713,18 @@
             "type": "object",
             "title": "Content"
           },
+          "needs_blocks": {
+            "items": {
+              "type": "string",
+              "enum": [
+                "question",
+                "reveal"
+              ]
+            },
+            "type": "array",
+            "title": "Needs Blocks",
+            "description": "The optional blocks the message (its layout or any A/B version's) holds, `question` before `reveal`; empty for a message without one. Only Engage builds and websites with the blocks add-on that declare them in `Clikgate-Layout-Blocks` are sent the message. Publishing stores it with the version."
+          },
           "translations": {
             "additionalProperties": {
               "additionalProperties": {
@@ -145582,6 +147051,14 @@
           "livemode": {
             "type": "boolean",
             "title": "Livemode"
+          },
+          "used_in_flows": {
+            "items": {
+              "$ref": "#/components/schemas/UsedInFlowResponse"
+            },
+            "type": "array",
+            "title": "Used In Flows",
+            "description": "Flows (not archived) whose live or draft version shows it, sorted by name."
           }
         },
         "type": "object",
@@ -145853,6 +147330,14 @@
               }
             ],
             "description": "One story only."
+          },
+          "questions": {
+            "items": {
+              "$ref": "#/components/schemas/QuestionResultResponse"
+            },
+            "type": "array",
+            "title": "Questions",
+            "description": "One message with a Question block only: each question, in order."
           },
           "livemode": {
             "type": "boolean",
@@ -153794,6 +155279,42 @@
         "title": "LooksLikeInfo",
         "description": "\"Looks like\": a new name close to an existing goal or alias (never merged automatically)."
       },
+      "LookupAnswersSchema": {
+        "properties": {
+          "customer_id": {
+            "type": "string",
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Customer Id"
+          },
+          "message_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^iam_[0-9A-Za-z]{26}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Message Id"
+          },
+          "limit": {
+            "type": "integer",
+            "maximum": 500.0,
+            "minimum": 1.0,
+            "title": "Limit",
+            "default": 100
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "customer_id"
+        ],
+        "title": "LookupAnswersSchema",
+        "description": "A customer's answers (the customer ID goes in the body, never in a URL)."
+      },
       "LookupCustomerSchema": {
         "properties": {
           "customer_id": {
@@ -154708,8 +156229,16 @@
             "title": "Goals"
           },
           "new_paying_customers": {
-            "type": "integer",
-            "title": "New Paying Customers"
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "New Paying Customers",
+            "description": "A count of people; null when 1 to 9 (shown as \"Fewer than 10\")."
           },
           "confirmed_revenue_minor": {
             "type": "integer",
@@ -155348,12 +156877,40 @@
       "MovementCounts": {
         "properties": {
           "joined": {
-            "type": "integer",
-            "title": "Joined"
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Joined",
+            "description": "A count of people; null when 1 to 9 (shown as \"Fewer than 10\")."
           },
           "left": {
-            "type": "integer",
-            "title": "Left"
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Left",
+            "description": "A count of people; null when 1 to 9 (shown as \"Fewer than 10\")."
+          },
+          "withheld": {
+            "items": {
+              "type": "string",
+              "enum": [
+                "joined",
+                "left"
+              ]
+            },
+            "type": "array",
+            "title": "Withheld",
+            "description": "Counts hidden (null, shown as \"Hidden\") only so that a hidden count of 1 to 9, or a segment size under 10, can't be worked out from them; they may be 10 or more."
           }
         },
         "type": "object",
@@ -155361,7 +156918,8 @@
           "joined",
           "left"
         ],
-        "title": "MovementCounts"
+        "title": "MovementCounts",
+        "description": "Customers who joined and left in the window; 1 to 9 is null (shown as \"Fewer than 10\")."
       },
       "NameMode": {
         "type": "string",
@@ -157190,6 +158748,57 @@
           "opt_out"
         ],
         "title": "OptOutResponse"
+      },
+      "OptionResult": {
+        "properties": {
+          "option_id": {
+            "type": "string",
+            "title": "Option Id"
+          },
+          "count": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Count",
+            "description": "Null when fewer than 10."
+          },
+          "count_text": {
+            "type": "string",
+            "title": "Count Text",
+            "description": "\"1,204\" or \"Fewer than 10\"."
+          },
+          "share": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Share",
+            "description": "Share of the question's responses, 0 to 1; null when fewer than 10."
+          },
+          "withheld": {
+            "type": "boolean",
+            "title": "Withheld",
+            "description": "Hidden (null `count`, `count_text` \"Hidden\") only so that a count of 1 to 9 can't be worked out by subtraction; it may be 10 or more.",
+            "default": false
+          }
+        },
+        "type": "object",
+        "required": [
+          "option_id",
+          "count",
+          "count_text",
+          "share"
+        ],
+        "title": "OptionResult"
       },
       "OrganizationCountriesResponse": {
         "properties": {
@@ -167665,6 +169274,159 @@
         "title": "QualificationStep",
         "description": "A step is a counted goal of the referee's install,\n`{\"goal\": \"first_deposit\", \"within_days\": 30, \"min_value\": \"5000\", \"currency\": \"NGN\"}`, or\n`{\"identify\": true}` (identifying with a customer ID that is new). Steps on event names and property filters no\nlonger exist."
       },
+      "QuestionAnswerListResponse": {
+        "properties": {
+          "object": {
+            "type": "string",
+            "const": "list",
+            "title": "Object",
+            "default": "list"
+          },
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/QuestionAnswerResponse"
+            },
+            "type": "array",
+            "title": "Data"
+          },
+          "has_more": {
+            "type": "boolean",
+            "title": "Has More"
+          },
+          "next_cursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Cursor"
+          }
+        },
+        "type": "object",
+        "required": [
+          "data",
+          "has_more",
+          "next_cursor"
+        ],
+        "title": "QuestionAnswerListResponse"
+      },
+      "QuestionAnswerResponse": {
+        "properties": {
+          "object": {
+            "type": "string",
+            "const": "question_answer",
+            "title": "Object",
+            "default": "question_answer"
+          },
+          "id": {
+            "type": "string",
+            "title": "Id",
+            "description": "`qan_\u2026`"
+          },
+          "message_id": {
+            "type": "string",
+            "title": "Message Id"
+          },
+          "question_id": {
+            "type": "string",
+            "title": "Question Id",
+            "description": "The question block's ID inside the message."
+          },
+          "option_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Option Ids",
+            "description": "Chosen options (single or multiple choice); empty otherwise."
+          },
+          "rating": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rating",
+            "description": "1 to 5 for a rating question."
+          },
+          "text": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Text",
+            "description": "A short-text answer, masked (`[phone]`, `[email]`, `[number]`). Null when not allowed."
+          },
+          "skipped": {
+            "type": "boolean",
+            "title": "Skipped",
+            "description": "The person skipped this (optional) question.",
+            "default": false
+          },
+          "channel": {
+            "type": "string",
+            "enum": [
+              "inapp",
+              "web"
+            ],
+            "title": "Channel"
+          },
+          "customer": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Customer",
+            "description": "The Customer Trail id (`ctm_`) when the person has one."
+          },
+          "customer_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Customer Id",
+            "description": "Null for anonymous people and in private mode."
+          },
+          "answered_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Answered At"
+          },
+          "livemode": {
+            "type": "boolean",
+            "title": "Livemode"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "message_id",
+          "question_id",
+          "option_ids",
+          "channel",
+          "answered_at",
+          "livemode"
+        ],
+        "title": "QuestionAnswerResponse"
+      },
       "QuestionInfoResponse": {
         "properties": {
           "id": {
@@ -167756,6 +169518,390 @@
           "livemode"
         ],
         "title": "QuestionInfoResponse"
+      },
+      "QuestionOptionResultResponse": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Label",
+            "description": "The option's words in the message's default language."
+          },
+          "answers": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Answers",
+            "description": "A count of people; null when 1 to 9 (shown as \"Fewer than 10\")."
+          },
+          "share": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Share",
+            "description": "Share of the people who answered the question (not skipped); null when `answers` is null."
+          },
+          "anonymous_answers": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Anonymous Answers",
+            "description": "Anonymous answers: the part of `answers` from people Clikgate doesn't know (not added to it). Null when it or the rest is 1 to 9."
+          },
+          "withheld": {
+            "type": "boolean",
+            "title": "Withheld",
+            "description": "Hidden (null `answers`, shown as \"Hidden\") only so that a hidden option of 1 to 9 can't be worked out by subtraction; it may be 10 or more.",
+            "default": false
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "label",
+          "answers",
+          "share"
+        ],
+        "title": "QuestionOptionResultResponse"
+      },
+      "QuestionResult": {
+        "properties": {
+          "question_id": {
+            "type": "string",
+            "title": "Question Id"
+          },
+          "responses": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Responses",
+            "description": "People who answered (not skipped); null when fewer than 10."
+          },
+          "responses_text": {
+            "type": "string",
+            "title": "Responses Text"
+          },
+          "responses_withheld": {
+            "type": "boolean",
+            "title": "Responses Withheld",
+            "description": "`responses` is hidden (\"Hidden\") only so that an option or rating of 1 to 9 can't be worked out by subtraction.",
+            "default": false
+          },
+          "skipped": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Skipped",
+            "description": "People who skipped it; null when fewer than 10."
+          },
+          "options": {
+            "items": {
+              "$ref": "#/components/schemas/OptionResult"
+            },
+            "type": "array",
+            "title": "Options",
+            "description": "Choice questions: count and share per option."
+          },
+          "average_rating": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Average Rating",
+            "description": "Rating questions, when 10 or more answered."
+          },
+          "ratings": {
+            "items": {
+              "$ref": "#/components/schemas/OptionResult"
+            },
+            "type": "array",
+            "title": "Ratings",
+            "description": "Rating questions: count and share per rating, as option_id 1-5."
+          },
+          "text_answers": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Text Answers",
+            "description": "Short-text questions: answers with text; null when fewer than 10."
+          },
+          "anonymous": {
+            "$ref": "#/components/schemas/AnonymousQuestionResult",
+            "description": "Anonymous answers, as totals only."
+          }
+        },
+        "type": "object",
+        "required": [
+          "question_id",
+          "responses",
+          "responses_text",
+          "skipped",
+          "options",
+          "average_rating",
+          "ratings",
+          "text_answers",
+          "anonymous"
+        ],
+        "title": "QuestionResult"
+      },
+      "QuestionResultResponse": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "single_choice",
+              "multiple_choice",
+              "rating",
+              "short_text"
+            ],
+            "title": "Kind"
+          },
+          "label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Label",
+            "description": "The question's words in the message's default language."
+          },
+          "answered": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Answered",
+            "description": "Answers given (not skipped); for short text, how many people wrote one. Null when 1 to 9."
+          },
+          "skipped": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Skipped",
+            "description": "A count of people; null when 1 to 9 (shown as \"Fewer than 10\")."
+          },
+          "options": {
+            "items": {
+              "$ref": "#/components/schemas/QuestionOptionResultResponse"
+            },
+            "type": "array",
+            "title": "Options"
+          },
+          "ratings": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "A count of people; null when 1 to 9 (shown as \"Fewer than 10\")."
+            },
+            "type": "object",
+            "title": "Ratings",
+            "description": "Ratings \"1\" to \"5\" and how many gave each (null when 1 to 9)."
+          },
+          "average_rating": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Average Rating",
+            "description": "When 10 or more people gave a rating."
+          },
+          "anonymous_answered": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Anonymous Answered",
+            "description": "Anonymous answers: the part of `answered` from people Clikgate doesn't know (installations never identified), as totals only. Null when it or the rest is 1 to 9."
+          },
+          "anonymous_skipped": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Anonymous Skipped",
+            "description": "The part of `skipped` that is anonymous; null when it or the rest is 1 to 9."
+          },
+          "anonymous_ratings": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "A count of people; null when 1 to 9 (shown as \"Fewer than 10\")."
+            },
+            "type": "object",
+            "title": "Anonymous Ratings",
+            "description": "The anonymous part of each rating \"1\" to \"5\" (same rule)."
+          },
+          "answered_withheld": {
+            "type": "boolean",
+            "title": "Answered Withheld",
+            "description": "`answered` is hidden (null, shown as \"Hidden\") only so that a hidden option or rating of 1 to 9 can't be worked out by subtraction.",
+            "default": false
+          },
+          "ratings_withheld": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Ratings Withheld",
+            "description": "Ratings hidden (null, shown as \"Hidden\") only so that a hidden rating of 1 to 9 can't be worked out by subtraction."
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "kind",
+          "label",
+          "answered",
+          "skipped"
+        ],
+        "title": "QuestionResultResponse",
+        "description": "One question's answers. A short answer's words are never in results."
+      },
+      "QuestionSummaryResponse": {
+        "properties": {
+          "object": {
+            "type": "string",
+            "const": "question_summary",
+            "title": "Object",
+            "default": "question_summary"
+          },
+          "message_id": {
+            "type": "string",
+            "title": "Message Id"
+          },
+          "people": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "People",
+            "description": "People who answered at least one question; null when fewer than 10."
+          },
+          "people_text": {
+            "type": "string",
+            "title": "People Text"
+          },
+          "questions": {
+            "items": {
+              "$ref": "#/components/schemas/QuestionResult"
+            },
+            "type": "array",
+            "title": "Questions"
+          },
+          "anonymous_reveals": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Anonymous Reveals",
+            "description": "Reveals by people Clikgate doesn't know; null when 1 to 9."
+          },
+          "livemode": {
+            "type": "boolean",
+            "title": "Livemode"
+          }
+        },
+        "type": "object",
+        "required": [
+          "message_id",
+          "people",
+          "people_text",
+          "questions",
+          "livemode"
+        ],
+        "title": "QuestionSummaryResponse"
       },
       "ReadOnlyCredentialSchema": {
         "properties": {
@@ -170580,8 +172726,16 @@
             "title": "Views"
           },
           "unique_people": {
-            "type": "integer",
-            "title": "Unique People"
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unique People",
+            "description": "A count of people; null when 1 to 9 (shown as \"Fewer than 10\")."
           },
           "taps": {
             "type": "integer",
@@ -170607,12 +172761,43 @@
             "title": "Goals"
           },
           "new_paying_customers": {
-            "type": "integer",
-            "title": "New Paying Customers"
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "New Paying Customers",
+            "description": "A count of people; null when 1 to 9 (shown as \"Fewer than 10\")."
           },
           "confirmed_revenue_minor": {
             "type": "integer",
             "title": "Confirmed Revenue Minor"
+          },
+          "reveals": {
+            "type": "integer",
+            "title": "Reveals",
+            "default": 0
+          },
+          "codes_copied": {
+            "type": "integer",
+            "title": "Codes Copied",
+            "default": 0
+          },
+          "answered_people": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Answered People",
+            "description": "A count of people; null when 1 to 9 (shown as \"Fewer than 10\").",
+            "default": 0
           }
         },
         "type": "object",
@@ -170636,8 +172821,16 @@
             "title": "Views"
           },
           "unique_people": {
-            "type": "integer",
-            "title": "Unique People"
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unique People",
+            "description": "A count of people; null when 1 to 9 (shown as \"Fewer than 10\")."
           },
           "taps": {
             "type": "integer",
@@ -170663,8 +172856,16 @@
             "title": "Goals"
           },
           "new_paying_customers": {
-            "type": "integer",
-            "title": "New Paying Customers"
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "New Paying Customers",
+            "description": "A count of people; null when 1 to 9 (shown as \"Fewer than 10\")."
           },
           "confirmed_revenue_minor": {
             "type": "integer",
@@ -170682,9 +172883,16 @@
             "title": "Currency"
           },
           "seen_before_paying": {
-            "type": "integer",
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Seen Before Paying",
-            "description": "People who saw the message and later paid without tapping it (never counted as caused by it)."
+            "description": "People who saw the message and later paid without tapping it (never counted as caused by it); null when 1 to 9."
           },
           "dismissals_by_reason": {
             "additionalProperties": {
@@ -170704,7 +172912,44 @@
             },
             "type": "object",
             "title": "Render Skipped By Reason",
-            "description": "Skips by the shared skip reasons (anything an app sent outside the list is `other`). Layout refusals appear under their rulebook names (image_size, text_too_long, too_many_lines, frame_too_tall, box_out_of_bounds), and from older SDKs as invalid_layout or limit_exceeded."
+            "description": "Skips by the shared skip reasons (anything an app sent outside the list is `other`). Layout refusals appear under their rulebook names (image_size, text_too_long, too_many_lines, frame_too_tall, box_out_of_bounds, block_not_drawn), and from older SDKs as invalid_layout or limit_exceeded."
+          },
+          "reveals": {
+            "type": "integer",
+            "title": "Reveals",
+            "description": "People who revealed a Reveal block (once per phone).",
+            "default": 0
+          },
+          "reveal_rate": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reveal Rate",
+            "description": "Reveals per person who saw the message; null when `unique_people` is null."
+          },
+          "codes_copied": {
+            "type": "integer",
+            "title": "Codes Copied",
+            "description": "Revealed codes copied (the first copy in each showing).",
+            "default": 0
+          },
+          "answered_people": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Answered People",
+            "description": "People who submitted a Question block's answers; null when 1 to 9.",
+            "default": 0
           }
         },
         "type": "object",
@@ -170721,7 +172966,8 @@
           "seen_before_paying",
           "render_skipped"
         ],
-        "title": "ResultTotalsResponse"
+        "title": "ResultTotalsResponse",
+        "description": "People counts of 1 to 9 are null (\u201cFewer than 10\u201d), and so is a rate that would give one back."
       },
       "RetentionCohort": {
         "properties": {
@@ -174387,10 +176633,13 @@
               "inapp_slide_view",
               "inapp_story_part_view",
               "inapp_story_close",
-              "inapp_story_complete"
+              "inapp_story_complete",
+              "inapp_question_answered",
+              "inapp_reveal",
+              "inapp_code_copied"
             ],
             "title": "Type",
-            "description": "Opening a story is one `inapp_view` (charged as any view); `inapp_story_part_view` (a part on screen, `slide_id` = the part), `inapp_story_close` (`slide_id` = the part the person closed on) and `inapp_story_complete` (watched to the end) are free."
+            "description": "Opening a story is one `inapp_view` (charged as any view); `inapp_story_part_view` (a part on screen, `slide_id` = the part), `inapp_story_close` (`slide_id` = the part the person closed on) and `inapp_story_complete` (watched to the end) are free. So are the blocks' events: `inapp_question_answered` (one per question at the final Submit, in the questions' order: `question_id` and exactly one of `option_ids`, `rating`, `text` or `skipped: true`), `inapp_reveal` (the tap that reveals, once per message on a phone) and `inapp_code_copied` (the first copy in each showing, `block_id` = the code's block id). An answer that doesn't match the published message's questions is dropped (that event only)."
           },
           "message_id": {
             "type": "string",
@@ -174482,7 +176731,7 @@
               }
             ],
             "title": "Detail",
-            "description": "For signature_invalid: malformed, unknown_key, key_revoked, wrong_mode, bad_signature, wrong_app, wrong_device (a preview meant for another phone), expired or older_version (anything else is stored as other)."
+            "description": "For signature_invalid: malformed, unknown_key, key_revoked, wrong_mode, bad_signature, wrong_app, wrong_device (a preview meant for another phone), expired or older_version (anything else is stored as other). For block_not_drawn: the block's type, question or reveal."
           },
           "reason": {
             "anyOf": [
@@ -174495,7 +176744,7 @@
               }
             ],
             "title": "Reason",
-            "description": "For inapp_render_skipped, one of the shared skip reasons; anything else is counted as `other`. Layout refusals are named as the layout rulebook names them: image_size, text_too_long, too_many_lines, frame_too_tall or box_out_of_bounds (older SDKs send invalid_layout or limit_exceeded, which still count)."
+            "description": "For inapp_render_skipped, one of the shared skip reasons; anything else is counted as `other`. Layout refusals are named as the layout rulebook names them: image_size, text_too_long, too_many_lines, frame_too_tall or box_out_of_bounds (older SDKs send invalid_layout or limit_exceeded, which still count). A Question or a Reveal block the renderer doesn't draw is block_not_drawn, with `detail` the block's type."
           },
           "language": {
             "anyOf": [
@@ -174560,6 +176809,99 @@
             "type": "string",
             "format": "date-time",
             "title": "Occurred At"
+          },
+          "grant_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^fgr_[0-9A-Za-z]{26}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Grant Id",
+            "description": "The flow's grant (`fgr_\u2026`) when the manifest entry carried one, on every event of that showing."
+          },
+          "question_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 200
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Question Id",
+            "description": "inapp_question_answered: the question."
+          },
+          "option_ids": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string",
+                  "maxLength": 200
+                },
+                "type": "array",
+                "maxItems": 100
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Option Ids",
+            "description": "inapp_question_answered (single or multiple choice): the chosen option ids, in the options' order."
+          },
+          "rating": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rating",
+            "description": "inapp_question_answered (rating): 1 to 5."
+          },
+          "text": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 4000
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Text",
+            "description": "inapp_question_answered (short text): the answer, trimmed, at most the question's `max_length` characters. Masked before it is stored, never logged, never in a webhook unless the organisation turns that on."
+          },
+          "skipped": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Skipped",
+            "description": "inapp_question_answered: true for an optional question that was skipped."
+          },
+          "block_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 200
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Block Id",
+            "description": "inapp_code_copied: the code's block id."
           }
         },
         "additionalProperties": false,
@@ -176557,7 +178899,7 @@
             },
             "type": "array",
             "title": "Sample",
-            "description": "Up to 10 members, newest first."
+            "description": "Up to 10 members, newest first; empty when the segment has fewer than 10 (no member is shown)."
           },
           "where_used": {
             "$ref": "#/components/schemas/WhereUsed"
@@ -176625,10 +178967,21 @@
             ],
             "title": "Description"
           },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "rules",
+              "manual"
+            ],
+            "title": "Kind",
+            "description": "`manual`: a group people are added to by hand, by the API or by a flow step.",
+            "default": "rules"
+          },
           "rules": {
             "additionalProperties": true,
             "type": "object",
-            "title": "Rules"
+            "title": "Rules",
+            "description": "Empty for a manual group."
           },
           "ready_made": {
             "anyOf": [
@@ -176974,6 +179327,41 @@
           "consent_confirmed": true,
           "matching_mode": "click_id_and_hashed"
         }
+      },
+      "SetTagsSchema": {
+        "properties": {
+          "customer_id": {
+            "type": "string",
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Customer Id",
+            "description": "Your own customer ID, exactly as identify() sent it."
+          },
+          "add": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "maxItems": 20,
+            "title": "Add",
+            "description": "Up to 40 characters each; letters, digits, spaces, `-_.:`."
+          },
+          "remove": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "maxItems": 20,
+            "title": "Remove"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "customer_id"
+        ],
+        "title": "SetTagsSchema",
+        "description": "Add or remove tags (up to 50 per customer). Tags that look like contact details are refused."
       },
       "SetUpGoalInfo": {
         "properties": {
@@ -179777,8 +182165,16 @@
             "title": "Goals"
           },
           "new_paying_customers": {
-            "type": "integer",
-            "title": "New Paying Customers"
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "New Paying Customers",
+            "description": "A count of people; null when 1 to 9 (shown as \"Fewer than 10\")."
           },
           "confirmed_revenue_minor": {
             "type": "integer",
@@ -188720,6 +191116,25 @@
         ],
         "title": "UsageInfoResponse"
       },
+      "UsedInFlowResponse": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name"
+        ],
+        "title": "UsedInFlowResponse",
+        "description": "A flow that shows a message: enough to name it and link to it."
+      },
       "ValueBand": {
         "type": "string",
         "enum": [
@@ -188916,8 +191331,16 @@
             "title": "Name"
           },
           "people": {
-            "type": "integer",
-            "title": "People"
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "People",
+            "description": "A count of people; null when 1 to 9 (shown as \"Fewer than 10\")."
           },
           "views": {
             "type": "integer",
@@ -188927,13 +191350,39 @@
             "type": "integer",
             "title": "Taps"
           },
+          "reveals": {
+            "type": "integer",
+            "title": "Reveals",
+            "default": 0
+          },
+          "answered_people": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Answered People",
+            "description": "A count of people; null when 1 to 9 (shown as \"Fewer than 10\").",
+            "default": 0
+          },
           "goals": {
             "type": "integer",
             "title": "Goals"
           },
           "new_paying_customers": {
-            "type": "integer",
-            "title": "New Paying Customers"
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "New Paying Customers",
+            "description": "A count of people; null when 1 to 9 (shown as \"Fewer than 10\")."
           },
           "conversion_rate": {
             "anyOf": [
@@ -188944,7 +191393,8 @@
                 "type": "null"
               }
             ],
-            "title": "Conversion Rate"
+            "title": "Conversion Rate",
+            "description": "Null when `people` is null."
           }
         },
         "type": "object",
@@ -190334,6 +192784,12 @@
         "properties": {
           "status": {
             "type": "string",
+            "enum": [
+              "not_enough_data",
+              "likely_better",
+              "no_clear_difference",
+              "single_version"
+            ],
             "title": "Status"
           },
           "message": {
@@ -210375,6 +212831,9 @@
       "name": "Segments"
     },
     {
+      "name": "Question answers"
+    },
+    {
       "name": "SDK protocol: Snippet",
       "description": "> **Use the Clikgate SDK instead.** These endpoints are documented for platforms we don't have an SDK for yet. The SDKs handle install IDs, retries, offline queues, consent, deep link timing and fraud checks for you; calling these endpoints yourself can count installs wrongly, miss attribution, or get your app's traffic flagged as suspicious. Use an `cg_sdk_test_*` key until your integration passes \"See it live\".\n>\n> [See the SDKs](/docs/sdks) \u00b7 [Request an SDK](/docs/sdks#request-an-sdk)",
       "x-sdk-protocol": true
@@ -210485,7 +212944,8 @@
         "In-App Messages",
         "Message Signing",
         "Customer Trail",
-        "Segments"
+        "Segments",
+        "Question answers"
       ]
     },
     {
