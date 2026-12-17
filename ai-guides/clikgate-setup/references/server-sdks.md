@@ -161,7 +161,7 @@ for await (const m of clikgate.websiteMessages.list({ q: 'spring', status: 'live
 
 ### Uninstalls reported by your server and cart events from your server (2.2.0+)
 
-Only when the user asks for it. If the app's server already sends pushes with its own Apple push key and Firebase service account, it can report uninstalls itself, so Clikgate never needs the push keys or device tokens (the recommended route for uninstall tracking). Switch the route on in the dashboard (Connect › Apps › the app › Uninstall tracking) or from the server with `clikgate.installations.updateUninstallTracking`.
+Only when the user asks for it. If the app's server already sends pushes with its own Apple push key and Firebase service account, it can report uninstalls itself, so Clikgate never needs the push keys or device tokens (the recommended route for uninstall tracking). Switch the route on in the dashboard (Connect › Apps › the app › Uninstall tracking and push) or from the server with the client's `installations.updateUninstallTracking`.
 
 ```ts
 // Uninstall tracking on, reported by this server; Clikgate's own silent pushes off ('follow_keys': on while the app has push keys)
