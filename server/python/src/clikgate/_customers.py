@@ -10,6 +10,7 @@ from datetime import date, datetime
 from typing import Any, AsyncIterator, Dict, Iterator, Mapping, Optional, Sequence, Union, cast
 
 from ._core import AsyncCore, Core
+from ._enums import ExportColumn
 from ._errors import local_error
 from ._http import ApiRequest, RawResponse, RequestOptions, encode_path_segment, format_date, require_id
 from ._models import (
@@ -27,6 +28,7 @@ from ._models import (
     SegmentMember,
     SegmentMemberPage,
     SegmentSummary,
+    TagList,
 )
 
 __all__ = ["AsyncCustomers", "AsyncQuestionAnswers", "AsyncSegments", "Customers", "QuestionAnswers", "Segments"]
@@ -102,9 +104,10 @@ def _export(
     customer_id: Optional[str],
     filters: Optional[Mapping[str, Any]],
     view_id: Optional[str],
-    columns: Optional[Sequence[str]],
+    columns: Optional[Sequence[Union[ExportColumn, str]]],
 ) -> ApiRequest:
-    body = _defined(customer_id=customer_id, filters=_filters(filters), view_id=view_id, columns=None if columns is None else list(columns))
+    cols = None if columns is None else [c.value if isinstance(c, ExportColumn) else c for c in columns]
+    body = _defined(customer_id=customer_id, filters=_filters(filters), view_id=view_id, columns=cols)
     return ApiRequest("POST", "/v1/customers/export", body=body, raw=True)
 
 
@@ -157,8 +160,8 @@ def _answers(message_id: str, question_id: Optional[str], limit: Optional[int], 
     return ApiRequest("GET", "/v1/question-answers", query=query)
 
 
-def _answers_lookup(customer_id: str, message_id: Optional[str], limit: Optional[int]) -> ApiRequest:
-    body = _customer_body(customer_id, **_defined(message_id=message_id, limit=limit))
+def _answers_lookup(customer_id: str, message_id: Optional[str], limit: Optional[int], starting_after: Optional[str]) -> ApiRequest:
+    body = _customer_body(customer_id, **_defined(message_id=message_id, limit=limit, starting_after=starting_after))
     return ApiRequest("POST", "/v1/question-answers/lookup", body=body)
 
 
@@ -311,13 +314,25 @@ class Customers:
         """
         return cast(Customer, self._send(_tags(customer_id, add, remove), request_options))
 
+    def list_tags(self, *, request_options: Optional[RequestOptions] = None) -> TagList:
+        """The tags your customers have, most used first (up to 200), with how many customers have each (``None`` when
+        fewer than 10). No customer IDs. Find the customers with a tag with ``filters={"tag": [...]}`` in ``list`` and
+        ``export``.
+
+        Example::
+
+            for t in clikgate.customers.list_tags()["data"]:
+                print(t["tag"], t["customers_text"])
+        """
+        return cast(TagList, self._send(ApiRequest("GET", "/v1/customers/tags"), request_options))
+
     def export(
         self,
         *,
         customer_id: Optional[str] = None,
         filters: Optional[Mapping[str, Any]] = None,
         view_id: Optional[str] = None,
-        columns: Optional[Sequence[str]] = None,
+        columns: Optional[Sequence[Union[ExportColumn, str]]] = None,
         request_options: Optional[RequestOptions] = None,
     ) -> str:
         """The Customer Trail as a CSV file (the file's text): a saved view's filters with ``filters`` on top, the
@@ -325,7 +340,10 @@ class Customers:
 
         Example::
 
-            csv = clikgate.customers.export(filters={"status": ["repeat"]}, columns=["customer_id", "status"])
+            csv = clikgate.customers.export(
+                filters={"status": ["repeat"], "tag": ["vip"]},
+                columns=[ExportColumn.CUSTOMER_ID, ExportColumn.STATUS, ExportColumn.PAID_SO_FAR_MINOR],
+            )
             Path("repeat-customers.csv").write_text(csv, encoding="utf-8")
         """
         req = _export(customer_id, filters, view_id, columns).with_options(request_options)
@@ -614,13 +632,22 @@ class AsyncCustomers:
         """
         return cast(Customer, await self._send(_tags(customer_id, add, remove), request_options))
 
+    async def list_tags(self, *, request_options: Optional[RequestOptions] = None) -> TagList:
+        """The tags your customers have, most used first (up to 200).
+
+        Example::
+
+            tags = await clikgate.customers.list_tags()
+        """
+        return cast(TagList, await self._send(ApiRequest("GET", "/v1/customers/tags"), request_options))
+
     async def export(
         self,
         *,
         customer_id: Optional[str] = None,
         filters: Optional[Mapping[str, Any]] = None,
         view_id: Optional[str] = None,
-        columns: Optional[Sequence[str]] = None,
+        columns: Optional[Sequence[Union[ExportColumn, str]]] = None,
         request_options: Optional[RequestOptions] = None,
     ) -> str:
         """The Customer Trail as a CSV file (the file's text).
@@ -850,6 +877,25 @@ class QuestionAnswers:
                 return
             cursor = page["next_cursor"]
 
+    def lookup_page(
+        self,
+        customer_id: str,
+        *,
+        message_id: Optional[str] = None,
+        limit: Optional[int] = None,
+        starting_after: Optional[str] = None,
+        request_options: Optional[RequestOptions] = None,
+    ) -> QuestionAnswerPage:
+        """One page of a customer's answers by your own customer ID (sent in the body, never in a URL), newest first.
+        The next page: ``starting_after=page["next_cursor"]``.
+
+        Example::
+
+            page = clikgate.question_answers.lookup_page(user.id, message_id="iam_01J…")
+        """
+        req = _answers_lookup(customer_id, message_id, limit, starting_after)
+        return cast(QuestionAnswerPage, self._send(req, request_options))
+
     def lookup(
         self,
         customer_id: str,
@@ -857,14 +903,28 @@ class QuestionAnswers:
         message_id: Optional[str] = None,
         limit: Optional[int] = None,
         request_options: Optional[RequestOptions] = None,
-    ) -> QuestionAnswerPage:
-        """One customer's answers by your own customer ID (sent in the body, never in a URL), newest first, as one page.
+    ) -> Iterator[QuestionAnswer]:
+        """Iterate over every answer of one customer, newest first, fetching pages lazily (each page is a POST with the
+        previous page's cursor in the body).
 
         Example::
 
-            page = clikgate.question_answers.lookup(user.id, message_id="iam_01J…")
+            for answer in clikgate.question_answers.lookup(user.id):
+                print(answer["message_id"], answer["option_ids"])
         """
-        return cast(QuestionAnswerPage, self._send(_answers_lookup(customer_id, message_id, limit), request_options))
+        require_id(customer_id, "customer_id")
+        return self._iterate_lookup(customer_id, message_id, limit, request_options)
+
+    def _iterate_lookup(
+        self, customer_id: str, message_id: Optional[str], limit: Optional[int], request_options: Optional[RequestOptions]
+    ) -> Iterator[QuestionAnswer]:
+        cursor: Optional[str] = None
+        while True:
+            page = self.lookup_page(customer_id, message_id=message_id, limit=limit, starting_after=cursor, request_options=request_options)
+            yield from page.get("data") or []
+            if not page.get("has_more") or not page.get("next_cursor"):
+                return
+            cursor = page["next_cursor"]
 
     def summary(self, message_id: str, *, request_options: Optional[RequestOptions] = None) -> QuestionSummary:
         """The results of a message's questions: responses, count and share per option, average rating, and the
@@ -947,21 +1007,55 @@ class AsyncQuestionAnswers:
                 return
             cursor = page["next_cursor"]
 
-    async def lookup(
+    async def lookup_page(
+        self,
+        customer_id: str,
+        *,
+        message_id: Optional[str] = None,
+        limit: Optional[int] = None,
+        starting_after: Optional[str] = None,
+        request_options: Optional[RequestOptions] = None,
+    ) -> QuestionAnswerPage:
+        """One page of a customer's answers by your own customer ID, newest first.
+
+        Example::
+
+            page = await clikgate.question_answers.lookup_page(user.id)
+        """
+        req = _answers_lookup(customer_id, message_id, limit, starting_after)
+        return cast(QuestionAnswerPage, await self._send(req, request_options))
+
+    def lookup(
         self,
         customer_id: str,
         *,
         message_id: Optional[str] = None,
         limit: Optional[int] = None,
         request_options: Optional[RequestOptions] = None,
-    ) -> QuestionAnswerPage:
-        """One customer's answers by your own customer ID, newest first, as one page.
+    ) -> AsyncIterator[QuestionAnswer]:
+        """Iterate over every answer of one customer, fetching pages lazily.
 
         Example::
 
-            page = await clikgate.question_answers.lookup(user.id)
+            async for answer in clikgate.question_answers.lookup(user.id):
+                print(answer["message_id"])
         """
-        return cast(QuestionAnswerPage, await self._send(_answers_lookup(customer_id, message_id, limit), request_options))
+        require_id(customer_id, "customer_id")
+        return self._iterate_lookup(customer_id, message_id, limit, request_options)
+
+    async def _iterate_lookup(
+        self, customer_id: str, message_id: Optional[str], limit: Optional[int], request_options: Optional[RequestOptions]
+    ) -> AsyncIterator[QuestionAnswer]:
+        cursor: Optional[str] = None
+        while True:
+            page = await self.lookup_page(
+                customer_id, message_id=message_id, limit=limit, starting_after=cursor, request_options=request_options
+            )
+            for item in page.get("data") or []:
+                yield item
+            if not page.get("has_more") or not page.get("next_cursor"):
+                return
+            cursor = page["next_cursor"]
 
     async def summary(self, message_id: str, *, request_options: Optional[RequestOptions] = None) -> QuestionSummary:
         """The results of a message's questions.

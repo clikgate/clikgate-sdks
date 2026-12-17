@@ -36,6 +36,8 @@ __all__ = [
     "TimelineEntry",
     "AnonymousQuestionResult",
     "GroupMembersChange",
+    "TagCount",
+    "TagList",
     "OptionResult",
     "QuestionAnswer",
     "QuestionAnswerPage",
@@ -609,6 +611,8 @@ class CustomerFilters(TypedDict, total=False):
     platform: List[str]
     country: List[str]
     segment_id: str
+    #: Customers with any of these tags (up to 20; compared without case).
+    tag: List[str]
     first_seen_from: Any
     first_seen_to: Any
     last_activity_from: Any
@@ -758,6 +762,23 @@ class SegmentSummary(TypedDict, total=False):
     sample: List[SampleMember]
     where_used: WhereUsed
     livemode: bool
+
+
+class TagCount(TypedDict, total=False):
+    """One tag in use and how many customers have it."""
+
+    tag: str
+    #: Customers with the tag; ``None`` when fewer than 10.
+    customers: Optional[int]
+    #: ``"1,204 customers"`` or ``"Fewer than 10"``.
+    customers_text: str
+
+
+class TagList(TypedDict, total=False):
+    """The tags in use, most used first (up to 200)."""
+
+    object: Literal["list"]
+    data: List[TagCount]
 
 
 class GroupMembersChange(TypedDict, total=False):

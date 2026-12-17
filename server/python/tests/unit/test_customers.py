@@ -16,6 +16,7 @@ from clikgate import (
     Clikgate,
     CustomerStatusChange,
     EventType,
+    ExportColumn,
     InvalidRequestError,
     NotFoundError,
     SegmentMembership,
@@ -325,7 +326,7 @@ def test_tags_groups_and_answers_keep_customer_ids_in_bodies_and_return_csv_text
     assert c.customers.export(columns=["customer_id", "status"]) == CSV
     assert c.segments.create(name="Beta testers", kind="manual")["kind"] == "manual"
     assert c.segments.add_members("seg_1", [CUSTOMER_ID])["changed"] == 1
-    c.question_answers.lookup(CUSTOMER_ID)
+    c.question_answers.lookup_page(CUSTOMER_ID)
     assert c.question_answers.export("iam_1") == CSV
     for r in recorder.requests:
         assert CUSTOMER_ID not in str(r.url)
@@ -348,6 +349,7 @@ def test_tags_groups_and_answers_local_checks(recorder: Recorder) -> None:
         (lambda: c.question_answers.list(""), "message_id"),
         (lambda: c.question_answers.summary(""), "message_id"),
         (lambda: c.question_answers.export(""), "message_id"),
+        (lambda: c.question_answers.lookup_page(""), "customer_id"),
         (lambda: c.question_answers.lookup(""), "customer_id"),
     ]
     for fn, param in checks:
@@ -379,3 +381,31 @@ def test_async_question_answers_page_lazily(recorder: Recorder) -> None:
 
     asyncio.run(main())
     assert recorder.requests[1].url.params["starting_after"] == "cur_1"
+
+
+def test_tags_in_use_tag_filter_export_columns_and_paged_answer_lookups(recorder: Recorder) -> None:
+    replies = iter(
+        [
+            httpx.Response(200, json={"object": "list", "data": [{"tag": "vip", "customers": None, "customers_text": "Fewer than 10"}]}),
+            httpx.Response(200, content=b"customer_id\r\n", headers={"content-type": "text/csv"}),
+            httpx.Response(
+                200,
+                json={"object": "list", "data": [{"object": "question_answer", "id": "qan_1"}], "has_more": True, "next_cursor": "cur_1"},
+            ),
+            httpx.Response(
+                200, json={"object": "list", "data": [{"object": "question_answer", "id": "qan_2"}], "has_more": False, "next_cursor": None}
+            ),
+        ]
+    )
+    recorder.handler = lambda _r: next(replies)
+    c = sync_client(recorder)
+    assert c.customers.list_tags()["data"][0]["customers"] is None
+    c.customers.export(filters={"tag": ["vip"]}, columns=[ExportColumn.CUSTOMER_ID, "last_activity_at"])
+    assert [a["id"] for a in c.question_answers.lookup(CUSTOMER_ID, limit=1)] == ["qan_1", "qan_2"]
+    assert recorder.requests[0].method == "GET"
+    assert recorder.requests[0].url.path == "/v1/customers/tags"
+    assert json.loads(recorder.requests[1].content) == {"filters": {"tag": ["vip"]}, "columns": ["customer_id", "last_activity_at"]}
+    assert json.loads(recorder.requests[3].content) == {"customer_id": CUSTOMER_ID, "limit": 1, "starting_after": "cur_1"}
+    assert recorder.requests[2].headers["idempotency-key"] != recorder.requests[3].headers["idempotency-key"]
+    for r in recorder.requests:
+        assert CUSTOMER_ID not in str(r.url)

@@ -109,6 +109,8 @@ from ._models import (
     SegmentMemberPage,
     SegmentMembership,
     SegmentSummary,
+    TagCount,
+    TagList,
     TimelineEntry,
     WebhookGoalEvent,
 )
@@ -179,6 +181,8 @@ __all__ = [
     "TimelineEntry",
     "AnonymousQuestionResult",
     "GroupMembersChange",
+    "TagCount",
+    "TagList",
     "OptionResult",
     "QuestionAnswer",
     "QuestionAnswerPage",
