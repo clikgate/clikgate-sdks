@@ -10,7 +10,12 @@ import com.clikgate.model.CustomerDeletion;
 import com.clikgate.model.CustomerPage;
 import com.clikgate.model.CustomerTimeline;
 import com.clikgate.model.Page;
+import com.clikgate.model.TagList;
+import com.clikgate.http.TransportResponse;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import org.jspecify.annotations.Nullable;
 
@@ -144,6 +149,72 @@ public final class Customers {
     }
     body.put("attributes", new LinkedHashMap<String, Object>(attributes));
     return new Customer(Links.asMap(post("/v1/customers/attributes", body, options)));
+  }
+
+  /**
+   * Add and remove a customer's tags in one call (up to 20 each per call, up to 50 per customer, 40 characters each).
+   * The API refuses ({@code InvalidRequestException}, {@code tag_not_allowed}) tags that look like an email address, a
+   * phone number or another contact detail. Never store names or contact details as tags.
+   *
+   * <pre>{@code
+   * Customer customer = clikgate.customers().setTags(user.getId(), Arrays.asList("vip"), Arrays.asList("trial"));
+   * List<String> tags = customer.getTags();
+   * }</pre>
+   *
+   * @param add tags to add, or null
+   * @param remove tags to remove, or null
+   */
+  public Customer setTags(String customerId, @Nullable List<String> add, @Nullable List<String> remove) {
+    return setTags(customerId, add, remove, RequestOptions.NONE);
+  }
+
+  /** {@link #setTags(String, List, List)} with per-call options. */
+  public Customer setTags(String customerId, @Nullable List<String> add, @Nullable List<String> remove, RequestOptions options) {
+    Map<String, @Nullable Object> body = body(customerId);
+    if (add != null) {
+      body.put("add", new ArrayList<>(add));
+    }
+    if (remove != null) {
+      body.put("remove", new ArrayList<>(remove));
+    }
+    return new Customer(Links.asMap(post("/v1/customers/tags", body, options)));
+  }
+
+  /**
+   * The tags your customers have, most used first (up to 200), with how many customers have each (null when fewer
+   * than 10). No customer IDs. Find the customers with a tag with {@code CustomerFilters.builder().tag(…)}.
+   *
+   * <pre>{@code
+   * for (TagCount t : clikgate.customers().listTags().getData()) System.out.println(t.getTag() + " " + t.getCustomersText());
+   * }</pre>
+   */
+  public TagList listTags() {
+    return listTags(RequestOptions.NONE);
+  }
+
+  /** {@link #listTags()} with per-call options. */
+  public TagList listTags(RequestOptions options) {
+    return new TagList(Links.asMap(core.requester.request(new ApiRequest("GET", "/v1/customers/tags").options(options)).data));
+  }
+
+  /**
+   * The Customer Trail as a CSV file: a saved view's filters with {@code filters} on top, the customer ID search if
+   * any, and the columns in order. Returns the file's text. Recorded in your organisation's audit log (never the
+   * customer ID).
+   *
+   * <pre>{@code
+   * String csv = clikgate.customers().export(ExportCustomersParams.builder().columns(ExportColumn.CUSTOMER_ID, ExportColumn.STATUS).build());
+   * Files.write(Paths.get("customers.csv"), csv.getBytes(StandardCharsets.UTF_8));
+   * }</pre>
+   */
+  public String export(ExportCustomersParams params) {
+    return export(params, RequestOptions.NONE);
+  }
+
+  /** {@link #export(ExportCustomersParams)} with per-call options. */
+  public String export(ExportCustomersParams params, RequestOptions options) {
+    TransportResponse res = core.requester.send(new ApiRequest("POST", "/v1/customers/export").body(params.wire()).options(options));
+    return new String(res.getBody(), StandardCharsets.UTF_8);
   }
 
   /**

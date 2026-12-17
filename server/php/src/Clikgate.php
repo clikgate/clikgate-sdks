@@ -80,10 +80,12 @@ final class Clikgate
     public readonly Installs $installs;
     /** Offline and referral codes: `redeem()`. */
     public readonly Codes $codes;
-    /** The Customer Trail, by your customer ID: `get()`, `list()`, `timeline()`, `setAttributes()`, `delete()`, `getDeletion()`. */
+    /** The Customer Trail, by your customer ID: `get()`, `list()`, `timeline()`, `setAttributes()`, `setTags()`, `listTags()`, `export()`, `delete()`, `getDeletion()`. */
     public readonly Customers $customers;
-    /** Segments: `list()`, `get()`, `create()`, `update()`, `delete()`, `members()`, `summary()`. */
+    /** Segments and manual groups: `list()`, `get()`, `create()`, `update()`, `delete()`, `members()`, `addMembers()`, `removeMembers()`, `summary()`. */
     public readonly Segments $segments;
+    /** Answers to the question blocks of in-app messages: `list()`, `listPage()`, `lookup()`, `lookupPage()`, `summary()`, `export()`. */
+    public readonly QuestionAnswers $questionAnswers;
     /** Click-ID helpers using this client's `clickIdParam` (or the organisation's, from config). */
     public readonly ClickIds $clickIds;
     /** Every API-key operation, generated from openapi.json ("advanced"). */
@@ -186,6 +188,7 @@ final class Clikgate
         $this->codes = new Codes($this->core);
         $this->customers = new Customers($this->core);
         $this->segments = new Segments($this->core);
+        $this->questionAnswers = new QuestionAnswers($this->core);
         $core = $this->core;
         $this->clickIds = new ClickIds(static function () use ($clickIdParam, $core): string {
             $fromConfig = $core->peekConfig()['click_id_param'] ?? null;

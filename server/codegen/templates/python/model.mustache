@@ -21,7 +21,7 @@
     "{{classname}}",
     {
 {{#vars}}
-        "{{baseName}}": "{{#isNullable}}Optional[{{/isNullable}}{{#isEnum}}Literal[{{#allowableValues}}{{#enumVars}}{{{value}}}{{^-last}}, {{/-last}}{{/enumVars}}{{/allowableValues}}]{{/isEnum}}{{^isEnum}}{{{dataType}}}{{/isEnum}}{{#isNullable}}]{{/isNullable}}",
+        "{{baseName}}": "{{#isNullable}}Optional[{{/isNullable}}{{#isEnum}}{{#isArray}}List[{{/isArray}}{{#isMap}}Dict[str, {{/isMap}}Literal[{{#allowableValues}}{{#enumVars}}{{{value}}}{{^-last}}, {{/-last}}{{/enumVars}}{{/allowableValues}}]{{#isArray}}]{{/isArray}}{{#isMap}}]{{/isMap}}{{/isEnum}}{{^isEnum}}{{{dataType}}}{{/isEnum}}{{#isNullable}}]{{/isNullable}}",
 {{/vars}}
     },
     total=False,

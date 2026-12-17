@@ -442,6 +442,69 @@ clikgate.segments.delete(segment["id"])
   your organisation, and `segment_limit_reached`; `NotFoundError` with `customer_not_found`; `ConflictError` with
   `segment_in_use`.
 
+### Tags, manual groups and exports
+
+```python
+tagged = clikgate.customers.set_tags(user.id, add=["vip"], remove=["trial"])   # tagged["tags"]
+tags = clikgate.customers.list_tags()["data"]      # [{tag, customers, customers_text}], most used first
+for c in clikgate.customers.list(filters={"tag": ["vip"]}):
+    print(c["customer_id"])
+
+group = clikgate.segments.create(name="Beta testers", kind="manual")          # no rules
+change = clikgate.segments.add_members(group["id"], [user.id, other_user.id]) # up to 1000 IDs
+print(change["changed"], change["unchanged"], change["not_found"], change["size_text"])
+clikgate.segments.remove_members(group["id"], [user.id])
+
+from clikgate import ExportColumn
+
+csv = clikgate.customers.export(
+    view_id="ctv_01J…",
+    filters={"status": ["repeat"], "tag": ["vip"]},
+    columns=[ExportColumn.CUSTOMER_ID, ExportColumn.STATUS, ExportColumn.PAID_SO_FAR_MINOR, ExportColumn.CURRENCY],
+)
+Path("repeat-customers.csv").write_text(csv, encoding="utf-8")
+```
+
+- **Tags:** up to 50 per customer, 40 characters each (letters, digits, spaces and `-_.:`). The API refuses tags that
+  look like an email address, a phone number or another contact detail (`InvalidRequestError`, `tag_not_allowed`).
+- **Manual groups** (`kind="manual"`) have no rules; your server adds and removes people by customer ID. A rules
+  segment answers `ConflictError` (`not_a_manual_group`). IDs not in the Customer Trail are counted in `not_found`.
+- **Tag filter:** `filters={"tag": [...]}` (up to 20 tags) finds the customers with any of them, compared without
+  case, in `list`, `list_page` and `export`. `list_tags()` gives up to 200 tags in use; `customers` is `None` under 10.
+- **Exports** return the CSV text. `ExportColumn` lists every column (generated from the API's column list; plain
+  strings work too); an unknown or repeated column is `InvalidRequestError` (`invalid_columns`). Every export is
+  recorded in your organisation's audit log.
+- Errors: `InvalidRequestError` with `invalid_tag`, `tag_not_allowed`, `no_tags`, `too_many_tags`, `invalid_columns`
+  or `manual_group_rules`; `ConflictError` with `not_a_manual_group`.
+
+## Question answers
+
+What people answered in the question blocks of your in-app messages: choices, ratings 1 to 5, short text (masked) and
+skips. The same methods are on `AsyncClikgate`.
+
+```python
+for answer in clikgate.question_answers.list("iam_01J…", question_id="q_size"):   # newest first
+    print(answer["option_ids"], answer["rating"], answer["customer_id"])
+page = clikgate.question_answers.list_page("iam_01J…", limit=200)
+for a in clikgate.question_answers.lookup(user.id, message_id="iam_01J…"):       # one customer's answers, every page
+    print(a["question_id"])
+first_page = clikgate.question_answers.lookup_page(user.id, limit=50)   # next: starting_after=first_page["next_cursor"]
+
+summary = clikgate.question_answers.summary("iam_01J…")
+for q in summary["questions"]:
+    print(q["question_id"], q["responses_text"], q["average_rating"], [o["count_text"] for o in q["options"]])
+Path("answers.csv").write_text(clikgate.question_answers.export("iam_01J…"), encoding="utf-8")
+```
+
+- Groups of 1 to 9 people are `None` and shown as "Fewer than 10"; a number hidden only so that a small group can't
+  be worked out by subtraction has `withheld: True` ("Hidden"). Answers from people Clikgate doesn't know are counted
+  apart, as totals only (`anonymous`).
+- `text` is masked (`[phone]`, `[email]`, `[number]`) and `None` when your key may not see it. The CSV's `text`
+  column is filled only for Owners and Admins.
+- Errors: `PermissionError` with `question_blocks_unavailable` while question blocks are off for your organisation
+  (`tap_to_reveal_unavailable` for the Reveal block, from `api` in-app message calls); `InvalidRequestError` with
+  `private_mode` for `lookup` in private mode, and `invalid_cursor` for a cursor the API can't read.
+
 ## Message signing
 
 Your own server signs every in-app message before it can be published, and your apps show only messages your server signed. Not even Clikgate can add or change one. The formats and rules are in the [signing specification](https://github.com/clikgate/clikgate-sdks/blob/main/server/signing/SPEC.md).

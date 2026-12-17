@@ -16,6 +16,7 @@ from clikgate import (
     Clikgate,
     CustomerStatusChange,
     EventType,
+    ExportColumn,
     InvalidRequestError,
     NotFoundError,
     SegmentMembership,
@@ -303,3 +304,108 @@ def test_webhooks_customer_status_and_segment_membership() -> None:
     assert verify("segment.recounted", {"object": "segment", "id": "seg_1"}).as_segment_membership() is None
     assert verify("customer.status_changed", "nope").as_customer_status_change() is None
     assert EventType.INAPP_MESSAGE_PUBLISHED.value == "inapp_message.published"
+
+
+CSV = 'customer_id,status\r\nCUS-1,repeat\r\n"Ọjà, ₦",new\r\n'
+
+
+def test_tags_groups_and_answers_keep_customer_ids_in_bodies_and_return_csv_text(recorder: Recorder) -> None:
+    replies = iter(
+        [
+            httpx.Response(200, json={**CUSTOMER, "tags": ["vip"]}),
+            httpx.Response(200, content=CSV.encode("utf-8"), headers={"content-type": "text/csv; charset=utf-8"}),
+            httpx.Response(201, json={"object": "segment", "id": "seg_1", "kind": "manual", "rules": {}}),
+            httpx.Response(200, json={"object": "group_members_change", "changed": 1, "unchanged": 0, "not_found": 0, "size": None}),
+            httpx.Response(200, json={"object": "list", "data": [], "has_more": False, "next_cursor": None}),
+            httpx.Response(200, content=CSV.encode("utf-8"), headers={"content-type": "text/csv"}),
+        ]
+    )
+    recorder.handler = lambda _r: next(replies)
+    c = sync_client(recorder)
+    assert c.customers.set_tags(CUSTOMER_ID, add=["vip"])["tags"] == ["vip"]
+    assert c.customers.export(columns=["customer_id", "status"]) == CSV
+    assert c.segments.create(name="Beta testers", kind="manual")["kind"] == "manual"
+    assert c.segments.add_members("seg_1", [CUSTOMER_ID])["changed"] == 1
+    c.question_answers.lookup_page(CUSTOMER_ID)
+    assert c.question_answers.export("iam_1") == CSV
+    for r in recorder.requests:
+        assert CUSTOMER_ID not in str(r.url)
+    assert json.loads(recorder.requests[0].content) == {"customer_id": CUSTOMER_ID, "add": ["vip"]}
+    assert json.loads(recorder.requests[2].content) == {"name": "Beta testers", "kind": "manual"}
+    assert json.loads(recorder.requests[3].content) == {"customer_ids": [CUSTOMER_ID]}
+    assert recorder.requests[5].url.query == b"message_id=iam_1"
+
+
+def test_tags_groups_and_answers_local_checks(recorder: Recorder) -> None:
+    c = sync_client(recorder)
+    checks = [
+        (lambda: c.customers.set_tags("", add=["vip"]), "customer_id"),
+        (lambda: c.segments.create(name="Rules without rules"), "rules"),
+        (lambda: c.segments.add_members("seg_1", []), "customer_ids"),
+        (lambda: c.segments.remove_members("seg_1", None), "customer_ids"),  # type: ignore[arg-type]
+        (lambda: c.segments.add_members("seg_1", "CUS-1"), "customer_ids"),
+        (lambda: c.segments.add_members("", ["CUS-1"]), "segment_id"),
+        (lambda: c.question_answers.list_page(""), "message_id"),
+        (lambda: c.question_answers.list(""), "message_id"),
+        (lambda: c.question_answers.summary(""), "message_id"),
+        (lambda: c.question_answers.export(""), "message_id"),
+        (lambda: c.question_answers.lookup_page(""), "customer_id"),
+        (lambda: c.question_answers.lookup(""), "customer_id"),
+    ]
+    for fn, param in checks:
+        with pytest.raises(InvalidRequestError) as info:
+            fn()
+        assert info.value.code == "invalid_argument"
+        assert info.value.param == param
+    assert recorder.requests == []
+
+
+def test_async_question_answers_page_lazily(recorder: Recorder) -> None:
+    pages = iter(
+        [
+            httpx.Response(200, json={"object": "list", "data": [{"id": "qan_1"}], "has_more": True, "next_cursor": "cur_1"}),
+            httpx.Response(200, json={"object": "list", "data": [{"id": "qan_2"}], "has_more": False, "next_cursor": None}),
+            httpx.Response(200, content=CSV.encode("utf-8"), headers={"content-type": "text/csv"}),
+        ]
+    )
+    recorder.handler = lambda _r: next(pages)
+
+    async def main() -> None:
+        c = AsyncClikgate(KEY, http_client=httpx.AsyncClient(transport=httpx.MockTransport(recorder)), shutdown_hooks=False, max_retries=0)
+        try:
+            ids = [a["id"] async for a in c.question_answers.list("iam_1", limit=1)]
+            assert ids == ["qan_1", "qan_2"]
+            assert await c.question_answers.export("iam_1") == CSV
+        finally:
+            await c.close(1)
+
+    asyncio.run(main())
+    assert recorder.requests[1].url.params["starting_after"] == "cur_1"
+
+
+def test_tags_in_use_tag_filter_export_columns_and_paged_answer_lookups(recorder: Recorder) -> None:
+    replies = iter(
+        [
+            httpx.Response(200, json={"object": "list", "data": [{"tag": "vip", "customers": None, "customers_text": "Fewer than 10"}]}),
+            httpx.Response(200, content=b"customer_id\r\n", headers={"content-type": "text/csv"}),
+            httpx.Response(
+                200,
+                json={"object": "list", "data": [{"object": "question_answer", "id": "qan_1"}], "has_more": True, "next_cursor": "cur_1"},
+            ),
+            httpx.Response(
+                200, json={"object": "list", "data": [{"object": "question_answer", "id": "qan_2"}], "has_more": False, "next_cursor": None}
+            ),
+        ]
+    )
+    recorder.handler = lambda _r: next(replies)
+    c = sync_client(recorder)
+    assert c.customers.list_tags()["data"][0]["customers"] is None
+    c.customers.export(filters={"tag": ["vip"]}, columns=[ExportColumn.CUSTOMER_ID, "last_activity_at"])
+    assert [a["id"] for a in c.question_answers.lookup(CUSTOMER_ID, limit=1)] == ["qan_1", "qan_2"]
+    assert recorder.requests[0].method == "GET"
+    assert recorder.requests[0].url.path == "/v1/customers/tags"
+    assert json.loads(recorder.requests[1].content) == {"filters": {"tag": ["vip"]}, "columns": ["customer_id", "last_activity_at"]}
+    assert json.loads(recorder.requests[3].content) == {"customer_id": CUSTOMER_ID, "limit": 1, "starting_after": "cur_1"}
+    assert recorder.requests[2].headers["idempotency-key"] != recorder.requests[3].headers["idempotency-key"]
+    for r in recorder.requests:
+        assert CUSTOMER_ID not in str(r.url)

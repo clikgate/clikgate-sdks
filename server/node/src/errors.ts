@@ -72,7 +72,27 @@ export type KnownErrorCode =
   | 'default_program_apps'
   | 'qualification_not_set'
   | 'owner_or_admin_required'
-  | 'unknown_app';
+  | 'unknown_app'
+  | 'plan_required'
+  | 'customer_trail_unavailable'
+  | 'segments_unavailable'
+  | 'segment_limit_reached'
+  | 'customer_not_found'
+  | 'private_mode'
+  | 'attribute_not_allowed'
+  | 'too_many_attributes'
+  | 'personal_data_not_allowed'
+  | 'segment_in_use'
+  | 'invalid_tag'
+  | 'tag_not_allowed'
+  | 'no_tags'
+  | 'too_many_tags'
+  | 'invalid_columns'
+  | 'manual_group_rules'
+  | 'not_a_manual_group'
+  | 'question_blocks_unavailable'
+  | 'tap_to_reveal_unavailable'
+  | 'invalid_cursor';
 
 /** Fields every Clikgate error carries. */
 export interface ClikgateErrorInit {

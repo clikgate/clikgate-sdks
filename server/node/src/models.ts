@@ -423,6 +423,8 @@ export interface Customer {
   segments?: Array<{ id: string; name: string; [key: string]: unknown }> | null;
   /** Your custom attributes. */
   attributes?: Record<string, string | number | boolean> | null;
+  /** The customer's tags (`customers.setTags`). */
+  tags?: string[] | null;
   livemode: boolean;
   [key: string]: unknown;
 }
@@ -437,10 +439,10 @@ export interface CustomerPage extends ListPage<Customer> {
 
 /** One entry of a customer's timeline. */
 export interface TimelineEntry {
-  /** `click`, `install`, `app_open`, `link_arrival`, `goal`, `payment`, `referred`, `referral_made`, `inapp_seen`, `inapp_tapped`, `signed_up`, `status_changed`, `segment_entered`, `segment_left`, `attributes_changed`, `custom_event`, or a newer type. */
+  /** `click`, `install`, `app_open`, `link_arrival`, `goal`, `payment`, `referred`, `referral_made`, `inapp_seen`, `inapp_tapped`, `signed_up`, `status_changed`, `segment_entered`, `segment_left`, `attributes_changed`, `tags_changed`, `custom_event`, or a newer type. */
   type: string;
   occurred_at: string;
-  /** The UTC day, for grouping. */
+  /** The day in the organisation's time zone (UTC when unset), for grouping. */
   day: string;
   source: 'app' | 'web' | 'server' | 'payment_provider' | 'clikgate' | (string & {});
   /** Anonymous activity that joined at sign-up. */
@@ -481,14 +483,16 @@ export interface CustomerDeletion {
   [key: string]: unknown;
 }
 
-/** A segment: a named group of customers defined by rules. */
+/** A segment: a named group of customers defined by rules, or a manual group (`kind: 'manual'`). */
 export interface Segment {
   object: 'segment';
   /** `seg_…` */
   id: string;
   name: string;
   description: string | null;
-  /** `{match: 'all' | 'any', conditions: [...]}` */
+  /** `rules` (members follow the rules) or `manual` (people are added and removed by you). */
+  kind?: SegmentKind | (string & {});
+  /** `{match: 'all' | 'any', conditions: [...]}`; empty for a manual group. */
   rules: Record<string, unknown>;
   /** The ready-made segment this started as, or `null`. */
   ready_made: string | null;
@@ -539,9 +543,10 @@ export interface SegmentSummary {
   segment: Segment;
   /** One point per day, oldest first; `size` is `null` under 10. */
   size_history: Array<{ day: string; size: number | null; [key: string]: unknown }>;
-  last_7_days: { joined: number; left: number; [key: string]: unknown };
-  last_30_days: { joined: number; left: number; [key: string]: unknown };
-  /** Up to 10 members, newest first. */
+  /** Joined and left; each `null` when 1 to 9 ("Fewer than 10"). */
+  last_7_days: { joined: number | null; left: number | null; [key: string]: unknown };
+  last_30_days: { joined: number | null; left: number | null; [key: string]: unknown };
+  /** Up to 10 members, newest first; empty when the segment has fewer than 10. */
   sample: Array<{ customer: string; customer_id: string | null; [key: string]: unknown }>;
   where_used: {
     inapp_messages: Array<Record<string, string>>;
@@ -550,6 +555,133 @@ export interface SegmentSummary {
     webhook_endpoints: number;
     [key: string]: unknown;
   };
+  livemode: boolean;
+  [key: string]: unknown;
+}
+
+/** One tag in use and how many customers have it. */
+export interface TagCount {
+  tag: string;
+  /** Customers with the tag; `null` when fewer than 10. */
+  customers: number | null;
+  /** `"1,204 customers"` or `"Fewer than 10"`. */
+  customers_text: string;
+  [key: string]: unknown;
+}
+
+/** The tags in use, most used first (up to 200). */
+export interface TagList {
+  object: 'list';
+  data: TagCount[];
+  [key: string]: unknown;
+}
+
+/** A segment's kind. */
+export type SegmentKind = 'rules' | 'manual';
+
+/** The result of `segments.addMembers` and `segments.removeMembers`. */
+export interface GroupMembersChange {
+  object: 'group_members_change';
+  /** Added (or removed) now. */
+  changed: number;
+  /** Already in the group (or not in it). */
+  unchanged: number;
+  /** No customer with that ID in the Customer Trail. */
+  not_found: number;
+  /** Members now; `null` when fewer than 10. */
+  size: number | null;
+  size_text: string;
+  livemode: boolean;
+  [key: string]: unknown;
+}
+
+/** One answer to a question block of an in-app message. */
+export interface QuestionAnswer {
+  object: 'question_answer';
+  /** `qan_…` */
+  id: string;
+  /** The message (`iam_…`). */
+  message_id: string;
+  /** The question block's id inside the message. */
+  question_id: string;
+  /** Chosen options (single or multiple choice); empty otherwise. */
+  option_ids: string[];
+  /** 1 to 5 for a rating question. */
+  rating: number | null;
+  /** A short-text answer, masked (`[phone]`, `[email]`, `[number]`); `null` when not allowed. */
+  text: string | null;
+  /** The person skipped this (optional) question. */
+  skipped: boolean;
+  channel: 'inapp' | 'web' | (string & {});
+  /** The Customer Trail id (`ctm_…`) when the person has one. */
+  customer: string | null;
+  /** Your customer ID; `null` for anonymous people and in private mode. */
+  customer_id: string | null;
+  answered_at: string;
+  livemode: boolean;
+  [key: string]: unknown;
+}
+
+/** One page of question answers, newest first. */
+export interface QuestionAnswerPage extends ListPage<QuestionAnswer> {
+  [key: string]: unknown;
+}
+
+/** The count and share of one option (or one rating, `option_id` `"1"` to `"5"`). */
+export interface OptionResult {
+  option_id: string;
+  /** `null` when fewer than 10 (or withheld). */
+  count: number | null;
+  /** `"1,204"`, `"Fewer than 10"` or `"Hidden"`. */
+  count_text: string;
+  /** Share of the question's responses, 0 to 1; `null` with `count`. */
+  share: number | null;
+  /** Hidden only so that a small group can't be worked out by subtraction (it may be 10 or more). */
+  withheld?: boolean;
+  [key: string]: unknown;
+}
+
+/** Answers from people Clikgate doesn't know: totals only, never their words. */
+export interface AnonymousQuestionResult {
+  responses: number | null;
+  responses_text: string;
+  responses_withheld?: boolean;
+  skipped: number | null;
+  options: OptionResult[];
+  ratings: OptionResult[];
+  [key: string]: unknown;
+}
+
+/** One question's results. Groups of 1 to 9 people are `null` ("Fewer than 10"). */
+export interface QuestionResult {
+  question_id: string;
+  /** People who answered (not skipped); `null` when fewer than 10. */
+  responses: number | null;
+  responses_text: string;
+  responses_withheld?: boolean;
+  skipped: number | null;
+  /** Choice questions. */
+  options: OptionResult[];
+  /** Rating questions, when 10 or more answered. */
+  average_rating: number | null;
+  /** Rating questions: `option_id` `"1"` to `"5"`. */
+  ratings: OptionResult[];
+  /** Short-text questions: answers with text; `null` when fewer than 10. */
+  text_answers: number | null;
+  anonymous: AnonymousQuestionResult;
+  [key: string]: unknown;
+}
+
+/** The results of a message's questions. */
+export interface QuestionSummary {
+  object: 'question_summary';
+  message_id: string;
+  /** People who answered at least one question; `null` when fewer than 10. */
+  people: number | null;
+  people_text: string;
+  questions: QuestionResult[];
+  /** Reveals by people Clikgate doesn't know; `null` when 1 to 9. */
+  anonymous_reveals?: number | null;
   livemode: boolean;
   [key: string]: unknown;
 }

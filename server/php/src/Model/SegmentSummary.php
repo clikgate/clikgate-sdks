@@ -10,11 +10,11 @@ final class SegmentSummary extends Model
     public readonly Segment $segment;
     /** @var list<array<string, mixed>> one point per day (`day`, `size`; null under 10), oldest first */
     public readonly array $sizeHistory;
-    /** @var array<string, mixed> `joined`, `left` */
+    /** @var array<string, mixed> `joined`, `left` (each null when 1 to 9, "Fewer than 10") */
     public readonly array $last7Days;
-    /** @var array<string, mixed> `joined`, `left` */
+    /** @var array<string, mixed> `joined`, `left` (each null when 1 to 9, "Fewer than 10") */
     public readonly array $last30Days;
-    /** @var list<array<string, mixed>> up to 10 members: `customer`, `customer_id` */
+    /** @var list<array<string, mixed>> up to 10 members: `customer`, `customer_id`; empty when fewer than 10 */
     public readonly array $sample;
     /** @var array<string, mixed> `inapp_messages`, `segments`, `export_schedules`, `webhook_endpoints` */
     public readonly array $whereUsed;

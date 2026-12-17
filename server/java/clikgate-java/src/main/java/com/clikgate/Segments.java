@@ -3,18 +3,25 @@ package com.clikgate;
 import com.clikgate.http.RequestOptions;
 import com.clikgate.internal.ApiRequest;
 import com.clikgate.internal.Core;
+import com.clikgate.internal.ErrorMapper;
 import com.clikgate.internal.Requester;
+import com.clikgate.model.GroupMembersChange;
 import com.clikgate.model.Page;
 import com.clikgate.model.Segment;
 import com.clikgate.model.SegmentList;
 import com.clikgate.model.SegmentMember;
 import com.clikgate.model.SegmentMemberPage;
 import com.clikgate.model.SegmentSummary;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import org.jspecify.annotations.Nullable;
 
-/** Segments: named groups of customers defined by rules, whose membership updates by itself. Growth plan and above. */
+/**
+ * Segments: named groups of customers defined by rules, whose membership updates by itself, and manual groups you add
+ * people to. Growth plan and above.
+ */
 public final class Segments {
   private final Core core;
 
@@ -59,10 +66,11 @@ public final class Segments {
   }
 
   /**
-   * Create a segment from rules.
+   * Create a segment from rules, or a manual group ({@code kind("manual")}, no rules) that you add people to.
    *
    * <pre>{@code
    * Segment segment = clikgate.segments().create(CreateSegmentParams.builder().name("Ready to buy again").rules(rules).build());
+   * Segment group = clikgate.segments().create(CreateSegmentParams.builder().name("Beta testers").kind("manual").build());
    * }</pre>
    */
   public Segment create(CreateSegmentParams params) {
@@ -154,6 +162,57 @@ public final class Segments {
   public Iterable<SegmentMember> members(String segmentId, @Nullable Integer limit, RequestOptions options) {
     path(segmentId);
     return new Pager<>(cursor -> new Page<>(Links.asMap(fetchMembers(segmentId, limit, cursor, options)), SegmentMember::new));
+  }
+
+  /**
+   * Add people to a manual group by your own customer IDs (1 to 1000 per call). IDs not in the Customer Trail are
+   * counted in {@code getNotFound()}. A rules segment answers {@code ConflictException} ({@code not_a_manual_group}).
+   *
+   * <pre>{@code
+   * GroupMembersChange change = clikgate.segments().addMembers("seg_01J…", Arrays.asList(user.getId()));
+   * }</pre>
+   */
+  public GroupMembersChange addMembers(String segmentId, @Nullable List<String> customerIds) {
+    return addMembers(segmentId, customerIds, RequestOptions.NONE);
+  }
+
+  /** {@link #addMembers(String, List)} with per-call options. */
+  public GroupMembersChange addMembers(String segmentId, @Nullable List<String> customerIds, RequestOptions options) {
+    return changeMembers(path(segmentId) + "/members", customerIds, options);
+  }
+
+  /**
+   * Remove people from a manual group by your own customer IDs (1 to 1000 per call).
+   *
+   * <pre>{@code
+   * clikgate.segments().removeMembers("seg_01J…", Arrays.asList(user.getId()));
+   * }</pre>
+   */
+  public GroupMembersChange removeMembers(String segmentId, @Nullable List<String> customerIds) {
+    return removeMembers(segmentId, customerIds, RequestOptions.NONE);
+  }
+
+  /** {@link #removeMembers(String, List)} with per-call options. */
+  public GroupMembersChange removeMembers(String segmentId, @Nullable List<String> customerIds, RequestOptions options) {
+    return changeMembers(path(segmentId) + "/members/remove", customerIds, options);
+  }
+
+  private GroupMembersChange changeMembers(String p, @Nullable List<String> customerIds, RequestOptions options) {
+    boolean ok = customerIds != null && !customerIds.isEmpty();
+    if (ok) {
+      for (Object id : customerIds) {
+        if (!(id instanceof String)) {
+          ok = false;
+          break;
+        }
+      }
+    }
+    if (!ok) {
+      throw ErrorMapper.local("invalid_argument", "customer_ids must be a non-empty list of customer IDs.", "customer_ids");
+    }
+    Map<String, Object> body = new LinkedHashMap<>();
+    body.put("customer_ids", new ArrayList<>(customerIds));
+    return new GroupMembersChange(Links.asMap(core.requester.request(new ApiRequest("POST", p).body(body).options(options)).data));
   }
 
   /**

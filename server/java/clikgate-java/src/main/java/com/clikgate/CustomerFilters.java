@@ -109,6 +109,16 @@ public final class CustomerFilters {
       return strings("country", of(countries));
     }
 
+    /** Customers with any of these tags (up to 20; compared without case). */
+    public Builder tag(String... tags) {
+      return strings("tag", of(tags));
+    }
+
+    /** {@link #tag(String...)} from a collection; null removes the filter. */
+    public Builder tag(@Nullable Collection<String> tags) {
+      return strings("tag", tags);
+    }
+
     /** Customers in this segment now ({@code seg_…}). */
     public Builder segmentId(@Nullable String segmentId) {
       return value("segment_id", segmentId);

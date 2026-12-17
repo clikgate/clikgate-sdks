@@ -372,6 +372,58 @@ $clikgate->segments->delete($segment->id);
 - Webhooks: `$event->asCustomerStatusChange()` (`customer.status_changed`) and `$event->asSegmentMembership()` (`segment.entered`, `segment.left`) give the customer ID, the status or segment ID and the time. `customerId` is `null` once the customer was deleted.
 - Errors: `PermissionException` with `customer_trail_unavailable` or `segments_unavailable` while the feature is off for your organisation, and `segment_limit_reached`; `NotFoundException` with `customer_not_found`; `ConflictException` with `segment_in_use`.
 
+### Tags, manual groups and exports
+
+```php
+$tagged = $clikgate->customers->setTags((string) $user->id, ['add' => ['vip'], 'remove' => ['trial']]);   // $tagged->tags
+$tags = $clikgate->customers->listTags()->data;     // TagCount: ->tag, ->customers, ->customersText; most used first
+foreach ($clikgate->customers->list(['filters' => ['tag' => ['vip']]]) as $c) { echo $c->customerId, "\n"; }
+
+$group = $clikgate->segments->create(['name' => 'Beta testers', 'kind' => 'manual']);                    // no rules
+$change = $clikgate->segments->addMembers($group->id, [(string) $user->id, (string) $other->id]);      // up to 1000 IDs
+echo $change->changed, ' ', $change->unchanged, ' ', $change->notFound, ' ', $change->sizeText;
+$clikgate->segments->removeMembers($group->id, [(string) $user->id]);
+
+use Clikgate\Enum\ExportColumn;
+
+$csv = $clikgate->customers->export([
+    'viewId' => 'ctv_01J…',
+    'filters' => ['status' => ['repeat'], 'tag' => ['vip']],
+    'columns' => [ExportColumn::CustomerId, ExportColumn::Status, ExportColumn::PaidSoFarMinor, ExportColumn::Currency],
+]);
+file_put_contents('repeat-customers.csv', $csv);
+```
+
+- **Tags:** up to 50 per customer, 40 characters each (letters, digits, spaces and `-_.:`). The API refuses tags that look like an email address, a phone number or another contact detail (`InvalidRequestException`, `tag_not_allowed`).
+- **Manual groups** (`'kind' => 'manual'`) have no rules; your server adds and removes people by customer ID. A rules segment answers `ConflictException` (`not_a_manual_group`). IDs not in the Customer Trail are counted in `notFound`.
+- **Tag filter:** `'filters' => ['tag' => [...]]` (up to 20 tags) finds the customers with any of them, compared without case, in `list()`, `listPage()` and `export()`. `listTags()` gives up to 200 tags in use; `customers` is `null` under 10.
+- **Exports** return the CSV text. `ExportColumn` lists every column (generated from the API's column list; plain strings work too); an unknown or repeated column is `InvalidRequestException` (`invalid_columns`). Every export is recorded in your organisation's audit log.
+- Errors: `InvalidRequestException` with `invalid_tag`, `tag_not_allowed`, `no_tags`, `too_many_tags`, `invalid_columns` or `manual_group_rules`; `ConflictException` with `not_a_manual_group`.
+
+## Question answers
+
+What people answered in the question blocks of your in-app messages: choices, ratings 1 to 5, short text (masked) and skips.
+
+```php
+foreach ($clikgate->questionAnswers->list('iam_01J…', ['questionId' => 'q_size']) as $answer) {   // newest first
+    echo implode(',', $answer->optionIds), ' ', $answer->rating, ' ', $answer->customerId, "\n";
+}
+$page = $clikgate->questionAnswers->listPage('iam_01J…', ['limit' => 200]);
+foreach ($clikgate->questionAnswers->lookup((string) $user->id, ['messageId' => 'iam_01J…']) as $a) { echo $a->questionId, "\n"; }   // one customer's answers, every page
+$firstPage = $clikgate->questionAnswers->lookupPage((string) $user->id, ['limit' => 50]);   // next: ['startingAfter' => $firstPage->nextCursor]
+
+$summary = $clikgate->questionAnswers->summary('iam_01J…');
+foreach ($summary->questions as $q) {
+    echo $q->questionId, ' ', $q->responsesText, ' ', $q->averageRating, "\n";
+    foreach ($q->options as $o) { echo '  ', $o->optionId, ': ', $o->countText, "\n"; }
+}
+file_put_contents('answers.csv', $clikgate->questionAnswers->export('iam_01J…'));
+```
+
+- Groups of 1 to 9 people are `null` and shown as "Fewer than 10"; a number hidden only so that a small group can't be worked out by subtraction has `withheld` true ("Hidden"). Answers from people Clikgate doesn't know are counted apart, as totals only (`anonymous`).
+- `text` is masked (`[phone]`, `[email]`, `[number]`) and `null` when your key may not see it. The CSV's `text` column is filled only for Owners and Admins.
+- Errors: `PermissionException` with `question_blocks_unavailable` while question blocks are off for your organisation (`tap_to_reveal_unavailable` for the Reveal block, from `api()` in-app message calls); `InvalidRequestException` with `private_mode` for `lookup` in private mode, and `invalid_cursor` for a cursor the API can't read.
+
 ## Message signing
 
 Your own server signs every in-app message before it can be published, and your apps show only messages your server signed. Not even Clikgate can add or change one. The formats and rules are in the [signing specification](https://github.com/clikgate/clikgate-sdks/blob/main/server/signing/SPEC.md).

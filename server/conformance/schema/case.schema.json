@@ -79,7 +79,9 @@
             "installs.get_by_customer", "installs.get_by_installation", "codes.redeem",
             "customers.get", "customers.list", "customers.list_page", "customers.timeline", "customers.set_attributes", "customers.delete",
             "customers.get_deletion", "segments.list", "segments.get", "segments.create", "segments.update", "segments.delete", "segments.members",
-            "segments.members_page", "segments.summary",
+            "segments.members_page", "segments.summary", "segments.add_members", "segments.remove_members",
+            "customers.set_tags", "customers.export", "question_answers.list", "question_answers.list_page", "question_answers.lookup",
+            "question_answers.summary", "question_answers.export", "question_answers.lookup_page", "customers.list_tags",
             "webhooks.typed", "webhooks.event_types"
           ]
         },

@@ -526,6 +526,68 @@ await clikgate.segments.delete(segment.id);
   your organisation, and `segment_limit_reached`; `NotFoundError` with `customer_not_found`; `ConflictError` with
   `segment_in_use`.
 
+### Tags, manual groups and exports
+
+```ts
+const tagged = await clikgate.customers.setTags(user.id, { add: ['vip'], remove: ['trial'] });   // tagged.tags
+const { data: tags } = await clikgate.customers.listTags();      // [{ tag, customers, customers_text }], most used first
+for await (const c of clikgate.customers.list({ filters: { tag: ['vip'] } })) console.log(c.customer_id);
+
+const group = await clikgate.segments.create({ name: 'Beta testers', kind: 'manual' });          // no rules
+const change = await clikgate.segments.addMembers(group.id, [user.id, otherUser.id]);           // up to 1000 IDs
+console.log(change.changed, change.unchanged, change.not_found, change.size_text);
+await clikgate.segments.removeMembers(group.id, [user.id]);
+
+import { ExportColumn } from '@clikgate/node';
+const csv = await clikgate.customers.export({
+  viewId: 'ctv_01J…',
+  filters: { status: ['repeat'], tag: ['vip'] },
+  columns: [ExportColumn.CustomerId, ExportColumn.Status, ExportColumn.PaidSoFarMinor, ExportColumn.Currency],
+});
+await fs.promises.writeFile('repeat-customers.csv', csv);
+```
+
+- **Tags:** up to 50 per customer, 40 characters each (letters, digits, spaces and `-_.:`). The API refuses tags that
+  look like an email address, a phone number or another contact detail (`InvalidRequestError`, `tag_not_allowed`).
+- **Manual groups** (`kind: 'manual'`) have no rules; your server adds and removes people by customer ID. A rules
+  segment answers `ConflictError` (`not_a_manual_group`). IDs not in the Customer Trail are counted in `not_found`.
+- **Tag filter:** `filters.tag` (up to 20 tags) finds the customers with any of them, compared without case, in
+  `list`, `listPage` and `export`. `listTags()` gives up to 200 tags in use; `customers` is `null` under 10.
+- **Exports** return the CSV text. `ExportColumn` lists every column (generated from the API's column list); an
+  unknown or repeated column is `InvalidRequestError` (`invalid_columns`). Every export is recorded in your
+  organisation's audit log.
+- Errors: `InvalidRequestError` with `invalid_tag`, `tag_not_allowed`, `no_tags`, `too_many_tags`,
+  `invalid_columns` or `manual_group_rules`; `ConflictError` with `not_a_manual_group`. `KnownErrorCode` lists them.
+
+## Question answers
+
+What people answered in the question blocks of your in-app messages: choices, ratings 1 to 5, short text (masked) and
+skips.
+
+```ts
+for await (const answer of clikgate.questionAnswers.list('iam_01J…', { questionId: 'q_size' })) {
+  console.log(answer.option_ids, answer.rating, answer.customer_id);   // newest first
+}
+const page = await clikgate.questionAnswers.listPage('iam_01J…', { limit: 200 });
+for await (const a of clikgate.questionAnswers.lookup(user.id, { messageId: 'iam_01J…' })) console.log(a.question_id);   // one customer's answers
+const firstPage = await clikgate.questionAnswers.lookupPage(user.id, { limit: 50 });   // next: { startingAfter: firstPage.next_cursor }
+
+const summary = await clikgate.questionAnswers.summary('iam_01J…');
+for (const q of summary.questions) {
+  console.log(q.question_id, q.responses_text, q.average_rating, q.options.map((o) => `${o.option_id}: ${o.count_text}`));
+}
+await fs.promises.writeFile('answers.csv', await clikgate.questionAnswers.export('iam_01J…'));
+```
+
+- Groups of 1 to 9 people are `null` and shown as "Fewer than 10"; a number hidden only so that a small group can't
+  be worked out by subtraction has `withheld: true` ("Hidden"). Answers from people Clikgate doesn't know are counted
+  apart, as totals only (`anonymous`).
+- `text` is masked (`[phone]`, `[email]`, `[number]`) and `null` when your key may not see it. The CSV's `text`
+  column is filled only for Owners and Admins.
+- Errors: `PermissionError` with `question_blocks_unavailable` while question blocks are off for your organisation
+  (`tap_to_reveal_unavailable` for the Reveal block, from `api.*` in-app message calls); `InvalidRequestError` with
+  `private_mode` for `lookup` in private mode, and `invalid_cursor` for a cursor the API can't read.
+
 ## Errors
 
 Every error extends `ClikgateError`, with `code`, `httpStatus`, `requestId` and `param`:

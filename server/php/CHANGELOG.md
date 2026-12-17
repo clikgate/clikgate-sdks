@@ -14,6 +14,13 @@ All notable changes to this package. The format follows [Keep a Changelog](https
 
 ### Customers and segments
 
+- **Added:** `customers->setTags($customerId, ['add' => […], 'remove' => […]])` (the customer now has `tags`) and `customers->export(['customerId' => …, 'filters' => …, 'viewId' => …, 'columns' => […]])`, which returns the Customer Trail CSV as text.
+- **Added:** manual groups: `segments->create(['name' => …, 'kind' => 'manual'])` (no rules), `segments->addMembers($id, $customerIds)` and `segments->removeMembers($id, $customerIds)`, which return a `GroupMembersChange`. `Segment->kind` is `rules` or `manual`; a manual group's empty `rules` stays `{}` in `toArray()`.
+- **Added:** `$clikgate->questionAnswers`: `list($messageId, …)` and `listPage($messageId, …)`, `lookup($customerId, …)`, `summary($messageId)` and `export($messageId)` (CSV text), with the `QuestionAnswer`, `QuestionAnswerPage`, `QuestionSummary`, `QuestionResult`, `OptionResult` and `AnonymousQuestionResult` models.
+- **Added:** `customers->listTags()` (the tags in use, `TagList` of `TagCount`), the `tag` filter on `customers->list()`, `listPage()` and `export()`, and the generated `Clikgate\Enum\ExportColumn` enum for `customers->export()` columns (plain strings still work).
+- **Added:** `questionAnswers->lookup($customerId, …)` now walks every page (a generator); `questionAnswers->lookupPage($customerId, ['startingAfter' => …])` gives one page.
+- **Changed:** `SegmentSummary->last7Days` and `last30Days`: `joined` and `left` are `null` when 1 to 9.
+- **Changed:** the generated `api()` layer follows the current public API (also `hidden` and `previous_hidden` on the ad platform comparison rows).
 - **Added:** `$clikgate->customers`, the Customer Trail by your own customer ID: `get($customerId)`, `list($params)` and `listPage($params)` (filters, a saved view, sort, paging), `timeline($customerId, ['before' => …, 'limit' => …])`, `setAttributes($customerId, $attributes)`, `delete($customerId)` and `getDeletion($deletionId)`. Customer IDs are always sent in the request body, never in a URL, and the SDK never logs them or puts them in its own error messages.
 - **Added:** `setAttributes` takes up to 50 attributes per customer; `null` removes one. The API refuses values that look like an email address, a phone number, a BVN or NIN, a card or bank account number, and names such as `name`, `email` or `phone` (`attribute_not_allowed`).
 - **Added:** `$clikgate->segments`: `list()`, `get($id)`, `create(['name' => …, 'rules' => …, 'description' => …])`, `update($id, […])`, `delete($id)`, `members($id)` and `membersPage($id, …)`, and `summary($id)`.

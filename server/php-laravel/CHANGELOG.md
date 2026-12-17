@@ -12,6 +12,7 @@ All notable changes to this package. The format follows [Keep a Changelog](https
 
 ### Customers and segments
 
+- **Added:** `Clikgate::questionAnswers()` (answers to the question blocks of in-app messages), and through `Clikgate::customers()` and `Clikgate::segments()` the new `setTags`, `listTags`, `export` (with `ExportColumn` and the `tag` filter), `addMembers` and `removeMembers` and manual groups, and paged `lookup` / `lookupPage` of question answers (see `clikgate/clikgate-php` 2.2.0).
 - **Added:** `Clikgate::customers()` and `Clikgate::segments()` through the facade (see `clikgate/clikgate-php` 2.2.0): the Customer Trail by your own customer ID and segments. `$event->asCustomerStatusChange()` and `$event->asSegmentMembership()` work on `Clikgate::verifyWebhook()` results. Nothing changes in the configuration.
 
 ### Message signing

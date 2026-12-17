@@ -6,6 +6,7 @@ namespace Clikgate\Tests\Unit;
 
 use Clikgate\Clikgate;
 use Clikgate\Enum\EventType;
+use Clikgate\Enum\ExportColumn;
 use Clikgate\Exception\InvalidRequestException;
 use Clikgate\Exception\NotFoundException;
 use Clikgate\Webhooks;
@@ -210,5 +211,115 @@ final class CustomersTest extends TestCase
         }
         self::assertNull($verify('segment.recounted', ['object' => 'segment', 'id' => 'seg_1'])->asSegmentMembership());
         self::assertNull($verify('customer.status_changed', 'nope')->asCustomerStatusChange());
+    }
+
+    public function testTagsGroupsAndAnswersKeepCustomerIdsInBodiesAndReturnCsvText(): void
+    {
+        $csv = "customer_id,status\r\nCUS-1,repeat\r\n\"Ọjà, ₦\",new\r\n";
+        $answers = [
+            [200, ['object' => 'customer', 'id' => 'ctm_1', 'customer_id' => self::CUSTOMER_ID, 'tags' => ['vip']]],
+            [200, $csv],
+            [201, ['object' => 'segment', 'id' => 'seg_1', 'name' => 'Beta testers', 'kind' => 'manual', 'rules' => new \stdClass()]],
+            [200, ['object' => 'group_members_change', 'changed' => 1, 'unchanged' => 0, 'not_found' => 0, 'size' => null, 'size_text' => 'Fewer than 10']],
+            [200, ['object' => 'list', 'data' => [], 'has_more' => false, 'next_cursor' => null]],
+            [200, $csv],
+        ];
+        $http = new RecordingClient(static function () use (&$answers): ResponseInterface {
+            [$status, $body] = array_shift($answers) ?? [200, []];
+
+            return \is_string($body)
+                ? new Response($status, ['Content-Type' => 'text/csv; charset=utf-8'], $body)
+                : new Response($status, ['Content-Type' => 'application/json'], json_encode($body, \JSON_THROW_ON_ERROR));
+        });
+        $c = self::client($http);
+        self::assertSame(['vip'], $c->customers->setTags(self::CUSTOMER_ID, ['add' => ['vip']])->tags);
+        self::assertSame($csv, $c->customers->export(['columns' => ['customer_id', 'status']]));
+        $group = $c->segments->create(['name' => 'Beta testers', 'kind' => 'manual']);
+        self::assertSame('manual', $group->kind);
+        self::assertSame('{}', json_encode($group->toArray()['rules']));
+        self::assertSame(1, $c->segments->addMembers('seg_1', [self::CUSTOMER_ID])->changed);
+        $c->questionAnswers->lookupPage(self::CUSTOMER_ID);
+        self::assertSame($csv, $c->questionAnswers->export('iam_1'));
+        foreach ($http->requests as $r) {
+            self::assertStringNotContainsString(self::CUSTOMER_ID, (string) $r->getUri());
+        }
+        self::assertSame(['customer_id' => self::CUSTOMER_ID, 'add' => ['vip']], self::body($http, 0));
+        self::assertSame(['name' => 'Beta testers', 'kind' => 'manual'], self::body($http, 2));
+        self::assertSame(['customer_ids' => [self::CUSTOMER_ID]], self::body($http, 3));
+        self::assertSame('message_id=iam_1', $http->requests[5]->getUri()->getQuery());
+    }
+
+    public function testTagsGroupsAndAnswersLocalChecks(): void
+    {
+        $http = self::http([]);
+        $c = self::client($http);
+        $checks = [
+            'customer_id' => [
+                static fn() => $c->customers->setTags('', ['add' => ['vip']]),
+                static fn() => $c->questionAnswers->lookupPage(''),
+                static fn() => $c->questionAnswers->lookup(''),
+            ],
+            'rules' => [static fn() => $c->segments->create(['name' => 'Rules without rules'])],
+            'customer_ids' => [
+                static fn() => $c->segments->addMembers('seg_1', []),
+                static fn() => $c->segments->removeMembers('seg_1', null),
+                static fn() => $c->segments->addMembers('seg_1', ['a' => 'CUS-1']),
+                static fn() => $c->segments->addMembers('seg_1', [1]),
+            ],
+            'segment_id' => [static fn() => $c->segments->addMembers('', ['CUS-1'])],
+            'message_id' => [
+                static fn() => $c->questionAnswers->listPage(''),
+                static fn() => $c->questionAnswers->list(''),
+                static fn() => $c->questionAnswers->summary(''),
+                static fn() => $c->questionAnswers->export(''),
+            ],
+        ];
+        foreach ($checks as $param => $fns) {
+            foreach ($fns as $fn) {
+                try {
+                    $fn();
+                    self::fail("expected invalid_argument for {$param}");
+                } catch (InvalidRequestException $e) {
+                    self::assertSame('invalid_argument', $e->getErrorCode());
+                    self::assertSame($param, $e->getParam());
+                }
+            }
+        }
+        self::assertCount(0, $http->requests);
+    }
+
+    public function testTagsInUseTagFilterExportColumnsAndPagedAnswerLookups(): void
+    {
+        $answers = [
+            [200, ['object' => 'list', 'data' => [['tag' => 'vip', 'customers' => null, 'customers_text' => 'Fewer than 10']]]],
+            [200, "customer_id\r\n"],
+            [200, ['object' => 'list', 'data' => [['object' => 'question_answer', 'id' => 'qan_1']], 'has_more' => true, 'next_cursor' => 'cur_1']],
+            [200, ['object' => 'list', 'data' => [['object' => 'question_answer', 'id' => 'qan_2']], 'has_more' => false, 'next_cursor' => null]],
+        ];
+        $http = new RecordingClient(static function () use (&$answers): ResponseInterface {
+            [$status, $body] = array_shift($answers) ?? [200, []];
+
+            return \is_string($body)
+                ? new Response($status, ['Content-Type' => 'text/csv'], $body)
+                : new Response($status, ['Content-Type' => 'application/json'], json_encode($body, \JSON_THROW_ON_ERROR));
+        });
+        $c = self::client($http);
+        $tags = $c->customers->listTags();
+        self::assertNull($tags->data[0]->customers);
+        self::assertSame('Fewer than 10', $tags->data[0]->customersText);
+        $c->customers->export(['filters' => ['tag' => ['vip']], 'columns' => [ExportColumn::CustomerId, 'last_activity_at']]);
+        $ids = [];
+        foreach ($c->questionAnswers->lookup(self::CUSTOMER_ID, ['limit' => 1]) as $a) {
+            $ids[] = $a->id;
+        }
+        self::assertSame(['qan_1', 'qan_2'], $ids);
+        self::assertSame('GET', $http->requests[0]->getMethod());
+        self::assertSame('/v1/customers/tags', $http->requests[0]->getUri()->getPath());
+        self::assertSame(['filters' => ['tag' => ['vip']], 'columns' => ['customer_id', 'last_activity_at']], self::body($http, 1));
+        self::assertSame(['customer_id' => self::CUSTOMER_ID, 'limit' => 1, 'starting_after' => 'cur_1'], self::body($http, 3));
+        self::assertNotSame($http->requests[2]->getHeaderLine('Idempotency-Key'), $http->requests[3]->getHeaderLine('Idempotency-Key'));
+        foreach ($http->requests as $r) {
+            self::assertStringNotContainsString(self::CUSTOMER_ID, (string) $r->getUri());
+        }
     }
 }

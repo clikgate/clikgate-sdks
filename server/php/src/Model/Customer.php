@@ -49,6 +49,8 @@ final class Customer extends Model
     public readonly ?array $segments;
     /** @var array<string, mixed>|null your custom attributes */
     public readonly ?array $attributes;
+    /** @var list<string>|null the customer's tags (`customers->setTags()`) */
+    public readonly ?array $tags;
     public readonly bool $livemode;
 
     /** @param array<string, mixed> $data */
@@ -88,6 +90,7 @@ final class Customer extends Model
         $this->status = self::map($data, 'status') ?? [];
         $this->segments = \is_array($data['segments'] ?? null) ? self::maps($data, 'segments') : null;
         $this->attributes = self::map($data, 'attributes');
+        $this->tags = \is_array($data['tags'] ?? null) ? self::strings($data, 'tags') : null;
         $this->livemode = self::bool($data, 'livemode') ?? false;
     }
 

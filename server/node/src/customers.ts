@@ -1,4 +1,5 @@
 import type { Core } from './core.js';
+import type { ExportColumn } from './enums.js';
 import { localError } from './errors.js';
 import { encodePathSegment, formatDate, requireId, type RequestOptions } from './http.js';
 import { defined, paginate, type PageIterator } from './pager.js';
@@ -8,7 +9,13 @@ import type {
   CustomerPage,
   CustomerStatusKey,
   CustomerTimeline,
+  GroupMembersChange,
+  TagList,
+  QuestionAnswer,
+  QuestionAnswerPage,
+  QuestionSummary,
   Segment,
+  SegmentKind,
   SegmentList,
   SegmentMember,
   SegmentMemberPage,
@@ -34,6 +41,8 @@ export interface CustomerFilters {
   country?: string[] | null;
   /** Customers in this segment now (`seg_…`). */
   segment_id?: string | null;
+  /** Customers with any of these tags (up to 20; compared without case). */
+  tag?: string[] | null;
   first_seen_from?: string | null;
   first_seen_to?: string | null;
   last_activity_from?: string | null;
@@ -82,6 +91,34 @@ export interface CustomerTimelineOptions {
   before?: Date | string;
   /** 1-500 (default 100). */
   limit?: number;
+}
+
+/** Tags to add and remove with `customers.setTags`. */
+export interface CustomerTagsParams {
+  /** Up to 20 tags; up to 40 characters each (letters, digits, spaces and `-_.:`). */
+  add?: string[];
+  /** Up to 20 tags. */
+  remove?: string[];
+}
+
+/** A Customer Trail export column: an {@link ExportColumn} (generated from the API's column list) or its wire string. */
+export type CustomerExportColumn = ExportColumn | (string & {});
+
+/** Fields of `customers.export`: the list as the Customer Trail shows it. */
+export interface CustomerExportParams {
+  /** One customer by your customer ID (an exact match). Sent in the body. */
+  customerId?: string;
+  /** On top of the saved view's filters. */
+  filters?: CustomerFilters;
+  /** Start from a saved view (`ctv_…`). */
+  viewId?: string;
+  /** 1-30 columns, in order (default `customer_id`, `status`, `first_channel`, `confirmed_payments`, `paid_so_far_minor`, `currency`). Use {@link ExportColumn}. */
+  columns?: CustomerExportColumn[];
+}
+
+/** @internal Decode a CSV response as UTF-8 text. */
+export function csvText(body: Uint8Array): string {
+  return new TextDecoder('utf-8').decode(body);
 }
 
 /** An attribute value: text (up to 100 characters), a number or true/false; `null` removes the attribute. */
@@ -184,6 +221,51 @@ export class Customers {
   }
 
   /**
+   * Add and remove a customer's tags in one call (up to 50 per customer). Tags show on the Customer Trail and in
+   * segment rules. The API refuses (`InvalidRequestError`, `tag_not_allowed`) tags that look like an email address, a
+   * phone number or another contact detail. Never store names or contact details as tags.
+   *
+   * @example
+   * const customer = await clikgate.customers.setTags(user.id, { add: ['vip'], remove: ['trial'] });
+   * console.log(customer.tags);
+   */
+  async setTags(customerId: string, tags: CustomerTagsParams, requestOptions: RequestOptions = {}): Promise<Customer> {
+    const body = customerBody(customerId, defined({ add: tags?.add, remove: tags?.remove }));
+    const { data } = await this.core.requester.request<Customer>({ method: 'POST', path: '/v1/customers/tags', body, ...requestOptions });
+    return data;
+  }
+
+  /**
+   * The tags your customers have, most used first (up to 200), with how many customers have each (`null` when
+   * fewer than 10). No customer IDs. Find the customers with a tag with `filters.tag` in `list` and `export`.
+   *
+   * @example
+   * const { data } = await clikgate.customers.listTags();
+   * for (const t of data) console.log(t.tag, t.customers_text);
+   */
+  async listTags(requestOptions: RequestOptions = {}): Promise<TagList> {
+    const { data } = await this.core.requester.request<TagList>({ method: 'GET', path: '/v1/customers/tags', ...requestOptions });
+    return data;
+  }
+
+  /**
+   * The Customer Trail as a CSV file: a saved view's filters with `filters` on top, the customer ID search if any, and
+   * the columns in order. Returns the file's text. Recorded in your organisation's audit log (never the customer ID).
+   *
+   * @example
+   * const csv = await clikgate.customers.export({
+   *   filters: { status: ['repeat'], tag: ['vip'] },
+   *   columns: [ExportColumn.CustomerId, ExportColumn.Status, ExportColumn.PaidSoFarMinor, ExportColumn.Currency],
+   * });
+   * await fs.promises.writeFile('repeat-customers.csv', csv);
+   */
+  async export(params: CustomerExportParams = {}, requestOptions: RequestOptions = {}): Promise<string> {
+    const body = defined({ customer_id: params.customerId, filters: params.filters ?? undefined, view_id: params.viewId, columns: params.columns });
+    const res = await this.core.requester.send({ method: 'POST', path: '/v1/customers/export', body, raw: true, ...requestOptions });
+    return csvText(res.body);
+  }
+
+  /**
    * Delete a customer from the Customer Trail: their trail, attributes and segment memberships go at once, and a
    * confirmation record (without the ID) is kept. To erase their clicks, installs and goal events too, use
    * `clikgate.privacy.createRequest`.
@@ -214,10 +296,15 @@ export class Customers {
 export interface SegmentCreateParams {
   /** Up to 80 characters. */
   name: string;
-  /** `{match: 'all' | 'any', conditions: [...]}`, groups one level deep, up to 30 conditions. */
-  rules: Record<string, unknown>;
+  /**
+   * `{match: 'all' | 'any', conditions: [...]}`, groups one level deep, up to 30 conditions. Required for a rules
+   * segment; leave it out for a manual group.
+   */
+  rules?: Record<string, unknown>;
   /** Up to 300 characters. */
   description?: string | null;
+  /** `rules` (the default: members follow the rules) or `manual` (a group you add people to with `addMembers`). */
+  kind?: SegmentKind;
 }
 
 /** Fields of `segments.update`: only the fields given are changed; `description: null` clears it. */
@@ -262,7 +349,11 @@ export class Segments {
   }
 
   /**
-   * Create a segment from rules. It is counted at once (or in the background for very large audiences).
+   * Create a segment from rules, or a manual group (`kind: 'manual'`, no rules) that you add people to. A rules
+   * segment is counted at once (or in the background for very large audiences).
+   *
+   * @example
+   * const group = await clikgate.segments.create({ name: 'Beta testers', kind: 'manual' });
    *
    * @example
    * const segment = await clikgate.segments.create({
@@ -272,8 +363,11 @@ export class Segments {
    */
   async create(params: SegmentCreateParams, requestOptions: RequestOptions = {}): Promise<Segment> {
     if (!params || typeof params.name !== 'string' || params.name.length === 0) throw localError('invalid_argument', 'name must be a non-empty string.', 'name');
-    if (!params.rules || typeof params.rules !== 'object' || Array.isArray(params.rules)) throw localError('invalid_argument', 'rules must be an object ({match, conditions}).', 'rules');
-    const body = defined({ name: params.name, rules: params.rules, description: params.description });
+    const manual = params.kind === 'manual';
+    if (!(manual && params.rules === undefined) && (!params.rules || typeof params.rules !== 'object' || Array.isArray(params.rules))) {
+      throw localError('invalid_argument', 'rules must be an object ({match, conditions}).', 'rules');
+    }
+    const body = defined({ name: params.name, rules: params.rules, description: params.description, kind: params.kind });
     const { data } = await this.core.requester.request<Segment>({ method: 'POST', path: '/v1/segments', body, ...requestOptions });
     return data;
   }
@@ -326,6 +420,32 @@ export class Segments {
   }
 
   /**
+   * Add people to a manual group by your own customer IDs (1 to 1000 per call). IDs not in the Customer Trail are
+   * counted in `not_found`. A rules segment answers `ConflictError` (`not_a_manual_group`).
+   *
+   * @example
+   * const change = await clikgate.segments.addMembers('seg_01J…', [user.id]);
+   * console.log(change.changed, change.not_found, change.size_text);
+   */
+  async addMembers(segmentId: string, customerIds: string[], requestOptions: RequestOptions = {}): Promise<GroupMembersChange> {
+    const path = `${segmentPath(segmentId)}/members`;
+    const { data } = await this.core.requester.request<GroupMembersChange>({ method: 'POST', path, body: customerIdsBody(customerIds), ...requestOptions });
+    return data;
+  }
+
+  /**
+   * Remove people from a manual group by your own customer IDs (1 to 1000 per call).
+   *
+   * @example
+   * await clikgate.segments.removeMembers('seg_01J…', [user.id]);
+   */
+  async removeMembers(segmentId: string, customerIds: string[], requestOptions: RequestOptions = {}): Promise<GroupMembersChange> {
+    const path = `${segmentPath(segmentId)}/members/remove`;
+    const { data } = await this.core.requester.request<GroupMembersChange>({ method: 'POST', path, body: customerIdsBody(customerIds), ...requestOptions });
+    return data;
+  }
+
+  /**
    * A segment's page: size history, joined and left in the last 7 and 30 days, sample members and where it is used.
    *
    * @example
@@ -338,6 +458,123 @@ export class Segments {
   }
 }
 
+function customerIdsBody(customerIds: string[]): Record<string, unknown> {
+  if (!Array.isArray(customerIds) || customerIds.length === 0 || customerIds.some((id) => typeof id !== 'string')) {
+    throw localError('invalid_argument', 'customer_ids must be a non-empty array of customer IDs.', 'customer_ids');
+  }
+  return { customer_ids: customerIds };
+}
+
 function segmentPath(segmentId: string): string {
   return `/v1/segments/${encodePathSegment(requireId(segmentId, 'segment_id'))}`;
+}
+
+/** Options of `questionAnswers.listPage`. */
+export interface QuestionAnswerListOptions {
+  /** Keep one question (its block id). */
+  questionId?: string;
+  /** 1-500 per page (default 100). */
+  limit?: number;
+  /** The previous page's `next_cursor`. */
+  startingAfter?: string;
+}
+
+/** Options of `questionAnswers.lookup` (and `lookupPage`, which adds `startingAfter`). */
+export interface QuestionAnswerLookupOptions {
+  /** Keep one message (`iam_…`). */
+  messageId?: string;
+  /** 1-500 per page (default 100). */
+  limit?: number;
+}
+
+/** Options of `questionAnswers.lookupPage`. */
+export interface QuestionAnswerLookupPageOptions extends QuestionAnswerLookupOptions {
+  /** The previous page's `next_cursor`. */
+  startingAfter?: string;
+}
+
+/**
+ * Answers to the question blocks of your in-app messages: choices, ratings, short text (masked) and skips, by message
+ * or by your own customer ID, and the results per question. Groups of 1 to 9 people are never shown as numbers.
+ */
+export class QuestionAnswers {
+  /** @internal */
+  constructor(private readonly core: Core) {}
+
+  /**
+   * One page of a message's answers, newest first. The next page: `listPage(messageId, { startingAfter: page.next_cursor })`.
+   *
+   * @example
+   * const page = await clikgate.questionAnswers.listPage('iam_01J…', { questionId: 'q_size', limit: 200 });
+   */
+  async listPage(messageId: string, options: QuestionAnswerListOptions = {}, requestOptions: RequestOptions = {}): Promise<QuestionAnswerPage> {
+    const query = defined({ message_id: requireId(messageId, 'message_id'), question_id: options.questionId, limit: options.limit, starting_after: options.startingAfter });
+    const { data } = await this.core.requester.request<QuestionAnswerPage>({ method: 'GET', path: '/v1/question-answers', query, ...requestOptions });
+    return data;
+  }
+
+  /**
+   * Iterate over every answer to a message, newest first, fetching pages lazily.
+   *
+   * @example
+   * for await (const answer of clikgate.questionAnswers.list('iam_01J…')) {
+   *   console.log(answer.question_id, answer.option_ids, answer.rating, answer.customer_id);
+   * }
+   */
+  list(messageId: string, options: Omit<QuestionAnswerListOptions, 'startingAfter'> = {}, requestOptions: RequestOptions = {}): PageIterator<QuestionAnswer> {
+    requireId(messageId, 'message_id');
+    return paginate((cursor) => this.listPage(messageId, { ...options, startingAfter: cursor ?? undefined }, requestOptions));
+  }
+
+  /**
+   * One page of a customer's answers by your own customer ID (sent in the body, never in a URL), newest first. The
+   * next page: `lookupPage(customerId, { ...options, startingAfter: page.next_cursor })`.
+   *
+   * @example
+   * const { data, next_cursor } = await clikgate.questionAnswers.lookupPage(user.id, { messageId: 'iam_01J…' });
+   */
+  async lookupPage(customerId: string, options: QuestionAnswerLookupPageOptions = {}, requestOptions: RequestOptions = {}): Promise<QuestionAnswerPage> {
+    const body = customerBody(customerId, defined({ message_id: options.messageId, limit: options.limit, starting_after: options.startingAfter }));
+    const { data } = await this.core.requester.request<QuestionAnswerPage>({ method: 'POST', path: '/v1/question-answers/lookup', body, ...requestOptions });
+    return data;
+  }
+
+  /**
+   * Iterate over every answer of one customer, newest first, fetching pages lazily (each page is a POST with the
+   * previous page's cursor in the body).
+   *
+   * @example
+   * for await (const answer of clikgate.questionAnswers.lookup(user.id)) console.log(answer.message_id, answer.option_ids);
+   */
+  lookup(customerId: string, options: QuestionAnswerLookupOptions = {}, requestOptions: RequestOptions = {}): PageIterator<QuestionAnswer> {
+    requireId(customerId, 'customer_id');
+    return paginate((cursor) => this.lookupPage(customerId, { ...options, startingAfter: cursor ?? undefined }, requestOptions));
+  }
+
+  /**
+   * The results of a message's questions: responses, count and share per option, average rating, and the anonymous
+   * totals. Groups of 1 to 9 are `null` ("Fewer than 10").
+   *
+   * @example
+   * const summary = await clikgate.questionAnswers.summary('iam_01J…');
+   * for (const q of summary.questions) console.log(q.question_id, q.responses_text, q.options.map((o) => o.count_text));
+   */
+  async summary(messageId: string, requestOptions: RequestOptions = {}): Promise<QuestionSummary> {
+    const query = { message_id: requireId(messageId, 'message_id') };
+    const { data } = await this.core.requester.request<QuestionSummary>({ method: 'GET', path: '/v1/question-answers/summary', query, ...requestOptions });
+    return data;
+  }
+
+  /**
+   * A message's answers as a CSV file; returns the file's text. The `text` column is filled only for Owners and
+   * Admins. Recorded in your organisation's audit log.
+   *
+   * @example
+   * await fs.promises.writeFile('answers.csv', await clikgate.questionAnswers.export('iam_01J…'));
+   */
+  async export(messageId: string, requestOptions: RequestOptions = {}): Promise<string> {
+    const query = { message_id: requireId(messageId, 'message_id') };
+    const res = await this.core.requester.send({ method: 'GET', path: '/v1/question-answers/export', query, raw: true, ...requestOptions });
+    return csvText(res.body);
+  }
 }

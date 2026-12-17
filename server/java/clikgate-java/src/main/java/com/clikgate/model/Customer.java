@@ -133,6 +133,11 @@ public final class Customer extends WireObject {
     return mapOrEmpty("attributes");
   }
 
+  /** The customer's tags ({@code customers().setTags}); empty when none or not included. */
+  public List<String> getTags() {
+    return strings("tags");
+  }
+
   public @Nullable Boolean getLivemode() {
     return bool("livemode");
   }

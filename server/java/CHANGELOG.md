@@ -15,6 +15,14 @@ All notable changes to these artifacts, which are released together. The format 
 
 ### Customers and segments
 
+- **Added:** `customers().setTags(customerId, add, remove)` (`Customer.getTags()`) and `customers().export(ExportCustomersParams)`, which returns the Customer Trail CSV as text.
+- **Added:** manual groups: `CreateSegmentParams.builder().kind("manual")` (no rules), `segments().addMembers(id, customerIds)` and `segments().removeMembers(id, customerIds)`, which return a `GroupMembersChange`. `Segment.getKind()` is `rules` or `manual`.
+- **Added:** `clikgate.questionAnswers()`: `list(messageId, …)` and `listPage(messageId, questionId, limit, startingAfter)`, `lookup(customerId, …)`, `summary(messageId)` and `export(messageId)` (CSV text), with the `QuestionAnswer`, `QuestionAnswerPage`, `QuestionSummary`, `QuestionResult`, `OptionResult` and `AnonymousQuestionResult` models.
+- **Added:** `customers().listTags()` (the tags in use, `TagList` of `TagCount`), `CustomerFilters.builder().tag(…)` on `list`, `listPage` and `export`, and `ExportCustomersParams.builder().columns(ExportColumn...)` with the generated `ExportColumn` enum.
+- **Added:** `questionAnswers().lookup(customerId, …)` now walks every page (an `Iterable`); `questionAnswers().lookupPage(customerId, messageId, limit, startingAfter)` gives one page.
+- **Added:** the README names the new error codes: `invalid_tag`, `tag_not_allowed`, `no_tags`, `too_many_tags`, `invalid_columns`, `manual_group_rules`, `not_a_manual_group`, `question_blocks_unavailable`, `tap_to_reveal_unavailable` and `invalid_cursor`.
+- **Changed:** `SegmentSummary.getLast7Days()` and `getLast30Days()`: `joined` and `left` are null when 1 to 9.
+- **Changed:** the generated `api` layer follows the current public API (also `hidden` and `previous_hidden` on the ad platform comparison rows).
 - **Added:** `clikgate.customers()`, the Customer Trail by your own customer ID: `get(customerId)`, `list(ListCustomersParams)` and `listPage(…)` (typed `CustomerFilters`, a saved view, sort, paging), `timeline(customerId, CustomerTimelineParams)`, `setAttributes(customerId, attributes)`, `delete(customerId)` and `getDeletion(deletionId)`. Customer IDs are always sent in the request body, never in a URL, and the SDK never logs them or puts them in its own error messages.
 - **Added:** `setAttributes` takes up to 50 attributes per customer; a null value removes one and is sent as null. The API refuses values that look like an email address, a phone number, a BVN or NIN, a card or bank account number, and names such as `name`, `email` or `phone` (`attribute_not_allowed`).
 - **Added:** `clikgate.segments()`: `list()`, `get(id)`, `create(CreateSegmentParams)`, `update(id, UpdateSegmentParams)`, `delete(id)`, `members(id)` and `membersPage(id, limit, startingAfter)`, and `summary(id)`.

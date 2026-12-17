@@ -4170,6 +4170,412 @@ add('customers_segments', 'Customer Trail and segments: look up, list, timeline,
   },
 ]);
 
+// Tags, manual groups, exports and question answers (SPEC 35)
+const GROUP = 'seg_01JCK8Z9V7Q4M2N6P8R0S2T4GR';
+const IAM = 'iam_01JCK8Z9V7Q4M2N6P8R0S2T4QM';
+const CUSTOMERS_CSV = 'customer_id,status,first_channel\r\nCUS-1042,repeat,instagram\r\nCUS-1043,new,"whatsapp, direct"\r\n';
+const ANSWERS_CSV = 'answered_at,question_id,option_ids,rating,text,customer_id\r\n2026-10-25T09:00:00Z,q_size,opt_m,,,CUS-1042\r\n';
+const csv = (text) => ({ status: 200, headers: { 'x-request-id': 'req_ok', 'content-type': 'text/csv; charset=utf-8', 'content-disposition': 'attachment; filename="export.csv"' }, body_text: text });
+const changeWire = (over = {}) => ({ object: 'group_members_change', changed: 2, unchanged: 1, not_found: 1, size: null, size_text: 'Fewer than 10', livemode: false, ...over });
+const answerWire = (n, over = {}) => ({
+  object: 'question_answer',
+  id: `qan_${n}`,
+  message_id: IAM,
+  question_id: 'q_size',
+  option_ids: ['opt_m'],
+  rating: null,
+  text: null,
+  skipped: false,
+  channel: 'inapp',
+  customer: CTM,
+  customer_id: CUSTOMER_ID,
+  answered_at: '2026-10-25T09:00:00Z',
+  livemode: false,
+  ...over,
+});
+const optionResult = (option_id, count, share, over = {}) => ({ option_id, count, count_text: count === null ? 'Fewer than 10' : String(count), share, withheld: false, ...over });
+const questionSummaryWire = {
+  object: 'question_summary',
+  message_id: IAM,
+  people: 240,
+  people_text: '240',
+  questions: [
+    {
+      question_id: 'q_size',
+      responses: 220,
+      responses_text: '220',
+      responses_withheld: false,
+      skipped: 20,
+      options: [optionResult('opt_s', 120, 0.545), optionResult('opt_m', 100, 0.455), optionResult('opt_l', null, null)],
+      average_rating: null,
+      ratings: [],
+      text_answers: null,
+      anonymous: { responses: 30, responses_text: '30', responses_withheld: false, skipped: null, options: [optionResult('opt_s', 18, 0.6), optionResult('opt_m', 12, 0.4)], ratings: [] },
+    },
+    {
+      question_id: 'q_rate',
+      responses: 200,
+      responses_text: '200',
+      responses_withheld: false,
+      skipped: null,
+      options: [],
+      average_rating: 4.2,
+      ratings: [optionResult('5', 110, 0.55), optionResult('4', 60, 0.3), optionResult('3', null, null, { count_text: 'Hidden', withheld: true })],
+      text_answers: null,
+      anonymous: { responses: null, responses_text: 'Fewer than 10', responses_withheld: false, skipped: null, options: [], ratings: [] },
+    },
+  ],
+  anonymous_reveals: null,
+  livemode: false,
+};
+const TAGS = { method: 'POST', path: '/v1/customers/tags', query: {} };
+const EXPORT = { method: 'POST', path: '/v1/customers/export', query: {} };
+const ANSWERS = { method: 'GET', path: '/v1/question-answers' };
+
+add('tags_groups_answers', 'Customer tags, CSV exports, manual groups and question answers (SPEC 35)', [
+  {
+    id: 'customers.set_tags',
+    description: 'customers.set_tags posts the customer ID with the tags to add and remove, and returns the customer with its tags',
+    responses: [ok(customerWire({ tags: ['vip', 'early-access'] }))],
+    steps: [{ call: 'customers.set_tags', args: { customer_id: CUSTOMER_ID, add: ['vip', 'early-access'], remove: ['trial'] }, expect: { result: { object: 'customer', id: CTM, tags: ['vip', 'early-access'] } } }],
+    expect: { requests: [{ ...TAGS, json: { customer_id: CUSTOMER_ID, add: ['vip', 'early-access'], remove: ['trial'] } }], logs_exclude: [CUSTOMER_ID, 'early-access'] },
+  },
+  {
+    id: 'customers.set_tags.remove_only',
+    description: 'An unset list is omitted (only remove is sent)',
+    responses: [ok(customerWire({ tags: [] }))],
+    steps: [{ call: 'customers.set_tags', args: { customer_id: CUSTOMER_ID, remove: ['vip'] }, expect: { result: { tags: [] } } }],
+    expect: { requests: [{ ...TAGS, json: { customer_id: CUSTOMER_ID, remove: ['vip'] } }] },
+  },
+  {
+    id: 'customers.set_tags.not_allowed',
+    description: 'A tag that looks like a contact detail is refused by the API (422 tag_not_allowed); the tag is never in the message or the logs',
+    client: { max_retries: 0 },
+    responses: [err(422, 'invalid_request', 'tag_not_allowed', 'Tags never hold contact details.', 'add')],
+    steps: [
+      {
+        call: 'customers.set_tags',
+        args: { customer_id: CUSTOMER_ID, add: ['ada.obi@example.com'] },
+        expect: { error: { class: 'InvalidRequestError', code: 'tag_not_allowed', param: 'add', http_status: 422, message_excludes: ['ada.obi@example.com', CUSTOMER_ID] } },
+      },
+    ],
+    expect: { requests: [{ ...TAGS, json: { customer_id: CUSTOMER_ID, add: ['ada.obi@example.com'] } }], logs_exclude: ['ada.obi@example.com', CUSTOMER_ID] },
+  },
+  {
+    id: 'customers.set_tags.not_found',
+    description: 'A customer ID nobody identified is a NotFoundError (customer_not_found)',
+    client: { max_retries: 0 },
+    responses: [err(404, 'not_found', 'customer_not_found', 'No customer with this customer ID.', 'customer_id')],
+    steps: [{ call: 'customers.set_tags', args: { customer_id: 'CUS-404-ZZ', add: ['vip'] }, expect: { error: { class: 'NotFoundError', code: 'customer_not_found', http_status: 404, message_excludes: ['CUS-404-ZZ'] } } }],
+    expect: { requests: [{ ...TAGS }], logs_exclude: ['CUS-404-ZZ'] },
+  },
+  noId('customers.set_tags', { customer_id: '', add: ['vip'] }, 'customer_id'),
+  {
+    id: 'customers.set_tags.no_tags',
+    description: 'Nothing to add or remove is refused by the API (422 no_tags); the SDK sends it as given',
+    client: { max_retries: 0 },
+    responses: [err(422, 'invalid_request', 'no_tags', 'Send tags to add or remove.', 'add')],
+    steps: [{ call: 'customers.set_tags', args: { customer_id: CUSTOMER_ID }, expect: { error: { class: 'InvalidRequestError', code: 'no_tags', param: 'add', http_status: 422 } } }],
+    expect: { requests: [{ ...TAGS, json: { customer_id: CUSTOMER_ID } }] },
+  },
+  {
+    id: 'customers.set_tags.too_many',
+    description: 'More than 50 tags on a customer is refused by the API (422 too_many_tags)',
+    client: { max_retries: 0 },
+    responses: [err(422, 'invalid_request', 'too_many_tags', 'A customer has at most 50 tags; remove some first.', 'add')],
+    steps: [{ call: 'customers.set_tags', args: { customer_id: CUSTOMER_ID, add: ['one-more'] }, expect: { error: { class: 'InvalidRequestError', code: 'too_many_tags', http_status: 422 } } }],
+    expect: { requests: [{ ...TAGS, json: { customer_id: CUSTOMER_ID, add: ['one-more'] } }] },
+  },
+  {
+    id: 'customers.list_tags',
+    description: 'customers.list_tags gets the tags in use, most used first; a count under 10 is null',
+    responses: [ok({ object: 'list', data: [{ tag: 'vip', customers: 1204, customers_text: '1,204 customers' }, { tag: 'beta', customers: null, customers_text: 'Fewer than 10' }] })],
+    steps: [{ call: 'customers.list_tags', args: {}, expect: { result: { object: 'list', data: [{ tag: 'vip', customers: 1204, customers_text: '1,204 customers' }, { tag: 'beta', customers: null, customers_text: 'Fewer than 10' }] } } }],
+    expect: { requests: [{ method: 'GET', path: '/v1/customers/tags', query: {}, no_body: true }] },
+  },
+  {
+    id: 'customers.list_tags.unavailable',
+    description: 'The Customer Trail turned off is a PermissionError (customer_trail_unavailable)',
+    client: { max_retries: 0 },
+    responses: [err(403, 'permission', 'customer_trail_unavailable', 'The Customer Trail is not turned on for this organisation.')],
+    steps: [{ call: 'customers.list_tags', args: {}, expect: { error: { class: 'PermissionError', code: 'customer_trail_unavailable', http_status: 403 } } }],
+    expect: { requests: [{ method: 'GET', path: '/v1/customers/tags' }] },
+  },
+  {
+    id: 'customers.list_page.tag_filter',
+    description: 'filters.tag is sent as given in customers.list_page (customers with any of the tags)',
+    responses: [ok({ object: 'list', data: [customerRow(1, { tags: ['vip'] })], has_more: false, next_cursor: null, columns: ['customer_id'], private_mode: false })],
+    steps: [{ call: 'customers.list_page', args: { params: { filters: { tag: ['vip', 'Early-Access'], status: ['repeat'] } } }, expect: { result: { data: [{ id: 'ctm_1', tags: ['vip'] }] } } }],
+    expect: { requests: [{ ...SEARCH, json: { filters: { tag: ['vip', 'Early-Access'], status: ['repeat'] } } }] },
+  },
+  {
+    id: 'customers.list_page.invalid_tag',
+    description: 'A filter tag that looks like a contact detail is refused by the API (422 tag_not_allowed); never in the message or the logs',
+    client: { max_retries: 0 },
+    responses: [err(422, 'invalid_request', 'tag_not_allowed', 'Tags never hold contact details.', 'filters.tag')],
+    steps: [{ call: 'customers.list_page', args: { params: { filters: { tag: ['ada.obi@example.com'] } } }, expect: { error: { class: 'InvalidRequestError', code: 'tag_not_allowed', http_status: 422, message_excludes: ['ada.obi@example.com'] } } }],
+    expect: { requests: [{ ...SEARCH, json: { filters: { tag: ['ada.obi@example.com'] } } }], logs_exclude: ['ada.obi@example.com'] },
+  },
+  {
+    id: 'customers.export.tag_filter',
+    description: 'customers.export sends filters.tag with the columns',
+    responses: [csv(CUSTOMERS_CSV)],
+    steps: [{ call: 'customers.export', args: { params: { filters: { tag: ['vip'] }, columns: ['customer_id', 'last_activity_at'] } }, expect: { result: { value: CUSTOMERS_CSV } } }],
+    expect: { requests: [{ ...EXPORT, json: { filters: { tag: ['vip'] }, columns: ['customer_id', 'last_activity_at'] } }] },
+  },
+  {
+    id: 'customers.export',
+    description: 'customers.export posts the view, the filters, the customer ID search and the columns, and returns the CSV text unchanged',
+    responses: [csv(CUSTOMERS_CSV)],
+    steps: [
+      {
+        call: 'customers.export',
+        args: { params: { customer_id: CUSTOMER_ID, view_id: VIEW, filters: { status: ['repeat'], first_seen_from: '2026-09-01' }, columns: ['customer_id', 'status', 'first_channel'] } },
+        expect: { result: { value: CUSTOMERS_CSV } },
+      },
+    ],
+    expect: {
+      requests: [{ ...EXPORT, json: { customer_id: CUSTOMER_ID, view_id: VIEW, filters: { status: ['repeat'], first_seen_from: '2026-09-01' }, columns: ['customer_id', 'status', 'first_channel'] } }],
+      logs_exclude: [CUSTOMER_ID, 'CUS-1043'],
+    },
+  },
+  {
+    id: 'customers.export.defaults',
+    description: 'customers.export with no params posts {} (the standard columns)',
+    responses: [csv(CUSTOMERS_CSV)],
+    steps: [{ call: 'customers.export', args: {}, expect: { result: { value: CUSTOMERS_CSV } } }],
+    expect: { requests: [{ ...EXPORT, json: {} }] },
+  },
+  {
+    id: 'customers.export.invalid_columns',
+    description: 'An unknown column is refused by the API (422 invalid_columns)',
+    client: { max_retries: 0 },
+    responses: [err(422, 'invalid_request', 'invalid_columns', 'Unknown columns: email.', 'columns')],
+    steps: [{ call: 'customers.export', args: { params: { columns: ['email'] } }, expect: { error: { class: 'InvalidRequestError', code: 'invalid_columns', param: 'columns', http_status: 422 } } }],
+    expect: { requests: [{ ...EXPORT, json: { columns: ['email'] } }] },
+  },
+  {
+    id: 'segments.create.manual',
+    description: 'segments.create with kind manual sends the kind and no rules; 201 returns the manual group',
+    responses: [ok(segmentWire({ id: GROUP, name: 'Beta testers', description: null, kind: 'manual', rules: {}, time_based: false, size: null, size_text: 'Fewer than 10' }), 201)],
+    steps: [{ call: 'segments.create', args: { name: 'Beta testers', kind: 'manual' }, expect: { result: { object: 'segment', id: GROUP, kind: 'manual', rules: {} } } }],
+    expect: { requests: [{ method: 'POST', path: '/v1/segments', query: {}, json: { name: 'Beta testers', kind: 'manual' } }] },
+  },
+  {
+    id: 'segments.create.rules_kind',
+    description: 'segments.create with kind rules sends the kind with the rules',
+    responses: [ok(segmentWire({ kind: 'rules' }), 201)],
+    steps: [{ call: 'segments.create', args: { name: 'Ready to buy again', rules: RULES, kind: 'rules' }, expect: { result: { id: SEG, kind: 'rules' } } }],
+    expect: { requests: [{ method: 'POST', path: '/v1/segments', json: { name: 'Ready to buy again', rules: RULES, kind: 'rules' } }] },
+  },
+  {
+    id: 'segments.create.manual_with_rules',
+    description: 'A manual group with rules is sent as given; the API refuses it (422 manual_group_rules)',
+    client: { max_retries: 0 },
+    responses: [err(422, 'invalid_request', 'manual_group_rules', 'A manual group has no rules.', 'rules')],
+    steps: [{ call: 'segments.create', args: { name: 'Beta testers', kind: 'manual', rules: RULES }, expect: { error: { class: 'InvalidRequestError', code: 'manual_group_rules', param: 'rules', http_status: 422 } } }],
+    expect: { requests: [{ method: 'POST', path: '/v1/segments', json: { name: 'Beta testers', rules: RULES, kind: 'manual' } }] },
+  },
+  {
+    id: 'segments.add_members',
+    description: 'segments.add_members posts the customer IDs to the group and returns the counts; the IDs are never logged',
+    responses: [ok(changeWire())],
+    steps: [{ call: 'segments.add_members', args: { id: GROUP, customer_ids: [CUSTOMER_ID, 'CUS-1043', 'CUS-1044', 'CUS-404'] }, expect: { result: { object: 'group_members_change', changed: 2, unchanged: 1, not_found: 1, size: null, size_text: 'Fewer than 10' } } }],
+    expect: { requests: [{ method: 'POST', path: `/v1/segments/${GROUP}/members`, query: {}, json: { customer_ids: [CUSTOMER_ID, 'CUS-1043', 'CUS-1044', 'CUS-404'] } }], logs_exclude: [CUSTOMER_ID, 'CUS-1043'] },
+  },
+  {
+    id: 'segments.remove_members',
+    description: 'segments.remove_members posts the customer IDs to /members/remove',
+    responses: [ok(changeWire({ changed: 1, unchanged: 0, not_found: 0, size: 14, size_text: '14 customers now' }))],
+    steps: [{ call: 'segments.remove_members', args: { id: GROUP, customer_ids: [CUSTOMER_ID] }, expect: { result: { changed: 1, unchanged: 0, not_found: 0, size: 14 } } }],
+    expect: { requests: [{ method: 'POST', path: `/v1/segments/${GROUP}/members/remove`, query: {}, json: { customer_ids: [CUSTOMER_ID] } }], logs_exclude: [CUSTOMER_ID] },
+  },
+  {
+    id: 'segments.add_members.not_manual',
+    description: 'A rules segment takes no members by hand (409 not_a_manual_group): ConflictError',
+    client: { max_retries: 0 },
+    responses: [err(409, 'conflict', 'not_a_manual_group', 'This segment follows its rules. Only a manual group takes people added by hand.')],
+    steps: [{ call: 'segments.add_members', args: { id: SEG, customer_ids: [CUSTOMER_ID] }, expect: { error: { class: 'ConflictError', code: 'not_a_manual_group', http_status: 409, message_excludes: [CUSTOMER_ID] } } }],
+    expect: { requests: [{ method: 'POST', path: `/v1/segments/${SEG}/members` }], logs_exclude: [CUSTOMER_ID] },
+  },
+  noId('segments.add_members', { id: '', customer_ids: [CUSTOMER_ID] }, 'segment_id'),
+  {
+    id: 'segments.update.manual_group_rules',
+    description: 'Rules sent for a manual group are refused by the API (422 manual_group_rules)',
+    client: { max_retries: 0 },
+    responses: [err(422, 'invalid_request', 'manual_group_rules', 'A manual group has no rules.', 'rules')],
+    steps: [{ call: 'segments.update', args: { id: GROUP, rules: RULES }, expect: { error: { class: 'InvalidRequestError', code: 'manual_group_rules', param: 'rules', http_status: 422 } } }],
+    expect: { requests: [{ method: 'PATCH', path: `/v1/segments/${GROUP}`, json: { rules: RULES } }] },
+  },
+  noId('segments.remove_members', { id: '', customer_ids: [CUSTOMER_ID] }, 'segment_id'),
+  {
+    id: 'segments.add_members.empty_list',
+    description: 'segments.add_members with an empty list is refused locally (invalid_argument, param customer_ids); nothing is sent',
+    steps: [{ call: 'segments.add_members', args: { id: GROUP, customer_ids: [] }, expect: { error: { class: 'InvalidRequestError', code: 'invalid_argument', param: 'customer_ids', http_status: null } } }],
+    expect: { requests: [] },
+  },
+  {
+    id: 'segments.remove_members.not_a_list',
+    description: 'segments.remove_members without a list is refused locally (invalid_argument, param customer_ids); nothing is sent',
+    steps: [{ call: 'segments.remove_members', args: { id: GROUP, customer_ids: null }, expect: { error: { class: 'InvalidRequestError', code: 'invalid_argument', param: 'customer_ids', http_status: null } } }],
+    expect: { requests: [] },
+  },
+  {
+    id: 'question_answers.list.paginates',
+    description: 'question_answers.list sends the message and question, follows next_cursor with starting_after and keeps limit',
+    responses: [
+      ok({ object: 'list', data: [answerWire(1), answerWire(2, { option_ids: [], skipped: true, customer: null, customer_id: null })], has_more: true, next_cursor: 'cur_2' }),
+      ok({ object: 'list', data: [answerWire(3, { channel: 'web' })], has_more: false, next_cursor: null }),
+    ],
+    steps: [
+      {
+        call: 'question_answers.list',
+        args: { message_id: IAM, question_id: 'q_size', limit: 2 },
+        expect: { result: { items: [{ object: 'question_answer', id: 'qan_1', option_ids: ['opt_m'], customer_id: CUSTOMER_ID }, { id: 'qan_2', skipped: true, customer_id: null }, { id: 'qan_3', channel: 'web' }] } },
+      },
+    ],
+    expect: {
+      requests: [
+        { ...ANSWERS, query: { message_id: IAM, question_id: 'q_size', limit: '2' }, no_body: true },
+        { ...ANSWERS, query: { message_id: IAM, question_id: 'q_size', limit: '2', starting_after: 'cur_2' }, no_body: true },
+      ],
+    },
+  },
+  {
+    id: 'question_answers.list.lazy',
+    description: 'question_answers.list is lazy: taking 1 answer makes 1 request',
+    responses: [ok({ object: 'list', data: [answerWire(1), answerWire(2)], has_more: true, next_cursor: 'cur_2' })],
+    steps: [{ call: 'question_answers.list', args: { message_id: IAM, max_items: 1 }, expect: { result: { items: [{ id: 'qan_1' }] } } }],
+    expect: { requests: [{ ...ANSWERS, query: { message_id: IAM } }] },
+  },
+  {
+    id: 'question_answers.list_page',
+    description: 'question_answers.list_page returns one page; a rating and a masked text answer come through unchanged',
+    responses: [ok({ object: 'list', data: [answerWire(7, { question_id: 'q_rate', option_ids: [], rating: 5 }), answerWire(8, { question_id: 'q_note', option_ids: [], text: 'Call me on [phone]' })], has_more: false, next_cursor: null })],
+    steps: [
+      {
+        call: 'question_answers.list_page',
+        args: { message_id: IAM, limit: 50, starting_after: 'cur_6' },
+        expect: { result: { object: 'list', has_more: false, next_cursor: null, data: [{ id: 'qan_7', rating: 5, option_ids: [] }, { id: 'qan_8', text: 'Call me on [phone]' }] } },
+      },
+    ],
+    expect: { requests: [{ ...ANSWERS, query: { message_id: IAM, limit: '50', starting_after: 'cur_6' }, no_body: true }], logs_exclude: ['Call me on'] },
+  },
+  {
+    id: 'question_answers.list.unavailable',
+    description: 'Question blocks turned off for the organisation is a PermissionError (question_blocks_unavailable)',
+    client: { max_retries: 0 },
+    responses: [err(403, 'permission', 'question_blocks_unavailable', 'Question blocks are not turned on for this organisation.')],
+    steps: [{ call: 'question_answers.list_page', args: { message_id: IAM }, expect: { error: { class: 'PermissionError', code: 'question_blocks_unavailable', http_status: 403 } } }],
+    expect: { requests: [{ ...ANSWERS, query: { message_id: IAM } }] },
+  },
+  noId('question_answers.list_page', { message_id: '' }, 'message_id'),
+  {
+    id: 'question_answers.lookup_page',
+    description: 'question_answers.lookup_page posts the customer ID in the body (never in the URL) with the message and limit',
+    responses: [ok({ object: 'list', data: [answerWire(1)], has_more: false, next_cursor: null })],
+    steps: [{ call: 'question_answers.lookup_page', args: { customer_id: CUSTOMER_ID, message_id: IAM, limit: 20 }, expect: { result: { object: 'list', has_more: false, data: [{ id: 'qan_1', customer_id: CUSTOMER_ID }] } } }],
+    expect: { requests: [{ method: 'POST', path: '/v1/question-answers/lookup', query: {}, json: { customer_id: CUSTOMER_ID, message_id: IAM, limit: 20 } }], logs_exclude: [CUSTOMER_ID] },
+  },
+  {
+    id: 'question_answers.lookup_page.private_mode',
+    description: 'Looking up a customer in private mode is an InvalidRequestError (private_mode)',
+    client: { max_retries: 0 },
+    responses: [err(422, 'invalid_request', 'private_mode', "Customer IDs aren't kept in private mode (visitor level only).", 'customer_id')],
+    steps: [{ call: 'question_answers.lookup_page', args: { customer_id: CUSTOMER_ID }, expect: { error: { class: 'InvalidRequestError', code: 'private_mode', http_status: 422, message_excludes: [CUSTOMER_ID] } } }],
+    expect: { requests: [{ method: 'POST', path: '/v1/question-answers/lookup', json: { customer_id: CUSTOMER_ID } }], logs_exclude: [CUSTOMER_ID] },
+  },
+  noId('question_answers.lookup_page', { customer_id: '' }, 'customer_id'),
+  noId('question_answers.lookup', { customer_id: '' }, 'customer_id'),
+  {
+    id: 'question_answers.lookup.paginates',
+    description: 'question_answers.lookup follows next_cursor with starting_after in the body, keeping the other fields; each page has its own idempotency key',
+    responses: [
+      ok({ object: 'list', data: [answerWire(1), answerWire(2)], has_more: true, next_cursor: 'cur_2' }),
+      ok({ object: 'list', data: [answerWire(3)], has_more: false, next_cursor: null }),
+    ],
+    steps: [{ call: 'question_answers.lookup', args: { customer_id: CUSTOMER_ID, message_id: IAM, limit: 2 }, expect: { result: { items: [{ id: 'qan_1' }, { id: 'qan_2' }, { id: 'qan_3' }] } } }],
+    expect: {
+      requests: [
+        { method: 'POST', path: '/v1/question-answers/lookup', query: {}, json: { customer_id: CUSTOMER_ID, message_id: IAM, limit: 2 } },
+        { method: 'POST', path: '/v1/question-answers/lookup', query: {}, json: { customer_id: CUSTOMER_ID, message_id: IAM, limit: 2, starting_after: 'cur_2' }, idempotency_key_differs_from: 0 },
+      ],
+      logs_exclude: [CUSTOMER_ID],
+    },
+  },
+  {
+    id: 'question_answers.lookup.lazy',
+    description: 'question_answers.lookup is lazy: taking 1 answer makes 1 request; unset fields are omitted',
+    responses: [ok({ object: 'list', data: [answerWire(1), answerWire(2)], has_more: true, next_cursor: 'cur_2' })],
+    steps: [{ call: 'question_answers.lookup', args: { customer_id: CUSTOMER_ID, max_items: 1 }, expect: { result: { items: [{ id: 'qan_1' }] } } }],
+    expect: { requests: [{ method: 'POST', path: '/v1/question-answers/lookup', json: { customer_id: CUSTOMER_ID } }] },
+  },
+  {
+    id: 'question_answers.lookup_page.starting_after',
+    description: 'question_answers.lookup_page sends starting_after in the body',
+    responses: [ok({ object: 'list', data: [answerWire(3)], has_more: false, next_cursor: null })],
+    steps: [{ call: 'question_answers.lookup_page', args: { customer_id: CUSTOMER_ID, starting_after: 'cur_2' }, expect: { result: { has_more: false, data: [{ id: 'qan_3' }] } } }],
+    expect: { requests: [{ method: 'POST', path: '/v1/question-answers/lookup', query: {}, json: { customer_id: CUSTOMER_ID, starting_after: 'cur_2' } }] },
+  },
+  {
+    id: 'question_answers.lookup_page.invalid_cursor',
+    description: 'A cursor the API can not read is an InvalidRequestError (invalid_cursor)',
+    client: { max_retries: 0 },
+    responses: [err(422, 'invalid_request', 'invalid_cursor', 'This cursor is not valid. Start again from the first page.', 'starting_after')],
+    steps: [{ call: 'question_answers.lookup_page', args: { customer_id: CUSTOMER_ID, starting_after: 'bogus' }, expect: { error: { class: 'InvalidRequestError', code: 'invalid_cursor', param: 'starting_after', http_status: 422, message_excludes: [CUSTOMER_ID] } } }],
+    expect: { requests: [{ method: 'POST', path: '/v1/question-answers/lookup' }], logs_exclude: [CUSTOMER_ID] },
+  },
+  {
+    id: 'question_answers.list_page.invalid_cursor',
+    description: 'list_page with a cursor the API can not read is an InvalidRequestError (invalid_cursor)',
+    client: { max_retries: 0 },
+    responses: [err(422, 'invalid_request', 'invalid_cursor', 'This cursor is not valid. Start again from the first page.', 'starting_after')],
+    steps: [{ call: 'question_answers.list_page', args: { message_id: IAM, starting_after: 'bogus' }, expect: { error: { class: 'InvalidRequestError', code: 'invalid_cursor', http_status: 422 } } }],
+    expect: { requests: [{ ...ANSWERS, query: { message_id: IAM, starting_after: 'bogus' } }] },
+  },
+  {
+    id: 'question_answers.summary',
+    description: 'question_answers.summary gives the results per question: nulls for groups under 10, withheld numbers and the anonymous totals',
+    responses: [ok(questionSummaryWire)],
+    steps: [
+      {
+        call: 'question_answers.summary',
+        args: { message_id: IAM },
+        expect: {
+          result: {
+            object: 'question_summary',
+            message_id: IAM,
+            people: 240,
+            anonymous_reveals: null,
+            questions: [
+              { question_id: 'q_size', responses: 220, options: [{ option_id: 'opt_s', count: 120, share: 0.545 }, { option_id: 'opt_m' }, { option_id: 'opt_l', count: null, count_text: 'Fewer than 10', share: null }], anonymous: { responses: 30, skipped: null } },
+              { question_id: 'q_rate', skipped: null, average_rating: 4.2, ratings: [{ option_id: '5', count: 110 }, { option_id: '4' }, { option_id: '3', count: null, count_text: 'Hidden', withheld: true }], anonymous: { responses: null, responses_text: 'Fewer than 10' } },
+            ],
+          },
+        },
+      },
+    ],
+    expect: { requests: [{ method: 'GET', path: '/v1/question-answers/summary', query: { message_id: IAM }, no_body: true }] },
+  },
+  noId('question_answers.summary', { message_id: '' }, 'message_id'),
+  {
+    id: 'question_answers.export',
+    description: 'question_answers.export returns the CSV text unchanged and never logs it',
+    responses: [csv(ANSWERS_CSV)],
+    steps: [{ call: 'question_answers.export', args: { message_id: IAM }, expect: { result: { value: ANSWERS_CSV } } }],
+    expect: { requests: [{ method: 'GET', path: '/v1/question-answers/export', query: { message_id: IAM }, no_body: true }], logs_exclude: ['CUS-1042', 'q_size,opt_m'] },
+  },
+  noId('question_answers.export', { message_id: '' }, 'message_id'),
+  {
+    id: 'question_answers.export.unavailable',
+    description: 'question_answers.export with question blocks off is a PermissionError (question_blocks_unavailable), not CSV text',
+    client: { max_retries: 0 },
+    responses: [err(403, 'permission', 'question_blocks_unavailable', 'Question blocks are not turned on for this organisation.')],
+    steps: [{ call: 'question_answers.export', args: { message_id: IAM }, expect: { error: { class: 'PermissionError', code: 'question_blocks_unavailable', http_status: 403 } } }],
+    expect: { requests: [{ method: 'GET', path: '/v1/question-answers/export', query: { message_id: IAM } }] },
+  },
+]);
+
 // Typed webhook events
 const EVENT_TYPES = [
   'ab_test.likely_winner', 'alert.resolved', 'alert.triggered', 'app.push_credentials_invalid', 'app.reengaged', 'app_banner.paused', 'app_banner.published',
