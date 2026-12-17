@@ -4502,12 +4502,538 @@ add('tags_groups_answers', 'Customer tags, CSV exports, manual groups and questi
   },
 ]);
 
+// Flows, website messages, discount code lists and customer imports (SPEC 36)
+const FLW = 'flw_01JCK8Z9V7Q4M2N6P8R0S2T4FL';
+const FLV = 'flv_01JCK8Z9V7Q4M2N6P8R0S2T4FV';
+const STP = 'stp_split_1';
+const WMS = 'iam_01JCK8Z9V7Q4M2N6P8R0S2T4WM';
+const DCL = 'dcl_01JCK8Z9V7Q4M2N6P8R0S2T4DC';
+const CIM = 'cim_01JCK8Z9V7Q4M2N6P8R0S2T4CI';
+const FLOWS = `/v1/flows/${FLW}`;
+const WMSP = `/v1/website-messages/${WMS}`;
+const DCLP = `/v1/discount-code-lists/${DCL}`;
+const HIDDEN = { conversions: 'fewer_than_10' };
+const flowDefinition = { trigger: { type: 'manual' }, steps: [{ id: 'stp_wait_1', type: 'wait', days: 2 }, { id: 'stp_end_1', type: 'end' }] };
+const flowListItem = (n, extra = {}) => ({
+  object: 'flow', id: `flw_${n}`, name: `Welcome ${n}`, status: 'live', stopped: false, trigger_type: 'manual', live_version: 2,
+  has_unpublished_changes: false, people_in_flow: 1204, people_in_flow_text: '1,204', conversions: null, confirmed_revenue_minor: 450000,
+  currency: 'NGN', updated_at: '2026-12-10T09:00:00Z', hidden: HIDDEN, livemode: false, ...extra,
+});
+const flowPage = (data, has_more, next_cursor) => ({
+  object: 'list', data, has_more, next_cursor, live_flows: 3, live_flow_limit: 10, stopped: false, period_from: '2026-11-17', period_to: '2026-12-16',
+  conversions: 212, conversions_text: '212', revenue: 9_800_000, currency: 'NGN', hidden: {},
+});
+const flowWire = (extra = {}) => ({
+  object: 'flow', id: FLW, name: 'Welcome series', description: null, status: 'live', stopped: false, trigger_type: 'manual',
+  live_version_id: FLV, live_version: 2, draft_version_id: null, draft_version: null, has_unpublished_changes: false,
+  definition: flowDefinition, canvas: { positions: {} }, people_in_flow: null, people_in_flow_text: 'Fewer than 10',
+  approval: { required: false, submitted_by: null, submitted_at: null, approved_by: null, approved_at: null, rejection_reason: null },
+  template_key: null, created_by: 'usr_1', created_at: '2026-12-01T09:00:00Z', updated_at: '2026-12-10T09:00:00Z',
+  published_at: '2026-12-02T09:00:00Z', paused_at: null, archived_at: null, livemode: false, ...extra,
+});
+const flowVersionWire = (extra = {}) => ({
+  object: 'flow_version', id: FLV, flow_id: FLW, version: 2, status: 'live', definition: flowDefinition, move_policy: 'stay', note: 'Shorter wait',
+  people_on_version: 48, created_by: 'usr_1', created_at: '2026-12-02T08:00:00Z', published_by: 'usr_1', published_at: '2026-12-02T09:00:00Z',
+  approved_by: null, retired_at: null, livemode: false, ...extra,
+});
+const peopleResult = (accepted, unknown) => ({ object: 'flow_people_request', accepted, unknown, livemode: false });
+const flowResultsWire = {
+  object: 'flow_results', flow_id: FLW, version_id: null, date_from: '2026-11-17', date_to: '2026-12-16', timezone: 'Africa/Lagos',
+  totals: {
+    entered: 1204, active_now: 310, completed: 640, reached_goal: 212, left_early: 42, control: null, converted: 212, new_paying_customers: null,
+    confirmed_revenue_minor: 9_800_000, currency: 'NGN', conversion_rate: 0.176, skipped_by_limit: 0, hidden: { control: 'fewer_than_10', new_paying_customers: 'withheld' },
+  },
+  ended_by_reason: [{ reason: 'completed', count: 640, text: '640' }, { reason: 'unsubscribed', count: null, text: 'Fewer than 10', hidden: { count: 'fewer_than_10' } }],
+  not_entered_by_reason: [{ reason: 'already_in_flow', count: null, text: 'Hidden', hidden: { count: 'withheld' } }],
+  trend: [{ day: '2026-12-15', entered: 40, converted: null, confirmed_revenue_minor: 120000, hidden: { converted: 'fewer_than_10' } }],
+  lift: { available: false, flow_people: null, control_people: null, flow_rate: null, control_rate: null, extra_conversions: null, extra_revenue_minor: null, verdict: 'fewer_than_10', hidden: {} },
+  credit_note: 'A conversion is credited to the flow for 7 days after a person leaves it.',
+  livemode: false,
+};
+const flowPerformanceWire = {
+  object: 'flow_performance', flow_id: FLW, version_id: FLV, date_from: '2026-11-17', date_to: '2026-12-16',
+  steps: [
+    { step_id: 'stp_wait_1', step_type: 'wait', name: null, reached: 1204, moved_on: 1100, left: 104, converted: 30, waiting_now: 70, late: 0, outcomes: [{ outcome: 'moved_on', reason: null, count: 1100, text: '1,100' }], median_minutes_to_next: 2880, shown: null, tapped: null, in_present_version: true, hidden: {} },
+    { step_id: 'stp_msg_1', step_type: 'show_website_message', name: 'Offer', reached: 1100, moved_on: 1095, left: null, converted: null, waiting_now: 0, late: null, outcomes: [], median_minutes_to_next: null, shown: 900, tapped: 120, in_present_version: false, hidden: { left: 'fewer_than_10', converted: 'withheld', late: 'fewer_than_10' } },
+  ],
+  arrows: [{ from_step_id: 'stp_wait_1', path: 'next', to_step_id: 'stp_msg_1', people: 1100, text: '1,100' }, { from_step_id: 'stp_msg_1', path: 'next', to_step_id: null, people: null, text: 'Fewer than 10', hidden: { people: 'fewer_than_10' } }],
+  biggest_drop_step_id: 'stp_wait_1', livemode: false,
+};
+const abPath = (key, extra = {}) => ({ key, name: null, control: false, percent: 50, people: 600, people_text: '600', conversions: 90, rate: 0.15, confirmed_revenue_minor: 400000, currency: 'NGN', difference_vs_control: null, p_value: null, secondary: { taps: 210 }, hidden: {}, ...extra });
+const flowAbWire = {
+  object: 'flow_ab_results', flow_id: FLW, date_from: '2026-11-17', date_to: '2026-12-16',
+  tests: [{ step_id: STP, kind: 'split', measure: 'order_paid', window_days: 7, min_people: 100, min_days: 7, days_running: 12, verdict: 'not_clear_yet', leader_key: null, auto_winner: false, winner_key: null, paths: [abPath('a', { control: true }), abPath('b', { conversions: null, rate: null, difference_vs_control: null, hidden: { conversions: 'fewer_than_10', rate: 'fewer_than_10' } })] }],
+  livemode: false,
+};
+const abBreakdownWire = {
+  object: 'ab_breakdown', flow_id: FLW, step_id: STP, category: 'platform',
+  rows: [{ value: 'ios', label: 'iOS', verdict: 'fewer_than_10', paths: [{ key: 'a', people: 300, people_text: '300', conversions: null, rate: null, confirmed_revenue_minor: 0, currency: 'NGN', hidden: { conversions: 'fewer_than_10' } }] }],
+  note: 'Splitting by a category is for looking, not deciding.', livemode: false,
+};
+const flowBreakdownWire = {
+  object: 'flow_breakdown', flow_id: FLW, category: 'country', date_from: '2026-11-17', date_to: '2026-12-16',
+  rows: [{ value: 'NG', label: 'Nigeria', entered: 1100, converted: 200, rate: 0.182, confirmed_revenue_minor: 9_000_000, currency: 'NGN', hidden: {} }, { value: 'GH', label: 'Ghana', entered: null, converted: null, rate: null, confirmed_revenue_minor: 0, currency: 'NGN', hidden: { entered: 'fewer_than_10', converted: 'withheld' } }],
+  livemode: false,
+};
+const FLOW_CSV = 'day,entered,converted,confirmed_revenue_minor\n2026-12-15,40,Fewer than 10,120000\n';
+const wmWire = (extra = {}) => ({
+  object: 'website_message', id: WMS, name: 'Free delivery bar', channel: 'web', status: 'live', format: 'top_bar', place_key: null,
+  content: { blocks: [{ type: 'text', text: 'Free delivery over {{amount}}' }] }, translations: {}, default_language: 'en', placeholder_fallbacks: {},
+  trigger: { type: 'page_load' }, audience: { all: true }, schedule: {}, limits: { per_visit: 1 }, experiment: null, show_on_checkout: false,
+  domains: ['shop.example.ng'], person_aimed: false, used_in_flows: [], powered_by_mark: false, needs_blocks: [], signing: null, template_id: null,
+  version: 3, has_unpublished_changes: false, submitted_by: null, submitted_at: null, approved_by: null, approved_at: null, rejection_reason: null,
+  published_at: '2026-12-05T10:00:00Z', paused_at: null, ended_at: null, archived_at: null, created_by: 'usr_1', created_at: '2026-12-04T10:00:00Z',
+  updated_at: '2026-12-05T10:00:00Z', livemode: false, ...extra,
+});
+const wmPage = (data, has_more, next_cursor) => ({ object: 'list', data, has_more, next_cursor, live_messages: 1, live_message_limit: 2 });
+const wmResultsWire = {
+  object: 'website_message_results', message_id: WMS, date_from: '2026-11-17', date_to: '2026-12-16',
+  totals: { views: 15400, people: 9800, closes: 1200, clicks: 640, click_rate: 0.042, answers: null, anonymous_answers: null, reveals: 0, goals: 88, new_paying_customers: null, confirmed_revenue_minor: 2_400_000, currency: 'NGN', not_tracked_visits: 2100 },
+  variants: [{ key: 'a', views: 7700, people: 4900, clicks: 330, click_rate: 0.043, goals: 45, new_paying_customers: null, confirmed_revenue_minor: 1_200_000 }],
+  pages: [{ key: '/products', views: 9000, people: 6000, clicks: 400, click_rate: 0.044, goals: 50, new_paying_customers: 12, confirmed_revenue_minor: 1_500_000 }],
+  verdict: 'not_enough_people', livemode: false,
+};
+const wmBreakdownWire = {
+  object: 'website_message_ab_breakdown', message_id: WMS, category: 'source', currency: 'NGN',
+  rows: [{ value: 'instagram', label: 'Instagram', verdict: 'fewer_than_10', paths: [{ key: 'a', people: 120, people_text: '120', conversions: null, rate: null, confirmed_revenue_minor: 0 }] }],
+  note: 'Splitting by a category is for looking, not deciding.', livemode: false,
+};
+const dclWire = (extra = {}) => ({ object: 'discount_code_list', id: DCL, name: 'December 10% off', total: 500, available: 480, assigned: 20, low_codes_alert: 50, status: 'active', created_at: '2026-12-01T09:00:00Z', updated_at: '2026-12-10T09:00:00Z', livemode: false, ...extra });
+const cimWire = (extra = {}) => ({
+  object: 'customer_import', id: CIM, source: 'api', status: 'queued', total_rows: 2, processed_rows: 0, customers_added: 0, customers_updated: 0, payments_added: 0,
+  refused: 0, refused_by_reason: {}, refused_rows: {}, refusal: null, refusal_code: null, created_at: '2026-12-16T09:00:00Z', finished_at: null, livemode: false, ...extra,
+});
+const noArg = (call, args, param) => ({ ...noId(call, args, param) });
+const simple = (call, method, path, response, args, result, extra = {}) => ({
+  id: call,
+  description: `${call} calls ${method} ${path} and returns the typed result`,
+  responses: [response],
+  steps: [{ call, args, expect: { result } }],
+  expect: { requests: [{ method, path, ...(method === 'GET' || method === 'DELETE' ? { query: {}, no_body: true } : {}), ...extra }] },
+});
+
+add('flows_web_messages', 'Flows, website messages, discount code lists and customer imports (SPEC 36)', [
+  // Flows: listing
+  {
+    id: 'flows.list',
+    description: 'flows.list pages with starting_after = next_cursor and keeps status, q, from, to and limit',
+    responses: [ok(flowPage([flowListItem(1), flowListItem(2)], true, 'cur_2')), ok(flowPage([flowListItem(3, { status: 'paused' })], false, null))],
+    steps: [{ call: 'flows.list', args: { params: { status: 'live', q: 'welcome', from: '2026-11-17', to: '2026-12-16', limit: 2 } }, expect: { result: { items: [{ object: 'flow', id: 'flw_1', conversions: null, hidden: HIDDEN }, { id: 'flw_2' }, { id: 'flw_3', status: 'paused' }] } } }],
+    expect: {
+      requests: [
+        { method: 'GET', path: '/v1/flows', query: { status: 'live', q: 'welcome', from: '2026-11-17', to: '2026-12-16', limit: '2' }, no_body: true },
+        { method: 'GET', path: '/v1/flows', query: { status: 'live', q: 'welcome', from: '2026-11-17', to: '2026-12-16', limit: '2', starting_after: 'cur_2' }, no_body: true },
+      ],
+    },
+  },
+  {
+    id: 'flows.list.lazy',
+    description: 'flows.list is lazy: taking 1 flow makes 1 request',
+    responses: [ok(flowPage([flowListItem(1), flowListItem(2)], true, 'cur_2'))],
+    steps: [{ call: 'flows.list', args: { max_items: 1 }, expect: { result: { items: [{ id: 'flw_1' }] } } }],
+    expect: { requests: [{ method: 'GET', path: '/v1/flows', query: {} }] },
+  },
+  {
+    id: 'flows.list_page',
+    description: 'flows.list_page gives one page with the period totals (live flows, the limit, conversions, revenue)',
+    responses: [ok(flowPage([flowListItem(1)], false, null))],
+    steps: [{ call: 'flows.list_page', args: { params: { q: 'Welcome', starting_after: 'cur_1' } }, expect: { result: { object: 'list', has_more: false, next_cursor: null, live_flows: 3, live_flow_limit: 10, conversions: 212, conversions_text: '212', revenue: 9800000, data: [{ id: 'flw_1', people_in_flow: 1204, people_in_flow_text: '1,204' }] } } }],
+    expect: { requests: [{ method: 'GET', path: '/v1/flows', query: { q: 'Welcome', starting_after: 'cur_1' }, no_body: true }] },
+  },
+  {
+    id: 'flows.list_page.unavailable',
+    description: 'Flows turned off is a PermissionError (flows_unavailable)',
+    client: { max_retries: 0 },
+    responses: [err(403, 'permission', 'flows_unavailable', 'Flows are not turned on for this organisation.')],
+    steps: [{ call: 'flows.list_page', args: {}, expect: { error: { class: 'PermissionError', code: 'flows_unavailable', http_status: 403 } } }],
+    expect: { requests: [{ method: 'GET', path: '/v1/flows' }] },
+  },
+  {
+    id: 'flows.list_page.period_invalid',
+    description: 'A period the API refuses is an InvalidRequestError (period_invalid)',
+    client: { max_retries: 0 },
+    responses: [err(422, 'invalid_request', 'period_invalid', 'from must be on or before to.', 'from')],
+    steps: [{ call: 'flows.list_page', args: { params: { from: '2026-12-16', to: '2026-12-01' } }, expect: { error: { class: 'InvalidRequestError', code: 'period_invalid', param: 'from', http_status: 422 } } }],
+    expect: { requests: [{ method: 'GET', path: '/v1/flows', query: { from: '2026-12-16', to: '2026-12-01' } }] },
+  },
+  // Flows: one flow
+  simple('flows.get', 'GET', FLOWS, ok(flowWire()), { flow_id: FLW }, { object: 'flow', id: FLW, people_in_flow: null, people_in_flow_text: 'Fewer than 10', definition: flowDefinition, approval: { required: false } }),
+  noArg('flows.get', { flow_id: '' }, 'flow_id'),
+  {
+    id: 'flows.get.not_found',
+    description: 'An unknown flow is a NotFoundError',
+    client: { max_retries: 0 },
+    responses: [err(404, 'not_found', 'resource_not_found', 'No flow with this ID.')],
+    steps: [{ call: 'flows.get', args: { flow_id: FLW }, expect: { error: { class: 'NotFoundError', http_status: 404 } } }],
+    expect: { requests: [{ method: 'GET', path: FLOWS }] },
+  },
+  {
+    id: 'flows.create',
+    description: 'flows.create posts the name, description and definition as given (the definition is a map) and returns the draft flow',
+    responses: [ok(flowWire({ status: 'draft', live_version_id: null, live_version: null, draft_version_id: FLV, draft_version: 1, published_at: null }), 201)],
+    steps: [{ call: 'flows.create', args: { params: { name: 'Welcome series', description: 'New customers', definition: flowDefinition } }, expect: { result: { id: FLW, status: 'draft', draft_version: 1, definition: flowDefinition } } }],
+    expect: { requests: [{ method: 'POST', path: '/v1/flows', query: {}, json: { name: 'Welcome series', description: 'New customers', definition: flowDefinition } }] },
+  },
+  {
+    id: 'flows.create.template',
+    description: 'flows.create with a template key sends only the given fields',
+    responses: [ok(flowWire({ status: 'draft', template_key: 'welcome' }), 201)],
+    steps: [{ call: 'flows.create', args: { params: { name: 'From a template', template_key: 'welcome' } }, expect: { result: { template_key: 'welcome' } } }],
+    expect: { requests: [{ method: 'POST', path: '/v1/flows', json: { name: 'From a template', template_key: 'welcome' } }] },
+  },
+  {
+    id: 'flows.update',
+    description: 'flows.update patches the given fields only',
+    responses: [ok(flowWire({ name: 'Welcome, shorter', has_unpublished_changes: true }))],
+    steps: [{ call: 'flows.update', args: { flow_id: FLW, params: { name: 'Welcome, shorter', canvas: { positions: { stp_wait_1: { x: 10, y: 20 } } } } }, expect: { result: { name: 'Welcome, shorter', has_unpublished_changes: true } } }],
+    expect: { requests: [{ method: 'PATCH', path: FLOWS, query: {}, json: { name: 'Welcome, shorter', canvas: { positions: { stp_wait_1: { x: 10, y: 20 } } } } }] },
+  },
+  noArg('flows.update', { flow_id: '', params: { name: 'x' } }, 'flow_id'),
+  simple('flows.archive', 'DELETE', FLOWS, ok(flowWire({ status: 'archived', archived_at: '2026-12-16T09:00:00Z' })), { flow_id: FLW }, { status: 'archived' }),
+  {
+    id: 'flows.check',
+    description: 'flows.check posts the move policy and gives the problems that block publishing',
+    responses: [ok({ object: 'flow_check', ok: false, needs_approval: true, problems: [{ code: 'path_without_end', severity: 'error', step_id: 'stp_wait_1', field: null, message: 'This path has no end.' }], people_at_removed_steps: null, livemode: false })],
+    steps: [{ call: 'flows.check', args: { flow_id: FLW, params: { move_policy: 'move_at_next_step' } }, expect: { result: { object: 'flow_check', ok: false, needs_approval: true, problems: [{ code: 'path_without_end', severity: 'error', step_id: 'stp_wait_1' }], people_at_removed_steps: null } } }],
+    expect: { requests: [{ method: 'POST', path: `${FLOWS}/check`, json: { move_policy: 'move_at_next_step' } }] },
+  },
+  {
+    id: 'flows.check.no_params',
+    description: 'flows.check without options posts an empty object',
+    responses: [ok({ object: 'flow_check', ok: true, needs_approval: false, problems: [], people_at_removed_steps: null, livemode: false })],
+    steps: [{ call: 'flows.check', args: { flow_id: FLW }, expect: { result: { ok: true, problems: [] } } }],
+    expect: { requests: [{ method: 'POST', path: `${FLOWS}/check`, json: {} }] },
+  },
+  {
+    id: 'flows.publish',
+    description: 'flows.publish posts the move policy and the note',
+    responses: [ok(flowWire({ live_version: 3 }))],
+    steps: [{ call: 'flows.publish', args: { flow_id: FLW, params: { move_policy: 'stay', note: 'Shorter wait' } }, expect: { result: { live_version: 3 } } }],
+    expect: { requests: [{ method: 'POST', path: `${FLOWS}/publish`, json: { move_policy: 'stay', note: 'Shorter wait' } }] },
+  },
+  {
+    id: 'flows.publish.live_flow_limit',
+    description: 'Publishing past the plan\'s live flows is a ConflictError (live_flow_limit)',
+    client: { max_retries: 0 },
+    responses: [err(409, 'conflict', 'live_flow_limit', 'Your plan allows 3 live flows.')],
+    steps: [{ call: 'flows.publish', args: { flow_id: FLW }, expect: { error: { class: 'ConflictError', code: 'live_flow_limit', http_status: 409 } } }],
+    expect: { requests: [{ method: 'POST', path: `${FLOWS}/publish`, json: {} }] },
+  },
+  {
+    id: 'flows.publish.not_allowed',
+    description: 'A role that may not publish is a PermissionError (publish_not_allowed)',
+    client: { max_retries: 0 },
+    responses: [err(403, 'permission', 'publish_not_allowed', 'Your role can\'t publish flows.')],
+    steps: [{ call: 'flows.publish', args: { flow_id: FLW }, expect: { error: { class: 'PermissionError', code: 'publish_not_allowed', http_status: 403 } } }],
+    expect: { requests: [{ method: 'POST', path: `${FLOWS}/publish` }] },
+  },
+  { ...simple('flows.approve', 'POST', `${FLOWS}/approve`, ok(flowWire({ approval: { required: true, submitted_by: 'usr_2', submitted_at: '2026-12-15T09:00:00Z', approved_by: 'usr_1', approved_at: '2026-12-16T09:00:00Z', rejection_reason: null } })), { flow_id: FLW }, { approval: { approved_by: 'usr_1' } }, { no_body: true }) },
+  {
+    id: 'flows.reject',
+    description: 'flows.reject posts the reason',
+    responses: [ok(flowWire({ status: 'draft', approval: { required: true, submitted_by: 'usr_2', submitted_at: '2026-12-15T09:00:00Z', approved_by: null, approved_at: null, rejection_reason: 'Wrong discount' } }))],
+    steps: [{ call: 'flows.reject', args: { flow_id: FLW, reason: 'Wrong discount' }, expect: { result: { status: 'draft', approval: { rejection_reason: 'Wrong discount' } } } }],
+    expect: { requests: [{ method: 'POST', path: `${FLOWS}/reject`, json: { reason: 'Wrong discount' } }] },
+  },
+  noArg('flows.reject', { flow_id: FLW, reason: '' }, 'reason'),
+  {
+    id: 'flows.reject.not_waiting',
+    description: 'Rejecting a flow nobody submitted is a ConflictError (not_waiting_for_approval)',
+    client: { max_retries: 0 },
+    responses: [err(409, 'conflict', 'not_waiting_for_approval', 'This flow is not waiting for approval.')],
+    steps: [{ call: 'flows.reject', args: { flow_id: FLW, reason: 'No' }, expect: { error: { class: 'ConflictError', code: 'not_waiting_for_approval', http_status: 409 } } }],
+    expect: { requests: [{ method: 'POST', path: `${FLOWS}/reject` }] },
+  },
+  { ...simple('flows.pause', 'POST', `${FLOWS}/pause`, ok(flowWire({ status: 'paused', paused_at: '2026-12-16T09:00:00Z' })), { flow_id: FLW }, { status: 'paused' }, { no_body: true }) },
+  {
+    id: 'flows.pause.not_live',
+    description: 'Pausing a flow that is not live is a ConflictError (flow_not_live)',
+    client: { max_retries: 0 },
+    responses: [err(409, 'conflict', 'flow_not_live', 'Only live flows can be paused.')],
+    steps: [{ call: 'flows.pause', args: { flow_id: FLW }, expect: { error: { class: 'ConflictError', code: 'flow_not_live', http_status: 409 } } }],
+    expect: { requests: [{ method: 'POST', path: `${FLOWS}/pause` }] },
+  },
+  { ...simple('flows.resume', 'POST', `${FLOWS}/resume`, ok(flowWire()), { flow_id: FLW }, { status: 'live' }, { no_body: true }) },
+  { ...simple('flows.duplicate', 'POST', `${FLOWS}/duplicate`, ok(flowWire({ id: 'flw_copy', name: 'Welcome series (copy)', status: 'draft' }), 201), { flow_id: FLW }, { id: 'flw_copy', status: 'draft' }, { no_body: true }) },
+  simple('flows.versions', 'GET', `${FLOWS}/versions`, ok({ object: 'list', data: [flowVersionWire(), flowVersionWire({ id: 'flv_1', version: 1, status: 'retired', people_on_version: null, retired_at: '2026-12-02T09:00:00Z' })] }), { flow_id: FLW }, { object: 'list', data: [{ id: FLV, version: 2, move_policy: 'stay' }, { id: 'flv_1', status: 'retired', people_on_version: null }] }),
+  simple('flows.get_version', 'GET', `${FLOWS}/versions/${FLV}`, ok(flowVersionWire()), { flow_id: FLW, version_id: FLV }, { object: 'flow_version', id: FLV, flow_id: FLW, note: 'Shorter wait', definition: flowDefinition }),
+  noArg('flows.get_version', { flow_id: FLW, version_id: '' }, 'version_id'),
+  { ...simple('flows.restore_version', 'POST', `${FLOWS}/versions/${FLV}/restore`, ok(flowWire({ has_unpublished_changes: true, draft_version: 3 })), { flow_id: FLW, version_id: FLV }, { draft_version: 3 }, { no_body: true }) },
+  // Flows: people
+  {
+    id: 'flows.add_people',
+    description: 'flows.add_people posts your customer IDs in the body (never the URL) and never logs them',
+    responses: [ok(peopleResult(2, 1))],
+    steps: [{ call: 'flows.add_people', args: { flow_id: FLW, customer_ids: [CUSTOMER_ID, 'CUS-2077', 'CUS-404-ZZ'] }, expect: { result: { object: 'flow_people_request', accepted: 2, unknown: 1, livemode: false } } }],
+    expect: { requests: [{ method: 'POST', path: `${FLOWS}/people`, query: {}, json: { customer_ids: [CUSTOMER_ID, 'CUS-2077', 'CUS-404-ZZ'] } }], logs_exclude: [CUSTOMER_ID, 'CUS-2077', 'CUS-404-ZZ'] },
+  },
+  {
+    id: 'flows.add_people.not_manual',
+    description: 'Adding people to a flow that starts on a trigger is a ConflictError (flow_not_manual); the customer ID is never in the message',
+    client: { max_retries: 0 },
+    responses: [err(409, 'conflict', 'flow_not_manual', 'People can be added by hand only to flows started by hand.')],
+    steps: [{ call: 'flows.add_people', args: { flow_id: FLW, customer_ids: [CUSTOMER_ID] }, expect: { error: { class: 'ConflictError', code: 'flow_not_manual', http_status: 409, message_excludes: [CUSTOMER_ID] } } }],
+    expect: { requests: [{ method: 'POST', path: `${FLOWS}/people` }], logs_exclude: [CUSTOMER_ID] },
+  },
+  {
+    id: 'flows.add_people.not_live',
+    description: 'Adding people to a flow that is not live is a ConflictError (flow_not_live)',
+    client: { max_retries: 0 },
+    responses: [err(409, 'conflict', 'flow_not_live', 'People can be added to live flows only.')],
+    steps: [{ call: 'flows.add_people', args: { flow_id: FLW, customer_ids: [CUSTOMER_ID] }, expect: { error: { class: 'ConflictError', code: 'flow_not_live', http_status: 409 } } }],
+    expect: { requests: [{ method: 'POST', path: `${FLOWS}/people` }] },
+  },
+  {
+    id: 'flows.add_people.empty_customer_ids',
+    description: 'An empty customer_ids list is refused locally (invalid_argument, param customer_ids); nothing is sent',
+    steps: [{ call: 'flows.add_people', args: { flow_id: FLW, customer_ids: [] }, expect: { error: { class: 'InvalidRequestError', code: 'invalid_argument', param: 'customer_ids', http_status: null } } }],
+    expect: { requests: [] },
+  },
+  noArg('flows.add_people', { flow_id: '', customer_ids: [CUSTOMER_ID] }, 'flow_id'),
+  {
+    id: 'flows.add_segment',
+    description: 'flows.add_segment posts the segment ID',
+    responses: [ok(peopleResult(1204, 0))],
+    steps: [{ call: 'flows.add_segment', args: { flow_id: FLW, segment_id: SEG }, expect: { result: { accepted: 1204, unknown: 0 } } }],
+    expect: { requests: [{ method: 'POST', path: `${FLOWS}/people`, json: { segment_id: SEG } }] },
+  },
+  noArg('flows.add_segment', { flow_id: FLW, segment_id: '' }, 'segment_id'),
+  {
+    id: 'flows.remove_people',
+    description: 'flows.remove_people posts your customer IDs to people/remove',
+    responses: [ok(peopleResult(1, 0))],
+    steps: [{ call: 'flows.remove_people', args: { flow_id: FLW, customer_ids: [CUSTOMER_ID] }, expect: { result: { accepted: 1, unknown: 0 } } }],
+    expect: { requests: [{ method: 'POST', path: `${FLOWS}/people/remove`, json: { customer_ids: [CUSTOMER_ID] } }], logs_exclude: [CUSTOMER_ID] },
+  },
+  {
+    id: 'flows.remove_people.empty_customer_ids',
+    description: 'flows.remove_people with an empty list is refused locally',
+    steps: [{ call: 'flows.remove_people', args: { flow_id: FLW, customer_ids: [] }, expect: { error: { class: 'InvalidRequestError', code: 'invalid_argument', param: 'customer_ids', http_status: null } } }],
+    expect: { requests: [] },
+  },
+  {
+    id: 'flows.remove_everyone',
+    description: 'flows.remove_everyone posts everyone: true',
+    responses: [ok(peopleResult(310, 0))],
+    steps: [{ call: 'flows.remove_everyone', args: { flow_id: FLW }, expect: { result: { accepted: 310 } } }],
+    expect: { requests: [{ method: 'POST', path: `${FLOWS}/people/remove`, json: { everyone: true } }] },
+  },
+  // Flows: reports
+  {
+    id: 'flows.results',
+    description: 'flows.results gives the totals, reasons, trend and lift; counts of 1 to 9 and withheld numbers are null with hidden saying why',
+    responses: [ok(flowResultsWire)],
+    steps: [{ call: 'flows.results', args: { flow_id: FLW, params: { from: '2026-11-17', to: '2026-12-16' } }, expect: { result: { object: 'flow_results', timezone: 'Africa/Lagos', totals: { entered: 1204, control: null, new_paying_customers: null, conversion_rate: 0.176, hidden: { control: 'fewer_than_10', new_paying_customers: 'withheld' } }, ended_by_reason: [{ reason: 'completed', count: 640 }, { count: null, text: 'Fewer than 10' }], not_entered_by_reason: [{ count: null, text: 'Hidden', hidden: { count: 'withheld' } }], trend: [{ converted: null }], lift: { available: false, verdict: 'fewer_than_10' } } } }],
+    expect: { requests: [{ method: 'GET', path: `${FLOWS}/results`, query: { from: '2026-11-17', to: '2026-12-16' }, no_body: true }] },
+  },
+  {
+    id: 'flows.results.version',
+    description: 'flows.results for one version sends version_id',
+    responses: [ok({ ...flowResultsWire, version_id: FLV })],
+    steps: [{ call: 'flows.results', args: { flow_id: FLW, params: { version_id: FLV } }, expect: { result: { version_id: FLV } } }],
+    expect: { requests: [{ method: 'GET', path: `${FLOWS}/results`, query: { version_id: FLV } }] },
+  },
+  simple('flows.performance', 'GET', `${FLOWS}/performance`, ok(flowPerformanceWire), { flow_id: FLW }, { object: 'flow_performance', biggest_drop_step_id: 'stp_wait_1', steps: [{ step_id: 'stp_wait_1', reached: 1204, median_minutes_to_next: 2880, outcomes: [{ outcome: 'moved_on', count: 1100 }] }, { step_id: 'stp_msg_1', left: null, shown: 900, in_present_version: false, hidden: { converted: 'withheld' } }], arrows: [{ people: 1100 }, { to_step_id: null, people: null, text: 'Fewer than 10' }] }),
+  {
+    id: 'flows.ab_tests',
+    description: 'flows.ab_tests gives each split and its paths; small counts are null',
+    responses: [ok(flowAbWire)],
+    steps: [{ call: 'flows.ab_tests', args: { flow_id: FLW, params: { from: '2026-11-17' } }, expect: { result: { object: 'flow_ab_results', tests: [{ step_id: STP, kind: 'split', verdict: 'not_clear_yet', leader_key: null, paths: [{ key: 'a', control: true, secondary: { taps: 210 } }, { key: 'b', conversions: null, rate: null }] }] } } }],
+    expect: { requests: [{ method: 'GET', path: `${FLOWS}/ab-tests`, query: { from: '2026-11-17' }, no_body: true }] },
+  },
+  {
+    id: 'flows.ab_test_breakdown',
+    description: 'flows.ab_test_breakdown sends the category in the query',
+    responses: [ok(abBreakdownWire)],
+    steps: [{ call: 'flows.ab_test_breakdown', args: { flow_id: FLW, step_id: STP, category: 'platform' }, expect: { result: { object: 'ab_breakdown', category: 'platform', rows: [{ value: 'ios', verdict: 'fewer_than_10', paths: [{ key: 'a', conversions: null }] }] } } }],
+    expect: { requests: [{ method: 'GET', path: `${FLOWS}/ab-tests/${STP}/breakdown`, query: { category: 'platform' }, no_body: true }] },
+  },
+  noArg('flows.ab_test_breakdown', { flow_id: FLW, step_id: '', category: 'platform' }, 'step_id'),
+  {
+    id: 'flows.pick_ab_test_winner',
+    description: 'flows.pick_ab_test_winner posts the path key',
+    responses: [ok(flowWire())],
+    steps: [{ call: 'flows.pick_ab_test_winner', args: { flow_id: FLW, step_id: STP, path_key: 'b' }, expect: { result: { id: FLW } } }],
+    expect: { requests: [{ method: 'POST', path: `${FLOWS}/ab-tests/${STP}/winner`, json: { path_key: 'b' } }] },
+  },
+  noArg('flows.pick_ab_test_winner', { flow_id: FLW, step_id: STP, path_key: '' }, 'path_key'),
+  {
+    id: 'flows.breakdown',
+    description: 'flows.breakdown sends the category and the period',
+    responses: [ok(flowBreakdownWire)],
+    steps: [{ call: 'flows.breakdown', args: { flow_id: FLW, category: 'country', params: { to: '2026-12-16' } }, expect: { result: { object: 'flow_breakdown', rows: [{ value: 'NG', rate: 0.182 }, { value: 'GH', entered: null, hidden: { converted: 'withheld' } }] } } }],
+    expect: { requests: [{ method: 'GET', path: `${FLOWS}/breakdown`, query: { category: 'country', to: '2026-12-16' }, no_body: true }] },
+  },
+  noArg('flows.breakdown', { flow_id: FLW, category: '' }, 'category'),
+  {
+    id: 'flows.export',
+    description: 'flows.export returns the CSV text unchanged and never logs it',
+    responses: [csv(FLOW_CSV)],
+    steps: [{ call: 'flows.export', args: { flow_id: FLW, params: { report: 'steps' } }, expect: { result: { value: FLOW_CSV } } }],
+    expect: { requests: [{ method: 'GET', path: `${FLOWS}/export`, query: { report: 'steps' }, no_body: true }], logs_exclude: ['2026-12-15,40'] },
+  },
+  {
+    id: 'flows.export.period_too_long',
+    description: 'A period the API refuses is an InvalidRequestError, not CSV text',
+    client: { max_retries: 0 },
+    responses: [err(422, 'invalid_request', 'period_too_long', 'Choose a period of at most 366 days.', 'from')],
+    steps: [{ call: 'flows.export', args: { flow_id: FLW, params: { from: '2024-01-01' } }, expect: { error: { class: 'InvalidRequestError', code: 'period_too_long', http_status: 422 } } }],
+    expect: { requests: [{ method: 'GET', path: `${FLOWS}/export`, query: { from: '2024-01-01' } }] },
+  },
+  // Website messages
+  {
+    id: 'website_messages.list',
+    description: 'website_messages.list pages with starting_after = next_cursor and keeps status and limit',
+    responses: [ok(wmPage([wmWire()], true, 'cur_2')), ok(wmPage([wmWire({ id: 'iam_2', status: 'live' })], false, null))],
+    steps: [{ call: 'website_messages.list', args: { params: { status: 'live', limit: 1 } }, expect: { result: { items: [{ object: 'website_message', id: WMS, format: 'top_bar' }, { id: 'iam_2' }] } } }],
+    expect: {
+      requests: [
+        { method: 'GET', path: '/v1/website-messages', query: { status: 'live', limit: '1' }, no_body: true },
+        { method: 'GET', path: '/v1/website-messages', query: { status: 'live', limit: '1', starting_after: 'cur_2' }, no_body: true },
+      ],
+    },
+  },
+  simple('website_messages.list_page', 'GET', '/v1/website-messages', ok(wmPage([wmWire()], false, null)), {}, { object: 'list', has_more: false, live_messages: 1, live_message_limit: 2, data: [{ id: WMS }] }),
+  {
+    id: 'website_messages.list_page.unavailable',
+    description: 'Website messages turned off is a PermissionError (website_messages_unavailable)',
+    client: { max_retries: 0 },
+    responses: [err(403, 'permission', 'website_messages_unavailable', 'Website messages are not turned on for this organisation.')],
+    steps: [{ call: 'website_messages.list_page', args: {}, expect: { error: { class: 'PermissionError', code: 'website_messages_unavailable', http_status: 403 } } }],
+    expect: { requests: [{ method: 'GET', path: '/v1/website-messages' }] },
+  },
+  simple('website_messages.get', 'GET', WMSP, ok(wmWire()), { message_id: WMS }, { object: 'website_message', id: WMS, channel: 'web', domains: ['shop.example.ng'], content: { blocks: [{ type: 'text' }] } }),
+  noArg('website_messages.get', { message_id: '' }, 'message_id'),
+  {
+    id: 'website_messages.create',
+    description: 'website_messages.create posts the given fields as given (content, trigger and limits are maps)',
+    responses: [ok(wmWire({ status: 'draft', published_at: null }), 201)],
+    steps: [{ call: 'website_messages.create', args: { params: { name: 'Free delivery bar', format: 'top_bar', content: { blocks: [{ type: 'text', text: 'Free delivery over {{amount}}' }] }, trigger: { type: 'page_load' }, limits: { per_visit: 1 }, domains: ['shop.example.ng'] } }, expect: { result: { id: WMS, status: 'draft' } } }],
+    expect: { requests: [{ method: 'POST', path: '/v1/website-messages', query: {}, json: { name: 'Free delivery bar', format: 'top_bar', content: { blocks: [{ type: 'text', text: 'Free delivery over {{amount}}' }] }, trigger: { type: 'page_load' }, limits: { per_visit: 1 }, domains: ['shop.example.ng'] } }] },
+  },
+  {
+    id: 'website_messages.update',
+    description: 'website_messages.update patches the given fields only',
+    responses: [ok(wmWire({ show_on_checkout: true, has_unpublished_changes: true }))],
+    steps: [{ call: 'website_messages.update', args: { message_id: WMS, params: { show_on_checkout: true } }, expect: { result: { show_on_checkout: true, has_unpublished_changes: true } } }],
+    expect: { requests: [{ method: 'PATCH', path: WMSP, json: { show_on_checkout: true } }] },
+  },
+  simple('website_messages.archive', 'DELETE', WMSP, ok(wmWire({ status: 'archived', archived_at: '2026-12-16T09:00:00Z' })), { message_id: WMS }, { status: 'archived' }),
+  simple('website_messages.versions', 'GET', `${WMSP}/versions`, ok({ object: 'list', data: [{ object: 'inapp_message_version', id: 'iav_1', version: 3, published_at: '2026-12-05T10:00:00Z' }] }), { message_id: WMS }, { object: 'list', data: [{ id: 'iav_1', version: 3 }] }),
+  simple('website_messages.checks', 'GET', `${WMSP}/checks`, ok({ object: 'inapp_publish_checks', ready: false, approval_required: false, problems: [{ code: 'placeholder_unfilled', severity: 'error', message: 'Fill in {{amount}}.' }], language_summary: 'English', admin_can_override: [], livemode: false }), { message_id: WMS }, { object: 'inapp_publish_checks', ready: false, problems: [{ code: 'placeholder_unfilled' }], language_summary: 'English' }),
+  { ...simple('website_messages.publish', 'POST', `${WMSP}/publish`, ok(wmWire()), { message_id: WMS }, { status: 'live' }, { no_body: true }) },
+  { ...simple('website_messages.approve', 'POST', `${WMSP}/approve`, ok(wmWire({ approved_by: 'usr_1' })), { message_id: WMS }, { approved_by: 'usr_1' }, { no_body: true }) },
+  { ...simple('website_messages.pause', 'POST', `${WMSP}/pause`, ok(wmWire({ status: 'paused' })), { message_id: WMS }, { status: 'paused' }, { no_body: true }) },
+  { ...simple('website_messages.end', 'POST', `${WMSP}/end`, ok(wmWire({ status: 'ended', ended_at: '2026-12-16T09:00:00Z' })), { message_id: WMS }, { status: 'ended' }, { no_body: true }) },
+  { ...simple('website_messages.duplicate', 'POST', `${WMSP}/duplicate`, ok(wmWire({ id: 'iam_copy', status: 'draft' }), 201), { message_id: WMS }, { id: 'iam_copy' }, { no_body: true }) },
+  {
+    id: 'website_messages.reject',
+    description: 'website_messages.reject posts the reason',
+    responses: [ok(wmWire({ status: 'draft', rejection_reason: 'Typo' }))],
+    steps: [{ call: 'website_messages.reject', args: { message_id: WMS, reason: 'Typo' }, expect: { result: { rejection_reason: 'Typo' } } }],
+    expect: { requests: [{ method: 'POST', path: `${WMSP}/reject`, json: { reason: 'Typo' } }] },
+  },
+  {
+    id: 'website_messages.pick_winner',
+    description: 'website_messages.pick_winner posts the variant',
+    responses: [ok(wmWire({ experiment: { winner: 'b' } }))],
+    steps: [{ call: 'website_messages.pick_winner', args: { message_id: WMS, variant: 'b' }, expect: { result: { experiment: { winner: 'b' } } } }],
+    expect: { requests: [{ method: 'POST', path: `${WMSP}/winner`, json: { variant: 'b' } }] },
+  },
+  noArg('website_messages.pick_winner', { message_id: WMS, variant: '' }, 'variant'),
+  {
+    id: 'website_messages.results',
+    description: 'website_messages.results gives the totals, versions and pages; counts of people under 10 are null',
+    responses: [ok(wmResultsWire)],
+    steps: [{ call: 'website_messages.results', args: { message_id: WMS, params: { from: '2026-11-17', to: '2026-12-16' } }, expect: { result: { object: 'website_message_results', totals: { views: 15400, answers: null, new_paying_customers: null, not_tracked_visits: 2100 }, variants: [{ key: 'a' }], pages: [{ key: '/products', new_paying_customers: 12 }], verdict: 'not_enough_people' } } }],
+    expect: { requests: [{ method: 'GET', path: `${WMSP}/results`, query: { from: '2026-11-17', to: '2026-12-16' }, no_body: true }] },
+  },
+  {
+    id: 'website_messages.ab_breakdown',
+    description: 'website_messages.ab_breakdown sends the category',
+    responses: [ok(wmBreakdownWire)],
+    steps: [{ call: 'website_messages.ab_breakdown', args: { message_id: WMS, category: 'source' }, expect: { result: { object: 'website_message_ab_breakdown', rows: [{ value: 'instagram', paths: [{ key: 'a', conversions: null, rate: null }] }] } } }],
+    expect: { requests: [{ method: 'GET', path: `${WMSP}/results/breakdown`, query: { category: 'source' }, no_body: true }] },
+  },
+  // Discount code lists
+  simple('discount_code_lists.list', 'GET', '/v1/discount-code-lists', ok({ object: 'list', data: [dclWire(), dclWire({ id: 'dcl_2', status: 'empty', available: 0 })] }), {}, { object: 'list', data: [{ id: DCL, status: 'active' }, { id: 'dcl_2', status: 'empty' }] }),
+  simple('discount_code_lists.get', 'GET', DCLP, ok(dclWire()), { list_id: DCL }, { object: 'discount_code_list', id: DCL, available: 480, low_codes_alert: 50 }),
+  noArg('discount_code_lists.get', { list_id: '' }, 'list_id'),
+  {
+    id: 'discount_code_lists.create',
+    description: 'discount_code_lists.create posts the name and the alert level',
+    responses: [ok(dclWire({ total: 0, available: 0, assigned: 0, status: 'empty' }), 201)],
+    steps: [{ call: 'discount_code_lists.create', args: { params: { name: 'December 10% off', low_codes_alert: 50 } }, expect: { result: { id: DCL, status: 'empty' } } }],
+    expect: { requests: [{ method: 'POST', path: '/v1/discount-code-lists', json: { name: 'December 10% off', low_codes_alert: 50 } }] },
+  },
+  {
+    id: 'discount_code_lists.update',
+    description: 'discount_code_lists.update patches the given fields only',
+    responses: [ok(dclWire({ low_codes_alert: 20 }))],
+    steps: [{ call: 'discount_code_lists.update', args: { list_id: DCL, params: { low_codes_alert: 20 } }, expect: { result: { low_codes_alert: 20 } } }],
+    expect: { requests: [{ method: 'PATCH', path: DCLP, json: { low_codes_alert: 20 } }] },
+  },
+  {
+    id: 'discount_code_lists.delete',
+    description: 'discount_code_lists.delete returns nothing on 204',
+    responses: [{ status: 204, headers: { 'x-request-id': 'req_ok' } }],
+    steps: [{ call: 'discount_code_lists.delete', args: { list_id: DCL }, expect: { result: null } }],
+    expect: { requests: [{ method: 'DELETE', path: DCLP, query: {}, no_body: true }] },
+  },
+  {
+    id: 'discount_code_lists.add_codes',
+    description: 'discount_code_lists.add_codes posts the codes and gives counts and row numbers, never codes; the codes are never logged',
+    responses: [ok({ object: 'discount_code_upload', added: 2, duplicates: 1, refused: 1, refused_by_reason: { looks_personal: 1 }, refused_rows: { looks_personal: [4] }, list: dclWire({ total: 502, available: 482 }), livemode: false })],
+    steps: [{ call: 'discount_code_lists.add_codes', args: { list_id: DCL, codes: ['XMAS-7Q2A', 'XMAS-9KD3', 'XMAS-7Q2A', '08031234567'] }, expect: { result: { object: 'discount_code_upload', added: 2, duplicates: 1, refused: 1, refused_by_reason: { looks_personal: 1 }, refused_rows: { looks_personal: [4] }, list: { id: DCL, total: 502 } } } }],
+    expect: { requests: [{ method: 'POST', path: `${DCLP}/codes`, json: { codes: ['XMAS-7Q2A', 'XMAS-9KD3', 'XMAS-7Q2A', '08031234567'] } }], logs_exclude: ['XMAS-7Q2A', '08031234567'] },
+  },
+  {
+    id: 'discount_code_lists.add_codes.empty_codes',
+    description: 'An empty codes list is refused locally (invalid_argument, param codes); nothing is sent',
+    steps: [{ call: 'discount_code_lists.add_codes', args: { list_id: DCL, codes: [] }, expect: { error: { class: 'InvalidRequestError', code: 'invalid_argument', param: 'codes', http_status: null } } }],
+    expect: { requests: [] },
+  },
+  {
+    id: 'discount_code_lists.add_codes.too_many',
+    description: 'Past the list\'s limit is an InvalidRequestError (too_many_codes)',
+    client: { max_retries: 0 },
+    responses: [err(422, 'invalid_request', 'too_many_codes', 'A list holds at most 100,000 codes.', 'codes')],
+    steps: [{ call: 'discount_code_lists.add_codes', args: { list_id: DCL, codes: ['XMAS-1'] }, expect: { error: { class: 'InvalidRequestError', code: 'too_many_codes', param: 'codes', http_status: 422, message_excludes: ['XMAS-1'] } } }],
+    expect: { requests: [{ method: 'POST', path: `${DCLP}/codes` }], logs_exclude: ['XMAS-1'] },
+  },
+  // Customer imports
+  {
+    id: 'customer_imports.import_rows',
+    description: 'customer_imports.import_rows posts the rows (customer IDs, dates, attributes, payments) in the body and never logs them',
+    responses: [ok(cimWire())],
+    steps: [{ call: 'customer_imports.import_rows', args: { rows: [{ customer_id: CUSTOMER_ID, customer_since: '2024-03-01T00:00:00Z', attributes: { plan: 'gold' }, payments: [{ amount_minor: 250000, currency: 'NGN', paid_at: '2026-11-02T10:00:00Z' }] }, { customer_id: 'CUS-2077' }] }, expect: { result: { object: 'customer_import', id: CIM, source: 'api', status: 'queued', total_rows: 2 } } }],
+    expect: { requests: [{ method: 'POST', path: '/v1/customer-imports/rows', query: {}, json: { rows: [{ customer_id: CUSTOMER_ID, customer_since: '2024-03-01T00:00:00Z', attributes: { plan: 'gold' }, payments: [{ amount_minor: 250000, currency: 'NGN', paid_at: '2026-11-02T10:00:00Z' }] }, { customer_id: 'CUS-2077' }] } }], logs_exclude: [CUSTOMER_ID, 'CUS-2077', 'gold'] },
+  },
+  {
+    id: 'customer_imports.import_rows.empty_rows',
+    description: 'An empty rows list is refused locally (invalid_argument, param rows); nothing is sent',
+    steps: [{ call: 'customer_imports.import_rows', args: { rows: [] }, expect: { error: { class: 'InvalidRequestError', code: 'invalid_argument', param: 'rows', http_status: null } } }],
+    expect: { requests: [] },
+  },
+  {
+    id: 'customer_imports.import_rows.attribute_not_allowed',
+    description: 'An attribute holding a contact detail is refused by the API (attribute_not_allowed); never in the message or the logs',
+    client: { max_retries: 0 },
+    responses: [err(422, 'invalid_request', 'attribute_not_allowed', 'Attributes never hold names or contact details.', 'rows')],
+    steps: [{ call: 'customer_imports.import_rows', args: { rows: [{ customer_id: CUSTOMER_ID, attributes: { contact: 'ada.obi@example.com' } }] }, expect: { error: { class: 'InvalidRequestError', code: 'attribute_not_allowed', http_status: 422, message_excludes: ['ada.obi@example.com', CUSTOMER_ID] } } }],
+    expect: { requests: [{ method: 'POST', path: '/v1/customer-imports/rows' }], logs_exclude: ['ada.obi@example.com', CUSTOMER_ID] },
+  },
+  simple('customer_imports.list', 'GET', '/v1/customer-imports', ok({ object: 'list', data: [cimWire({ status: 'done', processed_rows: 2, customers_added: 1, customers_updated: 1, payments_added: 1, finished_at: '2026-12-16T09:01:00Z' }), cimWire({ id: 'cim_2', source: 'wordpress', status: 'refused', refusal: 'The file has an email column.', refusal_code: 'contact_details_column' })] }), {}, { object: 'list', data: [{ id: CIM, status: 'done', customers_added: 1 }, { id: 'cim_2', source: 'wordpress', refusal_code: 'contact_details_column' }] }),
+  simple('customer_imports.get', 'GET', `/v1/customer-imports/${CIM}`, ok(cimWire({ status: 'running', processed_rows: 1, refused: 1, refused_by_reason: { bad_date: 1 }, refused_rows: { bad_date: [2] } })), { import_id: CIM }, { status: 'running', refused_by_reason: { bad_date: 1 }, refused_rows: { bad_date: [2] } }),
+  noArg('customer_imports.get', { import_id: '' }, 'import_id'),
+]);
+
 // Typed webhook events
 const EVENT_TYPES = [
   'ab_test.likely_winner', 'alert.resolved', 'alert.triggered', 'app.push_credentials_invalid', 'app.reengaged', 'app_banner.paused', 'app_banner.published',
   'campaign.paused', 'campaign.resumed', 'challenge.cancelled', 'challenge.ended', 'challenge.finalized', 'challenge.scheduled', 'challenge.started',
   'click.created', 'code.redeemed', 'conversion.attributed', 'conversion.reversed', 'conversion.unattributed', 'credit_note.issued', 'customer.status_changed',
-  'domain.group_changed', 'domain.settings_updated', 'domain.status_changed', 'fraud.install_flagged', 'funnel.stuck', 'goal.completed', 'goal.reversed',
+  'domain.group_changed', 'domain.settings_updated', 'domain.status_changed', 'flow.converted', 'flow.entered', 'flow.exited', 'flow.step_failed', 'fraud.install_flagged', 'funnel.stuck', 'goal.completed', 'goal.reversed',
   'identity.duplicate_detected', 'inapp_message.ended', 'inapp_message.paused', 'inapp_message.published', 'install.attributed', 'install.attribution_updated', 'install.organic', 'install.uninstall_reverted', 'install.uninstalled',
   'invoice.issued', 'invoice.paid', 'invoice.voided', 'job.completed', 'leaderboard.period_closed', 'leaderboard.period_finalized', 'leaderboard.rank_changed',
   'leaderboard.target_reached', 'leaderboard.target_revoked', 'link.archived', 'link.created', 'link.destination_changed', 'link.expired', 'link.flagged',
@@ -4537,7 +5063,7 @@ const typed = (id, description, body, as, expectation) => ({
   steps: [{ call: 'webhooks.typed', args: { raw_body: body, header: hdr(NOW_S, sig(SECRET, NOW_S, body)), secret: SECRET, now: NOW_S, tolerance: 300, as }, expect: expectation }],
   expect: { requests: [] },
 });
-add('webhook_events', 'Typed webhook events: asReferral, asReferrer, asGoalEvent, asInstall, asPayment, asConversion, asDeviceChange, asAlreadyReferred, asCustomerStatusChange, asSegmentMembership and EventType (SPEC 29, 34.3)', [
+add('webhook_events', 'Typed webhook events: asReferral, asReferrer, asGoalEvent, asInstall, asPayment, asConversion, asDeviceChange, asAlreadyReferred, asCustomerStatusChange, asSegmentMembership, asFlowEntry, asFlowConversion, asFlowStepFailure and EventType (SPEC 29, 34.3, 36.3)', [
   typed('referral', 'asReferral on referral.qualified gives the typed referral, with reward amounts', typedEvent('referral.qualified', referralWire()), 'referral', {
     result: { id: REFERRAL, object: 'referral', status: 'qualified', referrer: { customer_user_id: 'user-42' }, reward_snapshot: REWARD_TYPED },
   }),
@@ -4586,6 +5112,21 @@ add('webhook_events', 'Typed webhook events: asReferral, asReferrer, asGoalEvent
   }),
   typed('segment_membership.other_segment_type', 'asSegmentMembership matches segment.entered and segment.left only, not any segment.* type', typedEvent('segment.recounted', { object: 'segment', id: 'seg_01JCK8Z9V7Q4M2N6P8R0S2T4SG' }), 'segment_membership', { result: null }),
   typed('segment_membership.mismatch', 'asSegmentMembership on customer.status_changed gives null', typedEvent('customer.status_changed', { object: 'customer_status_change', customer_id: 'CUS-1042', status: 'repeat', previous_status: 'new', occurred_at: '2026-10-26T11:58:00Z', livemode: false }), 'segment_membership', { result: null }),
+  typed('flow_entry.entered', 'asFlowEntry on flow.entered gives the entry (IDs, time, how, control); the exit fields are null', typedEvent('flow.entered', { object: 'flow_entry', flow_id: 'flw_01JCK8Z9V7Q4M2N6P8R0S2T4FL', version_id: 'flv_01JCK8Z9V7Q4M2N6P8R0S2T4FV', entry_id: 'fle_01JCK8Z9V7Q4M2N6P8R0S2T4FE', customer_id: 'CUS-1042', entered_at: '2026-10-26T11:58:00Z', how: 'api', control: false, livemode: false }), 'flow_entry', {
+    result: { object: 'flow_entry', flow_id: 'flw_01JCK8Z9V7Q4M2N6P8R0S2T4FL', version_id: 'flv_01JCK8Z9V7Q4M2N6P8R0S2T4FV', entry_id: 'fle_01JCK8Z9V7Q4M2N6P8R0S2T4FE', customer_id: 'CUS-1042', entered_at: '2026-10-26T11:58:00Z', how: 'api', control: false, livemode: false },
+  }),
+  typed('flow_entry.exited', 'asFlowEntry on flow.exited gives the exit reason and time; customer_id is null for a person not known by customer ID', typedEvent('flow.exited', { object: 'flow_entry', flow_id: 'flw_01JCK8Z9V7Q4M2N6P8R0S2T4FL', version_id: 'flv_01JCK8Z9V7Q4M2N6P8R0S2T4FV', entry_id: 'fle_01JCK8Z9V7Q4M2N6P8R0S2T4FE', customer_id: null, exit_reason: 'reached_goal', ended_at: '2026-10-28T08:00:00Z', livemode: true }), 'flow_entry', {
+    result: { object: 'flow_entry', customer_id: null, exit_reason: 'reached_goal', ended_at: '2026-10-28T08:00:00Z', livemode: true },
+  }),
+  typed('flow_entry.mismatch', 'asFlowEntry on flow.converted gives null (only flow.entered and flow.exited)', typedEvent('flow.converted', { object: 'flow_conversion', flow_id: 'flw_01JCK8Z9V7Q4M2N6P8R0S2T4FL', entry_id: 'fle_01JCK8Z9V7Q4M2N6P8R0S2T4FE', conversion_id: 'gev_1', measure: 'order_paid', amount_minor: 750000, currency: 'NGN', converted_at: '2026-10-27T10:00:00Z', customer_id: 'CUS-1042', livemode: false }), 'flow_entry', { result: null }),
+  typed('flow_conversion', 'asFlowConversion on flow.converted gives the conversion credited to the flow, with its amount', typedEvent('flow.converted', { object: 'flow_conversion', flow_id: 'flw_01JCK8Z9V7Q4M2N6P8R0S2T4FL', entry_id: 'fle_01JCK8Z9V7Q4M2N6P8R0S2T4FE', conversion_id: 'gev_1', measure: 'order_paid', amount_minor: 750000, currency: 'NGN', converted_at: '2026-10-27T10:00:00Z', customer_id: 'CUS-1042', livemode: false }), 'flow_conversion', {
+    result: { object: 'flow_conversion', flow_id: 'flw_01JCK8Z9V7Q4M2N6P8R0S2T4FL', entry_id: 'fle_01JCK8Z9V7Q4M2N6P8R0S2T4FE', conversion_id: 'gev_1', measure: 'order_paid', amount_minor: 750000, currency: 'NGN', converted_at: '2026-10-27T10:00:00Z', customer_id: 'CUS-1042', livemode: false },
+  }),
+  typed('flow_conversion.mismatch', 'asFlowConversion on flow.entered gives null', typedEvent('flow.entered', { object: 'flow_entry', flow_id: 'flw_01JCK8Z9V7Q4M2N6P8R0S2T4FL', version_id: 'flv_01JCK8Z9V7Q4M2N6P8R0S2T4FV', entry_id: 'fle_01JCK8Z9V7Q4M2N6P8R0S2T4FE', customer_id: null, entered_at: '2026-10-26T11:58:00Z', how: 'trigger', control: true, livemode: false }), 'flow_conversion', { result: null }),
+  typed('flow_step_failure', 'asFlowStepFailure on flow.step_failed gives the step, the reason and the tries', typedEvent('flow.step_failed', { object: 'flow_step_result', flow_id: 'flw_01JCK8Z9V7Q4M2N6P8R0S2T4FL', version_id: 'flv_01JCK8Z9V7Q4M2N6P8R0S2T4FV', entry_id: 'fle_01JCK8Z9V7Q4M2N6P8R0S2T4FE', step_id: 'stp_hook_1', step_type: 'webhook', reason: 'endpoint_error', attempts: 3, customer_id: null, livemode: false }), 'flow_step_failure', {
+    result: { object: 'flow_step_result', step_id: 'stp_hook_1', step_type: 'webhook', reason: 'endpoint_error', attempts: 3, customer_id: null, livemode: false },
+  }),
+  typed('flow_step_failure.mismatch', 'asFlowStepFailure on flow.exited gives null', typedEvent('flow.exited', { object: 'flow_entry', flow_id: 'flw_01JCK8Z9V7Q4M2N6P8R0S2T4FL', version_id: 'flv_01JCK8Z9V7Q4M2N6P8R0S2T4FV', entry_id: 'fle_01JCK8Z9V7Q4M2N6P8R0S2T4FE', customer_id: null, exit_reason: 'removed', ended_at: null, livemode: false }), 'flow_step_failure', { result: null }),
   typed('data_object_not_an_object', 'An accessor gives null when data.object is not an object', typedEvent('referral.created', 'ref_1'), 'referral', { result: null }),
   {
     id: 'webhook_events.event_types',

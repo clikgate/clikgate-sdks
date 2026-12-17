@@ -1430,6 +1430,7 @@ working). It gains typed accessors that read `data.object`:
 | `as_device_change()` | `person.device_changed` | `DeviceChange` (`object: "device_change"`): `id` (`{device_change_id}:{kind}`), `device_change_id`, `person_id`, `customer_id`, `app_id`, `kind` (`switch` \| `second_device`), `from` and `to` (each `{platform, device_model}`; PHP `->from` / `->to`, Java `getFrom()` / `getTo()`, .NET `From` / `To`), `from_last_seen_at`, `to_first_open_at`, `gap_days` (null for a second device), `livemode` |
 | `as_conversion()` | `conversion.*` | `Conversion` (`id`, `external_id`, `status`, `type`, `amount_minor`, `currency`, `reversed_amount_minor`, `click_id`, `link`, `campaign`, `metadata`, `goal`, `value`, `occurred_at`, `received_at`, `created_at`, `livemode`, …) |
 | `as_customer_status_change()`, `as_segment_membership()` | `customer.status_changed`; `segment.entered`, `segment.left` | `CustomerStatusChange`, `SegmentMembership` (section 34.3) |
+| `as_flow_entry()`, `as_flow_conversion()`, `as_flow_step_failure()` | `flow.entered`, `flow.exited`; `flow.converted`; `flow.step_failed` | `FlowEntry`, `FlowConversion`, `FlowStepFailure` (section 36.3) |
 
 - **Matching** is by the type's family prefix (`referral.`, `referrer.`, `goal.`, `install.`, `payment.`,
   `conversion.`), so a newer type in a family (one this SDK release doesn't list) still gives the object. `app.reengaged`
@@ -1472,12 +1473,12 @@ upper-cased with `.` and `_` as word breaks (`link.stats.hourly` → `LINK_STATS
 itself stays a plain string (PHP `$event->type`, Python `event.type` and `event["type"]`), so an event type added later
 is never an error.
 
-The list (104 types; `build-cases.mjs` fails when it differs from the `webhooks` of the vendored public OpenAPI): `ab_test.likely_winner`, `alert.resolved`, `alert.triggered`, `app.push_credentials_invalid`,
+The list (108 types; `build-cases.mjs` fails when it differs from the `webhooks` of the vendored public OpenAPI): `ab_test.likely_winner`, `alert.resolved`, `alert.triggered`, `app.push_credentials_invalid`,
 `app.reengaged`, `app_banner.paused`, `app_banner.published`, `campaign.paused`, `campaign.resumed`,
 `challenge.cancelled`, `challenge.ended`, `challenge.finalized`, `challenge.scheduled`, `challenge.started`,
 `click.created`, `code.redeemed`, `conversion.attributed`, `conversion.reversed`, `conversion.unattributed`,
 `credit_note.issued`, `customer.status_changed`, `domain.group_changed`, `domain.settings_updated`, `domain.status_changed`,
-`fraud.install_flagged`, `funnel.stuck`, `goal.completed`, `goal.reversed`, `identity.duplicate_detected`, `inapp_message.ended`, `inapp_message.paused`, `inapp_message.published`,
+`flow.converted`, `flow.entered`, `flow.exited`, `flow.step_failed`, `fraud.install_flagged`, `funnel.stuck`, `goal.completed`, `goal.reversed`, `identity.duplicate_detected`, `inapp_message.ended`, `inapp_message.paused`, `inapp_message.published`,
 `install.attributed`, `install.attribution_updated`, `install.organic`, `install.uninstall_reverted`,
 `install.uninstalled`, `invoice.issued`, `invoice.paid`, `invoice.voided`, `job.completed`,
 `leaderboard.period_closed`, `leaderboard.period_finalized`, `leaderboard.rank_changed`, `leaderboard.target_reached`,
@@ -2031,3 +2032,305 @@ Suite `tags_groups_answers`. Results are the wire objects:
 | `question_answers.export` | `message_id` | `{"value": "<the CSV text>"}` |
 
 `segments.create` (section 34.4) also takes `kind`.
+
+## 36. Flows, website messages, discount code lists and customer imports
+
+Four resources for the parts of the dashboard a server works with: **flows** (journeys people move through: waits,
+messages, splits, actions), **website messages** (bars, pop-ups, corners and inline messages the web script shows on
+your website), **discount code lists** (codes a flow step gives out, each once) and **customer imports** (your
+existing customers and their past payments, sent from your server). Flows and website messages need the plan that
+includes them and are turned on per organisation. Every method returns a typed model (section 28) or the CSV text
+(section 4), and uses the hand-written request function (retries, idempotency keys on POST and PATCH, errors,
+logging). Customer IDs go in request bodies only, never in a path or a query string, and the SDKs never log them
+(section 34.1).
+
+### 36.1 Methods
+
+**Flows** (`clikgate.flows`):
+
+| Canonical | HTTP | Returns |
+|---|---|---|
+| `flows.list({status?, q?, from?, to?, limit?})` | `GET /v1/flows` | an auto-paging iterator of `FlowListItem` (section 11 pagination: `starting_after = next_cursor`) |
+| `flows.list_page({status?, q?, from?, to?, limit?, starting_after?, ending_before?})` | `GET /v1/flows` | one page, `FlowPage` |
+| `flows.get(flow_id)` | `GET /v1/flows/{flow_id}` | `Flow` |
+| `flows.create({name, description?, definition?, template_key?})` | `POST /v1/flows` | `Flow` (`201`) |
+| `flows.update(flow_id, {name?, description?, definition?, canvas?})` | `PATCH /v1/flows/{flow_id}` | `Flow` |
+| `flows.archive(flow_id)` | `DELETE /v1/flows/{flow_id}` (no body) | `Flow` (`status: "archived"`) |
+| `flows.check(flow_id, {move_policy?, note?})` | `POST /v1/flows/{flow_id}/check` (the given fields; `{}` when none) | `FlowCheck` |
+| `flows.publish(flow_id, {move_policy?, note?})` | `POST /v1/flows/{flow_id}/publish` (the given fields; `{}` when none) | `Flow` |
+| `flows.approve(flow_id)` | `POST /v1/flows/{flow_id}/approve` (no body) | `Flow` |
+| `flows.reject(flow_id, reason)` | `POST /v1/flows/{flow_id}/reject` `{reason}` | `Flow` |
+| `flows.pause(flow_id)` / `flows.resume(flow_id)` | `POST /v1/flows/{flow_id}/pause` / `…/resume` (no body) | `Flow` |
+| `flows.duplicate(flow_id)` | `POST /v1/flows/{flow_id}/duplicate` (no body) | `Flow` (`201`), the copy |
+| `flows.versions(flow_id)` | `GET /v1/flows/{flow_id}/versions` | `FlowVersionList` (not paged) |
+| `flows.get_version(flow_id, version_id)` | `GET /v1/flows/{flow_id}/versions/{version_id}` | `FlowVersion` |
+| `flows.restore_version(flow_id, version_id)` | `POST /v1/flows/{flow_id}/versions/{version_id}/restore` (no body) | `Flow` |
+| `flows.add_people(flow_id, customer_ids)` | `POST /v1/flows/{flow_id}/people` `{customer_ids}` | `FlowPeopleResult` |
+| `flows.add_segment(flow_id, segment_id)` | `POST /v1/flows/{flow_id}/people` `{segment_id}` | `FlowPeopleResult` |
+| `flows.remove_people(flow_id, customer_ids)` | `POST /v1/flows/{flow_id}/people/remove` `{customer_ids}` | `FlowPeopleResult` |
+| `flows.remove_everyone(flow_id)` | `POST /v1/flows/{flow_id}/people/remove` `{everyone: true}` | `FlowPeopleResult` |
+| `flows.results(flow_id, {version_id?, from?, to?})` | `GET /v1/flows/{flow_id}/results` | `FlowResults` |
+| `flows.performance(flow_id, {version_id?, from?, to?})` | `GET /v1/flows/{flow_id}/performance` | `FlowPerformance` (the flow map: steps and arrows) |
+| `flows.ab_tests(flow_id, {from?, to?})` | `GET /v1/flows/{flow_id}/ab-tests` | `FlowAbTests` |
+| `flows.ab_test_breakdown(flow_id, step_id, category)` | `GET /v1/flows/{flow_id}/ab-tests/{step_id}/breakdown?category=…` | `AbTestBreakdown` |
+| `flows.pick_ab_test_winner(flow_id, step_id, path_key)` | `POST /v1/flows/{flow_id}/ab-tests/{step_id}/winner` `{path_key}` | `Flow` |
+| `flows.breakdown(flow_id, category, {from?, to?})` | `GET /v1/flows/{flow_id}/breakdown?category=…` | `FlowBreakdown` |
+| `flows.export(flow_id, {report?, from?, to?})` | `GET /v1/flows/{flow_id}/export` | the CSV text |
+
+**Website messages** (`clikgate.website_messages`):
+
+| Canonical | HTTP | Returns |
+|---|---|---|
+| `website_messages.list({status?, limit?})` | `GET /v1/website-messages` | an auto-paging iterator of `WebsiteMessage` (section 11 pagination) |
+| `website_messages.list_page({status?, limit?, starting_after?, ending_before?})` | `GET /v1/website-messages` | one page, `WebsiteMessagePage` |
+| `website_messages.get(message_id)` | `GET /v1/website-messages/{message_id}` | `WebsiteMessage` |
+| `website_messages.create({name, format, …})` | `POST /v1/website-messages` | `WebsiteMessage` (`201`) |
+| `website_messages.update(message_id, {…})` | `PATCH /v1/website-messages/{message_id}` | `WebsiteMessage` |
+| `website_messages.archive(message_id)` | `DELETE /v1/website-messages/{message_id}` (no body) | `WebsiteMessage` |
+| `website_messages.versions(message_id)` | `GET /v1/website-messages/{message_id}/versions` | `MessageVersionList` (not paged) |
+| `website_messages.checks(message_id)` | `GET /v1/website-messages/{message_id}/checks` | `PublishChecks` |
+| `website_messages.publish(message_id)`, `.approve`, `.pause`, `.end`, `.duplicate` | `POST /v1/website-messages/{message_id}/publish` (and `/approve`, `/pause`, `/end`, `/duplicate`; no body) | `WebsiteMessage` (`duplicate`: `201`, the copy) |
+| `website_messages.reject(message_id, reason)` | `POST /v1/website-messages/{message_id}/reject` `{reason}` | `WebsiteMessage` |
+| `website_messages.pick_winner(message_id, variant)` | `POST /v1/website-messages/{message_id}/winner` `{variant}` | `WebsiteMessage` |
+| `website_messages.results(message_id, {from?, to?})` | `GET /v1/website-messages/{message_id}/results` | `WebsiteMessageResults` |
+| `website_messages.ab_breakdown(message_id, category, {from?, to?})` | `GET /v1/website-messages/{message_id}/results/breakdown?category=…` | `WebsiteMessageAbBreakdown` |
+
+`create` and `update` take the wire fields: `name`, `format` (`top_bar`, `bottom_bar`, `popup`, `corner`, `inline`,
+`inline_carousel`), `place_key`, `content`, `translations`, `default_language`, `placeholder_fallbacks`, `trigger`,
+`audience`, `schedule`, `limits`, `experiment`, `show_on_checkout`, `domains`, and on `create` also `template_id` and
+`design_mode` (`match_site`, `custom`, `image_banner`). `content`, `trigger`, `audience`, `schedule`, `limits` and
+`experiment` are maps sent as given (the layout description is the one in-app messages use); unset fields are
+omitted.
+
+**Discount code lists** (`clikgate.discount_code_lists`):
+
+| Canonical | HTTP | Returns |
+|---|---|---|
+| `discount_code_lists.list()` | `GET /v1/discount-code-lists` | `DiscountCodeListList` (every list; not paged) |
+| `discount_code_lists.get(list_id)` | `GET /v1/discount-code-lists/{list_id}` | `DiscountCodeList` |
+| `discount_code_lists.create({name, low_codes_alert?})` | `POST /v1/discount-code-lists` | `DiscountCodeList` (`201`) |
+| `discount_code_lists.update(list_id, {name?, low_codes_alert?})` | `PATCH /v1/discount-code-lists/{list_id}` | `DiscountCodeList` |
+| `discount_code_lists.delete(list_id)` | `DELETE /v1/discount-code-lists/{list_id}` | nothing (`204`), as `segments.delete` |
+| `discount_code_lists.add_codes(list_id, codes)` | `POST /v1/discount-code-lists/{list_id}/codes` `{codes}` | `DiscountCodeUpload` |
+
+**Customer imports** (`clikgate.customer_imports`):
+
+| Canonical | HTTP | Returns |
+|---|---|---|
+| `customer_imports.import_rows(rows)` | `POST /v1/customer-imports/rows` `{rows}` | `CustomerImport` |
+| `customer_imports.list()` | `GET /v1/customer-imports` | `CustomerImportList` (the 20 newest; not paged) |
+| `customer_imports.get(import_id)` | `GET /v1/customer-imports/{import_id}` | `CustomerImport` |
+
+A row is `{customer_id, customer_since?, attributes?, payments?}`; a payment is `{amount_minor, currency, paid_at}`
+(Java `ImportRow.builder()` and `ImportPayment`, .NET `ImportRow` and `ImportPayment` records; Node, Python and PHP take maps with the wire keys). `customer_since` and `paid_at` take a
+datetime or an RFC 3339 string (section 4).
+
+| Language | Example |
+|---|---|
+| Node | `await clikgate.flows.addPeople(flowId, [user.id])`, `await clikgate.websiteMessages.results(messageId)` |
+| Python | `clikgate.flows.add_people(flow_id, [user.id])`, `clikgate.website_messages.results(message_id)` |
+| PHP | `$clikgate->flows->addPeople($flowId, [$user->id])`, `$clikgate->websiteMessages->results($messageId)` |
+| Laravel | `Clikgate::flows()->addPeople($flowId, [$user->id])`, `Clikgate::websiteMessages()->results($messageId)` |
+| Java | `clikgate.flows().addPeople(flowId, List.of(user.getId()))`, `clikgate.websiteMessages().results(messageId)` |
+| .NET | `await clikgate.Flows.AddPeopleAsync(flowId, new[] { user.Id })`, `await clikgate.WebsiteMessages.ResultsAsync(messageId)` |
+
+Names follow section 2: Node `listPage`, `getVersion`, `restoreVersion`, `addPeople`, `addSegment`, `removePeople`,
+`removeEveryone`, `abTests`, `abTestBreakdown`, `pickAbTestWinner`, `pickWinner`, `abBreakdown`, `addCodes`,
+`importRows`; .NET adds `Async`.
+
+- **Paging:** `flows.list` and `website_messages.list` follow section 11 (`limit` 1-100, default 25). The flows page
+  also carries the period totals (`live_flows`, `live_flow_limit`, `stopped`, `period_from`, `period_to`,
+  `conversions`, `conversions_text`, `revenue`, `currency`, `hidden`).
+- **`q`** (flows): flows whose name contains the text, in any case (1 to 100 characters). **`status`**: flows
+  `draft`, `waiting_for_approval`, `live`, `paused`, `archived`; website messages also `scheduled` and `ended`.
+- **Periods:** `from` and `to` are dates (`YYYY-MM-DD`, or the language's date type: `LocalDate`, `DateOnly`,
+  `date`), in the organisation's time zone; the default is the last 30 days. A period the API refuses
+  is `422 period_invalid` or `422 period_too_long`.
+- **Categories** (`breakdown`, `ab_test_breakdown`, `ab_breakdown`): `source`, `campaign`, `partner`, `agent`,
+  `segment`, `platform`, `app_language`, `country`, `has_app`, `paid_before`, `customer_kind`. The SDK sends the
+  string as given.
+- **`export` reports:** `results` (default), `steps`, `ab_tests`. The SDK returns the whole file as text and never
+  logs it.
+- **People in flows:** `add_people` and `remove_people` take your own customer IDs (1 to 10,000 per call, as
+  `identify` sent them); `add_segment` adds the members of a segment (`seg_…`). People are added only to live flows
+  that start by hand (`409 flow_not_live`, `409 flow_not_manual`); the flow's entry checks still apply.
+  `accepted` counts the people asked for, `unknown` the customer IDs Clikgate doesn't know (never listed back).
+  `remove_everyone` takes everyone out of the flow.
+- **Small numbers:** every count of people in flows and website message results is **null** when it is 1 to 9 (shown
+  as "Fewer than 10"), and a number hidden only so that a small group can't be worked out by subtraction is null
+  too ("Hidden"). Rates made from a hidden count are null. `hidden` maps each such field to why it is null:
+  `fewer_than_10` or `withheld`. The `*_text` fields give the words to show. Every such number is nullable in every
+  language (Java `Integer`/`Double`, .NET `int?`/`double?`).
+- **Flow definitions:** `definition` and `canvas` (on `Flow`, `FlowVersion`, `create` and `update`) are maps, sent
+  and returned as given: the steps are built in the dashboard's flow editor, and a server rarely writes them. A
+  step sent without an ID gets a new one.
+- **Discount codes:** 1 to 10,000 codes per call, 1 to 64 characters each (letters, digits, `-`, `_`, `.`).
+  Duplicates are skipped and counted; codes that look like an email address or a phone number are refused
+  (`refused_by_reason.looks_personal`). The answer gives row numbers, never codes. The SDKs never log codes.
+- **Customer imports:** 1 to 10,000 rows per call; `attributes` follow the Customer Trail rules (no names or contact
+  details: `422 attribute_not_allowed`). The import runs in the background; `get` gives its progress.
+- **Local checks** (`InvalidRequestError`, `http_status` null, nothing sent): an empty `flow_id`, `version_id`,
+  `step_id`, `segment_id`, `message_id`, `list_id` or `import_id` is `invalid_argument` (param the argument);
+  `customer_ids` that isn't a list of strings, or is empty, is `invalid_argument` (param `customer_ids`); an empty
+  `codes` is `invalid_argument` (param `codes`); an empty `rows` is `invalid_argument` (param `rows`); an empty
+  `reason`, `path_key`, `variant` or `category` is `invalid_argument` (param the argument).
+- **Errors from the API** (section 5): `403 flows_unavailable`, `403 website_messages_unavailable`,
+  `403 publish_not_allowed` and `403 plan_required` are `PermissionError`s; `409 flow_not_live`,
+  `409 flow_not_manual`, `409 flow_not_paused`, `409 live_flow_limit` and `409 not_waiting_for_approval` are
+  `ConflictError`s; `422 people_missing`, `422 period_invalid`, `422 period_too_long`, `422 too_many_codes`,
+  `422 attribute_not_allowed` are `InvalidRequestError`s.
+- **Never logged:** customer IDs, discount codes, attributes, payment amounts of imported rows and CSV contents.
+
+### 36.2 Models
+
+Every model keeps unknown fields (section 23.3). `hidden` is a map of field name to `fewer_than_10` \| `withheld`
+(empty or absent when nothing is hidden).
+
+**`FlowListItem`** (`object: "flow"`): `id` (`flw_…`), `name`, `status` (`draft` \| `waiting_for_approval` \| `live`
+\| `paused` \| `archived`), `stopped`, `trigger_type`, `live_version`, `has_unpublished_changes`, `people_in_flow`
+(null when 1 to 9), `people_in_flow_text`, `conversions` (in the period; null when 1 to 9), `confirmed_revenue_minor`,
+`currency`, `updated_at`, `hidden`, `livemode`.
+
+**`FlowPage`** (`object: "list"`): `data` (`FlowListItem[]`), `has_more`, `next_cursor`, `live_flows`,
+`live_flow_limit` (null: agreed), `stopped`, `period_from`, `period_to`, `conversions`, `conversions_text`, `revenue`,
+`currency`, `hidden`.
+
+**`Flow`** (`object: "flow"`): `id`, `name`, `description`, `status`, `stopped`, `trigger_type`, `live_version_id`,
+`live_version`, `draft_version_id`, `draft_version`, `has_unpublished_changes`, `definition` (map), `canvas` (map),
+`people_in_flow`, `people_in_flow_text`, `approval` (**`FlowApproval`**: `required`, `submitted_by`, `submitted_at`,
+`approved_by`, `approved_at`, `rejection_reason`), `template_key`, `created_by`, `created_at`, `updated_at`,
+`published_at`, `paused_at`, `archived_at`, `livemode`.
+
+**`FlowCheck`** (`object: "flow_check"`): `ok`, `needs_approval`, `problems` (**`FlowProblem[]`**: `code`, `severity`
+`error` \| `warning`, `step_id`, `field`, `message`), `people_at_removed_steps`, `livemode`.
+
+**`FlowVersionList`** (`object: "list"`): `data` (**`FlowVersion[]`**). **`FlowVersion`** (`object: "flow_version"`):
+`id` (`flv_…`), `flow_id`, `version`, `status` (`draft` \| `waiting_for_approval` \| `live` \| `retired`),
+`definition` (map), `move_policy` (`stay` \| `move_at_next_step`), `note`, `people_on_version`, `created_by`,
+`created_at`, `published_by`, `published_at`, `approved_by`, `retired_at`, `livemode`.
+
+**`FlowPeopleResult`** (`object: "flow_people_request"`): `accepted`, `unknown`, `livemode`.
+
+**`FlowResults`** (`object: "flow_results"`): `flow_id`, `version_id`, `date_from`, `date_to`, `timezone`, `totals`
+(**`FlowTotals`**: `entered`, `active_now`, `completed`, `reached_goal`, `left_early`, `control`, `converted`,
+`new_paying_customers`, `confirmed_revenue_minor`, `currency`, `conversion_rate`, `skipped_by_limit`, `hidden`),
+`ended_by_reason` and `not_entered_by_reason` (**`ReasonCount[]`**: `reason`, `count`, `text`, `hidden`), `trend`
+(**`TrendPoint[]`**: `day`, `entered`, `converted`, `confirmed_revenue_minor`, `hidden`), `lift` (**`FlowLift`**:
+`available`, `flow_people`, `control_people`, `flow_rate`, `control_rate`, `extra_conversions`, `extra_revenue_minor`,
+`verdict`, `hidden`), `credit_note`, `livemode`.
+
+**`FlowPerformance`** (`object: "flow_performance"`): `flow_id`, `version_id`, `date_from`, `date_to`, `steps`
+(**`StepPerformance[]`**: `step_id`, `step_type`, `name`, `reached`, `moved_on`, `left`, `converted`, `waiting_now`,
+`late`, `outcomes` (**`StepOutcomeCount[]`**: `outcome`, `reason`, `count`, `text`, `hidden`),
+`median_minutes_to_next`, `shown`, `tapped`, `in_present_version`, `hidden`), `arrows` (**`ArrowPerformance[]`**:
+`from_step_id`, `path`, `to_step_id`, `people`, `text`, `hidden`), `biggest_drop_step_id`, `livemode`.
+
+**`FlowAbTests`** (`object: "flow_ab_results"`): `flow_id`, `date_from`, `date_to`, `tests` (**`AbTestResult[]`**:
+`step_id`, `kind` (`split` \| `variants`), `measure`, `window_days`, `min_people`, `min_days`, `days_running`,
+`verdict`, `leader_key`, `auto_winner`, `winner_key`, `paths` (**`AbPathResult[]`**: `key`, `name`, `control`,
+`percent`, `people`, `people_text`, `conversions`, `rate`, `confirmed_revenue_minor`, `currency`,
+`difference_vs_control`, `p_value`, `secondary` (map of counts), `hidden`)), `livemode`. `verdict` everywhere is
+`clear_difference` \| `not_clear_yet` \| `not_enough_people` \| `fewer_than_10`.
+
+**`AbTestBreakdown`** (`object: "ab_breakdown"`): `flow_id`, `step_id`, `category`, `rows` (**`AbCategoryRow[]`**:
+`value`, `label`, `verdict`, `paths` (**`AbCategoryPath[]`**: `key`, `people`, `people_text`, `conversions`, `rate`,
+`confirmed_revenue_minor`, `currency`, `hidden`)), `note`, `livemode`.
+
+**`FlowBreakdown`** (`object: "flow_breakdown"`): `flow_id`, `category`, `date_from`, `date_to`, `rows`
+(**`BreakdownRow[]`**: `value`, `label`, `entered`, `converted`, `rate`, `confirmed_revenue_minor`, `currency`,
+`hidden`), `livemode`.
+
+**`WebsiteMessage`** (`object: "website_message"`): `id` (`iam_…`, the same ID family as in-app messages), `name`, `channel`, `status` (`draft` \|
+`waiting_for_approval` \| `scheduled` \| `live` \| `paused` \| `ended` \| `archived`), `format`, `place_key`,
+`content`, `translations`, `default_language`, `placeholder_fallbacks`, `trigger`, `audience`, `schedule`, `limits`,
+`experiment` (maps), `show_on_checkout`, `domains`, `person_aimed`, `used_in_flows` (list of maps), `powered_by_mark`,
+`needs_blocks`, `signing` (map), `template_id`, `version`, `has_unpublished_changes`, `submitted_by`,
+`submitted_at`, `approved_by`, `approved_at`, `rejection_reason`, `published_at`, `paused_at`, `ended_at`,
+`archived_at`, `created_by`, `created_at`, `updated_at`, `livemode`.
+
+**`WebsiteMessagePage`** (`object: "list"`): `data` (`WebsiteMessage[]`), `has_more`, `next_cursor`,
+`live_messages`, `live_message_limit` (null: no limit).
+
+**`MessageVersionList`** (`object: "list"`): `data` (list of maps: the versions, as in-app messages show them).
+**`PublishChecks`** (`object: "inapp_publish_checks"`): `ready`, `approval_required`, `problems` (list of maps: `code`,
+`severity`, `message`, …), `language_summary`, `admin_can_override`, `livemode`.
+
+**`WebsiteMessageResults`** (`object: "website_message_results"`): `message_id`, `date_from`, `date_to`, `totals`
+(**`WebsiteResultTotals`**: `views`, `people`, `closes`, `clicks`, `click_rate`, `answers`, `anonymous_answers`,
+`reveals`, `goals`, `new_paying_customers`, `confirmed_revenue_minor`, `currency`, `not_tracked_visits`), `variants`
+and `pages` (**`WebsiteResultRow[]`**: `key`, `views`, `people`, `clicks`, `click_rate`, `goals`,
+`new_paying_customers`, `confirmed_revenue_minor`), `verdict` (or null), `livemode`.
+
+**`WebsiteMessageAbBreakdown`** (`object: "website_message_ab_breakdown"`): `message_id`, `category`, `currency`,
+`rows` (**`WebsiteBreakdownRow[]`**: `value`, `label`, `verdict`, `paths` (**`WebsiteBreakdownPath[]`**: `key`,
+`people`, `people_text`, `conversions`, `rate`, `confirmed_revenue_minor`)), `note`, `livemode`.
+
+**`DiscountCodeList`** (`object: "discount_code_list"`): `id` (`dcl_…`), `name`, `total`, `available`, `assigned`,
+`low_codes_alert`, `status` (`active` \| `low` \| `empty`), `created_at`, `updated_at`, `livemode`.
+**`DiscountCodeListList`** (`object: "list"`): `data`. **`DiscountCodeUpload`** (`object: "discount_code_upload"`):
+`added`, `duplicates`, `refused`, `refused_by_reason` (map of counts), `refused_rows` (map of row-number lists),
+`list` (`DiscountCodeList`), `livemode`.
+
+**`CustomerImport`** (`object: "customer_import"`): `id` (`cim_…`), `source` (`csv` \| `api` \| `wordpress`),
+`status` (`queued` \| `running` \| `done` \| `failed` \| `refused`), `total_rows`, `processed_rows`,
+`customers_added`, `customers_updated`, `payments_added`, `refused`, `refused_by_reason`, `refused_rows`, `refusal`,
+`refusal_code`, `created_at`, `finished_at`, `livemode`. **`CustomerImportList`** (`object: "list"`): `data`.
+
+Typed `object` values are what the API sends; a runner serialises a model back to the wire JSON it was read from.
+
+### 36.3 Webhook events
+
+Four flow events (section 29): `flow.entered`, `flow.exited`, `flow.converted`, `flow.step_failed`. Typed accessors:
+
+| Canonical | Event types | Gives |
+|---|---|---|
+| `as_flow_entry()` | `flow.entered`, `flow.exited` | **`FlowEntry`** (`object: "flow_entry"`): `flow_id`, `version_id`, `entry_id` (`fle_…`), `customer_id` (null for people Clikgate doesn't know by customer ID, and in private mode), `entered_at`, `how` (`trigger` \| `manual` \| `api` \| `csv`), `control` (`flow.entered`), `exit_reason`, `ended_at` (`flow.exited`), `livemode` |
+| `as_flow_conversion()` | `flow.converted` | **`FlowConversion`** (`object: "flow_conversion"`): `flow_id`, `entry_id`, `conversion_id`, `measure`, `amount_minor`, `currency`, `converted_at`, `customer_id`, `livemode` |
+| `as_flow_step_failure()` | `flow.step_failed` | **`FlowStepFailure`** (`object: "flow_step_result"`): `flow_id`, `version_id`, `entry_id`, `step_id`, `step_type`, `reason`, `attempts`, `customer_id`, `livemode` |
+
+Each accessor matches only its listed types (not every `flow.*` type) and gives null otherwise. The fields of the
+other event type are null (`FlowEntry.exit_reason` on `flow.entered`). Test runs of a flow send no events.
+
+### 36.4 Conformance
+
+Suite `flows_web_messages`. Results are the wire objects:
+
+| `call` | `args` | Canonical result |
+|---|---|---|
+| `flows.list` | `params?` (`status`, `q`, `from`, `to`, `limit`), `max_items?` | `{"items": [item, …]}` |
+| `flows.list_page` | `params?` (also `starting_after`, `ending_before`) | the page |
+| `flows.get`, `flows.archive`, `flows.approve`, `flows.pause`, `flows.resume`, `flows.duplicate`, `flows.versions` | `flow_id` | the flow (versions: the list) |
+| `flows.create` | `params` (`name`, `description`, `definition`, `template_key`) | the flow |
+| `flows.update` | `flow_id`, `params` | the flow |
+| `flows.check`, `flows.publish` | `flow_id`, `params?` (`move_policy`, `note`) | the check, the flow |
+| `flows.reject` | `flow_id`, `reason` | the flow |
+| `flows.get_version`, `flows.restore_version` | `flow_id`, `version_id` | the version, the flow |
+| `flows.add_people`, `flows.remove_people` | `flow_id`, `customer_ids` | the result |
+| `flows.add_segment` | `flow_id`, `segment_id` | the result |
+| `flows.remove_everyone` | `flow_id` | the result |
+| `flows.results`, `flows.performance` | `flow_id`, `params?` (`version_id`, `from`, `to`) | the report |
+| `flows.ab_tests` | `flow_id`, `params?` (`from`, `to`) | the report |
+| `flows.ab_test_breakdown` | `flow_id`, `step_id`, `category` | the breakdown |
+| `flows.pick_ab_test_winner` | `flow_id`, `step_id`, `path_key` | the flow |
+| `flows.breakdown` | `flow_id`, `category`, `params?` (`from`, `to`) | the breakdown |
+| `flows.export` | `flow_id`, `params?` (`report`, `from`, `to`) | `{"value": "<the CSV text>"}` |
+| `website_messages.list` | `params?` (`status`, `limit`), `max_items?` | `{"items": [message, …]}` |
+| `website_messages.list_page` | `params?` (also `starting_after`, `ending_before`) | the page |
+| `website_messages.get`, `.archive`, `.versions`, `.checks`, `.publish`, `.approve`, `.pause`, `.end`, `.duplicate` | `message_id` | the message (versions: the list; checks: the checks) |
+| `website_messages.create` | `params` | the message |
+| `website_messages.update` | `message_id`, `params` | the message |
+| `website_messages.reject` | `message_id`, `reason` | the message |
+| `website_messages.pick_winner` | `message_id`, `variant` | the message |
+| `website_messages.results` | `message_id`, `params?` (`from`, `to`) | the results |
+| `website_messages.ab_breakdown` | `message_id`, `category`, `params?` (`from`, `to`) | the breakdown |
+| `discount_code_lists.list` | — | the list |
+| `discount_code_lists.get`, `discount_code_lists.delete` | `list_id` | the list (delete: `null`) |
+| `discount_code_lists.create` | `params` (`name`, `low_codes_alert`) | the list |
+| `discount_code_lists.update` | `list_id`, `params` | the list |
+| `discount_code_lists.add_codes` | `list_id`, `codes` | the upload |
+| `customer_imports.import_rows` | `rows` (wire maps) | the import |
+| `customer_imports.list` | — | the list |
+| `customer_imports.get` | `import_id` | the import |
+
+`webhook_events` gains `webhooks.typed` with `as` `flow_entry`, `flow_conversion` and `flow_step_failure`; those
+cases are in the suite `webhook_events` (ids `webhook_events.flow_*`).

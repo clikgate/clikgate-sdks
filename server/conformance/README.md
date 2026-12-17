@@ -40,6 +40,7 @@ Commands:
 node server/conformance/tools/build-cases.mjs           # regenerate cases/*.json after editing the builder
 node server/conformance/tools/build-cases.mjs --check   # CI: fail if cases/*.json are stale
 node server/conformance/mock-server/server.mjs --port 0 # start the mock (prints CLIKGATE_MOCK_READY {...})
+CLIKGATE_CONFORMANCE_SUITES=flows_web_messages,webhook_events <runner>  # serve only these suites (local runs; CI runs all)
 ```
 
 The Node runner is `server/node/test/conformance/runner.ts` (`npm run test:conformance`). Use it as
