@@ -5,6 +5,15 @@ All notable changes to this package. The format follows [Keep a Changelog](https
 
 ## [2.2.0] - unreleased
 
+### Flows, website messages, discount codes and customer imports
+
+- **Added:** `clikgate.flows` (also on `AsyncClikgate`): `list(...)` (every page, lazily) and `list_page(...)` (`status`, `q`, `from_`, `to`, paging), `get`, `create`, `update`, `archive`, `check`, `publish`, `approve`, `reject`, `pause`, `resume`, `duplicate`, `versions`, `get_version`, `restore_version`, `add_people(flow_id, customer_ids)`, `add_segment`, `remove_people`, `remove_everyone`, `results`, `performance`, `ab_tests`, `ab_test_breakdown`, `pick_ab_test_winner`, `breakdown` and `export` (the CSV text).
+- **Added:** `clikgate.website_messages`: `list`, `list_page`, `get`, `create`, `update`, `archive`, `versions`, `checks`, `publish`, `approve`, `pause`, `end`, `duplicate`, `reject`, `pick_winner`, `results` and `ab_breakdown`.
+- **Added:** `clikgate.discount_code_lists`: `list`, `get`, `create`, `update`, `delete` and `add_codes(list_id, codes)`; and `clikgate.customer_imports`: `import_rows(rows)`, `list` and `get`.
+- **Added:** periods (`from_`, `to`) take a `date` or a `YYYY-MM-DD` string; `customer_since` and `paid_at` in imported rows take a timezone-aware `datetime` or an RFC 3339 string. Empty IDs, empty `customer_ids`, `codes` and `rows`, and an empty `reason`, `path_key`, `variant` or `category` are refused before anything is sent (`invalid_argument`). Customer IDs, discount codes, imported rows and CSV exports are never logged.
+- **Added:** `TypedDict`s `Flow`, `FlowListItem`, `FlowPage`, `FlowCheck`, `FlowVersion`, `FlowVersionList`, `FlowPeopleResult`, `FlowResults`, `FlowPerformance`, `FlowAbTests`, `AbTestBreakdown`, `FlowBreakdown`, `WebsiteMessage`, `WebsiteMessagePage`, `MessageVersionList`, `PublishChecks`, `WebsiteMessageResults`, `WebsiteMessageAbBreakdown`, `DiscountCodeList`, `DiscountCodeListList`, `DiscountCodeUpload`, `CustomerImport`, `CustomerImportList` and the rows inside them. Counts of people are `None` when 1 to 9 or held back, with `hidden` saying why.
+- **Added:** webhook events `flow.entered`, `flow.exited`, `flow.converted` and `flow.step_failed`: `event.as_flow_entry()`, `as_flow_conversion()` and `as_flow_step_failure()` (`FlowEntry`, `FlowConversion`, `FlowStepFailure`), members of `event.typed()`, and `EventType.FLOW_ENTERED`, `FLOW_EXITED`, `FLOW_CONVERTED`, `FLOW_STEP_FAILED`.
+
 ### Customers and segments
 
 - **Added:** `customers.set_tags(customer_id, add=..., remove=...)` (the customer now has `tags`) and `customers.export(customer_id=..., filters=..., view_id=..., columns=...)`, which returns the Customer Trail CSV as text.

@@ -69,6 +69,51 @@ __all__ = [
     "RewardInfo",
     "RewardSide",
     "WebhookGoalEvent",
+    "AbCategoryPath",
+    "AbCategoryRow",
+    "AbPathResult",
+    "AbTestBreakdown",
+    "AbTestResult",
+    "ArrowPerformance",
+    "BreakdownRow",
+    "CustomerImport",
+    "CustomerImportList",
+    "DiscountCodeList",
+    "DiscountCodeListList",
+    "DiscountCodeUpload",
+    "Flow",
+    "FlowAbTests",
+    "FlowApproval",
+    "FlowBreakdown",
+    "FlowCheck",
+    "FlowConversion",
+    "FlowEntry",
+    "FlowLift",
+    "FlowListItem",
+    "FlowPage",
+    "FlowPeopleResult",
+    "FlowPerformance",
+    "FlowProblem",
+    "FlowResults",
+    "FlowStepFailure",
+    "FlowTotals",
+    "FlowVersion",
+    "FlowVersionList",
+    "Hidden",
+    "MessageVersionList",
+    "PublishChecks",
+    "ReasonCount",
+    "StepOutcomeCount",
+    "StepPerformance",
+    "TrendPoint",
+    "WebsiteBreakdownPath",
+    "WebsiteBreakdownRow",
+    "WebsiteMessage",
+    "WebsiteMessageAbBreakdown",
+    "WebsiteMessagePage",
+    "WebsiteMessageResults",
+    "WebsiteResultRow",
+    "WebsiteResultTotals",
 ]
 
 #: A person: one customer across clicks, installs and your customer ID (``people.get``).
@@ -913,4 +958,645 @@ class SegmentMembership(TypedDict, total=False):
     customer_id: Optional[str]
     segment_id: str
     occurred_at: str
+    livemode: bool
+
+
+# Flows, website messages, discount code lists and customer imports. Every count of people is ``None`` when it is 1 to
+# 9 ("Fewer than 10") or when it is held back so a small group can't be worked out by subtraction ("Hidden");
+# ``hidden`` maps each such field to why (``fewer_than_10`` or ``withheld``).
+
+#: Field name to why it is ``None``: ``fewer_than_10`` or ``withheld``.
+Hidden = Dict[str, str]
+
+
+class FlowListItem(TypedDict, total=False):
+    """A flow as ``flows.list`` shows it."""
+
+    object: Literal["flow"]
+    #: ``flw_…``
+    id: str
+    name: str
+    #: ``draft``, ``waiting_for_approval``, ``live``, ``paused`` or ``archived``.
+    status: str
+    stopped: bool
+    trigger_type: Optional[str]
+    live_version: Optional[int]
+    has_unpublished_changes: bool
+    #: ``None`` when 1 to 9.
+    people_in_flow: Optional[int]
+    people_in_flow_text: str
+    #: Conversions in the period; ``None`` when 1 to 9.
+    conversions: Optional[int]
+    confirmed_revenue_minor: Optional[int]
+    currency: Optional[str]
+    updated_at: str
+    hidden: Hidden
+    livemode: bool
+
+
+class FlowPage(TypedDict, total=False):
+    """One page of flows, with the period totals."""
+
+    object: Literal["list"]
+    data: List[FlowListItem]
+    has_more: bool
+    next_cursor: Optional[str]
+    live_flows: int
+    #: ``None``: as agreed with Clikgate.
+    live_flow_limit: Optional[int]
+    stopped: bool
+    period_from: str
+    period_to: str
+    conversions: Optional[int]
+    conversions_text: str
+    revenue: Optional[int]
+    currency: Optional[str]
+    hidden: Hidden
+
+
+class FlowApproval(TypedDict, total=False):
+    """Where a flow is in the approval steps."""
+
+    required: bool
+    submitted_by: Optional[str]
+    submitted_at: Optional[str]
+    approved_by: Optional[str]
+    approved_at: Optional[str]
+    rejection_reason: Optional[str]
+
+
+class Flow(TypedDict, total=False):
+    """A flow: a journey people move through (waits, messages, splits, actions)."""
+
+    object: Literal["flow"]
+    #: ``flw_…``
+    id: str
+    name: str
+    description: Optional[str]
+    #: ``draft``, ``waiting_for_approval``, ``live``, ``paused`` or ``archived``.
+    status: str
+    stopped: bool
+    trigger_type: Optional[str]
+    live_version_id: Optional[str]
+    live_version: Optional[int]
+    draft_version_id: Optional[str]
+    draft_version: Optional[int]
+    has_unpublished_changes: bool
+    #: The steps, as the dashboard's flow editor builds them.
+    definition: Dict[str, Any]
+    canvas: Dict[str, Any]
+    #: ``None`` when 1 to 9.
+    people_in_flow: Optional[int]
+    people_in_flow_text: str
+    approval: FlowApproval
+    template_key: Optional[str]
+    created_by: Optional[str]
+    created_at: str
+    updated_at: str
+    published_at: Optional[str]
+    paused_at: Optional[str]
+    archived_at: Optional[str]
+    livemode: bool
+
+
+class FlowProblem(TypedDict, total=False):
+    """A problem ``flows.check`` found."""
+
+    code: str
+    #: ``error`` or ``warning``.
+    severity: str
+    step_id: Optional[str]
+    field: Optional[str]
+    message: str
+
+
+class FlowCheck(TypedDict, total=False):
+    """The result of ``flows.check``."""
+
+    object: Literal["flow_check"]
+    ok: bool
+    needs_approval: bool
+    problems: List[FlowProblem]
+    people_at_removed_steps: Optional[int]
+    livemode: bool
+
+
+class FlowVersion(TypedDict, total=False):
+    """A version of a flow."""
+
+    object: Literal["flow_version"]
+    #: ``flv_…``
+    id: str
+    flow_id: str
+    version: int
+    #: ``draft``, ``waiting_for_approval``, ``live`` or ``retired``.
+    status: str
+    definition: Dict[str, Any]
+    #: ``stay`` or ``move_at_next_step``.
+    move_policy: Optional[str]
+    note: Optional[str]
+    people_on_version: Optional[int]
+    created_by: Optional[str]
+    created_at: str
+    published_by: Optional[str]
+    published_at: Optional[str]
+    approved_by: Optional[str]
+    retired_at: Optional[str]
+    livemode: bool
+
+
+class FlowVersionList(TypedDict, total=False):
+    """Every version of a flow (not paged)."""
+
+    object: Literal["list"]
+    data: List[FlowVersion]
+
+
+class FlowPeopleResult(TypedDict, total=False):
+    """The result of ``flows.add_people``, ``add_segment``, ``remove_people`` and ``remove_everyone``."""
+
+    object: Literal["flow_people_request"]
+    #: The people asked for.
+    accepted: int
+    #: Customer IDs Clikgate doesn't know (never listed back).
+    unknown: int
+    livemode: bool
+
+
+class FlowTotals(TypedDict, total=False):
+    entered: Optional[int]
+    active_now: Optional[int]
+    completed: Optional[int]
+    reached_goal: Optional[int]
+    left_early: Optional[int]
+    control: Optional[int]
+    converted: Optional[int]
+    new_paying_customers: Optional[int]
+    confirmed_revenue_minor: Optional[int]
+    currency: Optional[str]
+    conversion_rate: Optional[float]
+    skipped_by_limit: Optional[int]
+    hidden: Hidden
+
+
+class ReasonCount(TypedDict, total=False):
+    reason: str
+    count: Optional[int]
+    text: str
+    hidden: Hidden
+
+
+class TrendPoint(TypedDict, total=False):
+    day: str
+    entered: Optional[int]
+    converted: Optional[int]
+    confirmed_revenue_minor: Optional[int]
+    hidden: Hidden
+
+
+class FlowLift(TypedDict, total=False):
+    """The flow's people against its control group."""
+
+    available: bool
+    flow_people: Optional[int]
+    control_people: Optional[int]
+    flow_rate: Optional[float]
+    control_rate: Optional[float]
+    extra_conversions: Optional[float]
+    extra_revenue_minor: Optional[int]
+    verdict: Optional[str]
+    hidden: Hidden
+
+
+class FlowResults(TypedDict, total=False):
+    """A flow's results over a period."""
+
+    object: Literal["flow_results"]
+    flow_id: str
+    version_id: Optional[str]
+    date_from: str
+    date_to: str
+    timezone: str
+    totals: FlowTotals
+    ended_by_reason: List[ReasonCount]
+    not_entered_by_reason: List[ReasonCount]
+    trend: List[TrendPoint]
+    lift: FlowLift
+    credit_note: Optional[str]
+    livemode: bool
+
+
+class StepOutcomeCount(TypedDict, total=False):
+    outcome: str
+    reason: Optional[str]
+    count: Optional[int]
+    text: str
+    hidden: Hidden
+
+
+class StepPerformance(TypedDict, total=False):
+    step_id: str
+    step_type: str
+    name: Optional[str]
+    reached: Optional[int]
+    moved_on: Optional[int]
+    left: Optional[int]
+    converted: Optional[int]
+    waiting_now: Optional[int]
+    late: Optional[int]
+    outcomes: List[StepOutcomeCount]
+    median_minutes_to_next: Optional[float]
+    shown: Optional[int]
+    tapped: Optional[int]
+    in_present_version: bool
+    hidden: Hidden
+
+
+class ArrowPerformance(TypedDict, total=False):
+    from_step_id: str
+    path: Optional[str]
+    to_step_id: str
+    people: Optional[int]
+    text: str
+    hidden: Hidden
+
+
+class FlowPerformance(TypedDict, total=False):
+    """The flow map: people per step and per arrow."""
+
+    object: Literal["flow_performance"]
+    flow_id: str
+    version_id: Optional[str]
+    date_from: str
+    date_to: str
+    steps: List[StepPerformance]
+    arrows: List[ArrowPerformance]
+    biggest_drop_step_id: Optional[str]
+    livemode: bool
+
+
+class AbPathResult(TypedDict, total=False):
+    key: str
+    name: Optional[str]
+    control: bool
+    percent: Optional[float]
+    people: Optional[int]
+    people_text: str
+    conversions: Optional[int]
+    rate: Optional[float]
+    confirmed_revenue_minor: Optional[int]
+    currency: Optional[str]
+    difference_vs_control: Optional[float]
+    p_value: Optional[float]
+    secondary: Dict[str, Optional[int]]
+    hidden: Hidden
+
+
+class AbTestResult(TypedDict, total=False):
+    step_id: str
+    #: ``split`` or ``variants``.
+    kind: str
+    measure: Optional[str]
+    window_days: Optional[int]
+    min_people: Optional[int]
+    min_days: Optional[int]
+    days_running: Optional[int]
+    #: ``clear_difference``, ``not_clear_yet``, ``not_enough_people`` or ``fewer_than_10``.
+    verdict: Optional[str]
+    leader_key: Optional[str]
+    auto_winner: bool
+    winner_key: Optional[str]
+    paths: List[AbPathResult]
+
+
+class FlowAbTests(TypedDict, total=False):
+    """The A/B tests of a flow's split and variant steps."""
+
+    object: Literal["flow_ab_results"]
+    flow_id: str
+    date_from: str
+    date_to: str
+    tests: List[AbTestResult]
+    livemode: bool
+
+
+class AbCategoryPath(TypedDict, total=False):
+    key: str
+    people: Optional[int]
+    people_text: str
+    conversions: Optional[int]
+    rate: Optional[float]
+    confirmed_revenue_minor: Optional[int]
+    currency: Optional[str]
+    hidden: Hidden
+
+
+class AbCategoryRow(TypedDict, total=False):
+    value: str
+    label: str
+    verdict: Optional[str]
+    paths: List[AbCategoryPath]
+
+
+class AbTestBreakdown(TypedDict, total=False):
+    """An A/B test's paths per value of a category."""
+
+    object: Literal["ab_breakdown"]
+    flow_id: str
+    step_id: str
+    category: str
+    rows: List[AbCategoryRow]
+    note: Optional[str]
+    livemode: bool
+
+
+class BreakdownRow(TypedDict, total=False):
+    value: str
+    label: str
+    entered: Optional[int]
+    converted: Optional[int]
+    rate: Optional[float]
+    confirmed_revenue_minor: Optional[int]
+    currency: Optional[str]
+    hidden: Hidden
+
+
+class FlowBreakdown(TypedDict, total=False):
+    """A flow's results per value of a category."""
+
+    object: Literal["flow_breakdown"]
+    flow_id: str
+    category: str
+    date_from: str
+    date_to: str
+    rows: List[BreakdownRow]
+    livemode: bool
+
+
+class WebsiteMessage(TypedDict, total=False):
+    """A bar, pop-up, corner or inline message the web script shows on your website."""
+
+    object: Literal["website_message"]
+    #: ``iam_…`` (the same ID family as in-app messages).
+    id: str
+    name: str
+    channel: str
+    #: ``draft``, ``waiting_for_approval``, ``scheduled``, ``live``, ``paused``, ``ended`` or ``archived``.
+    status: str
+    #: ``top_bar``, ``bottom_bar``, ``popup``, ``corner``, ``inline`` or ``inline_carousel``.
+    format: str
+    place_key: Optional[str]
+    content: Dict[str, Any]
+    translations: Dict[str, Any]
+    default_language: Optional[str]
+    placeholder_fallbacks: Dict[str, Any]
+    trigger: Dict[str, Any]
+    audience: Dict[str, Any]
+    schedule: Dict[str, Any]
+    limits: Dict[str, Any]
+    experiment: Optional[Dict[str, Any]]
+    show_on_checkout: bool
+    domains: List[str]
+    person_aimed: bool
+    used_in_flows: List[Dict[str, Any]]
+    powered_by_mark: bool
+    needs_blocks: List[str]
+    signing: Optional[Dict[str, Any]]
+    template_id: Optional[str]
+    version: int
+    has_unpublished_changes: bool
+    submitted_by: Optional[str]
+    submitted_at: Optional[str]
+    approved_by: Optional[str]
+    approved_at: Optional[str]
+    rejection_reason: Optional[str]
+    published_at: Optional[str]
+    paused_at: Optional[str]
+    ended_at: Optional[str]
+    archived_at: Optional[str]
+    created_by: Optional[str]
+    created_at: str
+    updated_at: str
+    livemode: bool
+
+
+class WebsiteMessagePage(TypedDict, total=False):
+    """One page of website messages."""
+
+    object: Literal["list"]
+    data: List[WebsiteMessage]
+    has_more: bool
+    next_cursor: Optional[str]
+    live_messages: int
+    #: ``None``: no limit.
+    live_message_limit: Optional[int]
+
+
+class MessageVersionList(TypedDict, total=False):
+    """A website message's versions (not paged), as in-app messages show them."""
+
+    object: Literal["list"]
+    data: List[Dict[str, Any]]
+
+
+class PublishChecks(TypedDict, total=False):
+    """What stands between a website message and publishing it."""
+
+    object: Literal["inapp_publish_checks"]
+    ready: bool
+    approval_required: bool
+    #: ``{code, severity, message, …}``
+    problems: List[Dict[str, Any]]
+    language_summary: Any
+    admin_can_override: bool
+    livemode: bool
+
+
+class WebsiteResultTotals(TypedDict, total=False):
+    views: Optional[int]
+    people: Optional[int]
+    closes: Optional[int]
+    clicks: Optional[int]
+    click_rate: Optional[float]
+    answers: Optional[int]
+    anonymous_answers: Optional[int]
+    reveals: Optional[int]
+    goals: Optional[int]
+    new_paying_customers: Optional[int]
+    confirmed_revenue_minor: Optional[int]
+    currency: Optional[str]
+    not_tracked_visits: Optional[int]
+
+
+class WebsiteResultRow(TypedDict, total=False):
+    key: str
+    views: Optional[int]
+    people: Optional[int]
+    clicks: Optional[int]
+    click_rate: Optional[float]
+    goals: Optional[int]
+    new_paying_customers: Optional[int]
+    confirmed_revenue_minor: Optional[int]
+
+
+class WebsiteMessageResults(TypedDict, total=False):
+    """A website message's results over a period."""
+
+    object: Literal["website_message_results"]
+    message_id: str
+    date_from: str
+    date_to: str
+    totals: WebsiteResultTotals
+    variants: List[WebsiteResultRow]
+    pages: List[WebsiteResultRow]
+    verdict: Optional[str]
+    livemode: bool
+
+
+class WebsiteBreakdownPath(TypedDict, total=False):
+    key: str
+    people: Optional[int]
+    people_text: str
+    conversions: Optional[int]
+    rate: Optional[float]
+    confirmed_revenue_minor: Optional[int]
+
+
+class WebsiteBreakdownRow(TypedDict, total=False):
+    value: str
+    label: str
+    verdict: Optional[str]
+    paths: List[WebsiteBreakdownPath]
+
+
+class WebsiteMessageAbBreakdown(TypedDict, total=False):
+    """A website message's variants per value of a category."""
+
+    object: Literal["website_message_ab_breakdown"]
+    message_id: str
+    category: str
+    currency: Optional[str]
+    rows: List[WebsiteBreakdownRow]
+    note: Optional[str]
+    livemode: bool
+
+
+class DiscountCodeList(TypedDict, total=False):
+    """A list of discount codes a flow step gives out, each once."""
+
+    object: Literal["discount_code_list"]
+    #: ``dcl_…``
+    id: str
+    name: str
+    total: int
+    available: int
+    assigned: int
+    low_codes_alert: Optional[int]
+    #: ``active``, ``low`` or ``empty``.
+    status: str
+    created_at: str
+    updated_at: str
+    livemode: bool
+
+
+class DiscountCodeListList(TypedDict, total=False):
+    """Every discount code list (not paged)."""
+
+    object: Literal["list"]
+    data: List[DiscountCodeList]
+
+
+class DiscountCodeUpload(TypedDict, total=False):
+    """The result of ``discount_code_lists.add_codes``: counts and row numbers, never codes."""
+
+    object: Literal["discount_code_upload"]
+    added: int
+    duplicates: int
+    refused: int
+    refused_by_reason: Dict[str, int]
+    refused_rows: Dict[str, List[int]]
+    list: DiscountCodeList
+    livemode: bool
+
+
+class CustomerImport(TypedDict, total=False):
+    """An import of existing customers and their past payments."""
+
+    object: Literal["customer_import"]
+    #: ``cim_…``
+    id: str
+    #: ``csv``, ``api`` or ``wordpress``.
+    source: str
+    #: ``queued``, ``running``, ``done``, ``failed`` or ``refused``.
+    status: str
+    total_rows: int
+    processed_rows: int
+    customers_added: int
+    customers_updated: int
+    payments_added: int
+    refused: int
+    refused_by_reason: Dict[str, int]
+    refused_rows: Dict[str, List[int]]
+    refusal: Optional[str]
+    refusal_code: Optional[str]
+    created_at: str
+    finished_at: Optional[str]
+    livemode: bool
+
+
+class CustomerImportList(TypedDict, total=False):
+    """The 20 newest customer imports."""
+
+    object: Literal["list"]
+    data: List[CustomerImport]
+
+
+class FlowEntry(TypedDict, total=False):
+    """``flow.entered`` / ``flow.exited``: a person entered or left a flow."""
+
+    object: Literal["flow_entry"]
+    flow_id: str
+    version_id: str
+    #: ``fle_…``
+    entry_id: str
+    #: Your customer ID; ``None`` for people Clikgate doesn't know by customer ID, and in private mode.
+    customer_id: Optional[str]
+    entered_at: str
+    #: ``trigger``, ``manual``, ``api`` or ``csv``.
+    how: str
+    #: In the control group (``flow.entered``).
+    control: Optional[bool]
+    #: Why they left (``flow.exited``).
+    exit_reason: Optional[str]
+    ended_at: Optional[str]
+    livemode: bool
+
+
+class FlowConversion(TypedDict, total=False):
+    """``flow.converted``: a person in a flow converted."""
+
+    object: Literal["flow_conversion"]
+    flow_id: str
+    entry_id: str
+    conversion_id: str
+    measure: str
+    amount_minor: Optional[int]
+    currency: Optional[str]
+    converted_at: str
+    customer_id: Optional[str]
+    livemode: bool
+
+
+class FlowStepFailure(TypedDict, total=False):
+    """``flow.step_failed``: a flow step could not be done for a person."""
+
+    object: Literal["flow_step_result"]
+    flow_id: str
+    version_id: str
+    entry_id: str
+    step_id: str
+    step_type: str
+    reason: str
+    attempts: int
+    customer_id: Optional[str]
     livemode: bool
