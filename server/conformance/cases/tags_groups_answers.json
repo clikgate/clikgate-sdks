@@ -386,6 +386,480 @@
       "now_ms": 1793016000000
     },
     {
+      "id": "customers.set_tags.no_tags",
+      "description": "Nothing to add or remove is refused by the API (422 no_tags); the SDK sends it as given",
+      "client": {
+        "max_retries": 0
+      },
+      "responses": [
+        {
+          "status": 422,
+          "headers": {
+            "x-request-id": "req_01JCK8Z9V7Q4M2N6P8R0S2T4RQ"
+          },
+          "json": {
+            "error": {
+              "type": "invalid_request",
+              "code": "no_tags",
+              "message": "Send tags to add or remove.",
+              "param": "add",
+              "request_id": "req_01JCK8Z9V7Q4M2N6P8R0S2T4RQ"
+            }
+          }
+        }
+      ],
+      "steps": [
+        {
+          "call": "customers.set_tags",
+          "args": {
+            "customer_id": "CUS-1042"
+          },
+          "expect": {
+            "error": {
+              "class": "InvalidRequestError",
+              "code": "no_tags",
+              "param": "add",
+              "http_status": 422
+            }
+          }
+        }
+      ],
+      "expect": {
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/v1/customers/tags",
+            "query": {},
+            "json": {
+              "customer_id": "CUS-1042"
+            }
+          }
+        ]
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "customers.set_tags.too_many",
+      "description": "More than 50 tags on a customer is refused by the API (422 too_many_tags)",
+      "client": {
+        "max_retries": 0
+      },
+      "responses": [
+        {
+          "status": 422,
+          "headers": {
+            "x-request-id": "req_01JCK8Z9V7Q4M2N6P8R0S2T4RQ"
+          },
+          "json": {
+            "error": {
+              "type": "invalid_request",
+              "code": "too_many_tags",
+              "message": "A customer has at most 50 tags; remove some first.",
+              "param": "add",
+              "request_id": "req_01JCK8Z9V7Q4M2N6P8R0S2T4RQ"
+            }
+          }
+        }
+      ],
+      "steps": [
+        {
+          "call": "customers.set_tags",
+          "args": {
+            "customer_id": "CUS-1042",
+            "add": [
+              "one-more"
+            ]
+          },
+          "expect": {
+            "error": {
+              "class": "InvalidRequestError",
+              "code": "too_many_tags",
+              "http_status": 422
+            }
+          }
+        }
+      ],
+      "expect": {
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/v1/customers/tags",
+            "query": {},
+            "json": {
+              "customer_id": "CUS-1042",
+              "add": [
+                "one-more"
+              ]
+            }
+          }
+        ]
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "customers.list_tags",
+      "description": "customers.list_tags gets the tags in use, most used first; a count under 10 is null",
+      "responses": [
+        {
+          "status": 200,
+          "json": {
+            "object": "list",
+            "data": [
+              {
+                "tag": "vip",
+                "customers": 1204,
+                "customers_text": "1,204 customers"
+              },
+              {
+                "tag": "beta",
+                "customers": null,
+                "customers_text": "Fewer than 10"
+              }
+            ]
+          },
+          "headers": {
+            "x-request-id": "req_ok"
+          }
+        }
+      ],
+      "steps": [
+        {
+          "call": "customers.list_tags",
+          "args": {},
+          "expect": {
+            "result": {
+              "object": "list",
+              "data": [
+                {
+                  "tag": "vip",
+                  "customers": 1204,
+                  "customers_text": "1,204 customers"
+                },
+                {
+                  "tag": "beta",
+                  "customers": null,
+                  "customers_text": "Fewer than 10"
+                }
+              ]
+            }
+          }
+        }
+      ],
+      "expect": {
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/v1/customers/tags",
+            "query": {},
+            "no_body": true
+          }
+        ]
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "customers.list_tags.unavailable",
+      "description": "The Customer Trail turned off is a PermissionError (customer_trail_unavailable)",
+      "client": {
+        "max_retries": 0
+      },
+      "responses": [
+        {
+          "status": 403,
+          "headers": {
+            "x-request-id": "req_01JCK8Z9V7Q4M2N6P8R0S2T4RQ"
+          },
+          "json": {
+            "error": {
+              "type": "permission",
+              "code": "customer_trail_unavailable",
+              "message": "The Customer Trail is not turned on for this organisation.",
+              "param": null,
+              "request_id": "req_01JCK8Z9V7Q4M2N6P8R0S2T4RQ"
+            }
+          }
+        }
+      ],
+      "steps": [
+        {
+          "call": "customers.list_tags",
+          "args": {},
+          "expect": {
+            "error": {
+              "class": "PermissionError",
+              "code": "customer_trail_unavailable",
+              "http_status": 403
+            }
+          }
+        }
+      ],
+      "expect": {
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/v1/customers/tags"
+          }
+        ]
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "customers.list_page.tag_filter",
+      "description": "filters.tag is sent as given in customers.list_page (customers with any of the tags)",
+      "responses": [
+        {
+          "status": 200,
+          "json": {
+            "object": "list",
+            "data": [
+              {
+                "object": "customer",
+                "id": "ctm_1",
+                "customer_id": "CUS-1",
+                "customer_id_verified": true,
+                "first_arrived_from": {
+                  "channel": "instagram",
+                  "campaign_id": "cmp_01JCK8Z9V7Q4M2N6P8R0S2T4CP",
+                  "link_id": "lnk_01JCK8Z9V7Q4M2N6P8R0S2T4AA",
+                  "partner_id": null
+                },
+                "referred": false,
+                "referred_by": null,
+                "first_seen_at": "2026-09-02T08:15:00Z",
+                "identified_at": "2026-09-02T08:20:00Z",
+                "app_installed": true,
+                "app_platform": "android",
+                "app_language": "yo-NG",
+                "country": "NG",
+                "confirmed_payments": 3,
+                "paid_so_far": {
+                  "amount_minor": 4500000,
+                  "currency": "NGN"
+                },
+                "paid_by_currency": {
+                  "NGN": 4500000
+                },
+                "first_payment_at": "2026-09-03T10:00:00Z",
+                "last_payment_at": "2026-10-20T19:30:00Z",
+                "average_payment_minor": 1500000,
+                "goals_reached": 7,
+                "friends_referred": 1,
+                "friends_referred_paid": 0,
+                "inapp_seen": 4,
+                "inapp_tapped": 1,
+                "last_activity": {
+                  "type": "payment",
+                  "at": "2026-10-20T19:30:00Z",
+                  "goal_key": null,
+                  "link_id": null,
+                  "message_id": null,
+                  "platform": "android"
+                },
+                "status": {
+                  "key": "repeat",
+                  "name": "Repeat customer",
+                  "changed_at": "2026-09-15T12:00:00Z"
+                },
+                "segments": null,
+                "attributes": null,
+                "livemode": false,
+                "tags": [
+                  "vip"
+                ]
+              }
+            ],
+            "has_more": false,
+            "next_cursor": null,
+            "columns": [
+              "customer_id"
+            ],
+            "private_mode": false
+          },
+          "headers": {
+            "x-request-id": "req_ok"
+          }
+        }
+      ],
+      "steps": [
+        {
+          "call": "customers.list_page",
+          "args": {
+            "params": {
+              "filters": {
+                "tag": [
+                  "vip",
+                  "Early-Access"
+                ],
+                "status": [
+                  "repeat"
+                ]
+              }
+            }
+          },
+          "expect": {
+            "result": {
+              "data": [
+                {
+                  "id": "ctm_1",
+                  "tags": [
+                    "vip"
+                  ]
+                }
+              ]
+            }
+          }
+        }
+      ],
+      "expect": {
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/v1/customers/search",
+            "query": {},
+            "json": {
+              "filters": {
+                "tag": [
+                  "vip",
+                  "Early-Access"
+                ],
+                "status": [
+                  "repeat"
+                ]
+              }
+            }
+          }
+        ]
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "customers.list_page.invalid_tag",
+      "description": "A filter tag that looks like a contact detail is refused by the API (422 tag_not_allowed); never in the message or the logs",
+      "client": {
+        "max_retries": 0
+      },
+      "responses": [
+        {
+          "status": 422,
+          "headers": {
+            "x-request-id": "req_01JCK8Z9V7Q4M2N6P8R0S2T4RQ"
+          },
+          "json": {
+            "error": {
+              "type": "invalid_request",
+              "code": "tag_not_allowed",
+              "message": "Tags never hold contact details.",
+              "param": "filters.tag",
+              "request_id": "req_01JCK8Z9V7Q4M2N6P8R0S2T4RQ"
+            }
+          }
+        }
+      ],
+      "steps": [
+        {
+          "call": "customers.list_page",
+          "args": {
+            "params": {
+              "filters": {
+                "tag": [
+                  "ada.obi@example.com"
+                ]
+              }
+            }
+          },
+          "expect": {
+            "error": {
+              "class": "InvalidRequestError",
+              "code": "tag_not_allowed",
+              "http_status": 422,
+              "message_excludes": [
+                "ada.obi@example.com"
+              ]
+            }
+          }
+        }
+      ],
+      "expect": {
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/v1/customers/search",
+            "query": {},
+            "json": {
+              "filters": {
+                "tag": [
+                  "ada.obi@example.com"
+                ]
+              }
+            }
+          }
+        ],
+        "logs_exclude": [
+          "ada.obi@example.com"
+        ]
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "customers.export.tag_filter",
+      "description": "customers.export sends filters.tag with the columns",
+      "responses": [
+        {
+          "status": 200,
+          "headers": {
+            "x-request-id": "req_ok",
+            "content-type": "text/csv; charset=utf-8",
+            "content-disposition": "attachment; filename=\"export.csv\""
+          },
+          "body_text": "customer_id,status,first_channel\r\nCUS-1042,repeat,instagram\r\nCUS-1043,new,\"whatsapp, direct\"\r\n"
+        }
+      ],
+      "steps": [
+        {
+          "call": "customers.export",
+          "args": {
+            "params": {
+              "filters": {
+                "tag": [
+                  "vip"
+                ]
+              },
+              "columns": [
+                "customer_id",
+                "last_activity_at"
+              ]
+            }
+          },
+          "expect": {
+            "result": {
+              "value": "customer_id,status,first_channel\r\nCUS-1042,repeat,instagram\r\nCUS-1043,new,\"whatsapp, direct\"\r\n"
+            }
+          }
+        }
+      ],
+      "expect": {
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/v1/customers/export",
+            "query": {},
+            "json": {
+              "filters": {
+                "tag": [
+                  "vip"
+                ]
+              },
+              "columns": [
+                "customer_id",
+                "last_activity_at"
+              ]
+            }
+          }
+        ]
+      },
+      "now_ms": 1793016000000
+    },
+    {
       "id": "customers.export",
       "description": "customers.export posts the view, the filters, the customer ID search and the columns, and returns the CSV text unchanged",
       "responses": [
@@ -1102,6 +1576,125 @@
       "now_ms": 1793016000000
     },
     {
+      "id": "segments.update.manual_group_rules",
+      "description": "Rules sent for a manual group are refused by the API (422 manual_group_rules)",
+      "client": {
+        "max_retries": 0
+      },
+      "responses": [
+        {
+          "status": 422,
+          "headers": {
+            "x-request-id": "req_01JCK8Z9V7Q4M2N6P8R0S2T4RQ"
+          },
+          "json": {
+            "error": {
+              "type": "invalid_request",
+              "code": "manual_group_rules",
+              "message": "A manual group has no rules.",
+              "param": "rules",
+              "request_id": "req_01JCK8Z9V7Q4M2N6P8R0S2T4RQ"
+            }
+          }
+        }
+      ],
+      "steps": [
+        {
+          "call": "segments.update",
+          "args": {
+            "id": "seg_01JCK8Z9V7Q4M2N6P8R0S2T4GR",
+            "rules": {
+              "match": "all",
+              "conditions": [
+                {
+                  "type": "status",
+                  "values": [
+                    "first_time_buyer"
+                  ]
+                },
+                {
+                  "type": "group",
+                  "match": "any",
+                  "conditions": [
+                    {
+                      "type": "goal",
+                      "goal_key": "added_to_cart",
+                      "when": {
+                        "type": "last_days",
+                        "days": 30
+                      },
+                      "how_often": {
+                        "op": "at_least",
+                        "count": 2
+                      }
+                    },
+                    {
+                      "type": "paid_so_far",
+                      "op": "gte",
+                      "amount_minor": 5000000
+                    }
+                  ]
+                }
+              ]
+            }
+          },
+          "expect": {
+            "error": {
+              "class": "InvalidRequestError",
+              "code": "manual_group_rules",
+              "param": "rules",
+              "http_status": 422
+            }
+          }
+        }
+      ],
+      "expect": {
+        "requests": [
+          {
+            "method": "PATCH",
+            "path": "/v1/segments/seg_01JCK8Z9V7Q4M2N6P8R0S2T4GR",
+            "json": {
+              "rules": {
+                "match": "all",
+                "conditions": [
+                  {
+                    "type": "status",
+                    "values": [
+                      "first_time_buyer"
+                    ]
+                  },
+                  {
+                    "type": "group",
+                    "match": "any",
+                    "conditions": [
+                      {
+                        "type": "goal",
+                        "goal_key": "added_to_cart",
+                        "when": {
+                          "type": "last_days",
+                          "days": 30
+                        },
+                        "how_often": {
+                          "op": "at_least",
+                          "count": 2
+                        }
+                      },
+                      {
+                        "type": "paid_so_far",
+                        "op": "gte",
+                        "amount_minor": 5000000
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          }
+        ]
+      },
+      "now_ms": 1793016000000
+    },
+    {
       "id": "segments.remove_members.empty_segment_id",
       "description": "segments.remove_members: an empty segment_id is refused locally with invalid_argument (param segment_id); nothing is sent",
       "steps": [
@@ -1572,8 +2165,8 @@
       "now_ms": 1793016000000
     },
     {
-      "id": "question_answers.lookup",
-      "description": "question_answers.lookup posts the customer ID in the body (never in the URL) with the message and limit",
+      "id": "question_answers.lookup_page",
+      "description": "question_answers.lookup_page posts the customer ID in the body (never in the URL) with the message and limit",
       "responses": [
         {
           "status": 200,
@@ -1608,7 +2201,7 @@
       ],
       "steps": [
         {
-          "call": "question_answers.lookup",
+          "call": "question_answers.lookup_page",
           "args": {
             "customer_id": "CUS-1042",
             "message_id": "iam_01JCK8Z9V7Q4M2N6P8R0S2T4QM",
@@ -1648,7 +2241,7 @@
       "now_ms": 1793016000000
     },
     {
-      "id": "question_answers.lookup.private_mode",
+      "id": "question_answers.lookup_page.private_mode",
       "description": "Looking up a customer in private mode is an InvalidRequestError (private_mode)",
       "client": {
         "max_retries": 0
@@ -1672,7 +2265,7 @@
       ],
       "steps": [
         {
-          "call": "question_answers.lookup",
+          "call": "question_answers.lookup_page",
           "args": {
             "customer_id": "CUS-1042"
           },
@@ -1705,6 +2298,30 @@
       "now_ms": 1793016000000
     },
     {
+      "id": "question_answers.lookup_page.empty_customer_id",
+      "description": "question_answers.lookup_page: an empty customer_id is refused locally with invalid_argument (param customer_id); nothing is sent",
+      "steps": [
+        {
+          "call": "question_answers.lookup_page",
+          "args": {
+            "customer_id": ""
+          },
+          "expect": {
+            "error": {
+              "class": "InvalidRequestError",
+              "code": "invalid_argument",
+              "param": "customer_id",
+              "http_status": null
+            }
+          }
+        }
+      ],
+      "expect": {
+        "requests": []
+      },
+      "now_ms": 1793016000000
+    },
+    {
       "id": "question_answers.lookup.empty_customer_id",
       "description": "question_answers.lookup: an empty customer_id is refused locally with invalid_argument (param customer_id); nothing is sent",
       "steps": [
@@ -1725,6 +2342,405 @@
       ],
       "expect": {
         "requests": []
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "question_answers.lookup.paginates",
+      "description": "question_answers.lookup follows next_cursor with starting_after in the body, keeping the other fields; each page has its own idempotency key",
+      "responses": [
+        {
+          "status": 200,
+          "json": {
+            "object": "list",
+            "data": [
+              {
+                "object": "question_answer",
+                "id": "qan_1",
+                "message_id": "iam_01JCK8Z9V7Q4M2N6P8R0S2T4QM",
+                "question_id": "q_size",
+                "option_ids": [
+                  "opt_m"
+                ],
+                "rating": null,
+                "text": null,
+                "skipped": false,
+                "channel": "inapp",
+                "customer": "ctm_01JCK8Z9V7Q4M2N6P8R0S2T4CT",
+                "customer_id": "CUS-1042",
+                "answered_at": "2026-10-25T09:00:00Z",
+                "livemode": false
+              },
+              {
+                "object": "question_answer",
+                "id": "qan_2",
+                "message_id": "iam_01JCK8Z9V7Q4M2N6P8R0S2T4QM",
+                "question_id": "q_size",
+                "option_ids": [
+                  "opt_m"
+                ],
+                "rating": null,
+                "text": null,
+                "skipped": false,
+                "channel": "inapp",
+                "customer": "ctm_01JCK8Z9V7Q4M2N6P8R0S2T4CT",
+                "customer_id": "CUS-1042",
+                "answered_at": "2026-10-25T09:00:00Z",
+                "livemode": false
+              }
+            ],
+            "has_more": true,
+            "next_cursor": "cur_2"
+          },
+          "headers": {
+            "x-request-id": "req_ok"
+          }
+        },
+        {
+          "status": 200,
+          "json": {
+            "object": "list",
+            "data": [
+              {
+                "object": "question_answer",
+                "id": "qan_3",
+                "message_id": "iam_01JCK8Z9V7Q4M2N6P8R0S2T4QM",
+                "question_id": "q_size",
+                "option_ids": [
+                  "opt_m"
+                ],
+                "rating": null,
+                "text": null,
+                "skipped": false,
+                "channel": "inapp",
+                "customer": "ctm_01JCK8Z9V7Q4M2N6P8R0S2T4CT",
+                "customer_id": "CUS-1042",
+                "answered_at": "2026-10-25T09:00:00Z",
+                "livemode": false
+              }
+            ],
+            "has_more": false,
+            "next_cursor": null
+          },
+          "headers": {
+            "x-request-id": "req_ok"
+          }
+        }
+      ],
+      "steps": [
+        {
+          "call": "question_answers.lookup",
+          "args": {
+            "customer_id": "CUS-1042",
+            "message_id": "iam_01JCK8Z9V7Q4M2N6P8R0S2T4QM",
+            "limit": 2
+          },
+          "expect": {
+            "result": {
+              "items": [
+                {
+                  "id": "qan_1"
+                },
+                {
+                  "id": "qan_2"
+                },
+                {
+                  "id": "qan_3"
+                }
+              ]
+            }
+          }
+        }
+      ],
+      "expect": {
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/v1/question-answers/lookup",
+            "query": {},
+            "json": {
+              "customer_id": "CUS-1042",
+              "message_id": "iam_01JCK8Z9V7Q4M2N6P8R0S2T4QM",
+              "limit": 2
+            }
+          },
+          {
+            "method": "POST",
+            "path": "/v1/question-answers/lookup",
+            "query": {},
+            "json": {
+              "customer_id": "CUS-1042",
+              "message_id": "iam_01JCK8Z9V7Q4M2N6P8R0S2T4QM",
+              "limit": 2,
+              "starting_after": "cur_2"
+            },
+            "idempotency_key_differs_from": 0
+          }
+        ],
+        "logs_exclude": [
+          "CUS-1042"
+        ]
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "question_answers.lookup.lazy",
+      "description": "question_answers.lookup is lazy: taking 1 answer makes 1 request; unset fields are omitted",
+      "responses": [
+        {
+          "status": 200,
+          "json": {
+            "object": "list",
+            "data": [
+              {
+                "object": "question_answer",
+                "id": "qan_1",
+                "message_id": "iam_01JCK8Z9V7Q4M2N6P8R0S2T4QM",
+                "question_id": "q_size",
+                "option_ids": [
+                  "opt_m"
+                ],
+                "rating": null,
+                "text": null,
+                "skipped": false,
+                "channel": "inapp",
+                "customer": "ctm_01JCK8Z9V7Q4M2N6P8R0S2T4CT",
+                "customer_id": "CUS-1042",
+                "answered_at": "2026-10-25T09:00:00Z",
+                "livemode": false
+              },
+              {
+                "object": "question_answer",
+                "id": "qan_2",
+                "message_id": "iam_01JCK8Z9V7Q4M2N6P8R0S2T4QM",
+                "question_id": "q_size",
+                "option_ids": [
+                  "opt_m"
+                ],
+                "rating": null,
+                "text": null,
+                "skipped": false,
+                "channel": "inapp",
+                "customer": "ctm_01JCK8Z9V7Q4M2N6P8R0S2T4CT",
+                "customer_id": "CUS-1042",
+                "answered_at": "2026-10-25T09:00:00Z",
+                "livemode": false
+              }
+            ],
+            "has_more": true,
+            "next_cursor": "cur_2"
+          },
+          "headers": {
+            "x-request-id": "req_ok"
+          }
+        }
+      ],
+      "steps": [
+        {
+          "call": "question_answers.lookup",
+          "args": {
+            "customer_id": "CUS-1042",
+            "max_items": 1
+          },
+          "expect": {
+            "result": {
+              "items": [
+                {
+                  "id": "qan_1"
+                }
+              ]
+            }
+          }
+        }
+      ],
+      "expect": {
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/v1/question-answers/lookup",
+            "json": {
+              "customer_id": "CUS-1042"
+            }
+          }
+        ]
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "question_answers.lookup_page.starting_after",
+      "description": "question_answers.lookup_page sends starting_after in the body",
+      "responses": [
+        {
+          "status": 200,
+          "json": {
+            "object": "list",
+            "data": [
+              {
+                "object": "question_answer",
+                "id": "qan_3",
+                "message_id": "iam_01JCK8Z9V7Q4M2N6P8R0S2T4QM",
+                "question_id": "q_size",
+                "option_ids": [
+                  "opt_m"
+                ],
+                "rating": null,
+                "text": null,
+                "skipped": false,
+                "channel": "inapp",
+                "customer": "ctm_01JCK8Z9V7Q4M2N6P8R0S2T4CT",
+                "customer_id": "CUS-1042",
+                "answered_at": "2026-10-25T09:00:00Z",
+                "livemode": false
+              }
+            ],
+            "has_more": false,
+            "next_cursor": null
+          },
+          "headers": {
+            "x-request-id": "req_ok"
+          }
+        }
+      ],
+      "steps": [
+        {
+          "call": "question_answers.lookup_page",
+          "args": {
+            "customer_id": "CUS-1042",
+            "starting_after": "cur_2"
+          },
+          "expect": {
+            "result": {
+              "has_more": false,
+              "data": [
+                {
+                  "id": "qan_3"
+                }
+              ]
+            }
+          }
+        }
+      ],
+      "expect": {
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/v1/question-answers/lookup",
+            "query": {},
+            "json": {
+              "customer_id": "CUS-1042",
+              "starting_after": "cur_2"
+            }
+          }
+        ]
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "question_answers.lookup_page.invalid_cursor",
+      "description": "A cursor the API can not read is an InvalidRequestError (invalid_cursor)",
+      "client": {
+        "max_retries": 0
+      },
+      "responses": [
+        {
+          "status": 422,
+          "headers": {
+            "x-request-id": "req_01JCK8Z9V7Q4M2N6P8R0S2T4RQ"
+          },
+          "json": {
+            "error": {
+              "type": "invalid_request",
+              "code": "invalid_cursor",
+              "message": "This cursor is not valid. Start again from the first page.",
+              "param": "starting_after",
+              "request_id": "req_01JCK8Z9V7Q4M2N6P8R0S2T4RQ"
+            }
+          }
+        }
+      ],
+      "steps": [
+        {
+          "call": "question_answers.lookup_page",
+          "args": {
+            "customer_id": "CUS-1042",
+            "starting_after": "bogus"
+          },
+          "expect": {
+            "error": {
+              "class": "InvalidRequestError",
+              "code": "invalid_cursor",
+              "param": "starting_after",
+              "http_status": 422,
+              "message_excludes": [
+                "CUS-1042"
+              ]
+            }
+          }
+        }
+      ],
+      "expect": {
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/v1/question-answers/lookup"
+          }
+        ],
+        "logs_exclude": [
+          "CUS-1042"
+        ]
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "question_answers.list_page.invalid_cursor",
+      "description": "list_page with a cursor the API can not read is an InvalidRequestError (invalid_cursor)",
+      "client": {
+        "max_retries": 0
+      },
+      "responses": [
+        {
+          "status": 422,
+          "headers": {
+            "x-request-id": "req_01JCK8Z9V7Q4M2N6P8R0S2T4RQ"
+          },
+          "json": {
+            "error": {
+              "type": "invalid_request",
+              "code": "invalid_cursor",
+              "message": "This cursor is not valid. Start again from the first page.",
+              "param": "starting_after",
+              "request_id": "req_01JCK8Z9V7Q4M2N6P8R0S2T4RQ"
+            }
+          }
+        }
+      ],
+      "steps": [
+        {
+          "call": "question_answers.list_page",
+          "args": {
+            "message_id": "iam_01JCK8Z9V7Q4M2N6P8R0S2T4QM",
+            "starting_after": "bogus"
+          },
+          "expect": {
+            "error": {
+              "class": "InvalidRequestError",
+              "code": "invalid_cursor",
+              "http_status": 422
+            }
+          }
+        }
+      ],
+      "expect": {
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/v1/question-answers",
+            "query": {
+              "message_id": "iam_01JCK8Z9V7Q4M2N6P8R0S2T4QM",
+              "starting_after": "bogus"
+            }
+          }
+        ]
       },
       "now_ms": 1793016000000
     },
@@ -2016,6 +3032,57 @@
       ],
       "expect": {
         "requests": []
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "question_answers.export.unavailable",
+      "description": "question_answers.export with question blocks off is a PermissionError (question_blocks_unavailable), not CSV text",
+      "client": {
+        "max_retries": 0
+      },
+      "responses": [
+        {
+          "status": 403,
+          "headers": {
+            "x-request-id": "req_01JCK8Z9V7Q4M2N6P8R0S2T4RQ"
+          },
+          "json": {
+            "error": {
+              "type": "permission",
+              "code": "question_blocks_unavailable",
+              "message": "Question blocks are not turned on for this organisation.",
+              "param": null,
+              "request_id": "req_01JCK8Z9V7Q4M2N6P8R0S2T4RQ"
+            }
+          }
+        }
+      ],
+      "steps": [
+        {
+          "call": "question_answers.export",
+          "args": {
+            "message_id": "iam_01JCK8Z9V7Q4M2N6P8R0S2T4QM"
+          },
+          "expect": {
+            "error": {
+              "class": "PermissionError",
+              "code": "question_blocks_unavailable",
+              "http_status": 403
+            }
+          }
+        }
+      ],
+      "expect": {
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/v1/question-answers/export",
+            "query": {
+              "message_id": "iam_01JCK8Z9V7Q4M2N6P8R0S2T4QM"
+            }
+          }
+        ]
       },
       "now_ms": 1793016000000
     }

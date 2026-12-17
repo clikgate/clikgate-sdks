@@ -243,6 +243,13 @@ ClikgateError
   | `attribute_not_allowed`, `too_many_attributes` | 422 → `InvalidRequestError` (param `attributes.<name>` / `attributes`) | — | a customer attribute that looks like personal data, or more than 50 (section 34) |
   | `personal_data_not_allowed` | 422 → `InvalidRequestError` | — | a segment rule's attribute value that looks like personal data (section 34) |
   | `segment_in_use` | 409 → `ConflictError` | — | a segment that another segment uses can't be deleted (section 34) |
+  | `invalid_tag`, `tag_not_allowed` | 422 → `InvalidRequestError` | — | a malformed tag, or one that looks like a contact detail, in `customers.set_tags` or `filters.tag` (section 35) |
+  | `no_tags`, `too_many_tags` | 422 → `InvalidRequestError` | — | `customers.set_tags` with nothing to add or remove, or more than 50 tags on the customer |
+  | `invalid_columns` | 422 → `InvalidRequestError` (param `columns`) | — | an export column that isn't an `ExportColumn`, or one listed twice |
+  | `manual_group_rules` | 422 → `InvalidRequestError` (param `rules`) | — | rules sent for a manual group (`segments.create` / `update`) |
+  | `not_a_manual_group` | 409 → `ConflictError` | — | `segments.add_members` / `remove_members` on a rules segment |
+  | `question_blocks_unavailable`, `tap_to_reveal_unavailable` | 403 → `PermissionError` | — | question blocks (or the Reveal block) are off for the organisation |
+  | `invalid_cursor` | 422 → `InvalidRequestError` | — | a `starting_after` the API can't read (`question_answers.list_page`, `lookup_page`) |
 
   Node also exports the `KnownErrorCode` union of these codes, plus every local code in this section.
 - `PrivateModeFieldRejectedError` exposes `field`, the field **name** only. Its message MUST NOT contain the rejected value, and SDKs MUST NOT log the value either.
@@ -916,10 +923,12 @@ settings: never in a goal call). `goal()` is the only goal method; there is no `
 | `GoalKind` | `standard`, `payment` | `GoalKind.Payment` (type `'standard' \| 'payment'`) | `GoalKind.PAYMENT` | `GoalKind::Payment` | `GoalKind.PAYMENT` | `GoalKind.PAYMENT` |
 | `GoalStatus` | `counted`, `waiting`, `refused`, `received` | `GoalStatus.Counted` | `GoalStatus.COUNTED` | `GoalStatus::Counted` | `GoalStatus.COUNTED` | `GoalStatus.COUNTED` |
 | `Provider` | every provider in `GET /v1/payment-gateways`, plus `shopify`, `woocommerce`, `custom` | `Provider.Paystack` | `Provider.PAYSTACK` | `Provider::Paystack` | `Provider.PAYSTACK` | `Provider.PAYSTACK` |
+| `ExportColumn` | the Customer Trail export columns (section 35), from `ExportCustomersSchema.columns` | `ExportColumn.CustomerId` | `ExportColumn.CUSTOMER_ID` | `ExportColumn::CustomerId` | `ExportColumn.CUSTOMER_ID` | `ExportColumn.CUSTOMER_ID` |
 
 - **Generated, never hand-written:** `node server/codegen/generate.mjs` writes them from `openapi.json`'s
-  `components.schemas` (`GoalKind`, `GoalStatus`, `Provider`) into `node/src/enums.ts`, `python/src/clikgate/_enums.py`,
-  `php/src/Enum/*.php`, `java/.../com/clikgate/model/{GoalKind,GoalStatus,Provider}.java` and
+  `components.schemas` (`GoalKind`, `GoalStatus`, `Provider`, and `ExportColumn` from the export's inline `columns`
+  enum) into `node/src/enums.ts`, `python/src/clikgate/_enums.py`,
+  `php/src/Enum/*.php`, `java/.../com/clikgate/model/{GoalKind,GoalStatus,Provider,ExportColumn}.java` and
   `dotnet/src/Clikgate/Enums.cs`. `--check` fails when the backend's gateway list changes and the SDKs weren't
   regenerated.
 - **Wire values:** Python members are `str` (`GoalStatus.COUNTED == "counted"`). PHP enums are backed by the wire
@@ -1763,7 +1772,9 @@ request function (retries, idempotency keys on POST and PATCH, errors, logging).
 - **Filters** (`CustomerFilters`, every field optional, sent with its wire name): `status` (list of `new`,
   `first_time_buyer`, `repeat`, `inactive`), `first_channel`, `campaign_id`, `link_id`, `partner_id`, `referrer_id`,
   `country` (lists of strings, up to 50 each), `platform` (list of `ios`, `android`, `web`), `referred`,
-  `app_installed` (booleans), `segment_id`, `first_seen_from`, `first_seen_to`, `last_activity_from`,
+  `app_installed` (booleans), `tag` (list of up to 20 tags, 1 to 40 characters each: customers with any of them, compared
+  without case; a malformed tag is `422 invalid_tag`, one that looks like a contact detail `422 tag_not_allowed`),
+  `segment_id`, `first_seen_from`, `first_seen_to`, `last_activity_from`,
   `last_activity_to` (dates, `YYYY-MM-DD`), `payments_min`, `payments_max`, `paid_min_minor`, `paid_max_minor`
   (integers ≥ 0). Node, Python and PHP take a map with the wire keys (typed as `CustomerFilters` in Node and Python,
   an array shape in PHP); Java takes `CustomerFilters.builder()` (`status(…)`, `firstSeenFrom(…)`, …) and .NET a
@@ -1904,13 +1915,15 @@ bodies only, never in a path or a query string, and the SDKs never log them (sec
 | Canonical | HTTP | Returns |
 |---|---|---|
 | `customers.set_tags(customer_id, {add?, remove?})` | `POST /v1/customers/tags` `{customer_id, add?, remove?}` | `Customer` |
+| `customers.list_tags()` | `GET /v1/customers/tags` | `TagList` (up to 200, most used first; not paged) |
 | `customers.export({customer_id?, filters?, view_id?, columns?})` | `POST /v1/customers/export` | the CSV text |
 | `segments.create({name, kind: "manual", description?})` | `POST /v1/segments` | `Segment` (`201`), a manual group |
 | `segments.add_members(segment_id, customer_ids)` | `POST /v1/segments/{segment_id}/members` `{customer_ids}` | `GroupMembersChange` |
 | `segments.remove_members(segment_id, customer_ids)` | `POST /v1/segments/{segment_id}/members/remove` `{customer_ids}` | `GroupMembersChange` |
 | `question_answers.list(message_id, {question_id?, limit?})` | `GET /v1/question-answers?message_id=…` | an auto-paging iterator of `QuestionAnswer` (section 11 pagination: `starting_after = next_cursor`) |
 | `question_answers.list_page(message_id, {question_id?, limit?, starting_after?})` | `GET /v1/question-answers?message_id=…` | one page, `QuestionAnswerPage` |
-| `question_answers.lookup(customer_id, {message_id?, limit?})` | `POST /v1/question-answers/lookup` `{customer_id, message_id?, limit?}` | one page, `QuestionAnswerPage` |
+| `question_answers.lookup(customer_id, {message_id?, limit?})` | `POST /v1/question-answers/lookup` `{customer_id, message_id?, limit?, starting_after?}` | an auto-paging iterator of `QuestionAnswer` (the body's `starting_after = next_cursor`) |
+| `question_answers.lookup_page(customer_id, {message_id?, limit?, starting_after?})` | `POST /v1/question-answers/lookup` | one page, `QuestionAnswerPage` |
 | `question_answers.summary(message_id)` | `GET /v1/question-answers/summary?message_id=…` | `QuestionSummary` |
 | `question_answers.export(message_id)` | `GET /v1/question-answers/export?message_id=…` | the CSV text |
 
@@ -1928,13 +1941,16 @@ bodies only, never in a path or a query string, and the SDKs never log them (sec
   `tags`. The timeline records a `tags_changed` entry. The API refuses: no tags at all (`422 no_tags`), a malformed tag
   (`422 invalid_tag`), a tag that looks like an email address, a phone number or another contact detail
   (`422 tag_not_allowed`), more than 50 tags (`422 too_many_tags`), and private mode (`422 private_mode`). The SDK
-  checks none of these locally. Never store names or contact details as tags.
+  checks none of these locally. Never store names or contact details as tags. `customers.list_tags` gives the tags in
+  use (**`TagList`**, `object: "list"`, `data`: **`TagCount`** `{tag, customers, customers_text}`, `customers` null when
+  fewer than 10), most used first, up to 200, without customer IDs. `filters.tag` (section 34.1) finds the customers
+  with a tag in `customers.list`, `customers.export` and saved views.
 - **Exports:** `customers.export` gives the Customer Trail CSV of the list as the dashboard shows it: a saved view's
   filters (`view_id`, `ctv_…`) with `filters` on top, the customer ID search if any, and `columns` in order (1 to 30;
-  default `customer_id`, `status`, `first_channel`, `confirmed_payments`, `paid_so_far_minor`, `currency`). The other
-  columns are `first_campaign_id`, `first_link_id`, `first_partner_id`, `referred`, `referrer_id`, `first_seen_at`,
-  `identified_at`, `app_installed`, `app_platform`, `app_language`, `country`, `first_payment_at`, `last_payment_at`,
-  `goals_reached` and `last_activity_at`; an unknown or repeated column is `422 invalid_columns`. Unset fields are
+  default `customer_id`, `status`, `first_channel`, `confirmed_payments`, `paid_so_far_minor`, `currency`). The
+  columns are the shared enum **`ExportColumn`** (section 23), generated from the public document's `columns` enum
+  (21 values, `customer_id` to `last_activity_at`); every SDK also takes the plain wire string. An unknown or repeated
+  column is `422 invalid_columns`. Unset fields are
   omitted; `filters` is sent as in `customers.list`. `question_answers.export` gives the CSV of a message's answers; its
   `text` column is filled only for Owners and Admins. Both exports are recorded in the organisation's audit log (never
   the customer ID). The SDKs return the whole file as text and never log it.
@@ -1948,8 +1964,10 @@ bodies only, never in a path or a query string, and the SDKs never log them (sec
 - **Question answers:** what people answered in the question blocks of an in-app message (`iam_…`): single and
   multiple choice (`option_ids`), ratings 1 to 5 (`rating`), short text (`text`, masked, `[phone]`, `[email]`,
   `[number]`; null when the caller may not see it) and skips (`skipped`). `list` and `list_page` are newest first;
-  `limit` is 1-500 (default 100); `question_id` keeps one question. `lookup` gives one customer's answers, newest first
-  (`message_id` keeps one message); it is one page (`has_more` says whether there were more than `limit`). `summary`
+  `limit` is 1-500 (default 100); `question_id` keeps one question. `lookup` and `lookup_page` give one customer's
+  answers, newest first (`message_id` keeps one message); the next page sends the previous `next_cursor` as
+  `starting_after` in the body (up to 300 characters; each page is a POST with its own idempotency key). A cursor the
+  API can't read is `422 invalid_cursor` (also on `list_page`). `summary`
   gives the results per question; groups of 1 to 9 people are null and shown as "Fewer than 10", and a number hidden only
   so that a small group can't be worked out by subtraction is marked `withheld` ("Hidden"). Answers from people
   Clikgate doesn't know are counted apart, as totals only (`anonymous`).
@@ -1957,7 +1975,8 @@ bodies only, never in a path or a query string, and the SDKs never log them (sec
   `message_id` is `invalid_argument` (param the argument); `customer_ids` that isn't a list of strings, or is empty, is
   `invalid_argument` (param `customer_ids`).
 - **Errors from the API** (section 5): `403 question_blocks_unavailable` (question blocks are off for the organisation),
-  `403 customer_trail_unavailable`, `403 segments_unavailable` and `403 plan_required` are `PermissionError`s;
+  `403 customer_trail_unavailable`, `403 segments_unavailable` and `403 plan_required` are `PermissionError`s
+  (`403 tap_to_reveal_unavailable` is the same for the Reveal block, from the in-app message operations of `api.*`);
   `404 customer_not_found` (`set_tags`) is a `NotFoundError`; `409 not_a_manual_group` is a `ConflictError`;
   `422 private_mode` (`set_tags` and `lookup` in private mode) and the `422` codes above are `InvalidRequestError`s.
 - **Never logged:** customer IDs, tags, answers and CSV contents.
@@ -2005,7 +2024,9 @@ Suite `tags_groups_answers`. Results are the wire objects:
 | `segments.add_members`, `segments.remove_members` | `id`, `customer_ids` | the change |
 | `question_answers.list` | `message_id`, `question_id?`, `limit?`, `max_items?` | `{"items": [answer, …]}` |
 | `question_answers.list_page` | `message_id`, `question_id?`, `limit?`, `starting_after?` | the page |
-| `question_answers.lookup` | `customer_id`, `message_id?`, `limit?` | the page |
+| `customers.list_tags` | — | the tag list |
+| `question_answers.lookup` | `customer_id`, `message_id?`, `limit?`, `max_items?` | `{"items": [answer, …]}` |
+| `question_answers.lookup_page` | `customer_id`, `message_id?`, `limit?`, `starting_after?` | the page |
 | `question_answers.summary` | `message_id` | the summary |
 | `question_answers.export` | `message_id` | `{"value": "<the CSV text>"}` |
 
