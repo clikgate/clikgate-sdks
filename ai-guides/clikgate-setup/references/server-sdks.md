@@ -124,6 +124,10 @@ const change = event.asCustomerStatusChange();        // customer.status_changed
 
 - Also `customers.list` / `listPage` (filters, auto-paging), `customers.getDeletion(id)`, and `segments.list`, `get`, `create({ name, rules })`, `update`, `delete`, `membersPage`, `summary`.
 - Never send names, emails, phone numbers, BVN, NIN, card or account numbers as attributes: the API refuses them (`422 attribute_not_allowed`).
+- Tags: `customers.setTags(user.id, { add: ['vip'], remove: ['trial'] })` (up to 50 per customer; contact details are refused with `422 tag_not_allowed`).
+- Manual groups: `segments.create({ name, kind: 'manual' })` (no rules), then `segments.addMembers(groupId, [user.id])` / `removeMembers(groupId, [...])` (up to 1000 customer IDs per call; returns `changed`, `unchanged`, `not_found`).
+- CSV exports return the file's text: `customers.export({ filters, viewId, columns })`, `questionAnswers.export(messageId)`.
+- Answers to in-app question blocks: `questionAnswers.list(messageId)` (auto-paging), `listPage`, `lookup(user.id)`, `summary(messageId)` (groups of 1 to 9 are `null`, "Fewer than 10"). Python `clikgate.question_answers.summary(message_id)`, PHP `$clikgate->questionAnswers->summary($messageId)`, Laravel `Clikgate::questionAnswers()->summary($messageId)`, Java `clikgate.questionAnswers().summary(messageId)`, .NET `await clikgate.QuestionAnswers.SummaryAsync(messageId)`.
 - The other server SDKs have the same methods in their own naming: Python `clikgate.customers.set_attributes(...)`, `event.as_segment_membership()`; PHP `$clikgate->customers->setAttributes(...)`; Laravel `Clikgate::customers()`; Java `clikgate.customers().setAttributes(...)`; .NET `await clikgate.Customers.SetAttributesAsync(...)`, `event.AsSegmentMembership()`.
 
 ### Serverless and shutdown
