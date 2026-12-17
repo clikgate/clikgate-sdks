@@ -298,6 +298,9 @@ public final class EventType {
   /** {@code flow.step_failed} */
   public static final String FLOW_STEP_FAILED = "flow.step_failed";
 
+  /** {@code flow.action}: what a flow's "Tell your server" step sends. */
+  public static final String FLOW_ACTION = "flow.action";
+
   /** {@code goal.completed} */
   public static final String GOAL_COMPLETED = "goal.completed";
 
@@ -443,6 +446,7 @@ public final class EventType {
                   FLOW_EXITED,
                   FLOW_CONVERTED,
                   FLOW_STEP_FAILED,
+                  FLOW_ACTION,
                   GOAL_COMPLETED,
                   GOAL_REVERSED,
                   PAYMENT_VERIFIED,

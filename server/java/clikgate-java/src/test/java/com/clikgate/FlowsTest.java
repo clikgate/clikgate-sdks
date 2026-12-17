@@ -15,6 +15,7 @@ import com.clikgate.model.CustomerImport;
 import com.clikgate.model.DiscountCodeUpload;
 import com.clikgate.model.EventType;
 import com.clikgate.model.Flow;
+import com.clikgate.model.FlowAction;
 import com.clikgate.model.FlowConversion;
 import com.clikgate.model.FlowEntry;
 import com.clikgate.model.FlowListItem;
@@ -23,7 +24,12 @@ import com.clikgate.model.FlowResults;
 import com.clikgate.model.FlowStepFailure;
 import com.clikgate.model.WebhookEvent;
 import com.clikgate.model.WebsiteMessage;
+import com.clikgate.model.WebsiteMessageChecks;
+import com.clikgate.model.WebsiteMessagePage;
+import com.clikgate.model.WebsiteMessageProblem;
 import com.clikgate.model.WebsiteMessageResults;
+import com.clikgate.model.WebsiteMessageVersion;
+import com.clikgate.model.WebsiteMessageVersionList;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.ArrayList;
@@ -258,7 +264,78 @@ class FlowsTest {
     assertEquals(Integer.valueOf(3), failure.getAttempts());
     assertNull(failed.asFlowEntry());
     assertNull(event(EventType.SEGMENT_ENTERED, "{}").asFlowEntry());
-    assertEquals(108, EventType.ALL.size());
-    assertTrue(EventType.ALL.containsAll(Arrays.asList("flow.converted", "flow.entered", "flow.exited", "flow.step_failed")));
+    assertNull(failed.asFlowAction());
+    assertEquals(109, EventType.ALL.size());
+    assertTrue(EventType.ALL.containsAll(Arrays.asList("flow.action", "flow.converted", "flow.entered", "flow.exited", "flow.step_failed")));
+  }
+
+  @Test
+  void flowActionAccessorGivesTheModelAndKeepsDetailsOutOfToString() throws Exception {
+    WebhookEvent action = event(EventType.FLOW_ACTION, "{\"object\":\"flow_action\",\"event_name\":\"vip_gift\",\"flow_id\":\"flw_1\",\"step_id\":\"stp_tell_1\",\"entry_id\":\"fle_1\",\"details\":{\"tier\":\"gold\",\"amount\":5000},\"in_quiet_hours\":false,\"test\":true,\"customer_id\":\"CUS-SECRET-1\",\"livemode\":false,\"future_field\":1}");
+    FlowAction a = action.asFlowAction();
+    assertNotNull(a);
+    assertEquals("vip_gift", a.getEventName());
+    assertEquals("flw_1", a.getFlowId());
+    assertEquals("stp_tell_1", a.getStepId());
+    assertEquals("fle_1", a.getEntryId());
+    assertEquals("gold", a.getDetails().get("tier"));
+    assertEquals(5000, ((Number) a.getDetails().get("amount")).intValue());
+    assertEquals(Boolean.FALSE, a.getInQuietHours());
+    assertEquals(Boolean.TRUE, a.getTest());
+    assertEquals("CUS-SECRET-1", a.getCustomerId());
+    assertEquals(Boolean.FALSE, a.getLivemode());
+    assertEquals(1, ((Number) a.toMap().get("future_field")).intValue());
+    assertFalse(a.toString().contains("CUS-SECRET-1"));
+    assertFalse(a.toString().contains("gold"));
+    assertNull(action.asFlowStepFailure());
+    assertNull(action.asFlowEntry());
+    WebhookEvent unnamed = event(EventType.FLOW_ACTION, "{\"object\":\"flow_action\",\"event_name\":null,\"test\":true}");
+    assertTrue(unnamed.asFlowAction().toMap().containsKey("customer_id"));
+    assertNull(unnamed.asFlowAction().getEventName());
+    assertNull(unnamed.asFlowAction().getCustomerId());
+    assertTrue(unnamed.asFlowAction().getDetails().isEmpty());
+    assertNull(event(EventType.FLOW_STEP_FAILED, "{\"object\":\"flow_step_result\"}").asFlowAction());
+    assertNull(event("flow.action_later", "{\"object\":\"flow_action\"}").asFlowAction());
+  }
+
+  @Test
+  void websiteMessagesSendQAndParseTypedVersionsAndChecks() throws Exception {
+    TypedSurfaceTest.Scripted t = new TypedSurfaceTest.Scripted()
+        .then(200, "{\"object\":\"list\",\"data\":[{\"object\":\"website_message\",\"id\":\"iam_1\"}],\"has_more\":false,\"next_cursor\":null,\"live_messages\":1,\"live_message_limit\":null}")
+        .then(200, "{\"object\":\"list\",\"data\":[{\"object\":\"website_message\",\"id\":\"iam_2\"}],\"has_more\":false,\"next_cursor\":null}")
+        .then(200, "{\"object\":\"list\",\"data\":[{\"object\":\"website_message_version\",\"id\":\"iav_1\",\"message_id\":\"iam_1\",\"version\":2,\"snapshot\":{\"name\":\"Free delivery bar\"},\"published_by\":\"usr_1\",\"approved_by\":null,\"created_at\":\"2026-12-01T10:00:00Z\",\"livemode\":true}]}")
+        .then(200, "{\"object\":\"website_message_checks\",\"ready\":false,\"approval_required\":true,\"problems\":[{\"path\":\"content.blocks[0].text\",\"code\":\"missing_translation\",\"message\":\"Add the French text.\",\"severity\":\"error\"}],\"language_summary\":\"en, fr\",\"livemode\":true}");
+    Clikgate c = client(t);
+    WebsiteMessagePage page = c.websiteMessages().listPage(ListWebsiteMessagesParams.builder().status("live").q("50% off_now").limit(10).build());
+    assertEquals("iam_1", page.getData().get(0).getId());
+    assertEquals("/v1/website-messages?status=live&q=50%25%20off_now&limit=10", t.path(0));
+    List<WebsiteMessage> items = new ArrayList<>();
+    for (WebsiteMessage m : c.websiteMessages().list(ListWebsiteMessagesParams.builder().q("Delivery").build())) {
+      items.add(m);
+    }
+    assertEquals("iam_2", items.get(0).getId());
+    assertEquals("/v1/website-messages?q=Delivery", t.path(1));
+    WebsiteMessageVersionList versions = c.websiteMessages().versions("iam_1");
+    assertEquals("/v1/website-messages/iam_1/versions", t.path(2));
+    WebsiteMessageVersion v = versions.getData().get(0);
+    assertEquals("iav_1", v.getId());
+    assertEquals("iam_1", v.getMessageId());
+    assertEquals(Integer.valueOf(2), v.getVersion());
+    assertEquals("Free delivery bar", v.getSnapshot().get("name"));
+    assertEquals("usr_1", v.getPublishedBy());
+    assertNull(v.getApprovedBy());
+    assertEquals(Instant.parse("2026-12-01T10:00:00Z"), v.getCreatedAt());
+    assertEquals(Boolean.TRUE, v.getLivemode());
+    WebsiteMessageChecks checks = c.websiteMessages().checks("iam_1");
+    assertEquals("/v1/website-messages/iam_1/checks", t.path(3));
+    assertFalse(checks.isReady());
+    assertTrue(checks.isApprovalRequired());
+    WebsiteMessageProblem problem = checks.getProblems().get(0);
+    assertEquals("content.blocks[0].text", problem.getPath());
+    assertEquals("missing_translation", problem.getCode());
+    assertEquals("Add the French text.", problem.getMessage());
+    assertEquals("error", problem.getSeverity());
+    assertEquals("en, fr", checks.getLanguageSummary());
+    assertEquals(Boolean.TRUE, checks.getLivemode());
   }
 }

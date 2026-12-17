@@ -3,13 +3,13 @@ package com.clikgate;
 import com.clikgate.http.RequestOptions;
 import com.clikgate.internal.ApiRequest;
 import com.clikgate.internal.Core;
-import com.clikgate.model.MessageVersionList;
 import com.clikgate.model.Page;
-import com.clikgate.model.PublishChecks;
 import com.clikgate.model.WebsiteMessage;
 import com.clikgate.model.WebsiteMessageAbBreakdown;
+import com.clikgate.model.WebsiteMessageChecks;
 import com.clikgate.model.WebsiteMessagePage;
 import com.clikgate.model.WebsiteMessageResults;
+import com.clikgate.model.WebsiteMessageVersionList;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import org.jspecify.annotations.Nullable;
@@ -125,24 +125,24 @@ public final class WebsiteMessages {
     return message("DELETE", path(messageId), null, options);
   }
 
-  /** A website message's versions (not paged), as in-app messages show them. */
-  public MessageVersionList versions(String messageId) {
+  /** A website message's published versions (not paged), each with the message as it was published. */
+  public WebsiteMessageVersionList versions(String messageId) {
     return versions(messageId, RequestOptions.NONE);
   }
 
   /** {@link #versions(String)} with per-call options. */
-  public MessageVersionList versions(String messageId, RequestOptions options) {
-    return new MessageVersionList(call(new ApiRequest("GET", path(messageId) + "/versions"), options));
+  public WebsiteMessageVersionList versions(String messageId, RequestOptions options) {
+    return new WebsiteMessageVersionList(call(new ApiRequest("GET", path(messageId) + "/versions"), options));
   }
 
-  /** What stands between a website message and publishing. */
-  public PublishChecks checks(String messageId) {
+  /** What stands between a website message and publishing: problems with {@code severity} {@code error} block it. */
+  public WebsiteMessageChecks checks(String messageId) {
     return checks(messageId, RequestOptions.NONE);
   }
 
   /** {@link #checks(String)} with per-call options. */
-  public PublishChecks checks(String messageId, RequestOptions options) {
-    return new PublishChecks(call(new ApiRequest("GET", path(messageId) + "/checks"), options));
+  public WebsiteMessageChecks checks(String messageId, RequestOptions options) {
+    return new WebsiteMessageChecks(call(new ApiRequest("GET", path(messageId) + "/checks"), options));
   }
 
   /** Publish a website message (or send it for approval when your organisation needs it). */

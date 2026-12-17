@@ -692,6 +692,8 @@ class ConformanceTest {
         return ev.asFlowConversion();
       case "flow_step_failure":
         return ev.asFlowStepFailure();
+      case "flow_action":
+        return ev.asFlowAction();
       default:
         throw new IllegalStateException("runner: unknown accessor " + as);
     }
@@ -946,7 +948,7 @@ class ConformanceTest {
 
   private static ListWebsiteMessagesParams messageQuery(Map<String, Object> q) {
     return ListWebsiteMessagesParams.builder()
-        .status(str(q, q, "status")).limit(intOrNull(q.get("limit")))
+        .status(str(q, q, "status")).q(str(q, q, "q")).limit(intOrNull(q.get("limit")))
         .startingAfter(str(q, q, "starting_after")).endingBefore(str(q, q, "ending_before")).build();
   }
 

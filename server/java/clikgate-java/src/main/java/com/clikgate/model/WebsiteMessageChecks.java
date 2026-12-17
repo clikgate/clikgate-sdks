@@ -4,12 +4,13 @@ import java.util.List;
 import java.util.Map;
 import org.jspecify.annotations.Nullable;
 
-/** What stands between a website message and publishing ({@code object} {@code inapp_publish_checks}). */
-public final class PublishChecks extends WireObject {
-  public PublishChecks(@Nullable Map<String, ?> fields) {
+/** What stands between a website message and publishing ({@code object} {@code website_message_checks}). */
+public final class WebsiteMessageChecks extends WireObject {
+  public WebsiteMessageChecks(@Nullable Map<String, ?> fields) {
     super(fields);
   }
 
+  /** True when nothing blocks publishing. */
   public boolean isReady() {
     return Boolean.TRUE.equals(bool("ready"));
   }
@@ -18,17 +19,12 @@ public final class PublishChecks extends WireObject {
     return Boolean.TRUE.equals(bool("approval_required"));
   }
 
-  /** Each with {@code code}, {@code severity}, {@code message}, … */
-  public List<Map<String, @Nullable Object>> getProblems() {
-    return maps("problems");
+  public List<WebsiteMessageProblem> getProblems() {
+    return objects("problems", WebsiteMessageProblem::new);
   }
 
   public @Nullable String getLanguageSummary() {
     return string("language_summary");
-  }
-
-  public List<String> getAdminCanOverride() {
-    return strings("admin_can_override");
   }
 
   public @Nullable Boolean getLivemode() {

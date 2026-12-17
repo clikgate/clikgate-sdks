@@ -9,7 +9,7 @@ import org.jspecify.annotations.Nullable;
  * {@link WebsiteMessages#listPage(ListWebsiteMessagesParams)}. Only the fields you set are sent.
  *
  * <pre>{@code
- * ListWebsiteMessagesParams.builder().status("live").limit(50).build();
+ * ListWebsiteMessagesParams.builder().status("live").q("delivery").limit(50).build();
  * }</pre>
  */
 public final class ListWebsiteMessagesParams {
@@ -57,6 +57,11 @@ public final class ListWebsiteMessagesParams {
      */
     public Builder status(@Nullable String status) {
       return value("status", status);
+    }
+
+    /** Messages whose name contains this text, in any case (1 to 100 characters). */
+    public Builder q(@Nullable String q) {
+      return value("q", q);
     }
 
     /** Page size, 1-100 (default 25). */

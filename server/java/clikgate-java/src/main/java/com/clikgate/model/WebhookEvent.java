@@ -10,7 +10,7 @@ import org.jspecify.annotations.Nullable;
  * typed with {@link #asReferral()}, {@link #asReferrer()}, {@link #asGoalEvent()}, {@link #asInstall()},
  * {@link #asPayment()}, {@link #asConversion()}, {@link #asDeviceChange()}, {@link #asAlreadyReferred()},
  * {@link #asCustomerStatusChange()}, {@link #asSegmentMembership()}, {@link #asFlowEntry()}, {@link #asFlowConversion()}
- * or {@link #asFlowStepFailure()}. Each one returns null when the event's
+ * {@link #asFlowStepFailure()} or {@link #asFlowAction()}. Each one returns null when the event's
  * type belongs to another family (or {@code data.object} isn't an object), never a wrong object.
  *
  * <pre>{@code
@@ -175,6 +175,18 @@ public final class WebhookEvent extends WireObject {
       return null;
     }
     return typed(EventType.FLOW_STEP_FAILED, FlowStepFailure::new);
+  }
+
+  /**
+   * The request of a {@code flow.action} event (what a flow's "Tell your server" step sends): the step's event name,
+   * the flow, step and entry IDs, the {@code details} the step sends, and whether it was sent from a test-mode flow.
+   * Null for any other event type. Don't log {@code details} or the customer ID.
+   */
+  public @Nullable FlowAction asFlowAction() {
+    if (!EventType.FLOW_ACTION.equals(getType())) {
+      return null;
+    }
+    return typed(EventType.FLOW_ACTION, FlowAction::new);
   }
 
   private <T> @Nullable T typed(String prefix, Function<Map<String, ?>, T> make) {

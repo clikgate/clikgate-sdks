@@ -383,7 +383,7 @@ class AppController {
 
 - `getOrCreateReferrer(programId, customerId)` is the short form of `getOrCreateReferrer(programId, GetOrCreateReferrerParams.builder().customerId(…).displayName(…).externalCode(…).code(…).build())`. `referrer.isCreated()` is true when this call created it.
 - `code(…)` gives a new referrer your own referral code instead of one Clikgate makes up: 3-32 characters, letters, digits, `_` and `-`, stored as sent. It must be unique in your organisation, ignoring case. It applies only when the referrer is created; an existing referrer keeps theirs. A taken code throws `ConflictException` (`409 code_taken`), and an invalid one `InvalidRequestException` (`422 invalid_code`, or `422 reserved_link_ending` when it ends like a share link).
-- `event.asReferral()`, `asReferrer()`, `asGoalEvent()`, `asInstall()`, `asPayment()`, `asConversion()`, `asDeviceChange()`, `asAlreadyReferred()` (`referral.already_referred`: the attempt's IDs and the referral and programme that got the credit), `asCustomerStatusChange()` (`customer.status_changed`), `asSegmentMembership()` (`segment.entered`, `segment.left`), `asFlowEntry()` (`flow.entered`, `flow.exited`), `asFlowConversion()` (`flow.converted`) and `asFlowStepFailure()` (`flow.step_failed`) read `data.object` typed. Each returns `null` (`@Nullable`) when the event belongs to another family, never a wrong object. `EventType` constants are strings, so they also work with `equals` and in a `switch`.
+- `event.asReferral()`, `asReferrer()`, `asGoalEvent()`, `asInstall()`, `asPayment()`, `asConversion()`, `asDeviceChange()`, `asAlreadyReferred()` (`referral.already_referred`: the attempt's IDs and the referral and programme that got the credit), `asCustomerStatusChange()` (`customer.status_changed`), `asSegmentMembership()` (`segment.entered`, `segment.left`), `asFlowEntry()` (`flow.entered`, `flow.exited`), `asFlowConversion()` (`flow.converted`), `asFlowStepFailure()` (`flow.step_failed`) and `asFlowAction()` (`flow.action`) read `data.object` typed. Each returns `null` (`@Nullable`) when the event belongs to another family, never a wrong object. `EventType` constants are strings, so they also work with `equals` and in a `switch`.
 - Money in responses: `amountMinor` stays the wire's minor units, and `getAmount()` is the same amount as an exact `BigDecimal` in normal units (`50000` NGN is `500.00`, `1500` JPY is `1500`).
 
 ## Referrals, people, installs, codes and privacy
@@ -588,6 +588,10 @@ System.out.println(clikgate.customerImports().get(job.getId()).getStatus());   /
   `definition` and `canvas` are maps, sent and returned as given; the steps are built in the dashboard's flow editor.
 - **Website messages:** `list`, `listPage`, `get`, `create`, `update`, `archive`, `versions`, `checks`, `publish`,
   `approve`, `pause`, `end`, `duplicate`, `reject`, `pickWinner`, `results` and `abBreakdown`.
+  `ListWebsiteMessagesParams.builder().q("delivery")` finds messages whose name contains the text, in any case.
+  `versions` gives a `WebsiteMessageVersionList` of `WebsiteMessageVersion` (`getSnapshot()`: the message as it was
+  published); `checks` gives `WebsiteMessageChecks` (`isReady()`, `isApprovalRequired()`, `getProblems()` of
+  `WebsiteMessageProblem` with `getPath()`, `getCode()`, `getMessage()` and `getSeverity()`; errors block publishing).
   `WebsiteMessageParams` has a method per wire field; `content`, `trigger`, `audience`, `schedule`, `limits` and
   `experiment` are maps.
 - **Discount code lists:** `list`, `get`, `create`, `update`, `delete` and `addCodes` (1 to 10,000 codes per call).
@@ -601,10 +605,16 @@ System.out.println(clikgate.customerImports().get(job.getId()).getStatus());   /
 - **Small numbers:** every count of people is an `Integer` that is null when 1 to 9 ("Fewer than 10") or hidden so a
   small group can't be worked out by subtraction ("Hidden"); rates made from a hidden count are null `Double`s.
   `getHidden()` maps each such field to `fewer_than_10` or `withheld`, and the `…Text` getters give the words to show.
-- **Webhooks:** `event.asFlowEntry()` (`flow.entered`, `flow.exited`), `event.asFlowConversion()` (`flow.converted`)
-  and `event.asFlowStepFailure()` (`flow.step_failed`); `EventType.FLOW_ENTERED`, `FLOW_EXITED`, `FLOW_CONVERTED`
-  and `FLOW_STEP_FAILED`. Each accessor matches only its own types. `getCustomerId()` is null for people Clikgate
-  doesn't know by customer ID, and in private mode. Test runs of a flow send no events.
+- **Webhooks:** `event.asFlowEntry()` (`flow.entered`, `flow.exited`), `event.asFlowConversion()` (`flow.converted`),
+  `event.asFlowStepFailure()` (`flow.step_failed`) and `event.asFlowAction()` (`flow.action`); `EventType.FLOW_ENTERED`,
+  `FLOW_EXITED`, `FLOW_CONVERTED`, `FLOW_STEP_FAILED` and `FLOW_ACTION`. Each accessor matches only its own types.
+  `getCustomerId()` is null for people Clikgate doesn't know by customer ID, and in private mode. Test runs of a flow
+  send no events.
+- **`flow.action`** is what a flow's "Tell your server" step sends, only to the webhook endpoint the step names and
+  signed like every other event. `FlowAction` gives `getEventName()` (or null), the flow, step and entry IDs,
+  `getDetails()` (the values the step sends, as given), `getInQuietHours()`, `getTest()` (sent from a test-mode flow)
+  and `getCustomerId()`. Answer with a 2xx status; the flow retries other answers, then sends `flow.step_failed`. The
+  SDK never logs `details` or the customer ID, and `toString()` leaves them out.
 - Local checks throw `InvalidRequestException` (`invalid_argument`, nothing sent) for an empty ID, an empty
   `customerIds`, `codes` or `rows` list, and an empty `reason`, `pathKey`, `variant` or `category`; `getParam()`
   names the argument.
