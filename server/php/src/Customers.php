@@ -19,6 +19,7 @@ use Clikgate\Model\CustomerTimeline;
  *
  * @phpstan-type CustomerFilters array{status?: ?list<string>, first_channel?: ?list<string>, campaign_id?: ?list<string>, link_id?: ?list<string>, partner_id?: ?list<string>, referred?: ?bool, referrer_id?: ?list<string>, app_installed?: ?bool, platform?: ?list<string>, country?: ?list<string>, segment_id?: ?string, first_seen_from?: ?string, first_seen_to?: ?string, last_activity_from?: ?string, last_activity_to?: ?string, payments_min?: ?int, payments_max?: ?int, paid_min_minor?: ?int, paid_max_minor?: ?int}
  * @phpstan-type CustomerListParams array{customerId?: ?string, filters?: ?CustomerFilters, viewId?: ?string, sort?: ?string, limit?: ?int, cursor?: ?string}
+ * @phpstan-type CustomerExportParams array{customerId?: ?string, filters?: ?CustomerFilters, viewId?: ?string, columns?: ?list<string>}
  */
 final class Customers
 {
@@ -138,6 +139,52 @@ final class Customers
         }
 
         return new Customer($this->post('/v1/customers/attributes', self::body($customerId, ['attributes' => (object) $attributes]), $requestOptions));
+    }
+
+    /**
+     * Add and remove a customer's tags in one call (up to 50 per customer; 40 characters each). The API refuses
+     * (`InvalidRequestException`, `tag_not_allowed`) tags that look like an email address, a phone number or another
+     * contact detail. Never store names or contact details as tags.
+     *
+     * ```php
+     * $customer = $clikgate->customers->setTags((string) $user->id, ['add' => ['vip'], 'remove' => ['trial']]);
+     * print_r($customer->tags);
+     * ```
+     *
+     * @param array{add?: ?list<string>, remove?: ?list<string>} $tags
+     * @param array<string, mixed>                               $requestOptions
+     */
+    public function setTags(string $customerId, array $tags, array $requestOptions = []): Customer
+    {
+        $body = self::body($customerId, Referrals::defined(['add' => $tags['add'] ?? null, 'remove' => $tags['remove'] ?? null]));
+
+        return new Customer($this->post('/v1/customers/tags', $body, $requestOptions));
+    }
+
+    /**
+     * The Customer Trail as a CSV file (the file's text): a saved view's filters with `filters` on top, the customer ID
+     * search if any, and `columns` in order. Recorded in your organisation's audit log.
+     *
+     * ```php
+     * $csv = $clikgate->customers->export(['filters' => ['status' => ['repeat']], 'columns' => ['customer_id', 'status']]);
+     * file_put_contents('repeat-customers.csv', $csv);
+     * ```
+     *
+     * @param CustomerExportParams $params
+     * @param array<string, mixed> $requestOptions
+     */
+    public function export(array $params = [], array $requestOptions = []): string
+    {
+        $filters = $params['filters'] ?? null;
+        $body = Referrals::defined([
+            'customer_id' => $params['customerId'] ?? null,
+            'filters' => \is_array($filters) ? ([] === $filters ? new \stdClass() : $filters) : null,
+            'view_id' => $params['viewId'] ?? null,
+            'columns' => $params['columns'] ?? null,
+        ]);
+        $req = (new ApiRequest('POST', '/v1/customers/export'))->withBody($body)->withOptions($requestOptions);
+
+        return $this->core->requester->send($req)->body;
     }
 
     /**

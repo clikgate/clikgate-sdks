@@ -6,13 +6,17 @@ namespace Clikgate;
 
 use Clikgate\Exception\ErrorMapper;
 use Clikgate\Http\ApiRequest;
+use Clikgate\Model\GroupMembersChange;
 use Clikgate\Model\Segment;
 use Clikgate\Model\SegmentList;
 use Clikgate\Model\SegmentMember;
 use Clikgate\Model\SegmentMemberPage;
 use Clikgate\Model\SegmentSummary;
 
-/** Segments (SPEC section 34): named groups of customers defined by rules, whose membership updates by itself. Growth plan and above. */
+/**
+ * Segments (SPEC sections 34 and 35): named groups of customers defined by rules, whose membership updates by itself,
+ * and manual groups that you add people to. Growth plan and above.
+ */
 final class Segments
 {
     /** @internal */
@@ -48,16 +52,18 @@ final class Segments
     }
 
     /**
-     * Create a segment from rules.
+     * Create a segment from rules, or a manual group (`'kind' => 'manual'`, no rules) that you add people to with
+     * `addMembers()`.
      *
      * ```php
+     * $group = $clikgate->segments->create(['name' => 'Beta testers', 'kind' => 'manual']);
      * $segment = $clikgate->segments->create([
      *     'name' => 'Ready to buy again',
      *     'rules' => ['match' => 'all', 'conditions' => [['type' => 'status', 'values' => ['first_time_buyer']]]],
      * ]);
      * ```
      *
-     * @param array<string, mixed> $params         `name` (string), `rules` (array: `match`, `conditions`), `description` (optional string)
+     * @param array<string, mixed> $params         `name` (string), `rules` (array: `match`, `conditions`; not for a manual group), `description` (optional string), `kind` (`rules` or `manual`, optional)
      * @param array<string, mixed> $requestOptions
      */
     public function create(array $params, array $requestOptions = []): Segment
@@ -67,10 +73,16 @@ final class Segments
             throw ErrorMapper::local('invalid_argument', 'name must be a non-empty string.', 'name');
         }
         $rules = $params['rules'] ?? null;
-        if (!\is_array($rules) || ([] !== $rules && array_is_list($rules))) {
+        $kind = $params['kind'] ?? null;
+        if (!('manual' === $kind && null === $rules) && (!\is_array($rules) || ([] !== $rules && array_is_list($rules)))) {
             throw ErrorMapper::local('invalid_argument', 'rules must be an array ({match, conditions}).', 'rules');
         }
-        $body = Referrals::defined(['name' => $name, 'rules' => (object) $rules, 'description' => $params['description'] ?? null]);
+        $body = Referrals::defined([
+            'name' => $name,
+            'rules' => \is_array($rules) ? (object) $rules : null,
+            'description' => $params['description'] ?? null,
+            'kind' => $kind,
+        ]);
 
         return new Segment($this->send((new ApiRequest('POST', '/v1/segments'))->withBody($body), $requestOptions));
     }
@@ -149,6 +161,38 @@ final class Segments
     }
 
     /**
+     * Add people to a manual group by your own customer IDs (1 to 1000 per call). IDs not in the Customer Trail are
+     * counted in `notFound`. A rules segment answers `ConflictException` (`not_a_manual_group`).
+     *
+     * ```php
+     * $change = $clikgate->segments->addMembers('seg_01J…', [(string) $user->id]);
+     * echo $change->changed, ' ', $change->notFound, ' ', $change->sizeText;
+     * ```
+     *
+     * @param mixed                $customerIds    a non-empty list of customer IDs (`list<string>`)
+     * @param array<string, mixed> $requestOptions
+     */
+    public function addMembers(string $segmentId, mixed $customerIds, array $requestOptions = []): GroupMembersChange
+    {
+        return $this->changeMembers(self::path($segmentId) . '/members', $customerIds, $requestOptions);
+    }
+
+    /**
+     * Remove people from a manual group by your own customer IDs (1 to 1000 per call).
+     *
+     * ```php
+     * $clikgate->segments->removeMembers('seg_01J…', [(string) $user->id]);
+     * ```
+     *
+     * @param mixed                $customerIds    a non-empty list of customer IDs (`list<string>`)
+     * @param array<string, mixed> $requestOptions
+     */
+    public function removeMembers(string $segmentId, mixed $customerIds, array $requestOptions = []): GroupMembersChange
+    {
+        return $this->changeMembers(self::path($segmentId) . '/members/remove', $customerIds, $requestOptions);
+    }
+
+    /**
      * A segment's page: size history, joined and left in the last 7 and 30 days, sample members and where it is used.
      *
      * ```php
@@ -180,6 +224,21 @@ final class Segments
             }
             $cursor = $page->nextCursor;
         }
+    }
+
+    /** @param array<string, mixed> $requestOptions */
+    private function changeMembers(string $path, mixed $customerIds, array $requestOptions): GroupMembersChange
+    {
+        if (!\is_array($customerIds) || [] === $customerIds || !array_is_list($customerIds)) {
+            throw ErrorMapper::local('invalid_argument', 'customer_ids must be a non-empty list of customer IDs.', 'customer_ids');
+        }
+        foreach ($customerIds as $id) {
+            if (!\is_string($id)) {
+                throw ErrorMapper::local('invalid_argument', 'customer_ids must be a non-empty list of customer IDs.', 'customer_ids');
+            }
+        }
+
+        return new GroupMembersChange($this->send((new ApiRequest('POST', $path))->withBody(['customer_ids' => $customerIds]), $requestOptions));
     }
 
     /**

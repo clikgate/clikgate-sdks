@@ -22,6 +22,7 @@ use Clikgate\Model\WebhookEvent;
 use Clikgate\Payments;
 use Clikgate\People;
 use Clikgate\Privacy;
+use Clikgate\QuestionAnswers;
 use Clikgate\Referrals;
 use Clikgate\Segments;
 use Clikgate\Webhooks;
@@ -155,16 +156,22 @@ final class ClikgateManager
         return $this->client()->codes;
     }
 
-    /** The Customer Trail, by your customer ID: `get()`, `list()`, `timeline()`, `setAttributes()`, `delete()`, `getDeletion()`. */
+    /** The Customer Trail, by your customer ID: `get()`, `list()`, `timeline()`, `setAttributes()`, `setTags()`, `export()`, `delete()`, `getDeletion()`. */
     public function customers(): Customers
     {
         return $this->client()->customers;
     }
 
-    /** Segments: `list()`, `get()`, `create()`, `update()`, `delete()`, `members()`, `summary()`. */
+    /** Segments and manual groups: `list()`, `get()`, `create()`, `update()`, `delete()`, `members()`, `addMembers()`, `removeMembers()`, `summary()`. */
     public function segments(): Segments
     {
         return $this->client()->segments;
+    }
+
+    /** Answers to the question blocks of in-app messages: `list()`, `listPage()`, `lookup()`, `summary()`, `export()`. */
+    public function questionAnswers(): QuestionAnswers
+    {
+        return $this->client()->questionAnswers;
     }
 
     public function clickIds(): ClickIds

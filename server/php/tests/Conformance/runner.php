@@ -418,7 +418,7 @@ function runCase(string $base, array $c): array
                 'customers.get_deletion' => $client->customers->getDeletion((string) $a['id']),
                 'segments.list' => $client->segments->list(),
                 'segments.get' => $client->segments->get((string) $a['id']),
-                'segments.create' => $client->segments->create(nn(['name' => $a['name'] ?? null, 'rules' => $a['rules'] ?? null, 'description' => $a['description'] ?? null]), $ro),
+                'segments.create' => $client->segments->create(nn(['name' => $a['name'] ?? null, 'rules' => $a['rules'] ?? null, 'description' => $a['description'] ?? null, 'kind' => $a['kind'] ?? null]), $ro),
                 'segments.update' => $client->segments->update((string) $a['id'], array_intersect_key($a, ['name' => 1, 'description' => 1, 'rules' => 1]), $ro),
                 'segments.delete' => (static function () use ($client, $a) {
                     $client->segments->delete((string) $a['id']);
@@ -438,6 +438,29 @@ function runCase(string $base, array $c): array
                 })(),
                 'segments.members_page' => $client->segments->membersPage((string) $a['id'], nn(['limit' => $a['limit'] ?? null, 'startingAfter' => $a['starting_after'] ?? null])),
                 'segments.summary' => $client->segments->summary((string) $a['id']),
+                'segments.add_members' => $client->segments->addMembers((string) $a['id'], $a['customer_ids'] ?? null, $ro),
+                'segments.remove_members' => $client->segments->removeMembers((string) $a['id'], $a['customer_ids'] ?? null, $ro),
+                'customers.set_tags' => $client->customers->setTags((string) $a['customer_id'], nn(['add' => $a['add'] ?? null, 'remove' => $a['remove'] ?? null]), $ro),
+                'customers.export' => (static function () use ($client, $a, $ro): array {
+                    $p = $a['params'] ?? [];
+
+                    return ['value' => $client->customers->export(nn(['customerId' => $p['customer_id'] ?? null, 'filters' => $p['filters'] ?? null, 'viewId' => $p['view_id'] ?? null, 'columns' => $p['columns'] ?? null]), $ro)];
+                })(),
+                'question_answers.list' => (static function () use ($client, $a): array {
+                    $items = [];
+                    foreach ($client->questionAnswers->list((string) $a['message_id'], nn(['questionId' => $a['question_id'] ?? null, 'limit' => $a['limit'] ?? null])) as $m) {
+                        $items[] = $m;
+                        if (isset($a['max_items']) && count($items) >= $a['max_items']) {
+                            break;
+                        }
+                    }
+
+                    return ['items' => $items];
+                })(),
+                'question_answers.list_page' => $client->questionAnswers->listPage((string) $a['message_id'], nn(['questionId' => $a['question_id'] ?? null, 'limit' => $a['limit'] ?? null, 'startingAfter' => $a['starting_after'] ?? null])),
+                'question_answers.lookup' => $client->questionAnswers->lookup((string) $a['customer_id'], nn(['messageId' => $a['message_id'] ?? null, 'limit' => $a['limit'] ?? null]), $ro),
+                'question_answers.summary' => $client->questionAnswers->summary((string) $a['message_id']),
+                'question_answers.export' => ['value' => $client->questionAnswers->export((string) $a['message_id'])],
                 'webhooks.typed' => (static function () use ($a) {
                     $event = \Clikgate\Webhooks::verify($a['raw_body'], $a['header'] ?? null, (string) $a['secret'], (int) $a['tolerance'], (int) $a['now']);
 
