@@ -5083,9 +5083,9 @@ const helper = (call, id, description, args, value) => ({
 add('uninstall_reports', 'Uninstalls reported by the business server: push results, check requests and the provider helpers (SPEC 37)', [
   {
     id: 'uninstall_reports.report_uninstalled',
-    description: 'reportUninstalled sends one unregistered item with an RFC 3339 UTC observed_at and a random idempotency key, and returns its outcome',
+    description: 'reportUninstalled sends one unregistered item (an observed_at string passed through unchanged) with a random idempotency key, and returns its outcome',
     responses: [pushOut([[INST, 'applied']])],
-    steps: [{ call: 'installations.report_uninstalled', args: { installation_id: INST, app_id: APP, observed_at: '2026-10-26T11:58:00.000Z', provider: 'apns' }, expect: { result: { index: 0, installation_id: INST, outcome: 'applied' } } }],
+    steps: [{ call: 'installations.report_uninstalled', args: { installation_id: INST, app_id: APP, observed_at: '2026-10-26T11:58:00Z', provider: 'apns' }, expect: { result: { index: 0, installation_id: INST, outcome: 'applied' } } }],
     expect: { requests: [{ ...PUSH_POST, query: {}, headers: { 'idempotency-key': { $uuid4: true } }, json: { results: [pushItem({ provider: 'apns' })] } }] },
   },
   {
@@ -5299,10 +5299,10 @@ add('cart_events', 'Cart events from the business server (SPEC 38)', [
   },
   {
     id: 'cart_events.server_422',
-    description: 'The API\'s 422 (customer IDs refused in private mode) is an InvalidRequestError; the customer ID is never in the message or the logs',
+    description: 'The API\'s 422 (customer IDs refused in private mode) is a PrivateModeFieldRejectedError (SPEC 5); the customer ID is never in the message or the logs',
     client: { max_retries: 0 },
     responses: [err(422, 'invalid_request', 'private_mode_field_rejected', 'customer_id is not accepted in private mode.', 'customer_id')],
-    steps: [{ call: 'carts.report_events', args: { customer_id: CART_CUSTOMER, events: [cartEvent()] }, expect: { error: { class: 'InvalidRequestError', code: 'private_mode_field_rejected', param: 'customer_id', http_status: 422, message_excludes: [CART_CUSTOMER] } } }],
+    steps: [{ call: 'carts.report_events', args: { customer_id: CART_CUSTOMER, events: [cartEvent()] }, expect: { error: { class: 'PrivateModeFieldRejectedError', code: 'private_mode_field_rejected', param: 'customer_id', field: 'customer_id', http_status: 422, message_excludes: [CART_CUSTOMER] } } }],
     expect: { requests: [CART_POST], logs_exclude: [CART_CUSTOMER] },
   },
   {
