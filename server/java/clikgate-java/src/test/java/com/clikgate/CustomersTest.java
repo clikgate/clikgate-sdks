@@ -207,7 +207,7 @@ class CustomersTest {
     com.clikgate.model.GroupMembersChange change = c.segments().addMembers("seg_1", Collections.singletonList(CUSTOMER_ID));
     assertEquals(1L, change.getChanged());
     assertNull(change.getSize());
-    assertEquals(Integer.valueOf(5), c.questionAnswers().lookup(CUSTOMER_ID).getData().get(0).getRating());
+    assertEquals(Integer.valueOf(5), c.questionAnswers().lookupPage(CUSTOMER_ID, null, null, null).getData().get(0).getRating());
     assertEquals(csv, c.questionAnswers().export("iam_1"));
     for (int i = 0; i < 6; i++) assertFalse(t.requests.get(i).getUrl().contains(CUSTOMER_ID));
     Map<String, Object> tags = t.body(0);
@@ -236,6 +236,39 @@ class CustomersTest {
     assertEquals("message_id", assertThrows(InvalidRequestException.class, () -> c.questionAnswers().summary("")).getParam());
     assertEquals("message_id", assertThrows(InvalidRequestException.class, () -> c.questionAnswers().export("")).getParam());
     assertEquals("customer_id", assertThrows(InvalidRequestException.class, () -> c.questionAnswers().lookup("")).getParam());
+    assertEquals("customer_id", assertThrows(InvalidRequestException.class, () -> c.questionAnswers().lookupPage("", null, null, null)).getParam());
     assertTrue(t.requests.isEmpty());
+  }
+
+  @Test
+  void tagsInUseTagFilterExportColumnsAndPagedAnswerLookups() throws Exception {
+    TypedSurfaceTest.Scripted t = new TypedSurfaceTest.Scripted()
+        .then(200, "{\"object\":\"list\",\"data\":[{\"tag\":\"vip\",\"customers\":1204,\"customers_text\":\"1,204 customers\"},{\"tag\":\"beta\",\"customers\":null,\"customers_text\":\"Fewer than 10\"}]}")
+        .then(200, "a,b\r\n")
+        .then(200, "{\"object\":\"list\",\"data\":[{\"object\":\"question_answer\",\"id\":\"qan_1\"}],\"has_more\":true,\"next_cursor\":\"cur_2\"}")
+        .then(200, "{\"object\":\"list\",\"data\":[{\"object\":\"question_answer\",\"id\":\"qan_2\"}],\"has_more\":false,\"next_cursor\":null}");
+    Clikgate c = client(t);
+    com.clikgate.model.TagList tags = c.customers().listTags();
+    assertEquals("vip", tags.getData().get(0).getTag());
+    assertEquals(Long.valueOf(1204), tags.getData().get(0).getCustomers());
+    assertNull(tags.getData().get(1).getCustomers());
+    assertEquals("GET", t.requests.get(0).getMethod());
+    assertEquals("/v1/customers/tags", t.path(0));
+    c.customers().export(ExportCustomersParams.builder()
+        .filters(CustomerFilters.builder().tag("vip", "beta").build())
+        .columns(com.clikgate.model.ExportColumn.CUSTOMER_ID, com.clikgate.model.ExportColumn.PAID_SO_FAR_MINOR)
+        .build());
+    assertEquals(Arrays.asList("customer_id", "paid_so_far_minor"), t.body(1).get("columns"));
+    @SuppressWarnings("unchecked")
+    Map<String, Object> filters = (Map<String, Object>) t.body(1).get("filters");
+    assertEquals(Arrays.asList("vip", "beta"), filters.get("tag"));
+    List<String> ids = new ArrayList<>();
+    for (com.clikgate.model.QuestionAnswer a : c.questionAnswers().lookup(CUSTOMER_ID, null, 1)) ids.add(a.getId());
+    assertEquals(Arrays.asList("qan_1", "qan_2"), ids);
+    assertFalse(t.body(2).containsKey("starting_after"));
+    assertEquals("cur_2", t.body(3).get("starting_after"));
+    assertEquals(CUSTOMER_ID, t.body(3).get("customer_id"));
+    assertFalse(t.requests.get(2).getHeaders().get("Idempotency-Key").equals(t.requests.get(3).getHeaders().get("Idempotency-Key")));
+    assertFalse(t.requests.get(3).getUrl().contains(CUSTOMER_ID));
   }
 }

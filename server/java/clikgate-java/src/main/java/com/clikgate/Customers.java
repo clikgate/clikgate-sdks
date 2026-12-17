@@ -10,6 +10,7 @@ import com.clikgate.model.CustomerDeletion;
 import com.clikgate.model.CustomerPage;
 import com.clikgate.model.CustomerTimeline;
 import com.clikgate.model.Page;
+import com.clikgate.model.TagList;
 import com.clikgate.http.TransportResponse;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
@@ -180,12 +181,29 @@ public final class Customers {
   }
 
   /**
+   * The tags your customers have, most used first (up to 200), with how many customers have each (null when fewer
+   * than 10). No customer IDs. Find the customers with a tag with {@code CustomerFilters.builder().tag(…)}.
+   *
+   * <pre>{@code
+   * for (TagCount t : clikgate.customers().listTags().getData()) System.out.println(t.getTag() + " " + t.getCustomersText());
+   * }</pre>
+   */
+  public TagList listTags() {
+    return listTags(RequestOptions.NONE);
+  }
+
+  /** {@link #listTags()} with per-call options. */
+  public TagList listTags(RequestOptions options) {
+    return new TagList(Links.asMap(core.requester.request(new ApiRequest("GET", "/v1/customers/tags").options(options)).data));
+  }
+
+  /**
    * The Customer Trail as a CSV file: a saved view's filters with {@code filters} on top, the customer ID search if
    * any, and the columns in order. Returns the file's text. Recorded in your organisation's audit log (never the
    * customer ID).
    *
    * <pre>{@code
-   * String csv = clikgate.customers().export(ExportCustomersParams.builder().columns("customer_id", "status").build());
+   * String csv = clikgate.customers().export(ExportCustomersParams.builder().columns(ExportColumn.CUSTOMER_ID, ExportColumn.STATUS).build());
    * Files.write(Paths.get("customers.csv"), csv.getBytes(StandardCharsets.UTF_8));
    * }</pre>
    */

@@ -88,29 +88,7 @@ public final class QuestionAnswers {
     return new Pager<>(cursor -> new Page<>(Links.asMap(fetch(messageId, questionId, limit, cursor, options)), QuestionAnswer::new));
   }
 
-  /**
-   * One customer's answers by your own customer ID (sent in the body, never in a URL), newest first, as one page.
-   *
-   * <pre>{@code
-   * QuestionAnswerPage mine = clikgate.questionAnswers().lookup(user.getId());
-   * }</pre>
-   */
-  public QuestionAnswerPage lookup(String customerId) {
-    return lookup(customerId, null, null, RequestOptions.NONE);
-  }
-
-  /**
-   * {@link #lookup(String)} for one message, with a limit.
-   *
-   * @param messageId keep one message ({@code iam_…}), or null
-   * @param limit 1-500 (default 100), or null
-   */
-  public QuestionAnswerPage lookup(String customerId, @Nullable String messageId, @Nullable Integer limit) {
-    return lookup(customerId, messageId, limit, RequestOptions.NONE);
-  }
-
-  /** {@link #lookup(String, String, Integer)} with per-call options. */
-  public QuestionAnswerPage lookup(String customerId, @Nullable String messageId, @Nullable Integer limit, RequestOptions options) {
+  private @Nullable Object fetchLookup(String customerId, @Nullable String messageId, @Nullable Integer limit, @Nullable String startingAfter, RequestOptions options) {
     Map<String, Object> body = new LinkedHashMap<>();
     body.put("customer_id", Requester.requireId(customerId, "customer_id"));
     if (messageId != null) {
@@ -119,7 +97,59 @@ public final class QuestionAnswers {
     if (limit != null) {
       body.put("limit", limit);
     }
-    return new QuestionAnswerPage(Links.asMap(core.requester.request(new ApiRequest("POST", PATH + "/lookup").body(body).options(options)).data));
+    if (startingAfter != null) {
+      body.put("starting_after", startingAfter);
+    }
+    return core.requester.request(new ApiRequest("POST", PATH + "/lookup").body(body).options(options)).data;
+  }
+
+  /**
+   * One page of a customer's answers by your own customer ID (sent in the body, never in a URL), newest first. The
+   * next page: the same call with {@code startingAfter = page.getNextCursor()}.
+   *
+   * <pre>{@code
+   * QuestionAnswerPage page = clikgate.questionAnswers().lookupPage(user.getId(), "iam_01J…", 50, null);
+   * }</pre>
+   *
+   * @param messageId keep one message ({@code iam_…}), or null
+   * @param limit 1-500 per page (default 100), or null
+   * @param startingAfter a page's {@code getNextCursor()}, or null for the first page
+   */
+  public QuestionAnswerPage lookupPage(String customerId, @Nullable String messageId, @Nullable Integer limit, @Nullable String startingAfter) {
+    return lookupPage(customerId, messageId, limit, startingAfter, RequestOptions.NONE);
+  }
+
+  /** {@link #lookupPage(String, String, Integer, String)} with per-call options. */
+  public QuestionAnswerPage lookupPage(String customerId, @Nullable String messageId, @Nullable Integer limit, @Nullable String startingAfter, RequestOptions options) {
+    return new QuestionAnswerPage(Links.asMap(fetchLookup(customerId, messageId, limit, startingAfter, options)));
+  }
+
+  /**
+   * Every answer of one customer, newest first, fetching pages lazily as you iterate (each page is a POST with the
+   * previous page's cursor in the body).
+   *
+   * <pre>{@code
+   * for (QuestionAnswer a : clikgate.questionAnswers().lookup(user.getId())) System.out.println(a.getMessageId());
+   * }</pre>
+   */
+  public Iterable<QuestionAnswer> lookup(String customerId) {
+    return lookup(customerId, null, null, RequestOptions.NONE);
+  }
+
+  /**
+   * {@link #lookup(String)} for one message, with a page size.
+   *
+   * @param messageId keep one message ({@code iam_…}), or null
+   * @param limit 1-500 per page (default 100), or null
+   */
+  public Iterable<QuestionAnswer> lookup(String customerId, @Nullable String messageId, @Nullable Integer limit) {
+    return lookup(customerId, messageId, limit, RequestOptions.NONE);
+  }
+
+  /** {@link #lookup(String, String, Integer)} with per-call options. */
+  public Iterable<QuestionAnswer> lookup(String customerId, @Nullable String messageId, @Nullable Integer limit, RequestOptions options) {
+    Requester.requireId(customerId, "customer_id");
+    return new Pager<>(cursor -> new Page<>(Links.asMap(fetchLookup(customerId, messageId, limit, cursor, options)), QuestionAnswer::new));
   }
 
   /**

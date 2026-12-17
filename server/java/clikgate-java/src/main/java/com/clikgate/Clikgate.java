@@ -265,7 +265,7 @@ public final class Clikgate implements AutoCloseable {
 
   /**
    * The Customer Trail, by your customer ID: {@code get}, {@code list}, {@code listPage}, {@code timeline},
-   * {@code setAttributes}, {@code setTags}, {@code export}, {@code delete} and {@code getDeletion}.
+   * {@code setAttributes}, {@code setTags}, {@code listTags}, {@code export}, {@code delete} and {@code getDeletion}.
    */
   public Customers customers() {
     return customers;
@@ -279,7 +279,7 @@ public final class Clikgate implements AutoCloseable {
     return segments;
   }
 
-  /** Answers to the question blocks of in-app messages: {@code list}, {@code listPage}, {@code lookup}, {@code summary} and {@code export}. */
+  /** Answers to the question blocks of in-app messages: {@code list}, {@code listPage}, {@code lookup}, {@code lookupPage}, {@code summary} and {@code export}. */
   public QuestionAnswers questionAnswers() {
     return questionAnswers;
   }

@@ -1,5 +1,6 @@
 package com.clikgate;
 
+import com.clikgate.model.ExportColumn;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.LinkedHashMap;
@@ -12,7 +13,10 @@ import org.jspecify.annotations.Nullable;
  * fields you set are sent, in the request body.
  *
  * <pre>{@code
- * ExportCustomersParams.builder().filters(CustomerFilters.builder().status("repeat").build()).columns("customer_id", "status", "paid_so_far_minor", "currency").build();
+ * ExportCustomersParams.builder()
+ *     .filters(CustomerFilters.builder().status("repeat").tag("vip").build())
+ *     .columns(ExportColumn.CUSTOMER_ID, ExportColumn.STATUS, ExportColumn.PAID_SO_FAR_MINOR, ExportColumn.CURRENCY)
+ *     .build();
  * }</pre>
  */
 public final class ExportCustomersParams {
@@ -66,11 +70,9 @@ public final class ExportCustomersParams {
     }
 
     /**
-     * 1-30 columns, in order (default {@code customer_id}, {@code status}, {@code first_channel},
-     * {@code confirmed_payments}, {@code paid_so_far_minor}, {@code currency}). Also {@code first_campaign_id},
-     * {@code first_link_id}, {@code first_partner_id}, {@code referred}, {@code referrer_id}, {@code first_seen_at},
-     * {@code identified_at}, {@code app_installed}, {@code app_platform}, {@code app_language}, {@code country},
-     * {@code first_payment_at}, {@code last_payment_at}, {@code goals_reached} and {@code last_activity_at}.
+     * 1-30 columns as wire strings, in order (default {@code customer_id}, {@code status}, {@code first_channel},
+     * {@code confirmed_payments}, {@code paid_so_far_minor}, {@code currency}). {@link ExportColumn} lists every
+     * column; prefer {@link #columns(ExportColumn...)}.
      */
     public Builder columns(@Nullable List<String> columns) {
       return value("columns", columns == null ? null : new ArrayList<>(columns));
@@ -79,6 +81,15 @@ public final class ExportCustomersParams {
     /** {@link #columns(List)} as arguments. */
     public Builder columns(String... columns) {
       return columns(Arrays.asList(columns));
+    }
+
+    /** 1-30 columns, in order; each is sent as its wire value. */
+    public Builder columns(ExportColumn... columns) {
+      List<String> wire = new ArrayList<>();
+      for (ExportColumn c : columns) {
+        wire.add(c.getValue());
+      }
+      return columns(wire);
     }
 
     public ExportCustomersParams build() {

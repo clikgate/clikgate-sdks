@@ -471,6 +471,10 @@ clikgate.segments().delete(segment.getId());
 
 ```java
 Customer tagged = clikgate.customers().setTags(user.getId(), Arrays.asList("vip"), Arrays.asList("trial"));   // tagged.getTags()
+TagList tags = clikgate.customers().listTags();   // getData(): getTag(), getCustomers(), getCustomersText(), most used first
+for (Customer c : clikgate.customers().list(ListCustomersParams.builder().filters(CustomerFilters.builder().tag("vip").build()).build())) {
+  System.out.println(c.getCustomerId());
+}
 
 Segment group = clikgate.segments().create(CreateSegmentParams.builder().name("Beta testers").kind("manual").build());   // no rules
 GroupMembersChange change = clikgate.segments().addMembers(group.getId(), Arrays.asList(user.getId(), other.getId()));   // up to 1000 IDs
@@ -479,8 +483,8 @@ clikgate.segments().removeMembers(group.getId(), Arrays.asList(user.getId()));
 
 String csv = clikgate.customers().export(ExportCustomersParams.builder()
     .viewId("ctv_01J…")
-    .filters(CustomerFilters.builder().status("repeat").build())
-    .columns("customer_id", "status", "paid_so_far_minor", "currency")
+    .filters(CustomerFilters.builder().status("repeat").tag("vip").build())
+    .columns(ExportColumn.CUSTOMER_ID, ExportColumn.STATUS, ExportColumn.PAID_SO_FAR_MINOR, ExportColumn.CURRENCY)
     .build());
 Files.write(Paths.get("repeat-customers.csv"), csv.getBytes(StandardCharsets.UTF_8));
 ```
@@ -491,11 +495,14 @@ Files.write(Paths.get("repeat-customers.csv"), csv.getBytes(StandardCharsets.UTF
 - **Manual groups** (`kind("manual")`) have no rules; your server adds and removes people by customer ID. A rules
   segment answers `ConflictException` (`not_a_manual_group`). IDs not in the Customer Trail are counted in
   `getNotFound()`. `Segment.getKind()` is `rules` or `manual`.
-- **Exports** return the CSV text. Columns: `customer_id`, `status`, `first_channel`, `first_campaign_id`,
-  `first_link_id`, `first_partner_id`, `referred`, `referrer_id`, `first_seen_at`, `identified_at`, `app_installed`,
-  `app_platform`, `app_language`, `country`, `confirmed_payments`, `paid_so_far_minor`, `currency`,
-  `first_payment_at`, `last_payment_at`, `goals_reached`, `last_activity_at`. Every export is recorded in your
-  organisation's audit log.
+- **Tag filter:** `CustomerFilters.builder().tag(…)` (up to 20 tags) finds the customers with any of them, compared
+  without case, in `list`, `listPage` and `export`. `listTags()` gives up to 200 tags in use; `getCustomers()` is null
+  under 10.
+- **Exports** return the CSV text. `ExportColumn` lists every column (generated from the API's column list); the
+  `columns(String...)` overloads take wire strings. An unknown or repeated column is `InvalidRequestException`
+  (`invalid_columns`). Every export is recorded in your organisation's audit log.
+- Errors: `InvalidRequestException` with `invalid_tag`, `tag_not_allowed`, `no_tags`, `too_many_tags`,
+  `invalid_columns` or `manual_group_rules`; `ConflictException` with `not_a_manual_group`.
 - `SegmentSummary.getLast7Days()` and `getLast30Days()`: `joined` and `left` are null when 1 to 9.
 
 ## Question answers
@@ -508,7 +515,10 @@ for (QuestionAnswer a : clikgate.questionAnswers().list("iam_01J…", "q_size", 
   System.out.println(a.getOptionIds() + " " + a.getRating() + " " + a.getCustomerId());
 }
 QuestionAnswerPage page = clikgate.questionAnswers().listPage("iam_01J…", null, 200, null);
-QuestionAnswerPage mine = clikgate.questionAnswers().lookup(user.getId(), "iam_01J…", null);   // one customer's answers
+for (QuestionAnswer a : clikgate.questionAnswers().lookup(user.getId(), "iam_01J…", null)) {   // one customer's answers, every page
+  System.out.println(a.getQuestionId());
+}
+QuestionAnswerPage first = clikgate.questionAnswers().lookupPage(user.getId(), null, 50, null);   // next: startingAfter = first.getNextCursor()
 
 QuestionSummary summary = clikgate.questionAnswers().summary("iam_01J…");
 for (QuestionResult q : summary.getQuestions()) {
@@ -524,7 +534,9 @@ String csv = clikgate.questionAnswers().export("iam_01J…");
 - `getText()` is masked (`[phone]`, `[email]`, `[number]`) and null when your key may not see it. The CSV's `text`
   column is filled only for Owners and Admins.
 - Errors: `PermissionException` with `question_blocks_unavailable` while question blocks are off for your
-  organisation; `InvalidRequestException` with `private_mode` for `lookup` in private mode.
+  organisation (`tap_to_reveal_unavailable` for the Reveal block, from `api()` in-app message calls);
+  `InvalidRequestException` with `private_mode` for `lookup` in private mode, and `invalid_cursor` for a cursor the
+  API can't read.
 
 ## Links and the rest of the API
 

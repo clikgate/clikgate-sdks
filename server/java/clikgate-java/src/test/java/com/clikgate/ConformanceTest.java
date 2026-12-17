@@ -624,6 +624,7 @@ class ConformanceTest {
         case "referrer_id": fb.referrerId(arr); break;
         case "platform": fb.platform(arr); break;
         case "country": fb.country(arr); break;
+        case "tag": fb.tag(arr); break;
         case "referred": fb.referred((Boolean) v); break;
         case "app_installed": fb.appInstalled((Boolean) v); break;
         case "segment_id": fb.segmentId((String) v); break;
@@ -905,7 +906,11 @@ class ConformanceTest {
       case "question_answers.list_page":
         return client.questionAnswers().listPage(str(a, p, "message_id"), str(a, p, "question_id"), intOrNull(a.get("limit")), str(a, p, "starting_after"));
       case "question_answers.lookup":
-        return client.questionAnswers().lookup(str(a, p, "customer_id"), str(a, p, "message_id"), intOrNull(a.get("limit")), ro);
+        return items(client.questionAnswers().lookup(str(a, p, "customer_id"), str(a, p, "message_id"), intOrNull(a.get("limit"))), a.get("max_items"));
+      case "question_answers.lookup_page":
+        return client.questionAnswers().lookupPage(str(a, p, "customer_id"), str(a, p, "message_id"), intOrNull(a.get("limit")), str(a, p, "starting_after"), ro);
+      case "customers.list_tags":
+        return client.customers().listTags();
       case "question_answers.summary":
         return client.questionAnswers().summary(str(a, p, "message_id"));
       case "question_answers.export":
