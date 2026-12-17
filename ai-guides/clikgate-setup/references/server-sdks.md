@@ -160,6 +160,40 @@ for await (const m of clikgate.websiteMessages.list({ q: 'spring', status: 'live
 - Website messages show through the web script: the script line needs `data-messages="on"` (see the web guide). The WordPress plugin, the Tag Manager template and the Shopify app embed add it themselves.
 - The other server SDKs: Python `clikgate.flows.add_people(flow_id, [user.id])`, `event.as_flow_entry()`, `event.as_flow_action()`; PHP `$clikgate->flows->addPeople($flowId, [$user->id])`; Laravel `Clikgate::flows()->addPeople(...)`; Java `clikgate.flows().addPeople(flowId, List.of(user.getId()))`; .NET `await clikgate.Flows.AddPeopleAsync(flowId, new[] { user.Id })`, `event.AsFlowEntry()`, `event.AsFlowAction()`, Go `client.Flows.AddPeople(ctx, flowID, []string{user.ID})`, `event.AsFlowEntry()`, `event.AsFlowAction()`.
 
+### Uninstalls reported by your server and cart events from your server (2.2.0+)
+
+Only when the user asks for it. If the app's server already sends pushes with its own Apple push key and Firebase service account, it can report uninstalls itself, so Clikgate never needs the push keys or device tokens (the recommended route for uninstall tracking). Switch the route on in the dashboard: Connect › Apps › the app › Uninstall tracking.
+
+```ts
+// Store the installation ID with each push token: req.clikgate.installation (or installationFromRequest(req))
+// on the call where the app registers its token. No SDK method takes a device token.
+if (clikgate.installations.pushResultFromApns(res.status, body) === 'unregistered') {
+  await clikgate.installations.reportUninstalled(installationId, { appId, provider: 'apns' });
+}
+if (clikgate.installations.pushResultFromFcm(error?.code) === 'unregistered') {
+  await clikgate.installations.reportUninstalled(installationId, { appId, provider: 'fcm' });
+}
+const check = event.asUninstallCheckRequest(); // installation.uninstall_check_requested (null for other types)
+if (check) {
+  // send each of check.installations your own silent push, then report every answer before check.respond_by
+  const { results } = await clikgate.installations.reportPushResults(answers.map((a) => ({
+    appId: check.app_id, installationId: a.installationId, result: a.result, provider: 'fcm', checkRequestId: check.id,
+  })));
+}
+await clikgate.carts.reportEvents({
+  customerId: user.id, // or clickId (always clickId in private mode)
+  events: [{ eventId: 'add-7f3a9c21', type: 'add_to_cart', productId: 'sku_123', quantity: 2, unitAmountMinor: 450000, currency: 'NGN' }],
+});
+```
+
+- Also `reportStillInstalled` and `reportNoPushToken` (one installation each) and `getCheckRequest(id)`. `reportPushResults` takes up to 500 items; each answer's `outcome` is `applied`, `duplicate`, `stale`, `unknown_installation` or `route_off`.
+- `pushResultFromApns` / `pushResultFromFcm` return `unregistered`, `delivered` or `other`. Report `unregistered` with `reportUninstalled` and `delivered` with `reportStillInstalled`; never report `other`.
+- The key needs `installs:write` (`apps:read` for `getCheckRequest`); `carts.reportEvents` needs `conversions:write`.
+- `installation.uninstall_check_requested` goes only to an endpoint that names it in its event list, never through `*`. Answer within 24 hours (`respond_by`). Three unanswered requests in a row stop the requests until the next report.
+- Cart events: up to 50 per call, `add_to_cart`, `remove_from_cart`, `cart_viewed` or `checkout_started`; `eventId` (8 to 64 characters) makes a resend safe; events older than 7 days are dropped. They feed the Customer Trail and the flows' cart triggers, never goals, never charged. `not_stored` (`cart_signals_off`, `no_person`, `unknown_person`, `consent_denied`) says why nothing was kept.
+- Never log installation IDs or device tokens, and never put names, emails or phone numbers in cart events.
+- The other server SDKs: Python `clikgate.installations.report_uninstalled(installation_id, app_id=app_id, provider="apns")`, `report_push_results(...)`, `installations.push_result_from_apns(...)`, `event.as_uninstall_check_request()`, `clikgate.carts.report_events(...)`; PHP `$clikgate->installations->reportUninstalled(...)`, `Installations::pushResultFromApns($status, $body)` (static), `$event->asUninstallCheckRequest()`, `$clikgate->carts->reportEvents(...)`; Laravel `Clikgate::installations()`, `Clikgate::carts()`; Java `clikgate.installations().reportUninstalled(...)`, `Installations.pushResultFromApns(...)`, `event.asUninstallCheckRequest()`, `clikgate.carts().reportEvents(ReportCartEventsParams.builder()…)`; .NET `await clikgate.Installations.ReportUninstalledAsync(...)`, `Installations.PushResultFromApns(...)`, `ev.AsUninstallCheckRequest()`, `await clikgate.Carts.ReportEventsAsync(...)`; Go `client.Installations.ReportUninstalled(ctx, …)`, `clikgate.PushResultFromAPNs(…)`, `event.AsUninstallCheckRequest()`, `client.Carts.ReportEvents(ctx, …)`.
+
 ### Serverless and shutdown
 
 In a serverless function, call `await clikgate.flush()` before returning, or use `new Clikgate({ sendMode: 'sync' })` with `await clikgate.goals.send(…)`.
@@ -224,6 +258,7 @@ func OnAccountApproved(ctx context.Context, client *clikgate.Client, app Applica
 - **Payment goal confirmed by the server**, right after the server's own verification with the gateway: `client.Goals.Send(ctx, "order_paid", clikgate.GoalOptions{Reference: ref, Provider: clikgate.Ptr(clikgate.ProviderPaystack), Value: "7500", Currency: "NGN", ClickID: clickID})`, or `client.Payments.FromPaystack(ctx, verifiedBody, clikgate.PaymentHelperOptions{Goal: "order_paid"})` (also `FromFlutterwave`, `FromMonnify`, `FromStripe`; `Payments.Confirm` for other gateways and refunds). Never pass browser or app data. See [payments.md](payments.md).
 - **Identity token (path A):** `token, err := client.CreateIdentityToken(user.ID, clikgate.IdentityTokenOptions{})` (reads `CLIKGATE_IDENTITY_SECRET`; `IdentityTokenOptions{AppID: "app_…"}` with `CLIKGATE_IDENTITY_SECRETS`; `CustomerSince: &user.CreatedAt` for existing customers), returned as one extra field in the sign-in and "current user" responses. **Path B:** behind `clikgate.Middleware`, `inst := clikgate.InstallationFromContext(r.Context())`, then after your own sign-in check `client.IdentifyUser(ctx, clikgate.IdentifyOptions{Installation: inst, CustomerID: user.ID})` (skip it when `inst` is `nil`). Existing customers: `client.KnownCustomers.Import(ctx, customers)`, with a `[]clikgate.KnownCustomer` of `CustomerID` and optional `CustomerSince` (`"2024-03-02"`), in batches of 10,000.
 - **Webhooks:** read the raw body (`io.ReadAll(http.MaxBytesReader(w, r.Body, 1<<20))`), then `event, err := clikgate.VerifyWebhook(body, r.Header.Get(clikgate.SignatureHeader), os.Getenv("CLIKGATE_WEBHOOK_SECRET"))`. Answer `400` on an error and `200` otherwise; dedupe on `event.ID`. `event.Type` is a plain string (the `clikgate.EventType…` constants), and `event.AsGoalEvent()`, `event.AsReferral()` and the other `As…` accessors return `nil` for other families.
+- **Uninstalls reported by your server and cart events:** `client.Installations.ReportUninstalled(ctx, installationID, clikgate.ReportPushResultParams{AppID: appID, Provider: clikgate.PushProviderAPNs})` when `clikgate.PushResultFromAPNs(status, body)` or `clikgate.PushResultFromFCM(code)` is `clikgate.PushResultUnregistered`; `client.Installations.ReportPushResults(ctx, items)` for the answers to `event.AsUninstallCheckRequest()`; `client.Carts.ReportEvents(ctx, …)`. The same rules as in Node apply.
 - **Serverless:** Go has no exit hooks. Use `clikgate.WithSendMode(clikgate.Sync)`, or call `client.Flush(ctx)` before the handler returns.
 - **Private mode** works as in Node: fields that aren't allowed are refused before sending with a `PrivateModeFieldRejectedError`.
 - **Links, Customer Trail, segments, referrals:** `client.Links.Create(ctx, clikgate.Params{"destination_url": …})`, `client.Customers.SetAttributes(ctx, user.ID, map[string]any{"plan": "gold"})`, `client.Segments.Members(segmentID, …)` and the rest in [api-surface.md](api-surface.md). Every method that calls the API takes a `context.Context` first and returns `(result, error)`.
