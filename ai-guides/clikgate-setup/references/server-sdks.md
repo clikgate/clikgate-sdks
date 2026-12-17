@@ -130,6 +130,31 @@ const change = event.asCustomerStatusChange();        // customer.status_changed
 - Answers to in-app question blocks: `questionAnswers.list(messageId)` and `questionAnswers.lookup(user.id)` (both auto-paging; `listPage` / `lookupPage` for one page), `summary(messageId)` (groups of 1 to 9 are `null`, "Fewer than 10"). Python `clikgate.question_answers.summary(message_id)`, PHP `$clikgate->questionAnswers->summary($messageId)`, Laravel `Clikgate::questionAnswers()->summary($messageId)`, Java `clikgate.questionAnswers().summary(messageId)`, .NET `await clikgate.QuestionAnswers.SummaryAsync(messageId)`, Go `client.QuestionAnswers.Summary(ctx, messageID)`.
 - The other server SDKs have the same methods in their own naming: Python `clikgate.customers.set_attributes(...)`, `event.as_segment_membership()`; PHP `$clikgate->customers->setAttributes(...)`; Laravel `Clikgate::customers()`; Java `clikgate.customers().setAttributes(...)`; .NET `await clikgate.Customers.SetAttributesAsync(...)`, `event.AsSegmentMembership()`.
 
+### Flows, website messages, discount codes and customer imports (2.2.0+)
+
+Only when the user asks for it (flows and website messages need the plan that includes them). Flows and website messages are built in the dashboard; the server usually only adds people, reads results and handles the webhooks:
+
+```ts
+await clikgate.flows.addPeople(flowId, [user.id]);           // only live flows that start by hand; your own customer IDs, up to 10,000
+await clikgate.flows.addSegment(flowId, segmentId);           // or everyone in a segment
+await clikgate.flows.removePeople(flowId, [user.id]);         // removeEveryone(flowId) empties the flow
+for await (const flow of clikgate.flows.list({ q: 'welcome', status: 'live' })) console.log(flow.name, flow.people_in_flow_text);
+const results = await clikgate.flows.results(flowId, { from: '2026-12-01', to: '2026-12-16' }); // totals, reasons, trend, lift
+const map = await clikgate.flows.performance(flowId);         // the flow map: people per step and per arrow
+const csv = await clikgate.flows.export(flowId, { report: 'steps' });
+const site = await clikgate.websiteMessages.results(messageId);
+await clikgate.discountCodeLists.addCodes(listId, ['XMAS-7Q2A', 'XMAS-9KD3']);
+const job = await clikgate.customerImports.importRows([{ customer_id: user.id, customer_since: '2024-03-01T00:00:00Z', payments: [{ amount_minor: 250000, currency: 'NGN', paid_at: '2026-11-02T10:00:00Z' }] }]);
+const entry = event.asFlowEntry();          // flow.entered, flow.exited (null for other types)
+const credit = event.asFlowConversion();    // flow.converted; asFlowStepFailure() for flow.step_failed
+```
+
+- Counts of 1 to 9 people are `null` ("Fewer than 10"), and a number hidden so a small group can't be worked out is `null` too ("Hidden"); `hidden` says which (`fewer_than_10` or `withheld`). Show the `*_text` fields; never treat `null` as 0.
+- Also `flows.get`, `create`, `update`, `archive`, `check`, `publish`, `approve`, `reject`, `pause`, `resume`, `duplicate`, `versions`, `getVersion`, `restoreVersion`, `abTests`, `abTestBreakdown`, `pickAbTestWinner`, `breakdown`; `websiteMessages.list`, `get`, `create`, `update`, `checks`, `publish`, `pause`, `end`, `pickWinner`, `abBreakdown`; `discountCodeLists.list`, `create`, `update`, `delete`; `customerImports.list`, `get` (an import runs in the background).
+- Never put names, emails or phone numbers in import attributes or discount codes: the API refuses them (`422 attribute_not_allowed`, `looks_personal`).
+- Website messages show through the web script: the script line needs `data-messages="on"` (see the web guide). The WordPress plugin, the Tag Manager template and the Shopify app embed add it themselves.
+- The other server SDKs: Python `clikgate.flows.add_people(flow_id, [user.id])`, `event.as_flow_entry()`; PHP `$clikgate->flows->addPeople($flowId, [$user->id])`; Laravel `Clikgate::flows()->addPeople(...)`; Java `clikgate.flows().addPeople(flowId, List.of(user.getId()))`; .NET `await clikgate.Flows.AddPeopleAsync(flowId, new[] { user.Id })`, `event.AsFlowEntry()`, Go `client.Flows.AddPeople(ctx, flowID, []string{user.ID})`, `event.AsFlowEntry()`.
+
 ### Serverless and shutdown
 
 In a serverless function, call `await clikgate.flush()` before returning, or use `new Clikgate({ sendMode: 'sync' })` with `await clikgate.goals.send(…)`.
