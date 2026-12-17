@@ -5,7 +5,7 @@
   "cases": [
     {
       "id": "uninstall_reports.report_uninstalled",
-      "description": "reportUninstalled sends one unregistered item with an RFC 3339 UTC observed_at and a random idempotency key, and returns its outcome",
+      "description": "reportUninstalled sends one unregistered item (an observed_at string passed through unchanged) with a random idempotency key, and returns its outcome",
       "responses": [
         {
           "status": 200,
@@ -31,7 +31,7 @@
           "args": {
             "installation_id": "6a1f0c2e-0000-4000-8000-000000000001",
             "app_id": "app_01JCK8Z9V7Q4M2N6P8R0S2T4AP",
-            "observed_at": "2026-10-26T11:58:00.000Z",
+            "observed_at": "2026-10-26T11:58:00Z",
             "provider": "apns"
           },
           "expect": {

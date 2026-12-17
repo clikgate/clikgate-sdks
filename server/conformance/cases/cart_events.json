@@ -292,7 +292,7 @@
     },
     {
       "id": "cart_events.server_422",
-      "description": "The API's 422 (customer IDs refused in private mode) is an InvalidRequestError; the customer ID is never in the message or the logs",
+      "description": "The API's 422 (customer IDs refused in private mode) is a PrivateModeFieldRejectedError (SPEC 5); the customer ID is never in the message or the logs",
       "client": {
         "max_retries": 0
       },
@@ -332,9 +332,10 @@
           },
           "expect": {
             "error": {
-              "class": "InvalidRequestError",
+              "class": "PrivateModeFieldRejectedError",
               "code": "private_mode_field_rejected",
               "param": "customer_id",
+              "field": "customer_id",
               "http_status": 422,
               "message_excludes": [
                 "CUS-CART-1042"
