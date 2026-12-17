@@ -1,0 +1,2023 @@
+{
+  "$schema": "../schema/case.schema.json",
+  "suite": "tags_groups_answers",
+  "description": "Customer tags, CSV exports, manual groups and question answers (SPEC 35)",
+  "cases": [
+    {
+      "id": "customers.set_tags",
+      "description": "customers.set_tags posts the customer ID with the tags to add and remove, and returns the customer with its tags",
+      "responses": [
+        {
+          "status": 200,
+          "json": {
+            "object": "customer",
+            "id": "ctm_01JCK8Z9V7Q4M2N6P8R0S2T4CT",
+            "customer_id": "CUS-1042",
+            "customer_id_verified": true,
+            "first_arrived_from": {
+              "channel": "instagram",
+              "campaign_id": "cmp_01JCK8Z9V7Q4M2N6P8R0S2T4CP",
+              "link_id": "lnk_01JCK8Z9V7Q4M2N6P8R0S2T4AA",
+              "partner_id": null
+            },
+            "referred": false,
+            "referred_by": null,
+            "first_seen_at": "2026-09-02T08:15:00Z",
+            "identified_at": "2026-09-02T08:20:00Z",
+            "app_installed": true,
+            "app_platform": "android",
+            "app_language": "yo-NG",
+            "country": "NG",
+            "confirmed_payments": 3,
+            "paid_so_far": {
+              "amount_minor": 4500000,
+              "currency": "NGN"
+            },
+            "paid_by_currency": {
+              "NGN": 4500000
+            },
+            "first_payment_at": "2026-09-03T10:00:00Z",
+            "last_payment_at": "2026-10-20T19:30:00Z",
+            "average_payment_minor": 1500000,
+            "goals_reached": 7,
+            "friends_referred": 1,
+            "friends_referred_paid": 0,
+            "inapp_seen": 4,
+            "inapp_tapped": 1,
+            "last_activity": {
+              "type": "payment",
+              "at": "2026-10-20T19:30:00Z",
+              "goal_key": null,
+              "link_id": null,
+              "message_id": null,
+              "platform": "android"
+            },
+            "status": {
+              "key": "repeat",
+              "name": "Repeat customer",
+              "changed_at": "2026-09-15T12:00:00Z"
+            },
+            "segments": [
+              {
+                "id": "seg_01JCK8Z9V7Q4M2N6P8R0S2T4SG",
+                "name": "Paid more than three times"
+              }
+            ],
+            "attributes": {
+              "plan": "gold",
+              "orders_this_year": 3
+            },
+            "livemode": false,
+            "tags": [
+              "vip",
+              "early-access"
+            ]
+          },
+          "headers": {
+            "x-request-id": "req_ok"
+          }
+        }
+      ],
+      "steps": [
+        {
+          "call": "customers.set_tags",
+          "args": {
+            "customer_id": "CUS-1042",
+            "add": [
+              "vip",
+              "early-access"
+            ],
+            "remove": [
+              "trial"
+            ]
+          },
+          "expect": {
+            "result": {
+              "object": "customer",
+              "id": "ctm_01JCK8Z9V7Q4M2N6P8R0S2T4CT",
+              "tags": [
+                "vip",
+                "early-access"
+              ]
+            }
+          }
+        }
+      ],
+      "expect": {
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/v1/customers/tags",
+            "query": {},
+            "json": {
+              "customer_id": "CUS-1042",
+              "add": [
+                "vip",
+                "early-access"
+              ],
+              "remove": [
+                "trial"
+              ]
+            }
+          }
+        ],
+        "logs_exclude": [
+          "CUS-1042",
+          "early-access"
+        ]
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "customers.set_tags.remove_only",
+      "description": "An unset list is omitted (only remove is sent)",
+      "responses": [
+        {
+          "status": 200,
+          "json": {
+            "object": "customer",
+            "id": "ctm_01JCK8Z9V7Q4M2N6P8R0S2T4CT",
+            "customer_id": "CUS-1042",
+            "customer_id_verified": true,
+            "first_arrived_from": {
+              "channel": "instagram",
+              "campaign_id": "cmp_01JCK8Z9V7Q4M2N6P8R0S2T4CP",
+              "link_id": "lnk_01JCK8Z9V7Q4M2N6P8R0S2T4AA",
+              "partner_id": null
+            },
+            "referred": false,
+            "referred_by": null,
+            "first_seen_at": "2026-09-02T08:15:00Z",
+            "identified_at": "2026-09-02T08:20:00Z",
+            "app_installed": true,
+            "app_platform": "android",
+            "app_language": "yo-NG",
+            "country": "NG",
+            "confirmed_payments": 3,
+            "paid_so_far": {
+              "amount_minor": 4500000,
+              "currency": "NGN"
+            },
+            "paid_by_currency": {
+              "NGN": 4500000
+            },
+            "first_payment_at": "2026-09-03T10:00:00Z",
+            "last_payment_at": "2026-10-20T19:30:00Z",
+            "average_payment_minor": 1500000,
+            "goals_reached": 7,
+            "friends_referred": 1,
+            "friends_referred_paid": 0,
+            "inapp_seen": 4,
+            "inapp_tapped": 1,
+            "last_activity": {
+              "type": "payment",
+              "at": "2026-10-20T19:30:00Z",
+              "goal_key": null,
+              "link_id": null,
+              "message_id": null,
+              "platform": "android"
+            },
+            "status": {
+              "key": "repeat",
+              "name": "Repeat customer",
+              "changed_at": "2026-09-15T12:00:00Z"
+            },
+            "segments": [
+              {
+                "id": "seg_01JCK8Z9V7Q4M2N6P8R0S2T4SG",
+                "name": "Paid more than three times"
+              }
+            ],
+            "attributes": {
+              "plan": "gold",
+              "orders_this_year": 3
+            },
+            "livemode": false,
+            "tags": []
+          },
+          "headers": {
+            "x-request-id": "req_ok"
+          }
+        }
+      ],
+      "steps": [
+        {
+          "call": "customers.set_tags",
+          "args": {
+            "customer_id": "CUS-1042",
+            "remove": [
+              "vip"
+            ]
+          },
+          "expect": {
+            "result": {
+              "tags": []
+            }
+          }
+        }
+      ],
+      "expect": {
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/v1/customers/tags",
+            "query": {},
+            "json": {
+              "customer_id": "CUS-1042",
+              "remove": [
+                "vip"
+              ]
+            }
+          }
+        ]
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "customers.set_tags.not_allowed",
+      "description": "A tag that looks like a contact detail is refused by the API (422 tag_not_allowed); the tag is never in the message or the logs",
+      "client": {
+        "max_retries": 0
+      },
+      "responses": [
+        {
+          "status": 422,
+          "headers": {
+            "x-request-id": "req_01JCK8Z9V7Q4M2N6P8R0S2T4RQ"
+          },
+          "json": {
+            "error": {
+              "type": "invalid_request",
+              "code": "tag_not_allowed",
+              "message": "Tags never hold contact details.",
+              "param": "add",
+              "request_id": "req_01JCK8Z9V7Q4M2N6P8R0S2T4RQ"
+            }
+          }
+        }
+      ],
+      "steps": [
+        {
+          "call": "customers.set_tags",
+          "args": {
+            "customer_id": "CUS-1042",
+            "add": [
+              "ada.obi@example.com"
+            ]
+          },
+          "expect": {
+            "error": {
+              "class": "InvalidRequestError",
+              "code": "tag_not_allowed",
+              "param": "add",
+              "http_status": 422,
+              "message_excludes": [
+                "ada.obi@example.com",
+                "CUS-1042"
+              ]
+            }
+          }
+        }
+      ],
+      "expect": {
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/v1/customers/tags",
+            "query": {},
+            "json": {
+              "customer_id": "CUS-1042",
+              "add": [
+                "ada.obi@example.com"
+              ]
+            }
+          }
+        ],
+        "logs_exclude": [
+          "ada.obi@example.com",
+          "CUS-1042"
+        ]
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "customers.set_tags.not_found",
+      "description": "A customer ID nobody identified is a NotFoundError (customer_not_found)",
+      "client": {
+        "max_retries": 0
+      },
+      "responses": [
+        {
+          "status": 404,
+          "headers": {
+            "x-request-id": "req_01JCK8Z9V7Q4M2N6P8R0S2T4RQ"
+          },
+          "json": {
+            "error": {
+              "type": "not_found",
+              "code": "customer_not_found",
+              "message": "No customer with this customer ID.",
+              "param": "customer_id",
+              "request_id": "req_01JCK8Z9V7Q4M2N6P8R0S2T4RQ"
+            }
+          }
+        }
+      ],
+      "steps": [
+        {
+          "call": "customers.set_tags",
+          "args": {
+            "customer_id": "CUS-404-ZZ",
+            "add": [
+              "vip"
+            ]
+          },
+          "expect": {
+            "error": {
+              "class": "NotFoundError",
+              "code": "customer_not_found",
+              "http_status": 404,
+              "message_excludes": [
+                "CUS-404-ZZ"
+              ]
+            }
+          }
+        }
+      ],
+      "expect": {
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/v1/customers/tags",
+            "query": {}
+          }
+        ],
+        "logs_exclude": [
+          "CUS-404-ZZ"
+        ]
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "customers.set_tags.empty_customer_id",
+      "description": "customers.set_tags: an empty customer_id is refused locally with invalid_argument (param customer_id); nothing is sent",
+      "steps": [
+        {
+          "call": "customers.set_tags",
+          "args": {
+            "customer_id": "",
+            "add": [
+              "vip"
+            ]
+          },
+          "expect": {
+            "error": {
+              "class": "InvalidRequestError",
+              "code": "invalid_argument",
+              "param": "customer_id",
+              "http_status": null
+            }
+          }
+        }
+      ],
+      "expect": {
+        "requests": []
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "customers.export",
+      "description": "customers.export posts the view, the filters, the customer ID search and the columns, and returns the CSV text unchanged",
+      "responses": [
+        {
+          "status": 200,
+          "headers": {
+            "x-request-id": "req_ok",
+            "content-type": "text/csv; charset=utf-8",
+            "content-disposition": "attachment; filename=\"export.csv\""
+          },
+          "body_text": "customer_id,status,first_channel\r\nCUS-1042,repeat,instagram\r\nCUS-1043,new,\"whatsapp, direct\"\r\n"
+        }
+      ],
+      "steps": [
+        {
+          "call": "customers.export",
+          "args": {
+            "params": {
+              "customer_id": "CUS-1042",
+              "view_id": "ctv_01JCK8Z9V7Q4M2N6P8R0S2T4VW",
+              "filters": {
+                "status": [
+                  "repeat"
+                ],
+                "first_seen_from": "2026-09-01"
+              },
+              "columns": [
+                "customer_id",
+                "status",
+                "first_channel"
+              ]
+            }
+          },
+          "expect": {
+            "result": {
+              "value": "customer_id,status,first_channel\r\nCUS-1042,repeat,instagram\r\nCUS-1043,new,\"whatsapp, direct\"\r\n"
+            }
+          }
+        }
+      ],
+      "expect": {
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/v1/customers/export",
+            "query": {},
+            "json": {
+              "customer_id": "CUS-1042",
+              "view_id": "ctv_01JCK8Z9V7Q4M2N6P8R0S2T4VW",
+              "filters": {
+                "status": [
+                  "repeat"
+                ],
+                "first_seen_from": "2026-09-01"
+              },
+              "columns": [
+                "customer_id",
+                "status",
+                "first_channel"
+              ]
+            }
+          }
+        ],
+        "logs_exclude": [
+          "CUS-1042",
+          "CUS-1043"
+        ]
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "customers.export.defaults",
+      "description": "customers.export with no params posts {} (the standard columns)",
+      "responses": [
+        {
+          "status": 200,
+          "headers": {
+            "x-request-id": "req_ok",
+            "content-type": "text/csv; charset=utf-8",
+            "content-disposition": "attachment; filename=\"export.csv\""
+          },
+          "body_text": "customer_id,status,first_channel\r\nCUS-1042,repeat,instagram\r\nCUS-1043,new,\"whatsapp, direct\"\r\n"
+        }
+      ],
+      "steps": [
+        {
+          "call": "customers.export",
+          "args": {},
+          "expect": {
+            "result": {
+              "value": "customer_id,status,first_channel\r\nCUS-1042,repeat,instagram\r\nCUS-1043,new,\"whatsapp, direct\"\r\n"
+            }
+          }
+        }
+      ],
+      "expect": {
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/v1/customers/export",
+            "query": {},
+            "json": {}
+          }
+        ]
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "customers.export.invalid_columns",
+      "description": "An unknown column is refused by the API (422 invalid_columns)",
+      "client": {
+        "max_retries": 0
+      },
+      "responses": [
+        {
+          "status": 422,
+          "headers": {
+            "x-request-id": "req_01JCK8Z9V7Q4M2N6P8R0S2T4RQ"
+          },
+          "json": {
+            "error": {
+              "type": "invalid_request",
+              "code": "invalid_columns",
+              "message": "Unknown columns: email.",
+              "param": "columns",
+              "request_id": "req_01JCK8Z9V7Q4M2N6P8R0S2T4RQ"
+            }
+          }
+        }
+      ],
+      "steps": [
+        {
+          "call": "customers.export",
+          "args": {
+            "params": {
+              "columns": [
+                "email"
+              ]
+            }
+          },
+          "expect": {
+            "error": {
+              "class": "InvalidRequestError",
+              "code": "invalid_columns",
+              "param": "columns",
+              "http_status": 422
+            }
+          }
+        }
+      ],
+      "expect": {
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/v1/customers/export",
+            "query": {},
+            "json": {
+              "columns": [
+                "email"
+              ]
+            }
+          }
+        ]
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "segments.create.manual",
+      "description": "segments.create with kind manual sends the kind and no rules; 201 returns the manual group",
+      "responses": [
+        {
+          "status": 201,
+          "json": {
+            "object": "segment",
+            "id": "seg_01JCK8Z9V7Q4M2N6P8R0S2T4GR",
+            "name": "Beta testers",
+            "description": null,
+            "rules": {},
+            "ready_made": null,
+            "time_based": false,
+            "size": null,
+            "size_text": "Fewer than 10",
+            "size_updated_at": "2026-10-26T11:59:00Z",
+            "last_recount_at": "2026-10-26T01:50:00Z",
+            "created_at": "2026-10-01T09:00:00Z",
+            "updated_at": "2026-10-20T09:00:00Z",
+            "livemode": false,
+            "kind": "manual"
+          },
+          "headers": {
+            "x-request-id": "req_ok"
+          }
+        }
+      ],
+      "steps": [
+        {
+          "call": "segments.create",
+          "args": {
+            "name": "Beta testers",
+            "kind": "manual"
+          },
+          "expect": {
+            "result": {
+              "object": "segment",
+              "id": "seg_01JCK8Z9V7Q4M2N6P8R0S2T4GR",
+              "kind": "manual",
+              "rules": {}
+            }
+          }
+        }
+      ],
+      "expect": {
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/v1/segments",
+            "query": {},
+            "json": {
+              "name": "Beta testers",
+              "kind": "manual"
+            }
+          }
+        ]
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "segments.create.rules_kind",
+      "description": "segments.create with kind rules sends the kind with the rules",
+      "responses": [
+        {
+          "status": 201,
+          "json": {
+            "object": "segment",
+            "id": "seg_01JCK8Z9V7Q4M2N6P8R0S2T4SG",
+            "name": "Ready to buy again",
+            "description": "First-time buyers who keep adding to cart",
+            "rules": {
+              "match": "all",
+              "conditions": [
+                {
+                  "type": "status",
+                  "values": [
+                    "first_time_buyer"
+                  ]
+                },
+                {
+                  "type": "group",
+                  "match": "any",
+                  "conditions": [
+                    {
+                      "type": "goal",
+                      "goal_key": "added_to_cart",
+                      "when": {
+                        "type": "last_days",
+                        "days": 30
+                      },
+                      "how_often": {
+                        "op": "at_least",
+                        "count": 2
+                      }
+                    },
+                    {
+                      "type": "paid_so_far",
+                      "op": "gte",
+                      "amount_minor": 5000000
+                    }
+                  ]
+                }
+              ]
+            },
+            "ready_made": null,
+            "time_based": true,
+            "size": 1204,
+            "size_text": "1,204 customers now",
+            "size_updated_at": "2026-10-26T11:59:00Z",
+            "last_recount_at": "2026-10-26T01:50:00Z",
+            "created_at": "2026-10-01T09:00:00Z",
+            "updated_at": "2026-10-20T09:00:00Z",
+            "livemode": false,
+            "kind": "rules"
+          },
+          "headers": {
+            "x-request-id": "req_ok"
+          }
+        }
+      ],
+      "steps": [
+        {
+          "call": "segments.create",
+          "args": {
+            "name": "Ready to buy again",
+            "rules": {
+              "match": "all",
+              "conditions": [
+                {
+                  "type": "status",
+                  "values": [
+                    "first_time_buyer"
+                  ]
+                },
+                {
+                  "type": "group",
+                  "match": "any",
+                  "conditions": [
+                    {
+                      "type": "goal",
+                      "goal_key": "added_to_cart",
+                      "when": {
+                        "type": "last_days",
+                        "days": 30
+                      },
+                      "how_often": {
+                        "op": "at_least",
+                        "count": 2
+                      }
+                    },
+                    {
+                      "type": "paid_so_far",
+                      "op": "gte",
+                      "amount_minor": 5000000
+                    }
+                  ]
+                }
+              ]
+            },
+            "kind": "rules"
+          },
+          "expect": {
+            "result": {
+              "id": "seg_01JCK8Z9V7Q4M2N6P8R0S2T4SG",
+              "kind": "rules"
+            }
+          }
+        }
+      ],
+      "expect": {
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/v1/segments",
+            "json": {
+              "name": "Ready to buy again",
+              "rules": {
+                "match": "all",
+                "conditions": [
+                  {
+                    "type": "status",
+                    "values": [
+                      "first_time_buyer"
+                    ]
+                  },
+                  {
+                    "type": "group",
+                    "match": "any",
+                    "conditions": [
+                      {
+                        "type": "goal",
+                        "goal_key": "added_to_cart",
+                        "when": {
+                          "type": "last_days",
+                          "days": 30
+                        },
+                        "how_often": {
+                          "op": "at_least",
+                          "count": 2
+                        }
+                      },
+                      {
+                        "type": "paid_so_far",
+                        "op": "gte",
+                        "amount_minor": 5000000
+                      }
+                    ]
+                  }
+                ]
+              },
+              "kind": "rules"
+            }
+          }
+        ]
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "segments.create.manual_with_rules",
+      "description": "A manual group with rules is sent as given; the API refuses it (422 manual_group_rules)",
+      "client": {
+        "max_retries": 0
+      },
+      "responses": [
+        {
+          "status": 422,
+          "headers": {
+            "x-request-id": "req_01JCK8Z9V7Q4M2N6P8R0S2T4RQ"
+          },
+          "json": {
+            "error": {
+              "type": "invalid_request",
+              "code": "manual_group_rules",
+              "message": "A manual group has no rules.",
+              "param": "rules",
+              "request_id": "req_01JCK8Z9V7Q4M2N6P8R0S2T4RQ"
+            }
+          }
+        }
+      ],
+      "steps": [
+        {
+          "call": "segments.create",
+          "args": {
+            "name": "Beta testers",
+            "kind": "manual",
+            "rules": {
+              "match": "all",
+              "conditions": [
+                {
+                  "type": "status",
+                  "values": [
+                    "first_time_buyer"
+                  ]
+                },
+                {
+                  "type": "group",
+                  "match": "any",
+                  "conditions": [
+                    {
+                      "type": "goal",
+                      "goal_key": "added_to_cart",
+                      "when": {
+                        "type": "last_days",
+                        "days": 30
+                      },
+                      "how_often": {
+                        "op": "at_least",
+                        "count": 2
+                      }
+                    },
+                    {
+                      "type": "paid_so_far",
+                      "op": "gte",
+                      "amount_minor": 5000000
+                    }
+                  ]
+                }
+              ]
+            }
+          },
+          "expect": {
+            "error": {
+              "class": "InvalidRequestError",
+              "code": "manual_group_rules",
+              "param": "rules",
+              "http_status": 422
+            }
+          }
+        }
+      ],
+      "expect": {
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/v1/segments",
+            "json": {
+              "name": "Beta testers",
+              "rules": {
+                "match": "all",
+                "conditions": [
+                  {
+                    "type": "status",
+                    "values": [
+                      "first_time_buyer"
+                    ]
+                  },
+                  {
+                    "type": "group",
+                    "match": "any",
+                    "conditions": [
+                      {
+                        "type": "goal",
+                        "goal_key": "added_to_cart",
+                        "when": {
+                          "type": "last_days",
+                          "days": 30
+                        },
+                        "how_often": {
+                          "op": "at_least",
+                          "count": 2
+                        }
+                      },
+                      {
+                        "type": "paid_so_far",
+                        "op": "gte",
+                        "amount_minor": 5000000
+                      }
+                    ]
+                  }
+                ]
+              },
+              "kind": "manual"
+            }
+          }
+        ]
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "segments.add_members",
+      "description": "segments.add_members posts the customer IDs to the group and returns the counts; the IDs are never logged",
+      "responses": [
+        {
+          "status": 200,
+          "json": {
+            "object": "group_members_change",
+            "changed": 2,
+            "unchanged": 1,
+            "not_found": 1,
+            "size": null,
+            "size_text": "Fewer than 10",
+            "livemode": false
+          },
+          "headers": {
+            "x-request-id": "req_ok"
+          }
+        }
+      ],
+      "steps": [
+        {
+          "call": "segments.add_members",
+          "args": {
+            "id": "seg_01JCK8Z9V7Q4M2N6P8R0S2T4GR",
+            "customer_ids": [
+              "CUS-1042",
+              "CUS-1043",
+              "CUS-1044",
+              "CUS-404"
+            ]
+          },
+          "expect": {
+            "result": {
+              "object": "group_members_change",
+              "changed": 2,
+              "unchanged": 1,
+              "not_found": 1,
+              "size": null,
+              "size_text": "Fewer than 10"
+            }
+          }
+        }
+      ],
+      "expect": {
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/v1/segments/seg_01JCK8Z9V7Q4M2N6P8R0S2T4GR/members",
+            "query": {},
+            "json": {
+              "customer_ids": [
+                "CUS-1042",
+                "CUS-1043",
+                "CUS-1044",
+                "CUS-404"
+              ]
+            }
+          }
+        ],
+        "logs_exclude": [
+          "CUS-1042",
+          "CUS-1043"
+        ]
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "segments.remove_members",
+      "description": "segments.remove_members posts the customer IDs to /members/remove",
+      "responses": [
+        {
+          "status": 200,
+          "json": {
+            "object": "group_members_change",
+            "changed": 1,
+            "unchanged": 0,
+            "not_found": 0,
+            "size": 14,
+            "size_text": "14 customers now",
+            "livemode": false
+          },
+          "headers": {
+            "x-request-id": "req_ok"
+          }
+        }
+      ],
+      "steps": [
+        {
+          "call": "segments.remove_members",
+          "args": {
+            "id": "seg_01JCK8Z9V7Q4M2N6P8R0S2T4GR",
+            "customer_ids": [
+              "CUS-1042"
+            ]
+          },
+          "expect": {
+            "result": {
+              "changed": 1,
+              "unchanged": 0,
+              "not_found": 0,
+              "size": 14
+            }
+          }
+        }
+      ],
+      "expect": {
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/v1/segments/seg_01JCK8Z9V7Q4M2N6P8R0S2T4GR/members/remove",
+            "query": {},
+            "json": {
+              "customer_ids": [
+                "CUS-1042"
+              ]
+            }
+          }
+        ],
+        "logs_exclude": [
+          "CUS-1042"
+        ]
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "segments.add_members.not_manual",
+      "description": "A rules segment takes no members by hand (409 not_a_manual_group): ConflictError",
+      "client": {
+        "max_retries": 0
+      },
+      "responses": [
+        {
+          "status": 409,
+          "headers": {
+            "x-request-id": "req_01JCK8Z9V7Q4M2N6P8R0S2T4RQ"
+          },
+          "json": {
+            "error": {
+              "type": "conflict",
+              "code": "not_a_manual_group",
+              "message": "This segment follows its rules. Only a manual group takes people added by hand.",
+              "param": null,
+              "request_id": "req_01JCK8Z9V7Q4M2N6P8R0S2T4RQ"
+            }
+          }
+        }
+      ],
+      "steps": [
+        {
+          "call": "segments.add_members",
+          "args": {
+            "id": "seg_01JCK8Z9V7Q4M2N6P8R0S2T4SG",
+            "customer_ids": [
+              "CUS-1042"
+            ]
+          },
+          "expect": {
+            "error": {
+              "class": "ConflictError",
+              "code": "not_a_manual_group",
+              "http_status": 409,
+              "message_excludes": [
+                "CUS-1042"
+              ]
+            }
+          }
+        }
+      ],
+      "expect": {
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/v1/segments/seg_01JCK8Z9V7Q4M2N6P8R0S2T4SG/members"
+          }
+        ],
+        "logs_exclude": [
+          "CUS-1042"
+        ]
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "segments.add_members.empty_segment_id",
+      "description": "segments.add_members: an empty segment_id is refused locally with invalid_argument (param segment_id); nothing is sent",
+      "steps": [
+        {
+          "call": "segments.add_members",
+          "args": {
+            "id": "",
+            "customer_ids": [
+              "CUS-1042"
+            ]
+          },
+          "expect": {
+            "error": {
+              "class": "InvalidRequestError",
+              "code": "invalid_argument",
+              "param": "segment_id",
+              "http_status": null
+            }
+          }
+        }
+      ],
+      "expect": {
+        "requests": []
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "segments.remove_members.empty_segment_id",
+      "description": "segments.remove_members: an empty segment_id is refused locally with invalid_argument (param segment_id); nothing is sent",
+      "steps": [
+        {
+          "call": "segments.remove_members",
+          "args": {
+            "id": "",
+            "customer_ids": [
+              "CUS-1042"
+            ]
+          },
+          "expect": {
+            "error": {
+              "class": "InvalidRequestError",
+              "code": "invalid_argument",
+              "param": "segment_id",
+              "http_status": null
+            }
+          }
+        }
+      ],
+      "expect": {
+        "requests": []
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "segments.add_members.empty_list",
+      "description": "segments.add_members with an empty list is refused locally (invalid_argument, param customer_ids); nothing is sent",
+      "steps": [
+        {
+          "call": "segments.add_members",
+          "args": {
+            "id": "seg_01JCK8Z9V7Q4M2N6P8R0S2T4GR",
+            "customer_ids": []
+          },
+          "expect": {
+            "error": {
+              "class": "InvalidRequestError",
+              "code": "invalid_argument",
+              "param": "customer_ids",
+              "http_status": null
+            }
+          }
+        }
+      ],
+      "expect": {
+        "requests": []
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "segments.remove_members.not_a_list",
+      "description": "segments.remove_members without a list is refused locally (invalid_argument, param customer_ids); nothing is sent",
+      "steps": [
+        {
+          "call": "segments.remove_members",
+          "args": {
+            "id": "seg_01JCK8Z9V7Q4M2N6P8R0S2T4GR",
+            "customer_ids": null
+          },
+          "expect": {
+            "error": {
+              "class": "InvalidRequestError",
+              "code": "invalid_argument",
+              "param": "customer_ids",
+              "http_status": null
+            }
+          }
+        }
+      ],
+      "expect": {
+        "requests": []
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "question_answers.list.paginates",
+      "description": "question_answers.list sends the message and question, follows next_cursor with starting_after and keeps limit",
+      "responses": [
+        {
+          "status": 200,
+          "json": {
+            "object": "list",
+            "data": [
+              {
+                "object": "question_answer",
+                "id": "qan_1",
+                "message_id": "iam_01JCK8Z9V7Q4M2N6P8R0S2T4QM",
+                "question_id": "q_size",
+                "option_ids": [
+                  "opt_m"
+                ],
+                "rating": null,
+                "text": null,
+                "skipped": false,
+                "channel": "inapp",
+                "customer": "ctm_01JCK8Z9V7Q4M2N6P8R0S2T4CT",
+                "customer_id": "CUS-1042",
+                "answered_at": "2026-10-25T09:00:00Z",
+                "livemode": false
+              },
+              {
+                "object": "question_answer",
+                "id": "qan_2",
+                "message_id": "iam_01JCK8Z9V7Q4M2N6P8R0S2T4QM",
+                "question_id": "q_size",
+                "option_ids": [],
+                "rating": null,
+                "text": null,
+                "skipped": true,
+                "channel": "inapp",
+                "customer": null,
+                "customer_id": null,
+                "answered_at": "2026-10-25T09:00:00Z",
+                "livemode": false
+              }
+            ],
+            "has_more": true,
+            "next_cursor": "cur_2"
+          },
+          "headers": {
+            "x-request-id": "req_ok"
+          }
+        },
+        {
+          "status": 200,
+          "json": {
+            "object": "list",
+            "data": [
+              {
+                "object": "question_answer",
+                "id": "qan_3",
+                "message_id": "iam_01JCK8Z9V7Q4M2N6P8R0S2T4QM",
+                "question_id": "q_size",
+                "option_ids": [
+                  "opt_m"
+                ],
+                "rating": null,
+                "text": null,
+                "skipped": false,
+                "channel": "web",
+                "customer": "ctm_01JCK8Z9V7Q4M2N6P8R0S2T4CT",
+                "customer_id": "CUS-1042",
+                "answered_at": "2026-10-25T09:00:00Z",
+                "livemode": false
+              }
+            ],
+            "has_more": false,
+            "next_cursor": null
+          },
+          "headers": {
+            "x-request-id": "req_ok"
+          }
+        }
+      ],
+      "steps": [
+        {
+          "call": "question_answers.list",
+          "args": {
+            "message_id": "iam_01JCK8Z9V7Q4M2N6P8R0S2T4QM",
+            "question_id": "q_size",
+            "limit": 2
+          },
+          "expect": {
+            "result": {
+              "items": [
+                {
+                  "object": "question_answer",
+                  "id": "qan_1",
+                  "option_ids": [
+                    "opt_m"
+                  ],
+                  "customer_id": "CUS-1042"
+                },
+                {
+                  "id": "qan_2",
+                  "skipped": true,
+                  "customer_id": null
+                },
+                {
+                  "id": "qan_3",
+                  "channel": "web"
+                }
+              ]
+            }
+          }
+        }
+      ],
+      "expect": {
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/v1/question-answers",
+            "query": {
+              "message_id": "iam_01JCK8Z9V7Q4M2N6P8R0S2T4QM",
+              "question_id": "q_size",
+              "limit": "2"
+            },
+            "no_body": true
+          },
+          {
+            "method": "GET",
+            "path": "/v1/question-answers",
+            "query": {
+              "message_id": "iam_01JCK8Z9V7Q4M2N6P8R0S2T4QM",
+              "question_id": "q_size",
+              "limit": "2",
+              "starting_after": "cur_2"
+            },
+            "no_body": true
+          }
+        ]
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "question_answers.list.lazy",
+      "description": "question_answers.list is lazy: taking 1 answer makes 1 request",
+      "responses": [
+        {
+          "status": 200,
+          "json": {
+            "object": "list",
+            "data": [
+              {
+                "object": "question_answer",
+                "id": "qan_1",
+                "message_id": "iam_01JCK8Z9V7Q4M2N6P8R0S2T4QM",
+                "question_id": "q_size",
+                "option_ids": [
+                  "opt_m"
+                ],
+                "rating": null,
+                "text": null,
+                "skipped": false,
+                "channel": "inapp",
+                "customer": "ctm_01JCK8Z9V7Q4M2N6P8R0S2T4CT",
+                "customer_id": "CUS-1042",
+                "answered_at": "2026-10-25T09:00:00Z",
+                "livemode": false
+              },
+              {
+                "object": "question_answer",
+                "id": "qan_2",
+                "message_id": "iam_01JCK8Z9V7Q4M2N6P8R0S2T4QM",
+                "question_id": "q_size",
+                "option_ids": [
+                  "opt_m"
+                ],
+                "rating": null,
+                "text": null,
+                "skipped": false,
+                "channel": "inapp",
+                "customer": "ctm_01JCK8Z9V7Q4M2N6P8R0S2T4CT",
+                "customer_id": "CUS-1042",
+                "answered_at": "2026-10-25T09:00:00Z",
+                "livemode": false
+              }
+            ],
+            "has_more": true,
+            "next_cursor": "cur_2"
+          },
+          "headers": {
+            "x-request-id": "req_ok"
+          }
+        }
+      ],
+      "steps": [
+        {
+          "call": "question_answers.list",
+          "args": {
+            "message_id": "iam_01JCK8Z9V7Q4M2N6P8R0S2T4QM",
+            "max_items": 1
+          },
+          "expect": {
+            "result": {
+              "items": [
+                {
+                  "id": "qan_1"
+                }
+              ]
+            }
+          }
+        }
+      ],
+      "expect": {
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/v1/question-answers",
+            "query": {
+              "message_id": "iam_01JCK8Z9V7Q4M2N6P8R0S2T4QM"
+            }
+          }
+        ]
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "question_answers.list_page",
+      "description": "question_answers.list_page returns one page; a rating and a masked text answer come through unchanged",
+      "responses": [
+        {
+          "status": 200,
+          "json": {
+            "object": "list",
+            "data": [
+              {
+                "object": "question_answer",
+                "id": "qan_7",
+                "message_id": "iam_01JCK8Z9V7Q4M2N6P8R0S2T4QM",
+                "question_id": "q_rate",
+                "option_ids": [],
+                "rating": 5,
+                "text": null,
+                "skipped": false,
+                "channel": "inapp",
+                "customer": "ctm_01JCK8Z9V7Q4M2N6P8R0S2T4CT",
+                "customer_id": "CUS-1042",
+                "answered_at": "2026-10-25T09:00:00Z",
+                "livemode": false
+              },
+              {
+                "object": "question_answer",
+                "id": "qan_8",
+                "message_id": "iam_01JCK8Z9V7Q4M2N6P8R0S2T4QM",
+                "question_id": "q_note",
+                "option_ids": [],
+                "rating": null,
+                "text": "Call me on [phone]",
+                "skipped": false,
+                "channel": "inapp",
+                "customer": "ctm_01JCK8Z9V7Q4M2N6P8R0S2T4CT",
+                "customer_id": "CUS-1042",
+                "answered_at": "2026-10-25T09:00:00Z",
+                "livemode": false
+              }
+            ],
+            "has_more": false,
+            "next_cursor": null
+          },
+          "headers": {
+            "x-request-id": "req_ok"
+          }
+        }
+      ],
+      "steps": [
+        {
+          "call": "question_answers.list_page",
+          "args": {
+            "message_id": "iam_01JCK8Z9V7Q4M2N6P8R0S2T4QM",
+            "limit": 50,
+            "starting_after": "cur_6"
+          },
+          "expect": {
+            "result": {
+              "object": "list",
+              "has_more": false,
+              "next_cursor": null,
+              "data": [
+                {
+                  "id": "qan_7",
+                  "rating": 5,
+                  "option_ids": []
+                },
+                {
+                  "id": "qan_8",
+                  "text": "Call me on [phone]"
+                }
+              ]
+            }
+          }
+        }
+      ],
+      "expect": {
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/v1/question-answers",
+            "query": {
+              "message_id": "iam_01JCK8Z9V7Q4M2N6P8R0S2T4QM",
+              "limit": "50",
+              "starting_after": "cur_6"
+            },
+            "no_body": true
+          }
+        ],
+        "logs_exclude": [
+          "Call me on"
+        ]
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "question_answers.list.unavailable",
+      "description": "Question blocks turned off for the organisation is a PermissionError (question_blocks_unavailable)",
+      "client": {
+        "max_retries": 0
+      },
+      "responses": [
+        {
+          "status": 403,
+          "headers": {
+            "x-request-id": "req_01JCK8Z9V7Q4M2N6P8R0S2T4RQ"
+          },
+          "json": {
+            "error": {
+              "type": "permission",
+              "code": "question_blocks_unavailable",
+              "message": "Question blocks are not turned on for this organisation.",
+              "param": null,
+              "request_id": "req_01JCK8Z9V7Q4M2N6P8R0S2T4RQ"
+            }
+          }
+        }
+      ],
+      "steps": [
+        {
+          "call": "question_answers.list_page",
+          "args": {
+            "message_id": "iam_01JCK8Z9V7Q4M2N6P8R0S2T4QM"
+          },
+          "expect": {
+            "error": {
+              "class": "PermissionError",
+              "code": "question_blocks_unavailable",
+              "http_status": 403
+            }
+          }
+        }
+      ],
+      "expect": {
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/v1/question-answers",
+            "query": {
+              "message_id": "iam_01JCK8Z9V7Q4M2N6P8R0S2T4QM"
+            }
+          }
+        ]
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "question_answers.list_page.empty_message_id",
+      "description": "question_answers.list_page: an empty message_id is refused locally with invalid_argument (param message_id); nothing is sent",
+      "steps": [
+        {
+          "call": "question_answers.list_page",
+          "args": {
+            "message_id": ""
+          },
+          "expect": {
+            "error": {
+              "class": "InvalidRequestError",
+              "code": "invalid_argument",
+              "param": "message_id",
+              "http_status": null
+            }
+          }
+        }
+      ],
+      "expect": {
+        "requests": []
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "question_answers.lookup",
+      "description": "question_answers.lookup posts the customer ID in the body (never in the URL) with the message and limit",
+      "responses": [
+        {
+          "status": 200,
+          "json": {
+            "object": "list",
+            "data": [
+              {
+                "object": "question_answer",
+                "id": "qan_1",
+                "message_id": "iam_01JCK8Z9V7Q4M2N6P8R0S2T4QM",
+                "question_id": "q_size",
+                "option_ids": [
+                  "opt_m"
+                ],
+                "rating": null,
+                "text": null,
+                "skipped": false,
+                "channel": "inapp",
+                "customer": "ctm_01JCK8Z9V7Q4M2N6P8R0S2T4CT",
+                "customer_id": "CUS-1042",
+                "answered_at": "2026-10-25T09:00:00Z",
+                "livemode": false
+              }
+            ],
+            "has_more": false,
+            "next_cursor": null
+          },
+          "headers": {
+            "x-request-id": "req_ok"
+          }
+        }
+      ],
+      "steps": [
+        {
+          "call": "question_answers.lookup",
+          "args": {
+            "customer_id": "CUS-1042",
+            "message_id": "iam_01JCK8Z9V7Q4M2N6P8R0S2T4QM",
+            "limit": 20
+          },
+          "expect": {
+            "result": {
+              "object": "list",
+              "has_more": false,
+              "data": [
+                {
+                  "id": "qan_1",
+                  "customer_id": "CUS-1042"
+                }
+              ]
+            }
+          }
+        }
+      ],
+      "expect": {
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/v1/question-answers/lookup",
+            "query": {},
+            "json": {
+              "customer_id": "CUS-1042",
+              "message_id": "iam_01JCK8Z9V7Q4M2N6P8R0S2T4QM",
+              "limit": 20
+            }
+          }
+        ],
+        "logs_exclude": [
+          "CUS-1042"
+        ]
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "question_answers.lookup.private_mode",
+      "description": "Looking up a customer in private mode is an InvalidRequestError (private_mode)",
+      "client": {
+        "max_retries": 0
+      },
+      "responses": [
+        {
+          "status": 422,
+          "headers": {
+            "x-request-id": "req_01JCK8Z9V7Q4M2N6P8R0S2T4RQ"
+          },
+          "json": {
+            "error": {
+              "type": "invalid_request",
+              "code": "private_mode",
+              "message": "Customer IDs aren't kept in private mode (visitor level only).",
+              "param": "customer_id",
+              "request_id": "req_01JCK8Z9V7Q4M2N6P8R0S2T4RQ"
+            }
+          }
+        }
+      ],
+      "steps": [
+        {
+          "call": "question_answers.lookup",
+          "args": {
+            "customer_id": "CUS-1042"
+          },
+          "expect": {
+            "error": {
+              "class": "InvalidRequestError",
+              "code": "private_mode",
+              "http_status": 422,
+              "message_excludes": [
+                "CUS-1042"
+              ]
+            }
+          }
+        }
+      ],
+      "expect": {
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/v1/question-answers/lookup",
+            "json": {
+              "customer_id": "CUS-1042"
+            }
+          }
+        ],
+        "logs_exclude": [
+          "CUS-1042"
+        ]
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "question_answers.lookup.empty_customer_id",
+      "description": "question_answers.lookup: an empty customer_id is refused locally with invalid_argument (param customer_id); nothing is sent",
+      "steps": [
+        {
+          "call": "question_answers.lookup",
+          "args": {
+            "customer_id": ""
+          },
+          "expect": {
+            "error": {
+              "class": "InvalidRequestError",
+              "code": "invalid_argument",
+              "param": "customer_id",
+              "http_status": null
+            }
+          }
+        }
+      ],
+      "expect": {
+        "requests": []
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "question_answers.summary",
+      "description": "question_answers.summary gives the results per question: nulls for groups under 10, withheld numbers and the anonymous totals",
+      "responses": [
+        {
+          "status": 200,
+          "json": {
+            "object": "question_summary",
+            "message_id": "iam_01JCK8Z9V7Q4M2N6P8R0S2T4QM",
+            "people": 240,
+            "people_text": "240",
+            "questions": [
+              {
+                "question_id": "q_size",
+                "responses": 220,
+                "responses_text": "220",
+                "responses_withheld": false,
+                "skipped": 20,
+                "options": [
+                  {
+                    "option_id": "opt_s",
+                    "count": 120,
+                    "count_text": "120",
+                    "share": 0.545,
+                    "withheld": false
+                  },
+                  {
+                    "option_id": "opt_m",
+                    "count": 100,
+                    "count_text": "100",
+                    "share": 0.455,
+                    "withheld": false
+                  },
+                  {
+                    "option_id": "opt_l",
+                    "count": null,
+                    "count_text": "Fewer than 10",
+                    "share": null,
+                    "withheld": false
+                  }
+                ],
+                "average_rating": null,
+                "ratings": [],
+                "text_answers": null,
+                "anonymous": {
+                  "responses": 30,
+                  "responses_text": "30",
+                  "responses_withheld": false,
+                  "skipped": null,
+                  "options": [
+                    {
+                      "option_id": "opt_s",
+                      "count": 18,
+                      "count_text": "18",
+                      "share": 0.6,
+                      "withheld": false
+                    },
+                    {
+                      "option_id": "opt_m",
+                      "count": 12,
+                      "count_text": "12",
+                      "share": 0.4,
+                      "withheld": false
+                    }
+                  ],
+                  "ratings": []
+                }
+              },
+              {
+                "question_id": "q_rate",
+                "responses": 200,
+                "responses_text": "200",
+                "responses_withheld": false,
+                "skipped": null,
+                "options": [],
+                "average_rating": 4.2,
+                "ratings": [
+                  {
+                    "option_id": "5",
+                    "count": 110,
+                    "count_text": "110",
+                    "share": 0.55,
+                    "withheld": false
+                  },
+                  {
+                    "option_id": "4",
+                    "count": 60,
+                    "count_text": "60",
+                    "share": 0.3,
+                    "withheld": false
+                  },
+                  {
+                    "option_id": "3",
+                    "count": null,
+                    "count_text": "Hidden",
+                    "share": null,
+                    "withheld": true
+                  }
+                ],
+                "text_answers": null,
+                "anonymous": {
+                  "responses": null,
+                  "responses_text": "Fewer than 10",
+                  "responses_withheld": false,
+                  "skipped": null,
+                  "options": [],
+                  "ratings": []
+                }
+              }
+            ],
+            "anonymous_reveals": null,
+            "livemode": false
+          },
+          "headers": {
+            "x-request-id": "req_ok"
+          }
+        }
+      ],
+      "steps": [
+        {
+          "call": "question_answers.summary",
+          "args": {
+            "message_id": "iam_01JCK8Z9V7Q4M2N6P8R0S2T4QM"
+          },
+          "expect": {
+            "result": {
+              "object": "question_summary",
+              "message_id": "iam_01JCK8Z9V7Q4M2N6P8R0S2T4QM",
+              "people": 240,
+              "anonymous_reveals": null,
+              "questions": [
+                {
+                  "question_id": "q_size",
+                  "responses": 220,
+                  "options": [
+                    {
+                      "option_id": "opt_s",
+                      "count": 120,
+                      "share": 0.545
+                    },
+                    {
+                      "option_id": "opt_m"
+                    },
+                    {
+                      "option_id": "opt_l",
+                      "count": null,
+                      "count_text": "Fewer than 10",
+                      "share": null
+                    }
+                  ],
+                  "anonymous": {
+                    "responses": 30,
+                    "skipped": null
+                  }
+                },
+                {
+                  "question_id": "q_rate",
+                  "skipped": null,
+                  "average_rating": 4.2,
+                  "ratings": [
+                    {
+                      "option_id": "5",
+                      "count": 110
+                    },
+                    {
+                      "option_id": "4"
+                    },
+                    {
+                      "option_id": "3",
+                      "count": null,
+                      "count_text": "Hidden",
+                      "withheld": true
+                    }
+                  ],
+                  "anonymous": {
+                    "responses": null,
+                    "responses_text": "Fewer than 10"
+                  }
+                }
+              ]
+            }
+          }
+        }
+      ],
+      "expect": {
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/v1/question-answers/summary",
+            "query": {
+              "message_id": "iam_01JCK8Z9V7Q4M2N6P8R0S2T4QM"
+            },
+            "no_body": true
+          }
+        ]
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "question_answers.summary.empty_message_id",
+      "description": "question_answers.summary: an empty message_id is refused locally with invalid_argument (param message_id); nothing is sent",
+      "steps": [
+        {
+          "call": "question_answers.summary",
+          "args": {
+            "message_id": ""
+          },
+          "expect": {
+            "error": {
+              "class": "InvalidRequestError",
+              "code": "invalid_argument",
+              "param": "message_id",
+              "http_status": null
+            }
+          }
+        }
+      ],
+      "expect": {
+        "requests": []
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "question_answers.export",
+      "description": "question_answers.export returns the CSV text unchanged and never logs it",
+      "responses": [
+        {
+          "status": 200,
+          "headers": {
+            "x-request-id": "req_ok",
+            "content-type": "text/csv; charset=utf-8",
+            "content-disposition": "attachment; filename=\"export.csv\""
+          },
+          "body_text": "answered_at,question_id,option_ids,rating,text,customer_id\r\n2026-10-25T09:00:00Z,q_size,opt_m,,,CUS-1042\r\n"
+        }
+      ],
+      "steps": [
+        {
+          "call": "question_answers.export",
+          "args": {
+            "message_id": "iam_01JCK8Z9V7Q4M2N6P8R0S2T4QM"
+          },
+          "expect": {
+            "result": {
+              "value": "answered_at,question_id,option_ids,rating,text,customer_id\r\n2026-10-25T09:00:00Z,q_size,opt_m,,,CUS-1042\r\n"
+            }
+          }
+        }
+      ],
+      "expect": {
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/v1/question-answers/export",
+            "query": {
+              "message_id": "iam_01JCK8Z9V7Q4M2N6P8R0S2T4QM"
+            },
+            "no_body": true
+          }
+        ],
+        "logs_exclude": [
+          "CUS-1042",
+          "q_size,opt_m"
+        ]
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "question_answers.export.empty_message_id",
+      "description": "question_answers.export: an empty message_id is refused locally with invalid_argument (param message_id); nothing is sent",
+      "steps": [
+        {
+          "call": "question_answers.export",
+          "args": {
+            "message_id": ""
+          },
+          "expect": {
+            "error": {
+              "class": "InvalidRequestError",
+              "code": "invalid_argument",
+              "param": "message_id",
+              "http_status": null
+            }
+          }
+        }
+      ],
+      "expect": {
+        "requests": []
+      },
+      "now_ms": 1793016000000
+    }
+  ]
+}
