@@ -29330,6 +29330,384 @@
         }
       }
     },
+    "/v1/apps/{app_id}/push-sending": {
+      "get": {
+        "tags": [
+          "Push Sending"
+        ],
+        "summary": "Get Push Sending Status",
+        "operationId": "Get_Push_Sending_Status_v1_apps__app_id__push_sending_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "app_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "App Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PushSendingStatusResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation error (also `reserved_domain`, `invalid_url`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request (invalid parameters, mode mismatch, ...)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, invalid or expired credentials",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Missing scope, role, feature or plan (e.g. `insufficient_scope`, `feature_disabled`, `plan_upgrade_required` with `required_plan`, `plan_limit_reached`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Resource not found (or not visible to the caller)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict (duplicate, state conflict, idempotency key reuse; `slug_conflict`, `domain_in_use`, `domain_has_links`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limited (see `Retry-After`); `usage_limit_reached` when a plan meter is used up",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "x-clikgate-auth": "api_key",
+        "x-audience": "public",
+        "x-clikgate-scopes": {
+          "all_of": [
+            "apps:read"
+          ]
+        }
+      }
+    },
+    "/v1/flows/{flow_id}/push-results": {
+      "get": {
+        "tags": [
+          "Flows"
+        ],
+        "summary": "List Flow Push Results",
+        "operationId": "List_Flow_Push_Results_v1_flows__flow_id__push_results_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "flow_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Flow Id"
+            }
+          },
+          {
+            "name": "step_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 40
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Step Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PushStepResultsResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation error (also `reserved_domain`, `invalid_url`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request (invalid parameters, mode mismatch, ...)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, invalid or expired credentials",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Missing scope, role, feature or plan (e.g. `insufficient_scope`, `feature_disabled`, `plan_upgrade_required` with `required_plan`, `plan_limit_reached`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Resource not found (or not visible to the caller)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict (duplicate, state conflict, idempotency key reuse; `slug_conflict`, `domain_in_use`, `domain_has_links`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limited (see `Retry-After`); `usage_limit_reached` when a plan meter is used up",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "x-clikgate-auth": "api_key",
+        "x-audience": "public",
+        "x-clikgate-scopes": {
+          "all_of": [
+            "flows:read"
+          ]
+        }
+      }
+    },
+    "/v1/sdk/push/opened": {
+      "post": {
+        "tags": [
+          "SDK protocol: SDK"
+        ],
+        "summary": "Sdk Push Opened",
+        "operationId": "SDK_Push_Opened_v1_sdk_push_opened_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PushOpenedSchema"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OkResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation error (also `reserved_domain`, `invalid_url`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request (invalid parameters, mode mismatch, ...)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, invalid or expired credentials",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Missing scope, role, feature or plan (e.g. `insufficient_scope`, `feature_disabled`, `plan_upgrade_required` with `required_plan`, `plan_limit_reached`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Resource not found (or not visible to the caller)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict (duplicate, state conflict, idempotency key reuse; `slug_conflict`, `domain_in_use`, `domain_has_links`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limited (see `Retry-After`); `usage_limit_reached` when a plan meter is used up",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "x-clikgate-auth": "sdk_key",
+        "x-audience": "sdk"
+      }
+    },
     "/v1/analytics/uninstalls": {
       "get": {
         "tags": [
@@ -151297,6 +151675,9 @@
                   "$ref": "#/components/schemas/GoToFlowStepSchema"
                 },
                 {
+                  "$ref": "#/components/schemas/SendPushStepSchema"
+                },
+                {
                   "$ref": "#/components/schemas/EndStepSchema"
                 }
               ],
@@ -151311,6 +151692,7 @@
                   "go_to_flow": "#/components/schemas/GoToFlowStepSchema",
                   "notify_team": "#/components/schemas/NotifyTeamStepSchema",
                   "remove_from_group": "#/components/schemas/GroupStepSchema",
+                  "send_push": "#/components/schemas/SendPushStepSchema",
                   "show_inapp_message": "#/components/schemas/ShowInAppMessageStepSchema",
                   "show_website_message": "#/components/schemas/ShowWebsiteMessageStepSchema",
                   "split": "#/components/schemas/SplitStepSchema",
@@ -151481,6 +151863,9 @@
                   "$ref": "#/components/schemas/GoToFlowStepSchema"
                 },
                 {
+                  "$ref": "#/components/schemas/SendPushStepSchema"
+                },
+                {
                   "$ref": "#/components/schemas/EndStepSchema"
                 }
               ],
@@ -151495,6 +151880,7 @@
                   "go_to_flow": "#/components/schemas/GoToFlowStepSchema",
                   "notify_team": "#/components/schemas/NotifyTeamStepSchema",
                   "remove_from_group": "#/components/schemas/GroupStepSchema",
+                  "send_push": "#/components/schemas/SendPushStepSchema",
                   "show_inapp_message": "#/components/schemas/ShowInAppMessageStepSchema",
                   "show_website_message": "#/components/schemas/ShowWebsiteMessageStepSchema",
                   "split": "#/components/schemas/SplitStepSchema",
@@ -151600,11 +151986,21 @@
                 "type": "null"
               }
             ]
+          },
+          "push": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ChannelLimitSchema"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "type": "object",
         "title": "FlowLimitsSchema",
-        "description": "Frequency limits per person. Phase 1 channels only."
+        "description": "Frequency limits per person: all channels, in-app, website messages and push (Clikgate-sent, default 2 a day)."
       },
       "FlowListItemResponse": {
         "properties": {
@@ -180913,6 +181309,79 @@
         ],
         "title": "PushCredentialListResponse"
       },
+      "PushCredentialState": {
+        "properties": {
+          "provider": {
+            "type": "string",
+            "enum": [
+              "apns",
+              "fcm"
+            ],
+            "title": "Provider"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status",
+            "description": "untested, valid or invalid."
+          }
+        },
+        "type": "object",
+        "required": [
+          "provider",
+          "status"
+        ],
+        "title": "PushCredentialState"
+      },
+      "PushDeliveryCounts": {
+        "properties": {
+          "delivered": {
+            "type": "integer",
+            "title": "Delivered",
+            "description": "Accepted by Apple or Google for the device."
+          },
+          "failed": {
+            "type": "integer",
+            "title": "Failed"
+          },
+          "pending": {
+            "type": "integer",
+            "title": "Pending",
+            "description": "Waiting for a retry."
+          },
+          "opened": {
+            "type": "integer",
+            "title": "Opened",
+            "description": "Opened, as reported by the app through Engage."
+          }
+        },
+        "type": "object",
+        "required": [
+          "delivered",
+          "failed",
+          "pending",
+          "opened"
+        ],
+        "title": "PushDeliveryCounts"
+      },
+      "PushOpenedSchema": {
+        "properties": {
+          "delivery_id": {
+            "type": "string",
+            "pattern": "^pdl_[0-9A-Z]{26}$",
+            "title": "Delivery Id"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "delivery_id"
+        ],
+        "title": "PushOpenedSchema",
+        "description": "POST /v1/sdk/push/opened: the app opened a push Clikgate sent (`cg.d` of the payload).",
+        "example": {
+          "delivery_id": "pdl_01JABCDEFGHJKMNPQRSTVWXYZ0"
+        }
+      },
       "PushProvider": {
         "type": "string",
         "enum": [
@@ -180920,6 +181389,170 @@
           "fcm"
         ],
         "title": "PushProvider"
+      },
+      "PushSendingStatusResponse": {
+        "properties": {
+          "object": {
+            "type": "string",
+            "const": "push_sending_status",
+            "title": "Object",
+            "default": "push_sending_status"
+          },
+          "app_id": {
+            "type": "string",
+            "title": "App Id"
+          },
+          "clikgate_sends": {
+            "type": "boolean",
+            "title": "Clikgate Sends",
+            "description": "Clikgate sends this app's flow push messages with its uploaded keys."
+          },
+          "uninstall_checks": {
+            "type": "boolean",
+            "title": "Uninstall Checks",
+            "description": "Clikgate sends silent pushes with the same keys to check for uninstalls."
+          },
+          "credentials": {
+            "items": {
+              "$ref": "#/components/schemas/PushCredentialState"
+            },
+            "type": "array",
+            "title": "Credentials"
+          },
+          "can_turn_on": {
+            "type": "boolean",
+            "title": "Can Turn On",
+            "description": "The app has push keys for this mode that aren't marked invalid."
+          },
+          "devices_with_token": {
+            "type": "integer",
+            "title": "Devices With Token"
+          },
+          "tokens_delete_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tokens Delete At",
+            "description": "When stored device tokens are deleted (30 days after both switches went off); null while one is on."
+          },
+          "last_7_days": {
+            "$ref": "#/components/schemas/PushDeliveryCounts"
+          },
+          "livemode": {
+            "type": "boolean",
+            "title": "Livemode",
+            "description": "true for live-environment data, false for test mode."
+          }
+        },
+        "type": "object",
+        "required": [
+          "app_id",
+          "clikgate_sends",
+          "uninstall_checks",
+          "credentials",
+          "can_turn_on",
+          "devices_with_token",
+          "tokens_delete_at",
+          "last_7_days",
+          "livemode"
+        ],
+        "title": "PushSendingStatusResponse",
+        "description": "The app's Push credentials card: one key upload, two switches.",
+        "example": {
+          "app_id": "app_01JABCDEFGHJKMNPQRSTVWXYZ0",
+          "can_turn_on": true,
+          "clikgate_sends": true,
+          "credentials": [
+            {
+              "provider": "fcm",
+              "status": "valid"
+            }
+          ],
+          "devices_with_token": 1204,
+          "last_7_days": {
+            "delivered": 3810,
+            "failed": 22,
+            "opened": 402,
+            "pending": 0
+          },
+          "object": "push_sending_status",
+          "uninstall_checks": false
+        }
+      },
+      "PushStepResult": {
+        "properties": {
+          "step_id": {
+            "type": "string",
+            "title": "Step Id"
+          },
+          "delivered": {
+            "type": "integer",
+            "title": "Delivered"
+          },
+          "failed": {
+            "type": "integer",
+            "title": "Failed"
+          },
+          "pending": {
+            "type": "integer",
+            "title": "Pending"
+          },
+          "opened": {
+            "type": "integer",
+            "title": "Opened"
+          },
+          "failed_by_reason": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "type": "object",
+            "title": "Failed By Reason",
+            "description": "unregistered, bad_token, credentials_rejected, provider_error, no_credentials."
+          }
+        },
+        "type": "object",
+        "required": [
+          "step_id",
+          "delivered",
+          "failed",
+          "pending",
+          "opened",
+          "failed_by_reason"
+        ],
+        "title": "PushStepResult"
+      },
+      "PushStepResultsResponse": {
+        "properties": {
+          "object": {
+            "type": "string",
+            "const": "list",
+            "title": "Object",
+            "default": "list"
+          },
+          "flow_id": {
+            "type": "string",
+            "title": "Flow Id"
+          },
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/PushStepResult"
+            },
+            "type": "array",
+            "title": "Data"
+          }
+        },
+        "type": "object",
+        "required": [
+          "flow_id",
+          "data"
+        ],
+        "title": "PushStepResultsResponse"
       },
       "PushTestResultResponse": {
         "properties": {
@@ -181008,6 +181641,34 @@
               }
             ]
           },
+          "notifications": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "allowed",
+                  "provisional",
+                  "denied"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Notifications"
+          },
+          "opt_out": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Opt Out",
+            "description": "The person turned off marketing push in the app."
+          },
           "consent": {
             "anyOf": [
               {
@@ -181048,6 +181709,34 @@
                 "type": "null"
               }
             ]
+          },
+          "notifications": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "allowed",
+                  "provisional",
+                  "denied"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Notifications"
+          },
+          "opt_out": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Opt Out",
+            "description": "The person turned off marketing push in the app."
           }
         },
         "additionalProperties": false,
@@ -192237,6 +192926,138 @@
           "email": "it@acme.com",
           "note": "For the marketing short links."
         }
+      },
+      "SendPushStepSchema": {
+        "properties": {
+          "id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^stp_[0-9A-Za-z]{26}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Id",
+            "description": "Made by the API when left out."
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 80
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "next": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "type": "object",
+            "title": "Next",
+            "description": "Way-out name \u2192 the next step's ID (null only in a draft)."
+          },
+          "type": {
+            "type": "string",
+            "const": "send_push",
+            "title": "Type"
+          },
+          "app_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "App Id"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 65
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title"
+          },
+          "body": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 240
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Body"
+          },
+          "image_url": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 2000
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Image Url",
+            "description": "https only."
+          },
+          "deep_link": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 2000
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Deep Link",
+            "description": "An https address or an app link."
+          },
+          "respect_quiet_hours": {
+            "type": "boolean",
+            "title": "Respect Quiet Hours",
+            "description": "Hold the push until quiet hours end (default on).",
+            "default": true
+          },
+          "on_limit": {
+            "type": "string",
+            "enum": [
+              "skip",
+              "wait"
+            ],
+            "title": "On Limit",
+            "description": "When a frequency limit stops it: skip, or wait (3 days at most).",
+            "default": "skip"
+          }
+        },
+        "type": "object",
+        "required": [
+          "type"
+        ],
+        "title": "SendPushStepSchema",
+        "description": "Release 4: a push to the person's devices on one app, sent by Clikgate with the app's uploaded keys (the app's\n`push_sending.clikgate_sends` must be on to publish). Frequency limits, quiet hours, the person's push opt-out\nand the organisation's daily push cap apply."
       },
       "SendStatus": {
         "type": "string",
@@ -204213,6 +205034,18 @@
               }
             ],
             "title": "Uninstall Tracking"
+          },
+          "push_sending": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Push Sending"
           },
           "conversion_value_schema_id": {
             "anyOf": [
@@ -230202,6 +231035,12 @@
       "name": "Referrals"
     },
     {
+      "name": "Push Sending"
+    },
+    {
+      "name": "Flows"
+    },
+    {
       "name": "Inbound"
     },
     {
@@ -230367,9 +231206,6 @@
       "name": "Question answers"
     },
     {
-      "name": "Flows"
-    },
-    {
       "name": "Website Messages"
     },
     {
@@ -230446,6 +231282,8 @@
         "Challenges",
         "WhatsApp",
         "Referrals",
+        "Push Sending",
+        "Flows",
         "Inbound",
         "Abuse",
         "Public",
@@ -230501,7 +231339,6 @@
         "Customer Trail",
         "Segments",
         "Question answers",
-        "Flows",
         "Website Messages",
         "Discount code lists",
         "Customer imports"
