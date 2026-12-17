@@ -13,6 +13,8 @@ All notable changes to this package. The format follows [Keep a Changelog](https
 - **Added:** an install's `uninstall_source` (`clikgate_push` or `server_report`).
 - **Added:** `clikgate.carts.report_events(customer_id=..., click_id=..., consent=..., events=[...])` (also on `AsyncClikgate`): cart events from your server (`add_to_cart`, `remove_from_cart`, `cart_viewed`, `checkout_started`; events `{event_id, type, product_id?, quantity?, unit_amount_minor?, currency?, occurred_at?}`), returning `CartEventsResult` (`accepted`, `duplicates`, `dropped`, `not_stored`). No events is `invalid_argument` before anything is sent. The customer ID is never logged.
 - **Added:** `TypedDict`s `PushResultOutcome`, `PushResults`, `UninstallCheckRequest`, `UninstallCheckInstallation` and `CartEventsResult`.
+- **Added:** `clikgate.installations.get_uninstall_tracking(app_id)` (`UninstallTrackingStatus`) and `update_uninstall_tracking(app_id, enabled=..., server_reports=..., server_check_requests=..., clikgate_push=...)` (`clikgate_push` is `"on"`, `"off"` or `"follow_keys"`: on while the app has push keys; only the settings you give change; returns the stored `UninstallTrackingSettings`), also on `AsyncClikgate`. No setting, or another `clikgate_push`, is `invalid_argument` before anything is sent.
+- **Added:** an install's `uninstall_source` can also be `clikgate_message_push` (an "unregistered" answer to a flow push Clikgate sent for you).
 - **Changed:** the generated `api` layer follows the current public API (push results, uninstall check requests and server cart events).
 
 ### Flows, website messages, discount codes and customer imports

@@ -491,6 +491,10 @@ if (request) {
   console.log(results.map((r) => r.outcome));   // applied, duplicate, stale, unknown_installation, route_off
 }
 const checked = await clikgate.installations.getCheckRequest('ucr_01J…');   // status, answered_count, installations
+
+// Turn the routes on or off for one app (only what you give changes), and see what arrived
+await clikgate.installations.updateUninstallTracking(appId, { enabled: true, serverReports: true, serverCheckRequests: true, clikgatePush: 'off' });
+const tracking = await clikgate.installations.getUninstallTracking(appId);   // routes, last_report_at, answer_rate_7d
 ```
 
 - `reportUninstalled`, `reportStillInstalled` and `reportNoPushToken(installationId, { appId, checkRequestId? })` send

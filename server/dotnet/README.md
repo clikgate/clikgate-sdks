@@ -411,6 +411,10 @@ if (ev.AsUninstallCheckRequest() is { } request)   // installation.uninstall_che
     foreach (var r in results.Results) Console.WriteLine(r.Outcome);   // applied, duplicate, stale, unknown_installation, route_off
 }
 var checkedRequest = await clikgate.Installations.GetCheckRequestAsync("ucr_01J…");   // Status, AnsweredCount, Installations
+
+// Turn the routes on or off for one app (only what you set changes), and see what arrived
+await clikgate.Installations.UpdateUninstallTrackingAsync(appId, new UpdateUninstallTrackingParams { Enabled = true, ServerReports = true, ServerCheckRequests = true, ClikgatePush = ClikgatePushChoice.Off });
+var tracking = await clikgate.Installations.GetUninstallTrackingAsync(appId);   // Routes, LastReportAt, AnswerRate7d
 ```
 
 - `ReportUninstalledAsync`, `ReportStillInstalledAsync` and `ReportNoPushTokenAsync(installationId, new ReportPushResultParams { AppId = …, CheckRequestId = … })`

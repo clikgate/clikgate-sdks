@@ -13,6 +13,8 @@ All notable changes to these packages, which are released together. The format f
 - **Added:** `Install.UninstallSource` (`clikgate_push` or `server_report`).
 - **Added:** `client.Carts.ReportEventsAsync(ReportCartEventsParams)`: cart events from your server (`CustomerId` or `ClickId`, `Consent`, and `Events` of `CartEvent` records: `EventId`, `Type` (`add_to_cart`, `remove_from_cart`, `cart_viewed`, `checkout_started`), and optionally `ProductId`, `Quantity`, `UnitAmountMinor`, `Currency`, `OccurredAt`), returning `CartEventsResult` (`Accepted`, `Duplicates`, `Dropped`, `NotStored`). No events is `invalid_argument` before anything is sent; in private mode the API refuses `CustomerId` (`PrivateModeFieldRejectedException`). The customer ID is never logged.
 - **Changed:** `client.Api` is regenerated from the current API: push results, uninstall check requests and server cart events.
+- **Added:** `clikgate.Installations.GetUninstallTrackingAsync(appId)` (`UninstallTrackingStatus`) and `UpdateUninstallTrackingAsync(appId, new UpdateUninstallTrackingParams { Enabled, ServerReports, ServerCheckRequests, ClikgatePush })` (`ClikgatePush` is `ClikgatePushChoice.On`, `Off` or `FollowKeys`; only the settings you set change; returns the stored `UninstallTrackingSettings`). No setting, or another `ClikgatePush`, is `invalid_argument` before anything is sent.
+- **Added:** an install's `uninstall_source` can also be `clikgate_message_push` (an "unregistered" answer to a flow push Clikgate sent for you).
 
 ### Flows, website messages, discount code lists and customer imports
 

@@ -347,6 +347,10 @@ if (null !== $request) {
     foreach ($results->results as $r) { echo $r->outcome, "\n"; }   // applied, duplicate, stale, unknown_installation, route_off
 }
 $checked = $clikgate->installations->getCheckRequest('ucr_01J…');   // status, answeredCount, installations
+
+// Turn the routes on or off for one app (only what you give changes), and see what arrived
+$clikgate->installations->updateUninstallTracking($appId, ['enabled' => true, 'serverReports' => true, 'serverCheckRequests' => true, 'clikgatePush' => 'off']);
+$tracking = $clikgate->installations->getUninstallTracking($appId);   // routes, lastReportAt, answerRate7d
 ```
 
 - `reportUninstalled`, `reportStillInstalled` and `reportNoPushToken($installationId, ['appId' => …, 'checkRequestId' => …])`

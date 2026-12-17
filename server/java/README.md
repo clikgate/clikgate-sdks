@@ -444,6 +444,12 @@ if (request != null) {
   PushResults results = clikgate.installations().reportPushResults(items);   // each getOutcome(): applied, duplicate, stale, unknown_installation, route_off
 }
 UninstallCheckRequest checked = clikgate.installations().getCheckRequest("ucr_01J…");   // getStatus(), getAnsweredCount(), getInstallations()
+
+// Turn the routes on or off for one app (only what you set changes), and see what arrived
+clikgate.installations().updateUninstallTracking(appId, UpdateUninstallTrackingParams.builder()
+    .enabled(true).serverReports(true).serverCheckRequests(true)
+    .clikgatePush(UpdateUninstallTrackingParams.CLIKGATE_PUSH_OFF).build());
+UninstallTrackingStatus tracking = clikgate.installations().getUninstallTracking(appId);   // getRoutes(), getLastReportAt()
 ```
 
 - `reportUninstalled`, `reportStillInstalled` and `reportNoPushToken(installationId, ReportPushResultParams)` send one

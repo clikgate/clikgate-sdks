@@ -400,6 +400,10 @@ if request is not None:
     ])["results"]
     print([r["outcome"] for r in results])   # applied, duplicate, stale, unknown_installation, route_off
 checked = clikgate.installations.get_check_request("ucr_01J…")   # status, answered_count, installations
+
+# Turn the routes on or off for one app (only what you give changes), and see what arrived
+clikgate.installations.update_uninstall_tracking(app_id, enabled=True, server_reports=True, server_check_requests=True, clikgate_push="off")
+tracking = clikgate.installations.get_uninstall_tracking(app_id)   # routes, last_report_at, answer_rate_7d
 ```
 
 - `report_uninstalled`, `report_still_installed` and `report_no_push_token(installation_id, app_id=…,
