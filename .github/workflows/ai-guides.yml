@@ -11,9 +11,9 @@ name: ai-guides
 on:
   push:
     branches: [main]
-    paths: ["ai-guides/**", "server/node/src/**", ".github/workflows/ai-guides.yml"]
+    paths: ["ai-guides/**", "server/node/src/**", "server/go/**", ".github/workflows/ai-guides.yml"]
   pull_request:
-    paths: ["ai-guides/**", "server/node/src/**", ".github/workflows/ai-guides.yml"]
+    paths: ["ai-guides/**", "server/node/src/**", "server/go/**", ".github/workflows/ai-guides.yml"]
   schedule:
     - cron: "17 6 * * 1"
   workflow_dispatch:
@@ -84,6 +84,10 @@ jobs:
       - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
         with:
           channel: stable
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: server/go/go.mod
+          cache: false
       - name: Build @clikgate/node (declarations for api-surface.md and the ts blocks)
         run: npm ci && npm run build
         working-directory: server/node
@@ -103,7 +107,7 @@ jobs:
           echo "CLIKGATE_ANDROID_CLASSES=$RUNNER_TEMP/aar/classes.jar" >> "$GITHUB_ENV"
       - name: Compile the checked code blocks
         # Swift is syntax-checked only (no Mac in CI); the typecheck runs locally with --swift-typecheck.
-        run: node ai-guides/scripts/check-code-blocks.mjs --mobile mobile-sdk --require ts,swift,dart,kotlin
+        run: node ai-guides/scripts/check-code-blocks.mjs --mobile mobile-sdk --require ts,swift,dart,kotlin,go
 
   publish:
     # On an SDK release: copy the resolved skill to the public skills repository.

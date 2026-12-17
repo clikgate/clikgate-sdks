@@ -2,15 +2,15 @@
 # regenerate from the vendored openapi.json with the pinned OpenAPI Generator and fail if the committed output
 # differs, or if a file is no longer generated. To update after the backend
 # changes: node server/codegen/generate.mjs --from <path to the backend repository>, then commit. Covers every configured
-# language (Node, Python, PHP, Java, .NET).
+# language (Node, Python, PHP, Java, .NET, Go). Go is checked with gofmt as well.
 name: server-codegen
 
 on:
   push:
     branches: [main]
-    paths: ["server/openapi/**", "server/codegen/**", "server/node/src/generated/**", "server/python/src/clikgate/api.py", "server/php/src/Generated/**", "server/java/clikgate-java/src/main/java/com/clikgate/api/**", "server/dotnet/src/Clikgate/Api/**", "server/node/src/enums.ts", "server/python/src/clikgate/_enums.py", "server/php/src/Enum/**", "server/java/clikgate-java/src/main/java/com/clikgate/model/GoalKind.java", "server/java/clikgate-java/src/main/java/com/clikgate/model/GoalStatus.java", "server/java/clikgate-java/src/main/java/com/clikgate/model/Provider.java", "server/dotnet/src/Clikgate/Enums.cs", ".github/workflows/server-codegen.yml"]
+    paths: ["server/openapi/**", "server/codegen/**", "server/node/src/generated/**", "server/python/src/clikgate/api.py", "server/php/src/Generated/**", "server/java/clikgate-java/src/main/java/com/clikgate/api/**", "server/dotnet/src/Clikgate/Api/**", "server/node/src/enums.ts", "server/python/src/clikgate/_enums.py", "server/php/src/Enum/**", "server/java/clikgate-java/src/main/java/com/clikgate/model/GoalKind.java", "server/java/clikgate-java/src/main/java/com/clikgate/model/GoalStatus.java", "server/java/clikgate-java/src/main/java/com/clikgate/model/Provider.java", "server/dotnet/src/Clikgate/Enums.cs", "server/go/api/**", "server/go/enums_gen.go", ".github/workflows/server-codegen.yml"]
   pull_request:
-    paths: ["server/openapi/**", "server/codegen/**", "server/node/src/generated/**", "server/python/src/clikgate/api.py", "server/php/src/Generated/**", "server/java/clikgate-java/src/main/java/com/clikgate/api/**", "server/dotnet/src/Clikgate/Api/**", "server/node/src/enums.ts", "server/python/src/clikgate/_enums.py", "server/php/src/Enum/**", "server/java/clikgate-java/src/main/java/com/clikgate/model/GoalKind.java", "server/java/clikgate-java/src/main/java/com/clikgate/model/GoalStatus.java", "server/java/clikgate-java/src/main/java/com/clikgate/model/Provider.java", "server/dotnet/src/Clikgate/Enums.cs", ".github/workflows/server-codegen.yml"]
+    paths: ["server/openapi/**", "server/codegen/**", "server/node/src/generated/**", "server/python/src/clikgate/api.py", "server/php/src/Generated/**", "server/java/clikgate-java/src/main/java/com/clikgate/api/**", "server/dotnet/src/Clikgate/Api/**", "server/node/src/enums.ts", "server/python/src/clikgate/_enums.py", "server/php/src/Enum/**", "server/java/clikgate-java/src/main/java/com/clikgate/model/GoalKind.java", "server/java/clikgate-java/src/main/java/com/clikgate/model/GoalStatus.java", "server/java/clikgate-java/src/main/java/com/clikgate/model/Provider.java", "server/dotnet/src/Clikgate/Enums.cs", "server/go/api/**", "server/go/enums_gen.go", ".github/workflows/server-codegen.yml"]
   schedule:
     - cron: "17 5 * * 1"
   workflow_dispatch:
@@ -30,6 +30,9 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 24
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: "1.22"
       - name: Cache the generator JAR
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:

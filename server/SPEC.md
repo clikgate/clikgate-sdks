@@ -55,6 +55,7 @@ Contents:
 | PHP | `clikgate/clikgate-php` (+ `clikgate/clikgate-laravel`) | `server/php/`, `server/php-laravel/` | PHP 8.1 | `php` | `php` |
 | Java / Kotlin | `com.clikgate:clikgate-java` (+ `clikgate-spring-boot-starter`) | `server/java/`, `server/java-spring-boot-starter/` | Java 8 (bytecode 52) | `java` | `java` |
 | C# / .NET | `Clikgate` (+ `Clikgate.AspNetCore`) | `server/dotnet/` | .NET Standard 2.0 and .NET 8 | `dotnet` | `dotnet` |
+| Go | `github.com/clikgate/clikgate-go` | `server/go/` | Go 1.22 | `go` | `go` |
 
 - Licence: MIT, everywhere.
 - Runtime dependencies:
@@ -63,6 +64,7 @@ Contents:
   - PHP: PSR interfaces + `php-http/discovery`.
   - Java: Jackson databind only (declared, not shaded).
   - .NET: none on .NET 8; `System.Text.Json` on .NET Standard 2.0.
+  - Go: none (standard library only).
 - One client per process. Clients MUST be safe to share between threads, requests and async tasks. The docs say "create one client and reuse it".
 
 ## 2. Naming per language
@@ -135,10 +137,10 @@ Every request carries these headers:
 
   - `<runtime version>` has no leading `v`. For Java it is `java.version`; for .NET, `Environment.Version`.
   - **Sanitising (required by the backend parser):** `<sdk version>` and `<runtime version>` MUST match `^[0-9][0-9A-Za-z.+-]{0,39}$`. Replace any other character with `-` and truncate to 40 characters, so Java `1.8.0_402` becomes `1.8.0-402`. The backend keeps `sdk`, `sdk_version`, `runtime` and `runtime_version` (shown in Developers › SDKs and `GET /v1/developers/sdks`, with `latest_version`, `update_available` and `below_minimum`). A runtime version that fails the regex is silently stored as part of the runtime name.
-  - The runtime token is the lowercase SDK token (`node`, `python`, `php`, `java`, `dotnet`), never `.NET` or `OpenJDK`.
+  - The runtime token is the lowercase SDK token (`node`, `python`, `php`, `java`, `dotnet`, `go`), never `.NET` or `OpenJDK`.
   - `<os>` is lowercase: `linux`, `darwin`, `windows`, `freebsd`, … (Node `win32` becomes `windows`).
   - `<arch>` is normalised to `x64`, `arm64`, `x86` or `arm`. Anything else is passed through, lowercased, with spaces removed.
-  - Regex the conformance judge enforces: `^clikgate-(node|python|php|java|dotnet)/(\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?) \(([a-z]+) ([0-9][0-9A-Za-z.+-]{0,39}); ([^ ]+) ([^)]+)\)( .*)?$`.
+  - Regex the conformance judge enforces: `^clikgate-(node|python|php|java|dotnet|go)/(\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?) \(([a-z]+) ([0-9][0-9A-Za-z.+-]{0,39}); ([^ ]+) ([^)]+)\)( .*)?$`.
   - SDKs MAY append ` <framework>/<version>` after the closing parenthesis (for example ` express/5.3.0`), but only when the add-on knows it cheaply. The backend ignores anything after `)`.
 - **JSON bodies:**
   - UTF-8.
@@ -376,6 +378,8 @@ ClikgateError
 - **`background`** (default in Node, Python, Java and .NET):
   - **Enqueueing:** `goal()` validates, then appends the event to an in-memory FIFO queue, and returns.
   - **When the queue is full** (`max_queue_size`), the **oldest** event is dropped. The SDK warns `queue_full_dropped`, and `on_error` gets `InvalidRequestError queue_full` for the dropped event.
+    In Go, `Goal` also returns that same `queue_full` error (the failure of the dropped event, as `on_error` gets it). Don't retry Goal on queue_full. The goal you passed is already queued; an older one was dropped.
+    An accidental retry is still safe: Clikgate counts a goal once per organisation, goal and reference (section 7), so sending the same `reference` again never counts it twice.
   - **The sender** sends `POST /v1/goals/events/batch` when the queue reaches `batch_size`, when the `flush_interval` timer fires, on `flush()` and on shutdown. **At most one batch request is in flight per client**, so requests leave in queue order.
   - **The guard and config checks** (section 12) run in the sender, **before** each batch is built, so `privateMode: auto` can fetch config without blocking `goal()`. An event refused by the guard is dropped and passed to `on_error`; the rest of the batch goes on.
   - **Batch results:**
@@ -1200,7 +1204,13 @@ goal. Clikgate never hashes on the business's behalf in private mode: **hash on 
   phone)` → `HashedIdentifiers`). Pure, offline, no client needed. It returns the goal options for the values given
   (absent or null inputs give no field), ready to pass to `goal()`:
   - **email:** trimmed (Unicode whitespace at both ends) and lowercased (locale-independent); it must contain `@`.
-    `hashed_email` = SHA-256 (UTF-8, lowercase hex) of that.
+    `hashed_email` = SHA-256 (UTF-8, lowercase hex) of that. Lowercasing is the Unicode full lowercase mapping
+    with its two context-free and context rules, as JavaScript `toLowerCase()` and Python `lower()` apply them:
+    `İ` (U+0130) becomes `i` + U+0307, and a capital sigma `Σ` becomes the final `ς` when Unicode's `Final_Sigma`
+    condition holds (a cased letter before it and none after it, skipping case-ignorable characters such as `.`
+    and combining marks), else `σ`. So `ΟΔΟΣ@EXAMPLE.COM` → `οδος@example.com` and `ΣΑΣ.ΒΑΣ@EXAMPLE.GR` →
+    `σασ.βας@example.gr` (case `ads_matching.hash_for_ads.final_sigma`). A runtime whose lowercasing skips
+    `Final_Sigma` applies it itself.
   - **phone:** must include its country code: after trimming it starts with `+` or `00`. Every non-digit is removed,
     a leading `00` is dropped, and the rest must be 7 to 15 digits starting with 1-9 (E.164, as the backend's
     `^\+[1-9]\d{6,14}$`). `hashed_phone_digits` = SHA-256 of the digits; `hashed_phone_e164` = SHA-256 of `+` and the

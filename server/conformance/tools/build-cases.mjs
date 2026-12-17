@@ -112,7 +112,7 @@ const config = (over = {}) => ({
     { key: 'loan_disbursed', value_mode: 'required', default_currency: 'NGN' },
     { key: 'order_paid', value_mode: 'optional', default_currency: 'NGN' },
   ],
-  minimum_sdk_versions: { node: '1.0.0', python: '1.0.0', php: '1.0.0', java: '1.0.0', dotnet: '1.0.0' },
+  minimum_sdk_versions: { node: '1.0.0', python: '1.0.0', php: '1.0.0', java: '1.0.0', dotnet: '1.0.0', go: '0.1.0' },
   ...over,
 });
 const err = (status, type, code, message, param = null, request_id = 'req_01JCK8Z9V7Q4M2N6P8R0S2T4RQ', extra = {}) => ({
@@ -544,7 +544,7 @@ add('money', 'Money is always a decimal string on the wire (SPEC 8)', [
   fmt('decimal.integer', { $decimal: '2000000' }, { value: '2000000' }),
   fmt('decimal.exponent', { $decimal: '1E+3' }, { value: '1000' }, { languages: ['python', 'java', 'dotnet'] }),
   fmt('decimal.negative', { $decimal: '-1.50' }, invalid),
-  fmt('bigint', { $bigint: '9007199254740993' }, { value: '9007199254740993' }, { languages: ['node', 'python', 'java', 'php'] }),
+  fmt('bigint', { $bigint: '9007199254740993' }, { value: '9007199254740993' }, { languages: ['node', 'python', 'java', 'php', 'go'] }),
   fmt('float.node', { $float: 1500.5 }, { value: '1500.5' }, { languages: ['node'], warnings: ['inexact_number'] }),
   fmt('float.node.tenth', { $float: 0.1 }, { value: '0.1' }, { languages: ['node'], warnings: ['inexact_number'] }),
   fmt('float.node.large', { $float: 1e21 }, { value: '1000000000000000000000' }, { languages: ['node'], warnings: ['inexact_number'] }),
@@ -1489,7 +1489,7 @@ add('private_mode', 'Server SDK config and the private-mode guard (SPEC 12)', [
     id: 'private_mode.auto.minimum_version',
     description: 'Below the minimum SDK version: one warning per client',
     client: auto,
-    responses: [ok(config({ minimum_sdk_versions: { node: '99.0.0', python: '99.0.0', php: '99.0.0', java: '99.0.0', dotnet: '99.0.0' } })), created, created],
+    responses: [ok(config({ minimum_sdk_versions: { node: '99.0.0', python: '99.0.0', php: '99.0.0', java: '99.0.0', dotnet: '99.0.0', go: '99.0.0' } })), created, created],
     steps: [send, { call: 'goals.send', args: { key: 'account_opened', reference: 'APP-2' } }],
     expect: { requests: [CONFIG_GET, GOAL_POST, GOAL_POST], warnings: ['sdk_below_minimum_version'] },
   },
@@ -2648,6 +2648,17 @@ add('ads_matching', 'Hashed email and phone for ad network matching: hash_for_ad
       { call: 'hash_for_ads', args: { email: '  Ada.Obi@Example.com ', phone: '+234 803 123 4567' }, expect: { result: HASHED } },
       { call: 'hash_for_ads', args: { phone: '00234 (803) 123-4567' }, expect: { result: { hashed_phone_e164: H_E164, hashed_phone_digits: H_DIGITS } } },
       { call: 'hash_for_ads', args: { email: 'ada.obi@example.com' }, expect: { result: { hashed_email: H_EMAIL } } },
+    ],
+    expect: { requests: [] },
+  },
+  {
+    id: 'ads_matching.hash_for_ads.final_sigma',
+    description: 'A capital sigma lowercases as Unicode Final_Sigma says (JavaScript toLowerCase, Python lower): ς at the end of a word, σ before a letter, also across a "."',
+    steps: [
+      // "οδος@example.com"
+      { call: 'hash_for_ads', args: { email: 'ΟΔΟΣ@EXAMPLE.COM' }, expect: { result: { hashed_email: '5275af8a7ea0dd27f22f530f43cbfb3b7c9b884852d9e5feb27369c2aaac5df5' } } },
+      // "σασ.βας@example.gr"
+      { call: 'hash_for_ads', args: { email: 'ΣΑΣ.ΒΑΣ@EXAMPLE.GR' }, expect: { result: { hashed_email: 'b9d231ae398776181c7ed7b21aa220050a51ef881d5e48a638805995d35269e5' } } },
     ],
     expect: { requests: [] },
   },

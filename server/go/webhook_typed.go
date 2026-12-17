@@ -1,0 +1,163 @@
+package clikgate
+
+import (
+	"bytes"
+	"encoding/json"
+	"strings"
+)
+
+// eventObjectBytes is the event's data.object as JSON, when it is a JSON object; else nil. It reads the event's
+// kept JSON so every byte (and every digit of every number) is exactly as sent; an event built in code (with no
+// kept JSON) uses Data instead.
+func (m *WebhookEvent) eventObjectBytes() []byte {
+	if len(m.raw) > 0 {
+		var shape struct {
+			Data struct {
+				Object json.RawMessage `json:"object"`
+			} `json:"data"`
+		}
+		// A data that is not an object (or an object that is null) leaves Object empty.
+		if json.Unmarshal(m.raw, &shape) != nil {
+			return nil
+		}
+		obj := bytes.TrimSpace(shape.Data.Object)
+		if len(obj) == 0 || obj[0] != '{' {
+			return nil
+		}
+		return obj
+	}
+	obj := m.dataObject()
+	if obj == nil {
+		return nil
+	}
+	b, err := encodeJSON(obj)
+	if err != nil {
+		return nil
+	}
+	return b
+}
+
+// inFamily reports whether the event type is in the family ("referral" matches "referral.qualified").
+func (m *WebhookEvent) inFamily(family string) bool {
+	return strings.HasPrefix(m.Type, family+".")
+}
+
+// isOneOf reports whether the event type is exactly one of types.
+func (m *WebhookEvent) isOneOf(types ...string) bool {
+	for _, t := range types {
+		if m.Type == t {
+			return true
+		}
+	}
+	return false
+}
+
+// eventObject reads data.object into a new T when match is true; else (or when the object is missing or does
+// not fit T) it gives nil.
+func eventObject[T any](m *WebhookEvent, match bool) *T {
+	if m == nil || !match {
+		return nil
+	}
+	b := m.eventObjectBytes()
+	if b == nil {
+		return nil
+	}
+	out := new(T)
+	if err := json.Unmarshal(b, out); err != nil {
+		return nil
+	}
+	return out
+}
+
+// AsReferral is the referral in a referral.* event (referral.created, referral.qualified, …), with the reward
+// amounts filled in; nil for any other event type.
+//
+//	if referral := event.AsReferral(); referral != nil {
+//		fmt.Println(referral.Status)
+//	}
+func (m *WebhookEvent) AsReferral() *Referral {
+	return eventObject[Referral](m, m != nil && m.inFamily("referral"))
+}
+
+// AsAlreadyReferred is the object of a referral.already_referred event (someone already referred tried another
+// code); nil for any other event type.
+//
+//	if again := event.AsAlreadyReferred(); again != nil {
+//		_ = again
+//	}
+func (m *WebhookEvent) AsAlreadyReferred() *ReferralAlreadyReferred {
+	return eventObject[ReferralAlreadyReferred](m, m != nil && m.Type == EventTypeReferralAlreadyReferred)
+}
+
+// AsReferrer is the referrer in a referrer.* event (referrer.blocked, …); nil for any other event type.
+//
+//	if referrer := event.AsReferrer(); referrer != nil {
+//		fmt.Println(referrer.ID)
+//	}
+func (m *WebhookEvent) AsReferrer() *Referrer {
+	return eventObject[Referrer](m, m != nil && m.inFamily("referrer"))
+}
+
+// AsGoalEvent is the goal event in a goal.* event (goal.completed, …); nil for any other event type.
+//
+//	if goal := event.AsGoalEvent(); goal != nil {
+//		_ = goal
+//	}
+func (m *WebhookEvent) AsGoalEvent() *WebhookGoalEvent {
+	return eventObject[WebhookGoalEvent](m, m != nil && m.inFamily("goal"))
+}
+
+// AsInstall is the install in an install.* event (install.attributed, …); nil for any other event type.
+//
+//	if install := event.AsInstall(); install != nil {
+//		_ = install
+//	}
+func (m *WebhookEvent) AsInstall() *Install {
+	return eventObject[Install](m, m != nil && m.inFamily("install"))
+}
+
+// AsPayment is the payment report in a payment.* event (payment.confirmed, …); nil for any other event type.
+//
+//	if payment := event.AsPayment(); payment != nil {
+//		_ = payment
+//	}
+func (m *WebhookEvent) AsPayment() *PaymentReport {
+	return eventObject[PaymentReport](m, m != nil && m.inFamily("payment"))
+}
+
+// AsDeviceChange is the object of a person.device_changed event; nil for any other event type.
+//
+//	if change := event.AsDeviceChange(); change != nil {
+//		_ = change
+//	}
+func (m *WebhookEvent) AsDeviceChange() *DeviceChange {
+	return eventObject[DeviceChange](m, m != nil && m.Type == EventTypePersonDeviceChanged)
+}
+
+// AsConversion is the conversion in a conversion.* event (conversion.attributed, conversion.reversed, …); nil for
+// any other event type.
+//
+//	if conversion := event.AsConversion(); conversion != nil {
+//		fmt.Println(conversion.ID)
+//	}
+func (m *WebhookEvent) AsConversion() *Conversion {
+	return eventObject[Conversion](m, m != nil && m.inFamily("conversion"))
+}
+
+// AsCustomerStatusChange is the object of a customer.status_changed event; nil for any other event type.
+//
+//	if change := event.AsCustomerStatusChange(); change != nil {
+//		_ = change
+//	}
+func (m *WebhookEvent) AsCustomerStatusChange() *CustomerStatusChange {
+	return eventObject[CustomerStatusChange](m, m != nil && m.Type == EventTypeCustomerStatusChanged)
+}
+
+// AsSegmentMembership is the object of a segment.entered or segment.left event; nil for any other event type.
+//
+//	if membership := event.AsSegmentMembership(); membership != nil {
+//		_ = membership
+//	}
+func (m *WebhookEvent) AsSegmentMembership() *SegmentMembership {
+	return eventObject[SegmentMembership](m, m != nil && m.isOneOf(EventTypeSegmentEntered, EventTypeSegmentLeft))
+}

@@ -572,7 +572,8 @@
         "node",
         "python",
         "java",
-        "php"
+        "php",
+        "go"
       ],
       "now_ms": 1793016000000
     },

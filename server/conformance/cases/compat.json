@@ -477,7 +477,8 @@
               "python": "1.0.0",
               "php": "1.0.0",
               "java": "1.0.0",
-              "dotnet": "1.0.0"
+              "dotnet": "1.0.0",
+              "go": "0.1.0"
             },
             "future_field": {
               "nested": [

@@ -8,7 +8,7 @@ A **goal** is an outcome the business cares about: `account_opened`, `loan_disbu
 |---|---|---|
 | in the app (a purchase screen) | the app | `Clikgate.goal(...)` (mobile SDKs 1.3.0+) |
 | on the website (a confirmation page) | the page | `Clikgate.goal(...)` in the web script; see [web.md](web.md) |
-| later, on the backend (an account approved days later) | the server | `clikgate.goal(...)` (Node) or `POST /v1/goals/events`; see [server-sdks.md](server-sdks.md) |
+| later, on the backend (an account approved days later) | the server | `clikgate.goal(...)` (Node), `client.Goal(ctx, ...)` (Go) or `POST /v1/goals/events`; see [server-sdks.md](server-sdks.md) |
 | as a payment (Paystack, Flutterwave, Shopify, WooCommerce) | nothing to code | the dashboard's sales connection turns successful payments into the goal (default `purchase`) |
 | as a payment the page or app sees succeed, on a **Payment goal** | the page or app reports it; a trusted source confirms it | `Clikgate.goal(key, provider, reference)` in each platform's style (no amount), then a confirmation route. The server route is `goals.send` with the value, or `payments.fromPaystack(...)` and the other helpers, right after the server's own verification. See [payments.md](payments.md) |
 
@@ -32,7 +32,7 @@ Then send it as `click_id` when the goal happens.
 - **Name (key):** snake_case, 2–40 characters (`^[a-z][a-z0-9_]{1,39}$`); other names are refused with a clear error. A name that isn't a goal yet is stored, not counted (`received`, `not_counted_yet`); so is an event for an archived goal (`received`, `goal_archived`) until the team chooses "Count again". Reuse the exact name the dashboard shows: a near-duplicate (`purchase_done` for `purchase`) shows up as a separate name.
 - **Unknown names, strict mode:** "Allow unknown goal names" (Grow › Goals) is on by default. When the team turns it off, live calls whose name has no goal or alias behind it are refused at once and nothing is stored (only a daily count per name):
   - HTTP: `422 {"error": {"type": "invalid_request", "code": "unknown_goal", "param": "goal", "status": "refused", "reason": "unknown_goal", "counted": false, "goal_kind": null, …}}`; an archived goal's name answers `422` with `goal_archived`.
-  - App SDKs: `GoalStatus.REFUSED` (`.refused` on iOS) with `reason` `unknown_goal`. Web script: `{status: "refused", reason: "unknown_goal"}`. Server SDKs: `goals.send` raises the invalid-request error (`InvalidRequestError` in Node and Python, `InvalidRequestException` in PHP, Java and .NET) with code `unknown_goal`; background `goal()` passes it to the error handler as dropped; in a batch only that item fails.
+  - App SDKs: `GoalStatus.REFUSED` (`.refused` on iOS) with `reason` `unknown_goal`. Web script: `{status: "refused", reason: "unknown_goal"}`. Server SDKs: `goals.send` raises the invalid-request error (`InvalidRequestError` in Node, Go and Python, `InvalidRequestException` in PHP, Java and .NET) with code `unknown_goal`; background `goal()` passes it to the error handler as dropped; in a batch only that item fails.
   - Final everywhere: no retry, no offline re-queue. Debug builds log ``Goal `{name}` isn't set up in Clikgate`` (the name only).
   - Test keys always keep names (`received`), so a test build can't show this. The check order is: name format, key and mode, unknown or archived name, "Allow from browser", payment fields; so an unknown name with `provider` and `reference` answers `unknown_goal`.
   - Never check names in the app or cache the setting, and never create goals from app code to avoid it. Tell the user to set the goal up (or add the name as an alias) in the dashboard, or to turn the setting back on. The dashboard lists refused names for 30 days (`GET /v1/goal-name-refusals`).
@@ -43,7 +43,7 @@ Then send it as `click_id` when the goal happens.
 - **Value:** optional, in normal units (₦2,000,000 is `2000000`, never kobo or cents), at most 15 significant digits.
   - Android: `BigDecimal`. iOS: `Decimal`.
   - Flutter and React Native: a number or a numeric string. Use a string for decimals.
-  - Node: a string. Python: `Decimal`. Java: `BigDecimal`. .NET: `decimal`.
+  - Node: a string. Go: a string (`clikgate.Money`; `MoneyInt`, `MoneyBig` for whole numbers). Python: `Decimal`. Java: `BigDecimal`. .NET: `decimal`.
   - Never use floating point for money.
 - **Currency:** ISO 4217. When omitted, the goal's default currency is used.
 - **isFirst:** the app's statement that this is the customer's first such event. Clikgate doesn't check it.
@@ -83,11 +83,11 @@ Goals are usually created in the dashboard (Grow › Goals). A backend that mana
 | `/v1/goal-groups`, `/v1/goal-groups/{id}`, `POST /v1/goal-groups/reorder` | HTTP | goal groups: labels that organise goals in the dashboard (at most 20 per mode; a goal is in one group at most; `group_id` on `/v1/goals`). They never change counting, ad network sending or webhooks |
 | `/v1/funnels`, `/v1/funnels/{id}` | the client's `api.funnels` methods | funnels ending in an end goal |
 
-Don't create goals as a side effect of app or web code. The Python, PHP, Java and .NET SDKs have the same operations on the client's generated API: Python `clikgate.api.goals.create_goal(...)`, PHP `$clikgate->api->goals->createGoal(...)`, Java `clikgate.api().goals().createGoal(...)`, .NET `await clikgate.Api.Goals.CreateGoalAsync(...)` (see each SDK's README).
+Don't create goals as a side effect of app or web code. The Go, Python, PHP, Java and .NET SDKs have the same operations on the client's generated API: Go `client.API.Goals.CreateGoal(ctx, &api.AddGoalSchema{...})` (package `github.com/clikgate/clikgate-go/api`), Python `clikgate.api.goals.create_goal(...)`, PHP `$clikgate->api->goals->createGoal(...)`, Java `clikgate.api().goals().createGoal(...)`, .NET `await clikgate.Api.Goals.CreateGoalAsync(...)` (see each SDK's README).
 
 ## Reversals (refunds, cancelled loans)
 
-From the server: `clikgate.goals.reverse('order_paid', 'ORD-1001', { value: '500' })` (Node), or `POST /v1/goals/events/reverse`. A partial value is allowed. The completion still counts, and the reported value drops.
+From the server: `clikgate.goals.reverse('order_paid', 'ORD-1001', { value: '500' })` (Node), `client.Goals.Reverse(ctx, "order_paid", "ORD-1001", clikgate.ReverseOptions{Value: "500"})` (Go), or `POST /v1/goals/events/reverse`. A partial value is allowed. The completion still counts, and the reported value drops.
 
 ## Private mode (Growth plan and up)
 
@@ -95,7 +95,7 @@ Private mode is an organisation setting for businesses with strict security and 
 
 - Clikgate accepts only `goal`, `click_id` or `code`, `reference`, `value`, `currency`, `provider`, `is_first`, `occurred_at` and the four-purpose `consent` object. It refuses everything else, including `metadata`, emails, phone numbers, names, customer IDs and hashed identifiers, with `422 private_mode_field_rejected` (`param` names the field).
 - Mobile SDKs drop the customer ID of `identifyUser()` on the device; labels only go when the organisation allows labels in private mode. `goal()` works as usual, so send outcomes and values through `goal()`.
-- The Node SDK refuses those fields before sending (`PrivateModeFieldRejectedError`).
+- The Node and Go SDKs refuse those fields before sending (`PrivateModeFieldRejectedError`).
 
 Write goal code that works in both modes: send only the allowed fields.
 
@@ -111,7 +111,7 @@ Write goal code that works in both modes: send only the allowed fields.
   | **A: identity token (default)** | the server adds one field to the responses the app already calls (sign-in, "current user" / "me"); the app passes it as `identityToken` | always, unless the team prefers B: no extra server call |
   | **B: installation ID** | the app reads `getInstallationId()` and sends it in its sign-in request; the server calls `identifyUser({ appId, installationId, customerId, label? })` | the team doesn't want an identity secret |
 
-  - **Path A setup:** the user creates the identity secret in Developers › SDKs › the app › Set up identity › Identity secret and stores it as `CLIKGATE_IDENTITY_SECRET` on the server only (never in the app or the repository; add `CLIKGATE_IDENTITY_SECRET=` with no value to `.env.example`). Node: `createIdentityToken(user.id)` from `@clikgate/node`, no network call; several apps: `createIdentityToken(user.id, { appId })` with `CLIKGATE_IDENTITY_SECRETS` (a JSON object of app IDs to secrets). Other languages: [server-sdks.md](server-sdks.md). Tokens last 30 days by default; the app passes the newest one it has and nothing needs a scheduled refresh.
+  - **Path A setup:** the user creates the identity secret in Developers › SDKs › the app › Set up identity › Identity secret and stores it as `CLIKGATE_IDENTITY_SECRET` on the server only (never in the app or the repository; add `CLIKGATE_IDENTITY_SECRET=` with no value to `.env.example`). Node: `createIdentityToken(user.id)` from `@clikgate/node`, no network call; several apps: `createIdentityToken(user.id, { appId })` with `CLIKGATE_IDENTITY_SECRETS` (a JSON object of app IDs to secrets). Go: `client.CreateIdentityToken(user.ID, clikgate.IdentityTokenOptions{})` (`AppID` for several apps). Other languages: [server-sdks.md](server-sdks.md). Tokens last 30 days by default; the app passes the newest one it has and nothing needs a scheduled refresh.
   - **Path B setup:** `getInstallationId()` is `null` when tracking is off (opt-out, consent denied, deep-link-only mode): send nothing and skip `identifyUser` on the server. Call it at every signed-in app open, not only at sign-in.
   - Debug builds log the reason when a token doesn't verify: `expired`, `bad_signature`, `secret_rotated`, `no_secret_set` or `not_yet_valid` (the server clock is ahead).
 - `isFirst` on `goal()` is sent from apps and websites but only the server's `isFirst` counts a new customer, so send it from the server when there is one.

@@ -5,6 +5,7 @@ Use a server SDK to send goals that happen on the backend (an account approved, 
 | Language | Package | Install |
 |---|---|---|
 | Node.js / TypeScript (Node 18+) | `@clikgate/node` {{versions.node}} | `npm install @clikgate/node` |
+| Go (1.22+; net/http, chi and any `http.Handler` router) | `github.com/clikgate/clikgate-go` | `go get github.com/clikgate/clikgate-go` |
 | Python (3.9+; Django, Flask, FastAPI) | `clikgate` (PyPI) | `pip install clikgate` |
 | PHP (8.1+) / Laravel (12 and 13) | `clikgate/clikgate-php`, `clikgate/clikgate-laravel` (Packagist) | `composer require clikgate/clikgate-php`, or `composer require clikgate/clikgate-laravel` |
 | Java / Kotlin (Java 8+) / Spring Boot 4 | `com.clikgate:clikgate-java`, `com.clikgate:clikgate-spring-boot-starter` (Maven Central) | `implementation("com.clikgate:clikgate-java:2.2.0")` |
@@ -124,7 +125,7 @@ const change = event.asCustomerStatusChange();        // customer.status_changed
 
 - Also `customers.list` / `listPage` (filters, auto-paging), `customers.getDeletion(id)`, and `segments.list`, `get`, `create({ name, rules })`, `update`, `delete`, `membersPage`, `summary`.
 - Never send names, emails, phone numbers, BVN, NIN, card or account numbers as attributes: the API refuses them (`422 attribute_not_allowed`).
-- The other server SDKs have the same methods in their own naming: Python `clikgate.customers.set_attributes(...)`, `event.as_segment_membership()`; PHP `$clikgate->customers->setAttributes(...)`; Laravel `Clikgate::customers()`; Java `clikgate.customers().setAttributes(...)`; .NET `await clikgate.Customers.SetAttributesAsync(...)`, `event.AsSegmentMembership()`.
+- The other server SDKs have the same methods in their own naming: Go `client.Customers.SetAttributes(ctx, …)`, `event.AsSegmentMembership()`; Python `clikgate.customers.set_attributes(...)`, `event.as_segment_membership()`; PHP `$clikgate->customers->setAttributes(...)`; Laravel `Clikgate::customers()`; Java `clikgate.customers().setAttributes(...)`; .NET `await clikgate.Customers.SetAttributesAsync(...)`, `event.AsSegmentMembership()`.
 
 ### Serverless and shutdown
 
@@ -137,6 +138,62 @@ The SDK reads the organisation's private-mode setting itself (`privateMode: 'aut
 ### Links
 
 `clikgate.links.create({ destination_url, og_title, og_image_url })`, `clikgate.links.update(id, …)` (check `result.applied`: a change can wait for a second approver), and `clikgate.links.list(…)` (async iterable; `{ metadata: { seller_id: 'sel_ada' } }` filters by the link's own metadata, sent as `metadata[seller_id]=sel_ada`, and the `api.analytics` methods take the same `metadata` filter). With a `cg_test_` key, links use `dev.ciz.to` and may only point to the destinations in [test-links.md](test-links.md).
+
+## Go (`github.com/clikgate/clikgate-go`)
+
+```sh
+go get github.com/clikgate/clikgate-go
+```
+
+The project is a Go server when it has a `go.mod`. The module uses the standard library only and needs Go 1.22 or later. Import it as `"github.com/clikgate/clikgate-go"` (package `clikgate`).
+
+Create one client when the program starts (`clikgate.New()` reads `CLIKGATE_API_KEY`) and share it: it is safe from many goroutines. `client.Goal` is the one goal method, for Standard and Payment goals alike. It queues the event and sends it in the background, in batches, with safe retries, and never waits for the network. Unlike the other SDKs it **returns an error**: a goal that fails a local check, a full queue (`ErrQueueFull`: don't retry `Goal` on it; the goal passed in is already queued and an older one was dropped) or a closed client (`ErrClientClosed`). Log it and go on: the same failure also goes to `WithOnError` and the log. `client.Goals.Send` waits and returns the result: `Status` is a `GoalStatus` (`clikgate.GoalStatusCounted`, `GoalStatusWaiting`, `GoalStatusReceived` or `GoalStatusRefused`) with `Reason` and `GoalKind`. Every status is a result, not an error, and none is retried. Call `client.Close(ctx)` when the server stops: it sends what is still queued.
+
+```go clikgate-check
+package accounts
+
+import (
+	"context"
+	"log"
+
+	"github.com/clikgate/clikgate-go"
+)
+
+type Application struct {
+	ID      string
+	ClickID string
+}
+
+// client is made once, at start-up: client, err := clikgate.New() (reads CLIKGATE_API_KEY),
+// and closed when the server stops: defer client.Close(ctx).
+func OnAccountApproved(ctx context.Context, client *clikgate.Client, app Application) {
+	err := client.Goal(ctx, "account_opened", clikgate.GoalOptions{
+		ClickID:   app.ClickID,
+		Reference: app.ID,     // your own reference, never customer data
+		Value:     "2000000",  // normal units, as a string
+		Currency:  "NGN",
+	})
+	if err != nil {
+		log.Print(err) // the goal was queued anyway, or the queue was full; OnError was told too
+	}
+}
+```
+
+### Keep the click ID (Go)
+
+- **`net/http`, chi, gorilla/mux, any `http.Handler` router:** wrap the handler once with `clikgate.Middleware(client)(mux)` (chi: `r.Use(clikgate.Middleware(client))`). It keeps `?cgid=…` in the `_cg_cgid` cookie. In a handler: `clikgate.ClickIDFromContext(r.Context())`, saved with your own record.
+- **Without the middleware:** `client.ClickIDs.FromRequest(r)` and `client.ClickIDs.Persist(w, r, clickID, clikgate.CookieOptions{})`.
+- **From payment webhooks:** `client.ClickIDs.FromPaymentMetadata(payload)`.
+- There are no Gin or Echo add-ons: in Gin, wrap the engine (`clikgate.Middleware(client)(engine)`) and read `clikgate.ClickIDFromContext(c.Request.Context())`.
+
+### Payment goals, identity tokens and webhooks (Go)
+
+- **Payment goal confirmed by the server**, right after the server's own verification with the gateway: `client.Goals.Send(ctx, "order_paid", clikgate.GoalOptions{Reference: ref, Provider: clikgate.Ptr(clikgate.ProviderPaystack), Value: "7500", Currency: "NGN", ClickID: clickID})`, or `client.Payments.FromPaystack(ctx, verifiedBody, clikgate.PaymentHelperOptions{Goal: "order_paid"})` (also `FromFlutterwave`, `FromMonnify`, `FromStripe`; `Payments.Confirm` for other gateways and refunds). Never pass browser or app data. See [payments.md](payments.md).
+- **Identity token (path A):** `token, err := client.CreateIdentityToken(user.ID, clikgate.IdentityTokenOptions{})` (reads `CLIKGATE_IDENTITY_SECRET`; `IdentityTokenOptions{AppID: "app_…"}` with `CLIKGATE_IDENTITY_SECRETS`; `CustomerSince: &user.CreatedAt` for existing customers), returned as one extra field in the sign-in and "current user" responses. **Path B:** behind `clikgate.Middleware`, `inst := clikgate.InstallationFromContext(r.Context())`, then after your own sign-in check `client.IdentifyUser(ctx, clikgate.IdentifyOptions{Installation: inst, CustomerID: user.ID})` (skip it when `inst` is `nil`). Existing customers: `client.KnownCustomers.Import(ctx, customers)`, with a `[]clikgate.KnownCustomer` of `CustomerID` and optional `CustomerSince` (`"2024-03-02"`), in batches of 10,000.
+- **Webhooks:** read the raw body (`io.ReadAll(http.MaxBytesReader(w, r.Body, 1<<20))`), then `event, err := clikgate.VerifyWebhook(body, r.Header.Get(clikgate.SignatureHeader), os.Getenv("CLIKGATE_WEBHOOK_SECRET"))`. Answer `400` on an error and `200` otherwise; dedupe on `event.ID`. `event.Type` is a plain string (the `clikgate.EventType…` constants), and `event.AsGoalEvent()`, `event.AsReferral()` and the other `As…` accessors return `nil` for other families.
+- **Serverless:** Go has no exit hooks. Use `clikgate.WithSendMode(clikgate.Sync)`, or call `client.Flush(ctx)` before the handler returns.
+- **Private mode** works as in Node: fields that aren't allowed are refused before sending with a `PrivateModeFieldRejectedError`.
+- **Links, Customer Trail, segments, referrals:** `client.Links.Create(ctx, clikgate.Params{"destination_url": …})`, `client.Customers.SetAttributes(ctx, user.ID, map[string]any{"plan": "gold"})`, `client.Segments.Members(segmentID, …)` and the rest in [api-surface.md](api-surface.md). Every method that calls the API takes a `context.Context` first and returns `(result, error)`.
 
 ## Python, PHP, Java and .NET
 
