@@ -9,6 +9,7 @@ func TestHashForAdsLowercasesAFinalSigmaAsTheOtherSDKsDo(t *testing.T) {
 		"ΣΑΣ.ΒΑΣ@EXAMPLE.GR":   "σασ.βας@example.gr",
 		"Σ@EXAMPLE.COM":        "σ@example.com",
 		"İSTANBUL@EXAMPLE.COM": "i̇stanbul@example.com",
+		"İΣ@EXAMPLE.COM":       "i̇ς@example.com",
 	}
 	for email, lowered := range cases {
 		hashed, err := HashForAds(email, "")

@@ -1248,7 +1248,8 @@ goal. Clikgate never hashes on the business's behalf in private mode: **hash on 
     `İ` (U+0130) becomes `i` + U+0307, and a capital sigma `Σ` becomes the final `ς` when Unicode's `Final_Sigma`
     condition holds (a cased letter before it and none after it, skipping case-ignorable characters such as `.`
     and combining marks), else `σ`. So `ΟΔΟΣ@EXAMPLE.COM` → `οδος@example.com` and `ΣΑΣ.ΒΑΣ@EXAMPLE.GR` →
-    `σασ.βας@example.gr` (case `ads_matching.hash_for_ads.final_sigma`). A runtime whose lowercasing skips
+    `σασ.βας@example.gr` (case `ads_matching.hash_for_ads.final_sigma`), and `İSTANBUL@EXAMPLE.COM` →
+    `i̇stanbul@example.com` (case `ads_matching.hash_for_ads.dotted_capital_i`). A runtime whose lowercasing skips
     `Final_Sigma` applies it itself.
   - **phone:** must include its country code: after trimming it starts with `+` or `00`. Every non-digit is removed,
     a leading `00` is dropped, and the rest must be 7 to 15 digits starting with 1-9 (E.164, as the backend's
