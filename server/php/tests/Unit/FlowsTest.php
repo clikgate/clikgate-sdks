@@ -263,9 +263,70 @@ final class FlowsTest extends TestCase
         $failed = $verify(EventType::FlowStepFailed, ['object' => 'flow_step_result', 'flow_id' => 'flw_1', 'entry_id' => 'fle_1', 'step_id' => 'stp_1', 'step_type' => 'webhook', 'reason' => 'endpoint_error', 'attempts' => 3]);
         self::assertSame(3, $failed->asFlowStepFailure()?->attempts);
         self::assertNull($verify('flow.published', ['object' => 'flow', 'id' => 'flw_1'])->asFlowEntry());
-        foreach (['flow.converted', 'flow.entered', 'flow.exited', 'flow.step_failed'] as $type) {
+        self::assertNull($failed->asFlowAction());
+        foreach (['flow.action', 'flow.converted', 'flow.entered', 'flow.exited', 'flow.step_failed'] as $type) {
             self::assertTrue(EventType::isKnown($type));
         }
-        self::assertCount(108, EventType::all());
+        self::assertCount(109, EventType::all());
+    }
+
+    public function testFlowActionEventIsTyped(): void
+    {
+        $body = json_encode(['id' => 'evt_2', 'object' => 'event', 'type' => EventType::FlowAction, 'api_version' => '2026-10-01', 'created_at' => '2026-10-26T12:00:00Z', 'organization_id' => 'org_1', 'livemode' => true, 'data' => ['object' => [
+            'object' => 'flow_action', 'event_name' => 'loan_due', 'flow_id' => 'flw_1', 'step_id' => 'stp_tell_1', 'entry_id' => 'fle_1',
+            'details' => ['amount' => '5000', 'code' => 'SAVE10'], 'in_quiet_hours' => false, 'test' => false, 'customer_id' => self::CUSTOMER_ID, 'livemode' => true, 'extra' => 'kept',
+        ]]], \JSON_THROW_ON_ERROR);
+        $t = 1_793_016_000;
+        $event = Webhooks::verify($body, "t={$t},v1=" . hash_hmac('sha256', "{$t}.{$body}", self::SECRET), self::SECRET, 300, $t);
+        $action = $event->asFlowAction();
+        self::assertNotNull($action);
+        self::assertSame('loan_due', $action->eventName);
+        self::assertSame('stp_tell_1', $action->stepId);
+        self::assertSame(['amount' => '5000', 'code' => 'SAVE10'], $action->details);
+        self::assertFalse($action->inQuietHours);
+        self::assertFalse($action->test);
+        self::assertSame(self::CUSTOMER_ID, $action->customerId);
+        self::assertSame('kept', $action['extra']);
+        self::assertNull($event->asFlowEntry());
+        self::assertNull($event->asFlowStepFailure());
+
+        $body = json_encode(['id' => 'evt_3', 'object' => 'event', 'type' => 'flow.action', 'api_version' => '2026-10-01', 'created_at' => '2026-10-26T12:00:00Z', 'organization_id' => 'org_1', 'livemode' => false, 'data' => ['object' => [
+            'object' => 'flow_action', 'event_name' => null, 'flow_id' => 'flw_1', 'step_id' => 'stp_tell_1', 'entry_id' => 'fle_1', 'details' => [], 'in_quiet_hours' => true, 'test' => true, 'livemode' => false,
+        ]]], \JSON_THROW_ON_ERROR);
+        $testMode = Webhooks::verify($body, "t={$t},v1=" . hash_hmac('sha256', "{$t}.{$body}", self::SECRET), self::SECRET, 300, $t)->asFlowAction();
+        self::assertNotNull($testMode);
+        self::assertNull($testMode->eventName);
+        self::assertNull($testMode->customerId);
+        self::assertTrue($testMode->test);
+        self::assertTrue($testMode->inQuietHours);
+        self::assertStringContainsString('"details":{}', json_encode($testMode, \JSON_THROW_ON_ERROR));
+    }
+
+    public function testWebsiteMessageSearchVersionsAndChecksAreTyped(): void
+    {
+        $http = self::http([
+            [200, ['object' => 'list', 'data' => [], 'has_more' => false, 'next_cursor' => null, 'live_messages' => 0, 'live_message_limit' => null]],
+            [200, ['object' => 'list', 'data' => [['object' => 'website_message_version', 'id' => 'iav_1', 'message_id' => 'iam_1', 'version' => 3, 'snapshot' => ['format' => 'top_bar'], 'published_by' => 'usr_1', 'approved_by' => null, 'created_at' => '2026-12-05T10:00:00Z', 'livemode' => false]]]],
+            [200, ['object' => 'website_message_checks', 'ready' => false, 'approval_required' => true, 'problems' => [['path' => 'content.en.headline', 'code' => 'placeholder_unfilled', 'severity' => 'error', 'message' => 'Fill in {{amount}}.']], 'language_summary' => 'English', 'livemode' => false]],
+        ]);
+        $c = self::client($http);
+        $page = $c->websiteMessages->listPage(['q' => '50%_off', 'status' => 'live']);
+        self::assertSame([], $page->data);
+        parse_str($http->requests[0]->getUri()->getQuery(), $query);
+        self::assertSame(['status' => 'live', 'q' => '50%_off'], $query);
+        $versions = $c->websiteMessages->versions('iam_1');
+        self::assertInstanceOf(\Clikgate\Model\WebsiteMessageVersionList::class, $versions);
+        self::assertSame('iav_1', $versions->data[0]->id);
+        self::assertSame(3, $versions->data[0]->version);
+        self::assertSame(['format' => 'top_bar'], $versions->data[0]->snapshot);
+        self::assertNull($versions->data[0]->approvedBy);
+        self::assertSame('/v1/website-messages/iam_1/versions', $http->requests[1]->getUri()->getPath());
+        $checks = $c->websiteMessages->checks('iam_1');
+        self::assertInstanceOf(\Clikgate\Model\WebsiteMessageChecks::class, $checks);
+        self::assertTrue($checks->approvalRequired);
+        self::assertSame('content.en.headline', $checks->problems[0]->path);
+        self::assertSame('error', $checks->problems[0]->severity);
+        self::assertSame('placeholder_unfilled', $checks->problems[0]['code']);
+        self::assertSame('/v1/website-messages/iam_1/checks', $http->requests[2]->getUri()->getPath());
     }
 }

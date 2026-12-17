@@ -571,6 +571,7 @@ function runCase(string $base, array $c): array
                         'flow_entry' => $event->asFlowEntry(),
                         'flow_conversion' => $event->asFlowConversion(),
                         'flow_step_failure' => $event->asFlowStepFailure(),
+                        'flow_action' => $event->asFlowAction(),
                     };
                 })(),
                 'webhooks.event_types' => (static function (): array {

@@ -6,12 +6,12 @@ namespace Clikgate;
 
 use Clikgate\Http\ApiRequest;
 use Clikgate\Http\Requester;
-use Clikgate\Model\MessageVersionList;
-use Clikgate\Model\PublishChecks;
 use Clikgate\Model\WebsiteMessage;
 use Clikgate\Model\WebsiteMessageAbBreakdown;
+use Clikgate\Model\WebsiteMessageChecks;
 use Clikgate\Model\WebsiteMessagePage;
 use Clikgate\Model\WebsiteMessageResults;
+use Clikgate\Model\WebsiteMessageVersionList;
 
 /**
  * Website messages (SPEC section 36): bars, pop-ups, corners and inline messages the web script shows on your website.
@@ -38,8 +38,8 @@ final class WebsiteMessages
      * foreach ($clikgate->websiteMessages->list(['status' => 'live']) as $message) { echo $message->name, "\n"; }
      * ```
      *
-     * @param array{status?: ?string, limit?: ?int} $options
-     * @param array<string, mixed>                  $requestOptions
+     * @param array{status?: ?string, q?: ?string, limit?: ?int} $options
+     * @param array<string, mixed>                               $requestOptions
      *
      * @return \Generator<int, WebsiteMessage>
      */
@@ -59,13 +59,16 @@ final class WebsiteMessages
     /**
      * One page of website messages, with how many are live and the plan's limit.
      *
-     * @param array{status?: ?string, limit?: ?int, startingAfter?: ?string, endingBefore?: ?string} $options
-     * @param array<string, mixed>                                                                    $requestOptions
+     * `q`: the messages whose name contains the text, in any case (sent as given).
+     *
+     * @param array{status?: ?string, q?: ?string, limit?: ?int, startingAfter?: ?string, endingBefore?: ?string} $options
+     * @param array<string, mixed>                                                                                 $requestOptions
      */
     public function listPage(array $options = [], array $requestOptions = []): WebsiteMessagePage
     {
         $query = Referrals::defined([
             'status' => $options['status'] ?? null,
+            'q' => $options['q'] ?? null,
             'limit' => $options['limit'] ?? null,
             'starting_after' => $options['startingAfter'] ?? null,
             'ending_before' => $options['endingBefore'] ?? null,
@@ -138,9 +141,9 @@ final class WebsiteMessages
      *
      * @param array<string, mixed> $requestOptions
      */
-    public function versions(string $messageId, array $requestOptions = []): MessageVersionList
+    public function versions(string $messageId, array $requestOptions = []): WebsiteMessageVersionList
     {
-        return new MessageVersionList($this->send(new ApiRequest('GET', self::path($messageId) . '/versions'), $requestOptions));
+        return new WebsiteMessageVersionList($this->send(new ApiRequest('GET', self::path($messageId) . '/versions'), $requestOptions));
     }
 
     /**
@@ -148,9 +151,9 @@ final class WebsiteMessages
      *
      * @param array<string, mixed> $requestOptions
      */
-    public function checks(string $messageId, array $requestOptions = []): PublishChecks
+    public function checks(string $messageId, array $requestOptions = []): WebsiteMessageChecks
     {
-        return new PublishChecks($this->send(new ApiRequest('GET', self::path($messageId) . '/checks'), $requestOptions));
+        return new WebsiteMessageChecks($this->send(new ApiRequest('GET', self::path($messageId) . '/checks'), $requestOptions));
     }
 
     /**

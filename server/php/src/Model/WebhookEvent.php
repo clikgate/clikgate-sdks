@@ -160,6 +160,14 @@ final class WebhookEvent extends Model
         return null === $o ? null : new FlowStepFailure($o);
     }
 
+    /** `flow.action`: what a flow's "Tell your server" step sends (the event name, `details`, quiet hours, the customer ID); else null. */
+    public function asFlowAction(): ?FlowAction
+    {
+        $o = $this->exactObject(['flow.action']);
+
+        return null === $o ? null : new FlowAction($o);
+    }
+
     /**
      * @param list<string> $types
      *
