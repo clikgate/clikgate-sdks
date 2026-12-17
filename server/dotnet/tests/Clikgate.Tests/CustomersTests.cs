@@ -211,7 +211,7 @@ public class CustomersTests
         }
         Assert.Null(Verify("segment.recounted", "{\"object\":\"segment\",\"id\":\"seg_1\"}").AsSegmentMembership());
         Assert.Null(Verify("customer.status_changed", "\"nope\"").AsCustomerStatusChange());
-        Assert.Equal(109, EventType.All.Count);
+        Assert.Equal(110, EventType.All.Count);
         Assert.Contains("inapp_message.published", EventType.All);
     }
 

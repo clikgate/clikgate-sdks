@@ -442,7 +442,16 @@ internal static class Program
         "flow_conversion" => ev.AsFlowConversion(),
         "flow_step_failure" => ev.AsFlowStepFailure(),
         "flow_action" => ev.AsFlowAction(),
+        "uninstall_check_request" => ev.AsUninstallCheckRequest(),
         _ => throw new InvalidOperationException("runner: unknown accessor " + accessor),
+    };
+
+    private static ReportPushResultParams PushParams(Dictionary<string, object?> a) => new()
+    {
+        AppId = Str(a, "app_id"),
+        ObservedAt = a.TryGetValue("observed_at", out var at) ? at : null,
+        Provider = Str(a, "provider"),
+        CheckRequestId = Str(a, "check_request_id"),
     };
 
     private static int? IntOf(Dictionary<string, object?> f, string key) => f.TryGetValue(key, out var v) && v is long l ? (int)l : null;
@@ -821,6 +830,45 @@ internal static class Program
                 return As(Webhooks.Verify(Bytes(a["raw_body"]), Str(a, "header"), Str(a, "secret")!, (long)a["tolerance"]!, (long)a["now"]!), Str(a, "as"));
             case "webhooks.event_types":
                 return new Dictionary<string, object?> { ["value"] = EventType.All.OrderBy(x => x, StringComparer.Ordinal).ToList() };
+            case "installations.report_uninstalled":
+                return await client.Installations.ReportUninstalledAsync(Str(a, "installation_id")!, PushParams(a), ro).ConfigureAwait(false);
+            case "installations.report_still_installed":
+                return await client.Installations.ReportStillInstalledAsync(Str(a, "installation_id")!, PushParams(a), ro).ConfigureAwait(false);
+            case "installations.report_no_push_token":
+                return await client.Installations.ReportNoPushTokenAsync(Str(a, "installation_id")!, PushParams(a), ro).ConfigureAwait(false);
+            case "installations.report_push_results":
+                return await client.Installations.ReportPushResultsAsync(((a.TryGetValue("items", out var pushItems) ? pushItems as List<object?> : null) ?? []).Select(Map).Select(i => new PushResultItem
+                {
+                    AppId = Str(i, "app_id"),
+                    InstallationId = Str(i, "installation_id"),
+                    Result = Str(i, "result"),
+                    ObservedAt = i.TryGetValue("observed_at", out var at) ? at : null,
+                    Provider = Str(i, "provider"),
+                    CheckRequestId = Str(i, "check_request_id"),
+                }).ToList(), ro).ConfigureAwait(false);
+            case "installations.get_check_request":
+                return await client.Installations.GetCheckRequestAsync(Str(a, "request_id")!).ConfigureAwait(false);
+            case "installations.push_result_from_apns":
+                return new Dictionary<string, object?> { ["value"] = Installations.PushResultFromApns((int)(Long(a, "status") ?? 0), a.TryGetValue("body", out var apnsBody) ? apnsBody : null) };
+            case "installations.push_result_from_fcm":
+                return new Dictionary<string, object?> { ["value"] = Installations.PushResultFromFcm(a.TryGetValue("error", out var fcmError) ? fcmError : null) };
+            case "carts.report_events":
+                return await client.Carts.ReportEventsAsync(new ReportCartEventsParams
+                {
+                    CustomerId = Str(a, "customer_id"),
+                    ClickId = Str(a, "click_id"),
+                    Consent = MapOf(a, "consent"),
+                    Events = ((a.TryGetValue("events", out var cartEvents) ? cartEvents as List<object?> : null) ?? []).Select(Map).Select(e => new CartEvent
+                    {
+                        EventId = Str(e, "event_id"),
+                        Type = Str(e, "type"),
+                        ProductId = Str(e, "product_id"),
+                        Quantity = IntOf(e, "quantity"),
+                        UnitAmountMinor = Long(e, "unit_amount_minor"),
+                        Currency = Str(e, "currency"),
+                        OccurredAt = e.TryGetValue("occurred_at", out var eventAt) ? eventAt : null,
+                    }).ToList(),
+                }, ro).ConfigureAwait(false);
             case var c when c.StartsWith("flows.", StringComparison.Ordinal) || c.StartsWith("website_messages.", StringComparison.Ordinal) || c.StartsWith("discount_code_lists.", StringComparison.Ordinal) || c.StartsWith("customer_imports.", StringComparison.Ordinal):
                 return await FlowStepAsync(client, call, a, p, ro).ConfigureAwait(false);
             default:

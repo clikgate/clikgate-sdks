@@ -347,7 +347,7 @@ app.MapPost("/webhooks/clikgate", async (HttpRequest req) =>
 
 - `GetOrCreateReferrerAsync(programId, customerId, ct)` is the short form of `GetOrCreateReferrerAsync(programId, new GetOrCreateReferrerParams { CustomerId = …, DisplayName = …, ExternalCode = …, Code = … })`. `referrer.Created` is true when this call created it.
 - `Code` gives a new referrer your own referral code instead of one Clikgate makes up: 3-32 characters of letters, digits, `_` or `-`, stored as you send it. It must be unique across your organisation (ignoring case), among referrers and link codes. It applies only when the referrer is created: an existing referrer keeps their code. The API answers `409 code_taken` (`ConflictException`), `422 invalid_code`, or `422 reserved_link_ending` when it ends in a hyphen and one letter, which is kept for share links (both `InvalidRequestException`). `ExternalCode` (your own code, 2-64 characters) can also be changed later with `UpdateReferrerAsync`.
-- `AsReferral()`, `AsReferrer()`, `AsGoalEvent()`, `AsInstall()`, `AsPayment()`, `AsConversion()`, `AsDeviceChange()`, `AsAlreadyReferred()` (`referral.already_referred`: the attempt's IDs and the referral and programme that got the credit), `AsCustomerStatusChange()` (`customer.status_changed`), `AsSegmentMembership()` (`segment.entered`, `segment.left`), `AsFlowEntry()` (`flow.entered`, `flow.exited`), `AsFlowConversion()` (`flow.converted`), `AsFlowStepFailure()` (`flow.step_failed`) and `AsFlowAction()` (`flow.action`) read `data.object` typed. Like the `as` operator, each returns null when the event belongs to another family. `EventType` members are `const string`s, so they also work in `switch`.
+- `AsReferral()`, `AsReferrer()`, `AsGoalEvent()`, `AsInstall()`, `AsPayment()`, `AsConversion()`, `AsDeviceChange()`, `AsAlreadyReferred()` (`referral.already_referred`: the attempt's IDs and the referral and programme that got the credit), `AsCustomerStatusChange()` (`customer.status_changed`), `AsSegmentMembership()` (`segment.entered`, `segment.left`), `AsFlowEntry()` (`flow.entered`, `flow.exited`), `AsFlowConversion()` (`flow.converted`), `AsFlowStepFailure()` (`flow.step_failed`), `AsFlowAction()` (`flow.action`) and `AsUninstallCheckRequest()` (`installation.uninstall_check_requested`, see [Uninstalls reported by your server](#uninstalls-reported-by-your-server)) read `data.object` typed. Like the `as` operator, each returns null when the event belongs to another family. `EventType` members are `const string`s, so they also work in `switch`.
 - Money in responses: `AmountMinor` stays the wire's minor units, and `Amount` is the same amount as an exact `decimal` in normal units (`50000` NGN is `500.00`, `1500` JPY is `1500`).
 - The new results are records: two results with the same JSON are equal, and `Raw` keeps every field.
 
@@ -381,6 +381,76 @@ var erasure = await clikgate.Privacy.CreateRequestAsync(new CreatePrivacyRequest
 - **Programmes.** `ArchiveProgramAsync` keeps the programme's links and codes working, takes no new referrers or referrals and lets in-flight referrals finish. The default (your organisation's or an app's) can't be archived (`ConflictException`, `default_program`): make another programme the default first. `RestoreProgramAsync` brings it back paused. Each returns a `ReferralProgram` with `IsDefault`, `DefaultForAppId`, `Locked` (the plan doesn't include referrals), `ArchivedAt` and `Qualification` (null while no rule is set: referrals are recorded but never qualify, and `QualifyAsync` throws `ConflictException` `qualification_not_set`).
 - **One new user, one programme.** A new user is credited in the first programme whose link or code they used. A later attempt in another programme is a referral with status `already_referred`, plus `WinningReferralId` and `WinningProgramId`; it earns nothing. An existing webhook endpoint receives `referral.already_referred` only once you add it to the endpoint's subscribed events (Developers › Webhooks in the dashboard); endpoints subscribed to every event get it automatically.
 - `People`: `GetAsync`, `SearchAsync` (lazy) and `SearchPageAsync`, `SetLabelAsync`. `Installs`: `GetByCustomerAsync`, `GetByInstallationAsync`. `Codes`: `RedeemAsync` (with the optional `Subject`, `AgentId` and `Location`). `Privacy`: `CreateRequestAsync`, `GetRequestAsync`. All are on `IClikgateClient`.
+
+## Uninstalls reported by your server
+
+Your server already sends pushes with its own Apple push key and Firebase service account. When Apple or Firebase
+answers that a device is gone, the app was uninstalled: tell Clikgate. No push key or device token goes to Clikgate,
+and no method takes one. Store the installation ID next to each device token: read the `Clikgate-Installation` header
+(`Installation.ParseHeader(Request.Headers["Clikgate-Installation"])`) on the call where your app registers its push
+token.
+
+```csharp
+// After each push your server sends
+if (Installations.PushResultFromApns((int)apnsResponse.StatusCode, apnsBody) == PushResult.UNREGISTERED)
+{
+    await clikgate.Installations.ReportUninstalledAsync(installationId, new ReportPushResultParams { AppId = appId, Provider = "apns" });
+}
+if (Installations.PushResultFromFcm(fcmErrorCode) == PushResult.UNREGISTERED)   // null or "" is delivered
+{
+    await clikgate.Installations.ReportUninstalledAsync(installationId, new ReportPushResultParams { AppId = appId, Provider = "fcm" });
+}
+
+// Clikgate asks about installations your pushes don't reach (answer before RespondBy)
+if (ev.AsUninstallCheckRequest() is { } request)   // installation.uninstall_check_requested
+{
+    var results = await clikgate.Installations.ReportPushResultsAsync(request.Installations.Select(i => new PushResultItem
+    {
+        AppId = request.AppId, InstallationId = i.InstallationId, Result = "still_installed", Provider = "fcm", CheckRequestId = request.Id,
+    }).ToList());
+    foreach (var r in results.Results) Console.WriteLine(r.Outcome);   // applied, duplicate, stale, unknown_installation, route_off
+}
+var checkedRequest = await clikgate.Installations.GetCheckRequestAsync("ucr_01J…");   // Status, AnsweredCount, Installations
+```
+
+- `ReportUninstalledAsync`, `ReportStillInstalledAsync` and `ReportNoPushTokenAsync(installationId, new ReportPushResultParams { AppId = …, CheckRequestId = … })`
+  send one result and return its `PushResultOutcome`; `ReportPushResultsAsync(items)` sends up to 500 `PushResultItem`s
+  (`PushResults`; the SDK never splits a batch). Items: `AppId`, `InstallationId`, `Result` (`unregistered`,
+  `still_installed` or `no_push_token`), and optionally `ObservedAt`, `Provider` (`apns` or `fcm`) and
+  `CheckRequestId`. `ObservedAt` (when the provider answered) is a `DateTimeOffset`, a `DateTime` (UTC or local) or an
+  RFC 3339 string (sent as given); unset, it is now.
+- `Installations.PushResultFromApns(status, body)`: `200` is `delivered`, `410` with reason `Unregistered` is
+  `unregistered`; `body` is a string, bytes, a `JsonNode`, a `JsonElement` or a dictionary.
+  `Installations.PushResultFromFcm(error)` takes the error code (`UNREGISTERED`, `NOT_FOUND`,
+  `messaging/registration-token-not-registered`) or the FCM HTTP v1 error body. Anything else is `other`
+  (`PushResult.OTHER`): never report it. Both are static, need no client and never throw.
+- The same uninstall reported again is `duplicate`, never a second uninstall; `Install.UninstallSource` says which
+  route saw it (`clikgate_push` or `server_report`). The API key needs the `installs:write` scope.
+- No items, an empty installation ID or `AppId` (`invalid_argument`, with `Index` for items) and more than 500 items
+  (`too_many_items`) throw `InvalidRequestException` before anything is sent. The SDK never logs installation IDs or
+  puts them in its errors.
+
+## Cart events from your server
+
+```csharp
+var result = await clikgate.Carts.ReportEventsAsync(new ReportCartEventsParams
+{
+    CustomerId = user.Id,   // or ClickId when there is no customer ID (and in private mode)
+    Events = [new CartEvent { EventId = "cart-7f3a9c21", Type = "add_to_cart", ProductId = "sku_123", Quantity = 2, UnitAmountMinor = 450000, Currency = "NGN" }],
+});
+Console.WriteLine(result.Accepted);
+```
+
+- They go where the website's cart events go: the Customer Trail, the customer's cart and the flows that start on cart
+  events. Cart events are never goals, never charged and never on a meter.
+- `Type` is `add_to_cart`, `remove_from_cart`, `cart_viewed` or `checkout_started`; `ProductId` is needed for
+  `add_to_cart` and `remove_from_cart`. At most 50 events; `EventId` (8 to 64 letters, digits, `-` or `_`) makes a
+  resend safe. `OccurredAt` defaults to now; events older than 7 days are dropped.
+- The answer (`CartEventsResult`) has `Accepted`, `Duplicates`, `Dropped` and `NotStored` (why nothing was stored:
+  `cart_signals_off`, `no_person`, `unknown_person`, `consent_denied`). Pass `Consent` as on goals. In private mode
+  the API refuses `CustomerId` (`PrivateModeFieldRejectedException`): send `ClickId` there. The API key needs
+  `conversions:write`. No events throws `InvalidRequestException` (`invalid_argument`) before anything is sent. The
+  SDK never logs the customer ID.
 
 ## Customers and segments
 
