@@ -9,8 +9,11 @@ use Clikgate\Clicks;
 use Clikgate\Clikgate as Client;
 use Clikgate\Codes;
 use Clikgate\Conversions;
+use Clikgate\CustomerImports;
 use Clikgate\Customers;
+use Clikgate\DiscountCodeLists;
 use Clikgate\Exception\ConfigurationException;
+use Clikgate\Flows;
 use Clikgate\Generated\ApiClient;
 use Clikgate\Goals;
 use Clikgate\Installs;
@@ -26,6 +29,7 @@ use Clikgate\QuestionAnswers;
 use Clikgate\Referrals;
 use Clikgate\Segments;
 use Clikgate\Webhooks;
+use Clikgate\WebsiteMessages;
 use Illuminate\Contracts\Foundation\Application;
 
 /**
@@ -172,6 +176,30 @@ final class ClikgateManager
     public function questionAnswers(): QuestionAnswers
     {
         return $this->client()->questionAnswers;
+    }
+
+    /** Flows: `list()`, `get()`, `create()`, `update()`, `publish()`, `pause()`, `resume()`, `addPeople()`, `removePeople()`, `results()`, `performance()`, `abTests()`, `breakdown()`, `export()`, … */
+    public function flows(): Flows
+    {
+        return $this->client()->flows;
+    }
+
+    /** Website messages: `list()`, `get()`, `create()`, `update()`, `publish()`, `pause()`, `end()`, `results()`, `abBreakdown()`, … */
+    public function websiteMessages(): WebsiteMessages
+    {
+        return $this->client()->websiteMessages;
+    }
+
+    /** Discount code lists for flow steps: `list()`, `get()`, `create()`, `update()`, `delete()`, `addCodes()`. */
+    public function discountCodeLists(): DiscountCodeLists
+    {
+        return $this->client()->discountCodeLists;
+    }
+
+    /** Imports of your existing customers and their past payments: `importRows()`, `list()`, `get()`. */
+    public function customerImports(): CustomerImports
+    {
+        return $this->client()->customerImports;
     }
 
     public function clickIds(): ClickIds

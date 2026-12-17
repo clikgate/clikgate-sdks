@@ -247,6 +247,30 @@ function cookieOptions(array $a): array
 }
 
 /** JSON-ready: empty PHP arrays from JSON objects stay objects in the judge's eyes only if they were objects. */
+/** Wire option names (`starting_after`, `version_id`) to the PHP option names (`startingAfter`, `versionId`). */
+function listOptions(array $p): array
+{
+    $out = [];
+    foreach ($p as $k => $v) {
+        $out[lcfirst(str_replace('_', '', ucwords((string) $k, '_')))] = $v;
+    }
+
+    return $out;
+}
+
+function collect(iterable $items, array $a): array
+{
+    $out = [];
+    foreach ($items as $item) {
+        $out[] = $item;
+        if (isset($a['max_items']) && count($out) >= $a['max_items']) {
+            break;
+        }
+    }
+
+    return ['items' => $out];
+}
+
 function canonical(mixed $v): mixed
 {
     return $v;
@@ -473,6 +497,63 @@ function runCase(string $base, array $c): array
                 'customers.list_tags' => $client->customers->listTags(),
                 'question_answers.summary' => $client->questionAnswers->summary((string) $a['message_id']),
                 'question_answers.export' => ['value' => $client->questionAnswers->export((string) $a['message_id'])],
+                'flows.list' => collect($client->flows->list(listOptions($a['params'] ?? [])), $a),
+                'flows.list_page' => $client->flows->listPage(listOptions($a['params'] ?? [])),
+                'flows.get' => $client->flows->get((string) $a['flow_id']),
+                'flows.create' => $client->flows->create($a['params'] ?? [], $ro),
+                'flows.update' => $client->flows->update((string) $a['flow_id'], $a['params'] ?? [], $ro),
+                'flows.archive' => $client->flows->archive((string) $a['flow_id']),
+                'flows.check' => $client->flows->check((string) $a['flow_id'], $a['params'] ?? [], $ro),
+                'flows.publish' => $client->flows->publish((string) $a['flow_id'], $a['params'] ?? [], $ro),
+                'flows.approve' => $client->flows->approve((string) $a['flow_id'], $ro),
+                'flows.reject' => $client->flows->reject((string) $a['flow_id'], (string) $a['reason'], $ro),
+                'flows.pause' => $client->flows->pause((string) $a['flow_id'], $ro),
+                'flows.resume' => $client->flows->resume((string) $a['flow_id'], $ro),
+                'flows.duplicate' => $client->flows->duplicate((string) $a['flow_id'], $ro),
+                'flows.versions' => $client->flows->versions((string) $a['flow_id']),
+                'flows.get_version' => $client->flows->getVersion((string) $a['flow_id'], (string) $a['version_id']),
+                'flows.restore_version' => $client->flows->restoreVersion((string) $a['flow_id'], (string) $a['version_id'], $ro),
+                'flows.add_people' => $client->flows->addPeople((string) $a['flow_id'], $a['customer_ids'] ?? null, $ro),
+                'flows.add_segment' => $client->flows->addSegment((string) $a['flow_id'], (string) $a['segment_id'], $ro),
+                'flows.remove_people' => $client->flows->removePeople((string) $a['flow_id'], $a['customer_ids'] ?? null, $ro),
+                'flows.remove_everyone' => $client->flows->removeEveryone((string) $a['flow_id'], $ro),
+                'flows.results' => $client->flows->results((string) $a['flow_id'], listOptions($a['params'] ?? [])),
+                'flows.performance' => $client->flows->performance((string) $a['flow_id'], listOptions($a['params'] ?? [])),
+                'flows.ab_tests' => $client->flows->abTests((string) $a['flow_id'], listOptions($a['params'] ?? [])),
+                'flows.ab_test_breakdown' => $client->flows->abTestBreakdown((string) $a['flow_id'], (string) $a['step_id'], (string) $a['category']),
+                'flows.pick_ab_test_winner' => $client->flows->pickAbTestWinner((string) $a['flow_id'], (string) $a['step_id'], (string) $a['path_key'], $ro),
+                'flows.breakdown' => $client->flows->breakdown((string) $a['flow_id'], (string) $a['category'], listOptions($a['params'] ?? [])),
+                'flows.export' => ['value' => $client->flows->export((string) $a['flow_id'], listOptions($a['params'] ?? []))],
+                'website_messages.list' => collect($client->websiteMessages->list(listOptions($a['params'] ?? [])), $a),
+                'website_messages.list_page' => $client->websiteMessages->listPage(listOptions($a['params'] ?? [])),
+                'website_messages.get' => $client->websiteMessages->get((string) $a['message_id']),
+                'website_messages.create' => $client->websiteMessages->create($a['params'] ?? [], $ro),
+                'website_messages.update' => $client->websiteMessages->update((string) $a['message_id'], $a['params'] ?? [], $ro),
+                'website_messages.archive' => $client->websiteMessages->archive((string) $a['message_id']),
+                'website_messages.versions' => $client->websiteMessages->versions((string) $a['message_id']),
+                'website_messages.checks' => $client->websiteMessages->checks((string) $a['message_id']),
+                'website_messages.publish' => $client->websiteMessages->publish((string) $a['message_id'], $ro),
+                'website_messages.approve' => $client->websiteMessages->approve((string) $a['message_id'], $ro),
+                'website_messages.pause' => $client->websiteMessages->pause((string) $a['message_id'], $ro),
+                'website_messages.end' => $client->websiteMessages->end((string) $a['message_id'], $ro),
+                'website_messages.duplicate' => $client->websiteMessages->duplicate((string) $a['message_id'], $ro),
+                'website_messages.reject' => $client->websiteMessages->reject((string) $a['message_id'], (string) $a['reason'], $ro),
+                'website_messages.pick_winner' => $client->websiteMessages->pickWinner((string) $a['message_id'], (string) $a['variant'], $ro),
+                'website_messages.results' => $client->websiteMessages->results((string) $a['message_id'], listOptions($a['params'] ?? [])),
+                'website_messages.ab_breakdown' => $client->websiteMessages->abBreakdown((string) $a['message_id'], (string) $a['category'], listOptions($a['params'] ?? [])),
+                'discount_code_lists.list' => $client->discountCodeLists->list(),
+                'discount_code_lists.get' => $client->discountCodeLists->get((string) $a['list_id']),
+                'discount_code_lists.create' => $client->discountCodeLists->create($a['params'] ?? [], $ro),
+                'discount_code_lists.update' => $client->discountCodeLists->update((string) $a['list_id'], $a['params'] ?? [], $ro),
+                'discount_code_lists.delete' => (static function () use ($client, $a) {
+                    $client->discountCodeLists->delete((string) $a['list_id']);
+
+                    return null;
+                })(),
+                'discount_code_lists.add_codes' => $client->discountCodeLists->addCodes((string) $a['list_id'], $a['codes'] ?? null, $ro),
+                'customer_imports.import_rows' => $client->customerImports->importRows($a['rows'] ?? null, $ro),
+                'customer_imports.list' => $client->customerImports->list(),
+                'customer_imports.get' => $client->customerImports->get((string) $a['import_id']),
                 'webhooks.typed' => (static function () use ($a) {
                     $event = \Clikgate\Webhooks::verify($a['raw_body'], $a['header'] ?? null, (string) $a['secret'], (int) $a['tolerance'], (int) $a['now']);
 
@@ -487,6 +568,9 @@ function runCase(string $base, array $c): array
                         'already_referred' => $event->asAlreadyReferred(),
                         'customer_status_change' => $event->asCustomerStatusChange(),
                         'segment_membership' => $event->asSegmentMembership(),
+                        'flow_entry' => $event->asFlowEntry(),
+                        'flow_conversion' => $event->asFlowConversion(),
+                        'flow_step_failure' => $event->asFlowStepFailure(),
                     };
                 })(),
                 'webhooks.event_types' => (static function (): array {

@@ -86,6 +86,14 @@ final class Clikgate
     public readonly Segments $segments;
     /** Answers to the question blocks of in-app messages: `list()`, `listPage()`, `lookup()`, `lookupPage()`, `summary()`, `export()`. */
     public readonly QuestionAnswers $questionAnswers;
+    /** Flows: `list()`, `listPage()`, `get()`, `create()`, `update()`, `archive()`, `check()`, `publish()`, `approve()`, `reject()`, `pause()`, `resume()`, `duplicate()`, `versions()`, `getVersion()`, `restoreVersion()`, `addPeople()`, `addSegment()`, `removePeople()`, `removeEveryone()`, `results()`, `performance()`, `abTests()`, `abTestBreakdown()`, `pickAbTestWinner()`, `breakdown()`, `export()`. */
+    public readonly Flows $flows;
+    /** Website messages: `list()`, `listPage()`, `get()`, `create()`, `update()`, `archive()`, `versions()`, `checks()`, `publish()`, `approve()`, `pause()`, `end()`, `duplicate()`, `reject()`, `pickWinner()`, `results()`, `abBreakdown()`. */
+    public readonly WebsiteMessages $websiteMessages;
+    /** Discount code lists for flow steps: `list()`, `get()`, `create()`, `update()`, `delete()`, `addCodes()`. */
+    public readonly DiscountCodeLists $discountCodeLists;
+    /** Imports of your existing customers and their past payments: `importRows()`, `list()`, `get()`. */
+    public readonly CustomerImports $customerImports;
     /** Click-ID helpers using this client's `clickIdParam` (or the organisation's, from config). */
     public readonly ClickIds $clickIds;
     /** Every API-key operation, generated from openapi.json ("advanced"). */
@@ -189,6 +197,10 @@ final class Clikgate
         $this->customers = new Customers($this->core);
         $this->segments = new Segments($this->core);
         $this->questionAnswers = new QuestionAnswers($this->core);
+        $this->flows = new Flows($this->core);
+        $this->websiteMessages = new WebsiteMessages($this->core);
+        $this->discountCodeLists = new DiscountCodeLists($this->core);
+        $this->customerImports = new CustomerImports($this->core);
         $core = $this->core;
         $this->clickIds = new ClickIds(static function () use ($clickIdParam, $core): string {
             $fromConfig = $core->peekConfig()['click_id_param'] ?? null;

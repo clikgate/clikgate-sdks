@@ -136,6 +136,30 @@ final class WebhookEvent extends Model
         return null === $o ? null : new SegmentMembership($o);
     }
 
+    /** `flow.entered` / `flow.exited`: the flow, the entry and the customer ID (null when unknown, and in private mode); else null. */
+    public function asFlowEntry(): ?FlowEntry
+    {
+        $o = $this->exactObject(['flow.entered', 'flow.exited']);
+
+        return null === $o ? null : new FlowEntry($o);
+    }
+
+    /** `flow.converted`: the flow, the entry, the conversion and its amount; else null. */
+    public function asFlowConversion(): ?FlowConversion
+    {
+        $o = $this->exactObject(['flow.converted']);
+
+        return null === $o ? null : new FlowConversion($o);
+    }
+
+    /** `flow.step_failed`: the step that could not run, why and after how many attempts; else null. */
+    public function asFlowStepFailure(): ?FlowStepFailure
+    {
+        $o = $this->exactObject(['flow.step_failed']);
+
+        return null === $o ? null : new FlowStepFailure($o);
+    }
+
     /**
      * @param list<string> $types
      *

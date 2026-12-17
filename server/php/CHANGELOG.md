@@ -5,6 +5,16 @@ All notable changes to this package. The format follows [Keep a Changelog](https
 
 ## [2.2.0] - unreleased
 
+### Flows, website messages, discount code lists and customer imports
+
+- **Added:** `$clikgate->flows`: `list()` (a generator over every page) and `listPage()` (with the period totals), `get()`, `create()`, `update()`, `archive()`, `check()`, `publish()`, `approve()`, `reject()`, `pause()`, `resume()`, `duplicate()`, `versions()`, `getVersion()`, `restoreVersion()`, `addPeople()`, `addSegment()`, `removePeople()`, `removeEveryone()`, `results()`, `performance()`, `abTests()`, `abTestBreakdown()`, `pickAbTestWinner()`, `breakdown()` and `export()` (CSV text). Customer IDs are sent in the request body only and never logged.
+- **Added:** `$clikgate->websiteMessages`: `list()`, `listPage()`, `get()`, `create()`, `update()`, `archive()`, `versions()`, `checks()`, `publish()`, `approve()`, `reject()`, `pause()`, `end()`, `duplicate()`, `pickWinner()`, `results()` and `abBreakdown()`.
+- **Added:** `$clikgate->discountCodeLists`: `list()`, `get()`, `create()`, `update()`, `delete()` and `addCodes()` (counts and row numbers back, never the codes; codes are never logged).
+- **Added:** `$clikgate->customerImports`: `importRows($rows)`, `list()` and `get($importId)`. `customer_since` and `paid_at` take a `DateTimeInterface` or an RFC 3339 string; rows are never logged.
+- **Added:** typed models in `Clikgate\Model`: `Flow`, `FlowListItem`, `FlowPage`, `FlowApproval`, `FlowCheck`, `FlowProblem`, `FlowVersion`, `FlowVersionList`, `FlowPeopleResult`, `FlowResults`, `FlowTotals`, `ReasonCount`, `TrendPoint`, `FlowLift`, `FlowPerformance`, `StepPerformance`, `StepOutcomeCount`, `ArrowPerformance`, `FlowAbTests`, `AbTestResult`, `AbPathResult`, `AbTestBreakdown`, `AbCategoryRow`, `AbCategoryPath`, `FlowBreakdown`, `BreakdownRow`, `WebsiteMessage`, `WebsiteMessagePage`, `MessageVersionList`, `PublishChecks`, `WebsiteMessageResults`, `WebsiteResultTotals`, `WebsiteResultRow`, `WebsiteMessageAbBreakdown`, `WebsiteBreakdownRow`, `WebsiteBreakdownPath`, `DiscountCodeList`, `DiscountCodeListList`, `DiscountCodeUpload`, `CustomerImport` and `CustomerImportList`. Counts of 1 to 9 people are `null`, and `hidden` says why each is `null` (`fewer_than_10` or `withheld`); empty maps stay `{}` in `toArray()`.
+- **Added:** webhook events `flow.entered`, `flow.exited`, `flow.converted` and `flow.step_failed`: `$event->asFlowEntry()`, `asFlowConversion()` and `asFlowStepFailure()` (`FlowEntry`, `FlowConversion`, `FlowStepFailure`), and `EventType::FlowEntered`, `FlowExited`, `FlowConverted`, `FlowStepFailed`.
+- **Changed:** empty IDs, an empty `customer_ids`, `codes` or `rows`, and an empty `reason`, `path_key`, `variant` or `category` are refused before anything is sent (`InvalidRequestException`, `invalid_argument`).
+
 ### Customers and segments
 
 - **Added:** `customers->setTags($customerId, ['add' => […], 'remove' => […]])` (the customer now has `tags`) and `customers->export(['customerId' => …, 'filters' => …, 'viewId' => …, 'columns' => […]])`, which returns the Customer Trail CSV as text.
