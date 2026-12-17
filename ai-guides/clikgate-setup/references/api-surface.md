@@ -284,6 +284,7 @@ class Clikgate {
   readonly codes: Codes;
   readonly customers: Customers;
   readonly segments: Segments;
+  readonly questionAnswers: QuestionAnswers;
   readonly clickIds: ClickIds;
   readonly api: ApiClient;
   readonly signing: ClikgateSigning;
