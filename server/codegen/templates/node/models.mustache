@@ -43,7 +43,7 @@ export interface {{classname}} {{#parent}}extends {{{.}}} {{/parent}}{
    * {{#lambda.indented_star_4}}{{{unescapedDescription}}}{{/lambda.indented_star_4}}
    */
 {{/description}}
-  '{{baseName}}'{{^required}}?{{/required}}: {{#isEnum}}{{#allowableValues}}{{#enumVars}}{{{value}}}{{^-last}} | {{/-last}}{{/enumVars}}{{/allowableValues}}{{/isEnum}}{{^isEnum}}{{{dataType}}}{{/isEnum}}{{#isNullable}} | null{{/isNullable}};
+  '{{baseName}}'{{^required}}?{{/required}}: {{#isEnum}}{{#isArray}}Array<{{/isArray}}{{#isMap}}Record<string, {{/isMap}}{{#allowableValues}}{{#enumVars}}{{{value}}}{{^-last}} | {{/-last}}{{/enumVars}}{{/allowableValues}}{{#isArray}}>{{/isArray}}{{#isMap}}>{{/isMap}}{{/isEnum}}{{^isEnum}}{{{dataType}}}{{/isEnum}}{{#isNullable}} | null{{/isNullable}};
 {{/vars}}
 {{#additionalPropertiesType}}
   [key: string]: unknown;
