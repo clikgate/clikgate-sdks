@@ -15,6 +15,8 @@ import (
 type WebsiteMessageListParams struct {
 	// Status is draft, waiting_for_approval, scheduled, live, paused, ended or archived.
 	Status string
+	// Q keeps the website messages whose name contains the text, in any case (1 to 100 characters).
+	Q string
 	// Limit is 1 to 100 per page (0: the API's default, 25).
 	Limit int
 	// StartingAfter is the previous page's NextCursor. List starts from it when it is set.
@@ -165,6 +167,7 @@ func (s *WebsiteMessagesService) ListPage(ctx context.Context, params *WebsiteMe
 	var q query
 	if params != nil {
 		setQuery(&q, "status", params.Status)
+		setQuery(&q, "q", params.Q)
 		if params.Limit != 0 {
 			q.add("limit", params.Limit)
 		}
@@ -234,21 +237,23 @@ func (s *WebsiteMessagesService) Archive(ctx context.Context, messageID string, 
 	return messageCall[WebsiteMessage](ctx, s, "DELETE", messageID, "", "", nil, reqOpts)
 }
 
-// Versions lists a website message's versions (not paged).
+// Versions lists a website message's published versions (not paged).
 //
 //	versions, err := client.WebsiteMessages.Versions(ctx, "iam_…")
-func (s *WebsiteMessagesService) Versions(ctx context.Context, messageID string, reqOpts ...RequestOption) (*MessageVersionList, error) {
-	return messageCall[MessageVersionList](ctx, s, "GET", messageID, "/versions", "", nil, reqOpts)
+func (s *WebsiteMessagesService) Versions(ctx context.Context, messageID string, reqOpts ...RequestOption) (*WebsiteMessageVersionList, error) {
+	return messageCall[WebsiteMessageVersionList](ctx, s, "GET", messageID, "/versions", "", nil, reqOpts)
 }
 
 // Checks tells what stands between a website message and publishing it.
 //
 //	checks, err := client.WebsiteMessages.Checks(ctx, "iam_…")
 //	if err == nil && !checks.Ready {
-//		fmt.Println(checks.Problems)
+//		for _, p := range checks.Problems {
+//			fmt.Println(p.Severity, p.Path, p.Message)
+//		}
 //	}
-func (s *WebsiteMessagesService) Checks(ctx context.Context, messageID string, reqOpts ...RequestOption) (*PublishChecks, error) {
-	return messageCall[PublishChecks](ctx, s, "GET", messageID, "/checks", "", nil, reqOpts)
+func (s *WebsiteMessagesService) Checks(ctx context.Context, messageID string, reqOpts ...RequestOption) (*WebsiteMessageChecks, error) {
+	return messageCall[WebsiteMessageChecks](ctx, s, "GET", messageID, "/checks", "", nil, reqOpts)
 }
 
 // Publish publishes a website message (or sends it for approval when your organisation needs one).

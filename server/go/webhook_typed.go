@@ -189,3 +189,14 @@ func (m *WebhookEvent) AsFlowConversion() *FlowConversion {
 func (m *WebhookEvent) AsFlowStepFailure() *FlowStepFailure {
 	return eventObject[FlowStepFailure](m, m != nil && m.Type == EventTypeFlowStepFailed)
 }
+
+// AsFlowAction is what a flow's "Tell your server" step sends, in a flow.action event; nil for any other event
+// type. Answer with a 2xx status; the flow retries other answers, then sends flow.step_failed. Don't log Details or
+// CustomerID.
+//
+//	if action := event.AsFlowAction(); action != nil {
+//		fmt.Println(action.EventName, action.FlowID, action.StepID)
+//	}
+func (m *WebhookEvent) AsFlowAction() *FlowAction {
+	return eventObject[FlowAction](m, m != nil && m.Type == EventTypeFlowAction)
+}

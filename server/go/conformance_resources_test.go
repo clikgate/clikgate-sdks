@@ -537,6 +537,8 @@ func (r *run) resourceStep(ctx context.Context, s harnessStep) (result any, err 
 			result = typedOrNil(event.AsFlowConversion())
 		case "flow_step_failure":
 			result = typedOrNil(event.AsFlowStepFailure())
+		case "flow_action":
+			result = typedOrNil(event.AsFlowAction())
 		default:
 			return nil, fmt.Errorf("unknown accessor"), true
 		}

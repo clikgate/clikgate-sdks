@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -243,8 +244,99 @@ func TestFlowWebhookAccessors(t *testing.T) {
 	if eventFrom(t, "flow.updated", `{}`).AsFlowEntry() != nil {
 		t.Error("AsFlowEntry must match only flow.entered and flow.exited")
 	}
+	if failed.AsFlowAction() != nil || entered.AsFlowAction() != nil {
+		t.Error("AsFlowAction must give nil on another flow event")
+	}
+	action := eventFrom(t, EventTypeFlowAction, `{"object":"flow_action","event_name":"loan_due","flow_id":"flw_1","step_id":"stp_2","entry_id":"fle_3","details":{"amount":5000,"nested":{"a":[1,2]}},"in_quiet_hours":true,"test":false,"customer_id":"CUS-1","livemode":true,"brand_new":1}`)
+	a := action.AsFlowAction()
+	if a == nil || a.Object != "flow_action" || a.EventName != "loan_due" || a.FlowID != "flw_1" || a.StepID != "stp_2" || a.EntryID != "fle_3" ||
+		fmt.Sprint(a.Details["amount"]) != "5000" || !a.InQuietHours || a.Test || a.CustomerID != "CUS-1" || !a.Livemode {
+		t.Fatalf("AsFlowAction: %+v", a)
+	}
+	if b, _ := json.Marshal(a); !strings.Contains(string(b), `"brand_new":1`) || !strings.Contains(string(b), `"nested":{"a":[1,2]}`) {
+		t.Errorf("FlowAction must marshal back to the JSON it was read from: %s", b)
+	}
+	if action.AsFlowEntry() != nil || action.AsFlowStepFailure() != nil {
+		t.Error("the other flow accessors must give nil on flow.action")
+	}
+	anon := eventFrom(t, EventTypeFlowAction, `{"object":"flow_action","event_name":null,"customer_id":null,"details":{}}`).AsFlowAction()
+	if anon == nil || anon.EventName != "" || anon.CustomerID != "" {
+		t.Fatalf("AsFlowAction with nulls: %+v", anon)
+	}
+	absent := eventFrom(t, EventTypeFlowAction, `{"object":"flow_action","test":true,"details":{"n":12345678901234567890}}`).AsFlowAction()
+	if b, _ := json.Marshal(absent); !strings.Contains(string(b), `"customer_id":null`) || !strings.Contains(string(b), `"event_name":null`) ||
+		!strings.Contains(string(b), `"n":12345678901234567890`) {
+		t.Errorf("FlowAction must give event_name and customer_id as null when the API left them out: %s", b)
+	}
 	var nilEvent *WebhookEvent
-	if nilEvent.AsFlowEntry() != nil || nilEvent.AsFlowConversion() != nil || nilEvent.AsFlowStepFailure() != nil {
+	if nilEvent.AsFlowEntry() != nil || nilEvent.AsFlowConversion() != nil || nilEvent.AsFlowStepFailure() != nil || nilEvent.AsFlowAction() != nil {
 		t.Error("a nil event must give nil")
+	}
+}
+
+func TestWebsiteMessagesQVersionsAndChecks(t *testing.T) {
+	ts := &testServer{answer: func(n int, s seen) (int, string) {
+		switch n {
+		case 0:
+			return 200, `{"object":"list","data":[{"object":"website_message","id":"iam_1","name":"Free delivery bar"}],"has_more":true,"next_cursor":"cur_2"}`
+		case 1:
+			return 200, `{"object":"list","data":[],"has_more":false,"next_cursor":null}`
+		case 2:
+			return 200, `{"object":"list","data":[],"has_more":false,"next_cursor":null,"live_messages":0,"live_message_limit":null}`
+		case 3:
+			return 200, `{"object":"list","data":[{"object":"website_message_version","id":"iav_1","message_id":"iam_1","version":2,"snapshot":{"format":"top_bar","content":{"blocks":[]}},"published_by":"usr_1","approved_by":null,"created_at":"2026-12-01T10:00:00Z","livemode":false,"brand_new":true}]}`
+		default:
+			return 200, `{"object":"website_message_checks","ready":false,"approval_required":true,"problems":[{"path":"content.blocks[0]","code":"text_missing","message":"Add the text.","severity":"error","hint":"x"}],"language_summary":"English","livemode":false}`
+		}
+	}}
+	c, _, _ := newTestClient(t, ts)
+	ctx := context.Background()
+
+	if items, err := c.WebsiteMessages.List(&WebsiteMessageListParams{Q: "50% off_bar", Status: "live"}).Collect(ctx, 0); err != nil || len(items) != 1 {
+		t.Fatalf("List: %v %+v", err, items)
+	}
+	if _, err := c.WebsiteMessages.ListPage(ctx, &WebsiteMessageListParams{Q: "Bar"}); err != nil {
+		t.Fatalf("ListPage: %v", err)
+	}
+	versions, err := c.WebsiteMessages.Versions(ctx, "iam_1")
+	if err != nil || versions.Object != "list" || len(versions.Data) != 1 {
+		t.Fatalf("Versions: %v %+v", err, versions)
+	}
+	v := versions.Data[0]
+	if v.Object != "website_message_version" || v.ID != "iav_1" || v.MessageID != "iam_1" || v.Version != 2 ||
+		v.Snapshot["format"] != "top_bar" || v.PublishedBy != "usr_1" || v.ApprovedBy != "" || v.CreatedAt != "2026-12-01T10:00:00Z" || v.Livemode {
+		t.Fatalf("version: %+v", v)
+	}
+	if b, _ := json.Marshal(versions); !strings.Contains(string(b), `"brand_new":true`) || !strings.Contains(string(b), `"approved_by":null`) {
+		t.Errorf("the versions must marshal back to the JSON they were read from: %s", b)
+	}
+	checks, err := c.WebsiteMessages.Checks(ctx, "iam_1")
+	if err != nil || checks.Object != "website_message_checks" || checks.Ready || !checks.ApprovalRequired ||
+		checks.LanguageSummary != "English" || len(checks.Problems) != 1 {
+		t.Fatalf("Checks: %v %+v", err, checks)
+	}
+	if p := checks.Problems[0]; p.Path != "content.blocks[0]" || p.Code != "text_missing" || p.Message != "Add the text." || p.Severity != "error" {
+		t.Fatalf("problem: %+v", p)
+	}
+	if b, _ := json.Marshal(checks); !strings.Contains(string(b), `"hint":"x"`) {
+		t.Errorf("the checks must keep fields this SDK doesn't know: %s", b)
+	}
+
+	reqs := ts.requests()
+	if len(reqs) != 5 {
+		t.Fatalf("%d requests", len(reqs))
+	}
+	if reqs[0].path != "/v1/website-messages" || reqs[0].query != "status=live&q=50%25%20off_bar" {
+		t.Errorf("list query %q", reqs[0].query)
+	}
+	if !strings.Contains(reqs[1].query, "q=50%25%20off_bar") || !strings.Contains(reqs[1].query, "starting_after=cur_2") {
+		t.Errorf("the next page must keep q: %q", reqs[1].query)
+	}
+	if reqs[2].query != "q=Bar" {
+		t.Errorf("list page query %q", reqs[2].query)
+	}
+	if reqs[3].method != "GET" || reqs[3].path != "/v1/website-messages/iam_1/versions" ||
+		reqs[4].method != "GET" || reqs[4].path != "/v1/website-messages/iam_1/checks" {
+		t.Errorf("versions/checks requests %+v %+v", reqs[3], reqs[4])
 	}
 }

@@ -618,47 +618,99 @@ func (m WebsiteMessagePage) MarshalJSON() ([]byte, error) {
 	return writeModel(m.rawObject, plain(m))
 }
 
-// MessageVersionList is a website message's versions, as maps (as in-app messages show them; not paged).
-type MessageVersionList struct {
+// WebsiteMessageVersionList is a website message's published versions (not paged).
+type WebsiteMessageVersionList struct {
 	rawObject
-	Object string           `json:"object"`
-	Data   []map[string]any `json:"data"`
+	Object string                   `json:"object"`
+	Data   []*WebsiteMessageVersion `json:"data"`
 }
 
 // UnmarshalJSON reads the list and keeps its JSON as it was sent.
-func (m *MessageVersionList) UnmarshalJSON(b []byte) error {
-	type plain MessageVersionList
+func (m *WebsiteMessageVersionList) UnmarshalJSON(b []byte) error {
+	type plain WebsiteMessageVersionList
 	return readModel(b, (*plain)(m), &m.rawObject)
 }
 
 // MarshalJSON gives the list back as the API sent it.
-func (m MessageVersionList) MarshalJSON() ([]byte, error) {
-	type plain MessageVersionList
+func (m WebsiteMessageVersionList) MarshalJSON() ([]byte, error) {
+	type plain WebsiteMessageVersionList
 	return writeModel(m.rawObject, plain(m))
 }
 
-// PublishChecks is what stands between a website message and publishing it. Problems are maps (code, severity,
-// message, …).
-type PublishChecks struct {
+// WebsiteMessageVersion is one published version of a website message: what was live, and who published and
+// approved it.
+type WebsiteMessageVersion struct {
 	rawObject
-	Object           string           `json:"object"`
-	Ready            bool             `json:"ready"`
-	ApprovalRequired bool             `json:"approval_required"`
-	Problems         []map[string]any `json:"problems"`
-	LanguageSummary  string           `json:"language_summary"`
-	AdminCanOverride []string         `json:"admin_can_override"`
-	Livemode         bool             `json:"livemode"`
+	Object string `json:"object"`
+	// ID is the version (iav_…).
+	ID        string `json:"id"`
+	MessageID string `json:"message_id"`
+	Version   int    `json:"version"`
+	// Snapshot is the message as it was published (format, layout, trigger, …), as given.
+	Snapshot    map[string]any `json:"snapshot"`
+	PublishedBy string         `json:"published_by"`
+	// ApprovedBy is empty when nobody approved this version.
+	ApprovedBy string `json:"approved_by"`
+	CreatedAt  string `json:"created_at"`
+	Livemode   bool   `json:"livemode"`
+}
+
+// UnmarshalJSON reads the version and keeps its JSON as it was sent.
+func (m *WebsiteMessageVersion) UnmarshalJSON(b []byte) error {
+	type plain WebsiteMessageVersion
+	return readModel(b, (*plain)(m), &m.rawObject)
+}
+
+// MarshalJSON gives the version back as the API sent it.
+func (m WebsiteMessageVersion) MarshalJSON() ([]byte, error) {
+	type plain WebsiteMessageVersion
+	return writeModel(m.rawObject, plain(m))
+}
+
+// WebsiteMessageChecks is what stands between a website message and publishing it. Publishing is blocked while any
+// problem with the severity "error" is left.
+type WebsiteMessageChecks struct {
+	rawObject
+	Object           string                   `json:"object"`
+	Ready            bool                     `json:"ready"`
+	ApprovalRequired bool                     `json:"approval_required"`
+	Problems         []*WebsiteMessageProblem `json:"problems"`
+	LanguageSummary  string                   `json:"language_summary"`
+	Livemode         bool                     `json:"livemode"`
 }
 
 // UnmarshalJSON reads the checks and keeps their JSON as it was sent.
-func (m *PublishChecks) UnmarshalJSON(b []byte) error {
-	type plain PublishChecks
+func (m *WebsiteMessageChecks) UnmarshalJSON(b []byte) error {
+	type plain WebsiteMessageChecks
 	return readModel(b, (*plain)(m), &m.rawObject)
 }
 
 // MarshalJSON gives the checks back as the API sent them.
-func (m PublishChecks) MarshalJSON() ([]byte, error) {
-	type plain PublishChecks
+func (m WebsiteMessageChecks) MarshalJSON() ([]byte, error) {
+	type plain WebsiteMessageChecks
+	return writeModel(m.rawObject, plain(m))
+}
+
+// WebsiteMessageProblem is one problem found by WebsiteMessages.Checks.
+type WebsiteMessageProblem struct {
+	rawObject
+	// Path is where in the message the problem is (a block, a language, a setting).
+	Path    string `json:"path"`
+	Code    string `json:"code"`
+	Message string `json:"message"`
+	// Severity is "error" (blocks publishing) or "warning".
+	Severity string `json:"severity"`
+}
+
+// UnmarshalJSON reads the problem and keeps its JSON as it was sent.
+func (m *WebsiteMessageProblem) UnmarshalJSON(b []byte) error {
+	type plain WebsiteMessageProblem
+	return readModel(b, (*plain)(m), &m.rawObject)
+}
+
+// MarshalJSON gives the problem back as the API sent it.
+func (m WebsiteMessageProblem) MarshalJSON() ([]byte, error) {
+	type plain WebsiteMessageProblem
 	return writeModel(m.rawObject, plain(m))
 }
 
@@ -977,4 +1029,61 @@ func (m *FlowStepFailure) UnmarshalJSON(b []byte) error {
 func (m FlowStepFailure) MarshalJSON() ([]byte, error) {
 	type plain FlowStepFailure
 	return writeModel(m.rawObject, plain(m))
+}
+
+// FlowAction is the object of a flow.action webhook: what a flow's "Tell your server" step sends. Details and
+// CustomerID are never logged by this SDK.
+type FlowAction struct {
+	rawObject
+	Object string `json:"object"`
+	// EventName is the name the step gives the request (empty when it gives none).
+	EventName string `json:"event_name"`
+	FlowID    string `json:"flow_id"`
+	StepID    string `json:"step_id"`
+	EntryID   string `json:"entry_id"`
+	// Details are the values the step sends, as given.
+	Details      map[string]any `json:"details"`
+	InQuietHours bool           `json:"in_quiet_hours"`
+	// Test is true when the action was sent from a test-mode flow.
+	Test bool `json:"test"`
+	// CustomerID is empty when the person isn't an identified customer, and in private mode.
+	CustomerID string `json:"customer_id"`
+	Livemode   bool   `json:"livemode"`
+}
+
+// UnmarshalJSON reads the action and keeps its JSON as it was sent.
+func (m *FlowAction) UnmarshalJSON(b []byte) error {
+	type plain FlowAction
+	return readModel(b, (*plain)(m), &m.rawObject)
+}
+
+// MarshalJSON gives the action back as the API sent it, with event_name and customer_id as null when the API left
+// them out.
+func (m FlowAction) MarshalJSON() ([]byte, error) {
+	type plain FlowAction
+	b, err := writeModel(m.rawObject, plain(m))
+	if err != nil || m.raw == nil {
+		return b, err
+	}
+	return withNullKeys(b, "event_name", "customer_id")
+}
+
+// withNullKeys gives the JSON object b with each of keys set to null where it is missing; b itself when none is.
+func withNullKeys(b []byte, keys ...string) ([]byte, error) {
+	v, err := decodeAny(b)
+	obj, ok := v.(map[string]any)
+	if err != nil || !ok {
+		return b, nil
+	}
+	added := false
+	for _, k := range keys {
+		if _, has := obj[k]; !has {
+			obj[k] = nil
+			added = true
+		}
+	}
+	if !added {
+		return b, nil
+	}
+	return encodeJSON(obj)
 }

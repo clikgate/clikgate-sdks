@@ -246,7 +246,7 @@ func (r *caseRun) messagesCall(ctx context.Context, call string, a map[string]an
 	case "website_messages.list", "website_messages.list_page":
 		var p *clikgate.WebsiteMessageListParams
 		if q := optParams(a); q != nil {
-			p = &clikgate.WebsiteMessageListParams{Status: str(q, "status"), Limit: intArg(q, "limit"),
+			p = &clikgate.WebsiteMessageListParams{Status: str(q, "status"), Q: str(q, "q"), Limit: intArg(q, "limit"),
 				StartingAfter: str(q, "starting_after"), EndingBefore: str(q, "ending_before")}
 		}
 		if call == "website_messages.list" {

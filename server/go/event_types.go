@@ -37,6 +37,7 @@ const (
 	EventTypeDomainGroupChanged             = "domain.group_changed"
 	EventTypeDomainSettingsUpdated          = "domain.settings_updated"
 	EventTypeDomainStatusChanged            = "domain.status_changed"
+	EventTypeFlowAction                     = "flow.action"
 	EventTypeFlowConverted                  = "flow.converted"
 	EventTypeFlowEntered                    = "flow.entered"
 	EventTypeFlowExited                     = "flow.exited"
@@ -149,6 +150,7 @@ var eventTypes = []string{
 	EventTypeDomainGroupChanged,
 	EventTypeDomainSettingsUpdated,
 	EventTypeDomainStatusChanged,
+	EventTypeFlowAction,
 	EventTypeFlowConverted,
 	EventTypeFlowEntered,
 	EventTypeFlowExited,
