@@ -149,9 +149,9 @@ func (r *caseRun) coreStep(ctx context.Context, call string, a map[string]any) (
 	case "click_ids.is_valid":
 		result = map[string]any{"value": c.ClickIDs.IsValid(a["id"])}
 	case "click_ids.from_request":
-		result = map[string]any{"value": orNull(c.ClickIDs.FromRequest(requestArg(a["request"])))}
+		result = map[string]any{"value": orNull(c.ClickIDs.FromRequestWithConsent(requestArg(a["request"]), consentArg(a)))}
 	case "click_ids.context":
-		v := c.ClickIDs.Context(requestArg(a["request"]))
+		v := c.ClickIDs.ContextWithConsent(requestArg(a["request"]), consentArg(a))
 		result = map[string]any{"click_id": orNull(v.ClickID), "kept_by": orNull(v.KeptBy),
 			"browser_engine": v.BrowserEngine, "platform": v.Platform}
 	case "click_ids.cookie_header":
@@ -166,7 +166,7 @@ func (r *caseRun) coreStep(ctx context.Context, call string, a map[string]any) (
 		for _, v := range existing {
 			w.Header().Add("Set-Cookie", fmt.Sprint(v))
 		}
-		if perr := c.ClickIDs.Persist(w, nil, str(a, "id"), cookieOptionsArg(a)); perr != nil {
+		if _, perr := c.ClickIDs.PersistWithConsent(w, nil, str(a, "id"), cookieOptionsArg(a), consentArg(a)); perr != nil {
 			return nil, perr, true
 		}
 		result = map[string]any{"set_cookie": w.Header().Values("Set-Cookie")}
@@ -296,4 +296,12 @@ func typedEvent(event *clikgate.WebhookEvent, as string) (any, error) {
 		return model(event.AsSegmentMembership(), nil)
 	}
 	return nil, fmt.Errorf("runner: unknown typed accessor %q", as)
+}
+
+// consentArg is the step's optional "consent" (SPEC 13.2): nil when the case leaves it out.
+func consentArg(a map[string]any) *bool {
+	if v, ok := a["consent"].(bool); ok {
+		return &v
+	}
+	return nil
 }
