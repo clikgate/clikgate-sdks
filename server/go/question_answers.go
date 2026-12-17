@@ -20,12 +20,14 @@ type QuestionAnswerListOptions struct {
 	StartingAfter string
 }
 
-// QuestionAnswerLookupOptions are the options of QuestionAnswers.Lookup.
+// QuestionAnswerLookupOptions are the options of QuestionAnswers.Lookup and LookupPage.
 type QuestionAnswerLookupOptions struct {
 	// MessageID keeps one message (iam_…).
 	MessageID string
-	// Limit is 1 to 500 (0: the API's default, 100).
+	// Limit is 1 to 500 per page (0: the API's default, 100).
 	Limit int
+	// StartingAfter is the previous page's NextCursor (sent in the body). Lookup starts from it when it is set.
+	StartingAfter string
 }
 
 // messageQuery is message_id=<id>, or an error for an empty ID.
@@ -86,11 +88,12 @@ func (s *QuestionAnswersService) List(messageID string, opts QuestionAnswerListO
 	})
 }
 
-// Lookup gives one customer's answers by your own customer ID (sent in the body, never in a URL), newest first,
-// as one page. Private mode answers an InvalidRequestError (private_mode).
+// LookupPage fetches one page of a customer's answers by your own customer ID (sent in the body, never in a URL),
+// newest first. The next page: the same options with StartingAfter set to the page's NextCursor. Private mode
+// answers an InvalidRequestError (private_mode); a cursor the API can't read, invalid_cursor.
 //
-//	page, err := client.QuestionAnswers.Lookup(ctx, user.ID, clikgate.QuestionAnswerLookupOptions{MessageID: "iam_…"})
-func (s *QuestionAnswersService) Lookup(ctx context.Context, customerID string, opts QuestionAnswerLookupOptions, reqOpts ...RequestOption) (*QuestionAnswerPage, error) {
+//	page, err := client.QuestionAnswers.LookupPage(ctx, user.ID, clikgate.QuestionAnswerLookupOptions{MessageID: "iam_…"})
+func (s *QuestionAnswersService) LookupPage(ctx context.Context, customerID string, opts QuestionAnswerLookupOptions, reqOpts ...RequestOption) (*QuestionAnswerPage, error) {
 	if err := requireID(customerID, "customer_id"); err != nil {
 		return nil, err
 	}
@@ -99,7 +102,35 @@ func (s *QuestionAnswersService) Lookup(ctx context.Context, customerID string, 
 	if opts.Limit != 0 {
 		body["limit"] = opts.Limit
 	}
+	setString(body, "starting_after", opts.StartingAfter)
 	return callModel[QuestionAnswerPage](ctx, s.c, &api.Call{Method: "POST", Path: "/v1/question-answers/lookup", Body: body}, reqOpts)
+}
+
+// Lookup walks every answer of one customer, newest first, fetching pages lazily as you call Next (each page is a
+// POST with the previous page's cursor in the body).
+//
+//	it := client.QuestionAnswers.Lookup(user.ID, clikgate.QuestionAnswerLookupOptions{})
+//	for it.Next(ctx) {
+//		fmt.Println(it.Current().MessageID, it.Current().OptionIDs)
+//	}
+//	if err := it.Err(); err != nil {
+//		log.Print(err)
+//	}
+func (s *QuestionAnswersService) Lookup(customerID string, opts QuestionAnswerLookupOptions, reqOpts ...RequestOption) *Iter[*QuestionAnswer] {
+	if err := requireID(customerID, "customer_id"); err != nil {
+		return errIter[*QuestionAnswer](err)
+	}
+	return newIter(func(ctx context.Context, cursor string) ([]*QuestionAnswer, bool, string, error) {
+		o := opts
+		if cursor != "" {
+			o.StartingAfter = cursor
+		}
+		page, err := s.LookupPage(ctx, customerID, o, reqOpts...)
+		if err != nil || page == nil {
+			return nil, false, "", err
+		}
+		return page.Data, page.HasMore, page.NextCursor, nil
+	})
 }
 
 // Summary gives the results of a message's questions: responses, count and share per option, average rating,

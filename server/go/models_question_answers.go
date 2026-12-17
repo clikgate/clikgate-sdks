@@ -1,6 +1,6 @@
 package clikgate
 
-// The models of the Customer Trail's manual groups and of question answers (SPEC 35.2). Each keeps the JSON the
+// The models of the Customer Trail's tags and manual groups, and of question answers (SPEC 35.2). Each keeps the JSON the
 // API sent (RawJSON), and json.Marshal gives it back. A count of 1 to 9 people is never shown: it is nil
 // ("Fewer than 10").
 
@@ -159,5 +159,32 @@ func (m *QuestionSummary) UnmarshalJSON(b []byte) error {
 // MarshalJSON gives the summary back as the API sent it.
 func (m QuestionSummary) MarshalJSON() ([]byte, error) {
 	type plain QuestionSummary
+	return writeModel(m.rawObject, plain(m))
+}
+
+// TagCount is one tag in use and how many customers have it (Customers nil when fewer than 10).
+type TagCount struct {
+	Tag       string `json:"tag"`
+	Customers *int64 `json:"customers"`
+	// CustomersText is "1,204 customers" or "Fewer than 10".
+	CustomersText string `json:"customers_text"`
+}
+
+// TagList is the tags in use, most used first (up to 200).
+type TagList struct {
+	rawObject
+	Object string     `json:"object"`
+	Data   []TagCount `json:"data"`
+}
+
+// UnmarshalJSON reads the list and keeps its JSON as it was sent.
+func (m *TagList) UnmarshalJSON(b []byte) error {
+	type plain TagList
+	return readModel(b, (*plain)(m), &m.rawObject)
+}
+
+// MarshalJSON gives the list back as the API sent it.
+func (m TagList) MarshalJSON() ([]byte, error) {
+	type plain TagList
 	return writeModel(m.rawObject, plain(m))
 }

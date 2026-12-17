@@ -705,6 +705,8 @@ err = client.Segments.Delete(ctx, segment.ID)
 
 ```go
 tagged, err := client.Customers.SetTags(ctx, user.ID, clikgate.CustomerTagsParams{Add: []string{"vip"}, Remove: []string{"trial"}}) // tagged.Tags
+tags, err := client.Customers.ListTags(ctx) // tags.Data: Tag, Customers (nil under 10), CustomersText; most used first
+vips := client.Customers.List(clikgate.CustomerListParams{Filters: &clikgate.CustomerFilters{Tag: []string{"vip"}}})
 
 group, err := client.Segments.Create(ctx, clikgate.SegmentCreateParams{Name: "Beta testers", Kind: clikgate.SegmentKindManual}) // no rules
 change, err := client.Segments.AddMembers(ctx, group.ID, []string{user.ID, other.ID}) // up to 1000 IDs
@@ -715,8 +717,8 @@ _, err = client.Segments.RemoveMembers(ctx, group.ID, []string{user.ID})
 
 csv, err := client.Customers.Export(ctx, clikgate.CustomerExportParams{
 	ViewID:  "ctv_…",
-	Filters: &clikgate.CustomerFilters{Status: []string{"repeat"}},
-	Columns: []string{clikgate.ExportColumnCustomerID, clikgate.ExportColumnStatus, clikgate.ExportColumnPaidSoFarMinor, clikgate.ExportColumnCurrency},
+	Filters: &clikgate.CustomerFilters{Status: []string{"repeat"}, Tag: []string{"vip"}},
+	Columns: []clikgate.ExportColumn{clikgate.ExportColumnCustomerId, clikgate.ExportColumnStatus, clikgate.ExportColumnPaidSoFarMinor, clikgate.ExportColumnCurrency},
 })
 if err == nil {
 	err = os.WriteFile("repeat-customers.csv", []byte(csv), 0o600)
@@ -728,8 +730,13 @@ if err == nil {
 - **Manual groups** (`Kind: clikgate.SegmentKindManual`) have no rules; your server adds and removes people by
   customer ID. A rules segment answers `ConflictError` (`not_a_manual_group`). IDs not in the Customer Trail are
   counted in `NotFound`.
-- **Exports** return the CSV text; the `ExportColumn…` constants name the columns. Every export is recorded in your
-  organisation's audit log.
+- **Tag filter:** `CustomerFilters.Tag` (up to 20 tags) finds the customers with any of them, compared without case,
+  in `List`, `ListPage` and `Export`. `ListTags` gives up to 200 tags in use.
+- **Exports** return the CSV text. The `ExportColumn…` constants are generated from the API's column list; an unknown
+  or repeated column is an `InvalidRequestError` (`invalid_columns`). Every export is recorded in your organisation's
+  audit log.
+- Error codes (`err.Code`): `invalid_tag`, `tag_not_allowed`, `no_tags`, `too_many_tags`, `invalid_columns` and
+  `manual_group_rules` (`KindInvalidRequest`), `not_a_manual_group` (`KindConflict`).
 - `summary.Last7Days.Joined` (and `Left`, and `Last30Days`) read 0 with `JoinedFewerThan10` (or `LeftFewerThan10`)
   set when 1 to 9 customers joined or left ("Fewer than 10").
 
@@ -745,7 +752,11 @@ for answers.Next(ctx) {
 	log.Print(a.OptionIDs, a.Rating, a.CustomerID) // newest first
 }
 page, err := client.QuestionAnswers.ListPage(ctx, "iam_…", clikgate.QuestionAnswerListOptions{Limit: 200})
-mine, err := client.QuestionAnswers.Lookup(ctx, user.ID, clikgate.QuestionAnswerLookupOptions{MessageID: "iam_…"}) // one customer's answers
+mine := client.QuestionAnswers.Lookup(user.ID, clikgate.QuestionAnswerLookupOptions{MessageID: "iam_…"}) // one customer's answers, every page
+for mine.Next(ctx) {
+	log.Print(mine.Current().QuestionID)
+}
+first, err := client.QuestionAnswers.LookupPage(ctx, user.ID, clikgate.QuestionAnswerLookupOptions{Limit: 50}) // next: StartingAfter: first.NextCursor
 
 summary, err := client.QuestionAnswers.Summary(ctx, "iam_…")
 if err == nil {
@@ -761,8 +772,10 @@ csv, err := client.QuestionAnswers.Export(ctx, "iam_…")
   apart, as totals only (`Anonymous`).
 - `Text` is masked (`[phone]`, `[email]`, `[number]`) and `nil` when your key may not see it. The CSV's `text` column
   is filled only for Owners and Admins.
-- Errors: `PermissionError` with `question_blocks_unavailable` while question blocks are off for your organisation;
-  `InvalidRequestError` with `private_mode` for `Lookup` in private mode.
+- Errors: `PermissionError` with `question_blocks_unavailable` while question blocks are off for your organisation
+  (`tap_to_reveal_unavailable` for the Reveal block, from the `api` package's in-app message calls);
+  `InvalidRequestError` with `private_mode` for `Lookup` in private mode, and `invalid_cursor` for a cursor the API
+  can't read.
 
 ## Errors
 

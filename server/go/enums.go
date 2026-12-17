@@ -10,3 +10,7 @@ type GoalStatus string
 // Provider is a payment gateway or platform (ProviderPaystack, …; constants in enums_gen.go). Any provider key
 // works, so a gateway added after this release can be named with Provider("newgateway").
 type Provider string
+
+// ExportColumn is a Customer Trail export column (ExportColumnCustomerId, …; constants in enums_gen.go, generated
+// from the API's column list). ExportColumn("…") sends any other wire value as given.
+type ExportColumn string

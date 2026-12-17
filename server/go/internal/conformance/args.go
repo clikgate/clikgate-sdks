@@ -38,6 +38,19 @@ func optString(a map[string]any, k string) *string {
 	return &s
 }
 
+// exportColumns reads export columns (nil when absent).
+func exportColumns(v any) []clikgate.ExportColumn {
+	list := stringList(v)
+	if list == nil {
+		return nil
+	}
+	out := make([]clikgate.ExportColumn, len(list))
+	for i, c := range list {
+		out[i] = clikgate.ExportColumn(c)
+	}
+	return out
+}
+
 // stringList reads a list of strings (nil when absent, null or not a list).
 func stringList(v any) []string {
 	list, ok := v.([]any)

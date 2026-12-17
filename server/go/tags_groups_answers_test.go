@@ -32,7 +32,7 @@ func TestTagsGroupsAndAnswers(t *testing.T) {
 	if err != nil || len(customer.Tags) != 1 || customer.Tags[0] != "vip" {
 		t.Fatalf("SetTags: %v %+v", err, customer)
 	}
-	if text, err := c.Customers.Export(ctx, CustomerExportParams{Columns: []string{ExportColumnCustomerID, ExportColumnStatus}}); err != nil || text != csv {
+	if text, err := c.Customers.Export(ctx, CustomerExportParams{Columns: []ExportColumn{ExportColumnCustomerId, ExportColumnStatus}}); err != nil || text != csv {
 		t.Fatalf("Export: %v %q", err, text)
 	}
 	if seg, err := c.Segments.Create(ctx, SegmentCreateParams{Name: "Beta testers", Kind: SegmentKindManual}); err != nil || seg.Kind != SegmentKindManual {
@@ -41,7 +41,7 @@ func TestTagsGroupsAndAnswers(t *testing.T) {
 	if change, err := c.Segments.AddMembers(ctx, "seg_1", []string{customerID}); err != nil || change.Changed != 1 || change.Size != nil {
 		t.Fatalf("AddMembers: %v %+v", err, change)
 	}
-	if _, err := c.QuestionAnswers.Lookup(ctx, customerID, QuestionAnswerLookupOptions{}); err != nil {
+	if _, err := c.QuestionAnswers.LookupPage(ctx, customerID, QuestionAnswerLookupOptions{}); err != nil {
 		t.Fatal(err)
 	}
 	if text, err := c.QuestionAnswers.Export(ctx, "iam_1"); err != nil || text != csv {
@@ -109,8 +109,11 @@ func TestTagsGroupsAndAnswersLocalChecks(t *testing.T) {
 	add("message_id", err)
 	_, err = c.QuestionAnswers.Export(ctx, "")
 	add("message_id", err)
-	_, err = c.QuestionAnswers.Lookup(ctx, "", QuestionAnswerLookupOptions{})
+	_, err = c.QuestionAnswers.LookupPage(ctx, "", QuestionAnswerLookupOptions{})
 	add("customer_id", err)
+	lookup := c.QuestionAnswers.Lookup("", QuestionAnswerLookupOptions{})
+	lookup.Next(ctx)
+	add("customer_id", lookup.Err())
 	it := c.QuestionAnswers.List("", QuestionAnswerListOptions{})
 	it.Next(ctx)
 	add("message_id", it.Err())
@@ -129,4 +132,49 @@ func errString(err error) string {
 		return "nil"
 	}
 	return err.Error()
+}
+
+func TestTagsInUseTagFilterAndPagedLookup(t *testing.T) {
+	const customerID = "CUS-77-secret"
+	ts := &testServer{answer: func(n int, s seen) (int, string) {
+		switch n {
+		case 0:
+			return 200, `{"object":"list","data":[{"tag":"vip","customers":null,"customers_text":"Fewer than 10"}]}`
+		case 1:
+			return 200, "customer_id\r\n"
+		case 2:
+			return 200, `{"object":"list","data":[{"object":"question_answer","id":"qan_1"}],"has_more":true,"next_cursor":"cur_1"}`
+		default:
+			return 200, `{"object":"list","data":[{"object":"question_answer","id":"qan_2"}],"has_more":false,"next_cursor":null}`
+		}
+	}}
+	c, _, _ := newTestClient(t, ts)
+	ctx := context.Background()
+	tags, err := c.Customers.ListTags(ctx)
+	if err != nil || len(tags.Data) != 1 || tags.Data[0].Customers != nil || tags.Data[0].Tag != "vip" {
+		t.Fatalf("ListTags: %v %+v", err, tags)
+	}
+	if _, err := c.Customers.Export(ctx, CustomerExportParams{Filters: &CustomerFilters{Tag: []string{"vip"}},
+		Columns: []ExportColumn{ExportColumnCustomerId, ExportColumnLastActivityAt}}); err != nil {
+		t.Fatal(err)
+	}
+	it := c.QuestionAnswers.Lookup(customerID, QuestionAnswerLookupOptions{Limit: 1})
+	var ids []string
+	for it.Next(ctx) {
+		ids = append(ids, it.Current().ID)
+	}
+	if it.Err() != nil || strings.Join(ids, ",") != "qan_1,qan_2" {
+		t.Fatalf("Lookup: %v %v", it.Err(), ids)
+	}
+	reqs := ts.requests()
+	if reqs[0].method != "GET" || reqs[0].path != "/v1/customers/tags" {
+		t.Errorf("list tags %+v", reqs[0])
+	}
+	filters, _ := reqs[1].body["filters"].(map[string]any)
+	if cols, _ := reqs[1].body["columns"].([]any); len(cols) != 2 || cols[1] != "last_activity_at" || filters["tag"] == nil {
+		t.Errorf("export body %v", reqs[1].body)
+	}
+	if reqs[3].body["starting_after"] != "cur_1" || reqs[3].body["customer_id"] != customerID || reqs[2].idempotencyKey == reqs[3].idempotencyKey {
+		t.Errorf("second lookup page %+v", reqs[3])
+	}
 }

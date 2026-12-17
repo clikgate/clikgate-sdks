@@ -31,6 +31,8 @@ type CustomerFilters struct {
 	Platform     []string
 	Referred     *bool
 	AppInstalled *bool
+	// Tag keeps the customers with any of these tags (up to 20, compared without case).
+	Tag []string
 	// SegmentID keeps the customers in this segment now (seg_…).
 	SegmentID        string
 	FirstSeenFrom    string
@@ -53,7 +55,7 @@ func (f *CustomerFilters) wire() map[string]any {
 		values []string
 	}{
 		{"status", f.Status}, {"first_channel", f.FirstChannel}, {"campaign_id", f.CampaignID}, {"link_id", f.LinkID},
-		{"partner_id", f.PartnerID}, {"referrer_id", f.ReferrerID}, {"country", f.Country}, {"platform", f.Platform},
+		{"partner_id", f.PartnerID}, {"referrer_id", f.ReferrerID}, {"country", f.Country}, {"platform", f.Platform}, {"tag", f.Tag},
 	}
 	for _, l := range lists {
 		if l.values != nil {
@@ -283,31 +285,6 @@ func (s *CustomersService) SetTags(ctx context.Context, customerID string, tags 
 	return callModel[Customer](ctx, s.c, call, reqOpts)
 }
 
-// The Customer Trail export columns (CustomerExportParams.Columns). Any other text is sent as given.
-const (
-	ExportColumnCustomerID        = "customer_id"
-	ExportColumnStatus            = "status"
-	ExportColumnFirstChannel      = "first_channel"
-	ExportColumnFirstCampaignID   = "first_campaign_id"
-	ExportColumnFirstLinkID       = "first_link_id"
-	ExportColumnFirstPartnerID    = "first_partner_id"
-	ExportColumnReferred          = "referred"
-	ExportColumnReferrerID        = "referrer_id"
-	ExportColumnFirstSeenAt       = "first_seen_at"
-	ExportColumnIdentifiedAt      = "identified_at"
-	ExportColumnAppInstalled      = "app_installed"
-	ExportColumnAppPlatform       = "app_platform"
-	ExportColumnAppLanguage       = "app_language"
-	ExportColumnCountry           = "country"
-	ExportColumnConfirmedPayments = "confirmed_payments"
-	ExportColumnPaidSoFarMinor    = "paid_so_far_minor"
-	ExportColumnCurrency          = "currency"
-	ExportColumnFirstPaymentAt    = "first_payment_at"
-	ExportColumnLastPaymentAt     = "last_payment_at"
-	ExportColumnGoalsReached      = "goals_reached"
-	ExportColumnLastActivityAt    = "last_activity_at"
-)
-
 // CustomerExportParams are the fields of Customers.Export: the list as the Customer Trail shows it. A field left
 // at its zero value is not sent.
 type CustomerExportParams struct {
@@ -318,8 +295,22 @@ type CustomerExportParams struct {
 	// ViewID starts from a saved view (ctv_…).
 	ViewID string
 	// Columns are 1 to 30 columns, in order (nil: customer_id, status, first_channel, confirmed_payments,
-	// paid_so_far_minor, currency). See the ExportColumn constants.
-	Columns []string
+	// paid_so_far_minor, currency). The ExportColumn constants are generated from the API's column list;
+	// ExportColumn("…") sends any other wire value as given.
+	Columns []ExportColumn
+}
+
+// ListTags gives the tags your customers have, most used first (up to 200), with how many customers have each
+// (nil when fewer than 10). No customer IDs. Find the customers with a tag with CustomerFilters.Tag.
+//
+//	tags, err := client.Customers.ListTags(ctx)
+//	if err == nil {
+//		for _, t := range tags.Data {
+//			fmt.Println(t.Tag, t.CustomersText)
+//		}
+//	}
+func (s *CustomersService) ListTags(ctx context.Context, reqOpts ...RequestOption) (*TagList, error) {
+	return callModel[TagList](ctx, s.c, &api.Call{Method: "GET", Path: "/v1/customers/tags"}, reqOpts)
 }
 
 // Export gives the Customer Trail as a CSV file: a saved view's filters with Filters on top, the customer ID
@@ -328,7 +319,7 @@ type CustomerExportParams struct {
 //
 //	csv, err := client.Customers.Export(ctx, clikgate.CustomerExportParams{
 //		Filters: &clikgate.CustomerFilters{Status: []string{"repeat"}},
-//		Columns: []string{clikgate.ExportColumnCustomerID, clikgate.ExportColumnStatus, clikgate.ExportColumnPaidSoFarMinor},
+//		Columns: []clikgate.ExportColumn{clikgate.ExportColumnCustomerId, clikgate.ExportColumnStatus, clikgate.ExportColumnPaidSoFarMinor},
 //	})
 //	if err == nil {
 //		os.WriteFile("repeat-customers.csv", []byte(csv), 0o600)
