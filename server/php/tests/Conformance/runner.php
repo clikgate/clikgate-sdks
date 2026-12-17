@@ -591,6 +591,8 @@ function runCase(string $base, array $c): array
                 'installations.report_no_push_token' => $client->installations->reportNoPushToken((string) $a['installation_id'], nn(['appId' => $a['app_id'] ?? null, 'observedAt' => $a['observed_at'] ?? null, 'checkRequestId' => $a['check_request_id'] ?? null]), $ro),
                 'installations.report_push_results' => $client->installations->reportPushResults(array_map(static fn(array $i): array => pushParams($i) + nn(['installationId' => $i['installation_id'] ?? null, 'result' => $i['result'] ?? null]), $a['items'] ?? []), $ro),
                 'installations.get_check_request' => $client->installations->getCheckRequest((string) $a['request_id']),
+                'installations.get_uninstall_tracking' => $client->installations->getUninstallTracking((string) $a['app_id'], $ro),
+                'installations.update_uninstall_tracking' => $client->installations->updateUninstallTracking((string) $a['app_id'], nn(['enabled' => $a['enabled'] ?? null, 'serverReports' => $a['server_reports'] ?? null, 'serverCheckRequests' => $a['server_check_requests'] ?? null, 'clikgatePush' => $a['clikgate_push'] ?? null]), $ro),
                 'installations.push_result_from_apns' => ['value' => \Clikgate\Installations::pushResultFromApns((int) $a['status'], $a['body'] ?? null)],
                 'installations.push_result_from_fcm' => ['value' => \Clikgate\Installations::pushResultFromFcm($a['error'] ?? null)],
                 'carts.report_events' => $client->carts->reportEvents(nn([

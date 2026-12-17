@@ -12,6 +12,8 @@ use Clikgate\Http\Requester;
 use Clikgate\Model\PushResultOutcome;
 use Clikgate\Model\PushResults;
 use Clikgate\Model\UninstallCheckRequest;
+use Clikgate\Model\UninstallTrackingSettings;
+use Clikgate\Model\UninstallTrackingStatus;
 
 /**
  * Uninstalls reported by your server (SPEC section 37), scope `installs:write`. Your server sends pushes with its own
@@ -149,6 +151,92 @@ final class Installations
         [, $data] = $this->core->requester->request($req->withOptions($requestOptions));
 
         return new UninstallCheckRequest(Links::arr($data));
+    }
+
+    /**
+     * The app's uninstall tracking status: the switch, each route and what arrived (scope `apps:read`).
+     *
+     * ```php
+     * $status = $clikgate->installations->getUninstallTracking($appId);
+     * var_dump($status->routes->serverReports, $status->lastReportAt);
+     * ```
+     *
+     * @param array<string, mixed> $requestOptions
+     */
+    public function getUninstallTracking(string $appId, array $requestOptions = []): UninstallTrackingStatus
+    {
+        $req = new ApiRequest('GET', '/v1/apps/' . Referrals::id($appId, 'app_id') . '/uninstall-tracking');
+        [, $data] = $this->core->requester->request($req->withOptions($requestOptions));
+
+        return new UninstallTrackingStatus(Links::arr($data));
+    }
+
+    /**
+     * Turn uninstall tracking and its routes on or off for one app (scope `apps:manage`). Only the settings you give
+     * change: `enabled`, `serverReports`, `serverCheckRequests` (booleans) and `clikgatePush` (`on`, `off` or
+     * `follow_keys`: on while the app has push keys). Returns the stored settings.
+     *
+     * ```php
+     * $clikgate->installations->updateUninstallTracking($appId, ['enabled' => true, 'serverReports' => true, 'clikgatePush' => 'off']);
+     * ```
+     *
+     * @param array{enabled?: ?bool, serverReports?: ?bool, serverCheckRequests?: ?bool, clikgatePush?: ?string} $settings
+     * @param array<string, mixed> $requestOptions
+     */
+    public function updateUninstallTracking(string $appId, array $settings, array $requestOptions = []): UninstallTrackingSettings
+    {
+        $path = '/v1/apps/' . Referrals::id($appId, 'app_id') . '/sdk-settings';
+        $req = (new ApiRequest('PATCH', $path))->withBody(['uninstall_tracking' => self::trackingBody($settings)]);
+        [, $data] = $this->core->requester->request($req->withOptions($requestOptions));
+        $sdk = Links::arr($data)['sdk_settings'] ?? null;
+        $tracking = \is_array($sdk) && \is_array($sdk['uninstall_tracking'] ?? null) ? $sdk['uninstall_tracking'] : [];
+
+        /** @var array<string, mixed> $tracking */
+        return new UninstallTrackingSettings($tracking);
+    }
+
+    /**
+     * @param array<string, mixed> $settings
+     *
+     * @return array<string, mixed>
+     */
+    private static function trackingBody(array $settings): array
+    {
+        $routes = [];
+        foreach (['serverReports' => 'server_reports', 'serverCheckRequests' => 'server_check_requests'] as $key => $wire) {
+            if (null !== ($settings[$key] ?? null)) {
+                $routes[$wire] = self::flag($settings[$key], $wire);
+            }
+        }
+        $choice = $settings['clikgatePush'] ?? null;
+        if (null !== $choice) {
+            $choices = ['on' => true, 'off' => false, 'follow_keys' => null];
+            if (!\is_string($choice) || !\array_key_exists($choice, $choices)) {
+                throw ErrorMapper::local('invalid_argument', 'clikgate_push must be on, off or follow_keys.', 'clikgate_push');
+            }
+            $routes['clikgate_push'] = $choices[$choice];
+        }
+        $tracking = [];
+        if (null !== ($settings['enabled'] ?? null)) {
+            $tracking['enabled'] = self::flag($settings['enabled'], 'enabled');
+        }
+        if ([] !== $routes) {
+            $tracking['routes'] = $routes;
+        }
+        if ([] === $tracking) {
+            throw ErrorMapper::local('invalid_argument', 'Give at least one uninstall tracking setting.', 'settings');
+        }
+
+        return $tracking;
+    }
+
+    private static function flag(mixed $value, string $param): bool
+    {
+        if (!\is_bool($value)) {
+            throw ErrorMapper::local('invalid_argument', "{$param} must be true or false.", $param);
+        }
+
+        return $value;
     }
 
     /**
