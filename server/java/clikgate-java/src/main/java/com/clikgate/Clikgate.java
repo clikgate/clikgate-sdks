@@ -66,6 +66,10 @@ public final class Clikgate implements AutoCloseable {
   private final Customers customers;
   private final Segments segments;
   private final QuestionAnswers questionAnswers;
+  private final Flows flows;
+  private final WebsiteMessages websiteMessages;
+  private final DiscountCodeLists discountCodeLists;
+  private final CustomerImports customerImports;
   private final Installs installs;
   private final Codes codes;
   private final ClickIds clickIds;
@@ -175,6 +179,10 @@ public final class Clikgate implements AutoCloseable {
     this.customers = new Customers(core);
     this.segments = new Segments(core);
     this.questionAnswers = new QuestionAnswers(core);
+    this.flows = new Flows(core);
+    this.websiteMessages = new WebsiteMessages(core);
+    this.discountCodeLists = new DiscountCodeLists(core);
+    this.customerImports = new CustomerImports(core);
     this.installs = new Installs(core);
     this.codes = new Codes(core);
     Core c = core;
@@ -282,6 +290,36 @@ public final class Clikgate implements AutoCloseable {
   /** Answers to the question blocks of in-app messages: {@code list}, {@code listPage}, {@code lookup}, {@code lookupPage}, {@code summary} and {@code export}. */
   public QuestionAnswers questionAnswers() {
     return questionAnswers;
+  }
+
+  /**
+   * Flows: {@code list}, {@code listPage}, {@code get}, {@code create}, {@code update}, {@code archive}, {@code check},
+   * {@code publish}, {@code approve}, {@code reject}, {@code pause}, {@code resume}, {@code duplicate},
+   * {@code versions}, {@code getVersion}, {@code restoreVersion}, {@code addPeople}, {@code addSegment},
+   * {@code removePeople}, {@code removeEveryone}, {@code results}, {@code performance}, {@code abTests},
+   * {@code abTestBreakdown}, {@code pickAbTestWinner}, {@code breakdown} and {@code export}.
+   */
+  public Flows flows() {
+    return flows;
+  }
+
+  /**
+   * Website messages: {@code list}, {@code listPage}, {@code get}, {@code create}, {@code update}, {@code archive},
+   * {@code versions}, {@code checks}, {@code publish}, {@code approve}, {@code pause}, {@code end}, {@code duplicate},
+   * {@code reject}, {@code pickWinner}, {@code results} and {@code abBreakdown}.
+   */
+  public WebsiteMessages websiteMessages() {
+    return websiteMessages;
+  }
+
+  /** Discount code lists: {@code list}, {@code get}, {@code create}, {@code update}, {@code delete} and {@code addCodes}. */
+  public DiscountCodeLists discountCodeLists() {
+    return discountCodeLists;
+  }
+
+  /** Customer imports: {@code importRows}, {@code list} and {@code get}. */
+  public CustomerImports customerImports() {
+    return customerImports;
   }
 
   /** App installs: {@code getByCustomer} and {@code getByInstallation}. */

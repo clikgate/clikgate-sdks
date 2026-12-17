@@ -286,6 +286,18 @@ public final class EventType {
   /** {@code inapp_message.ended} */
   public static final String INAPP_MESSAGE_ENDED = "inapp_message.ended";
 
+  /** {@code flow.entered} */
+  public static final String FLOW_ENTERED = "flow.entered";
+
+  /** {@code flow.exited} */
+  public static final String FLOW_EXITED = "flow.exited";
+
+  /** {@code flow.converted} */
+  public static final String FLOW_CONVERTED = "flow.converted";
+
+  /** {@code flow.step_failed} */
+  public static final String FLOW_STEP_FAILED = "flow.step_failed";
+
   /** {@code goal.completed} */
   public static final String GOAL_COMPLETED = "goal.completed";
 
@@ -427,6 +439,10 @@ public final class EventType {
                   INAPP_MESSAGE_PUBLISHED,
                   INAPP_MESSAGE_PAUSED,
                   INAPP_MESSAGE_ENDED,
+                  FLOW_ENTERED,
+                  FLOW_EXITED,
+                  FLOW_CONVERTED,
+                  FLOW_STEP_FAILED,
                   GOAL_COMPLETED,
                   GOAL_REVERSED,
                   PAYMENT_VERIFIED,

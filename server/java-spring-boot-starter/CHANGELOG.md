@@ -4,6 +4,16 @@ All notable changes to these artifacts, which are released together. The format 
 
 ## [2.2.0] - unreleased
 
+### Flows, website messages, discount code lists and customer imports
+
+- **Added:** `clikgate.flows()`: `list(ListFlowsParams)` (every page) and `listPage(…)` (`FlowPage`, with the period totals), `get`, `create(FlowParams)`, `update(id, FlowParams)`, `archive`, `check` and `publish` (`PublishFlowParams`), `approve`, `reject(id, reason)`, `pause`, `resume`, `duplicate`, `versions`, `getVersion`, `restoreVersion`, `addPeople(id, customerIds)`, `addSegment(id, segmentId)`, `removePeople`, `removeEveryone`, `results`, `performance`, `abTests` (`FlowReportParams`), `abTestBreakdown(id, stepId, category)`, `pickAbTestWinner(id, stepId, pathKey)`, `breakdown(id, category)` and `export` (CSV text). Customer IDs are sent in the request body only and never logged.
+- **Added:** `clikgate.websiteMessages()`: `list`, `listPage`, `get`, `create(WebsiteMessageParams)`, `update`, `archive`, `versions`, `checks`, `publish`, `approve`, `pause`, `end`, `duplicate`, `reject`, `pickWinner(id, variant)`, `results` and `abBreakdown(id, category)`.
+- **Added:** `clikgate.discountCodeLists()`: `list`, `get`, `create(DiscountCodeListParams)`, `update`, `delete` and `addCodes(id, codes)` (`DiscountCodeUpload`: counts and row numbers, never codes). Codes are never logged.
+- **Added:** `clikgate.customerImports()`: `importRows(List<ImportRow>)` (`ImportRow.builder()`, `ImportPayment.of(amountMinor, currency, paidAt)`), `list()` and `get(id)`.
+- **Added:** typed models `FlowListItem`, `FlowPage`, `Flow`, `FlowApproval`, `FlowCheck`, `FlowProblem`, `FlowVersionList`, `FlowVersion`, `FlowPeopleResult`, `FlowResults`, `FlowTotals`, `ReasonCount`, `TrendPoint`, `FlowLift`, `FlowPerformance`, `StepPerformance`, `StepOutcomeCount`, `ArrowPerformance`, `FlowAbTests`, `AbTestResult`, `AbPathResult`, `AbTestBreakdown`, `AbCategoryRow`, `AbCategoryPath`, `FlowBreakdown`, `BreakdownRow`, `WebsiteMessage`, `WebsiteMessagePage`, `MessageVersionList`, `PublishChecks`, `WebsiteMessageResults`, `WebsiteResultTotals`, `WebsiteResultRow`, `WebsiteMessageAbBreakdown`, `WebsiteBreakdownRow`, `WebsiteBreakdownPath`, `DiscountCodeList`, `DiscountCodeListList`, `DiscountCodeUpload`, `CustomerImport` and `CustomerImportList`. Counts of people are `Integer` and null when 1 to 9 or hidden; `getHidden()` says why (`fewer_than_10` or `withheld`). Dates of reports are `LocalDate`.
+- **Added:** webhook events `flow.entered`, `flow.exited`, `flow.converted` and `flow.step_failed`: `event.asFlowEntry()`, `event.asFlowConversion()` and `event.asFlowStepFailure()` (`FlowEntry`, `FlowConversion`, `FlowStepFailure`), and `EventType.FLOW_ENTERED`, `FLOW_EXITED`, `FLOW_CONVERTED`, `FLOW_STEP_FAILED` (108 types in all).
+- **Changed:** the generated `com.clikgate.api` classes are regenerated from the current API: they gain flows, website messages, discount code lists and customer imports.
+
 ### Customers and segments
 
 - **Added:** `customers().setTags(customerId, add, remove)` (`Customer.getTags()`) and `customers().export(ExportCustomersParams)`, which returns the Customer Trail CSV as text.
