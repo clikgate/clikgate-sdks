@@ -29330,6 +29330,378 @@
         }
       }
     },
+    "/v1/installations/push-results": {
+      "post": {
+        "tags": [
+          "Uninstall Tracking"
+        ],
+        "summary": "Report Push Results",
+        "description": "Up to 500 answers your server got from Apple or Firebase for its own pushes, by Clikgate installation ID.\nEach item gets its own outcome; one bad item never fails the batch. Never send device tokens.",
+        "operationId": "Report_Push_Results_v1_installations_push_results_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PushResultsSchema"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PushResultsResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation error (also `reserved_domain`, `invalid_url`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request (invalid parameters, mode mismatch, ...)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, invalid or expired credentials",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Missing scope, role, feature or plan (e.g. `insufficient_scope`, `feature_disabled`, `plan_upgrade_required` with `required_plan`, `plan_limit_reached`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Resource not found (or not visible to the caller)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict (duplicate, state conflict, idempotency key reuse; `slug_conflict`, `domain_in_use`, `domain_has_links`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limited (see `Retry-After`); `usage_limit_reached` when a plan meter is used up",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "x-clikgate-auth": "api_key",
+        "x-audience": "public",
+        "x-clikgate-scopes": {
+          "all_of": [
+            "installs:write"
+          ]
+        }
+      }
+    },
+    "/v1/apps/{app_id}/uninstall-tracking": {
+      "get": {
+        "tags": [
+          "Uninstall Tracking"
+        ],
+        "summary": "Get Uninstall Tracking Status",
+        "operationId": "Get_Uninstall_Tracking_Status_v1_apps__app_id__uninstall_tracking_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "app_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "App Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UninstallTrackingStatusResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation error (also `reserved_domain`, `invalid_url`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request (invalid parameters, mode mismatch, ...)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, invalid or expired credentials",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Missing scope, role, feature or plan (e.g. `insufficient_scope`, `feature_disabled`, `plan_upgrade_required` with `required_plan`, `plan_limit_reached`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Resource not found (or not visible to the caller)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict (duplicate, state conflict, idempotency key reuse; `slug_conflict`, `domain_in_use`, `domain_has_links`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limited (see `Retry-After`); `usage_limit_reached` when a plan meter is used up",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "x-clikgate-auth": "api_key",
+        "x-audience": "public",
+        "x-clikgate-scopes": {
+          "all_of": [
+            "apps:read"
+          ]
+        }
+      }
+    },
+    "/v1/uninstall-check-requests/{request_id}": {
+      "get": {
+        "tags": [
+          "Uninstall Tracking"
+        ],
+        "summary": "Get Uninstall Check Request",
+        "operationId": "Get_Uninstall_Check_Request_v1_uninstall_check_requests__request_id__get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "request_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Request Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UninstallCheckRequestResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation error (also `reserved_domain`, `invalid_url`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request (invalid parameters, mode mismatch, ...)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, invalid or expired credentials",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Missing scope, role, feature or plan (e.g. `insufficient_scope`, `feature_disabled`, `plan_upgrade_required` with `required_plan`, `plan_limit_reached`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Resource not found (or not visible to the caller)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict (duplicate, state conflict, idempotency key reuse; `slug_conflict`, `domain_in_use`, `domain_has_links`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limited (see `Retry-After`); `usage_limit_reached` when a plan meter is used up",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "x-clikgate-auth": "api_key",
+        "x-audience": "public",
+        "x-clikgate-scopes": {
+          "all_of": [
+            "apps:read"
+          ]
+        }
+      }
+    },
     "/v1/apps/{app_id}/push-sending": {
       "get": {
         "tags": [
@@ -115579,6 +115951,130 @@
         "x-audience": "sdk"
       }
     },
+    "/v1/carts/events": {
+      "post": {
+        "tags": [
+          "Cart Signals"
+        ],
+        "summary": "Report Server Cart Events",
+        "description": "Added to cart, removed from cart, cart viewed and checkout started, for a customer your server knows: product\nID, quantity, unit amount and currency only. Each event ID is applied once. Cart events are never goals, never\ncharged and never on a meter.",
+        "operationId": "Report_Server_Cart_Events_v1_carts_events_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ServerCartEventsSchema"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServerCartEventsResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation error (also `reserved_domain`, `invalid_url`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request (invalid parameters, mode mismatch, ...)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, invalid or expired credentials",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Missing scope, role, feature or plan (e.g. `insufficient_scope`, `feature_disabled`, `plan_upgrade_required` with `required_plan`, `plan_limit_reached`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Resource not found (or not visible to the caller)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict (duplicate, state conflict, idempotency key reuse; `slug_conflict`, `domain_in_use`, `domain_has_links`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limited (see `Retry-After`); `usage_limit_reached` when a plan meter is used up",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "x-clikgate-auth": "api_key",
+        "x-audience": "public",
+        "x-clikgate-scopes": {
+          "all_of": [
+            "conversions:write"
+          ]
+        }
+      }
+    },
     "/v1/discount-code-lists": {
       "get": {
         "tags": [
@@ -149046,6 +149542,9 @@
                 "$ref": "#/components/schemas/InstallAttributionUpdatedEventData"
               },
               {
+                "$ref": "#/components/schemas/UninstallCheckRequestedEventData"
+              },
+              {
                 "$ref": "#/components/schemas/InvoiceEventData"
               },
               {
@@ -160948,6 +161447,17 @@
               }
             ],
             "title": "Uninstall Evidence"
+          },
+          "uninstall_source": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Uninstall Source"
           },
           "uninstall_reverted_at": {
             "anyOf": [
@@ -181390,6 +181900,167 @@
         ],
         "title": "PushProvider"
       },
+      "PushResult": {
+        "type": "string",
+        "enum": [
+          "unregistered",
+          "still_installed",
+          "no_push_token"
+        ],
+        "title": "PushResult",
+        "description": "What the business's server reports for one installation (`POST /v1/installations/push-results`)."
+      },
+      "PushResultItemSchema": {
+        "properties": {
+          "app_id": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "App Id",
+            "description": "The Clikgate app the installation belongs to."
+          },
+          "installation_id": {
+            "type": "string",
+            "maxLength": 36,
+            "minLength": 1,
+            "title": "Installation Id",
+            "description": "The installation ID the app sends as the `Clikgate-Installation` header."
+          },
+          "result": {
+            "$ref": "#/components/schemas/PushResult",
+            "description": "`unregistered`: the push provider says the app is gone (APNs 410 `Unregistered`, FCM `UNREGISTERED` or `NOT_FOUND`). `still_installed`: the push was accepted. `no_push_token`: your server has no device token for this installation."
+          },
+          "observed_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Observed At",
+            "description": "When the provider answered (RFC 3339). Not in the future."
+          },
+          "provider": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "apns",
+                  "fcm"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Provider",
+            "description": "The provider that answered."
+          },
+          "check_request_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 64,
+                "minLength": 4,
+                "pattern": "^ucr_[A-Za-z0-9]+$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Check Request Id",
+            "description": "The `installation.uninstall_check_requested` request this answers, if any."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "app_id",
+          "installation_id",
+          "result",
+          "observed_at"
+        ],
+        "title": "PushResultItemSchema"
+      },
+      "PushResultOutcomeResponse": {
+        "properties": {
+          "index": {
+            "type": "integer",
+            "title": "Index",
+            "description": "The item's position in the request."
+          },
+          "installation_id": {
+            "type": "string",
+            "title": "Installation Id"
+          },
+          "outcome": {
+            "type": "string",
+            "title": "Outcome",
+            "description": "`applied`, `duplicate` (already uninstalled; the earliest time is kept), `stale` (the app was seen after it, or the time is impossible), `unknown_installation`, or `route_off` (the server report route is off for the app). New values may be added."
+          }
+        },
+        "type": "object",
+        "required": [
+          "index",
+          "installation_id",
+          "outcome"
+        ],
+        "title": "PushResultOutcomeResponse"
+      },
+      "PushResultsResponse": {
+        "properties": {
+          "object": {
+            "type": "string",
+            "const": "push_results",
+            "title": "Object",
+            "default": "push_results"
+          },
+          "results": {
+            "items": {
+              "$ref": "#/components/schemas/PushResultOutcomeResponse"
+            },
+            "type": "array",
+            "title": "Results"
+          },
+          "livemode": {
+            "type": "boolean",
+            "title": "Livemode",
+            "description": "true for live-environment data, false for test mode."
+          }
+        },
+        "type": "object",
+        "required": [
+          "results",
+          "livemode"
+        ],
+        "title": "PushResultsResponse"
+      },
+      "PushResultsSchema": {
+        "properties": {
+          "results": {
+            "items": {
+              "$ref": "#/components/schemas/PushResultItemSchema"
+            },
+            "type": "array",
+            "maxItems": 500,
+            "minItems": 1,
+            "title": "Results"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "results"
+        ],
+        "title": "PushResultsSchema",
+        "example": {
+          "results": [
+            {
+              "app_id": "app_2xY",
+              "installation_id": "5b4e9c1e-7f0a-4c55-9d3e-2a1b8c7d6e5f",
+              "observed_at": "2026-12-17T09:30:00Z",
+              "provider": "apns",
+              "result": "unregistered"
+            }
+          ]
+        }
+      },
       "PushSendingStatusResponse": {
         "properties": {
           "object": {
@@ -184673,7 +185344,7 @@
               }
             ],
             "title": "Source Id",
-            "description": "What completed it: `goal:<goal event id>` or `identify:<customer ID>`."
+            "description": "What completed it: `goal:<goal event id>`, or `identify:` followed by an opaque hash of the customer ID (the customer ID itself is never shown here)."
           }
         },
         "type": "object",
@@ -193081,6 +193752,279 @@
         ],
         "title": "SendStatus"
       },
+      "ServerCartEventSchema": {
+        "properties": {
+          "event_id": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 8,
+            "pattern": "^[A-Za-z0-9_-]+$",
+            "title": "Event Id",
+            "description": "Your own ID for this event: an event sent again (a retry) is applied once."
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "add_to_cart",
+              "remove_from_cart",
+              "cart_viewed",
+              "checkout_started"
+            ],
+            "title": "Type"
+          },
+          "product_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 100,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Product Id",
+            "description": "Your product ID. Required for `add_to_cart` and `remove_from_cart`."
+          },
+          "quantity": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 10000.0,
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Quantity",
+            "description": "`add_to_cart`: 1 when not sent. `remove_from_cart`: all of the product when not sent."
+          },
+          "unit_amount_minor": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 1000000000000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unit Amount Minor",
+            "description": "The price of one unit in the currency's minor unit (kobo, cents). Needs `currency`."
+          },
+          "currency": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[A-Za-z]{3}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Currency",
+            "description": "ISO 4217, e.g. `NGN`."
+          },
+          "occurred_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Occurred At"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "event_id",
+          "type",
+          "occurred_at"
+        ],
+        "title": "ServerCartEventSchema"
+      },
+      "ServerCartEventsResponse": {
+        "properties": {
+          "object": {
+            "type": "string",
+            "const": "cart_events",
+            "title": "Object",
+            "default": "cart_events"
+          },
+          "accepted": {
+            "type": "integer",
+            "title": "Accepted",
+            "description": "Events applied to the customer's cart and Customer Trail."
+          },
+          "duplicates": {
+            "type": "integer",
+            "title": "Duplicates",
+            "description": "Events already applied (the same event ID)."
+          },
+          "dropped": {
+            "type": "integer",
+            "title": "Dropped",
+            "description": "Events not applied (too old, or missing what their type needs)."
+          },
+          "not_stored": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "cart_signals_off",
+                  "no_person",
+                  "unknown_person",
+                  "consent_denied"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Not Stored",
+            "description": "Why nothing in the batch was stored: cart signals are off, no customer ID or click ID was sent, Clikgate doesn't know the customer, or the customer's consent doesn't allow it. `null` when the batch was looked at. New values may be added."
+          },
+          "livemode": {
+            "type": "boolean",
+            "title": "Livemode",
+            "description": "true for live-environment data, false for test mode."
+          }
+        },
+        "type": "object",
+        "required": [
+          "accepted",
+          "duplicates",
+          "dropped",
+          "livemode"
+        ],
+        "title": "ServerCartEventsResponse",
+        "description": "What happened to the batch. Cart events are never goals, never charged and never on a meter."
+      },
+      "ServerCartEventsSchema": {
+        "properties": {
+          "customer_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 255,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Customer Id",
+            "description": "Your customer ID for the signed-in customer. Kept sealed; never returned."
+          },
+          "click_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 64,
+                "pattern": "^[A-Za-z0-9_-]+$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Click Id",
+            "description": "The Clikgate click ID the customer arrived with, when there is no customer ID."
+          },
+          "consent": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ServerConsentSchema"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The customer's consent, as on other server events. Where consent is needed and analytics isn't allowed, nothing is stored."
+          },
+          "events": {
+            "items": {
+              "$ref": "#/components/schemas/ServerCartEventSchema"
+            },
+            "type": "array",
+            "maxItems": 50,
+            "minItems": 1,
+            "title": "Events"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "events"
+        ],
+        "title": "ServerCartEventsSchema",
+        "example": {
+          "customer_id": "user_42",
+          "events": [
+            {
+              "currency": "NGN",
+              "event_id": "cart-7f3a9c21",
+              "occurred_at": "2026-12-17T09:30:00Z",
+              "product_id": "sku_123",
+              "quantity": 2,
+              "type": "add_to_cart",
+              "unit_amount_minor": 450000
+            }
+          ]
+        }
+      },
+      "ServerConsentSchema": {
+        "properties": {
+          "analytics": {
+            "$ref": "#/components/schemas/ConsentValue",
+            "default": "unknown"
+          },
+          "attribution": {
+            "$ref": "#/components/schemas/ConsentValue",
+            "default": "unknown"
+          },
+          "ad_user_data": {
+            "$ref": "#/components/schemas/ConsentValue",
+            "default": "unknown"
+          },
+          "ad_personalization": {
+            "$ref": "#/components/schemas/ConsentValue",
+            "default": "unknown"
+          },
+          "region": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^(EEA|UK|[A-Z]{2})$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Region"
+          },
+          "updated_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Updated At"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "ServerConsentSchema",
+        "description": "`consent` on `POST /v1/conversions` and sales: the four purposes and an optional region.",
+        "example": {
+          "ad_user_data": "denied",
+          "analytics": "granted",
+          "attribution": "granted",
+          "region": "NG"
+        }
+      },
       "ServerSdkConfigResponse": {
         "properties": {
           "mode": {
@@ -199277,6 +200221,114 @@
         ],
         "title": "UnattributedInfo"
       },
+      "UninstallCheckRequestInstallation": {
+        "properties": {
+          "installation_id": {
+            "type": "string",
+            "title": "Installation Id"
+          },
+          "answered": {
+            "type": "boolean",
+            "title": "Answered"
+          },
+          "result": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Result",
+            "description": "`unregistered`, `still_installed` or `no_push_token` once answered; `no_answer` after `respond_by`; null while waiting."
+          }
+        },
+        "type": "object",
+        "required": [
+          "installation_id",
+          "answered",
+          "result"
+        ],
+        "title": "UninstallCheckRequestInstallation"
+      },
+      "UninstallCheckRequestResponse": {
+        "properties": {
+          "object": {
+            "type": "string",
+            "const": "uninstall_check_request",
+            "title": "Object",
+            "default": "uninstall_check_request"
+          },
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "app_id": {
+            "type": "string",
+            "title": "App Id"
+          },
+          "platform": {
+            "type": "string",
+            "title": "Platform"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status",
+            "description": "`open`, `answered`, `partly_answered` or `unanswered`."
+          },
+          "reason": {
+            "type": "string",
+            "title": "Reason",
+            "description": "`schedule`, or `referral_hold` (asked when a referral hold ended)."
+          },
+          "sent_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Sent At"
+          },
+          "respond_by": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Respond By"
+          },
+          "installations_count": {
+            "type": "integer",
+            "title": "Installations Count"
+          },
+          "answered_count": {
+            "type": "integer",
+            "title": "Answered Count"
+          },
+          "installations": {
+            "items": {
+              "$ref": "#/components/schemas/UninstallCheckRequestInstallation"
+            },
+            "type": "array",
+            "title": "Installations"
+          },
+          "livemode": {
+            "type": "boolean",
+            "title": "Livemode",
+            "description": "true for live-environment data, false for test mode."
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "app_id",
+          "platform",
+          "status",
+          "reason",
+          "sent_at",
+          "respond_by",
+          "installations_count",
+          "answered_count",
+          "installations",
+          "livemode"
+        ],
+        "title": "UninstallCheckRequestResponse"
+      },
       "UninstallChecksStatus": {
         "properties": {
           "paused": {
@@ -199897,6 +200949,148 @@
           "key"
         ],
         "title": "UninstallReportRow"
+      },
+      "UninstallRoutesStatus": {
+        "properties": {
+          "server_reports": {
+            "type": "boolean",
+            "title": "Server Reports"
+          },
+          "server_check_requests": {
+            "type": "boolean",
+            "title": "Server Check Requests"
+          },
+          "clikgate_push": {
+            "type": "boolean",
+            "title": "Clikgate Push",
+            "description": "Effective: switched on, or never chosen and the app has push keys."
+          },
+          "clikgate_push_choice": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Clikgate Push Choice",
+            "description": "The stored choice (null: follows the push keys)."
+          }
+        },
+        "type": "object",
+        "required": [
+          "server_reports",
+          "server_check_requests",
+          "clikgate_push",
+          "clikgate_push_choice"
+        ],
+        "title": "UninstallRoutesStatus"
+      },
+      "UninstallTrackingStatusResponse": {
+        "properties": {
+          "object": {
+            "type": "string",
+            "const": "uninstall_tracking_status",
+            "title": "Object",
+            "default": "uninstall_tracking_status"
+          },
+          "app_id": {
+            "type": "string",
+            "title": "App Id"
+          },
+          "enabled": {
+            "type": "boolean",
+            "title": "Enabled"
+          },
+          "routes": {
+            "$ref": "#/components/schemas/UninstallRoutesStatus"
+          },
+          "has_push_credentials": {
+            "type": "boolean",
+            "title": "Has Push Credentials"
+          },
+          "webhook_subscribed": {
+            "type": "boolean",
+            "title": "Webhook Subscribed",
+            "description": "An enabled webhook endpoint names `installation.uninstall_check_requested`."
+          },
+          "last_report_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Report At"
+          },
+          "last_request_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Request At"
+          },
+          "requests_paused": {
+            "type": "boolean",
+            "title": "Requests Paused",
+            "description": "Requests stopped after 3 in a row got no answer."
+          },
+          "open_requests": {
+            "type": "integer",
+            "title": "Open Requests"
+          },
+          "answer_rate_7d": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Answer Rate 7D",
+            "description": "Answered installations out of those asked in closed requests of the last 7 days (null: none)."
+          },
+          "uninstalls_by_source_30d": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "type": "object",
+            "title": "Uninstalls By Source 30D",
+            "description": "Uninstalls detected in the last 30 days by source (`server_report`, `clikgate_push`)."
+          },
+          "livemode": {
+            "type": "boolean",
+            "title": "Livemode",
+            "description": "true for live-environment data, false for test mode."
+          }
+        },
+        "type": "object",
+        "required": [
+          "app_id",
+          "enabled",
+          "routes",
+          "has_push_credentials",
+          "webhook_subscribed",
+          "last_report_at",
+          "last_request_at",
+          "requests_paused",
+          "open_requests",
+          "answer_rate_7d",
+          "uninstalls_by_source_30d",
+          "livemode"
+        ],
+        "title": "UninstallTrackingStatusResponse",
+        "description": "How the app's uninstall routes are doing, in the key's mode (for the dashboard's checklist)."
       },
       "UnmatchedResponse": {
         "properties": {
@@ -212208,62 +213402,6 @@
         "title": "SdkGoalsRequestSchema",
         "type": "object"
       },
-      "ServerConsentSchema": {
-        "additionalProperties": false,
-        "description": "`consent` on `POST /v1/conversions` and sales: the four purposes and an optional region.",
-        "example": {
-          "ad_user_data": "denied",
-          "analytics": "granted",
-          "attribution": "granted",
-          "region": "NG"
-        },
-        "properties": {
-          "analytics": {
-            "$ref": "#/components/schemas/ConsentValue",
-            "default": "unknown"
-          },
-          "attribution": {
-            "$ref": "#/components/schemas/ConsentValue",
-            "default": "unknown"
-          },
-          "ad_user_data": {
-            "$ref": "#/components/schemas/ConsentValue",
-            "default": "unknown"
-          },
-          "ad_personalization": {
-            "$ref": "#/components/schemas/ConsentValue",
-            "default": "unknown"
-          },
-          "region": {
-            "anyOf": [
-              {
-                "pattern": "^(EEA|UK|[A-Z]{2})$",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Region"
-          },
-          "updated_at": {
-            "anyOf": [
-              {
-                "format": "date-time",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Updated At"
-          }
-        },
-        "title": "ServerConsentSchema",
-        "type": "object"
-      },
       "WebGoalEventSchema": {
         "additionalProperties": false,
         "description": "`POST /v1/web/goals` body. The key goes in the `Clikgate-Web-Key` header, or as `web_key` in a\n`text/plain` body (the web script does this, so the browser sends no CORS preflight and `keepalive` works).",
@@ -217739,6 +218877,59 @@
         ],
         "title": "InstallUninstalledEvent",
         "description": "Uninstall tracking found that the app was removed from the device. `data.object` is the install."
+      },
+      "InstallationUninstallCheckRequestedEvent": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id",
+            "description": "The event's ID (`evt_`), also sent as the `Clikgate-Event-Id` header."
+          },
+          "object": {
+            "type": "string",
+            "const": "event",
+            "title": "Object"
+          },
+          "type": {
+            "type": "string",
+            "const": "installation.uninstall_check_requested",
+            "title": "Type"
+          },
+          "api_version": {
+            "type": "string",
+            "title": "Api Version",
+            "description": "The API version the payload is shaped for."
+          },
+          "created_at": {
+            "type": "string",
+            "title": "Created At"
+          },
+          "organization_id": {
+            "type": "string",
+            "title": "Organization Id"
+          },
+          "livemode": {
+            "type": "boolean",
+            "title": "Livemode",
+            "description": "true for live-environment events, false for test mode."
+          },
+          "data": {
+            "$ref": "#/components/schemas/UninstallCheckRequestedEventData"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "object",
+          "type",
+          "api_version",
+          "created_at",
+          "organization_id",
+          "livemode",
+          "data"
+        ],
+        "title": "InstallationUninstallCheckRequestedEvent",
+        "description": "Send your own silent push to each installation, then report each answer with the server SDK's push results methods, passing the request ID as `check_request_id`. Sent only to endpoints that name this event, never through `*`. `data.object` is the request."
       },
       "InvoiceEventData": {
         "properties": {
@@ -224271,6 +225462,91 @@
         "title": "TrialSubscriptionEventObject",
         "description": "The trial's subscription (its keys are absent when the trial has none) and the trial's dates."
       },
+      "UninstallCheckInstallation": {
+        "properties": {
+          "installation_id": {
+            "type": "string",
+            "title": "Installation Id",
+            "description": "The Clikgate installation ID the app sends as `Clikgate-Installation`."
+          }
+        },
+        "type": "object",
+        "required": [
+          "installation_id"
+        ],
+        "title": "UninstallCheckInstallation"
+      },
+      "UninstallCheckRequestObject": {
+        "properties": {
+          "object": {
+            "type": "string",
+            "const": "uninstall_check_request",
+            "title": "Object",
+            "default": "uninstall_check_request"
+          },
+          "id": {
+            "type": "string",
+            "title": "Id",
+            "description": "The request ID (`ucr_...`). Pass it as `check_request_id` with each answer."
+          },
+          "app_id": {
+            "type": "string",
+            "title": "App Id"
+          },
+          "platform": {
+            "type": "string",
+            "title": "Platform",
+            "description": "`ios` or `android`."
+          },
+          "respond_by": {
+            "type": "string",
+            "title": "Respond By",
+            "description": "Answer before this time (ISO 8601, 24 hours after sending)."
+          },
+          "installations": {
+            "items": {
+              "$ref": "#/components/schemas/UninstallCheckInstallation"
+            },
+            "type": "array",
+            "title": "Installations",
+            "description": "Up to 500 installations of the app."
+          },
+          "livemode": {
+            "type": "boolean",
+            "title": "Livemode",
+            "description": "true for live-environment data, false for test mode."
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "app_id",
+          "platform",
+          "respond_by",
+          "installations",
+          "livemode"
+        ],
+        "title": "UninstallCheckRequestObject",
+        "description": "A batch of installations for the business's server to check. Installation IDs only: never tokens."
+      },
+      "UninstallCheckRequestedEventData": {
+        "properties": {
+          "previous_attributes": {
+            "type": "null",
+            "title": "Previous Attributes",
+            "description": "Always null for this event type."
+          },
+          "object": {
+            "$ref": "#/components/schemas/UninstallCheckRequestObject"
+          }
+        },
+        "type": "object",
+        "required": [
+          "previous_attributes",
+          "object"
+        ],
+        "title": "UninstallCheckRequestedEventData"
+      },
       "UsageThresholdEventData": {
         "properties": {
           "previous_attributes": {
@@ -224606,6 +225882,9 @@
             "$ref": "#/components/schemas/InstallUninstalledEvent"
           },
           {
+            "$ref": "#/components/schemas/InstallationUninstallCheckRequestedEvent"
+          },
+          {
             "$ref": "#/components/schemas/InvoiceIssuedEvent"
           },
           {
@@ -224854,6 +226133,7 @@
             "install.organic": "#/components/schemas/InstallOrganicEvent",
             "install.uninstall_reverted": "#/components/schemas/InstallUninstallRevertedEvent",
             "install.uninstalled": "#/components/schemas/InstallUninstalledEvent",
+            "installation.uninstall_check_requested": "#/components/schemas/InstallationUninstallCheckRequestedEvent",
             "invoice.issued": "#/components/schemas/InvoiceIssuedEvent",
             "invoice.paid": "#/components/schemas/InvoicePaidEvent",
             "invoice.voided": "#/components/schemas/InvoiceVoidedEvent",
@@ -227570,6 +228850,57 @@
           }
         },
         "description": "Uninstall tracking found that the app was removed from the device. `data.object` is the install."
+      }
+    },
+    "installation.uninstall_check_requested": {
+      "post": {
+        "summary": "Clikgate asks your server to check installations",
+        "operationId": "webhook_installation_uninstall_check_requested",
+        "parameters": [
+          {
+            "name": "Clikgate-Event-Id",
+            "in": "header",
+            "required": true,
+            "description": "The event's ID, the same as `id` in the body.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Clikgate-Event-Type",
+            "in": "header",
+            "required": true,
+            "description": "`installation.uninstall_check_requested`",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Clikgate-Signature",
+            "in": "header",
+            "required": true,
+            "description": "`t=<unix seconds>,v1=<hex>`: hex is HMAC-SHA256 of `<t>.<raw body>` with the endpoint's secret. While a secret is being rotated the header carries a second `v1` (new secret first).",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InstallationUninstallCheckRequestedEvent"
+              }
+            }
+          }
+        },
+        "responses": {
+          "2XX": {
+            "description": "Any 2xx status acknowledges the delivery. Other statuses, redirects and timeouts are retried with backoff."
+          }
+        },
+        "description": "Send your own silent push to each installation, then report each answer with the server SDK's push results methods, passing the request ID as `check_request_id`. Sent only to endpoints that name this event, never through `*`. `data.object` is the request."
       }
     },
     "invoice.issued": {
@@ -231035,6 +232366,9 @@
       "name": "Referrals"
     },
     {
+      "name": "Uninstall Tracking"
+    },
+    {
       "name": "Push Sending"
     },
     {
@@ -231209,6 +232543,9 @@
       "name": "Website Messages"
     },
     {
+      "name": "Cart Signals"
+    },
+    {
       "name": "Discount code lists"
     },
     {
@@ -231282,6 +232619,7 @@
         "Challenges",
         "WhatsApp",
         "Referrals",
+        "Uninstall Tracking",
         "Push Sending",
         "Flows",
         "Inbound",
@@ -231340,6 +232678,7 @@
         "Segments",
         "Question answers",
         "Website Messages",
+        "Cart Signals",
         "Discount code lists",
         "Customer imports"
       ]
