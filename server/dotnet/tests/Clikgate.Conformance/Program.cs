@@ -361,7 +361,28 @@ internal static class Program
 
     private static long? Long(Dictionary<string, object?> f, string key) => f.TryGetValue(key, out var v) && v is long l ? l : null;
 
+    private static ExportCustomersParams CustomerExport(Dictionary<string, object?> p) => new()
+    {
+        CustomerId = Str(p, "customer_id"),
+        Filters = FiltersOf(p),
+        ViewId = Str(p, "view_id"),
+        Columns = Strings(p, "columns"),
+    };
+
     private static ListCustomersParams CustomerList(Dictionary<string, object?> p)
+    {
+        return new ListCustomersParams
+        {
+            CustomerId = Str(p, "customer_id"),
+            Filters = FiltersOf(p),
+            ViewId = Str(p, "view_id"),
+            Sort = Str(p, "sort"),
+            Limit = p.TryGetValue("limit", out var lv) && lv is long l ? (int)l : null,
+            Cursor = Str(p, "cursor"),
+        };
+    }
+
+    private static CustomerFilters? FiltersOf(Dictionary<string, object?> p)
     {
         CustomerFilters? filters = null;
         if (p.TryGetValue("filters", out var fv) && fv is Dictionary<string, object?> f)
@@ -389,15 +410,7 @@ internal static class Program
                 PaidMaxMinor = Long(f, "paid_max_minor"),
             };
         }
-        return new ListCustomersParams
-        {
-            CustomerId = Str(p, "customer_id"),
-            Filters = filters,
-            ViewId = Str(p, "view_id"),
-            Sort = Str(p, "sort"),
-            Limit = p.TryGetValue("limit", out var lv) && lv is long l ? (int)l : null,
-            Cursor = Str(p, "cursor"),
-        };
+        return filters;
     }
 
     private static object? As(WebhookEvent ev, string? accessor) => accessor switch
@@ -564,6 +577,7 @@ internal static class Program
                     Name = Str(a, "name") ?? string.Empty,
                     Rules = a.TryGetValue("rules", out var cr) ? cr as Dictionary<string, object?> : null,
                     Description = Str(a, "description"),
+                    Kind = Str(a, "kind"),
                 }, ro).ConfigureAwait(false);
             case "segments.update":
                 {
@@ -589,6 +603,24 @@ internal static class Program
                 return await ItemsAsync(client.Segments.MembersAsync(Str(a, "id")!, a.TryGetValue("limit", out var ml) && ml is long mll ? (int)mll : null), a.TryGetValue("max_items", out var mm) ? mm : null).ConfigureAwait(false);
             case "segments.members_page":
                 return await client.Segments.MembersPageAsync(Str(a, "id")!, a.TryGetValue("limit", out var pl) && pl is long pll ? (int)pll : null, Str(a, "starting_after")).ConfigureAwait(false);
+            case "segments.add_members":
+                return await client.Segments.AddMembersAsync(Str(a, "id")!, Strings(a, "customer_ids")!, ro).ConfigureAwait(false);
+            case "segments.remove_members":
+                return await client.Segments.RemoveMembersAsync(Str(a, "id")!, Strings(a, "customer_ids")!, ro).ConfigureAwait(false);
+            case "customers.set_tags":
+                return await client.Customers.SetTagsAsync(Str(a, "customer_id")!, Strings(a, "add"), Strings(a, "remove"), ro).ConfigureAwait(false);
+            case "customers.export":
+                return new Dictionary<string, object?> { ["value"] = await client.Customers.ExportAsync(CustomerExport(p), ro).ConfigureAwait(false) };
+            case "question_answers.list":
+                return await ItemsAsync(client.QuestionAnswers.ListAsync(Str(a, "message_id")!, Str(a, "question_id"), a.TryGetValue("limit", out var ql) && ql is long qll ? (int)qll : null), a.TryGetValue("max_items", out var qm) ? qm : null).ConfigureAwait(false);
+            case "question_answers.list_page":
+                return await client.QuestionAnswers.ListPageAsync(Str(a, "message_id")!, Str(a, "question_id"), a.TryGetValue("limit", out var qpl) && qpl is long qpll ? (int)qpll : null, Str(a, "starting_after")).ConfigureAwait(false);
+            case "question_answers.lookup":
+                return await client.QuestionAnswers.LookupAsync(Str(a, "customer_id")!, Str(a, "message_id"), a.TryGetValue("limit", out var qkl) && qkl is long qkll ? (int)qkll : null, ro).ConfigureAwait(false);
+            case "question_answers.summary":
+                return await client.QuestionAnswers.SummaryAsync(Str(a, "message_id")!).ConfigureAwait(false);
+            case "question_answers.export":
+                return new Dictionary<string, object?> { ["value"] = await client.QuestionAnswers.ExportAsync(Str(a, "message_id")!).ConfigureAwait(false) };
             case "webhooks.typed":
                 return As(Webhooks.Verify(Bytes(a["raw_body"]), Str(a, "header"), Str(a, "secret")!, (long)a["tolerance"]!, (long)a["now"]!), Str(a, "as"));
             case "webhooks.event_types":

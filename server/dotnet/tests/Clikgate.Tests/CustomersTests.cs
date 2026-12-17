@@ -214,4 +214,56 @@ public class CustomersTests
         Assert.Equal(104, EventType.All.Count);
         Assert.Contains("inapp_message.published", EventType.All);
     }
+
+    [Fact]
+    public async Task TagsManualGroupsAndQuestionAnswersKeepCustomerIdsInBodiesAndReturnCsvText()
+    {
+        const string csv = "customer_id,status\r\nCUS-1,repeat\r\n\"Ọjà, ₦\",new\r\n";
+        var s = new Scripted()
+            .Then(200, CustomerJson.Replace("\"attributes\":{\"plan\":\"gold\"}", "\"attributes\":{\"plan\":\"gold\"},\"tags\":[\"vip\"]"))
+            .Then(200, csv)
+            .Then(201, "{\"object\":\"segment\",\"id\":\"seg_1\",\"kind\":\"manual\",\"rules\":{}}")
+            .Then(200, "{\"object\":\"group_members_change\",\"changed\":1,\"unchanged\":0,\"not_found\":0,\"size\":null,\"size_text\":\"Fewer than 10\",\"livemode\":false}")
+            .Then(200, "{\"object\":\"list\",\"data\":[{\"object\":\"question_answer\",\"id\":\"qan_1\",\"option_ids\":[],\"rating\":5}],\"has_more\":false,\"next_cursor\":null}")
+            .Then(200, csv);
+        using var c = Client(s);
+        Assert.Equal(new[] { "vip" }, (await c.Customers.SetTagsAsync(CustomerId, add: ["vip"])).Tags);
+        Assert.Equal(csv, await c.Customers.ExportAsync(new ExportCustomersParams { Columns = ["customer_id", "status"] }));
+        Assert.Equal("manual", (await c.Segments.CreateAsync(new CreateSegmentParams { Name = "Beta testers", Kind = "manual" })).Kind);
+        var change = await c.Segments.AddMembersAsync("seg_1", [CustomerId]);
+        Assert.Equal(1, change.Changed);
+        Assert.Null(change.Size);
+        Assert.Equal(5, (await c.QuestionAnswers.LookupAsync(CustomerId)).Data.Single().Rating);
+        Assert.Equal(csv, await c.QuestionAnswers.ExportAsync("iam_1"));
+        Assert.All(s.Requests, r => Assert.DoesNotContain(CustomerId, r.Request.RequestUri!.ToString(), StringComparison.Ordinal));
+        var tags = JsonNode.Parse(s.Requests[0].Body!)!.AsObject();
+        Assert.Equal(CustomerId, (string?)tags["customer_id"]);
+        Assert.Equal("vip", (string?)tags["add"]![0]);
+        Assert.False(tags.ContainsKey("remove"));
+        Assert.Equal("status", (string?)JsonNode.Parse(s.Requests[1].Body!)!["columns"]![1]);
+        var created = JsonNode.Parse(s.Requests[2].Body!)!.AsObject();
+        Assert.Equal("manual", (string?)created["kind"]);
+        Assert.False(created.ContainsKey("rules"));
+        Assert.Equal(CustomerId, (string?)JsonNode.Parse(s.Requests[3].Body!)!["customer_ids"]![0]);
+        Assert.Equal("/v1/question-answers/export?message_id=iam_1", s.Requests[5].Request.RequestUri!.PathAndQuery);
+    }
+
+    [Fact]
+    public async Task TagsManualGroupsAndQuestionAnswersLocalChecks()
+    {
+        var s = new Scripted();
+        using var c = Client(s);
+        Assert.Equal("customer_id", (await Assert.ThrowsAsync<InvalidRequestException>(() => c.Customers.SetTagsAsync("", add: ["vip"]))).Param);
+        Assert.Equal("rules", (await Assert.ThrowsAsync<InvalidRequestException>(() => c.Segments.CreateAsync(new CreateSegmentParams { Name = "Rules without rules" }))).Param);
+        Assert.Equal("customer_ids", (await Assert.ThrowsAsync<InvalidRequestException>(() => c.Segments.AddMembersAsync("seg_1", Array.Empty<string>()))).Param);
+        Assert.Equal("customer_ids", (await Assert.ThrowsAsync<InvalidRequestException>(() => c.Segments.RemoveMembersAsync("seg_1", null!))).Param);
+        Assert.Equal("customer_ids", (await Assert.ThrowsAsync<InvalidRequestException>(() => c.Segments.AddMembersAsync("seg_1", new[] { "CUS-1", null! }))).Param);
+        Assert.Equal("segment_id", (await Assert.ThrowsAsync<InvalidRequestException>(() => c.Segments.AddMembersAsync("", ["CUS-1"]))).Param);
+        Assert.Equal("message_id", (await Assert.ThrowsAsync<InvalidRequestException>(() => c.QuestionAnswers.ListPageAsync(""))).Param);
+        Assert.Equal("message_id", Assert.Throws<InvalidRequestException>(() => c.QuestionAnswers.ListAsync("")).Param);
+        Assert.Equal("message_id", (await Assert.ThrowsAsync<InvalidRequestException>(() => c.QuestionAnswers.SummaryAsync(""))).Param);
+        Assert.Equal("message_id", (await Assert.ThrowsAsync<InvalidRequestException>(() => c.QuestionAnswers.ExportAsync(""))).Param);
+        Assert.Equal("customer_id", (await Assert.ThrowsAsync<InvalidRequestException>(() => c.QuestionAnswers.LookupAsync(""))).Param);
+        Assert.Empty(s.Requests);
+    }
 }

@@ -433,6 +433,68 @@ await clikgate.Segments.DeleteAsync(segment.Id!);
   for your organisation, and `segment_limit_reached`; `NotFoundException` with `customer_not_found`;
   `ConflictException` with `segment_in_use`.
 
+### Tags, manual groups and exports
+
+```csharp
+var tagged = await clikgate.Customers.SetTagsAsync(user.Id, add: ["vip"], remove: ["trial"]);   // tagged.Tags
+
+var group = await clikgate.Segments.CreateAsync(new CreateSegmentParams { Name = "Beta testers", Kind = "manual" });   // no rules
+var change = await clikgate.Segments.AddMembersAsync(group.Id!, [user.Id, other.Id]);   // up to 1000 IDs
+Console.WriteLine($"{change.Changed} {change.Unchanged} {change.NotFound} {change.SizeText}");
+await clikgate.Segments.RemoveMembersAsync(group.Id!, [user.Id]);
+
+var csv = await clikgate.Customers.ExportAsync(new ExportCustomersParams
+{
+    ViewId = "ctv_01J…",
+    Filters = new CustomerFilters { Status = ["repeat"] },
+    Columns = ["customer_id", "status", "paid_so_far_minor", "currency"],
+});
+await File.WriteAllTextAsync("repeat-customers.csv", csv);
+```
+
+- **Tags:** up to 50 per customer, 40 characters each (letters, digits, spaces and `-_.:`). The API refuses tags that
+  look like an email address, a phone number or another contact detail (`InvalidRequestException`,
+  `tag_not_allowed`).
+- **Manual groups** (`Kind = "manual"`) have no rules; your server adds and removes people by customer ID. A rules
+  segment answers `ConflictException` (`not_a_manual_group`). IDs not in the Customer Trail are counted in
+  `NotFound`. `Segment.Kind` is `rules` or `manual`.
+- **Exports** return the CSV text. Columns: `customer_id`, `status`, `first_channel`, `first_campaign_id`,
+  `first_link_id`, `first_partner_id`, `referred`, `referrer_id`, `first_seen_at`, `identified_at`, `app_installed`,
+  `app_platform`, `app_language`, `country`, `confirmed_payments`, `paid_so_far_minor`, `currency`,
+  `first_payment_at`, `last_payment_at`, `goals_reached`, `last_activity_at`. Every export is recorded in your
+  organisation's audit log.
+- `SegmentSummary.Last7Days` and `Last30Days`: `joined` and `left` are null when 1 to 9.
+
+## Question answers
+
+What people answered in the question blocks of your in-app messages: choices, ratings 1 to 5, short text (masked) and
+skips.
+
+```csharp
+await foreach (var answer in clikgate.QuestionAnswers.ListAsync("iam_01J…", questionId: "q_size"))   // newest first
+{
+    Console.WriteLine($"{string.Join(",", answer.OptionIds)} {answer.Rating} {answer.CustomerId}");
+}
+var page = await clikgate.QuestionAnswers.ListPageAsync("iam_01J…", limit: 200);
+var mine = await clikgate.QuestionAnswers.LookupAsync(user.Id, messageId: "iam_01J…");   // one customer's answers
+
+var summary = await clikgate.QuestionAnswers.SummaryAsync("iam_01J…");
+foreach (var q in summary.Questions)
+{
+    Console.WriteLine($"{q.QuestionId} {q.ResponsesText} {q.AverageRating}");
+    foreach (var o in q.Options) Console.WriteLine($"{o.OptionId}: {o.CountText}");
+}
+await File.WriteAllTextAsync("answers.csv", await clikgate.QuestionAnswers.ExportAsync("iam_01J…"));
+```
+
+- Groups of 1 to 9 people are null and shown as "Fewer than 10"; a number hidden only so that a small group can't
+  be worked out by subtraction has `Withheld` true ("Hidden"). Answers from people Clikgate doesn't know are counted
+  apart, as totals only (`Anonymous`).
+- `Text` is masked (`[phone]`, `[email]`, `[number]`) and null when your key may not see it. The CSV's `text` column
+  is filled only for Owners and Admins.
+- Errors: `PermissionException` with `question_blocks_unavailable` while question blocks are off for your
+  organisation; `InvalidRequestException` with `private_mode` for `LookupAsync` in private mode.
+
 ## Links and the rest of the API
 
 ```csharp

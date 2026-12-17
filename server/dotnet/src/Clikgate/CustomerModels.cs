@@ -98,6 +98,9 @@ public sealed record Customer : WireRecord
     /// <summary>Your custom attributes, or null when the answer doesn't carry them.</summary>
     public JsonObject? Attributes => Raw["attributes"] as JsonObject;
 
+    /// <summary>The customer's tags (<see cref="Customers.SetTagsAsync"/>); empty when none or not included.</summary>
+    public IReadOnlyList<string> Tags => Strings("tags");
+
     /// <summary>True in live mode.</summary>
     public bool? Livemode => Bool("livemode");
 }
@@ -369,6 +372,9 @@ public sealed record Segment : WireRecord
     /// <summary>The rules: <c>{match, conditions}</c>.</summary>
     public JsonObject? Rules => Raw["rules"] as JsonObject;
 
+    /// <summary><c>rules</c> (members follow the rules) or <c>manual</c> (people are added and removed by you); <c>rules</c> when absent.</summary>
+    public string Kind => Str("kind") ?? "rules";
+
     /// <summary>The ready-made segment it started as, or null.</summary>
     public string? ReadyMade => Str("ready_made");
 
@@ -483,13 +489,13 @@ public sealed record SegmentSummary : WireRecord
     /// <summary>One point per day, oldest first (<c>size</c> null under 10).</summary>
     public JsonArray? SizeHistory => Raw["size_history"] as JsonArray;
 
-    /// <summary>Joined and left in the last 7 days (<c>joined</c>, <c>left</c>).</summary>
+    /// <summary>Joined and left in the last 7 days (<c>joined</c>, <c>left</c>; each null when 1 to 9).</summary>
     public JsonObject? Last7Days => Raw["last_7_days"] as JsonObject;
 
-    /// <summary>Joined and left in the last 30 days (<c>joined</c>, <c>left</c>).</summary>
+    /// <summary>Joined and left in the last 30 days (<c>joined</c>, <c>left</c>; each null when 1 to 9).</summary>
     public JsonObject? Last30Days => Raw["last_30_days"] as JsonObject;
 
-    /// <summary>Up to 10 members, newest first.</summary>
+    /// <summary>Up to 10 members, newest first; empty when the segment has fewer than 10.</summary>
     public IReadOnlyList<SegmentMember> Sample => Objects("sample", o => new SegmentMember(o));
 
     /// <summary>Where it is used: <c>inapp_messages</c>, <c>segments</c>, <c>export_schedules</c>, <c>webhook_endpoints</c>.</summary>
@@ -541,6 +547,224 @@ public sealed record SegmentMembership : WireRecord
 
     /// <summary>When they joined or left.</summary>
     public DateTimeOffset? OccurredAt => Time("occurred_at");
+
+    /// <summary>True in live mode.</summary>
+    public bool? Livemode => Bool("livemode");
+}
+
+/// <summary>The result of <see cref="Segments.AddMembersAsync"/> and <see cref="Segments.RemoveMembersAsync"/>.</summary>
+public sealed record GroupMembersChange : WireRecord
+{
+    /// <summary>Wraps the result.</summary>
+    public GroupMembersChange(JsonObject? raw)
+        : base(raw)
+    {
+    }
+
+    /// <summary>Added (or removed) now.</summary>
+    public long Changed => Long("changed") ?? 0;
+
+    /// <summary>Already in the group (or not in it).</summary>
+    public long Unchanged => Long("unchanged") ?? 0;
+
+    /// <summary>No customer with that ID in the Customer Trail.</summary>
+    public long NotFound => Long("not_found") ?? 0;
+
+    /// <summary>Members now; null when fewer than 10.</summary>
+    public long? Size => Long("size");
+
+    /// <summary><c>"14 customers now"</c> or <c>"Fewer than 10"</c>.</summary>
+    public string? SizeText => Str("size_text");
+
+    /// <summary>True in live mode.</summary>
+    public bool? Livemode => Bool("livemode");
+}
+
+/// <summary>One answer to a question block of an in-app message.</summary>
+public sealed record QuestionAnswer : WireRecord
+{
+    /// <summary>Wraps the answer.</summary>
+    public QuestionAnswer(JsonObject? raw)
+        : base(raw)
+    {
+    }
+
+    /// <summary><c>qan_…</c></summary>
+    public string? Id => Str("id");
+
+    /// <summary>The message (<c>iam_…</c>).</summary>
+    public string? MessageId => Str("message_id");
+
+    /// <summary>The question block's ID inside the message.</summary>
+    public string? QuestionId => Str("question_id");
+
+    /// <summary>Chosen options (single or multiple choice); empty otherwise.</summary>
+    public IReadOnlyList<string> OptionIds => Strings("option_ids");
+
+    /// <summary>1 to 5 for a rating question, else null.</summary>
+    public int? Rating => Long("rating") is long r ? (int?)r : null;
+
+    /// <summary>A short-text answer, masked (<c>[phone]</c>, <c>[email]</c>, <c>[number]</c>); null when not allowed.</summary>
+    public string? Text => Str("text");
+
+    /// <summary>The person skipped this (optional) question.</summary>
+    public bool Skipped => Bool("skipped") ?? false;
+
+    /// <summary><c>inapp</c> or <c>web</c>.</summary>
+    public string? Channel => Str("channel");
+
+    /// <summary>The Customer Trail ID (<c>ctm_…</c>) when the person has one.</summary>
+    public string? Customer => Str("customer");
+
+    /// <summary>Your customer ID; null for anonymous people and in private mode.</summary>
+    public string? CustomerId => Str("customer_id");
+
+    /// <summary>When it was answered.</summary>
+    public DateTimeOffset? AnsweredAt => Time("answered_at");
+
+    /// <summary>True in live mode.</summary>
+    public bool? Livemode => Bool("livemode");
+}
+
+/// <summary>One page of question answers, newest first.</summary>
+public sealed record QuestionAnswerPage : WireRecord
+{
+    /// <summary>Wraps the page.</summary>
+    public QuestionAnswerPage(JsonObject? raw)
+        : base(raw) => Data = Objects("data", o => new QuestionAnswer(o));
+
+    /// <summary>This page's answers.</summary>
+    public IReadOnlyList<QuestionAnswer> Data { get; }
+
+    /// <summary>True when there are more.</summary>
+    public bool HasMore => Bool("has_more") ?? false;
+
+    /// <summary>The next page's <c>startingAfter</c>; null on the last page.</summary>
+    public string? NextCursor => Str("next_cursor");
+
+    /// <inheritdoc/>
+    public bool Equals(QuestionAnswerPage? other) => base.Equals(other);
+
+    /// <inheritdoc/>
+    public override int GetHashCode() => base.GetHashCode();
+}
+
+/// <summary>The count and share of one option (or one rating, <c>option_id</c> <c>"1"</c> to <c>"5"</c>).</summary>
+public sealed record OptionResult : WireRecord
+{
+    /// <summary>Wraps the result.</summary>
+    public OptionResult(JsonObject? raw)
+        : base(raw)
+    {
+    }
+
+    /// <summary>The option (or the rating).</summary>
+    public string? OptionId => Str("option_id");
+
+    /// <summary>Null when fewer than 10 (or withheld).</summary>
+    public long? Count => Long("count");
+
+    /// <summary><c>"1,204"</c>, <c>"Fewer than 10"</c> or <c>"Hidden"</c>.</summary>
+    public string? CountText => Str("count_text");
+
+    /// <summary>Share of the question's responses, 0 to 1; null with the count.</summary>
+    public double? Share => Double("share");
+
+    /// <summary>Hidden only so that a small group can't be worked out by subtraction (it may be 10 or more).</summary>
+    public bool Withheld => Bool("withheld") ?? false;
+}
+
+/// <summary>Answers from people Clikgate doesn't know: totals only, never their words.</summary>
+public sealed record AnonymousQuestionResult : WireRecord
+{
+    /// <summary>Wraps the result.</summary>
+    public AnonymousQuestionResult(JsonObject? raw)
+        : base(raw)
+    {
+    }
+
+    /// <summary>Null when fewer than 10.</summary>
+    public long? Responses => Long("responses");
+
+    /// <summary>The responses as shown.</summary>
+    public string? ResponsesText => Str("responses_text");
+
+    /// <summary>Responses hidden only so that a small group can't be worked out by subtraction.</summary>
+    public bool ResponsesWithheld => Bool("responses_withheld") ?? false;
+
+    /// <summary>Null when fewer than 10.</summary>
+    public long? Skipped => Long("skipped");
+
+    /// <summary>Choice questions.</summary>
+    public IReadOnlyList<OptionResult> Options => Objects("options", o => new OptionResult(o));
+
+    /// <summary>Rating questions.</summary>
+    public IReadOnlyList<OptionResult> Ratings => Objects("ratings", o => new OptionResult(o));
+}
+
+/// <summary>One question's results. Groups of 1 to 9 people are null ("Fewer than 10").</summary>
+public sealed record QuestionResult : WireRecord
+{
+    /// <summary>Wraps the result.</summary>
+    public QuestionResult(JsonObject? raw)
+        : base(raw)
+    {
+    }
+
+    /// <summary>The question block's ID.</summary>
+    public string? QuestionId => Str("question_id");
+
+    /// <summary>People who answered (not skipped); null when fewer than 10.</summary>
+    public long? Responses => Long("responses");
+
+    /// <summary>The responses as shown.</summary>
+    public string? ResponsesText => Str("responses_text");
+
+    /// <summary>Responses hidden only so that a small group can't be worked out by subtraction.</summary>
+    public bool ResponsesWithheld => Bool("responses_withheld") ?? false;
+
+    /// <summary>Null when fewer than 10.</summary>
+    public long? Skipped => Long("skipped");
+
+    /// <summary>Choice questions.</summary>
+    public IReadOnlyList<OptionResult> Options => Objects("options", o => new OptionResult(o));
+
+    /// <summary>Rating questions, when 10 or more answered.</summary>
+    public double? AverageRating => Double("average_rating");
+
+    /// <summary>Rating questions: <c>option_id</c> <c>"1"</c> to <c>"5"</c>.</summary>
+    public IReadOnlyList<OptionResult> Ratings => Objects("ratings", o => new OptionResult(o));
+
+    /// <summary>Short-text questions: answers with text; null when fewer than 10.</summary>
+    public long? TextAnswers => Long("text_answers");
+
+    /// <summary>Answers from people Clikgate doesn't know, as totals only.</summary>
+    public AnonymousQuestionResult? Anonymous => Object("anonymous", o => new AnonymousQuestionResult(o));
+}
+
+/// <summary>The results of a message's questions.</summary>
+public sealed record QuestionSummary : WireRecord
+{
+    /// <summary>Wraps the summary.</summary>
+    public QuestionSummary(JsonObject? raw)
+        : base(raw)
+    {
+    }
+
+    /// <summary>The message (<c>iam_…</c>).</summary>
+    public string? MessageId => Str("message_id");
+
+    /// <summary>People who answered at least one question; null when fewer than 10.</summary>
+    public long? People => Long("people");
+
+    /// <summary>The people as shown.</summary>
+    public string? PeopleText => Str("people_text");
+
+    /// <summary>The results per question.</summary>
+    public IReadOnlyList<QuestionResult> Questions => Objects("questions", o => new QuestionResult(o));
+
+    /// <summary>Reveals by people Clikgate doesn't know; null when 1 to 9.</summary>
+    public long? AnonymousReveals => Long("anonymous_reveals");
 
     /// <summary>True in live mode.</summary>
     public bool? Livemode => Bool("livemode");
