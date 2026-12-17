@@ -1,7 +1,7 @@
 {
   "$schema": "../schema/case.schema.json",
   "suite": "webhook_events",
-  "description": "Typed webhook events: asReferral, asReferrer, asGoalEvent, asInstall, asPayment, asConversion, asDeviceChange, asAlreadyReferred, asCustomerStatusChange, asSegmentMembership, asFlowEntry, asFlowConversion, asFlowStepFailure and EventType (SPEC 29, 34.3, 36.3)",
+  "description": "Typed webhook events: asReferral, asReferrer, asGoalEvent, asInstall, asPayment, asConversion, asDeviceChange, asAlreadyReferred, asCustomerStatusChange, asSegmentMembership, asFlowEntry, asFlowConversion, asFlowStepFailure, asFlowAction and EventType (SPEC 29, 34.3, 36.3)",
   "cases": [
     {
       "id": "webhook_events.referral",
@@ -888,6 +888,125 @@
       "now_ms": 1793016000000
     },
     {
+      "id": "webhook_events.flow_action",
+      "description": "asFlowAction on flow.action gives what a \"Tell your server\" step sends: the event name, details, quiet hours and the customer ID",
+      "steps": [
+        {
+          "call": "webhooks.typed",
+          "args": {
+            "raw_body": "{\"id\":\"evt_01JCK8Z9V7Q4M2N6P8R0S2T4EV\",\"object\":\"event\",\"type\":\"flow.action\",\"api_version\":\"2026-10-01\",\"created_at\":\"2026-10-26T12:00:00Z\",\"organization_id\":\"org_01JCK8Z9V7Q4M2N6P8R0S2T4OR\",\"livemode\":false,\"data\":{\"object\":{\"object\":\"flow_action\",\"event_name\":\"loan_due\",\"flow_id\":\"flw_01JCK8Z9V7Q4M2N6P8R0S2T4FL\",\"step_id\":\"stp_tell_1\",\"entry_id\":\"fle_01JCK8Z9V7Q4M2N6P8R0S2T4FE\",\"details\":{\"amount\":\"5000\",\"due\":\"2026-12-20\",\"code\":\"SAVE10\"},\"in_quiet_hours\":false,\"test\":false,\"customer_id\":\"CUS-1042\",\"livemode\":true},\"previous_attributes\":null}}",
+            "header": "t=1793016000,v1=975c99721678798b9d35032370e1cd7b9659f1508cd33565afbab08458a42943",
+            "secret": "whsec_test_5f2bc1d0a9e84f7b",
+            "now": 1793016000,
+            "tolerance": 300,
+            "as": "flow_action"
+          },
+          "expect": {
+            "result": {
+              "object": "flow_action",
+              "event_name": "loan_due",
+              "flow_id": "flw_01JCK8Z9V7Q4M2N6P8R0S2T4FL",
+              "step_id": "stp_tell_1",
+              "entry_id": "fle_01JCK8Z9V7Q4M2N6P8R0S2T4FE",
+              "details": {
+                "amount": "5000",
+                "due": "2026-12-20",
+                "code": "SAVE10"
+              },
+              "in_quiet_hours": false,
+              "test": false,
+              "customer_id": "CUS-1042",
+              "livemode": true
+            }
+          }
+        }
+      ],
+      "expect": {
+        "requests": []
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "webhook_events.flow_action.test_mode",
+      "description": "asFlowAction from a test-mode flow: test is true, and event_name and customer_id may be null",
+      "steps": [
+        {
+          "call": "webhooks.typed",
+          "args": {
+            "raw_body": "{\"id\":\"evt_01JCK8Z9V7Q4M2N6P8R0S2T4EV\",\"object\":\"event\",\"type\":\"flow.action\",\"api_version\":\"2026-10-01\",\"created_at\":\"2026-10-26T12:00:00Z\",\"organization_id\":\"org_01JCK8Z9V7Q4M2N6P8R0S2T4OR\",\"livemode\":false,\"data\":{\"object\":{\"object\":\"flow_action\",\"event_name\":null,\"flow_id\":\"flw_01JCK8Z9V7Q4M2N6P8R0S2T4FL\",\"step_id\":\"stp_tell_1\",\"entry_id\":\"fle_01JCK8Z9V7Q4M2N6P8R0S2T4FE\",\"details\":{},\"in_quiet_hours\":true,\"test\":true,\"livemode\":false},\"previous_attributes\":null}}",
+            "header": "t=1793016000,v1=09dcd7a3a16fcce472883628bd1e2d8be81b3796eea04df264feeb009c8254c2",
+            "secret": "whsec_test_5f2bc1d0a9e84f7b",
+            "now": 1793016000,
+            "tolerance": 300,
+            "as": "flow_action"
+          },
+          "expect": {
+            "result": {
+              "object": "flow_action",
+              "event_name": null,
+              "details": {},
+              "in_quiet_hours": true,
+              "test": true,
+              "customer_id": null,
+              "livemode": false
+            }
+          }
+        }
+      ],
+      "expect": {
+        "requests": []
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "webhook_events.flow_action.mismatch",
+      "description": "asFlowAction on flow.step_failed gives null (only flow.action)",
+      "steps": [
+        {
+          "call": "webhooks.typed",
+          "args": {
+            "raw_body": "{\"id\":\"evt_01JCK8Z9V7Q4M2N6P8R0S2T4EV\",\"object\":\"event\",\"type\":\"flow.step_failed\",\"api_version\":\"2026-10-01\",\"created_at\":\"2026-10-26T12:00:00Z\",\"organization_id\":\"org_01JCK8Z9V7Q4M2N6P8R0S2T4OR\",\"livemode\":false,\"data\":{\"object\":{\"object\":\"flow_step_result\",\"flow_id\":\"flw_01JCK8Z9V7Q4M2N6P8R0S2T4FL\",\"version_id\":\"flv_01JCK8Z9V7Q4M2N6P8R0S2T4FV\",\"entry_id\":\"fle_01JCK8Z9V7Q4M2N6P8R0S2T4FE\",\"step_id\":\"stp_hook_1\",\"step_type\":\"webhook\",\"reason\":\"endpoint_error\",\"attempts\":3,\"customer_id\":null,\"livemode\":false},\"previous_attributes\":null}}",
+            "header": "t=1793016000,v1=d23117056f2bfb47703710fd5a22521580d27264bdadfc3e592ea753486d086f",
+            "secret": "whsec_test_5f2bc1d0a9e84f7b",
+            "now": 1793016000,
+            "tolerance": 300,
+            "as": "flow_action"
+          },
+          "expect": {
+            "result": null
+          }
+        }
+      ],
+      "expect": {
+        "requests": []
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "webhook_events.flow_entry.not_flow_action",
+      "description": "asFlowEntry on flow.action gives null",
+      "steps": [
+        {
+          "call": "webhooks.typed",
+          "args": {
+            "raw_body": "{\"id\":\"evt_01JCK8Z9V7Q4M2N6P8R0S2T4EV\",\"object\":\"event\",\"type\":\"flow.action\",\"api_version\":\"2026-10-01\",\"created_at\":\"2026-10-26T12:00:00Z\",\"organization_id\":\"org_01JCK8Z9V7Q4M2N6P8R0S2T4OR\",\"livemode\":false,\"data\":{\"object\":{\"object\":\"flow_action\",\"event_name\":\"loan_due\",\"flow_id\":\"flw_01JCK8Z9V7Q4M2N6P8R0S2T4FL\",\"step_id\":\"stp_tell_1\",\"entry_id\":\"fle_01JCK8Z9V7Q4M2N6P8R0S2T4FE\",\"details\":{},\"in_quiet_hours\":false,\"test\":false,\"customer_id\":null,\"livemode\":false},\"previous_attributes\":null}}",
+            "header": "t=1793016000,v1=1d49eecd4d355300cdf631a9925f9248fac9c9592448c23ec22d66294773ee40",
+            "secret": "whsec_test_5f2bc1d0a9e84f7b",
+            "now": 1793016000,
+            "tolerance": 300,
+            "as": "flow_entry"
+          },
+          "expect": {
+            "result": null
+          }
+        }
+      ],
+      "expect": {
+        "requests": []
+      },
+      "now_ms": 1793016000000
+    },
+    {
       "id": "webhook_events.data_object_not_an_object",
       "description": "An accessor gives null when data.object is not an object",
       "steps": [
@@ -945,6 +1064,7 @@
                 "domain.group_changed",
                 "domain.settings_updated",
                 "domain.status_changed",
+                "flow.action",
                 "flow.converted",
                 "flow.entered",
                 "flow.exited",
