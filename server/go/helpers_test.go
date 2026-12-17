@@ -47,6 +47,7 @@ func (l *testLog) contains(s string) bool {
 // seen is one request a test server received.
 type seen struct {
 	method, path, idempotencyKey string
+	query                        string
 	body                         map[string]any
 }
 
@@ -59,7 +60,7 @@ type testServer struct {
 
 func (ts *testServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	raw, _ := io.ReadAll(r.Body)
-	s := seen{method: r.Method, path: r.URL.Path, idempotencyKey: r.Header.Get("Idempotency-Key")}
+	s := seen{method: r.Method, path: r.URL.Path, idempotencyKey: r.Header.Get("Idempotency-Key"), query: r.URL.RawQuery}
 	_ = json.Unmarshal(raw, &s.body)
 	ts.mu.Lock()
 	n := len(ts.reqs)

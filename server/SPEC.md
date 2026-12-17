@@ -2178,7 +2178,8 @@ omitted.
 | `customer_imports.get(import_id)` | `GET /v1/customer-imports/{import_id}` | `CustomerImport` |
 
 A row is `{customer_id, customer_since?, attributes?, payments?}`; a payment is `{amount_minor, currency, paid_at}`
-(Java `ImportRow.builder()` and `ImportPayment`, .NET `ImportRow` and `ImportPayment` records; Node, Python and PHP take maps with the wire keys). `customer_since` and `paid_at` take a
+(Java `ImportRow.builder()` and `ImportPayment`, .NET `ImportRow` and `ImportPayment` records, Go `clikgate.ImportRow`
+and `clikgate.ImportPayment`; Node, Python and PHP take maps with the wire keys). `customer_since` and `paid_at` take a
 datetime or an RFC 3339 string (section 4).
 
 | Language | Example |
@@ -2189,10 +2190,13 @@ datetime or an RFC 3339 string (section 4).
 | Laravel | `Clikgate::flows()->addPeople($flowId, [$user->id])`, `Clikgate::websiteMessages()->results($messageId)` |
 | Java | `clikgate.flows().addPeople(flowId, List.of(user.getId()))`, `clikgate.websiteMessages().results(messageId)` |
 | .NET | `await clikgate.Flows.AddPeopleAsync(flowId, new[] { user.Id })`, `await clikgate.WebsiteMessages.ResultsAsync(messageId)` |
+| Go | `client.Flows.AddPeople(ctx, flowID, []string{user.ID})`, `client.WebsiteMessages.Results(ctx, messageID, nil)` |
 
 Names follow section 2: Node `listPage`, `getVersion`, `restoreVersion`, `addPeople`, `addSegment`, `removePeople`,
 `removeEveryone`, `abTests`, `abTestBreakdown`, `pickAbTestWinner`, `pickWinner`, `abBreakdown`, `addCodes`,
-`importRows`; .NET adds `Async`.
+`importRows`; .NET adds `Async`; Go takes a `context.Context` first and a pointer to a params struct (`nil` for none)
+for the optional fields (`FlowListParams`, `FlowPublishParams`, `FlowReportParams`, `FlowExportParams`,
+`WebsiteMessageListParams`, `ReportPeriod`, …).
 
 - **Paging:** `flows.list` and `website_messages.list` follow section 11 (`limit` 1-100, default 25). The flows page
   also carries the period totals (`live_flows`, `live_flow_limit`, `stopped`, `period_from`, `period_to`,
@@ -2201,7 +2205,7 @@ Names follow section 2: Node `listPage`, `getVersion`, `restoreVersion`, `addPeo
   `%` and `_` are plain characters). **`status`**: flows
   `draft`, `waiting_for_approval`, `live`, `paused`, `archived`; website messages also `scheduled` and `ended`.
 - **Periods:** `from` and `to` are dates (`YYYY-MM-DD`, or the language's date type: `LocalDate`, `DateOnly`,
-  `date`), in the organisation's time zone; the default is the last 30 days. A period the API refuses
+  `date`, Go `string`), in the organisation's time zone; the default is the last 30 days. A period the API refuses
   is `422 period_invalid` or `422 period_too_long`.
 - **Categories** (`breakdown`, `ab_test_breakdown`, `ab_breakdown`): `source`, `campaign`, `partner`, `agent`,
   `segment`, `platform`, `app_language`, `country`, `has_app`, `paid_before`, `customer_kind`. The SDK sends the
@@ -2217,7 +2221,7 @@ Names follow section 2: Node `listPage`, `getVersion`, `restoreVersion`, `addPeo
   as "Fewer than 10"), and a number hidden only so that a small group can't be worked out by subtraction is null
   too ("Hidden"). Rates made from a hidden count are null. `hidden` maps each such field to why it is null:
   `fewer_than_10` or `withheld`. The `*_text` fields give the words to show. Every such number is nullable in every
-  language (Java `Integer`/`Double`, .NET `int?`/`double?`).
+  language (Java `Integer`/`Double`, .NET `int?`/`double?`, Go `*int`/`*float64`).
 - **Flow definitions:** `definition` and `canvas` (on `Flow`, `FlowVersion`, `create` and `update`) are maps, sent
   and returned as given: the steps are built in the dashboard's flow editor, and a server rarely writes them. A
   step sent without an ID gets a new one.

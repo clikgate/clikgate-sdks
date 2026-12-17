@@ -426,8 +426,10 @@ func clikgateWebhook(w http.ResponseWriter, r *http.Request) {
   `AsGoalEvent()` (`goal.completed`, `goal.reversed`), `AsInstall()` (`install.*`), `AsPayment()` (`payment.*`) and
   `AsConversion()` (`conversion.*`), `AsDeviceChange()` (`person.device_changed`), `AsAlreadyReferred()`
   (`referral.already_referred`: the IDs of the attempt and the `WinningReferralID` and `WinningProgramID` that got
-  the credit), `AsCustomerStatusChange()` (`customer.status_changed`) and `AsSegmentMembership()` (`segment.entered`,
-  `segment.left`). Each returns `nil` for an event of another family, so the same handler can take every event.
+  the credit), `AsCustomerStatusChange()` (`customer.status_changed`), `AsSegmentMembership()` (`segment.entered`,
+  `segment.left`), `AsFlowEntry()` (`flow.entered`, `flow.exited`), `AsFlowConversion()` (`flow.converted`),
+  `AsFlowStepFailure()` (`flow.step_failed`) and `AsFlowAction()` (`flow.action`: what a flow's "Tell your server" step
+  sends, with `EventName`, `Details`, `InQuietHours` and `Test`; answer with a 2xx status). Each returns `nil` for an event of another family, so the same handler can take every event.
   `event.Data` stays the raw payload, and `event.RawJSON()` the whole event as sent.
 - The `EventType…` constants hold every event type as a string (`clikgate.EventTypeReferralQualified` is
   `"referral.qualified"`), and `clikgate.EventTypes()` lists them. `event.Type` stays a plain string, so a type added
@@ -779,6 +781,94 @@ csv, err := client.QuestionAnswers.Export(ctx, "iam_…")
   (`tap_to_reveal_unavailable` for the Reveal block, from the `api` package's in-app message calls);
   `InvalidRequestError` with `private_mode` for `Lookup` in private mode, and `invalid_cursor` for a cursor the API
   can't read.
+
+## Flows, website messages, discount codes and customer imports
+
+**Flows** are journeys people move through (waits, messages, splits, actions); you build their steps in the
+dashboard's flow editor. **Website messages** are the bars, pop-ups, corners and inline messages the web script
+shows on your website. Both need the plan that includes them and are turned on per organisation. Optional fields
+are a pointer to a params struct: `nil` for none.
+
+```go
+// Add your customers to a live flow that starts by hand (your own customer IDs, in the body, never logged).
+result, err := client.Flows.AddPeople(ctx, flowID, []string{user.ID})
+if err == nil {
+	log.Print(result.Accepted, result.Unknown) // Unknown: customer IDs Clikgate doesn't know
+}
+_, err = client.Flows.AddSegment(ctx, flowID, "seg_…")
+_, err = client.Flows.RemovePeople(ctx, flowID, []string{user.ID})
+
+flows := client.Flows.List(&clikgate.FlowListParams{Status: "live"})
+for flows.Next(ctx) {
+	f := flows.Current()
+	log.Print(f.Name, f.PeopleInFlowText) // PeopleInFlow is nil when 1 to 9
+}
+check, err := client.Flows.Check(ctx, flowID, nil)
+flow, err := client.Flows.Publish(ctx, flowID, &clikgate.FlowPublishParams{MovePolicy: clikgate.MovePolicyStay, Note: "Shorter wait"})
+
+results, err := client.Flows.Results(ctx, flowID, &clikgate.FlowReportParams{From: "2026-11-01", To: "2026-11-30"})
+if err == nil && results.Totals.Entered != nil {
+	log.Print(*results.Totals.Entered, results.Totals.ConfirmedRevenueMinor, results.Lift.Verdict)
+}
+byCountry, err := client.Flows.Breakdown(ctx, flowID, clikgate.BreakdownCountry, nil)
+csv, err := client.Flows.Export(ctx, flowID, &clikgate.FlowExportParams{Report: clikgate.FlowReportSteps})
+
+seen, err := client.WebsiteMessages.Results(ctx, messageID, nil)
+bar, err := client.WebsiteMessages.Create(ctx, &clikgate.WebsiteMessageCreateParams{
+	Name:    "Free delivery bar",
+	Format:  clikgate.WebsiteMessageTopBar,
+	Content: map[string]any{"blocks": []any{map[string]any{"type": "text", "text": "Free delivery today"}}},
+	Domains: []string{"shop.example.ng"},
+})
+```
+
+- **Flows** (`client.Flows`): `List` / `ListPage` (`FlowListParams`: `Status`, `Q`, `From`, `To`, `Limit`, the page
+  carries the period totals), `Get`, `Create`, `Update`, `Archive`, `Check`, `Publish`, `Approve`, `Reject`, `Pause`,
+  `Resume`, `Duplicate`, `Versions`, `GetVersion`, `RestoreVersion`, `AddPeople`, `AddSegment`, `RemovePeople`,
+  `RemoveEveryone`, `Results` and `Performance` (`FlowReportParams`), `AbTests` (`ReportPeriod`), `AbTestBreakdown`,
+  `PickAbTestWinner`, `Breakdown` and `Export` (CSV text: `FlowReportResults`, `FlowReportSteps`,
+  `FlowReportAbTests`). `Definition` and `Canvas` are maps, sent and returned as given.
+- **Website messages** (`client.WebsiteMessages`): `List` / `ListPage` (`WebsiteMessageListParams`: `Status`, `Q`,
+  `Limit`), `Get`, `Create`, `Update` (only the fields
+  set; `Extra` for other wire fields, a `nil` value clears one), `Archive`, `Versions` (`*WebsiteMessageVersionList`), `Checks` (`*WebsiteMessageChecks`,
+  `Problems` with `Path`, `Code`, `Message`, `Severity`), `Publish`,
+  `Approve`, `Pause`, `End`, `Duplicate`, `Reject`, `PickWinner`, `Results` and `AbBreakdown`.
+- **Periods** are dates (`YYYY-MM-DD`) in your organisation's time zone, the last 30 days by default. Categories
+  (`Breakdown…` constants: `source`, `campaign`, `partner`, `agent`, `segment`, `platform`, `app_language`,
+  `country`, `has_app`, `paid_before`, `customer_kind`) are sent as given.
+- **Small numbers:** a count of 1 to 9 people is `nil` (a `*int`), and so is a number hidden only so that a small
+  group can't be worked out by subtraction; rates made from them are `nil` too (`*float64`). `Hidden` maps each such
+  field to why (`clikgate.HiddenFewerThan10`, `clikgate.HiddenWithheld`), and the `…Text` fields give the words to show.
+
+**Discount code lists** hold the codes a flow step gives out, each once. **Customer imports** send your existing
+customers and their past payments from your server; the import runs in the background.
+
+```go
+list, err := client.DiscountCodeLists.Create(ctx, &clikgate.DiscountCodeListCreateParams{Name: "December 10% off", LowCodesAlert: clikgate.Int(50)})
+upload, err := client.DiscountCodeLists.AddCodes(ctx, list.ID, codes) // 1 to 10,000 codes, never logged
+if err == nil {
+	log.Print(upload.Added, upload.Duplicates, upload.RefusedByReason["looks_personal"]) // row numbers, never codes
+}
+
+imp, err := client.CustomerImports.ImportRows(ctx, []clikgate.ImportRow{{
+	CustomerID:    user.ID,
+	CustomerSince: clikgate.Time(user.CreatedAt),
+	Attributes:    map[string]any{"plan": "gold"},
+	Payments:      []clikgate.ImportPayment{{AmountMinor: 250000, Currency: "NGN", PaidAt: clikgate.Time(order.PaidAt)}},
+}})
+imp, err = client.CustomerImports.Get(ctx, imp.ID) // Status: queued, running, done, failed or refused
+```
+
+- `DiscountCodeLists`: `List`, `Get`, `Create`, `Update`, `Delete` and `AddCodes`. `CustomerImports`: `ImportRows`
+  (1 to 10,000 rows), `List` (the 20 newest) and `Get`. Attributes follow the Customer Trail rules: no names or
+  contact details (`attribute_not_allowed`).
+- An empty ID, reason, path key, variant or category, and an empty `customerIDs`, `codes` or `rows`, is an
+  `InvalidRequestError` (`invalid_argument`, `Param` the argument) and nothing is sent.
+- Errors (`errors.Is` with the sentinels): `ErrFlowsUnavailable`, `ErrWebsiteMessagesUnavailable`,
+  `ErrPublishNotAllowed` and `ErrPlanRequired` (a `PermissionError`); `ErrFlowNotLive`, `ErrFlowNotManual`,
+  `ErrFlowNotPaused`, `ErrLiveFlowLimit` and `ErrNotWaitingForApproval` (a `ConflictError`); `ErrPeopleMissing`,
+  `ErrPeriodInvalid`, `ErrPeriodTooLong`, `ErrTooManyCodes` and `ErrAttributeNotAllowed` (an `InvalidRequestError`).
+- The SDK never logs customer IDs, discount codes, attributes, payment amounts of imported rows or CSV contents.
 
 ## Errors
 

@@ -55,6 +55,14 @@ type Client struct {
 	Segments *SegmentsService
 	// QuestionAnswers reads the answers to the question blocks of your in-app messages.
 	QuestionAnswers *QuestionAnswersService
+	// Flows manages flows (journeys people move through), the people in them and their reports.
+	Flows *FlowsService
+	// WebsiteMessages manages the bars, pop-ups, corners and inline messages shown on your website.
+	WebsiteMessages *WebsiteMessagesService
+	// DiscountCodeLists manages the lists of discount codes flow steps give out.
+	DiscountCodeLists *DiscountCodeListsService
+	// CustomerImports imports your existing customers and their past payments.
+	CustomerImports *CustomerImportsService
 	// Webhooks verifies webhooks with this client's clock (the package-level VerifyWebhook needs no client).
 	Webhooks *WebhooksService
 	// API is every API-key operation, generated from Clikgate's OpenAPI document ("advanced").
@@ -249,6 +257,10 @@ func New(opts ...Option) (*Client, error) {
 	c.Customers = &CustomersService{c: c}
 	c.Segments = &SegmentsService{c: c}
 	c.QuestionAnswers = &QuestionAnswersService{c: c}
+	c.Flows = &FlowsService{c: c}
+	c.WebsiteMessages = &WebsiteMessagesService{c: c}
+	c.DiscountCodeLists = &DiscountCodeListsService{c: c}
+	c.CustomerImports = &CustomerImportsService{c: c}
 	c.Webhooks = &WebhooksService{c: c}
 	c.API = api.NewClient(c.req)
 

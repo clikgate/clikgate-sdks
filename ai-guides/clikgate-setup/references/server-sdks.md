@@ -158,7 +158,7 @@ for await (const m of clikgate.websiteMessages.list({ q: 'spring', status: 'live
 - `websiteMessages.versions(id)` gives typed `WebsiteMessageVersion`s and `checks(id)` a `WebsiteMessageChecks` (`ready`, `problems` with `path`, `code`, `severity`).
 - Never put names, emails or phone numbers in import attributes or discount codes: the API refuses them (`422 attribute_not_allowed`, `looks_personal`).
 - Website messages show through the web script: the script line needs `data-messages="on"` (see the web guide). The WordPress plugin, the Tag Manager template and the Shopify app embed add it themselves.
-- The other server SDKs: Python `clikgate.flows.add_people(flow_id, [user.id])`, `event.as_flow_entry()`, `event.as_flow_action()`; PHP `$clikgate->flows->addPeople($flowId, [$user->id])`; Laravel `Clikgate::flows()->addPeople(...)`; Java `clikgate.flows().addPeople(flowId, List.of(user.getId()))`; .NET `await clikgate.Flows.AddPeopleAsync(flowId, new[] { user.Id })`, `event.AsFlowEntry()`, `event.AsFlowAction()`.
+- The other server SDKs: Python `clikgate.flows.add_people(flow_id, [user.id])`, `event.as_flow_entry()`, `event.as_flow_action()`; PHP `$clikgate->flows->addPeople($flowId, [$user->id])`; Laravel `Clikgate::flows()->addPeople(...)`; Java `clikgate.flows().addPeople(flowId, List.of(user.getId()))`; .NET `await clikgate.Flows.AddPeopleAsync(flowId, new[] { user.Id })`, `event.AsFlowEntry()`, `event.AsFlowAction()`, Go `client.Flows.AddPeople(ctx, flowID, []string{user.ID})`, `event.AsFlowEntry()`, `event.AsFlowAction()`.
 
 ### Serverless and shutdown
 
