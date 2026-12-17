@@ -7,7 +7,7 @@ not even Clikgate can add a message to your app or change one.
 This package is:
 
 - the **reference implementation** of [SPEC.md](SPEC.md), which every Clikgate server SDK follows (Node, Python,
-  PHP and Laravel, Java and Spring Boot, .NET) and which the mobile SDKs check signatures against;
+  PHP and Laravel, Java and Spring Boot, .NET, Go) and which the mobile SDKs check signatures against;
 - the **standalone Clikgate Signing Service**, for backends without a Clikgate server SDK and for teams that keep
   signing apart from their main servers;
 - the **browser module** that creates signing keys in your own browser.
