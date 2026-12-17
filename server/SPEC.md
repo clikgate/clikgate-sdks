@@ -1,7 +1,7 @@
 # Clikgate server SDKs: the shared contract
 
 Version 1.0 (2026-10-26), with the additions of 2026-10-28 (section 23). This document is normative for `@clikgate/node`, `clikgate` (Python),
-`clikgate/clikgate-php`, `com.clikgate:clikgate-java` and `Clikgate` (.NET). Node is the reference
+`clikgate/clikgate-php`, `com.clikgate:clikgate-java`, `Clikgate` (.NET) and `github.com/clikgate/clikgate-go`. Node is the reference
 implementation. When an SDK and this file disagree, the SDK is wrong. When this file and the
 conformance cases (`conformance/cases/*.json`) disagree, fix one of them in the same change.
 
@@ -72,23 +72,24 @@ Contents:
 The contract below uses **canonical names**: `snake_case` for options, arguments and wire fields, and
 dotted method paths (`goals.send`). Each SDK maps them with its language's convention:
 
-| Canonical | Node / TypeScript | Python | PHP | Java | .NET |
-|---|---|---|---|---|---|
-| option `api_key` | `apiKey` | `api_key` | `apiKey` | `apiKey(...)` builder | `ApiKey` |
-| method `goals.send` | `goals.send()` | `goals.send()` | `goals->send()` | `goals().send()` | `Goals.SendAsync()` |
-| method `goals.send_batch` | `goals.sendBatch()` | `goals.send_batch()` | `goals->sendBatch()` | `goals().sendBatch()` | `Goals.SendBatchAsync()` |
-| method `goal` | `goal()` | `goal()` | `goal()` | `goal()` | `Goal()` (enqueues, sync) / `GoalAsync()` (sync mode) |
-| error `RateLimitError` | `RateLimitError` | `RateLimitError` | `RateLimitException` | `RateLimitException` | `RateLimitException` |
-| enum member `GoalKind.payment` (section 23) | `GoalKind.Payment` | `GoalKind.PAYMENT` | `GoalKind::Payment` | `GoalKind.PAYMENT` | `GoalKind.PAYMENT` |
+| Canonical | Node / TypeScript | Python | PHP | Java | .NET | Go |
+|---|---|---|---|---|---|---|
+| option `api_key` | `apiKey` | `api_key` | `apiKey` | `apiKey(...)` builder | `ApiKey` | `WithAPIKey(...)` option |
+| method `goals.send` | `goals.send()` | `goals.send()` | `goals->send()` | `goals().send()` | `Goals.SendAsync()` | `Goals.Send(ctx, …)` |
+| method `goals.send_batch` | `goals.sendBatch()` | `goals.send_batch()` | `goals->sendBatch()` | `goals().sendBatch()` | `Goals.SendBatchAsync()` | `Goals.SendBatch(ctx, …)` |
+| method `goal` | `goal()` | `goal()` | `goal()` | `goal()` | `Goal()` (enqueues, sync) / `GoalAsync()` (sync mode) | `Goal(ctx, …)` (enqueues; returns an error, section 9.3) |
+| error `RateLimitError` | `RateLimitError` | `RateLimitError` | `RateLimitException` | `RateLimitException` | `RateLimitException` | `*Error` with `Kind` `KindRateLimit` (`errors.Is(err, ErrRateLimit)`) |
+| enum member `GoalKind.payment` (section 23) | `GoalKind.Payment` | `GoalKind.PAYMENT` | `GoalKind::Payment` | `GoalKind.PAYMENT` | `GoalKind.PAYMENT` | `GoalKindPayment` |
 
 - **Error classes:**
   - Node and Python keep the `…Error` suffix.
   - PHP, Java and .NET use `…Exception`.
   - Java and .NET rename the two that clash with platform types: `ClikgateTimeoutException` and `ClikgateNetworkException`. PHP does the same for symmetry.
+  - Go returns one `*Error` type whose `Kind` is the canonical name (`KindRateLimit` is `"RateLimitError"`); code tests the class with `errors.Is` and the `Err…` sentinels.
   - Conformance runners report the **canonical** (Node) name; see the table in section 5.
 - **Results:**
   - Results are the wire objects. Node and Python return the JSON with its `snake_case` keys (typed as interfaces or TypedDicts).
-  - Java, .NET and PHP MAY return typed models. Their conformance runner serialises them back to the wire JSON.
+  - Java, .NET, PHP and Go MAY return typed models. Their conformance runner serialises them back to the wire JSON.
   - The resources of sections 28-32 and 34 return typed models in every SDK (section 28).
 - **Options:** argument objects use the language's case (`clickId` in Node, `click_id` in Python). SDKs convert to `snake_case` on the wire.
 
@@ -375,7 +376,7 @@ ClikgateError
 
 ### 9.3 Sending modes
 
-- **`background`** (default in Node, Python, Java and .NET):
+- **`background`** (default in Node, Python, Java, .NET and Go):
   - **Enqueueing:** `goal()` validates, then appends the event to an in-memory FIFO queue, and returns.
   - **When the queue is full** (`max_queue_size`), the **oldest** event is dropped. The SDK warns `queue_full_dropped`, and `on_error` gets `InvalidRequestError queue_full` for the dropped event.
     In Go, `Goal` also returns that same `queue_full` error (the failure of the dropped event, as `on_error` gets it). Don't retry Goal on queue_full. The goal you passed is already queued; an older one was dropped.
@@ -403,6 +404,7 @@ ClikgateError
 | Java | `Runtime.addShutdownHook`; Spring `SmartLifecycle` / `DisposableBean` |
 | .NET | `IHostedService.StopAsync` with ASP.NET Core; `DisposeAsync` / `Dispose` |
 | PHP | `register_shutdown_function` (for `after_response`) |
+| Go | none: Go has no exit hooks. The docs say to call `client.Close(ctx)` when the program stops and `client.Flush(ctx)` before a serverless function returns |
 
 ### 9.5 `on_error(error, context)`
 
@@ -573,7 +575,8 @@ it lasts as long as you choose, up to the browser's limit.
 `click_ids.keep_route({days = 30, secure = true, domain?})` returns the framework's handler (Node: a Fetch handler
 `(Request) => Response` plus `.express` / `.node` adapters; Python: a WSGI/ASGI-neutral `handle_keep(method, headers,
 body)` plus Django view / Flask view / Starlette endpoint; PHP: PSR-15 handler and a Laravel route macro; Java: a
-servlet and a Spring controller in the starter; .NET: `app.MapClikgateKeep("/cg/keep")`). Every adapter calls one
+servlet and a Spring controller in the starter; .NET: `app.MapClikgateKeep("/cg/keep")`; Go: the `http.Handler` from
+`client.ClickIDs.KeepHandler(opts)`). Every adapter calls one
 core function that implements exactly:
 
 1. **Method:** anything but `POST` → `405` with `Allow: POST`. The query string is never read.
@@ -727,6 +730,7 @@ Each add-on reads the click ID with `click_ids.from_request`. When the ID came f
 | Spring Boot | starter, `clikgate.*` properties, servlet filter | `@ClikgateClickId String clickId`, `ClikgateContext.currentClickId()` |
 | Servlet | `ClikgateFilter` (`javax` and `jakarta` artifacts) | request attribute `clikgate.click_id` |
 | ASP.NET Core | `builder.Services.AddClikgate(…)`; `app.UseClikgateClickId()` | `HttpContext.GetClikgateClickId()`, `IClikgateClient` via DI |
+| Go `net/http` (chi, gorilla/mux, any `http.Handler` router) | `clikgate.Middleware(client)(mux)` (chi: `r.Use(clikgate.Middleware(client))`) | `clikgate.ClickIDFromContext(r.Context())`, `clikgate.InstallationFromContext(r.Context())` |
 
 - **The app's installation:** every add-on also exposes the `Clikgate-Installation` header, parsed (section 24.1).
 - **No hard dependency:** add-ons MUST NOT add runtime dependencies to the core package. Framework packages are optional peer dependencies or extras.
@@ -952,22 +956,23 @@ settings: never in a goal call). `goal()` is the only goal method; there is no `
 
 ### 23.1 The enums
 
-| Enum | Values (wire) | Node | Python | PHP | Java | .NET |
-|---|---|---|---|---|---|---|
-| `GoalKind` | `standard`, `payment` | `GoalKind.Payment` (type `'standard' \| 'payment'`) | `GoalKind.PAYMENT` | `GoalKind::Payment` | `GoalKind.PAYMENT` | `GoalKind.PAYMENT` |
-| `GoalStatus` | `counted`, `waiting`, `refused`, `received` | `GoalStatus.Counted` | `GoalStatus.COUNTED` | `GoalStatus::Counted` | `GoalStatus.COUNTED` | `GoalStatus.COUNTED` |
-| `Provider` | every provider in `GET /v1/payment-gateways`, plus `shopify`, `woocommerce`, `custom` | `Provider.Paystack` | `Provider.PAYSTACK` | `Provider::Paystack` | `Provider.PAYSTACK` | `Provider.PAYSTACK` |
+| Enum | Values (wire) | Node | Python | PHP | Java | .NET | Go |
+|---|---|---|---|---|---|---|---|
+| `GoalKind` | `standard`, `payment` | `GoalKind.Payment` (type `'standard' \| 'payment'`) | `GoalKind.PAYMENT` | `GoalKind::Payment` | `GoalKind.PAYMENT` | `GoalKind.PAYMENT` | `GoalKindPayment` |
+| `GoalStatus` | `counted`, `waiting`, `refused`, `received` | `GoalStatus.Counted` | `GoalStatus.COUNTED` | `GoalStatus::Counted` | `GoalStatus.COUNTED` | `GoalStatus.COUNTED` | `GoalStatusCounted` |
+| `Provider` | every provider in `GET /v1/payment-gateways`, plus `shopify`, `woocommerce`, `custom` | `Provider.Paystack` | `Provider.PAYSTACK` | `Provider::Paystack` | `Provider.PAYSTACK` | `Provider.PAYSTACK` | `ProviderPaystack` |
 
 - **Generated, never hand-written:** `node server/codegen/generate.mjs` writes them from `openapi.json`'s
   `components.schemas` (`GoalKind`, `GoalStatus`, `Provider`) into `node/src/enums.ts`, `python/src/clikgate/_enums.py`,
   `php/src/Enum/*.php`, `java/.../com/clikgate/model/{GoalKind,GoalStatus,Provider}.java` and
-  `dotnet/src/Clikgate/Enums.cs`. `--check` fails when the backend's gateway list changes and the SDKs weren't
+  `dotnet/src/Clikgate/Enums.cs` and `go/enums_gen.go`. `--check` fails when the backend's gateway list changes and the SDKs weren't
   regenerated.
 - **Wire values:** Python members are `str` (`GoalStatus.COUNTED == "counted"`). PHP enums are backed by the wire
-  string. Java has `getValue()` / `fromValue()`, .NET `ToWire()` / `ClikgateEnums.ParseGoalStatus()`.
+  string. Java has `getValue()` / `fromValue()`, .NET `ToWire()` / `ClikgateEnums.ParseGoalStatus()`. Go enums are
+  string types, so the member is the wire string (`GoalStatusCounted == "counted"`).
 - **`Provider` takes newer gateways:** every input that takes a `Provider` also takes the provider-key string (Node
   `Provider | string`, Python `Provider | str`, PHP `Provider|string`, Java an overload and `Provider.fromString("…")`,
-  .NET `Provider.FromString("…")` or a string, converted implicitly). The API validates it (`422 unknown_provider`).
+  .NET `Provider.FromString("…")` or a string, converted implicitly, Go `clikgate.Provider("…")`). The API validates it (`422 unknown_provider`).
 
 ### 23.2 Goal results
 
@@ -975,7 +980,7 @@ Every goal call returns (batch items: in `goal_event`) the `goal_event` with:
 
 | Field | Values |
 |---|---|
-| `status` | `GoalStatus` (Node and Python: the wire string, which equals the enum member; Java `getStatus()` and .NET `Status` return the enum, or null for a value this SDK doesn't know) |
+| `status` | `GoalStatus` (Node and Python: the wire string, which equals the enum member; Java `getStatus()` and .NET `Status` return the enum, or null for a value this SDK doesn't know; Go's `Status` is a `GoalStatus`, the wire string) |
 | `reason` | `null` when counted; else `waiting_for_confirmation`, `pending_click`, `already_counted_for_click`, `unattributed`, `rejected_bot`, `outside_window`, `already_counted`, … (a plain string: new reasons can appear) |
 | `goal_kind` | `GoalKind` of the goal |
 | `counted` | `status == "counted"` (kept) |
@@ -1674,17 +1679,17 @@ same seven options, with the same names in each language's style. Section number
 
 ### 33.2 Names per language
 
-| Canonical | Node / TypeScript | Python | PHP | Laravel | Java | Spring Boot | .NET |
-|---|---|---|---|---|---|---|---|
-| `signing.key` | `signing: { key }` | `signing={"key": …}` | `'signing' => ['key' => …]` | `clikgate.signing.key` | `.signing(s -> s.key(…))` | `clikgate.signing.key` | `Signing.Key` |
-| `signing.backup_key` | `backupKey` | `backup_key` | `backupKey` | `backup_key` | `backupKey(…)` | `backup-key` | `BackupKey` |
-| `signing.test_key` | `testKey` | `test_key` | `testKey` | `test_key` | `testKey(…)` | `test-key` | `TestKey` |
-| `signing.rules` | `rules` | `rules` | `rules` | `rules` | `rules(…)` | `rules` | `Rules` |
-| `signing.request_key` | `requestKey` | `request_key` | `requestKey` | `request_key` | `requestKey(…)` | `request-key` | `RequestKey` |
-| `signing.allowed_ips` | `allowedIps` | `allowed_ips` | `allowedIps` | `allowed_ips` | `allowedIps(…)` | `allowed-ips` | `AllowedIps` |
-| `signing.trusted_proxies` | `trustedProxies` | `trusted_proxies` | `trustedProxies` | `trusted_proxies` | `trustedProxies(…)` | `trusted-proxies` | `TrustedProxies` |
-| `signing.handler()` | `clikgate.signing.handler()` (Fetch handler, with `.express` and `.node`) | `clikgate.signing.handler()` (plus Django, Flask and Starlette views) | `$clikgate->signing->handler()` (PSR-15) | `Route::clikgateSigning('/clikgate/sign')` | `clikgate.signing().handler()` (a servlet) | a controller at `clikgate.signing.path` | `app.MapClikgateSigning("/clikgate/sign")` |
-| `signing.revoke('live')` | `clikgate.signing.revoke('live')` | `clikgate.signing.revoke("live")` | `$clikgate->signing->revoke('live')` | `Clikgate::signing()->revoke('live')` | `clikgate.signing().revoke(SigningKeyRole.LIVE)` | the bean's `signing().revoke(…)` | `client.Signing.RevokeAsync(SigningKeyRole.Live)` |
+| Canonical | Node / TypeScript | Python | PHP | Laravel | Java | Spring Boot | .NET | Go |
+|---|---|---|---|---|---|---|---|---|
+| `signing.key` | `signing: { key }` | `signing={"key": …}` | `'signing' => ['key' => …]` | `clikgate.signing.key` | `.signing(s -> s.key(…))` | `clikgate.signing.key` | `Signing.Key` | `clikgate.WithSigning(signing.Options{Key: …})` |
+| `signing.backup_key` | `backupKey` | `backup_key` | `backupKey` | `backup_key` | `backupKey(…)` | `backup-key` | `BackupKey` | `BackupKey` |
+| `signing.test_key` | `testKey` | `test_key` | `testKey` | `test_key` | `testKey(…)` | `test-key` | `TestKey` | `TestKey` |
+| `signing.rules` | `rules` | `rules` | `rules` | `rules` | `rules(…)` | `rules` | `Rules` | `Rules` |
+| `signing.request_key` | `requestKey` | `request_key` | `requestKey` | `request_key` | `requestKey(…)` | `request-key` | `RequestKey` | `RequestKey` |
+| `signing.allowed_ips` | `allowedIps` | `allowed_ips` | `allowedIps` | `allowed_ips` | `allowedIps(…)` | `allowed-ips` | `AllowedIps` | `AllowedIPs` |
+| `signing.trusted_proxies` | `trustedProxies` | `trusted_proxies` | `trustedProxies` | `trusted_proxies` | `trustedProxies(…)` | `trusted-proxies` | `TrustedProxies` | `TrustedProxies` |
+| `signing.handler()` | `clikgate.signing.handler()` (Fetch handler, with `.express` and `.node`) | `clikgate.signing.handler()` (plus Django, Flask and Starlette views) | `$clikgate->signing->handler()` (PSR-15) | `Route::clikgateSigning('/clikgate/sign')` | `clikgate.signing().handler()` (a servlet) | a controller at `clikgate.signing.path` | `app.MapClikgateSigning("/clikgate/sign")` | `client.Signing.Handler()` (an `http.Handler`) |
+| `signing.revoke('live')` | `clikgate.signing.revoke('live')` | `clikgate.signing.revoke("live")` | `$clikgate->signing->revoke('live')` | `Clikgate::signing()->revoke('live')` | `clikgate.signing().revoke(SigningKeyRole.LIVE)` | the bean's `signing().revoke(…)` | `client.Signing.RevokeAsync(SigningKeyRole.Live)` | `client.Signing.Revoke(ctx, "live", "")` |
 
 ```ts
 // Node: nothing to write when the three variables are set. To change the rules:
