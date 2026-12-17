@@ -122,3 +122,43 @@ test('webhooks: customer.status_changed and segment.entered / segment.left are t
   assert.equal(verify('segment.recounted', { object: 'segment', id: 'seg_1' }).asSegmentMembership(), null);
   assert.equal(verify('customer.status_changed', 'nope').asCustomerStatusChange(), null);
 });
+
+test('tags, manual groups and question answers: customer IDs stay in bodies; CSV comes back as UTF-8 text', async () => {
+  const csv = 'customer_id,status\r\nCUS-1,repeat\r\n"Ọjà, ₦",new\r\n';
+  const { calls, fetchLike } = capture([
+    { status: 200, json: { ...customer, tags: ['vip'] } },
+    { status: 200, text: csv, headers: { 'content-type': 'text/csv; charset=utf-8' } },
+    { status: 201, json: { object: 'segment', id: 'seg_1', kind: 'manual', rules: {} } },
+    { status: 200, json: { object: 'group_members_change', changed: 1, unchanged: 0, not_found: 0, size: null, size_text: 'Fewer than 10', livemode: false } },
+    { status: 200, json: { object: 'list', data: [], has_more: false, next_cursor: null } },
+    { status: 200, text: csv, headers: { 'content-type': 'text/csv' } },
+  ]);
+  const c = client(fetchLike);
+  assert.deepEqual((await c.customers.setTags(CUSTOMER_ID, { add: ['vip'] })).tags, ['vip']);
+  assert.equal(await c.customers.export({ columns: ['customer_id', 'status'] }), csv);
+  assert.equal((await c.segments.create({ name: 'Beta testers', kind: 'manual' })).kind, 'manual');
+  assert.equal((await c.segments.addMembers('seg_1', [CUSTOMER_ID])).changed, 1);
+  await c.questionAnswers.lookup(CUSTOMER_ID);
+  assert.equal(await c.questionAnswers.export('iam_1'), csv);
+  for (const call of calls) assert.ok(!call.url.includes(CUSTOMER_ID), call.url);
+  assert.deepEqual(JSON.parse(calls[0]!.body), { customer_id: CUSTOMER_ID, add: ['vip'] });
+  assert.deepEqual(JSON.parse(calls[2]!.body), { name: 'Beta testers', kind: 'manual' });
+  assert.deepEqual(JSON.parse(calls[3]!.body), { customer_ids: [CUSTOMER_ID] });
+  assert.equal(new URL(calls[5]!.url).search, '?message_id=iam_1');
+});
+
+test('tags, manual groups and question answers: local checks', async () => {
+  const { calls, fetchLike } = capture();
+  const c = client(fetchLike);
+  await assert.rejects(c.customers.setTags('', { add: ['vip'] }), (e: unknown) => e instanceof InvalidRequestError && e.param === 'customer_id');
+  await assert.rejects(c.segments.create({ name: 'Rules without rules' }), (e: unknown) => e instanceof InvalidRequestError && e.param === 'rules');
+  await assert.rejects(c.segments.addMembers('seg_1', []), (e: unknown) => e instanceof InvalidRequestError && e.param === 'customer_ids');
+  await assert.rejects(c.segments.removeMembers('seg_1', null as unknown as string[]), (e: unknown) => e instanceof InvalidRequestError && e.param === 'customer_ids');
+  await assert.rejects(c.segments.addMembers('', ['CUS-1']), (e: unknown) => e instanceof InvalidRequestError && e.param === 'segment_id');
+  await assert.rejects(c.questionAnswers.listPage(''), (e: unknown) => e instanceof InvalidRequestError && e.param === 'message_id');
+  await assert.rejects(c.questionAnswers.summary(''), (e: unknown) => e instanceof InvalidRequestError && e.param === 'message_id');
+  await assert.rejects(c.questionAnswers.export(''), (e: unknown) => e instanceof InvalidRequestError && e.param === 'message_id');
+  await assert.rejects(c.questionAnswers.lookup(''), (e: unknown) => e instanceof InvalidRequestError && e.param === 'customer_id');
+  assert.throws(() => c.questionAnswers.list(''), (e: unknown) => e instanceof InvalidRequestError && e.param === 'message_id');
+  assert.equal(calls.length, 0);
+});

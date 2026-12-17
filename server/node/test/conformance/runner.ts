@@ -7,7 +7,7 @@ import { spawn, type ChildProcess } from 'node:child_process';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createInterface } from 'node:readline';
-import { Clikgate, ClikgateError, EventType, formatValue, type ReferrerLookup, type ReferralListParams, type CustomerListParams, type CustomerFilters, hashForAds, installationFromRequest, parseInstallationHeader, type Installation, type ClikgateOptions, type ErrorContext, type GoalOptions, type PaymentConfirmParams, type PaymentHelperOptions } from '../../src/index.js';
+import { Clikgate, ClikgateError, EventType, formatValue, type ReferrerLookup, type ReferralListParams, type CustomerListParams, type CustomerFilters, type SegmentKind, hashForAds, installationFromRequest, parseInstallationHeader, type Installation, type ClikgateOptions, type ErrorContext, type GoalOptions, type PaymentConfirmParams, type PaymentHelperOptions } from '../../src/index.js';
 
 type Json = null | boolean | number | string | Json[] | { [k: string]: Json };
 interface RunnerCase {
@@ -407,7 +407,7 @@ async function runCase(c: RunnerCase): Promise<Record<string, unknown>> {
           result = await client.segments.get(a.id as string);
           break;
         case 'segments.create':
-          result = await client.segments.create({ name: a.name as string, rules: a.rules as Record<string, unknown>, description: a.description as string | undefined }, reqOpts);
+          result = await client.segments.create({ name: a.name as string, rules: a.rules as Record<string, unknown> | undefined, description: a.description as string | undefined, kind: a.kind as SegmentKind | undefined }, reqOpts);
           break;
         case 'segments.update': {
           const params: Record<string, unknown> = {};
@@ -427,6 +427,35 @@ async function runCase(c: RunnerCase): Promise<Record<string, unknown>> {
           break;
         case 'segments.summary':
           result = await client.segments.summary(a.id as string);
+          break;
+        case 'segments.add_members':
+          result = await client.segments.addMembers(a.id as string, a.customer_ids as string[], reqOpts);
+          break;
+        case 'segments.remove_members':
+          result = await client.segments.removeMembers(a.id as string, a.customer_ids as string[], reqOpts);
+          break;
+        case 'customers.set_tags':
+          result = await client.customers.setTags(a.customer_id as string, { add: a.add as string[] | undefined, remove: a.remove as string[] | undefined }, reqOpts);
+          break;
+        case 'customers.export': {
+          const p = (a.params ?? {}) as Record<string, unknown>;
+          result = { value: await client.customers.export({ customerId: p.customer_id as string | undefined, filters: p.filters as CustomerFilters | undefined, viewId: p.view_id as string | undefined, columns: p.columns as string[] | undefined }, reqOpts) };
+          break;
+        }
+        case 'question_answers.list':
+          result = { items: await client.questionAnswers.list(a.message_id as string, { questionId: a.question_id as string | undefined, limit: a.limit as number | undefined }).toArray((a.max_items as number | undefined) ?? undefined) };
+          break;
+        case 'question_answers.list_page':
+          result = await client.questionAnswers.listPage(a.message_id as string, { questionId: a.question_id as string | undefined, limit: a.limit as number | undefined, startingAfter: a.starting_after as string | undefined });
+          break;
+        case 'question_answers.lookup':
+          result = await client.questionAnswers.lookup(a.customer_id as string, { messageId: a.message_id as string | undefined, limit: a.limit as number | undefined }, reqOpts);
+          break;
+        case 'question_answers.summary':
+          result = await client.questionAnswers.summary(a.message_id as string);
+          break;
+        case 'question_answers.export':
+          result = { value: await client.questionAnswers.export(a.message_id as string) };
           break;
         case 'webhooks.typed': {
           const event = client.webhooks.verify(a.raw_body as string, a.header as string, a.secret as string, { tolerance: a.tolerance as number, now: a.now as number });

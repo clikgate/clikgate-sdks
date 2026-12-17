@@ -91,6 +91,12 @@ export type {
   SegmentCreateParams,
   SegmentUpdateParams,
   SegmentMembersOptions,
+  CustomerTagsParams,
+  CustomerExportParams,
+  CustomerExportColumn,
+  QuestionAnswers,
+  QuestionAnswerListOptions,
+  QuestionAnswerLookupOptions,
 } from './customers.js';
 export type { PageIterator } from './pager.js';
 export { EventType, type EventTypeValue } from './event-types.js';
@@ -123,6 +129,14 @@ export type {
   SegmentMember,
   SegmentMemberPage,
   SegmentSummary,
+  SegmentKind,
+  GroupMembersChange,
+  QuestionAnswer,
+  QuestionAnswerPage,
+  QuestionSummary,
+  QuestionResult,
+  OptionResult,
+  AnonymousQuestionResult,
   CustomerStatusChange,
   SegmentMembership,
   Install,
