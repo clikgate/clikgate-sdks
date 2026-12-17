@@ -360,11 +360,15 @@ def _referral_filters(p: Optional[Dict[str, Any]]) -> Dict[str, Any]:
     return q
 
 
+#: Calls whose result is the CSV text, reported as ``{"value": text}``.
+CSV_CALLS = ("customers.export", "question_answers.export")
+
+
 def typed_call(client: Any, call: str, a: Dict[str, Any]) -> Optional[Tuple[Any, Tuple[Any, ...], Dict[str, Any], bool]]:
     """The typed-surface calls (SPEC 28-32): (method, args, kwargs, is_iterator), or None for other calls."""
     ro = req_opts(a)
     r, p = client.referrals, client.people
-    cu, sg = client.customers, client.segments
+    cu, sg, qa = client.customers, client.segments, client.question_answers
     opt = {
         k: a[k]
         for k in ("display_name", "external_code", "reason", "attributes", "app_id", "occurred_at", "metadata")
@@ -447,7 +451,34 @@ def typed_call(client: Any, call: str, a: Dict[str, Any]) -> Optional[Tuple[Any,
         "segments.list": (sg.list, (), {}, False),
         "segments.get": (sg.get, (a.get("id"),), {}, False),
         "segments.summary": (sg.summary, (a.get("id"),), {}, False),
-        "segments.create": (sg.create, (), {"name": a.get("name"), "rules": a.get("rules"), "description": a.get("description")}, False),
+        "segments.create": (
+            sg.create,
+            (),
+            {"name": a.get("name"), "rules": a.get("rules"), "description": a.get("description"), "kind": a.get("kind")},
+            False,
+        ),
+        "segments.add_members": (sg.add_members, (a.get("id"), a.get("customer_ids")), {}, False),
+        "segments.remove_members": (sg.remove_members, (a.get("id"), a.get("customer_ids")), {}, False),
+        "customers.set_tags": (cu.set_tags, (a.get("customer_id"),), {"add": a.get("add"), "remove": a.get("remove")}, False),
+        "question_answers.list": (
+            qa.list,
+            (a.get("message_id"),),
+            {"question_id": a.get("question_id"), "limit": a.get("limit")},
+            True,
+        ),
+        "question_answers.list_page": (
+            qa.list_page,
+            (a.get("message_id"),),
+            {"question_id": a.get("question_id"), "limit": a.get("limit"), "starting_after": a.get("starting_after")},
+            False,
+        ),
+        "question_answers.lookup": (
+            qa.lookup,
+            (a.get("customer_id"),),
+            {"message_id": a.get("message_id"), "limit": a.get("limit")},
+            False,
+        ),
+        "question_answers.summary": (qa.summary, (a.get("message_id"),), {}, False),
         "segments.update": (sg.update, (a.get("id"),), {k: a[k] for k in ("name", "description", "rules") if k in a}, False),
         "segments.delete": (sg.delete, (a.get("id"),), {}, False),
         "segments.members": (sg.members, (a.get("id"),), {"limit": a.get("limit")}, True),
@@ -467,6 +498,10 @@ def typed_call(client: Any, call: str, a: Dict[str, Any]) -> Optional[Tuple[Any,
             False,
         ),
     }
+    if call == "customers.export":
+        table[call] = (cu.export, (), dict(a.get("params") or {}), False)
+    if call == "question_answers.export":
+        table[call] = (qa.export, (a.get("message_id"),), {}, False)
     entry = table.get(call)
     if entry is None:
         return None
@@ -481,7 +516,8 @@ def sync_step(client: Clikgate, call: str, a: Dict[str, Any]) -> Any:
     if typed is not None:
         fn, args, kwargs, is_iter = typed
         if not is_iter:
-            return fn(*args, **kwargs)
+            out = fn(*args, **kwargs)
+            return {"value": out} if call in CSV_CALLS else out
         items = []
         for item in fn(*args, **kwargs):
             items.append(item)
@@ -544,7 +580,8 @@ async def async_step(client: AsyncClikgate, call: str, a: Dict[str, Any]) -> Any
     if typed is not None:
         fn, args, kwargs, is_iter = typed
         if not is_iter:
-            return await fn(*args, **kwargs)
+            out = await fn(*args, **kwargs)
+            return {"value": out} if call in CSV_CALLS else out
         items = []
         async for item in fn(*args, **kwargs):
             items.append(item)

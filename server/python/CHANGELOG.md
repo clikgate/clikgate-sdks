@@ -7,6 +7,11 @@ All notable changes to this package. The format follows [Keep a Changelog](https
 
 ### Customers and segments
 
+- **Added:** `customers.set_tags(customer_id, add=..., remove=...)` (the customer now has `tags`) and `customers.export(customer_id=..., filters=..., view_id=..., columns=...)`, which returns the Customer Trail CSV as text.
+- **Added:** manual groups: `segments.create(name=..., kind="manual")` (no rules), `segments.add_members(id, customer_ids)` and `segments.remove_members(id, customer_ids)`, which return a `GroupMembersChange`. `Segment["kind"]` is `rules` or `manual`.
+- **Added:** `clikgate.question_answers` (also on `AsyncClikgate`): `list(message_id, ...)` and `list_page(message_id, ...)`, `lookup(customer_id, ...)`, `summary(message_id)` and `export(message_id)` (CSV text), with the `QuestionAnswer`, `QuestionAnswerPage`, `QuestionSummary`, `QuestionResult`, `OptionResult` and `AnonymousQuestionResult` types.
+- **Changed:** `SegmentSummary["last_7_days"]` and `["last_30_days"]`: `joined` and `left` are `None` when 1 to 9.
+- **Changed:** the generated `api` layer follows the current public API (also `hidden` and `previous_hidden` on the ad platform comparison rows).
 - **Added:** `clikgate.customers`, the Customer Trail by your own customer ID: `get(customer_id)`, `list(...)` and `list_page(...)` (`filters`, a saved view, `sort`, paging), `timeline(customer_id, before=..., limit=...)`, `set_attributes(customer_id, attributes)`, `delete(customer_id)` and `get_deletion(deletion_id)`, on `Clikgate` and `AsyncClikgate`. Customer IDs are always sent in the request body, never in a URL, and the SDK never logs them or puts them in its own error messages.
 - **Added:** `set_attributes` takes up to 50 attributes per customer; `None` removes one. The API refuses values that look like an email address, a phone number, a BVN or NIN, a card or bank account number, and names such as `name`, `email` or `phone` (`attribute_not_allowed`).
 - **Added:** `clikgate.segments`: `list()`, `get(id)`, `create(name=..., rules=..., description=...)`, `update(id, ...)` (only the arguments given are sent; `description=None` clears it), `delete(id)`, `members(id)` and `members_page(id, ...)`, and `summary(id)`.

@@ -29,7 +29,7 @@ from ._client import AsyncClikgate, Clikgate, PersonIdentified
 from ._core import ErrorContext, OnError
 from ._currency import currency_exponent, minor_to_amount
 from ._customer_id import CUSTOMER_ID_MAX_LENGTH, canonical_customer_id, customer_id_warning
-from ._customers import AsyncCustomers, AsyncSegments, Customers, Segments
+from ._customers import AsyncCustomers, AsyncQuestionAnswers, AsyncSegments, Customers, QuestionAnswers, Segments
 from ._enums import GoalKind, GoalStatus, Provider
 from ._errors import (
     AuthenticationError,
@@ -64,6 +64,7 @@ from ._installation import (
 from ._known_customers import KNOWN_CUSTOMERS_BATCH, AsyncKnownCustomers, KnownCustomers, KnownCustomersImportResult
 from ._lookups import AsyncCodes, AsyncInstalls, AsyncPeople, AsyncPrivacy, Codes, Installs, People, Privacy
 from ._models import (
+    AnonymousQuestionResult,
     CodeRedemption,
     ConversionObject,
     Customer,
@@ -75,16 +76,22 @@ from ._models import (
     DeviceChange,
     DeviceChangeSide,
     FirstArrival,
+    GroupMembersChange,
     Install,
     Job,
     JobResult,
     LinkCreateParams,
     LinkUpdateParams,
+    OptionResult,
     PaymentReport,
     Person,
     PersonSearchPage,
     PersonSummary,
     PrivacyRequest,
+    QuestionAnswer,
+    QuestionAnswerPage,
+    QuestionResult,
+    QuestionSummary,
     Referral,
     ReferralAlreadyReferred,
     ReferralPage,
@@ -170,6 +177,15 @@ __all__ = [
     "SegmentMembership",
     "SegmentSummary",
     "TimelineEntry",
+    "AnonymousQuestionResult",
+    "GroupMembersChange",
+    "OptionResult",
+    "QuestionAnswer",
+    "QuestionAnswerPage",
+    "QuestionResult",
+    "QuestionSummary",
+    "AsyncQuestionAnswers",
+    "QuestionAnswers",
     "AsyncPrivacy",
     "AsyncReferrals",
     "Codes",

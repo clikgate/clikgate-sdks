@@ -420,6 +420,56 @@ clikgate.segments.delete(segment["id"])
   your organisation, and `segment_limit_reached`; `NotFoundError` with `customer_not_found`; `ConflictError` with
   `segment_in_use`.
 
+### Tags, manual groups and exports
+
+```python
+tagged = clikgate.customers.set_tags(user.id, add=["vip"], remove=["trial"])   # tagged["tags"]
+
+group = clikgate.segments.create(name="Beta testers", kind="manual")          # no rules
+change = clikgate.segments.add_members(group["id"], [user.id, other_user.id]) # up to 1000 IDs
+print(change["changed"], change["unchanged"], change["not_found"], change["size_text"])
+clikgate.segments.remove_members(group["id"], [user.id])
+
+csv = clikgate.customers.export(view_id="ctv_01J…", filters={"status": ["repeat"]},
+                                columns=["customer_id", "status", "paid_so_far_minor", "currency"])
+Path("repeat-customers.csv").write_text(csv, encoding="utf-8")
+```
+
+- **Tags:** up to 50 per customer, 40 characters each (letters, digits, spaces and `-_.:`). The API refuses tags that
+  look like an email address, a phone number or another contact detail (`InvalidRequestError`, `tag_not_allowed`).
+- **Manual groups** (`kind="manual"`) have no rules; your server adds and removes people by customer ID. A rules
+  segment answers `ConflictError` (`not_a_manual_group`). IDs not in the Customer Trail are counted in `not_found`.
+- **Exports** return the CSV text. Columns: `customer_id`, `status`, `first_channel`, `first_campaign_id`,
+  `first_link_id`, `first_partner_id`, `referred`, `referrer_id`, `first_seen_at`, `identified_at`, `app_installed`,
+  `app_platform`, `app_language`, `country`, `confirmed_payments`, `paid_so_far_minor`, `currency`,
+  `first_payment_at`, `last_payment_at`, `goals_reached`, `last_activity_at`. Every export is recorded in your
+  organisation's audit log.
+
+## Question answers
+
+What people answered in the question blocks of your in-app messages: choices, ratings 1 to 5, short text (masked) and
+skips. The same methods are on `AsyncClikgate`.
+
+```python
+for answer in clikgate.question_answers.list("iam_01J…", question_id="q_size"):   # newest first
+    print(answer["option_ids"], answer["rating"], answer["customer_id"])
+page = clikgate.question_answers.list_page("iam_01J…", limit=200)
+mine = clikgate.question_answers.lookup(user.id, message_id="iam_01J…")         # one customer's answers
+
+summary = clikgate.question_answers.summary("iam_01J…")
+for q in summary["questions"]:
+    print(q["question_id"], q["responses_text"], q["average_rating"], [o["count_text"] for o in q["options"]])
+Path("answers.csv").write_text(clikgate.question_answers.export("iam_01J…"), encoding="utf-8")
+```
+
+- Groups of 1 to 9 people are `None` and shown as "Fewer than 10"; a number hidden only so that a small group can't
+  be worked out by subtraction has `withheld: True` ("Hidden"). Answers from people Clikgate doesn't know are counted
+  apart, as totals only (`anonymous`).
+- `text` is masked (`[phone]`, `[email]`, `[number]`) and `None` when your key may not see it. The CSV's `text`
+  column is filled only for Owners and Admins.
+- Errors: `PermissionError` with `question_blocks_unavailable` while question blocks are off for your organisation;
+  `InvalidRequestError` with `private_mode` for `lookup` in private mode.
+
 ## Message signing
 
 Your own server signs every in-app message before it can be published, and your apps show only messages your server signed. Not even Clikgate can add or change one. The formats and rules are in the [signing specification](https://github.com/clikgate/clikgate-sdks/blob/main/server/signing/SPEC.md).

@@ -34,6 +34,13 @@ __all__ = [
     "SegmentMembership",
     "SegmentSummary",
     "TimelineEntry",
+    "AnonymousQuestionResult",
+    "GroupMembersChange",
+    "OptionResult",
+    "QuestionAnswer",
+    "QuestionAnswerPage",
+    "QuestionResult",
+    "QuestionSummary",
     "CodeRedemption",
     "ConversionObject",
     "DeviceChange",
@@ -571,6 +578,8 @@ class Customer(TypedDict, total=False):
     status: CustomerStatus
     segments: Optional[List[SegmentRef]]
     attributes: Optional[Dict[str, Any]]
+    #: The customer's tags (``customers.set_tags``).
+    tags: Optional[List[str]]
     livemode: bool
 
 
@@ -611,11 +620,12 @@ class CustomerFilters(TypedDict, total=False):
 
 
 class TimelineEntry(TypedDict, total=False):
-    """One entry of a customer's timeline. ``type`` is a plain string (``click``, ``install``, ``payment``, ...)."""
+    """One entry of a customer's timeline. ``type`` is a plain string (``click``, ``install``, ``payment``,
+    ``tags_changed``, ...)."""
 
     type: str
     occurred_at: str
-    #: The UTC day, for grouping.
+    #: The day in the organisation's time zone (UTC when unset), for grouping.
     day: str
     #: ``app``, ``web``, ``server``, ``payment_provider`` or ``clikgate``.
     source: str
@@ -657,13 +667,15 @@ class CustomerDeletion(TypedDict, total=False):
 
 
 class Segment(TypedDict, total=False):
-    """A segment: a named group of customers defined by rules."""
+    """A segment: a named group of customers defined by rules, or a manual group (``kind`` ``manual``)."""
 
     object: Literal["segment"]
     id: str
     name: str
     description: Optional[str]
-    #: ``{"match": "all" | "any", "conditions": [...]}``
+    #: ``rules`` (members follow the rules) or ``manual`` (people are added and removed by you).
+    kind: str
+    #: ``{"match": "all" | "any", "conditions": [...]}``; empty for a manual group.
     rules: Dict[str, Any]
     ready_made: Optional[str]
     #: Rules that change with time alone; rechecked every hour.
@@ -717,8 +729,10 @@ class SizePoint(TypedDict, total=False):
 
 
 class MovementCounts(TypedDict, total=False):
-    joined: int
-    left: int
+    #: ``None`` when 1 to 9 ("Fewer than 10").
+    joined: Optional[int]
+    #: ``None`` when 1 to 9 ("Fewer than 10").
+    left: Optional[int]
 
 
 class SampleMember(TypedDict, total=False):
@@ -743,6 +757,118 @@ class SegmentSummary(TypedDict, total=False):
     last_30_days: MovementCounts
     sample: List[SampleMember]
     where_used: WhereUsed
+    livemode: bool
+
+
+class GroupMembersChange(TypedDict, total=False):
+    """The result of ``segments.add_members`` and ``segments.remove_members``."""
+
+    object: Literal["group_members_change"]
+    #: Added (or removed) now.
+    changed: int
+    #: Already in the group (or not in it).
+    unchanged: int
+    #: No customer with that ID in the Customer Trail.
+    not_found: int
+    #: Members now; ``None`` when fewer than 10.
+    size: Optional[int]
+    size_text: str
+    livemode: bool
+
+
+class QuestionAnswer(TypedDict, total=False):
+    """One answer to a question block of an in-app message."""
+
+    object: Literal["question_answer"]
+    #: ``qan_…``
+    id: str
+    #: The message (``iam_…``).
+    message_id: str
+    #: The question block's id inside the message.
+    question_id: str
+    #: Chosen options (single or multiple choice); empty otherwise.
+    option_ids: List[str]
+    #: 1 to 5 for a rating question.
+    rating: Optional[int]
+    #: A short-text answer, masked (``[phone]``, ``[email]``, ``[number]``); ``None`` when not allowed.
+    text: Optional[str]
+    #: The person skipped this (optional) question.
+    skipped: bool
+    #: ``inapp`` or ``web``.
+    channel: str
+    #: The Customer Trail id (``ctm_…``) when the person has one.
+    customer: Optional[str]
+    #: Your customer ID; ``None`` for anonymous people and in private mode.
+    customer_id: Optional[str]
+    answered_at: str
+    livemode: bool
+
+
+class QuestionAnswerPage(TypedDict, total=False):
+    """One page of question answers, newest first."""
+
+    object: Literal["list"]
+    data: List[QuestionAnswer]
+    has_more: bool
+    next_cursor: Optional[str]
+
+
+class OptionResult(TypedDict, total=False):
+    """The count and share of one option (or one rating, ``option_id`` ``"1"`` to ``"5"``)."""
+
+    option_id: str
+    #: ``None`` when fewer than 10 (or withheld).
+    count: Optional[int]
+    #: ``"1,204"``, ``"Fewer than 10"`` or ``"Hidden"``.
+    count_text: str
+    #: Share of the question's responses, 0 to 1; ``None`` with ``count``.
+    share: Optional[float]
+    #: Hidden only so that a small group can't be worked out by subtraction (it may be 10 or more).
+    withheld: bool
+
+
+class AnonymousQuestionResult(TypedDict, total=False):
+    """Answers from people Clikgate doesn't know: totals only, never their words."""
+
+    responses: Optional[int]
+    responses_text: str
+    responses_withheld: bool
+    skipped: Optional[int]
+    options: List[OptionResult]
+    ratings: List[OptionResult]
+
+
+class QuestionResult(TypedDict, total=False):
+    """One question's results. Groups of 1 to 9 people are ``None`` ("Fewer than 10")."""
+
+    question_id: str
+    #: People who answered (not skipped); ``None`` when fewer than 10.
+    responses: Optional[int]
+    responses_text: str
+    responses_withheld: bool
+    skipped: Optional[int]
+    #: Choice questions.
+    options: List[OptionResult]
+    #: Rating questions, when 10 or more answered.
+    average_rating: Optional[float]
+    #: Rating questions: ``option_id`` ``"1"`` to ``"5"``.
+    ratings: List[OptionResult]
+    #: Short-text questions: answers with text; ``None`` when fewer than 10.
+    text_answers: Optional[int]
+    anonymous: AnonymousQuestionResult
+
+
+class QuestionSummary(TypedDict, total=False):
+    """The results of a message's questions."""
+
+    object: Literal["question_summary"]
+    message_id: str
+    #: People who answered at least one question; ``None`` when fewer than 10.
+    people: Optional[int]
+    people_text: str
+    questions: List[QuestionResult]
+    #: Reveals by people Clikgate doesn't know; ``None`` when 1 to 9.
+    anonymous_reveals: Optional[int]
     livemode: bool
 
 
