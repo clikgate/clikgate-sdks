@@ -149,9 +149,16 @@ func (r *caseRun) coreStep(ctx context.Context, call string, a map[string]any) (
 	case "click_ids.is_valid":
 		result = map[string]any{"value": c.ClickIDs.IsValid(a["id"])}
 	case "click_ids.from_request":
-		result = map[string]any{"value": orNull(c.ClickIDs.FromRequest(requestArg(a["request"])))}
+		if consent, ok := a["consent"].(bool); ok {
+			result = map[string]any{"value": orNull(c.ClickIDs.FromRequestWithConsent(requestArg(a["request"]), &consent))}
+		} else {
+			result = map[string]any{"value": orNull(c.ClickIDs.FromRequest(requestArg(a["request"])))}
+		}
 	case "click_ids.context":
 		v := c.ClickIDs.Context(requestArg(a["request"]))
+		if consent, ok := a["consent"].(bool); ok {
+			v = c.ClickIDs.ContextWithConsent(requestArg(a["request"]), &consent)
+		}
 		result = map[string]any{"click_id": orNull(v.ClickID), "kept_by": orNull(v.KeptBy),
 			"browser_engine": v.BrowserEngine, "platform": v.Platform}
 	case "click_ids.cookie_header":
@@ -166,7 +173,11 @@ func (r *caseRun) coreStep(ctx context.Context, call string, a map[string]any) (
 		for _, v := range existing {
 			w.Header().Add("Set-Cookie", fmt.Sprint(v))
 		}
-		if perr := c.ClickIDs.Persist(w, nil, str(a, "id"), cookieOptionsArg(a)); perr != nil {
+		if consent, ok := a["consent"].(bool); ok {
+			if _, perr := c.ClickIDs.PersistWithConsent(w, nil, str(a, "id"), cookieOptionsArg(a), &consent); perr != nil {
+				return nil, perr, true
+			}
+		} else if perr := c.ClickIDs.Persist(w, nil, str(a, "id"), cookieOptionsArg(a)); perr != nil {
 			return nil, perr, true
 		}
 		result = map[string]any{"set_cookie": w.Header().Values("Set-Cookie")}
@@ -302,6 +313,8 @@ func typedEvent(event *clikgate.WebhookEvent, as string) (any, error) {
 		return model(event.AsFlowStepFailure(), nil)
 	case "flow_action":
 		return model(event.AsFlowAction(), nil)
+	case "uninstall_check_request":
+		return model(event.AsUninstallCheckRequest(), nil)
 	}
 	return nil, fmt.Errorf("runner: unknown typed accessor %q", as)
 }

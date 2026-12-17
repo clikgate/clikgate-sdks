@@ -200,3 +200,16 @@ func (m *WebhookEvent) AsFlowStepFailure() *FlowStepFailure {
 func (m *WebhookEvent) AsFlowAction() *FlowAction {
 	return eventObject[FlowAction](m, m != nil && m.Type == EventTypeFlowAction)
 }
+
+// AsUninstallCheckRequest is the request in an installation.uninstall_check_requested event; nil for any other
+// event type. Send your own silent push to each installation and report every answer with the request's ID as
+// CheckRequestID before RespondBy. The event carries installation IDs only, never device tokens or customer IDs.
+//
+//	if req := event.AsUninstallCheckRequest(); req != nil {
+//		for _, inst := range req.Installations {
+//			// push, then ReportUninstalled / ReportStillInstalled / ReportNoPushToken with CheckRequestID: req.ID
+//		}
+//	}
+func (m *WebhookEvent) AsUninstallCheckRequest() *UninstallCheckRequest {
+	return eventObject[UninstallCheckRequest](m, m != nil && m.Type == EventTypeInstallationUninstallCheckRequested)
+}
