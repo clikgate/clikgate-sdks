@@ -51,6 +51,9 @@ public sealed record CustomerFilters
     /// <summary>In this segment now (<c>seg_…</c>).</summary>
     public string? SegmentId { get; init; }
 
+    /// <summary>With any of these tags (up to 20; compared without case).</summary>
+    public IReadOnlyList<string>? Tag { get; init; }
+
     /// <summary>First seen on or after this day.</summary>
     public object? FirstSeenFrom { get; init; }
 
@@ -125,6 +128,7 @@ public sealed record CustomerFilters
         {
             o["segment_id"] = SegmentId;
         }
+        List("tag", Tag);
         Day("first_seen_from", FirstSeenFrom);
         Day("first_seen_to", FirstSeenTo);
         Day("last_activity_from", LastActivityFrom);
@@ -194,7 +198,7 @@ public sealed record ListCustomersParams
 /// The fields of <see cref="Customers.ExportAsync"/>: the list as the Customer Trail shows it. Unset properties are
 /// not sent.
 /// </summary>
-/// <example><code>new ExportCustomersParams { Filters = new CustomerFilters { Status = ["repeat"] }, Columns = ["customer_id", "status", "paid_so_far_minor", "currency"] }</code></example>
+/// <example><code>new ExportCustomersParams { Filters = new CustomerFilters { Status = ["repeat"], Tag = ["vip"] }, Columns = [ExportColumn.CUSTOMER_ID, ExportColumn.STATUS, ExportColumn.PAID_SO_FAR_MINOR, ExportColumn.CURRENCY] }</code></example>
 public sealed record ExportCustomersParams
 {
     /// <summary>One customer by your customer ID (an exact match). Sent in the body.</summary>
@@ -208,12 +212,13 @@ public sealed record ExportCustomersParams
 
     /// <summary>
     /// 1-30 columns, in order (default <c>customer_id</c>, <c>status</c>, <c>first_channel</c>,
-    /// <c>confirmed_payments</c>, <c>paid_so_far_minor</c>, <c>currency</c>). Also <c>first_campaign_id</c>,
-    /// <c>first_link_id</c>, <c>first_partner_id</c>, <c>referred</c>, <c>referrer_id</c>, <c>first_seen_at</c>,
-    /// <c>identified_at</c>, <c>app_installed</c>, <c>app_platform</c>, <c>app_language</c>, <c>country</c>,
-    /// <c>first_payment_at</c>, <c>last_payment_at</c>, <c>goals_reached</c> and <c>last_activity_at</c>.
+    /// <c>confirmed_payments</c>, <c>paid_so_far_minor</c>, <c>currency</c>), each sent as its wire value. Wins over
+    /// <see cref="ColumnNames"/> when both are set.
     /// </summary>
-    public IReadOnlyList<string>? Columns { get; init; }
+    public IReadOnlyList<ExportColumn>? Columns { get; init; }
+
+    /// <summary>Columns as wire strings, for a column this SDK version doesn't list in <see cref="ExportColumn"/> yet.</summary>
+    public IReadOnlyList<string>? ColumnNames { get; init; }
 
     internal JsonObject Wire()
     {
@@ -232,7 +237,11 @@ public sealed record ExportCustomersParams
         }
         if (Columns is not null)
         {
-            o["columns"] = new JsonArray(Columns.Select(x => (JsonNode?)JsonValue.Create(x)).ToArray());
+            o["columns"] = new JsonArray(Columns.Select(x => (JsonNode?)JsonValue.Create(x.ToWire())).ToArray());
+        }
+        else if (ColumnNames is not null)
+        {
+            o["columns"] = new JsonArray(ColumnNames.Select(x => (JsonNode?)JsonValue.Create(x)).ToArray());
         }
         return o;
     }
@@ -482,11 +491,20 @@ public sealed class Customers
     }
 
     /// <summary>
+    /// The tags your customers have, most used first (up to 200), with how many customers have each (null when fewer
+    /// than 10). No customer IDs. Find the customers with a tag with <see cref="CustomerFilters.Tag"/>.
+    /// </summary>
+    /// <example><code>var tags = await clikgate.Customers.ListTagsAsync();
+    /// foreach (var t in tags.Data) Console.WriteLine($"{t.Tag} {t.CustomersText}");</code></example>
+    public async Task<TagList> ListTagsAsync(RequestOptions? requestOptions = null, CancellationToken cancellationToken = default) =>
+        new(await CallAsync(new ApiRequest("GET", "/v1/customers/tags").With(requestOptions), cancellationToken).ConfigureAwait(false));
+
+    /// <summary>
     /// The Customer Trail as a CSV file: a saved view's filters with <c>Filters</c> on top, the customer ID search if
     /// any, and the columns in order. Returns the file's text. Recorded in your organisation's audit log (never the
     /// customer ID).
     /// </summary>
-    /// <example><code>var csv = await clikgate.Customers.ExportAsync(new ExportCustomersParams { Columns = ["customer_id", "status"] });
+    /// <example><code>var csv = await clikgate.Customers.ExportAsync(new ExportCustomersParams { Columns = [ExportColumn.CUSTOMER_ID, ExportColumn.STATUS] });
     /// await File.WriteAllTextAsync("customers.csv", csv);</code></example>
     public async Task<string> ExportAsync(ExportCustomersParams? parameters = null, RequestOptions? requestOptions = null, CancellationToken cancellationToken = default)
     {
@@ -702,9 +720,12 @@ public sealed class QuestionAnswers
         }
     }
 
-    /// <summary>One customer's answers by your own customer ID (sent in the body, never in a URL), newest first, as one page.</summary>
-    /// <example><code>var mine = await clikgate.QuestionAnswers.LookupAsync(user.Id, messageId: "iam_01J…");</code></example>
-    public async Task<QuestionAnswerPage> LookupAsync(string customerId, string? messageId = null, int? limit = null, RequestOptions? requestOptions = null, CancellationToken cancellationToken = default)
+    /// <summary>
+    /// One page of a customer's answers by your own customer ID (sent in the body, never in a URL), newest first. The
+    /// next page: <c>startingAfter: page.NextCursor</c>.
+    /// </summary>
+    /// <example><code>var page = await clikgate.QuestionAnswers.LookupPageAsync(user.Id, messageId: "iam_01J…", limit: 50);</code></example>
+    public async Task<QuestionAnswerPage> LookupPageAsync(string customerId, string? messageId = null, int? limit = null, string? startingAfter = null, RequestOptions? requestOptions = null, CancellationToken cancellationToken = default)
     {
         var body = new JsonObject { ["customer_id"] = Requester.RequireId(customerId, "customer_id") };
         if (messageId is not null)
@@ -715,7 +736,40 @@ public sealed class QuestionAnswers
         {
             body["limit"] = l;
         }
+        if (startingAfter is not null)
+        {
+            body["starting_after"] = startingAfter;
+        }
         return new(await CallAsync(new ApiRequest("POST", BasePath + "/lookup").WithBody(body).With(requestOptions), cancellationToken).ConfigureAwait(false));
+    }
+
+    /// <summary>
+    /// Every answer of one customer, newest first, fetching pages lazily (each page is a POST with the previous page's
+    /// cursor in the body).
+    /// </summary>
+    /// <example><code>await foreach (var a in clikgate.QuestionAnswers.LookupAsync(user.Id)) Console.WriteLine(a.MessageId);</code></example>
+    public IAsyncEnumerable<QuestionAnswer> LookupAsync(string customerId, string? messageId = null, int? limit = null, RequestOptions? requestOptions = null, CancellationToken cancellationToken = default)
+    {
+        Requester.RequireId(customerId, "customer_id");
+        return IterateLookup(customerId, messageId, limit, requestOptions, cancellationToken);
+    }
+
+    private async IAsyncEnumerable<QuestionAnswer> IterateLookup(string customerId, string? messageId, int? limit, RequestOptions? requestOptions, [EnumeratorCancellation] CancellationToken cancellationToken)
+    {
+        string? cursor = null;
+        while (true)
+        {
+            var page = await LookupPageAsync(customerId, messageId, limit, cursor, requestOptions, cancellationToken).ConfigureAwait(false);
+            foreach (var a in page.Data)
+            {
+                yield return a;
+            }
+            if (!page.HasMore || string.IsNullOrEmpty(page.NextCursor))
+            {
+                yield break;
+            }
+            cursor = page.NextCursor;
+        }
     }
 
     /// <summary>

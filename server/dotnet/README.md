@@ -437,6 +437,11 @@ await clikgate.Segments.DeleteAsync(segment.Id!);
 
 ```csharp
 var tagged = await clikgate.Customers.SetTagsAsync(user.Id, add: ["vip"], remove: ["trial"]);   // tagged.Tags
+var tags = await clikgate.Customers.ListTagsAsync();   // Data: Tag, Customers, CustomersText, most used first
+await foreach (var c in clikgate.Customers.ListAsync(new ListCustomersParams { Filters = new CustomerFilters { Tag = ["vip"] } }))
+{
+    Console.WriteLine(c.CustomerId);
+}
 
 var group = await clikgate.Segments.CreateAsync(new CreateSegmentParams { Name = "Beta testers", Kind = "manual" });   // no rules
 var change = await clikgate.Segments.AddMembersAsync(group.Id!, [user.Id, other.Id]);   // up to 1000 IDs
@@ -446,8 +451,8 @@ await clikgate.Segments.RemoveMembersAsync(group.Id!, [user.Id]);
 var csv = await clikgate.Customers.ExportAsync(new ExportCustomersParams
 {
     ViewId = "ctv_01J…",
-    Filters = new CustomerFilters { Status = ["repeat"] },
-    Columns = ["customer_id", "status", "paid_so_far_minor", "currency"],
+    Filters = new CustomerFilters { Status = ["repeat"], Tag = ["vip"] },
+    Columns = [ExportColumn.CUSTOMER_ID, ExportColumn.STATUS, ExportColumn.PAID_SO_FAR_MINOR, ExportColumn.CURRENCY],
 });
 await File.WriteAllTextAsync("repeat-customers.csv", csv);
 ```
@@ -458,11 +463,14 @@ await File.WriteAllTextAsync("repeat-customers.csv", csv);
 - **Manual groups** (`Kind = "manual"`) have no rules; your server adds and removes people by customer ID. A rules
   segment answers `ConflictException` (`not_a_manual_group`). IDs not in the Customer Trail are counted in
   `NotFound`. `Segment.Kind` is `rules` or `manual`.
-- **Exports** return the CSV text. Columns: `customer_id`, `status`, `first_channel`, `first_campaign_id`,
-  `first_link_id`, `first_partner_id`, `referred`, `referrer_id`, `first_seen_at`, `identified_at`, `app_installed`,
-  `app_platform`, `app_language`, `country`, `confirmed_payments`, `paid_so_far_minor`, `currency`,
-  `first_payment_at`, `last_payment_at`, `goals_reached`, `last_activity_at`. Every export is recorded in your
-  organisation's audit log.
+- **Tag filter:** `CustomerFilters.Tag` (up to 20 tags) finds the customers with any of them, compared without case,
+  in `ListAsync`, `ListPageAsync` and `ExportAsync`. `ListTagsAsync()` gives up to 200 tags in use; `Customers` is
+  null under 10.
+- **Exports** return the CSV text. `ExportColumn` lists every column (generated from the API's column list);
+  `ColumnNames` takes wire strings instead. An unknown or repeated column is `InvalidRequestException`
+  (`invalid_columns`). Every export is recorded in your organisation's audit log.
+- Errors: `InvalidRequestException` with `invalid_tag`, `tag_not_allowed`, `no_tags`, `too_many_tags`,
+  `invalid_columns` or `manual_group_rules`; `ConflictException` with `not_a_manual_group`.
 - `SegmentSummary.Last7Days` and `Last30Days`: `joined` and `left` are null when 1 to 9.
 
 ## Question answers
@@ -476,7 +484,11 @@ await foreach (var answer in clikgate.QuestionAnswers.ListAsync("iam_01J…", qu
     Console.WriteLine($"{string.Join(",", answer.OptionIds)} {answer.Rating} {answer.CustomerId}");
 }
 var page = await clikgate.QuestionAnswers.ListPageAsync("iam_01J…", limit: 200);
-var mine = await clikgate.QuestionAnswers.LookupAsync(user.Id, messageId: "iam_01J…");   // one customer's answers
+await foreach (var a in clikgate.QuestionAnswers.LookupAsync(user.Id, messageId: "iam_01J…"))   // one customer's answers, every page
+{
+    Console.WriteLine(a.QuestionId);
+}
+var first = await clikgate.QuestionAnswers.LookupPageAsync(user.Id, limit: 50);   // next: startingAfter: first.NextCursor
 
 var summary = await clikgate.QuestionAnswers.SummaryAsync("iam_01J…");
 foreach (var q in summary.Questions)
@@ -493,7 +505,9 @@ await File.WriteAllTextAsync("answers.csv", await clikgate.QuestionAnswers.Expor
 - `Text` is masked (`[phone]`, `[email]`, `[number]`) and null when your key may not see it. The CSV's `text` column
   is filled only for Owners and Admins.
 - Errors: `PermissionException` with `question_blocks_unavailable` while question blocks are off for your
-  organisation; `InvalidRequestException` with `private_mode` for `LookupAsync` in private mode.
+  organisation (`tap_to_reveal_unavailable` for the Reveal block, from `Api` in-app message calls);
+  `InvalidRequestException` with `private_mode` for `LookupAsync` in private mode, and `invalid_cursor` for a cursor
+  the API can't read.
 
 ## Links and the rest of the API
 

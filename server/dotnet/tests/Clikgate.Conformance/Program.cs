@@ -366,7 +366,8 @@ internal static class Program
         CustomerId = Str(p, "customer_id"),
         Filters = FiltersOf(p),
         ViewId = Str(p, "view_id"),
-        Columns = Strings(p, "columns"),
+        Columns = Strings(p, "columns") is { } cols && cols.All(x => ClikgateEnums.ParseExportColumn(x) is not null) ? cols.Select(x => ClikgateEnums.ParseExportColumn(x)!.Value).ToList() : null,
+        ColumnNames = Strings(p, "columns") is { } names && !names.All(x => ClikgateEnums.ParseExportColumn(x) is not null) ? names : null,
     };
 
     private static ListCustomersParams CustomerList(Dictionary<string, object?> p)
@@ -400,6 +401,7 @@ internal static class Program
                 Platform = Strings(f, "platform"),
                 Country = Strings(f, "country"),
                 SegmentId = Str(f, "segment_id"),
+                Tag = Strings(f, "tag"),
                 FirstSeenFrom = Str(f, "first_seen_from"),
                 FirstSeenTo = Str(f, "first_seen_to"),
                 LastActivityFrom = Str(f, "last_activity_from"),
@@ -616,7 +618,11 @@ internal static class Program
             case "question_answers.list_page":
                 return await client.QuestionAnswers.ListPageAsync(Str(a, "message_id")!, Str(a, "question_id"), a.TryGetValue("limit", out var qpl) && qpl is long qpll ? (int)qpll : null, Str(a, "starting_after")).ConfigureAwait(false);
             case "question_answers.lookup":
-                return await client.QuestionAnswers.LookupAsync(Str(a, "customer_id")!, Str(a, "message_id"), a.TryGetValue("limit", out var qkl) && qkl is long qkll ? (int)qkll : null, ro).ConfigureAwait(false);
+                return await ItemsAsync(client.QuestionAnswers.LookupAsync(Str(a, "customer_id")!, Str(a, "message_id"), a.TryGetValue("limit", out var qkl) && qkl is long qkll ? (int)qkll : null), a.TryGetValue("max_items", out var qkm) ? qkm : null).ConfigureAwait(false);
+            case "question_answers.lookup_page":
+                return await client.QuestionAnswers.LookupPageAsync(Str(a, "customer_id")!, Str(a, "message_id"), a.TryGetValue("limit", out var qpk) && qpk is long qpkl ? (int)qpkl : null, Str(a, "starting_after"), ro).ConfigureAwait(false);
+            case "customers.list_tags":
+                return await client.Customers.ListTagsAsync().ConfigureAwait(false);
             case "question_answers.summary":
                 return await client.QuestionAnswers.SummaryAsync(Str(a, "message_id")!).ConfigureAwait(false);
             case "question_answers.export":

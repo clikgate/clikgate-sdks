@@ -769,3 +769,39 @@ public sealed record QuestionSummary : WireRecord
     /// <summary>True in live mode.</summary>
     public bool? Livemode => Bool("livemode");
 }
+
+/// <summary>One tag in use and how many customers have it.</summary>
+public sealed record TagCount : WireRecord
+{
+    /// <summary>Wraps the tag.</summary>
+    public TagCount(JsonObject? raw)
+        : base(raw)
+    {
+    }
+
+    /// <summary>The tag.</summary>
+    public string? Tag => Str("tag");
+
+    /// <summary>Customers with the tag; null when fewer than 10.</summary>
+    public long? Customers => Long("customers");
+
+    /// <summary><c>"1,204 customers"</c> or <c>"Fewer than 10"</c>.</summary>
+    public string? CustomersText => Str("customers_text");
+}
+
+/// <summary>The tags in use, most used first (up to 200).</summary>
+public sealed record TagList : WireRecord
+{
+    /// <summary>Wraps the list.</summary>
+    public TagList(JsonObject? raw)
+        : base(raw) => Data = Objects("data", o => new TagCount(o));
+
+    /// <summary>The tags.</summary>
+    public IReadOnlyList<TagCount> Data { get; }
+
+    /// <inheritdoc/>
+    public bool Equals(TagList? other) => base.Equals(other);
+
+    /// <inheritdoc/>
+    public override int GetHashCode() => base.GetHashCode();
+}

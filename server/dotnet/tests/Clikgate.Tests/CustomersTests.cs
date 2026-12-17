@@ -228,12 +228,12 @@ public class CustomersTests
             .Then(200, csv);
         using var c = Client(s);
         Assert.Equal(new[] { "vip" }, (await c.Customers.SetTagsAsync(CustomerId, add: ["vip"])).Tags);
-        Assert.Equal(csv, await c.Customers.ExportAsync(new ExportCustomersParams { Columns = ["customer_id", "status"] }));
+        Assert.Equal(csv, await c.Customers.ExportAsync(new ExportCustomersParams { Columns = [ExportColumn.CUSTOMER_ID, ExportColumn.STATUS] }));
         Assert.Equal("manual", (await c.Segments.CreateAsync(new CreateSegmentParams { Name = "Beta testers", Kind = "manual" })).Kind);
         var change = await c.Segments.AddMembersAsync("seg_1", [CustomerId]);
         Assert.Equal(1, change.Changed);
         Assert.Null(change.Size);
-        Assert.Equal(5, (await c.QuestionAnswers.LookupAsync(CustomerId)).Data.Single().Rating);
+        Assert.Equal(5, (await c.QuestionAnswers.LookupPageAsync(CustomerId)).Data.Single().Rating);
         Assert.Equal(csv, await c.QuestionAnswers.ExportAsync("iam_1"));
         Assert.All(s.Requests, r => Assert.DoesNotContain(CustomerId, r.Request.RequestUri!.ToString(), StringComparison.Ordinal));
         var tags = JsonNode.Parse(s.Requests[0].Body!)!.AsObject();
@@ -263,7 +263,41 @@ public class CustomersTests
         Assert.Equal("message_id", Assert.Throws<InvalidRequestException>(() => c.QuestionAnswers.ListAsync("")).Param);
         Assert.Equal("message_id", (await Assert.ThrowsAsync<InvalidRequestException>(() => c.QuestionAnswers.SummaryAsync(""))).Param);
         Assert.Equal("message_id", (await Assert.ThrowsAsync<InvalidRequestException>(() => c.QuestionAnswers.ExportAsync(""))).Param);
-        Assert.Equal("customer_id", (await Assert.ThrowsAsync<InvalidRequestException>(() => c.QuestionAnswers.LookupAsync(""))).Param);
+        Assert.Equal("customer_id", Assert.Throws<InvalidRequestException>(() => c.QuestionAnswers.LookupAsync("")).Param);
+        Assert.Equal("customer_id", (await Assert.ThrowsAsync<InvalidRequestException>(() => c.QuestionAnswers.LookupPageAsync(""))).Param);
         Assert.Empty(s.Requests);
+    }
+
+    [Fact]
+    public async Task TagsInUseTagFilterExportColumnsAndPagedAnswerLookups()
+    {
+        var s = new Scripted()
+            .Then(200, "{\"object\":\"list\",\"data\":[{\"tag\":\"vip\",\"customers\":1204,\"customers_text\":\"1,204 customers\"},{\"tag\":\"beta\",\"customers\":null,\"customers_text\":\"Fewer than 10\"}]}")
+            .Then(200, "a,b\r\n")
+            .Then(200, "{\"object\":\"list\",\"data\":[{\"object\":\"question_answer\",\"id\":\"qan_1\"}],\"has_more\":true,\"next_cursor\":\"cur_2\"}")
+            .Then(200, "{\"object\":\"list\",\"data\":[{\"object\":\"question_answer\",\"id\":\"qan_2\"}],\"has_more\":false,\"next_cursor\":null}");
+        using var c = Client(s);
+        var tags = await c.Customers.ListTagsAsync();
+        Assert.Equal("vip", tags.Data[0].Tag);
+        Assert.Equal(1204, tags.Data[0].Customers);
+        Assert.Null(tags.Data[1].Customers);
+        Assert.Equal(HttpMethod.Get, s.Requests[0].Request.Method);
+        Assert.Equal("/v1/customers/tags", s.Requests[0].Request.RequestUri!.AbsolutePath);
+        await c.Customers.ExportAsync(new ExportCustomersParams { Filters = new CustomerFilters { Tag = ["vip", "beta"] }, Columns = [ExportColumn.CUSTOMER_ID, ExportColumn.PAID_SO_FAR_MINOR] });
+        var export = JsonNode.Parse(s.Requests[1].Body!)!;
+        Assert.Equal("paid_so_far_minor", (string?)export["columns"]![1]);
+        Assert.Equal("beta", (string?)export["filters"]!["tag"]![1]);
+        var ids = new List<string?>();
+        await foreach (var a in c.QuestionAnswers.LookupAsync(CustomerId, limit: 1))
+        {
+            ids.Add(a.Id);
+        }
+        Assert.Equal(new[] { "qan_1", "qan_2" }, ids);
+        Assert.False(JsonNode.Parse(s.Requests[2].Body!)!.AsObject().ContainsKey("starting_after"));
+        var second = JsonNode.Parse(s.Requests[3].Body!)!;
+        Assert.Equal("cur_2", (string?)second["starting_after"]);
+        Assert.Equal(CustomerId, (string?)second["customer_id"]);
+        Assert.NotEqual(s.Requests[2].Request.Headers.GetValues("Idempotency-Key").Single(), s.Requests[3].Request.Headers.GetValues("Idempotency-Key").Single());
+        Assert.DoesNotContain(CustomerId, s.Requests[3].Request.RequestUri!.ToString(), StringComparison.Ordinal);
     }
 }
