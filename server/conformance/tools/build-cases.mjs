@@ -1871,11 +1871,13 @@ const iv = (id, value, expected) => ({
 const KEEP_URL = 'https://shop.example.com/cg/keep';
 const KEEP_NO_STORE = 'no-store, private';
 const keepReq = (headers, body, method = 'POST', url = KEEP_URL) => ({ method, url, headers: { host: 'shop.example.com', ...headers }, body });
-const keepBody = (clickId, pageClickId = clickId) => JSON.stringify({ click_id: clickId, page_click_id: pageClickId });
+// SPEC 13.2: the web script states attribution "allowed" (it calls /cg/keep only then)
+const keepBody = (clickId, pageClickId = clickId) => JSON.stringify({ click_id: clickId, page_click_id: pageClickId, attribution: 'allowed' });
 const SAME = { 'sec-fetch-site': 'same-origin', 'content-type': 'application/json' };
 const kept = (id, days = 30, param = 'cgid') => [
   `_cg_${param}=${id}; Path=/; Max-Age=${days * 86400}; SameSite=Lax; Secure`,
   `_cg_kept=s; Path=/; Max-Age=${days * 86400}; SameSite=Lax; Secure`,
+  `_cg_ok=1; Path=/; Max-Age=${days * 86400}; SameSite=Lax; Secure`,
 ];
 const keep = (id, description, request, status, setCookie, { options = {}, client = {}, extraHeaders } = {}) => ({
   id: `click_ids.keep.${id}`,
@@ -1905,16 +1907,65 @@ function keepCases() {
     keep('origin_null', 'Origin "null" is refused', keepReq({ origin: 'null' }, keepBody(CLICK)), 403, []),
     keep('get', 'GET is refused (405, Allow: POST); the query is never read', keepReq(SAME, '', 'GET', `${KEEP_URL}?click_id=${CLICK}&page_click_id=${CLICK}`), 405, [], { extraHeaders: { allow: 'POST' } }),
     keep('mismatch', 'The click ID must equal the page URL click ID (400)', keepReq(SAME, keepBody(CLICK, CLICK2)), 400, []),
-    keep('page_missing', 'Without page_click_id: 400', keepReq(SAME, JSON.stringify({ click_id: CLICK })), 400, []),
+    keep('page_missing', 'Without page_click_id: 400', keepReq(SAME, JSON.stringify({ click_id: CLICK, attribution: 'allowed' })), 400, []),
     keep('invalid', 'An invalid click ID: 400', keepReq(SAME, keepBody('clk_bad')), 400, []),
     keep('lowercase', 'A lowercase click ID: 400', keepReq(SAME, keepBody(CLICK.toLowerCase())), 400, []),
     keep('script_in_value', 'Markup in the value is refused and never echoed', keepReq(SAME, keepBody('<script>alert(1)</script>')), 400, []),
     keep('not_json', 'A body that is not JSON: 400', keepReq(SAME, 'click_id=' + CLICK), 400, []),
     keep('array_body', 'A JSON array body: 400', keepReq(SAME, '[]'), 400, []),
     keep('too_large', 'A body over 1 KB: 400', keepReq(SAME, JSON.stringify({ click_id: CLICK, page_click_id: CLICK, pad: 'x'.repeat(1100) })), 400, []),
-    keep('name_from_config', 'A cookie name sent in the request is ignored; the name comes from configuration', keepReq(SAME, JSON.stringify({ click_id: CLICK, page_click_id: CLICK, name: 'session', param: 'evil', cookie: 'x' })), 204, kept(CLICK)),
+    keep('name_from_config', 'A cookie name sent in the request is ignored; the name comes from configuration', keepReq(SAME, JSON.stringify({ click_id: CLICK, page_click_id: CLICK, attribution: 'allowed', name: 'session', param: 'evil', cookie: 'x' })), 204, kept(CLICK)),
     keep('custom_param', 'click_id_param "ref": the cookie is _cg_ref', keepReq(SAME, keepBody(CLICK)), 204, kept(CLICK, 30, 'ref'), { client: { click_id_param: 'ref' } }),
-    keep('days', 'days 90: Max-Age 7776000 on both cookies', keepReq(SAME, keepBody(CLICK)), 204, kept(CLICK, 90), { options: { days: 90 } }),
+    keep('days', 'days 90: Max-Age 7776000 on every cookie', keepReq(SAME, keepBody(CLICK)), 204, kept(CLICK, 90), { options: { days: 90 } }),
+  ];
+}
+
+// SPEC 13.2: consent before the click-ID cookie (the _cg_ok marker, the consent option and the edge rule)
+const UA_LINUX = 'Mozilla/5.0 (X11; Linux x86_64; rv:125.0) Gecko/20100101 Firefox/125.0';
+const consentFr = (id, description, headers, value, { url = 'https://shop.example.com/checkout', consent } = {}) => ({
+  id: `click_ids.consent.${id}`,
+  description,
+  steps: [{ call: 'click_ids.from_request', args: { request: { url, headers }, ...(consent === undefined ? {} : { consent }) }, expect: { result: { value } } }],
+  expect: { requests: [] },
+});
+function consentCases() {
+  const keepConsent = (id, description, body, { headers = {}, status = 400, setCookie = [] } = {}) => ({
+    ...keep('x', description, keepReq({ ...SAME, ...headers }, body), status, setCookie),
+    id: `click_ids.consent.${id}`,
+  });
+  // An older web script sends no statement: consent unknown, so the edge rule decides on the keep request itself
+  const OLD_BODY = JSON.stringify({ click_id: CLICK, page_click_id: CLICK });
+  const keptAsBefore = kept(CLICK).slice(0, 2);
+  const persisted = (consent, existing, setCookie) => [{ call: 'click_ids.persist', args: { id: CLICK, secure: true, consent, existing_set_cookie: existing }, expect: { result: { set_cookie: setCookie } } }];
+  const ctxConsent = (consent, result) => [{
+    call: 'click_ids.context',
+    args: { request: { url: 'https://shop.example.com/checkout', headers: { cookie: `_cg_cgid=${CLICK}; _cg_kept=s`, 'CF-IPCountry': 'DE', 'user-agent': UA_LINUX } }, ...(consent === undefined ? {} : { consent }) },
+    expect: { exact: true, result },
+  }];
+  return [
+    consentFr('eea_cookie_without_marker', 'CF-IPCountry DE without the _cg_ok marker: the cookie is not read', { cookie: `_cg_cgid=${CLICK}`, 'CF-IPCountry': 'DE' }, null),
+    consentFr('eea_cookie_with_marker', 'CF-IPCountry DE (any case) with _cg_ok=1, kept with attribution allowed: read', { cookie: `_cg_cgid=${CLICK}; _cg_ok=1`, 'cf-ipcountry': 'de' }, CLICK),
+    consentFr('eea_marker_other_value', '_cg_ok=0 is not the marker', { cookie: `_cg_cgid=${CLICK}; _cg_ok=0`, 'CF-IPCountry': 'FR' }, null),
+    consentFr('eea_falls_to_header', 'No consent for the cookie: the Clikgate-Click-Id header (sent by the page) still counts', { cookie: `_cg_cgid=${CLICK}`, 'CF-IPCountry': 'DE', 'Clikgate-Click-Id': CLICK2 }, CLICK2),
+    consentFr('eea_query_unaffected', 'The query parameter (this request only, nothing stored) is used without consent', { cookie: `_cg_cgid=${CLICK2}`, 'CF-IPCountry': 'DE' }, CLICK, { url: `https://shop.example.com/landing?cgid=${CLICK}` }),
+    consentFr('uk_cloudfront', 'CloudFront-Viewer-Country GB: the UK is a consent region', { cookie: `_cg_cgid=${CLICK}`, 'CloudFront-Viewer-Country': 'GB' }, null),
+    consentFr('switzerland_vercel', 'X-Vercel-IP-Country CH: Switzerland is a consent region', { cookie: `_cg_cgid=${CLICK}`, 'X-Vercel-IP-Country': 'CH' }, null),
+    consentFr('nigeria', 'CF-IPCountry NG, outside the default consent regions: read as before', { cookie: `_cg_cgid=${CLICK}`, 'CF-IPCountry': 'NG' }, CLICK),
+    consentFr('unknown_country', 'CF-IPCountry XX (unknown): read as before', { cookie: `_cg_cgid=${CLICK}`, 'CF-IPCountry': 'XX' }, CLICK),
+    consentFr('first_country_header_wins', 'CF-IPCountry NG comes before CloudFront-Viewer-Country DE', { cookie: `_cg_cgid=${CLICK}`, 'CF-IPCountry': 'NG', 'CloudFront-Viewer-Country': 'DE' }, CLICK),
+    consentFr('option_true', 'consent: true in Germany without the marker: read', { cookie: `_cg_cgid=${CLICK}`, 'CF-IPCountry': 'DE' }, CLICK, { consent: true }),
+    consentFr('option_false', 'consent: false in Nigeria, even with the marker: the cookie is never read', { cookie: `_cg_cgid=${CLICK}; _cg_ok=1`, 'CF-IPCountry': 'NG' }, null, { consent: false }),
+    { id: 'click_ids.consent.context_eea_without_marker', description: 'context(): no consent for the cookie in Germany: no click ID, not kept', steps: ctxConsent(undefined, { click_id: null, kept_by: null, browser_engine: 'gecko', platform: 'linux' }), expect: { requests: [] } },
+    { id: 'click_ids.consent.context_option_true', description: 'context() with consent: true: the cookie and its marker as before', steps: ctxConsent(true, { click_id: CLICK, kept_by: 'server_cookie', browser_engine: 'gecko', platform: 'linux' }), expect: { requests: [] } },
+    { id: 'click_ids.consent.persist_option_true', description: 'persist with consent: true also writes the _cg_ok marker', steps: persisted(true, [], [`_cg_cgid=${CLICK}; Path=/; Max-Age=2592000; SameSite=Lax; Secure`, '_cg_kept=s; Path=/; Max-Age=2592000; SameSite=Lax; Secure', '_cg_ok=1; Path=/; Max-Age=2592000; SameSite=Lax; Secure']), expect: { requests: [] } },
+    { id: 'click_ids.consent.persist_option_false', description: 'persist with consent: false writes nothing', steps: persisted(false, ['session=abc; Path=/; HttpOnly'], ['session=abc; Path=/; HttpOnly']), expect: { requests: [] } },
+    keepConsent('keep_without_statement', '/cg/keep without a statement (an older web script), no country header: kept as before (two cookies, no _cg_ok)', OLD_BODY, { status: 204, setCookie: keptAsBefore }),
+    keepConsent('keep_without_statement_nigeria', '/cg/keep without a statement, CF-IPCountry NG: kept as before', OLD_BODY, { headers: { 'cf-ipcountry': 'NG' }, status: 204, setCookie: keptAsBefore }),
+    keepConsent('keep_without_statement_eea', '/cg/keep without a statement, CF-IPCountry DE: consent unknown in a consent region, 400 and nothing set', OLD_BODY, { headers: { 'cf-ipcountry': 'DE' } }),
+    keepConsent('keep_without_statement_eea_marker', '/cg/keep without a statement, CF-IPCountry DE with the _cg_ok=1 marker: kept as before', OLD_BODY, { headers: { 'cf-ipcountry': 'DE', cookie: '_cg_ok=1' }, status: 204, setCookie: keptAsBefore }),
+    keepConsent('keep_statement_in_eea', '/cg/keep with attribution "allowed", CF-IPCountry DE: the statement wins, three cookies', keepBody(CLICK), { headers: { 'cf-ipcountry': 'DE' }, status: 204, setCookie: kept(CLICK) }),
+    keepConsent('keep_attribution_denied', '/cg/keep with attribution other than "allowed": 400, no cookies', JSON.stringify({ click_id: CLICK, page_click_id: CLICK, attribution: 'denied' })),
+    keepConsent('keep_attribution_not_string', '/cg/keep with attribution true (not the string "allowed"): 400, no cookies', JSON.stringify({ click_id: CLICK, page_click_id: CLICK, attribution: true }), { headers: { 'cf-ipcountry': 'NG' } }),
   ];
 }
 
@@ -2000,6 +2051,7 @@ add('click_ids', 'Keeping the click ID: validation, extraction, cookies, payment
   },
   ...keepCases(),
   ...contextCases(),
+  ...consentCases(),
   pm('paystack_object', 'Paystack charge.success: data.metadata object', { event: 'charge.success', data: { reference: 'T1', metadata: { cg_click_id: CLICK } } }, CLICK),
   pm('paystack_string', 'Paystack metadata as a JSON string', { event: 'charge.success', data: { reference: 'T1', metadata: JSON.stringify({ cg_click_id: CLICK }) } }, CLICK),
   pm('paystack_custom_fields', 'Paystack custom_fields (variable_name/value)', { data: { metadata: { custom_fields: [{ display_name: 'Ref', variable_name: 'cg_click_id', value: CLICK }] } } }, CLICK),

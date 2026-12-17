@@ -277,6 +277,26 @@ m.Use(clikgate.Middleware(client))
 - **The app's installation** (`Clikgate-Installation` header, for `IdentifyUser`): `clikgate.InstallationFromContext(r.Context())` behind the middleware, else `clikgate.InstallationFromRequest(r)` or `clikgate.ParseInstallationHeader(value)`. Each is an `*Installation` (`AppID`, `InstallationID`) or `nil`, and can be passed to `IdentifyUser` as `Installation`.
 - **From payment payloads** (Paystack, Flutterwave, Shopify, WooCommerce): `client.ClickIDs.FromPaymentMetadata(payload)`, with the raw JSON or a decoded `map[string]any`.
 
+### Consent before the click-ID cookie
+
+A website visit without consent never gets credit for a sale. A click ID in a cookie follows a visitor across visits, so the SDK reads or writes the `_cg_<param>` cookie only when the visitor allowed attribution or doesn't need to. A click ID in the query string or the `Clikgate-Click-Id` header is always available.
+
+- **By default (the edge rule):** the cookie is used when the web script marked it (`_cg_ok=1`, written when the visitor allowed attribution), or when the visitor's country (`CF-IPCountry`, `CloudFront-Viewer-Country` or `X-Vercel-IP-Country`) is unknown or outside the EEA, the UK and Switzerland. Visitors elsewhere are handled as before.
+- **Tell the SDK yourself** when your consent banner knows, or when your organisation uses another consent mode:
+
+```go
+handler := clikgate.Middleware(client, clikgate.WithConsent(func(r *http.Request) bool {
+	c, err := r.Cookie("cookie_consent") // your banner's cookie
+	return err == nil && c.Value == "all"
+}))(mux)
+
+clickID := client.ClickIDs.FromRequestWithConsent(r, clikgate.Bool(allowed))
+client.ClickIDs.ContextWithConsent(r, clikgate.Bool(allowed)).ApplyTo(&opts)
+kept, err := client.ClickIDs.PersistWithConsent(w, r, clickID, clikgate.CookieOptions{}, clikgate.Bool(allowed))
+```
+
+With consent `true` the cookie is used and kept with the `_cg_ok=1` marker; with `false` it is neither read nor written. `clikgate.EdgeCountry(r)` and `clikgate.CookieAllowed(r, consent)` give the same decision for your own code.
+
 ## Keep the click ID longer (Safari)
 
 Safari, and every browser on iPhone, keeps a click ID saved by a script for up to 7 days (sometimes less). When your server saves it, it lasts as long as you choose, up to the browser's limit.
@@ -285,7 +305,7 @@ Add a `/cg/keep` route to your server and tell the web script about it with `dat
 
 - **Same server:** the route must be served by the same host as the website (the page's own origin, e.g. `https://shop.example.com/cg/keep`), not by another domain or subdomain. A cookie set by another host doesn't get the longer lifetime.
 - **Readable by the page on purpose:** both cookies are not `HttpOnly`, because the web script reads them. They are `SameSite=Lax` and `Secure` (default on here; pass `Secure: clikgate.Bool(false)` only for local `http://` development).
-- **Locked down:** only a same-origin `POST` (`Sec-Fetch-Site: same-origin`, or an `Origin` equal to the request's host) with a valid click ID that matches the page URL's is accepted. Every answer is `Cache-Control: no-store, private` with an empty body; it never redirects, and the input is never echoed or logged. The cookie name comes from your configuration (`WithClickIDParam`, else `cgid`), never from the request.
+- **Locked down:** only a same-origin `POST` (`Sec-Fetch-Site: same-origin`, or an `Origin` equal to the request's host) with a valid click ID that matches the page URL's, is accepted. The web script calls the route only when the visitor allowed attribution or doesn't need to, and says so (`"attribution": "allowed"`); the route then also sets the `_cg_ok=1` consent marker. Without the statement (an older script) the visitor's country decides, as for the cookie; any other value is refused. Every answer is `Cache-Control: no-store, private` with an empty body; it never redirects, and the input is never echoed or logged. The cookie name comes from your configuration (`WithClickIDParam`, else `cgid`), never from the request.
 
 ```html
 <script src="https://sdk.clikgate.com/v1/static/clikgate.js" data-web-key="cgw_live_…" data-server-endpoint="/cg/keep" async></script>
