@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Clikgate\Laravel;
 
+use Clikgate\Carts;
 use Clikgate\ClickIds;
 use Clikgate\Clicks;
 use Clikgate\Clikgate as Client;
@@ -16,6 +17,7 @@ use Clikgate\Exception\ConfigurationException;
 use Clikgate\Flows;
 use Clikgate\Generated\ApiClient;
 use Clikgate\Goals;
+use Clikgate\Installations;
 use Clikgate\Installs;
 use Clikgate\KnownCustomers;
 use Clikgate\Laravel\Jobs\SendGoal;
@@ -200,6 +202,18 @@ final class ClikgateManager
     public function customerImports(): CustomerImports
     {
         return $this->client()->customerImports;
+    }
+
+    /** Uninstalls reported by your server: `reportUninstalled()`, `reportStillInstalled()`, `reportNoPushToken()`, `reportPushResults()`, `getCheckRequest()`. The helpers `Installations::pushResultFromApns()` and `pushResultFromFcm()` are static. */
+    public function installations(): Installations
+    {
+        return $this->client()->installations;
+    }
+
+    /** Cart events from your server: `reportEvents()`. */
+    public function carts(): Carts
+    {
+        return $this->client()->carts;
     }
 
     public function clickIds(): ClickIds

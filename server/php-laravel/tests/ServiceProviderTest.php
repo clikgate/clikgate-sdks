@@ -241,6 +241,8 @@ final class ServiceProviderTest extends TestCase
         self::assertInstanceOf(\Clikgate\WebsiteMessages::class, Clikgate::websiteMessages());
         self::assertInstanceOf(\Clikgate\DiscountCodeLists::class, Clikgate::discountCodeLists());
         self::assertInstanceOf(\Clikgate\CustomerImports::class, Clikgate::customerImports());
+        self::assertInstanceOf(\Clikgate\Installations::class, Clikgate::installations());
+        self::assertInstanceOf(\Clikgate\Carts::class, Clikgate::carts());
         $body = '{"id":"evt_1","object":"event","type":"referrer.created","data":{"object":{"object":"referrer","id":"rfr_1","customer_user_id":"user-42"}}}';
         $t = time();
         $event = Clikgate::verifyWebhook($body, "t={$t},v1=" . hash_hmac('sha256', "{$t}.{$body}", 'whsec_x'), 'whsec_x');

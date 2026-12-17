@@ -254,7 +254,7 @@ if (EventType::GoalCompleted === $event->type) {
 ```
 
 - Pass the **raw** body. Deliveries are at-least-once: dedupe on `$event->id`.
-- `$event` is a `Clikgate\Model\WebhookEvent` (`->id`, `->type`, `->apiVersion`, `->createdAt`, `->organizationId`, `->livemode`, `->data`). The typed accessors `asReferral()`, `asReferrer()`, `asGoalEvent()`, `asInstall()`, `asPayment()`, `asConversion()`, `asDeviceChange()` (`person.device_changed`), `asAlreadyReferred()` (`referral.already_referred`: the attempt's IDs and the `winningReferralId` and `winningProgramId` that got the credit), `asCustomerStatusChange()` (`customer.status_changed`), `asSegmentMembership()` (`segment.entered`, `segment.left`), `asFlowEntry()` (`flow.entered`, `flow.exited`), `asFlowConversion()` (`flow.converted`), `asFlowStepFailure()` (`flow.step_failed`) and `asFlowAction()` (`flow.action`) return the model for their family of events (`referral.*`, …) and `null` for any other event. `Clikgate\Enum\EventType` holds every event type as a string constant, so compare `$event->type` with it directly. Array access keeps working: `$event['type']`, `$event['data']['object']`.
+- `$event` is a `Clikgate\Model\WebhookEvent` (`->id`, `->type`, `->apiVersion`, `->createdAt`, `->organizationId`, `->livemode`, `->data`). The typed accessors `asReferral()`, `asReferrer()`, `asGoalEvent()`, `asInstall()`, `asPayment()`, `asConversion()`, `asDeviceChange()` (`person.device_changed`), `asAlreadyReferred()` (`referral.already_referred`: the attempt's IDs and the `winningReferralId` and `winningProgramId` that got the credit), `asCustomerStatusChange()` (`customer.status_changed`), `asSegmentMembership()` (`segment.entered`, `segment.left`), `asFlowEntry()` (`flow.entered`, `flow.exited`), `asFlowConversion()` (`flow.converted`), `asFlowStepFailure()` (`flow.step_failed`), `asFlowAction()` (`flow.action`) and `asUninstallCheckRequest()` (`installation.uninstall_check_requested`, see [Uninstalls reported by your server](#uninstalls-reported-by-your-server)) return the model for their family of events (`referral.*`, …) and `null` for any other event. `Clikgate\Enum\EventType` holds every event type as a string constant, so compare `$event->type` with it directly. Array access keeps working: `$event['type']`, `$event['data']['object']`.
 - Use `Webhooks::verifyAny($body, $header, [$newSecret, $oldSecret])` while you rotate your own secrets.
 
 ## Private mode
@@ -316,6 +316,73 @@ $redemption = $clikgate->codes->redeem(['externalId' => 'POS-991', 'code' => 'AD
 - **Programmes.** `archiveProgram()` keeps the programme's links and codes working, takes no new referrers or referrals and lets in-flight referrals finish. The default (your organisation's or an app's) can't be archived (`ConflictException`, `default_program`): make another programme the default first. `restoreProgram()` brings it back paused. Each returns a `Clikgate\Model\ReferralProgram` with `isDefault`, `defaultForAppId`, `locked` (the plan doesn't include referrals), `archivedAt` and `qualification` (`null` while no rule is set: referrals are recorded but never qualify, and `qualify()` throws `ConflictException` `qualification_not_set`).
 - **One new user, one programme.** A new user is credited in the first programme whose link or code they used. A later attempt in another programme is a referral with status `already_referred`, plus `winningReferralId` and `winningProgramId`; it earns nothing. An existing webhook endpoint receives `referral.already_referred` only once you add it to the endpoint's subscribed events (Developers › Webhooks in the dashboard); endpoints subscribed to every event get it automatically.
 - `findReferrer()` returns `null` only for a 404; every other error throws. The installs lookups currently need `appId`.
+
+## Uninstalls reported by your server
+
+Your server already sends pushes with its own Apple push key and Firebase service account. When Apple or Firebase
+answers that a device is gone, the app was uninstalled: tell Clikgate. No push key or device token goes to Clikgate,
+and no method takes one. Store the installation ID next to each device token: read the `Clikgate-Installation` header
+(`Installation::fromRequest($request)`) on the call where your app registers its push token.
+
+```php
+use Clikgate\Enum\PushResult;
+use Clikgate\Installations;
+
+// After each push your server sends
+if (PushResult::Unregistered === Installations::pushResultFromApns($status, $body)) {
+    $clikgate->installations->reportUninstalled($installationId, ['appId' => $appId, 'provider' => 'apns']);
+}
+$result = Installations::pushResultFromFcm($errorCode);   // null or '' is delivered
+if (PushResult::Unregistered === $result) {
+    $clikgate->installations->reportUninstalled($installationId, ['appId' => $appId, 'provider' => 'fcm']);
+}
+
+// Clikgate asks about installations your pushes don't reach (answer before respondBy)
+$request = $event->asUninstallCheckRequest();   // installation.uninstall_check_requested
+if (null !== $request) {
+    $results = $clikgate->installations->reportPushResults(array_map(
+        static fn($i): array => ['appId' => $request->appId, 'installationId' => $i->installationId, 'result' => 'still_installed', 'provider' => 'fcm', 'checkRequestId' => $request->id],
+        $request->installations,
+    ));
+    foreach ($results->results as $r) { echo $r->outcome, "\n"; }   // applied, duplicate, stale, unknown_installation, route_off
+}
+$checked = $clikgate->installations->getCheckRequest('ucr_01J…');   // status, answeredCount, installations
+```
+
+- `reportUninstalled`, `reportStillInstalled` and `reportNoPushToken($installationId, ['appId' => …, 'checkRequestId' => …])`
+  send one result and return its `PushResultOutcome`; `reportPushResults($items)` sends up to 500 (`PushResults`; the
+  SDK never splits a batch). Items: `appId`, `installationId`, `result` (`unregistered`, `still_installed` or
+  `no_push_token`), and optionally `observedAt`, `provider` (`apns` or `fcm`) and `checkRequestId`. `observedAt` (when
+  the provider answered) is a `DateTimeInterface` or an RFC 3339 string (sent as given); unset, it is now.
+- `Installations::pushResultFromApns($status, $body)`: `200` is `delivered`, `410` with reason `Unregistered` is
+  `unregistered`. `Installations::pushResultFromFcm($error)` takes the error code (`UNREGISTERED`, `NOT_FOUND`,
+  `messaging/registration-token-not-registered`) or the FCM HTTP v1 error body as an array. Anything else is `other`
+  (`PushResult::Other`): never report it. Both are static, need no client and never throw.
+- The same uninstall reported again is `duplicate`, never a second uninstall; `Install->uninstallSource` says which
+  route saw it (`clikgate_push` or `server_report`). The API key needs the `installs:write` scope.
+- No items, an empty `installationId` or `appId` (`invalid_argument`, with `getIndex()` for items) and more than 500
+  items (`too_many_items`) throw `InvalidRequestException` before anything is sent. The SDK never logs installation IDs
+  or puts them in its errors.
+
+## Cart events from your server
+
+```php
+$result = $clikgate->carts->reportEvents([
+    'customerId' => (string) $user->id,   // or clickId when there is no customer ID (and in private mode)
+    'events' => [['eventId' => 'cart-7f3a9c21', 'type' => 'add_to_cart', 'productId' => 'sku_123', 'quantity' => 2, 'unitAmountMinor' => 450000, 'currency' => 'NGN']],
+]);
+echo $result->accepted;
+```
+
+- They go where the website's cart events go: the Customer Trail, the customer's cart and the flows that start on cart
+  events. Cart events are never goals, never charged and never on a meter.
+- `type` is `add_to_cart`, `remove_from_cart`, `cart_viewed` or `checkout_started`; `productId` is needed for
+  `add_to_cart` and `remove_from_cart`. At most 50 events; `eventId` (8 to 64 letters, digits, `-` or `_`) makes a
+  resend safe. `occurredAt` defaults to now; events older than 7 days are dropped.
+- The answer (`CartEventsResult`) has `accepted`, `duplicates`, `dropped` and `notStored` (why nothing was stored:
+  `cart_signals_off`, `no_person`, `unknown_person`, `consent_denied`). Pass `consent` as on goals. In private mode
+  the API refuses `customerId` (`PrivateModeFieldRejectedException`): send `clickId` there. The API key needs
+  `conversions:write`. The SDK never logs the customer ID.
 
 ## Customers and segments
 

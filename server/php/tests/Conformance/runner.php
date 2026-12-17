@@ -271,6 +271,11 @@ function collect(iterable $items, array $a): array
     return ['items' => $out];
 }
 
+function pushParams(array $a): array
+{
+    return nn(['appId' => $a['app_id'] ?? null, 'observedAt' => $a['observed_at'] ?? null, 'provider' => $a['provider'] ?? null, 'checkRequestId' => $a['check_request_id'] ?? null]);
+}
+
 function canonical(mixed $v): mixed
 {
     return $v;
@@ -572,6 +577,7 @@ function runCase(string $base, array $c): array
                         'flow_conversion' => $event->asFlowConversion(),
                         'flow_step_failure' => $event->asFlowStepFailure(),
                         'flow_action' => $event->asFlowAction(),
+                        'uninstall_check_request' => $event->asUninstallCheckRequest(),
                     };
                 })(),
                 'webhooks.event_types' => (static function (): array {
@@ -580,6 +586,27 @@ function runCase(string $base, array $c): array
 
                     return ['value' => $values];
                 })(),
+                'installations.report_uninstalled' => $client->installations->reportUninstalled((string) $a['installation_id'], pushParams($a), $ro),
+                'installations.report_still_installed' => $client->installations->reportStillInstalled((string) $a['installation_id'], pushParams($a), $ro),
+                'installations.report_no_push_token' => $client->installations->reportNoPushToken((string) $a['installation_id'], nn(['appId' => $a['app_id'] ?? null, 'observedAt' => $a['observed_at'] ?? null, 'checkRequestId' => $a['check_request_id'] ?? null]), $ro),
+                'installations.report_push_results' => $client->installations->reportPushResults(array_map(static fn(array $i): array => pushParams($i) + nn(['installationId' => $i['installation_id'] ?? null, 'result' => $i['result'] ?? null]), $a['items'] ?? []), $ro),
+                'installations.get_check_request' => $client->installations->getCheckRequest((string) $a['request_id']),
+                'installations.push_result_from_apns' => ['value' => \Clikgate\Installations::pushResultFromApns((int) $a['status'], $a['body'] ?? null)],
+                'installations.push_result_from_fcm' => ['value' => \Clikgate\Installations::pushResultFromFcm($a['error'] ?? null)],
+                'carts.report_events' => $client->carts->reportEvents(nn([
+                    'customerId' => $a['customer_id'] ?? null,
+                    'clickId' => $a['click_id'] ?? null,
+                    'consent' => $a['consent'] ?? null,
+                    'events' => array_map(static fn(array $e): array => nn([
+                        'eventId' => $e['event_id'] ?? null,
+                        'type' => $e['type'] ?? null,
+                        'productId' => $e['product_id'] ?? null,
+                        'quantity' => $e['quantity'] ?? null,
+                        'unitAmountMinor' => $e['unit_amount_minor'] ?? null,
+                        'currency' => $e['currency'] ?? null,
+                        'occurredAt' => $e['occurred_at'] ?? null,
+                    ]), $a['events'] ?? []),
+                ]), $ro),
                 'installations.parse_header' => ['value' => installationWire(\Clikgate\Installation::parseHeader($a['value'] ?? null))],
                 'installations.from_request' => ['value' => installationWire(\Clikgate\Installation::fromRequest(['headers' => $a['request']['headers'] ?? []]))],
                 'click_ids.is_valid' => ['value' => $client->clickIds->isValid($a['id'] ?? null)],

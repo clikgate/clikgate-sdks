@@ -33,6 +33,11 @@ final class Install extends Model
     public readonly bool $identityVerified;
     public readonly ?string $lastSeenAt;
     public readonly string $uninstallStatus;
+    /**
+     * Which route saw the uninstall: `clikgate_push` (Clikgate's own push check) or `server_report` (your server,
+     * `installations->reportUninstalled()`); null while installed. A string: new values may be added.
+     */
+    public readonly ?string $uninstallSource;
     /** The install's person (`per_…`), or null. */
     public readonly ?string $personId;
     public readonly string $createdAt;
@@ -64,6 +69,7 @@ final class Install extends Model
         $this->identityVerified = self::bool($data, 'identity_verified') ?? false;
         $this->lastSeenAt = self::str($data, 'last_seen_at');
         $this->uninstallStatus = self::string($data, 'uninstall_status');
+        $this->uninstallSource = self::str($data, 'uninstall_source');
         $person = self::map($data, 'person');
         $this->personId = null === $person ? null : self::str($person, 'id');
         $this->createdAt = self::string($data, 'created_at');
