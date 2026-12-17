@@ -203,11 +203,19 @@ Result shapes are canonical JSON, the wire objects with `snake_case` keys. Typed
 | `customers.get_deletion` | `id` | the deletion |
 | `segments.list` | — | the segment list |
 | `segments.get`, `segments.summary` | `id` | the segment, the summary |
-| `segments.create` | `name`, `rules`, `description?` | the segment |
+| `segments.create` | `name`, `rules?`, `description?`, `kind?` (`rules` \| `manual`) | the segment |
 | `segments.update` | `id`, `name?`, `description?`, `rules?`. Pass only the keys present; **a `description: null` here is an explicit null and must be sent as null** | the segment |
 | `segments.delete` | `id` | `null` |
 | `segments.members` | `id`, `limit?`, `max_items?` | `{"items": [member, …]}` (iterate lazily) |
 | `segments.members_page` | `id`, `limit?`, `starting_after?` | the page |
+| `customers.set_tags` | `customer_id`, `add?`, `remove?` (lists of strings; absent = not given) | the customer (SPEC 35) |
+| `customers.export` | `params?` (`customer_id`, `filters`, `view_id`, `columns`) | `{"value": "<the CSV text>"}` |
+| `segments.add_members`, `segments.remove_members` | `id`, `customer_ids` (`null` or `[]` must be refused locally) | the change |
+| `question_answers.list` | `message_id`, `question_id?`, `limit?`, `max_items?` | `{"items": [answer, …]}` (iterate lazily) |
+| `question_answers.list_page` | `message_id`, `question_id?`, `limit?`, `starting_after?` | the page |
+| `question_answers.lookup` | `customer_id`, `message_id?`, `limit?` | the page |
+| `question_answers.summary` | `message_id` | the summary |
+| `question_answers.export` | `message_id` | `{"value": "<the CSV text>"}` |
 | `webhooks.typed` | the `webhooks.verify` args + `as` (`referral` \| `referrer` \| `goal_event` \| `install` \| `payment` \| `conversion` \| `device_change` \| `already_referred` \| `customer_status_change` \| `segment_membership`) | the typed object as wire JSON, or `null` on a type mismatch (SPEC 29, 34.3) |
 | `webhooks.event_types` | — | `{"value": [every EventType wire string, sorted]}` |
 
