@@ -156,7 +156,7 @@ final class ClikgateManager
         return $this->client()->codes;
     }
 
-    /** The Customer Trail, by your customer ID: `get()`, `list()`, `timeline()`, `setAttributes()`, `setTags()`, `export()`, `delete()`, `getDeletion()`. */
+    /** The Customer Trail, by your customer ID: `get()`, `list()`, `timeline()`, `setAttributes()`, `setTags()`, `listTags()`, `export()`, `delete()`, `getDeletion()`. */
     public function customers(): Customers
     {
         return $this->client()->customers;
@@ -168,7 +168,7 @@ final class ClikgateManager
         return $this->client()->segments;
     }
 
-    /** Answers to the question blocks of in-app messages: `list()`, `listPage()`, `lookup()`, `summary()`, `export()`. */
+    /** Answers to the question blocks of in-app messages: `list()`, `listPage()`, `lookup()`, `lookupPage()`, `summary()`, `export()`. */
     public function questionAnswers(): QuestionAnswers
     {
         return $this->client()->questionAnswers;

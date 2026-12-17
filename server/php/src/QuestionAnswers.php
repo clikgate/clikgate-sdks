@@ -64,21 +64,64 @@ final class QuestionAnswers
     }
 
     /**
-     * One customer's answers by your own customer ID (sent in the body, never in a URL), newest first, as one page.
+     * One page of a customer's answers by your own customer ID (sent in the body, never in a URL), newest first. The
+     * next page: `lookupPage($customerId, [...$options, 'startingAfter' => $page->nextCursor])`.
      *
      * ```php
-     * $page = $clikgate->questionAnswers->lookup((string) $user->id, ['messageId' => 'iam_01J…']);
+     * $page = $clikgate->questionAnswers->lookupPage((string) $user->id, ['messageId' => 'iam_01J…']);
+     * ```
+     *
+     * @param array{messageId?: ?string, limit?: ?int, startingAfter?: ?string} $options
+     * @param array<string, mixed>                                             $requestOptions
+     */
+    public function lookupPage(string $customerId, array $options = [], array $requestOptions = []): QuestionAnswerPage
+    {
+        $body = ['customer_id' => Requester::requireId($customerId, 'customer_id')] + Referrals::defined([
+            'message_id' => $options['messageId'] ?? null,
+            'limit' => $options['limit'] ?? null,
+            'starting_after' => $options['startingAfter'] ?? null,
+        ]);
+
+        return new QuestionAnswerPage($this->send((new ApiRequest('POST', '/v1/question-answers/lookup'))->withBody($body), $requestOptions));
+    }
+
+    /**
+     * Iterate over every answer of one customer, newest first, fetching pages lazily (each page is a POST with the
+     * previous page's cursor in the body).
+     *
+     * ```php
+     * foreach ($clikgate->questionAnswers->lookup((string) $user->id) as $answer) { echo $answer->messageId, "\n"; }
      * ```
      *
      * @param array{messageId?: ?string, limit?: ?int} $options
      * @param array<string, mixed>                     $requestOptions
+     *
+     * @return \Generator<int, QuestionAnswer>
      */
-    public function lookup(string $customerId, array $options = [], array $requestOptions = []): QuestionAnswerPage
+    public function lookup(string $customerId, array $options = [], array $requestOptions = []): \Generator
     {
-        $body = ['customer_id' => Requester::requireId($customerId, 'customer_id')]
-            + Referrals::defined(['message_id' => $options['messageId'] ?? null, 'limit' => $options['limit'] ?? null]);
+        Requester::requireId($customerId, 'customer_id');
 
-        return new QuestionAnswerPage($this->send((new ApiRequest('POST', '/v1/question-answers/lookup'))->withBody($body), $requestOptions));
+        return $this->iterateLookup($customerId, $options, $requestOptions);
+    }
+
+    /**
+     * @param array{messageId?: ?string, limit?: ?int} $options
+     * @param array<string, mixed>                     $requestOptions
+     *
+     * @return \Generator<int, QuestionAnswer>
+     */
+    private function iterateLookup(string $customerId, array $options, array $requestOptions): \Generator
+    {
+        $cursor = null;
+        while (true) {
+            $page = $this->lookupPage($customerId, ['messageId' => $options['messageId'] ?? null, 'limit' => $options['limit'] ?? null, 'startingAfter' => $cursor], $requestOptions);
+            yield from $page->data;
+            if (!$page->hasMore || null === $page->nextCursor || '' === $page->nextCursor) {
+                return;
+            }
+            $cursor = $page->nextCursor;
+        }
     }
 
     /**

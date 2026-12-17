@@ -80,11 +80,11 @@ final class Clikgate
     public readonly Installs $installs;
     /** Offline and referral codes: `redeem()`. */
     public readonly Codes $codes;
-    /** The Customer Trail, by your customer ID: `get()`, `list()`, `timeline()`, `setAttributes()`, `setTags()`, `export()`, `delete()`, `getDeletion()`. */
+    /** The Customer Trail, by your customer ID: `get()`, `list()`, `timeline()`, `setAttributes()`, `setTags()`, `listTags()`, `export()`, `delete()`, `getDeletion()`. */
     public readonly Customers $customers;
     /** Segments and manual groups: `list()`, `get()`, `create()`, `update()`, `delete()`, `members()`, `addMembers()`, `removeMembers()`, `summary()`. */
     public readonly Segments $segments;
-    /** Answers to the question blocks of in-app messages: `list()`, `listPage()`, `lookup()`, `summary()`, `export()`. */
+    /** Answers to the question blocks of in-app messages: `list()`, `listPage()`, `lookup()`, `lookupPage()`, `summary()`, `export()`. */
     public readonly QuestionAnswers $questionAnswers;
     /** Click-ID helpers using this client's `clickIdParam` (or the organisation's, from config). */
     public readonly ClickIds $clickIds;

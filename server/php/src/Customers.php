@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Clikgate;
 
+use Clikgate\Enum\ExportColumn;
 use Clikgate\Exception\ErrorMapper;
 use Clikgate\Http\ApiRequest;
 use Clikgate\Http\Requester;
@@ -11,15 +12,16 @@ use Clikgate\Model\Customer;
 use Clikgate\Model\CustomerDeletion;
 use Clikgate\Model\CustomerPage;
 use Clikgate\Model\CustomerTimeline;
+use Clikgate\Model\TagList;
 
 /**
  * The Customer Trail (SPEC section 34): each customer's first arrival, everything they did since and what they have
  * paid so far, by your own customer ID. Customer IDs are always sent in the request body, never in a URL, and the SDK
  * never logs them. Growth plan and above.
  *
- * @phpstan-type CustomerFilters array{status?: ?list<string>, first_channel?: ?list<string>, campaign_id?: ?list<string>, link_id?: ?list<string>, partner_id?: ?list<string>, referred?: ?bool, referrer_id?: ?list<string>, app_installed?: ?bool, platform?: ?list<string>, country?: ?list<string>, segment_id?: ?string, first_seen_from?: ?string, first_seen_to?: ?string, last_activity_from?: ?string, last_activity_to?: ?string, payments_min?: ?int, payments_max?: ?int, paid_min_minor?: ?int, paid_max_minor?: ?int}
+ * @phpstan-type CustomerFilters array{status?: ?list<string>, first_channel?: ?list<string>, campaign_id?: ?list<string>, link_id?: ?list<string>, partner_id?: ?list<string>, referred?: ?bool, referrer_id?: ?list<string>, app_installed?: ?bool, platform?: ?list<string>, country?: ?list<string>, segment_id?: ?string, tag?: ?list<string>, first_seen_from?: ?string, first_seen_to?: ?string, last_activity_from?: ?string, last_activity_to?: ?string, payments_min?: ?int, payments_max?: ?int, paid_min_minor?: ?int, paid_max_minor?: ?int}
  * @phpstan-type CustomerListParams array{customerId?: ?string, filters?: ?CustomerFilters, viewId?: ?string, sort?: ?string, limit?: ?int, cursor?: ?string}
- * @phpstan-type CustomerExportParams array{customerId?: ?string, filters?: ?CustomerFilters, viewId?: ?string, columns?: ?list<string>}
+ * @phpstan-type CustomerExportParams array{customerId?: ?string, filters?: ?CustomerFilters, viewId?: ?string, columns?: ?list<ExportColumn|string>}
  */
 final class Customers
 {
@@ -162,11 +164,32 @@ final class Customers
     }
 
     /**
+     * The tags your customers have, most used first (up to 200), with how many customers have each (null when fewer
+     * than 10). No customer IDs. Find the customers with a tag with `'filters' => ['tag' => [...]]` in `list()` and
+     * `export()`.
+     *
+     * ```php
+     * foreach ($clikgate->customers->listTags()->data as $t) { echo $t->tag, ' ', $t->customersText, "\n"; }
+     * ```
+     *
+     * @param array<string, mixed> $requestOptions
+     */
+    public function listTags(array $requestOptions = []): TagList
+    {
+        [, $data] = $this->core->requester->request((new ApiRequest('GET', '/v1/customers/tags'))->withOptions($requestOptions));
+
+        return new TagList(Links::arr($data));
+    }
+
+    /**
      * The Customer Trail as a CSV file (the file's text): a saved view's filters with `filters` on top, the customer ID
      * search if any, and `columns` in order. Recorded in your organisation's audit log.
      *
      * ```php
-     * $csv = $clikgate->customers->export(['filters' => ['status' => ['repeat']], 'columns' => ['customer_id', 'status']]);
+     * $csv = $clikgate->customers->export([
+     *     'filters' => ['status' => ['repeat'], 'tag' => ['vip']],
+     *     'columns' => [ExportColumn::CustomerId, ExportColumn::Status, ExportColumn::PaidSoFarMinor],
+     * ]);
      * file_put_contents('repeat-customers.csv', $csv);
      * ```
      *
@@ -180,7 +203,9 @@ final class Customers
             'customer_id' => $params['customerId'] ?? null,
             'filters' => \is_array($filters) ? ([] === $filters ? new \stdClass() : $filters) : null,
             'view_id' => $params['viewId'] ?? null,
-            'columns' => $params['columns'] ?? null,
+            'columns' => isset($params['columns'])
+                ? array_map(static fn(ExportColumn|string $c): string => $c instanceof ExportColumn ? $c->value : $c, $params['columns'])
+                : null,
         ]);
         $req = (new ApiRequest('POST', '/v1/customers/export'))->withBody($body)->withOptions($requestOptions);
 

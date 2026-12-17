@@ -458,7 +458,19 @@ function runCase(string $base, array $c): array
                     return ['items' => $items];
                 })(),
                 'question_answers.list_page' => $client->questionAnswers->listPage((string) $a['message_id'], nn(['questionId' => $a['question_id'] ?? null, 'limit' => $a['limit'] ?? null, 'startingAfter' => $a['starting_after'] ?? null])),
-                'question_answers.lookup' => $client->questionAnswers->lookup((string) $a['customer_id'], nn(['messageId' => $a['message_id'] ?? null, 'limit' => $a['limit'] ?? null]), $ro),
+                'question_answers.lookup' => (static function () use ($client, $a): array {
+                    $items = [];
+                    foreach ($client->questionAnswers->lookup((string) $a['customer_id'], nn(['messageId' => $a['message_id'] ?? null, 'limit' => $a['limit'] ?? null])) as $m) {
+                        $items[] = $m;
+                        if (isset($a['max_items']) && count($items) >= $a['max_items']) {
+                            break;
+                        }
+                    }
+
+                    return ['items' => $items];
+                })(),
+                'question_answers.lookup_page' => $client->questionAnswers->lookupPage((string) $a['customer_id'], nn(['messageId' => $a['message_id'] ?? null, 'limit' => $a['limit'] ?? null, 'startingAfter' => $a['starting_after'] ?? null]), $ro),
+                'customers.list_tags' => $client->customers->listTags(),
                 'question_answers.summary' => $client->questionAnswers->summary((string) $a['message_id']),
                 'question_answers.export' => ['value' => $client->questionAnswers->export((string) $a['message_id'])],
                 'webhooks.typed' => (static function () use ($a) {
