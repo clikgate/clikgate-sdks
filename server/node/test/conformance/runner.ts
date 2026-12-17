@@ -7,7 +7,7 @@ import { spawn, type ChildProcess } from 'node:child_process';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createInterface } from 'node:readline';
-import { Clikgate, ClikgateError, EventType, formatValue, type ReferrerLookup, type ReferralListParams, type CustomerListParams, type CustomerFilters, type SegmentKind, type ImportRow, type FlowListParams, type PeriodParams, type WebsiteMessageCreateParams, type WebsiteMessageUpdateParams, hashForAds, installationFromRequest, installations, type ReportPushResultParams, parseInstallationHeader, type Installation, type ClikgateOptions, type ErrorContext, type GoalOptions, type PaymentConfirmParams, type PaymentHelperOptions } from '../../src/index.js';
+import { Clikgate, ClikgateError, EventType, formatValue, type ReferrerLookup, type ReferralListParams, type CustomerListParams, type CustomerFilters, type SegmentKind, type ImportRow, type FlowListParams, type PeriodParams, type WebsiteMessageCreateParams, type WebsiteMessageUpdateParams, hashForAds, installationFromRequest, installations, type ReportPushResultParams, type ClikgatePushChoice, parseInstallationHeader, type Installation, type ClikgateOptions, type ErrorContext, type GoalOptions, type PaymentConfirmParams, type PaymentHelperOptions } from '../../src/index.js';
 
 type Json = null | boolean | number | string | Json[] | { [k: string]: Json };
 interface RunnerCase {
@@ -719,6 +719,12 @@ async function runCase(c: RunnerCase): Promise<Record<string, unknown>> {
           break;
         case 'installations.get_check_request':
           result = await client.installations.getCheckRequest(a.request_id as string, reqOpts);
+          break;
+        case 'installations.get_uninstall_tracking':
+          result = await client.installations.getUninstallTracking(a.app_id as string, reqOpts);
+          break;
+        case 'installations.update_uninstall_tracking':
+          result = await client.installations.updateUninstallTracking(a.app_id as string, { enabled: a.enabled as boolean | undefined, serverReports: a.server_reports as boolean | undefined, serverCheckRequests: a.server_check_requests as boolean | undefined, clikgatePush: a.clikgate_push as ClikgatePushChoice | undefined }, reqOpts);
           break;
         case 'installations.push_result_from_apns':
           result = { value: installations.pushResultFromApns(a.status as number, a.body as string | Record<string, unknown> | null | undefined) };

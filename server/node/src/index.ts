@@ -53,6 +53,8 @@ export {
   type PushProvider,
   type PushResultItem,
   type ReportPushResultParams,
+  type UpdateUninstallTrackingParams,
+  type ClikgatePushChoice,
   type ReportNoPushTokenParams,
 } from './installations.js';
 export type { Carts, CartEvent, CartEventType, ReportCartEventsParams } from './carts.js';
@@ -239,6 +241,9 @@ export type {
   PushResultOutcome,
   PushResults,
   UninstallCheckRequest,
+  UninstallRoutes,
+  UninstallTrackingSettings,
+  UninstallTrackingStatus,
   UninstallCheckInstallation,
   CartEventsResult,
   PaymentReport,

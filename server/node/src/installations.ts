@@ -2,7 +2,7 @@ import type { Core } from './core.js';
 import { InvalidRequestError, localError } from './errors.js';
 import { encodePathSegment, formatDate, requireId, type RequestOptions } from './http.js';
 import { defined } from './pager.js';
-import type { PushResultOutcome, PushResults, UninstallCheckRequest } from './models.js';
+import type { PushResultOutcome, PushResults, UninstallCheckRequest, UninstallTrackingSettings, UninstallTrackingStatus } from './models.js';
 
 /**
  * Uninstalls reported by your server (`clikgate.installations`). Your server sends pushes with its own Apple push key and Firebase service account; when Apple
@@ -53,6 +53,50 @@ export interface ReportNoPushTokenParams {
   observedAt?: Date | string | null;
   /** The `id` of the `installation.uninstall_check_requested` request this answers. */
   checkRequestId?: string | null;
+}
+
+/**
+ * Who sends the silent pushes that check for uninstalls with your uploaded push keys: `on`, `off`, or `follow_keys`
+ * (on while the app has push keys, the default).
+ */
+export type ClikgatePushChoice = 'on' | 'off' | 'follow_keys';
+
+/** Options of `updateUninstallTracking`. Only the settings you give change; at least one is required. */
+export interface UpdateUninstallTrackingParams {
+  /** Uninstall tracking for the app, on or off. */
+  enabled?: boolean | null;
+  /** Your server reports what its own pushes tell it (`reportUninstalled`). */
+  serverReports?: boolean | null;
+  /** Clikgate asks your server to check (the `installation.uninstall_check_requested` webhook). */
+  serverCheckRequests?: boolean | null;
+  /** Clikgate sends silent pushes with your uploaded push keys: `on`, `off` or `follow_keys`. */
+  clikgatePush?: ClikgatePushChoice | null;
+}
+
+const CLIKGATE_PUSH_WIRE: Record<string, boolean | null> = { on: true, off: false, follow_keys: null };
+
+/** The `uninstall_tracking` body of `updateUninstallTracking` (exported for the tests). @internal */
+export function uninstallTrackingBody(params: UpdateUninstallTrackingParams): Record<string, unknown> {
+  const p = (asObject(params) ?? {}) as UpdateUninstallTrackingParams;
+  const routes: Record<string, unknown> = {};
+  if (p.serverReports != null) routes.server_reports = bool(p.serverReports, 'server_reports');
+  if (p.serverCheckRequests != null) routes.server_check_requests = bool(p.serverCheckRequests, 'server_check_requests');
+  if (p.clikgatePush != null) {
+    if (typeof p.clikgatePush !== 'string' || !Object.prototype.hasOwnProperty.call(CLIKGATE_PUSH_WIRE, p.clikgatePush)) {
+      throw localError('invalid_argument', 'clikgate_push must be on, off or follow_keys.', 'clikgate_push');
+    }
+    routes.clikgate_push = CLIKGATE_PUSH_WIRE[p.clikgatePush];
+  }
+  const tracking: Record<string, unknown> = {};
+  if (p.enabled != null) tracking.enabled = bool(p.enabled, 'enabled');
+  if (Object.keys(routes).length > 0) tracking.routes = routes;
+  if (Object.keys(tracking).length === 0) throw localError('invalid_argument', 'Give at least one uninstall tracking setting.', 'settings');
+  return tracking;
+}
+
+function bool(value: unknown, param: string): boolean {
+  if (typeof value !== 'boolean') throw localError('invalid_argument', `${param} must be true or false.`, param);
+  return value;
 }
 
 /** One item of `reportPushResults`. */
@@ -245,6 +289,34 @@ export class Installations {
     const path = `/v1/uninstall-check-requests/${encodePathSegment(requireId(requestId, 'request_id'))}`;
     const { data } = await this.core.requester.request<UninstallCheckRequest>({ method: 'GET', path, ...requestOptions });
     return data;
+  }
+
+  /**
+   * The app's uninstall tracking status: the switch, each route, and what arrived (`GET /v1/apps/{app_id}/uninstall-tracking`,
+   * scope `apps:read`).
+   *
+   * @example
+   * const status = await clikgate.installations.getUninstallTracking(appId);
+   * console.log(status.routes.server_reports, status.last_report_at);
+   */
+  async getUninstallTracking(appId: string, requestOptions: RequestOptions = {}): Promise<UninstallTrackingStatus> {
+    const path = `/v1/apps/${encodePathSegment(requireId(appId, 'app_id'))}/uninstall-tracking`;
+    const { data } = await this.core.requester.request<UninstallTrackingStatus>({ method: 'GET', path, ...requestOptions });
+    return data;
+  }
+
+  /**
+   * Turn uninstall tracking and its routes on or off for one app (`PATCH /v1/apps/{app_id}/sdk-settings`, scope
+   * `apps:manage`). Only the settings you give change. Returns the stored settings.
+   *
+   * @example
+   * await clikgate.installations.updateUninstallTracking(appId, { enabled: true, serverReports: true, clikgatePush: 'off' });
+   */
+  async updateUninstallTracking(appId: string, params: UpdateUninstallTrackingParams, requestOptions: RequestOptions = {}): Promise<UninstallTrackingSettings> {
+    const path = `/v1/apps/${encodePathSegment(requireId(appId, 'app_id'))}/sdk-settings`;
+    const body = { uninstall_tracking: uninstallTrackingBody(params) };
+    const { data } = await this.core.requester.request<{ sdk_settings?: { uninstall_tracking?: UninstallTrackingSettings } }>({ method: 'PATCH', path, body, ...requestOptions });
+    return (data?.sdk_settings?.uninstall_tracking ?? {}) as UninstallTrackingSettings;
   }
 
   private async single(installationId: string, result: PushResultValue, params: ReportPushResultParams, requestOptions: RequestOptions): Promise<PushResultOutcome> {

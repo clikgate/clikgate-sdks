@@ -5074,13 +5074,38 @@ const checkRequestWire = (over = {}) => ({
   livemode: false,
   ...over,
 });
+const SETTINGS_PATCH = { method: 'PATCH', path: `/v1/apps/${APP}/sdk-settings` };
+const trackingStatusWire = (over = {}) => ({
+  object: 'uninstall_tracking_status',
+  app_id: APP,
+  enabled: true,
+  routes: { server_reports: true, server_check_requests: false, clikgate_push: false, clikgate_push_choice: false },
+  has_push_credentials: false,
+  webhook_subscribed: true,
+  last_report_at: '2026-10-26T11:58:00Z',
+  last_request_at: null,
+  requests_paused: false,
+  open_requests: 0,
+  answer_rate_7d: null,
+  uninstalls_by_source_30d: { server_report: 12 },
+  livemode: false,
+  ...over,
+});
+const appWithTracking = (tracking) => ({
+  id: APP,
+  object: 'app',
+  platform: 'android',
+  name: 'Shop',
+  sdk_settings: { deferred_deep_linking: true, uninstall_tracking: { ...tracking, confirm_after_consecutive_unregistered: 1, check_existing_users: true }, push_sending: { clikgate_sends: false } },
+  livemode: false,
+});
 const helper = (call, id, description, args, value) => ({
   id: `uninstall_reports.${id}`,
   description,
   steps: [{ call, args, expect: { result: { value } } }],
   expect: { requests: [] },
 });
-add('uninstall_reports', 'Uninstalls reported by the business server: push results, check requests and the provider helpers (SPEC 37)', [
+add('uninstall_reports', 'Uninstalls reported by the business server: push results, check requests, the provider helpers and the app\'s uninstall tracking settings (SPEC 37)', [
   {
     id: 'uninstall_reports.report_uninstalled',
     description: 'reportUninstalled sends one unregistered item (an observed_at string passed through unchanged) with a random idempotency key, and returns its outcome',
@@ -5223,6 +5248,67 @@ add('uninstall_reports', 'Uninstalls reported by the business server: push resul
     responses: [ok(checkRequestWire())],
     steps: [{ call: 'installations.get_check_request', args: { request_id: UCR }, expect: { result: { id: UCR, status: 'partly_answered', reason: 'schedule', answered_count: 1, installations: [{ installation_id: INST, answered: true, result: 'unregistered' }, { installation_id: INST2, answered: false, result: null }] } } }],
     expect: { requests: [{ method: 'GET', path: `/v1/uninstall-check-requests/${UCR}`, query: {}, no_body: true, absent_headers: ['idempotency-key'] }] },
+  },
+  {
+    id: 'uninstall_reports.get_uninstall_tracking',
+    description: 'getUninstallTracking fetches the app\'s uninstall tracking status: the switch, each route and what arrived',
+    responses: [ok(trackingStatusWire())],
+    steps: [{ call: 'installations.get_uninstall_tracking', args: { app_id: APP }, expect: { result: { object: 'uninstall_tracking_status', app_id: APP, enabled: true, routes: { server_reports: true, server_check_requests: false, clikgate_push: false, clikgate_push_choice: false }, webhook_subscribed: true, open_requests: 0, uninstalls_by_source_30d: { server_report: 12 } } } }],
+    expect: { requests: [{ method: 'GET', path: `/v1/apps/${APP}/uninstall-tracking`, query: {}, no_body: true, absent_headers: ['idempotency-key'] }] },
+  },
+  {
+    id: 'uninstall_reports.update_uninstall_tracking',
+    description: 'updateUninstallTracking sends only the given settings under uninstall_tracking (routes nested, off as false) with a random idempotency key, and returns the stored settings',
+    responses: [ok(appWithTracking({ enabled: true, routes: { server_reports: true, server_check_requests: false, clikgate_push: false } }))],
+    steps: [{ call: 'installations.update_uninstall_tracking', args: { app_id: APP, enabled: true, server_reports: true, server_check_requests: false, clikgate_push: 'off' }, expect: { result: { enabled: true, routes: { server_reports: true, server_check_requests: false, clikgate_push: false } } } }],
+    expect: { requests: [{ ...SETTINGS_PATCH, query: {}, headers: { 'idempotency-key': { $uuid4: true } }, json: { uninstall_tracking: { enabled: true, routes: { server_reports: true, server_check_requests: false, clikgate_push: false } } } }] },
+  },
+  {
+    id: 'uninstall_reports.update_uninstall_tracking_follow_keys',
+    description: 'clikgate_push follow_keys is sent as null (on while the app has push keys); unset settings are omitted',
+    responses: [ok(appWithTracking({ enabled: true, routes: { server_reports: true, server_check_requests: true, clikgate_push: null } }))],
+    steps: [{ call: 'installations.update_uninstall_tracking', args: { app_id: APP, clikgate_push: 'follow_keys' }, expect: { result: { enabled: true, routes: { clikgate_push: null } } } }],
+    expect: { requests: [{ ...SETTINGS_PATCH, json: { uninstall_tracking: { routes: { clikgate_push: null } } } }] },
+  },
+  {
+    id: 'uninstall_reports.update_uninstall_tracking_on',
+    description: 'clikgate_push on is sent as true',
+    responses: [ok(appWithTracking({ enabled: true, routes: { server_reports: false, server_check_requests: false, clikgate_push: true } }))],
+    steps: [{ call: 'installations.update_uninstall_tracking', args: { app_id: APP, clikgate_push: 'on' }, expect: { result: { routes: { clikgate_push: true } } } }],
+    expect: { requests: [{ ...SETTINGS_PATCH, json: { uninstall_tracking: { routes: { clikgate_push: true } } } }] },
+  },
+  {
+    id: 'uninstall_reports.update_uninstall_tracking_switch_only',
+    description: 'Only the switch: no routes object is sent',
+    responses: [ok(appWithTracking({ enabled: false, routes: { server_reports: true, server_check_requests: true, clikgate_push: null } }))],
+    steps: [{ call: 'installations.update_uninstall_tracking', args: { app_id: APP, enabled: false }, expect: { result: { enabled: false } } }],
+    expect: { requests: [{ ...SETTINGS_PATCH, json: { uninstall_tracking: { enabled: false } } }] },
+  },
+  {
+    id: 'uninstall_reports.update_uninstall_tracking_nothing',
+    description: 'No setting given is invalid_argument (param settings); nothing is sent',
+    steps: [{ call: 'installations.update_uninstall_tracking', args: { app_id: APP }, expect: { error: { class: 'InvalidRequestError', code: 'invalid_argument', param: 'settings', http_status: null } } }],
+    expect: { requests: [] },
+  },
+  {
+    id: 'uninstall_reports.update_uninstall_tracking_bad_choice',
+    description: 'A clikgate_push other than on, off or follow_keys is invalid_argument (param clikgate_push); nothing is sent',
+    steps: [{ call: 'installations.update_uninstall_tracking', args: { app_id: APP, clikgate_push: 'maybe' }, expect: { error: { class: 'InvalidRequestError', code: 'invalid_argument', param: 'clikgate_push', http_status: null } } }],
+    expect: { requests: [] },
+  },
+  {
+    id: 'uninstall_reports.update_uninstall_tracking_empty_app_id',
+    description: 'An empty app ID is invalid_argument (param app_id); nothing is sent',
+    steps: [{ call: 'installations.update_uninstall_tracking', args: { app_id: '', enabled: true }, expect: { error: { class: 'InvalidRequestError', code: 'invalid_argument', param: 'app_id', http_status: null } } }],
+    expect: { requests: [] },
+  },
+  {
+    id: 'uninstall_reports.update_uninstall_tracking_permission',
+    description: 'A key without apps:manage gets 403, a PermissionError',
+    client: { max_retries: 0 },
+    responses: [err(403, 'permission', 'insufficient_scope', 'This API key needs the apps:manage scope.')],
+    steps: [{ call: 'installations.update_uninstall_tracking', args: { app_id: APP, enabled: true }, expect: { error: { class: 'PermissionError', code: 'insufficient_scope', http_status: 403 } } }],
+    expect: { requests: [SETTINGS_PATCH] },
   },
   helper('installations.push_result_from_apns', 'apns.unregistered', 'APNs 410 with reason Unregistered is unregistered', { status: 410, body: '{"reason":"Unregistered","timestamp":1793015880000}' }, 'unregistered'),
   helper('installations.push_result_from_apns', 'apns.unregistered_map', 'A parsed APNs body works the same', { status: 410, body: { reason: 'Unregistered' } }, 'unregistered'),

@@ -1480,6 +1480,49 @@ export interface UninstallCheckRequest {
   [key: string]: unknown;
 }
 
+/** The routes that find uninstalls (results merge: one uninstall per installation, the earliest time wins). */
+export interface UninstallRoutes {
+  /** Your server reports what its own pushes tell it (`installations.reportUninstalled`). */
+  server_reports: boolean;
+  /** Clikgate asks your server to check (the `installation.uninstall_check_requested` webhook). */
+  server_check_requests: boolean;
+  /**
+   * Clikgate sends the silent pushes with your uploaded push keys. In settings: `true`, `false`, or `null` (never
+   * chosen: on while the app has push keys). In the status: whether it is on now.
+   */
+  clikgate_push: boolean | null;
+  /** Status only: the stored choice (`true`, `false`, or `null` when never chosen). */
+  clikgate_push_choice?: boolean | null;
+  [key: string]: unknown;
+}
+
+/** An app's uninstall tracking settings, as stored (the answer of `installations.updateUninstallTracking`). */
+export interface UninstallTrackingSettings {
+  enabled: boolean;
+  routes: UninstallRoutes;
+  [key: string]: unknown;
+}
+
+/** An app's uninstall tracking status (`installations.getUninstallTracking`). */
+export interface UninstallTrackingStatus {
+  object: 'uninstall_tracking_status';
+  app_id: string;
+  enabled: boolean;
+  routes: UninstallRoutes;
+  has_push_credentials: boolean;
+  /** A webhook endpoint names `installation.uninstall_check_requested`. */
+  webhook_subscribed: boolean;
+  last_report_at: string | null;
+  last_request_at: string | null;
+  requests_paused: boolean;
+  open_requests: number;
+  answer_rate_7d: number | null;
+  /** Uninstalls of the last 30 days by the route that found them (`clikgate_push`, `server_report`, …). */
+  uninstalls_by_source_30d: Record<string, number>;
+  livemode: boolean;
+  [key: string]: unknown;
+}
+
 /** The answer of `carts.reportEvents`. Cart events are never goals, never charged and never on a meter. */
 export interface CartEventsResult {
   object: 'cart_events';
