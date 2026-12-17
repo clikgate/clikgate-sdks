@@ -10,6 +10,8 @@ import com.clikgate.internal.Json;
 import com.clikgate.model.PushResultOutcome;
 import com.clikgate.model.PushResults;
 import com.clikgate.model.UninstallCheckRequest;
+import com.clikgate.model.UninstallTrackingSettings;
+import com.clikgate.model.UninstallTrackingStatus;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -150,6 +152,84 @@ public final class Installations {
   public UninstallCheckRequest getCheckRequest(String requestId, RequestOptions options) {
     String path = "/v1/uninstall-check-requests/" + Flows.segment(requestId, "request_id");
     return new UninstallCheckRequest(Links.asMap(core.requester.request(new ApiRequest("GET", path).options(options)).data));
+  }
+
+  /**
+   * The app's uninstall tracking status: the switch, each route and what arrived (scope {@code apps:read}).
+   *
+   * <pre>{@code
+   * UninstallTrackingStatus status = clikgate.installations().getUninstallTracking(appId);
+   * }</pre>
+   */
+  public UninstallTrackingStatus getUninstallTracking(String appId) {
+    return getUninstallTracking(appId, RequestOptions.NONE);
+  }
+
+  /** {@link #getUninstallTracking(String)} with per-call options. */
+  public UninstallTrackingStatus getUninstallTracking(String appId, RequestOptions options) {
+    String path = "/v1/apps/" + Flows.segment(appId, "app_id") + "/uninstall-tracking";
+    return new UninstallTrackingStatus(Links.asMap(core.requester.request(new ApiRequest("GET", path).options(options)).data));
+  }
+
+  /**
+   * Turn uninstall tracking and its routes on or off for one app (scope {@code apps:manage}). Only the settings you set
+   * change. Returns the stored settings.
+   *
+   * <pre>{@code
+   * clikgate.installations().updateUninstallTracking(appId, UpdateUninstallTrackingParams.builder().enabled(true).serverReports(true).build());
+   * }</pre>
+   */
+  public UninstallTrackingSettings updateUninstallTracking(String appId, UpdateUninstallTrackingParams params) {
+    return updateUninstallTracking(appId, params, RequestOptions.NONE);
+  }
+
+  /** {@link #updateUninstallTracking(String, UpdateUninstallTrackingParams)} with per-call options. */
+  public UninstallTrackingSettings updateUninstallTracking(String appId, @Nullable UpdateUninstallTrackingParams params, RequestOptions options) {
+    String path = "/v1/apps/" + Flows.segment(appId, "app_id") + "/sdk-settings";
+    Map<String, Object> body = new LinkedHashMap<>();
+    body.put("uninstall_tracking", trackingBody(params == null ? UpdateUninstallTrackingParams.builder().build() : params));
+    Map<String, ?> app = Links.asMap(core.requester.request(new ApiRequest("PATCH", path).body(body).options(options)).data);
+    Object sdk = app == null ? null : app.get("sdk_settings");
+    Object tracking = sdk instanceof Map ? ((Map<?, ?>) sdk).get("uninstall_tracking") : null;
+    @SuppressWarnings("unchecked")
+    Map<String, ?> fields = tracking instanceof Map ? (Map<String, ?>) tracking : null;
+    return new UninstallTrackingSettings(fields);
+  }
+
+  static Map<String, @Nullable Object> trackingBody(UpdateUninstallTrackingParams p) {
+    Map<String, @Nullable Object> routes = new LinkedHashMap<>();
+    if (p.serverReports != null) {
+      routes.put("server_reports", p.serverReports);
+    }
+    if (p.serverCheckRequests != null) {
+      routes.put("server_check_requests", p.serverCheckRequests);
+    }
+    if (p.clikgatePush != null) {
+      switch (p.clikgatePush) {
+        case "on":
+          routes.put("clikgate_push", Boolean.TRUE);
+          break;
+        case "off":
+          routes.put("clikgate_push", Boolean.FALSE);
+          break;
+        case "follow_keys":
+          routes.put("clikgate_push", null);
+          break;
+        default:
+          throw ErrorMapper.local("invalid_argument", "clikgate_push must be on, off or follow_keys.", "clikgate_push");
+      }
+    }
+    Map<String, @Nullable Object> tracking = new LinkedHashMap<>();
+    if (p.enabled != null) {
+      tracking.put("enabled", p.enabled);
+    }
+    if (!routes.isEmpty()) {
+      tracking.put("routes", routes);
+    }
+    if (tracking.isEmpty()) {
+      throw ErrorMapper.local("invalid_argument", "Give at least one uninstall tracking setting.", "settings");
+    }
+    return tracking;
   }
 
   private PushResultOutcome single(String installationId, String result, @Nullable ReportPushResultParams params, boolean withProvider, RequestOptions options) {

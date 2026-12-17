@@ -952,6 +952,15 @@ class ConformanceTest {
         }
       case "installations.get_check_request":
         return client.installations().getCheckRequest((String) a.get("request_id"), ro);
+      case "installations.get_uninstall_tracking":
+        return client.installations().getUninstallTracking((String) a.get("app_id"), ro);
+      case "installations.update_uninstall_tracking":
+        return client.installations().updateUninstallTracking((String) a.get("app_id"), UpdateUninstallTrackingParams.builder()
+            .enabled((Boolean) a.get("enabled"))
+            .serverReports((Boolean) a.get("server_reports"))
+            .serverCheckRequests((Boolean) a.get("server_check_requests"))
+            .clikgatePush((String) a.get("clikgate_push"))
+            .build(), ro);
       case "installations.push_result_from_apns":
         {
           int status = ((Number) a.get("status")).intValue();
