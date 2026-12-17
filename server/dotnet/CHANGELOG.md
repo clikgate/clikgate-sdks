@@ -3,7 +3,7 @@
 All notable changes to these packages, which are released together. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the packages use [semantic versioning](https://semver.org/). Deprecations are announced at least 6 months ahead, and .NET versions are dropped only after their end of support.
 
 
-## [2.3.0] - unreleased
+## [2.4.0] - unreleased
 
 ### Flows, website messages, discount code lists and customer imports
 
@@ -15,6 +15,8 @@ All notable changes to these packages, which are released together. The format f
 - **Added:** webhook events `flow.entered`, `flow.exited`, `flow.converted`, `flow.step_failed` and `flow.action`: `ev.AsFlowEntry()`, `ev.AsFlowConversion()`, `ev.AsFlowStepFailure()` and `ev.AsFlowAction()` (records `FlowEntry`, `FlowConversion`, `FlowStepFailure`, `FlowAction`), and `EventType.FLOW_ENTERED`, `FLOW_EXITED`, `FLOW_CONVERTED`, `FLOW_STEP_FAILED`, `FLOW_ACTION` (109 event types).
 - **Added:** `WebsiteMessages.VersionsAsync` returns a typed `WebsiteMessageVersionList` (`WebsiteMessageVersion`: `Id`, `MessageId`, `Version`, `Snapshot`, `PublishedBy`, `ApprovedBy`, `CreatedAt`, `Livemode`) and `ChecksAsync` a typed `WebsiteMessageChecks` (`Ready`, `ApprovalRequired`, `Problems` of `WebsiteMessageProblem` with `Path`, `Code`, `Message`, `Severity`, `LanguageSummary`, `Livemode`).
 - **Changed:** `client.Api` is regenerated from the current API: it gains the flow, website message, discount code list and customer import operations.
+
+## [2.3.0] - unreleased
 
 ### Customers and segments
 

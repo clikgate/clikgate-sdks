@@ -14,7 +14,7 @@ Spring Boot 4 (Java 17+) auto-configuration for [`com.clikgate:clikgate-java`](h
 <dependency>
   <groupId>com.clikgate</groupId>
   <artifactId>clikgate-spring-boot-starter</artifactId>
-  <version>2.3.0</version>
+  <version>2.4.0</version>
 </dependency>
 ```
 

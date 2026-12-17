@@ -3,7 +3,7 @@
 All notable changes to this package. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the package uses [semantic versioning](https://semver.org/). Deprecations are announced at least 6 months ahead, and PHP versions are dropped only after their end of life.
 
 
-## [2.3.0] - unreleased
+## [2.4.0] - unreleased
 
 ### Flows, website messages, discount code lists and customer imports
 
@@ -16,6 +16,8 @@ All notable changes to this package. The format follows [Keep a Changelog](https
 - **Added:** `q` on `websiteMessages->list()` and `listPage()`: the messages whose name contains the text, in any case.
 - **Added:** `websiteMessages->versions()` returns a `WebsiteMessageVersionList` (of `WebsiteMessageVersion`), and `websiteMessages->checks()` a `WebsiteMessageChecks` (of `WebsiteMessageProblem`: `path`, `code`, `message`, `severity`).
 - **Changed:** empty IDs, an empty `customer_ids`, `codes` or `rows`, and an empty `reason`, `path_key`, `variant` or `category` are refused before anything is sent (`InvalidRequestException`, `invalid_argument`).
+
+## [2.3.0] - unreleased
 
 ### Customers and segments
 

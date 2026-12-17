@@ -3,7 +3,7 @@
 All notable changes to this package. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the package uses [semantic versioning](https://semver.org/). Deprecations are announced at least 6 months ahead, and Python versions are dropped only after their end of life.
 
 
-## [2.3.0] - unreleased
+## [2.4.0] - unreleased
 
 ### Flows, website messages, discount codes and customer imports
 
@@ -13,6 +13,8 @@ All notable changes to this package. The format follows [Keep a Changelog](https
 - **Added:** periods (`from_`, `to`) take a `date` or a `YYYY-MM-DD` string; `customer_since` and `paid_at` in imported rows take a timezone-aware `datetime` or an RFC 3339 string. Empty IDs, empty `customer_ids`, `codes` and `rows`, and an empty `reason`, `path_key`, `variant` or `category` are refused before anything is sent (`invalid_argument`). Customer IDs, discount codes, imported rows and CSV exports are never logged.
 - **Added:** `TypedDict`s `Flow`, `FlowListItem`, `FlowPage`, `FlowCheck`, `FlowVersion`, `FlowVersionList`, `FlowPeopleResult`, `FlowResults`, `FlowPerformance`, `FlowAbTests`, `AbTestBreakdown`, `FlowBreakdown`, `WebsiteMessage`, `WebsiteMessagePage`, `WebsiteMessageVersionList`, `WebsiteMessageVersion`, `WebsiteMessageChecks`, `WebsiteMessageProblem`, `WebsiteMessageResults`, `WebsiteMessageAbBreakdown`, `DiscountCodeList`, `DiscountCodeListList`, `DiscountCodeUpload`, `CustomerImport`, `CustomerImportList` and the rows inside them. Counts of people are `None` when 1 to 9 or held back, with `hidden` saying why.
 - **Added:** webhook events `flow.entered`, `flow.exited`, `flow.converted`, `flow.step_failed` and `flow.action`: `event.as_flow_entry()`, `as_flow_conversion()`, `as_flow_step_failure()` and `as_flow_action()` (`FlowEntry`, `FlowConversion`, `FlowStepFailure`, `FlowAction`), members of `event.typed()`, and `EventType.FLOW_ENTERED`, `FLOW_EXITED`, `FLOW_CONVERTED`, `FLOW_STEP_FAILED`, `FLOW_ACTION`. `flow.action` is what a flow's "Tell your server" step sends (`event_name`, `details`, `in_quiet_hours`, `test`, `customer_id`); the SDK never logs `details` or `customer_id`.
+
+## [2.3.0] - unreleased
 
 ### Customers and segments
 

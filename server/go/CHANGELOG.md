@@ -3,7 +3,7 @@
 All notable changes to this module. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the module uses [semantic versioning](https://semver.org/). Breaking changes come only in a new major version, and each change is listed here. Go versions are dropped only after the Go project stops supporting them.
 
 
-## [1.1.0] - unreleased
+## [1.2.0] - unreleased
 
 ### Flows, website messages, discount code lists and customer imports
 
@@ -15,6 +15,8 @@ All notable changes to this module. The format follows [Keep a Changelog](https:
 - **Added:** the flow webhook events `flow.entered`, `flow.exited`, `flow.converted`, `flow.step_failed` and `flow.action` (`EventTypeFlow…`; `EventTypes()` now lists 109 types) and the typed accessors `AsFlowEntry`, `AsFlowConversion`, `AsFlowStepFailure` and `AsFlowAction` (`*FlowAction`: what a flow's "Tell your server" step sends; `Details` and `CustomerID` are never logged).
 - **Added:** error code sentinels `ErrFlowsUnavailable`, `ErrWebsiteMessagesUnavailable`, `ErrPublishNotAllowed`, `ErrPlanRequired`, `ErrFlowNotLive`, `ErrFlowNotManual`, `ErrFlowNotPaused`, `ErrLiveFlowLimit`, `ErrNotWaitingForApproval`, `ErrPeopleMissing`, `ErrPeriodInvalid`, `ErrPeriodTooLong`, `ErrTooManyCodes` and `ErrAttributeNotAllowed`.
 - **Changed:** the generated `api` package follows the current public API (flows, website messages, discount code lists, customer imports and the flow webhooks).
+
+## [1.1.0] - unreleased
 
 ### Customers and segments
 
