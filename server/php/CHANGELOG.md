@@ -53,6 +53,10 @@ All notable changes to this package. The format follows [Keep a Changelog](https
 
 - **Added:** the `customerId` option of `$clikgate->payments->confirm()` and of the `fromPaystack()` / `fromFlutterwave()` / `fromMonnify()` / `fromStripe()` helpers and builders: your customer ID, so repeat payments from the same customer are recognised and their first payment is counted once (sent as `customer_id`, 1-128 characters; refused in private mode).
 
+### Hashed email for ad network matching
+
+- **Fixed:** `HashForAds::hash` lowercases a capital sigma `Σ` at the end of a word to `ς` on every supported PHP version, as JavaScript, Python and the other Clikgate SDKs do (Unicode's Final_Sigma rule), so `ΟΔΟΣ@EXAMPLE.COM` gives the same `hashed_email` as `οδος@example.com` in every SDK. `mb_strtolower` applies this rule only from PHP 8.3, so on PHP 8.1 and 8.2 such an email hashed differently. Every other email hashes as before.
+
 ## [2.1.0] - 2026-11-21
 
 ### Typed models for referrals, webhooks, privacy, people, installs and codes

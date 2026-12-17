@@ -45,10 +45,11 @@ final class MultiProcessTest extends TestCase
         if (!\function_exists('proc_open') || \PHP_OS_FAMILY === 'Windows') {
             self::markTestSkipped('needs proc_open and a POSIX shell');
         }
+        // The worker processes sign by the real clock, so the requests and their documents are dated by it too
+        $now = time();
         $requests = [];
         for ($i = 0; $i < 12; ++$i) {
-            // The worker processes sign on the real clock, so the documents end a week after now (not after Fixtures::NOW)
-            $requests[] = Fixtures::request(\sprintf('sgr_%026d', $i), 'live', [Fixtures::document('live', 1, \sprintf('iam_%026d', $i), now: time())], time());
+            $requests[] = Fixtures::request(\sprintf('sgr_%026d', $i), 'live', [Fixtures::document('live', 1, \sprintf('iam_%026d', $i), now: $now)], $now);
         }
         $fake = new FakeClikgate(array_map(Fixtures::publicText(...), ['ed25519 live key 1', 'ed25519 backup key 1']), $requests);
         $this->state = (string) tempnam(sys_get_temp_dir(), 'cgqueue');

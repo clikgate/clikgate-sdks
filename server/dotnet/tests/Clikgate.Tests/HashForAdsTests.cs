@@ -50,6 +50,46 @@ public class HashForAdsTests
         Assert.DoesNotContain(HEmail, h.ToString(), StringComparison.Ordinal);
     }
 
+    /// <summary>The shared case ads_matching.hash_for_ads.final_sigma: a word-final capital sigma lowercases to ς.</summary>
+    [Theory]
+    [InlineData("ΟΔΟΣ@EXAMPLE.COM", "5275af8a7ea0dd27f22f530f43cbfb3b7c9b884852d9e5feb27369c2aaac5df5")]
+    [InlineData("ΣΑΣ.ΒΑΣ@EXAMPLE.GR", "b9d231ae398776181c7ed7b21aa220050a51ef881d5e48a638805995d35269e5")]
+    public void A_final_sigma_hashes_as_in_the_other_sdks(string email, string hashed)
+    {
+        Assert.Equal(hashed, HashForAds.Hash(email, null).HashedEmail);
+    }
+
+    /// <summary>The shared case ads_matching.hash_for_ads.dotted_capital_i: İ lowercases to i + U+0307.</summary>
+    [Theory]
+    [InlineData("İSTANBUL@EXAMPLE.COM", "21b3d4ad954ffe193659bcdcff92053ab646244b3898969a09265d00b2af7ba4")]
+    [InlineData("İΣ@EXAMPLE.COM", "7aa9679736a8573a924d89e7dcc0ccbc16be1a1ce3ffa31431d08735aff7859c")]
+    public void A_dotted_capital_i_hashes_as_in_the_other_sdks(string email, string hashed)
+    {
+        Assert.Equal(hashed, HashForAds.Hash(email, null).HashedEmail);
+    }
+
+    /// <summary>Lowercasing gives what JavaScript's toLowerCase() and Python's lower() give.</summary>
+    [Theory]
+    [InlineData("ΟΔΟΣ@EXAMPLE.COM", "οδος@example.com")]
+    [InlineData("ΣΑΣ.ΒΑΣ@EXAMPLE.GR", "σασ.βας@example.gr")]
+    [InlineData("Σ@EXAMPLE.COM", "σ@example.com")]
+    [InlineData("ΑΣ\u0301@X", "ας\u0301@x")]
+    [InlineData("ΑΣ\u0301Β@X", "ασ\u0301β@x")]
+    [InlineData("\u02B0Σ@X", "\u02B0σ@x")]
+    [InlineData("ΑΣ\u02B0@X", "ας\u02B0@x")]
+    [InlineData("ΑΣ.Σ@X", "ασ.ς@x")]
+    [InlineData("Α\u00ADΣ@X", "α\u00ADς@x")]
+    [InlineData("\U0001D400Σ@X", "\U0001D400ς@x")]
+    [InlineData("ΑΣ\U0001D400@X", "ασ\U0001D400@x")]
+    [InlineData("1Σ@X", "1σ@x")]
+    [InlineData("İSTANBUL@X", "i\u0307stanbul@x")]
+    [InlineData("İΣ@X", "i\u0307ς@x")]
+    [InlineData("ΣİΣ@X", "σi\u0307ς@x")]
+    public void Lowercasing_applies_final_sigma(string input, string lowered)
+    {
+        Assert.Equal(lowered, HashForAds.Lower(input));
+    }
+
     [Theory]
     [InlineData("phone", "0803 123 4567")]
     [InlineData("phone", "2348031234567")]

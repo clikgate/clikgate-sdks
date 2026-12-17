@@ -27,8 +27,8 @@ final class Fixtures
     }
 
     /**
-     * A message document that ends a week after {@see NOW} (a signature is good for a limited time), or a preview for
-     * one phone that ends ten minutes after it. Pass `$now` when the signer runs on the real clock (another process).
+     * A message document that ends a week after `$now` ({@see NOW} unless given; a signature is good for a limited
+     * time), or a preview for one phone that ends ten minutes after it.
      *
      * @param array<string, mixed> $message
      */
