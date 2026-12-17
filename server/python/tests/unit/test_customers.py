@@ -6,7 +6,7 @@ import hmac
 import json
 import logging
 from datetime import date, datetime, timezone
-from typing import Any, Dict, List
+from typing import Any, Callable, Dict, List, Tuple
 
 import httpx
 import pytest
@@ -107,7 +107,7 @@ def test_local_checks_name_the_argument_not_the_value(recorder: Recorder) -> Non
         c.segments.create(name="", rules={})
     assert e.value.param == "name"
     with pytest.raises(InvalidRequestError) as e:
-        c.segments.create(name="A", rules=None)  # type: ignore[arg-type]
+        c.segments.create(name="A", rules=None)
     assert e.value.param == "rules"
     with pytest.raises(InvalidRequestError) as e:
         c.segments.members("")
@@ -338,7 +338,7 @@ def test_tags_groups_and_answers_keep_customer_ids_in_bodies_and_return_csv_text
 
 def test_tags_groups_and_answers_local_checks(recorder: Recorder) -> None:
     c = sync_client(recorder)
-    checks = [
+    checks: List[Tuple[Callable[[], object], str]] = [
         (lambda: c.customers.set_tags("", add=["vip"]), "customer_id"),
         (lambda: c.segments.create(name="Rules without rules"), "rules"),
         (lambda: c.segments.add_members("seg_1", []), "customer_ids"),
