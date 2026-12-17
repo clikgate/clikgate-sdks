@@ -8785,6 +8785,7 @@
           "Clicks"
         ],
         "summary": "Export Clicks",
+        "description": "A CSV of the matching clicks, written in the background (a job). The `city` column is deprecated and always empty (Clikgate doesn't record a click's city); it will be removed.",
         "operationId": "Export_Clicks_v1_clicks_export_post",
         "requestBody": {
           "content": {
@@ -62321,6 +62322,128 @@
         "x-audience": "sdk"
       }
     },
+    "/v1/web/region": {
+      "get": {
+        "tags": [
+          "SDK protocol: Web Keys"
+        ],
+        "summary": "Web Default Consent Region",
+        "operationId": "Web_Default_Consent_Region_v1_web_region_get",
+        "parameters": [
+          {
+            "name": "region",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 8
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Region"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebRegionResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation error (also `reserved_domain`, `invalid_url`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request (invalid parameters, mode mismatch, ...)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, invalid or expired credentials",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Missing scope, role, feature or plan (e.g. `insufficient_scope`, `feature_disabled`, `plan_upgrade_required` with `required_plan`, `plan_limit_reached`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Resource not found (or not visible to the caller)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict (duplicate, state conflict, idempotency key reuse; `slug_conflict`, `domain_in_use`, `domain_has_links`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limited (see `Retry-After`); `usage_limit_reached` when a plan meter is used up",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "x-clikgate-auth": "public",
+        "x-audience": "sdk"
+      }
+    },
     "/v1/public/fraud-rules": {
       "get": {
         "tags": [
@@ -72390,8 +72513,10 @@
                   "type": "null"
                 }
               ],
+              "description": "Two-letter country code. With `group=geo` this asked for the country's cities: deprecated, it answers no rows (with a note in `notes`) and will be removed.",
               "title": "Country"
-            }
+            },
+            "description": "Two-letter country code. With `group=geo` this asked for the country's cities: deprecated, it answers no rows (with a note in `notes`) and will be removed."
           },
           {
             "name": "period",
@@ -72622,8 +72747,10 @@
                   "type": "null"
                 }
               ],
+              "description": "Two-letter country code. With `group=geo` this asked for the country's cities: deprecated, it answers no rows (with a note in `notes`) and will be removed.",
               "title": "Country"
-            }
+            },
+            "description": "Two-letter country code. With `group=geo` this asked for the country's cities: deprecated, it answers no rows (with a note in `notes`) and will be removed."
           },
           {
             "name": "period",
@@ -129384,7 +129511,9 @@
                 "type": "null"
               }
             ],
-            "title": "City"
+            "title": "City",
+            "description": "Deprecated: always null (Clikgate doesn't record a click's city). It will be removed; use `country`.",
+            "deprecated": true
           },
           "device_type": {
             "anyOf": [
@@ -139070,7 +139199,8 @@
             },
             "type": "array",
             "maxItems": 3,
-            "title": "Breakdowns"
+            "title": "Breakdowns",
+            "description": "Row levels, up to 3. `city` is deprecated: it answers no rows, with a note, and will be removed."
           },
           "filters": {
             "$ref": "#/components/schemas/ExploreFiltersSchema"
@@ -171099,7 +171229,7 @@
               }
             ],
             "title": "Source Id",
-            "description": "What completed it: `goal:<goal event id>` or `identify:<customer ID>`."
+            "description": "What completed it: `goal:<goal event id>`, or `identify:` followed by an opaque hash of the customer ID (the customer ID itself is never shown here)."
           }
         },
         "type": "object",
@@ -174440,7 +174570,9 @@
                 "type": "null"
               }
             ],
-            "title": "City"
+            "title": "City",
+            "description": "Deprecated: always null (Clikgate doesn't record a click's city). It will be removed; use `country`.",
+            "deprecated": true
           },
           "platform": {
             "anyOf": [
@@ -175500,7 +175632,9 @@
               "$ref": "#/components/schemas/SalesBreakdownRow"
             },
             "type": "array",
-            "title": "By City"
+            "title": "By City",
+            "description": "Deprecated: always empty (Clikgate doesn't record a click's city). It will be removed; use `by_country`.",
+            "deprecated": true
           },
           "by_surface": {
             "items": {
@@ -191835,6 +191969,27 @@
             "title": "Url Goals",
             "default": []
           },
+          "consent_mode": {
+            "type": "string",
+            "title": "Consent Mode",
+            "default": "required_in_regions"
+          },
+          "consent_region": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Consent Region"
+          },
+          "consent_required": {
+            "type": "boolean",
+            "title": "Consent Required",
+            "default": true
+          },
           "livemode": {
             "type": "boolean",
             "title": "Livemode",
@@ -191927,6 +192082,43 @@
           "livemode"
         ],
         "title": "WebGoalResponse"
+      },
+      "WebRegionResponse": {
+        "properties": {
+          "object": {
+            "type": "string",
+            "const": "web_region",
+            "title": "Object",
+            "default": "web_region"
+          },
+          "consent_region": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Consent Region"
+          },
+          "consent_required": {
+            "type": "boolean",
+            "title": "Consent Required",
+            "default": false
+          },
+          "livemode": {
+            "type": "boolean",
+            "title": "Livemode",
+            "description": "true for live-environment data, false for test mode."
+          }
+        },
+        "type": "object",
+        "title": "WebRegionResponse",
+        "description": "`GET /v1/web/region` (no key): the default consent rule for a page without `data-web-key`. Consent is needed in the\nEEA, the UK and Switzerland, and not elsewhere or when the region isn't known (the server SDKs' rule).",
+        "required": [
+          "livemode"
+        ]
       },
       "WebUrlGoal": {
         "properties": {
@@ -195413,6 +195605,19 @@
             "default": null,
             "description": "The web key, if not in the header",
             "title": "Web Key"
+          },
+          "consent": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Consent"
           }
         },
         "required": [
