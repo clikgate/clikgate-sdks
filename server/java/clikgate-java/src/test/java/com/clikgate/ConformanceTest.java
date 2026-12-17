@@ -694,6 +694,8 @@ class ConformanceTest {
         return ev.asFlowStepFailure();
       case "flow_action":
         return ev.asFlowAction();
+      case "uninstall_check_request":
+        return ev.asUninstallCheckRequest();
       default:
         throw new IllegalStateException("runner: unknown accessor " + as);
     }
@@ -928,6 +930,56 @@ class ConformanceTest {
           com.clikgate.model.WebhookEvent ev = Webhooks.verify(bytes(a.get("raw_body")), (String) a.get("header"), (String) a.get("secret"), ((Number) a.get("tolerance")).longValue(), ((Number) a.get("now")).longValue());
           return webhookAs(ev, str(a, p, "as"));
         }
+      case "installations.report_uninstalled":
+        return client.installations().reportUninstalled((String) a.get("installation_id"), pushParams(a), ro);
+      case "installations.report_still_installed":
+        return client.installations().reportStillInstalled((String) a.get("installation_id"), pushParams(a), ro);
+      case "installations.report_no_push_token":
+        return client.installations().reportNoPushToken((String) a.get("installation_id"), pushParams(a), ro);
+      case "installations.report_push_results":
+        {
+          List<PushResult> items = new ArrayList<>();
+          for (Object o : list(a.get("items"))) {
+            Map<String, Object> i = map(o);
+            PushResult.Builder ib = PushResult.builder().appId((String) i.get("app_id")).installationId((String) i.get("installation_id")).result((String) i.get("result"))
+                .provider((String) i.get("provider")).checkRequestId((String) i.get("check_request_id"));
+            Object observed = i.get("observed_at");
+            if (observed instanceof Instant) ib.observedAt((Instant) observed);
+            else if (observed != null) ib.observedAt(String.valueOf(observed));
+            items.add(ib.build());
+          }
+          return client.installations().reportPushResults(items, ro);
+        }
+      case "installations.get_check_request":
+        return client.installations().getCheckRequest((String) a.get("request_id"), ro);
+      case "installations.push_result_from_apns":
+        {
+          int status = ((Number) a.get("status")).intValue();
+          Object body = a.get("body");
+          String value = body instanceof Map ? Installations.pushResultFromApns(status, map(body)) : body instanceof byte[] ? Installations.pushResultFromApns(status, (byte[]) body) : Installations.pushResultFromApns(status, (String) body);
+          return Collections.singletonMap("value", value);
+        }
+      case "installations.push_result_from_fcm":
+        {
+          Object error = a.get("error");
+          return Collections.singletonMap("value", error instanceof Map ? Installations.pushResultFromFcm(map(error)) : Installations.pushResultFromFcm((String) error));
+        }
+      case "carts.report_events":
+        {
+          ReportCartEventsParams.Builder cb = ReportCartEventsParams.builder().customerId((String) a.get("customer_id")).clickId((String) a.get("click_id"));
+          if (a.get("consent") != null) cb.consent(map(a.get("consent")));
+          for (Object o : list(a.get("events"))) {
+            Map<String, Object> e = map(o);
+            CartEvent.Builder eb = CartEvent.builder().eventId((String) e.get("event_id")).type((String) e.get("type")).productId((String) e.get("product_id"))
+                .quantity(intOrNull(e.get("quantity"))).currency((String) e.get("currency"));
+            if (e.get("unit_amount_minor") != null) eb.unitAmountMinor(((Number) e.get("unit_amount_minor")).longValue());
+            Object occurred = e.get("occurred_at");
+            if (occurred instanceof Instant) eb.occurredAt((Instant) occurred);
+            else if (occurred != null) eb.occurredAt(String.valueOf(occurred));
+            cb.event(eb.build());
+          }
+          return client.carts().reportEvents(cb.build(), ro);
+        }
       case "webhooks.event_types":
         {
           List<String> all = new ArrayList<>(com.clikgate.model.EventType.ALL);
@@ -937,6 +989,14 @@ class ConformanceTest {
       default:
         return flowStep(client, call, a, ro);
     }
+  }
+
+  private static ReportPushResultParams pushParams(Map<String, Object> a) {
+    ReportPushResultParams.Builder b = ReportPushResultParams.builder().appId((String) a.get("app_id")).provider((String) a.get("provider")).checkRequestId((String) a.get("check_request_id"));
+    Object observed = a.get("observed_at");
+    if (observed instanceof Instant) b.observedAt((Instant) observed);
+    else if (observed != null) b.observedAt(String.valueOf(observed));
+    return b.build();
   }
 
   private static ListFlowsParams flowQuery(Map<String, Object> q) {

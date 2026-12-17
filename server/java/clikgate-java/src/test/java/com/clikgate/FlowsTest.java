@@ -265,7 +265,7 @@ class FlowsTest {
     assertNull(failed.asFlowEntry());
     assertNull(event(EventType.SEGMENT_ENTERED, "{}").asFlowEntry());
     assertNull(failed.asFlowAction());
-    assertEquals(109, EventType.ALL.size());
+    assertEquals(110, EventType.ALL.size());
     assertTrue(EventType.ALL.containsAll(Arrays.asList("flow.action", "flow.converted", "flow.entered", "flow.exited", "flow.step_failed")));
   }
 

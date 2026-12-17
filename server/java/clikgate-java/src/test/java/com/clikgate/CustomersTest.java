@@ -187,7 +187,7 @@ class CustomersTest {
     assertNull(event("segment.recounted", "{\"object\":\"segment\"}").asSegmentMembership());
     assertNull(event(EventType.CUSTOMER_STATUS_CHANGED, "\"nope\"").asCustomerStatusChange());
     assertTrue(EventType.ALL.contains("inapp_message.published"));
-    assertEquals(109, EventType.ALL.size());
+    assertEquals(110, EventType.ALL.size());
   }
 
   @Test

@@ -71,6 +71,8 @@ public final class Clikgate implements AutoCloseable {
   private final DiscountCodeLists discountCodeLists;
   private final CustomerImports customerImports;
   private final Installs installs;
+  private final Installations installations;
+  private final Carts carts;
   private final Codes codes;
   private final ClickIds clickIds;
   private final ApiClient api;
@@ -184,6 +186,8 @@ public final class Clikgate implements AutoCloseable {
     this.discountCodeLists = new DiscountCodeLists(core);
     this.customerImports = new CustomerImports(core);
     this.installs = new Installs(core);
+    this.installations = new Installations(core);
+    this.carts = new Carts(core);
     this.codes = new Codes(core);
     Core c = core;
     this.clickIds =
@@ -325,6 +329,20 @@ public final class Clikgate implements AutoCloseable {
   /** App installs: {@code getByCustomer} and {@code getByInstallation}. */
   public Installs installs() {
     return installs;
+  }
+
+  /**
+   * Uninstalls reported by your server: {@code reportUninstalled}, {@code reportStillInstalled},
+   * {@code reportNoPushToken}, {@code reportPushResults} and {@code getCheckRequest}. The provider helpers are static:
+   * {@link Installations#pushResultFromApns} and {@link Installations#pushResultFromFcm}.
+   */
+  public Installations installations() {
+    return installations;
+  }
+
+  /** Cart events from your server: {@code reportEvents}. */
+  public Carts carts() {
+    return carts;
   }
 
   /** Offline codes: {@code redeem}. */

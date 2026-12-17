@@ -10,7 +10,7 @@ import org.jspecify.annotations.Nullable;
  * typed with {@link #asReferral()}, {@link #asReferrer()}, {@link #asGoalEvent()}, {@link #asInstall()},
  * {@link #asPayment()}, {@link #asConversion()}, {@link #asDeviceChange()}, {@link #asAlreadyReferred()},
  * {@link #asCustomerStatusChange()}, {@link #asSegmentMembership()}, {@link #asFlowEntry()}, {@link #asFlowConversion()}
- * {@link #asFlowStepFailure()} or {@link #asFlowAction()}. Each one returns null when the event's
+ * {@link #asFlowStepFailure()}, {@link #asFlowAction()} or {@link #asUninstallCheckRequest()}. Each one returns null when the event's
  * type belongs to another family (or {@code data.object} isn't an object), never a wrong object.
  *
  * <pre>{@code
@@ -187,6 +187,18 @@ public final class WebhookEvent extends WireObject {
       return null;
     }
     return typed(EventType.FLOW_ACTION, FlowAction::new);
+  }
+
+  /**
+   * The request of an {@code installation.uninstall_check_requested} event: installations for your server to check
+   * with its own silent push (installation IDs only, never device tokens or customer IDs). Answer each one with the
+   * request's ID as the check request ID before {@code respond_by}. Null for any other event type.
+   */
+  public @Nullable UninstallCheckRequest asUninstallCheckRequest() {
+    if (!EventType.INSTALLATION_UNINSTALL_CHECK_REQUESTED.equals(getType())) {
+      return null;
+    }
+    return typed(EventType.INSTALLATION_UNINSTALL_CHECK_REQUESTED, UninstallCheckRequest::new);
   }
 
   private <T> @Nullable T typed(String prefix, Function<Map<String, ?>, T> make) {

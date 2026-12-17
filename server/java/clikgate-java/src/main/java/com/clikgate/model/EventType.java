@@ -91,6 +91,12 @@ public final class EventType {
   /** {@code install.uninstall_reverted} */
   public static final String INSTALL_UNINSTALL_REVERTED = "install.uninstall_reverted";
 
+  /**
+   * {@code installation.uninstall_check_requested}: installations for your server to check with its own silent push
+   * ({@link WebhookEvent#asUninstallCheckRequest()}).
+   */
+  public static final String INSTALLATION_UNINSTALL_CHECK_REQUESTED = "installation.uninstall_check_requested";
+
   /** {@code person.device_changed} */
   public static final String PERSON_DEVICE_CHANGED = "person.device_changed";
 
@@ -377,6 +383,7 @@ public final class EventType {
                   INSTALL_ATTRIBUTION_UPDATED,
                   INSTALL_UNINSTALLED,
                   INSTALL_UNINSTALL_REVERTED,
+                  INSTALLATION_UNINSTALL_CHECK_REQUESTED,
                   PERSON_DEVICE_CHANGED,
                   APP_REENGAGED,
                   APP_PUSH_CREDENTIALS_INVALID,
