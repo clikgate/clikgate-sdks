@@ -287,7 +287,67 @@ public class FlowsTests
         var failed = Event(EventType.FLOW_STEP_FAILED, "{\"object\":\"flow_step_result\",\"step_type\":\"webhook\",\"attempts\":3}");
         Assert.Equal(3, failed.AsFlowStepFailure()!.Attempts);
         Assert.Null(failed.AsFlowEntry());
+        Assert.Null(failed.AsFlowAction());
         Assert.Contains(EventType.FLOW_STEP_FAILED, EventType.All);
-        Assert.Equal(108, EventType.All.Count);
+        Assert.Contains(EventType.FLOW_ACTION, EventType.All);
+        Assert.Equal("flow.action", EventType.FLOW_ACTION);
+        Assert.Equal(109, EventType.All.Count);
+    }
+
+    [Fact]
+    public void FlowActionIsTypedAndKeepsDetailsAsGiven()
+    {
+        static WebhookEvent Event(string type, string obj) => new(JsonNode.Parse("{\"id\":\"evt_1\",\"type\":\"" + type + "\",\"data\":{\"object\":" + obj + "}}") as JsonObject);
+        var action = Event(EventType.FLOW_ACTION, "{\"object\":\"flow_action\",\"event_name\":\"loan_due\",\"flow_id\":\"flw_1\",\"step_id\":\"stp_tell_1\",\"entry_id\":\"fle_1\",\"details\":{\"amount\":\"5000\",\"nested\":{\"code\":\"SAVE10\"}},\"in_quiet_hours\":true,\"test\":false,\"customer_id\":\"CUS-77-secret\",\"livemode\":true,\"later_field\":1}");
+        var a = action.AsFlowAction()!;
+        Assert.Equal(("loan_due", "flw_1", "stp_tell_1", "fle_1"), (a.EventName, a.FlowId, a.StepId, a.EntryId));
+        Assert.True(Same("{\"amount\":\"5000\",\"nested\":{\"code\":\"SAVE10\"}}", a.Details!.ToJsonString()));
+        Assert.Equal((true, false, "CUS-77-secret", (bool?)true), (a.InQuietHours, a.Test, a.CustomerId, a.Livemode));
+        Assert.Equal(1, a.Raw["later_field"]!.GetValue<int>());
+        Assert.Null(action.AsFlowEntry());
+        Assert.Null(action.AsFlowStepFailure());
+        var test = Event(EventType.FLOW_ACTION, "{\"object\":\"flow_action\",\"event_name\":null,\"details\":{},\"in_quiet_hours\":false,\"test\":true}").AsFlowAction()!;
+        Assert.Null(test.EventName);
+        Assert.Null(test.CustomerId);
+        Assert.True(test.Test);
+        Assert.Empty(test.Details!);
+        Assert.Null(Event(EventType.FLOW_ENTERED, "{\"object\":\"flow_entry\"}").AsFlowAction());
+    }
+
+    [Fact]
+    public async Task WebsiteMessagesSendQAndReadTypedVersionsAndChecks()
+    {
+        var s = new Scripted()
+            .Then(200, "{\"object\":\"list\",\"data\":[{\"object\":\"website_message\",\"id\":\"iam_1\"}],\"has_more\":true,\"next_cursor\":\"cur_2\"}")
+            .Then(200, "{\"object\":\"list\",\"data\":[{\"object\":\"website_message\",\"id\":\"iam_2\"}],\"has_more\":false,\"next_cursor\":null}")
+            .Then(200, "{\"object\":\"list\",\"data\":[],\"has_more\":false,\"next_cursor\":null}")
+            .Then(200, "{\"object\":\"list\",\"data\":[{\"object\":\"website_message_version\",\"id\":\"iav_1\",\"message_id\":\"iam_1\",\"version\":3,\"snapshot\":{\"format\":\"top_bar\"},\"published_by\":\"usr_1\",\"approved_by\":null,\"created_at\":\"2026-12-05T10:00:00Z\",\"livemode\":false}]}")
+            .Then(200, "{\"object\":\"website_message_checks\",\"ready\":false,\"approval_required\":true,\"problems\":[{\"path\":\"content.en.headline\",\"code\":\"placeholder_unfilled\",\"severity\":\"error\",\"message\":\"Fill in {{amount}}.\"},{\"path\":\"translations.fr\",\"code\":\"translation_missing\",\"severity\":\"warning\",\"message\":\"French has no headline.\"}],\"language_summary\":\"English, French\",\"livemode\":false}");
+        using var c = Client(s);
+        var ids = new List<string?>();
+        await foreach (var m in c.WebsiteMessages.ListAsync(new ListWebsiteMessagesParams { Status = "live", Q = "Spring Sale" }))
+        {
+            ids.Add(m.Id);
+        }
+        Assert.Equal(["iam_1", "iam_2"], ids.ToArray());
+        await c.WebsiteMessages.ListPageAsync(new ListWebsiteMessagesParams { Q = "50%_off", Limit = 5 });
+        Assert.Equal("?status=live&q=Spring%20Sale", s.Requests[0].Request.RequestUri!.Query);
+        Assert.Equal("?status=live&q=Spring%20Sale&starting_after=cur_2", s.Requests[1].Request.RequestUri!.Query);
+        Assert.Equal("?q=50%25_off&limit=5", s.Requests[2].Request.RequestUri!.Query);
+
+        var versions = await c.WebsiteMessages.VersionsAsync("iam_1");
+        var v = versions.Data.Single();
+        Assert.Equal(("iav_1", "iam_1", (int?)3, "usr_1"), (v.Id, v.MessageId, v.Version, v.PublishedBy));
+        Assert.Null(v.ApprovedBy);
+        Assert.Equal("top_bar", v.Snapshot!["format"]!.GetValue<string>());
+        Assert.NotNull(v.CreatedAt);
+        Assert.Equal("website_message_version", v.Raw["object"]!.GetValue<string>());
+
+        var checks = await c.WebsiteMessages.ChecksAsync("iam_1");
+        Assert.Equal((false, true, "English, French", (bool?)false), (checks.Ready, checks.ApprovalRequired, checks.LanguageSummary, checks.Livemode));
+        Assert.Equal(["content.en.headline", "translations.fr"], checks.Problems.Select(p => p.Path).ToArray());
+        Assert.Equal(("placeholder_unfilled", "error", "Fill in {{amount}}."), (checks.Problems[0].Code, checks.Problems[0].Severity, checks.Problems[0].Message));
+        Assert.Equal("warning", checks.Problems[1].Severity);
+        Assert.Equal(["/v1/website-messages/iam_1/versions", "/v1/website-messages/iam_1/checks"], s.Requests.Skip(3).Select(r => r.Request.RequestUri!.AbsolutePath).ToArray());
     }
 }

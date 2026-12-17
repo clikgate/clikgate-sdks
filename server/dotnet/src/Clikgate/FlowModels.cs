@@ -1114,27 +1114,63 @@ public sealed record WebsiteMessagePage : WireRecord
     public override int GetHashCode() => base.GetHashCode();
 }
 
-/// <summary>A website message's versions (not paged), as maps.</summary>
-public sealed record MessageVersionList : WireRecord
+/// <summary>A website message's published versions (<c>object: "list"</c>, not paged).</summary>
+public sealed record WebsiteMessageVersionList : WireRecord
 {
     /// <summary>Wraps the list.</summary>
-    public MessageVersionList(JsonObject? raw)
-        : base(raw)
-    {
-    }
+    public WebsiteMessageVersionList(JsonObject? raw)
+        : base(raw) => Data = Objects("data", o => new WebsiteMessageVersion(o));
 
-    /// <summary>The versions, as in-app messages show them.</summary>
-    public IReadOnlyList<JsonObject> Data => Maps("data");
+    /// <summary>The versions.</summary>
+    public IReadOnlyList<WebsiteMessageVersion> Data { get; }
+
+    /// <inheritdoc/>
+    public bool Equals(WebsiteMessageVersionList? other) => base.Equals(other);
+
+    /// <inheritdoc/>
+    public override int GetHashCode() => base.GetHashCode();
 }
 
-/// <summary>What stands in the way of publishing a website message (<c>object: "inapp_publish_checks"</c>).</summary>
-public sealed record PublishChecks : WireRecord
+/// <summary>One published version of a website message (<c>object: "website_message_version"</c>).</summary>
+public sealed record WebsiteMessageVersion : WireRecord
 {
     /// <summary>Wraps the object.</summary>
-    public PublishChecks(JsonObject? raw)
+    public WebsiteMessageVersion(JsonObject? raw)
         : base(raw)
     {
     }
+
+    /// <summary>The version (<c>iav_…</c>).</summary>
+    public string? Id => Str("id");
+
+    /// <summary>The website message.</summary>
+    public string? MessageId => Str("message_id");
+
+    /// <summary>The version number.</summary>
+    public int? Version => Int("version");
+
+    /// <summary>The message as it was published.</summary>
+    public JsonObject? Snapshot => Map("snapshot");
+
+    /// <summary>Who published it.</summary>
+    public string? PublishedBy => Str("published_by");
+
+    /// <summary>Who approved it, or null.</summary>
+    public string? ApprovedBy => Str("approved_by");
+
+    /// <summary>When it was published.</summary>
+    public DateTimeOffset? CreatedAt => Time("created_at");
+
+    /// <summary>True in live mode.</summary>
+    public bool? Livemode => Bool("livemode");
+}
+
+/// <summary>What stands in the way of publishing a website message (<c>object: "website_message_checks"</c>).</summary>
+public sealed record WebsiteMessageChecks : WireRecord
+{
+    /// <summary>Wraps the object.</summary>
+    public WebsiteMessageChecks(JsonObject? raw)
+        : base(raw) => Problems = Objects("problems", o => new WebsiteMessageProblem(o));
 
     /// <summary>True when it can be published.</summary>
     public bool Ready => Bool("ready") ?? false;
@@ -1142,17 +1178,42 @@ public sealed record PublishChecks : WireRecord
     /// <summary>True when publishing needs an approval.</summary>
     public bool ApprovalRequired => Bool("approval_required") ?? false;
 
-    /// <summary>The problems (<c>code</c>, <c>severity</c>, <c>message</c>, …).</summary>
-    public IReadOnlyList<JsonObject> Problems => Maps("problems");
+    /// <summary>The problems; errors block publishing, warnings don't.</summary>
+    public IReadOnlyList<WebsiteMessageProblem> Problems { get; }
 
     /// <summary>The translations' state.</summary>
-    public JsonNode? LanguageSummary => Raw["language_summary"];
-
-    /// <summary>True when an admin may publish anyway.</summary>
-    public bool AdminCanOverride => Bool("admin_can_override") ?? false;
+    public string? LanguageSummary => Str("language_summary");
 
     /// <summary>True in live mode.</summary>
     public bool? Livemode => Bool("livemode");
+
+    /// <inheritdoc/>
+    public bool Equals(WebsiteMessageChecks? other) => base.Equals(other);
+
+    /// <inheritdoc/>
+    public override int GetHashCode() => base.GetHashCode();
+}
+
+/// <summary>One problem found by <see cref="WebsiteMessages.ChecksAsync"/>.</summary>
+public sealed record WebsiteMessageProblem : WireRecord
+{
+    /// <summary>Wraps the object.</summary>
+    public WebsiteMessageProblem(JsonObject? raw)
+        : base(raw)
+    {
+    }
+
+    /// <summary>Where the problem is (for example <c>content.en.headline</c>).</summary>
+    public string? Path => Str("path");
+
+    /// <summary>The problem's code.</summary>
+    public string? Code => Str("code");
+
+    /// <summary>The words to show.</summary>
+    public string? Message => Str("message");
+
+    /// <summary><c>error</c> (blocks publishing) or <c>warning</c>.</summary>
+    public string? Severity => Str("severity");
 }
 
 /// <summary>A website message's results (<c>object: "website_message_results"</c>).</summary>
@@ -1625,6 +1686,46 @@ public sealed record FlowStepFailure : WireRecord
     public int? Attempts => Int("attempts");
 
     /// <summary>Your customer ID, or null.</summary>
+    public string? CustomerId => Str("customer_id");
+
+    /// <summary>True in live mode.</summary>
+    public bool? Livemode => Bool("livemode");
+}
+
+/// <summary>
+/// What a flow's "Tell your server" step sends (<c>object: "flow_action"</c>), from a <c>flow.action</c> webhook.
+/// <see cref="Details"/> and <see cref="CustomerId"/> are personal data: don't log them.
+/// </summary>
+public sealed record FlowAction : WireRecord
+{
+    /// <summary>Wraps the object.</summary>
+    public FlowAction(JsonObject? raw)
+        : base(raw)
+    {
+    }
+
+    /// <summary>The name the step gives the request, or null.</summary>
+    public string? EventName => Str("event_name");
+
+    /// <summary>The flow.</summary>
+    public string? FlowId => Str("flow_id");
+
+    /// <summary>The step.</summary>
+    public string? StepId => Str("step_id");
+
+    /// <summary>The entry (<c>fle_…</c>).</summary>
+    public string? EntryId => Str("entry_id");
+
+    /// <summary>The values the step sends, as given.</summary>
+    public JsonObject? Details => Map("details");
+
+    /// <summary>True when sent during the person's quiet hours.</summary>
+    public bool InQuietHours => Bool("in_quiet_hours") ?? false;
+
+    /// <summary>True when sent from a test-mode flow.</summary>
+    public bool Test => Bool("test") ?? false;
+
+    /// <summary>Your customer ID; null when the person isn't an identified customer, and in private mode.</summary>
     public string? CustomerId => Str("customer_id");
 
     /// <summary>True in live mode.</summary>

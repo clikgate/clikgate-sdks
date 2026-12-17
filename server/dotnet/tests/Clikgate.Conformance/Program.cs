@@ -251,6 +251,7 @@ internal static class Program
         Referral rl => ReferralWire(rl),
         ReferralProgram rp => ProgramWire(rp),
         Page<Referral> pr => PageWire(pr.Raw, pr.Data),
+        FlowAction fa => FlowActionWire(fa),
         WireObject w => w.Raw.DeepClone(),
         WireRecord w => w.Raw.DeepClone(),
         IEnumerable<WireRecord> list => new JsonArray(list.Select(Canonical).ToArray()),
@@ -258,6 +259,15 @@ internal static class Program
         JsonNode n => n,
         _ => Json.ToNode(r),
     };
+
+    /// <summary>The flow action as wire JSON, with its nullable fields as the typed model reads them (null when absent).</summary>
+    private static JsonObject FlowActionWire(FlowAction a)
+    {
+        var o = (JsonObject)a.Raw.DeepClone();
+        o["event_name"] = a.EventName;
+        o["customer_id"] = a.CustomerId;
+        return o;
+    }
 
     private static JsonObject WithCreated(Referrer r)
     {
@@ -431,6 +441,7 @@ internal static class Program
         "flow_entry" => ev.AsFlowEntry(),
         "flow_conversion" => ev.AsFlowConversion(),
         "flow_step_failure" => ev.AsFlowStepFailure(),
+        "flow_action" => ev.AsFlowAction(),
         _ => throw new InvalidOperationException("runner: unknown accessor " + accessor),
     };
 
@@ -456,6 +467,7 @@ internal static class Program
     private static ListWebsiteMessagesParams MessageList(Dictionary<string, object?> p) => new()
     {
         Status = Str(p, "status"),
+        Q = Str(p, "q"),
         Limit = IntOf(p, "limit"),
         StartingAfter = Str(p, "starting_after"),
         EndingBefore = Str(p, "ending_before"),

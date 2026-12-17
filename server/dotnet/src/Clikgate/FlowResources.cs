@@ -235,11 +235,14 @@ public sealed record FlowExportParams : ReportPeriod
 }
 
 /// <summary>The filters of <see cref="WebsiteMessages.ListAsync"/> and <see cref="WebsiteMessages.ListPageAsync"/>.</summary>
-/// <example><code>new ListWebsiteMessagesParams { Status = "live", Limit = 50 }</code></example>
+/// <example><code>new ListWebsiteMessagesParams { Status = "live", Q = "spring", Limit = 50 }</code></example>
 public sealed record ListWebsiteMessagesParams
 {
     /// <summary><c>draft</c>, <c>waiting_for_approval</c>, <c>scheduled</c>, <c>live</c>, <c>paused</c>, <c>ended</c> or <c>archived</c>.</summary>
     public string? Status { get; init; }
+
+    /// <summary>Messages whose name contains this text, in any case (1 to 100 characters; <c>%</c> and <c>_</c> are plain characters).</summary>
+    public string? Q { get; init; }
 
     /// <summary>1-100 per page (default 25).</summary>
     public int? Limit { get; init; }
@@ -254,6 +257,7 @@ public sealed record ListWebsiteMessagesParams
     {
         var q = new Dictionary<string, object?>();
         FlowWire.Put(q, "status", Status);
+        FlowWire.Put(q, "q", Q);
         FlowWire.Put(q, "limit", Limit);
         FlowWire.Put(q, "starting_after", startingAfter);
         if (endingBefore)
@@ -802,14 +806,14 @@ public sealed class WebsiteMessages
     public Task<WebsiteMessage> ArchiveAsync(string messageId, RequestOptions? requestOptions = null, CancellationToken cancellationToken = default) =>
         MessageAsync(new ApiRequest("DELETE", PathOf(messageId)).With(requestOptions), cancellationToken);
 
-    /// <summary>Every version of a website message (as maps).</summary>
+    /// <summary>Every published version of a website message, each with its snapshot.</summary>
     /// <example><code>var versions = await clikgate.WebsiteMessages.VersionsAsync("iam_01J…");</code></example>
-    public async Task<MessageVersionList> VersionsAsync(string messageId, RequestOptions? requestOptions = null, CancellationToken cancellationToken = default) =>
+    public async Task<WebsiteMessageVersionList> VersionsAsync(string messageId, RequestOptions? requestOptions = null, CancellationToken cancellationToken = default) =>
         new(await CallAsync(new ApiRequest("GET", PathOf(messageId) + "/versions").With(requestOptions), cancellationToken).ConfigureAwait(false));
 
-    /// <summary>What stands in the way of publishing.</summary>
+    /// <summary>What stands in the way of publishing (errors block it; warnings don't).</summary>
     /// <example><code>var checks = await clikgate.WebsiteMessages.ChecksAsync("iam_01J…");</code></example>
-    public async Task<PublishChecks> ChecksAsync(string messageId, RequestOptions? requestOptions = null, CancellationToken cancellationToken = default) =>
+    public async Task<WebsiteMessageChecks> ChecksAsync(string messageId, RequestOptions? requestOptions = null, CancellationToken cancellationToken = default) =>
         new(await CallAsync(new ApiRequest("GET", PathOf(messageId) + "/checks").With(requestOptions), cancellationToken).ConfigureAwait(false));
 
     /// <summary>Publishes (or asks for approval when your organisation needs one).</summary>

@@ -347,7 +347,7 @@ app.MapPost("/webhooks/clikgate", async (HttpRequest req) =>
 
 - `GetOrCreateReferrerAsync(programId, customerId, ct)` is the short form of `GetOrCreateReferrerAsync(programId, new GetOrCreateReferrerParams { CustomerId = …, DisplayName = …, ExternalCode = …, Code = … })`. `referrer.Created` is true when this call created it.
 - `Code` gives a new referrer your own referral code instead of one Clikgate makes up: 3-32 characters of letters, digits, `_` or `-`, stored as you send it. It must be unique across your organisation (ignoring case), among referrers and link codes. It applies only when the referrer is created: an existing referrer keeps their code. The API answers `409 code_taken` (`ConflictException`), `422 invalid_code`, or `422 reserved_link_ending` when it ends in a hyphen and one letter, which is kept for share links (both `InvalidRequestException`). `ExternalCode` (your own code, 2-64 characters) can also be changed later with `UpdateReferrerAsync`.
-- `AsReferral()`, `AsReferrer()`, `AsGoalEvent()`, `AsInstall()`, `AsPayment()`, `AsConversion()`, `AsDeviceChange()`, `AsAlreadyReferred()` (`referral.already_referred`: the attempt's IDs and the referral and programme that got the credit), `AsCustomerStatusChange()` (`customer.status_changed`), `AsSegmentMembership()` (`segment.entered`, `segment.left`), `AsFlowEntry()` (`flow.entered`, `flow.exited`), `AsFlowConversion()` (`flow.converted`) and `AsFlowStepFailure()` (`flow.step_failed`) read `data.object` typed. Like the `as` operator, each returns null when the event belongs to another family. `EventType` members are `const string`s, so they also work in `switch`.
+- `AsReferral()`, `AsReferrer()`, `AsGoalEvent()`, `AsInstall()`, `AsPayment()`, `AsConversion()`, `AsDeviceChange()`, `AsAlreadyReferred()` (`referral.already_referred`: the attempt's IDs and the referral and programme that got the credit), `AsCustomerStatusChange()` (`customer.status_changed`), `AsSegmentMembership()` (`segment.entered`, `segment.left`), `AsFlowEntry()` (`flow.entered`, `flow.exited`), `AsFlowConversion()` (`flow.converted`), `AsFlowStepFailure()` (`flow.step_failed`) and `AsFlowAction()` (`flow.action`) read `data.object` typed. Like the `as` operator, each returns null when the event belongs to another family. `EventType` members are `const string`s, so they also work in `switch`.
 - Money in responses: `AmountMinor` stays the wire's minor units, and `Amount` is the same amount as an exact `decimal` in normal units (`50000` NGN is `500.00`, `1500` JPY is `1500`).
 - The new results are records: two results with the same JSON are equal, and `Raw` keeps every field.
 
@@ -584,10 +584,18 @@ var progress = await clikgate.CustomerImports.GetAsync(import.Id!);   // Status,
   `plan_required`; `ConflictException` with `flow_not_live`, `flow_not_manual`, `flow_not_paused`, `live_flow_limit`
   or `not_waiting_for_approval`; `InvalidRequestException` with `people_missing`, `period_invalid`,
   `period_too_long`, `too_many_codes` or `attribute_not_allowed`.
+- **Website messages:** `ListWebsiteMessagesParams.Q` finds messages whose name contains the text, in any case.
+  `VersionsAsync` gives a `WebsiteMessageVersionList` of `WebsiteMessageVersion` (`Version`, `Snapshot`,
+  `PublishedBy`, `ApprovedBy`, `CreatedAt`); `ChecksAsync` gives `WebsiteMessageChecks` (`Ready`, `ApprovalRequired`,
+  `LanguageSummary`, `Problems` of `WebsiteMessageProblem`: `Path`, `Code`, `Message`, `Severity` `error` or
+  `warning`; errors block publishing).
 - Webhooks: `ev.AsFlowEntry()` (`flow.entered`, `flow.exited`: `ExitReason` and `EndedAt` on `flow.exited`, `Control`
-  on `flow.entered`), `ev.AsFlowConversion()` (`flow.converted`) and `ev.AsFlowStepFailure()` (`flow.step_failed`).
-  `CustomerId` is null for people Clikgate doesn't know by customer ID, and in private mode. Test runs of a flow send
-  no events.
+  on `flow.entered`), `ev.AsFlowConversion()` (`flow.converted`), `ev.AsFlowStepFailure()` (`flow.step_failed`) and
+  `ev.AsFlowAction()` (`flow.action`, what a "Tell your server" step sends: `EventName`, `FlowId`, `StepId`,
+  `EntryId`, `Details` as given, `InQuietHours`, `Test`, `CustomerId`). `flow.action` goes only to the endpoint the
+  step names; answer with a 2xx status, or the flow retries and then sends `flow.step_failed`. Don't log `Details` or
+  `CustomerId`. `CustomerId` is null for people Clikgate doesn't know by customer ID, and in private mode. Test runs of
+  a flow send no events.
 
 ## Links and the rest of the API
 

@@ -342,6 +342,9 @@ public static class EventType
     /// <summary><c>flow.step_failed</c></summary>
     public const string FLOW_STEP_FAILED = "flow.step_failed";
 
+    /// <summary><c>flow.action</c></summary>
+    public const string FLOW_ACTION = "flow.action";
+
     /// <summary>Every type above.</summary>
     public static IReadOnlyCollection<string> All { get; } = new HashSet<string>
     {
@@ -453,5 +456,6 @@ public static class EventType
         FLOW_EXITED,
         FLOW_CONVERTED,
         FLOW_STEP_FAILED,
+        FLOW_ACTION,
     };
 }
