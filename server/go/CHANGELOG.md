@@ -12,6 +12,8 @@ All notable changes to this module. The format follows [Keep a Changelog](https:
 - **Added:** `client.Carts.ReportEvents` (`ReportCartEventsParams` with `CustomerID` or `ClickID`, `Consent` and `[]clikgate.CartEvent`), returning `*CartEventsResult` (`Accepted`, `Duplicates`, `Dropped`, `NotStored`). Customer IDs are never logged.
 - **Added:** the webhook event `installation.uninstall_check_requested` (`EventTypeInstallationUninstallCheckRequested`; `EventTypes()` now lists 110 types) and the typed accessor `AsUninstallCheckRequest`. `Install.UninstallSource` is `clikgate_push` or `server_report`.
 - **Added:** error code sentinels `ErrTooManyItems` and `ErrUnknownField`.
+- **Added:** `client.Installations.GetUninstallTracking(ctx, appID)` (`*UninstallTrackingStatus`) and `UpdateUninstallTracking(ctx, appID, clikgate.UpdateUninstallTrackingParams{Enabled, ServerReports, ServerCheckRequests, ClikgatePush})` (`ClikgatePush` is `clikgate.ClikgatePushOn`, `ClikgatePushOff` or `ClikgatePushFollowKeys`; only the settings you set change; returns the stored `*UninstallTrackingSettings`). No setting, or another `ClikgatePush`, is `invalid_argument` before anything is sent.
+- **Added:** an install's `uninstall_source` can also be `clikgate_message_push` (an "unregistered" answer to a flow push Clikgate sent for you).
 - **Changed:** the generated `api` package follows the current public API (uninstall push results, uninstall check requests and server cart events).
 
 ### Flows, website messages, discount code lists and customer imports

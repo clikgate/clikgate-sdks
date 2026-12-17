@@ -907,6 +907,13 @@ if req := event.AsUninstallCheckRequest(); req != nil {
 	}
 }
 check, err := client.Installations.GetCheckRequest(ctx, "ucr_…") // Status, AnsweredCount and each answer
+
+// Turn the routes on or off for one app (only what you set changes), and see what arrived
+_, err = client.Installations.UpdateUninstallTracking(ctx, appID, clikgate.UpdateUninstallTrackingParams{
+	Enabled: clikgate.Bool(true), ServerReports: clikgate.Bool(true), ServerCheckRequests: clikgate.Bool(true),
+	ClikgatePush: clikgate.ClikgatePushOff,
+})
+tracking, err := client.Installations.GetUninstallTracking(ctx, appID) // Routes, LastReportAt, AnswerRate7d
 ```
 
 - `ReportUninstalled`, `ReportStillInstalled` and `ReportNoPushToken` (`ReportPushResultParams`: `AppID`,

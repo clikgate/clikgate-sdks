@@ -9,6 +9,14 @@ import (
 	clikgate "github.com/clikgate/clikgate-go"
 )
 
+// optBoolArg reads an optional boolean (nil when absent or null).
+func optBoolArg(a map[string]any, k string) *bool {
+	if v, ok := a[k].(bool); ok {
+		return clikgate.Bool(v)
+	}
+	return nil
+}
+
 // pushItemsArg reads report_push_results items (wire maps) into PushResultItems.
 func pushItemsArg(v any) ([]clikgate.PushResultItem, error) {
 	list, _ := v.([]any)
@@ -81,6 +89,13 @@ func (r *caseRun) uninstallStep(ctx context.Context, call string, a map[string]a
 		result, err = model(in.ReportPushResults(ctx, items, ro...))
 	case "installations.get_check_request":
 		result, err = model(in.GetCheckRequest(ctx, str(a, "request_id"), ro...))
+	case "installations.get_uninstall_tracking":
+		result, err = model(in.GetUninstallTracking(ctx, str(a, "app_id"), ro...))
+	case "installations.update_uninstall_tracking":
+		result, err = model(in.UpdateUninstallTracking(ctx, str(a, "app_id"), clikgate.UpdateUninstallTrackingParams{
+			Enabled: optBoolArg(a, "enabled"), ServerReports: optBoolArg(a, "server_reports"),
+			ServerCheckRequests: optBoolArg(a, "server_check_requests"), ClikgatePush: str(a, "clikgate_push"),
+		}, ro...))
 	case "installations.push_result_from_apns":
 		result = map[string]any{"value": clikgate.PushResultFromAPNs(intArg(a, "status"), a["body"])}
 	case "installations.push_result_from_fcm":

@@ -2425,6 +2425,8 @@ ID with the token.
 | `installations.report_no_push_token(installation_id, {app_id, observed_at?, check_request_id?})` | the same, `result: "no_push_token"` | `PushResultOutcome` |
 | `installations.report_push_results(items)` | `POST /v1/installations/push-results` `{results: items}` | `PushResults` |
 | `installations.get_check_request(request_id)` | `GET /v1/uninstall-check-requests/{request_id}` | `UninstallCheckRequest` (with `status` and the answers) |
+| `installations.get_uninstall_tracking(app_id)` | `GET /v1/apps/{app_id}/uninstall-tracking` | `UninstallTrackingStatus` |
+| `installations.update_uninstall_tracking(app_id, {enabled?, server_reports?, server_check_requests?, clikgate_push?})` | `PATCH /v1/apps/{app_id}/sdk-settings` `{uninstall_tracking: {enabled?, routes?: {server_reports?, server_check_requests?, clikgate_push?}}}` | `UninstallTrackingSettings` (the response's `sdk_settings.uninstall_tracking`) |
 | `installations.push_result_from_apns(status, body?)` | none (local) | `"unregistered"` \| `"delivered"` \| `"other"` |
 | `installations.push_result_from_fcm(error?)` | none (local) | `"unregistered"` \| `"delivered"` \| `"other"` |
 
@@ -2447,6 +2449,24 @@ ID with the token.
   (`403`, `PermissionError`). One bad item never fails the batch: its outcome says what happened.
 - **Never logged:** installation IDs (debug logs show `[redacted]`), check request IDs are allowed. Error messages and
   `on_error` context never contain installation IDs or anything the caller passed in an item.
+
+**Uninstall tracking settings.** `update_uninstall_tracking` turns uninstall tracking and its routes on or off for one
+app (scope `apps:manage`; `get_uninstall_tracking` needs `apps:read`). Only the settings given are sent; `routes` is
+sent only when a route is given. `clikgate_push` is a choice, not a boolean, so every language can say "never
+chosen": `on` (sent `true`), `off` (sent `false`) or `follow_keys` (sent `null`: on while the app has push keys, the
+default). Local checks (`InvalidRequestError`, nothing sent): an empty `app_id` is `invalid_argument` (param `app_id`);
+no setting at all is `invalid_argument` (param `settings`); a `clikgate_push` other than the three values is
+`invalid_argument` (param `clikgate_push`); a non-boolean switch is `invalid_argument` (param its wire name). A
+random idempotency key per call, like every write.
+
+| Language | Example |
+|---|---|
+| Node | `await clikgate.installations.updateUninstallTracking(appId, { enabled: true, serverReports: true, clikgatePush: 'off' })` |
+| Python | `clikgate.installations.update_uninstall_tracking(app_id, enabled=True, server_reports=True, clikgate_push="off")` |
+| PHP | `$clikgate->installations->updateUninstallTracking($appId, ['enabled' => true, 'serverReports' => true, 'clikgatePush' => 'off'])` |
+| Java | `clikgate.installations().updateUninstallTracking(appId, UpdateUninstallTrackingParams.builder().enabled(true).serverReports(true).clikgatePush(UpdateUninstallTrackingParams.CLIKGATE_PUSH_OFF).build())` |
+| .NET | `await clikgate.Installations.UpdateUninstallTrackingAsync(appId, new UpdateUninstallTrackingParams { Enabled = true, ServerReports = true, ClikgatePush = ClikgatePushChoice.Off })` |
+| Go | `client.Installations.UpdateUninstallTracking(ctx, appID, clikgate.UpdateUninstallTrackingParams{Enabled: clikgate.Bool(true), ServerReports: clikgate.Bool(true), ClikgatePush: clikgate.ClikgatePushOff})` |
 
 **`push_result_from_apns(status, body?)`** reads Apple's answer to one push: `status` is the HTTP status (integer),
 `body` the response body (a string, bytes, a parsed map, or null).
@@ -2499,6 +2519,15 @@ or null while waiting)), and from `get_check_request` also `status` (`open` \| `
 `unanswered`), `reason` (`schedule` \| `referral_hold`), `sent_at`, `installations_count`, `answered_count`,
 `livemode`. Fields the webhook doesn't carry are null.
 
+**`UninstallRoutes`**: `server_reports`, `server_check_requests`, `clikgate_push` (in settings `true` \| `false` \|
+null when never chosen; in the status, whether it is on now), and in the status `clikgate_push_choice` (the stored
+choice).
+**`UninstallTrackingSettings`**: `enabled`, `routes` (`UninstallRoutes`); other stored fields are kept.
+**`UninstallTrackingStatus`** (`object: "uninstall_tracking_status"`): `app_id`, `enabled`, `routes`,
+`has_push_credentials`, `webhook_subscribed` (an endpoint names `installation.uninstall_check_requested`),
+`last_report_at`, `last_request_at`, `requests_paused`, `open_requests`, `answer_rate_7d` (null when none were asked),
+`uninstalls_by_source_30d` (a map of source to count), `livemode`.
+
 ### 37.3 Webhook event
 
 `installation.uninstall_check_requested` (section 29): `as_uninstall_check_request()` gives the request
@@ -2508,7 +2537,8 @@ customer IDs. Answer each installation before `respond_by`; installations left u
 are asked again at their next check, and after 3 requests in a row get no answer at all Clikgate stops asking and
 raises an alert.
 
-`install.uninstalled` gains `uninstall_source` (`clikgate_push` \| `server_report`) and the evidence values
+`install.uninstalled` gains `uninstall_source` (`clikgate_push` \| `server_report` \| `clikgate_message_push`, the
+last for an "unregistered" answer to a flow push Clikgate sent for the app) and the evidence values
 `server_apns_unregistered` and `server_fcm_unregistered`. An installation is uninstalled once, whichever route saw it
 first; a later report is `duplicate`.
 
@@ -2522,6 +2552,8 @@ Suite `uninstall_reports`:
 | `installations.report_no_push_token` | `installation_id`, `app_id`, `observed_at?`, `check_request_id?` | the outcome |
 | `installations.report_push_results` | `items` (wire maps) | the results |
 | `installations.get_check_request` | `request_id` | the request |
+| `installations.get_uninstall_tracking` | `app_id` | the status |
+| `installations.update_uninstall_tracking` | `app_id`, `enabled?`, `server_reports?`, `server_check_requests?`, `clikgate_push?` (`on` \| `off` \| `follow_keys`) | the stored settings |
 | `installations.push_result_from_apns` | `status`, `body?` (a string or a map) | `{"value": "<result>"}` |
 | `installations.push_result_from_fcm` | `error?` (a string, a map or null) | `{"value": "<result>"}` |
 
