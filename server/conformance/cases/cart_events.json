@@ -1,0 +1,453 @@
+{
+  "$schema": "../schema/case.schema.json",
+  "suite": "cart_events",
+  "description": "Cart events from the business server (SPEC 38)",
+  "cases": [
+    {
+      "id": "cart_events.report",
+      "description": "reportEvents sends the customer ID and the events as given, with a random idempotency key, and returns the typed result",
+      "responses": [
+        {
+          "status": 200,
+          "json": {
+            "object": "cart_events",
+            "accepted": 2,
+            "duplicates": 0,
+            "dropped": 0,
+            "not_stored": null,
+            "livemode": false
+          },
+          "headers": {
+            "x-request-id": "req_ok"
+          }
+        }
+      ],
+      "steps": [
+        {
+          "call": "carts.report_events",
+          "args": {
+            "customer_id": "CUS-CART-1042",
+            "events": [
+              {
+                "event_id": "cart-7f3a9c21",
+                "type": "add_to_cart",
+                "product_id": "sku_123",
+                "quantity": 2,
+                "unit_amount_minor": 450000,
+                "currency": "NGN",
+                "occurred_at": "2026-10-26T11:30:00Z"
+              },
+              {
+                "event_id": "cart-7f3a9c22",
+                "type": "checkout_started",
+                "product_id": null,
+                "quantity": null,
+                "unit_amount_minor": null,
+                "currency": null,
+                "occurred_at": "2026-10-26T11:30:00Z"
+              }
+            ]
+          },
+          "expect": {
+            "result": {
+              "object": "cart_events",
+              "accepted": 2,
+              "duplicates": 0,
+              "dropped": 0,
+              "not_stored": null
+            }
+          }
+        }
+      ],
+      "expect": {
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/v1/carts/events",
+            "query": {},
+            "headers": {
+              "idempotency-key": {
+                "$uuid4": true
+              }
+            },
+            "json": {
+              "customer_id": "CUS-CART-1042",
+              "events": [
+                {
+                  "event_id": "cart-7f3a9c21",
+                  "type": "add_to_cart",
+                  "product_id": "sku_123",
+                  "quantity": 2,
+                  "unit_amount_minor": 450000,
+                  "currency": "NGN",
+                  "occurred_at": "2026-10-26T11:30:00Z"
+                },
+                {
+                  "event_id": "cart-7f3a9c22",
+                  "type": "checkout_started",
+                  "occurred_at": "2026-10-26T11:30:00Z"
+                }
+              ]
+            }
+          }
+        ],
+        "logs_exclude": [
+          "CUS-CART-1042"
+        ]
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "cart_events.click_id_and_consent",
+      "description": "With a click ID and consent; occurred_at defaults to the SDK clock's now",
+      "responses": [
+        {
+          "status": 200,
+          "json": {
+            "object": "cart_events",
+            "accepted": 1,
+            "duplicates": 0,
+            "dropped": 0,
+            "not_stored": null,
+            "livemode": false
+          },
+          "headers": {
+            "x-request-id": "req_ok"
+          }
+        }
+      ],
+      "steps": [
+        {
+          "call": "carts.report_events",
+          "args": {
+            "click_id": "clk_01JCK8Z9V7Q4M2N6P8R0S2T4W6",
+            "consent": {
+              "analytics": "granted",
+              "attribution": "granted",
+              "ad_user_data": "denied",
+              "ad_personalization": "denied"
+            },
+            "events": [
+              {
+                "event_id": "cart-viewed-001",
+                "type": "cart_viewed"
+              }
+            ]
+          }
+        }
+      ],
+      "expect": {
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/v1/carts/events",
+            "json": {
+              "click_id": "clk_01JCK8Z9V7Q4M2N6P8R0S2T4W6",
+              "consent": {
+                "analytics": "granted",
+                "attribution": "granted",
+                "ad_user_data": "denied",
+                "ad_personalization": "denied"
+              },
+              "events": [
+                {
+                  "event_id": "cart-viewed-001",
+                  "type": "cart_viewed",
+                  "occurred_at": "2026-10-26T12:00:00Z"
+                }
+              ]
+            }
+          }
+        ]
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "cart_events.not_stored",
+      "description": "not_stored is returned as a string; a value this SDK release does not know parses (SPEC 23.3)",
+      "responses": [
+        {
+          "status": 200,
+          "json": {
+            "object": "cart_events",
+            "accepted": 0,
+            "duplicates": 0,
+            "dropped": 0,
+            "not_stored": "consent_denied",
+            "livemode": false
+          },
+          "headers": {
+            "x-request-id": "req_ok"
+          }
+        },
+        {
+          "status": 200,
+          "json": {
+            "object": "cart_events",
+            "accepted": 0,
+            "duplicates": 0,
+            "dropped": 0,
+            "not_stored": "paused_for_review",
+            "livemode": false
+          },
+          "headers": {
+            "x-request-id": "req_ok"
+          }
+        }
+      ],
+      "steps": [
+        {
+          "call": "carts.report_events",
+          "args": {
+            "customer_id": "CUS-CART-1042",
+            "events": [
+              {
+                "event_id": "cart-7f3a9c21",
+                "type": "add_to_cart",
+                "product_id": "sku_123",
+                "quantity": 2,
+                "unit_amount_minor": 450000,
+                "currency": "NGN",
+                "occurred_at": "2026-10-26T11:30:00Z"
+              }
+            ]
+          },
+          "expect": {
+            "result": {
+              "accepted": 0,
+              "not_stored": "consent_denied"
+            }
+          }
+        },
+        {
+          "call": "carts.report_events",
+          "args": {
+            "customer_id": "CUS-CART-1042",
+            "events": [
+              {
+                "event_id": "cart-7f3a9c21",
+                "type": "add_to_cart",
+                "product_id": "sku_123",
+                "quantity": 2,
+                "unit_amount_minor": 450000,
+                "currency": "NGN",
+                "occurred_at": "2026-10-26T11:30:00Z"
+              }
+            ]
+          },
+          "expect": {
+            "result": {
+              "not_stored": "paused_for_review"
+            }
+          }
+        }
+      ],
+      "expect": {
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/v1/carts/events"
+          },
+          {
+            "method": "POST",
+            "path": "/v1/carts/events"
+          }
+        ],
+        "logs_exclude": [
+          "CUS-CART-1042"
+        ]
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "cart_events.no_events",
+      "description": "No events is invalid_argument (param events); nothing is sent",
+      "steps": [
+        {
+          "call": "carts.report_events",
+          "args": {
+            "customer_id": "CUS-CART-1042",
+            "events": []
+          },
+          "expect": {
+            "error": {
+              "class": "InvalidRequestError",
+              "code": "invalid_argument",
+              "param": "events",
+              "http_status": null,
+              "message_excludes": [
+                "CUS-CART-1042"
+              ]
+            }
+          }
+        }
+      ],
+      "expect": {
+        "requests": [],
+        "logs_exclude": [
+          "CUS-CART-1042"
+        ]
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "cart_events.server_422",
+      "description": "The API's 422 (customer IDs refused in private mode) is an InvalidRequestError; the customer ID is never in the message or the logs",
+      "client": {
+        "max_retries": 0
+      },
+      "responses": [
+        {
+          "status": 422,
+          "headers": {
+            "x-request-id": "req_01JCK8Z9V7Q4M2N6P8R0S2T4RQ"
+          },
+          "json": {
+            "error": {
+              "type": "invalid_request",
+              "code": "private_mode_field_rejected",
+              "message": "customer_id is not accepted in private mode.",
+              "param": "customer_id",
+              "request_id": "req_01JCK8Z9V7Q4M2N6P8R0S2T4RQ"
+            }
+          }
+        }
+      ],
+      "steps": [
+        {
+          "call": "carts.report_events",
+          "args": {
+            "customer_id": "CUS-CART-1042",
+            "events": [
+              {
+                "event_id": "cart-7f3a9c21",
+                "type": "add_to_cart",
+                "product_id": "sku_123",
+                "quantity": 2,
+                "unit_amount_minor": 450000,
+                "currency": "NGN",
+                "occurred_at": "2026-10-26T11:30:00Z"
+              }
+            ]
+          },
+          "expect": {
+            "error": {
+              "class": "InvalidRequestError",
+              "code": "private_mode_field_rejected",
+              "param": "customer_id",
+              "http_status": 422,
+              "message_excludes": [
+                "CUS-CART-1042"
+              ]
+            }
+          }
+        }
+      ],
+      "expect": {
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/v1/carts/events"
+          }
+        ],
+        "logs_exclude": [
+          "CUS-CART-1042"
+        ]
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "cart_events.retry_reuses_key",
+      "description": "A 503 then 200: the retry reuses the idempotency key and body",
+      "responses": [
+        {
+          "status": 503,
+          "headers": {
+            "x-request-id": "req_5xx"
+          },
+          "json": {
+            "error": {
+              "type": "server",
+              "code": "unavailable",
+              "message": "Try again.",
+              "param": null,
+              "request_id": "req_01JCK8Z9V7Q4M2N6P8R0S2T4RQ"
+            }
+          }
+        },
+        {
+          "status": 200,
+          "json": {
+            "object": "cart_events",
+            "accepted": 1,
+            "duplicates": 0,
+            "dropped": 0,
+            "not_stored": null,
+            "livemode": false
+          },
+          "headers": {
+            "x-request-id": "req_ok"
+          }
+        }
+      ],
+      "steps": [
+        {
+          "call": "carts.report_events",
+          "args": {
+            "customer_id": "CUS-CART-1042",
+            "events": [
+              {
+                "event_id": "cart-7f3a9c21",
+                "type": "add_to_cart",
+                "product_id": "sku_123",
+                "quantity": 2,
+                "unit_amount_minor": 450000,
+                "currency": "NGN",
+                "occurred_at": "2026-10-26T11:30:00Z"
+              }
+            ]
+          }
+        }
+      ],
+      "expect": {
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/v1/carts/events",
+            "headers": {
+              "idempotency-key": {
+                "$uuid4": true
+              }
+            }
+          },
+          {
+            "method": "POST",
+            "path": "/v1/carts/events",
+            "idempotency_key_same_as": 0,
+            "json": {
+              "customer_id": "CUS-CART-1042",
+              "events": [
+                {
+                  "event_id": "cart-7f3a9c21",
+                  "type": "add_to_cart",
+                  "product_id": "sku_123",
+                  "quantity": 2,
+                  "unit_amount_minor": 450000,
+                  "currency": "NGN",
+                  "occurred_at": "2026-10-26T11:30:00Z"
+                }
+              ]
+            }
+          }
+        ],
+        "sleeps_ms": [
+          250
+        ],
+        "logs_exclude": [
+          "CUS-CART-1042"
+        ]
+      },
+      "now_ms": 1793016000000
+    }
+  ]
+}
