@@ -210,11 +210,13 @@ Result shapes are canonical JSON, the wire objects with `snake_case` keys. Typed
 | `segments.members` | `id`, `limit?`, `max_items?` | `{"items": [member, …]}` (iterate lazily) |
 | `segments.members_page` | `id`, `limit?`, `starting_after?` | the page |
 | `customers.set_tags` | `customer_id`, `add?`, `remove?` (lists of strings; absent = not given) | the customer (SPEC 35) |
-| `customers.export` | `params?` (`customer_id`, `filters`, `view_id`, `columns`) | `{"value": "<the CSV text>"}` |
+| `customers.export` | `params?` (`customer_id`, `filters` (with `tag`), `view_id`, `columns` (wire strings: pass them as your `ExportColumn` or as strings)) | `{"value": "<the CSV text>"}` |
 | `segments.add_members`, `segments.remove_members` | `id`, `customer_ids` (`null` or `[]` must be refused locally) | the change |
 | `question_answers.list` | `message_id`, `question_id?`, `limit?`, `max_items?` | `{"items": [answer, …]}` (iterate lazily) |
 | `question_answers.list_page` | `message_id`, `question_id?`, `limit?`, `starting_after?` | the page |
-| `question_answers.lookup` | `customer_id`, `message_id?`, `limit?` | the page |
+| `question_answers.lookup` | `customer_id`, `message_id?`, `limit?`, `max_items?` | `{"items": [answer, …]}` (iterate lazily; `starting_after` in the body) |
+| `question_answers.lookup_page` | `customer_id`, `message_id?`, `limit?`, `starting_after?` | the page |
+| `customers.list_tags` | — | the tag list |
 | `question_answers.summary` | `message_id` | the summary |
 | `question_answers.export` | `message_id` | `{"value": "<the CSV text>"}` |
 | `webhooks.typed` | the `webhooks.verify` args + `as` (`referral` \| `referrer` \| `goal_event` \| `install` \| `payment` \| `conversion` \| `device_change` \| `already_referred` \| `customer_status_change` \| `segment_membership`) | the typed object as wire JSON, or `null` on a type mismatch (SPEC 29, 34.3) |
