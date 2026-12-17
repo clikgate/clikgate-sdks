@@ -447,6 +447,13 @@ def _uninstall_and_cart_calls(client: Any, a: Dict[str, Any]) -> Dict[str, Any]:
         "installations.report_no_push_token": (ins.report_no_push_token, (iid,), _push_kwargs(a, provider=False), False),
         "installations.report_push_results": (ins.report_push_results, (a.get("items"),), {}, False),
         "installations.get_check_request": (ins.get_check_request, (a.get("request_id"),), {}, False),
+        "installations.get_uninstall_tracking": (ins.get_uninstall_tracking, (a.get("app_id"),), {}, False),
+        "installations.update_uninstall_tracking": (
+            ins.update_uninstall_tracking,
+            (a.get("app_id"),),
+            {k: a.get(k) for k in ("enabled", "server_reports", "server_check_requests", "clikgate_push")},
+            False,
+        ),
         "carts.report_events": (
             client.carts.report_events,
             (),

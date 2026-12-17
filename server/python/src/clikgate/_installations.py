@@ -12,7 +12,7 @@ from typing import Any, Callable, Dict, Mapping, Optional, Sequence, Union, cast
 from ._core import AsyncCore, Core
 from ._errors import InvalidRequestError, local_error
 from ._http import ApiRequest, RequestOptions, encode_path_segment, format_date, require_id
-from ._models import PushResultOutcome, PushResults, UninstallCheckRequest
+from ._models import PushResultOutcome, PushResults, UninstallCheckRequest, UninstallTrackingSettings, UninstallTrackingStatus
 from .installations import PUSH_RESULTS_MAX_ITEMS, push_result_from_apns, push_result_from_fcm
 
 __all__ = ["AsyncInstallations", "Installations", "TimeLike"]
@@ -102,6 +102,52 @@ def _batch(items: Any, now: float) -> ApiRequest:
 
 def _check_request_path(request_id: str) -> str:
     return f"/v1/uninstall-check-requests/{encode_path_segment(require_id(request_id, 'request_id'))}"
+
+
+_CLIKGATE_PUSH_WIRE: Dict[str, Optional[bool]] = {"on": True, "off": False, "follow_keys": None}
+
+
+def _bool(value: Any, param: str) -> bool:
+    if not isinstance(value, bool):
+        raise local_error("invalid_argument", f"{param} must be True or False.", param)
+    return value
+
+
+def _tracking_request(
+    app_id: str,
+    enabled: Optional[bool],
+    server_reports: Optional[bool],
+    server_check_requests: Optional[bool],
+    clikgate_push: Optional[str],
+) -> ApiRequest:
+    path = f"/v1/apps/{encode_path_segment(require_id(app_id, 'app_id'))}/sdk-settings"
+    routes: Dict[str, Any] = {}
+    if server_reports is not None:
+        routes["server_reports"] = _bool(server_reports, "server_reports")
+    if server_check_requests is not None:
+        routes["server_check_requests"] = _bool(server_check_requests, "server_check_requests")
+    if clikgate_push is not None:
+        if not isinstance(clikgate_push, str) or clikgate_push not in _CLIKGATE_PUSH_WIRE:
+            raise local_error("invalid_argument", "clikgate_push must be on, off or follow_keys.", "clikgate_push")
+        routes["clikgate_push"] = _CLIKGATE_PUSH_WIRE[clikgate_push]
+    tracking: Dict[str, Any] = {}
+    if enabled is not None:
+        tracking["enabled"] = _bool(enabled, "enabled")
+    if routes:
+        tracking["routes"] = routes
+    if not tracking:
+        raise local_error("invalid_argument", "Give at least one uninstall tracking setting.", "settings")
+    return ApiRequest("PATCH", path, body={"uninstall_tracking": tracking})
+
+
+def _tracking_path(app_id: str) -> str:
+    return f"/v1/apps/{encode_path_segment(require_id(app_id, 'app_id'))}/uninstall-tracking"
+
+
+def _stored_tracking(data: Any) -> UninstallTrackingSettings:
+    settings = data.get("sdk_settings") if isinstance(data, dict) else None
+    tracking = settings.get("uninstall_tracking") if isinstance(settings, dict) else None
+    return cast(UninstallTrackingSettings, tracking if isinstance(tracking, dict) else {})
 
 
 def _first(data: Any) -> PushResultOutcome:
@@ -212,6 +258,37 @@ class Installations:
         """
         return cast(UninstallCheckRequest, self._send(ApiRequest("GET", _check_request_path(request_id)), request_options))
 
+    def get_uninstall_tracking(self, app_id: str, *, request_options: Optional[RequestOptions] = None) -> UninstallTrackingStatus:
+        """The app's uninstall tracking status: the switch, each route and what arrived (scope ``apps:read``).
+
+        Example::
+
+            status = clikgate.installations.get_uninstall_tracking(app_id)
+            print(status["routes"]["server_reports"], status["last_report_at"])
+        """
+        return cast(UninstallTrackingStatus, self._send(ApiRequest("GET", _tracking_path(app_id)), request_options))
+
+    def update_uninstall_tracking(
+        self,
+        app_id: str,
+        *,
+        enabled: Optional[bool] = None,
+        server_reports: Optional[bool] = None,
+        server_check_requests: Optional[bool] = None,
+        clikgate_push: Optional[str] = None,
+        request_options: Optional[RequestOptions] = None,
+    ) -> UninstallTrackingSettings:
+        """Turn uninstall tracking and its routes on or off for one app (scope ``apps:manage``). Only the settings you
+        give change; ``clikgate_push`` is ``"on"``, ``"off"`` or ``"follow_keys"`` (on while the app has push keys).
+        Returns the stored settings.
+
+        Example::
+
+            clikgate.installations.update_uninstall_tracking(app_id, enabled=True, server_reports=True, clikgate_push="off")
+        """
+        req = _tracking_request(app_id, enabled, server_reports, server_check_requests, clikgate_push)
+        return _stored_tracking(self._send(req, request_options))
+
 
 class AsyncInstallations:
     """Report what your own pushes tell you (async). See :class:`Installations`."""
@@ -284,3 +361,22 @@ class AsyncInstallations:
         """An uninstall check request, with its ``status`` and the answers so far."""
         req = ApiRequest("GET", _check_request_path(request_id))
         return cast(UninstallCheckRequest, await self._send(req, request_options))
+
+    async def get_uninstall_tracking(self, app_id: str, *, request_options: Optional[RequestOptions] = None) -> UninstallTrackingStatus:
+        """The app's uninstall tracking status. See :meth:`Installations.get_uninstall_tracking`."""
+        req = ApiRequest("GET", _tracking_path(app_id))
+        return cast(UninstallTrackingStatus, await self._send(req, request_options))
+
+    async def update_uninstall_tracking(
+        self,
+        app_id: str,
+        *,
+        enabled: Optional[bool] = None,
+        server_reports: Optional[bool] = None,
+        server_check_requests: Optional[bool] = None,
+        clikgate_push: Optional[str] = None,
+        request_options: Optional[RequestOptions] = None,
+    ) -> UninstallTrackingSettings:
+        """Turn uninstall tracking and its routes on or off. See :meth:`Installations.update_uninstall_tracking`."""
+        req = _tracking_request(app_id, enabled, server_reports, server_check_requests, clikgate_push)
+        return _stored_tracking(await self._send(req, request_options))

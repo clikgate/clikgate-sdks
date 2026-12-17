@@ -123,6 +123,9 @@ __all__ = [
     "PushResults",
     "UninstallCheckInstallation",
     "UninstallCheckRequest",
+    "UninstallRoutes",
+    "UninstallTrackingSettings",
+    "UninstallTrackingStatus",
 ]
 
 #: A person: one customer across clicks, installs and your customer ID (``people.get``).
@@ -1679,6 +1682,47 @@ class UninstallCheckInstallation(TypedDict, total=False):
     answered: bool
     #: ``unregistered``, ``still_installed``, ``no_push_token`` or ``no_answer``; ``None`` while waiting.
     result: Optional[str]
+
+
+class UninstallRoutes(TypedDict, total=False):
+    """The routes that find uninstalls (results merge: one uninstall per installation, the earliest time wins)."""
+
+    #: Your server reports what its own pushes tell it (``installations.report_uninstalled``).
+    server_reports: bool
+    #: Clikgate asks your server to check (the ``installation.uninstall_check_requested`` webhook).
+    server_check_requests: bool
+    #: Clikgate sends the silent pushes with your uploaded push keys. In settings ``True``, ``False`` or ``None`` (never
+    #: chosen: on while the app has push keys); in the status, whether it is on now.
+    clikgate_push: Optional[bool]
+    #: Status only: the stored choice (``None`` when never chosen).
+    clikgate_push_choice: Optional[bool]
+
+
+class UninstallTrackingSettings(TypedDict, total=False):
+    """An app's uninstall tracking settings, as stored (``installations.update_uninstall_tracking``)."""
+
+    enabled: bool
+    routes: UninstallRoutes
+
+
+class UninstallTrackingStatus(TypedDict, total=False):
+    """An app's uninstall tracking status (``installations.get_uninstall_tracking``)."""
+
+    object: Literal["uninstall_tracking_status"]
+    app_id: str
+    enabled: bool
+    routes: UninstallRoutes
+    has_push_credentials: bool
+    #: A webhook endpoint names ``installation.uninstall_check_requested``.
+    webhook_subscribed: bool
+    last_report_at: Optional[str]
+    last_request_at: Optional[str]
+    requests_paused: bool
+    open_requests: int
+    answer_rate_7d: Optional[float]
+    #: Uninstalls of the last 30 days by the route that found them (``clikgate_push``, ``server_report``, …).
+    uninstalls_by_source_30d: Dict[str, int]
+    livemode: bool
 
 
 class UninstallCheckRequest(TypedDict, total=False):
