@@ -203,11 +203,11 @@ final class TypedSurfaceTest extends TestCase
         self::assertNull(self::verify(self::event('install.attributed', $object))->asDeviceChange());
     }
 
-    public function testEventTypeHas109UniqueValues(): void
+    public function testEventTypeHas110UniqueValues(): void
     {
         $values = EventType::all();
-        self::assertCount(109, $values);
-        self::assertCount(109, array_unique($values));
+        self::assertCount(110, $values);
+        self::assertCount(110, array_unique($values));
         self::assertSame('link.stats.hourly', EventType::LinkStatsHourly);
     }
 }

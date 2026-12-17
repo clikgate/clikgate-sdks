@@ -94,6 +94,10 @@ final class Clikgate
     public readonly DiscountCodeLists $discountCodeLists;
     /** Imports of your existing customers and their past payments: `importRows()`, `list()`, `get()`. */
     public readonly CustomerImports $customerImports;
+    /** Uninstalls reported by your server: `reportUninstalled()`, `reportStillInstalled()`, `reportNoPushToken()`, `reportPushResults()`, `getCheckRequest()`; the static helpers `Installations::pushResultFromApns()` and `pushResultFromFcm()`. */
+    public readonly Installations $installations;
+    /** Cart events from your server: `reportEvents()`. */
+    public readonly Carts $carts;
     /** Click-ID helpers using this client's `clickIdParam` (or the organisation's, from config). */
     public readonly ClickIds $clickIds;
     /** Every API-key operation, generated from openapi.json ("advanced"). */
@@ -201,6 +205,8 @@ final class Clikgate
         $this->websiteMessages = new WebsiteMessages($this->core);
         $this->discountCodeLists = new DiscountCodeLists($this->core);
         $this->customerImports = new CustomerImports($this->core);
+        $this->installations = new Installations($this->core);
+        $this->carts = new Carts($this->core);
         $core = $this->core;
         $this->clickIds = new ClickIds(static function () use ($clickIdParam, $core): string {
             $fromConfig = $core->peekConfig()['click_id_param'] ?? null;

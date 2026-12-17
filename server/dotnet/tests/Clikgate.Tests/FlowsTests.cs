@@ -291,7 +291,7 @@ public class FlowsTests
         Assert.Contains(EventType.FLOW_STEP_FAILED, EventType.All);
         Assert.Contains(EventType.FLOW_ACTION, EventType.All);
         Assert.Equal("flow.action", EventType.FLOW_ACTION);
-        Assert.Equal(109, EventType.All.Count);
+        Assert.Equal(110, EventType.All.Count);
     }
 
     [Fact]

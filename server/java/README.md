@@ -383,7 +383,7 @@ class AppController {
 
 - `getOrCreateReferrer(programId, customerId)` is the short form of `getOrCreateReferrer(programId, GetOrCreateReferrerParams.builder().customerId(…).displayName(…).externalCode(…).code(…).build())`. `referrer.isCreated()` is true when this call created it.
 - `code(…)` gives a new referrer your own referral code instead of one Clikgate makes up: 3-32 characters, letters, digits, `_` and `-`, stored as sent. It must be unique in your organisation, ignoring case. It applies only when the referrer is created; an existing referrer keeps theirs. A taken code throws `ConflictException` (`409 code_taken`), and an invalid one `InvalidRequestException` (`422 invalid_code`, or `422 reserved_link_ending` when it ends like a share link).
-- `event.asReferral()`, `asReferrer()`, `asGoalEvent()`, `asInstall()`, `asPayment()`, `asConversion()`, `asDeviceChange()`, `asAlreadyReferred()` (`referral.already_referred`: the attempt's IDs and the referral and programme that got the credit), `asCustomerStatusChange()` (`customer.status_changed`), `asSegmentMembership()` (`segment.entered`, `segment.left`), `asFlowEntry()` (`flow.entered`, `flow.exited`), `asFlowConversion()` (`flow.converted`), `asFlowStepFailure()` (`flow.step_failed`) and `asFlowAction()` (`flow.action`) read `data.object` typed. Each returns `null` (`@Nullable`) when the event belongs to another family, never a wrong object. `EventType` constants are strings, so they also work with `equals` and in a `switch`.
+- `event.asReferral()`, `asReferrer()`, `asGoalEvent()`, `asInstall()`, `asPayment()`, `asConversion()`, `asDeviceChange()`, `asAlreadyReferred()` (`referral.already_referred`: the attempt's IDs and the referral and programme that got the credit), `asCustomerStatusChange()` (`customer.status_changed`), `asSegmentMembership()` (`segment.entered`, `segment.left`), `asFlowEntry()` (`flow.entered`, `flow.exited`), `asFlowConversion()` (`flow.converted`), `asFlowStepFailure()` (`flow.step_failed`), `asFlowAction()` (`flow.action`) and `asUninstallCheckRequest()` (`installation.uninstall_check_requested`, see [Uninstalls reported by your server](#uninstalls-reported-by-your-server)) read `data.object` typed. Each returns `null` (`@Nullable`) when the event belongs to another family, never a wrong object. `EventType` constants are strings, so they also work with `equals` and in a `switch`.
 - Money in responses: `amountMinor` stays the wire's minor units, and `getAmount()` is the same amount as an exact `BigDecimal` in normal units (`50000` NGN is `500.00`, `1500` JPY is `1500`).
 
 ## Referrals, people, installs, codes and privacy
@@ -418,6 +418,68 @@ PrivacyRequest erasure = clikgate.privacy().createRequest(
 - **Programmes.** `archiveProgram` keeps the programme's links and codes working, takes no new referrers or referrals and lets in-flight referrals finish. The default (your organisation's or an app's) can't be archived (`ConflictException`, `default_program`): make another programme the default first. `restoreProgram` brings it back paused. Each returns a `ReferralProgram` with `isDefault()`, `getDefaultForAppId()`, `isLocked()` (the plan doesn't include referrals), `getArchivedAt()` and `getQualification()` (null while no rule is set: referrals are recorded but never qualify, and `qualify` throws `ConflictException` `qualification_not_set`).
 - **One new user, one programme.** A new user is credited in the first programme whose link or code they used. A later attempt in another programme is a referral with status `already_referred`, plus `getWinningReferralId()` and `getWinningProgramId()`; it earns nothing. An existing webhook endpoint receives `referral.already_referred` only once you add it to the endpoint's subscribed events (Developers › Webhooks in the dashboard); endpoints subscribed to every event get it automatically.
 - `people()`: `get`, `search` (lazy) and `searchPage`, `setLabel`. `installs()`: `getByCustomer`, `getByInstallation`. `codes()`: `redeem` (with the optional `subject`, `agentId` and `location`). `privacy()`: `createRequest`, `getRequest`.
+
+## Uninstalls reported by your server
+
+Your server already sends pushes with its own Apple push key and Firebase service account. When Apple or Firebase
+answers that a device is gone, the app was uninstalled: tell Clikgate. No push key or device token goes to Clikgate,
+and no method takes one. Store the installation ID next to each device token: read the `Clikgate-Installation` header
+(`Installation.parseHeader(request.getHeader(Installation.HEADER))`) on the call where your app registers its push
+token.
+
+```java
+// After each push your server sends
+if (PushResult.UNREGISTERED.equals(Installations.pushResultFromApns(response.statusCode(), response.body()))) {
+  clikgate.installations().reportUninstalled(installationId, ReportPushResultParams.builder().appId(appId).provider("apns").build());
+}
+String result = Installations.pushResultFromFcm(errorCode);   // null or "" is delivered
+
+// Clikgate asks about installations your pushes don't reach (answer before getRespondBy())
+UninstallCheckRequest request = event.asUninstallCheckRequest();   // installation.uninstall_check_requested
+if (request != null) {
+  List<PushResult> items = new ArrayList<>();
+  for (UninstallCheckInstallation i : request.getInstallations()) {
+    items.add(PushResult.builder().appId(request.getAppId()).installationId(i.getInstallationId()).result("still_installed").provider("fcm").checkRequestId(request.getId()).build());
+  }
+  PushResults results = clikgate.installations().reportPushResults(items);   // each getOutcome(): applied, duplicate, stale, unknown_installation, route_off
+}
+UninstallCheckRequest checked = clikgate.installations().getCheckRequest("ucr_01J…");   // getStatus(), getAnsweredCount(), getInstallations()
+```
+
+- `reportUninstalled`, `reportStillInstalled` and `reportNoPushToken(installationId, ReportPushResultParams)` send one
+  result and return its `PushResultOutcome`; `reportPushResults(List<PushResult>)` sends up to 500
+  (`Installations.MAX_ITEMS`; the SDK never splits a batch) and returns `PushResults`. `observedAt` (when the provider
+  answered) is an `Instant`, an `OffsetDateTime` (sent in UTC) or an RFC 3339 string (sent as given); unset, it is
+  now. `reportNoPushToken` doesn't send `provider`.
+- `Installations.pushResultFromApns(status, body)` (body a `String`, `byte[]`, parsed `Map` or none): `200` is
+  `delivered`, `410` with reason `Unregistered` is `unregistered`. `Installations.pushResultFromFcm(error)` takes the
+  error code (`UNREGISTERED`, `NOT_FOUND`, `messaging/registration-token-not-registered`) or the FCM HTTP v1 error
+  body as a `Map`. Anything else is `other` (`PushResult.OTHER`): never report it.
+- The same uninstall reported again is `duplicate`, never a second uninstall; `Install.getUninstallSource()` says
+  which route saw it (`clikgate_push` or `server_report`). The API key needs the `installs:write` scope.
+- No items, an empty installation ID, `appId` or `result` (`invalid_argument`, `getIndex()` set for items) and more
+  than 500 items (`too_many_items`) throw `InvalidRequestException` before anything is sent. The SDK never logs
+  installation IDs or puts them in its errors, and `toString()` of the items and results leaves them out.
+
+## Cart events from your server
+
+```java
+CartEventsResult result = clikgate.carts().reportEvents(ReportCartEventsParams.builder()
+    .customerId(user.getId())   // or clickId(...) when there is no customer ID (and in private mode)
+    .event(CartEvent.builder().eventId("cart-7f3a9c21").type(CartEvent.ADD_TO_CART).productId("sku_123").quantity(2).unitAmountMinor(450000).currency("NGN").build())
+    .build());
+```
+
+- They go where the website's cart events go: the Customer Trail, the customer's cart and the flows that start on cart
+  events. Cart events are never goals, never charged and never on a meter.
+- `type` is `add_to_cart`, `remove_from_cart`, `cart_viewed` or `checkout_started` (`CartEvent.ADD_TO_CART`, …);
+  `productId` is needed for `add_to_cart` and `remove_from_cart`. At most 50 events; `eventId` (8 to 64 letters,
+  digits, `-` or `_`) makes a resend safe. `occurredAt` defaults to now; events older than 7 days are dropped.
+- `CartEventsResult` has `getAccepted()`, `getDuplicates()`, `getDropped()` and `getNotStored()` (why nothing was
+  stored: `cart_signals_off`, `no_person`, `unknown_person`, `consent_denied`). Pass `consent(...)` as on goals. The
+  API key needs `conversions:write`. In private mode the API refuses `customerId` (`PrivateModeFieldRejectedException`).
+  No events throws `InvalidRequestException` (`invalid_argument`) before anything is sent. The SDK never logs the
+  customer ID.
 
 ## Customers and segments
 

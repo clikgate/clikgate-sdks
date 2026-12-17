@@ -285,6 +285,12 @@ class Clikgate {
   readonly customers: Customers;
   readonly segments: Segments;
   readonly questionAnswers: QuestionAnswers;
+  readonly flows: Flows;
+  readonly websiteMessages: WebsiteMessages;
+  readonly discountCodeLists: DiscountCodeLists;
+  readonly customerImports: CustomerImports;
+  readonly installations: Installations;
+  readonly carts: Carts;
   readonly clickIds: ClickIds;
   readonly api: ApiClient;
   readonly signing: ClikgateSigning;
@@ -410,6 +416,6 @@ interface PaymentConfirmParams {
 
 Webhooks: `webhooks.verify(rawBody, signatureHeader, secret, { tolerance? })` and `webhooks.verifyAny(rawBody, signatureHeader, secrets[], { tolerance? })`. No client or API key is needed.
 
-Enums (constants and types, `import { GoalKind, GoalStatus, Provider } from '@clikgate/node';`): `GoalKind` (`GoalKind.Standard`, `GoalKind.Payment`); `GoalStatus` (`GoalStatus.Counted`, `GoalStatus.Waiting`, `GoalStatus.Refused`, `GoalStatus.Received`); `Provider` (`Provider.Paystack`, `Provider.Flutterwave`, `Provider.Monnify`, …, `Provider.Custom`). `Provider` lists every gateway; a provider key string works too.
+Enums (constants and types, `import { GoalKind, GoalStatus, Provider } from '@clikgate/node';`): `GoalKind` (`GoalKind.Standard`, `GoalKind.Payment`); `GoalStatus` (`GoalStatus.Counted`, `GoalStatus.Waiting`, `GoalStatus.Refused`, `GoalStatus.Received`); `Provider` (`Provider.Paystack`, `Provider.Flutterwave`, `Provider.Monnify`, …, `Provider.Custom`); `ExportColumn` (`ExportColumn.CustomerId`, `ExportColumn.Status`, `ExportColumn.FirstChannel`, …, `ExportColumn.LastActivityAt`). `Provider` lists every gateway; a provider key string works too.
 
 Python (`clikgate`), PHP (`clikgate/clikgate-php`), Java (`com.clikgate:clikgate-java`) and .NET (`Clikgate`) are **not available yet**. Use the HTTP API in [server-sdks.md](server-sdks.md).

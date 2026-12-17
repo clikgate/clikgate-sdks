@@ -125,6 +125,14 @@ public final class Install extends WireObject {
     return string("uninstall_status");
   }
 
+  /**
+   * Which route saw the uninstall: {@code clikgate_push} (Clikgate's own push check) or {@code server_report} (your
+   * server, {@code installations().reportUninstalled}); null while installed. A string: new values may be added.
+   */
+  public @Nullable String getUninstallSource() {
+    return string("uninstall_source");
+  }
+
   public @Nullable Instant getUninstalledDetectedAt() {
     return instant("uninstalled_detected_at");
   }

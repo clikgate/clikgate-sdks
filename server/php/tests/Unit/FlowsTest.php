@@ -267,7 +267,7 @@ final class FlowsTest extends TestCase
         foreach (['flow.action', 'flow.converted', 'flow.entered', 'flow.exited', 'flow.step_failed'] as $type) {
             self::assertTrue(EventType::isKnown($type));
         }
-        self::assertCount(109, EventType::all());
+        self::assertCount(110, EventType::all());
     }
 
     public function testFlowActionEventIsTyped(): void

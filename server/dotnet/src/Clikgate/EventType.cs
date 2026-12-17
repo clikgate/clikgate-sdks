@@ -87,6 +87,9 @@ public static class EventType
     /// <summary><c>install.uninstall_reverted</c></summary>
     public const string INSTALL_UNINSTALL_REVERTED = "install.uninstall_reverted";
 
+    /// <summary><c>installation.uninstall_check_requested</c>: installations for your server to check with its own silent push.</summary>
+    public const string INSTALLATION_UNINSTALL_CHECK_REQUESTED = "installation.uninstall_check_requested";
+
     /// <summary><c>person.device_changed</c></summary>
     public const string PERSON_DEVICE_CHANGED = "person.device_changed";
 
@@ -371,6 +374,7 @@ public static class EventType
         INSTALL_ATTRIBUTION_UPDATED,
         INSTALL_UNINSTALLED,
         INSTALL_UNINSTALL_REVERTED,
+        INSTALLATION_UNINSTALL_CHECK_REQUESTED,
         PERSON_DEVICE_CHANGED,
         APP_REENGAGED,
         APP_PUSH_CREDENTIALS_INVALID,

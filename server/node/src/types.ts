@@ -10,6 +10,7 @@ import type {
   FlowStepFailure,
   FlowAction,
   Install,
+  UninstallCheckRequest,
   PaymentReport,
   Referral,
   ReferralAlreadyReferred,
@@ -238,6 +239,8 @@ export interface WebhookEventAccessors {
   asFlowStepFailure(): FlowStepFailure | null;
   /** `flow.action`: a flow's "Tell your server" step sent a request. */
   asFlowAction(): FlowAction | null;
+  /** `installation.uninstall_check_requested`: installations for your server to check with its own silent push. */
+  asUninstallCheckRequest(): UninstallCheckRequest | null;
   /** The same event, typed as the union discriminated by `type`. */
   typed(): TypedWebhookEvent;
 }
@@ -292,7 +295,8 @@ type Typed =
   | 'flow.exited'
   | 'flow.converted'
   | 'flow.step_failed'
-  | 'flow.action';
+  | 'flow.action'
+  | 'installation.uninstall_check_requested';
 
 /**
  * Every webhook event this SDK release knows, discriminated by `type` (`event.typed()`):
@@ -316,6 +320,7 @@ export type TypedWebhookEvent =
   | WebhookEventOf<'flow.converted', FlowConversion>
   | WebhookEventOf<'flow.step_failed', FlowStepFailure>
   | WebhookEventOf<'flow.action', FlowAction>
+  | WebhookEventOf<'installation.uninstall_check_requested', UninstallCheckRequest>
   | WebhookEventOf<Exclude<EventTypeValue, Typed>, Record<string, unknown>>;
 
 /** QR code bytes. */

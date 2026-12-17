@@ -26,6 +26,8 @@ use Illuminate\Support\Facades\Facade;
  * @method static \Clikgate\WebsiteMessages websiteMessages()
  * @method static \Clikgate\DiscountCodeLists discountCodeLists()
  * @method static \Clikgate\CustomerImports customerImports()
+ * @method static \Clikgate\Installations installations()
+ * @method static \Clikgate\Carts carts()
  * @method static \Clikgate\ClickIds clickIds()
  * @method static \Clikgate\Generated\ApiClient api()
  * @method static \Clikgate\MessageSigning signing()

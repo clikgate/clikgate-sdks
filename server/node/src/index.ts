@@ -42,6 +42,20 @@ export {
   type Installation,
   type HeadersLike,
 } from './installation.js';
+export {
+  installations,
+  pushResultFromApns,
+  pushResultFromFcm,
+  PushResult,
+  PUSH_RESULTS_MAX_ITEMS,
+  type Installations,
+  type PushResultValue,
+  type PushProvider,
+  type PushResultItem,
+  type ReportPushResultParams,
+  type ReportNoPushTokenParams,
+} from './installations.js';
+export type { Carts, CartEvent, CartEventType, ReportCartEventsParams } from './carts.js';
 export { canonicalCustomerId, customerIdWarning, CUSTOMER_ID_MAX_LENGTH, type CustomerIdWarning } from './customer-id.js';
 export { KNOWN_CUSTOMERS_BATCH, type KnownCustomers, type KnownCustomer, type KnownCustomerRefusal, type KnownCustomersImportResult } from './known-customers.js';
 export { createIdentityToken, IDENTITY_SECRET_ENV, IDENTITY_SECRETS_ENV, type IdentityTokenOptions } from './identity.js';
@@ -222,6 +236,11 @@ export type {
   FlowStepFailure,
   FlowAction,
   Install,
+  PushResultOutcome,
+  PushResults,
+  UninstallCheckRequest,
+  UninstallCheckInstallation,
+  CartEventsResult,
   PaymentReport,
   ConversionObject,
   CodeRedemption,

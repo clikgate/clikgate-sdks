@@ -1431,6 +1431,7 @@ working). It gains typed accessors that read `data.object`:
 | `as_conversion()` | `conversion.*` | `Conversion` (`id`, `external_id`, `status`, `type`, `amount_minor`, `currency`, `reversed_amount_minor`, `click_id`, `link`, `campaign`, `metadata`, `goal`, `value`, `occurred_at`, `received_at`, `created_at`, `livemode`, …) |
 | `as_customer_status_change()`, `as_segment_membership()` | `customer.status_changed`; `segment.entered`, `segment.left` | `CustomerStatusChange`, `SegmentMembership` (section 34.3) |
 | `as_flow_entry()`, `as_flow_conversion()`, `as_flow_step_failure()`, `as_flow_action()` | `flow.entered`, `flow.exited`; `flow.converted`; `flow.step_failed`; `flow.action` | `FlowEntry`, `FlowConversion`, `FlowStepFailure`, `FlowAction` (section 36.3) |
+| `as_uninstall_check_request()` | `installation.uninstall_check_requested` | `UninstallCheckRequest` (section 37.3) |
 
 - **Matching** is by the type's family prefix (`referral.`, `referrer.`, `goal.`, `install.`, `payment.`,
   `conversion.`), so a newer type in a family (one this SDK release doesn't list) still gives the object. `app.reengaged`
@@ -1473,14 +1474,14 @@ upper-cased with `.` and `_` as word breaks (`link.stats.hourly` → `LINK_STATS
 itself stays a plain string (PHP `$event->type`, Python `event.type` and `event["type"]`), so an event type added later
 is never an error.
 
-The list (109 types; `build-cases.mjs` fails when it differs from the `webhooks` of the vendored public OpenAPI): `ab_test.likely_winner`, `alert.resolved`, `alert.triggered`, `app.push_credentials_invalid`,
+The list (110 types; `build-cases.mjs` fails when it differs from the `webhooks` of the vendored public OpenAPI): `ab_test.likely_winner`, `alert.resolved`, `alert.triggered`, `app.push_credentials_invalid`,
 `app.reengaged`, `app_banner.paused`, `app_banner.published`, `campaign.paused`, `campaign.resumed`,
 `challenge.cancelled`, `challenge.ended`, `challenge.finalized`, `challenge.scheduled`, `challenge.started`,
 `click.created`, `code.redeemed`, `conversion.attributed`, `conversion.reversed`, `conversion.unattributed`,
 `credit_note.issued`, `customer.status_changed`, `domain.group_changed`, `domain.settings_updated`, `domain.status_changed`,
 `flow.action`, `flow.converted`, `flow.entered`, `flow.exited`, `flow.step_failed`, `fraud.install_flagged`, `funnel.stuck`, `goal.completed`, `goal.reversed`, `identity.duplicate_detected`, `inapp_message.ended`, `inapp_message.paused`, `inapp_message.published`,
 `install.attributed`, `install.attribution_updated`, `install.organic`, `install.uninstall_reverted`,
-`install.uninstalled`, `invoice.issued`, `invoice.paid`, `invoice.voided`, `job.completed`,
+`install.uninstalled`, `installation.uninstall_check_requested`, `invoice.issued`, `invoice.paid`, `invoice.voided`, `job.completed`,
 `leaderboard.period_closed`, `leaderboard.period_finalized`, `leaderboard.rank_changed`, `leaderboard.target_reached`,
 `leaderboard.target_revoked`, `link.archived`, `link.created`, `link.destination_changed`, `link.expired`,
 `link.flagged`, `link.paused`, `link.resumed`, `link.stats.hourly`, `link.updated`, `organization.deleted`,
@@ -1502,7 +1503,7 @@ Suite `webhook_events`:
 
 | `call` | `args` | Canonical result |
 |---|---|---|
-| `webhooks.typed` | the `webhooks.verify` args + `as` (`referral` \| `referrer` \| `goal_event` \| `install` \| `payment` \| `conversion` \| `device_change` \| `already_referred` \| `customer_status_change` \| `segment_membership` \| `flow_entry` \| `flow_conversion` \| `flow_step_failure` \| `flow_action`) | the typed object as wire JSON (with `amount`), or `null` on a mismatch |
+| `webhooks.typed` | the `webhooks.verify` args + `as` (`referral` \| `referrer` \| `goal_event` \| `install` \| `payment` \| `conversion` \| `device_change` \| `already_referred` \| `customer_status_change` \| `segment_membership` \| `flow_entry` \| `flow_conversion` \| `flow_step_failure` \| `flow_action` \| `uninstall_check_request`) | the typed object as wire JSON (with `amount`), or `null` on a mismatch |
 | `webhooks.event_types` | — | `{"value": [every EventType wire string, sorted]}` |
 
 ## 30. Privacy requests: `clikgate.privacy`
@@ -1576,7 +1577,7 @@ Conformance suite `links_more`: `links.archive` / `links.pause` / `links.resume`
   `app?`, `joined_via?`, `referrer?`, `referred_by?`, `livemode`.
 - **`Install`** (`object: "install"`): the API's install (`id`, `app_id`, `installation_id`, `platform`,
   `first_open_at`, `attribution_status`, `match_type`, `click_id`, `link`, `customer_user_id`, `uninstall_status`,
-  `person`, `livemode`, …).
+  `uninstall_source` (`clikgate_push` \| `server_report`, or null; section 37), `person`, `livemode`, …).
 - **`CodeRedemption`** (`object: "code_redemption"`): `offline_touch_id`, `code` `{code, kind, link_id, campaign_id,
   referrer_id, program_id}`, `referral` (a `Referral`, or null), `linked`, `referral_error` (`{code, message}` or
   null), `livemode`.
@@ -2344,3 +2345,179 @@ Suite `flows_web_messages`. Results are the wire objects:
 
 `webhook_events` gains `webhooks.typed` with `as` `flow_entry`, `flow_conversion`, `flow_step_failure` and
 `flow_action`; those cases are in the suite `webhook_events` (ids `webhook_events.flow_*`).
+
+## 37. Uninstalls reported by your server: `clikgate.installations`
+
+Your server already sends pushes with its own Apple push key and Firebase service account. When Apple or Firebase
+answers that a device is gone, the app was uninstalled. These methods tell Clikgate, so uninstall tracking works
+without giving Clikgate your push keys or device tokens. Clikgate never receives a device token on this route, and no
+method here takes one.
+
+- **Passive:** report what your own pushes already tell you (`report_uninstalled`, `report_push_results`).
+- **Asked:** for installations your pushes don't reach, Clikgate sends the webhook
+  `installation.uninstall_check_requested` with up to 500 installation IDs. Your server sends its own silent push to
+  each and reports every answer with the request's `id` as `check_request_id` before `respond_by` (24 hours).
+
+Your server needs the installation ID next to each device token: read the `Clikgate-Installation` header (section
+24.1, `installations.from_request`) on the call where your app registers its push token, and store the installation
+ID with the token.
+
+### 37.1 Methods
+
+| Canonical | HTTP | Returns |
+|---|---|---|
+| `installations.report_uninstalled(installation_id, {app_id, observed_at?, provider?, check_request_id?})` | `POST /v1/installations/push-results` `{results: [{app_id, installation_id, result: "unregistered", observed_at, provider?, check_request_id?}]}` | `PushResultOutcome` |
+| `installations.report_still_installed(installation_id, {app_id, observed_at?, provider?, check_request_id?})` | the same, `result: "still_installed"` | `PushResultOutcome` |
+| `installations.report_no_push_token(installation_id, {app_id, observed_at?, check_request_id?})` | the same, `result: "no_push_token"` | `PushResultOutcome` |
+| `installations.report_push_results(items)` | `POST /v1/installations/push-results` `{results: items}` | `PushResults` |
+| `installations.get_check_request(request_id)` | `GET /v1/uninstall-check-requests/{request_id}` | `UninstallCheckRequest` (with `status` and the answers) |
+| `installations.push_result_from_apns(status, body?)` | none (local) | `"unregistered"` \| `"delivered"` \| `"other"` |
+| `installations.push_result_from_fcm(error?)` | none (local) | `"unregistered"` \| `"delivered"` \| `"other"` |
+
+- **Items** of `report_push_results`: `{app_id, installation_id, result, observed_at?, provider?, check_request_id?}`
+  (Java `PushResult.builder()`, .NET `PushResultItem` record, Go `clikgate.PushResultItem`; Node, Python and PHP take
+  maps with section 2 casing: Node and PHP `appId`, `installationId`, `observedAt`, `checkRequestId`). `result` is
+  `unregistered` \| `still_installed` \| `no_push_token`, sent as given (a string, so a value added later works).
+  `provider` is `apns` \| `fcm`.
+- **`observed_at`:** when the provider answered, a datetime or an RFC 3339 string formatted as section 4. Unset, it is
+  the SDK clock's now. The API calls a time in the future (more than 5 minutes) or before the app was last seen
+  `stale`.
+- **Local checks** (`InvalidRequestError`, `http_status` null, nothing is sent): an empty `installation_id` or
+  `app_id` is `invalid_argument` (param the argument; for items, `index` set); `report_push_results` with no items is
+  `invalid_argument` (param `items`); more than **500** items is `too_many_items` (param `items`). The SDK never
+  splits a batch on its own.
+- **The single methods** send a batch of one and return its one outcome.
+- **Idempotency:** a random key per call, reused across its retries (section 7). The API applies a report once
+  anyway: the same uninstall reported again is `duplicate`, never a second uninstall.
+- **Errors:** a body field the API doesn't know is `422 unknown_field`; the key needs the `installs:write` scope
+  (`403`, `PermissionError`). One bad item never fails the batch: its outcome says what happened.
+- **Never logged:** installation IDs (debug logs show `[redacted]`), check request IDs are allowed. Error messages and
+  `on_error` context never contain installation IDs or anything the caller passed in an item.
+
+**`push_result_from_apns(status, body?)`** reads Apple's answer to one push: `status` is the HTTP status (integer),
+`body` the response body (a string, bytes, a parsed map, or null).
+
+| Answer | Result |
+|---|---|
+| 200 | `delivered` |
+| 410 with `reason` `Unregistered` | `unregistered` |
+| 400 with `reason` `BadDeviceToken` or `DeviceTokenNotForTopic`, 410 with another reason, any other status, a body that isn't JSON | `other` |
+
+**`push_result_from_fcm(error?)`** reads Firebase's answer: null or an empty string is a success (`delivered`). A
+string is an error code: `UNREGISTERED` or `NOT_FOUND` (any case), or the Firebase Admin SDK code
+`messaging/registration-token-not-registered` (with or without the `messaging/` prefix), is `unregistered`; any other
+code (`INVALID_ARGUMENT`, `QUOTA_EXCEEDED`, `UNAVAILABLE`, `SENDER_ID_MISMATCH`, …) is `other`. A map is the FCM HTTP
+v1 error body: the first `error.details[].errorCode`, else `error.status`, read as a code (a map without either is
+`other`).
+
+Report `unregistered` with `report_uninstalled` and `delivered` with `report_still_installed`. Never report `other`:
+it says nothing about the app (a bad token, a quota, a network problem).
+
+| Language | Example |
+|---|---|
+| Node | `if (installations.pushResultFromApns(res.status, body) === 'unregistered') await clikgate.installations.reportUninstalled(installationId, { appId, provider: 'apns' })` |
+| Python | `clikgate.installations.report_uninstalled(installation_id, app_id=app_id, provider="apns")` |
+| PHP | `$clikgate->installations->reportUninstalled($installationId, ['appId' => $appId, 'provider' => 'apns'])` |
+| Laravel | `Clikgate::installations()->reportUninstalled($installationId, ['appId' => $appId, 'provider' => 'apns'])` |
+| Java | `clikgate.installations().reportUninstalled(installationId, ReportPushResultParams.builder().appId(appId).provider("apns").build())` |
+| .NET | `await clikgate.Installations.ReportUninstalledAsync(installationId, new ReportPushResultParams { AppId = appId, Provider = "apns" })` |
+
+The helpers are static: Node `installations.pushResultFromApns` (a named export `installations` with the two helpers,
+also on `clikgate.installations`), Python `clikgate.installations.push_result_from_apns` (module functions, also on the
+client resource), PHP `Installations::pushResultFromApns`, Java `Installations.pushResultFromApns`, .NET
+`Installations.PushResultFromApns` (static). Results are plain strings (constants `PushResult.UNREGISTERED`,
+`DELIVERED`, `OTHER` where the language has constants).
+
+### 37.2 Models
+
+Every model keeps unknown fields (section 23.3).
+
+**`PushResultOutcome`**: `index` (the item's position), `installation_id`, `outcome` (`applied` \| `duplicate` \|
+`stale` \| `unknown_installation` \| `route_off`, a string: new values may be added).
+**`PushResults`** (`object: "push_results"`): `results` (`PushResultOutcome[]`), `livemode`.
+
+**`UninstallCheckRequest`** (`object: "uninstall_check_request"`): `id` (`ucr_…`), `app_id`, `platform` (`ios` \|
+`android`), `respond_by`, `installations` (**`UninstallCheckInstallation[]`**: `installation_id`, and from
+`get_check_request` also `answered`, `result` (`unregistered` \| `still_installed` \| `no_push_token` \| `no_answer`,
+or null while waiting)), and from `get_check_request` also `status` (`open` \| `answered` \| `partly_answered` \|
+`unanswered`), `reason` (`schedule` \| `referral_hold`), `sent_at`, `installations_count`, `answered_count`,
+`livemode`. Fields the webhook doesn't carry are null.
+
+### 37.3 Webhook event
+
+`installation.uninstall_check_requested` (section 29): `as_uninstall_check_request()` gives the request
+(`UninstallCheckRequest`: `object`, `id`, `app_id`, `platform`, `respond_by`, `installations` with
+`installation_id`). It matches only that type. The event carries installation IDs only, never device tokens or
+customer IDs. Answer each installation before `respond_by`; installations left unanswered count as "no answer" and
+are asked again at their next check, and after 3 requests in a row get no answer at all Clikgate stops asking and
+raises an alert.
+
+`install.uninstalled` gains `uninstall_source` (`clikgate_push` \| `server_report`) and the evidence values
+`server_apns_unregistered` and `server_fcm_unregistered`. An installation is uninstalled once, whichever route saw it
+first; a later report is `duplicate`.
+
+### 37.4 Conformance
+
+Suite `uninstall_reports`:
+
+| `call` | `args` | Canonical result |
+|---|---|---|
+| `installations.report_uninstalled`, `installations.report_still_installed` | `installation_id`, `app_id`, `observed_at?`, `provider?`, `check_request_id?` | the outcome |
+| `installations.report_no_push_token` | `installation_id`, `app_id`, `observed_at?`, `check_request_id?` | the outcome |
+| `installations.report_push_results` | `items` (wire maps) | the results |
+| `installations.get_check_request` | `request_id` | the request |
+| `installations.push_result_from_apns` | `status`, `body?` (a string or a map) | `{"value": "<result>"}` |
+| `installations.push_result_from_fcm` | `error?` (a string, a map or null) | `{"value": "<result>"}` |
+
+`webhook_events` gains `webhooks.typed` with `as` `uninstall_check_request` (id `webhook_events.uninstall_check_request`).
+
+## 38. Cart events from your server: `clikgate.carts`
+
+When people add to cart on your app or website, your server can send the cart events itself. They go to the same place
+as the website's cart events: the customer's Customer Trail, their cart (what is in it now) and the flows that start on
+cart events ("Added to cart", "Left a cart", "Started checkout"). Cart events are never goals, never charged and never
+on a meter.
+
+### 38.1 Method
+
+| Canonical | HTTP | Returns |
+|---|---|---|
+| `carts.report_events({customer_id?, click_id?, consent?, events})` | `POST /v1/carts/events` | `CartEventsResult` |
+
+- **Who:** `customer_id` (your customer ID for the signed-in customer, the one sent to `identifyUser`, section 24) or
+  `click_id` (section 13, when there is no customer ID). The customer ID is sealed by the API and never returned; the
+  SDKs never log it. In private mode the API refuses `customer_id` (`422`); send `click_id` there. The private-mode
+  guard (section 12.2) doesn't run for carts: the API decides.
+- **`consent`:** the four-purpose consent object, as on goals (section 9). Where your consent settings need consent
+  and `analytics` isn't granted, nothing is stored (`not_stored: "consent_denied"`).
+- **Events** (at most 50): `{event_id, type, product_id?, quantity?, unit_amount_minor?, currency?, occurred_at?}`
+  (Java `CartEvent.builder()`, .NET `CartEvent` record, Go `clikgate.CartEvent`; Node, Python and PHP maps with
+  section 2 casing). `type` is `add_to_cart` \| `remove_from_cart` \| `cart_viewed` \| `checkout_started`.
+  `product_id` is needed for `add_to_cart` and `remove_from_cart`. `quantity`: 1 when not sent for `add_to_cart`, all
+  of the product for `remove_from_cart`. `unit_amount_minor` is the price of one unit in minor units, with `currency`.
+  `event_id` is your own ID for the event (8 to 64 letters, digits, `-` or `_`): an event sent again is applied once.
+  `occurred_at` is formatted as section 4; unset, it is the SDK clock's now. Events older than 7 days are dropped.
+- **Local checks** (`InvalidRequestError`, nothing sent): no events is `invalid_argument` (param `events`). Everything
+  else is checked by the API (`422`, section 5).
+- **Scope:** `conversions:write`. Idempotency: a random key per call (section 7); `event_id` makes a resend safe.
+
+**`CartEventsResult`** (`object: "cart_events"`): `accepted`, `duplicates`, `dropped` (too old, or missing what the
+type needs), `not_stored` (null, or why nothing was stored: `cart_signals_off`, `no_person`, `unknown_person`,
+`consent_denied`; a string, new values may be added), `livemode`.
+
+| Language | Example |
+|---|---|
+| Node | `await clikgate.carts.reportEvents({ customerId: user.id, events: [{ eventId, type: 'add_to_cart', productId: 'sku_123', quantity: 2, unitAmountMinor: 450000, currency: 'NGN' }] })` |
+| Python | `clikgate.carts.report_events(customer_id=user.id, events=[{"event_id": event_id, "type": "add_to_cart", "product_id": "sku_123"}])` |
+| PHP | `$clikgate->carts->reportEvents(['customerId' => $user->id, 'events' => [['eventId' => $eventId, 'type' => 'add_to_cart', 'productId' => 'sku_123']]])` |
+| Laravel | `Clikgate::carts()->reportEvents([...])` |
+| Java | `clikgate.carts().reportEvents(ReportCartEventsParams.builder().customerId(user.getId()).event(CartEvent.builder().eventId(eventId).type("add_to_cart").productId("sku_123").build()).build())` |
+| .NET | `await clikgate.Carts.ReportEventsAsync(new ReportCartEventsParams { CustomerId = user.Id, Events = new[] { new CartEvent { EventId = eventId, Type = "add_to_cart", ProductId = "sku_123" } } })` |
+
+### 38.2 Conformance
+
+Suite `cart_events`:
+
+| `call` | `args` | Canonical result |
+|---|---|---|
+| `carts.report_events` | `customer_id?`, `click_id?`, `consent?`, `events` (wire maps) | the result |

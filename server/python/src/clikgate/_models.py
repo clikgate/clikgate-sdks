@@ -1,4 +1,5 @@
-"""Typed models of the referrals, privacy, people, installs, codes, customers and segments resources (SPEC 28-32, 34).
+"""Typed models of the referrals, privacy, people, installs, codes, customers, segments, flows, website messages,
+discount code lists, customer imports, installations and carts resources (SPEC 28-32, 34-38).
 
 They are ``TypedDict``\\ s over the wire JSON (``snake_case`` keys): results are plain ``dict``\\ s, typed for editors and
 mypy. Unknown keys are kept. ``amount`` (on reward sides) and ``created`` (on ``get_or_create_referrer``) are added by
@@ -117,6 +118,11 @@ __all__ = [
     "WebsiteMessageVersionList",
     "WebsiteResultRow",
     "WebsiteResultTotals",
+    "CartEventsResult",
+    "PushResultOutcome",
+    "PushResults",
+    "UninstallCheckInstallation",
+    "UninstallCheckRequest",
 ]
 
 #: A person: one customer across clicks, installs and your customer ID (``people.get``).
@@ -1645,4 +1651,72 @@ class FlowAction(TypedDict, total=False):
     test: bool
     #: ``None`` when the person isn't an identified customer, and in private mode.
     customer_id: Optional[str]
+    livemode: bool
+
+
+class PushResultOutcome(TypedDict, total=False):
+    """What happened to one reported push result. Never log ``installation_id``."""
+
+    #: The item's position in the batch.
+    index: int
+    installation_id: str
+    #: ``applied``, ``duplicate``, ``stale``, ``unknown_installation`` or ``route_off`` (a string: new values may be added).
+    outcome: str
+
+
+class PushResults(TypedDict, total=False):
+    """The answer of ``installations.report_push_results``: one outcome per item, in order."""
+
+    object: Literal["push_results"]
+    results: List[PushResultOutcome]
+    livemode: bool
+
+
+class UninstallCheckInstallation(TypedDict, total=False):
+    """One installation of an uninstall check request. ``answered`` and ``result`` come from ``get_check_request``."""
+
+    installation_id: str
+    answered: bool
+    #: ``unregistered``, ``still_installed``, ``no_push_token`` or ``no_answer``; ``None`` while waiting.
+    result: Optional[str]
+
+
+class UninstallCheckRequest(TypedDict, total=False):
+    """Installations for your server to check with its own silent push (``installation.uninstall_check_requested``,
+    or ``installations.get_check_request``). Installation IDs only: never device tokens or customer IDs. Fields the
+    webhook doesn't carry (``status``, ``reason``, ``sent_at``, ``installations_count``, ``answered_count``) are
+    ``None`` there."""
+
+    object: Literal["uninstall_check_request"]
+    #: ``ucr_…``: send it as ``check_request_id`` with each answer.
+    id: str
+    app_id: str
+    #: ``ios`` or ``android``.
+    platform: str
+    #: Answer before this time (24 hours after it was sent).
+    respond_by: str
+    installations: List[UninstallCheckInstallation]
+    #: ``open``, ``answered``, ``partly_answered`` or ``unanswered``.
+    status: Optional[str]
+    #: ``schedule`` or ``referral_hold``.
+    reason: Optional[str]
+    sent_at: Optional[str]
+    installations_count: Optional[int]
+    answered_count: Optional[int]
+    livemode: bool
+
+
+class CartEventsResult(TypedDict, total=False):
+    """The answer of ``carts.report_events``. Cart events are never goals, never charged and never on a meter."""
+
+    object: Literal["cart_events"]
+    #: Events applied to the customer's cart and Customer Trail.
+    accepted: int
+    #: Events already applied (the same ``event_id``).
+    duplicates: int
+    #: Events not applied (too old, or missing what their type needs).
+    dropped: int
+    #: Why nothing was stored (``cart_signals_off``, ``no_person``, ``unknown_person``, ``consent_denied``), or ``None``.
+    #: A string: new values may be added.
+    not_stored: Optional[str]
     livemode: bool

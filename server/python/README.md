@@ -282,7 +282,7 @@ if referral is not None and event.type == EventType.REFERRAL_QUALIFIED:
 - Pass the **raw** body (`request.body` in Django, `request.get_data()` in Flask, `await request.body()` in Starlette).
 - Deliveries are at-least-once: dedupe on `event.id`.
 - `event` is a `WebhookEvent`: a `dict` (`event["data"]["object"]` keeps working) with the attributes `id`, `type`, `api_version`, `created_at`, `organization_id`, `livemode` and `data`.
-- Typed accessors give `data.object` for their family of events, or `None` for any other: `as_referral()` (`referral.*`, with reward `amount`s), `as_referrer()` (`referrer.*`), `as_goal_event()` (`goal.completed`, `goal.reversed`), `as_install()` (`install.*`), `as_payment()` (`payment.*`), `as_conversion()` (`conversion.*`), `as_device_change()` (`person.device_changed`), `as_already_referred()` (`referral.already_referred`: the attempt's IDs and the `winning_referral_id` and `winning_program_id` that got the credit), `as_customer_status_change()` (`customer.status_changed`), `as_segment_membership()` (`segment.entered`, `segment.left`), `as_flow_entry()` (`flow.entered`, `flow.exited`), `as_flow_conversion()` (`flow.converted`), `as_flow_step_failure()` (`flow.step_failed`) and `as_flow_action()` (`flow.action`).
+- Typed accessors give `data.object` for their family of events, or `None` for any other: `as_referral()` (`referral.*`, with reward `amount`s), `as_referrer()` (`referrer.*`), `as_goal_event()` (`goal.completed`, `goal.reversed`), `as_install()` (`install.*`), `as_payment()` (`payment.*`), `as_conversion()` (`conversion.*`), `as_device_change()` (`person.device_changed`), `as_already_referred()` (`referral.already_referred`: the attempt's IDs and the `winning_referral_id` and `winning_program_id` that got the credit), `as_customer_status_change()` (`customer.status_changed`), `as_segment_membership()` (`segment.entered`, `segment.left`), `as_flow_entry()` (`flow.entered`, `flow.exited`), `as_flow_conversion()` (`flow.converted`), `as_flow_step_failure()` (`flow.step_failed`), `as_flow_action()` (`flow.action`) and `as_uninstall_check_request()` (`installation.uninstall_check_requested`, see [Uninstalls reported by your server](#uninstalls-reported-by-your-server)).
 - `EventType` lists every event type (`EventType.REFERRAL_QUALIFIED == "referral.qualified"`). `event.typed()` returns the event typed as the `TypedWebhookEvent` union, which mypy narrows on `e["type"] == "referral.qualified"`.
 - Use `webhooks.verify_any(body, header, [new_secret, old_secret])` while you rotate your own secrets.
 
@@ -372,6 +372,73 @@ redemption = clikgate.codes.redeem(external_id="POS-991", code="ADA42", channel=
 ```
 
 All of it is on `AsyncClikgate` too (`await`, `async for`).
+
+## Uninstalls reported by your server
+
+Your server already sends pushes with its own Apple push key and Firebase service account. When Apple or Firebase
+answers that a device is gone, the app was uninstalled: tell Clikgate. No push key or device token goes to Clikgate,
+and no method takes one. Store the installation ID next to each device token: read the `Clikgate-Installation` header
+(`installation_from_request(request)`) on the call where your app registers its push token.
+
+```python
+from clikgate import installations
+
+# After each push your server sends
+if installations.push_result_from_apns(res.status_code, res.content) == "unregistered":
+    clikgate.installations.report_uninstalled(installation_id, app_id=app_id, provider="apns")
+result = installations.push_result_from_fcm(err.code if err else None)   # None or "" is delivered
+if result == "unregistered":
+    clikgate.installations.report_uninstalled(installation_id, app_id=app_id, provider="fcm")
+
+# Clikgate asks about installations your pushes don't reach (answer before respond_by)
+request = event.as_uninstall_check_request()   # installation.uninstall_check_requested
+if request is not None:
+    results = clikgate.installations.report_push_results([
+        {"app_id": request["app_id"], "installation_id": i["installation_id"], "result": "still_installed",
+         "provider": "fcm", "check_request_id": request["id"]}
+        for i in request["installations"]
+    ])["results"]
+    print([r["outcome"] for r in results])   # applied, duplicate, stale, unknown_installation, route_off
+checked = clikgate.installations.get_check_request("ucr_01J…")   # status, answered_count, installations
+```
+
+- `report_uninstalled`, `report_still_installed` and `report_no_push_token(installation_id, app_id=…,
+  check_request_id=…)` send one result and return its outcome (`PushResultOutcome`); `report_push_results(items)`
+  sends up to 500 (`PUSH_RESULTS_MAX_ITEMS`; the SDK never splits a batch) and returns `PushResults`. An item is a dict
+  `{app_id, installation_id, result, observed_at?, provider?, check_request_id?}`. `observed_at` (when the provider
+  answered) is a timezone-aware `datetime` (sent in UTC) or an RFC 3339 string (sent as given); unset, it is now.
+- `installations.push_result_from_apns(status, body=None)` (`body` as text, bytes or a dict): `200` is `delivered`,
+  `410` with reason `Unregistered` is `unregistered`. `installations.push_result_from_fcm(error=None)` takes the error
+  code (`UNREGISTERED`, `NOT_FOUND`, `messaging/registration-token-not-registered`) or the FCM HTTP v1 error body as a
+  dict. Anything else is `other` (`PushResult.OTHER`): never report it. Both are also on `clikgate.installations`.
+- The same uninstall reported again is `duplicate`, never a second uninstall; an install's `uninstall_source` says
+  which route saw it (`clikgate_push` or `server_report`). The API key needs the `installs:write` scope.
+- No items, an empty `installation_id` or `app_id` (`invalid_argument`, with `index` for items) and more than 500 items
+  (`too_many_items`) raise `InvalidRequestError` before anything is sent. The SDK never logs installation IDs or puts
+  them in its errors.
+
+## Cart events from your server
+
+```python
+clikgate.carts.report_events(
+    customer_id=str(user.id),   # or click_id= when there is no customer ID (and in private mode)
+    events=[{"event_id": "cart-7f3a9c21", "type": "add_to_cart", "product_id": "sku_123", "quantity": 2,
+             "unit_amount_minor": 450000, "currency": "NGN"}],
+)
+```
+
+- They go where the website's cart events go: the Customer Trail, the customer's cart and the flows that start on cart
+  events. Cart events are never goals, never charged and never on a meter.
+- `type` is `add_to_cart`, `remove_from_cart`, `cart_viewed` or `checkout_started`; `product_id` is needed for
+  `add_to_cart` and `remove_from_cart`. At most 50 events; `event_id` (8 to 64 letters, digits, `-` or `_`) makes a
+  resend safe. `occurred_at` (a timezone-aware `datetime` or an RFC 3339 string) defaults to now; events older than
+  7 days are dropped.
+- The answer (`CartEventsResult`) has `accepted`, `duplicates`, `dropped` and `not_stored` (why nothing was stored:
+  `cart_signals_off`, `no_person`, `unknown_person`, `consent_denied`). Pass `consent` as on goals. In private mode
+  the API refuses `customer_id` (`PrivateModeFieldRejectedError`). The API key needs `conversions:write`. The SDK
+  never logs the customer ID.
+
+Both are on `AsyncClikgate` too (`await`).
 
 ## Customers and segments
 

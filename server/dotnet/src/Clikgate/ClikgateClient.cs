@@ -72,6 +72,12 @@ public interface IClikgateClient : IAsyncDisposable, IDisposable
     /// <summary>Imports of your existing customers and their past payments.</summary>
     CustomerImports CustomerImports { get; }
 
+    /// <summary>Uninstalls reported by your server (push results and uninstall check requests).</summary>
+    Installations Installations { get; }
+
+    /// <summary>Cart events from your server.</summary>
+    Carts Carts { get; }
+
     /// <summary>Every API-key operation, generated from openapi.json ("advanced").</summary>
     Api.ApiClient Api { get; }
 
@@ -230,6 +236,8 @@ public sealed class ClikgateClient : IClikgateClient
         WebsiteMessages = new WebsiteMessages(_core);
         DiscountCodeLists = new DiscountCodeLists(_core);
         CustomerImports = new CustomerImports(_core);
+        Installations = new Installations(_core);
+        Carts = new Carts(_core);
         var core = _core;
         ClickIds = new ClickIds(() => explicitParam ?? core.PeekConfig()?.ClickIdParam ?? "cgid");
         Api = new Api.ApiClient(requester);
@@ -305,6 +313,12 @@ public sealed class ClikgateClient : IClikgateClient
 
     /// <inheritdoc/>
     public CustomerImports CustomerImports { get; }
+
+    /// <inheritdoc/>
+    public Installations Installations { get; }
+
+    /// <inheritdoc/>
+    public Carts Carts { get; }
 
     /// <inheritdoc/>
     public Api.ApiClient Api { get; }

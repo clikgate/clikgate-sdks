@@ -19,6 +19,7 @@ from ._models import (
     ReferralAlreadyReferred,
     Referrer,
     SegmentMembership,
+    UninstallCheckRequest,
     WebhookGoalEvent,
 )
 
@@ -160,6 +161,19 @@ class WebhookEvent(Dict[str, Any]):
         action.setdefault("event_name", None)
         action.setdefault("customer_id", None)
         return cast(FlowAction, action)
+
+    def as_uninstall_check_request(self) -> Optional[UninstallCheckRequest]:
+        """``installation.uninstall_check_requested``: installations for your server to check with its own silent push
+        (``id``, ``app_id``, ``platform``, ``respond_by``, ``installations``); else ``None``. Answer each one with
+        ``check_request_id=request["id"]`` before ``respond_by``. The fields only ``get_check_request`` gives
+        (``status``, ``reason``, ``sent_at``, ``installations_count``, ``answered_count``) are ``None`` here."""
+        obj = self._typed_object("installation.uninstall_check_requested")
+        if obj is None:
+            return None
+        request = dict(obj)
+        for key in ("status", "reason", "sent_at", "installations_count", "answered_count"):
+            request.setdefault(key, None)
+        return cast(UninstallCheckRequest, request)
 
     def typed(self) -> TypedWebhookEvent:
         """The same event typed as :data:`TypedWebhookEvent`, narrowed by ``e["type"] == "referral.qualified"``.
@@ -456,6 +470,24 @@ class FlowActionWebhookEvent(TypedDict, total=False):
     data: FlowActionEventData
 
 
+class UninstallCheckRequestEventData(TypedDict, total=False):
+    object: UninstallCheckRequest
+    previous_attributes: Optional[Dict[str, Any]]
+
+
+class UninstallCheckRequestWebhookEvent(TypedDict, total=False):
+    """An ``installation.uninstall_check_requested`` event."""
+
+    id: str
+    object: Literal["event"]
+    type: Literal["installation.uninstall_check_requested"]
+    api_version: str
+    created_at: str
+    organization_id: str
+    livemode: bool
+    data: UninstallCheckRequestEventData
+
+
 class OtherEventData(TypedDict, total=False):
     object: Dict[str, Any]
     previous_attributes: Optional[Dict[str, Any]]
@@ -565,5 +597,6 @@ TypedWebhookEvent = Union[
     FlowConversionWebhookEvent,
     FlowStepFailureWebhookEvent,
     FlowActionWebhookEvent,
+    UninstallCheckRequestWebhookEvent,
     OtherWebhookEvent,
 ]

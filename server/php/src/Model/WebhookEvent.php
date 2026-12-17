@@ -169,6 +169,17 @@ final class WebhookEvent extends Model
     }
 
     /**
+     * `installation.uninstall_check_requested`: installations for your server to check with its own silent push
+     * (installation IDs only, never device tokens or customer IDs); else null. Answer each before `respondBy`.
+     */
+    public function asUninstallCheckRequest(): ?UninstallCheckRequest
+    {
+        $o = $this->exactObject([EventType::InstallationUninstallCheckRequested]);
+
+        return null === $o ? null : new UninstallCheckRequest($o);
+    }
+
+    /**
      * @param list<string> $types
      *
      * @return array<string, mixed>|null

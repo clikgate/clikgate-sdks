@@ -1002,6 +1002,12 @@ public sealed record Install : WireRecord
     /// <summary><c>installed</c>, <c>uninstalled</c>, …</summary>
     public string? UninstallStatus => Str("uninstall_status");
 
+    /// <summary>
+    /// Which route saw the uninstall: <c>clikgate_push</c> (Clikgate's own push check) or <c>server_report</c> (your
+    /// server, <see cref="Installations.ReportUninstalledAsync"/>); null while installed. A string: new values may be added.
+    /// </summary>
+    public string? UninstallSource => Str("uninstall_source");
+
     /// <summary>When the uninstall was detected.</summary>
     public DateTimeOffset? UninstalledDetectedAt => Time("uninstalled_detected_at");
 

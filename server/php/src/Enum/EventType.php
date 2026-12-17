@@ -56,6 +56,7 @@ final class EventType
     public const InstallOrganic = 'install.organic';
     public const InstallUninstallReverted = 'install.uninstall_reverted';
     public const InstallUninstalled = 'install.uninstalled';
+    public const InstallationUninstallCheckRequested = 'installation.uninstall_check_requested';
     public const InvoiceIssued = 'invoice.issued';
     public const InvoicePaid = 'invoice.paid';
     public const InvoiceVoided = 'invoice.voided';

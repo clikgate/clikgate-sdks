@@ -1,7 +1,7 @@
 {
   "$schema": "../schema/case.schema.json",
   "suite": "webhook_events",
-  "description": "Typed webhook events: asReferral, asReferrer, asGoalEvent, asInstall, asPayment, asConversion, asDeviceChange, asAlreadyReferred, asCustomerStatusChange, asSegmentMembership, asFlowEntry, asFlowConversion, asFlowStepFailure, asFlowAction and EventType (SPEC 29, 34.3, 36.3)",
+  "description": "Typed webhook events: asReferral, asReferrer, asGoalEvent, asInstall, asPayment, asConversion, asDeviceChange, asAlreadyReferred, asCustomerStatusChange, asSegmentMembership, asFlowEntry, asFlowConversion, asFlowStepFailure, asFlowAction, asUninstallCheckRequest and EventType (SPEC 29, 34.3, 36.3, 37.3)",
   "cases": [
     {
       "id": "webhook_events.referral",
@@ -1007,6 +1007,96 @@
       "now_ms": 1793016000000
     },
     {
+      "id": "webhook_events.uninstall_check_request",
+      "description": "asUninstallCheckRequest on installation.uninstall_check_requested gives the request: installation IDs only",
+      "steps": [
+        {
+          "call": "webhooks.typed",
+          "args": {
+            "raw_body": "{\"id\":\"evt_01JCK8Z9V7Q4M2N6P8R0S2T4EV\",\"object\":\"event\",\"type\":\"installation.uninstall_check_requested\",\"api_version\":\"2026-10-01\",\"created_at\":\"2026-10-26T12:00:00Z\",\"organization_id\":\"org_01JCK8Z9V7Q4M2N6P8R0S2T4OR\",\"livemode\":false,\"data\":{\"object\":{\"object\":\"uninstall_check_request\",\"id\":\"ucr_01JCK8Z9V7Q4M2N6P8R0S2T4UC\",\"app_id\":\"app_01JCK8Z9V7Q4M2N6P8R0S2T4AP\",\"platform\":\"android\",\"respond_by\":\"2026-10-27T12:00:00Z\",\"installations\":[{\"installation_id\":\"6a1f0c2e-0000-4000-8000-000000000001\"},{\"installation_id\":\"6a1f0c2e-0000-4000-8000-000000000002\"}]},\"previous_attributes\":null}}",
+            "header": "t=1793016000,v1=02d6d0eb28bef9cd5ebda77ed61aa8aa539d89bfe50d843e709f3d362a99ae7e",
+            "secret": "whsec_test_5f2bc1d0a9e84f7b",
+            "now": 1793016000,
+            "tolerance": 300,
+            "as": "uninstall_check_request"
+          },
+          "expect": {
+            "result": {
+              "object": "uninstall_check_request",
+              "id": "ucr_01JCK8Z9V7Q4M2N6P8R0S2T4UC",
+              "app_id": "app_01JCK8Z9V7Q4M2N6P8R0S2T4AP",
+              "platform": "android",
+              "respond_by": "2026-10-27T12:00:00Z",
+              "installations": [
+                {
+                  "installation_id": "6a1f0c2e-0000-4000-8000-000000000001"
+                },
+                {
+                  "installation_id": "6a1f0c2e-0000-4000-8000-000000000002"
+                }
+              ]
+            }
+          }
+        }
+      ],
+      "expect": {
+        "requests": []
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "webhook_events.uninstall_check_request.mismatch",
+      "description": "asUninstallCheckRequest on install.uninstalled gives null (only installation.uninstall_check_requested)",
+      "steps": [
+        {
+          "call": "webhooks.typed",
+          "args": {
+            "raw_body": "{\"id\":\"evt_01JCK8Z9V7Q4M2N6P8R0S2T4EV\",\"object\":\"event\",\"type\":\"install.uninstalled\",\"api_version\":\"2026-10-01\",\"created_at\":\"2026-10-26T12:00:00Z\",\"organization_id\":\"org_01JCK8Z9V7Q4M2N6P8R0S2T4OR\",\"livemode\":false,\"data\":{\"object\":{\"object\":\"install\",\"id\":\"ins_01JCK8Z9V7Q4M2N6P8R0S2T4IN\",\"app_id\":\"app_01JCK8Z9V7Q4M2N6P8R0S2T4AP\",\"installation_id\":\"6a1f0c2e-0000-4000-8000-000000000001\",\"uninstall_status\":\"uninstalled\",\"uninstall_source\":\"server_report\",\"livemode\":false},\"previous_attributes\":null}}",
+            "header": "t=1793016000,v1=0597dabe10fb3e3cf41804d18e5bb3aaa910c247914be68becbb7a3dc6919b74",
+            "secret": "whsec_test_5f2bc1d0a9e84f7b",
+            "now": 1793016000,
+            "tolerance": 300,
+            "as": "uninstall_check_request"
+          },
+          "expect": {
+            "result": null
+          }
+        }
+      ],
+      "expect": {
+        "requests": []
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "webhook_events.install.uninstall_source",
+      "description": "asInstall on install.uninstalled keeps uninstall_source",
+      "steps": [
+        {
+          "call": "webhooks.typed",
+          "args": {
+            "raw_body": "{\"id\":\"evt_01JCK8Z9V7Q4M2N6P8R0S2T4EV\",\"object\":\"event\",\"type\":\"install.uninstalled\",\"api_version\":\"2026-10-01\",\"created_at\":\"2026-10-26T12:00:00Z\",\"organization_id\":\"org_01JCK8Z9V7Q4M2N6P8R0S2T4OR\",\"livemode\":false,\"data\":{\"object\":{\"object\":\"install\",\"id\":\"ins_01JCK8Z9V7Q4M2N6P8R0S2T4IN\",\"app_id\":\"app_01JCK8Z9V7Q4M2N6P8R0S2T4AP\",\"installation_id\":\"6a1f0c2e-0000-4000-8000-000000000001\",\"uninstall_status\":\"uninstalled\",\"uninstall_source\":\"server_report\",\"livemode\":false},\"previous_attributes\":null}}",
+            "header": "t=1793016000,v1=0597dabe10fb3e3cf41804d18e5bb3aaa910c247914be68becbb7a3dc6919b74",
+            "secret": "whsec_test_5f2bc1d0a9e84f7b",
+            "now": 1793016000,
+            "tolerance": 300,
+            "as": "install"
+          },
+          "expect": {
+            "result": {
+              "id": "ins_01JCK8Z9V7Q4M2N6P8R0S2T4IN",
+              "uninstall_status": "uninstalled",
+              "uninstall_source": "server_report"
+            }
+          }
+        }
+      ],
+      "expect": {
+        "requests": []
+      },
+      "now_ms": 1793016000000
+    },
+    {
       "id": "webhook_events.data_object_not_an_object",
       "description": "An accessor gives null when data.object is not an object",
       "steps": [
@@ -1082,6 +1172,7 @@
                 "install.organic",
                 "install.uninstall_reverted",
                 "install.uninstalled",
+                "installation.uninstall_check_requested",
                 "invoice.issued",
                 "invoice.paid",
                 "invoice.voided",

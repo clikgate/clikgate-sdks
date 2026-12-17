@@ -159,6 +159,40 @@ for await (const m of clikgate.websiteMessages.list({ q: 'spring', status: 'live
 - Website messages show through the web script: the script line needs `data-messages="on"` (see the web guide). The WordPress plugin, the Tag Manager template and the Shopify app embed add it themselves.
 - The other server SDKs: Python `clikgate.flows.add_people(flow_id, [user.id])`, `event.as_flow_entry()`, `event.as_flow_action()`; PHP `$clikgate->flows->addPeople($flowId, [$user->id])`; Laravel `Clikgate::flows()->addPeople(...)`; Java `clikgate.flows().addPeople(flowId, List.of(user.getId()))`; .NET `await clikgate.Flows.AddPeopleAsync(flowId, new[] { user.Id })`, `event.AsFlowEntry()`, `event.AsFlowAction()`.
 
+### Uninstalls reported by your server and cart events from your server (2.2.0+)
+
+Only when the user asks for it. If the app's server already sends pushes with its own Apple push key and Firebase service account, it can report uninstalls itself, so Clikgate never needs the push keys or device tokens (the recommended route for uninstall tracking). Switch the route on in the dashboard: Connect › Apps › the app › Uninstall tracking.
+
+```ts
+// Store the installation ID with each push token: req.clikgate.installation (or installationFromRequest(req))
+// on the call where the app registers its token. No SDK method takes a device token.
+if (clikgate.installations.pushResultFromApns(res.status, body) === 'unregistered') {
+  await clikgate.installations.reportUninstalled(installationId, { appId, provider: 'apns' });
+}
+if (clikgate.installations.pushResultFromFcm(error?.code) === 'unregistered') {
+  await clikgate.installations.reportUninstalled(installationId, { appId, provider: 'fcm' });
+}
+const check = event.asUninstallCheckRequest(); // installation.uninstall_check_requested (null for other types)
+if (check) {
+  // send each of check.installations your own silent push, then report every answer before check.respond_by
+  const { results } = await clikgate.installations.reportPushResults(answers.map((a) => ({
+    appId: check.app_id, installationId: a.installationId, result: a.result, provider: 'fcm', checkRequestId: check.id,
+  })));
+}
+await clikgate.carts.reportEvents({
+  customerId: user.id, // or clickId (always clickId in private mode)
+  events: [{ eventId: 'add-7f3a9c21', type: 'add_to_cart', productId: 'sku_123', quantity: 2, unitAmountMinor: 450000, currency: 'NGN' }],
+});
+```
+
+- Also `reportStillInstalled` and `reportNoPushToken` (one installation each) and `getCheckRequest(id)`. `reportPushResults` takes up to 500 items; each answer's `outcome` is `applied`, `duplicate`, `stale`, `unknown_installation` or `route_off`.
+- `pushResultFromApns` / `pushResultFromFcm` return `unregistered`, `delivered` or `other`. Report `unregistered` with `reportUninstalled` and `delivered` with `reportStillInstalled`; never report `other`.
+- The key needs `installs:write` (`apps:read` for `getCheckRequest`); `carts.reportEvents` needs `conversions:write`.
+- `installation.uninstall_check_requested` goes only to an endpoint that names it in its event list, never through `*`. Answer within 24 hours (`respond_by`). Three unanswered requests in a row stop the requests until the next report.
+- Cart events: up to 50 per call, `add_to_cart`, `remove_from_cart`, `cart_viewed` or `checkout_started`; `eventId` (8 to 64 characters) makes a resend safe; events older than 7 days are dropped. They feed the Customer Trail and the flows' cart triggers, never goals, never charged. `not_stored` (`cart_signals_off`, `no_person`, `unknown_person`, `consent_denied`) says why nothing was kept.
+- Never log installation IDs or device tokens, and never put names, emails or phone numbers in cart events.
+- The other server SDKs: Python `clikgate.installations.report_uninstalled(installation_id, app_id=app_id, provider="apns")`, `report_push_results(...)`, `installations.push_result_from_apns(...)`, `event.as_uninstall_check_request()`, `clikgate.carts.report_events(...)`; PHP `$clikgate->installations->reportUninstalled(...)`, `Installations::pushResultFromApns($status, $body)` (static), `$event->asUninstallCheckRequest()`, `$clikgate->carts->reportEvents(...)`; Laravel `Clikgate::installations()`, `Clikgate::carts()`; Java `clikgate.installations().reportUninstalled(...)`, `Installations.pushResultFromApns(...)`, `event.asUninstallCheckRequest()`, `clikgate.carts().reportEvents(ReportCartEventsParams.builder()…)`; .NET `await clikgate.Installations.ReportUninstalledAsync(...)`, `Installations.PushResultFromApns(...)`, `ev.AsUninstallCheckRequest()`, `await clikgate.Carts.ReportEventsAsync(...)`.
+
 ### Serverless and shutdown
 
 In a serverless function, call `await clikgate.flush()` before returning, or use `new Clikgate({ sendMode: 'sync' })` with `await clikgate.goals.send(…)`.
