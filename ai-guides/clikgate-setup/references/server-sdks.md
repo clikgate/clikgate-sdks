@@ -147,13 +147,17 @@ await clikgate.discountCodeLists.addCodes(listId, ['XMAS-7Q2A', 'XMAS-9KD3']);
 const job = await clikgate.customerImports.importRows([{ customer_id: user.id, customer_since: '2024-03-01T00:00:00Z', payments: [{ amount_minor: 250000, currency: 'NGN', paid_at: '2026-11-02T10:00:00Z' }] }]);
 const entry = event.asFlowEntry();          // flow.entered, flow.exited (null for other types)
 const credit = event.asFlowConversion();    // flow.converted; asFlowStepFailure() for flow.step_failed
+const action = event.asFlowAction();        // flow.action: a "Tell your server" step (event_name, details, in_quiet_hours, test)
+for await (const m of clikgate.websiteMessages.list({ q: 'spring', status: 'live' })) console.log(m.name);
 ```
 
 - Counts of 1 to 9 people are `null` ("Fewer than 10"), and a number hidden so a small group can't be worked out is `null` too ("Hidden"); `hidden` says which (`fewer_than_10` or `withheld`). Show the `*_text` fields; never treat `null` as 0.
 - Also `flows.get`, `create`, `update`, `archive`, `check`, `publish`, `approve`, `reject`, `pause`, `resume`, `duplicate`, `versions`, `getVersion`, `restoreVersion`, `abTests`, `abTestBreakdown`, `pickAbTestWinner`, `breakdown`; `websiteMessages.list`, `get`, `create`, `update`, `checks`, `publish`, `pause`, `end`, `pickWinner`, `abBreakdown`; `discountCodeLists.list`, `create`, `update`, `delete`; `customerImports.list`, `get` (an import runs in the background).
+- `flow.action` goes only to the webhook endpoint a flow's "Tell your server" step names, signed like every event: verify it, act on `details`, answer 2xx (the flow retries, then sends `flow.step_failed`). Never log `details` or `customer_id`.
+- `websiteMessages.versions(id)` gives typed `WebsiteMessageVersion`s and `checks(id)` a `WebsiteMessageChecks` (`ready`, `problems` with `path`, `code`, `severity`).
 - Never put names, emails or phone numbers in import attributes or discount codes: the API refuses them (`422 attribute_not_allowed`, `looks_personal`).
 - Website messages show through the web script: the script line needs `data-messages="on"` (see the web guide). The WordPress plugin, the Tag Manager template and the Shopify app embed add it themselves.
-- The other server SDKs: Python `clikgate.flows.add_people(flow_id, [user.id])`, `event.as_flow_entry()`; PHP `$clikgate->flows->addPeople($flowId, [$user->id])`; Laravel `Clikgate::flows()->addPeople(...)`; Java `clikgate.flows().addPeople(flowId, List.of(user.getId()))`; .NET `await clikgate.Flows.AddPeopleAsync(flowId, new[] { user.Id })`, `event.AsFlowEntry()`.
+- The other server SDKs: Python `clikgate.flows.add_people(flow_id, [user.id])`, `event.as_flow_entry()`, `event.as_flow_action()`; PHP `$clikgate->flows->addPeople($flowId, [$user->id])`; Laravel `Clikgate::flows()->addPeople(...)`; Java `clikgate.flows().addPeople(flowId, List.of(user.getId()))`; .NET `await clikgate.Flows.AddPeopleAsync(flowId, new[] { user.Id })`, `event.AsFlowEntry()`, `event.AsFlowAction()`.
 
 ### Serverless and shutdown
 
