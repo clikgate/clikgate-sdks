@@ -8785,6 +8785,7 @@
           "Clicks"
         ],
         "summary": "Export Clicks",
+        "description": "A CSV of the matching clicks, written in the background (a job). The `city` column is deprecated and always empty (Clikgate doesn't record a click's city); it will be removed.",
         "operationId": "Export_Clicks_v1_clicks_export_post",
         "requestBody": {
           "content": {
@@ -72512,8 +72513,10 @@
                   "type": "null"
                 }
               ],
+              "description": "Two-letter country code. With `group=geo` this asked for the country's cities: deprecated, it answers no rows (with a note in `notes`) and will be removed.",
               "title": "Country"
-            }
+            },
+            "description": "Two-letter country code. With `group=geo` this asked for the country's cities: deprecated, it answers no rows (with a note in `notes`) and will be removed."
           },
           {
             "name": "period",
@@ -72744,8 +72747,10 @@
                   "type": "null"
                 }
               ],
+              "description": "Two-letter country code. With `group=geo` this asked for the country's cities: deprecated, it answers no rows (with a note in `notes`) and will be removed.",
               "title": "Country"
-            }
+            },
+            "description": "Two-letter country code. With `group=geo` this asked for the country's cities: deprecated, it answers no rows (with a note in `notes`) and will be removed."
           },
           {
             "name": "period",
@@ -138324,7 +138329,9 @@
                 "type": "null"
               }
             ],
-            "title": "City"
+            "title": "City",
+            "description": "Deprecated: always null (Clikgate doesn't record a click's city). It will be removed; use `country`.",
+            "deprecated": true
           },
           "device_type": {
             "anyOf": [
@@ -149503,7 +149510,8 @@
             },
             "type": "array",
             "maxItems": 3,
-            "title": "Breakdowns"
+            "title": "Breakdowns",
+            "description": "Row levels, up to 3. `city` is deprecated: it answers no rows, with a note, and will be removed."
           },
           "filters": {
             "$ref": "#/components/schemas/ExploreFiltersSchema"
@@ -183984,7 +183992,7 @@
               }
             ],
             "title": "Source Id",
-            "description": "What completed it: `goal:<goal event id>` or `identify:<customer ID>`."
+            "description": "What completed it: `goal:<goal event id>`, or `identify:` followed by an opaque hash of the customer ID (the customer ID itself is never shown here)."
           }
         },
         "type": "object",
@@ -187369,7 +187377,9 @@
                 "type": "null"
               }
             ],
-            "title": "City"
+            "title": "City",
+            "description": "Deprecated: always null (Clikgate doesn't record a click's city). It will be removed; use `country`.",
+            "deprecated": true
           },
           "platform": {
             "anyOf": [
@@ -188429,7 +188439,9 @@
               "$ref": "#/components/schemas/SalesBreakdownRow"
             },
             "type": "array",
-            "title": "By City"
+            "title": "By City",
+            "description": "Deprecated: always empty (Clikgate doesn't record a click's city). It will be removed; use `by_country`.",
+            "deprecated": true
           },
           "by_surface": {
             "items": {
