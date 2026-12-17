@@ -92,7 +92,19 @@ export type KnownErrorCode =
   | 'not_a_manual_group'
   | 'question_blocks_unavailable'
   | 'tap_to_reveal_unavailable'
-  | 'invalid_cursor';
+  | 'invalid_cursor'
+  | 'flows_unavailable'
+  | 'website_messages_unavailable'
+  | 'publish_not_allowed'
+  | 'flow_not_live'
+  | 'flow_not_manual'
+  | 'flow_not_paused'
+  | 'live_flow_limit'
+  | 'not_waiting_for_approval'
+  | 'people_missing'
+  | 'period_invalid'
+  | 'period_too_long'
+  | 'too_many_codes';
 
 /** Fields every Clikgate error carries. */
 export interface ClikgateErrorInit {

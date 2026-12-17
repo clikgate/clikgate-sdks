@@ -289,9 +289,10 @@ app.post('/webhooks/clikgate', express.raw({ type: 'application/json' }), (req, 
   `asGoalEvent()` (`goal.completed`, `goal.reversed`), `asInstall()` (`install.*`), `asPayment()` (`payment.*`) and
   `asConversion()` (`conversion.*`), `asDeviceChange()` (`person.device_changed`), `asAlreadyReferred()`
   (`referral.already_referred`: the IDs of the attempt and the `winning_referral_id` and `winning_program_id` that got
-  the credit), `asCustomerStatusChange()` (`customer.status_changed`) and `asSegmentMembership()` (`segment.entered`,
-  `segment.left`). Each returns `null` for an event of another family, so the same handler can take
-  every event. `event.data` stays the raw payload.
+  the credit), `asCustomerStatusChange()` (`customer.status_changed`), `asSegmentMembership()` (`segment.entered`,
+  `segment.left`), `asFlowEntry()` (`flow.entered`, `flow.exited`), `asFlowConversion()` (`flow.converted`) and
+  `asFlowStepFailure()` (`flow.step_failed`). Each returns `null` for an event of another family, so the same handler
+  can take every event. `event.data` stays the raw payload.
 - `EventType` holds every event type as a string (`EventType.ReferralQualified === 'referral.qualified'`); `event.type`
   stays a plain string, so a type added later is never an error. `event.typed()` gives the same event as a union
   narrowed by `type`.
@@ -568,6 +569,65 @@ await fs.promises.writeFile('answers.csv', await clikgate.questionAnswers.export
 - Errors: `PermissionError` with `question_blocks_unavailable` while question blocks are off for your organisation
   (`tap_to_reveal_unavailable` for the Reveal block, from `api.*` in-app message calls); `InvalidRequestError` with
   `private_mode` for `lookup` in private mode, and `invalid_cursor` for a cursor the API can't read.
+
+## Flows, website messages, discount codes and customer imports
+
+Flows are journeys people move through (waits, messages, splits, actions); website messages are the bars, pop-ups,
+corners and inline messages the web script shows on your website. Build both in the dashboard; from your server, add
+people, publish, pause and read the results. Both need the plan that includes them.
+
+```ts
+// People in flows, by your own customer IDs (1 to 10,000 per call; sent in the body, never logged)
+const added = await clikgate.flows.addPeople('flw_01J…', [user.id]);
+console.log(added.accepted, added.unknown);
+await clikgate.flows.addSegment('flw_01J…', 'seg_01J…');
+await clikgate.flows.removePeople('flw_01J…', [user.id]);
+
+for await (const flow of clikgate.flows.list({ status: 'live' })) console.log(flow.name, flow.people_in_flow_text);
+const check = await clikgate.flows.check('flw_01J…');
+if (check.ok) await clikgate.flows.publish('flw_01J…', { movePolicy: 'stay', note: 'Shorter wait' });
+
+const results = await clikgate.flows.results('flw_01J…', { from: '2026-11-01', to: '2026-11-30' });
+console.log(results.totals.converted, results.totals.hidden, results.lift?.verdict);
+const map = await clikgate.flows.performance('flw_01J…');           // every step and arrow
+const { tests } = await clikgate.flows.abTests('flw_01J…');
+const byCountry = await clikgate.flows.breakdown('flw_01J…', 'country');
+await fs.promises.writeFile('flow.csv', await clikgate.flows.export('flw_01J…', { report: 'steps' }));
+
+// Website messages
+const message = await clikgate.websiteMessages.create({ name: 'Free delivery bar', format: 'top_bar', content: { blocks: [] } });
+await clikgate.websiteMessages.publish(message.id);
+const stats = await clikgate.websiteMessages.results(message.id);
+console.log(stats.totals.views, stats.totals.click_rate, stats.verdict);
+
+// Discount codes a flow step gives out, each once
+const list = await clikgate.discountCodeLists.create({ name: 'December 10% off', lowCodesAlert: 50 });
+const upload = await clikgate.discountCodeLists.addCodes(list.id, codes);
+console.log(upload.added, upload.duplicates, upload.refused_rows);   // row numbers, never codes
+
+// Your existing customers and their past payments
+const imp = await clikgate.customerImports.importRows([
+  { customer_id: user.id, customer_since: user.createdAt, payments: [{ amount_minor: 250000, currency: 'NGN', paid_at: order.paidAt }] },
+]);
+console.log((await clikgate.customerImports.get(imp.id)).processed_rows);
+```
+
+- Every count of people is `null` when it is 1 to 9 ("Fewer than 10"), or when it is hidden so that a small group
+  can't be worked out by subtraction ("Hidden"); `hidden` maps each such field to `fewer_than_10` or `withheld`, and
+  the `*_text` fields give the words to show.
+- `from` and `to` are days (`'YYYY-MM-DD'` in your organisation's time zone, or a `Date`, whose UTC day is sent); the
+  default is the last 30 days. Breakdown categories: `source`, `campaign`, `partner`, `agent`, `segment`, `platform`,
+  `app_language`, `country`, `has_app`, `paid_before`, `customer_kind`.
+- Also: `flows.get`, `create`, `update`, `archive`, `approve`, `reject`, `pause`, `resume`, `duplicate`, `versions`,
+  `getVersion`, `restoreVersion`, `removeEveryone`, `abTestBreakdown`, `pickAbTestWinner`;
+  `websiteMessages.listPage`, `get`, `update`, `archive`, `versions`, `checks`, `approve`, `reject`, `pause`, `end`,
+  `duplicate`, `pickWinner`, `abBreakdown`; `discountCodeLists.list`, `get`, `update`, `delete`;
+  `customerImports.list`.
+- The SDK never logs customer IDs, discount codes, imported attributes or payments, or CSV contents.
+- Errors: `PermissionError` with `flows_unavailable`, `website_messages_unavailable`, `publish_not_allowed` or
+  `plan_required`; `ConflictError` with `flow_not_live`, `flow_not_manual`, `flow_not_paused`, `live_flow_limit` or
+  `not_waiting_for_approval`; `InvalidRequestError` with `people_missing`, `period_invalid`, `period_too_long`,
+  `too_many_codes` or `attribute_not_allowed`.
 
 ## Errors
 

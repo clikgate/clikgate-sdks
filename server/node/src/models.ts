@@ -2,7 +2,8 @@ import type * as Gen from './generated/index.js';
 import type { ListPage } from './types.js';
 
 /**
- * Typed models of the referrals, privacy, people, installs, codes, customers and segments resources (SPEC sections 28-32, 34).
+ * Typed models of the referrals, privacy, people, installs, codes, customers, segments, flows, website messages,
+ * discount code lists and customer imports resources (SPEC sections 28-32, 34-36).
  * Keys are as the API sends them (snake_case); unknown keys are kept. `amount` (on reward sides) and `created`
  * (on `getOrCreateReferrer`) are added by the SDK.
  */
@@ -705,6 +706,676 @@ export interface SegmentMembership {
   customer_id: string | null;
   segment_id: string;
   occurred_at: string;
+  livemode: boolean;
+  [key: string]: unknown;
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Flows, website messages, discount code lists and customer imports.
+// Every count of people is `null` when it is 1 to 9 ("Fewer than 10") or withheld so a small group can't be worked out
+// by subtraction ("Hidden"); `hidden` maps each such field to why.
+// ---------------------------------------------------------------------------------------------------------------------
+
+/** Why a number is `null`: 1 to 9 people, or withheld so a small group can't be worked out by subtraction. */
+export type HiddenReason = 'fewer_than_10' | 'withheld' | (string & {});
+
+/** Field name → why it is `null`. Empty or absent when nothing is hidden. */
+export type HiddenFields = Record<string, HiddenReason>;
+
+/** A flow's status. */
+export type FlowStatus = 'draft' | 'waiting_for_approval' | 'live' | 'paused' | 'archived' | (string & {});
+
+/** A website message's status. */
+export type WebsiteMessageStatus = 'draft' | 'waiting_for_approval' | 'scheduled' | 'live' | 'paused' | 'ended' | 'archived' | (string & {});
+
+/** How a result compares the paths: `clear_difference`, `not_clear_yet`, `not_enough_people` or `fewer_than_10`. */
+export type AbVerdict = 'clear_difference' | 'not_clear_yet' | 'not_enough_people' | 'fewer_than_10' | (string & {});
+
+/** One flow in `flows.list`. */
+export interface FlowListItem {
+  object: 'flow';
+  /** `flw_…` */
+  id: string;
+  name: string;
+  status: FlowStatus;
+  stopped: boolean;
+  trigger_type: string | null;
+  live_version: number | null;
+  has_unpublished_changes: boolean;
+  /** `null` when 1 to 9. */
+  people_in_flow: number | null;
+  people_in_flow_text: string;
+  /** In the period; `null` when 1 to 9. */
+  conversions: number | null;
+  confirmed_revenue_minor: number | null;
+  currency: string | null;
+  updated_at: string;
+  hidden?: HiddenFields;
+  livemode: boolean;
+  [key: string]: unknown;
+}
+
+/** One page of flows, with the period totals. */
+export interface FlowPage extends ListPage<FlowListItem> {
+  live_flows: number;
+  /** `null`: the limit agreed with you. */
+  live_flow_limit: number | null;
+  /** Flows stopped by a problem. */
+  stopped: boolean;
+  period_from: string | null;
+  period_to: string | null;
+  conversions: number | null;
+  conversions_text: string;
+  revenue: number | null;
+  currency: string | null;
+  hidden?: HiddenFields;
+  [key: string]: unknown;
+}
+
+/** Who submitted and approved a flow, or why it was rejected. */
+export interface FlowApproval {
+  required: boolean;
+  submitted_by: string | null;
+  submitted_at: string | null;
+  approved_by: string | null;
+  approved_at: string | null;
+  rejection_reason: string | null;
+  [key: string]: unknown;
+}
+
+/** A flow: a journey people move through (waits, messages, splits, actions). */
+export interface Flow {
+  object: 'flow';
+  /** `flw_…` */
+  id: string;
+  name: string;
+  description: string | null;
+  status: FlowStatus;
+  stopped: boolean;
+  trigger_type: string | null;
+  live_version_id: string | null;
+  live_version: number | null;
+  draft_version_id: string | null;
+  draft_version: number | null;
+  has_unpublished_changes: boolean;
+  /** The steps, as the dashboard's flow editor builds them. Sent and returned as given. */
+  definition: Record<string, unknown>;
+  canvas: Record<string, unknown> | null;
+  people_in_flow: number | null;
+  people_in_flow_text: string;
+  approval: FlowApproval | null;
+  template_key: string | null;
+  created_by: string | null;
+  created_at: string;
+  updated_at: string;
+  published_at: string | null;
+  paused_at: string | null;
+  archived_at: string | null;
+  livemode: boolean;
+  [key: string]: unknown;
+}
+
+/** One problem `flows.check` found. */
+export interface FlowProblem {
+  code: string;
+  severity: 'error' | 'warning' | (string & {});
+  step_id: string | null;
+  field: string | null;
+  message: string;
+  [key: string]: unknown;
+}
+
+/** What publishing a flow would do: problems that block it and whether it needs approval. */
+export interface FlowCheck {
+  object: 'flow_check';
+  ok: boolean;
+  needs_approval: boolean;
+  problems: FlowProblem[];
+  people_at_removed_steps: number | null;
+  livemode: boolean;
+  [key: string]: unknown;
+}
+
+/** One published (or draft) version of a flow. */
+export interface FlowVersion {
+  object: 'flow_version';
+  /** `flv_…` */
+  id: string;
+  flow_id: string;
+  version: number;
+  status: 'draft' | 'waiting_for_approval' | 'live' | 'retired' | (string & {});
+  definition: Record<string, unknown>;
+  move_policy: 'stay' | 'move_at_next_step' | (string & {}) | null;
+  note: string | null;
+  people_on_version: number | null;
+  created_by: string | null;
+  created_at: string;
+  published_by: string | null;
+  published_at: string | null;
+  approved_by: string | null;
+  retired_at: string | null;
+  livemode: boolean;
+  [key: string]: unknown;
+}
+
+/** A flow's versions (not paged). */
+export interface FlowVersionList {
+  object: 'list';
+  data: FlowVersion[];
+  [key: string]: unknown;
+}
+
+/** The answer to adding people to (or removing them from) a flow. Never lists customer IDs. */
+export interface FlowPeopleResult {
+  object: 'flow_people_request';
+  /** The people asked for. */
+  accepted: number;
+  /** Customer IDs Clikgate doesn't know. */
+  unknown: number;
+  livemode: boolean;
+  [key: string]: unknown;
+}
+
+/** A flow's totals over the period. */
+export interface FlowTotals {
+  entered: number | null;
+  active_now: number | null;
+  completed: number | null;
+  reached_goal: number | null;
+  left_early: number | null;
+  control: number | null;
+  converted: number | null;
+  new_paying_customers: number | null;
+  confirmed_revenue_minor: number | null;
+  currency: string | null;
+  conversion_rate: number | null;
+  skipped_by_limit: number | null;
+  hidden?: HiddenFields;
+  [key: string]: unknown;
+}
+
+/** A count by reason (why people left, or why they did not enter). */
+export interface ReasonCount {
+  reason: string;
+  count: number | null;
+  text: string;
+  hidden?: HiddenFields;
+  [key: string]: unknown;
+}
+
+/** One day of a flow's trend. */
+export interface TrendPoint {
+  day: string;
+  entered: number | null;
+  converted: number | null;
+  confirmed_revenue_minor: number | null;
+  hidden?: HiddenFields;
+  [key: string]: unknown;
+}
+
+/** What the flow added over its control group. */
+export interface FlowLift {
+  available: boolean;
+  flow_people: number | null;
+  control_people: number | null;
+  flow_rate: number | null;
+  control_rate: number | null;
+  extra_conversions: number | null;
+  extra_revenue_minor: number | null;
+  verdict: AbVerdict | null;
+  hidden?: HiddenFields;
+  [key: string]: unknown;
+}
+
+/** A flow's results over a period. */
+export interface FlowResults {
+  object: 'flow_results';
+  flow_id: string;
+  version_id: string | null;
+  date_from: string;
+  date_to: string;
+  timezone: string;
+  totals: FlowTotals;
+  ended_by_reason: ReasonCount[];
+  not_entered_by_reason: ReasonCount[];
+  trend: TrendPoint[];
+  lift: FlowLift | null;
+  credit_note: string | null;
+  livemode: boolean;
+  [key: string]: unknown;
+}
+
+/** How many people a step ended with one outcome. */
+export interface StepOutcomeCount {
+  outcome: string;
+  reason: string | null;
+  count: number | null;
+  text: string;
+  hidden?: HiddenFields;
+  [key: string]: unknown;
+}
+
+/** One step on the flow map. */
+export interface StepPerformance {
+  step_id: string;
+  step_type: string;
+  name: string | null;
+  reached: number | null;
+  moved_on: number | null;
+  left: number | null;
+  converted: number | null;
+  waiting_now: number | null;
+  late: number | null;
+  outcomes: StepOutcomeCount[];
+  median_minutes_to_next: number | null;
+  shown: number | null;
+  tapped: number | null;
+  in_present_version: boolean;
+  hidden?: HiddenFields;
+  [key: string]: unknown;
+}
+
+/** One arrow on the flow map: how many people went from one step to the next. */
+export interface ArrowPerformance {
+  from_step_id: string;
+  path: string;
+  to_step_id: string | null;
+  people: number | null;
+  text: string;
+  hidden?: HiddenFields;
+  [key: string]: unknown;
+}
+
+/** The flow map: every step and arrow with its numbers. */
+export interface FlowPerformance {
+  object: 'flow_performance';
+  flow_id: string;
+  version_id: string | null;
+  date_from: string;
+  date_to: string;
+  steps: StepPerformance[];
+  arrows: ArrowPerformance[];
+  biggest_drop_step_id: string | null;
+  livemode: boolean;
+  [key: string]: unknown;
+}
+
+/** One path of a split or variants step. */
+export interface AbPathResult {
+  key: string;
+  name: string | null;
+  control: boolean;
+  percent: number | null;
+  people: number | null;
+  people_text: string;
+  conversions: number | null;
+  rate: number | null;
+  confirmed_revenue_minor: number | null;
+  currency: string | null;
+  difference_vs_control: number | null;
+  p_value: number | null;
+  /** Counts of the secondary measures. */
+  secondary: Record<string, number | null>;
+  hidden?: HiddenFields;
+  [key: string]: unknown;
+}
+
+/** One split or variants step's results. */
+export interface AbTestResult {
+  step_id: string;
+  kind: 'split' | 'variants' | (string & {});
+  measure: string;
+  window_days: number;
+  min_people: number;
+  min_days: number;
+  days_running: number;
+  verdict: AbVerdict;
+  leader_key: string | null;
+  auto_winner: boolean;
+  winner_key: string | null;
+  paths: AbPathResult[];
+  [key: string]: unknown;
+}
+
+/** Every split and variants step of a flow. */
+export interface FlowAbTests {
+  object: 'flow_ab_results';
+  flow_id: string;
+  date_from: string;
+  date_to: string;
+  tests: AbTestResult[];
+  livemode: boolean;
+  [key: string]: unknown;
+}
+
+/** One path in a category row of an A/B breakdown. */
+export interface AbCategoryPath {
+  key: string;
+  people: number | null;
+  people_text: string;
+  conversions: number | null;
+  rate: number | null;
+  confirmed_revenue_minor: number | null;
+  currency: string | null;
+  hidden?: HiddenFields;
+  [key: string]: unknown;
+}
+
+/** One value of the category (one country, one platform, …) in an A/B breakdown. */
+export interface AbCategoryRow {
+  value: string;
+  label: string;
+  verdict: AbVerdict;
+  paths: AbCategoryPath[];
+  [key: string]: unknown;
+}
+
+/** A split step's paths broken down by one category. */
+export interface AbTestBreakdown {
+  object: 'ab_breakdown';
+  flow_id: string;
+  step_id: string;
+  category: string;
+  rows: AbCategoryRow[];
+  note: string | null;
+  livemode: boolean;
+  [key: string]: unknown;
+}
+
+/** One value of the category in a flow breakdown. */
+export interface BreakdownRow {
+  value: string;
+  label: string;
+  entered: number | null;
+  converted: number | null;
+  rate: number | null;
+  confirmed_revenue_minor: number | null;
+  currency: string | null;
+  hidden?: HiddenFields;
+  [key: string]: unknown;
+}
+
+/** A flow's results broken down by one category. */
+export interface FlowBreakdown {
+  object: 'flow_breakdown';
+  flow_id: string;
+  category: string;
+  date_from: string;
+  date_to: string;
+  rows: BreakdownRow[];
+  livemode: boolean;
+  [key: string]: unknown;
+}
+
+/** A website message format. */
+export type WebsiteMessageFormat = 'top_bar' | 'bottom_bar' | 'popup' | 'corner' | 'inline' | 'inline_carousel' | (string & {});
+
+/** A website message: a bar, pop-up, corner or inline message the web script shows on your website. */
+export interface WebsiteMessage {
+  object: 'website_message';
+  /** `iam_…` (the same ID family as in-app messages). */
+  id: string;
+  name: string;
+  channel: string;
+  status: WebsiteMessageStatus;
+  format: WebsiteMessageFormat;
+  place_key: string | null;
+  content: Record<string, unknown>;
+  translations: Record<string, unknown> | null;
+  default_language: string | null;
+  placeholder_fallbacks: Record<string, unknown> | null;
+  trigger: Record<string, unknown> | null;
+  audience: Record<string, unknown> | null;
+  schedule: Record<string, unknown> | null;
+  limits: Record<string, unknown> | null;
+  experiment: Record<string, unknown> | null;
+  show_on_checkout: boolean;
+  domains: string[];
+  person_aimed: boolean;
+  used_in_flows: Array<Record<string, unknown>>;
+  powered_by_mark: boolean;
+  needs_blocks?: Array<'question' | 'reveal' | (string & {})>;
+  signing: Record<string, unknown> | null;
+  template_id: string | null;
+  version: number | null;
+  has_unpublished_changes: boolean;
+  submitted_by: string | null;
+  submitted_at: string | null;
+  approved_by: string | null;
+  approved_at: string | null;
+  rejection_reason: string | null;
+  published_at: string | null;
+  paused_at: string | null;
+  ended_at: string | null;
+  archived_at: string | null;
+  created_by: string | null;
+  created_at: string;
+  updated_at: string;
+  livemode: boolean;
+  [key: string]: unknown;
+}
+
+/** One page of website messages. */
+export interface WebsiteMessagePage extends ListPage<WebsiteMessage> {
+  live_messages: number;
+  /** `null`: no limit. */
+  live_message_limit: number | null;
+  [key: string]: unknown;
+}
+
+/** A website message's versions (not paged), as in-app messages show them. */
+export interface MessageVersionList {
+  object: 'list';
+  data: Array<Record<string, unknown>>;
+  [key: string]: unknown;
+}
+
+/** What publishing a website message needs. */
+export interface PublishChecks {
+  object: 'inapp_publish_checks';
+  ready: boolean;
+  approval_required: boolean;
+  /** Each `{code, severity, message, …}`. */
+  problems: Array<Record<string, unknown>>;
+  language_summary: unknown;
+  admin_can_override: boolean;
+  livemode: boolean;
+  [key: string]: unknown;
+}
+
+/** A website message's totals over the period. */
+export interface WebsiteResultTotals {
+  views: number | null;
+  people: number | null;
+  closes: number | null;
+  clicks: number | null;
+  click_rate: number | null;
+  answers: number | null;
+  anonymous_answers: number | null;
+  reveals: number | null;
+  goals: number | null;
+  new_paying_customers: number | null;
+  confirmed_revenue_minor: number | null;
+  currency: string | null;
+  not_tracked_visits: number | null;
+  [key: string]: unknown;
+}
+
+/** One variant or page of a website message's results. */
+export interface WebsiteResultRow {
+  key: string;
+  views: number | null;
+  people: number | null;
+  clicks: number | null;
+  click_rate: number | null;
+  goals: number | null;
+  new_paying_customers: number | null;
+  confirmed_revenue_minor: number | null;
+  [key: string]: unknown;
+}
+
+/** A website message's results over a period. */
+export interface WebsiteMessageResults {
+  object: 'website_message_results';
+  message_id: string;
+  date_from: string;
+  date_to: string;
+  totals: WebsiteResultTotals;
+  variants: WebsiteResultRow[];
+  pages: WebsiteResultRow[];
+  verdict: AbVerdict | null;
+  livemode: boolean;
+  [key: string]: unknown;
+}
+
+/** One variant in a category row of a website message breakdown. */
+export interface WebsiteBreakdownPath {
+  key: string;
+  people: number | null;
+  people_text: string;
+  conversions: number | null;
+  rate: number | null;
+  confirmed_revenue_minor: number | null;
+  [key: string]: unknown;
+}
+
+/** One value of the category in a website message breakdown. */
+export interface WebsiteBreakdownRow {
+  value: string;
+  label: string;
+  verdict: AbVerdict;
+  paths: WebsiteBreakdownPath[];
+  [key: string]: unknown;
+}
+
+/** A website message's variants broken down by one category. */
+export interface WebsiteMessageAbBreakdown {
+  object: 'website_message_ab_breakdown';
+  message_id: string;
+  category: string;
+  currency: string | null;
+  rows: WebsiteBreakdownRow[];
+  note: string | null;
+  livemode: boolean;
+  [key: string]: unknown;
+}
+
+/** A list of discount codes a flow step gives out, each once. */
+export interface DiscountCodeList {
+  object: 'discount_code_list';
+  /** `dcl_…` */
+  id: string;
+  name: string;
+  total: number;
+  available: number;
+  assigned: number;
+  low_codes_alert: number | null;
+  status: 'active' | 'low' | 'empty' | (string & {});
+  created_at: string;
+  updated_at: string;
+  livemode: boolean;
+  [key: string]: unknown;
+}
+
+/** Every discount code list (not paged). */
+export interface DiscountCodeListList {
+  object: 'list';
+  data: DiscountCodeList[];
+  [key: string]: unknown;
+}
+
+/** The answer to `discountCodeLists.addCodes`: counts and row numbers, never codes. */
+export interface DiscountCodeUpload {
+  object: 'discount_code_upload';
+  added: number;
+  duplicates: number;
+  refused: number;
+  /** Reason (e.g. `looks_personal`) → count. */
+  refused_by_reason: Record<string, number>;
+  /** Reason → row numbers (1-based). */
+  refused_rows: Record<string, number[]>;
+  list: DiscountCodeList;
+  livemode: boolean;
+  [key: string]: unknown;
+}
+
+/** An import of your existing customers and their past payments. */
+export interface CustomerImport {
+  object: 'customer_import';
+  /** `cim_…` */
+  id: string;
+  source: 'csv' | 'api' | 'wordpress' | (string & {});
+  status: 'queued' | 'running' | 'done' | 'failed' | 'refused' | (string & {});
+  total_rows: number;
+  processed_rows: number;
+  customers_added: number;
+  customers_updated: number;
+  payments_added: number;
+  refused: number;
+  refused_by_reason: Record<string, number>;
+  refused_rows: Record<string, number[]>;
+  refusal: string | null;
+  refusal_code: string | null;
+  created_at: string;
+  finished_at: string | null;
+  livemode: boolean;
+  [key: string]: unknown;
+}
+
+/** The 20 newest customer imports (not paged). */
+export interface CustomerImportList {
+  object: 'list';
+  data: CustomerImport[];
+  [key: string]: unknown;
+}
+
+/** `flow.entered` / `flow.exited`: someone entered or left a flow. */
+export interface FlowEntry {
+  object: 'flow_entry';
+  flow_id: string;
+  version_id: string | null;
+  /** `fle_…` */
+  entry_id: string;
+  /** Your customer ID; `null` for people Clikgate doesn't know by customer ID, and in private mode. */
+  customer_id: string | null;
+  entered_at: string;
+  how: 'trigger' | 'manual' | 'api' | 'csv' | (string & {});
+  /** `flow.entered`: in the control group. */
+  control: boolean | null;
+  /** `flow.exited`. */
+  exit_reason: string | null;
+  /** `flow.exited`. */
+  ended_at: string | null;
+  livemode: boolean;
+  [key: string]: unknown;
+}
+
+/** `flow.converted`: someone in a flow converted. */
+export interface FlowConversion {
+  object: 'flow_conversion';
+  flow_id: string;
+  entry_id: string;
+  conversion_id: string | null;
+  measure: string;
+  amount_minor: number | null;
+  currency: string | null;
+  converted_at: string;
+  customer_id: string | null;
+  livemode: boolean;
+  [key: string]: unknown;
+}
+
+/** `flow.step_failed`: a step could not run for someone. */
+export interface FlowStepFailure {
+  object: 'flow_step_result';
+  flow_id: string;
+  version_id: string | null;
+  entry_id: string;
+  step_id: string;
+  step_type: string;
+  reason: string;
+  attempts: number;
+  customer_id: string | null;
   livemode: boolean;
   [key: string]: unknown;
 }

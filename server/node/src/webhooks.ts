@@ -113,6 +113,9 @@ export function withAccessors(event: Record<string, unknown>): WebhookEvent {
     },
     asCustomerStatusChange: () => exactObject(event, ['customer.status_changed']) as ReturnType<WebhookEventAccessors['asCustomerStatusChange']>,
     asSegmentMembership: () => exactObject(event, ['segment.entered', 'segment.left']) as ReturnType<WebhookEventAccessors['asSegmentMembership']>,
+    asFlowEntry: () => exactObject(event, ['flow.entered', 'flow.exited']) as ReturnType<WebhookEventAccessors['asFlowEntry']>,
+    asFlowConversion: () => exactObject(event, ['flow.converted']) as ReturnType<WebhookEventAccessors['asFlowConversion']>,
+    asFlowStepFailure: () => exactObject(event, ['flow.step_failed']) as ReturnType<WebhookEventAccessors['asFlowStepFailure']>,
     asAlreadyReferred: () => {
       if (event.type !== 'referral.already_referred') return null;
       return objectOf(event, 'referral') as ReturnType<WebhookEventAccessors['asAlreadyReferred']>;
