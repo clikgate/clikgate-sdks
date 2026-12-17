@@ -14,6 +14,8 @@ __all__ = [
     "BROWSER_ENGINES",
     "CLICK_ID_HEADER",
     "CLICK_ID_PATTERN",
+    "CONSENT_COOKIE",
+    "CONSENT_COUNTRIES",
     "KEPT_BY",
     "KEPT_COOKIE",
     "PLATFORMS",
@@ -22,6 +24,8 @@ __all__ = [
     "KeepResponse",
     "KeepRoute",
     "click_ids",
+    "cookie_consented",
+    "edge_country",
     "is_valid",
 ]
 
@@ -41,6 +45,15 @@ PLATFORMS = ("ios", "android", "macos", "windows", "linux", "other")
 #: The marker cookie that says your server kept the click ID (the web script reports ``kept_by: server_cookie``).
 KEPT_COOKIE = "_cg_kept"
 _KEPT_VALUE = "s"
+#: The marker cookie the web script (and ``/cg/keep``) writes when a click ID is kept with attribution allowed.
+CONSENT_COOKIE = "_cg_ok"
+_CONSENT_VALUE = "1"
+_COUNTRY_HEADERS = ("cf-ipcountry", "cloudfront-viewer-country", "x-vercel-ip-country")
+_COUNTRY = re.compile(r"[A-Z]{2}")
+#: The default consent regions: the EEA, the UK and Switzerland.
+_EEA = ("AT", "BE", "BG", "HR", "CY", "CZ", "DK", "EE", "FI", "FR", "DE", "GR", "HU", "IE", "IT", "LV", "LT", "LU", "MT", "NL")
+_EEA_REST = ("PL", "PT", "RO", "SK", "SI", "ES", "SE", "IS", "LI", "NO")
+CONSENT_COUNTRIES = frozenset((*_EEA, *_EEA_REST, "GB", "CH"))
 _KEEP_MAX_BODY = 1024
 _NO_STORE = ("Cache-Control", "no-store, private")
 _IOS = re.compile(r"iPhone|iPad|iPod")
@@ -103,6 +116,13 @@ def kept_marker_header(*, days: float = 30, secure: Optional[bool] = None, domai
     if secure is None or secure:
         parts.append("Secure")
     return "; ".join(parts)
+
+
+def consent_marker_header(*, days: float = 30, secure: Optional[bool] = None, domain: Optional[str] = None) -> str:
+    """``_cg_ok=1`` with the click-ID cookie's attributes (SPEC 13.2)."""
+    return kept_marker_header(days=days, secure=secure, domain=domain).replace(
+        f"{KEPT_COOKIE}={_KEPT_VALUE}", f"{CONSENT_COOKIE}={_CONSENT_VALUE}", 1
+    )
 
 
 def is_valid(click_id: Any) -> bool:
@@ -204,6 +224,51 @@ def _cookie_values(cookie_header: Optional[str], name: str) -> List[str]:
     return out
 
 
+def _edge_country(header: Callable[[str], Optional[str]]) -> Optional[str]:
+    for name in _COUNTRY_HEADERS:
+        value = (header(name) or "").strip().upper()
+        if _COUNTRY.fullmatch(value):
+            return None if value in ("XX", "T1") else value
+    return None
+
+
+def _consented(header: Callable[[str], Optional[str]], consent: Optional[bool]) -> bool:
+    if consent is not None:
+        return bool(consent)
+    if _CONSENT_VALUE in _cookie_values(header("cookie"), CONSENT_COOKIE):
+        return True
+    country = _edge_country(header)
+    return country is None or country not in CONSENT_COUNTRIES
+
+
+def edge_country(request: Any) -> Optional[str]:
+    """The visitor's country from your CDN's headers (``CF-IPCountry``, ``CloudFront-Viewer-Country``,
+    ``X-Vercel-IP-Country``, the first that holds two letters), or ``None`` when unknown (``XX``, ``T1``, missing).
+
+    Example::
+
+        edge_country({"url": "/", "headers": {"CF-IPCountry": "DE"}})  # "DE"
+    """
+    return None if request is None else _edge_country(_request_parts(request)[1])
+
+
+def cookie_consented(request: Any, consent: Optional[bool] = None) -> bool:
+    """May the ``_cg_<param>`` cookie be read or written for this request (SPEC 13.2)?
+
+    ``consent`` wins when given. Otherwise the cookie may be used when the request carries the ``_cg_ok=1`` marker
+    (the web script kept the click ID with attribution allowed), or when the visitor's country is unknown or outside
+    the EEA, the UK and Switzerland.
+
+    Example::
+
+        cookie_consented(request)                 # the edge rule
+        cookie_consented(request, consent=False)  # False
+    """
+    if consent is not None:
+        return bool(consent)
+    return request is not None and _consented(_request_parts(request)[1], None)
+
+
 # -- payment payloads -------------------------------------------------------------------------------
 
 
@@ -266,47 +331,56 @@ class ClickIds:
         """
         return is_valid(click_id)
 
-    def from_request(self, request: Any) -> Optional[str]:
+    def from_request(self, request: Any, *, consent: Optional[bool] = None) -> Optional[str]:
         """Read the click ID: the query parameter, then the ``_cg_<param>`` cookie, then the ``Clikgate-Click-Id`` header.
 
         Accepts Django, Flask/Werkzeug and Starlette requests, a WSGI environ, an ASGI scope, or ``{"url": …, "headers": {…}}``.
-        Only valid IDs are returned.
+        Only valid IDs are returned. The cookie is read only with consent (SPEC 13.2): ``consent`` when given, else the
+        ``_cg_ok=1`` marker, else when the visitor's country (from your CDN's header) is unknown or outside the EEA,
+        the UK and Switzerland.
 
         Example::
 
             click_id = clikgate.click_ids.from_request(request)   # save it with the application
+            click_id = clikgate.click_ids.from_request(request, consent=banner_allows(request))
         """
-        found = self._locate(request)
+        found = self._locate(request, consent)
         return found[0] if found else None
 
-    def _locate(self, request: Any) -> Optional[Tuple[str, str]]:
-        """(the click ID, where it was found: ``query`` | ``cookie`` | ``header``)."""
+    def cookie_allowed(self, request: Any, consent: Optional[bool] = None) -> bool:
+        """May the ``_cg_<param>`` cookie be read or written for this request (SPEC 13.2)? See :func:`cookie_consented`."""
+        return cookie_consented(request, consent)
+
+    def _locate(self, request: Any, consent: Optional[bool] = None) -> Optional[Tuple[str, str]]:
+        """(the click ID, where it was found: ``query`` | ``cookie`` | ``header``). The cookie only with consent."""
         if request is None:
             return None
         url, header = _request_parts(request)
         for v in _query_values(url, self._param()):
             if is_valid(v):
                 return v, "query"
-        for v in _cookie_values(header("cookie"), self.cookie_name):
-            if is_valid(v):
-                return v, "cookie"
+        if _consented(header, consent):
+            for v in _cookie_values(header("cookie"), self.cookie_name):
+                if is_valid(v):
+                    return v, "cookie"
         h = header(CLICK_ID_HEADER)
         h = h.strip() if h is not None else None
         return (h, "header") if h is not None and is_valid(h) else None
 
-    def context(self, request: Any) -> ClickContext:
+    def context(self, request: Any, *, consent: Optional[bool] = None) -> ClickContext:
         """The visitor context to send with a goal (SPEC 13.1): the click ID, how it was kept, and the browser engine
         and platform worked out from the ``User-Agent`` here in the SDK (the User-Agent itself is never sent).
 
         ``kept_by`` is ``server_cookie`` when the ID came from the cookie with the ``_cg_kept=s`` marker (your server set
         it: :meth:`keep_route`, :meth:`persist`), ``script_cookie`` for the cookie without it, ``form`` for the
-        ``Clikgate-Click-Id`` header, and ``None`` when it came from the URL or there is none.
+        ``Clikgate-Click-Id`` header, and ``None`` when it came from the URL or there is none. ``consent`` works as in
+        :meth:`from_request`.
 
         Example::
 
             clikgate.goal("account_opened", reference=application.id, **clikgate.click_ids.context(request))
         """
-        found = self._locate(request)
+        found = self._locate(request, consent)
         header = _request_parts(request)[1] if request is not None else (lambda _n: None)
         kept_by: Optional[str] = None
         if found is not None and found[1] == "cookie":
@@ -327,7 +401,10 @@ class ClickIds:
         Safari, and every browser on iPhone, keeps a click ID saved by a script for up to 7 days (sometimes less); a
         cookie your server sets lasts as long as you choose, up to the browser's limit. Serve it from the same host as
         your website. Only same-origin ``POST`` requests with a valid click ID matching the page URL's are accepted;
-        every answer is ``no-store`` with an empty body. ``secure`` defaults to True here.
+        every answer is ``no-store`` with an empty body. ``secure`` defaults to True here. With ``"attribution":
+        "allowed"`` in the body (the web script sends it only when the visitor allowed attribution or doesn't need to)
+        the answer also sets the ``_cg_ok=1`` marker; any other value is refused; without it (an older web script) the
+        edge rule decides (SPEC 13.2).
 
         Returns a :class:`KeepRoute`: ``handle_keep(method, headers, body)`` (framework-neutral), plus
         ``django_view``, ``flask_view`` and ``starlette_endpoint`` (also for FastAPI).
@@ -375,8 +452,13 @@ class ClickIds:
         secure: Optional[bool] = None,
         domain: Optional[str] = None,
         request: Any = None,
-    ) -> None:
+        consent: Optional[bool] = None,
+    ) -> bool:
         """Add the click-ID cookie to a response, keeping any ``Set-Cookie`` headers already there.
+
+        ``consent=False`` writes nothing and returns False; ``consent=True`` also writes the ``_cg_ok=1`` marker
+        (SPEC 13.2). Without it, the cookie is written as before (you chose to keep the click ID). Returns True when
+        the cookie was written.
 
         ``secure`` defaults to whether ``request`` was HTTPS (``X-Forwarded-Proto`` included), and to True when unknown.
         Works with Flask/Werkzeug, Starlette and Django responses, a list of ``(name, value)`` header pairs,
@@ -388,12 +470,18 @@ class ClickIds:
             if click_id:
                 clikgate.click_ids.persist(response, click_id, request=request)
         """
+        if consent is False:
+            return False
         if secure is None:
             secure = _infer_secure(request)
         value = self.cookie_header(click_id, days=days, secure=secure, domain=domain)
         append_set_cookie(response, value, self.cookie_name, click_id, days, secure, domain)
         marker = kept_marker_header(days=days, secure=secure, domain=domain)
         append_set_cookie(response, marker, KEPT_COOKIE, _KEPT_VALUE, days, secure, domain)
+        if consent is True:
+            ok = consent_marker_header(days=days, secure=secure, domain=domain)
+            append_set_cookie(response, ok, CONSENT_COOKIE, _CONSENT_VALUE, days, secure, domain)
+        return True
 
     def from_payment_metadata(self, payload: Any) -> Optional[str]:
         """Find the click ID in a payment provider's payload: Paystack ``metadata`` (and ``custom_fields``),
@@ -520,7 +608,8 @@ class KeepRoute:
         if str(method).upper() != "POST":
             return KeepResponse(405, [_NO_STORE, ("Allow", "POST")])
         refused = KeepResponse(400, [_NO_STORE])
-        if not _same_origin(_header_getter(headers)):
+        header = _header_getter(headers)
+        if not _same_origin(header):
             return KeepResponse(403, [_NO_STORE])
         raw = body.encode("utf-8") if isinstance(body, str) else bytes(body or b"")
         if not raw or len(raw) > _KEEP_MAX_BODY:
@@ -534,9 +623,18 @@ class KeepRoute:
         click_id, page_click_id = data.get("click_id"), data.get("page_click_id")
         if not isinstance(click_id, str) or not is_valid(click_id) or not is_valid(page_click_id) or click_id != page_click_id:
             return refused
+        # SPEC 13.2: the web script's statement that this visitor allowed attribution (or doesn't need to). Without one
+        # (a script from before 13.2) consent is unknown and the edge rule decides on this request; any other value is
+        # refused.
+        stated = "attribution" in data
+        if (data["attribution"] != "allowed") if stated else not _consented(header, None):
+            return refused
         cookie = self._helpers.cookie_header(click_id, days=self.days, secure=self.secure, domain=self.domain)
         marker = kept_marker_header(days=self.days, secure=self.secure, domain=self.domain)
-        return KeepResponse(204, [_NO_STORE, ("Set-Cookie", cookie), ("Set-Cookie", marker)])
+        cookies = [_NO_STORE, ("Set-Cookie", cookie), ("Set-Cookie", marker)]
+        if stated:
+            cookies.append(("Set-Cookie", consent_marker_header(days=self.days, secure=self.secure, domain=self.domain)))
+        return KeepResponse(204, cookies)
 
     @property
     def django_view(self) -> Callable[[Any], Any]:

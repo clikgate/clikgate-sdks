@@ -4,6 +4,7 @@ import com.clikgate.ClickContext;
 import com.clikgate.ClickIds;
 import com.clikgate.Clikgate;
 import java.io.IOException;
+import java.util.function.Predicate;
 import javax.servlet.Filter;
 import javax.servlet.FilterChain;
 import javax.servlet.FilterConfig;
@@ -28,7 +29,13 @@ import org.jspecify.annotations.Nullable;
  * }</pre>
  *
  * <p>In {@code web.xml} the no-argument constructor uses {@code cgid}; init parameters: {@code clickIdParam},
- * {@code persist} (true), {@code days} (30), {@code domain}.
+ * {@code persist} (true), {@code days} (30), {@code domain}, {@code consent} ({@code true} or {@code false}).
+ *
+ * <p>Consent (SPEC 13.2): the cookie is read and written only when the visitor allowed attribution or doesn't need
+ * to. Tell the filter with {@link #consent(Predicate)} (e.g. from your consent banner's cookie). Without it, the cookie
+ * is used when the web script marked it ({@code _cg_ok=1}) or when the visitor's country (from your CDN's header) is
+ * unknown or outside the EEA, the UK and Switzerland. A click ID in the query string or the {@code Clikgate-Click-Id}
+ * header is available either way.
  */
 public class ClikgateFilter implements Filter {
   /** The request attribute holding the click ID (a String, or absent). */
@@ -38,6 +45,7 @@ public class ClikgateFilter implements Filter {
   private boolean persist = true;
   private double days = 30;
   private @Nullable String domain;
+  private @Nullable Predicate<HttpServletRequest> consent;
 
   /** Uses the default parameter {@code cgid} (or the {@code clickIdParam} init parameter). */
   public ClikgateFilter() {
@@ -55,6 +63,26 @@ public class ClikgateFilter implements Filter {
     this.persist = persist;
     this.days = days;
     this.domain = domain;
+  }
+
+  /**
+   * Decide consent for the click-ID cookie per request (SPEC 13.2): true when the visitor allowed attribution or
+   * doesn't need to. Null goes back to the edge rule.
+   *
+   * <pre>{@code
+   * new ClikgateFilter(clikgate).consent(request -> myBanner.allowsMarketing(request));
+   * }</pre>
+   *
+   * @return this filter
+   */
+  public ClikgateFilter consent(@Nullable Predicate<HttpServletRequest> consent) {
+    this.consent = consent;
+    return this;
+  }
+
+  /** {@link #consent(Predicate)} with a fixed answer for every request. */
+  public ClikgateFilter consent(boolean consent) {
+    return consent(request -> consent);
   }
 
   @Override
@@ -76,6 +104,10 @@ public class ClikgateFilter implements Filter {
     if (domainParam != null && !domainParam.isEmpty()) {
       this.domain = domainParam;
     }
+    String consentParam = config.getInitParameter("consent");
+    if (consentParam != null && !consentParam.trim().isEmpty()) {
+      consent(Boolean.parseBoolean(consentParam.trim()));
+    }
   }
 
   @Override
@@ -84,12 +116,14 @@ public class ClikgateFilter implements Filter {
       HttpServletRequest request = (HttpServletRequest) req;
       HttpServletResponse response = (HttpServletResponse) res;
       String url = url(request);
-      String clickId = helpers.fromRequest(url, request::getHeader);
+      Predicate<HttpServletRequest> hook = consent;
+      Boolean allowed = hook == null ? null : hook.test(request);
+      String clickId = helpers.fromRequest(url, request::getHeader, allowed);
       if (clickId != null) {
         request.setAttribute(ATTRIBUTE, clickId);
-        if (persist && clickId.equals(helpers.fromQuery(url))) {
+        if (persist && clickId.equals(helpers.fromQuery(url)) && helpers.cookieAllowed(request::getHeader, allowed)) {
           ClickIds.CookieOptions options = ClickIds.CookieOptions.defaults().days(days).domain(domain).secure(isSecure(request));
-          helpers.persist(response::addHeader, clickId, options);
+          helpers.persist(response::addHeader, clickId, options, Boolean.TRUE.equals(allowed) ? Boolean.TRUE : null);
         }
       }
     }
@@ -116,6 +150,11 @@ public class ClikgateFilter implements Filter {
    */
   public static ClickContext context(Clikgate client, HttpServletRequest request) {
     return client.clickIds().context(url(request), request::getHeader);
+  }
+
+  /** {@link #context(Clikgate, HttpServletRequest)} with the visitor's consent for the cookie (SPEC 13.2; null: the edge rule). */
+  public static ClickContext context(Clikgate client, HttpServletRequest request, @Nullable Boolean consent) {
+    return client.clickIds().context(url(request), request::getHeader, consent);
   }
 
   static String url(HttpServletRequest request) {

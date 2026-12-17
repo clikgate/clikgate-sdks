@@ -15,7 +15,7 @@
  *
  * @packageDocumentation
  */
-import type { FastifyPluginAsync } from 'fastify';
+import type { FastifyPluginAsync, FastifyRequest } from 'fastify';
 import { clickIds as defaultClickIds, type PersistOptions } from './click-ids.js';
 import type { Clikgate } from './client.js';
 import { installationFromRequest, type Installation } from './installation.js';
@@ -41,20 +41,28 @@ export interface ClikgatePluginOptions extends PersistOptions {
   client?: Clikgate;
   /** Write the cookie when the click ID arrives in the query string (default true). */
   persist?: boolean;
+  /**
+   * Did this visitor allow attribution (SPEC 13.2)? A boolean or a function of the request. Without it, the cookie is
+   * used when the web script marked it (`_cg_ok=1`) or when the visitor's country is unknown or outside the EEA, the
+   * UK and Switzerland. Without consent the cookie is neither read nor written.
+   */
+  consent?: boolean | ((request: FastifyRequest) => boolean);
 }
 
 const plugin: FastifyPluginAsync<ClikgatePluginOptions> = async (fastify, options) => {
-  const { client, persist, ...cookie } = options;
+  const { client, persist, consent: consentOption, ...cookie } = options;
   const helpers = client ? client.clickIds : defaultClickIds;
   if (client) void client.config().catch(() => undefined);
   // v5: reference-type decorators must start as null and be set per request
   fastify.decorateRequest('clikgate', null as unknown as ClikgateRequestContext);
   fastify.addHook('onRequest', async (request, reply) => {
-    const clickId = helpers.fromRequest({ url: request.url, headers: request.headers });
+    const consent = typeof consentOption === 'function' ? !!consentOption(request) : consentOption;
+    const like = { url: request.url, headers: request.headers };
+    const clickId = helpers.fromRequest(like, { consent });
     request.clikgate = { clickId, installation: installationFromRequest(request) };
-    if (clickId && persist !== false) {
+    if (clickId && persist !== false && helpers.cookieAllowed(like, consent)) {
       const url = new URL(request.url, 'http://localhost');
-      if (url.searchParams.getAll(helpers.paramName).includes(clickId)) helpers.persist(reply, clickId, cookie);
+      if (url.searchParams.getAll(helpers.paramName).includes(clickId)) helpers.persist(reply, clickId, consent === true ? { ...cookie, consent } : cookie);
     }
   });
 };

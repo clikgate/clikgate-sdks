@@ -45,7 +45,10 @@ public sealed class KeepResponse
     /// <summary>204, 400, 403 or 405.</summary>
     public int Status { get; }
 
-    /// <summary><c>Cache-Control</c>, then <c>Allow</c> (405) or the two <c>Set-Cookie</c> values (204), in order.</summary>
+    /// <summary>
+    /// <c>Cache-Control</c>, then <c>Allow</c> (405) or the three <c>Set-Cookie</c> values (204: the click ID, <c>_cg_kept=s</c>
+    /// and <c>_cg_ok=1</c>), in order.
+    /// </summary>
     public IReadOnlyList<KeyValuePair<string, string>> Headers { get; }
 }
 
@@ -57,7 +60,10 @@ public sealed class KeepResponse
 /// </summary>
 /// <remarks>
 /// Only <c>POST</c> from the same origin (<c>Sec-Fetch-Site: same-origin</c>, else an <c>Origin</c> equal to the host and
-/// port); a JSON body of at most 1024 bytes with the same valid ID in <c>click_id</c> and <c>page_click_id</c>; the cookie
+/// port); a JSON body of at most 1024 bytes with the same valid ID in <c>click_id</c> and <c>page_click_id</c> and
+/// <c>"attribution": "allowed"</c> (the web script's statement that the visitor allowed attribution or doesn't need to,
+/// SPEC 13.2; the response then also sets the <c>_cg_ok=1</c> consent marker; another value keeps nothing; without it, from
+/// an older web script, the edge rule decides on the request); the cookie
 /// name from your configuration, never from the request; every response empty with <c>Cache-Control: no-store, private</c>,
 /// never a redirect, nothing echoed or logged. <c>app.MapClikgateKeep("/cg/keep")</c> in <c>Clikgate.AspNetCore</c> calls
 /// <see cref="Respond"/>. Thread-safe.
@@ -98,9 +104,19 @@ public sealed class ClikgateKeepRoute
         {
             return Out(403);
         }
-        var id = ClickIdOf(body);
-        return id is null
-            ? Out(400)
+        var id = ClickIdOf(body, out var stated, out var attribution);
+        if (id is null)
+        {
+            return Out(400);
+        }
+        // SPEC 13.2: the web script's statement that this visitor allowed attribution (or doesn't need to). Without one (a
+        // script from before 13.2) consent is unknown and the edge rule decides on this request; any other value is refused.
+        if (stated ? attribution != "allowed" : !_clickIds.CookieAllowed(header))
+        {
+            return Out(400);
+        }
+        return stated
+            ? Out(204, "Set-Cookie", _clickIds.CookieHeader(id, _options), "Set-Cookie", _clickIds.MarkerHeader(_options), "Set-Cookie", _clickIds.ConsentMarkerHeader(_options))
             : Out(204, "Set-Cookie", _clickIds.CookieHeader(id, _options), "Set-Cookie", _clickIds.MarkerHeader(_options));
     }
 
@@ -123,8 +139,10 @@ public sealed class ClikgateKeepRoute
         return string.Equals(o, "https://" + h, StringComparison.OrdinalIgnoreCase) || string.Equals(o, "http://" + h, StringComparison.OrdinalIgnoreCase);
     }
 
-    private static string? ClickIdOf(byte[]? body)
+    private static string? ClickIdOf(byte[]? body, out bool stated, out string? attribution)
     {
+        stated = false;
+        attribution = null;
         if (body is null || body.Length == 0 || body.Length > MaxBody)
         {
             return null;
@@ -137,6 +155,8 @@ public sealed class ClikgateKeepRoute
             }
             var id = Internal.Json.Str(o["click_id"]); // JsonObject reads its properties lazily: keep this inside the try
             var page = Internal.Json.Str(o["page_click_id"]);
+            stated = o.ContainsKey("attribution"); // SPEC 13.2: the web script's consent statement, a string when present
+            attribution = Internal.Json.Str(o["attribution"]);
             return ClickIds.IsValid(id) && string.Equals(id, page, StringComparison.Ordinal) ? id : null;
         }
         catch (JsonException)

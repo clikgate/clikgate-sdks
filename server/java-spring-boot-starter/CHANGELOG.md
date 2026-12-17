@@ -4,6 +4,11 @@ All notable changes to these artifacts, which are released together. The format 
 
 ## [2.2.0] - unreleased
 
+### Consent before the click-ID cookie
+
+- **Changed:** the click-ID filter reads and writes the `_cg_<param>` cookie only when the visitor allowed attribution or doesn't need to (see `clikgate-java` 2.2.0): by default when the web script marked it (`_cg_ok=1`) or when the visitor's country is unknown or outside the EEA, the UK and Switzerland. With `"attribution": "allowed"` in the body the `/cg/keep` route also sets `_cg_ok=1`; without it (an older web script) the visitor's country decides, as for the cookie; any other value gets `400`.
+- **Added:** the property `clikgate.cookie.consent` (`true` or `false` for every request) and the `ClikgateConsent` bean (`request -> boolean`), which decides per request and wins over the property.
+
 ### Customers and segments
 
 - **Added:** the `Clikgate` bean carries the Customer Trail and segments of `clikgate-java` 2.2.0: `customers()` (`get`, `list`, `listPage`, `timeline`, `setAttributes`, `delete`, `getDeletion`), `segments()` (`list`, `get`, `create`, `update`, `delete`, `members`, `membersPage`, `summary`), `event.asCustomerStatusChange()` and `event.asSegmentMembership()`. Nothing changes in the auto-configuration or the properties.

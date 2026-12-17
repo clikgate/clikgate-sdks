@@ -227,6 +227,8 @@ internal static class Program
         return p;
     }
 
+    private static bool? Consent(Dictionary<string, object?> a) => a.TryGetValue("consent", out var c) && c is bool b ? b : null;
+
     private static CookieOptions Cookie(Dictionary<string, object?> a)
     {
         var o = new CookieOptions();
@@ -680,21 +682,28 @@ internal static class Program
                 {
                     var r = Map(a["request"]);
                     var headers = Map(r.TryGetValue("headers", out var h) ? h : null).Select(kv => new KeyValuePair<string, string>(kv.Key, kv.Value as string ?? string.Empty));
-                    return new Dictionary<string, object?> { ["value"] = client.ClickIds.FromRequest(Str(r, "url"), headers) };
+                    return new Dictionary<string, object?> { ["value"] = a.ContainsKey("consent") ? client.ClickIds.FromRequest(Str(r, "url"), headers, Consent(a)) : client.ClickIds.FromRequest(Str(r, "url"), headers) };
                 }
             case "click_ids.cookie_header":
                 return new Dictionary<string, object?> { ["value"] = client.ClickIds.CookieHeader(Str(a, "id")!, Cookie(a)) };
             case "click_ids.persist":
                 {
                     var list = (a.TryGetValue("existing_set_cookie", out var ex) ? ex as List<object?> : null)?.Cast<string>().ToList() ?? [];
-                    client.ClickIds.Persist((_, value) => list.Add(value), Str(a, "id")!, Cookie(a));
+                    if (a.ContainsKey("consent"))
+                    {
+                        client.ClickIds.Persist((_, value) => list.Add(value), Str(a, "id")!, Cookie(a), Consent(a));
+                    }
+                    else
+                    {
+                        client.ClickIds.Persist((_, value) => list.Add(value), Str(a, "id")!, Cookie(a));
+                    }
                     return new JsonObject { ["set_cookie"] = new JsonArray(list.Select(x => (JsonNode?)x).ToArray()) };
                 }
             case "click_ids.context":
                 {
                     var r = Map(a["request"]);
                     var headers = Map(r.TryGetValue("headers", out var h) ? h : null).Select(kv => new KeyValuePair<string, string>(kv.Key, kv.Value as string ?? string.Empty));
-                    var c = client.ClickIds.Context(Str(r, "url"), headers);
+                    var c = a.ContainsKey("consent") ? client.ClickIds.Context(Str(r, "url"), headers, Consent(a)) : client.ClickIds.Context(Str(r, "url"), headers);
                     return new JsonObject { ["click_id"] = c.ClickId, ["kept_by"] = c.KeptBy, ["browser_engine"] = c.BrowserEngine, ["platform"] = c.Platform };
                 }
             case "click_ids.keep":

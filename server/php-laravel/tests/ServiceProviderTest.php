@@ -7,6 +7,7 @@ namespace Clikgate\Laravel\Tests;
 use Clikgate\Clikgate as Client;
 use Clikgate\Laravel\ClikgateServiceProvider;
 use Clikgate\Laravel\Facades\Clikgate;
+use Clikgate\Laravel\Http\Middleware\CaptureClickId;
 use Clikgate\Laravel\Jobs\SendGoal;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Queue;
@@ -25,6 +26,12 @@ final class ServiceProviderTest extends TestCase
     protected function getPackageAliases($app): array
     {
         return ['Clikgate' => Clikgate::class];
+    }
+
+    protected function tearDown(): void
+    {
+        CaptureClickId::consentUsing(null);
+        parent::tearDown();
     }
 
     protected function defineEnvironment($app): void
@@ -89,6 +96,7 @@ final class ServiceProviderTest extends TestCase
         $middleware = $this->app->make(\Illuminate\Cookie\Middleware\EncryptCookies::class);
         self::assertTrue($middleware->isDisabled('_cg_cgid'));
         self::assertTrue($middleware->isDisabled('_cg_kept'));
+        self::assertTrue($middleware->isDisabled('_cg_ok'));
     }
 
     /** @param array<string, string> $server */
@@ -99,7 +107,7 @@ final class ServiceProviderTest extends TestCase
 
     public function testKeepRouteSetsTheCookieAndTheMarker(): void
     {
-        $body = json_encode(['click_id' => self::CID, 'page_click_id' => self::CID], \JSON_THROW_ON_ERROR);
+        $body = json_encode(['click_id' => self::CID, 'page_click_id' => self::CID, 'attribution' => 'allowed'], \JSON_THROW_ON_ERROR);
         foreach (['/cg/keep', '/web/cg/keep'] as $uri) { // the web group: CSRF is skipped and the cookies stay readable
             $response = $this->keep($uri, ['HTTP_SEC_FETCH_SITE' => 'same-origin'], $body);
             self::assertSame(204, $response->getStatusCode(), $uri);
@@ -112,7 +120,8 @@ final class ServiceProviderTest extends TestCase
             }
             self::assertSame(self::CID, $cookies['_cg_cgid']->getValue());
             self::assertSame('s', $cookies['_cg_kept']->getValue());
-            foreach ([$cookies['_cg_cgid'], $cookies['_cg_kept']] as $c) {
+            self::assertSame('1', $cookies['_cg_ok']->getValue());
+            foreach ([$cookies['_cg_cgid'], $cookies['_cg_kept'], $cookies['_cg_ok']] as $c) {
                 self::assertTrue($c->isSecure());
                 self::assertFalse($c->isHttpOnly());
                 self::assertSame('lax', $c->getSameSite());
@@ -123,12 +132,15 @@ final class ServiceProviderTest extends TestCase
 
     public function testKeepRouteRefusesOtherOriginsMethodsAndBodies(): void
     {
-        $good = json_encode(['click_id' => self::CID, 'page_click_id' => self::CID], \JSON_THROW_ON_ERROR);
+        $good = json_encode(['click_id' => self::CID, 'page_click_id' => self::CID, 'attribution' => 'allowed'], \JSON_THROW_ON_ERROR);
         $cases = [
             [403, ['HTTP_ORIGIN' => 'https://evil.example.net'], $good, 'POST'],
             [403, ['HTTP_SEC_FETCH_SITE' => 'cross-site'], $good, 'POST'],
             [403, [], $good, 'POST'],
-            [400, ['HTTP_SEC_FETCH_SITE' => 'same-origin'], '{"click_id":"<script>alert(1)</script>","page_click_id":"<script>alert(1)</script>"}', 'POST'],
+            [400, ['HTTP_SEC_FETCH_SITE' => 'same-origin'], '{"click_id":"<script>alert(1)</script>","page_click_id":"<script>alert(1)</script>","attribution":"allowed"}', 'POST'],
+            // an older web script (no statement) in a consent region, without the _cg_ok marker
+            [400, ['HTTP_SEC_FETCH_SITE' => 'same-origin', 'HTTP_CF_IPCOUNTRY' => 'DE'], '{"click_id":"' . self::CID . '","page_click_id":"' . self::CID . '"}', 'POST'],
+            [400, ['HTTP_SEC_FETCH_SITE' => 'same-origin'], '{"click_id":"' . self::CID . '","page_click_id":"' . self::CID . '","attribution":"denied"}', 'POST'],
             [405, ['HTTP_SEC_FETCH_SITE' => 'same-origin'], '', 'GET'],
         ];
         foreach ($cases as [$status, $server, $body, $method]) {
@@ -140,6 +152,76 @@ final class ServiceProviderTest extends TestCase
         }
         self::assertSame('POST', $this->keep('/cg/keep', [], '', 'GET')->headers->get('Allow'));
         self::assertSame(204, $this->keep('/cg/keep', ['HTTP_ORIGIN' => 'https://localhost'], $good)->getStatusCode());
+    }
+
+    /**
+     * @param array<string, string> $server
+     * @param array<string, string> $cookies the parsed cookies Laravel's `$request->cookie()` reads
+     *
+     * @return array{0: string, 1: array<string, string>} what the route saw and the cookies set
+     */
+    private function landing(string $query, array $server, array $cookies = []): array
+    {
+        $response = $this->call('GET', 'https://localhost/landing' . $query, [], $cookies, [], $server);
+        $cookies = [];
+        foreach ($response->headers->getCookies() as $c) {
+            $cookies[$c->getName()] = (string) $c->getValue();
+        }
+
+        return [(string) $response->getContent(), $cookies];
+    }
+
+    public function testKeepRouteFromAnOlderWebScriptInNigeriaKeepsAsBefore(): void
+    {
+        // SPEC 13.2: no statement means consent unknown; outside the consent regions the two cookies of before
+        $old = json_encode(['click_id' => self::CID, 'page_click_id' => self::CID], \JSON_THROW_ON_ERROR);
+        $response = $this->keep('/cg/keep', ['HTTP_SEC_FETCH_SITE' => 'same-origin', 'HTTP_CF_IPCOUNTRY' => 'NG'], $old, 'POST');
+        self::assertSame(204, $response->getStatusCode());
+        $names = array_map(static fn($c): string => $c->getName(), $response->headers->getCookies());
+        self::assertSame(['_cg_cgid', '_cg_kept'], $names);
+    }
+
+    public function testMiddlewareWithoutConsentInTheEea(): void
+    {
+        // a visitor in Germany without the marker: the query ID is available but not kept, the cookie is not read
+        self::assertSame([self::CID, []], $this->landing('?cgid=' . self::CID, ['HTTP_CF_IPCOUNTRY' => 'DE']));
+        self::assertSame(['', []], $this->landing('', ['HTTP_CF_IPCOUNTRY' => 'DE', 'HTTP_COOKIE' => '_cg_cgid=' . self::CID]));
+    }
+
+    public function testMiddlewareWithTheMarker(): void
+    {
+        self::assertSame([self::CID, []], $this->landing('', ['HTTP_CF_IPCOUNTRY' => 'DE', 'HTTP_COOKIE' => '_cg_cgid=' . self::CID . '; _cg_ok=1']));
+    }
+
+    public function testMiddlewareConsentCallback(): void
+    {
+        Clikgate::consentUsing(static fn(Request $request): bool => 'yes' === $request->cookie('banner'));
+        [$seen, $cookies] = $this->landing('?cgid=' . self::CID, ['HTTP_CF_IPCOUNTRY' => 'DE', 'HTTP_COOKIE' => 'banner=yes'], ['banner' => 'yes']);
+        self::assertSame(self::CID, $seen);
+        self::assertSame(['_cg_cgid' => self::CID, '_cg_kept' => 's', '_cg_ok' => '1'], $cookies);
+        self::assertSame([self::CID, []], $this->landing('?cgid=' . self::CID, ['HTTP_CF_IPCOUNTRY' => 'NG']));
+    }
+
+    public function testMiddlewareConsentFromConfig(): void
+    {
+        $this->app['config']->set('clikgate.cookie.consent', true);
+        self::assertSame([self::CID, ['_cg_cgid' => self::CID, '_cg_kept' => 's', '_cg_ok' => '1']], $this->landing('?cgid=' . self::CID, ['HTTP_CF_IPCOUNTRY' => 'DE']));
+        $this->app['config']->set('clikgate.cookie.consent', ConsentFromBanner::class);
+        self::assertSame([self::CID, []], $this->landing('?cgid=' . self::CID, ['HTTP_CF_IPCOUNTRY' => 'NG']));
+        self::assertSame([self::CID, ['_cg_cgid' => self::CID, '_cg_kept' => 's', '_cg_ok' => '1']], $this->landing('?cgid=' . self::CID, ['HTTP_CF_IPCOUNTRY' => 'DE', 'HTTP_COOKIE' => 'banner=yes'], ['banner' => 'yes']));
+    }
+
+    public function testMiddlewareConsentFalseInNigeria(): void
+    {
+        $this->app['config']->set('clikgate.cookie.consent', false);
+        self::assertSame(['', []], $this->landing('', ['HTTP_CF_IPCOUNTRY' => 'NG', 'HTTP_COOKIE' => '_cg_cgid=' . self::CID . '; _cg_ok=1']));
+        self::assertSame([self::CID, []], $this->landing('?cgid=' . self::CID, ['HTTP_CF_IPCOUNTRY' => 'NG']));
+    }
+
+    public function testMiddlewareInNigeriaAsBefore(): void
+    {
+        self::assertSame([self::CID, ['_cg_cgid' => self::CID, '_cg_kept' => 's']], $this->landing('?cgid=' . self::CID, ['HTTP_CF_IPCOUNTRY' => 'NG']));
+        self::assertSame([self::CID, []], $this->landing('', ['HTTP_CF_IPCOUNTRY' => 'NG', 'HTTP_COOKIE' => '_cg_cgid=' . self::CID]));
     }
 
     public function testPaymentsAreReachableThroughTheFacade(): void
@@ -308,5 +390,14 @@ final class ServiceProviderTest extends TestCase
             self::assertSame('invalid_identity_secrets', $e->getErrorCode());
             self::assertStringNotContainsString('not json', $e->getMessage());
         }
+    }
+}
+
+/** An invokable consent check for `cookie.consent` (SPEC 13.2). */
+final class ConsentFromBanner
+{
+    public function __invoke(Request $request): bool
+    {
+        return 'yes' === $request->cookie('banner');
     }
 }

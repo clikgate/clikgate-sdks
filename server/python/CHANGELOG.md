@@ -5,6 +5,14 @@ All notable changes to this package. The format follows [Keep a Changelog](https
 
 ## [2.2.0] - unreleased
 
+### Consent before the click-ID cookie
+
+- **Changed:** a website visit without consent never gets credit for a sale, so the SDK uses the `_cg_<param>` cookie only when the visitor allowed attribution or doesn't need to. Without the new `consent` option it follows the edge rule: the cookie is used when the web script marked it with `_cg_ok=1`, or when the visitor's country (from `CF-IPCountry`, `CloudFront-Viewer-Country` or `X-Vercel-IP-Country`) is unknown or outside the EEA, the UK and Switzerland. A visitor in Nigeria, or behind a server that adds no country header, is handled exactly as before. The query parameter and the `Clikgate-Click-Id` header are not affected.
+- **Added:** an optional `consent` keyword on `click_ids.from_request`, `click_ids.context` and `click_ids.persist`: `True` the cookie may be used (and `persist` also writes `_cg_ok=1`), `False` it is never read or written. `persist` now returns `True` when it wrote the cookie (it returned `None`).
+- **Added:** a `consent` option on every add-on, `True`/`False` or a function of the request: the Django setting `"consent"`, Flask `Clikgate(app, consent=…)` or `CLIKGATE_CONSENT`, and the Starlette / FastAPI `ClikgateMiddleware(…, consent=…)`. Without consent the add-ons neither read nor write the cookie; a click ID in the query string or the header is still exposed. `click_id_with(consent)` in `clikgate.fastapi` is the `click_id` dependency with the option, for apps without the middleware.
+- **Added:** `cookie_consented(request, consent=None)`, `edge_country(request)`, `click_ids.cookie_allowed(request, consent=None)`, `CONSENT_COOKIE` and `CONSENT_COUNTRIES`.
+- **Changed:** with `"attribution": "allowed"` in the body (the current web script sends it only when the visitor allowed attribution or doesn't need to) the `/cg/keep` route sets three cookies: the click ID, `_cg_kept=s` and `_cg_ok=1`. A web script from before this change sends no statement: consent is then unknown, and the edge rule decides on the request (the `_cg_ok=1` cookie, else the visitor's country): outside the EEA, the UK and Switzerland it keeps the click ID exactly as before (no `_cg_ok`); inside them it answers `400` and sets nothing. Any other value gets `400`.
+
 ### Customers and segments
 
 - **Added:** `clikgate.customers`, the Customer Trail by your own customer ID: `get(customer_id)`, `list(...)` and `list_page(...)` (`filters`, a saved view, `sort`, paging), `timeline(customer_id, before=..., limit=...)`, `set_attributes(customer_id, attributes)`, `delete(customer_id)` and `get_deletion(deletion_id)`, on `Clikgate` and `AsyncClikgate`. Customer IDs are always sent in the request body, never in a URL, and the SDK never logs them or puts them in its own error messages.

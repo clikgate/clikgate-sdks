@@ -172,6 +172,22 @@ clikgate.signing.rules=./clikgate-signing.yaml               # default: CLIKGATE
 
 See "Message signing" in [the Java SDK README](https://github.com/clikgate/clikgate-sdks/blob/main/server/java/README.md#message-signing-in-app-messages) for every option.
 
+## Consent before the cookie
+
+A website visit without consent never gets credit for a sale, so the filter reads and writes the `_cg_<param>` cookie only when the visitor allowed attribution or doesn't need to. By default that is when the web script marked it (`_cg_ok=1`) or when the visitor's country (from your CDN's header) is unknown or outside the EEA, the UK and Switzerland. With your own consent banner, declare a bean (it wins over the property):
+
+```java
+@Bean
+ClikgateConsent clikgateConsent() {
+  return request -> myBanner.allowsMarketing(request);
+}
+```
+
+```properties
+# true or false: the same answer for every request
+clikgate.cookie.consent=true
+```
+
 ## Keep the click ID longer (Safari)
 
 Safari, and every browser on iPhone, keeps a click ID saved by a script for up to 7 days (sometimes less). When your server saves it, it lasts as long as you choose, up to the browser's limit.

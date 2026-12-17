@@ -1,4 +1,4 @@
-"""The /cg/keep route, the _cg_kept marker and click_ids.context (SPEC 13.1)."""
+"""The /cg/keep route, the _cg_kept and _cg_ok markers and click_ids.context (SPEC 13.1, 13.2)."""
 
 from __future__ import annotations
 
@@ -15,11 +15,13 @@ from .conftest import KEY, Recorder
 
 CID = "clk_01JCK8Z9V7Q4M2N6P8R0S2T4W6"
 OTHER = "clk_01JCK8Z9V7Q4M2N6P8R0S2T4W7"
-BODY = json.dumps({"click_id": CID, "page_click_id": CID}).encode()
+ALLOWED = {"attribution": "allowed"}
+BODY = json.dumps({"click_id": CID, "page_click_id": CID, **ALLOWED}).encode()
 SAME = {"Host": "shop.example.com", "Sec-Fetch-Site": "same-origin"}
 COOKIES = [
     f"_cg_cgid={CID}; Path=/; Max-Age=2592000; SameSite=Lax; Secure",
     "_cg_kept=s; Path=/; Max-Age=2592000; SameSite=Lax; Secure",
+    "_cg_ok=1; Path=/; Max-Age=2592000; SameSite=Lax; Secure",
 ]
 IPHONE_CHROME = "Mozilla/5.0 (iPhone; CPU iPhone OS 17_4 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) CriOS/124.0.6367.88 Mobile/15E148 Safari/604.1"
 MAC_SAFARI = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.4 Safari/605.1.15"
@@ -44,6 +46,7 @@ def test_keep_options_apply_to_both_cookies() -> None:
     assert cookies(res.headers) == [
         f"_cg_cgid={CID}; Path=/; Max-Age=34560000; Domain=.example.com; SameSite=Lax",
         "_cg_kept=s; Path=/; Max-Age=34560000; Domain=.example.com; SameSite=Lax",
+        "_cg_ok=1; Path=/; Max-Age=34560000; Domain=.example.com; SameSite=Lax",
     ]
 
 
@@ -57,7 +60,7 @@ def test_keep_days_out_of_range(days: Any) -> None:
 
 def test_keep_cookie_name_from_configuration() -> None:
     c = Clikgate(KEY, click_id_param="ref", shutdown_hooks=False, private_mode=False)
-    body = json.dumps({"click_id": CID, "page_click_id": CID, "name": "session", "param": "evil"})
+    body = json.dumps({"click_id": CID, "page_click_id": CID, "name": "session", "param": "evil", **ALLOWED})
     res = c.click_ids.keep_route().handle_keep("POST", SAME, body)
     assert cookies(res.headers)[0].startswith(f"_cg_ref={CID};")
     c.close(0.1)
@@ -108,12 +111,12 @@ def test_keep_post_only(method: str) -> None:
         b"[]",
         b"null",
         json.dumps(CID).encode(),
-        json.dumps({"click_id": CID}).encode(),
-        json.dumps({"click_id": CID, "page_click_id": OTHER}).encode(),
-        json.dumps({"click_id": "<script>alert(1)</script>", "page_click_id": "<script>alert(1)</script>"}).encode(),
-        json.dumps({"click_id": CID.lower(), "page_click_id": CID.lower()}).encode(),
-        json.dumps({"click_id": 42, "page_click_id": 42}).encode(),
-        json.dumps({"click_id": CID, "page_click_id": CID, "pad": "x" * 1024}).encode(),
+        json.dumps({"click_id": CID, **ALLOWED}).encode(),
+        json.dumps({"click_id": CID, "page_click_id": OTHER, **ALLOWED}).encode(),
+        json.dumps({"click_id": "<script>alert(1)</script>", "page_click_id": "<script>alert(1)</script>", **ALLOWED}).encode(),
+        json.dumps({"click_id": CID.lower(), "page_click_id": CID.lower(), **ALLOWED}).encode(),
+        json.dumps({"click_id": 42, "page_click_id": 42, **ALLOWED}).encode(),
+        json.dumps({"click_id": CID, "page_click_id": CID, "pad": "x" * 1024, **ALLOWED}).encode(),
         b"\xff\xfe{}",
     ],
 )
@@ -125,9 +128,41 @@ def test_keep_bad_bodies(body: Any) -> None:
     assert not any(k.lower() == "location" for k, _ in res.headers)
 
 
+@pytest.mark.parametrize(
+    "statement",
+    [{"attribution": "denied"}, {"attribution": "granted"}, {"attribution": "ALLOWED"}, {"attribution": True}, {"attribution": None}],
+)
+def test_keep_refuses_a_statement_other_than_allowed(statement: Dict[str, Any]) -> None:
+    # SPEC 13.2: a statement that isn't exactly "allowed" keeps nothing, wherever the visitor is
+    headers = {**SAME, "CF-IPCountry": "NG"}
+    res = click_ids.keep_route().handle_keep("POST", headers, json.dumps({"click_id": CID, "page_click_id": CID, **statement}))
+    assert res.status == 400
+    assert cookies(res.headers) == []
+    assert ("Cache-Control", "no-store, private") in res.headers
+
+
+@pytest.mark.parametrize(
+    ("extra", "kept"),
+    [
+        ({}, True),
+        ({"CF-IPCountry": "NG"}, True),
+        ({"CF-IPCountry": "XX"}, True),
+        ({"CF-IPCountry": "DE", "Cookie": "_cg_ok=1"}, True),
+        ({"CF-IPCountry": "DE"}, False),
+        ({"CloudFront-Viewer-Country": "GB"}, False),
+        ({"X-Vercel-IP-Country": "CH", "Cookie": "_cg_ok=0"}, False),
+    ],
+)
+def test_keep_without_a_statement_follows_the_edge_rule(extra: Dict[str, str], kept: bool) -> None:
+    # SPEC 13.2: an older web script sends no statement; consent is unknown, so the edge rule decides on the request
+    res = click_ids.keep_route().handle_keep("POST", {**SAME, **extra}, json.dumps({"click_id": CID, "page_click_id": CID}))
+    assert res.status == (204 if kept else 400)
+    assert cookies(res.headers) == (COOKIES[:2] if kept else [])
+
+
 def test_keep_exactly_1024_bytes() -> None:
-    base = json.dumps({"click_id": CID, "page_click_id": CID, "p": ""})
-    body = json.dumps({"click_id": CID, "page_click_id": CID, "p": "x" * (1024 - len(base))}).encode()
+    base = json.dumps({"click_id": CID, "page_click_id": CID, "p": "", **ALLOWED})
+    body = json.dumps({"click_id": CID, "page_click_id": CID, "p": "x" * (1024 - len(base)), **ALLOWED}).encode()
     assert len(body) == 1024
     assert click_ids.keep_route().handle_keep("POST", SAME, body).status == 204
 
@@ -228,6 +263,8 @@ def test_keep_django() -> None:
     assert not morsel["httponly"]
     assert res.cookies["_cg_kept"].value == "s"
     assert res.cookies["_cg_kept"]["max-age"] == 7776000
+    assert res.cookies["_cg_ok"].value == "1"
+    assert res.cookies["_cg_ok"]["max-age"] == 7776000
     res = view(rf.post("/cg/keep", data=BODY, content_type="application/json", HTTP_ORIGIN="https://evil.example.net"))
     assert res.status_code == 403
     assert not res.cookies

@@ -5,6 +5,13 @@ All notable changes to this package. The format follows [Keep a Changelog](https
 
 ## [2.2.0] - unreleased
 
+### Consent before the click-ID cookie
+
+- **Changed:** a website visit without consent never gets credit for a sale, so the `_cg_<param>` cookie is read (`fromRequest()`, `context()`) and written (`ClikgateMiddleware`) only when the visitor allowed attribution or doesn't need to. Without a `consent` option, the cookie is used when the web script marked it (`_cg_ok=1`), or when the visitor's country (`CF-IPCountry`, `CloudFront-Viewer-Country`, `X-Vercel-IP-Country`) is unknown or outside the EEA, the UK and Switzerland. Visitors elsewhere, and servers behind no CDN country header, work as before. A click ID in the query string or the `Clikgate-Click-Id` header is not affected.
+- **Added:** an optional `consent` option: `fromRequest($request, ['consent' => $allowed])`, `context($request, ['consent' => $allowed])`, `persist($response, $id, ['consent' => $allowed])` (false writes nothing; true also writes `_cg_ok=1`), and `new ClikgateMiddleware($clikgate, ['consent' => fn (ServerRequestInterface $r): bool => …])` (a bool or a callable). Existing calls keep their signatures.
+- **Added:** `ClickIds::cookieAllowed($request, $consent)`, `ClickIds::edgeCountry($request)`, `consentMarkerHeader()`, and the constants `ClickIds::CONSENT_MARKER` and `ClickIds::CONSENT_COUNTRIES`.
+- **Changed:** the `/cg/keep` route sets `_cg_ok=1` next to the click-ID cookie and `_cg_kept=s` when the body says `"attribution": "allowed"` (the current web script sends it when the visitor allowed attribution or doesn't need to). A web script from before this change sends no statement: consent is then unknown, and the edge rule decides on the request (the `_cg_ok=1` cookie, else the visitor's country): outside the EEA, the UK and Switzerland it keeps the click ID exactly as before (no `_cg_ok`); inside them it answers `400` and sets nothing. Any other value gets `400`.
+
 ### Customers and segments
 
 - **Added:** `$clikgate->customers`, the Customer Trail by your own customer ID: `get($customerId)`, `list($params)` and `listPage($params)` (filters, a saved view, sort, paging), `timeline($customerId, ['before' => …, 'limit' => …])`, `setAttributes($customerId, $attributes)`, `delete($customerId)` and `getDeletion($deletionId)`. Customer IDs are always sent in the request body, never in a URL, and the SDK never logs them or puts them in its own error messages.

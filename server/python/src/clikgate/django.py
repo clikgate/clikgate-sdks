@@ -12,8 +12,15 @@ Settings (all optional)::
         "persist": True,                      # write the cookie for ?cgid=… (default True)
         "cookie_days": 30,
         "cookie_domain": None,
+        "consent": None,                      # True/False, or a function of the request (see below)
         # any other Clikgate(...) option: "send_mode", "private_mode", "click_id_param", …
     }
+
+Consent before the click-ID cookie: the middleware reads and writes the ``_cg_<param>`` cookie only when the visitor
+allowed attribution. Without ``consent`` it follows the edge rule: the web script's ``_cg_ok=1`` marker, else a
+country (from your CDN's header) that is unknown or outside the EEA, the UK and Switzerland. Pass a function of the
+request (for example reading your consent banner's cookie) when your site asks for consent elsewhere too. A click ID
+in the query string or the ``Clikgate-Click-Id`` header is still set on ``request.clikgate_click_id``.
 
 Then, anywhere::
 
@@ -36,7 +43,7 @@ import inspect
 import threading
 from typing import Any, Callable, Dict, Optional
 
-from ._addon import capture, helpers_for, warm_config
+from ._addon import Consent, capture, consent_for, helpers_for, warm_config
 from ._click_ids import KeepRoute, click_ids
 from ._client import Clikgate
 from ._errors import ConfigurationError
@@ -44,7 +51,7 @@ from ._installation import installation_from_request
 
 __all__ = ["ClikgateMiddleware", "approvals_view", "get_client", "keep_view", "signing_view"]
 
-_ADDON_KEYS = ("persist", "cookie_days", "cookie_domain")
+_ADDON_KEYS = ("persist", "cookie_days", "cookie_domain", "consent")
 _client: Optional[Clikgate] = None
 _lock = threading.Lock()
 
@@ -93,6 +100,7 @@ class ClikgateMiddleware:
         self.persist = settings.get("persist", True)
         self.days = settings.get("cookie_days", 30)
         self.domain = settings.get("cookie_domain")
+        self.consent: Consent = settings.get("consent")
         try:
             self.client: Optional[Clikgate] = get_client()
         except ConfigurationError:
@@ -104,28 +112,29 @@ class ClikgateMiddleware:
 
             markcoroutinefunction(self)
 
-    def _before(self, request: Any) -> tuple[Optional[str], bool]:
+    def _before(self, request: Any) -> tuple[Optional[str], bool, Optional[bool]]:
         warm_config(self.client)
-        click_id, from_query = capture(self.helpers, request)
+        consent = consent_for(self.consent, request)
+        click_id, from_query = capture(self.helpers, request, consent)
         request.clikgate_click_id = click_id
         request.clikgate_installation = installation_from_request(request)
-        return click_id, from_query
+        return click_id, from_query, consent
 
-    def _after(self, request: Any, response: Any, click_id: Optional[str], from_query: bool) -> Any:
+    def _after(self, request: Any, response: Any, click_id: Optional[str], from_query: bool, consent: Optional[bool]) -> Any:
         if click_id and from_query and self.persist:
-            self.helpers.persist(response, click_id, days=self.days, domain=self.domain, request=request)
+            self.helpers.persist(response, click_id, days=self.days, domain=self.domain, request=request, consent=True if consent else None)
         return response
 
     def __call__(self, request: Any) -> Any:
         if self.is_async:
             return self.__acall__(request)
-        click_id, from_query = self._before(request)
-        return self._after(request, self.get_response(request), click_id, from_query)
+        click_id, from_query, consent = self._before(request)
+        return self._after(request, self.get_response(request), click_id, from_query, consent)
 
     async def __acall__(self, request: Any) -> Any:
-        click_id, from_query = self._before(request)
+        click_id, from_query, consent = self._before(request)
         response = await self.get_response(request)
-        return self._after(request, response, click_id, from_query)
+        return self._after(request, response, click_id, from_query, consent)
 
 
 def keep_view(

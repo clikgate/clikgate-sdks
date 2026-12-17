@@ -19,7 +19,13 @@ Example::
     clikgate.client.goal("account_opened", click_id=application.click_id, reference=application.id)
 
 Config keys: ``CLIKGATE_API_KEY``, ``CLIKGATE_PERSIST`` (default True), ``CLIKGATE_COOKIE_DAYS`` (30),
-``CLIKGATE_COOKIE_DOMAIN``, and ``CLIKGATE_OPTIONS`` (a dict of other client options).
+``CLIKGATE_COOKIE_DOMAIN``, ``CLIKGATE_CONSENT`` (or ``Clikgate(app, consent=…)``: True/False, or a function of the
+request) and ``CLIKGATE_OPTIONS`` (a dict of other client options).
+
+Consent before the click-ID cookie: the extension reads and writes the ``_cg_<param>`` cookie only when the visitor
+allowed attribution. Without ``consent`` it follows the edge rule: the web script's ``_cg_ok=1`` marker, else a
+country (from your CDN's header) that is unknown or outside the EEA, the UK and Switzerland. A click ID in the query
+string or the ``Clikgate-Click-Id`` header is still set on ``g.clikgate_click_id``.
 The ``/cg/keep`` route (the web script's ``data-server-endpoint="/cg/keep"``)::
 
     from clikgate.flask import keep_view
@@ -32,7 +38,7 @@ from __future__ import annotations
 
 from typing import Any, Callable, Optional
 
-from ._addon import capture, helpers_for, warm_config
+from ._addon import Consent, capture, consent_for, helpers_for, warm_config
 from ._click_ids import ClickIds, KeepRoute, click_ids
 from ._client import Clikgate as _Client
 from ._errors import ConfigurationError
@@ -53,8 +59,9 @@ class Clikgate:
             return app
     """
 
-    def __init__(self, app: Any = None, *, client: Optional[_Client] = None) -> None:
+    def __init__(self, app: Any = None, *, client: Optional[_Client] = None, consent: Consent = None) -> None:
         self._client = client
+        self._consent = consent
         if app is not None:
             self.init_app(app)
 
@@ -89,10 +96,13 @@ class Clikgate:
 
         @app.before_request
         def _clikgate_before() -> None:
-            click_id, from_query = capture(self._helpers(), request)
+            configured = self._consent if self._consent is not None else app.config.get("CLIKGATE_CONSENT")
+            consent = consent_for(configured, request)
+            click_id, from_query = capture(self._helpers(), request, consent)
             g.clikgate_click_id = click_id
             g.clikgate_installation = installation_from_request(request)
             g._clikgate_from_query = from_query
+            g._clikgate_consent = consent
 
         @app.after_request
         def _clikgate_after(response: Any) -> Any:
@@ -104,6 +114,7 @@ class Clikgate:
                     days=app.config.get("CLIKGATE_COOKIE_DAYS", 30),
                     domain=app.config.get("CLIKGATE_COOKIE_DOMAIN"),
                     request=request,
+                    consent=True if g.get("_clikgate_consent") else None,
                 )
             return response
 

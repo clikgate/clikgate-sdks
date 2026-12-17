@@ -173,6 +173,21 @@ final class ClikgateManager
     }
 
     /**
+     * Tell the `clikgate` middleware whether the visitor allowed attribution (SPEC 13.2), e.g. from your consent
+     * banner's cookie. Without it, `cookie.consent` in the config, else the edge rule. Null removes the callback.
+     *
+     * ```php
+     * Clikgate::consentUsing(fn (Request $request): bool => $request->cookie('consent') === 'all');   // in a service provider
+     * ```
+     *
+     * @param (callable(\Illuminate\Http\Request): bool)|null $callback
+     */
+    public function consentUsing(?callable $callback): void
+    {
+        \Clikgate\Laravel\Http\Middleware\CaptureClickId::consentUsing($callback);
+    }
+
+    /**
      * Message signing: on when the signing keys are set. The signing route is `Route::clikgateSigning()`, the
      * worker `php artisan clikgate:signer`.
      *

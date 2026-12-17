@@ -20,7 +20,7 @@
  * @packageDocumentation
  */
 import { NextResponse, type NextRequest } from 'next/server.js';
-import { ClickIds, keptMarkerHeader, type KeepRoute, type KeepRouteOptions, type PersistOptions } from './click-ids.js';
+import { ClickIds, consentMarkerHeader, cookieConsented, CONSENT_COOKIE, edgeCountry, CONSENT_COUNTRIES, keptMarkerHeader, type KeepRoute, type KeepRouteOptions, type PersistOptions } from './click-ids.js';
 import { installationFromRequest, type Installation } from './installation.js';
 
 export type { Installation } from './installation.js';
@@ -34,6 +34,12 @@ export interface CookieStoreLike {
 export interface ClikgateProxyOptions extends PersistOptions {
   /** The click-ID parameter (default `process.env.CLIKGATE_CLICK_ID_PARAM`, else `cgid`). */
   clickIdParam?: string;
+  /**
+   * Did this visitor allow attribution (SPEC 13.2)? A boolean or a function of the request. Without it, the cookie is
+   * used when the web script marked it (`_cg_ok=1`) or when the visitor's country is unknown or outside the EEA, the
+   * UK and Switzerland. Without consent the cookie is neither read nor written.
+   */
+  consent?: boolean | ((request: NextRequest) => boolean);
 }
 
 function helpersFor(param?: string): ClickIds {
@@ -53,16 +59,20 @@ function helpersFor(param?: string): ClickIds {
  * }
  */
 export function applyClikgate(request: NextRequest, response: NextResponse, options: ClikgateProxyOptions = {}): string | null {
-  const { clickIdParam, ...cookie } = options;
+  const { clickIdParam, consent: consentOption, ...cookie } = options;
   const helpers = helpersFor(clickIdParam);
+  const consent = typeof consentOption === 'function' ? !!consentOption(request) : consentOption;
   const fromQuery = request.nextUrl.searchParams.getAll(helpers.paramName).find((v) => helpers.isValid(v)) ?? null;
   if (fromQuery) {
-    const secure = cookie.secure ?? request.nextUrl.protocol === 'https:';
-    response.headers.append('set-cookie', helpers.cookieHeader(fromQuery, { ...cookie, secure }));
-    response.headers.append('set-cookie', keptMarkerHeader({ ...cookie, secure }));
+    if (cookieConsented(request.headers, consent)) {
+      const secure = cookie.secure ?? request.nextUrl.protocol === 'https:';
+      response.headers.append('set-cookie', helpers.cookieHeader(fromQuery, { ...cookie, secure }));
+      response.headers.append('set-cookie', keptMarkerHeader({ ...cookie, secure }));
+      if (consent === true) response.headers.append('set-cookie', consentMarkerHeader({ ...cookie, secure }));
+    }
     return fromQuery;
   }
-  return helpers.fromRequest({ url: request.nextUrl.href, headers: request.headers });
+  return helpers.fromRequest({ url: request.nextUrl.href, headers: request.headers }, { consent });
 }
 
 /**
@@ -100,8 +110,18 @@ export const clikgateMiddleware = clikgateProxy;
  * import { cookies } from 'next/headers';
  * const clickId = getClickId(await cookies());
  */
-export function getClickId(store: CookieStoreLike, clickIdParam?: string): string | null {
+export function getClickId(
+  store: CookieStoreLike,
+  clickIdParam?: string,
+  options: { consent?: boolean; headers?: HeaderStoreLike | null } = {},
+): string | null {
   const helpers = helpersFor(clickIdParam);
+  // SPEC 13.2: options.consent, else the _cg_ok marker, else the visitor's country from `headers` (await headers())
+  if (options.consent === false) return null;
+  if (options.consent === undefined && store.get(CONSENT_COOKIE)?.value !== '1') {
+    const country = options.headers ? edgeCountry(options.headers) : null;
+    if (country !== null && CONSENT_COUNTRIES.has(country)) return null;
+  }
   const value = store.get(helpers.cookieName)?.value;
   return helpers.isValid(value) ? value : null;
 }

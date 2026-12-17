@@ -4,6 +4,12 @@
 A pure ASGI middleware: it stores the click ID in ``request.state.clikgate_click_id`` and adds the
 first-party ``_cg_<param>`` cookie to the response when the ID came in the query string.
 
+Consent before the click-ID cookie: the cookie is read and written only when the visitor allowed attribution. Without
+``consent`` the middleware follows the edge rule: the web script's ``_cg_ok=1`` marker, else a country (from your
+CDN's header) that is unknown or outside the EEA, the UK and Switzerland. Pass ``consent=`` (True/False, or a function
+of the ``Request``) when your site asks for consent elsewhere too. A click ID in the query string or the
+``Clikgate-Click-Id`` header is still exposed.
+
 Example (FastAPI)::
 
     from fastapi import Depends, FastAPI
@@ -34,11 +40,19 @@ from typing import Any, Awaitable, Callable, List, MutableMapping, Optional
 from starlette.requests import Request
 from starlette.responses import Response
 
-from ._addon import capture, helpers_for, warm_config
-from ._click_ids import KeepRoute, kept_marker_header
+from ._addon import Consent, capture, consent_for, helpers_for, warm_config
+from ._click_ids import KeepRoute, consent_marker_header, kept_marker_header
 from ._installation import Installation, installation_from_request
 
-__all__ = ["ClikgateMiddleware", "approvals_endpoint", "click_id", "installation", "keep_endpoint", "signing_endpoint"]
+__all__ = [
+    "ClikgateMiddleware",
+    "approvals_endpoint",
+    "click_id",
+    "click_id_with",
+    "installation",
+    "keep_endpoint",
+    "signing_endpoint",
+]
 
 Scope = MutableMapping[str, Any]
 Message = MutableMapping[str, Any]
@@ -50,15 +64,26 @@ _STATE_KEY = "clikgate_click_id"
 
 class ClikgateMiddleware:
     """Pure ASGI middleware. Options: ``client`` (``Clikgate`` or ``AsyncClikgate``; without it the parameter is
-    ``cgid``), ``persist`` (default True), ``days`` (30) and ``domain``.
+    ``cgid``), ``persist`` (default True), ``days`` (30), ``domain`` and ``consent`` (True/False, or a function of
+    the ``Request``; without it, the edge rule).
 
     Example::
 
         app.add_middleware(ClikgateMiddleware, client=clikgate, days=30)
     """
 
-    def __init__(self, app: ASGIApp, client: Any = None, *, persist: bool = True, days: float = 30, domain: Optional[str] = None) -> None:
+    def __init__(
+        self,
+        app: ASGIApp,
+        client: Any = None,
+        *,
+        persist: bool = True,
+        days: float = 30,
+        domain: Optional[str] = None,
+        consent: Consent = None,
+    ) -> None:
         self.app = app
+        self.consent = consent
         self.client = client
         self.helpers = helpers_for(client)
         self.persist = persist
@@ -70,18 +95,24 @@ class ClikgateMiddleware:
             await self.app(scope, receive, send)
             return
         warm_config(self.client)
-        cid, from_query = capture(self.helpers, scope)
+        consent = consent_for(self.consent, Request(scope)) if callable(self.consent) else self.consent
+        cid, from_query = capture(self.helpers, scope, consent)
         scope.setdefault("state", {})[_STATE_KEY] = cid
         if not (cid and from_query and self.persist):
             await self.app(scope, receive, send)
             return
         secure = _scope_secure(scope)
-        cookie = self.helpers.cookie_header(cid, days=self.days, secure=secure, domain=self.domain).encode("latin-1")
-        marker = kept_marker_header(days=self.days, secure=secure, domain=self.domain).encode("latin-1")
+        cookies = [
+            self.helpers.cookie_header(cid, days=self.days, secure=secure, domain=self.domain),
+            kept_marker_header(days=self.days, secure=secure, domain=self.domain),
+        ]
+        if consent:
+            cookies.append(consent_marker_header(days=self.days, secure=secure, domain=self.domain))
+        extra = [(b"set-cookie", c.encode("latin-1")) for c in cookies]
 
         async def send_with_cookie(message: Message) -> None:
             if message.get("type") == "http.response.start":
-                message["headers"] = [*list(message.get("headers") or []), (b"set-cookie", cookie), (b"set-cookie", marker)]
+                message["headers"] = [*list(message.get("headers") or []), *extra]
             await send(message)
 
         await self.app(scope, receive, send_with_cookie)
@@ -108,6 +139,28 @@ def click_id(request: Request) -> Optional[str]:
         value = state[_STATE_KEY]
         return value if isinstance(value, str) else None
     return helpers_for(None).from_request(request)
+
+
+def click_id_with(consent: Consent = None, *, client: Any = None) -> Callable[[Request], Optional[str]]:
+    """A FastAPI dependency like :func:`click_id`, with a ``consent`` option (True/False, or a function of the
+    ``Request``) for the cookie when the middleware isn't used. With the middleware, its answer is used.
+
+    Example::
+
+        cid_dep = click_id_with(lambda request: request.cookies.get("analytics") == "yes", client=clikgate)
+
+        @app.post("/applications")
+        async def create(cid: Optional[str] = Depends(cid_dep)): ...
+    """
+
+    def dependency(request: Request) -> Optional[str]:
+        state = request.scope.get("state") or {}
+        if _STATE_KEY in state:
+            value = state[_STATE_KEY]
+            return value if isinstance(value, str) else None
+        return helpers_for(client).from_request(request, consent=consent_for(consent, request))
+
+    return dependency
 
 
 def installation(request: Request) -> Optional[Installation]:

@@ -453,7 +453,7 @@ async function runCase(c: RunnerCase): Promise<Record<string, unknown>> {
           break;
         case 'click_ids.from_request': {
           const r = a.request as { url: string; headers: Record<string, string> };
-          result = { value: client.clickIds.fromRequest({ url: r.url, headers: r.headers }) };
+          result = { value: client.clickIds.fromRequest({ url: r.url, headers: r.headers }, { consent: a.consent as boolean | undefined }) };
           break;
         }
         case 'click_ids.cookie_header':
@@ -461,13 +461,13 @@ async function runCase(c: RunnerCase): Promise<Record<string, unknown>> {
           break;
         case 'click_ids.persist': {
           const res = fakeResponse((a.existing_set_cookie as string[] | undefined) ?? []);
-          client.clickIds.persist(res, a.id as string, { days: a.days as number | undefined, secure: a.secure as boolean | undefined, domain: a.domain as string | undefined });
+          client.clickIds.persist(res, a.id as string, { days: a.days as number | undefined, secure: a.secure as boolean | undefined, domain: a.domain as string | undefined, consent: a.consent as boolean | undefined });
           result = { set_cookie: res.headers.get('set-cookie') };
           break;
         }
         case 'click_ids.context': {
           const r = a.request as { url: string; headers: Record<string, string> };
-          const ctx = client.clickIds.context({ url: r.url, headers: r.headers });
+          const ctx = client.clickIds.context({ url: r.url, headers: r.headers }, { consent: a.consent as boolean | undefined });
           result = { click_id: ctx.clickId, kept_by: ctx.keptBy, browser_engine: ctx.browserEngine, platform: ctx.platform };
           break;
         }

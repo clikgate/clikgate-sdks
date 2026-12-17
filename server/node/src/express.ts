@@ -23,6 +23,7 @@
  */
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { clickIds as defaultClickIds, type ClickIds, type PersistOptions } from './click-ids.js';
+import type { RequestLike } from './click-ids.js';
 import type { Clikgate } from './client.js';
 import { installationFromRequest, type Installation } from './installation.js';
 
@@ -48,18 +49,31 @@ declare global {
 export interface ClikgateMiddlewareOptions extends PersistOptions {
   /** Write the cookie when the click ID arrives in the query string (default true; last click wins, like the web script). */
   persist?: boolean;
+  /**
+   * Did this visitor allow attribution (SPEC 13.2)? A boolean or a function of the request, e.g. from your consent
+   * banner's cookie. Without it, the cookie is used when the web script marked it (`_cg_ok=1`) or when the visitor's
+   * country is unknown or outside the EEA, the UK and Switzerland. Without consent the cookie is neither read nor
+   * written; a click ID in the query string or the `Clikgate-Click-Id` header is still exposed.
+   */
+  consent?: boolean | ((req: IncomingMessage) => boolean);
+}
+
+/** @internal The add-on's `consent` option for one request (undefined: the edge rule). */
+export function consentFor<R>(consent: boolean | ((req: R) => boolean) | undefined, req: R): boolean | undefined {
+  return typeof consent === 'function' ? !!consent(req) : consent;
 }
 
 type Next = (err?: unknown) => void;
 
 /** @internal Shared by the add-ons: read, expose and (optionally) persist the click ID. */
 export function captureClickId(helpers: ClickIds, req: IncomingMessage & { originalUrl?: string }, res: ServerResponse | object, options: ClikgateMiddlewareOptions): string | null {
-  const clickId = helpers.fromRequest(req);
-  if (clickId && options.persist !== false) {
+  const consent = consentFor(options.consent, req);
+  const clickId = helpers.fromRequest(req as RequestLike, { consent });
+  if (clickId && options.persist !== false && helpers.cookieAllowed(req as RequestLike, consent)) {
     const url = new URL(req.originalUrl ?? req.url ?? '/', 'http://localhost');
     if (url.searchParams.getAll(helpers.paramName).includes(clickId)) {
-      const { persist: _p, ...cookie } = options;
-      helpers.persist(res, clickId, cookie);
+      const { persist: _p, consent: _c, ...cookie } = options;
+      helpers.persist(res, clickId, { ...cookie, ...(consent === true ? { consent } : {}) });
     }
   }
   return clickId;

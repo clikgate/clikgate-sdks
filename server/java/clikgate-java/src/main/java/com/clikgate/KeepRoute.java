@@ -21,7 +21,10 @@ import org.jspecify.annotations.Nullable;
  * <ul>
  *   <li>Only {@code POST} from the same origin ({@code Sec-Fetch-Site: same-origin}, else an {@code Origin} equal to
  *       the request's host and port).
- *   <li>The body is {@code {"click_id": "...", "page_click_id": "..."}}, at most 1024 bytes, both the same valid ID.
+ *   <li>The body is {@code {"click_id": "...", "page_click_id": "...", "attribution": "allowed"}}, at most 1024
+ *       bytes, both the same valid ID. {@code attribution} is the web script's statement that the visitor allowed
+ *       attribution or doesn't need to (SPEC 13.2); another value keeps nothing, and without it (an older web script)
+ *       the edge rule decides on the request (the {@code _cg_ok=1} cookie, else the visitor's country).
  *   <li>The cookie name comes from your configuration, never from the request.
  *   <li>Every response is empty with {@code Cache-Control: no-store, private}; never a redirect; nothing is echoed or
  *       logged.
@@ -63,7 +66,7 @@ public final class KeepRoute {
       return status;
     }
 
-    /** {@code Cache-Control}, then {@code Allow} (405) or the two {@code Set-Cookie} values (204), in order. */
+    /** {@code Cache-Control}, then {@code Allow} (405) or the three {@code Set-Cookie} values (204), in order. */
     public List<Map.Entry<String, String>> getHeaders() {
       return headers;
     }
@@ -83,11 +86,21 @@ public final class KeepRoute {
     if (!sameOrigin(header.apply("Sec-Fetch-Site"), header.apply("Origin"), header.apply("X-Forwarded-Host"), header.apply("Host"))) {
       return out(403);
     }
-    String id = clickId(body);
-    if (id == null) {
+    Map<?, ?> data = body(body);
+    Object id = data == null ? null : data.get("click_id");
+    if (data == null || !ClickIds.isValid(id) || !id.equals(data.get("page_click_id"))) {
       return out(400);
     }
-    return out(204, "Set-Cookie", clickIds.cookieHeader(id, options), "Set-Cookie", clickIds.markerHeader(options));
+    // SPEC 13.2: the web script's statement that this visitor allowed attribution (or doesn't need to). Without one (a
+    // script from before 13.2) consent is unknown and the edge rule decides on this request; any other value is refused.
+    boolean stated = data.containsKey("attribution");
+    if (stated ? !"allowed".equals(data.get("attribution")) : !clickIds.cookieAllowed(header, null)) {
+      return out(400);
+    }
+    String clickId = (String) id;
+    return stated
+        ? out(204, "Set-Cookie", clickIds.cookieHeader(clickId, options), "Set-Cookie", clickIds.markerHeader(options), "Set-Cookie", clickIds.consentMarkerHeader(options))
+        : out(204, "Set-Cookie", clickIds.cookieHeader(clickId, options), "Set-Cookie", clickIds.markerHeader(options));
   }
 
   private static boolean sameOrigin(@Nullable String fetchSite, @Nullable String origin, @Nullable String forwardedHost, @Nullable String host) {
@@ -106,7 +119,7 @@ public final class KeepRoute {
     return o.equals("https://" + h) || o.equals("http://" + h);
   }
 
-  private static @Nullable String clickId(byte @Nullable [] body) {
+  private static @Nullable Map<?, ?> body(byte @Nullable [] body) {
     if (body == null || body.length == 0 || body.length > MAX_BODY) {
       return null;
     }
@@ -119,9 +132,7 @@ public final class KeepRoute {
     if (!(data instanceof Map)) {
       return null;
     }
-    Object id = ((Map<?, ?>) data).get("click_id");
-    Object page = ((Map<?, ?>) data).get("page_click_id");
-    return ClickIds.isValid(id) && id.equals(page) ? (String) id : null;
+    return (Map<?, ?>) data;
   }
 
   private static Map.Entry<String, String> entry(String name, String value) {

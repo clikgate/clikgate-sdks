@@ -47,7 +47,8 @@ final class MultiProcessTest extends TestCase
         }
         $requests = [];
         for ($i = 0; $i < 12; ++$i) {
-            $requests[] = Fixtures::request(\sprintf('sgr_%026d', $i), 'live', [Fixtures::document('live', 1, \sprintf('iam_%026d', $i))], time());
+            // The worker processes sign on the real clock, so the documents end a week after now (not after Fixtures::NOW)
+            $requests[] = Fixtures::request(\sprintf('sgr_%026d', $i), 'live', [Fixtures::document('live', 1, \sprintf('iam_%026d', $i), now: time())], time());
         }
         $fake = new FakeClikgate(array_map(Fixtures::publicText(...), ['ed25519 live key 1', 'ed25519 backup key 1']), $requests);
         $this->state = (string) tempnam(sys_get_temp_dir(), 'cgqueue');

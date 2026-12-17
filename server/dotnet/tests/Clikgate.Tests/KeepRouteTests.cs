@@ -11,8 +11,9 @@ public class KeepRouteTests
     private const string Cid = "clk_01JCK8Z9V7Q4M2N6P8R0S2T4W6";
     private const string Cookie = "_cg_cgid=" + Cid + "; Path=/; Max-Age=2592000; SameSite=Lax; Secure";
     private const string Marker = "_cg_kept=s; Path=/; Max-Age=2592000; SameSite=Lax; Secure";
+    private const string Consented = "_cg_ok=1; Path=/; Max-Age=2592000; SameSite=Lax; Secure";
 
-    private static byte[] Body(string id, string page) => Encoding.UTF8.GetBytes("{\"click_id\":\"" + id + "\",\"page_click_id\":\"" + page + "\"}");
+    private static byte[] Body(string id, string page) => Encoding.UTF8.GetBytes("{\"click_id\":\"" + id + "\",\"page_click_id\":\"" + page + "\",\"attribution\":\"allowed\"}");
 
     private static KeepResponse Keep(ClikgateKeepRoute route, string method, byte[] body, params string[] kv)
     {
@@ -34,7 +35,7 @@ public class KeepRouteTests
     {
         var r = Keep(new ClickIds().KeepRoute(), "POST", Body(Cid, Cid), "Sec-Fetch-Site", "same-origin");
         Assert.Equal(204, r.Status);
-        Assert.Equal([Cookie, Marker], Cookies(r));
+        Assert.Equal([Cookie, Marker, Consented], Cookies(r));
         Assert.DoesNotContain("HttpOnly", Cookies(r)[0], System.StringComparison.OrdinalIgnoreCase);
     }
 
@@ -62,8 +63,8 @@ public class KeepRouteTests
         var get = Keep(route, "GET", [], "Sec-Fetch-Site", "same-origin");
         Assert.Equal(405, get.Status);
         Assert.Equal(new KeyValuePair<string, string>("Allow", "POST"), get.Headers[1]);
-        var big = Encoding.UTF8.GetBytes("{\"click_id\":\"" + Cid + "\",\"page_click_id\":\"" + Cid + "\",\"pad\":\"" + new string('x', 1000) + "\"}");
-        var bad = new[] { Body(Cid, "clk_01JCK8Z9V7Q4M2N6P8R0S2T4W7"), Body("<script>", "<script>"), Body(Cid.ToLowerInvariant(), Cid.ToLowerInvariant()), Encoding.UTF8.GetBytes("[]"), Encoding.UTF8.GetBytes("x"), Encoding.UTF8.GetBytes("{\"click_id\":\"" + Cid + "\",\"click_id\":\"" + Cid + "\",\"page_click_id\":\"" + Cid + "\"}"), big, [] };
+        var big = Encoding.UTF8.GetBytes("{\"click_id\":\"" + Cid + "\",\"page_click_id\":\"" + Cid + "\",\"attribution\":\"allowed\",\"pad\":\"" + new string('x', 1000) + "\"}");
+        var bad = new[] { Body(Cid, "clk_01JCK8Z9V7Q4M2N6P8R0S2T4W7"), Body("<script>", "<script>"), Body(Cid.ToLowerInvariant(), Cid.ToLowerInvariant()), Encoding.UTF8.GetBytes("[]"), Encoding.UTF8.GetBytes("x"), Encoding.UTF8.GetBytes("{\"click_id\":\"" + Cid + "\",\"click_id\":\"" + Cid + "\",\"page_click_id\":\"" + Cid + "\",\"attribution\":\"allowed\"}"), big, [] };
         foreach (var b in bad)
         {
             var r = Keep(route, "POST", b, "Sec-Fetch-Site", "same-origin");
@@ -76,13 +77,85 @@ public class KeepRouteTests
     public void Options_and_the_configured_name()
     {
         var route = new ClickIds(() => "ref").KeepRoute(new CookieOptions { Days = 90, Secure = false, Domain = ".example.com" });
-        var body = Encoding.UTF8.GetBytes("{\"click_id\":\"" + Cid + "\",\"page_click_id\":\"" + Cid + "\",\"name\":\"session\"}");
-        Assert.Equal(["_cg_ref=" + Cid + "; Path=/; Max-Age=7776000; Domain=.example.com; SameSite=Lax", "_cg_kept=s; Path=/; Max-Age=7776000; Domain=.example.com; SameSite=Lax"], Cookies(Keep(route, "POST", body, "Sec-Fetch-Site", "same-origin")));
+        var body = Encoding.UTF8.GetBytes("{\"click_id\":\"" + Cid + "\",\"page_click_id\":\"" + Cid + "\",\"attribution\":\"allowed\",\"name\":\"session\"}");
+        Assert.Equal(["_cg_ref=" + Cid + "; Path=/; Max-Age=7776000; Domain=.example.com; SameSite=Lax", "_cg_kept=s; Path=/; Max-Age=7776000; Domain=.example.com; SameSite=Lax", "_cg_ok=1; Path=/; Max-Age=7776000; Domain=.example.com; SameSite=Lax"], Cookies(Keep(route, "POST", body, "Sec-Fetch-Site", "same-origin")));
         foreach (var days in new[] { 0d, 401d, 1.5d })
         {
             var e = Assert.Throws<InvalidRequestException>(() => new ClickIds().KeepRoute(new CookieOptions { Days = days }));
             Assert.Equal("invalid_argument", e.Code);
         }
+    }
+
+    [Fact]
+    public void Keep_refuses_a_statement_other_than_allowed()
+    {
+        var route = new ClickIds().KeepRoute();
+        var pair = "\"click_id\":\"" + Cid + "\",\"page_click_id\":\"" + Cid + "\"";
+        foreach (var json in new[] { "{" + pair + ",\"attribution\":\"denied\"}", "{" + pair + ",\"attribution\":true}", "{" + pair + ",\"attribution\":\"Allowed\"}", "{" + pair + ",\"attribution\":null}" })
+        {
+            var r = Keep(route, "POST", Encoding.UTF8.GetBytes(json), "Sec-Fetch-Site", "same-origin", "CF-IPCountry", "NG");
+            Assert.Equal(400, r.Status);
+            Assert.Single(r.Headers);
+        }
+    }
+
+    [Fact]
+    public void Keep_without_a_statement_follows_the_edge_rule()
+    {
+        // SPEC 13.2: an older web script sends no statement; consent is unknown, so the edge rule decides on the request
+        var route = new ClickIds().KeepRoute();
+        var old = Encoding.UTF8.GetBytes("{\"click_id\":\"" + Cid + "\",\"page_click_id\":\"" + Cid + "\"}");
+        foreach (var extra in new[] { new string[0], new[] { "CF-IPCountry", "NG" }, new[] { "CF-IPCountry", "XX" }, new[] { "CF-IPCountry", "DE", "Cookie", "_cg_ok=1" } })
+        {
+            var r = Keep(route, "POST", old, ["Sec-Fetch-Site", "same-origin", .. extra]);
+            Assert.Equal(204, r.Status);
+            Assert.Equal([Cookie, Marker], Cookies(r));
+        }
+        foreach (var extra in new[] { new[] { "CF-IPCountry", "DE" }, new[] { "CloudFront-Viewer-Country", "GB" }, new[] { "X-Vercel-IP-Country", "CH", "Cookie", "_cg_ok=0" } })
+        {
+            var r = Keep(route, "POST", old, ["Sec-Fetch-Site", "same-origin", .. extra]);
+            Assert.Equal(400, r.Status);
+            Assert.Empty(Cookies(r));
+        }
+    }
+
+    [Fact]
+    public void Persist_with_consent()
+    {
+        var set = new List<string> { "session=abc" };
+        Assert.False(new ClickIds().Persist((_, v) => set.Add(v), Cid, null, false));
+        Assert.Equal(["session=abc"], set);
+        set.Clear();
+        Assert.True(new ClickIds().Persist((_, v) => set.Add(v), Cid, null, true));
+        Assert.Equal([Cookie, Marker, Consented], set);
+        set.Clear();
+        Assert.True(new ClickIds().Persist((_, v) => set.Add(v), Cid, null, null));
+        Assert.Equal([Cookie, Marker], set);
+        Assert.Equal(Consented, new ClickIds().ConsentMarkerHeader());
+    }
+
+    [Fact]
+    public void The_cookie_needs_consent_in_the_consent_regions()
+    {
+        var ids = new ClickIds();
+        var cookie = "_cg_cgid=" + Cid;
+        Assert.Null(ids.FromRequest("/checkout", new Dictionary<string, string> { ["Cookie"] = cookie, ["CF-IPCountry"] = "DE" }));
+        Assert.Equal(Cid, ids.FromRequest("/checkout", new Dictionary<string, string> { ["Cookie"] = cookie + "; _cg_ok=1", ["cf-ipcountry"] = "de" }));
+        Assert.Null(ids.FromRequest("/checkout", new Dictionary<string, string> { ["Cookie"] = cookie + "; _cg_ok=0", ["CloudFront-Viewer-Country"] = "FR" }));
+        Assert.Equal(Cid, ids.FromRequest("/checkout", new Dictionary<string, string> { ["Cookie"] = cookie, ["CF-IPCountry"] = "NG" }));
+        Assert.Equal(Cid, ids.FromRequest("/checkout", new Dictionary<string, string> { ["Cookie"] = cookie }));
+        Assert.Equal(Cid, ids.FromRequest("/checkout", new Dictionary<string, string> { ["Cookie"] = cookie, ["CF-IPCountry"] = "XX" }));
+        Assert.Equal(Cid, ids.FromRequest("/checkout", new Dictionary<string, string> { ["Cookie"] = cookie, ["CF-IPCountry"] = "DE" }, true));
+        Assert.Null(ids.FromRequest("/checkout", new Dictionary<string, string> { ["Cookie"] = cookie + "; _cg_ok=1", ["CF-IPCountry"] = "NG" }, false));
+        Assert.Equal(Cid, ids.FromRequest("/checkout", new Dictionary<string, string> { ["Clikgate-Click-Id"] = Cid, ["CF-IPCountry"] = "DE" }, false));
+        Assert.Equal(Cid, ids.FromRequest("/?cgid=" + Cid, new Dictionary<string, string> { ["CF-IPCountry"] = "DE" }, false));
+        Assert.Null(ids.Context("/", new Dictionary<string, string> { ["Cookie"] = cookie + "; _cg_kept=s", ["X-Vercel-IP-Country"] = "IT" }).ClickId);
+        Assert.Equal("server_cookie", ids.Context("/", new Dictionary<string, string> { ["Cookie"] = cookie + "; _cg_kept=s", ["X-Vercel-IP-Country"] = "IT" }, true).KeptBy);
+        Assert.Equal("GB", ClickIds.EdgeCountry(new Dictionary<string, string> { ["CF-IPCountry"] = " gb " }));
+        Assert.Null(ClickIds.EdgeCountry(new Dictionary<string, string> { ["CF-IPCountry"] = "T1" }));
+        Assert.True(ids.CookieAllowed(new Dictionary<string, string> { ["CF-IPCountry"] = "NG" }));
+        Assert.False(ids.CookieAllowed(new Dictionary<string, string> { ["CF-IPCountry"] = "NG" }, false));
+        Assert.False(ids.CookieAllowed(new Dictionary<string, string> { ["CF-IPCountry"] = "CH" }));
     }
 
     [Fact]

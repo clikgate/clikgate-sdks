@@ -416,7 +416,7 @@ class ConformanceTest {
       case "click_ids.from_request":
         {
           Map<String, Object> r = map(a.get("request"));
-          return Collections.singletonMap("value", client.clickIds().fromRequest((String) r.get("url"), map(r.get("headers"))));
+          return Collections.singletonMap("value", client.clickIds().fromRequest((String) r.get("url"), map(r.get("headers")), (Boolean) a.get("consent")));
         }
       case "click_ids.cookie_header":
         return Collections.singletonMap("value", client.clickIds().cookieHeader((String) a.get("id"), cookie(a)));
@@ -426,7 +426,7 @@ class ConformanceTest {
           for (Object o : list(a.get("existing_set_cookie"))) {
             setCookie.add((String) o);
           }
-          client.clickIds().persist((name, value) -> setCookie.add(value), (String) a.get("id"), cookie(a));
+          client.clickIds().persist((name, value) -> setCookie.add(value), (String) a.get("id"), cookie(a), (Boolean) a.get("consent"));
           return Collections.singletonMap("set_cookie", setCookie);
         }
       case "click_ids.from_payment_metadata":
@@ -434,7 +434,7 @@ class ConformanceTest {
       case "click_ids.context":
         {
           Map<String, Object> r = map(a.get("request"));
-          ClickContext c = client.clickIds().context((String) r.get("url"), map(r.get("headers")));
+          ClickContext c = client.clickIds().context((String) r.get("url"), map(r.get("headers")), (Boolean) a.get("consent"));
           Map<String, Object> out = new LinkedHashMap<>();
           out.put("click_id", c.getClickId());
           out.put("kept_by", c.getKeptBy());
