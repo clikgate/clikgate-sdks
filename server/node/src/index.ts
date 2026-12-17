@@ -47,7 +47,7 @@ export { KNOWN_CUSTOMERS_BATCH, type KnownCustomers, type KnownCustomer, type Kn
 export { createIdentityToken, IDENTITY_SECRET_ENV, IDENTITY_SECRETS_ENV, type IdentityTokenOptions } from './identity.js';
 export { formatValue, type MoneyInput } from './money.js';
 export { hashForAds, type HashForAdsInput, type HashedIdentifiers } from './ads-hashing.js';
-export { GoalKind, GoalStatus, Provider } from './enums.js';
+export { GoalKind, GoalStatus, Provider, ExportColumn } from './enums.js';
 export type { GoalOptions, GoalBatchEvent, ReverseOptions } from './goals.js';
 export type { ErrorContext, OnError } from './core.js';
 export type { Logger, WarningCode } from './logger.js';

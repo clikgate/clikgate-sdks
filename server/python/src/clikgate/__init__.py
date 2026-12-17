@@ -30,7 +30,7 @@ from ._core import ErrorContext, OnError
 from ._currency import currency_exponent, minor_to_amount
 from ._customer_id import CUSTOMER_ID_MAX_LENGTH, canonical_customer_id, customer_id_warning
 from ._customers import AsyncCustomers, AsyncSegments, Customers, Segments
-from ._enums import GoalKind, GoalStatus, Provider
+from ._enums import ExportColumn, GoalKind, GoalStatus, Provider
 from ._errors import (
     AuthenticationError,
     ClikgateError,
@@ -254,6 +254,7 @@ __all__ = [
     "GoalBatchItem",
     "GoalBatchResult",
     "GoalEvent",
+    "ExportColumn",
     "GoalKind",
     "GoalPaymentInfo",
     "GoalStatus",
