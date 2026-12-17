@@ -178,3 +178,22 @@ func TestTagsInUseTagFilterAndPagedLookup(t *testing.T) {
 		t.Errorf("second lookup page %+v", reqs[3])
 	}
 }
+
+func TestTagsGroupsAnswersCodeSentinels(t *testing.T) {
+	cases := map[string]error{
+		"invalid_tag": ErrInvalidTag, "tag_not_allowed": ErrTagNotAllowed, "no_tags": ErrNoTags,
+		"too_many_tags": ErrTooManyTags, "invalid_columns": ErrInvalidColumns,
+		"manual_group_rules": ErrManualGroupRules, "not_a_manual_group": ErrNotAManualGroup,
+		"question_blocks_unavailable": ErrQuestionBlocksUnavailable,
+		"tap_to_reveal_unavailable":   ErrTapToRevealUnavailable, "invalid_cursor": ErrInvalidCursor,
+	}
+	for code, sentinel := range cases {
+		err := error(&Error{Kind: KindInvalidRequest, Code: code})
+		if !errors.Is(err, sentinel) {
+			t.Errorf("%s: errors.Is with its sentinel = false", code)
+		}
+		if errors.Is(&Error{Kind: KindInvalidRequest, Code: "other"}, sentinel) {
+			t.Errorf("%s: sentinel matched another code", code)
+		}
+	}
+}

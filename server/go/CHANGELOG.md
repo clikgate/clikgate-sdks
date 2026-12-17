@@ -12,6 +12,7 @@ All notable changes to this module. The format follows [Keep a Changelog](https:
 - **Added:** `client.QuestionAnswers`: `List`, `ListPage`, `Lookup`, `Summary` and `Export` (CSV text), with `QuestionAnswer`, `QuestionAnswerPage`, `QuestionSummary`, `QuestionResult`, `OptionResult` and `AnonymousQuestionResult`.
 - **Added:** `client.Customers.ListTags(ctx)` (the tags in use, `*TagList` of `TagCount`), `CustomerFilters.Tag` (search, export and saved views), and the generated `ExportColumn` type and constants for `CustomerExportParams.Columns`.
 - **Added:** `client.QuestionAnswers.Lookup(customerID, opts)` walks every page of one customer's answers (an `*Iter`); `LookupPage(ctx, customerID, opts)` gives one page (`StartingAfter`).
+- **Added:** error code sentinels for `errors.Is`: `ErrInvalidTag`, `ErrTagNotAllowed`, `ErrNoTags`, `ErrTooManyTags`, `ErrInvalidColumns`, `ErrManualGroupRules`, `ErrNotAManualGroup`, `ErrQuestionBlocksUnavailable`, `ErrTapToRevealUnavailable` and `ErrInvalidCursor`.
 - **Added:** `SegmentMovement.JoinedFewerThan10` and `LeftFewerThan10`: the API now sends null for 1 to 9; `Joined` and `Left` read 0 then.
 - **Changed:** the generated `api` package follows the current public API (also `hidden` and `previous_hidden` on the ad platform comparison rows).
 

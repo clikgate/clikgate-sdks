@@ -736,7 +736,10 @@ if err == nil {
   or repeated column is an `InvalidRequestError` (`invalid_columns`). Every export is recorded in your organisation's
   audit log.
 - Error codes (`err.Code`): `invalid_tag`, `tag_not_allowed`, `no_tags`, `too_many_tags`, `invalid_columns` and
-  `manual_group_rules` (`KindInvalidRequest`), `not_a_manual_group` (`KindConflict`).
+  `manual_group_rules` (`KindInvalidRequest`), `not_a_manual_group` (`KindConflict`). Each has a sentinel for
+  `errors.Is`: `ErrInvalidTag`, `ErrTagNotAllowed`, `ErrNoTags`, `ErrTooManyTags`, `ErrInvalidColumns`,
+  `ErrManualGroupRules`, `ErrNotAManualGroup`; question answers add `ErrQuestionBlocksUnavailable`,
+  `ErrTapToRevealUnavailable` and `ErrInvalidCursor`.
 - `summary.Last7Days.Joined` (and `Left`, and `Last30Days`) read 0 with `JoinedFewerThan10` (or `LeftFewerThan10`)
   set when 1 to 9 customers joined or left ("Fewer than 10").
 
