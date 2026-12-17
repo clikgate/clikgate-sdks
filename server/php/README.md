@@ -271,7 +271,7 @@ if (EventType::GoalCompleted === $event->type) {
 ```
 
 - Pass the **raw** body. Deliveries are at-least-once: dedupe on `$event->id`.
-- `$event` is a `Clikgate\Model\WebhookEvent` (`->id`, `->type`, `->apiVersion`, `->createdAt`, `->organizationId`, `->livemode`, `->data`). The typed accessors `asReferral()`, `asReferrer()`, `asGoalEvent()`, `asInstall()`, `asPayment()`, `asConversion()`, `asDeviceChange()` (`person.device_changed`), `asAlreadyReferred()` (`referral.already_referred`: the attempt's IDs and the `winningReferralId` and `winningProgramId` that got the credit), `asCustomerStatusChange()` (`customer.status_changed`) and `asSegmentMembership()` (`segment.entered`, `segment.left`) return the model for their family of events (`referral.*`, …) and `null` for any other event. `Clikgate\Enum\EventType` holds every event type as a string constant, so compare `$event->type` with it directly. Array access keeps working: `$event['type']`, `$event['data']['object']`.
+- `$event` is a `Clikgate\Model\WebhookEvent` (`->id`, `->type`, `->apiVersion`, `->createdAt`, `->organizationId`, `->livemode`, `->data`). The typed accessors `asReferral()`, `asReferrer()`, `asGoalEvent()`, `asInstall()`, `asPayment()`, `asConversion()`, `asDeviceChange()` (`person.device_changed`), `asAlreadyReferred()` (`referral.already_referred`: the attempt's IDs and the `winningReferralId` and `winningProgramId` that got the credit), `asCustomerStatusChange()` (`customer.status_changed`), `asSegmentMembership()` (`segment.entered`, `segment.left`), `asFlowEntry()` (`flow.entered`, `flow.exited`), `asFlowConversion()` (`flow.converted`), `asFlowStepFailure()` (`flow.step_failed`) and `asFlowAction()` (`flow.action`) return the model for their family of events (`referral.*`, …) and `null` for any other event. `Clikgate\Enum\EventType` holds every event type as a string constant, so compare `$event->type` with it directly. Array access keeps working: `$event['type']`, `$event['data']['object']`.
 - Use `Webhooks::verifyAny($body, $header, [$newSecret, $oldSecret])` while you rotate your own secrets.
 
 ## Private mode
@@ -423,6 +423,65 @@ file_put_contents('answers.csv', $clikgate->questionAnswers->export('iam_01J…'
 - Groups of 1 to 9 people are `null` and shown as "Fewer than 10"; a number hidden only so that a small group can't be worked out by subtraction has `withheld` true ("Hidden"). Answers from people Clikgate doesn't know are counted apart, as totals only (`anonymous`).
 - `text` is masked (`[phone]`, `[email]`, `[number]`) and `null` when your key may not see it. The CSV's `text` column is filled only for Owners and Admins.
 - Errors: `PermissionException` with `question_blocks_unavailable` while question blocks are off for your organisation (`tap_to_reveal_unavailable` for the Reveal block, from `api()` in-app message calls); `InvalidRequestException` with `private_mode` for `lookup` in private mode, and `invalid_cursor` for a cursor the API can't read.
+
+## Flows, website messages, discount codes and customer imports
+
+Flows are journeys people move through (waits, messages, splits, actions); you build the steps in the dashboard's flow
+editor, and your server adds people, publishes, pauses and reads the results. Website messages are the bars, pop-ups,
+corners and inline messages the web script shows on your website. Flows and website messages need the plan that
+includes them.
+
+```php
+// People in a flow that starts by hand: your own customer IDs, 1 to 10,000 per call.
+$result = $clikgate->flows->addPeople('flw_01J…', [(string) $user->id]);
+echo $result->accepted, ' asked for, ', $result->unknown, ' unknown';
+$clikgate->flows->addSegment('flw_01J…', 'seg_01J…');
+$clikgate->flows->removePeople('flw_01J…', [(string) $user->id]);
+
+foreach ($clikgate->flows->list(['status' => 'live']) as $flow) {
+    echo $flow->name, ' ', $flow->peopleInFlowText, "\n";       // "Fewer than 10" when 1 to 9
+}
+
+$check = $clikgate->flows->check('flw_01J…', ['move_policy' => 'move_at_next_step']);
+if ($check->ok) {
+    $clikgate->flows->publish('flw_01J…', ['move_policy' => 'move_at_next_step', 'note' => 'Shorter wait']);
+}
+
+$results = $clikgate->flows->results('flw_01J…', ['from' => '2026-11-17', 'to' => new DateTimeImmutable('today')]);
+echo $results->totals?->converted ?? 'Fewer than 10';
+$map = $clikgate->flows->performance('flw_01J…');            // steps and arrows; ->biggestDropStepId
+$byCountry = $clikgate->flows->breakdown('flw_01J…', 'country');
+file_put_contents('flow-steps.csv', $clikgate->flows->export('flw_01J…', ['report' => 'steps']));
+
+$bar = $clikgate->websiteMessages->create([
+    'name' => 'Free delivery bar',
+    'format' => 'top_bar',
+    'content' => ['blocks' => [['type' => 'text', 'text' => 'Free delivery over {{amount}}']]],
+    'trigger' => ['type' => 'page_load'],
+    'domains' => ['shop.example.ng'],
+]);
+$clikgate->websiteMessages->publish($bar->id);
+echo $clikgate->websiteMessages->results($bar->id)->totals?->clicks;
+
+$list = $clikgate->discountCodeLists->create(['name' => 'December 10% off', 'low_codes_alert' => 50]);
+$upload = $clikgate->discountCodeLists->addCodes($list->id, ['XMAS-7Q2A', 'XMAS-9KD3']);   // ->added, ->duplicates, ->refusedRows
+
+$import = $clikgate->customerImports->importRows([
+    ['customer_id' => 'CUS-1042', 'customer_since' => new DateTimeImmutable('2024-03-01'), 'attributes' => ['plan' => 'gold'],
+     'payments' => [['amount_minor' => 250000, 'currency' => 'NGN', 'paid_at' => '2026-11-02T10:00:00Z']]],
+]);
+echo $clikgate->customerImports->get($import->id)->status;   // queued, running, done, failed or refused
+```
+
+- **Flows:** `list()` / `listPage()` (`status`, `q`, `from`, `to`, `limit`, `startingAfter`, `endingBefore`; the page carries the period totals), `get`, `create` (`name`, `description`, `definition`, `template_key`), `update` (`name`, `description`, `definition`, `canvas`), `archive`, `check`, `publish`, `approve`, `reject($flowId, $reason)`, `pause`, `resume`, `duplicate`, `versions`, `getVersion`, `restoreVersion`, `addPeople`, `addSegment`, `removePeople`, `removeEveryone`, `results` / `performance` (`versionId`, `from`, `to`), `abTests`, `abTestBreakdown($flowId, $stepId, $category)`, `pickAbTestWinner($flowId, $stepId, $pathKey)`, `breakdown($flowId, $category)` and `export` (`report`: `results`, `steps` or `ab_tests`). `definition` and `canvas` are arrays sent and returned as given.
+- **Website messages:** `list()` / `listPage()` (`status`, `q` (name contains, any case), `limit`, `startingAfter`, `endingBefore`), `get`, `create` and `update` (the wire fields: `name`, `format`, `place_key`, `content`, `translations`, `default_language`, `placeholder_fallbacks`, `trigger`, `audience`, `schedule`, `limits`, `experiment`, `show_on_checkout`, `domains`, and on `create` also `template_id` and `design_mode`), `archive`, `versions` (`WebsiteMessageVersionList` of `WebsiteMessageVersion`), `checks` (`WebsiteMessageChecks` with `WebsiteMessageProblem`s: `path`, `code`, `message`, `severity`), `publish`, `approve`, `reject`, `pause`, `end`, `duplicate`, `pickWinner($messageId, $variant)`, `results` and `abBreakdown($messageId, $category)`.
+- **Periods:** `from` and `to` are dates (`YYYY-MM-DD` or a `DateTimeInterface`) in your organisation's time zone; the default is the last 30 days. Categories: `source`, `campaign`, `partner`, `agent`, `segment`, `platform`, `app_language`, `country`, `has_app`, `paid_before`, `customer_kind`.
+- **Small numbers:** counts of 1 to 9 people are `null` ("Fewer than 10"), and a number hidden only so that a small group can't be worked out by subtraction is `null` too ("Hidden"); `hidden` maps each such field to `fewer_than_10` or `withheld`, and the `*Text` fields give the words to show.
+- **Discount codes:** 1 to 10,000 per call, 1 to 64 characters each (letters, digits, `-`, `_`, `.`). Duplicates are skipped and counted; codes that look like an email address or a phone number are refused (`refusedByReason['looks_personal']`). The answer gives row numbers, never codes.
+- **Customer imports:** 1 to 10,000 rows per call; `attributes` follow the Customer Trail rules. The import runs in the background.
+- **Never logged:** customer IDs, discount codes, attributes, imported payment amounts and CSV contents.
+- Webhooks: `$event->asFlowEntry()` (`flow.entered`, `flow.exited`), `asFlowConversion()` (`flow.converted`) `asFlowStepFailure()` (`flow.step_failed`) and `asFlowAction()` (`flow.action`, what a "Tell your server" step sends: `eventName`, `details`, `inQuietHours`, `test`). `customerId` is `null` for people Clikgate doesn't know by customer ID, and in private mode. Test runs of a flow send no events.
+- Errors: `PermissionException` with `flows_unavailable`, `website_messages_unavailable`, `publish_not_allowed` or `plan_required`; `ConflictException` with `flow_not_live`, `flow_not_manual`, `flow_not_paused`, `live_flow_limit` or `not_waiting_for_approval`; `InvalidRequestException` with `people_missing`, `period_invalid`, `period_too_long`, `too_many_codes` or `attribute_not_allowed`. Empty IDs and empty lists are refused before anything is sent (`invalid_argument`).
 
 ## Message signing
 

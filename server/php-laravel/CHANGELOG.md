@@ -4,6 +4,10 @@ All notable changes to this package. The format follows [Keep a Changelog](https
 
 ## [2.3.0] - unreleased
 
+### Flows, website messages, discount code lists and customer imports
+
+- **Added:** `Clikgate::flows()`, `Clikgate::websiteMessages()`, `Clikgate::discountCodeLists()` and `Clikgate::customerImports()` through the facade (see `clikgate/clikgate-php` 2.2.0). `$event->asFlowEntry()`, `asFlowConversion()`, `asFlowStepFailure()` and `asFlowAction()` work on `Clikgate::verifyWebhook()` results. Nothing changes in the configuration.
+
 ### Customers and segments
 
 - **Added:** `Clikgate::questionAnswers()` (answers to the question blocks of in-app messages), and through `Clikgate::customers()` and `Clikgate::segments()` the new `setTags`, `listTags`, `export` (with `ExportColumn` and the `tag` filter), `addMembers` and `removeMembers` and manual groups, and paged `lookup` / `lookupPage` of question answers (see `clikgate/clikgate-php` 2.2.0).

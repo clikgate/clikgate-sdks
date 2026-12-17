@@ -38,6 +38,11 @@ final class EventType
     public const DomainGroupChanged = 'domain.group_changed';
     public const DomainSettingsUpdated = 'domain.settings_updated';
     public const DomainStatusChanged = 'domain.status_changed';
+    public const FlowAction = 'flow.action';
+    public const FlowConverted = 'flow.converted';
+    public const FlowEntered = 'flow.entered';
+    public const FlowExited = 'flow.exited';
+    public const FlowStepFailed = 'flow.step_failed';
     public const FraudInstallFlagged = 'fraud.install_flagged';
     public const FunnelStuck = 'funnel.stuck';
     public const GoalCompleted = 'goal.completed';

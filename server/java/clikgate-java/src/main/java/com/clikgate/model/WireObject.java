@@ -2,6 +2,7 @@ package com.clikgate.model;
 
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
@@ -112,6 +113,88 @@ public class WireObject {
   protected Map<String, @Nullable Object> mapOrEmpty(String key) {
     Map<String, @Nullable Object> m = map(key);
     return m == null ? Collections.<String, @Nullable Object>emptyMap() : Collections.unmodifiableMap(m);
+  }
+
+  /** A map field, read-only, or null when absent or null. */
+  protected @Nullable Map<String, @Nullable Object> mapOrNull(String key) {
+    Map<String, @Nullable Object> m = map(key);
+    return m == null ? null : Collections.unmodifiableMap(m);
+  }
+
+  /** A {@code YYYY-MM-DD} date field, or null when absent or not a date. */
+  protected @Nullable LocalDate localDate(String key) {
+    String v = string(key);
+    if (v == null) {
+      return null;
+    }
+    try {
+      return LocalDate.parse(v.length() > 10 ? v.substring(0, 10) : v);
+    } catch (DateTimeParseException e) {
+      return null;
+    }
+  }
+
+  /** A {@code hidden} map: field name to {@code fewer_than_10} or {@code withheld}; empty when absent. */
+  protected Map<String, String> hiddenFields(String key) {
+    Map<String, String> out = new LinkedHashMap<>();
+    Map<String, @Nullable Object> m = map(key);
+    if (m != null) {
+      for (Map.Entry<String, @Nullable Object> e : m.entrySet()) {
+        Object v = e.getValue();
+        if (v instanceof String) {
+          out.put(e.getKey(), (String) v);
+        }
+      }
+    }
+    return Collections.unmodifiableMap(out);
+  }
+
+  /** A map of names to whole numbers (other values skipped); empty when absent. */
+  protected Map<String, Long> counts(String key) {
+    Map<String, Long> out = new LinkedHashMap<>();
+    Map<String, @Nullable Object> m = map(key);
+    if (m != null) {
+      for (Map.Entry<String, @Nullable Object> e : m.entrySet()) {
+        Object v = e.getValue();
+        if (v instanceof Number) {
+          out.put(e.getKey(), ((Number) v).longValue());
+        }
+      }
+    }
+    return Collections.unmodifiableMap(out);
+  }
+
+  /** A map of names to lists of row numbers; empty when absent. */
+  protected Map<String, List<Long>> rowNumbers(String key) {
+    Map<String, List<Long>> out = new LinkedHashMap<>();
+    Map<String, @Nullable Object> m = map(key);
+    if (m != null) {
+      for (Map.Entry<String, @Nullable Object> e : m.entrySet()) {
+        List<Long> rows = new ArrayList<>();
+        Object v = e.getValue();
+        if (v instanceof List) {
+          for (Object o : (List<?>) v) {
+            if (o instanceof Number) {
+              rows.add(((Number) o).longValue());
+            }
+          }
+        }
+        out.put(e.getKey(), Collections.unmodifiableList(rows));
+      }
+    }
+    return Collections.unmodifiableMap(out);
+  }
+
+  /** A list of maps, each read-only (other items skipped); empty when absent. */
+  protected List<Map<String, @Nullable Object>> maps(String key) {
+    List<Map<String, @Nullable Object>> out = new ArrayList<>();
+    for (Object o : list(key)) {
+      Map<String, ?> m = asMap(o);
+      if (m != null) {
+        out.add(Collections.unmodifiableMap(new LinkedHashMap<String, @Nullable Object>(m)));
+      }
+    }
+    return Collections.unmodifiableList(out);
   }
 
   /** A nested object field read as {@code T}, or null when absent. */

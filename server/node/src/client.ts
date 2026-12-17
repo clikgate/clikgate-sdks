@@ -16,6 +16,7 @@ import { Clicks, Conversions, Links } from './resources.js';
 import { Referrals } from './referrals.js';
 import { Codes, Installs, People, Privacy } from './lookups.js';
 import { Customers, QuestionAnswers, Segments } from './customers.js';
+import { CustomerImports, DiscountCodeLists, Flows, WebsiteMessages } from './flows.js';
 import { registerShutdown, unregisterShutdown } from './shutdown.js';
 import { ClikgateSigning, type SigningOptions } from './signing/index.js';
 import { fetchTransport, nodeTransport, type FetchLike, type Transport } from './transport.js';
@@ -178,6 +179,14 @@ export class Clikgate {
   readonly segments: Segments;
   /** Answers to the question blocks of in-app messages: `list`, `listPage`, `lookup`, `summary`, `export`. */
   readonly questionAnswers: QuestionAnswers;
+  /** Flows: `list`, `get`, `create`, `update`, `publish`, `pause`, `addPeople`, `removePeople`, `results`, `performance`, `abTests`, `export` and more. */
+  readonly flows: Flows;
+  /** Website messages: `list`, `get`, `create`, `update`, `publish`, `pause`, `end`, `results`, `abBreakdown` and more. */
+  readonly websiteMessages: WebsiteMessages;
+  /** Discount code lists: `list`, `get`, `create`, `update`, `delete`, `addCodes`. */
+  readonly discountCodeLists: DiscountCodeLists;
+  /** Customer imports: `importRows`, `list`, `get`. */
+  readonly customerImports: CustomerImports;
   /** Click-ID helpers using this client's `clickIdParam` (or the organisation's from config). */
   readonly clickIds: ClickIds;
   /** Every API-key operation, generated from openapi.json ("advanced"). */
@@ -252,6 +261,10 @@ export class Clikgate {
     this.customers = new Customers(this.core);
     this.segments = new Segments(this.core);
     this.questionAnswers = new QuestionAnswers(this.core);
+    this.flows = new Flows(this.core);
+    this.websiteMessages = new WebsiteMessages(this.core);
+    this.discountCodeLists = new DiscountCodeLists(this.core);
+    this.customerImports = new CustomerImports(this.core);
     const explicitParam = options.clickIdParam;
     this.clickIds = new ClickIds(() => explicitParam ?? configCache.peek()?.click_id_param ?? 'cgid');
     this.api = new ApiClient(requester);

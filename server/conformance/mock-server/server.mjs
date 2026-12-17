@@ -52,7 +52,10 @@ export function loadCases(dir) {
   return cases;
 }
 
-const cases = loadCases(casesDir);
+// CLIKGATE_CONFORMANCE_SUITES=a,b (or --suites a,b) serves only those suites, for a quick local run of new cases.
+// Unset, every case is served (CI always runs them all).
+const onlySuites = (opt('suites', process.env.CLIKGATE_CONFORMANCE_SUITES ?? '') || '').split(',').map((s) => s.trim()).filter(Boolean);
+const cases = loadCases(casesDir).filter((c) => !onlySuites.length || onlySuites.includes(c.suite));
 const byId = new Map(cases.map((c) => [c.id, c]));
 
 function runnerView(c, baseUrl) {

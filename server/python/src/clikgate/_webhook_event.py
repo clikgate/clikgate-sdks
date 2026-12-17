@@ -9,6 +9,10 @@ from ._models import (
     ConversionObject,
     CustomerStatusChange,
     DeviceChange,
+    FlowAction,
+    FlowConversion,
+    FlowEntry,
+    FlowStepFailure,
     Install,
     PaymentReport,
     Referral,
@@ -125,6 +129,37 @@ class WebhookEvent(Dict[str, Any]):
             return None
         obj = self.data.get("object")
         return cast(SegmentMembership, obj) if isinstance(obj, dict) else None
+
+    def _typed_object(self, *types: str) -> Optional[Dict[str, Any]]:
+        if self.get("type") not in types:
+            return None
+        obj = self.data.get("object")
+        return obj if isinstance(obj, dict) else None
+
+    def as_flow_entry(self) -> Optional[FlowEntry]:
+        """``flow.entered`` / ``flow.exited``: the person's entry into the flow (``exit_reason`` and ``ended_at`` on
+        ``flow.exited``); else ``None``."""
+        return cast(Optional[FlowEntry], self._typed_object("flow.entered", "flow.exited"))
+
+    def as_flow_conversion(self) -> Optional[FlowConversion]:
+        """``flow.converted``: the conversion credited to the flow; else ``None``."""
+        return cast(Optional[FlowConversion], self._typed_object("flow.converted"))
+
+    def as_flow_step_failure(self) -> Optional[FlowStepFailure]:
+        """``flow.step_failed``: the step that could not be done, why and how many attempts; else ``None``."""
+        return cast(Optional[FlowStepFailure], self._typed_object("flow.step_failed"))
+
+    def as_flow_action(self) -> Optional[FlowAction]:
+        """``flow.action``: what a flow's "Tell your server" step sends (``event_name``, ``details``, ``in_quiet_hours``,
+        ``test``, ``customer_id``); else ``None``. ``event_name`` and ``customer_id`` are ``None`` when the event leaves
+        them out. Never log ``details`` or ``customer_id``."""
+        obj = self._typed_object("flow.action")
+        if obj is None:
+            return None
+        action = dict(obj)
+        action.setdefault("event_name", None)
+        action.setdefault("customer_id", None)
+        return cast(FlowAction, action)
 
     def typed(self) -> TypedWebhookEvent:
         """The same event typed as :data:`TypedWebhookEvent`, narrowed by ``e["type"] == "referral.qualified"``.
@@ -349,6 +384,78 @@ class SegmentMembershipWebhookEvent(TypedDict, total=False):
     data: SegmentMembershipEventData
 
 
+class FlowEntryEventData(TypedDict, total=False):
+    object: FlowEntry
+    previous_attributes: Optional[Dict[str, Any]]
+
+
+class FlowEntryWebhookEvent(TypedDict, total=False):
+    """A ``flow.entered`` or ``flow.exited`` event."""
+
+    id: str
+    object: Literal["event"]
+    type: Literal["flow.entered", "flow.exited"]
+    api_version: str
+    created_at: str
+    organization_id: str
+    livemode: bool
+    data: FlowEntryEventData
+
+
+class FlowConversionEventData(TypedDict, total=False):
+    object: FlowConversion
+    previous_attributes: Optional[Dict[str, Any]]
+
+
+class FlowConversionWebhookEvent(TypedDict, total=False):
+    """A ``flow.converted`` event."""
+
+    id: str
+    object: Literal["event"]
+    type: Literal["flow.converted"]
+    api_version: str
+    created_at: str
+    organization_id: str
+    livemode: bool
+    data: FlowConversionEventData
+
+
+class FlowStepFailureEventData(TypedDict, total=False):
+    object: FlowStepFailure
+    previous_attributes: Optional[Dict[str, Any]]
+
+
+class FlowStepFailureWebhookEvent(TypedDict, total=False):
+    """A ``flow.step_failed`` event."""
+
+    id: str
+    object: Literal["event"]
+    type: Literal["flow.step_failed"]
+    api_version: str
+    created_at: str
+    organization_id: str
+    livemode: bool
+    data: FlowStepFailureEventData
+
+
+class FlowActionEventData(TypedDict, total=False):
+    object: FlowAction
+    previous_attributes: Optional[Dict[str, Any]]
+
+
+class FlowActionWebhookEvent(TypedDict, total=False):
+    """A ``flow.action`` event."""
+
+    id: str
+    object: Literal["event"]
+    type: Literal["flow.action"]
+    api_version: str
+    created_at: str
+    organization_id: str
+    livemode: bool
+    data: FlowActionEventData
+
+
 class OtherEventData(TypedDict, total=False):
     object: Dict[str, Any]
     previous_attributes: Optional[Dict[str, Any]]
@@ -454,5 +561,9 @@ TypedWebhookEvent = Union[
     DeviceChangeWebhookEvent,
     CustomerStatusWebhookEvent,
     SegmentMembershipWebhookEvent,
+    FlowEntryWebhookEvent,
+    FlowConversionWebhookEvent,
+    FlowStepFailureWebhookEvent,
+    FlowActionWebhookEvent,
     OtherWebhookEvent,
 ]

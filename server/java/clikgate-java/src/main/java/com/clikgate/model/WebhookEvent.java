@@ -8,7 +8,9 @@ import org.jspecify.annotations.Nullable;
 /**
  * A webhook event: {@code id}, {@code type} (an {@link EventType} constant), {@code data}, ... Read {@code data.object}
  * typed with {@link #asReferral()}, {@link #asReferrer()}, {@link #asGoalEvent()}, {@link #asInstall()},
- * {@link #asPayment()}, {@link #asConversion()}, {@link #asDeviceChange()} or {@link #asAlreadyReferred()}. Each one returns null when the event's
+ * {@link #asPayment()}, {@link #asConversion()}, {@link #asDeviceChange()}, {@link #asAlreadyReferred()},
+ * {@link #asCustomerStatusChange()}, {@link #asSegmentMembership()}, {@link #asFlowEntry()}, {@link #asFlowConversion()}
+ * {@link #asFlowStepFailure()} or {@link #asFlowAction()}. Each one returns null when the event's
  * type belongs to another family (or {@code data.object} isn't an object), never a wrong object.
  *
  * <pre>{@code
@@ -138,6 +140,53 @@ public final class WebhookEvent extends WireObject {
       return null;
     }
     return typed(type, SegmentMembership::new);
+  }
+
+  /**
+   * The entry of a {@code flow.entered} or {@code flow.exited} event: the flow, version and entry IDs, your customer
+   * ID (null when Clikgate doesn't know the person by customer ID, and in private mode), and when they entered or
+   * left. Null for any other event type, including {@code flow.converted} and {@code flow.step_failed}.
+   */
+  public @Nullable FlowEntry asFlowEntry() {
+    String type = getType();
+    if (!EventType.FLOW_ENTERED.equals(type) && !EventType.FLOW_EXITED.equals(type)) {
+      return null;
+    }
+    return typed(type, FlowEntry::new);
+  }
+
+  /**
+   * The conversion of a {@code flow.converted} event: the entry, the conversion, the amount and when. Null for any
+   * other event type.
+   */
+  public @Nullable FlowConversion asFlowConversion() {
+    if (!EventType.FLOW_CONVERTED.equals(getType())) {
+      return null;
+    }
+    return typed(EventType.FLOW_CONVERTED, FlowConversion::new);
+  }
+
+  /**
+   * The failed step of a {@code flow.step_failed} event: the step, why it failed and how many attempts were made.
+   * Null for any other event type.
+   */
+  public @Nullable FlowStepFailure asFlowStepFailure() {
+    if (!EventType.FLOW_STEP_FAILED.equals(getType())) {
+      return null;
+    }
+    return typed(EventType.FLOW_STEP_FAILED, FlowStepFailure::new);
+  }
+
+  /**
+   * The request of a {@code flow.action} event (what a flow's "Tell your server" step sends): the step's event name,
+   * the flow, step and entry IDs, the {@code details} the step sends, and whether it was sent from a test-mode flow.
+   * Null for any other event type. Don't log {@code details} or the customer ID.
+   */
+  public @Nullable FlowAction asFlowAction() {
+    if (!EventType.FLOW_ACTION.equals(getType())) {
+      return null;
+    }
+    return typed(EventType.FLOW_ACTION, FlowAction::new);
   }
 
   private <T> @Nullable T typed(String prefix, Function<Map<String, ?>, T> make) {

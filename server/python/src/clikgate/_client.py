@@ -24,6 +24,16 @@ from ._core import AsyncCore, Core, ErrorContext, OnError, PrivateMode, _CoreBas
 from ._customers import AsyncCustomers, AsyncQuestionAnswers, AsyncSegments, Customers, QuestionAnswers, Segments
 from ._enums import Provider
 from ._errors import ConfigurationError, as_clikgate_error, local_error
+from ._flows import (
+    AsyncCustomerImports,
+    AsyncDiscountCodeLists,
+    AsyncFlows,
+    AsyncWebsiteMessages,
+    CustomerImports,
+    DiscountCodeLists,
+    Flows,
+    WebsiteMessages,
+)
 from ._goals import AsyncGoals, AsyncSender, Goals, SyncSender, build_goal_wire, check_before_send, send_request
 from ._guard import guard_payload
 from ._http import ApiRequest, AsyncRequester, Clock, Requester, RequestOptions, Settings
@@ -505,6 +515,14 @@ class Clikgate:
         self.segments = Segments(self._core)
         #: Answers to the question blocks of in-app messages: ``list``, ``list_page``, ``lookup``, ``summary``, ``export``.
         self.question_answers = QuestionAnswers(self._core)
+        #: Flows: ``list``, ``get``, ``create``, ``update``, ``publish``, ``add_people``, ``results``, ``export`` and more.
+        self.flows = Flows(self._core)
+        #: Website messages: ``list``, ``get``, ``create``, ``update``, ``publish``, ``results`` and more.
+        self.website_messages = WebsiteMessages(self._core)
+        #: Discount code lists for flow steps: ``list``, ``get``, ``create``, ``update``, ``delete``, ``add_codes``.
+        self.discount_code_lists = DiscountCodeLists(self._core)
+        #: Your existing customers and their past payments: ``import_rows``, ``list``, ``get``.
+        self.customer_imports = CustomerImports(self._core)
         explicit = r.click_id_param
         #: Click-ID helpers using this client's ``click_id_param`` (or the organisation's, from config).
         self.click_ids = ClickIds(lambda: explicit or (config.peek() or {}).get("click_id_param") or "cgid")
@@ -834,6 +852,10 @@ class AsyncClikgate:
         self.customers = AsyncCustomers(self._core)
         self.segments = AsyncSegments(self._core)
         self.question_answers = AsyncQuestionAnswers(self._core)
+        self.flows = AsyncFlows(self._core)
+        self.website_messages = AsyncWebsiteMessages(self._core)
+        self.discount_code_lists = AsyncDiscountCodeLists(self._core)
+        self.customer_imports = AsyncCustomerImports(self._core)
         explicit = r.click_id_param
         self.click_ids = ClickIds(lambda: explicit or (config.peek() or {}).get("click_id_param") or "cgid")
         self.api = AsyncApiClient(requester)

@@ -304,7 +304,7 @@ if referral is not None and event.type == EventType.REFERRAL_QUALIFIED:
 - Pass the **raw** body (`request.body` in Django, `request.get_data()` in Flask, `await request.body()` in Starlette).
 - Deliveries are at-least-once: dedupe on `event.id`.
 - `event` is a `WebhookEvent`: a `dict` (`event["data"]["object"]` keeps working) with the attributes `id`, `type`, `api_version`, `created_at`, `organization_id`, `livemode` and `data`.
-- Typed accessors give `data.object` for their family of events, or `None` for any other: `as_referral()` (`referral.*`, with reward `amount`s), `as_referrer()` (`referrer.*`), `as_goal_event()` (`goal.completed`, `goal.reversed`), `as_install()` (`install.*`), `as_payment()` (`payment.*`), `as_conversion()` (`conversion.*`), `as_device_change()` (`person.device_changed`), `as_already_referred()` (`referral.already_referred`: the attempt's IDs and the `winning_referral_id` and `winning_program_id` that got the credit), `as_customer_status_change()` (`customer.status_changed`) and `as_segment_membership()` (`segment.entered`, `segment.left`).
+- Typed accessors give `data.object` for their family of events, or `None` for any other: `as_referral()` (`referral.*`, with reward `amount`s), `as_referrer()` (`referrer.*`), `as_goal_event()` (`goal.completed`, `goal.reversed`), `as_install()` (`install.*`), `as_payment()` (`payment.*`), `as_conversion()` (`conversion.*`), `as_device_change()` (`person.device_changed`), `as_already_referred()` (`referral.already_referred`: the attempt's IDs and the `winning_referral_id` and `winning_program_id` that got the credit), `as_customer_status_change()` (`customer.status_changed`), `as_segment_membership()` (`segment.entered`, `segment.left`), `as_flow_entry()` (`flow.entered`, `flow.exited`), `as_flow_conversion()` (`flow.converted`), `as_flow_step_failure()` (`flow.step_failed`) and `as_flow_action()` (`flow.action`).
 - `EventType` lists every event type (`EventType.REFERRAL_QUALIFIED == "referral.qualified"`). `event.typed()` returns the event typed as the `TypedWebhookEvent` union, which mypy narrows on `e["type"] == "referral.qualified"`.
 - Use `webhooks.verify_any(body, header, [new_secret, old_secret])` while you rotate your own secrets.
 
@@ -504,6 +504,87 @@ Path("answers.csv").write_text(clikgate.question_answers.export("iam_01J…"), e
 - Errors: `PermissionError` with `question_blocks_unavailable` while question blocks are off for your organisation
   (`tap_to_reveal_unavailable` for the Reveal block, from `api` in-app message calls); `InvalidRequestError` with
   `private_mode` for `lookup` in private mode, and `invalid_cursor` for a cursor the API can't read.
+
+## Flows, website messages, discount codes and customer imports
+
+Flows are journeys people move through (waits, messages, splits, actions); website messages are the bars, pop-ups,
+corners and inline messages the web script shows on your website. Both need the plan that includes them. The same
+methods are on `AsyncClikgate` (`async for` over `list`).
+
+```python
+from datetime import date
+
+for flow in clikgate.flows.list(status="live"):                     # every page, lazily
+    print(flow["name"], flow["people_in_flow_text"])
+flow = clikgate.flows.create(name="Welcome series", template_key="welcome")
+check = clikgate.flows.check(flow["id"])                            # problems, needs_approval
+clikgate.flows.publish(flow["id"], move_policy="stay", note="First version")
+
+result = clikgate.flows.add_people(flow["id"], [user.id])          # your customer IDs, 1 to 10,000
+print(result["accepted"], result["unknown"])
+clikgate.flows.add_segment(flow["id"], "seg_01J…")
+clikgate.flows.remove_people(flow["id"], [user.id])
+
+results = clikgate.flows.results(flow["id"], from_=date(2026, 11, 1), to="2026-11-30")
+print(results["totals"]["converted"], results["lift"]["verdict"])
+by_country = clikgate.flows.breakdown(flow["id"], "country")
+Path("flow-steps.csv").write_text(clikgate.flows.export(flow["id"], report="steps"), encoding="utf-8")
+
+message = clikgate.website_messages.create(
+    name="Free delivery bar",
+    format="top_bar",
+    content={"blocks": [{"type": "text", "text": "Free delivery over {{amount}}"}]},
+    trigger={"type": "page_load"},
+    domains=["shop.example.ng"],
+)
+clikgate.website_messages.publish(message["id"])
+print(clikgate.website_messages.results(message["id"])["totals"]["click_rate"])
+
+codes = clikgate.discount_code_lists.create(name="December 10% off", low_codes_alert=50)
+upload = clikgate.discount_code_lists.add_codes(codes["id"], ["XMAS-7Q2A", "XMAS-9KD3"])
+print(upload["added"], upload["duplicates"], upload["refused_by_reason"])
+
+imp = clikgate.customer_imports.import_rows([
+    {"customer_id": user.id, "customer_since": user.created_at, "attributes": {"plan": "gold"},
+     "payments": [{"amount_minor": 250000, "currency": "NGN", "paid_at": "2026-11-02T10:00:00Z"}]},
+])
+print(clikgate.customer_imports.get(imp["id"])["status"])          # queued, running, done, failed or refused
+```
+
+- **Flows:** `list`, `list_page`, `get`, `create`, `update`, `archive`, `check`, `publish`, `approve`, `reject`,
+  `pause`, `resume`, `duplicate`, `versions`, `get_version`, `restore_version`, `add_people`, `add_segment`,
+  `remove_people`, `remove_everyone`, `results`, `performance`, `ab_tests`, `ab_test_breakdown`,
+  `pick_ab_test_winner`, `breakdown` and `export` (the CSV text: `results`, `steps` or `ab_tests`). `definition` and
+  `canvas` are dicts sent and returned as given; the steps are built in the dashboard's flow editor.
+- **Website messages:** `list`, `list_page`, `get`, `create`, `update`, `archive`, `versions`, `checks`, `publish`,
+  `approve`, `pause`, `end`, `duplicate`, `reject`, `pick_winner`, `results` and `ab_breakdown`. `update` sends only
+  the arguments given. `list` and `list_page` take `q` (the messages whose name contains the text, in any case).
+  `versions` gives a `WebsiteMessageVersionList` of `WebsiteMessageVersion` (`version`, `snapshot`, `published_by`,
+  `approved_by`, `created_at`); `checks` gives `WebsiteMessageChecks` (`ready`, `approval_required`, `problems` of
+  `WebsiteMessageProblem`: `path`, `code`, `message`, `severity` `error` or `warning`; errors block publishing).
+- **Periods:** `from_` and `to` take a `date` or `"YYYY-MM-DD"`, in your organisation's time zone; the default is the
+  last 30 days. **Categories** (`breakdown`, `ab_test_breakdown`, `ab_breakdown`): `source`, `campaign`, `partner`,
+  `agent`, `segment`, `platform`, `app_language`, `country`, `has_app`, `paid_before`, `customer_kind`.
+- **Small numbers:** every count of people is `None` when it is 1 to 9 ("Fewer than 10"), or when it is held back so a
+  small group can't be worked out by subtraction ("Hidden"); `hidden` maps each such field to `fewer_than_10` or
+  `withheld`, and the `*_text` fields give the words to show.
+- **People in flows** are added only to live flows that start by hand; the flow's entry checks still apply.
+- **Discount codes:** 1 to 10,000 per call, 1 to 64 letters, digits, `-`, `_` or `.` each. Duplicates are skipped and
+  counted; codes that look like an email address or a phone number are refused. The answer gives row numbers, never
+  codes.
+- **Customer imports:** 1 to 10,000 rows per call; `customer_since` and `paid_at` take a timezone-aware `datetime` or
+  an RFC 3339 string. Attributes follow the Customer Trail rules. The import runs in the background.
+- Customer IDs, codes and rows go in request bodies only, and the SDK never logs them or a CSV export.
+- Webhooks: `event.as_flow_entry()` (`flow.entered`, `flow.exited`), `event.as_flow_conversion()` (`flow.converted`),
+  `event.as_flow_step_failure()` (`flow.step_failed`) and `event.as_flow_action()` (`flow.action`: what a flow's
+  "Tell your server" step sends, as a `FlowAction` with `event_name`, `details`, `in_quiet_hours`, `test` and
+  `customer_id`; answer with a 2xx status, or the flow retries and then sends `flow.step_failed`). Test runs of a flow
+  send no events. The SDK never logs `details` or `customer_id`.
+- Errors: `PermissionError` with `flows_unavailable`, `website_messages_unavailable`, `publish_not_allowed` or
+  `plan_required`; `ConflictError` with `flow_not_live`, `flow_not_manual`, `flow_not_paused`, `live_flow_limit` or
+  `not_waiting_for_approval`; `InvalidRequestError` with `people_missing`, `period_invalid`, `period_too_long`,
+  `too_many_codes` or `attribute_not_allowed`. Empty IDs and empty lists are refused before anything is sent
+  (`invalid_argument`, `param` the argument's name).
 
 ## Message signing
 

@@ -352,6 +352,10 @@ _ACCESSORS = {
     "already_referred": "as_already_referred",
     "customer_status_change": "as_customer_status_change",
     "segment_membership": "as_segment_membership",
+    "flow_entry": "as_flow_entry",
+    "flow_conversion": "as_flow_conversion",
+    "flow_step_failure": "as_flow_step_failure",
+    "flow_action": "as_flow_action",
 }
 
 
@@ -363,7 +367,65 @@ def _referral_filters(p: Optional[Dict[str, Any]]) -> Dict[str, Any]:
 
 
 #: Calls whose result is the CSV text, reported as ``{"value": text}``.
-CSV_CALLS = ("customers.export", "question_answers.export")
+CSV_CALLS = ("customers.export", "question_answers.export", "flows.export")
+
+
+def _params(a: Dict[str, Any]) -> Dict[str, Any]:
+    """``params`` as keyword arguments (``from`` is ``from_`` in Python)."""
+    q = dict(a.get("params") or {})
+    if "from" in q:
+        q["from_"] = q.pop("from")
+    return q
+
+
+def _flow_calls(client: Any, a: Dict[str, Any]) -> Dict[str, Any]:
+    """SPEC 36.4: flows, website messages, discount code lists and customer imports."""
+    fl, wm, dc, ci = client.flows, client.website_messages, client.discount_code_lists, client.customer_imports
+    fid, mid = a.get("flow_id"), a.get("message_id")
+    table: Dict[str, Any] = {
+        "flows.list": (fl.list, (), _params(a), True),
+        "flows.list_page": (fl.list_page, (), _params(a), False),
+        "flows.create": (fl.create, (), _params(a), False),
+        "flows.update": (fl.update, (fid,), _params(a), False),
+        "flows.check": (fl.check, (fid,), _params(a), False),
+        "flows.publish": (fl.publish, (fid,), _params(a), False),
+        "flows.reject": (fl.reject, (fid, a.get("reason")), {}, False),
+        "flows.get_version": (fl.get_version, (fid, a.get("version_id")), {}, False),
+        "flows.restore_version": (fl.restore_version, (fid, a.get("version_id")), {}, False),
+        "flows.add_people": (fl.add_people, (fid, a.get("customer_ids")), {}, False),
+        "flows.remove_people": (fl.remove_people, (fid, a.get("customer_ids")), {}, False),
+        "flows.add_segment": (fl.add_segment, (fid, a.get("segment_id")), {}, False),
+        "flows.remove_everyone": (fl.remove_everyone, (fid,), {}, False),
+        "flows.results": (fl.results, (fid,), _params(a), False),
+        "flows.performance": (fl.performance, (fid,), _params(a), False),
+        "flows.ab_tests": (fl.ab_tests, (fid,), _params(a), False),
+        "flows.ab_test_breakdown": (fl.ab_test_breakdown, (fid, a.get("step_id"), a.get("category")), {}, False),
+        "flows.pick_ab_test_winner": (fl.pick_ab_test_winner, (fid, a.get("step_id"), a.get("path_key")), {}, False),
+        "flows.breakdown": (fl.breakdown, (fid, a.get("category")), _params(a), False),
+        "flows.export": (fl.export, (fid,), _params(a), False),
+        "website_messages.list": (wm.list, (), _params(a), True),
+        "website_messages.list_page": (wm.list_page, (), _params(a), False),
+        "website_messages.create": (wm.create, (), _params(a), False),
+        "website_messages.update": (wm.update, (mid,), _params(a), False),
+        "website_messages.reject": (wm.reject, (mid, a.get("reason")), {}, False),
+        "website_messages.pick_winner": (wm.pick_winner, (mid, a.get("variant")), {}, False),
+        "website_messages.results": (wm.results, (mid,), _params(a), False),
+        "website_messages.ab_breakdown": (wm.ab_breakdown, (mid, a.get("category")), _params(a), False),
+        "discount_code_lists.list": (dc.list, (), {}, False),
+        "discount_code_lists.get": (dc.get, (a.get("list_id"),), {}, False),
+        "discount_code_lists.delete": (dc.delete, (a.get("list_id"),), {}, False),
+        "discount_code_lists.create": (dc.create, (), _params(a), False),
+        "discount_code_lists.update": (dc.update, (a.get("list_id"),), _params(a), False),
+        "discount_code_lists.add_codes": (dc.add_codes, (a.get("list_id"), a.get("codes")), {}, False),
+        "customer_imports.import_rows": (ci.import_rows, (a.get("rows"),), {}, False),
+        "customer_imports.list": (ci.list, (), {}, False),
+        "customer_imports.get": (ci.get, (a.get("import_id"),), {}, False),
+    }
+    for name in ("get", "archive", "approve", "pause", "resume", "duplicate", "versions"):
+        table[f"flows.{name}"] = (getattr(fl, name), (fid,), {}, False)
+    for name in ("get", "archive", "versions", "checks", "publish", "approve", "pause", "end", "duplicate"):
+        table[f"website_messages.{name}"] = (getattr(wm, name), (mid,), {}, False)
+    return table
 
 
 def typed_call(client: Any, call: str, a: Dict[str, Any]) -> Optional[Tuple[Any, Tuple[Any, ...], Dict[str, Any], bool]]:
@@ -507,6 +569,8 @@ def typed_call(client: Any, call: str, a: Dict[str, Any]) -> Optional[Tuple[Any,
             False,
         ),
     }
+    if call.startswith(("flows.", "website_messages.", "discount_code_lists.", "customer_imports.")):
+        table.update(_flow_calls(client, a))
     if call == "customers.export":
         table[call] = (cu.export, (), dict(a.get("params") or {}), False)
     if call == "question_answers.export":

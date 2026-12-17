@@ -686,6 +686,14 @@ class ConformanceTest {
         return ev.asCustomerStatusChange();
       case "segment_membership":
         return ev.asSegmentMembership();
+      case "flow_entry":
+        return ev.asFlowEntry();
+      case "flow_conversion":
+        return ev.asFlowConversion();
+      case "flow_step_failure":
+        return ev.asFlowStepFailure();
+      case "flow_action":
+        return ev.asFlowAction();
       default:
         throw new IllegalStateException("runner: unknown accessor " + as);
     }
@@ -926,6 +934,201 @@ class ConformanceTest {
           Collections.sort(all);
           return Collections.singletonMap("value", all);
         }
+      default:
+        return flowStep(client, call, a, ro);
+    }
+  }
+
+  private static ListFlowsParams flowQuery(Map<String, Object> q) {
+    ListFlowsParams.Builder b = ListFlowsParams.builder()
+        .status(str(q, q, "status")).q(str(q, q, "q")).from(str(q, q, "from")).to(str(q, q, "to"))
+        .limit(intOrNull(q.get("limit"))).startingAfter(str(q, q, "starting_after")).endingBefore(str(q, q, "ending_before"));
+    return b.build();
+  }
+
+  private static ListWebsiteMessagesParams messageQuery(Map<String, Object> q) {
+    return ListWebsiteMessagesParams.builder()
+        .status(str(q, q, "status")).q(str(q, q, "q")).limit(intOrNull(q.get("limit")))
+        .startingAfter(str(q, q, "starting_after")).endingBefore(str(q, q, "ending_before")).build();
+  }
+
+  private static FlowReportParams report(Map<String, Object> q) {
+    return FlowReportParams.builder()
+        .versionId(str(q, q, "version_id")).from(str(q, q, "from")).to(str(q, q, "to")).report(str(q, q, "report")).build();
+  }
+
+  private static FlowParams flowParams(Map<String, Object> q) {
+    FlowParams.Builder b = FlowParams.builder().name(str(q, q, "name")).description(str(q, q, "description")).templateKey(str(q, q, "template_key"));
+    if (q.get("definition") != null) b.definition(map(q.get("definition")));
+    if (q.get("canvas") != null) b.canvas(map(q.get("canvas")));
+    return b.build();
+  }
+
+  private static WebsiteMessageParams messageParams(Map<String, Object> q) {
+    WebsiteMessageParams.Builder b = WebsiteMessageParams.builder();
+    for (Map.Entry<String, Object> e : q.entrySet()) {
+      Object v = e.getValue();
+      switch (e.getKey()) {
+        case "name": b.name((String) v); break;
+        case "format": b.format((String) v); break;
+        case "place_key": b.placeKey((String) v); break;
+        case "content": b.content(map(v)); break;
+        case "translations": b.translations(map(v)); break;
+        case "default_language": b.defaultLanguage((String) v); break;
+        case "placeholder_fallbacks": b.placeholderFallbacks(map(v)); break;
+        case "trigger": b.trigger(map(v)); break;
+        case "audience": b.audience(map(v)); break;
+        case "schedule": b.schedule(map(v)); break;
+        case "limits": b.limits(map(v)); break;
+        case "experiment": b.experiment(map(v)); break;
+        case "show_on_checkout": b.showOnCheckout((Boolean) v); break;
+        case "domains": b.domains(stringList(v)); break;
+        case "template_id": b.templateId((String) v); break;
+        case "design_mode": b.designMode((String) v); break;
+        default: b.set(e.getKey(), v); break;
+      }
+    }
+    return b.build();
+  }
+
+  private static List<ImportRow> importRows(Object raw) {
+    List<ImportRow> rows = new ArrayList<>();
+    for (Object o : list(raw)) {
+      Map<String, Object> r = map(o);
+      ImportRow.Builder b = ImportRow.builder().customerId(str(r, r, "customer_id"));
+      Object since = r.get("customer_since");
+      if (since instanceof Instant) b.customerSince((Instant) since);
+      else if (since != null) b.customerSince(String.valueOf(since));
+      if (r.get("attributes") != null) b.attributes(map(r.get("attributes")));
+      if (r.containsKey("payments")) {
+        List<ImportPayment> payments = new ArrayList<>();
+        for (Object po : list(r.get("payments"))) {
+          Map<String, Object> pm = map(po);
+          Object paid = pm.get("paid_at");
+          long amount = ((Number) pm.get("amount_minor")).longValue();
+          String currency = (String) pm.get("currency");
+          payments.add(paid instanceof Instant ? ImportPayment.of(amount, currency, (Instant) paid) : ImportPayment.of(amount, currency, String.valueOf(paid)));
+        }
+        b.payments(payments);
+      }
+      rows.add(b.build());
+    }
+    return rows;
+  }
+
+  private Object flowStep(Clikgate client, String call, Map<String, Object> a, RequestOptions ro) throws Exception {
+    Map<String, Object> q = map(a.get("params"));
+    String flowId = (String) a.get("flow_id");
+    String messageId = (String) a.get("message_id");
+    String listId = (String) a.get("list_id");
+    switch (call) {
+      case "flows.list":
+        return items(client.flows().list(flowQuery(q)), a.get("max_items"));
+      case "flows.list_page":
+        return client.flows().listPage(flowQuery(q), ro);
+      case "flows.get":
+        return client.flows().get(flowId, ro);
+      case "flows.create":
+        return client.flows().create(flowParams(q), ro);
+      case "flows.update":
+        return client.flows().update(flowId, flowParams(q), ro);
+      case "flows.archive":
+        return client.flows().archive(flowId, ro);
+      case "flows.check":
+        return client.flows().check(flowId, PublishFlowParams.builder().movePolicy(str(q, q, "move_policy")).note(str(q, q, "note")).build(), ro);
+      case "flows.publish":
+        return client.flows().publish(flowId, PublishFlowParams.builder().movePolicy(str(q, q, "move_policy")).note(str(q, q, "note")).build(), ro);
+      case "flows.approve":
+        return client.flows().approve(flowId, ro);
+      case "flows.reject":
+        return client.flows().reject(flowId, (String) a.get("reason"), ro);
+      case "flows.pause":
+        return client.flows().pause(flowId, ro);
+      case "flows.resume":
+        return client.flows().resume(flowId, ro);
+      case "flows.duplicate":
+        return client.flows().duplicate(flowId, ro);
+      case "flows.versions":
+        return client.flows().versions(flowId, ro);
+      case "flows.get_version":
+        return client.flows().getVersion(flowId, (String) a.get("version_id"), ro);
+      case "flows.restore_version":
+        return client.flows().restoreVersion(flowId, (String) a.get("version_id"), ro);
+      case "flows.add_people":
+        return client.flows().addPeople(flowId, stringList(a.get("customer_ids")), ro);
+      case "flows.add_segment":
+        return client.flows().addSegment(flowId, (String) a.get("segment_id"), ro);
+      case "flows.remove_people":
+        return client.flows().removePeople(flowId, stringList(a.get("customer_ids")), ro);
+      case "flows.remove_everyone":
+        return client.flows().removeEveryone(flowId, ro);
+      case "flows.results":
+        return client.flows().results(flowId, report(q), ro);
+      case "flows.performance":
+        return client.flows().performance(flowId, report(q), ro);
+      case "flows.ab_tests":
+        return client.flows().abTests(flowId, report(q), ro);
+      case "flows.ab_test_breakdown":
+        return client.flows().abTestBreakdown(flowId, (String) a.get("step_id"), (String) a.get("category"), ro);
+      case "flows.pick_ab_test_winner":
+        return client.flows().pickAbTestWinner(flowId, (String) a.get("step_id"), (String) a.get("path_key"), ro);
+      case "flows.breakdown":
+        return client.flows().breakdown(flowId, (String) a.get("category"), report(q), ro);
+      case "flows.export":
+        return Collections.singletonMap("value", client.flows().export(flowId, report(q), ro));
+      case "website_messages.list":
+        return items(client.websiteMessages().list(messageQuery(q)), a.get("max_items"));
+      case "website_messages.list_page":
+        return client.websiteMessages().listPage(messageQuery(q), ro);
+      case "website_messages.get":
+        return client.websiteMessages().get(messageId, ro);
+      case "website_messages.create":
+        return client.websiteMessages().create(messageParams(q), ro);
+      case "website_messages.update":
+        return client.websiteMessages().update(messageId, messageParams(q), ro);
+      case "website_messages.archive":
+        return client.websiteMessages().archive(messageId, ro);
+      case "website_messages.versions":
+        return client.websiteMessages().versions(messageId, ro);
+      case "website_messages.checks":
+        return client.websiteMessages().checks(messageId, ro);
+      case "website_messages.publish":
+        return client.websiteMessages().publish(messageId, ro);
+      case "website_messages.approve":
+        return client.websiteMessages().approve(messageId, ro);
+      case "website_messages.pause":
+        return client.websiteMessages().pause(messageId, ro);
+      case "website_messages.end":
+        return client.websiteMessages().end(messageId, ro);
+      case "website_messages.duplicate":
+        return client.websiteMessages().duplicate(messageId, ro);
+      case "website_messages.reject":
+        return client.websiteMessages().reject(messageId, (String) a.get("reason"), ro);
+      case "website_messages.pick_winner":
+        return client.websiteMessages().pickWinner(messageId, (String) a.get("variant"), ro);
+      case "website_messages.results":
+        return client.websiteMessages().results(messageId, report(q), ro);
+      case "website_messages.ab_breakdown":
+        return client.websiteMessages().abBreakdown(messageId, (String) a.get("category"), report(q), ro);
+      case "discount_code_lists.list":
+        return client.discountCodeLists().list(ro);
+      case "discount_code_lists.get":
+        return client.discountCodeLists().get(listId, ro);
+      case "discount_code_lists.create":
+        return client.discountCodeLists().create(DiscountCodeListParams.builder().name(str(q, q, "name")).lowCodesAlert(intOrNull(q.get("low_codes_alert"))).build(), ro);
+      case "discount_code_lists.update":
+        return client.discountCodeLists().update(listId, DiscountCodeListParams.builder().name(str(q, q, "name")).lowCodesAlert(intOrNull(q.get("low_codes_alert"))).build(), ro);
+      case "discount_code_lists.delete":
+        client.discountCodeLists().delete(listId, ro);
+        return null;
+      case "discount_code_lists.add_codes":
+        return client.discountCodeLists().addCodes(listId, stringList(a.get("codes")), ro);
+      case "customer_imports.import_rows":
+        return client.customerImports().importRows(importRows(a.get("rows")), ro);
+      case "customer_imports.list":
+        return client.customerImports().list(ro);
+      case "customer_imports.get":
+        return client.customerImports().get((String) a.get("import_id"), ro);
       default:
         throw new IllegalStateException("runner: unknown call " + call);
     }

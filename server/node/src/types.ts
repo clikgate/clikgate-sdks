@@ -1,7 +1,22 @@
 import type { GoalKind, GoalStatus, Provider } from './enums.js';
 import type { LinkInfoResponse } from './generated/index.js';
 import type { EventTypeValue } from './event-types.js';
-import type { ConversionObject, CustomerStatusChange, DeviceChange, Install, PaymentReport, Referral, ReferralAlreadyReferred, Referrer, SegmentMembership, WebhookGoalEvent } from './models.js';
+import type {
+  ConversionObject,
+  CustomerStatusChange,
+  DeviceChange,
+  FlowConversion,
+  FlowEntry,
+  FlowStepFailure,
+  FlowAction,
+  Install,
+  PaymentReport,
+  Referral,
+  ReferralAlreadyReferred,
+  Referrer,
+  SegmentMembership,
+  WebhookGoalEvent,
+} from './models.js';
 
 /** Wire objects returned by the hand-written resources. Keys are as the API sends them (snake_case). */
 
@@ -215,6 +230,14 @@ export interface WebhookEventAccessors {
   asCustomerStatusChange(): CustomerStatusChange | null;
   /** `segment.entered` / `segment.left`: the customer ID, the segment ID and when. */
   asSegmentMembership(): SegmentMembership | null;
+  /** `flow.entered` / `flow.exited`: who entered or left a flow, how and why. */
+  asFlowEntry(): FlowEntry | null;
+  /** `flow.converted`: someone in a flow converted. */
+  asFlowConversion(): FlowConversion | null;
+  /** `flow.step_failed`: a flow step could not run for someone. */
+  asFlowStepFailure(): FlowStepFailure | null;
+  /** `flow.action`: a flow's "Tell your server" step sent a request. */
+  asFlowAction(): FlowAction | null;
   /** The same event, typed as the union discriminated by `type`. */
   typed(): TypedWebhookEvent;
 }
@@ -264,7 +287,12 @@ type Typed =
   | 'person.device_changed'
   | 'customer.status_changed'
   | 'segment.entered'
-  | 'segment.left';
+  | 'segment.left'
+  | 'flow.entered'
+  | 'flow.exited'
+  | 'flow.converted'
+  | 'flow.step_failed'
+  | 'flow.action';
 
 /**
  * Every webhook event this SDK release knows, discriminated by `type` (`event.typed()`):
@@ -284,6 +312,10 @@ export type TypedWebhookEvent =
   | WebhookEventOf<'person.device_changed', DeviceChange>
   | WebhookEventOf<'customer.status_changed', CustomerStatusChange>
   | WebhookEventOf<'segment.entered' | 'segment.left', SegmentMembership>
+  | WebhookEventOf<'flow.entered' | 'flow.exited', FlowEntry>
+  | WebhookEventOf<'flow.converted', FlowConversion>
+  | WebhookEventOf<'flow.step_failed', FlowStepFailure>
+  | WebhookEventOf<'flow.action', FlowAction>
   | WebhookEventOf<Exclude<EventTypeValue, Typed>, Record<string, unknown>>;
 
 /** QR code bytes. */

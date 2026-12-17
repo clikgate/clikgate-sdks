@@ -407,7 +407,7 @@ public sealed class ServerSdkConfig(JsonObject? raw) : WireObject(raw)
 
 /// <summary>
 /// A webhook event. Read <c>data.object</c> typed with <see cref="AsReferral"/>, <see cref="AsReferrer"/>,
-/// <see cref="AsGoalEvent"/>, <see cref="AsInstall"/>, <see cref="AsPayment"/>, <see cref="AsConversion"/>, <see cref="AsDeviceChange"/>, <see cref="AsAlreadyReferred"/>, <see cref="AsCustomerStatusChange"/> or <see cref="AsSegmentMembership"/>: each returns
+/// <see cref="AsGoalEvent"/>, <see cref="AsInstall"/>, <see cref="AsPayment"/>, <see cref="AsConversion"/>, <see cref="AsDeviceChange"/>, <see cref="AsAlreadyReferred"/>, <see cref="AsCustomerStatusChange"/>, <see cref="AsSegmentMembership"/>, <see cref="AsFlowEntry"/>, <see cref="AsFlowConversion"/>, <see cref="AsFlowStepFailure"/> or <see cref="AsFlowAction"/>: each returns
 /// null when the event's type belongs to another family (or <c>data.object</c> isn't an object), like the <c>as</c> operator.
 /// </summary>
 /// <example><code>
@@ -466,6 +466,18 @@ public sealed class WebhookEvent(JsonObject? raw) : WireObject(raw)
 
     /// <summary>The membership change of a <c>segment.entered</c> or <c>segment.left</c> event (the customer ID, the segment ID, when). Null for any other event type.</summary>
     public SegmentMembership? AsSegmentMembership() => Type is EventType.SEGMENT_ENTERED or EventType.SEGMENT_LEFT ? Typed("segment.", o => new SegmentMembership(o)) : null;
+
+    /// <summary>Someone entering or leaving a flow: a <c>flow.entered</c> or <c>flow.exited</c> event. Null for any other event type.</summary>
+    public FlowEntry? AsFlowEntry() => Type is EventType.FLOW_ENTERED or EventType.FLOW_EXITED ? Typed("flow.", o => new FlowEntry(o)) : null;
+
+    /// <summary>A conversion credited to a flow: a <c>flow.converted</c> event. Null for any other event type.</summary>
+    public FlowConversion? AsFlowConversion() => Type == EventType.FLOW_CONVERTED ? Typed("flow.", o => new FlowConversion(o)) : null;
+
+    /// <summary>A flow step that failed for someone: a <c>flow.step_failed</c> event. Null for any other event type.</summary>
+    public FlowStepFailure? AsFlowStepFailure() => Type == EventType.FLOW_STEP_FAILED ? Typed("flow.", o => new FlowStepFailure(o)) : null;
+
+    /// <summary>What a flow's "Tell your server" step sends: a <c>flow.action</c> event. Null for any other event type.</summary>
+    public FlowAction? AsFlowAction() => Type == EventType.FLOW_ACTION ? Typed("flow.", o => new FlowAction(o)) : null;
 
     private T? Typed<T>(string prefix, Func<JsonObject, T> make)
         where T : class =>

@@ -7,7 +7,7 @@ import { spawn, type ChildProcess } from 'node:child_process';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createInterface } from 'node:readline';
-import { Clikgate, ClikgateError, EventType, formatValue, type ReferrerLookup, type ReferralListParams, type CustomerListParams, type CustomerFilters, type SegmentKind, hashForAds, installationFromRequest, parseInstallationHeader, type Installation, type ClikgateOptions, type ErrorContext, type GoalOptions, type PaymentConfirmParams, type PaymentHelperOptions } from '../../src/index.js';
+import { Clikgate, ClikgateError, EventType, formatValue, type ReferrerLookup, type ReferralListParams, type CustomerListParams, type CustomerFilters, type SegmentKind, type ImportRow, type FlowListParams, type PeriodParams, type WebsiteMessageCreateParams, type WebsiteMessageUpdateParams, hashForAds, installationFromRequest, parseInstallationHeader, type Installation, type ClikgateOptions, type ErrorContext, type GoalOptions, type PaymentConfirmParams, type PaymentHelperOptions } from '../../src/index.js';
 
 type Json = null | boolean | number | string | Json[] | { [k: string]: Json };
 interface RunnerCase {
@@ -476,10 +476,192 @@ async function runCase(c: RunnerCase): Promise<Record<string, unknown>> {
             already_referred: () => event.asAlreadyReferred(),
             customer_status_change: () => event.asCustomerStatusChange(),
             segment_membership: () => event.asSegmentMembership(),
+            flow_entry: () => event.asFlowEntry(),
+            flow_conversion: () => event.asFlowConversion(),
+            flow_step_failure: () => event.asFlowStepFailure(),
+            flow_action: () => event.asFlowAction(),
           };
           result = (as[a.as as string] ?? (() => { throw new Error(`unknown accessor ${String(a.as)}`); }))();
           break;
         }
+        case 'flows.list': {
+          const p = (a.params ?? {}) as Record<string, unknown>;
+          result = { items: await client.flows.list(flowListParams(p)).toArray((a.max_items as number | undefined) ?? undefined) };
+          break;
+        }
+        case 'flows.list_page': {
+          const p = (a.params ?? {}) as Record<string, unknown>;
+          result = await client.flows.listPage({ ...flowListParams(p), startingAfter: p.starting_after as string | undefined, endingBefore: p.ending_before as string | undefined }, reqOpts);
+          break;
+        }
+        case 'flows.get':
+          result = await client.flows.get(a.flow_id as string, reqOpts);
+          break;
+        case 'flows.archive':
+          result = await client.flows.archive(a.flow_id as string, reqOpts);
+          break;
+        case 'flows.approve':
+          result = await client.flows.approve(a.flow_id as string, reqOpts);
+          break;
+        case 'flows.pause':
+          result = await client.flows.pause(a.flow_id as string, reqOpts);
+          break;
+        case 'flows.resume':
+          result = await client.flows.resume(a.flow_id as string, reqOpts);
+          break;
+        case 'flows.duplicate':
+          result = await client.flows.duplicate(a.flow_id as string, reqOpts);
+          break;
+        case 'flows.versions':
+          result = await client.flows.versions(a.flow_id as string, reqOpts);
+          break;
+        case 'flows.create': {
+          const p = (a.params ?? {}) as Record<string, unknown>;
+          result = await client.flows.create({ name: p.name as string, description: p.description as string | null | undefined, definition: p.definition as Record<string, unknown> | undefined, templateKey: p.template_key as string | undefined }, reqOpts);
+          break;
+        }
+        case 'flows.update': {
+          const p = (a.params ?? {}) as Record<string, unknown>;
+          result = await client.flows.update(a.flow_id as string, { name: p.name as string | undefined, description: p.description as string | null | undefined, definition: p.definition as Record<string, unknown> | undefined, canvas: p.canvas as Record<string, unknown> | undefined }, reqOpts);
+          break;
+        }
+        case 'flows.check':
+        case 'flows.publish': {
+          const p = (a.params ?? {}) as Record<string, unknown>;
+          const params = { movePolicy: p.move_policy as string | undefined, note: p.note as string | undefined };
+          result = step.call === 'flows.check' ? await client.flows.check(a.flow_id as string, params, reqOpts) : await client.flows.publish(a.flow_id as string, params, reqOpts);
+          break;
+        }
+        case 'flows.reject':
+          result = await client.flows.reject(a.flow_id as string, a.reason as string, reqOpts);
+          break;
+        case 'flows.get_version':
+          result = await client.flows.getVersion(a.flow_id as string, a.version_id as string, reqOpts);
+          break;
+        case 'flows.restore_version':
+          result = await client.flows.restoreVersion(a.flow_id as string, a.version_id as string, reqOpts);
+          break;
+        case 'flows.add_people':
+          result = await client.flows.addPeople(a.flow_id as string, a.customer_ids as string[], reqOpts);
+          break;
+        case 'flows.remove_people':
+          result = await client.flows.removePeople(a.flow_id as string, a.customer_ids as string[], reqOpts);
+          break;
+        case 'flows.add_segment':
+          result = await client.flows.addSegment(a.flow_id as string, a.segment_id as string, reqOpts);
+          break;
+        case 'flows.remove_everyone':
+          result = await client.flows.removeEveryone(a.flow_id as string, reqOpts);
+          break;
+        case 'flows.results':
+        case 'flows.performance': {
+          const p = (a.params ?? {}) as Record<string, unknown>;
+          const params = { versionId: p.version_id as string | undefined, from: p.from as string | undefined, to: p.to as string | undefined };
+          result = step.call === 'flows.results' ? await client.flows.results(a.flow_id as string, params, reqOpts) : await client.flows.performance(a.flow_id as string, params, reqOpts);
+          break;
+        }
+        case 'flows.ab_tests':
+          result = await client.flows.abTests(a.flow_id as string, periodParams(a.params), reqOpts);
+          break;
+        case 'flows.ab_test_breakdown':
+          result = await client.flows.abTestBreakdown(a.flow_id as string, a.step_id as string, a.category as string, reqOpts);
+          break;
+        case 'flows.pick_ab_test_winner':
+          result = await client.flows.pickAbTestWinner(a.flow_id as string, a.step_id as string, a.path_key as string, reqOpts);
+          break;
+        case 'flows.breakdown':
+          result = await client.flows.breakdown(a.flow_id as string, a.category as string, periodParams(a.params), reqOpts);
+          break;
+        case 'flows.export': {
+          const p = (a.params ?? {}) as Record<string, unknown>;
+          result = { value: await client.flows.export(a.flow_id as string, { report: p.report as string | undefined, from: p.from as string | undefined, to: p.to as string | undefined }, reqOpts) };
+          break;
+        }
+        case 'website_messages.list': {
+          const p = (a.params ?? {}) as Record<string, unknown>;
+          result = { items: await client.websiteMessages.list({ status: p.status as string | undefined, q: p.q as string | undefined, limit: p.limit as number | undefined }).toArray((a.max_items as number | undefined) ?? undefined) };
+          break;
+        }
+        case 'website_messages.list_page': {
+          const p = (a.params ?? {}) as Record<string, unknown>;
+          result = await client.websiteMessages.listPage({ status: p.status as string | undefined, q: p.q as string | undefined, limit: p.limit as number | undefined, startingAfter: p.starting_after as string | undefined, endingBefore: p.ending_before as string | undefined }, reqOpts);
+          break;
+        }
+        case 'website_messages.get':
+        case 'website_messages.archive':
+        case 'website_messages.versions':
+        case 'website_messages.checks':
+        case 'website_messages.publish':
+        case 'website_messages.approve':
+        case 'website_messages.pause':
+        case 'website_messages.end':
+        case 'website_messages.duplicate': {
+          const wm = client.websiteMessages;
+          const id = a.message_id as string;
+          const calls: Record<string, () => Promise<unknown>> = {
+            get: () => wm.get(id, reqOpts),
+            archive: () => wm.archive(id, reqOpts),
+            versions: () => wm.versions(id, reqOpts),
+            checks: () => wm.checks(id, reqOpts),
+            publish: () => wm.publish(id, reqOpts),
+            approve: () => wm.approve(id, reqOpts),
+            pause: () => wm.pause(id, reqOpts),
+            end: () => wm.end(id, reqOpts),
+            duplicate: () => wm.duplicate(id, reqOpts),
+          };
+          result = await calls[step.call.slice('website_messages.'.length)]!();
+          break;
+        }
+        case 'website_messages.create':
+          result = await client.websiteMessages.create(websiteMessageParams(a.params) as WebsiteMessageCreateParams, reqOpts);
+          break;
+        case 'website_messages.update':
+          result = await client.websiteMessages.update(a.message_id as string, websiteMessageParams(a.params), reqOpts);
+          break;
+        case 'website_messages.reject':
+          result = await client.websiteMessages.reject(a.message_id as string, a.reason as string, reqOpts);
+          break;
+        case 'website_messages.pick_winner':
+          result = await client.websiteMessages.pickWinner(a.message_id as string, a.variant as string, reqOpts);
+          break;
+        case 'website_messages.results':
+          result = await client.websiteMessages.results(a.message_id as string, periodParams(a.params), reqOpts);
+          break;
+        case 'website_messages.ab_breakdown':
+          result = await client.websiteMessages.abBreakdown(a.message_id as string, a.category as string, periodParams(a.params), reqOpts);
+          break;
+        case 'discount_code_lists.list':
+          result = await client.discountCodeLists.list(reqOpts);
+          break;
+        case 'discount_code_lists.get':
+          result = await client.discountCodeLists.get(a.list_id as string, reqOpts);
+          break;
+        case 'discount_code_lists.delete':
+          await client.discountCodeLists.delete(a.list_id as string, reqOpts);
+          result = null;
+          break;
+        case 'discount_code_lists.create': {
+          const p = (a.params ?? {}) as Record<string, unknown>;
+          result = await client.discountCodeLists.create({ name: p.name as string, lowCodesAlert: p.low_codes_alert as number | undefined }, reqOpts);
+          break;
+        }
+        case 'discount_code_lists.update': {
+          const p = (a.params ?? {}) as Record<string, unknown>;
+          result = await client.discountCodeLists.update(a.list_id as string, { name: p.name as string | undefined, lowCodesAlert: p.low_codes_alert as number | undefined }, reqOpts);
+          break;
+        }
+        case 'discount_code_lists.add_codes':
+          result = await client.discountCodeLists.addCodes(a.list_id as string, a.codes as string[], reqOpts);
+          break;
+        case 'customer_imports.import_rows':
+          result = await client.customerImports.importRows(a.rows as ImportRow[], reqOpts);
+          break;
+        case 'customer_imports.list':
+          result = await client.customerImports.list(reqOpts);
+          break;
+        case 'customer_imports.get':
+          result = await client.customerImports.get(a.import_id as string, reqOpts);
+          break;
         case 'webhooks.event_types':
           result = { value: Object.values(EventType).sort() };
           break;
@@ -615,4 +797,42 @@ void main();
 
 function customerListParams(p: Record<string, unknown>): CustomerListParams {
   return { customerId: p.customer_id as string | undefined, filters: p.filters as CustomerFilters | undefined, viewId: p.view_id as string | undefined, sort: p.sort as string | undefined, limit: p.limit as number | undefined };
+}
+
+function flowListParams(p: Record<string, unknown>): FlowListParams {
+  return { status: p.status as string | undefined, q: p.q as string | undefined, from: p.from as string | undefined, to: p.to as string | undefined, limit: p.limit as number | undefined };
+}
+
+function periodParams(params: unknown): PeriodParams {
+  const p = (params ?? {}) as Record<string, unknown>;
+  return { from: p.from as string | undefined, to: p.to as string | undefined };
+}
+
+const WEBSITE_MESSAGE_KEYS: Record<string, string> = {
+  name: 'name',
+  format: 'format',
+  place_key: 'placeKey',
+  content: 'content',
+  translations: 'translations',
+  default_language: 'defaultLanguage',
+  placeholder_fallbacks: 'placeholderFallbacks',
+  trigger: 'trigger',
+  audience: 'audience',
+  schedule: 'schedule',
+  limits: 'limits',
+  experiment: 'experiment',
+  show_on_checkout: 'showOnCheckout',
+  domains: 'domains',
+  template_id: 'templateId',
+  design_mode: 'designMode',
+};
+
+function websiteMessageParams(params: unknown): WebsiteMessageUpdateParams {
+  const out: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries((params ?? {}) as Record<string, unknown>)) {
+    const name = WEBSITE_MESSAGE_KEYS[k];
+    if (!name) throw new Error(`runner: unknown website message field ${k}`);
+    out[name] = v;
+  }
+  return out as WebsiteMessageUpdateParams;
 }

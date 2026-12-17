@@ -60,6 +60,18 @@ public interface IClikgateClient : IAsyncDisposable, IDisposable
     /// <summary>Answers to the question blocks of in-app messages.</summary>
     QuestionAnswers QuestionAnswers { get; }
 
+    /// <summary>Flows: journeys people move through.</summary>
+    Flows Flows { get; }
+
+    /// <summary>Website messages: bars, pop-ups, corners and inline messages on your website.</summary>
+    WebsiteMessages WebsiteMessages { get; }
+
+    /// <summary>Discount code lists that flow steps give out.</summary>
+    DiscountCodeLists DiscountCodeLists { get; }
+
+    /// <summary>Imports of your existing customers and their past payments.</summary>
+    CustomerImports CustomerImports { get; }
+
     /// <summary>Every API-key operation, generated from openapi.json ("advanced").</summary>
     Api.ApiClient Api { get; }
 
@@ -214,6 +226,10 @@ public sealed class ClikgateClient : IClikgateClient
         Customers = new Customers(_core);
         Segments = new Segments(_core);
         QuestionAnswers = new QuestionAnswers(_core);
+        Flows = new Flows(_core);
+        WebsiteMessages = new WebsiteMessages(_core);
+        DiscountCodeLists = new DiscountCodeLists(_core);
+        CustomerImports = new CustomerImports(_core);
         var core = _core;
         ClickIds = new ClickIds(() => explicitParam ?? core.PeekConfig()?.ClickIdParam ?? "cgid");
         Api = new Api.ApiClient(requester);
@@ -277,6 +293,18 @@ public sealed class ClikgateClient : IClikgateClient
 
     /// <inheritdoc/>
     public QuestionAnswers QuestionAnswers { get; }
+
+    /// <inheritdoc/>
+    public Flows Flows { get; }
+
+    /// <inheritdoc/>
+    public WebsiteMessages WebsiteMessages { get; }
+
+    /// <inheritdoc/>
+    public DiscountCodeLists DiscountCodeLists { get; }
+
+    /// <inheritdoc/>
+    public CustomerImports CustomerImports { get; }
 
     /// <inheritdoc/>
     public Api.ApiClient Api { get; }

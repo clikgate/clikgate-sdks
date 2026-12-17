@@ -395,7 +395,7 @@ class AppController {
 
 - `getOrCreateReferrer(programId, customerId)` is the short form of `getOrCreateReferrer(programId, GetOrCreateReferrerParams.builder().customerId(…).displayName(…).externalCode(…).code(…).build())`. `referrer.isCreated()` is true when this call created it.
 - `code(…)` gives a new referrer your own referral code instead of one Clikgate makes up: 3-32 characters, letters, digits, `_` and `-`, stored as sent. It must be unique in your organisation, ignoring case. It applies only when the referrer is created; an existing referrer keeps theirs. A taken code throws `ConflictException` (`409 code_taken`), and an invalid one `InvalidRequestException` (`422 invalid_code`, or `422 reserved_link_ending` when it ends like a share link).
-- `event.asReferral()`, `asReferrer()`, `asGoalEvent()`, `asInstall()`, `asPayment()`, `asConversion()`, `asDeviceChange()`, `asAlreadyReferred()` (`referral.already_referred`: the attempt's IDs and the referral and programme that got the credit), `asCustomerStatusChange()` (`customer.status_changed`) and `asSegmentMembership()` (`segment.entered`, `segment.left`) read `data.object` typed. Each returns `null` (`@Nullable`) when the event belongs to another family, never a wrong object. `EventType` constants are strings, so they also work with `equals` and in a `switch`.
+- `event.asReferral()`, `asReferrer()`, `asGoalEvent()`, `asInstall()`, `asPayment()`, `asConversion()`, `asDeviceChange()`, `asAlreadyReferred()` (`referral.already_referred`: the attempt's IDs and the referral and programme that got the credit), `asCustomerStatusChange()` (`customer.status_changed`), `asSegmentMembership()` (`segment.entered`, `segment.left`), `asFlowEntry()` (`flow.entered`, `flow.exited`), `asFlowConversion()` (`flow.converted`), `asFlowStepFailure()` (`flow.step_failed`) and `asFlowAction()` (`flow.action`) read `data.object` typed. Each returns `null` (`@Nullable`) when the event belongs to another family, never a wrong object. `EventType` constants are strings, so they also work with `equals` and in a `switch`.
 - Money in responses: `amountMinor` stays the wire's minor units, and `getAmount()` is the same amount as an exact `BigDecimal` in normal units (`50000` NGN is `500.00`, `1500` JPY is `1500`).
 
 ## Referrals, people, installs, codes and privacy
@@ -549,6 +549,91 @@ String csv = clikgate.questionAnswers().export("iam_01J…");
   organisation (`tap_to_reveal_unavailable` for the Reveal block, from `api()` in-app message calls);
   `InvalidRequestException` with `private_mode` for `lookup` in private mode, and `invalid_cursor` for a cursor the
   API can't read.
+
+## Flows, website messages, discount code lists and customer imports
+
+Flows are journeys people move through (waits, messages, splits, actions); website messages are the bars, pop-ups,
+corners and inline messages the web script shows on your website. Both need the plan that includes them. Discount
+code lists hold codes a flow step gives out, each once, and customer imports send your existing customers and their
+past payments from your server.
+
+```java
+// People in a live flow that starts by hand: your own customer IDs, sent in the body, never logged
+FlowPeopleResult added = clikgate.flows().addPeople(flowId, Arrays.asList(user.getId()));
+System.out.println(added.getAccepted() + " asked for, " + added.getUnknown() + " unknown");
+clikgate.flows().addSegment(flowId, "seg_01J…");
+clikgate.flows().removePeople(flowId, Arrays.asList(user.getId()));
+
+for (FlowListItem f : clikgate.flows().list(ListFlowsParams.builder().status("live").build())) {
+  System.out.println(f.getName() + " " + f.getPeopleInFlowText());
+}
+Flow flow = clikgate.flows().create(FlowParams.builder().name("Welcome series").templateKey("welcome").build());
+FlowCheck check = clikgate.flows().check(flow.getId());
+if (check.isOk()) clikgate.flows().publish(flow.getId(), PublishFlowParams.builder().movePolicy("stay").build());
+
+FlowResults results = clikgate.flows().results(flowId, FlowReportParams.builder().from(LocalDate.of(2026, 11, 1)).build());
+Integer converted = results.getTotals().getConverted();             // null: 1 to 9, or hidden
+String why = results.getTotals().getHidden().get("converted");      // "fewer_than_10" or "withheld"
+FlowBreakdown byCountry = clikgate.flows().breakdown(flowId, "country");
+String csv = clikgate.flows().export(flowId, FlowReportParams.builder().report("steps").build());
+
+WebsiteMessageResults web = clikgate.websiteMessages().results("iam_01J…");
+clikgate.websiteMessages().pickWinner("iam_01J…", "b");
+
+DiscountCodeList codes = clikgate.discountCodeLists().create(DiscountCodeListParams.builder().name("December 10% off").lowCodesAlert(50).build());
+DiscountCodeUpload upload = clikgate.discountCodeLists().addCodes(codes.getId(), Arrays.asList("XMAS-7Q2A", "XMAS-9KD3"));
+
+CustomerImport job = clikgate.customerImports().importRows(Arrays.asList(
+    ImportRow.builder()
+        .customerId(user.getId())
+        .customerSince(Instant.parse("2024-03-01T00:00:00Z"))
+        .attribute("plan", "gold")
+        .payment(ImportPayment.of(250000, "NGN", Instant.parse("2026-11-02T10:00:00Z")))
+        .build()));
+System.out.println(clikgate.customerImports().get(job.getId()).getStatus());   // queued, running, done, failed, refused
+```
+
+- **Flows:** `list` (every page) and `listPage` (with the period totals), `get`, `create`, `update`, `archive`,
+  `check`, `publish`, `approve`, `reject`, `pause`, `resume`, `duplicate`, `versions`, `getVersion`,
+  `restoreVersion`, `addPeople`, `addSegment`, `removePeople`, `removeEveryone`, `results`, `performance` (the flow
+  map: steps and arrows), `abTests`, `abTestBreakdown`, `pickAbTestWinner`, `breakdown` and `export` (CSV text).
+  `definition` and `canvas` are maps, sent and returned as given; the steps are built in the dashboard's flow editor.
+- **Website messages:** `list`, `listPage`, `get`, `create`, `update`, `archive`, `versions`, `checks`, `publish`,
+  `approve`, `pause`, `end`, `duplicate`, `reject`, `pickWinner`, `results` and `abBreakdown`.
+  `ListWebsiteMessagesParams.builder().q("delivery")` finds messages whose name contains the text, in any case.
+  `versions` gives a `WebsiteMessageVersionList` of `WebsiteMessageVersion` (`getSnapshot()`: the message as it was
+  published); `checks` gives `WebsiteMessageChecks` (`isReady()`, `isApprovalRequired()`, `getProblems()` of
+  `WebsiteMessageProblem` with `getPath()`, `getCode()`, `getMessage()` and `getSeverity()`; errors block publishing).
+  `WebsiteMessageParams` has a method per wire field; `content`, `trigger`, `audience`, `schedule`, `limits` and
+  `experiment` are maps.
+- **Discount code lists:** `list`, `get`, `create`, `update`, `delete` and `addCodes` (1 to 10,000 codes per call).
+  Duplicates are skipped and counted; codes that look like an email address or a phone number are refused
+  (`getRefusedByReason()` `looks_personal`). The answer gives row numbers, never codes, and the SDK never logs codes.
+- **Customer imports:** `importRows` (1 to 10,000 rows per call), `list` (the 20 newest) and `get`. Attributes follow
+  the Customer Trail rules. The import runs in the background.
+- **Periods:** `from` and `to` take a `LocalDate` or `YYYY-MM-DD`, in your organisation's time zone; the default is
+  the last 30 days. **Categories** for the breakdowns: `source`, `campaign`, `partner`, `agent`, `segment`,
+  `platform`, `app_language`, `country`, `has_app`, `paid_before`, `customer_kind`.
+- **Small numbers:** every count of people is an `Integer` that is null when 1 to 9 ("Fewer than 10") or hidden so a
+  small group can't be worked out by subtraction ("Hidden"); rates made from a hidden count are null `Double`s.
+  `getHidden()` maps each such field to `fewer_than_10` or `withheld`, and the `…Text` getters give the words to show.
+- **Webhooks:** `event.asFlowEntry()` (`flow.entered`, `flow.exited`), `event.asFlowConversion()` (`flow.converted`),
+  `event.asFlowStepFailure()` (`flow.step_failed`) and `event.asFlowAction()` (`flow.action`); `EventType.FLOW_ENTERED`,
+  `FLOW_EXITED`, `FLOW_CONVERTED`, `FLOW_STEP_FAILED` and `FLOW_ACTION`. Each accessor matches only its own types.
+  `getCustomerId()` is null for people Clikgate doesn't know by customer ID, and in private mode. Test runs of a flow
+  send no events.
+- **`flow.action`** is what a flow's "Tell your server" step sends, only to the webhook endpoint the step names and
+  signed like every other event. `FlowAction` gives `getEventName()` (or null), the flow, step and entry IDs,
+  `getDetails()` (the values the step sends, as given), `getInQuietHours()`, `getTest()` (sent from a test-mode flow)
+  and `getCustomerId()`. Answer with a 2xx status; the flow retries other answers, then sends `flow.step_failed`. The
+  SDK never logs `details` or the customer ID, and `toString()` leaves them out.
+- Local checks throw `InvalidRequestException` (`invalid_argument`, nothing sent) for an empty ID, an empty
+  `customerIds`, `codes` or `rows` list, and an empty `reason`, `pathKey`, `variant` or `category`; `getParam()`
+  names the argument.
+- Errors: `PermissionException` with `flows_unavailable`, `website_messages_unavailable`, `publish_not_allowed` or
+  `plan_required`; `ConflictException` with `flow_not_live`, `flow_not_manual`, `flow_not_paused`, `live_flow_limit`
+  or `not_waiting_for_approval`; `InvalidRequestException` with `people_missing`, `period_invalid`,
+  `period_too_long`, `too_many_codes` or `attribute_not_allowed`.
 
 ## Links and the rest of the API
 

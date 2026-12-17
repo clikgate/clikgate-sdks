@@ -46,6 +46,16 @@ abstract class Model implements \ArrayAccess, \JsonSerializable, \IteratorAggreg
         return [];
     }
 
+    /**
+     * The wire JSON as it was read.
+     *
+     * @return array<string, mixed>
+     */
+    protected function wireData(): array
+    {
+        return $this->wire;
+    }
+
     /** @return array<string, mixed> */
     public function jsonSerialize(): array
     {
@@ -153,6 +163,25 @@ abstract class Model implements \ArrayAccess, \JsonSerializable, \IteratorAggreg
             if (\is_array($item)) {
                 /** @var array<string, mixed> $item */
                 $out[] = $item;
+            }
+        }
+
+        return $out;
+    }
+
+    /**
+     * `hidden`: each null number's field name to why it is null (`fewer_than_10` or `withheld`).
+     *
+     * @param array<string, mixed> $d
+     *
+     * @return array<string, string>
+     */
+    protected static function hiddenMap(array $d, string $k = 'hidden'): array
+    {
+        $out = [];
+        foreach (self::map($d, $k) ?? [] as $field => $why) {
+            if (\is_string($why)) {
+                $out[(string) $field] = $why;
             }
         }
 

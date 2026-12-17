@@ -19,6 +19,7 @@ Put it in the `<head>` of every page, or in the site's layout template:
 | `data-days` | cookie lifetime in days (default 30) |
 | `data-server-endpoint` | optional: a path on the site's own server (for example `/cg/keep`) that saves the click ID from the server, so Safari and iPhone browsers keep it longer than the 7 days they allow a script |
 | `data-consent="required"` | nothing is stored or sent until the page calls `Clikgate.setConsent` and allows attribution |
+| `data-messages="on"` | shows the organisation's live **website messages** (bars, pop-ups, corners, inline). Needs `data-web-key`. The script asks once whether anything is live and loads the messages script only then, so a site with nothing live loads nothing extra. Inline messages go where the page has `<div data-clikgate-place="name">` |
 
 `data-web-key` is needed only for `Clikgate.goal`. It works only from the organisation's **verified websites** and their subdomains (the test key also from `localhost`, `127.0.0.1` and verified tunnels); other origins get `403 origin_not_allowed`. The old `data-site-key` is no longer used by the web script.
 
@@ -42,6 +43,13 @@ Put it in the `<head>` of every page, or in the site's layout template:
 - Consent: `Clikgate.setConsent({ attribution: "granted" })`, plus `getConsent()` and `setConsentRegion(region)`. Wire these to the site's existing consent banner; don't add a new banner.
 
 The full list is in [api-surface.md](api-surface.md) under "Web script".
+
+## Website messages, WordPress, Shopify and Google Tag Manager
+
+- Website messages are made in the dashboard (Website messages). On a hand-installed script line, add `data-messages="on"` (the dashboard shows the exact line to copy). The WordPress plugin, the Clikgate Google Tag Manager template and the Shopify app embed add it themselves: update the plugin or the template (then publish the container); a store connected through the Shopify app needs nothing.
+- Person-aimed messages (visit count, segments, flows) show only where the site's consent settings allow it; never work around consent.
+- Cart signals (so flows can follow up on carts that are not paid) come from the integrations: the WordPress plugin with WooCommerce, the Shopify app's pixel, or the Tag Manager tag **Clikgate: cart signals** fired on `add_to_cart|remove_from_cart|begin_checkout`. They send item IDs, quantities and prices only, never names, emails or product titles.
+- Reading results and managing messages from a server: the server SDKs' `websiteMessages` resource ([server-sdks.md](server-sdks.md)).
 
 ## Check
 

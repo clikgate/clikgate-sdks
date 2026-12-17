@@ -5,6 +5,16 @@ All notable changes to this package. The format follows [Keep a Changelog](https
 
 ## [2.3.0] - unreleased
 
+### Flows, website messages, discount code lists and customer imports
+
+- **Added:** `clikgate.flows`: `list` and `listPage` (with the period totals), `get`, `create`, `update`, `archive`, `check`, `publish`, `approve`, `reject`, `pause`, `resume`, `duplicate`, `versions`, `getVersion`, `restoreVersion`, `addPeople`, `addSegment`, `removePeople`, `removeEveryone`, `results`, `performance`, `abTests`, `abTestBreakdown`, `pickAbTestWinner`, `breakdown` and `export` (CSV text). Customer IDs are sent in the request body only and never logged.
+- **Added:** `clikgate.websiteMessages`: `list`, `listPage`, `get`, `create`, `update`, `archive`, `versions`, `checks`, `publish`, `approve`, `reject`, `pause`, `end`, `duplicate`, `pickWinner`, `results` and `abBreakdown`. `list` and `listPage` take `q` (messages whose name contains the text). `versions` gives `WebsiteMessageVersionList` and `checks` gives `WebsiteMessageChecks` (problems with `path`, `code`, `message` and `severity`).
+- **Added:** `clikgate.discountCodeLists`: `list`, `get`, `create`, `update`, `delete` and `addCodes` (counts and row numbers back, never codes; codes are never logged).
+- **Added:** `clikgate.customerImports`: `importRows(rows)` (a `Date` or RFC 3339 string for `customer_since` and `paid_at`), `list` and `get`.
+- **Added:** typed models `Flow`, `FlowListItem`, `FlowPage`, `FlowCheck`, `FlowVersion`, `FlowVersionList`, `FlowPeopleResult`, `FlowResults`, `FlowPerformance`, `FlowAbTests`, `AbTestBreakdown`, `FlowBreakdown`, `WebsiteMessage`, `WebsiteMessagePage`, `WebsiteMessageVersionList`, `WebsiteMessageVersion`, `WebsiteMessageChecks`, `WebsiteMessageProblem`, `WebsiteMessageResults`, `WebsiteMessageAbBreakdown`, `DiscountCodeList`, `DiscountCodeListList`, `DiscountCodeUpload`, `CustomerImport`, `CustomerImportList` and their parts. Counts of 1 to 9 people, and numbers withheld so a small group can't be worked out, are `null`, with `hidden` saying why.
+- **Added:** webhook events `flow.entered`, `flow.exited`, `flow.converted`, `flow.step_failed` and `flow.action`: `event.asFlowEntry()`, `event.asFlowConversion()`, `event.asFlowStepFailure()` and `event.asFlowAction()` (`FlowEntry`, `FlowConversion`, `FlowStepFailure`, `FlowAction`), members of `event.typed()`, and `EventType.FlowEntered`, `FlowExited`, `FlowConverted`, `FlowStepFailed`, `FlowAction`. `flow.action` is what a flow's "Tell your server" step sends; the SDK never logs its `details` or `customer_id`.
+- **Added:** `KnownErrorCode` gains `flows_unavailable`, `website_messages_unavailable`, `publish_not_allowed`, `flow_not_live`, `flow_not_manual`, `flow_not_paused`, `live_flow_limit`, `not_waiting_for_approval`, `people_missing`, `period_invalid`, `period_too_long` and `too_many_codes`.
+
 ### Customers and segments
 
 - **Added:** `customers.setTags(customerId, { add, remove })` (the customer now has `tags`) and `customers.export({ customerId, filters, viewId, columns })`, which returns the Customer Trail CSV as text.
