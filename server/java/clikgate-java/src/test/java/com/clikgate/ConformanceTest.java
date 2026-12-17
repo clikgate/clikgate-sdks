@@ -582,40 +582,63 @@ class ConformanceTest {
         .sort(str(q, q, "sort"));
     if (q.get("limit") != null) b.limit(((Number) q.get("limit")).intValue());
     if (withCursor) b.cursor(str(q, q, "cursor"));
-    if (q.get("filters") != null) {
-      Map<String, Object> f = map(q.get("filters"));
-      CustomerFilters.Builder fb = CustomerFilters.builder();
-      for (Map.Entry<String, Object> e : f.entrySet()) {
-        Object v = e.getValue();
-        List<String> strings = new ArrayList<>();
-        for (Object o : list(v)) strings.add(String.valueOf(o));
-        String[] arr = strings.toArray(new String[0]);
-        switch (e.getKey()) {
-          case "status": fb.status(arr); break;
-          case "first_channel": fb.firstChannel(arr); break;
-          case "campaign_id": fb.campaignId(arr); break;
-          case "link_id": fb.linkId(arr); break;
-          case "partner_id": fb.partnerId(arr); break;
-          case "referrer_id": fb.referrerId(arr); break;
-          case "platform": fb.platform(arr); break;
-          case "country": fb.country(arr); break;
-          case "referred": fb.referred((Boolean) v); break;
-          case "app_installed": fb.appInstalled((Boolean) v); break;
-          case "segment_id": fb.segmentId((String) v); break;
-          case "first_seen_from": fb.firstSeenFrom((String) v); break;
-          case "first_seen_to": fb.firstSeenTo((String) v); break;
-          case "last_activity_from": fb.lastActivityFrom((String) v); break;
-          case "last_activity_to": fb.lastActivityTo((String) v); break;
-          case "payments_min": fb.paymentsMin(((Number) v).longValue()); break;
-          case "payments_max": fb.paymentsMax(((Number) v).longValue()); break;
-          case "paid_min_minor": fb.paidMinMinor(((Number) v).longValue()); break;
-          case "paid_max_minor": fb.paidMaxMinor(((Number) v).longValue()); break;
-          default: throw new IllegalStateException("runner: unknown filter " + e.getKey());
-        }
-      }
-      b.filters(fb.build());
+    if (q.get("filters") != null) b.filters(customerFilters(map(q.get("filters"))));
+    return b.build();
+  }
+
+  private static ExportCustomersParams exportQuery(Map<String, Object> q) {
+    ExportCustomersParams.Builder b = ExportCustomersParams.builder().customerId(str(q, q, "customer_id")).viewId(str(q, q, "view_id"));
+    if (q.get("filters") != null) b.filters(customerFilters(map(q.get("filters"))));
+    if (q.get("columns") != null) {
+      List<String> cols = new ArrayList<>();
+      for (Object o : list(q.get("columns"))) cols.add(String.valueOf(o));
+      b.columns(cols);
     }
     return b.build();
+  }
+
+  private static @org.jspecify.annotations.Nullable List<String> stringList(Object o) {
+    if (!(o instanceof List)) return null;
+    List<String> out = new ArrayList<>();
+    for (Object x : list(o)) out.add(x == null ? null : String.valueOf(x));
+    return out;
+  }
+
+  private static @org.jspecify.annotations.Nullable Integer intOrNull(Object o) {
+    return o == null ? null : ((Number) o).intValue();
+  }
+
+  private static CustomerFilters customerFilters(Map<String, Object> f) {
+    CustomerFilters.Builder fb = CustomerFilters.builder();
+    for (Map.Entry<String, Object> e : f.entrySet()) {
+      Object v = e.getValue();
+      List<String> strings = new ArrayList<>();
+      for (Object o : list(v)) strings.add(String.valueOf(o));
+      String[] arr = strings.toArray(new String[0]);
+      switch (e.getKey()) {
+        case "status": fb.status(arr); break;
+        case "first_channel": fb.firstChannel(arr); break;
+        case "campaign_id": fb.campaignId(arr); break;
+        case "link_id": fb.linkId(arr); break;
+        case "partner_id": fb.partnerId(arr); break;
+        case "referrer_id": fb.referrerId(arr); break;
+        case "platform": fb.platform(arr); break;
+        case "country": fb.country(arr); break;
+        case "referred": fb.referred((Boolean) v); break;
+        case "app_installed": fb.appInstalled((Boolean) v); break;
+        case "segment_id": fb.segmentId((String) v); break;
+        case "first_seen_from": fb.firstSeenFrom((String) v); break;
+        case "first_seen_to": fb.firstSeenTo((String) v); break;
+        case "last_activity_from": fb.lastActivityFrom((String) v); break;
+        case "last_activity_to": fb.lastActivityTo((String) v); break;
+        case "payments_min": fb.paymentsMin(((Number) v).longValue()); break;
+        case "payments_max": fb.paymentsMax(((Number) v).longValue()); break;
+        case "paid_min_minor": fb.paidMinMinor(((Number) v).longValue()); break;
+        case "paid_max_minor": fb.paidMaxMinor(((Number) v).longValue()); break;
+        default: throw new IllegalStateException("runner: unknown filter " + e.getKey());
+      }
+    }
+    return fb.build();
   }
 
   private static ListReferralsParams referralQuery(Map<String, Object> a, Map<String, Object> p) {
@@ -845,6 +868,7 @@ class ConformanceTest {
           String name = str(a, p, "name");
           if (name != null) b.name(name);
           if (a.get("rules") != null) b.rules(map(a.get("rules")));
+          b.kind(str(a, p, "kind"));
           return client.segments().create(b.build(), ro);
         }
       case "segments.update":
@@ -868,6 +892,24 @@ class ConformanceTest {
           Object limit = a.get("limit");
           return client.segments().membersPage(str(a, p, "id"), limit == null ? null : ((Number) limit).intValue(), str(a, p, "starting_after"));
         }
+      case "segments.add_members":
+        return client.segments().addMembers(str(a, p, "id"), stringList(a.get("customer_ids")), ro);
+      case "segments.remove_members":
+        return client.segments().removeMembers(str(a, p, "id"), stringList(a.get("customer_ids")), ro);
+      case "customers.set_tags":
+        return client.customers().setTags(str(a, p, "customer_id"), stringList(a.get("add")), stringList(a.get("remove")), ro);
+      case "customers.export":
+        return Collections.singletonMap("value", client.customers().export(exportQuery(map(a.get("params"))), ro));
+      case "question_answers.list":
+        return items(client.questionAnswers().list(str(a, p, "message_id"), str(a, p, "question_id"), intOrNull(a.get("limit"))), a.get("max_items"));
+      case "question_answers.list_page":
+        return client.questionAnswers().listPage(str(a, p, "message_id"), str(a, p, "question_id"), intOrNull(a.get("limit")), str(a, p, "starting_after"));
+      case "question_answers.lookup":
+        return client.questionAnswers().lookup(str(a, p, "customer_id"), str(a, p, "message_id"), intOrNull(a.get("limit")), ro);
+      case "question_answers.summary":
+        return client.questionAnswers().summary(str(a, p, "message_id"));
+      case "question_answers.export":
+        return Collections.singletonMap("value", client.questionAnswers().export(str(a, p, "message_id")));
       case "webhooks.typed":
         {
           com.clikgate.model.WebhookEvent ev = Webhooks.verify(bytes(a.get("raw_body")), (String) a.get("header"), (String) a.get("secret"), ((Number) a.get("tolerance")).longValue(), ((Number) a.get("now")).longValue());

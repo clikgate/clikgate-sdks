@@ -189,4 +189,53 @@ class CustomersTest {
     assertTrue(EventType.ALL.contains("inapp_message.published"));
     assertEquals(104, EventType.ALL.size());
   }
+
+  @Test
+  void tagsManualGroupsAndQuestionAnswersKeepCustomerIdsInBodiesAndReturnCsvText() throws Exception {
+    String csv = "customer_id,status\r\nCUS-1,repeat\r\n\"Ọjà, ₦\",new\r\n";
+    TypedSurfaceTest.Scripted t = new TypedSurfaceTest.Scripted()
+        .then(200, CUSTOMER.replace("\"livemode\":false}", "\"tags\":[\"vip\"],\"livemode\":false}"))
+        .then(200, csv)
+        .then(201, "{\"object\":\"segment\",\"id\":\"seg_1\",\"kind\":\"manual\",\"rules\":{}}")
+        .then(200, "{\"object\":\"group_members_change\",\"changed\":1,\"unchanged\":0,\"not_found\":0,\"size\":null,\"size_text\":\"Fewer than 10\",\"livemode\":false}")
+        .then(200, "{\"object\":\"list\",\"data\":[{\"object\":\"question_answer\",\"id\":\"qan_1\",\"option_ids\":[],\"rating\":5}],\"has_more\":false,\"next_cursor\":null}")
+        .then(200, csv);
+    Clikgate c = client(t);
+    assertEquals(Collections.singletonList("vip"), c.customers().setTags(CUSTOMER_ID, Collections.singletonList("vip"), null).getTags());
+    assertEquals(csv, c.customers().export(ExportCustomersParams.builder().columns("customer_id", "status").build()));
+    assertEquals("manual", c.segments().create(CreateSegmentParams.builder().name("Beta testers").kind("manual").build()).getKind());
+    com.clikgate.model.GroupMembersChange change = c.segments().addMembers("seg_1", Collections.singletonList(CUSTOMER_ID));
+    assertEquals(1L, change.getChanged());
+    assertNull(change.getSize());
+    assertEquals(Integer.valueOf(5), c.questionAnswers().lookup(CUSTOMER_ID).getData().get(0).getRating());
+    assertEquals(csv, c.questionAnswers().export("iam_1"));
+    for (int i = 0; i < 6; i++) assertFalse(t.requests.get(i).getUrl().contains(CUSTOMER_ID));
+    Map<String, Object> tags = t.body(0);
+    assertEquals(CUSTOMER_ID, tags.get("customer_id"));
+    assertEquals(Collections.singletonList("vip"), tags.get("add"));
+    assertFalse(tags.containsKey("remove"));
+    assertEquals(Arrays.asList("customer_id", "status"), t.body(1).get("columns"));
+    assertEquals("manual", t.body(2).get("kind"));
+    assertFalse(t.body(2).containsKey("rules"));
+    assertEquals(Collections.singletonList(CUSTOMER_ID), t.body(3).get("customer_ids"));
+    assertEquals("/v1/question-answers/export?message_id=iam_1", t.path(5));
+  }
+
+  @Test
+  void tagsManualGroupsAndQuestionAnswersLocalChecks() {
+    TypedSurfaceTest.Scripted t = new TypedSurfaceTest.Scripted();
+    Clikgate c = client(t);
+    assertEquals("customer_id", assertThrows(InvalidRequestException.class, () -> c.customers().setTags("", Collections.singletonList("vip"), null)).getParam());
+    assertEquals("rules", assertThrows(InvalidRequestException.class, () -> c.segments().create(CreateSegmentParams.builder().name("Rules without rules").build())).getParam());
+    assertEquals("customer_ids", assertThrows(InvalidRequestException.class, () -> c.segments().addMembers("seg_1", Collections.<String>emptyList())).getParam());
+    assertEquals("customer_ids", assertThrows(InvalidRequestException.class, () -> c.segments().removeMembers("seg_1", null)).getParam());
+    assertEquals("customer_ids", assertThrows(InvalidRequestException.class, () -> c.segments().addMembers("seg_1", Arrays.asList("CUS-1", null))).getParam());
+    assertEquals("segment_id", assertThrows(InvalidRequestException.class, () -> c.segments().addMembers("", Collections.singletonList("CUS-1"))).getParam());
+    assertEquals("message_id", assertThrows(InvalidRequestException.class, () -> c.questionAnswers().listPage("", null, null, null)).getParam());
+    assertEquals("message_id", assertThrows(InvalidRequestException.class, () -> c.questionAnswers().list("")).getParam());
+    assertEquals("message_id", assertThrows(InvalidRequestException.class, () -> c.questionAnswers().summary("")).getParam());
+    assertEquals("message_id", assertThrows(InvalidRequestException.class, () -> c.questionAnswers().export("")).getParam());
+    assertEquals("customer_id", assertThrows(InvalidRequestException.class, () -> c.questionAnswers().lookup("")).getParam());
+    assertTrue(t.requests.isEmpty());
+  }
 }

@@ -467,6 +467,65 @@ clikgate.segments().delete(segment.getId());
   your organisation, and `segment_limit_reached`; `NotFoundException` with `customer_not_found`; `ConflictException`
   with `segment_in_use`.
 
+### Tags, manual groups and exports
+
+```java
+Customer tagged = clikgate.customers().setTags(user.getId(), Arrays.asList("vip"), Arrays.asList("trial"));   // tagged.getTags()
+
+Segment group = clikgate.segments().create(CreateSegmentParams.builder().name("Beta testers").kind("manual").build());   // no rules
+GroupMembersChange change = clikgate.segments().addMembers(group.getId(), Arrays.asList(user.getId(), other.getId()));   // up to 1000 IDs
+System.out.println(change.getChanged() + " " + change.getUnchanged() + " " + change.getNotFound() + " " + change.getSizeText());
+clikgate.segments().removeMembers(group.getId(), Arrays.asList(user.getId()));
+
+String csv = clikgate.customers().export(ExportCustomersParams.builder()
+    .viewId("ctv_01J…")
+    .filters(CustomerFilters.builder().status("repeat").build())
+    .columns("customer_id", "status", "paid_so_far_minor", "currency")
+    .build());
+Files.write(Paths.get("repeat-customers.csv"), csv.getBytes(StandardCharsets.UTF_8));
+```
+
+- **Tags:** up to 50 per customer, 40 characters each (letters, digits, spaces and `-_.:`); pass null for a list you
+  don't change. The API refuses tags that look like an email address, a phone number or another contact detail
+  (`InvalidRequestException`, `tag_not_allowed`).
+- **Manual groups** (`kind("manual")`) have no rules; your server adds and removes people by customer ID. A rules
+  segment answers `ConflictException` (`not_a_manual_group`). IDs not in the Customer Trail are counted in
+  `getNotFound()`. `Segment.getKind()` is `rules` or `manual`.
+- **Exports** return the CSV text. Columns: `customer_id`, `status`, `first_channel`, `first_campaign_id`,
+  `first_link_id`, `first_partner_id`, `referred`, `referrer_id`, `first_seen_at`, `identified_at`, `app_installed`,
+  `app_platform`, `app_language`, `country`, `confirmed_payments`, `paid_so_far_minor`, `currency`,
+  `first_payment_at`, `last_payment_at`, `goals_reached`, `last_activity_at`. Every export is recorded in your
+  organisation's audit log.
+- `SegmentSummary.getLast7Days()` and `getLast30Days()`: `joined` and `left` are null when 1 to 9.
+
+## Question answers
+
+What people answered in the question blocks of your in-app messages: choices, ratings 1 to 5, short text (masked) and
+skips.
+
+```java
+for (QuestionAnswer a : clikgate.questionAnswers().list("iam_01J…", "q_size", null)) {   // newest first
+  System.out.println(a.getOptionIds() + " " + a.getRating() + " " + a.getCustomerId());
+}
+QuestionAnswerPage page = clikgate.questionAnswers().listPage("iam_01J…", null, 200, null);
+QuestionAnswerPage mine = clikgate.questionAnswers().lookup(user.getId(), "iam_01J…", null);   // one customer's answers
+
+QuestionSummary summary = clikgate.questionAnswers().summary("iam_01J…");
+for (QuestionResult q : summary.getQuestions()) {
+  System.out.println(q.getQuestionId() + " " + q.getResponsesText() + " " + q.getAverageRating());
+  for (OptionResult o : q.getOptions()) System.out.println(o.getOptionId() + ": " + o.getCountText());
+}
+String csv = clikgate.questionAnswers().export("iam_01J…");
+```
+
+- Groups of 1 to 9 people are null and shown as "Fewer than 10"; a number hidden only so that a small group can't
+  be worked out by subtraction has `isWithheld()` true ("Hidden"). Answers from people Clikgate doesn't know are
+  counted apart, as totals only (`getAnonymous()`).
+- `getText()` is masked (`[phone]`, `[email]`, `[number]`) and null when your key may not see it. The CSV's `text`
+  column is filled only for Owners and Admins.
+- Errors: `PermissionException` with `question_blocks_unavailable` while question blocks are off for your
+  organisation; `InvalidRequestException` with `private_mode` for `lookup` in private mode.
+
 ## Links and the rest of the API
 
 ```java

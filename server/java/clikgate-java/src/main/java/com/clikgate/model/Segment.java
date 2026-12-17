@@ -4,7 +4,7 @@ import java.time.Instant;
 import java.util.Map;
 import org.jspecify.annotations.Nullable;
 
-/** A segment: a named group of customers defined by rules, whose membership updates by itself. */
+/** A segment: a named group of customers defined by rules, whose membership updates by itself, or a manual group. */
 public final class Segment extends WireObject {
   public Segment(@Nullable Map<String, ?> fields) {
     super(fields);
@@ -23,7 +23,13 @@ public final class Segment extends WireObject {
     return string("description");
   }
 
-  /** {@code {match, conditions}} as the API sent it. */
+  /** {@code rules} (members follow the rules) or {@code manual} (people are added and removed by you); {@code rules} when absent. */
+  public String getKind() {
+    String kind = string("kind");
+    return kind == null ? "rules" : kind;
+  }
+
+  /** {@code {match, conditions}} as the API sent it; empty for a manual group. */
   public Map<String, @Nullable Object> getRules() {
     return mapOrEmpty("rules");
   }

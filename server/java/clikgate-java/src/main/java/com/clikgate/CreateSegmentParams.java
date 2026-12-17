@@ -10,6 +10,7 @@ import org.jspecify.annotations.Nullable;
  *
  * <pre>{@code
  * CreateSegmentParams.builder().name("Ready to buy again").rules(rules).description("First-time buyers").build();
+ * CreateSegmentParams.builder().name("Beta testers").kind("manual").build();   // a manual group: no rules
  * }</pre>
  */
 public final class CreateSegmentParams {
@@ -27,7 +28,8 @@ public final class CreateSegmentParams {
     if (!(body.get("name") instanceof String) || ((String) body.get("name")).isEmpty()) {
       throw ErrorMapper.local("invalid_argument", "name must be a non-empty string.", "name");
     }
-    if (!(body.get("rules") instanceof Map)) {
+    boolean manual = "manual".equals(body.get("kind"));
+    if (!(manual && !body.containsKey("rules")) && !(body.get("rules") instanceof Map)) {
       throw ErrorMapper.local("invalid_argument", "rules must be a map ({match, conditions}).", "rules");
     }
     return new LinkedHashMap<>(body);
@@ -45,7 +47,10 @@ public final class CreateSegmentParams {
       return this;
     }
 
-    /** {@code {"match": "all" | "any", "conditions": [...]}}, groups one level deep, up to 30 conditions. */
+    /**
+     * {@code {"match": "all" | "any", "conditions": [...]}}, groups one level deep, up to 30 conditions. Required for a
+     * rules segment; leave it out for a manual group.
+     */
     public Builder rules(@Nullable Map<String, ?> rules) {
       body.put("rules", rules == null ? null : new LinkedHashMap<String, Object>(rules));
       return this;
@@ -57,6 +62,15 @@ public final class CreateSegmentParams {
       return this;
     }
 
+    /**
+     * {@code rules} (the default: members follow the rules) or {@code manual} (a group you add people to with
+     * {@link Segments#addMembers(String, java.util.List)}).
+     */
+    public Builder kind(@Nullable String kind) {
+      body.put("kind", kind);
+      return this;
+    }
+
     public CreateSegmentParams build() {
       Map<String, @Nullable Object> out = new LinkedHashMap<>(body);
       if (out.get("description") == null) {
@@ -64,6 +78,9 @@ public final class CreateSegmentParams {
       }
       if (out.get("rules") == null) {
         out.remove("rules");
+      }
+      if (out.get("kind") == null) {
+        out.remove("kind");
       }
       return new CreateSegmentParams(out);
     }

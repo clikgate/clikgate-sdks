@@ -65,6 +65,7 @@ public final class Clikgate implements AutoCloseable {
   private final People people;
   private final Customers customers;
   private final Segments segments;
+  private final QuestionAnswers questionAnswers;
   private final Installs installs;
   private final Codes codes;
   private final ClickIds clickIds;
@@ -173,6 +174,7 @@ public final class Clikgate implements AutoCloseable {
     this.people = new People(core);
     this.customers = new Customers(core);
     this.segments = new Segments(core);
+    this.questionAnswers = new QuestionAnswers(core);
     this.installs = new Installs(core);
     this.codes = new Codes(core);
     Core c = core;
@@ -263,15 +265,23 @@ public final class Clikgate implements AutoCloseable {
 
   /**
    * The Customer Trail, by your customer ID: {@code get}, {@code list}, {@code listPage}, {@code timeline},
-   * {@code setAttributes}, {@code delete} and {@code getDeletion}.
+   * {@code setAttributes}, {@code setTags}, {@code export}, {@code delete} and {@code getDeletion}.
    */
   public Customers customers() {
     return customers;
   }
 
-  /** Segments: {@code list}, {@code get}, {@code create}, {@code update}, {@code delete}, {@code members}, {@code membersPage} and {@code summary}. */
+  /**
+   * Segments and manual groups: {@code list}, {@code get}, {@code create}, {@code update}, {@code delete},
+   * {@code members}, {@code membersPage}, {@code addMembers}, {@code removeMembers} and {@code summary}.
+   */
   public Segments segments() {
     return segments;
+  }
+
+  /** Answers to the question blocks of in-app messages: {@code list}, {@code listPage}, {@code lookup}, {@code summary} and {@code export}. */
+  public QuestionAnswers questionAnswers() {
+    return questionAnswers;
   }
 
   /** App installs: {@code getByCustomer} and {@code getByInstallation}. */

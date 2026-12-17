@@ -6,6 +6,11 @@ All notable changes to these artifacts, which are released together. The format 
 
 ### Customers and segments
 
+- **Added:** `customers().setTags(customerId, add, remove)` (`Customer.getTags()`) and `customers().export(ExportCustomersParams)`, which returns the Customer Trail CSV as text.
+- **Added:** manual groups: `CreateSegmentParams.builder().kind("manual")` (no rules), `segments().addMembers(id, customerIds)` and `segments().removeMembers(id, customerIds)`, which return a `GroupMembersChange`. `Segment.getKind()` is `rules` or `manual`.
+- **Added:** `clikgate.questionAnswers()`: `list(messageId, …)` and `listPage(messageId, questionId, limit, startingAfter)`, `lookup(customerId, …)`, `summary(messageId)` and `export(messageId)` (CSV text), with the `QuestionAnswer`, `QuestionAnswerPage`, `QuestionSummary`, `QuestionResult`, `OptionResult` and `AnonymousQuestionResult` models.
+- **Changed:** `SegmentSummary.getLast7Days()` and `getLast30Days()`: `joined` and `left` are null when 1 to 9.
+- **Changed:** the generated `api` layer follows the current public API (also `hidden` and `previous_hidden` on the ad platform comparison rows).
 - **Added:** the `Clikgate` bean carries the Customer Trail and segments of `clikgate-java` 2.2.0: `customers()` (`get`, `list`, `listPage`, `timeline`, `setAttributes`, `delete`, `getDeletion`), `segments()` (`list`, `get`, `create`, `update`, `delete`, `members`, `membersPage`, `summary`), `event.asCustomerStatusChange()` and `event.asSegmentMembership()`. Nothing changes in the auto-configuration or the properties.
 
 ### Message signing
