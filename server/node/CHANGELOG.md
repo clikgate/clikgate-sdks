@@ -3,14 +3,7 @@
 All notable changes to this package. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the package uses [semantic versioning](https://semver.org/). Deprecations are announced at least 6 months ahead, and Node versions are dropped only after their end of life.
 
 
-## [2.2.0] - unreleased
-
-### Consent before the click-ID cookie
-
-- **Changed:** a website visit without consent never gets credit for a sale, so the SDK uses the `_cg_<param>` cookie only when the visitor allowed attribution or doesn't need to. Without the new `consent` option it follows the edge rule: the cookie is used when the web script marked it with `_cg_ok=1`, or when the visitor's country (from `CF-IPCountry`, `CloudFront-Viewer-Country` or `X-Vercel-IP-Country`) is unknown or outside the EEA, the UK and Switzerland. A visitor in Nigeria, or behind a server that adds no country header, is handled exactly as before. The query parameter and the `Clikgate-Click-Id` header are not affected.
-- **Added:** an optional `consent` on `clickIds.fromRequest`, `clickIds.context` and `clickIds.persist`: `true` the cookie may be used (and `persist` also writes `_cg_ok=1`), `false` it is never read or written. `persist` now returns `true` when it wrote the cookie.
-- **Added:** a `consent` option on the Express middleware, the Fastify plugin and the Next.js `applyClikgate` / `getClickId`, a boolean or a function of the request. Without consent the add-ons neither read nor write the cookie; a click ID in the query string or the header is still exposed. New helpers `cookieAllowed`, `cookieConsented`, `edgeCountry`, `consentMarkerHeader` and the constants `CONSENT_COOKIE`, `CONSENT_COUNTRIES`.
-- **Changed:** with `"attribution": "allowed"` in the body (the web script sends it when the visitor allowed attribution or doesn't need to) the keep route also sets `_cg_ok=1`. A web script from before this change sends no statement: consent is then unknown, and the edge rule decides on the request (the `_cg_ok=1` cookie, else the visitor's country): outside the EEA, the UK and Switzerland it keeps the click ID exactly as before (no `_cg_ok`); inside them it answers `400` and sets nothing. Any other value gets `400`.
+## [2.3.0] - unreleased
 
 ### Customers and segments
 
@@ -22,6 +15,18 @@ All notable changes to this package. The format follows [Keep a Changelog](https
 - **Added:** `KnownErrorCode` gains the Customer Trail, segment, tag, export, question-block and cursor codes (`invalid_tag`, `tag_not_allowed`, `no_tags`, `too_many_tags`, `invalid_columns`, `manual_group_rules`, `not_a_manual_group`, `question_blocks_unavailable`, `tap_to_reveal_unavailable`, `invalid_cursor`, and the section 34 codes).
 - **Changed:** `SegmentSummary.last_7_days` and `last_30_days`: `joined` and `left` are `null` when 1 to 9.
 - **Changed:** the generated `api.*` layer follows the current public API (also `hidden` and `previous_hidden` on the ad platform comparison rows).
+
+## [2.2.0] - unreleased
+
+### Consent before the click-ID cookie
+
+- **Changed:** a website visit without consent never gets credit for a sale, so the SDK uses the `_cg_<param>` cookie only when the visitor allowed attribution or doesn't need to. Without the new `consent` option it follows the edge rule: the cookie is used when the web script marked it with `_cg_ok=1`, or when the visitor's country (from `CF-IPCountry`, `CloudFront-Viewer-Country` or `X-Vercel-IP-Country`) is unknown or outside the EEA, the UK and Switzerland. A visitor in Nigeria, or behind a server that adds no country header, is handled exactly as before. The query parameter and the `Clikgate-Click-Id` header are not affected.
+- **Added:** an optional `consent` on `clickIds.fromRequest`, `clickIds.context` and `clickIds.persist`: `true` the cookie may be used (and `persist` also writes `_cg_ok=1`), `false` it is never read or written. `persist` now returns `true` when it wrote the cookie.
+- **Added:** a `consent` option on the Express middleware, the Fastify plugin and the Next.js `applyClikgate` / `getClickId`, a boolean or a function of the request. Without consent the add-ons neither read nor write the cookie; a click ID in the query string or the header is still exposed. New helpers `cookieAllowed`, `cookieConsented`, `edgeCountry`, `consentMarkerHeader` and the constants `CONSENT_COOKIE`, `CONSENT_COUNTRIES`.
+- **Changed:** with `"attribution": "allowed"` in the body (the web script sends it when the visitor allowed attribution or doesn't need to) the keep route also sets `_cg_ok=1`. A web script from before this change sends no statement: consent is then unknown, and the edge rule decides on the request (the `_cg_ok=1` cookie, else the visitor's country): outside the EEA, the UK and Switzerland it keeps the click ID exactly as before (no `_cg_ok`); inside them it answers `400` and sets nothing. Any other value gets `400`.
+
+### Customers and segments
+
 - **Added:** `clikgate.customers`, the Customer Trail by your own customer ID: `get(customerId)`, `list(params)` and `listPage(params)` (filters, a saved view, sort, paging), `timeline(customerId, { before, limit })`, `setAttributes(customerId, attributes)`, `delete(customerId)` and `getDeletion(deletionId)`. Customer IDs are always sent in the request body, never in a URL, and the SDK never logs them or puts them in its own error messages.
 - **Added:** `setAttributes` takes up to 50 attributes per customer; `null` removes one. The API refuses values that look like an email address, a phone number, a BVN or NIN, a card or bank account number, and names such as `name`, `email` or `phone` (`attribute_not_allowed`).
 - **Added:** `clikgate.segments`: `list()`, `get(id)`, `create({ name, rules, description })`, `update(id, …)`, `delete(id)`, `members(id)` and `membersPage(id, …)`, and `summary(id)`.

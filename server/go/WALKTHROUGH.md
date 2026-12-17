@@ -69,7 +69,7 @@ version are in `go.mod`. This module is `github.com/clikgate/clikgate-go` and ne
 ## `version.go`
 
 ```go
-const Version = "1.0.0"
+const Version = "1.1.0"
 ```
 
 A **constant** (`const`) is a value fixed when the program is compiled. `Version` starts with a capital letter, so

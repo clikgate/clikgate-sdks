@@ -2,12 +2,7 @@
 
 All notable changes to these artifacts, which are released together. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the artifacts use [semantic versioning](https://semver.org/). Deprecations are announced at least 6 months ahead, and Java versions are dropped only after their end of life.
 
-## [2.2.0] - unreleased
-
-### Consent before the click-ID cookie
-
-- **Changed:** the click-ID filter reads and writes the `_cg_<param>` cookie only when the visitor allowed attribution or doesn't need to (see `clikgate-java` 2.2.0): by default when the web script marked it (`_cg_ok=1`) or when the visitor's country is unknown or outside the EEA, the UK and Switzerland. With `"attribution": "allowed"` in the body the `/cg/keep` route also sets `_cg_ok=1`; without it (an older web script) the visitor's country decides, as for the cookie; any other value gets `400`.
-- **Added:** the property `clikgate.cookie.consent` (`true` or `false` for every request) and the `ClikgateConsent` bean (`request -> boolean`), which decides per request and wins over the property.
+## [2.3.0] - unreleased
 
 ### Customers and segments
 
@@ -19,6 +14,16 @@ All notable changes to these artifacts, which are released together. The format 
 - **Added:** the README names the new error codes: `invalid_tag`, `tag_not_allowed`, `no_tags`, `too_many_tags`, `invalid_columns`, `manual_group_rules`, `not_a_manual_group`, `question_blocks_unavailable`, `tap_to_reveal_unavailable` and `invalid_cursor`.
 - **Changed:** `SegmentSummary.getLast7Days()` and `getLast30Days()`: `joined` and `left` are null when 1 to 9.
 - **Changed:** the generated `api` layer follows the current public API (also `hidden` and `previous_hidden` on the ad platform comparison rows).
+
+## [2.2.0] - unreleased
+
+### Consent before the click-ID cookie
+
+- **Changed:** the click-ID filter reads and writes the `_cg_<param>` cookie only when the visitor allowed attribution or doesn't need to (see `clikgate-java` 2.2.0): by default when the web script marked it (`_cg_ok=1`) or when the visitor's country is unknown or outside the EEA, the UK and Switzerland. With `"attribution": "allowed"` in the body the `/cg/keep` route also sets `_cg_ok=1`; without it (an older web script) the visitor's country decides, as for the cookie; any other value gets `400`.
+- **Added:** the property `clikgate.cookie.consent` (`true` or `false` for every request) and the `ClikgateConsent` bean (`request -> boolean`), which decides per request and wins over the property.
+
+### Customers and segments
+
 - **Added:** the `Clikgate` bean carries the Customer Trail and segments of `clikgate-java` 2.2.0: `customers()` (`get`, `list`, `listPage`, `timeline`, `setAttributes`, `delete`, `getDeletion`), `segments()` (`list`, `get`, `create`, `update`, `delete`, `members`, `membersPage`, `summary`), `event.asCustomerStatusChange()` and `event.asSegmentMembership()`. Nothing changes in the auto-configuration or the properties.
 
 ### Message signing

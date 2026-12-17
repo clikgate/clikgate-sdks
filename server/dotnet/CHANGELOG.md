@@ -3,6 +3,19 @@
 All notable changes to these packages, which are released together. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the packages use [semantic versioning](https://semver.org/). Deprecations are announced at least 6 months ahead, and .NET versions are dropped only after their end of support.
 
 
+## [2.3.0] - unreleased
+
+### Customers and segments
+
+- **Added:** `Customers.SetTagsAsync(customerId, add, remove)` (`Customer.Tags`) and `Customers.ExportAsync(ExportCustomersParams)`, which returns the Customer Trail CSV as text.
+- **Added:** manual groups: `CreateSegmentParams.Kind = "manual"` (no rules), `Segments.AddMembersAsync(id, customerIds)` and `Segments.RemoveMembersAsync(id, customerIds)`, which return a `GroupMembersChange`. `Segment.Kind` is `rules` or `manual`.
+- **Added:** `client.QuestionAnswers`: `ListAsync(messageId, …)` and `ListPageAsync(messageId, questionId, limit, startingAfter)`, `LookupAsync(customerId, …)`, `SummaryAsync(messageId)` and `ExportAsync(messageId)` (CSV text), with the `QuestionAnswer`, `QuestionAnswerPage`, `QuestionSummary`, `QuestionResult`, `OptionResult` and `AnonymousQuestionResult` models.
+- **Added:** `Customers.ListTagsAsync()` (the tags in use, `TagList` of `TagCount`), `CustomerFilters.Tag` on `ListAsync`, `ListPageAsync` and `ExportAsync`, and `ExportCustomersParams.Columns` as the generated `ExportColumn` enum (`ColumnNames` for wire strings).
+- **Added:** `QuestionAnswers.LookupAsync(customerId, …)` walks every page (an `IAsyncEnumerable`); `QuestionAnswers.LookupPageAsync(customerId, messageId, limit, startingAfter)` gives one page.
+- **Added:** the README names the new error codes: `invalid_tag`, `tag_not_allowed`, `no_tags`, `too_many_tags`, `invalid_columns`, `manual_group_rules`, `not_a_manual_group`, `question_blocks_unavailable`, `tap_to_reveal_unavailable` and `invalid_cursor`.
+- **Changed:** `SegmentSummary.Last7Days` and `Last30Days`: `joined` and `left` are null when 1 to 9.
+- **Changed:** the generated `Api` layer follows the current public API (also `hidden` and `previous_hidden` on the ad platform comparison rows).
+
 ## [2.2.0] - unreleased
 
 ### Consent before the click-ID cookie
@@ -15,14 +28,6 @@ All notable changes to these packages, which are released together. The format f
 
 ### Customers and segments
 
-- **Added:** `Customers.SetTagsAsync(customerId, add, remove)` (`Customer.Tags`) and `Customers.ExportAsync(ExportCustomersParams)`, which returns the Customer Trail CSV as text.
-- **Added:** manual groups: `CreateSegmentParams.Kind = "manual"` (no rules), `Segments.AddMembersAsync(id, customerIds)` and `Segments.RemoveMembersAsync(id, customerIds)`, which return a `GroupMembersChange`. `Segment.Kind` is `rules` or `manual`.
-- **Added:** `client.QuestionAnswers`: `ListAsync(messageId, …)` and `ListPageAsync(messageId, questionId, limit, startingAfter)`, `LookupAsync(customerId, …)`, `SummaryAsync(messageId)` and `ExportAsync(messageId)` (CSV text), with the `QuestionAnswer`, `QuestionAnswerPage`, `QuestionSummary`, `QuestionResult`, `OptionResult` and `AnonymousQuestionResult` models.
-- **Added:** `Customers.ListTagsAsync()` (the tags in use, `TagList` of `TagCount`), `CustomerFilters.Tag` on `ListAsync`, `ListPageAsync` and `ExportAsync`, and `ExportCustomersParams.Columns` as the generated `ExportColumn` enum (`ColumnNames` for wire strings).
-- **Added:** `QuestionAnswers.LookupAsync(customerId, …)` walks every page (an `IAsyncEnumerable`); `QuestionAnswers.LookupPageAsync(customerId, messageId, limit, startingAfter)` gives one page.
-- **Added:** the README names the new error codes: `invalid_tag`, `tag_not_allowed`, `no_tags`, `too_many_tags`, `invalid_columns`, `manual_group_rules`, `not_a_manual_group`, `question_blocks_unavailable`, `tap_to_reveal_unavailable` and `invalid_cursor`.
-- **Changed:** `SegmentSummary.Last7Days` and `Last30Days`: `joined` and `left` are null when 1 to 9.
-- **Changed:** the generated `Api` layer follows the current public API (also `hidden` and `previous_hidden` on the ad platform comparison rows).
 - **Added:** `client.Customers`, the Customer Trail by your own customer ID: `GetAsync(customerId)`, `ListAsync(ListCustomersParams)` and `ListPageAsync(…)` (filters with `CustomerFilters`, a saved view, sort, paging), `TimelineAsync(customerId, CustomerTimelineParams)`, `SetAttributesAsync(customerId, attributes)`, `DeleteAsync(customerId)` and `GetDeletionAsync(deletionId)`. Customer IDs are always sent in the request body, never in a URL, and the SDK never logs them or puts them in its own exception messages.
 - **Added:** `SetAttributesAsync` takes up to 50 attributes per customer; a null value removes one. The API refuses values that look like an email address, a phone number, a BVN or NIN, a card or bank account number, and names such as `name`, `email` or `phone` (`attribute_not_allowed`).
 - **Added:** `client.Segments`: `ListAsync()`, `GetAsync(id)`, `CreateAsync(CreateSegmentParams)`, `UpdateAsync(id, UpdateSegmentParams)` (only the properties you set are sent; null clears the description), `DeleteAsync(id)`, `MembersAsync(id)` and `MembersPageAsync(id, …)`, and `SummaryAsync(id)`. Both are on `IClikgateClient`, so `Clikgate.AspNetCore` gives them through DI.
