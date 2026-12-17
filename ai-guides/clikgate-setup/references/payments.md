@@ -93,7 +93,7 @@ export async function onRefund(reference: string): Promise<void> {
 - Amounts are exact decimals: Node and Go strings, Python `Decimal`, Java `BigDecimal`, .NET `decimal`. Never use floats.
 - Refunds: call it again with `status: 'refunded'` and the refunded amount.
 - In private mode the helpers still work: every field they send is allowed.
-- Python `payments.from_paystack(verified, goal="order_paid")`, PHP `$clikgate->payments->fromPaystack($verified, ['goal' => 'order_paid'])`, Java `clikgate.payments().fromPaystack(verified, ...)`, .NET `await clikgate.Payments.FromPaystackAsync(verified, ...)`. For a language without a Clikgate SDK ([server-sdks.md](server-sdks.md)), call the HTTP API: `POST https://api.clikgate.com/v1/payments/confirmations` with an API key and the body `{"provider", "reference", "status", "amount" (decimal string), "currency", "occurred_at"?, "click_id"?, "goal"?}`. Send only those fields.
+- Go `client.Payments.FromPaystack(ctx, verified, clikgate.PaymentHelperOptions{Goal: "order_paid"})`, Python `payments.from_paystack(verified, goal="order_paid")`, PHP `$clikgate->payments->fromPaystack($verified, ['goal' => 'order_paid'])`, Java `clikgate.payments().fromPaystack(verified, ...)`, .NET `await clikgate.Payments.FromPaystackAsync(verified, ...)`. For a language without a Clikgate SDK ([server-sdks.md](server-sdks.md)), call the HTTP API: `POST https://api.clikgate.com/v1/payments/confirmations` with an API key and the body `{"provider", "reference", "status", "amount" (decimal string), "currency", "occurred_at"?, "click_id"?, "goal"?}`. Send only those fields.
 
 ## What the user checks
 
