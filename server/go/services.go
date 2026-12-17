@@ -45,5 +45,8 @@ type CustomersService struct{ c *Client }
 // SegmentsService manages segments (client.Segments).
 type SegmentsService struct{ c *Client }
 
+// QuestionAnswersService reads the answers to the question blocks of in-app messages (client.QuestionAnswers).
+type QuestionAnswersService struct{ c *Client }
+
 // WebhooksService verifies webhooks with the client's clock (client.Webhooks).
 type WebhooksService struct{ c *Client }

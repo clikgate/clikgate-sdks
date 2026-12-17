@@ -31,6 +31,8 @@ type CustomerFilters struct {
 	Platform     []string
 	Referred     *bool
 	AppInstalled *bool
+	// Tag keeps the customers with any of these tags (up to 20, compared without case).
+	Tag []string
 	// SegmentID keeps the customers in this segment now (seg_…).
 	SegmentID        string
 	FirstSeenFrom    string
@@ -53,7 +55,7 @@ func (f *CustomerFilters) wire() map[string]any {
 		values []string
 	}{
 		{"status", f.Status}, {"first_channel", f.FirstChannel}, {"campaign_id", f.CampaignID}, {"link_id", f.LinkID},
-		{"partner_id", f.PartnerID}, {"referrer_id", f.ReferrerID}, {"country", f.Country}, {"platform", f.Platform},
+		{"partner_id", f.PartnerID}, {"referrer_id", f.ReferrerID}, {"country", f.Country}, {"platform", f.Platform}, {"tag", f.Tag},
 	}
 	for _, l := range lists {
 		if l.values != nil {
@@ -252,6 +254,98 @@ func (s *CustomersService) Delete(ctx context.Context, customerID string, reqOpt
 	return callModel[CustomerDeletion](ctx, s.c, call, reqOpts)
 }
 
+// CustomerTagsParams are the tags to add and remove with Customers.SetTags. A nil list is not sent.
+type CustomerTagsParams struct {
+	// Add is up to 20 tags; up to 40 characters each (letters, digits, spaces and -_.:).
+	Add []string
+	// Remove is up to 20 tags.
+	Remove []string
+}
+
+// SetTags adds and removes a customer's tags in one call (up to 50 per customer) and returns the customer with
+// its Tags. The API refuses (an InvalidRequestError, tag_not_allowed) tags that look like an email address, a phone
+// number or another contact detail. Never store names or contact details as tags.
+//
+//	customer, err := client.Customers.SetTags(ctx, user.ID, clikgate.CustomerTagsParams{
+//		Add:    []string{"vip"},
+//		Remove: []string{"trial"},
+//	})
+func (s *CustomersService) SetTags(ctx context.Context, customerID string, tags CustomerTagsParams, reqOpts ...RequestOption) (*Customer, error) {
+	body := map[string]any{}
+	if tags.Add != nil {
+		body["add"] = tags.Add
+	}
+	if tags.Remove != nil {
+		body["remove"] = tags.Remove
+	}
+	call, err := s.customerCall("/v1/customers/tags", customerID, body)
+	if err != nil {
+		return nil, err
+	}
+	return callModel[Customer](ctx, s.c, call, reqOpts)
+}
+
+// CustomerExportParams are the fields of Customers.Export: the list as the Customer Trail shows it. A field left
+// at its zero value is not sent.
+type CustomerExportParams struct {
+	// CustomerID finds one customer by your customer ID (an exact match). Sent in the body.
+	CustomerID string
+	// Filters apply on top of the saved view's filters.
+	Filters *CustomerFilters
+	// ViewID starts from a saved view (ctv_…).
+	ViewID string
+	// Columns are 1 to 30 columns, in order (nil: customer_id, status, first_channel, confirmed_payments,
+	// paid_so_far_minor, currency). The ExportColumn constants are generated from the API's column list;
+	// ExportColumn("…") sends any other wire value as given.
+	Columns []ExportColumn
+}
+
+// ListTags gives the tags your customers have, most used first (up to 200), with how many customers have each
+// (nil when fewer than 10). No customer IDs. Find the customers with a tag with CustomerFilters.Tag.
+//
+//	tags, err := client.Customers.ListTags(ctx)
+//	if err == nil {
+//		for _, t := range tags.Data {
+//			fmt.Println(t.Tag, t.CustomersText)
+//		}
+//	}
+func (s *CustomersService) ListTags(ctx context.Context, reqOpts ...RequestOption) (*TagList, error) {
+	return callModel[TagList](ctx, s.c, &api.Call{Method: "GET", Path: "/v1/customers/tags"}, reqOpts)
+}
+
+// Export gives the Customer Trail as a CSV file: a saved view's filters with Filters on top, the customer ID
+// search if any, and the columns in order. It returns the file's text. Every export is recorded in your
+// organisation's audit log (never the customer ID).
+//
+//	csv, err := client.Customers.Export(ctx, clikgate.CustomerExportParams{
+//		Filters: &clikgate.CustomerFilters{Status: []string{"repeat"}},
+//		Columns: []clikgate.ExportColumn{clikgate.ExportColumnCustomerId, clikgate.ExportColumnStatus, clikgate.ExportColumnPaidSoFarMinor},
+//	})
+//	if err == nil {
+//		os.WriteFile("repeat-customers.csv", []byte(csv), 0o600)
+//	}
+func (s *CustomersService) Export(ctx context.Context, params CustomerExportParams, reqOpts ...RequestOption) (string, error) {
+	body := map[string]any{}
+	setString(body, "customer_id", params.CustomerID)
+	if params.Filters != nil {
+		body["filters"] = params.Filters.wire()
+	}
+	setString(body, "view_id", params.ViewID)
+	if params.Columns != nil {
+		body["columns"] = params.Columns
+	}
+	return csvCall(ctx, s.c, &api.Call{Method: "POST", Path: "/v1/customers/export", Body: body}, reqOpts)
+}
+
+// csvCall sends a call whose answer is a CSV file and returns its text (UTF-8).
+func csvCall(ctx context.Context, c *Client, call *api.Call, reqOpts []RequestOption) (string, error) {
+	res, err := c.do(ctx, call, reqOpts)
+	if err != nil {
+		return "", err
+	}
+	return string(res.Body), nil
+}
+
 // GetDeletion fetches a deletion's confirmation record.
 //
 //	deletion, err := client.Customers.GetDeletion(ctx, "ctd_…")
@@ -262,15 +356,25 @@ func (s *CustomersService) GetDeletion(ctx context.Context, deletionID string, r
 	return callModel[CustomerDeletion](ctx, s.c, &api.Call{Method: "GET", Path: "/v1/customer-deletions/" + pathSegment(deletionID)}, reqOpts)
 }
 
-// SegmentCreateParams are the fields of Segments.Create. Name and Rules are required.
+// The kinds of segment (SegmentCreateParams.Kind, Segment.Kind).
+const (
+	// SegmentKindRules: members follow the rules (the default).
+	SegmentKindRules = "rules"
+	// SegmentKindManual: a group your server adds people to and removes them from (Segments.AddMembers).
+	SegmentKindManual = "manual"
+)
+
+// SegmentCreateParams are the fields of Segments.Create. Name is required; Rules too, unless Kind is manual.
 type SegmentCreateParams struct {
 	// Name is up to 80 characters.
 	Name string
 	// Rules is {"match": "all" | "any", "conditions": [...]}, groups one level deep, up to 30 conditions. It is
-	// sent as given.
+	// sent as given. Leave it nil for a manual group.
 	Rules map[string]any
 	// Description is up to 300 characters ("" for none).
 	Description string
+	// Kind is SegmentKindRules or SegmentKindManual ("": not sent, a rules segment).
+	Kind string
 }
 
 // SegmentUpdateParams are the fields of Segments.Update: only the fields set are changed.
@@ -322,7 +426,10 @@ func (s *SegmentsService) Get(ctx context.Context, segmentID string, reqOpts ...
 	return callModel[Segment](ctx, s.c, &api.Call{Method: "GET", Path: path}, reqOpts)
 }
 
-// Create makes a segment from rules. It is counted at once (or in the background for very large audiences).
+// Create makes a segment from rules, or a manual group (Kind SegmentKindManual, no rules) that you add people
+// to. A rules segment is counted at once (or in the background for very large audiences).
+//
+//	group, err := client.Segments.Create(ctx, clikgate.SegmentCreateParams{Name: "Beta testers", Kind: clikgate.SegmentKindManual})
 //
 //	segment, err := client.Segments.Create(ctx, clikgate.SegmentCreateParams{
 //		Name: "Ready to buy again",
@@ -335,11 +442,15 @@ func (s *SegmentsService) Create(ctx context.Context, params SegmentCreateParams
 	if params.Name == "" {
 		return nil, localError("invalid_argument", "name must be a non-empty string.", "name")
 	}
-	if params.Rules == nil {
+	if params.Rules == nil && params.Kind != SegmentKindManual {
 		return nil, localError("invalid_argument", "rules must be a map ({match, conditions}).", "rules")
 	}
-	body := map[string]any{"name": params.Name, "rules": params.Rules}
+	body := map[string]any{"name": params.Name}
+	if params.Rules != nil {
+		body["rules"] = params.Rules
+	}
 	setString(body, "description", params.Description)
+	setString(body, "kind", params.Kind)
 	return callModel[Segment](ctx, s.c, &api.Call{Method: "POST", Path: "/v1/segments", Body: body}, reqOpts)
 }
 
@@ -419,6 +530,45 @@ func (s *SegmentsService) Members(segmentID string, opts SegmentMembersOptions, 
 		}
 		return page.Data, page.HasMore, page.NextCursor, nil
 	})
+}
+
+// customerIDsBody is {"customer_ids": [...]}, or a local error for an empty list.
+func customerIDsBody(customerIDs []string) (map[string]any, error) {
+	if len(customerIDs) == 0 {
+		return nil, localError("invalid_argument", "customer_ids must be a non-empty list of customer IDs.", "customer_ids")
+	}
+	return map[string]any{"customer_ids": customerIDs}, nil
+}
+
+// changeMembers posts customer IDs to a manual group's members path.
+func (s *SegmentsService) changeMembers(ctx context.Context, segmentID, suffix string, customerIDs []string, reqOpts []RequestOption) (*GroupMembersChange, error) {
+	path, err := segmentPath(segmentID)
+	if err != nil {
+		return nil, err
+	}
+	body, err := customerIDsBody(customerIDs)
+	if err != nil {
+		return nil, err
+	}
+	return callModel[GroupMembersChange](ctx, s.c, &api.Call{Method: "POST", Path: path + suffix, Body: body}, reqOpts)
+}
+
+// AddMembers adds people to a manual group by your own customer IDs (1 to 1000 per call). IDs not in the Customer
+// Trail are counted in NotFound. A rules segment answers a ConflictError (not_a_manual_group).
+//
+//	change, err := client.Segments.AddMembers(ctx, "seg_…", []string{user.ID})
+//	if err == nil {
+//		fmt.Println(change.Changed, change.NotFound, change.SizeText)
+//	}
+func (s *SegmentsService) AddMembers(ctx context.Context, segmentID string, customerIDs []string, reqOpts ...RequestOption) (*GroupMembersChange, error) {
+	return s.changeMembers(ctx, segmentID, "/members", customerIDs, reqOpts)
+}
+
+// RemoveMembers removes people from a manual group by your own customer IDs (1 to 1000 per call).
+//
+//	change, err := client.Segments.RemoveMembers(ctx, "seg_…", []string{user.ID})
+func (s *SegmentsService) RemoveMembers(ctx context.Context, segmentID string, customerIDs []string, reqOpts ...RequestOption) (*GroupMembersChange, error) {
+	return s.changeMembers(ctx, segmentID, "/members/remove", customerIDs, reqOpts)
 }
 
 // Summary fetches a segment's page: size history, who joined and left in the last 7 and 30 days, sample members

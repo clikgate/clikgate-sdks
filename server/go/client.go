@@ -51,8 +51,10 @@ type Client struct {
 	Codes *CodesService
 	// Customers is the Customer Trail, by your own customer ID.
 	Customers *CustomersService
-	// Segments manages segments of your customers.
+	// Segments manages segments and manual groups of your customers.
 	Segments *SegmentsService
+	// QuestionAnswers reads the answers to the question blocks of your in-app messages.
+	QuestionAnswers *QuestionAnswersService
 	// Webhooks verifies webhooks with this client's clock (the package-level VerifyWebhook needs no client).
 	Webhooks *WebhooksService
 	// API is every API-key operation, generated from Clikgate's OpenAPI document ("advanced").
@@ -246,6 +248,7 @@ func New(opts ...Option) (*Client, error) {
 	c.Codes = &CodesService{c: c}
 	c.Customers = &CustomersService{c: c}
 	c.Segments = &SegmentsService{c: c}
+	c.QuestionAnswers = &QuestionAnswersService{c: c}
 	c.Webhooks = &WebhooksService{c: c}
 	c.API = api.NewClient(c.req)
 

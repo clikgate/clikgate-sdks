@@ -236,6 +236,8 @@ func TestConformanceCases(t *testing.T) {
 		t.Fatal("no case files")
 	}
 	ran, skipped := 0, 0
+	// CLIKGATE_CONFORMANCE_FILTER runs only the cases whose ID contains it (a quick local check).
+	filter := os.Getenv("CLIKGATE_CONFORMANCE_FILTER")
 	for _, file := range files {
 		data, err := os.ReadFile(file)
 		if err != nil {
@@ -248,6 +250,9 @@ func TestConformanceCases(t *testing.T) {
 			t.Fatalf("parse %s", file)
 		}
 		for _, c := range doc.Cases {
+			if filter != "" && !strings.Contains(c.ID, filter) {
+				continue
+			}
 			if !runnable(c) {
 				skipped++
 				continue
@@ -266,7 +271,7 @@ func TestConformanceCases(t *testing.T) {
 			}
 		}
 	}
-	if ran < 250 {
+	if filter == "" && ran < 250 {
 		t.Errorf("only %d cases ran", ran)
 	}
 	t.Logf("conformance cases run in-package: %d (skipped: %d, other areas or not expressible in Go)", ran, skipped)

@@ -1990,6 +1990,7 @@ bodies only, never in a path or a query string, and the SDKs never log them (sec
 | Laravel | `Clikgate::segments()->addMembers($groupId, [$user->id])`, `Clikgate::questionAnswers()->summary($messageId)` |
 | Java | `clikgate.segments().addMembers(groupId, List.of(user.getId()))`, `clikgate.questionAnswers().summary(messageId)` |
 | .NET | `await clikgate.Segments.AddMembersAsync(groupId, new[] { user.Id })`, `await clikgate.QuestionAnswers.SummaryAsync(messageId)` |
+| Go | `client.Segments.AddMembers(ctx, groupID, []string{user.ID})`, `client.QuestionAnswers.Summary(ctx, messageID)` |
 
 - **Tags:** `customers.set_tags` adds and removes tags in one call (up to 20 each per call, up to 50 per customer, up to
   40 characters each: letters, digits, spaces and `-_.:`). Unset lists are omitted. The answer is the customer, with

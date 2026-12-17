@@ -386,7 +386,7 @@ func (r *caseRun) peopleStep(ctx context.Context, call string, a map[string]any)
 	case "segments.create":
 		rules, _ := a["rules"].(map[string]any)
 		result, err = model(c.Segments.Create(ctx, clikgate.SegmentCreateParams{Name: str(a, "name"), Rules: rules,
-			Description: str(a, "description")}, ro...))
+			Description: str(a, "description"), Kind: str(a, "kind")}, ro...))
 	case "segments.update":
 		p := clikgate.SegmentUpdateParams{Name: str(a, "name"), Description: str(a, "description")}
 		// A null description is an explicit "clear the description", sent as null.
@@ -404,6 +404,48 @@ func (r *caseRun) peopleStep(ctx context.Context, call string, a map[string]any)
 			clikgate.SegmentMembersOptions{Limit: intArg(a, "limit"), StartingAfter: str(a, "starting_after")}, ro...))
 	case "segments.summary":
 		result, err = model(c.Segments.Summary(ctx, str(a, "id"), ro...))
+	case "segments.add_members":
+		result, err = model(c.Segments.AddMembers(ctx, str(a, "id"), stringList(a["customer_ids"]), ro...))
+	case "segments.remove_members":
+		result, err = model(c.Segments.RemoveMembers(ctx, str(a, "id"), stringList(a["customer_ids"]), ro...))
+	case "customers.set_tags":
+		result, err = model(c.Customers.SetTags(ctx, str(a, "customer_id"),
+			clikgate.CustomerTagsParams{Add: stringList(a["add"]), Remove: stringList(a["remove"])}, ro...))
+	case "customers.export":
+		q := paramsMap(a)
+		p := clikgate.CustomerExportParams{CustomerID: str(q, "customer_id"), ViewID: str(q, "view_id"), Columns: exportColumns(q["columns"])}
+		if f, ok := q["filters"].(map[string]any); ok {
+			filters, ferr := customerFiltersArg(f)
+			if ferr != nil {
+				return nil, ferr, true
+			}
+			p.Filters = filters
+		}
+		var text string
+		if text, err = c.Customers.Export(ctx, p, ro...); err == nil {
+			result = map[string]any{"value": text}
+		}
+	case "question_answers.list":
+		result, err = items(ctx, c.QuestionAnswers.List(str(a, "message_id"),
+			clikgate.QuestionAnswerListOptions{QuestionID: str(a, "question_id"), Limit: intArg(a, "limit")}, ro...), a)
+	case "question_answers.list_page":
+		result, err = model(c.QuestionAnswers.ListPage(ctx, str(a, "message_id"), clikgate.QuestionAnswerListOptions{
+			QuestionID: str(a, "question_id"), Limit: intArg(a, "limit"), StartingAfter: str(a, "starting_after")}, ro...))
+	case "question_answers.lookup":
+		result, err = items(ctx, c.QuestionAnswers.Lookup(str(a, "customer_id"),
+			clikgate.QuestionAnswerLookupOptions{MessageID: str(a, "message_id"), Limit: intArg(a, "limit")}, ro...), a)
+	case "question_answers.lookup_page":
+		result, err = model(c.QuestionAnswers.LookupPage(ctx, str(a, "customer_id"), clikgate.QuestionAnswerLookupOptions{
+			MessageID: str(a, "message_id"), Limit: intArg(a, "limit"), StartingAfter: str(a, "starting_after")}, ro...))
+	case "customers.list_tags":
+		result, err = model(c.Customers.ListTags(ctx, ro...))
+	case "question_answers.summary":
+		result, err = model(c.QuestionAnswers.Summary(ctx, str(a, "message_id"), ro...))
+	case "question_answers.export":
+		var text string
+		if text, err = c.QuestionAnswers.Export(ctx, str(a, "message_id"), ro...); err == nil {
+			result = map[string]any{"value": text}
+		}
 	default:
 		handled = false
 	}
@@ -437,7 +479,7 @@ func customerFiltersArg(f map[string]any) (*clikgate.CustomerFilters, error) {
 	lists := map[string]*[]string{
 		"status": &out.Status, "first_channel": &out.FirstChannel, "campaign_id": &out.CampaignID,
 		"link_id": &out.LinkID, "partner_id": &out.PartnerID, "referrer_id": &out.ReferrerID,
-		"country": &out.Country, "platform": &out.Platform,
+		"country": &out.Country, "platform": &out.Platform, "tag": &out.Tag,
 	}
 	texts := map[string]*string{
 		"segment_id": &out.SegmentID, "first_seen_from": &out.FirstSeenFrom, "first_seen_to": &out.FirstSeenTo,

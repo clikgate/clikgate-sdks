@@ -94,6 +94,31 @@ var ErrStillRunning error = codeSentinel("still_running")
 // ErrClientClosed is the error of a goal given to a client that was closed.
 var ErrClientClosed error = codeSentinel("client_closed")
 
+// Codes the API answers for customer tags, groups, exports and question answers. Each matches any *Error with that
+// code: errors.Is(err, ErrTooManyTags). The class (Kind) still says how to handle it.
+var (
+	// ErrInvalidTag: a malformed tag in SetTags or the Tag filter.
+	ErrInvalidTag error = codeSentinel("invalid_tag")
+	// ErrTagNotAllowed: a tag that looks like a contact detail.
+	ErrTagNotAllowed error = codeSentinel("tag_not_allowed")
+	// ErrNoTags: a SetTags call with nothing to add or remove.
+	ErrNoTags error = codeSentinel("no_tags")
+	// ErrTooManyTags: more than 50 tags on the customer.
+	ErrTooManyTags error = codeSentinel("too_many_tags")
+	// ErrInvalidColumns: an export column that isn't an ExportColumn, or one listed twice.
+	ErrInvalidColumns error = codeSentinel("invalid_columns")
+	// ErrManualGroupRules: rules sent for a manual group.
+	ErrManualGroupRules error = codeSentinel("manual_group_rules")
+	// ErrNotAManualGroup: AddMembers or RemoveMembers on a rules segment.
+	ErrNotAManualGroup error = codeSentinel("not_a_manual_group")
+	// ErrQuestionBlocksUnavailable: question blocks are off for your organisation.
+	ErrQuestionBlocksUnavailable error = codeSentinel("question_blocks_unavailable")
+	// ErrTapToRevealUnavailable: the Reveal block is off for your organisation.
+	ErrTapToRevealUnavailable error = codeSentinel("tap_to_reveal_unavailable")
+	// ErrInvalidCursor: a StartingAfter cursor the API can't read.
+	ErrInvalidCursor error = codeSentinel("invalid_cursor")
+)
+
 // Error is every error the SDK returns for a Clikgate call. Read its fields with errors.As:
 //
 //	var e *clikgate.Error
