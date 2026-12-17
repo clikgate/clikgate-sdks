@@ -105,6 +105,32 @@ public abstract record WireRecord
         return o;
     }
 
+    /// <summary>One whole-number field as an <see cref="int"/> (null when absent, null or out of range).</summary>
+    protected int? Int(string key) => Long(key) is long l && l >= int.MinValue && l <= int.MaxValue ? (int)l : null;
+
+    /// <summary>A map of strings (e.g. <c>hidden</c>: field name to <c>fewer_than_10</c> or <c>withheld</c>); empty when absent.</summary>
+    protected IReadOnlyDictionary<string, string> Texts(string key)
+    {
+        var o = new Dictionary<string, string>(StringComparer.Ordinal);
+        if (Raw[key] is JsonObject m)
+        {
+            foreach (var kv in m)
+            {
+                if (Json.Str(kv.Value) is string s)
+                {
+                    o[kv.Key] = s;
+                }
+            }
+        }
+        return o;
+    }
+
+    /// <summary>A nested JSON object as sent, or null.</summary>
+    protected JsonObject? Map(string key) => Raw[key] as JsonObject;
+
+    /// <summary>A list of JSON objects as sent.</summary>
+    protected IReadOnlyList<JsonObject> Maps(string key) => (Raw[key] as JsonArray ?? []).OfType<JsonObject>().ToList();
+
     /// <inheritdoc/>
     public virtual bool Equals(WireRecord? other) => other is not null && other.GetType() == GetType() && JsonNode.DeepEquals(Raw, other.Raw);
 

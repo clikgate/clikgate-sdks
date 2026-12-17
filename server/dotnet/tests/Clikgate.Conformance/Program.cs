@@ -428,8 +428,186 @@ internal static class Program
         "already_referred" => ev.AsAlreadyReferred(),
         "customer_status_change" => ev.AsCustomerStatusChange(),
         "segment_membership" => ev.AsSegmentMembership(),
+        "flow_entry" => ev.AsFlowEntry(),
+        "flow_conversion" => ev.AsFlowConversion(),
+        "flow_step_failure" => ev.AsFlowStepFailure(),
         _ => throw new InvalidOperationException("runner: unknown accessor " + accessor),
     };
+
+    private static int? IntOf(Dictionary<string, object?> f, string key) => f.TryGetValue(key, out var v) && v is long l ? (int)l : null;
+
+    private static IReadOnlyDictionary<string, object?>? MapOf(Dictionary<string, object?> f, string key) => f.TryGetValue(key, out var v) ? v as Dictionary<string, object?> : null;
+
+    private static object? MaxItems(Dictionary<string, object?> a) => a.TryGetValue("max_items", out var m) ? m : null;
+
+    private static ReportPeriod Period(Dictionary<string, object?> p) => new() { From = Str(p, "from"), To = Str(p, "to") };
+
+    private static ListFlowsParams FlowList(Dictionary<string, object?> p) => new()
+    {
+        Status = Str(p, "status"),
+        Q = Str(p, "q"),
+        From = Str(p, "from"),
+        To = Str(p, "to"),
+        Limit = IntOf(p, "limit"),
+        StartingAfter = Str(p, "starting_after"),
+        EndingBefore = Str(p, "ending_before"),
+    };
+
+    private static ListWebsiteMessagesParams MessageList(Dictionary<string, object?> p) => new()
+    {
+        Status = Str(p, "status"),
+        Limit = IntOf(p, "limit"),
+        StartingAfter = Str(p, "starting_after"),
+        EndingBefore = Str(p, "ending_before"),
+    };
+
+    // `with` on the base type keeps the runtime type (a CreateWebsiteMessageParams stays one)
+    private static UpdateWebsiteMessageParams MessageFields(UpdateWebsiteMessageParams m, Dictionary<string, object?> p) => m with
+        {
+            Name = Str(p, "name"),
+            Format = Str(p, "format"),
+            PlaceKey = Str(p, "place_key"),
+            Content = MapOf(p, "content"),
+            Translations = MapOf(p, "translations"),
+            DefaultLanguage = Str(p, "default_language"),
+            PlaceholderFallbacks = MapOf(p, "placeholder_fallbacks"),
+            Trigger = MapOf(p, "trigger"),
+            Audience = MapOf(p, "audience"),
+            Schedule = MapOf(p, "schedule"),
+            Limits = MapOf(p, "limits"),
+            Experiment = MapOf(p, "experiment"),
+            ShowOnCheckout = p.TryGetValue("show_on_checkout", out var sc) ? sc as bool? : null,
+            Domains = Strings(p, "domains"),
+        };
+
+    private static ImportRow ImportRowOf(Dictionary<string, object?> r) => new(Str(r, "customer_id")!)
+    {
+        CustomerSince = r.TryGetValue("customer_since", out var cs) ? cs : null,
+        Attributes = MapOf(r, "attributes"),
+        Payments = r.TryGetValue("payments", out var pv) && pv is List<object?> pays
+            ? pays.Select(Map).Select(x => new ImportPayment(Long(x, "amount_minor") ?? 0, Str(x, "currency")!, x.TryGetValue("paid_at", out var at) ? at! : null!)).ToList()
+            : null,
+    };
+
+    private static async Task<object?> FlowStepAsync(ClikgateClient client, string call, Dictionary<string, object?> a, Dictionary<string, object?> p, RequestOptions? ro)
+    {
+        var flows = client.Flows;
+        var web = client.WebsiteMessages;
+        string Flow() => Str(a, "flow_id")!;
+        string Msg() => Str(a, "message_id")!;
+        switch (call)
+        {
+            case "flows.list":
+                return await ItemsAsync(flows.ListAsync(FlowList(p)), MaxItems(a)).ConfigureAwait(false);
+            case "flows.list_page":
+                return await flows.ListPageAsync(FlowList(p)).ConfigureAwait(false);
+            case "flows.get":
+                return await flows.GetAsync(Flow()).ConfigureAwait(false);
+            case "flows.create":
+                return await flows.CreateAsync(new CreateFlowParams { Name = Str(p, "name") ?? string.Empty, Description = Str(p, "description"), Definition = MapOf(p, "definition"), TemplateKey = Str(p, "template_key") }, ro).ConfigureAwait(false);
+            case "flows.update":
+                return await flows.UpdateAsync(Flow(), new UpdateFlowParams { Name = Str(p, "name"), Description = Str(p, "description"), Definition = MapOf(p, "definition"), Canvas = MapOf(p, "canvas") }, ro).ConfigureAwait(false);
+            case "flows.archive":
+                return await flows.ArchiveAsync(Flow()).ConfigureAwait(false);
+            case "flows.check":
+                return await flows.CheckAsync(Flow(), new PublishFlowParams { MovePolicy = Str(p, "move_policy"), Note = Str(p, "note") }, ro).ConfigureAwait(false);
+            case "flows.publish":
+                return await flows.PublishAsync(Flow(), new PublishFlowParams { MovePolicy = Str(p, "move_policy"), Note = Str(p, "note") }, ro).ConfigureAwait(false);
+            case "flows.approve":
+                return await flows.ApproveAsync(Flow(), ro).ConfigureAwait(false);
+            case "flows.reject":
+                return await flows.RejectAsync(Flow(), Str(a, "reason")!, ro).ConfigureAwait(false);
+            case "flows.pause":
+                return await flows.PauseAsync(Flow(), ro).ConfigureAwait(false);
+            case "flows.resume":
+                return await flows.ResumeAsync(Flow(), ro).ConfigureAwait(false);
+            case "flows.duplicate":
+                return await flows.DuplicateAsync(Flow(), ro).ConfigureAwait(false);
+            case "flows.versions":
+                return await flows.VersionsAsync(Flow()).ConfigureAwait(false);
+            case "flows.get_version":
+                return await flows.GetVersionAsync(Flow(), Str(a, "version_id")!).ConfigureAwait(false);
+            case "flows.restore_version":
+                return await flows.RestoreVersionAsync(Flow(), Str(a, "version_id")!, ro).ConfigureAwait(false);
+            case "flows.add_people":
+                return await flows.AddPeopleAsync(Flow(), Strings(a, "customer_ids")!, ro).ConfigureAwait(false);
+            case "flows.add_segment":
+                return await flows.AddSegmentAsync(Flow(), Str(a, "segment_id")!, ro).ConfigureAwait(false);
+            case "flows.remove_people":
+                return await flows.RemovePeopleAsync(Flow(), Strings(a, "customer_ids")!, ro).ConfigureAwait(false);
+            case "flows.remove_everyone":
+                return await flows.RemoveEveryoneAsync(Flow(), ro).ConfigureAwait(false);
+            case "flows.results":
+                return await flows.ResultsAsync(Flow(), new FlowReportParams { VersionId = Str(p, "version_id"), From = Str(p, "from"), To = Str(p, "to") }).ConfigureAwait(false);
+            case "flows.performance":
+                return await flows.PerformanceAsync(Flow(), new FlowReportParams { VersionId = Str(p, "version_id"), From = Str(p, "from"), To = Str(p, "to") }).ConfigureAwait(false);
+            case "flows.ab_tests":
+                return await flows.AbTestsAsync(Flow(), Period(p)).ConfigureAwait(false);
+            case "flows.ab_test_breakdown":
+                return await flows.AbTestBreakdownAsync(Flow(), Str(a, "step_id")!, Str(a, "category")!).ConfigureAwait(false);
+            case "flows.pick_ab_test_winner":
+                return await flows.PickAbTestWinnerAsync(Flow(), Str(a, "step_id")!, Str(a, "path_key")!, ro).ConfigureAwait(false);
+            case "flows.breakdown":
+                return await flows.BreakdownAsync(Flow(), Str(a, "category")!, Period(p)).ConfigureAwait(false);
+            case "flows.export":
+                return new Dictionary<string, object?> { ["value"] = await flows.ExportAsync(Flow(), new FlowExportParams { Report = Str(p, "report"), From = Str(p, "from"), To = Str(p, "to") }).ConfigureAwait(false) };
+            case "website_messages.list":
+                return await ItemsAsync(web.ListAsync(MessageList(p)), MaxItems(a)).ConfigureAwait(false);
+            case "website_messages.list_page":
+                return await web.ListPageAsync(MessageList(p)).ConfigureAwait(false);
+            case "website_messages.get":
+                return await web.GetAsync(Msg()).ConfigureAwait(false);
+            case "website_messages.create":
+                return await web.CreateAsync((CreateWebsiteMessageParams)MessageFields(new CreateWebsiteMessageParams { TemplateId = Str(p, "template_id"), DesignMode = Str(p, "design_mode") }, p), ro).ConfigureAwait(false);
+            case "website_messages.update":
+                return await web.UpdateAsync(Msg(), MessageFields(new UpdateWebsiteMessageParams(), p), ro).ConfigureAwait(false);
+            case "website_messages.archive":
+                return await web.ArchiveAsync(Msg()).ConfigureAwait(false);
+            case "website_messages.versions":
+                return await web.VersionsAsync(Msg()).ConfigureAwait(false);
+            case "website_messages.checks":
+                return await web.ChecksAsync(Msg()).ConfigureAwait(false);
+            case "website_messages.publish":
+                return await web.PublishAsync(Msg(), ro).ConfigureAwait(false);
+            case "website_messages.approve":
+                return await web.ApproveAsync(Msg(), ro).ConfigureAwait(false);
+            case "website_messages.pause":
+                return await web.PauseAsync(Msg(), ro).ConfigureAwait(false);
+            case "website_messages.end":
+                return await web.EndAsync(Msg(), ro).ConfigureAwait(false);
+            case "website_messages.duplicate":
+                return await web.DuplicateAsync(Msg(), ro).ConfigureAwait(false);
+            case "website_messages.reject":
+                return await web.RejectAsync(Msg(), Str(a, "reason")!, ro).ConfigureAwait(false);
+            case "website_messages.pick_winner":
+                return await web.PickWinnerAsync(Msg(), Str(a, "variant")!, ro).ConfigureAwait(false);
+            case "website_messages.results":
+                return await web.ResultsAsync(Msg(), Period(p)).ConfigureAwait(false);
+            case "website_messages.ab_breakdown":
+                return await web.AbBreakdownAsync(Msg(), Str(a, "category")!, Period(p)).ConfigureAwait(false);
+            case "discount_code_lists.list":
+                return await client.DiscountCodeLists.ListAsync().ConfigureAwait(false);
+            case "discount_code_lists.get":
+                return await client.DiscountCodeLists.GetAsync(Str(a, "list_id")!).ConfigureAwait(false);
+            case "discount_code_lists.create":
+                return await client.DiscountCodeLists.CreateAsync(new DiscountCodeListParams { Name = Str(p, "name"), LowCodesAlert = IntOf(p, "low_codes_alert") }, ro).ConfigureAwait(false);
+            case "discount_code_lists.update":
+                return await client.DiscountCodeLists.UpdateAsync(Str(a, "list_id")!, new DiscountCodeListParams { Name = Str(p, "name"), LowCodesAlert = IntOf(p, "low_codes_alert") }, ro).ConfigureAwait(false);
+            case "discount_code_lists.delete":
+                await client.DiscountCodeLists.DeleteAsync(Str(a, "list_id")!).ConfigureAwait(false);
+                return null;
+            case "discount_code_lists.add_codes":
+                return await client.DiscountCodeLists.AddCodesAsync(Str(a, "list_id")!, Strings(a, "codes")!, ro).ConfigureAwait(false);
+            case "customer_imports.import_rows":
+                return await client.CustomerImports.ImportRowsAsync(((a.TryGetValue("rows", out var rv) ? rv as List<object?> : null) ?? []).Select(Map).Select(ImportRowOf).ToList(), ro).ConfigureAwait(false);
+            case "customer_imports.list":
+                return await client.CustomerImports.ListAsync().ConfigureAwait(false);
+            case "customer_imports.get":
+                return await client.CustomerImports.GetAsync(Str(a, "import_id")!).ConfigureAwait(false);
+            default:
+                throw new InvalidOperationException("runner: unknown call " + call);
+        }
+    }
 
     private static async Task<object?> TypedStepAsync(ClikgateClient client, string call, Dictionary<string, object?> a, Dictionary<string, object?> p, RequestOptions? ro)
     {
@@ -631,6 +809,8 @@ internal static class Program
                 return As(Webhooks.Verify(Bytes(a["raw_body"]), Str(a, "header"), Str(a, "secret")!, (long)a["tolerance"]!, (long)a["now"]!), Str(a, "as"));
             case "webhooks.event_types":
                 return new Dictionary<string, object?> { ["value"] = EventType.All.OrderBy(x => x, StringComparer.Ordinal).ToList() };
+            case var c when c.StartsWith("flows.", StringComparison.Ordinal) || c.StartsWith("website_messages.", StringComparison.Ordinal) || c.StartsWith("discount_code_lists.", StringComparison.Ordinal) || c.StartsWith("customer_imports.", StringComparison.Ordinal):
+                return await FlowStepAsync(client, call, a, p, ro).ConfigureAwait(false);
             default:
                 throw new InvalidOperationException("runner: unknown call " + call);
         }

@@ -330,6 +330,18 @@ public static class EventType
     /// <summary><c>funnel.stuck</c></summary>
     public const string FUNNEL_STUCK = "funnel.stuck";
 
+    /// <summary><c>flow.entered</c></summary>
+    public const string FLOW_ENTERED = "flow.entered";
+
+    /// <summary><c>flow.exited</c></summary>
+    public const string FLOW_EXITED = "flow.exited";
+
+    /// <summary><c>flow.converted</c></summary>
+    public const string FLOW_CONVERTED = "flow.converted";
+
+    /// <summary><c>flow.step_failed</c></summary>
+    public const string FLOW_STEP_FAILED = "flow.step_failed";
+
     /// <summary>Every type above.</summary>
     public static IReadOnlyCollection<string> All { get; } = new HashSet<string>
     {
@@ -437,5 +449,9 @@ public static class EventType
         AB_TEST_LIKELY_WINNER,
         CLICK_CREATED,
         FUNNEL_STUCK,
+        FLOW_ENTERED,
+        FLOW_EXITED,
+        FLOW_CONVERTED,
+        FLOW_STEP_FAILED,
     };
 }

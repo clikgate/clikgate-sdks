@@ -347,7 +347,7 @@ app.MapPost("/webhooks/clikgate", async (HttpRequest req) =>
 
 - `GetOrCreateReferrerAsync(programId, customerId, ct)` is the short form of `GetOrCreateReferrerAsync(programId, new GetOrCreateReferrerParams { CustomerId = …, DisplayName = …, ExternalCode = …, Code = … })`. `referrer.Created` is true when this call created it.
 - `Code` gives a new referrer your own referral code instead of one Clikgate makes up: 3-32 characters of letters, digits, `_` or `-`, stored as you send it. It must be unique across your organisation (ignoring case), among referrers and link codes. It applies only when the referrer is created: an existing referrer keeps their code. The API answers `409 code_taken` (`ConflictException`), `422 invalid_code`, or `422 reserved_link_ending` when it ends in a hyphen and one letter, which is kept for share links (both `InvalidRequestException`). `ExternalCode` (your own code, 2-64 characters) can also be changed later with `UpdateReferrerAsync`.
-- `AsReferral()`, `AsReferrer()`, `AsGoalEvent()`, `AsInstall()`, `AsPayment()`, `AsConversion()`, `AsDeviceChange()`, `AsAlreadyReferred()` (`referral.already_referred`: the attempt's IDs and the referral and programme that got the credit), `AsCustomerStatusChange()` (`customer.status_changed`) and `AsSegmentMembership()` (`segment.entered`, `segment.left`) read `data.object` typed. Like the `as` operator, each returns null when the event belongs to another family. `EventType` members are `const string`s, so they also work in `switch`.
+- `AsReferral()`, `AsReferrer()`, `AsGoalEvent()`, `AsInstall()`, `AsPayment()`, `AsConversion()`, `AsDeviceChange()`, `AsAlreadyReferred()` (`referral.already_referred`: the attempt's IDs and the referral and programme that got the credit), `AsCustomerStatusChange()` (`customer.status_changed`), `AsSegmentMembership()` (`segment.entered`, `segment.left`), `AsFlowEntry()` (`flow.entered`, `flow.exited`), `AsFlowConversion()` (`flow.converted`) and `AsFlowStepFailure()` (`flow.step_failed`) read `data.object` typed. Like the `as` operator, each returns null when the event belongs to another family. `EventType` members are `const string`s, so they also work in `switch`.
 - Money in responses: `AmountMinor` stays the wire's minor units, and `Amount` is the same amount as an exact `decimal` in normal units (`50000` NGN is `500.00`, `1500` JPY is `1500`).
 - The new results are records: two results with the same JSON are equal, and `Raw` keeps every field.
 
@@ -508,6 +508,86 @@ await File.WriteAllTextAsync("answers.csv", await clikgate.QuestionAnswers.Expor
   organisation (`tap_to_reveal_unavailable` for the Reveal block, from `Api` in-app message calls);
   `InvalidRequestException` with `private_mode` for `LookupAsync` in private mode, and `invalid_cursor` for a cursor
   the API can't read.
+
+## Flows, website messages, discount codes and customer imports
+
+Flows are journeys people move through (waits, messages, splits, actions); build them in the dashboard's flow editor
+and work with them from your server. Website messages are the bars, pop-ups, corners and inline messages the web script
+shows on your website. Flows and website messages need the plan that includes them.
+
+```csharp
+// People in flows: your own customer IDs, sent in the body (1 to 10,000 per call), never logged
+var added = await clikgate.Flows.AddPeopleAsync("flw_01J…", new[] { user.Id });   // added.Accepted, added.Unknown
+await clikgate.Flows.AddSegmentAsync("flw_01J…", "seg_01J…");
+await clikgate.Flows.RemovePeopleAsync("flw_01J…", new[] { user.Id });
+
+await foreach (var flow in clikgate.Flows.ListAsync(new ListFlowsParams { Status = "live", From = new DateOnly(2026, 11, 17) }))
+{
+    Console.WriteLine($"{flow.Name} {flow.PeopleInFlowText} {flow.Conversions}");
+}
+var results = await clikgate.Flows.ResultsAsync("flw_01J…", new FlowReportParams { From = "2026-11-17", To = "2026-12-16" });
+Console.WriteLine($"{results.Totals?.Converted} {results.Lift?.Verdict}");
+var map = await clikgate.Flows.PerformanceAsync("flw_01J…");   // steps and arrows
+var byCountry = await clikgate.Flows.BreakdownAsync("flw_01J…", "country");
+await File.WriteAllTextAsync("flow-steps.csv", await clikgate.Flows.ExportAsync("flw_01J…", new FlowExportParams { Report = "steps" }));
+
+var check = await clikgate.Flows.CheckAsync("flw_01J…");
+if (check.Ok) await clikgate.Flows.PublishAsync("flw_01J…", new PublishFlowParams { MovePolicy = "stay", Note = "Shorter wait" });
+
+// Website messages
+var bar = await clikgate.WebsiteMessages.CreateAsync(new CreateWebsiteMessageParams
+{
+    Name = "Free delivery bar",
+    Format = "top_bar",
+    Content = new Dictionary<string, object?> { ["blocks"] = new[] { new Dictionary<string, object?> { ["type"] = "text", ["text"] = "Free delivery over {{amount}}" } } },
+    Domains = ["shop.example.ng"],
+});
+await clikgate.WebsiteMessages.PublishAsync(bar.Id!);
+var shown = await clikgate.WebsiteMessages.ResultsAsync(bar.Id!);   // Totals.Views, Totals.ClickRate, Variants, Pages
+
+// Discount codes a flow step gives out, each once (never logged; answers give row numbers, never codes)
+var list = await clikgate.DiscountCodeLists.CreateAsync(new DiscountCodeListParams { Name = "December 10% off", LowCodesAlert = 50 });
+var upload = await clikgate.DiscountCodeLists.AddCodesAsync(list.Id!, codes);   // Added, Duplicates, Refused, RefusedByReason
+
+// Your existing customers and their past payments
+var import = await clikgate.CustomerImports.ImportRowsAsync(new[]
+{
+    new ImportRow(user.Id) { CustomerSince = user.CreatedAt, Payments = [new ImportPayment(250000, "NGN", paidAt)] },
+});
+var progress = await clikgate.CustomerImports.GetAsync(import.Id!);   // Status, ProcessedRows, CustomersAdded, Refused
+```
+
+- **Every method:** `Flows`: `ListAsync`/`ListPageAsync`, `GetAsync`, `CreateAsync`, `UpdateAsync`, `ArchiveAsync`,
+  `CheckAsync`, `PublishAsync`, `ApproveAsync`, `RejectAsync`, `PauseAsync`, `ResumeAsync`, `DuplicateAsync`,
+  `VersionsAsync`, `GetVersionAsync`, `RestoreVersionAsync`, `AddPeopleAsync`, `AddSegmentAsync`, `RemovePeopleAsync`,
+  `RemoveEveryoneAsync`, `ResultsAsync`, `PerformanceAsync`, `AbTestsAsync`, `AbTestBreakdownAsync`,
+  `PickAbTestWinnerAsync`, `BreakdownAsync`, `ExportAsync`. `WebsiteMessages`: `ListAsync`/`ListPageAsync`, `GetAsync`,
+  `CreateAsync`, `UpdateAsync`, `ArchiveAsync`, `VersionsAsync`, `ChecksAsync`, `PublishAsync`, `ApproveAsync`,
+  `PauseAsync`, `EndAsync`, `DuplicateAsync`, `RejectAsync`, `PickWinnerAsync`, `ResultsAsync`, `AbBreakdownAsync`.
+  `DiscountCodeLists`: `ListAsync`, `GetAsync`, `CreateAsync`, `UpdateAsync`, `DeleteAsync`, `AddCodesAsync`.
+  `CustomerImports`: `ImportRowsAsync`, `ListAsync` (the 20 newest), `GetAsync`.
+- **Periods:** `From` and `To` take a `YYYY-MM-DD` string, a `DateOnly` (.NET 6 and later) or a `DateTime`, in your
+  organisation's time zone; the default is the last 30 days.
+- **Categories** (`BreakdownAsync`, `AbTestBreakdownAsync`, `AbBreakdownAsync`): `source`, `campaign`, `partner`,
+  `agent`, `segment`, `platform`, `app_language`, `country`, `has_app`, `paid_before`, `customer_kind`.
+- **Small numbers:** every count of people is an `int?` that is null when 1 to 9 ("Fewer than 10") or hidden so that a
+  small group can't be worked out by subtraction ("Hidden"); rates made from a hidden count are null too. `Hidden` maps
+  each such field to `fewer_than_10` or `withheld`, and the `*Text` properties give the words to show.
+- **Definitions:** `Definition`, `Canvas` and the website message maps (`Content`, `Trigger`, `Audience`, `Schedule`,
+  `Limits`, `Experiment`) are sent and returned as given. Every model keeps the whole answer in `Raw`.
+- People are added only to live flows that start by hand; the flow's entry checks still apply. `ImportRow.Attributes`
+  follow the Customer Trail rules (no names or contact details). `CustomerSince` and `PaidAt` take a `DateTimeOffset`
+  or an RFC 3339 string.
+- Local checks (`InvalidRequestException`, `invalid_argument`, nothing sent): an empty ID, reason, path key, variant or
+  category, an empty `customerIds`, `codes` or `rows`.
+- Errors: `PermissionException` with `flows_unavailable`, `website_messages_unavailable`, `publish_not_allowed` or
+  `plan_required`; `ConflictException` with `flow_not_live`, `flow_not_manual`, `flow_not_paused`, `live_flow_limit`
+  or `not_waiting_for_approval`; `InvalidRequestException` with `people_missing`, `period_invalid`,
+  `period_too_long`, `too_many_codes` or `attribute_not_allowed`.
+- Webhooks: `ev.AsFlowEntry()` (`flow.entered`, `flow.exited`: `ExitReason` and `EndedAt` on `flow.exited`, `Control`
+  on `flow.entered`), `ev.AsFlowConversion()` (`flow.converted`) and `ev.AsFlowStepFailure()` (`flow.step_failed`).
+  `CustomerId` is null for people Clikgate doesn't know by customer ID, and in private mode. Test runs of a flow send
+  no events.
 
 ## Links and the rest of the API
 
