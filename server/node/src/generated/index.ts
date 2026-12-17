@@ -342,11 +342,11 @@ export interface AdPlatformRow {
   /**
    * Column -> why its value is null: new paying customers of 1 to 9 (`fewer_than_10`, "Fewer than 10"), or a number withheld so a small group can't be worked out by subtraction (`withheld`, "Hidden"); the cost per new paying customer is hidden with its count.
    */
-  'hidden'?: 'fewer_than_10' | 'withheld';
+  'hidden'?: Record<string, 'fewer_than_10' | 'withheld'>;
   /**
    * The same for `previous`.
    */
-  'previous_hidden'?: 'fewer_than_10' | 'withheld';
+  'previous_hidden'?: Record<string, 'fewer_than_10' | 'withheld'>;
   'notes'?: Array<AdPlatformNote>;
   'spend_updated_at'?: string | null;
   /**
@@ -357,7 +357,7 @@ export interface AdPlatformRow {
 
 export interface AdPlatformUpgrade {
   'required_plan': string;
-  'columns': 'spend' | 'clicks' | 'installs' | 'cost_per_install' | 'goals' | 'cost_per_goal' | 'new_paying_customers' | 'cost_per_new_paying_customer' | 'confirmed_revenue' | 'roas';
+  'columns': Array<'spend' | 'clicks' | 'installs' | 'cost_per_install' | 'goals' | 'cost_per_goal' | 'new_paying_customers' | 'cost_per_new_paying_customer' | 'confirmed_revenue' | 'roas'>;
   'text': string;
 }
 
@@ -392,7 +392,7 @@ export interface AdPlatformsCompareResponse {
   /**
    * For organisations without an app: the columns to show by default (clicks, goals, new paying customers, revenue and cost per paying customer; install columns only when there are installs). Null: the usual defaults
    */
-  'default_columns'?: 'spend' | 'clicks' | 'installs' | 'cost_per_install' | 'goals' | 'cost_per_goal' | 'new_paying_customers' | 'cost_per_new_paying_customer' | 'confirmed_revenue' | 'roas' | null;
+  'default_columns'?: Array<'spend' | 'clicks' | 'installs' | 'cost_per_install' | 'goals' | 'cost_per_goal' | 'new_paying_customers' | 'cost_per_new_paying_customer' | 'confirmed_revenue' | 'roas'> | null;
 }
 
 export interface AdPlatformsSort {
@@ -3787,7 +3787,7 @@ export interface CustomerDeletionResponse {
  * Every column can be filtered, plus segment, date range and app or no app.
  */
 export interface CustomerFilters {
-  'status'?: 'new' | 'first_time_buyer' | 'repeat' | 'inactive' | null;
+  'status'?: Array<'new' | 'first_time_buyer' | 'repeat' | 'inactive'> | null;
   'first_channel'?: Array<string> | null;
   'campaign_id'?: Array<string> | null;
   'link_id'?: Array<string> | null;
@@ -3795,7 +3795,7 @@ export interface CustomerFilters {
   'referred'?: boolean | null;
   'referrer_id'?: Array<string> | null;
   'app_installed'?: boolean | null;
-  'platform'?: 'ios' | 'android' | 'web' | null;
+  'platform'?: Array<'ios' | 'android' | 'web'> | null;
   'country'?: Array<string> | null;
   'segment_id'?: string | null;
   'first_seen_from'?: string | null;
@@ -4958,11 +4958,11 @@ export interface ExploreRow {
   /**
    * Column id -> why its value is null: a group of 1 to 9 people (`fewer_than_10`, "Fewer than 10") or a number withheld so a small group can't be worked out by subtraction (`withheld`, "Hidden").
    */
-  'hidden'?: 'fewer_than_10' | 'withheld';
+  'hidden'?: Record<string, 'fewer_than_10' | 'withheld'>;
   /**
    * The same for `previous` (comparison).
    */
-  'previous_hidden'?: 'fewer_than_10' | 'withheld' | null;
+  'previous_hidden'?: Record<string, 'fewer_than_10' | 'withheld'> | null;
 }
 
 export interface ExploreSortSchema {
@@ -4991,11 +4991,11 @@ export interface ExploreSubtotal {
   /**
    * Column id -> why its value is null: a group of 1 to 9 people (`fewer_than_10`, "Fewer than 10") or a number withheld so a small group can't be worked out by subtraction (`withheld`, "Hidden").
    */
-  'hidden'?: 'fewer_than_10' | 'withheld';
+  'hidden'?: Record<string, 'fewer_than_10' | 'withheld'>;
   /**
    * The same for `previous` (comparison).
    */
-  'previous_hidden'?: 'fewer_than_10' | 'withheld' | null;
+  'previous_hidden'?: Record<string, 'fewer_than_10' | 'withheld'> | null;
   'level': number;
 }
 
@@ -5006,8 +5006,8 @@ export interface ExploreTotals {
   /**
    * Column id -> `withheld` when a people total is hidden to protect a group.
    */
-  'hidden'?: 'fewer_than_10' | 'withheld';
-  'previous_hidden'?: 'fewer_than_10' | 'withheld' | null;
+  'hidden'?: Record<string, 'fewer_than_10' | 'withheld'>;
+  'previous_hidden'?: Record<string, 'fewer_than_10' | 'withheld'> | null;
 }
 
 export interface ExportClickFiltersSchema {
@@ -5047,7 +5047,7 @@ export interface ExportCustomersSchema {
   /**
    * Export columns in order (default: the standard set). Each once; any other value is refused with `invalid_columns`.
    */
-  'columns'?: 'customer_id' | 'status' | 'first_channel' | 'first_campaign_id' | 'first_link_id' | 'first_partner_id' | 'referred' | 'referrer_id' | 'first_seen_at' | 'identified_at' | 'app_installed' | 'app_platform' | 'app_language' | 'country' | 'confirmed_payments' | 'paid_so_far_minor' | 'currency' | 'first_payment_at' | 'last_payment_at' | 'goals_reached' | 'last_activity_at' | null;
+  'columns'?: Array<'customer_id' | 'status' | 'first_channel' | 'first_campaign_id' | 'first_link_id' | 'first_partner_id' | 'referred' | 'referrer_id' | 'first_seen_at' | 'identified_at' | 'app_installed' | 'app_platform' | 'app_language' | 'country' | 'confirmed_payments' | 'paid_so_far_minor' | 'currency' | 'first_payment_at' | 'last_payment_at' | 'goals_reached' | 'last_activity_at'> | null;
 }
 
 export type ExportDelivery = 'attachment' | 'link';
@@ -6810,7 +6810,7 @@ export interface InAppMessageInfoResponse {
   /**
    * The optional blocks the message (its layout or any A/B version's) holds, `question` before `reveal`; empty for a message without one. Only Engage builds and websites with the blocks add-on that declare them in `Clikgate-Layout-Blocks` are sent the message. Publishing stores it with the version.
    */
-  'needs_blocks'?: 'question' | 'reveal';
+  'needs_blocks'?: Array<'question' | 'reveal'>;
   'translations': { [key: string]: { [key: string]: string; }; };
   'image_overrides': { [key: string]: any; };
   'default_language': string;
@@ -7682,7 +7682,7 @@ export interface LeaseSchema {
   'worker_id': string;
   'wait_seconds'?: number;
   'max_requests'?: number;
-  'modes'?: 'live' | 'test';
+  'modes'?: Array<'live' | 'test'>;
   'keys'?: Array<SignerKeySchema>;
   /**
    * {core, sdk, mode, rules, tables}: versions only.
@@ -9035,7 +9035,7 @@ export interface MovementCounts {
   /**
    * Counts hidden (null, shown as "Hidden") only so that a hidden count of 1 to 9, or a segment size under 10, can't be worked out from them; they may be 10 or more.
    */
-  'withheld'?: 'joined' | 'left';
+  'withheld'?: Array<'joined' | 'left'>;
 }
 
 export type NameMode = 'masked' | 'display_name' | 'code';
@@ -9502,7 +9502,7 @@ export interface PanelQuerySchema {
   'program_id'?: string | null;
   'signup_goal_key'?: string | null;
   'payment_goal_key'?: string | null;
-  'columns'?: 'spend' | 'clicks' | 'installs' | 'cost_per_install' | 'goals' | 'cost_per_goal' | 'new_paying_customers' | 'cost_per_new_paying_customer' | 'confirmed_revenue' | 'roas' | null;
+  'columns'?: Array<'spend' | 'clicks' | 'installs' | 'cost_per_install' | 'goals' | 'cost_per_goal' | 'new_paying_customers' | 'cost_per_new_paying_customer' | 'confirmed_revenue' | 'roas'> | null;
 }
 
 export interface PanelSpecSchema {
@@ -10453,7 +10453,7 @@ export interface PrepareRewardBatchSchema {
   'period_label': string;
   'counted_before'?: string | null;
   'partner_ids'?: Array<string> | null;
-  'reward_types'?: 'credit' | 'gift' | null;
+  'reward_types'?: Array<'credit' | 'gift'> | null;
 }
 
 export interface PreviousIdentitySecretInfo {
@@ -14891,7 +14891,7 @@ export interface UpdateSdkSettingsSchema {
   'firebase_forwarding'?: { [key: string]: any; } | null;
   'play_integrity_cloud_project_number'?: number | null;
   'pass_google_click_ids'?: boolean | null;
-  'pass_ad_click_ids'?: 'google' | 'meta' | 'tiktok' | 'linkedin' | 'snap' | 'x' | null;
+  'pass_ad_click_ids'?: Array<'google' | 'meta' | 'tiktok' | 'linkedin' | 'snap' | 'x'> | null;
   'google_aap_link_id'?: string | null;
   'shared_domain_app_links'?: boolean | null;
   'test_domain_app_links'?: boolean | null;
