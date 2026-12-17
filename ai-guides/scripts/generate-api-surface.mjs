@@ -8,6 +8,7 @@
 //   Flutter  flutter/lib/src/{clikgate,referrals,models}.dart      React Native  react-native/src/*.ts
 //   Android  android/clikgate/src/main/java/com/clikgate/*.kt      iOS           ios/Sources/Clikgate/Public/*.swift
 //   Node     server/node/dist/esm/*.d.ts (tsc's declaration output; run `npm run build` in server/node first)
+//   Go       server/go/*.go (the root package's exported functions, the Client's services and their methods)
 //   Web      the backend's web script, clikgate.js (optional: without --web the existing Web section is kept)
 // --check exits 1 when the file on disk differs (CI drift check).
 import fs from 'node:fs';
@@ -408,6 +409,71 @@ function nodeEnums() {
   return `Enums (constants and types, \`import { GoalKind, GoalStatus, Provider } from '@clikgate/node';\`): ${list.join('; ')}. \`Provider\` lists every gateway; a provider key string works too.`;
 }
 
+// ---------- Go
+
+function goSdk() {
+  const dir = path.join(repo, 'server', 'go');
+  const files = fs.readdirSync(dir).filter((f) => f.endsWith('.go') && !f.endsWith('_test.go')).sort();
+  const src = files.map((f) => stripComments(read(dir, f))).join('\n');
+  const version = /const Version = "([^"]+)"/.exec(src)?.[1];
+  if (!version) throw new Error('server/go: no Version constant');
+  // A signature ends at the body's `{` (the first `{` outside () and [] that isn't an empty `{}` type).
+  const signature = (line) => {
+    let depth = 0;
+    for (let i = 0; i < line.length; i++) {
+      const c = line[i];
+      if (c === '(' || c === '[') depth++;
+      else if (c === ')' || c === ']') depth--;
+      else if (c === '{' && depth === 0 && line[i + 1] !== '}') return line.slice(0, i).trim();
+    }
+    return line.trim();
+  };
+  // Printing and JSON hooks, and the test seams (clock, random), aren't API to call.
+  const hooks = new Set(['String', 'GoString', 'Format', 'MarshalJSON', 'UnmarshalJSON', 'LogValue', 'Error', 'Unwrap']);
+  const seams = new Set(['WithClock', 'WithRandom']);
+  const funcs = [...src.matchAll(/^func ([A-Z]\w*.*)$/gm)].map((m) => signature('func ' + m[1])).filter((f) => !seams.has(/^func (\w+)/.exec(f)[1]));
+  const methodsOf = (type) =>
+    [...src.matchAll(new RegExp(`^func \\(\\w+ \\*?${type}\\) ([A-Z]\\w*.*)$`, 'gm'))].map((m) => signature(m[1])).filter((f) => !hooks.has(/^(\w+)/.exec(f)[1]));
+  const structFields = (type) => {
+    const body = new RegExp(`^type ${type} struct \\{\\n([\\s\\S]*?)^\\}`, 'm').exec(src)?.[1];
+    if (!body) throw new Error(`server/go: no struct ${type}`);
+    return body.split('\n').map((l) => l.trim().replace(/\s+/g, ' ').replace(/ `json:[^`]*`$/, '')).filter((l) => /^[A-Z]/.test(l));
+  };
+  const fields = structFields('Client');
+  const services = fields.map((f) => /^(\w+) \*(\w+Service)$/.exec(f)).filter(Boolean);
+  if (services.length === 0) throw new Error('server/go: Client has no services');
+  const struct = (name, list) => [`type ${name} struct {`, ...list.map((l) => '  ' + l), '}', ''];
+  const methods = (type, note) => [`// ${note}`, ...methodsOf(type).map((m) => `func (*${type}) ${m}`), ''];
+  return [
+    `### Go: \`github.com/clikgate/clikgate-go\` ${version}`,
+    '',
+    '`import "github.com/clikgate/clikgate-go"` (package `clikgate`). Methods that call the API take a `context.Context` first and return `(result, error)`. `client.Goal` returns an error too: see [server-sdks.md](server-sdks.md).',
+    '',
+    block('go', [
+      ...struct('Client', fields),
+      ...methods('Client', 'client'),
+      ...services.flatMap((m) => methods(m[2], 'client.' + m[1])),
+      ...struct('GoalOptions', structFields('GoalOptions')),
+      '// package clikgate',
+      ...funcs,
+    ]).trimEnd(),
+    '',
+    goEnums(src),
+    '',
+  ].join('\n');
+}
+
+// Go enums (generated into server/go/enums_gen.go): string types with constants.
+function goEnums(src) {
+  const list = ['GoalStatus', 'GoalKind', 'Provider'].map((t) => {
+    const keys = [...src.matchAll(new RegExp(`^\\s*(${t}\\w+) ${t} = `, 'gm'))].map((k) => k[1]);
+    if (keys.length === 0) throw new Error(`Go enum ${t}: no constants`);
+    const shown = keys.length > 6 ? [...keys.slice(0, 3), '…', keys[keys.length - 1]] : keys;
+    return `\`${t}\` (${shown.map((k) => (k === '…' ? k : `\`clikgate.${k}\``)).join(', ')})`;
+  });
+  return `Enums (string types with constants): ${list.join('; ')}. \`clikgate.Providers()\` lists every gateway; a provider key string works too.`;
+}
+
 // ---------- Web
 
 function webScript(existing) {
@@ -466,7 +532,8 @@ const doc = [
   '## Server',
   '',
   node(),
-  'Python (`clikgate`), PHP (`clikgate/clikgate-php`), Java (`com.clikgate:clikgate-java`) and .NET (`Clikgate`) are **not available yet**. Use the HTTP API in [server-sdks.md](server-sdks.md).',
+  goSdk(),
+  'Python (`clikgate`), PHP (`clikgate/clikgate-php`, `clikgate/clikgate-laravel`), Java (`com.clikgate:clikgate-java`) and .NET (`Clikgate`) are available too, with the same methods in each language\'s own naming. Their install lines and links to each SDK\'s README are in [server-sdks.md](server-sdks.md).',
   '',
 ].join('\n').replace(/\n{3,}/g, '\n\n');
 
