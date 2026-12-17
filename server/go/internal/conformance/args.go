@@ -38,6 +38,20 @@ func optString(a map[string]any, k string) *string {
 	return &s
 }
 
+// stringList reads a list of strings (nil when absent, null or not a list).
+func stringList(v any) []string {
+	list, ok := v.([]any)
+	if !ok {
+		return nil
+	}
+	out := make([]string, 0, len(list))
+	for _, item := range list {
+		s, _ := item.(string)
+		out = append(out, s)
+	}
+	return out
+}
+
 // intArg reads an integer argument (0 when absent).
 func intArg(a map[string]any, k string) int {
 	return int(intOf(a[k]))

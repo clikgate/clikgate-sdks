@@ -3,6 +3,16 @@
 All notable changes to this module. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the module uses [semantic versioning](https://semver.org/). While the version is 0.x, a minor version may change the API; each change is listed here. Go versions are dropped only after the Go project stops supporting them.
 
 
+## [Unreleased]
+
+### Customers and segments
+
+- **Added:** `client.Customers.SetTags(ctx, customerID, CustomerTagsParams{Add, Remove})` (the customer now has `Tags`) and `client.Customers.Export(ctx, CustomerExportParams{...})`, which returns the Customer Trail CSV as text, with the `ExportColumn…` constants.
+- **Added:** manual groups: `SegmentCreateParams.Kind` (`SegmentKindRules`, `SegmentKindManual`; a manual group takes no rules), `client.Segments.AddMembers(ctx, id, customerIDs)` and `RemoveMembers`, which return a `*GroupMembersChange`. `Segment.Kind` is `rules` or `manual`.
+- **Added:** `client.QuestionAnswers`: `List`, `ListPage`, `Lookup`, `Summary` and `Export` (CSV text), with `QuestionAnswer`, `QuestionAnswerPage`, `QuestionSummary`, `QuestionResult`, `OptionResult` and `AnonymousQuestionResult`.
+- **Added:** `SegmentMovement.JoinedFewerThan10` and `LeftFewerThan10`: the API now sends null for 1 to 9; `Joined` and `Left` read 0 then.
+- **Changed:** the generated `api` package follows the current public API (also `hidden` and `previous_hidden` on the ad platform comparison rows).
+
 ## [0.1.0] - unreleased (first release)
 
 The first release of the Clikgate server SDK for Go. It follows the same contract as the other Clikgate server SDKs (`server/SPEC.md`) and passes the shared conformance suite. Go 1.22 or later; the standard library only, with no dependencies.

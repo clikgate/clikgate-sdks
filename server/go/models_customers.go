@@ -1,5 +1,7 @@
 package clikgate
 
+import "encoding/json"
+
 // The Customer Trail and segment models (SPEC 34.2). Each keeps the JSON the API sent (RawJSON), and
 // json.Marshal gives it back. Amounts are whole minor units (int64), never floats.
 
@@ -39,7 +41,9 @@ type Customer struct {
 	Segments []NamedRef `json:"segments"`
 	// Attributes are your custom attributes (on Get and SetAttributes).
 	Attributes map[string]any `json:"attributes"`
-	Livemode   bool           `json:"livemode"`
+	// Tags are the customer's tags (Customers.SetTags).
+	Tags     []string `json:"tags"`
+	Livemode bool     `json:"livemode"`
 }
 
 // FirstArrival is how a customer first arrived: the channel (instagram, whatsapp, direct, …) and the campaign,
@@ -184,15 +188,19 @@ func (m CustomerDeletion) MarshalJSON() ([]byte, error) {
 	return writeModel(m.rawObject, plain(m))
 }
 
-// Segment is a named group of customers defined by rules; its membership updates by itself. Size is nil when
-// fewer than 10 customers are in it (SizeText says so).
+// Segment is a named group of customers defined by rules (its membership updates by itself), or a manual group
+// (Kind SegmentKindManual) your server adds people to. Size is nil when fewer than 10 customers are in it
+// (SizeText says so).
 type Segment struct {
 	rawObject
-	Object      string         `json:"object"`
-	ID          string         `json:"id"`
-	Name        string         `json:"name"`
-	Description string         `json:"description"`
-	Rules       map[string]any `json:"rules"`
+	Object      string `json:"object"`
+	ID          string `json:"id"`
+	Name        string `json:"name"`
+	Description string `json:"description"`
+	// Kind is rules or manual ("" from an API that doesn't send it: rules).
+	Kind string `json:"kind"`
+	// Rules are empty for a manual group.
+	Rules map[string]any `json:"rules"`
 	// ReadyMade is the ready-made segment it started as, or "".
 	ReadyMade string `json:"ready_made"`
 	// TimeBased is true when the segment is rechecked every hour.
@@ -287,7 +295,8 @@ func (m SegmentMemberPage) MarshalJSON() ([]byte, error) {
 }
 
 // SegmentSummary is a segment's page: its size over time (oldest first; a size is nil under 10), who joined and
-// left in the last 7 and 30 days, up to 10 sample members, and where it is used.
+// left in the last 7 and 30 days, up to 10 sample members (none when the segment has fewer than 10), and where it
+// is used.
 type SegmentSummary struct {
 	rawObject
 	Object      string           `json:"object"`
@@ -306,10 +315,34 @@ type SegmentSizeDay struct {
 	Size *int64 `json:"size"`
 }
 
-// SegmentMovement counts the customers who joined and left a segment.
+// SegmentMovement counts the customers who joined and left a segment. A count of 1 to 9 is not shown: it reads
+// as 0 with JoinedFewerThan10 (or LeftFewerThan10) set, shown as "Fewer than 10".
 type SegmentMovement struct {
 	Joined int64 `json:"joined"`
 	Left   int64 `json:"left"`
+	// JoinedFewerThan10 is true when 1 to 9 joined (the API sends null).
+	JoinedFewerThan10 bool `json:"-"`
+	// LeftFewerThan10 is true when 1 to 9 left (the API sends null).
+	LeftFewerThan10 bool `json:"-"`
+}
+
+// UnmarshalJSON reads the counts; a null count sets its FewerThan10 flag.
+func (m *SegmentMovement) UnmarshalJSON(b []byte) error {
+	var wire struct {
+		Joined *int64 `json:"joined"`
+		Left   *int64 `json:"left"`
+	}
+	if err := json.Unmarshal(b, &wire); err != nil {
+		return err
+	}
+	*m = SegmentMovement{JoinedFewerThan10: wire.Joined == nil, LeftFewerThan10: wire.Left == nil}
+	if wire.Joined != nil {
+		m.Joined = *wire.Joined
+	}
+	if wire.Left != nil {
+		m.Left = *wire.Left
+	}
+	return nil
 }
 
 // SegmentSample is one sample member of a segment.

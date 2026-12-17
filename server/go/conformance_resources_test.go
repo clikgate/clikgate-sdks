@@ -27,7 +27,9 @@ func init() {
 		"customers.get", "customers.list", "customers.list_page", "customers.timeline", "customers.set_attributes",
 		"customers.delete", "customers.get_deletion",
 		"segments.list", "segments.get", "segments.create", "segments.update", "segments.delete", "segments.members",
-		"segments.members_page", "segments.summary",
+		"segments.members_page", "segments.summary", "segments.add_members", "segments.remove_members",
+		"customers.set_tags", "customers.export", "question_answers.list", "question_answers.list_page",
+		"question_answers.lookup", "question_answers.summary", "question_answers.export",
 		"webhooks.typed", "webhooks.event_types",
 	} {
 		harnessCalls[call] = true
@@ -47,6 +49,20 @@ func optString(a map[string]any, k string) *string {
 		return nil
 	}
 	return &s
+}
+
+// stringList reads a list of strings (nil when absent, null or not a list).
+func stringList(v any) []string {
+	list, ok := v.([]any)
+	if !ok {
+		return nil
+	}
+	out := make([]string, 0, len(list))
+	for _, item := range list {
+		s, _ := item.(string)
+		out = append(out, s)
+	}
+	return out
 }
 
 // intArg reads an integer argument (0 when absent).
@@ -395,7 +411,7 @@ func (r *run) resourceStep(ctx context.Context, s harnessStep) (result any, err 
 	case "segments.create":
 		rules, _ := a["rules"].(map[string]any)
 		result, err = nilIfEmpty(c.Segments.Create(ctx, SegmentCreateParams{Name: str(a, "name"), Rules: rules,
-			Description: str(a, "description")}, ro...))
+			Description: str(a, "description"), Kind: str(a, "kind")}, ro...))
 	case "segments.update":
 		p := SegmentUpdateParams{Name: str(a, "name"), Description: str(a, "description")}
 		p.ClearDescription = hasKey(a, "description") && a["description"] == nil
@@ -412,6 +428,48 @@ func (r *run) resourceStep(ctx context.Context, s harnessStep) (result any, err 
 			SegmentMembersOptions{Limit: intArg(a, "limit"), StartingAfter: str(a, "starting_after")}, ro...))
 	case "segments.summary":
 		result, err = nilIfEmpty(c.Segments.Summary(ctx, str(a, "id"), ro...))
+	case "segments.add_members":
+		result, err = nilIfEmpty(c.Segments.AddMembers(ctx, str(a, "id"), stringList(a["customer_ids"]), ro...))
+	case "segments.remove_members":
+		result, err = nilIfEmpty(c.Segments.RemoveMembers(ctx, str(a, "id"), stringList(a["customer_ids"]), ro...))
+
+	// Tags, exports and question answers.
+	case "customers.set_tags":
+		result, err = nilIfEmpty(c.Customers.SetTags(ctx, str(a, "customer_id"),
+			CustomerTagsParams{Add: stringList(a["add"]), Remove: stringList(a["remove"])}, ro...))
+	case "customers.export":
+		q, _ := a["params"].(map[string]any)
+		if q == nil {
+			q = map[string]any{}
+		}
+		p := CustomerExportParams{CustomerID: str(q, "customer_id"), ViewID: str(q, "view_id"), Columns: stringList(q["columns"])}
+		if f, ok := q["filters"].(map[string]any); ok {
+			filters, ferr := customerFiltersFrom(f)
+			if ferr != nil {
+				return nil, ferr, true
+			}
+			p.Filters = filters
+		}
+		var text string
+		if text, err = c.Customers.Export(ctx, p, ro...); err == nil {
+			result = map[string]any{"value": text}
+		}
+	case "question_answers.list":
+		result, err = itemsOf(ctx, c.QuestionAnswers.List(str(a, "message_id"),
+			QuestionAnswerListOptions{QuestionID: str(a, "question_id"), Limit: intArg(a, "limit")}, ro...), a)
+	case "question_answers.list_page":
+		result, err = nilIfEmpty(c.QuestionAnswers.ListPage(ctx, str(a, "message_id"), QuestionAnswerListOptions{
+			QuestionID: str(a, "question_id"), Limit: intArg(a, "limit"), StartingAfter: str(a, "starting_after")}, ro...))
+	case "question_answers.lookup":
+		result, err = nilIfEmpty(c.QuestionAnswers.Lookup(ctx, str(a, "customer_id"),
+			QuestionAnswerLookupOptions{MessageID: str(a, "message_id"), Limit: intArg(a, "limit")}, ro...))
+	case "question_answers.summary":
+		result, err = nilIfEmpty(c.QuestionAnswers.Summary(ctx, str(a, "message_id"), ro...))
+	case "question_answers.export":
+		var text string
+		if text, err = c.QuestionAnswers.Export(ctx, str(a, "message_id"), ro...); err == nil {
+			result = map[string]any{"value": text}
+		}
 
 	// Typed webhook events.
 	case "webhooks.typed":
