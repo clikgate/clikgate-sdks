@@ -56,6 +56,7 @@ class EventType(str, Enum):
     INSTALL_ORGANIC = "install.organic"
     INSTALL_UNINSTALL_REVERTED = "install.uninstall_reverted"
     INSTALL_UNINSTALLED = "install.uninstalled"
+    INSTALLATION_UNINSTALL_CHECK_REQUESTED = "installation.uninstall_check_requested"
     INVOICE_ISSUED = "invoice.issued"
     INVOICE_PAID = "invoice.paid"
     INVOICE_VOIDED = "invoice.voided"

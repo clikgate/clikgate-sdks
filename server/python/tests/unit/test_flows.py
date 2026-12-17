@@ -477,7 +477,7 @@ def test_webhooks_flow_events() -> None:
     assert verify("flow.entered", "nope").as_flow_entry() is None
     assert EventType.FLOW_STEP_FAILED.value == "flow.step_failed"
     assert EventType.FLOW_ACTION.value == "flow.action"
-    assert len(EventType) == 109
+    assert len(EventType) == 110
 
 
 def test_webhooks_flow_action(caplog: pytest.LogCaptureFixture) -> None:

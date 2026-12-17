@@ -40,6 +40,7 @@ from clikgate import (  # noqa: E402
     format_value,
     hash_for_ads,
     installation_from_request,
+    installations,
     parse_installation_header,
 )
 
@@ -257,6 +258,10 @@ def local_step(client: Any, call: str, a: Dict[str, Any], run: Run) -> Tuple[boo
         return True, {"value": sorted(e.value for e in EventType)}
     if call == "installations.parse_header":
         return True, {"value": _installation_wire(parse_installation_header(a.get("value")))}
+    if call == "installations.push_result_from_apns":
+        return True, {"value": installations.push_result_from_apns(a["status"], a.get("body"))}
+    if call == "installations.push_result_from_fcm":
+        return True, {"value": client.installations.push_result_from_fcm(a.get("error"))}
     if call == "installations.from_request":
         r = a["request"]
         return True, {"value": _installation_wire(installation_from_request({"url": r["url"], "headers": r.get("headers") or {}}))}
@@ -354,6 +359,7 @@ _ACCESSORS = {
     "flow_conversion": "as_flow_conversion",
     "flow_step_failure": "as_flow_step_failure",
     "flow_action": "as_flow_action",
+    "uninstall_check_request": "as_uninstall_check_request",
 }
 
 
@@ -424,6 +430,30 @@ def _flow_calls(client: Any, a: Dict[str, Any]) -> Dict[str, Any]:
     for name in ("get", "archive", "versions", "checks", "publish", "approve", "pause", "end", "duplicate"):
         table[f"website_messages.{name}"] = (getattr(wm, name), (mid,), {}, False)
     return table
+
+
+def _push_kwargs(a: Dict[str, Any], provider: bool = True) -> Dict[str, Any]:
+    keys = ("app_id", "observed_at", "provider", "check_request_id") if provider else ("app_id", "observed_at", "check_request_id")
+    return {k: a.get(k) for k in keys}
+
+
+def _uninstall_and_cart_calls(client: Any, a: Dict[str, Any]) -> Dict[str, Any]:
+    """SPEC 37.4 and 38.2: uninstalls reported by your server and cart events."""
+    ins = client.installations
+    iid = a.get("installation_id")
+    return {
+        "installations.report_uninstalled": (ins.report_uninstalled, (iid,), _push_kwargs(a), False),
+        "installations.report_still_installed": (ins.report_still_installed, (iid,), _push_kwargs(a), False),
+        "installations.report_no_push_token": (ins.report_no_push_token, (iid,), _push_kwargs(a, provider=False), False),
+        "installations.report_push_results": (ins.report_push_results, (a.get("items"),), {}, False),
+        "installations.get_check_request": (ins.get_check_request, (a.get("request_id"),), {}, False),
+        "carts.report_events": (
+            client.carts.report_events,
+            (),
+            {"customer_id": a.get("customer_id"), "click_id": a.get("click_id"), "consent": a.get("consent"), "events": a.get("events")},
+            False,
+        ),
+    }
 
 
 def typed_call(client: Any, call: str, a: Dict[str, Any]) -> Optional[Tuple[Any, Tuple[Any, ...], Dict[str, Any], bool]]:
@@ -569,6 +599,8 @@ def typed_call(client: Any, call: str, a: Dict[str, Any]) -> Optional[Tuple[Any,
     }
     if call.startswith(("flows.", "website_messages.", "discount_code_lists.", "customer_imports.")):
         table.update(_flow_calls(client, a))
+    if call.startswith(("installations.", "carts.")):
+        table.update(_uninstall_and_cart_calls(client, a))
     if call == "customers.export":
         table[call] = (cu.export, (), dict(a.get("params") or {}), False)
     if call == "question_answers.export":

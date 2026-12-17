@@ -18,6 +18,7 @@ from urllib.parse import urlsplit
 import httpx
 
 from . import webhooks as _webhooks
+from ._carts import AsyncCarts, Carts
 from ._click_ids import ClickIds
 from ._config import AsyncConfigCache, ConfigCache, LoggerLike
 from ._core import AsyncCore, Core, ErrorContext, OnError, PrivateMode, _CoreBase
@@ -40,6 +41,7 @@ from ._http import ApiRequest, AsyncRequester, Clock, Requester, RequestOptions,
 from ._identity import CustomerSince
 from ._identity import _create as _create_identity_token
 from ._installation import Installation, to_installation
+from ._installations import AsyncInstallations, Installations
 from ._known_customers import AsyncKnownCustomers, KnownCustomers
 from ._lookups import AsyncCodes, AsyncInstalls, AsyncPeople, AsyncPrivacy, Codes, Installs, People, Privacy
 from ._money import MoneyInput
@@ -523,6 +525,12 @@ class Clikgate:
         self.discount_code_lists = DiscountCodeLists(self._core)
         #: Your existing customers and their past payments: ``import_rows``, ``list``, ``get``.
         self.customer_imports = CustomerImports(self._core)
+        #: Uninstalls reported by your server: ``report_uninstalled``, ``report_still_installed``,
+        #: ``report_no_push_token``, ``report_push_results``, ``get_check_request``, and the helpers
+        #: ``push_result_from_apns``, ``push_result_from_fcm``.
+        self.installations = Installations(self._core)
+        #: Cart events from your server: ``report_events``.
+        self.carts = Carts(self._core)
         explicit = r.click_id_param
         #: Click-ID helpers using this client's ``click_id_param`` (or the organisation's, from config).
         self.click_ids = ClickIds(lambda: explicit or (config.peek() or {}).get("click_id_param") or "cgid")
@@ -856,6 +864,8 @@ class AsyncClikgate:
         self.website_messages = AsyncWebsiteMessages(self._core)
         self.discount_code_lists = AsyncDiscountCodeLists(self._core)
         self.customer_imports = AsyncCustomerImports(self._core)
+        self.installations = AsyncInstallations(self._core)
+        self.carts = AsyncCarts(self._core)
         explicit = r.click_id_param
         self.click_ids = ClickIds(lambda: explicit or (config.peek() or {}).get("click_id_param") or "cgid")
         self.api = AsyncApiClient(requester)
