@@ -98361,6 +98361,16 @@
               }
             }
           },
+          "403": {
+            "description": "Missing scope, role, feature or plan (e.g. `insufficient_scope`, `feature_disabled`, `plan_upgrade_required` with `required_plan`, `plan_limit_reached`); this operation also answers `question_blocks_unavailable`, `tap_to_reveal_unavailable`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
           "422": {
             "description": "Validation error (also `reserved_domain`, `invalid_url`)",
             "content": {
@@ -98383,16 +98393,6 @@
           },
           "401": {
             "description": "Missing, invalid or expired credentials",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Missing scope, role, feature or plan (e.g. `insufficient_scope`, `feature_disabled`, `plan_upgrade_required` with `required_plan`, `plan_limit_reached`)",
             "content": {
               "application/json": {
                 "schema": {
@@ -98734,6 +98734,16 @@
               }
             }
           },
+          "403": {
+            "description": "Missing scope, role, feature or plan (e.g. `insufficient_scope`, `feature_disabled`, `plan_upgrade_required` with `required_plan`, `plan_limit_reached`); this operation also answers `question_blocks_unavailable`, `tap_to_reveal_unavailable`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
           "422": {
             "description": "Validation error (also `reserved_domain`, `invalid_url`)",
             "content": {
@@ -98756,16 +98766,6 @@
           },
           "401": {
             "description": "Missing, invalid or expired credentials",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Missing scope, role, feature or plan (e.g. `insufficient_scope`, `feature_disabled`, `plan_upgrade_required` with `required_plan`, `plan_limit_reached`)",
             "content": {
               "application/json": {
                 "schema": {
@@ -103701,7 +103701,7 @@
             }
           },
           "422": {
-            "description": "Validation error (also `reserved_domain`, `invalid_url`)",
+            "description": "Validation error (also `reserved_domain`, `invalid_url`); this operation also answers `invalid_tag`, `tag_not_allowed`",
             "content": {
               "application/json": {
                 "schema": {
@@ -104198,7 +104198,7 @@
             }
           },
           "422": {
-            "description": "Validation error (also `reserved_domain`, `invalid_url`)",
+            "description": "Validation error (also `reserved_domain`, `invalid_url`); this operation also answers `invalid_columns`, `invalid_tag`, `tag_not_allowed`",
             "content": {
               "application/json": {
                 "schema": {
@@ -104344,7 +104344,7 @@
             }
           },
           "422": {
-            "description": "Validation error (also `reserved_domain`, `invalid_url`)",
+            "description": "Validation error (also `reserved_domain`, `invalid_url`); this operation also answers `invalid_columns`",
             "content": {
               "application/json": {
                 "schema": {
@@ -104552,6 +104552,243 @@
         "x-audience": "public",
         "x-clikgate-scopes": {
           "all_of": [
+            "customers:write"
+          ]
+        }
+      }
+    },
+    "/v1/customers/tags": {
+      "get": {
+        "tags": [
+          "Customer Trail"
+        ],
+        "summary": "List Tags In Use",
+        "description": "The tags customers have, most used first (up to 200), with how many customers have each. Counts under 10 are\n\"Fewer than 10\" (null). No customer IDs. Filter customers by tag with `filters.tag` on search and export.",
+        "operationId": "List_Tags_In_Use_v1_customers_tags_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TagListResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request (invalid parameters, mode mismatch, ...)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, invalid or expired credentials",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Missing scope, role, feature or plan (e.g. `insufficient_scope`, `feature_disabled`, `plan_upgrade_required` with `required_plan`, `plan_limit_reached`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Resource not found (or not visible to the caller)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict (duplicate, state conflict, idempotency key reuse; `slug_conflict`, `domain_in_use`, `domain_has_links`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation error (also `reserved_domain`, `invalid_url`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limited (see `Retry-After`); `usage_limit_reached` when a plan meter is used up",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "x-clikgate-auth": "api_key",
+        "x-audience": "public",
+        "x-clikgate-scopes": {
+          "all_of": [
+            "customers:read"
+          ]
+        }
+      },
+      "post": {
+        "tags": [
+          "Customer Trail"
+        ],
+        "summary": "Set Customer Tags",
+        "description": "Tags are shown on the Customer Trail (up to 50 per customer, 40 characters each). Tags that look like an email\naddress, a phone number or another contact detail are refused (`422 tag_not_allowed`).",
+        "operationId": "Set_Customer_Tags_v1_customers_tags_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetTagsSchema"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CustomerResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation error (also `reserved_domain`, `invalid_url`); this operation also answers `no_tags`, `invalid_tag`, `tag_not_allowed`, `too_many_tags`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request (invalid parameters, mode mismatch, ...)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, invalid or expired credentials",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Missing scope, role, feature or plan (e.g. `insufficient_scope`, `feature_disabled`, `plan_upgrade_required` with `required_plan`, `plan_limit_reached`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Resource not found (or not visible to the caller)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict (duplicate, state conflict, idempotency key reuse; `slug_conflict`, `domain_in_use`, `domain_has_links`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limited (see `Retry-After`); `usage_limit_reached` when a plan meter is used up",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "x-clikgate-auth": "api_key",
+        "x-audience": "public",
+        "x-clikgate-scopes": {
+          "any_of": [
+            "segments:write",
             "customers:write"
           ]
         }
@@ -105342,7 +105579,7 @@
             }
           },
           "422": {
-            "description": "Validation error (also `reserved_domain`, `invalid_url`)",
+            "description": "Validation error (also `reserved_domain`, `invalid_url`); this operation also answers `invalid_columns`, `invalid_tag`, `tag_not_allowed`",
             "content": {
               "application/json": {
                 "schema": {
@@ -105483,7 +105720,7 @@
             }
           },
           "422": {
-            "description": "Validation error (also `reserved_domain`, `invalid_url`)",
+            "description": "Validation error (also `reserved_domain`, `invalid_url`); this operation also answers `invalid_columns`, `invalid_tag`, `tag_not_allowed`",
             "content": {
               "application/json": {
                 "schema": {
@@ -105831,7 +106068,7 @@
             }
           },
           "422": {
-            "description": "Validation error (also `reserved_domain`, `invalid_url`)",
+            "description": "Validation error (also `reserved_domain`, `invalid_url`); this operation also answers `invalid_columns`",
             "content": {
               "application/json": {
                 "schema": {
@@ -106094,7 +106331,7 @@
             }
           },
           "422": {
-            "description": "Validation error (also `reserved_domain`, `invalid_url`)",
+            "description": "Validation error (also `reserved_domain`, `invalid_url`); this operation also answers `invalid_columns`",
             "content": {
               "application/json": {
                 "schema": {
@@ -106567,7 +106804,7 @@
             }
           },
           "422": {
-            "description": "Validation error (also `reserved_domain`, `invalid_url`)",
+            "description": "Validation error (also `reserved_domain`, `invalid_url`); this operation also answers `manual_group_rules`",
             "content": {
               "application/json": {
                 "schema": {
@@ -106831,7 +107068,7 @@
             }
           },
           "422": {
-            "description": "Validation error (also `reserved_domain`, `invalid_url`)",
+            "description": "Validation error (also `reserved_domain`, `invalid_url`); this operation also answers `manual_group_rules`",
             "content": {
               "application/json": {
                 "schema": {
@@ -107364,6 +107601,16 @@
               }
             }
           },
+          "409": {
+            "description": "Conflict (duplicate, state conflict, idempotency key reuse; `slug_conflict`, `domain_in_use`, `domain_has_links`); this operation also answers `not_a_manual_group`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
           "422": {
             "description": "Validation error (also `reserved_domain`, `invalid_url`)",
             "content": {
@@ -107406,16 +107653,6 @@
           },
           "404": {
             "description": "Resource not found (or not visible to the caller)",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "Conflict (duplicate, state conflict, idempotency key reuse; `slug_conflict`, `domain_in_use`, `domain_has_links`)",
             "content": {
               "application/json": {
                 "schema": {
@@ -107624,8 +107861,18 @@
               }
             }
           },
+          "403": {
+            "description": "Missing scope, role, feature or plan (e.g. `insufficient_scope`, `feature_disabled`, `plan_upgrade_required` with `required_plan`, `plan_limit_reached`); this operation also answers `question_blocks_unavailable`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
           "422": {
-            "description": "Validation error (also `reserved_domain`, `invalid_url`)",
+            "description": "Validation error (also `reserved_domain`, `invalid_url`); this operation also answers `invalid_cursor`",
             "content": {
               "application/json": {
                 "schema": {
@@ -107646,16 +107893,6 @@
           },
           "401": {
             "description": "Missing, invalid or expired credentials",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Missing scope, role, feature or plan (e.g. `insufficient_scope`, `feature_disabled`, `plan_upgrade_required` with `required_plan`, `plan_limit_reached`)",
             "content": {
               "application/json": {
                 "schema": {
@@ -107803,8 +108040,18 @@
               }
             }
           },
+          "403": {
+            "description": "Missing scope, role, feature or plan (e.g. `insufficient_scope`, `feature_disabled`, `plan_upgrade_required` with `required_plan`, `plan_limit_reached`); this operation also answers `question_blocks_unavailable`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
           "422": {
-            "description": "Validation error (also `reserved_domain`, `invalid_url`)",
+            "description": "Validation error (also `reserved_domain`, `invalid_url`); this operation also answers `invalid_cursor`",
             "content": {
               "application/json": {
                 "schema": {
@@ -107825,16 +108072,6 @@
           },
           "401": {
             "description": "Missing, invalid or expired credentials",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Missing scope, role, feature or plan (e.g. `insufficient_scope`, `feature_disabled`, `plan_upgrade_required` with `required_plan`, `plan_limit_reached`)",
             "content": {
               "application/json": {
                 "schema": {
@@ -107931,6 +108168,16 @@
               }
             }
           },
+          "403": {
+            "description": "Missing scope, role, feature or plan (e.g. `insufficient_scope`, `feature_disabled`, `plan_upgrade_required` with `required_plan`, `plan_limit_reached`); this operation also answers `question_blocks_unavailable`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
           "422": {
             "description": "Validation error (also `reserved_domain`, `invalid_url`)",
             "content": {
@@ -107953,16 +108200,6 @@
           },
           "401": {
             "description": "Missing, invalid or expired credentials",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Missing scope, role, feature or plan (e.g. `insufficient_scope`, `feature_disabled`, `plan_upgrade_required` with `required_plan`, `plan_limit_reached`)",
             "content": {
               "application/json": {
                 "schema": {
@@ -108055,6 +108292,16 @@
               "text/csv": {}
             }
           },
+          "403": {
+            "description": "Missing scope, role, feature or plan (e.g. `insufficient_scope`, `feature_disabled`, `plan_upgrade_required` with `required_plan`, `plan_limit_reached`); this operation also answers `question_blocks_unavailable`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
           "422": {
             "description": "Validation error (also `reserved_domain`, `invalid_url`)",
             "content": {
@@ -108077,16 +108324,6 @@
           },
           "401": {
             "description": "Missing, invalid or expired credentials",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Missing scope, role, feature or plan (e.g. `insufficient_scope`, `feature_disabled`, `plan_upgrade_required` with `required_plan`, `plan_limit_reached`)",
             "content": {
               "application/json": {
                 "schema": {
@@ -108145,131 +108382,6 @@
         }
       }
     },
-    "/v1/customers/tags": {
-      "post": {
-        "tags": [
-          "Customer Trail"
-        ],
-        "summary": "Set Customer Tags",
-        "description": "Tags are shown on the Customer Trail (up to 50 per customer, 40 characters each). Tags that look like an email\naddress, a phone number or another contact detail are refused (`422 tag_not_allowed`).",
-        "operationId": "Set_Customer_Tags_v1_customers_tags_post",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/SetTagsSchema"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/CustomerResponse"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation error (also `reserved_domain`, `invalid_url`)",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Bad request (invalid parameters, mode mismatch, ...)",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Missing, invalid or expired credentials",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Missing scope, role, feature or plan (e.g. `insufficient_scope`, `feature_disabled`, `plan_upgrade_required` with `required_plan`, `plan_limit_reached`)",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Resource not found (or not visible to the caller)",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "Conflict (duplicate, state conflict, idempotency key reuse; `slug_conflict`, `domain_in_use`, `domain_has_links`)",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "429": {
-            "description": "Rate limited (see `Retry-After`); `usage_limit_reached` when a plan meter is used up",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "Internal error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ],
-        "x-clikgate-auth": "api_key",
-        "x-audience": "public",
-        "x-clikgate-scopes": {
-          "any_of": [
-            "segments:write",
-            "customers:write"
-          ]
-        }
-      }
-    },
     "/v1/segments/{segment_id}/members/remove": {
       "post": {
         "tags": [
@@ -108315,6 +108427,16 @@
               }
             }
           },
+          "409": {
+            "description": "Conflict (duplicate, state conflict, idempotency key reuse; `slug_conflict`, `domain_in_use`, `domain_has_links`); this operation also answers `not_a_manual_group`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
           "422": {
             "description": "Validation error (also `reserved_domain`, `invalid_url`)",
             "content": {
@@ -108357,16 +108479,6 @@
           },
           "404": {
             "description": "Resource not found (or not visible to the caller)",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "Conflict (duplicate, state conflict, idempotency key reuse; `slug_conflict`, `domain_in_use`, `domain_has_links`)",
             "content": {
               "application/json": {
                 "schema": {
@@ -133927,6 +134039,24 @@
               }
             ],
             "title": "Paid Max Minor"
+          },
+          "tag": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string",
+                  "maxLength": 40,
+                  "minLength": 1
+                },
+                "type": "array",
+                "maxItems": 20
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tag",
+            "description": "Customers with any of these tags (compared without case). A tag that isn't a valid tag is refused (`invalid_tag`), and so is one that looks like a contact detail (`tag_not_allowed`)."
           }
         },
         "additionalProperties": false,
@@ -139652,7 +139782,30 @@
             "anyOf": [
               {
                 "items": {
-                  "type": "string"
+                  "type": "string",
+                  "enum": [
+                    "customer_id",
+                    "status",
+                    "first_channel",
+                    "first_campaign_id",
+                    "first_link_id",
+                    "first_partner_id",
+                    "referred",
+                    "referrer_id",
+                    "first_seen_at",
+                    "identified_at",
+                    "app_installed",
+                    "app_platform",
+                    "app_language",
+                    "country",
+                    "confirmed_payments",
+                    "paid_so_far_minor",
+                    "currency",
+                    "first_payment_at",
+                    "last_payment_at",
+                    "goals_reached",
+                    "last_activity_at"
+                  ]
                 },
                 "type": "array",
                 "maxItems": 30,
@@ -139663,7 +139816,7 @@
               }
             ],
             "title": "Columns",
-            "description": "Export columns in order (default: the standard set)."
+            "description": "Export columns in order (default: the standard set). Each once; any other value is refused with `invalid_columns`."
           }
         },
         "additionalProperties": false,
@@ -155305,6 +155458,19 @@
             "minimum": 1.0,
             "title": "Limit",
             "default": 100
+          },
+          "starting_after": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 300
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Starting After",
+            "description": "The `next_cursor` of the previous page, for the next one (newest first)."
           }
         },
         "additionalProperties": false,
@@ -182942,6 +183108,61 @@
         ],
         "title": "SystemNoteKind",
         "description": "Automatic notes from facts Clikgate already has. Each kind can be switched off per organisation."
+      },
+      "TagCount": {
+        "properties": {
+          "tag": {
+            "type": "string",
+            "title": "Tag"
+          },
+          "customers": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Customers",
+            "description": "Customers with the tag; null when fewer than 10."
+          },
+          "customers_text": {
+            "type": "string",
+            "title": "Customers Text",
+            "description": "\"1,204 customers\" or \"Fewer than 10\"."
+          }
+        },
+        "type": "object",
+        "required": [
+          "tag",
+          "customers",
+          "customers_text"
+        ],
+        "title": "TagCount"
+      },
+      "TagListResponse": {
+        "properties": {
+          "object": {
+            "type": "string",
+            "const": "list",
+            "title": "Object",
+            "default": "list"
+          },
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/TagCount"
+            },
+            "type": "array",
+            "title": "Data",
+            "description": "Tags in use, most used first (up to 200)."
+          }
+        },
+        "type": "object",
+        "required": [
+          "data"
+        ],
+        "title": "TagListResponse"
       },
       "TakeoverTestResponse": {
         "properties": {

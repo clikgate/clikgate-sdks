@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Regenerate the `api.*` layer and the shared enums (GoalKind, GoalStatus, Provider) of the server SDKs
+// Regenerate the `api.*` layer and the shared enums (GoalKind, GoalStatus, Provider, ExportColumn) of the server SDKs
 // from openapi.json. One command:
 //
 //   node server/codegen/generate.mjs                       # regenerate from server/openapi/ (vendored)
@@ -488,7 +488,7 @@ try {
         else rmSync(stale);
       }
     }
-    // The shared enums (GoalKind, GoalStatus, Provider): written from openapi.json directly, no generator.
+    // The shared enums (GoalKind, GoalStatus, Provider, ExportColumn): written from openapi.json directly, no generator.
     for (const [file, text] of Object.entries(enumSources(name, enums, specSha))) {
       const target = join(serverDir, file);
       if (flag('check')) {

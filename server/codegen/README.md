@@ -1,6 +1,6 @@
 # Generated API layer (`clikgate.api.*`)
 
-One command regenerates every SDK's `api.*` layer, and the shared enums (`GoalKind`, `GoalStatus`, `Provider`), from the
+One command regenerates every SDK's `api.*` layer, and the shared enums (`GoalKind`, `GoalStatus`, `Provider`, `ExportColumn`), from the
 backend's public OpenAPI document:
 
 ```bash
