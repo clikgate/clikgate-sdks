@@ -5,6 +5,16 @@ All notable changes to this module. The format follows [Keep a Changelog](https:
 
 ## [Unreleased]
 
+### Flows, website messages, discount code lists and customer imports
+
+- **Added:** `client.Flows`: `List` and `ListPage` (`FlowListParams`, `*FlowPage` with the period totals), `Get`, `Create`, `Update`, `Archive`, `Check`, `Publish` (`FlowPublishParams`), `Approve`, `Reject`, `Pause`, `Resume`, `Duplicate`, `Versions`, `GetVersion`, `RestoreVersion`, `AddPeople`, `AddSegment`, `RemovePeople`, `RemoveEveryone`, `Results`, `Performance` (`FlowReportParams`), `AbTests`, `AbTestBreakdown`, `PickAbTestWinner`, `Breakdown` (`ReportPeriod`) and `Export` (CSV text, `FlowExportParams`). Customer IDs go in the body only and are never logged.
+- **Added:** `client.WebsiteMessages`: `List`, `ListPage`, `Get`, `Create`, `Update`, `Archive`, `Versions`, `Checks`, `Publish`, `Approve`, `Pause`, `End`, `Duplicate`, `Reject`, `PickWinner`, `Results` and `AbBreakdown`.
+- **Added:** `client.DiscountCodeLists` (`List`, `Get`, `Create`, `Update`, `Delete`, `AddCodes`) and `client.CustomerImports` (`ImportRows` with `clikgate.ImportRow` and `clikgate.ImportPayment`, `List`, `Get`).
+- **Added:** the typed models (`Flow`, `FlowListItem`, `FlowCheck`, `FlowVersion`, `FlowPeopleResult`, `FlowResults`, `FlowPerformance`, `FlowAbTests`, `AbTestBreakdown`, `FlowBreakdown`, `WebsiteMessage`, `PublishChecks`, `WebsiteMessageResults`, `WebsiteMessageAbBreakdown`, `DiscountCodeList`, `DiscountCodeUpload`, `CustomerImport`, …). Counts of people that are 1 to 9 or withheld are `nil` (`*int`, rates `*float64`), with `Hidden` saying why (`HiddenFewerThan10`, `HiddenWithheld`).
+- **Added:** the flow webhook events `flow.entered`, `flow.exited`, `flow.converted` and `flow.step_failed` (`EventTypeFlow…`; `EventTypes()` now lists 108 types) and the typed accessors `AsFlowEntry`, `AsFlowConversion` and `AsFlowStepFailure`.
+- **Added:** error code sentinels `ErrFlowsUnavailable`, `ErrWebsiteMessagesUnavailable`, `ErrPublishNotAllowed`, `ErrPlanRequired`, `ErrFlowNotLive`, `ErrFlowNotManual`, `ErrFlowNotPaused`, `ErrLiveFlowLimit`, `ErrNotWaitingForApproval`, `ErrPeopleMissing`, `ErrPeriodInvalid`, `ErrPeriodTooLong`, `ErrTooManyCodes` and `ErrAttributeNotAllowed`.
+- **Changed:** the generated `api` package follows the current public API (flows, website messages, discount code lists, customer imports and the flow webhooks).
+
 ### Customers and segments
 
 - **Added:** `client.Customers.SetTags(ctx, customerID, CustomerTagsParams{Add, Remove})` (the customer now has `Tags`) and `client.Customers.Export(ctx, CustomerExportParams{...})`, which returns the Customer Trail CSV as text, with the generated `ExportColumn` constants.

@@ -294,6 +294,12 @@ func typedEvent(event *clikgate.WebhookEvent, as string) (any, error) {
 		return model(event.AsCustomerStatusChange(), nil)
 	case "segment_membership":
 		return model(event.AsSegmentMembership(), nil)
+	case "flow_entry":
+		return model(event.AsFlowEntry(), nil)
+	case "flow_conversion":
+		return model(event.AsFlowConversion(), nil)
+	case "flow_step_failure":
+		return model(event.AsFlowStepFailure(), nil)
 	}
 	return nil, fmt.Errorf("runner: unknown typed accessor %q", as)
 }

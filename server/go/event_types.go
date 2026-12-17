@@ -37,6 +37,10 @@ const (
 	EventTypeDomainGroupChanged             = "domain.group_changed"
 	EventTypeDomainSettingsUpdated          = "domain.settings_updated"
 	EventTypeDomainStatusChanged            = "domain.status_changed"
+	EventTypeFlowConverted                  = "flow.converted"
+	EventTypeFlowEntered                    = "flow.entered"
+	EventTypeFlowExited                     = "flow.exited"
+	EventTypeFlowStepFailed                 = "flow.step_failed"
 	EventTypeFraudInstallFlagged            = "fraud.install_flagged"
 	EventTypeFunnelStuck                    = "funnel.stuck"
 	EventTypeGoalCompleted                  = "goal.completed"
@@ -145,6 +149,10 @@ var eventTypes = []string{
 	EventTypeDomainGroupChanged,
 	EventTypeDomainSettingsUpdated,
 	EventTypeDomainStatusChanged,
+	EventTypeFlowConverted,
+	EventTypeFlowEntered,
+	EventTypeFlowExited,
+	EventTypeFlowStepFailed,
 	EventTypeFraudInstallFlagged,
 	EventTypeFunnelStuck,
 	EventTypeGoalCompleted,

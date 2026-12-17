@@ -531,13 +531,19 @@ func (r *run) resourceStep(ctx context.Context, s harnessStep) (result any, err 
 			result = typedOrNil(event.AsCustomerStatusChange())
 		case "segment_membership":
 			result = typedOrNil(event.AsSegmentMembership())
+		case "flow_entry":
+			result = typedOrNil(event.AsFlowEntry())
+		case "flow_conversion":
+			result = typedOrNil(event.AsFlowConversion())
+		case "flow_step_failure":
+			result = typedOrNil(event.AsFlowStepFailure())
 		default:
 			return nil, fmt.Errorf("unknown accessor"), true
 		}
 	case "webhooks.event_types":
 		result = map[string]any{"value": stringsToAny(EventTypes())}
 	default:
-		handled = false
+		return r.flowStep(ctx, s.Call, a, ro)
 	}
 	return result, err, handled
 }

@@ -161,3 +161,31 @@ func (m *WebhookEvent) AsCustomerStatusChange() *CustomerStatusChange {
 func (m *WebhookEvent) AsSegmentMembership() *SegmentMembership {
 	return eventObject[SegmentMembership](m, m != nil && m.isOneOf(EventTypeSegmentEntered, EventTypeSegmentLeft))
 }
+
+// AsFlowEntry is the entry in a flow.entered or flow.exited event; nil for any other event type. The fields of the
+// other type are empty (ExitReason on flow.entered).
+//
+//	if entry := event.AsFlowEntry(); entry != nil {
+//		fmt.Println(entry.FlowID, entry.CustomerID, entry.ExitReason)
+//	}
+func (m *WebhookEvent) AsFlowEntry() *FlowEntry {
+	return eventObject[FlowEntry](m, m != nil && m.isOneOf(EventTypeFlowEntered, EventTypeFlowExited))
+}
+
+// AsFlowConversion is the conversion credited to a flow in a flow.converted event; nil for any other event type.
+//
+//	if conversion := event.AsFlowConversion(); conversion != nil {
+//		fmt.Println(conversion.FlowID, conversion.AmountMinor, conversion.Currency)
+//	}
+func (m *WebhookEvent) AsFlowConversion() *FlowConversion {
+	return eventObject[FlowConversion](m, m != nil && m.Type == EventTypeFlowConverted)
+}
+
+// AsFlowStepFailure is the failed step in a flow.step_failed event; nil for any other event type.
+//
+//	if failure := event.AsFlowStepFailure(); failure != nil {
+//		fmt.Println(failure.StepID, failure.Reason, failure.Attempts)
+//	}
+func (m *WebhookEvent) AsFlowStepFailure() *FlowStepFailure {
+	return eventObject[FlowStepFailure](m, m != nil && m.Type == EventTypeFlowStepFailed)
+}

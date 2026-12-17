@@ -119,6 +119,39 @@ var (
 	ErrInvalidCursor error = codeSentinel("invalid_cursor")
 )
 
+// Codes the API answers for flows, website messages, discount code lists and customer imports. Each matches any
+// *Error with that code: errors.Is(err, ErrFlowNotLive). The class (Kind) still says how to handle it.
+var (
+	// ErrFlowsUnavailable: flows are off for your organisation or not on your plan (a PermissionError).
+	ErrFlowsUnavailable error = codeSentinel("flows_unavailable")
+	// ErrWebsiteMessagesUnavailable: website messages are off for your organisation or not on your plan.
+	ErrWebsiteMessagesUnavailable error = codeSentinel("website_messages_unavailable")
+	// ErrPublishNotAllowed: this key may not publish (a PermissionError).
+	ErrPublishNotAllowed error = codeSentinel("publish_not_allowed")
+	// ErrPlanRequired: your plan doesn't include this (a PermissionError).
+	ErrPlanRequired error = codeSentinel("plan_required")
+	// ErrFlowNotLive: people are added only to live flows (a ConflictError).
+	ErrFlowNotLive error = codeSentinel("flow_not_live")
+	// ErrFlowNotManual: people are added only to flows that start by hand.
+	ErrFlowNotManual error = codeSentinel("flow_not_manual")
+	// ErrFlowNotPaused: Resume on a flow that isn't paused.
+	ErrFlowNotPaused error = codeSentinel("flow_not_paused")
+	// ErrLiveFlowLimit: your plan's live flows are all in use.
+	ErrLiveFlowLimit error = codeSentinel("live_flow_limit")
+	// ErrNotWaitingForApproval: Approve or Reject on something that isn't waiting for approval.
+	ErrNotWaitingForApproval error = codeSentinel("not_waiting_for_approval")
+	// ErrPeopleMissing: AddPeople or RemovePeople without people (an InvalidRequestError).
+	ErrPeopleMissing error = codeSentinel("people_missing")
+	// ErrPeriodInvalid: a report period the API can't read (from after to, a bad date).
+	ErrPeriodInvalid error = codeSentinel("period_invalid")
+	// ErrPeriodTooLong: a report period longer than the API allows.
+	ErrPeriodTooLong error = codeSentinel("period_too_long")
+	// ErrTooManyCodes: more discount codes in one call (or in the list) than the API takes.
+	ErrTooManyCodes error = codeSentinel("too_many_codes")
+	// ErrAttributeNotAllowed: an attribute that names a person or holds contact details.
+	ErrAttributeNotAllowed error = codeSentinel("attribute_not_allowed")
+)
+
 // Error is every error the SDK returns for a Clikgate call. Read its fields with errors.As:
 //
 //	var e *clikgate.Error
