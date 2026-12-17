@@ -30,12 +30,12 @@ from ._models import (
     FlowResults,
     FlowVersion,
     FlowVersionList,
-    MessageVersionList,
-    PublishChecks,
     WebsiteMessage,
     WebsiteMessageAbBreakdown,
+    WebsiteMessageChecks,
     WebsiteMessagePage,
     WebsiteMessageResults,
+    WebsiteMessageVersionList,
 )
 
 __all__ = [
@@ -210,8 +210,10 @@ def _message_path(message_id: str, suffix: str = "") -> str:
     return f"/v1/website-messages/{encode_path_segment(require_id(message_id, 'message_id'))}{suffix}"
 
 
-def _messages_list(status: Optional[str], limit: Optional[int], starting_after: Optional[str], ending_before: Optional[str]) -> ApiRequest:
-    query = _defined(status=status, limit=limit, starting_after=starting_after, ending_before=ending_before)
+def _messages_list(
+    status: Optional[str], q: Optional[str], limit: Optional[int], starting_after: Optional[str], ending_before: Optional[str]
+) -> ApiRequest:
+    query = _defined(status=status, q=q, limit=limit, starting_after=starting_after, ending_before=ending_before)
     return ApiRequest("GET", "/v1/website-messages", query=query)
 
 
@@ -929,6 +931,7 @@ class WebsiteMessages:
         self,
         *,
         status: Optional[str] = None,
+        q: Optional[str] = None,
         limit: Optional[int] = None,
         starting_after: Optional[str] = None,
         ending_before: Optional[str] = None,
@@ -938,12 +941,17 @@ class WebsiteMessages:
 
         Example::
 
-            page = clikgate.website_messages.list_page(status="live")
+            page = clikgate.website_messages.list_page(status="live", q="welcome")
         """
-        return cast(WebsiteMessagePage, self._send(_messages_list(status, limit, starting_after, ending_before), request_options))
+        return cast(WebsiteMessagePage, self._send(_messages_list(status, q, limit, starting_after, ending_before), request_options))
 
     def list(
-        self, *, status: Optional[str] = None, limit: Optional[int] = None, request_options: Optional[RequestOptions] = None
+        self,
+        *,
+        status: Optional[str] = None,
+        q: Optional[str] = None,
+        limit: Optional[int] = None,
+        request_options: Optional[RequestOptions] = None,
     ) -> Iterator[WebsiteMessage]:
         """Iterate over every website message, fetching pages lazily.
 
@@ -954,7 +962,7 @@ class WebsiteMessages:
         """
         cursor: Optional[str] = None
         while True:
-            page = self.list_page(status=status, limit=limit, starting_after=cursor, request_options=request_options)
+            page = self.list_page(status=status, q=q, limit=limit, starting_after=cursor, request_options=request_options)
             yield from page.get("data") or []
             if not page.get("has_more") or not page.get("next_cursor"):
                 return
@@ -1076,16 +1084,16 @@ class WebsiteMessages:
         """
         return cast(WebsiteMessage, self._send(ApiRequest("DELETE", _message_path(message_id)), request_options))
 
-    def versions(self, message_id: str, *, request_options: Optional[RequestOptions] = None) -> MessageVersionList:
+    def versions(self, message_id: str, *, request_options: Optional[RequestOptions] = None) -> WebsiteMessageVersionList:
         """A website message's versions.
 
         Example::
 
             versions = clikgate.website_messages.versions("iam_01J…")["data"]
         """
-        return cast(MessageVersionList, self._send(ApiRequest("GET", _message_path(message_id, "/versions")), request_options))
+        return cast(WebsiteMessageVersionList, self._send(ApiRequest("GET", _message_path(message_id, "/versions")), request_options))
 
-    def checks(self, message_id: str, *, request_options: Optional[RequestOptions] = None) -> PublishChecks:
+    def checks(self, message_id: str, *, request_options: Optional[RequestOptions] = None) -> WebsiteMessageChecks:
         """What stands between a website message and publishing it.
 
         Example::
@@ -1093,7 +1101,7 @@ class WebsiteMessages:
             checks = clikgate.website_messages.checks("iam_01J…")
             print(checks["ready"], checks["problems"])
         """
-        return cast(PublishChecks, self._send(ApiRequest("GET", _message_path(message_id, "/checks")), request_options))
+        return cast(WebsiteMessageChecks, self._send(ApiRequest("GET", _message_path(message_id, "/checks")), request_options))
 
     def _action(self, message_id: str, action: str, options: Optional[RequestOptions]) -> WebsiteMessage:
         return cast(WebsiteMessage, self._send(ApiRequest("POST", _message_path(message_id, action)), options))
@@ -1189,17 +1197,23 @@ class AsyncWebsiteMessages:
         self,
         *,
         status: Optional[str] = None,
+        q: Optional[str] = None,
         limit: Optional[int] = None,
         starting_after: Optional[str] = None,
         ending_before: Optional[str] = None,
         request_options: Optional[RequestOptions] = None,
     ) -> WebsiteMessagePage:
         """One page of website messages."""
-        req = _messages_list(status, limit, starting_after, ending_before)
+        req = _messages_list(status, q, limit, starting_after, ending_before)
         return cast(WebsiteMessagePage, await self._send(req, request_options))
 
     async def list(
-        self, *, status: Optional[str] = None, limit: Optional[int] = None, request_options: Optional[RequestOptions] = None
+        self,
+        *,
+        status: Optional[str] = None,
+        q: Optional[str] = None,
+        limit: Optional[int] = None,
+        request_options: Optional[RequestOptions] = None,
     ) -> AsyncIterator[WebsiteMessage]:
         """Iterate over every website message, fetching pages lazily.
 
@@ -1210,7 +1224,7 @@ class AsyncWebsiteMessages:
         """
         cursor: Optional[str] = None
         while True:
-            page = await self.list_page(status=status, limit=limit, starting_after=cursor, request_options=request_options)
+            page = await self.list_page(status=status, q=q, limit=limit, starting_after=cursor, request_options=request_options)
             for item in page.get("data") or []:
                 yield item
             if not page.get("has_more") or not page.get("next_cursor"):
@@ -1306,14 +1320,14 @@ class AsyncWebsiteMessages:
         """Archive a website message."""
         return cast(WebsiteMessage, await self._send(ApiRequest("DELETE", _message_path(message_id)), request_options))
 
-    async def versions(self, message_id: str, *, request_options: Optional[RequestOptions] = None) -> MessageVersionList:
+    async def versions(self, message_id: str, *, request_options: Optional[RequestOptions] = None) -> WebsiteMessageVersionList:
         """A website message's versions."""
         req = ApiRequest("GET", _message_path(message_id, "/versions"))
-        return cast(MessageVersionList, await self._send(req, request_options))
+        return cast(WebsiteMessageVersionList, await self._send(req, request_options))
 
-    async def checks(self, message_id: str, *, request_options: Optional[RequestOptions] = None) -> PublishChecks:
+    async def checks(self, message_id: str, *, request_options: Optional[RequestOptions] = None) -> WebsiteMessageChecks:
         """What stands between a website message and publishing it."""
-        return cast(PublishChecks, await self._send(ApiRequest("GET", _message_path(message_id, "/checks")), request_options))
+        return cast(WebsiteMessageChecks, await self._send(ApiRequest("GET", _message_path(message_id, "/checks")), request_options))
 
     async def _action(self, message_id: str, action: str, options: Optional[RequestOptions]) -> WebsiteMessage:
         return cast(WebsiteMessage, await self._send(ApiRequest("POST", _message_path(message_id, action)), options))

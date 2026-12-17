@@ -16,11 +16,14 @@ from clikgate import (
     Clikgate,
     ConflictError,
     EventType,
+    FlowAction,
     FlowConversion,
     FlowEntry,
     FlowStepFailure,
     InvalidRequestError,
     PermissionError,
+    WebsiteMessageChecks,
+    WebsiteMessageVersionList,
     webhooks,
 )
 
@@ -225,7 +228,7 @@ def test_website_messages(recorder: Recorder) -> None:
             {"status": 201, "json": {**MESSAGE, "id": "iam_3"}},
             {"status": 200, "json": MESSAGE},
             {"status": 200, "json": {"object": "website_message_results", "totals": {"views": None}}},
-            {"status": 200, "json": {"object": "inapp_publish_checks", "ready": True}},
+            {"status": 200, "json": {"object": "website_message_checks", "ready": True}},
             {"status": 403, "json": {"error": {"type": "permission_error", "code": "website_messages_unavailable", "message": "Off."}}},
         ],
     )
@@ -308,6 +311,96 @@ def test_discount_codes_and_customer_imports_keep_values_out_of_urls_and_logs(re
     assert CODE not in caplog.text
 
 
+VERSIONS = {
+    "object": "list",
+    "data": [
+        {
+            "object": "website_message_version",
+            "id": "iav_1",
+            "message_id": "iam_1",
+            "version": 3,
+            "snapshot": {"format": "top_bar", "content": {"headline": "Spring sale"}},
+            "published_by": "usr_1",
+            "approved_by": None,
+            "created_at": "2026-12-05T10:00:00Z",
+            "livemode": False,
+            "future_field": 1,
+        }
+    ],
+}
+CHECKS = {
+    "object": "website_message_checks",
+    "ready": False,
+    "approval_required": True,
+    "problems": [
+        {"path": "content.en.headline", "code": "placeholder_unfilled", "severity": "error", "message": "Fill in {{amount}}."},
+        {"path": "translations.fr", "code": "translation_missing", "severity": "warning", "message": "French has no headline."},
+    ],
+    "language_summary": "English, French",
+    "livemode": False,
+}
+
+
+def test_website_messages_q_versions_and_checks(recorder: Recorder) -> None:
+    answers(
+        recorder,
+        [
+            {"status": 200, "json": page([MESSAGE], "c2")},
+            {"status": 200, "json": page([{**MESSAGE, "id": "iam_2"}], None)},
+            {"status": 200, "json": page([], None)},
+            {"status": 200, "json": VERSIONS},
+            {"status": 200, "json": CHECKS},
+        ],
+    )
+    c = sync_client(recorder)
+    assert [m["id"] for m in c.website_messages.list(q="50%_off", limit=1)] == ["iam_1", "iam_2"]
+    c.website_messages.list_page(status="draft", q="Spring")
+    versions: WebsiteMessageVersionList = c.website_messages.versions("iam_1")
+    checks: WebsiteMessageChecks = c.website_messages.checks("iam_1")
+    assert versions["data"][0]["object"] == "website_message_version"
+    assert versions["data"][0]["snapshot"] == {"format": "top_bar", "content": {"headline": "Spring sale"}}
+    assert versions["data"][0]["approved_by"] is None
+    assert versions["data"][0]["future_field"] == 1  # type: ignore[typeddict-item]
+    assert checks["object"] == "website_message_checks"
+    assert [(p["path"], p["code"], p["severity"]) for p in checks["problems"]] == [
+        ("content.en.headline", "placeholder_unfilled", "error"),
+        ("translations.fr", "translation_missing", "warning"),
+    ]
+    assert "admin_can_override" not in checks
+    got = [(r.method, r.url.path, dict(r.url.params)) for r in recorder.requests]
+    assert got == [
+        ("GET", "/v1/website-messages", {"q": "50%_off", "limit": "1"}),
+        ("GET", "/v1/website-messages", {"q": "50%_off", "limit": "1", "starting_after": "c2"}),
+        ("GET", "/v1/website-messages", {"status": "draft", "q": "Spring"}),
+        ("GET", "/v1/website-messages/iam_1/versions", {}),
+        ("GET", "/v1/website-messages/iam_1/checks", {}),
+    ]
+
+
+def test_async_website_messages_q_versions_and_checks(recorder: Recorder) -> None:
+    answers(
+        recorder,
+        [
+            {"status": 200, "json": page([MESSAGE], None)},
+            {"status": 200, "json": page([], None)},
+            {"status": 200, "json": VERSIONS},
+            {"status": 200, "json": CHECKS},
+        ],
+    )
+
+    async def main() -> List[Any]:
+        c = AsyncClikgate(KEY, http_client=httpx.AsyncClient(transport=httpx.MockTransport(recorder)), shutdown_hooks=False, max_retries=0)
+        ids = [m["id"] async for m in c.website_messages.list(q="sale")]
+        await c.website_messages.list_page(q="sale", starting_after="c2")
+        versions = await c.website_messages.versions("iam_1")
+        checks = await c.website_messages.checks("iam_1")
+        await c.close(1)
+        return [ids, versions["data"][0]["version"], checks["problems"][1]["severity"]]
+
+    assert asyncio.run(main()) == [["iam_1"], 3, "warning"]
+    assert [dict(r.url.params) for r in recorder.requests[:2]] == [{"q": "sale"}, {"q": "sale", "starting_after": "c2"}]
+
+
 def test_async_flows_and_friends(recorder: Recorder) -> None:
     answers(
         recorder,
@@ -383,4 +476,59 @@ def test_webhooks_flow_events() -> None:
     assert verify("flow.something_new", {"object": "flow_entry"}).as_flow_entry() is None
     assert verify("flow.entered", "nope").as_flow_entry() is None
     assert EventType.FLOW_STEP_FAILED.value == "flow.step_failed"
-    assert len(EventType) == 108
+    assert EventType.FLOW_ACTION.value == "flow.action"
+    assert len(EventType) == 109
+
+
+def test_webhooks_flow_action(caplog: pytest.LogCaptureFixture) -> None:
+    secret = "whsec_unit_flow_action"
+    t = 1_793_016_000
+
+    def verify(type_: str, obj: Any) -> Any:
+        body = json.dumps(
+            {
+                "id": "evt_2",
+                "object": "event",
+                "type": type_,
+                "api_version": "2026-10-01",
+                "created_at": "2026-12-16T09:00:00Z",
+                "organization_id": "org_1",
+                "livemode": True,
+                "data": {"object": obj},
+            }
+        )
+        sig = hmac.new(secret.encode(), f"{t}.{body}".encode(), hashlib.sha256).hexdigest()
+        return webhooks.verify(body, f"t={t},v1={sig}", secret, now=t)
+
+    caplog.set_level(logging.DEBUG, logger="clikgate")
+    obj = {
+        "object": "flow_action",
+        "event_name": "loan_due",
+        "flow_id": "flw_1",
+        "step_id": "stp_tell_1",
+        "entry_id": "fle_1",
+        "details": {"amount": "5000", "code": CODE},
+        "in_quiet_hours": False,
+        "test": False,
+        "customer_id": CUSTOMER_ID,
+        "livemode": True,
+        "future_field": "kept",
+    }
+    event = verify(EventType.FLOW_ACTION, obj)
+    action: FlowAction | None = event.as_flow_action()
+    assert action is not None
+    assert action == obj
+    assert action["details"] == {"amount": "5000", "code": CODE}
+    assert event.as_flow_entry() is None
+    assert event.as_flow_step_failure() is None
+    assert event.typed()["type"] == "flow.action"
+    failed = verify(EventType.FLOW_STEP_FAILED, {"object": "flow_step_result", "step_id": "stp_1", "attempts": 3})
+    assert failed.as_flow_action() is None
+    assert verify("flow.action", "nope").as_flow_action() is None
+    bare = verify(EventType.FLOW_ACTION, {"object": "flow_action", "flow_id": "flw_1", "details": {}, "test": True}).as_flow_action()
+    assert bare is not None
+    assert bare["event_name"] is None
+    assert bare["customer_id"] is None
+    assert bare["test"] is True
+    assert CUSTOMER_ID not in caplog.text
+    assert CODE not in caplog.text

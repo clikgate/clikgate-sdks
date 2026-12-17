@@ -353,6 +353,7 @@ _ACCESSORS = {
     "flow_entry": "as_flow_entry",
     "flow_conversion": "as_flow_conversion",
     "flow_step_failure": "as_flow_step_failure",
+    "flow_action": "as_flow_action",
 }
 
 

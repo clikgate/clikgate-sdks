@@ -38,6 +38,7 @@ class EventType(str, Enum):
     DOMAIN_GROUP_CHANGED = "domain.group_changed"
     DOMAIN_SETTINGS_UPDATED = "domain.settings_updated"
     DOMAIN_STATUS_CHANGED = "domain.status_changed"
+    FLOW_ACTION = "flow.action"
     FLOW_CONVERTED = "flow.converted"
     FLOW_ENTERED = "flow.entered"
     FLOW_EXITED = "flow.exited"

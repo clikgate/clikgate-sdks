@@ -9,6 +9,7 @@ from ._models import (
     ConversionObject,
     CustomerStatusChange,
     DeviceChange,
+    FlowAction,
     FlowConversion,
     FlowEntry,
     FlowStepFailure,
@@ -147,6 +148,18 @@ class WebhookEvent(Dict[str, Any]):
     def as_flow_step_failure(self) -> Optional[FlowStepFailure]:
         """``flow.step_failed``: the step that could not be done, why and how many attempts; else ``None``."""
         return cast(Optional[FlowStepFailure], self._typed_object("flow.step_failed"))
+
+    def as_flow_action(self) -> Optional[FlowAction]:
+        """``flow.action``: what a flow's "Tell your server" step sends (``event_name``, ``details``, ``in_quiet_hours``,
+        ``test``, ``customer_id``); else ``None``. ``event_name`` and ``customer_id`` are ``None`` when the event leaves
+        them out. Never log ``details`` or ``customer_id``."""
+        obj = self._typed_object("flow.action")
+        if obj is None:
+            return None
+        action = dict(obj)
+        action.setdefault("event_name", None)
+        action.setdefault("customer_id", None)
+        return cast(FlowAction, action)
 
     def typed(self) -> TypedWebhookEvent:
         """The same event typed as :data:`TypedWebhookEvent`, narrowed by ``e["type"] == "referral.qualified"``.
@@ -425,6 +438,24 @@ class FlowStepFailureWebhookEvent(TypedDict, total=False):
     data: FlowStepFailureEventData
 
 
+class FlowActionEventData(TypedDict, total=False):
+    object: FlowAction
+    previous_attributes: Optional[Dict[str, Any]]
+
+
+class FlowActionWebhookEvent(TypedDict, total=False):
+    """A ``flow.action`` event."""
+
+    id: str
+    object: Literal["event"]
+    type: Literal["flow.action"]
+    api_version: str
+    created_at: str
+    organization_id: str
+    livemode: bool
+    data: FlowActionEventData
+
+
 class OtherEventData(TypedDict, total=False):
     object: Dict[str, Any]
     previous_attributes: Optional[Dict[str, Any]]
@@ -533,5 +564,6 @@ TypedWebhookEvent = Union[
     FlowEntryWebhookEvent,
     FlowConversionWebhookEvent,
     FlowStepFailureWebhookEvent,
+    FlowActionWebhookEvent,
     OtherWebhookEvent,
 ]

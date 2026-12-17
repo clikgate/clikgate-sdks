@@ -83,6 +83,7 @@ __all__ = [
     "DiscountCodeUpload",
     "Flow",
     "FlowAbTests",
+    "FlowAction",
     "FlowApproval",
     "FlowBreakdown",
     "FlowCheck",
@@ -100,8 +101,6 @@ __all__ = [
     "FlowVersion",
     "FlowVersionList",
     "Hidden",
-    "MessageVersionList",
-    "PublishChecks",
     "ReasonCount",
     "StepOutcomeCount",
     "StepPerformance",
@@ -110,8 +109,12 @@ __all__ = [
     "WebsiteBreakdownRow",
     "WebsiteMessage",
     "WebsiteMessageAbBreakdown",
+    "WebsiteMessageChecks",
     "WebsiteMessagePage",
+    "WebsiteMessageProblem",
     "WebsiteMessageResults",
+    "WebsiteMessageVersion",
+    "WebsiteMessageVersionList",
     "WebsiteResultRow",
     "WebsiteResultTotals",
 ]
@@ -1392,23 +1395,47 @@ class WebsiteMessagePage(TypedDict, total=False):
     live_message_limit: Optional[int]
 
 
-class MessageVersionList(TypedDict, total=False):
-    """A website message's versions (not paged), as in-app messages show them."""
+class WebsiteMessageVersion(TypedDict, total=False):
+    """One published version of a website message."""
+
+    object: Literal["website_message_version"]
+    #: ``iav_…``
+    id: str
+    message_id: str
+    version: int
+    #: The message as it was published.
+    snapshot: Dict[str, Any]
+    published_by: Optional[str]
+    approved_by: Optional[str]
+    created_at: str
+    livemode: bool
+
+
+class WebsiteMessageVersionList(TypedDict, total=False):
+    """A website message's versions (not paged)."""
 
     object: Literal["list"]
-    data: List[Dict[str, Any]]
+    data: List[WebsiteMessageVersion]
 
 
-class PublishChecks(TypedDict, total=False):
+class WebsiteMessageProblem(TypedDict, total=False):
+    """One thing to fix before a website message can be published."""
+
+    path: Optional[str]
+    code: str
+    message: str
+    #: ``error`` (blocks publishing) or ``warning``.
+    severity: str
+
+
+class WebsiteMessageChecks(TypedDict, total=False):
     """What stands between a website message and publishing it."""
 
-    object: Literal["inapp_publish_checks"]
+    object: Literal["website_message_checks"]
     ready: bool
     approval_required: bool
-    #: ``{code, severity, message, …}``
-    problems: List[Dict[str, Any]]
+    problems: List[WebsiteMessageProblem]
     language_summary: Any
-    admin_can_override: bool
     livemode: bool
 
 
@@ -1598,5 +1625,24 @@ class FlowStepFailure(TypedDict, total=False):
     step_type: str
     reason: str
     attempts: int
+    customer_id: Optional[str]
+    livemode: bool
+
+
+class FlowAction(TypedDict, total=False):
+    """``flow.action``: what a flow's "Tell your server" step sends. Never log ``details`` or ``customer_id``."""
+
+    object: Literal["flow_action"]
+    #: The name the step gives the request, or ``None``.
+    event_name: Optional[str]
+    flow_id: str
+    step_id: str
+    entry_id: str
+    #: The values the step sends, as given.
+    details: Dict[str, Any]
+    in_quiet_hours: bool
+    #: Sent from a test-mode flow.
+    test: bool
+    #: ``None`` when the person isn't an identified customer, and in private mode.
     customer_id: Optional[str]
     livemode: bool
