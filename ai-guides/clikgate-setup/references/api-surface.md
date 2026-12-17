@@ -485,10 +485,13 @@ func (*ClickIDsService) IsValid(id any) bool
 func (*ClickIDsService) ParamName() string
 func (*ClickIDsService) CookieName() string
 func (*ClickIDsService) FromRequest(r *http.Request) string
+func (*ClickIDsService) FromRequestWithConsent(r *http.Request, consent *bool) string
 func (*ClickIDsService) CookieHeader(id string, opts CookieOptions) (string, error)
 func (*ClickIDsService) Persist(w http.ResponseWriter, r *http.Request, id string, opts CookieOptions) error
+func (*ClickIDsService) PersistWithConsent(w http.ResponseWriter, r *http.Request, id string, opts CookieOptions, consent *bool) (bool, error)
 func (*ClickIDsService) FromPaymentMetadata(payload any) string
 func (*ClickIDsService) Context(r *http.Request) VisitorContext
+func (*ClickIDsService) ContextWithConsent(r *http.Request, consent *bool) VisitorContext
 func (*ClickIDsService) KeepHandler(opts KeepOptions) (http.Handler, error)
 
 // client.KnownCustomers
@@ -580,6 +583,8 @@ type GoalOptions struct {
 
 // package clikgate
 func HashForAds(email, phone string) (HashedIdentifiers, error)
+func EdgeCountry(r *http.Request) string
+func CookieAllowed(r *http.Request, consent *bool) bool
 func IsValidClickID(id any) bool
 func ClickIDFromRequest(r *http.Request) string
 func ClickIDCookieHeader(id string, opts CookieOptions) (string, error)
@@ -603,6 +608,7 @@ func Bool(v bool) *bool
 func Int(v int) *int
 func Int64(v int64) *int64
 func Ptr[T any](v T) *T
+func WithConsent(fn func(*http.Request) bool) MiddlewareOption
 func WithPersist(on bool) MiddlewareOption
 func WithCookieOptions(o CookieOptions) MiddlewareOption
 func Middleware(client *Client, opts ...MiddlewareOption) func(http.Handler) http.Handler
@@ -639,4 +645,4 @@ func VerifyWebhookWithOptions(body []byte, header string, secrets []string, opts
 
 Enums (string types with constants): `GoalStatus` (`clikgate.GoalStatusCounted`, `clikgate.GoalStatusWaiting`, `clikgate.GoalStatusRefused`, `clikgate.GoalStatusReceived`); `GoalKind` (`clikgate.GoalKindStandard`, `clikgate.GoalKindPayment`); `Provider` (`clikgate.ProviderPaystack`, `clikgate.ProviderFlutterwave`, `clikgate.ProviderMonnify`, …, `clikgate.ProviderCustom`). `clikgate.Providers()` lists every gateway; a provider key string works too.
 
-Python (`clikgate`), PHP (`clikgate/clikgate-php`), Java (`com.clikgate:clikgate-java`) and .NET (`Clikgate`) are **not available yet**. Use the HTTP API in [server-sdks.md](server-sdks.md).
+Python (`clikgate`), PHP (`clikgate/clikgate-php`, `clikgate/clikgate-laravel`), Java (`com.clikgate:clikgate-java`) and .NET (`Clikgate`) are available too, with the same methods in each language's own naming. Their install lines and links to each SDK's README are in [server-sdks.md](server-sdks.md).
