@@ -848,6 +848,16 @@ internal static class Program
                 }).ToList(), ro).ConfigureAwait(false);
             case "installations.get_check_request":
                 return await client.Installations.GetCheckRequestAsync(Str(a, "request_id")!).ConfigureAwait(false);
+            case "installations.get_uninstall_tracking":
+                return await client.Installations.GetUninstallTrackingAsync(Str(a, "app_id")!, ro).ConfigureAwait(false);
+            case "installations.update_uninstall_tracking":
+                return await client.Installations.UpdateUninstallTrackingAsync(Str(a, "app_id")!, new UpdateUninstallTrackingParams
+                {
+                    Enabled = a.TryGetValue("enabled", out var trackingOn) ? trackingOn as bool? : null,
+                    ServerReports = a.TryGetValue("server_reports", out var reports) ? reports as bool? : null,
+                    ServerCheckRequests = a.TryGetValue("server_check_requests", out var requests) ? requests as bool? : null,
+                    ClikgatePush = Str(a, "clikgate_push"),
+                }, ro).ConfigureAwait(false);
             case "installations.push_result_from_apns":
                 return new Dictionary<string, object?> { ["value"] = Installations.PushResultFromApns((int)(Long(a, "status") ?? 0), a.TryGetValue("body", out var apnsBody) ? apnsBody : null) };
             case "installations.push_result_from_fcm":

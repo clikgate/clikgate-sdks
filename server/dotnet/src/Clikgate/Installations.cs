@@ -51,6 +51,39 @@ public sealed record ReportPushResultParams
     public string? CheckRequestId { get; init; }
 }
 
+/// <summary>
+/// Options of <see cref="Installations.UpdateUninstallTrackingAsync"/>: only the settings you set change; at least one
+/// is required.
+/// </summary>
+/// <example><code>new UpdateUninstallTrackingParams { Enabled = true, ServerReports = true, ClikgatePush = ClikgatePushChoice.Off }</code></example>
+public sealed record UpdateUninstallTrackingParams
+{
+    /// <summary>Uninstall tracking for the app, on or off.</summary>
+    public bool? Enabled { get; init; }
+
+    /// <summary>Your server reports what its own pushes tell it.</summary>
+    public bool? ServerReports { get; init; }
+
+    /// <summary>Clikgate asks your server to check (the <c>installation.uninstall_check_requested</c> webhook).</summary>
+    public bool? ServerCheckRequests { get; init; }
+
+    /// <summary><c>on</c>, <c>off</c> or <c>follow_keys</c> (<see cref="ClikgatePushChoice"/>): Clikgate sends silent pushes with your uploaded push keys.</summary>
+    public string? ClikgatePush { get; init; }
+}
+
+/// <summary>Who sends the silent pushes that check for uninstalls with your uploaded push keys.</summary>
+public static class ClikgatePushChoice
+{
+    /// <summary>Clikgate sends them.</summary>
+    public const string On = "on";
+
+    /// <summary>Clikgate never sends them for this app.</summary>
+    public const string Off = "off";
+
+    /// <summary>On while the app has push keys (the default).</summary>
+    public const string FollowKeys = "follow_keys";
+}
+
 /// <summary>One item of <see cref="Installations.ReportPushResultsAsync"/>. Unset optional properties are not sent.</summary>
 /// <example><code>new PushResultItem { AppId = appId, InstallationId = installationId, Result = "unregistered", Provider = "apns" }</code></example>
 public sealed record PushResultItem
@@ -164,6 +197,68 @@ public sealed class Installations
         var path = "/v1/uninstall-check-requests/" + Requester.EncodePathSegment(Requester.RequireId(requestId, "request_id"));
         var (_, data, _) = await _core.Requester.RequestAsync(new ApiRequest("GET", path).With(requestOptions), cancellationToken).ConfigureAwait(false);
         return new UninstallCheckRequest(data as JsonObject);
+    }
+
+    /// <summary>The app's uninstall tracking status: the switch, each route and what arrived (scope <c>apps:read</c>).</summary>
+    /// <example><code>var status = await clikgate.Installations.GetUninstallTrackingAsync(appId);
+    /// // status.Routes.ServerReports, status.LastReportAt</code></example>
+    public async Task<UninstallTrackingStatus> GetUninstallTrackingAsync(string appId, RequestOptions? requestOptions = null, CancellationToken cancellationToken = default)
+    {
+        var path = "/v1/apps/" + Requester.EncodePathSegment(Requester.RequireId(appId, "app_id")) + "/uninstall-tracking";
+        var (_, data, _) = await _core.Requester.RequestAsync(new ApiRequest("GET", path).With(requestOptions), cancellationToken).ConfigureAwait(false);
+        return new UninstallTrackingStatus(data as JsonObject);
+    }
+
+    /// <summary>
+    /// Turn uninstall tracking and its routes on or off for one app (scope <c>apps:manage</c>). Only the settings you set
+    /// change. Returns the stored settings.
+    /// </summary>
+    /// <example><code>await clikgate.Installations.UpdateUninstallTrackingAsync(appId, new UpdateUninstallTrackingParams { Enabled = true, ServerReports = true });</code></example>
+    /// <exception cref="InvalidRequestException">No setting, an empty app ID or a <c>ClikgatePush</c> other than on, off or follow_keys (<c>invalid_argument</c>, nothing sent), or a 4xx.</exception>
+    public async Task<UninstallTrackingSettings> UpdateUninstallTrackingAsync(string appId, UpdateUninstallTrackingParams settings, RequestOptions? requestOptions = null, CancellationToken cancellationToken = default)
+    {
+        var path = "/v1/apps/" + Requester.EncodePathSegment(Requester.RequireId(appId, "app_id")) + "/sdk-settings";
+        var body = new JsonObject { ["uninstall_tracking"] = TrackingBody(settings ?? new UpdateUninstallTrackingParams()) };
+        var (_, data, _) = await _core.Requester.RequestAsync(new ApiRequest("PATCH", path).WithBody(body).With(requestOptions), cancellationToken).ConfigureAwait(false);
+        var tracking = ((data as JsonObject)?["sdk_settings"] as JsonObject)?["uninstall_tracking"] as JsonObject;
+        return new UninstallTrackingSettings(tracking);
+    }
+
+    internal static JsonObject TrackingBody(UpdateUninstallTrackingParams p)
+    {
+        var routes = new JsonObject();
+        if (p.ServerReports is bool reports)
+        {
+            routes["server_reports"] = reports;
+        }
+        if (p.ServerCheckRequests is bool requests)
+        {
+            routes["server_check_requests"] = requests;
+        }
+        if (p.ClikgatePush is not null)
+        {
+            routes["clikgate_push"] = p.ClikgatePush switch
+            {
+                ClikgatePushChoice.On => JsonValue.Create(true),
+                ClikgatePushChoice.Off => JsonValue.Create(false),
+                ClikgatePushChoice.FollowKeys => null,
+                _ => throw Errors.Local("invalid_argument", "clikgate_push must be on, off or follow_keys.", "clikgate_push"),
+            };
+        }
+        var tracking = new JsonObject();
+        if (p.Enabled is bool enabled)
+        {
+            tracking["enabled"] = enabled;
+        }
+        if (routes.Count > 0)
+        {
+            tracking["routes"] = routes;
+        }
+        if (tracking.Count == 0)
+        {
+            throw Errors.Local("invalid_argument", "Give at least one uninstall tracking setting.", "settings");
+        }
+        return tracking;
     }
 
     /// <summary>
@@ -417,6 +512,96 @@ public sealed record UninstallCheckRequest : WireRecord
 
     /// <summary>How many your server answered; null in the webhook.</summary>
     public int? AnsweredCount => Int("answered_count");
+
+    /// <summary>True in live mode.</summary>
+    public bool? Livemode => Bool("livemode");
+}
+
+/// <summary>The routes that find uninstalls (results merge: one uninstall per installation, the earliest time wins).</summary>
+public sealed record UninstallRoutes : WireRecord
+{
+    /// <summary>Wraps the object.</summary>
+    public UninstallRoutes(JsonObject? raw)
+        : base(raw)
+    {
+    }
+
+    /// <summary>Your server reports what its own pushes tell it.</summary>
+    public bool? ServerReports => Bool("server_reports");
+
+    /// <summary>Clikgate asks your server to check (the <c>installation.uninstall_check_requested</c> webhook).</summary>
+    public bool? ServerCheckRequests => Bool("server_check_requests");
+
+    /// <summary>
+    /// Clikgate sends the silent pushes with your uploaded push keys. In settings: true, false, or null (never chosen: on
+    /// while the app has push keys). In the status: whether it is on now.
+    /// </summary>
+    public bool? ClikgatePush => Bool("clikgate_push");
+
+    /// <summary>Status only: the stored choice (null when never chosen).</summary>
+    public bool? ClikgatePushChoice => Bool("clikgate_push_choice");
+}
+
+/// <summary>An app's uninstall tracking settings, as stored (<see cref="Installations.UpdateUninstallTrackingAsync"/>).</summary>
+public sealed record UninstallTrackingSettings : WireRecord
+{
+    /// <summary>Wraps the object.</summary>
+    public UninstallTrackingSettings(JsonObject? raw)
+        : base(raw)
+    {
+    }
+
+    /// <summary>Uninstall tracking is on.</summary>
+    public bool? Enabled => Bool("enabled");
+
+    /// <summary>The routes.</summary>
+    public UninstallRoutes Routes => new(Map("routes"));
+}
+
+/// <summary>An app's uninstall tracking status (<see cref="Installations.GetUninstallTrackingAsync"/>).</summary>
+public sealed record UninstallTrackingStatus : WireRecord
+{
+    /// <summary>Wraps the object.</summary>
+    public UninstallTrackingStatus(JsonObject? raw)
+        : base(raw)
+    {
+    }
+
+    /// <summary><c>uninstall_tracking_status</c>.</summary>
+    public string? Object => Str("object");
+
+    /// <summary>The Clikgate app.</summary>
+    public string? AppId => Str("app_id");
+
+    /// <summary>Uninstall tracking is on.</summary>
+    public bool? Enabled => Bool("enabled");
+
+    /// <summary>Each route, and whether Clikgate's own pushes are on now.</summary>
+    public UninstallRoutes Routes => new(Map("routes"));
+
+    /// <summary>The app has push keys in this mode.</summary>
+    public bool? HasPushCredentials => Bool("has_push_credentials");
+
+    /// <summary>A webhook endpoint names <c>installation.uninstall_check_requested</c>.</summary>
+    public bool? WebhookSubscribed => Bool("webhook_subscribed");
+
+    /// <summary>When your server last reported.</summary>
+    public DateTimeOffset? LastReportAt => Time("last_report_at");
+
+    /// <summary>When Clikgate last asked your server.</summary>
+    public DateTimeOffset? LastRequestAt => Time("last_request_at");
+
+    /// <summary>Requests are paused after 3 unanswered in a row.</summary>
+    public bool? RequestsPaused => Bool("requests_paused");
+
+    /// <summary>Requests still waiting for answers.</summary>
+    public int? OpenRequests => Int("open_requests");
+
+    /// <summary>The share of asked installations answered in the last 7 days; null when none were asked.</summary>
+    public double? AnswerRate7d => Double("answer_rate_7d");
+
+    /// <summary>Uninstalls of the last 30 days by the route that found them.</summary>
+    public IReadOnlyDictionary<string, long> UninstallsBySource30d => Longs("uninstalls_by_source_30d");
 
     /// <summary>True in live mode.</summary>
     public bool? Livemode => Bool("livemode");
