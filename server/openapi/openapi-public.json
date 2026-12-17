@@ -112184,6 +112184,26 @@
             }
           },
           {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 100
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Website messages whose name contains this (any case).",
+              "title": "Q"
+            },
+            "description": "Website messages whose name contains this (any case)."
+          },
+          {
             "name": "limit",
             "in": "query",
             "required": false,
@@ -112861,7 +112881,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/InAppMessageVersionListResponse"
+                  "$ref": "#/components/schemas/WebsiteMessageVersionListResponse"
                 }
               }
             }
@@ -112986,7 +113006,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/PublishChecksResponse"
+                  "$ref": "#/components/schemas/WebsiteMessageChecksResponse"
                 }
               }
             }
@@ -148609,6 +148629,9 @@
                 "$ref": "#/components/schemas/DomainStatusChangedEventData"
               },
               {
+                "$ref": "#/components/schemas/FlowActionEventData"
+              },
+              {
                 "$ref": "#/components/schemas/FlowConvertedEventData"
               },
               {
@@ -157225,7 +157248,7 @@
               }
             ],
             "title": "Size",
-            "description": "Members now; null when fewer than 10."
+            "description": "Members now (a manual group's real count)."
           },
           "size_text": {
             "type": "string",
@@ -192082,12 +192105,12 @@
               }
             ],
             "title": "Size",
-            "description": "Customers in it now; null when fewer than 10."
+            "description": "Customers in it now; null when fewer than 10, except for a manual group (always the real count)."
           },
           "size_text": {
             "type": "string",
             "title": "Size Text",
-            "description": "\"1,204 customers now\" or \"Fewer than 10\"."
+            "description": "\"1,204 customers now\" or \"Fewer than 10\" (a manual group always shows its real count)."
           },
           "size_updated_at": {
             "anyOf": [
@@ -206247,6 +206270,14 @@
             "title": "Variables",
             "description": "Browser variable names the message needs (values stay in the browser)."
           },
+          "values": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object",
+            "title": "Values",
+            "description": "Values Clikgate fills for this visitor and message. Today only `coupon_code`: the code the flow that asked for the message gave the person. Empty when there is none (the fallback shows)."
+          },
           "needs_blocks": {
             "items": {
               "type": "string",
@@ -207572,6 +207603,50 @@
         "title": "WebsiteMessageABBreakdownResponse",
         "description": "Each A/B version's results split by one category (never used to pick a winner automatically)."
       },
+      "WebsiteMessageChecksResponse": {
+        "properties": {
+          "object": {
+            "type": "string",
+            "const": "website_message_checks",
+            "title": "Object",
+            "default": "website_message_checks"
+          },
+          "ready": {
+            "type": "boolean",
+            "title": "Ready"
+          },
+          "approval_required": {
+            "type": "boolean",
+            "title": "Approval Required"
+          },
+          "problems": {
+            "items": {
+              "$ref": "#/components/schemas/WebsiteMessageProblemResponse"
+            },
+            "type": "array",
+            "title": "Problems"
+          },
+          "language_summary": {
+            "type": "string",
+            "title": "Language Summary"
+          },
+          "livemode": {
+            "type": "boolean",
+            "title": "Livemode",
+            "description": "true for live-environment data, false for test mode."
+          }
+        },
+        "type": "object",
+        "required": [
+          "ready",
+          "approval_required",
+          "problems",
+          "language_summary",
+          "livemode"
+        ],
+        "title": "WebsiteMessageChecksResponse",
+        "description": "The checks before publishing a website message; publishing is blocked while any error is left."
+      },
       "WebsiteMessageListResponse": {
         "properties": {
           "object": {
@@ -207628,6 +207703,40 @@
           "live_message_limit"
         ],
         "title": "WebsiteMessageListResponse"
+      },
+      "WebsiteMessageProblemResponse": {
+        "properties": {
+          "path": {
+            "type": "string",
+            "title": "Path",
+            "description": "Where in the message the problem is (a block, a language, a setting)."
+          },
+          "code": {
+            "type": "string",
+            "title": "Code"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message"
+          },
+          "severity": {
+            "type": "string",
+            "enum": [
+              "error",
+              "warning"
+            ],
+            "title": "Severity",
+            "description": "Errors block publishing; warnings don't."
+          }
+        },
+        "type": "object",
+        "required": [
+          "path",
+          "code",
+          "message",
+          "severity"
+        ],
+        "title": "WebsiteMessageProblemResponse"
       },
       "WebsiteMessageResponse": {
         "properties": {
@@ -208069,6 +208178,102 @@
           "livemode"
         ],
         "title": "WebsiteMessageResultsResponse"
+      },
+      "WebsiteMessageVersionListResponse": {
+        "properties": {
+          "object": {
+            "type": "string",
+            "const": "list",
+            "title": "Object",
+            "default": "list"
+          },
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/WebsiteMessageVersionResponse"
+            },
+            "type": "array",
+            "title": "Data"
+          }
+        },
+        "type": "object",
+        "required": [
+          "data"
+        ],
+        "title": "WebsiteMessageVersionListResponse"
+      },
+      "WebsiteMessageVersionResponse": {
+        "properties": {
+          "object": {
+            "type": "string",
+            "const": "website_message_version",
+            "title": "Object",
+            "default": "website_message_version"
+          },
+          "id": {
+            "type": "string",
+            "title": "Id",
+            "description": "The version (`iav_`)."
+          },
+          "message_id": {
+            "type": "string",
+            "title": "Message Id"
+          },
+          "version": {
+            "type": "integer",
+            "title": "Version"
+          },
+          "snapshot": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Snapshot",
+            "description": "The message as it was published (format, layout, trigger, \u2026)."
+          },
+          "published_by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Published By"
+          },
+          "approved_by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Approved By"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "livemode": {
+            "type": "boolean",
+            "title": "Livemode",
+            "description": "true for live-environment data, false for test mode."
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "message_id",
+          "version",
+          "snapshot",
+          "published_by",
+          "approved_by",
+          "created_at",
+          "livemode"
+        ],
+        "title": "WebsiteMessageVersionResponse",
+        "description": "One published version of a website message (what was live, and who published and approved it)."
       },
       "WebsiteResultRowResponse": {
         "properties": {
@@ -214297,6 +214502,159 @@
           "reasons"
         ],
         "title": "FlaggedInstallItem"
+      },
+      "FlowAction": {
+        "properties": {
+          "object": {
+            "type": "string",
+            "const": "flow_action",
+            "title": "Object"
+          },
+          "event_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Event Name",
+            "description": "The name the step gives this request (for example `loan_due`)."
+          },
+          "flow_id": {
+            "type": "string",
+            "title": "Flow Id",
+            "description": "The flow (`flw_`)."
+          },
+          "step_id": {
+            "type": "string",
+            "title": "Step Id",
+            "description": "The step (`stp_`)."
+          },
+          "entry_id": {
+            "type": "string",
+            "title": "Entry Id",
+            "description": "This time through the flow (`fle_`)."
+          },
+          "details": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Details",
+            "description": "The values the step sends: plain values, trigger details, codes."
+          },
+          "in_quiet_hours": {
+            "type": "boolean",
+            "title": "In Quiet Hours",
+            "description": "The person is inside the organisation's quiet hours now."
+          },
+          "test": {
+            "type": "boolean",
+            "title": "Test",
+            "description": "Sent from a test-mode flow."
+          },
+          "customer_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Customer Id",
+            "description": "Your customer ID, when the person is an identified customer and private mode is off."
+          },
+          "livemode": {
+            "type": "boolean",
+            "title": "Livemode",
+            "description": "true for live-environment data, false for test mode."
+          }
+        },
+        "type": "object",
+        "required": [
+          "object",
+          "event_name",
+          "flow_id",
+          "step_id",
+          "entry_id",
+          "details",
+          "in_quiet_hours",
+          "test",
+          "livemode"
+        ],
+        "title": "FlowAction"
+      },
+      "FlowActionEvent": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id",
+            "description": "The event's ID (`evt_`), also sent as the `Clikgate-Event-Id` header."
+          },
+          "object": {
+            "type": "string",
+            "const": "event",
+            "title": "Object"
+          },
+          "type": {
+            "type": "string",
+            "const": "flow.action",
+            "title": "Type"
+          },
+          "api_version": {
+            "type": "string",
+            "title": "Api Version",
+            "description": "The API version the payload is shaped for."
+          },
+          "created_at": {
+            "type": "string",
+            "title": "Created At"
+          },
+          "organization_id": {
+            "type": "string",
+            "title": "Organization Id"
+          },
+          "livemode": {
+            "type": "boolean",
+            "title": "Livemode",
+            "description": "true for live-environment events, false for test mode."
+          },
+          "data": {
+            "$ref": "#/components/schemas/FlowActionEventData"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "object",
+          "type",
+          "api_version",
+          "created_at",
+          "organization_id",
+          "livemode",
+          "data"
+        ],
+        "title": "FlowActionEvent",
+        "description": "Sent by a flow's \"Tell your server\" step to the endpoint the step names, with the `Clikgate-Idempotency-Key` header (the same on every retry). Other endpoints never receive it."
+      },
+      "FlowActionEventData": {
+        "properties": {
+          "previous_attributes": {
+            "type": "null",
+            "title": "Previous Attributes",
+            "description": "Always null for this event type."
+          },
+          "object": {
+            "$ref": "#/components/schemas/FlowAction"
+          }
+        },
+        "type": "object",
+        "required": [
+          "previous_attributes",
+          "object"
+        ],
+        "title": "FlowActionEventData"
       },
       "FlowConversion": {
         "properties": {
@@ -223361,6 +223719,9 @@
             "$ref": "#/components/schemas/DomainStatusChangedEvent"
           },
           {
+            "$ref": "#/components/schemas/FlowActionEvent"
+          },
+          {
             "$ref": "#/components/schemas/FlowConvertedEvent"
           },
           {
@@ -223642,6 +224003,7 @@
             "domain.group_changed": "#/components/schemas/DomainGroupChangedEvent",
             "domain.settings_updated": "#/components/schemas/DomainSettingsUpdatedEvent",
             "domain.status_changed": "#/components/schemas/DomainStatusChangedEvent",
+            "flow.action": "#/components/schemas/FlowActionEvent",
             "flow.converted": "#/components/schemas/FlowConvertedEvent",
             "flow.entered": "#/components/schemas/FlowEnteredEvent",
             "flow.exited": "#/components/schemas/FlowExitedEvent",
@@ -225458,6 +225820,57 @@
             "description": "Any 2xx status acknowledges the delivery. Other statuses, redirects and timeouts are retried with backoff."
           }
         }
+      }
+    },
+    "flow.action": {
+      "post": {
+        "summary": "A flow asks your server to act",
+        "operationId": "webhook_flow_action",
+        "parameters": [
+          {
+            "name": "Clikgate-Event-Id",
+            "in": "header",
+            "required": true,
+            "description": "The event's ID, the same as `id` in the body.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Clikgate-Event-Type",
+            "in": "header",
+            "required": true,
+            "description": "`flow.action`",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Clikgate-Signature",
+            "in": "header",
+            "required": true,
+            "description": "`t=<unix seconds>,v1=<hex>`: hex is HMAC-SHA256 of `<t>.<raw body>` with the endpoint's secret. While a secret is being rotated the header carries a second `v1` (new secret first).",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FlowActionEvent"
+              }
+            }
+          }
+        },
+        "responses": {
+          "2XX": {
+            "description": "Any 2xx status acknowledges the delivery. Other statuses, redirects and timeouts are retried with backoff."
+          }
+        },
+        "description": "Sent by a flow's \"Tell your server\" step to the endpoint the step names, with the `Clikgate-Idempotency-Key` header (the same on every retry). Other endpoints never receive it."
       }
     },
     "flow.converted": {
