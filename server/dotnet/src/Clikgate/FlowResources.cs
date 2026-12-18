@@ -674,6 +674,20 @@ public sealed class Flows
         return new(await CallAsync(new ApiRequest("GET", path, ReportQuery(parameters)).With(requestOptions), cancellationToken).ConfigureAwait(false));
     }
 
+    /// <summary>
+    /// Delivery counts per push step of the flow (sent by Clikgate), newest data included, with failures by reason.
+    /// <paramref name="stepId"/> narrows it to one step.
+    /// </summary>
+    /// <example><code>var push = await clikgate.Flows.PushResultsAsync("flw_01J…");
+    /// foreach (var step in push.Data) Console.WriteLine($"{step.StepId} {step.Delivered} {step.Opened}");</code></example>
+    public async Task<FlowPushResults> PushResultsAsync(string flowId, string? stepId = null, RequestOptions? requestOptions = null, CancellationToken cancellationToken = default)
+    {
+        var path = PathOf(flowId) + "/push-results";
+        var query = new Dictionary<string, object?>();
+        FlowWire.Put(query, "step_id", stepId);
+        return new(await CallAsync(new ApiRequest("GET", path, query).With(requestOptions), cancellationToken).ConfigureAwait(false));
+    }
+
     /// <summary>The flow's A/B tests (split and variants steps) for a period.</summary>
     /// <example><code>var tests = await clikgate.Flows.AbTestsAsync("flw_01J…");</code></example>
     public async Task<FlowAbTests> AbTestsAsync(string flowId, ReportPeriod? period = null, RequestOptions? requestOptions = null, CancellationToken cancellationToken = default)

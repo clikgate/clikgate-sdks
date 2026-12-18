@@ -407,7 +407,7 @@ public sealed class ServerSdkConfig(JsonObject? raw) : WireObject(raw)
 
 /// <summary>
 /// A webhook event. Read <c>data.object</c> typed with <see cref="AsReferral"/>, <see cref="AsReferrer"/>,
-/// <see cref="AsGoalEvent"/>, <see cref="AsInstall"/>, <see cref="AsPayment"/>, <see cref="AsConversion"/>, <see cref="AsDeviceChange"/>, <see cref="AsAlreadyReferred"/>, <see cref="AsCustomerStatusChange"/>, <see cref="AsSegmentMembership"/>, <see cref="AsFlowEntry"/>, <see cref="AsFlowConversion"/>, <see cref="AsFlowStepFailure"/>, <see cref="AsFlowAction"/> or <see cref="AsUninstallCheckRequest"/>: each returns
+/// <see cref="AsGoalEvent"/>, <see cref="AsInstall"/>, <see cref="AsPayment"/>, <see cref="AsConversion"/>, <see cref="AsDeviceChange"/>, <see cref="AsAlreadyReferred"/>, <see cref="AsCustomerStatusChange"/>, <see cref="AsSegmentMembership"/>, <see cref="AsFlowEntry"/>, <see cref="AsFlowConversion"/>, <see cref="AsFlowStepFailure"/>, <see cref="AsFlowAction"/>, <see cref="AsUninstallCheckRequest"/> or <see cref="AsPushCredential"/>: each returns
 /// null when the event's type belongs to another family (or <c>data.object</c> isn't an object), like the <c>as</c> operator.
 /// </summary>
 /// <example><code>
@@ -485,6 +485,14 @@ public sealed class WebhookEvent(JsonObject? raw) : WireObject(raw)
     /// <see cref="UninstallCheckRequest.RespondBy"/>. Null for any other event type.
     /// </summary>
     public UninstallCheckRequest? AsUninstallCheckRequest() => Type == EventType.INSTALLATION_UNINSTALL_CHECK_REQUESTED ? Typed("installation.", o => new UninstallCheckRequest(o)) : null;
+
+    /// <summary>
+    /// The app's push key that Apple or Firebase refused: an <c>app.push_credentials_invalid</c> event
+    /// (<see cref="PushCredential.Status"/> <c>invalid</c>, <see cref="PushCredential.LastError"/>; never the key). The
+    /// event's <c>provider_reason</c> and <c>http_status</c> stay in <see cref="Data"/>. Upload a new key with
+    /// <see cref="Push.SetApnsCredentialsAsync"/> or <see cref="Push.SetFcmCredentialsAsync"/>. Null for any other event type.
+    /// </summary>
+    public PushCredential? AsPushCredential() => Type == EventType.APP_PUSH_CREDENTIALS_INVALID ? Typed("app.", o => new PushCredential(o)) : null;
 
     private T? Typed<T>(string prefix, Func<JsonObject, T> make)
         where T : class =>

@@ -78,6 +78,9 @@ public interface IClikgateClient : IAsyncDisposable, IDisposable
     /// <summary>Cart events from your server.</summary>
     Carts Carts { get; }
 
+    /// <summary>Push sent by Clikgate: the app's push keys, the sending switch and test sends.</summary>
+    Push Push { get; }
+
     /// <summary>Every API-key operation, generated from openapi.json ("advanced").</summary>
     Api.ApiClient Api { get; }
 
@@ -238,6 +241,7 @@ public sealed class ClikgateClient : IClikgateClient
         CustomerImports = new CustomerImports(_core);
         Installations = new Installations(_core);
         Carts = new Carts(_core);
+        Push = new Push(_core);
         var core = _core;
         ClickIds = new ClickIds(() => explicitParam ?? core.PeekConfig()?.ClickIdParam ?? "cgid");
         Api = new Api.ApiClient(requester);
@@ -319,6 +323,9 @@ public sealed class ClikgateClient : IClikgateClient
 
     /// <inheritdoc/>
     public Carts Carts { get; }
+
+    /// <inheritdoc/>
+    public Push Push { get; }
 
     /// <inheritdoc/>
     public Api.ApiClient Api { get; }

@@ -445,6 +445,7 @@ internal static class Program
         "flow_step_failure" => ev.AsFlowStepFailure(),
         "flow_action" => ev.AsFlowAction(),
         "uninstall_check_request" => ev.AsUninstallCheckRequest(),
+        "push_credential" => ev.AsPushCredential(),
         _ => throw new InvalidOperationException("runner: unknown accessor " + accessor),
     };
 
@@ -564,6 +565,8 @@ internal static class Program
                 return await flows.ResultsAsync(Flow(), new FlowReportParams { VersionId = Str(p, "version_id"), From = Str(p, "from"), To = Str(p, "to") }).ConfigureAwait(false);
             case "flows.performance":
                 return await flows.PerformanceAsync(Flow(), new FlowReportParams { VersionId = Str(p, "version_id"), From = Str(p, "from"), To = Str(p, "to") }).ConfigureAwait(false);
+            case "flows.push_results":
+                return await flows.PushResultsAsync(Flow(), Str(a, "step_id"), ro).ConfigureAwait(false);
             case "flows.ab_tests":
                 return await flows.AbTestsAsync(Flow(), Period(p)).ConfigureAwait(false);
             case "flows.ab_test_breakdown":
@@ -864,6 +867,40 @@ internal static class Program
                 return new Dictionary<string, object?> { ["value"] = Installations.PushResultFromApns((int)(Long(a, "status") ?? 0), a.TryGetValue("body", out var apnsBody) ? apnsBody : null) };
             case "installations.push_result_from_fcm":
                 return new Dictionary<string, object?> { ["value"] = Installations.PushResultFromFcm(a.TryGetValue("error", out var fcmError) ? fcmError : null) };
+            case "push.get_sending_status":
+                return await client.Push.GetSendingStatusAsync(Str(a, "app_id")!, ro).ConfigureAwait(false);
+            case "push.update_sending":
+                return await client.Push.UpdateSendingAsync(Str(a, "app_id")!, new UpdatePushSendingParams
+                {
+                    ClikgateSends = a.TryGetValue("clikgate_sends", out var sends) ? sends as bool? : null,
+                }, ro).ConfigureAwait(false);
+            case "push.set_apns_credentials":
+                return await client.Push.SetApnsCredentialsAsync(Str(a, "app_id")!, new ApnsCredentialsParams
+                {
+                    KeyId = Str(a, "key_id"),
+                    TeamId = Str(a, "team_id"),
+                    Topic = Str(a, "topic"),
+                    P8 = Str(a, "p8"),
+                    Environment = Str(a, "environment"),
+                }, ro).ConfigureAwait(false);
+            case "push.set_fcm_credentials":
+                return await client.Push.SetFcmCredentialsAsync(Str(a, "app_id")!, new FcmCredentialsParams
+                {
+                    ProjectId = Str(a, "project_id"),
+                    ServiceAccountJson = a.TryGetValue("service_account_json", out var account) ? account : null,
+                }, ro).ConfigureAwait(false);
+            case "push.list_credentials":
+                return await client.Push.ListCredentialsAsync(Str(a, "app_id")!, ro).ConfigureAwait(false);
+            case "push.delete_credentials":
+                await client.Push.DeleteCredentialsAsync(Str(a, "app_id")!, Str(a, "provider")!, ro).ConfigureAwait(false);
+                return null;
+            case "push.test_credentials":
+                return await client.Push.TestCredentialsAsync(Str(a, "app_id")!, new TestPushCredentialsParams
+                {
+                    Provider = Str(a, "provider"),
+                    Token = Str(a, "token"),
+                    ValidateOnly = a.TryGetValue("validate_only", out var validateOnly) ? validateOnly as bool? : null,
+                }, ro).ConfigureAwait(false);
             case "carts.report_events":
                 return await client.Carts.ReportEventsAsync(new ReportCartEventsParams
                 {

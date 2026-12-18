@@ -367,7 +367,7 @@ app.MapPost("/webhooks/clikgate", async (HttpRequest req) =>
 
 - `GetOrCreateReferrerAsync(programId, customerId, ct)` is the short form of `GetOrCreateReferrerAsync(programId, new GetOrCreateReferrerParams { CustomerId = …, DisplayName = …, ExternalCode = …, Code = … })`. `referrer.Created` is true when this call created it.
 - `Code` gives a new referrer your own referral code instead of one Clikgate makes up: 3-32 characters of letters, digits, `_` or `-`, stored as you send it. It must be unique across your organisation (ignoring case), among referrers and link codes. It applies only when the referrer is created: an existing referrer keeps their code. The API answers `409 code_taken` (`ConflictException`), `422 invalid_code`, or `422 reserved_link_ending` when it ends in a hyphen and one letter, which is kept for share links (both `InvalidRequestException`). `ExternalCode` (your own code, 2-64 characters) can also be changed later with `UpdateReferrerAsync`.
-- `AsReferral()`, `AsReferrer()`, `AsGoalEvent()`, `AsInstall()`, `AsPayment()`, `AsConversion()`, `AsDeviceChange()`, `AsAlreadyReferred()` (`referral.already_referred`: the attempt's IDs and the referral and programme that got the credit), `AsCustomerStatusChange()` (`customer.status_changed`), `AsSegmentMembership()` (`segment.entered`, `segment.left`), `AsFlowEntry()` (`flow.entered`, `flow.exited`), `AsFlowConversion()` (`flow.converted`), `AsFlowStepFailure()` (`flow.step_failed`), `AsFlowAction()` (`flow.action`) and `AsUninstallCheckRequest()` (`installation.uninstall_check_requested`, see [Uninstalls reported by your server](#uninstalls-reported-by-your-server)) read `data.object` typed. Like the `as` operator, each returns null when the event belongs to another family. `EventType` members are `const string`s, so they also work in `switch`.
+- `AsReferral()`, `AsReferrer()`, `AsGoalEvent()`, `AsInstall()`, `AsPayment()`, `AsConversion()`, `AsDeviceChange()`, `AsAlreadyReferred()` (`referral.already_referred`: the attempt's IDs and the referral and programme that got the credit), `AsCustomerStatusChange()` (`customer.status_changed`), `AsSegmentMembership()` (`segment.entered`, `segment.left`), `AsFlowEntry()` (`flow.entered`, `flow.exited`), `AsFlowConversion()` (`flow.converted`), `AsFlowStepFailure()` (`flow.step_failed`), `AsFlowAction()` (`flow.action`), `AsUninstallCheckRequest()` (`installation.uninstall_check_requested`, see [Uninstalls reported by your server](#uninstalls-reported-by-your-server)) and `AsPushCredential()` (`app.push_credentials_invalid`, see [Push sent by Clikgate](#push-sent-by-clikgate)) read `data.object` typed. Like the `as` operator, each returns null when the event belongs to another family. `EventType` members are `const string`s, so they also work in `switch`.
 - Money in responses: `AmountMinor` stays the wire's minor units, and `Amount` is the same amount as an exact `decimal` in normal units (`50000` NGN is `500.00`, `1500` JPY is `1500`).
 - The new results are records: two results with the same JSON are equal, and `Raw` keeps every field.
 
@@ -453,6 +453,54 @@ var tracking = await clikgate.Installations.GetUninstallTrackingAsync(appId);   
 - No items, an empty installation ID or `AppId` (`invalid_argument`, with `Index` for items) and more than 500 items
   (`too_many_items`) throw `InvalidRequestException` before anything is sent. The SDK never logs installation IDs or
   puts them in its errors.
+
+## Push sent by Clikgate
+
+Clikgate can send your app's flow push messages. Upload the app's Apple push key (`.p8`) or Firebase service account
+once (the same keys serve Clikgate's uninstall checks), then turn sending on. The keys are encrypted at rest and never
+returned.
+
+```csharp
+await clikgate.Push.SetApnsCredentialsAsync(appId, new ApnsCredentialsParams { KeyId = "ABC123DEFG", TeamId = "DEF123GHIJ", Topic = "com.shop.app", P8 = File.ReadAllText("AuthKey_ABC123DEFG.p8") });
+await clikgate.Push.SetFcmCredentialsAsync(appId, new FcmCredentialsParams { ProjectId = "shop-prod", ServiceAccountJson = File.ReadAllText("service-account.json") });
+
+// Check a key with your own test device, then turn sending on
+var test = await clikgate.Push.TestCredentialsAsync(appId, new TestPushCredentialsParams { Provider = PushProvider.Fcm, Token = testDeviceToken });
+Console.WriteLine($"{test.Result} {test.ProviderReason}");   // accepted, unregistered, bad_token, auth_error, rate_limited, error
+await clikgate.Push.UpdateSendingAsync(appId, new UpdatePushSendingParams { ClikgateSends = true });
+
+var status = await clikgate.Push.GetSendingStatusAsync(appId);   // ClikgateSends, CanTurnOn, Credentials, DevicesWithToken, Last7Days
+var keys = await clikgate.Push.ListCredentialsAsync(appId);      // Data: Provider, Status, LastError, never the key
+await clikgate.Push.DeleteCredentialsAsync(appId, PushProvider.Apns);
+
+// Delivery counts per push step of a flow
+var results = await clikgate.Flows.PushResultsAsync("flw_01J…");   // or PushResultsAsync(flowId, stepId)
+foreach (var step in results.Data) Console.WriteLine($"{step.StepId} {step.Delivered} {step.Failed} {step.Opened}");
+
+// Apple or Firebase refused a stored key: upload a new one
+if (ev.AsPushCredential() is { } refused)   // app.push_credentials_invalid
+{
+    Console.WriteLine($"{refused.Provider} {refused.LastError}");
+}
+```
+
+- `UpdateSendingAsync` sends only the settings you set (no setting is `invalid_argument`, param `settings`) and returns
+  the stored `PushSendingSettings`. Turning it on needs a stored key that isn't marked invalid
+  (`push_credentials_missing`, an `InvalidRequestException`). Turning it off keeps the keys; device tokens are deleted
+  30 days after both this switch and Clikgate's uninstall checks are off (`status.TokensDeleteAt`).
+- `ApnsCredentialsParams.Environment` is `production` or `sandbox`; unset, the API picks `production` for live keys and
+  `sandbox` for test keys. A key is replaced, never added twice. The API refuses a key it can't read
+  (`invalid_apns_key`), an iOS app's topic that isn't its bundle ID (`topic_mismatch`) and a service account it can't
+  use (`invalid_service_account`).
+- `FcmCredentialsParams.ServiceAccountJson` is the file's text or the parsed file (a `JsonObject`, a `JsonElement` or a
+  dictionary), sent as given. `TestPushCredentialsParams.ValidateOnly` asks Firebase to check the push without
+  delivering it (Firebase only: `validate_only_not_supported` for `apns`).
+- Providers (`PushProvider.Apns`, `PushProvider.Fcm`), statuses (`untested`, `valid`, `invalid`) and test results are
+  plain strings, so a value added later works. No stored key for a provider is a `NotFoundException`.
+- The key needs `apps:read` for `GetSendingStatusAsync`, `apps:manage` for the other `Push` methods and `flows:read`
+  for `PushResultsAsync`. An empty app ID, flow ID, provider, token or required field is `invalid_argument` (param:
+  its wire name) before anything is sent. The SDK never logs the p8 key, the service account or the device token,
+  never puts them in its errors, and the parameter records' `ToString()` hides them.
 
 ## Cart events from your server
 
