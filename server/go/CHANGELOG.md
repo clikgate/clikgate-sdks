@@ -29,7 +29,7 @@ All notable changes to this module. The format follows [Keep a Changelog](https:
 - **Added:** `SegmentMovement.JoinedFewerThan10` and `LeftFewerThan10`: the API now sends null for 1 to 9; `Joined` and `Left` read 0 then.
 - **Changed:** the generated `api` package follows the current public API (also `hidden` and `previous_hidden` on the ad platform comparison rows).
 
-## [1.0.0] - unreleased (first release)
+## [1.0.0] - 2026-12-18 (first release)
 
 The first release of the Clikgate server SDK for Go. It follows the same contract as the other Clikgate server SDKs (`server/SPEC.md`) and passes the shared conformance suite. Go 1.22 or later; the standard library only, with no dependencies.
 
