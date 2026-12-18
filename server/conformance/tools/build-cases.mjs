@@ -5475,6 +5475,251 @@ add('cart_events', 'Cart events from the business server (SPEC 38)', [
 ]);
 
 // Typed webhook events
+const PUSH_STATUS = `/v1/apps/${APP}/push-sending`;
+const CREDS = `/v1/apps/${APP}/push-credentials`;
+const P8 = '-----BEGIN PRIVATE KEY-----\nMIGTAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBHkwdwIBAQQgPUSHSECRETP8KEYTEXT0000000000000000000000000000oAoGCCqGSM49AwEHoUQDQgAE0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000\n-----END PRIVATE KEY-----';
+const SA_KEY = '-----BEGIN PRIVATE KEY-----\nSERVICEACCOUNTSECRETKEY000000\n-----END PRIVATE KEY-----\n';
+const SERVICE_ACCOUNT = { type: 'service_account', project_id: 'shop-prod', private_key_id: 'k1', private_key: SA_KEY, client_email: 'clikgate@shop-prod.iam.gserviceaccount.com' };
+const DEVICE_TOKEN = 'fcm-test-device-token-7Hq2KxP0aZ';
+const PUSH_HIDDEN = ['PUSHSECRETP8KEYTEXT', 'SERVICEACCOUNTSECRETKEY', DEVICE_TOKEN];
+const pushStatusWire = (over = {}) => ({
+  object: 'push_sending_status',
+  app_id: APP,
+  clikgate_sends: true,
+  uninstall_checks: false,
+  credentials: [{ provider: 'fcm', status: 'valid' }],
+  can_turn_on: true,
+  devices_with_token: 1204,
+  tokens_delete_at: null,
+  last_7_days: { delivered: 3810, failed: 22, pending: 3, opened: 640 },
+  livemode: false,
+  ...over,
+});
+const credentialWire = (over = {}) => ({
+  id: 'pcr_01JCK8Z9V7Q4M2N6P8R0S2T4PC',
+  object: 'push_credential',
+  app_id: APP,
+  provider: 'apns',
+  status: 'untested',
+  apns_key_id: 'ABC123DEFG',
+  apns_team_id: 'DEF123GHIJ',
+  apns_topic: 'com.shop.app',
+  apns_environment: 'production',
+  fcm_project_id: null,
+  fcm_client_email: null,
+  last_tested_at: null,
+  last_error: null,
+  created_at: '2026-10-26T11:00:00Z',
+  updated_at: '2026-10-26T11:00:00Z',
+  livemode: false,
+  ...over,
+});
+const fcmCredentialWire = (over = {}) => credentialWire({ id: 'pcr_01JCK8Z9V7Q4M2N6P8R0S2T4FC', provider: 'fcm', apns_key_id: null, apns_team_id: null, apns_topic: null, apns_environment: null, fcm_project_id: 'shop-prod', fcm_client_email: 'clikgate@shop-prod.iam.gserviceaccount.com', ...over });
+const appWithPushSending = (sending) => ({
+  id: APP,
+  object: 'app',
+  platform: 'android',
+  name: 'Shop',
+  sdk_settings: { deferred_deep_linking: true, uninstall_tracking: { enabled: false, routes: { server_reports: false, server_check_requests: false, clikgate_push: null } }, push_sending: sending },
+  livemode: false,
+});
+const localErr = (param) => ({ error: { class: 'InvalidRequestError', code: 'invalid_argument', param, http_status: null } });
+const APNS_ARGS = { app_id: APP, key_id: 'ABC123DEFG', team_id: 'DEF123GHIJ', topic: 'com.shop.app', p8: P8 };
+add('push_sending', 'Push sent by Clikgate: the sending switch and status, the app\'s push keys, test sends and flow push results (SPEC 39)', [
+  {
+    id: 'push_sending.get_sending_status',
+    description: 'getSendingStatus fetches the app\'s push sending status: both switches, the keys, devices and the last 7 days',
+    responses: [ok(pushStatusWire())],
+    steps: [{ call: 'push.get_sending_status', args: { app_id: APP }, expect: { result: { object: 'push_sending_status', app_id: APP, clikgate_sends: true, uninstall_checks: false, credentials: [{ provider: 'fcm', status: 'valid' }], can_turn_on: true, devices_with_token: 1204, tokens_delete_at: null, last_7_days: { delivered: 3810, failed: 22, pending: 3, opened: 640 } } } }],
+    expect: { requests: [{ method: 'GET', path: PUSH_STATUS, query: {}, no_body: true, absent_headers: ['idempotency-key'] }] },
+  },
+  {
+    id: 'push_sending.get_sending_status.tokens_delete_at',
+    description: 'With both switches off the status says when the device tokens are deleted; unknown fields are kept',
+    responses: [ok(pushStatusWire({ clikgate_sends: false, tokens_delete_at: '2026-11-25T12:00:00Z', credentials: [], can_turn_on: false, daily_cap: 200000 }))],
+    steps: [{ call: 'push.get_sending_status', args: { app_id: APP }, expect: { result: { clikgate_sends: false, tokens_delete_at: '2026-11-25T12:00:00Z', credentials: [], can_turn_on: false, daily_cap: 200000 } } }],
+    expect: { requests: [{ method: 'GET', path: PUSH_STATUS }] },
+  },
+  {
+    id: 'push_sending.update_sending',
+    description: 'updateSending sends only push_sending.clikgate_sends with a random idempotency key, and returns the stored settings',
+    responses: [ok(appWithPushSending({ clikgate_sends: true }))],
+    steps: [{ call: 'push.update_sending', args: { app_id: APP, clikgate_sends: true }, expect: { result: { clikgate_sends: true } } }],
+    expect: { requests: [{ ...SETTINGS_PATCH, query: {}, headers: { 'idempotency-key': { $uuid4: true } }, json: { push_sending: { clikgate_sends: true } } }] },
+  },
+  {
+    id: 'push_sending.update_sending.off',
+    description: 'Turning sending off sends false (never omitted)',
+    responses: [ok(appWithPushSending({ clikgate_sends: false }))],
+    steps: [{ call: 'push.update_sending', args: { app_id: APP, clikgate_sends: false }, expect: { result: { clikgate_sends: false } } }],
+    expect: { requests: [{ ...SETTINGS_PATCH, json: { push_sending: { clikgate_sends: false } } }] },
+  },
+  {
+    id: 'push_sending.update_sending.nothing',
+    description: 'No setting given is invalid_argument (param settings); nothing is sent',
+    steps: [{ call: 'push.update_sending', args: { app_id: APP }, expect: localErr('settings') }],
+    expect: { requests: [] },
+  },
+  {
+    id: 'push_sending.update_sending.empty_app_id',
+    description: 'An empty app ID is invalid_argument (param app_id); nothing is sent',
+    steps: [{ call: 'push.update_sending', args: { app_id: '', clikgate_sends: true }, expect: localErr('app_id') }],
+    expect: { requests: [] },
+  },
+  {
+    id: 'push_sending.update_sending.no_keys',
+    description: 'Turning sending on without a usable push key is 400 push_credentials_missing, an InvalidRequestError with the API\'s param',
+    client: { max_retries: 0 },
+    responses: [err(400, 'invalid_request', 'push_credentials_missing', 'Upload the app\'s Apple (APNs) or Firebase (FCM) push key before letting Clikgate send push for you.', 'push_sending.clikgate_sends')],
+    steps: [{ call: 'push.update_sending', args: { app_id: APP, clikgate_sends: true }, expect: { error: { class: 'InvalidRequestError', code: 'push_credentials_missing', param: 'push_sending.clikgate_sends', http_status: 400 } } }],
+    expect: { requests: [SETTINGS_PATCH] },
+  },
+  {
+    id: 'push_sending.update_sending.permission',
+    description: 'A key without apps:manage gets 403, a PermissionError',
+    client: { max_retries: 0 },
+    responses: [err(403, 'permission', 'insufficient_scope', 'This API key needs the apps:manage scope.')],
+    steps: [{ call: 'push.update_sending', args: { app_id: APP, clikgate_sends: true }, expect: { error: { class: 'PermissionError', code: 'insufficient_scope', http_status: 403 } } }],
+    expect: { requests: [SETTINGS_PATCH] },
+  },
+  {
+    id: 'push_sending.set_apns_credentials',
+    description: 'setApnsCredentials PUTs the key as given (environment omitted when unset) with a random idempotency key; the key is never logged',
+    responses: [ok(credentialWire())],
+    steps: [{ call: 'push.set_apns_credentials', args: APNS_ARGS, expect: { result: { object: 'push_credential', provider: 'apns', status: 'untested', apns_key_id: 'ABC123DEFG', apns_topic: 'com.shop.app', apns_environment: 'production', fcm_project_id: null } } }],
+    expect: { requests: [{ method: 'PUT', path: `${CREDS}/apns`, query: {}, headers: { 'idempotency-key': { $uuid4: true } }, json: { key_id: 'ABC123DEFG', team_id: 'DEF123GHIJ', topic: 'com.shop.app', p8: P8 } }], logs_exclude: PUSH_HIDDEN },
+  },
+  {
+    id: 'push_sending.set_apns_credentials.sandbox',
+    description: 'environment is sent when given',
+    responses: [ok(credentialWire({ apns_environment: 'sandbox' }))],
+    steps: [{ call: 'push.set_apns_credentials', args: { ...APNS_ARGS, environment: 'sandbox' }, expect: { result: { apns_environment: 'sandbox' } } }],
+    expect: { requests: [{ method: 'PUT', path: `${CREDS}/apns`, json: { key_id: 'ABC123DEFG', team_id: 'DEF123GHIJ', topic: 'com.shop.app', p8: P8, environment: 'sandbox' } }] },
+  },
+  {
+    id: 'push_sending.set_apns_credentials.empty_p8',
+    description: 'An empty p8 is invalid_argument (param p8); nothing is sent',
+    steps: [{ call: 'push.set_apns_credentials', args: { ...APNS_ARGS, p8: '' }, expect: localErr('p8') }],
+    expect: { requests: [] },
+  },
+  {
+    id: 'push_sending.set_apns_credentials.empty_key_id',
+    description: 'An empty key_id is invalid_argument (param key_id); nothing is sent, and the key is not in the error',
+    steps: [{ call: 'push.set_apns_credentials', args: { ...APNS_ARGS, key_id: '' }, expect: localErr('key_id') }],
+    expect: { requests: [], logs_exclude: PUSH_HIDDEN },
+  },
+  {
+    id: 'push_sending.set_apns_credentials.invalid_key',
+    description: 'A key the API can\'t read is 422 invalid_apns_key (param p8); the key is never in a log or on_error',
+    client: { max_retries: 0 },
+    responses: [err(422, 'invalid_request', 'invalid_apns_key', 'p8 is not a readable PKCS#8 EC private key.', 'p8')],
+    steps: [{ call: 'push.set_apns_credentials', args: APNS_ARGS, expect: { error: { class: 'InvalidRequestError', code: 'invalid_apns_key', param: 'p8', http_status: 422 } } }],
+    expect: { requests: [{ method: 'PUT', path: `${CREDS}/apns` }], logs_exclude: PUSH_HIDDEN },
+  },
+  {
+    id: 'push_sending.set_fcm_credentials',
+    description: 'setFcmCredentials PUTs the project and the parsed service account as given; the service account is never logged',
+    responses: [ok(fcmCredentialWire())],
+    steps: [{ call: 'push.set_fcm_credentials', args: { app_id: APP, project_id: 'shop-prod', service_account_json: SERVICE_ACCOUNT }, expect: { result: { object: 'push_credential', provider: 'fcm', fcm_project_id: 'shop-prod', fcm_client_email: 'clikgate@shop-prod.iam.gserviceaccount.com', apns_key_id: null } } }],
+    expect: { requests: [{ method: 'PUT', path: `${CREDS}/fcm`, query: {}, headers: { 'idempotency-key': { $uuid4: true } }, json: { project_id: 'shop-prod', service_account_json: SERVICE_ACCOUNT } }], logs_exclude: PUSH_HIDDEN },
+  },
+  {
+    id: 'push_sending.set_fcm_credentials.text',
+    description: 'The service account file\'s text is sent as a string, unchanged',
+    responses: [ok(fcmCredentialWire())],
+    steps: [{ call: 'push.set_fcm_credentials', args: { app_id: APP, project_id: 'shop-prod', service_account_json: JSON.stringify(SERVICE_ACCOUNT) }, expect: { result: { provider: 'fcm' } } }],
+    expect: { requests: [{ method: 'PUT', path: `${CREDS}/fcm`, json: { project_id: 'shop-prod', service_account_json: JSON.stringify(SERVICE_ACCOUNT) } }], logs_exclude: PUSH_HIDDEN },
+  },
+  {
+    id: 'push_sending.set_fcm_credentials.empty_service_account',
+    description: 'An empty service account is invalid_argument (param service_account_json); nothing is sent',
+    steps: [{ call: 'push.set_fcm_credentials', args: { app_id: APP, project_id: 'shop-prod', service_account_json: '' }, expect: localErr('service_account_json') }],
+    expect: { requests: [] },
+  },
+  {
+    id: 'push_sending.set_fcm_credentials.empty_project',
+    description: 'An empty project_id is invalid_argument (param project_id); nothing is sent',
+    steps: [{ call: 'push.set_fcm_credentials', args: { app_id: APP, project_id: '', service_account_json: SERVICE_ACCOUNT }, expect: localErr('project_id') }],
+    expect: { requests: [], logs_exclude: PUSH_HIDDEN },
+  },
+  {
+    id: 'push_sending.list_credentials',
+    description: 'listCredentials gives the app\'s stored keys, status only (never the key)',
+    responses: [ok({ object: 'list', data: [credentialWire({ status: 'valid', last_tested_at: '2026-10-26T11:05:00Z' }), fcmCredentialWire({ status: 'invalid', last_error: 'SENDER_ID_MISMATCH' })] })],
+    steps: [{ call: 'push.list_credentials', args: { app_id: APP }, expect: { result: { object: 'list', data: [{ provider: 'apns', status: 'valid', last_tested_at: '2026-10-26T11:05:00Z' }, { provider: 'fcm', status: 'invalid', last_error: 'SENDER_ID_MISMATCH' }] } } }],
+    expect: { requests: [{ method: 'GET', path: CREDS, query: {}, no_body: true, absent_headers: ['idempotency-key'] }] },
+  },
+  {
+    id: 'push_sending.delete_credentials',
+    description: 'deleteCredentials removes one provider\'s key and returns nothing on 204',
+    responses: [{ status: 204, headers: { 'x-request-id': 'req_ok' } }],
+    steps: [{ call: 'push.delete_credentials', args: { app_id: APP, provider: 'fcm' }, expect: { result: null } }],
+    expect: { requests: [{ method: 'DELETE', path: `${CREDS}/fcm`, query: {}, no_body: true, headers: { 'idempotency-key': { $uuid4: true } } }] },
+  },
+  {
+    id: 'push_sending.delete_credentials.not_found',
+    description: 'No stored key for the provider is 404, a NotFoundError',
+    client: { max_retries: 0 },
+    responses: [err(404, 'not_found', 'resource_missing', 'No such push_credential.', 'provider')],
+    steps: [{ call: 'push.delete_credentials', args: { app_id: APP, provider: 'apns' }, expect: { error: { class: 'NotFoundError', code: 'resource_missing', http_status: 404 } } }],
+    expect: { requests: [{ method: 'DELETE', path: `${CREDS}/apns` }] },
+  },
+  {
+    id: 'push_sending.delete_credentials.empty_provider',
+    description: 'An empty provider is invalid_argument (param provider); nothing is sent',
+    steps: [{ call: 'push.delete_credentials', args: { app_id: APP, provider: '' }, expect: localErr('provider') }],
+    expect: { requests: [] },
+  },
+  {
+    id: 'push_sending.test_credentials',
+    description: 'testCredentials sends the provider and the test device token (validate_only omitted when unset) and returns the provider\'s answer; the token is never logged',
+    responses: [ok({ object: 'push_test_result', provider: 'fcm', result: 'accepted', http_status: 200, provider_reason: null, latency_ms: 182, livemode: false })],
+    steps: [{ call: 'push.test_credentials', args: { app_id: APP, provider: 'fcm', token: DEVICE_TOKEN }, expect: { result: { object: 'push_test_result', provider: 'fcm', result: 'accepted', http_status: 200, provider_reason: null, latency_ms: 182 } } }],
+    expect: { requests: [{ method: 'POST', path: `${CREDS}/test`, query: {}, headers: { 'idempotency-key': { $uuid4: true } }, json: { provider: 'fcm', token: DEVICE_TOKEN } }], logs_exclude: PUSH_HIDDEN },
+  },
+  {
+    id: 'push_sending.test_credentials.validate_only',
+    description: 'validate_only is sent when given; a result this SDK release does not list passes through as a string',
+    responses: [ok({ object: 'push_test_result', provider: 'fcm', result: 'quota_exceeded', http_status: 429, provider_reason: 'QUOTA_EXCEEDED', latency_ms: 95, livemode: false })],
+    steps: [{ call: 'push.test_credentials', args: { app_id: APP, provider: 'fcm', token: DEVICE_TOKEN, validate_only: true }, expect: { result: { result: 'quota_exceeded', http_status: 429, provider_reason: 'QUOTA_EXCEEDED' } } }],
+    expect: { requests: [{ method: 'POST', path: `${CREDS}/test`, json: { provider: 'fcm', token: DEVICE_TOKEN, validate_only: true } }], logs_exclude: PUSH_HIDDEN },
+  },
+  {
+    id: 'push_sending.test_credentials.validate_only_apns',
+    description: 'validate_only for APNs is 400 validate_only_not_supported (param validate_only)',
+    client: { max_retries: 0 },
+    responses: [err(400, 'invalid_request', 'validate_only_not_supported', 'Only FCM has a validate-only send.', 'validate_only')],
+    steps: [{ call: 'push.test_credentials', args: { app_id: APP, provider: 'apns', token: DEVICE_TOKEN, validate_only: true }, expect: { error: { class: 'InvalidRequestError', code: 'validate_only_not_supported', param: 'validate_only', http_status: 400 } } }],
+    expect: { requests: [{ method: 'POST', path: `${CREDS}/test` }], logs_exclude: PUSH_HIDDEN },
+  },
+  {
+    id: 'push_sending.test_credentials.empty_token',
+    description: 'An empty token is invalid_argument (param token); nothing is sent',
+    steps: [{ call: 'push.test_credentials', args: { app_id: APP, provider: 'fcm', token: '' }, expect: localErr('token') }],
+    expect: { requests: [] },
+  },
+  {
+    id: 'push_sending.flow_push_results',
+    description: 'flows.pushResults gives the delivery counts per push step, with the failure reasons',
+    responses: [ok({ object: 'list', flow_id: FLW, data: [{ step_id: 'stp_push_1', delivered: 912, failed: 14, pending: 2, opened: 180, failed_by_reason: { unregistered: 11, bad_token: 3 } }] })],
+    steps: [{ call: 'flows.push_results', args: { flow_id: FLW }, expect: { result: { object: 'list', flow_id: FLW, data: [{ step_id: 'stp_push_1', delivered: 912, failed: 14, pending: 2, opened: 180, failed_by_reason: { unregistered: 11, bad_token: 3 } }] } } }],
+    expect: { requests: [{ method: 'GET', path: `${FLOWS}/push-results`, query: {}, no_body: true, absent_headers: ['idempotency-key'] }] },
+  },
+  {
+    id: 'push_sending.flow_push_results.step',
+    description: 'step_id narrows the results to one step (in the query)',
+    responses: [ok({ object: 'list', flow_id: FLW, data: [{ step_id: 'stp_push_2', delivered: 0, failed: 0, pending: 0, opened: 0, failed_by_reason: {} }] })],
+    steps: [{ call: 'flows.push_results', args: { flow_id: FLW, step_id: 'stp_push_2' }, expect: { result: { flow_id: FLW, data: [{ step_id: 'stp_push_2', failed_by_reason: {} }] } } }],
+    expect: { requests: [{ method: 'GET', path: `${FLOWS}/push-results`, query: { step_id: 'stp_push_2' }, no_body: true }] },
+  },
+  {
+    id: 'push_sending.flow_push_results.empty_flow_id',
+    description: 'An empty flow ID is invalid_argument (param flow_id); nothing is sent',
+    steps: [{ call: 'flows.push_results', args: { flow_id: '' }, expect: localErr('flow_id') }],
+    expect: { requests: [] },
+  },
+]);
+
 const EVENT_TYPES = [
   'ab_test.likely_winner', 'alert.resolved', 'alert.triggered', 'app.push_credentials_invalid', 'app.reengaged', 'app_banner.paused', 'app_banner.published',
   'campaign.paused', 'campaign.resumed', 'challenge.cancelled', 'challenge.ended', 'challenge.finalized', 'challenge.scheduled', 'challenge.started',
@@ -5509,7 +5754,7 @@ const typed = (id, description, body, as, expectation) => ({
   steps: [{ call: 'webhooks.typed', args: { raw_body: body, header: hdr(NOW_S, sig(SECRET, NOW_S, body)), secret: SECRET, now: NOW_S, tolerance: 300, as }, expect: expectation }],
   expect: { requests: [] },
 });
-add('webhook_events', 'Typed webhook events: asReferral, asReferrer, asGoalEvent, asInstall, asPayment, asConversion, asDeviceChange, asAlreadyReferred, asCustomerStatusChange, asSegmentMembership, asFlowEntry, asFlowConversion, asFlowStepFailure, asFlowAction, asUninstallCheckRequest and EventType (SPEC 29, 34.3, 36.3, 37.3)', [
+add('webhook_events', 'Typed webhook events: asReferral, asReferrer, asGoalEvent, asInstall, asPayment, asConversion, asDeviceChange, asAlreadyReferred, asCustomerStatusChange, asSegmentMembership, asFlowEntry, asFlowConversion, asFlowStepFailure, asFlowAction, asUninstallCheckRequest, asPushCredential and EventType (SPEC 29, 34.3, 36.3, 37.3, 39.3)', [
   typed('referral', 'asReferral on referral.qualified gives the typed referral, with reward amounts', typedEvent('referral.qualified', referralWire()), 'referral', {
     result: { id: REFERRAL, object: 'referral', status: 'qualified', referrer: { customer_user_id: 'user-42' }, reward_snapshot: REWARD_TYPED },
   }),
@@ -5585,6 +5830,10 @@ add('webhook_events', 'Typed webhook events: asReferral, asReferrer, asGoalEvent
     result: { object: 'uninstall_check_request', id: UCR, app_id: APP, platform: 'android', respond_by: '2026-10-27T12:00:00Z', installations: [{ installation_id: INST }, { installation_id: INST2 }] },
   }),
   typed('uninstall_check_request.mismatch', 'asUninstallCheckRequest on install.uninstalled gives null (only installation.uninstall_check_requested)', typedEvent('install.uninstalled', { object: 'install', id: 'ins_01JCK8Z9V7Q4M2N6P8R0S2T4IN', app_id: APP, installation_id: INST, uninstall_status: 'uninstalled', uninstall_source: 'server_report', livemode: false }), 'uninstall_check_request', { result: null }),
+  typed('push_credential', 'asPushCredential on app.push_credentials_invalid gives the app\'s push key status (never the key); provider_reason stays in data', typedEvent('app.push_credentials_invalid', credentialWire({ status: 'invalid', last_error: 'InvalidProviderToken', last_tested_at: '2026-10-26T11:55:00Z' }), { provider_reason: 'InvalidProviderToken', http_status: 403 }), 'push_credential', {
+    result: { object: 'push_credential', id: 'pcr_01JCK8Z9V7Q4M2N6P8R0S2T4PC', app_id: APP, provider: 'apns', status: 'invalid', last_error: 'InvalidProviderToken', apns_key_id: 'ABC123DEFG' },
+  }),
+  typed('push_credential.mismatch', 'asPushCredential on app.reengaged gives null (only app.push_credentials_invalid)', typedEvent('app.reengaged', { object: 'install', id: 'ins_01JCK8Z9V7Q4M2N6P8R0S2T4IN', app_id: APP, installation_id: INST, livemode: false }), 'push_credential', { result: null }),
   typed('install.uninstall_source', 'asInstall on install.uninstalled keeps uninstall_source', typedEvent('install.uninstalled', { object: 'install', id: 'ins_01JCK8Z9V7Q4M2N6P8R0S2T4IN', app_id: APP, installation_id: INST, uninstall_status: 'uninstalled', uninstall_source: 'server_report', livemode: false }), 'install', { result: { id: 'ins_01JCK8Z9V7Q4M2N6P8R0S2T4IN', uninstall_status: 'uninstalled', uninstall_source: 'server_report' } }),
   typed('data_object_not_an_object', 'An accessor gives null when data.object is not an object', typedEvent('referral.created', 'ref_1'), 'referral', { result: null }),
   {

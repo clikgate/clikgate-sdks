@@ -44,6 +44,10 @@ Contents:
 33. [Message signing: `clikgate.signing`](#33-message-signing-clikgatesigning)
 34. [Customers and segments: `clikgate.customers`, `clikgate.segments`](#34-customers-and-segments-clikgatecustomers-clikgatesegments)
 35. [Tags, manual groups, exports and question answers](#35-tags-manual-groups-exports-and-question-answers)
+36. [Flows, website messages, discount code lists and customer imports](#36-flows-website-messages-discount-code-lists-and-customer-imports)
+37. [Uninstalls reported by your server: `clikgate.installations`](#37-uninstalls-reported-by-your-server-clikgateinstallations)
+38. [Cart events from your server: `clikgate.carts`](#38-cart-events-from-your-server-clikgatecarts)
+39. [Push sent by Clikgate: `clikgate.push`](#39-push-sent-by-clikgate-clikgatepush)
 
 ---
 
@@ -253,6 +257,8 @@ ClikgateError
   | `not_a_manual_group` | 409 → `ConflictError` | — | `segments.add_members` / `remove_members` on a rules segment |
   | `question_blocks_unavailable`, `tap_to_reveal_unavailable` | 403 → `PermissionError` | — | question blocks (or the Reveal block) are off for the organisation |
   | `invalid_cursor` | 422 → `InvalidRequestError` | — | a `starting_after` the API can't read (`question_answers.list_page`, `lookup_page`) |
+  | `push_credentials_missing`, `validate_only_not_supported` | 400 → `InvalidRequestError` | — | turning on push sending without a usable push key; `validate_only` for an APNs test (section 39) |
+  | `invalid_apns_key`, `topic_mismatch`, `invalid_service_account` | 422 → `InvalidRequestError` (param `p8`, `topic`, `service_account_json`) | — | a push key the API can't use (section 39); the message never contains the key |
 
   Node also exports the `KnownErrorCode` union of these codes, plus every local code in this section.
 - `PrivateModeFieldRejectedError` exposes `field`, the field **name** only. Its message MUST NOT contain the rejected value, and SDKs MUST NOT log the value either.
@@ -1487,6 +1493,7 @@ working). It gains typed accessors that read `data.object`:
 | `as_customer_status_change()`, `as_segment_membership()` | `customer.status_changed`; `segment.entered`, `segment.left` | `CustomerStatusChange`, `SegmentMembership` (section 34.3) |
 | `as_flow_entry()`, `as_flow_conversion()`, `as_flow_step_failure()`, `as_flow_action()` | `flow.entered`, `flow.exited`; `flow.converted`; `flow.step_failed`; `flow.action` | `FlowEntry`, `FlowConversion`, `FlowStepFailure`, `FlowAction` (section 36.3) |
 | `as_uninstall_check_request()` | `installation.uninstall_check_requested` | `UninstallCheckRequest` (section 37.3) |
+| `as_push_credential()` | `app.push_credentials_invalid` | `PushCredential` (section 39.3) |
 
 - **Matching** is by the type's family prefix (`referral.`, `referrer.`, `goal.`, `install.`, `payment.`,
   `conversion.`), so a newer type in a family (one this SDK release doesn't list) still gives the object. `app.reengaged`
@@ -1558,7 +1565,7 @@ Suite `webhook_events`:
 
 | `call` | `args` | Canonical result |
 |---|---|---|
-| `webhooks.typed` | the `webhooks.verify` args + `as` (`referral` \| `referrer` \| `goal_event` \| `install` \| `payment` \| `conversion` \| `device_change` \| `already_referred` \| `customer_status_change` \| `segment_membership` \| `flow_entry` \| `flow_conversion` \| `flow_step_failure` \| `flow_action` \| `uninstall_check_request`) | the typed object as wire JSON (with `amount`), or `null` on a mismatch |
+| `webhooks.typed` | the `webhooks.verify` args + `as` (`referral` \| `referrer` \| `goal_event` \| `install` \| `payment` \| `conversion` \| `device_change` \| `already_referred` \| `customer_status_change` \| `segment_membership` \| `flow_entry` \| `flow_conversion` \| `flow_step_failure` \| `flow_action` \| `uninstall_check_request` \| `push_credential`) | the typed object as wire JSON (with `amount`), or `null` on a mismatch |
 | `webhooks.event_types` | — | `{"value": [every EventType wire string, sorted]}` |
 
 ## 30. Privacy requests: `clikgate.privacy`
@@ -2616,3 +2623,133 @@ Suite `cart_events`:
 | `call` | `args` | Canonical result |
 |---|---|---|
 | `carts.report_events` | `customer_id?`, `click_id?`, `consent?`, `events` (wire maps) | the result |
+
+## 39. Push sent by Clikgate: `clikgate.push`
+
+An app can let Clikgate send its flow push messages. The business uploads the app's Apple push key (APNs `.p8`) or
+Firebase service account once; the same upload serves Clikgate's uninstall checks (section 37). Two separate switches
+decide what the keys are used for: `installations.update_uninstall_tracking(…, clikgate_push)` for uninstall checks
+(section 37), and `push.update_sending(…, clikgate_sends)` for flow push messages. Sending is off until the business
+turns it on; while it is off, a flow's push step can't be published.
+
+Clikgate never stores names, emails or phone numbers for this: only the device push token the app's SDK registers. The
+keys are encrypted at rest and never returned (a `PushCredential` says which key is stored and whether it works).
+
+### 39.1 Methods
+
+| Canonical | HTTP | Returns |
+|---|---|---|
+| `push.get_sending_status(app_id)` | `GET /v1/apps/{app_id}/push-sending` | `PushSendingStatus` |
+| `push.update_sending(app_id, {clikgate_sends})` | `PATCH /v1/apps/{app_id}/sdk-settings` `{push_sending: {clikgate_sends}}` | `PushSendingSettings` (the response's `sdk_settings.push_sending`) |
+| `push.set_apns_credentials(app_id, {key_id, team_id, topic, p8, environment?})` | `PUT /v1/apps/{app_id}/push-credentials/apns` | `PushCredential` |
+| `push.set_fcm_credentials(app_id, {project_id, service_account_json})` | `PUT /v1/apps/{app_id}/push-credentials/fcm` | `PushCredential` |
+| `push.list_credentials(app_id)` | `GET /v1/apps/{app_id}/push-credentials` | `PushCredentialList` |
+| `push.delete_credentials(app_id, provider)` | `DELETE /v1/apps/{app_id}/push-credentials/{provider}` | nothing (`204`) |
+| `push.test_credentials(app_id, {provider, token, validate_only?})` | `POST /v1/apps/{app_id}/push-credentials/test` | `PushTestResult` |
+| `flows.push_results(flow_id, {step_id?})` | `GET /v1/flows/{flow_id}/push-results` (`step_id` in the query when given) | `FlowPushResults` |
+
+- **Scopes:** `get_sending_status` needs `apps:read`; `update_sending` and the credential methods need `apps:manage`
+  (`403`, `PermissionError`); `flows.push_results` needs `flows:read`.
+- **`update_sending`:** only the settings given are sent (today the one switch, `clikgate_sends`, a boolean). Turning
+  it on needs a stored key that isn't marked invalid: otherwise the API answers `400 push_credentials_missing`
+  (`InvalidRequestError`, param `push_sending.clikgate_sends`). Turning it off keeps the keys; device tokens are
+  deleted 30 days after both switches are off (`tokens_delete_at` in the status).
+- **`set_apns_credentials`:** `key_id` and `team_id` are Apple's 10-character IDs; `topic` is the app's bundle ID;
+  `p8` is the private key text (`-----BEGIN PRIVATE KEY-----…`); `environment` is `production` \| `sandbox` (unset:
+  the API picks `production` for live keys and `sandbox` for test keys). Sent as given; a key is replaced, never
+  added twice. The API refuses a key it can't read (`422 invalid_apns_key`, param `p8`) and an iOS app's topic that
+  isn't its bundle ID (`422 topic_mismatch`, param `topic`).
+- **`set_fcm_credentials`:** `service_account_json` is the service account file from the Firebase console: a string
+  (the file's text) or a map (the parsed file), sent as given. The API refuses one it can't use
+  (`422 invalid_service_account`, param `service_account_json`).
+- **`test_credentials`:** sends one silent check push with the stored key to `token`, a device push token of your own
+  test device, and gives Apple's or Firebase's answer. `validate_only` (Firebase only; the API refuses it for `apns`
+  with `400 validate_only_not_supported`) asks Firebase to check the push without delivering it.
+- **`flows.push_results`:** delivery counts per push step of the flow, newest data included (`step_id` narrows it to
+  one step).
+- **Local checks** (`InvalidRequestError`, `http_status` null, nothing is sent): an empty `app_id`, `flow_id`,
+  `provider` or `token` is `invalid_argument` (param the argument); `update_sending` with no setting is
+  `invalid_argument` (param `settings`), and a `clikgate_sends` that isn't a boolean is `invalid_argument` (param
+  `clikgate_sends`); an empty `key_id`, `team_id`, `topic`, `p8`, `project_id` or `service_account_json` is
+  `invalid_argument` (param its wire name). Everything else is checked by the API.
+- **Idempotency:** a random key per write (section 7): `update_sending`, the two `set_*_credentials`,
+  `delete_credentials` and `test_credentials`. Reads send none.
+- **Never logged, never in an error message or `on_error` context made by the SDK:** the `p8` key, the service account,
+  and the device token. (Bodies are never logged anyway, section 15.)
+- **Errors from the API** (section 5): `400 push_credentials_missing` and `400 validate_only_not_supported`, `422
+  invalid_apns_key`, `422 topic_mismatch` and `422 invalid_service_account` are `InvalidRequestError`s; an unknown app,
+  flow or provider key is `404` (`NotFoundError`).
+
+| Language | Example |
+|---|---|
+| Node | `await clikgate.push.setApnsCredentials(appId, { keyId, teamId, topic: 'com.shop.app', p8 }); await clikgate.push.updateSending(appId, { clikgateSends: true })` |
+| Python | `clikgate.push.set_apns_credentials(app_id, key_id=key_id, team_id=team_id, topic="com.shop.app", p8=p8); clikgate.push.update_sending(app_id, clikgate_sends=True)` |
+| PHP | `$clikgate->push->setApnsCredentials($appId, ['keyId' => $keyId, 'teamId' => $teamId, 'topic' => 'com.shop.app', 'p8' => $p8]); $clikgate->push->updateSending($appId, ['clikgateSends' => true])` |
+| Laravel | `Clikgate::push()->updateSending($appId, ['clikgateSends' => true])` |
+| Java | `clikgate.push().setApnsCredentials(appId, ApnsCredentialsParams.builder().keyId(keyId).teamId(teamId).topic("com.shop.app").p8(p8).build()); clikgate.push().updateSending(appId, UpdatePushSendingParams.builder().clikgateSends(true).build())` |
+| .NET | `await clikgate.Push.SetApnsCredentialsAsync(appId, new ApnsCredentialsParams { KeyId = keyId, TeamId = teamId, Topic = "com.shop.app", P8 = p8 }); await clikgate.Push.UpdateSendingAsync(appId, new UpdatePushSendingParams { ClikgateSends = true })` |
+| Go | `client.Push.SetAPNsCredentials(ctx, appID, clikgate.APNsCredentialsParams{KeyID: keyID, TeamID: teamID, Topic: "com.shop.app", P8: p8}); client.Push.UpdateSending(ctx, appID, clikgate.UpdatePushSendingParams{ClikgateSends: clikgate.Bool(true)})` |
+
+Names per language (section 2 casing):
+
+| Canonical | Node / PHP | Python | Java | .NET | Go |
+|---|---|---|---|---|---|
+| `push.get_sending_status` | `getSendingStatus` | `get_sending_status` | `getSendingStatus` | `GetSendingStatusAsync` | `GetSendingStatus` |
+| `push.update_sending` | `updateSending(appId, {clikgateSends})` | `update_sending(app_id, clikgate_sends=)` | `updateSending(appId, UpdatePushSendingParams)` | `UpdateSendingAsync(appId, UpdatePushSendingParams)` | `UpdateSending(ctx, appID, UpdatePushSendingParams)` |
+| `push.set_apns_credentials` | `setApnsCredentials(appId, {keyId, teamId, topic, p8, environment?})` | `set_apns_credentials(app_id, key_id=, team_id=, topic=, p8=, environment=)` | `setApnsCredentials(appId, ApnsCredentialsParams)` | `SetApnsCredentialsAsync(appId, ApnsCredentialsParams)` | `SetAPNsCredentials(ctx, appID, APNsCredentialsParams)` |
+| `push.set_fcm_credentials` | `setFcmCredentials(appId, {projectId, serviceAccountJson})` | `set_fcm_credentials(app_id, project_id=, service_account_json=)` | `setFcmCredentials(appId, FcmCredentialsParams)` | `SetFcmCredentialsAsync(appId, FcmCredentialsParams)` | `SetFCMCredentials(ctx, appID, FCMCredentialsParams)` |
+| `push.list_credentials` | `listCredentials` | `list_credentials` | `listCredentials` | `ListCredentialsAsync` | `ListCredentials` |
+| `push.delete_credentials` | `deleteCredentials(appId, provider)` | `delete_credentials(app_id, provider)` | `deleteCredentials(appId, provider)` | `DeleteCredentialsAsync(appId, provider)` | `DeleteCredentials(ctx, appID, provider)` |
+| `push.test_credentials` | `testCredentials(appId, {provider, token, validateOnly?})` | `test_credentials(app_id, provider=, token=, validate_only=)` | `testCredentials(appId, TestPushCredentialsParams)` | `TestCredentialsAsync(appId, TestPushCredentialsParams)` | `TestCredentials(ctx, appID, TestPushCredentialsParams)` |
+| `flows.push_results` | `pushResults(flowId, {stepId?})` | `push_results(flow_id, step_id=)` | `pushResults(flowId)`, `pushResults(flowId, stepId)` | `PushResultsAsync(flowId, stepId = null)` | `PushResults(ctx, flowID, FlowPushResultsParams{StepID})` |
+
+Python has the same methods on the async client (`await`). Laravel: `Clikgate::push()` and the container's
+`Clikgate\Push` like the other resources. Provider constants where the language has constants: `apns`, `fcm`
+(Java `PushProvider.APNS`, .NET `PushProvider.Apns`, Go `clikgate.PushProviderAPNs`, `PushProviderFCM`); providers and
+results are plain strings, so a value added later works.
+
+### 39.2 Models
+
+Every model keeps unknown fields (section 23.3).
+
+**`PushSendingStatus`** (`object: "push_sending_status"`): `app_id`, `clikgate_sends` (Clikgate sends the app's flow
+push messages), `uninstall_checks` (Clikgate's uninstall checks use the same keys), `credentials`
+(**`PushCredentialState[]`**: `provider` `apns` \| `fcm`, `status` `untested` \| `valid` \| `invalid`), `can_turn_on`
+(a key for this mode that isn't marked invalid), `devices_with_token`, `tokens_delete_at` (when stored device tokens
+are deleted, null while a switch is on), `last_7_days` (**`PushDeliveryCounts`**: `delivered`, `failed`, `pending`,
+`opened`), `livemode`.
+**`PushSendingSettings`**: `clikgate_sends`; other stored fields are kept.
+**`PushCredential`** (`object: "push_credential"`): `id`, `app_id`, `provider`, `status`, `apns_key_id`,
+`apns_team_id`, `apns_topic`, `apns_environment`, `fcm_project_id`, `fcm_client_email` (the service account's
+address, never a person's), `last_tested_at`, `last_error`, `created_at`, `updated_at`, `livemode`. Never the key.
+**`PushCredentialList`** (`object: "list"`): `data` (`PushCredential[]`).
+**`PushTestResult`** (`object: "push_test_result"`): `provider`, `result` (`accepted` \| `unregistered` \|
+`bad_token` \| `auth_error` \| `rate_limited` \| `error`, a string), `http_status`, `provider_reason`, `latency_ms`,
+`livemode`.
+**`FlowPushResults`** (`object: "list"`): `flow_id`, `data` (**`FlowPushStepResult[]`**: `step_id`, `delivered`,
+`failed`, `pending`, `opened`, `failed_by_reason`, a map of reason (`unregistered`, `bad_token`,
+`credentials_rejected`, `provider_error`, `no_credentials`, …) to count).
+
+### 39.3 Webhook event
+
+`app.push_credentials_invalid` (section 29): Apple or Firebase refused the app's stored key. `as_push_credential()`
+gives the key's `PushCredential` (`status` `invalid`, `last_error`); the event's `provider_reason` and `http_status`
+stay in `data`. It matches only that type. Upload a new key with `set_apns_credentials` / `set_fcm_credentials`.
+
+### 39.4 Conformance
+
+Suite `push_sending`:
+
+| `call` | `args` | Canonical result |
+|---|---|---|
+| `push.get_sending_status` | `app_id` | the status |
+| `push.update_sending` | `app_id`, `clikgate_sends?` | the stored settings |
+| `push.set_apns_credentials` | `app_id`, `key_id`, `team_id`, `topic`, `p8`, `environment?` | the credential |
+| `push.set_fcm_credentials` | `app_id`, `project_id`, `service_account_json` (a string or a map) | the credential |
+| `push.list_credentials` | `app_id` | the list |
+| `push.delete_credentials` | `app_id`, `provider` | `null` |
+| `push.test_credentials` | `app_id`, `provider`, `token`, `validate_only?` | the test result |
+| `flows.push_results` | `flow_id`, `step_id?` | the results |
+
+`webhook_events` gains `webhooks.typed` with `as` `push_credential` (ids `webhook_events.push_credential` and
+`webhook_events.push_credential.mismatch`).

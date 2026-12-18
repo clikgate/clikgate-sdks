@@ -1,0 +1,1456 @@
+{
+  "$schema": "../schema/case.schema.json",
+  "suite": "push_sending",
+  "description": "Push sent by Clikgate: the sending switch and status, the app's push keys, test sends and flow push results (SPEC 39)",
+  "cases": [
+    {
+      "id": "push_sending.get_sending_status",
+      "description": "getSendingStatus fetches the app's push sending status: both switches, the keys, devices and the last 7 days",
+      "responses": [
+        {
+          "status": 200,
+          "json": {
+            "object": "push_sending_status",
+            "app_id": "app_01JCK8Z9V7Q4M2N6P8R0S2T4AP",
+            "clikgate_sends": true,
+            "uninstall_checks": false,
+            "credentials": [
+              {
+                "provider": "fcm",
+                "status": "valid"
+              }
+            ],
+            "can_turn_on": true,
+            "devices_with_token": 1204,
+            "tokens_delete_at": null,
+            "last_7_days": {
+              "delivered": 3810,
+              "failed": 22,
+              "pending": 3,
+              "opened": 640
+            },
+            "livemode": false
+          },
+          "headers": {
+            "x-request-id": "req_ok"
+          }
+        }
+      ],
+      "steps": [
+        {
+          "call": "push.get_sending_status",
+          "args": {
+            "app_id": "app_01JCK8Z9V7Q4M2N6P8R0S2T4AP"
+          },
+          "expect": {
+            "result": {
+              "object": "push_sending_status",
+              "app_id": "app_01JCK8Z9V7Q4M2N6P8R0S2T4AP",
+              "clikgate_sends": true,
+              "uninstall_checks": false,
+              "credentials": [
+                {
+                  "provider": "fcm",
+                  "status": "valid"
+                }
+              ],
+              "can_turn_on": true,
+              "devices_with_token": 1204,
+              "tokens_delete_at": null,
+              "last_7_days": {
+                "delivered": 3810,
+                "failed": 22,
+                "pending": 3,
+                "opened": 640
+              }
+            }
+          }
+        }
+      ],
+      "expect": {
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/v1/apps/app_01JCK8Z9V7Q4M2N6P8R0S2T4AP/push-sending",
+            "query": {},
+            "no_body": true,
+            "absent_headers": [
+              "idempotency-key"
+            ]
+          }
+        ]
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "push_sending.get_sending_status.tokens_delete_at",
+      "description": "With both switches off the status says when the device tokens are deleted; unknown fields are kept",
+      "responses": [
+        {
+          "status": 200,
+          "json": {
+            "object": "push_sending_status",
+            "app_id": "app_01JCK8Z9V7Q4M2N6P8R0S2T4AP",
+            "clikgate_sends": false,
+            "uninstall_checks": false,
+            "credentials": [],
+            "can_turn_on": false,
+            "devices_with_token": 1204,
+            "tokens_delete_at": "2026-11-25T12:00:00Z",
+            "last_7_days": {
+              "delivered": 3810,
+              "failed": 22,
+              "pending": 3,
+              "opened": 640
+            },
+            "livemode": false,
+            "daily_cap": 200000
+          },
+          "headers": {
+            "x-request-id": "req_ok"
+          }
+        }
+      ],
+      "steps": [
+        {
+          "call": "push.get_sending_status",
+          "args": {
+            "app_id": "app_01JCK8Z9V7Q4M2N6P8R0S2T4AP"
+          },
+          "expect": {
+            "result": {
+              "clikgate_sends": false,
+              "tokens_delete_at": "2026-11-25T12:00:00Z",
+              "credentials": [],
+              "can_turn_on": false,
+              "daily_cap": 200000
+            }
+          }
+        }
+      ],
+      "expect": {
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/v1/apps/app_01JCK8Z9V7Q4M2N6P8R0S2T4AP/push-sending"
+          }
+        ]
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "push_sending.update_sending",
+      "description": "updateSending sends only push_sending.clikgate_sends with a random idempotency key, and returns the stored settings",
+      "responses": [
+        {
+          "status": 200,
+          "json": {
+            "id": "app_01JCK8Z9V7Q4M2N6P8R0S2T4AP",
+            "object": "app",
+            "platform": "android",
+            "name": "Shop",
+            "sdk_settings": {
+              "deferred_deep_linking": true,
+              "uninstall_tracking": {
+                "enabled": false,
+                "routes": {
+                  "server_reports": false,
+                  "server_check_requests": false,
+                  "clikgate_push": null
+                }
+              },
+              "push_sending": {
+                "clikgate_sends": true
+              }
+            },
+            "livemode": false
+          },
+          "headers": {
+            "x-request-id": "req_ok"
+          }
+        }
+      ],
+      "steps": [
+        {
+          "call": "push.update_sending",
+          "args": {
+            "app_id": "app_01JCK8Z9V7Q4M2N6P8R0S2T4AP",
+            "clikgate_sends": true
+          },
+          "expect": {
+            "result": {
+              "clikgate_sends": true
+            }
+          }
+        }
+      ],
+      "expect": {
+        "requests": [
+          {
+            "method": "PATCH",
+            "path": "/v1/apps/app_01JCK8Z9V7Q4M2N6P8R0S2T4AP/sdk-settings",
+            "query": {},
+            "headers": {
+              "idempotency-key": {
+                "$uuid4": true
+              }
+            },
+            "json": {
+              "push_sending": {
+                "clikgate_sends": true
+              }
+            }
+          }
+        ]
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "push_sending.update_sending.off",
+      "description": "Turning sending off sends false (never omitted)",
+      "responses": [
+        {
+          "status": 200,
+          "json": {
+            "id": "app_01JCK8Z9V7Q4M2N6P8R0S2T4AP",
+            "object": "app",
+            "platform": "android",
+            "name": "Shop",
+            "sdk_settings": {
+              "deferred_deep_linking": true,
+              "uninstall_tracking": {
+                "enabled": false,
+                "routes": {
+                  "server_reports": false,
+                  "server_check_requests": false,
+                  "clikgate_push": null
+                }
+              },
+              "push_sending": {
+                "clikgate_sends": false
+              }
+            },
+            "livemode": false
+          },
+          "headers": {
+            "x-request-id": "req_ok"
+          }
+        }
+      ],
+      "steps": [
+        {
+          "call": "push.update_sending",
+          "args": {
+            "app_id": "app_01JCK8Z9V7Q4M2N6P8R0S2T4AP",
+            "clikgate_sends": false
+          },
+          "expect": {
+            "result": {
+              "clikgate_sends": false
+            }
+          }
+        }
+      ],
+      "expect": {
+        "requests": [
+          {
+            "method": "PATCH",
+            "path": "/v1/apps/app_01JCK8Z9V7Q4M2N6P8R0S2T4AP/sdk-settings",
+            "json": {
+              "push_sending": {
+                "clikgate_sends": false
+              }
+            }
+          }
+        ]
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "push_sending.update_sending.nothing",
+      "description": "No setting given is invalid_argument (param settings); nothing is sent",
+      "steps": [
+        {
+          "call": "push.update_sending",
+          "args": {
+            "app_id": "app_01JCK8Z9V7Q4M2N6P8R0S2T4AP"
+          },
+          "expect": {
+            "error": {
+              "class": "InvalidRequestError",
+              "code": "invalid_argument",
+              "param": "settings",
+              "http_status": null
+            }
+          }
+        }
+      ],
+      "expect": {
+        "requests": []
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "push_sending.update_sending.empty_app_id",
+      "description": "An empty app ID is invalid_argument (param app_id); nothing is sent",
+      "steps": [
+        {
+          "call": "push.update_sending",
+          "args": {
+            "app_id": "",
+            "clikgate_sends": true
+          },
+          "expect": {
+            "error": {
+              "class": "InvalidRequestError",
+              "code": "invalid_argument",
+              "param": "app_id",
+              "http_status": null
+            }
+          }
+        }
+      ],
+      "expect": {
+        "requests": []
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "push_sending.update_sending.no_keys",
+      "description": "Turning sending on without a usable push key is 400 push_credentials_missing, an InvalidRequestError with the API's param",
+      "client": {
+        "max_retries": 0
+      },
+      "responses": [
+        {
+          "status": 400,
+          "headers": {
+            "x-request-id": "req_01JCK8Z9V7Q4M2N6P8R0S2T4RQ"
+          },
+          "json": {
+            "error": {
+              "type": "invalid_request",
+              "code": "push_credentials_missing",
+              "message": "Upload the app's Apple (APNs) or Firebase (FCM) push key before letting Clikgate send push for you.",
+              "param": "push_sending.clikgate_sends",
+              "request_id": "req_01JCK8Z9V7Q4M2N6P8R0S2T4RQ"
+            }
+          }
+        }
+      ],
+      "steps": [
+        {
+          "call": "push.update_sending",
+          "args": {
+            "app_id": "app_01JCK8Z9V7Q4M2N6P8R0S2T4AP",
+            "clikgate_sends": true
+          },
+          "expect": {
+            "error": {
+              "class": "InvalidRequestError",
+              "code": "push_credentials_missing",
+              "param": "push_sending.clikgate_sends",
+              "http_status": 400
+            }
+          }
+        }
+      ],
+      "expect": {
+        "requests": [
+          {
+            "method": "PATCH",
+            "path": "/v1/apps/app_01JCK8Z9V7Q4M2N6P8R0S2T4AP/sdk-settings"
+          }
+        ]
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "push_sending.update_sending.permission",
+      "description": "A key without apps:manage gets 403, a PermissionError",
+      "client": {
+        "max_retries": 0
+      },
+      "responses": [
+        {
+          "status": 403,
+          "headers": {
+            "x-request-id": "req_01JCK8Z9V7Q4M2N6P8R0S2T4RQ"
+          },
+          "json": {
+            "error": {
+              "type": "permission",
+              "code": "insufficient_scope",
+              "message": "This API key needs the apps:manage scope.",
+              "param": null,
+              "request_id": "req_01JCK8Z9V7Q4M2N6P8R0S2T4RQ"
+            }
+          }
+        }
+      ],
+      "steps": [
+        {
+          "call": "push.update_sending",
+          "args": {
+            "app_id": "app_01JCK8Z9V7Q4M2N6P8R0S2T4AP",
+            "clikgate_sends": true
+          },
+          "expect": {
+            "error": {
+              "class": "PermissionError",
+              "code": "insufficient_scope",
+              "http_status": 403
+            }
+          }
+        }
+      ],
+      "expect": {
+        "requests": [
+          {
+            "method": "PATCH",
+            "path": "/v1/apps/app_01JCK8Z9V7Q4M2N6P8R0S2T4AP/sdk-settings"
+          }
+        ]
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "push_sending.set_apns_credentials",
+      "description": "setApnsCredentials PUTs the key as given (environment omitted when unset) with a random idempotency key; the key is never logged",
+      "responses": [
+        {
+          "status": 200,
+          "json": {
+            "id": "pcr_01JCK8Z9V7Q4M2N6P8R0S2T4PC",
+            "object": "push_credential",
+            "app_id": "app_01JCK8Z9V7Q4M2N6P8R0S2T4AP",
+            "provider": "apns",
+            "status": "untested",
+            "apns_key_id": "ABC123DEFG",
+            "apns_team_id": "DEF123GHIJ",
+            "apns_topic": "com.shop.app",
+            "apns_environment": "production",
+            "fcm_project_id": null,
+            "fcm_client_email": null,
+            "last_tested_at": null,
+            "last_error": null,
+            "created_at": "2026-10-26T11:00:00Z",
+            "updated_at": "2026-10-26T11:00:00Z",
+            "livemode": false
+          },
+          "headers": {
+            "x-request-id": "req_ok"
+          }
+        }
+      ],
+      "steps": [
+        {
+          "call": "push.set_apns_credentials",
+          "args": {
+            "app_id": "app_01JCK8Z9V7Q4M2N6P8R0S2T4AP",
+            "key_id": "ABC123DEFG",
+            "team_id": "DEF123GHIJ",
+            "topic": "com.shop.app",
+            "p8": "-----BEGIN PRIVATE KEY-----\nMIGTAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBHkwdwIBAQQgPUSHSECRETP8KEYTEXT0000000000000000000000000000oAoGCCqGSM49AwEHoUQDQgAE0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000\n-----END PRIVATE KEY-----"
+          },
+          "expect": {
+            "result": {
+              "object": "push_credential",
+              "provider": "apns",
+              "status": "untested",
+              "apns_key_id": "ABC123DEFG",
+              "apns_topic": "com.shop.app",
+              "apns_environment": "production",
+              "fcm_project_id": null
+            }
+          }
+        }
+      ],
+      "expect": {
+        "requests": [
+          {
+            "method": "PUT",
+            "path": "/v1/apps/app_01JCK8Z9V7Q4M2N6P8R0S2T4AP/push-credentials/apns",
+            "query": {},
+            "headers": {
+              "idempotency-key": {
+                "$uuid4": true
+              }
+            },
+            "json": {
+              "key_id": "ABC123DEFG",
+              "team_id": "DEF123GHIJ",
+              "topic": "com.shop.app",
+              "p8": "-----BEGIN PRIVATE KEY-----\nMIGTAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBHkwdwIBAQQgPUSHSECRETP8KEYTEXT0000000000000000000000000000oAoGCCqGSM49AwEHoUQDQgAE0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000\n-----END PRIVATE KEY-----"
+            }
+          }
+        ],
+        "logs_exclude": [
+          "PUSHSECRETP8KEYTEXT",
+          "SERVICEACCOUNTSECRETKEY",
+          "fcm-test-device-token-7Hq2KxP0aZ"
+        ]
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "push_sending.set_apns_credentials.sandbox",
+      "description": "environment is sent when given",
+      "responses": [
+        {
+          "status": 200,
+          "json": {
+            "id": "pcr_01JCK8Z9V7Q4M2N6P8R0S2T4PC",
+            "object": "push_credential",
+            "app_id": "app_01JCK8Z9V7Q4M2N6P8R0S2T4AP",
+            "provider": "apns",
+            "status": "untested",
+            "apns_key_id": "ABC123DEFG",
+            "apns_team_id": "DEF123GHIJ",
+            "apns_topic": "com.shop.app",
+            "apns_environment": "sandbox",
+            "fcm_project_id": null,
+            "fcm_client_email": null,
+            "last_tested_at": null,
+            "last_error": null,
+            "created_at": "2026-10-26T11:00:00Z",
+            "updated_at": "2026-10-26T11:00:00Z",
+            "livemode": false
+          },
+          "headers": {
+            "x-request-id": "req_ok"
+          }
+        }
+      ],
+      "steps": [
+        {
+          "call": "push.set_apns_credentials",
+          "args": {
+            "app_id": "app_01JCK8Z9V7Q4M2N6P8R0S2T4AP",
+            "key_id": "ABC123DEFG",
+            "team_id": "DEF123GHIJ",
+            "topic": "com.shop.app",
+            "p8": "-----BEGIN PRIVATE KEY-----\nMIGTAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBHkwdwIBAQQgPUSHSECRETP8KEYTEXT0000000000000000000000000000oAoGCCqGSM49AwEHoUQDQgAE0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000\n-----END PRIVATE KEY-----",
+            "environment": "sandbox"
+          },
+          "expect": {
+            "result": {
+              "apns_environment": "sandbox"
+            }
+          }
+        }
+      ],
+      "expect": {
+        "requests": [
+          {
+            "method": "PUT",
+            "path": "/v1/apps/app_01JCK8Z9V7Q4M2N6P8R0S2T4AP/push-credentials/apns",
+            "json": {
+              "key_id": "ABC123DEFG",
+              "team_id": "DEF123GHIJ",
+              "topic": "com.shop.app",
+              "p8": "-----BEGIN PRIVATE KEY-----\nMIGTAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBHkwdwIBAQQgPUSHSECRETP8KEYTEXT0000000000000000000000000000oAoGCCqGSM49AwEHoUQDQgAE0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000\n-----END PRIVATE KEY-----",
+              "environment": "sandbox"
+            }
+          }
+        ]
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "push_sending.set_apns_credentials.empty_p8",
+      "description": "An empty p8 is invalid_argument (param p8); nothing is sent",
+      "steps": [
+        {
+          "call": "push.set_apns_credentials",
+          "args": {
+            "app_id": "app_01JCK8Z9V7Q4M2N6P8R0S2T4AP",
+            "key_id": "ABC123DEFG",
+            "team_id": "DEF123GHIJ",
+            "topic": "com.shop.app",
+            "p8": ""
+          },
+          "expect": {
+            "error": {
+              "class": "InvalidRequestError",
+              "code": "invalid_argument",
+              "param": "p8",
+              "http_status": null
+            }
+          }
+        }
+      ],
+      "expect": {
+        "requests": []
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "push_sending.set_apns_credentials.empty_key_id",
+      "description": "An empty key_id is invalid_argument (param key_id); nothing is sent, and the key is not in the error",
+      "steps": [
+        {
+          "call": "push.set_apns_credentials",
+          "args": {
+            "app_id": "app_01JCK8Z9V7Q4M2N6P8R0S2T4AP",
+            "key_id": "",
+            "team_id": "DEF123GHIJ",
+            "topic": "com.shop.app",
+            "p8": "-----BEGIN PRIVATE KEY-----\nMIGTAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBHkwdwIBAQQgPUSHSECRETP8KEYTEXT0000000000000000000000000000oAoGCCqGSM49AwEHoUQDQgAE0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000\n-----END PRIVATE KEY-----"
+          },
+          "expect": {
+            "error": {
+              "class": "InvalidRequestError",
+              "code": "invalid_argument",
+              "param": "key_id",
+              "http_status": null
+            }
+          }
+        }
+      ],
+      "expect": {
+        "requests": [],
+        "logs_exclude": [
+          "PUSHSECRETP8KEYTEXT",
+          "SERVICEACCOUNTSECRETKEY",
+          "fcm-test-device-token-7Hq2KxP0aZ"
+        ]
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "push_sending.set_apns_credentials.invalid_key",
+      "description": "A key the API can't read is 422 invalid_apns_key (param p8); the key is never in a log or on_error",
+      "client": {
+        "max_retries": 0
+      },
+      "responses": [
+        {
+          "status": 422,
+          "headers": {
+            "x-request-id": "req_01JCK8Z9V7Q4M2N6P8R0S2T4RQ"
+          },
+          "json": {
+            "error": {
+              "type": "invalid_request",
+              "code": "invalid_apns_key",
+              "message": "p8 is not a readable PKCS#8 EC private key.",
+              "param": "p8",
+              "request_id": "req_01JCK8Z9V7Q4M2N6P8R0S2T4RQ"
+            }
+          }
+        }
+      ],
+      "steps": [
+        {
+          "call": "push.set_apns_credentials",
+          "args": {
+            "app_id": "app_01JCK8Z9V7Q4M2N6P8R0S2T4AP",
+            "key_id": "ABC123DEFG",
+            "team_id": "DEF123GHIJ",
+            "topic": "com.shop.app",
+            "p8": "-----BEGIN PRIVATE KEY-----\nMIGTAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBHkwdwIBAQQgPUSHSECRETP8KEYTEXT0000000000000000000000000000oAoGCCqGSM49AwEHoUQDQgAE0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000\n-----END PRIVATE KEY-----"
+          },
+          "expect": {
+            "error": {
+              "class": "InvalidRequestError",
+              "code": "invalid_apns_key",
+              "param": "p8",
+              "http_status": 422
+            }
+          }
+        }
+      ],
+      "expect": {
+        "requests": [
+          {
+            "method": "PUT",
+            "path": "/v1/apps/app_01JCK8Z9V7Q4M2N6P8R0S2T4AP/push-credentials/apns"
+          }
+        ],
+        "logs_exclude": [
+          "PUSHSECRETP8KEYTEXT",
+          "SERVICEACCOUNTSECRETKEY",
+          "fcm-test-device-token-7Hq2KxP0aZ"
+        ]
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "push_sending.set_fcm_credentials",
+      "description": "setFcmCredentials PUTs the project and the parsed service account as given; the service account is never logged",
+      "responses": [
+        {
+          "status": 200,
+          "json": {
+            "id": "pcr_01JCK8Z9V7Q4M2N6P8R0S2T4FC",
+            "object": "push_credential",
+            "app_id": "app_01JCK8Z9V7Q4M2N6P8R0S2T4AP",
+            "provider": "fcm",
+            "status": "untested",
+            "apns_key_id": null,
+            "apns_team_id": null,
+            "apns_topic": null,
+            "apns_environment": null,
+            "fcm_project_id": "shop-prod",
+            "fcm_client_email": "clikgate@shop-prod.iam.gserviceaccount.com",
+            "last_tested_at": null,
+            "last_error": null,
+            "created_at": "2026-10-26T11:00:00Z",
+            "updated_at": "2026-10-26T11:00:00Z",
+            "livemode": false
+          },
+          "headers": {
+            "x-request-id": "req_ok"
+          }
+        }
+      ],
+      "steps": [
+        {
+          "call": "push.set_fcm_credentials",
+          "args": {
+            "app_id": "app_01JCK8Z9V7Q4M2N6P8R0S2T4AP",
+            "project_id": "shop-prod",
+            "service_account_json": {
+              "type": "service_account",
+              "project_id": "shop-prod",
+              "private_key_id": "k1",
+              "private_key": "-----BEGIN PRIVATE KEY-----\nSERVICEACCOUNTSECRETKEY000000\n-----END PRIVATE KEY-----\n",
+              "client_email": "clikgate@shop-prod.iam.gserviceaccount.com"
+            }
+          },
+          "expect": {
+            "result": {
+              "object": "push_credential",
+              "provider": "fcm",
+              "fcm_project_id": "shop-prod",
+              "fcm_client_email": "clikgate@shop-prod.iam.gserviceaccount.com",
+              "apns_key_id": null
+            }
+          }
+        }
+      ],
+      "expect": {
+        "requests": [
+          {
+            "method": "PUT",
+            "path": "/v1/apps/app_01JCK8Z9V7Q4M2N6P8R0S2T4AP/push-credentials/fcm",
+            "query": {},
+            "headers": {
+              "idempotency-key": {
+                "$uuid4": true
+              }
+            },
+            "json": {
+              "project_id": "shop-prod",
+              "service_account_json": {
+                "type": "service_account",
+                "project_id": "shop-prod",
+                "private_key_id": "k1",
+                "private_key": "-----BEGIN PRIVATE KEY-----\nSERVICEACCOUNTSECRETKEY000000\n-----END PRIVATE KEY-----\n",
+                "client_email": "clikgate@shop-prod.iam.gserviceaccount.com"
+              }
+            }
+          }
+        ],
+        "logs_exclude": [
+          "PUSHSECRETP8KEYTEXT",
+          "SERVICEACCOUNTSECRETKEY",
+          "fcm-test-device-token-7Hq2KxP0aZ"
+        ]
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "push_sending.set_fcm_credentials.text",
+      "description": "The service account file's text is sent as a string, unchanged",
+      "responses": [
+        {
+          "status": 200,
+          "json": {
+            "id": "pcr_01JCK8Z9V7Q4M2N6P8R0S2T4FC",
+            "object": "push_credential",
+            "app_id": "app_01JCK8Z9V7Q4M2N6P8R0S2T4AP",
+            "provider": "fcm",
+            "status": "untested",
+            "apns_key_id": null,
+            "apns_team_id": null,
+            "apns_topic": null,
+            "apns_environment": null,
+            "fcm_project_id": "shop-prod",
+            "fcm_client_email": "clikgate@shop-prod.iam.gserviceaccount.com",
+            "last_tested_at": null,
+            "last_error": null,
+            "created_at": "2026-10-26T11:00:00Z",
+            "updated_at": "2026-10-26T11:00:00Z",
+            "livemode": false
+          },
+          "headers": {
+            "x-request-id": "req_ok"
+          }
+        }
+      ],
+      "steps": [
+        {
+          "call": "push.set_fcm_credentials",
+          "args": {
+            "app_id": "app_01JCK8Z9V7Q4M2N6P8R0S2T4AP",
+            "project_id": "shop-prod",
+            "service_account_json": "{\"type\":\"service_account\",\"project_id\":\"shop-prod\",\"private_key_id\":\"k1\",\"private_key\":\"-----BEGIN PRIVATE KEY-----\\nSERVICEACCOUNTSECRETKEY000000\\n-----END PRIVATE KEY-----\\n\",\"client_email\":\"clikgate@shop-prod.iam.gserviceaccount.com\"}"
+          },
+          "expect": {
+            "result": {
+              "provider": "fcm"
+            }
+          }
+        }
+      ],
+      "expect": {
+        "requests": [
+          {
+            "method": "PUT",
+            "path": "/v1/apps/app_01JCK8Z9V7Q4M2N6P8R0S2T4AP/push-credentials/fcm",
+            "json": {
+              "project_id": "shop-prod",
+              "service_account_json": "{\"type\":\"service_account\",\"project_id\":\"shop-prod\",\"private_key_id\":\"k1\",\"private_key\":\"-----BEGIN PRIVATE KEY-----\\nSERVICEACCOUNTSECRETKEY000000\\n-----END PRIVATE KEY-----\\n\",\"client_email\":\"clikgate@shop-prod.iam.gserviceaccount.com\"}"
+            }
+          }
+        ],
+        "logs_exclude": [
+          "PUSHSECRETP8KEYTEXT",
+          "SERVICEACCOUNTSECRETKEY",
+          "fcm-test-device-token-7Hq2KxP0aZ"
+        ]
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "push_sending.set_fcm_credentials.empty_service_account",
+      "description": "An empty service account is invalid_argument (param service_account_json); nothing is sent",
+      "steps": [
+        {
+          "call": "push.set_fcm_credentials",
+          "args": {
+            "app_id": "app_01JCK8Z9V7Q4M2N6P8R0S2T4AP",
+            "project_id": "shop-prod",
+            "service_account_json": ""
+          },
+          "expect": {
+            "error": {
+              "class": "InvalidRequestError",
+              "code": "invalid_argument",
+              "param": "service_account_json",
+              "http_status": null
+            }
+          }
+        }
+      ],
+      "expect": {
+        "requests": []
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "push_sending.set_fcm_credentials.empty_project",
+      "description": "An empty project_id is invalid_argument (param project_id); nothing is sent",
+      "steps": [
+        {
+          "call": "push.set_fcm_credentials",
+          "args": {
+            "app_id": "app_01JCK8Z9V7Q4M2N6P8R0S2T4AP",
+            "project_id": "",
+            "service_account_json": {
+              "type": "service_account",
+              "project_id": "shop-prod",
+              "private_key_id": "k1",
+              "private_key": "-----BEGIN PRIVATE KEY-----\nSERVICEACCOUNTSECRETKEY000000\n-----END PRIVATE KEY-----\n",
+              "client_email": "clikgate@shop-prod.iam.gserviceaccount.com"
+            }
+          },
+          "expect": {
+            "error": {
+              "class": "InvalidRequestError",
+              "code": "invalid_argument",
+              "param": "project_id",
+              "http_status": null
+            }
+          }
+        }
+      ],
+      "expect": {
+        "requests": [],
+        "logs_exclude": [
+          "PUSHSECRETP8KEYTEXT",
+          "SERVICEACCOUNTSECRETKEY",
+          "fcm-test-device-token-7Hq2KxP0aZ"
+        ]
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "push_sending.list_credentials",
+      "description": "listCredentials gives the app's stored keys, status only (never the key)",
+      "responses": [
+        {
+          "status": 200,
+          "json": {
+            "object": "list",
+            "data": [
+              {
+                "id": "pcr_01JCK8Z9V7Q4M2N6P8R0S2T4PC",
+                "object": "push_credential",
+                "app_id": "app_01JCK8Z9V7Q4M2N6P8R0S2T4AP",
+                "provider": "apns",
+                "status": "valid",
+                "apns_key_id": "ABC123DEFG",
+                "apns_team_id": "DEF123GHIJ",
+                "apns_topic": "com.shop.app",
+                "apns_environment": "production",
+                "fcm_project_id": null,
+                "fcm_client_email": null,
+                "last_tested_at": "2026-10-26T11:05:00Z",
+                "last_error": null,
+                "created_at": "2026-10-26T11:00:00Z",
+                "updated_at": "2026-10-26T11:00:00Z",
+                "livemode": false
+              },
+              {
+                "id": "pcr_01JCK8Z9V7Q4M2N6P8R0S2T4FC",
+                "object": "push_credential",
+                "app_id": "app_01JCK8Z9V7Q4M2N6P8R0S2T4AP",
+                "provider": "fcm",
+                "status": "invalid",
+                "apns_key_id": null,
+                "apns_team_id": null,
+                "apns_topic": null,
+                "apns_environment": null,
+                "fcm_project_id": "shop-prod",
+                "fcm_client_email": "clikgate@shop-prod.iam.gserviceaccount.com",
+                "last_tested_at": null,
+                "last_error": "SENDER_ID_MISMATCH",
+                "created_at": "2026-10-26T11:00:00Z",
+                "updated_at": "2026-10-26T11:00:00Z",
+                "livemode": false
+              }
+            ]
+          },
+          "headers": {
+            "x-request-id": "req_ok"
+          }
+        }
+      ],
+      "steps": [
+        {
+          "call": "push.list_credentials",
+          "args": {
+            "app_id": "app_01JCK8Z9V7Q4M2N6P8R0S2T4AP"
+          },
+          "expect": {
+            "result": {
+              "object": "list",
+              "data": [
+                {
+                  "provider": "apns",
+                  "status": "valid",
+                  "last_tested_at": "2026-10-26T11:05:00Z"
+                },
+                {
+                  "provider": "fcm",
+                  "status": "invalid",
+                  "last_error": "SENDER_ID_MISMATCH"
+                }
+              ]
+            }
+          }
+        }
+      ],
+      "expect": {
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/v1/apps/app_01JCK8Z9V7Q4M2N6P8R0S2T4AP/push-credentials",
+            "query": {},
+            "no_body": true,
+            "absent_headers": [
+              "idempotency-key"
+            ]
+          }
+        ]
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "push_sending.delete_credentials",
+      "description": "deleteCredentials removes one provider's key and returns nothing on 204",
+      "responses": [
+        {
+          "status": 204,
+          "headers": {
+            "x-request-id": "req_ok"
+          }
+        }
+      ],
+      "steps": [
+        {
+          "call": "push.delete_credentials",
+          "args": {
+            "app_id": "app_01JCK8Z9V7Q4M2N6P8R0S2T4AP",
+            "provider": "fcm"
+          },
+          "expect": {
+            "result": null
+          }
+        }
+      ],
+      "expect": {
+        "requests": [
+          {
+            "method": "DELETE",
+            "path": "/v1/apps/app_01JCK8Z9V7Q4M2N6P8R0S2T4AP/push-credentials/fcm",
+            "query": {},
+            "no_body": true,
+            "headers": {
+              "idempotency-key": {
+                "$uuid4": true
+              }
+            }
+          }
+        ]
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "push_sending.delete_credentials.not_found",
+      "description": "No stored key for the provider is 404, a NotFoundError",
+      "client": {
+        "max_retries": 0
+      },
+      "responses": [
+        {
+          "status": 404,
+          "headers": {
+            "x-request-id": "req_01JCK8Z9V7Q4M2N6P8R0S2T4RQ"
+          },
+          "json": {
+            "error": {
+              "type": "not_found",
+              "code": "resource_missing",
+              "message": "No such push_credential.",
+              "param": "provider",
+              "request_id": "req_01JCK8Z9V7Q4M2N6P8R0S2T4RQ"
+            }
+          }
+        }
+      ],
+      "steps": [
+        {
+          "call": "push.delete_credentials",
+          "args": {
+            "app_id": "app_01JCK8Z9V7Q4M2N6P8R0S2T4AP",
+            "provider": "apns"
+          },
+          "expect": {
+            "error": {
+              "class": "NotFoundError",
+              "code": "resource_missing",
+              "http_status": 404
+            }
+          }
+        }
+      ],
+      "expect": {
+        "requests": [
+          {
+            "method": "DELETE",
+            "path": "/v1/apps/app_01JCK8Z9V7Q4M2N6P8R0S2T4AP/push-credentials/apns"
+          }
+        ]
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "push_sending.delete_credentials.empty_provider",
+      "description": "An empty provider is invalid_argument (param provider); nothing is sent",
+      "steps": [
+        {
+          "call": "push.delete_credentials",
+          "args": {
+            "app_id": "app_01JCK8Z9V7Q4M2N6P8R0S2T4AP",
+            "provider": ""
+          },
+          "expect": {
+            "error": {
+              "class": "InvalidRequestError",
+              "code": "invalid_argument",
+              "param": "provider",
+              "http_status": null
+            }
+          }
+        }
+      ],
+      "expect": {
+        "requests": []
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "push_sending.test_credentials",
+      "description": "testCredentials sends the provider and the test device token (validate_only omitted when unset) and returns the provider's answer; the token is never logged",
+      "responses": [
+        {
+          "status": 200,
+          "json": {
+            "object": "push_test_result",
+            "provider": "fcm",
+            "result": "accepted",
+            "http_status": 200,
+            "provider_reason": null,
+            "latency_ms": 182,
+            "livemode": false
+          },
+          "headers": {
+            "x-request-id": "req_ok"
+          }
+        }
+      ],
+      "steps": [
+        {
+          "call": "push.test_credentials",
+          "args": {
+            "app_id": "app_01JCK8Z9V7Q4M2N6P8R0S2T4AP",
+            "provider": "fcm",
+            "token": "fcm-test-device-token-7Hq2KxP0aZ"
+          },
+          "expect": {
+            "result": {
+              "object": "push_test_result",
+              "provider": "fcm",
+              "result": "accepted",
+              "http_status": 200,
+              "provider_reason": null,
+              "latency_ms": 182
+            }
+          }
+        }
+      ],
+      "expect": {
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/v1/apps/app_01JCK8Z9V7Q4M2N6P8R0S2T4AP/push-credentials/test",
+            "query": {},
+            "headers": {
+              "idempotency-key": {
+                "$uuid4": true
+              }
+            },
+            "json": {
+              "provider": "fcm",
+              "token": "fcm-test-device-token-7Hq2KxP0aZ"
+            }
+          }
+        ],
+        "logs_exclude": [
+          "PUSHSECRETP8KEYTEXT",
+          "SERVICEACCOUNTSECRETKEY",
+          "fcm-test-device-token-7Hq2KxP0aZ"
+        ]
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "push_sending.test_credentials.validate_only",
+      "description": "validate_only is sent when given; a result this SDK release does not list passes through as a string",
+      "responses": [
+        {
+          "status": 200,
+          "json": {
+            "object": "push_test_result",
+            "provider": "fcm",
+            "result": "quota_exceeded",
+            "http_status": 429,
+            "provider_reason": "QUOTA_EXCEEDED",
+            "latency_ms": 95,
+            "livemode": false
+          },
+          "headers": {
+            "x-request-id": "req_ok"
+          }
+        }
+      ],
+      "steps": [
+        {
+          "call": "push.test_credentials",
+          "args": {
+            "app_id": "app_01JCK8Z9V7Q4M2N6P8R0S2T4AP",
+            "provider": "fcm",
+            "token": "fcm-test-device-token-7Hq2KxP0aZ",
+            "validate_only": true
+          },
+          "expect": {
+            "result": {
+              "result": "quota_exceeded",
+              "http_status": 429,
+              "provider_reason": "QUOTA_EXCEEDED"
+            }
+          }
+        }
+      ],
+      "expect": {
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/v1/apps/app_01JCK8Z9V7Q4M2N6P8R0S2T4AP/push-credentials/test",
+            "json": {
+              "provider": "fcm",
+              "token": "fcm-test-device-token-7Hq2KxP0aZ",
+              "validate_only": true
+            }
+          }
+        ],
+        "logs_exclude": [
+          "PUSHSECRETP8KEYTEXT",
+          "SERVICEACCOUNTSECRETKEY",
+          "fcm-test-device-token-7Hq2KxP0aZ"
+        ]
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "push_sending.test_credentials.validate_only_apns",
+      "description": "validate_only for APNs is 400 validate_only_not_supported (param validate_only)",
+      "client": {
+        "max_retries": 0
+      },
+      "responses": [
+        {
+          "status": 400,
+          "headers": {
+            "x-request-id": "req_01JCK8Z9V7Q4M2N6P8R0S2T4RQ"
+          },
+          "json": {
+            "error": {
+              "type": "invalid_request",
+              "code": "validate_only_not_supported",
+              "message": "Only FCM has a validate-only send.",
+              "param": "validate_only",
+              "request_id": "req_01JCK8Z9V7Q4M2N6P8R0S2T4RQ"
+            }
+          }
+        }
+      ],
+      "steps": [
+        {
+          "call": "push.test_credentials",
+          "args": {
+            "app_id": "app_01JCK8Z9V7Q4M2N6P8R0S2T4AP",
+            "provider": "apns",
+            "token": "fcm-test-device-token-7Hq2KxP0aZ",
+            "validate_only": true
+          },
+          "expect": {
+            "error": {
+              "class": "InvalidRequestError",
+              "code": "validate_only_not_supported",
+              "param": "validate_only",
+              "http_status": 400
+            }
+          }
+        }
+      ],
+      "expect": {
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/v1/apps/app_01JCK8Z9V7Q4M2N6P8R0S2T4AP/push-credentials/test"
+          }
+        ],
+        "logs_exclude": [
+          "PUSHSECRETP8KEYTEXT",
+          "SERVICEACCOUNTSECRETKEY",
+          "fcm-test-device-token-7Hq2KxP0aZ"
+        ]
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "push_sending.test_credentials.empty_token",
+      "description": "An empty token is invalid_argument (param token); nothing is sent",
+      "steps": [
+        {
+          "call": "push.test_credentials",
+          "args": {
+            "app_id": "app_01JCK8Z9V7Q4M2N6P8R0S2T4AP",
+            "provider": "fcm",
+            "token": ""
+          },
+          "expect": {
+            "error": {
+              "class": "InvalidRequestError",
+              "code": "invalid_argument",
+              "param": "token",
+              "http_status": null
+            }
+          }
+        }
+      ],
+      "expect": {
+        "requests": []
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "push_sending.flow_push_results",
+      "description": "flows.pushResults gives the delivery counts per push step, with the failure reasons",
+      "responses": [
+        {
+          "status": 200,
+          "json": {
+            "object": "list",
+            "flow_id": "flw_01JCK8Z9V7Q4M2N6P8R0S2T4FL",
+            "data": [
+              {
+                "step_id": "stp_push_1",
+                "delivered": 912,
+                "failed": 14,
+                "pending": 2,
+                "opened": 180,
+                "failed_by_reason": {
+                  "unregistered": 11,
+                  "bad_token": 3
+                }
+              }
+            ]
+          },
+          "headers": {
+            "x-request-id": "req_ok"
+          }
+        }
+      ],
+      "steps": [
+        {
+          "call": "flows.push_results",
+          "args": {
+            "flow_id": "flw_01JCK8Z9V7Q4M2N6P8R0S2T4FL"
+          },
+          "expect": {
+            "result": {
+              "object": "list",
+              "flow_id": "flw_01JCK8Z9V7Q4M2N6P8R0S2T4FL",
+              "data": [
+                {
+                  "step_id": "stp_push_1",
+                  "delivered": 912,
+                  "failed": 14,
+                  "pending": 2,
+                  "opened": 180,
+                  "failed_by_reason": {
+                    "unregistered": 11,
+                    "bad_token": 3
+                  }
+                }
+              ]
+            }
+          }
+        }
+      ],
+      "expect": {
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/v1/flows/flw_01JCK8Z9V7Q4M2N6P8R0S2T4FL/push-results",
+            "query": {},
+            "no_body": true,
+            "absent_headers": [
+              "idempotency-key"
+            ]
+          }
+        ]
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "push_sending.flow_push_results.step",
+      "description": "step_id narrows the results to one step (in the query)",
+      "responses": [
+        {
+          "status": 200,
+          "json": {
+            "object": "list",
+            "flow_id": "flw_01JCK8Z9V7Q4M2N6P8R0S2T4FL",
+            "data": [
+              {
+                "step_id": "stp_push_2",
+                "delivered": 0,
+                "failed": 0,
+                "pending": 0,
+                "opened": 0,
+                "failed_by_reason": {}
+              }
+            ]
+          },
+          "headers": {
+            "x-request-id": "req_ok"
+          }
+        }
+      ],
+      "steps": [
+        {
+          "call": "flows.push_results",
+          "args": {
+            "flow_id": "flw_01JCK8Z9V7Q4M2N6P8R0S2T4FL",
+            "step_id": "stp_push_2"
+          },
+          "expect": {
+            "result": {
+              "flow_id": "flw_01JCK8Z9V7Q4M2N6P8R0S2T4FL",
+              "data": [
+                {
+                  "step_id": "stp_push_2",
+                  "failed_by_reason": {}
+                }
+              ]
+            }
+          }
+        }
+      ],
+      "expect": {
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/v1/flows/flw_01JCK8Z9V7Q4M2N6P8R0S2T4FL/push-results",
+            "query": {
+              "step_id": "stp_push_2"
+            },
+            "no_body": true
+          }
+        ]
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "push_sending.flow_push_results.empty_flow_id",
+      "description": "An empty flow ID is invalid_argument (param flow_id); nothing is sent",
+      "steps": [
+        {
+          "call": "flows.push_results",
+          "args": {
+            "flow_id": ""
+          },
+          "expect": {
+            "error": {
+              "class": "InvalidRequestError",
+              "code": "invalid_argument",
+              "param": "flow_id",
+              "http_status": null
+            }
+          }
+        }
+      ],
+      "expect": {
+        "requests": []
+      },
+      "now_ms": 1793016000000
+    }
+  ]
+}

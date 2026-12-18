@@ -1,7 +1,7 @@
 {
   "$schema": "../schema/case.schema.json",
   "suite": "webhook_events",
-  "description": "Typed webhook events: asReferral, asReferrer, asGoalEvent, asInstall, asPayment, asConversion, asDeviceChange, asAlreadyReferred, asCustomerStatusChange, asSegmentMembership, asFlowEntry, asFlowConversion, asFlowStepFailure, asFlowAction, asUninstallCheckRequest and EventType (SPEC 29, 34.3, 36.3, 37.3)",
+  "description": "Typed webhook events: asReferral, asReferrer, asGoalEvent, asInstall, asPayment, asConversion, asDeviceChange, asAlreadyReferred, asCustomerStatusChange, asSegmentMembership, asFlowEntry, asFlowConversion, asFlowStepFailure, asFlowAction, asUninstallCheckRequest, asPushCredential and EventType (SPEC 29, 34.3, 36.3, 37.3, 39.3)",
   "cases": [
     {
       "id": "webhook_events.referral",
@@ -1057,6 +1057,62 @@
             "now": 1793016000,
             "tolerance": 300,
             "as": "uninstall_check_request"
+          },
+          "expect": {
+            "result": null
+          }
+        }
+      ],
+      "expect": {
+        "requests": []
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "webhook_events.push_credential",
+      "description": "asPushCredential on app.push_credentials_invalid gives the app's push key status (never the key); provider_reason stays in data",
+      "steps": [
+        {
+          "call": "webhooks.typed",
+          "args": {
+            "raw_body": "{\"id\":\"evt_01JCK8Z9V7Q4M2N6P8R0S2T4EV\",\"object\":\"event\",\"type\":\"app.push_credentials_invalid\",\"api_version\":\"2026-10-01\",\"created_at\":\"2026-10-26T12:00:00Z\",\"organization_id\":\"org_01JCK8Z9V7Q4M2N6P8R0S2T4OR\",\"livemode\":false,\"data\":{\"object\":{\"id\":\"pcr_01JCK8Z9V7Q4M2N6P8R0S2T4PC\",\"object\":\"push_credential\",\"app_id\":\"app_01JCK8Z9V7Q4M2N6P8R0S2T4AP\",\"provider\":\"apns\",\"status\":\"invalid\",\"apns_key_id\":\"ABC123DEFG\",\"apns_team_id\":\"DEF123GHIJ\",\"apns_topic\":\"com.shop.app\",\"apns_environment\":\"production\",\"fcm_project_id\":null,\"fcm_client_email\":null,\"last_tested_at\":\"2026-10-26T11:55:00Z\",\"last_error\":\"InvalidProviderToken\",\"created_at\":\"2026-10-26T11:00:00Z\",\"updated_at\":\"2026-10-26T11:00:00Z\",\"livemode\":false},\"previous_attributes\":null,\"provider_reason\":\"InvalidProviderToken\",\"http_status\":403}}",
+            "header": "t=1793016000,v1=dd1cf48e0100af39086a77fa176743eb49e2e7ce798d65aaa23fb661a6d72f5f",
+            "secret": "whsec_test_5f2bc1d0a9e84f7b",
+            "now": 1793016000,
+            "tolerance": 300,
+            "as": "push_credential"
+          },
+          "expect": {
+            "result": {
+              "object": "push_credential",
+              "id": "pcr_01JCK8Z9V7Q4M2N6P8R0S2T4PC",
+              "app_id": "app_01JCK8Z9V7Q4M2N6P8R0S2T4AP",
+              "provider": "apns",
+              "status": "invalid",
+              "last_error": "InvalidProviderToken",
+              "apns_key_id": "ABC123DEFG"
+            }
+          }
+        }
+      ],
+      "expect": {
+        "requests": []
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "webhook_events.push_credential.mismatch",
+      "description": "asPushCredential on app.reengaged gives null (only app.push_credentials_invalid)",
+      "steps": [
+        {
+          "call": "webhooks.typed",
+          "args": {
+            "raw_body": "{\"id\":\"evt_01JCK8Z9V7Q4M2N6P8R0S2T4EV\",\"object\":\"event\",\"type\":\"app.reengaged\",\"api_version\":\"2026-10-01\",\"created_at\":\"2026-10-26T12:00:00Z\",\"organization_id\":\"org_01JCK8Z9V7Q4M2N6P8R0S2T4OR\",\"livemode\":false,\"data\":{\"object\":{\"object\":\"install\",\"id\":\"ins_01JCK8Z9V7Q4M2N6P8R0S2T4IN\",\"app_id\":\"app_01JCK8Z9V7Q4M2N6P8R0S2T4AP\",\"installation_id\":\"6a1f0c2e-0000-4000-8000-000000000001\",\"livemode\":false},\"previous_attributes\":null}}",
+            "header": "t=1793016000,v1=e3e23c7ea275815af33e834e8b25ebbdf4c97ec1853818feda1b59203e3441a6",
+            "secret": "whsec_test_5f2bc1d0a9e84f7b",
+            "now": 1793016000,
+            "tolerance": 300,
+            "as": "push_credential"
           },
           "expect": {
             "result": null
