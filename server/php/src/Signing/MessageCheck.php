@@ -732,7 +732,7 @@ final class MessageCheck
                 $this->add(Reasons::invalidAction($this->at($valuePath)));
                 continue;
             }
-            if ($this->enforce && null !== $pattern && !\in_array('*', $pattern['values'], true) && !\in_array($name, $pattern['values'], true)) {
+            if ($this->enforce && !\in_array('*', $pattern['values'], true) && !\in_array($name, $pattern['values'], true)) {
                 $this->add(Reasons::customValueNotAllowed($this->at($valuePath), $key, $name));
                 continue;
             }

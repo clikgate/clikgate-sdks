@@ -40,7 +40,7 @@ All notable changes to this package. The format follows [Keep a Changelog](https
 - **Changed:** `SegmentSummary["last_7_days"]` and `["last_30_days"]`: `joined` and `left` are `None` when 1 to 9.
 - **Changed:** the generated `api` layer follows the current public API (also `hidden` and `previous_hidden` on the ad platform comparison rows).
 
-## [2.2.0] - unreleased
+## [2.2.0] - 2026-12-18
 
 ### Consent before the click-ID cookie
 
