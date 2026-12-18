@@ -416,7 +416,7 @@
     },
     {
       "id": "push_sending.set_apns_credentials",
-      "description": "setApnsCredentials PUTs the key as given (environment omitted when unset) with a random idempotency key; the key is never logged",
+      "description": "setApnsCredentials PUTs the key as given (environment omitted when unset, no idempotency key: a PUT replaces); the key is never logged",
       "responses": [
         {
           "status": 200,
@@ -472,11 +472,9 @@
             "method": "PUT",
             "path": "/v1/apps/app_01JCK8Z9V7Q4M2N6P8R0S2T4AP/push-credentials/apns",
             "query": {},
-            "headers": {
-              "idempotency-key": {
-                "$uuid4": true
-              }
-            },
+            "absent_headers": [
+              "idempotency-key"
+            ],
             "json": {
               "key_id": "ABC123DEFG",
               "team_id": "DEF123GHIJ",
@@ -678,7 +676,7 @@
     },
     {
       "id": "push_sending.set_fcm_credentials",
-      "description": "setFcmCredentials PUTs the project and the parsed service account as given; the service account is never logged",
+      "description": "setFcmCredentials PUTs the project and the parsed service account as given, with no idempotency key; the service account is never logged",
       "responses": [
         {
           "status": 200,
@@ -736,11 +734,9 @@
             "method": "PUT",
             "path": "/v1/apps/app_01JCK8Z9V7Q4M2N6P8R0S2T4AP/push-credentials/fcm",
             "query": {},
-            "headers": {
-              "idempotency-key": {
-                "$uuid4": true
-              }
-            },
+            "absent_headers": [
+              "idempotency-key"
+            ],
             "json": {
               "project_id": "shop-prod",
               "service_account_json": {
@@ -981,7 +977,7 @@
     },
     {
       "id": "push_sending.delete_credentials",
-      "description": "deleteCredentials removes one provider's key and returns nothing on 204",
+      "description": "deleteCredentials removes one provider's key (no idempotency key, like every DELETE) and returns nothing on 204",
       "responses": [
         {
           "status": 204,
@@ -1009,11 +1005,9 @@
             "path": "/v1/apps/app_01JCK8Z9V7Q4M2N6P8R0S2T4AP/push-credentials/fcm",
             "query": {},
             "no_body": true,
-            "headers": {
-              "idempotency-key": {
-                "$uuid4": true
-              }
-            }
+            "absent_headers": [
+              "idempotency-key"
+            ]
           }
         ]
       },

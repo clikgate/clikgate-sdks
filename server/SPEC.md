@@ -2672,8 +2672,10 @@ keys are encrypted at rest and never returned (a `PushCredential` says which key
   `invalid_argument` (param `settings`), and a `clikgate_sends` that isn't a boolean is `invalid_argument` (param
   `clikgate_sends`); an empty `key_id`, `team_id`, `topic`, `p8`, `project_id` or `service_account_json` is
   `invalid_argument` (param its wire name). Everything else is checked by the API.
-- **Idempotency:** a random key per write (section 7): `update_sending`, the two `set_*_credentials`,
-  `delete_credentials` and `test_credentials`. Reads send none.
+- **Idempotency** (section 7): a random key per call on `update_sending` (PATCH) and `test_credentials` (POST),
+  reused across its retries. The two `set_*_credentials` (PUT) and `delete_credentials` (DELETE) send none, like every
+  PUT and DELETE: the API honours the key on POST and PATCH only, a PUT replaces the stored key (sending it again is
+  safe) and deleting a key that is already gone is `404`. Reads send none.
 - **Never logged, never in an error message or `on_error` context made by the SDK:** the `p8` key, the service account,
   and the device token. (Bodies are never logged anyway, section 15.)
 - **Errors from the API** (section 5): `400 push_credentials_missing` and `400 validate_only_not_supported`, `422

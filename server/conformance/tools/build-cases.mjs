@@ -5584,10 +5584,10 @@ add('push_sending', 'Push sent by Clikgate: the sending switch and status, the a
   },
   {
     id: 'push_sending.set_apns_credentials',
-    description: 'setApnsCredentials PUTs the key as given (environment omitted when unset) with a random idempotency key; the key is never logged',
+    description: 'setApnsCredentials PUTs the key as given (environment omitted when unset, no idempotency key: a PUT replaces); the key is never logged',
     responses: [ok(credentialWire())],
     steps: [{ call: 'push.set_apns_credentials', args: APNS_ARGS, expect: { result: { object: 'push_credential', provider: 'apns', status: 'untested', apns_key_id: 'ABC123DEFG', apns_topic: 'com.shop.app', apns_environment: 'production', fcm_project_id: null } } }],
-    expect: { requests: [{ method: 'PUT', path: `${CREDS}/apns`, query: {}, headers: { 'idempotency-key': { $uuid4: true } }, json: { key_id: 'ABC123DEFG', team_id: 'DEF123GHIJ', topic: 'com.shop.app', p8: P8 } }], logs_exclude: PUSH_HIDDEN },
+    expect: { requests: [{ method: 'PUT', path: `${CREDS}/apns`, query: {}, absent_headers: ['idempotency-key'], json: { key_id: 'ABC123DEFG', team_id: 'DEF123GHIJ', topic: 'com.shop.app', p8: P8 } }], logs_exclude: PUSH_HIDDEN },
   },
   {
     id: 'push_sending.set_apns_credentials.sandbox',
@@ -5618,10 +5618,10 @@ add('push_sending', 'Push sent by Clikgate: the sending switch and status, the a
   },
   {
     id: 'push_sending.set_fcm_credentials',
-    description: 'setFcmCredentials PUTs the project and the parsed service account as given; the service account is never logged',
+    description: 'setFcmCredentials PUTs the project and the parsed service account as given, with no idempotency key; the service account is never logged',
     responses: [ok(fcmCredentialWire())],
     steps: [{ call: 'push.set_fcm_credentials', args: { app_id: APP, project_id: 'shop-prod', service_account_json: SERVICE_ACCOUNT }, expect: { result: { object: 'push_credential', provider: 'fcm', fcm_project_id: 'shop-prod', fcm_client_email: 'clikgate@shop-prod.iam.gserviceaccount.com', apns_key_id: null } } }],
-    expect: { requests: [{ method: 'PUT', path: `${CREDS}/fcm`, query: {}, headers: { 'idempotency-key': { $uuid4: true } }, json: { project_id: 'shop-prod', service_account_json: SERVICE_ACCOUNT } }], logs_exclude: PUSH_HIDDEN },
+    expect: { requests: [{ method: 'PUT', path: `${CREDS}/fcm`, query: {}, absent_headers: ['idempotency-key'], json: { project_id: 'shop-prod', service_account_json: SERVICE_ACCOUNT } }], logs_exclude: PUSH_HIDDEN },
   },
   {
     id: 'push_sending.set_fcm_credentials.text',
@@ -5651,10 +5651,10 @@ add('push_sending', 'Push sent by Clikgate: the sending switch and status, the a
   },
   {
     id: 'push_sending.delete_credentials',
-    description: 'deleteCredentials removes one provider\'s key and returns nothing on 204',
+    description: 'deleteCredentials removes one provider\'s key (no idempotency key, like every DELETE) and returns nothing on 204',
     responses: [{ status: 204, headers: { 'x-request-id': 'req_ok' } }],
     steps: [{ call: 'push.delete_credentials', args: { app_id: APP, provider: 'fcm' }, expect: { result: null } }],
-    expect: { requests: [{ method: 'DELETE', path: `${CREDS}/fcm`, query: {}, no_body: true, headers: { 'idempotency-key': { $uuid4: true } } }] },
+    expect: { requests: [{ method: 'DELETE', path: `${CREDS}/fcm`, query: {}, no_body: true, absent_headers: ['idempotency-key'] }] },
   },
   {
     id: 'push_sending.delete_credentials.not_found',
