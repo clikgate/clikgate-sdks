@@ -302,6 +302,8 @@ func typedEvent(event *clikgate.WebhookEvent, as string) (any, error) {
 		return model(event.AsFlowStepFailure(), nil)
 	case "flow_action":
 		return model(event.AsFlowAction(), nil)
+	case "uninstall_check_request":
+		return model(event.AsUninstallCheckRequest(), nil)
 	}
 	return nil, fmt.Errorf("runner: unknown typed accessor %q", as)
 }

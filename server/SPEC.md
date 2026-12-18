@@ -2501,11 +2501,13 @@ it says nothing about the app (a bad token, a quota, a network problem).
 | Laravel | `Clikgate::installations()->reportUninstalled($installationId, ['appId' => $appId, 'provider' => 'apns'])` |
 | Java | `clikgate.installations().reportUninstalled(installationId, ReportPushResultParams.builder().appId(appId).provider("apns").build())` |
 | .NET | `await clikgate.Installations.ReportUninstalledAsync(installationId, new ReportPushResultParams { AppId = appId, Provider = "apns" })` |
+| Go | `client.Installations.ReportUninstalled(ctx, installationID, clikgate.ReportPushResultParams{AppID: appID, Provider: "apns"})` |
 
 The helpers are static: Node `installations.pushResultFromApns` (a named export `installations` with the two helpers,
 also on `clikgate.installations`), Python `clikgate.installations.push_result_from_apns` (module functions, also on the
 client resource), PHP `Installations::pushResultFromApns`, Java `Installations.pushResultFromApns`, .NET
-`Installations.PushResultFromApns` (static). Results are plain strings (constants `PushResult.UNREGISTERED`,
+`Installations.PushResultFromApns` (static), Go `clikgate.PushResultFromAPNs(status, body)` and
+`clikgate.PushResultFromFCM(err)` (package functions). Results are plain strings (constants `PushResult.UNREGISTERED`,
 `DELIVERED`, `OTHER` where the language has constants).
 
 ### 37.2 Models
@@ -2605,6 +2607,7 @@ type needs), `not_stored` (null, or why nothing was stored: `cart_signals_off`, 
 | Laravel | `Clikgate::carts()->reportEvents([...])` |
 | Java | `clikgate.carts().reportEvents(ReportCartEventsParams.builder().customerId(user.getId()).event(CartEvent.builder().eventId(eventId).type("add_to_cart").productId("sku_123").build()).build())` |
 | .NET | `await clikgate.Carts.ReportEventsAsync(new ReportCartEventsParams { CustomerId = user.Id, Events = new[] { new CartEvent { EventId = eventId, Type = "add_to_cart", ProductId = "sku_123" } } })` |
+| Go | `client.Carts.ReportEvents(ctx, clikgate.ReportCartEventsParams{CustomerID: user.ID, Events: []clikgate.CartEvent{{EventID: eventID, Type: "add_to_cart", ProductID: "sku_123"}}})` |
 
 ### 38.2 Conformance
 

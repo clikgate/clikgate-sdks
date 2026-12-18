@@ -60,5 +60,12 @@ type DiscountCodeListsService struct{ c *Client }
 // CustomerImportsService imports your existing customers and their past payments (client.CustomerImports).
 type CustomerImportsService struct{ c *Client }
 
+// InstallationsService reports push results for app installations and reads uninstall check requests
+// (client.Installations).
+type InstallationsService struct{ c *Client }
+
+// CartsService sends cart events from your server (client.Carts).
+type CartsService struct{ c *Client }
+
 // WebhooksService verifies webhooks with the client's clock (client.Webhooks).
 type WebhooksService struct{ c *Client }

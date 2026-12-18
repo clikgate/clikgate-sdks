@@ -299,7 +299,7 @@ func (r *run) messageStep(ctx context.Context, call string, a map[string]any, ro
 	case "customer_imports.get":
 		result, err = nilIfEmpty(r.client.CustomerImports.Get(ctx, str(a, "import_id"), ro...))
 	default:
-		handled = false
+		return r.uninstallStep(ctx, call, a, ro)
 	}
 	return result, err, handled
 }

@@ -443,6 +443,8 @@ type Client struct {
   WebsiteMessages *WebsiteMessagesService
   DiscountCodeLists *DiscountCodeListsService
   CustomerImports *CustomerImportsService
+  Installations *InstallationsService
+  Carts *CartsService
   Webhooks *WebhooksService
   API *api.Client
   Signing *signing.Signing
@@ -642,6 +644,16 @@ func (*CustomerImportsService) ImportRows(ctx context.Context, rows []ImportRow,
 func (*CustomerImportsService) List(ctx context.Context, reqOpts ...RequestOption) (*CustomerImportList, error)
 func (*CustomerImportsService) Get(ctx context.Context, importID string, reqOpts ...RequestOption) (*CustomerImport, error)
 
+// client.Installations
+func (*InstallationsService) ReportUninstalled(ctx context.Context, installationID string, p ReportPushResultParams, reqOpts ...RequestOption) (*PushResultOutcome, error)
+func (*InstallationsService) ReportStillInstalled(ctx context.Context, installationID string, p ReportPushResultParams, reqOpts ...RequestOption) (*PushResultOutcome, error)
+func (*InstallationsService) ReportNoPushToken(ctx context.Context, installationID string, p ReportPushResultParams, reqOpts ...RequestOption) (*PushResultOutcome, error)
+func (*InstallationsService) ReportPushResults(ctx context.Context, items []PushResultItem, reqOpts ...RequestOption) (*PushResults, error)
+func (*InstallationsService) GetCheckRequest(ctx context.Context, requestID string, reqOpts ...RequestOption) (*UninstallCheckRequest, error)
+
+// client.Carts
+func (*CartsService) ReportEvents(ctx context.Context, p ReportCartEventsParams, reqOpts ...RequestOption) (*CartEventsResult, error)
+
 // client.Webhooks
 func (*WebhooksService) Verify(body []byte, header, secret string) (*WebhookEvent, error)
 func (*WebhooksService) VerifyAny(body []byte, header string, secrets []string) (*WebhookEvent, error)
@@ -689,6 +701,8 @@ func SecretText(text string) Secret
 func CreateIdentityToken(customerID string, opts IdentityTokenOptions) (string, error)
 func ParseInstallationHeader(v string) *Installation
 func InstallationFromRequest(r *http.Request) *Installation
+func PushResultFromAPNs(status int, body any) string
+func PushResultFromFCM(err any) string
 func String(v string) *string
 func Bool(v bool) *bool
 func Int(v int) *int

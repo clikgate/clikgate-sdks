@@ -3,6 +3,19 @@
 All notable changes to this module. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the module uses [semantic versioning](https://semver.org/). Breaking changes come only in a new major version, and each change is listed here. Go versions are dropped only after the Go project stops supporting them.
 
 
+## [1.3.0] - unreleased
+
+### Uninstalls reported by your server and cart events from your server
+
+- **Added:** `client.Installations`: `ReportUninstalled`, `ReportStillInstalled` and `ReportNoPushToken` (`ReportPushResultParams`; a batch of one, returning its `*PushResultOutcome`), `ReportPushResults` (up to 500 `clikgate.PushResultItem`, returning `*PushResults`) and `GetCheckRequest` (`*UninstallCheckRequest` with its status and answers). `ObservedAt` unset is the client clock's now. Installation IDs are never logged and never in the errors the SDK makes; no method takes a device token.
+- **Added:** the package functions `clikgate.PushResultFromAPNs(status, body)` and `clikgate.PushResultFromFCM(err)`, which read Apple's and Firebase's answer to one push as `PushResultUnregistered`, `PushResultDelivered` or `PushResultOther`.
+- **Added:** `client.Carts.ReportEvents` (`ReportCartEventsParams` with `CustomerID` or `ClickID`, `Consent` and `[]clikgate.CartEvent`), returning `*CartEventsResult` (`Accepted`, `Duplicates`, `Dropped`, `NotStored`). Customer IDs are never logged.
+- **Added:** the webhook event `installation.uninstall_check_requested` (`EventTypeInstallationUninstallCheckRequested`; `EventTypes()` now lists 110 types) and the typed accessor `AsUninstallCheckRequest`. `Install.UninstallSource` is `clikgate_push` or `server_report`.
+- **Added:** error code sentinels `ErrTooManyItems` and `ErrUnknownField`.
+- **Added:** `client.Installations.GetUninstallTracking(ctx, appID)` (`*UninstallTrackingStatus`) and `UpdateUninstallTracking(ctx, appID, clikgate.UpdateUninstallTrackingParams{Enabled, ServerReports, ServerCheckRequests, ClikgatePush})` (`ClikgatePush` is `clikgate.ClikgatePushOn`, `ClikgatePushOff` or `ClikgatePushFollowKeys`; only the settings you set change; returns the stored `*UninstallTrackingSettings`). No setting, or another `ClikgatePush`, is `invalid_argument` before anything is sent.
+- **Added:** an install's `uninstall_source` can also be `clikgate_message_push` (an "unregistered" answer to a flow push Clikgate sent for you).
+- **Changed:** the generated `api` package follows the current public API (uninstall push results, uninstall check requests and server cart events).
+
 ## [1.2.0] - unreleased
 
 ### Flows, website messages, discount code lists and customer imports
