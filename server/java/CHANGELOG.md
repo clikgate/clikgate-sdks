@@ -16,7 +16,7 @@ All notable changes to these artifacts, which are released together. The format 
 - **Changed:** `SegmentSummary.getLast7Days()` and `getLast30Days()`: `joined` and `left` are null when 1 to 9.
 - **Changed:** the generated `api` layer follows the current public API (also `hidden` and `previous_hidden` on the ad platform comparison rows).
 
-## [2.2.0] - unreleased
+## [2.2.0] - 2026-12-18
 
 ### Consent before the click-ID cookie
 

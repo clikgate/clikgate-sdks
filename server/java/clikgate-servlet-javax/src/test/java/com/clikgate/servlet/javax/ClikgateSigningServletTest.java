@@ -133,7 +133,8 @@ class ClikgateSigningServletTest {
   private static Clikgate client() {
     byte[] seed = new byte[32];
     Arrays.fill(seed, (byte) 7);
-    String key = SigningKeys.formatSecretKey(SigningKeys.makeSecretKey(SigningKeyRole.LIVE, KeyAlgorithm.ED25519, seed));
+    // ECDSA P-256 signs on every supported Java version; Ed25519 needs Java 15+ or Bouncy Castle, which these modules do not bring
+    String key = SigningKeys.formatSecretKey(SigningKeys.makeSecretKey(SigningKeyRole.LIVE, KeyAlgorithm.P256, seed));
     // A test API key with only a live key: the outgoing connection has nothing to ask for
     return Clikgate.builder()
         .apiKey("cg_test_servlettest")
