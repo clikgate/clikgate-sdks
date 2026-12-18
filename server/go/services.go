@@ -67,5 +67,9 @@ type InstallationsService struct{ c *Client }
 // CartsService sends cart events from your server (client.Carts).
 type CartsService struct{ c *Client }
 
+// PushService manages push sent by Clikgate: the sending switch and status, the app's push keys and test sends
+// (client.Push).
+type PushService struct{ c *Client }
+
 // WebhooksService verifies webhooks with the client's clock (client.Webhooks).
 type WebhooksService struct{ c *Client }

@@ -119,7 +119,7 @@ func (r *run) uninstallStep(ctx context.Context, call string, a map[string]any, 
 		result, err = nilIfEmpty(r.client.Carts.ReportEvents(ctx, ReportCartEventsParams{CustomerID: str(a, "customer_id"),
 			ClickID: str(a, "click_id"), Consent: objectOf(a, "consent"), Events: events}, ro...))
 	default:
-		handled = false
+		return r.pushStep(ctx, call, a, ro)
 	}
 	return result, err, handled
 }

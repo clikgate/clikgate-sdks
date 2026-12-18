@@ -429,9 +429,10 @@ func clikgateWebhook(w http.ResponseWriter, r *http.Request) {
   the credit), `AsCustomerStatusChange()` (`customer.status_changed`), `AsSegmentMembership()` (`segment.entered`,
   `segment.left`), `AsFlowEntry()` (`flow.entered`, `flow.exited`), `AsFlowConversion()` (`flow.converted`),
   `AsFlowStepFailure()` (`flow.step_failed`), `AsFlowAction()` (`flow.action`: what a flow's "Tell your server" step
-  sends, with `EventName`, `Details`, `InQuietHours` and `Test`; answer with a 2xx status) and
+  sends, with `EventName`, `Details`, `InQuietHours` and `Test`; answer with a 2xx status),
   `AsUninstallCheckRequest()` (`installation.uninstall_check_requested`, see
-  [Uninstalls reported by your server](#uninstalls-reported-by-your-server)). Each returns `nil` for an event of another family, so the same handler can take every event.
+  [Uninstalls reported by your server](#uninstalls-reported-by-your-server)) and `AsPushCredential()`
+  (`app.push_credentials_invalid`, see [Push sent by Clikgate](#push-sent-by-clikgate)). Each returns `nil` for an event of another family, so the same handler can take every event.
   `event.Data` stays the raw payload, and `event.RawJSON()` the whole event as sent.
 - The `EventType…` constants hold every event type as a string (`clikgate.EventTypeReferralQualified` is
   `"referral.qualified"`), and `clikgate.EventTypes()` lists them. `event.Type` stays a plain string, so a type added
@@ -932,6 +933,57 @@ tracking, err := client.Installations.GetUninstallTracking(ctx, appID) // Routes
   `PushResultFromFCM(err)` gives `PushResultDelivered` for `nil` or `""`; `UNREGISTERED`, `NOT_FOUND` (any case) and
   `messaging/registration-token-not-registered` are `PushResultUnregistered`; a map is the FCM HTTP v1 error body.
 - The key needs the `installs:write` scope. Installation IDs are never logged, and never in the errors the SDK makes.
+
+## Push sent by Clikgate
+
+An app can let Clikgate send its flow push messages. Upload the app's Apple push key (APNs `.p8`) or Firebase service
+account once; the same keys serve Clikgate's uninstall checks, which have their own switch (`ClikgatePush` in
+`UpdateUninstallTracking`). Sending is off until you turn it on; while it is off, a flow's push step can't be
+published. Clikgate stores only the device push token the app's SDK registers, never names, emails or phone numbers.
+
+```go
+// Upload the app's key (it replaces the one stored before; the answer never holds the key)
+cred, err := client.Push.SetAPNsCredentials(ctx, appID, clikgate.APNsCredentialsParams{
+	KeyID: keyID, TeamID: teamID, Topic: "com.shop.app", P8: p8, // Environment: clikgate.APNsEnvironmentSandbox
+})
+cred, err = client.Push.SetFCMCredentials(ctx, appID, clikgate.FCMCredentialsParams{
+	ProjectID: "shop-prod", ServiceAccountJSON: string(serviceAccountFile), // or the parsed file (a map)
+})
+
+// Check the key with one silent push to your own test device, then turn sending on
+res, err := client.Push.TestCredentials(ctx, appID, clikgate.TestPushCredentialsParams{
+	Provider: clikgate.PushProviderFCM, Token: testDeviceToken, // ValidateOnly: clikgate.Bool(true) (Firebase only)
+})
+log.Print(res.Result, res.ProviderReason) // accepted, unregistered, bad_token, auth_error, rate_limited or error
+_, err = client.Push.UpdateSending(ctx, appID, clikgate.UpdatePushSendingParams{ClikgateSends: clikgate.Bool(true)})
+
+status, err := client.Push.GetSendingStatus(ctx, appID) // ClikgateSends, UninstallChecks, Credentials, Last7Days
+list, err := client.Push.ListCredentials(ctx, appID)     // Status untested, valid or invalid; LastError
+err = client.Push.DeleteCredentials(ctx, appID, clikgate.PushProviderAPNs)
+
+// Delivery counts per push step of a flow (StepID narrows it to one step)
+results, err := client.Flows.PushResults(ctx, "flw_…", clikgate.FlowPushResultsParams{})
+
+// The webhook app.push_credentials_invalid: Apple or Firebase refused the stored key
+if cred := event.AsPushCredential(); cred != nil {
+	log.Printf("push key for %s refused: %s", cred.AppID, cred.LastError) // upload a new one
+}
+```
+
+- `UpdateSending` sends only the settings you set; no setting is an `InvalidRequestError` (`invalid_argument`,
+  `settings`). Turning sending on needs a stored key that isn't marked invalid, else `push_credentials_missing`
+  (`errors.Is(err, clikgate.ErrPushCredentialsMissing)`). Turning it off keeps the keys; device tokens are deleted 30
+  days after both switches are off (`TokensDeleteAt`).
+- The API refuses a p8 key it can't read (`ErrInvalidAPNsKey`), an iOS app's topic that isn't its bundle ID
+  (`ErrTopicMismatch`), a service account it can't use (`ErrInvalidServiceAccount`) and `ValidateOnly` for `apns`
+  (`ErrValidateOnlyNotSupported`). An unknown app, flow or provider key is a `NotFoundError`.
+- An empty app ID, flow ID, provider, token, `KeyID`, `TeamID`, `Topic`, `P8`, `ProjectID` or `ServiceAccountJSON` is an
+  `InvalidRequestError` (`invalid_argument`, `Param` the wire name) and nothing is sent. `UpdateSending` and
+  `TestCredentials` send a random idempotency key, reused across their retries; the key uploads and
+  `DeleteCredentials` (PUT and DELETE) send none.
+- `GetSendingStatus` needs the `apps:read` scope, the other `Push` methods `apps:manage`, and `Flows.PushResults`
+  `flows:read`. The p8 key, the service account and device tokens are never logged and never in the errors the SDK
+  makes.
 
 ## Cart events from your server
 

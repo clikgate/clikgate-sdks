@@ -213,3 +213,14 @@ func (m *WebhookEvent) AsFlowAction() *FlowAction {
 func (m *WebhookEvent) AsUninstallCheckRequest() *UninstallCheckRequest {
 	return eventObject[UninstallCheckRequest](m, m != nil && m.Type == EventTypeInstallationUninstallCheckRequested)
 }
+
+// AsPushCredential is the app's push key in an app.push_credentials_invalid event (Apple or Firebase refused it:
+// Status invalid, LastError set); nil for any other event type. The event's provider_reason and http_status stay
+// in Data. Upload a new key with SetAPNsCredentials or SetFCMCredentials. It never holds the key.
+//
+//	if cred := event.AsPushCredential(); cred != nil {
+//		log.Printf("push key for %s refused: %s", cred.AppID, cred.LastError)
+//	}
+func (m *WebhookEvent) AsPushCredential() *PushCredential {
+	return eventObject[PushCredential](m, m != nil && m.Type == EventTypeAppPushCredentialsInvalid)
+}

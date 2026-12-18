@@ -5,6 +5,14 @@ All notable changes to this module. The format follows [Keep a Changelog](https:
 
 ## [1.3.0] - unreleased
 
+### Push sent by Clikgate
+
+- **Added:** `client.Push`: `GetSendingStatus` (`*PushSendingStatus`: both switches, the stored keys' `Credentials`, `CanTurnOn`, `DevicesWithToken`, `TokensDeleteAt` and `Last7Days`), `UpdateSending` (`clikgate.UpdatePushSendingParams{ClikgateSends}`; only the settings you set are sent; returns the stored `*PushSendingSettings`), `SetAPNsCredentials` (`APNsCredentialsParams`: `KeyID`, `TeamID`, `Topic`, `P8`, `Environment`), `SetFCMCredentials` (`FCMCredentialsParams`: `ProjectID` and `ServiceAccountJSON`, the file's text or the parsed file, sent as given), `ListCredentials` (`*PushCredentialList`), `DeleteCredentials(ctx, appID, provider)` and `TestCredentials` (`TestPushCredentialsParams`: `Provider`, `Token`, `ValidateOnly`; returns `*PushTestResult`). A `*PushCredential` never holds the key.
+- **Added:** `client.Flows.PushResults(ctx, flowID, clikgate.FlowPushResultsParams{StepID})`, returning `*FlowPushResults` (per push step: `Delivered`, `Failed`, `Pending`, `Opened` and `FailedByReason`).
+- **Added:** the typed accessor `AsPushCredential` for `app.push_credentials_invalid` (Apple or Firebase refused the app's stored key), and the constants `APNsEnvironmentProduction` and `APNsEnvironmentSandbox`. Providers, statuses and results are plain strings (`PushProviderAPNs`, `PushProviderFCM`).
+- **Added:** error code sentinels `ErrPushCredentialsMissing`, `ErrValidateOnlyNotSupported`, `ErrInvalidAPNsKey`, `ErrTopicMismatch` and `ErrInvalidServiceAccount`.
+- **Added:** `UpdateSending` and `TestCredentials` each send a random idempotency key, reused across retries (`WithIdempotencyKey` sets it); the key uploads (PUT) and `DeleteCredentials` send none, like every PUT and DELETE. An empty app ID, flow ID, provider, token, key field, project ID or service account is an `InvalidRequestError` (`invalid_argument`, `Param` the field) before anything is sent. The p8 key, the service account and device tokens are never logged and never in the errors the SDK makes.
+
 ### Uninstalls reported by your server and cart events from your server
 
 - **Added:** `client.Installations`: `ReportUninstalled`, `ReportStillInstalled` and `ReportNoPushToken` (`ReportPushResultParams`; a batch of one, returning its `*PushResultOutcome`), `ReportPushResults` (up to 500 `clikgate.PushResultItem`, returning `*PushResults`) and `GetCheckRequest` (`*UninstallCheckRequest` with its status and answers). `ObservedAt` unset is the client clock's now. Installation IDs are never logged and never in the errors the SDK makes; no method takes a device token.

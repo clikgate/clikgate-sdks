@@ -154,6 +154,16 @@ var (
 	ErrTooManyItems error = codeSentinel("too_many_items")
 	// ErrUnknownField: a body field the API doesn't know.
 	ErrUnknownField error = codeSentinel("unknown_field")
+	// ErrPushCredentialsMissing: UpdateSending turned sending on without a stored key that isn't marked invalid.
+	ErrPushCredentialsMissing error = codeSentinel("push_credentials_missing")
+	// ErrValidateOnlyNotSupported: TestCredentials with ValidateOnly for apns (Firebase only).
+	ErrValidateOnlyNotSupported error = codeSentinel("validate_only_not_supported")
+	// ErrInvalidAPNsKey: SetAPNsCredentials with a p8 key the API can't read.
+	ErrInvalidAPNsKey error = codeSentinel("invalid_apns_key")
+	// ErrTopicMismatch: SetAPNsCredentials with a topic that isn't the iOS app's bundle ID.
+	ErrTopicMismatch error = codeSentinel("topic_mismatch")
+	// ErrInvalidServiceAccount: SetFCMCredentials with a service account the API can't use.
+	ErrInvalidServiceAccount error = codeSentinel("invalid_service_account")
 )
 
 // Error is every error the SDK returns for a Clikgate call. Read its fields with errors.As:

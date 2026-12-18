@@ -68,6 +68,9 @@ type Client struct {
 	Installations *InstallationsService
 	// Carts sends cart events from your server.
 	Carts *CartsService
+	// Push lets Clikgate send the app's flow push messages: the sending switch and status, the app's push keys
+	// and test sends.
+	Push *PushService
 	// Webhooks verifies webhooks with this client's clock (the package-level VerifyWebhook needs no client).
 	Webhooks *WebhooksService
 	// API is every API-key operation, generated from Clikgate's OpenAPI document ("advanced").
@@ -268,6 +271,7 @@ func New(opts ...Option) (*Client, error) {
 	c.CustomerImports = &CustomerImportsService{c: c}
 	c.Installations = &InstallationsService{c: c}
 	c.Carts = &CartsService{c: c}
+	c.Push = &PushService{c: c}
 	c.Webhooks = &WebhooksService{c: c}
 	c.API = api.NewClient(c.req)
 
