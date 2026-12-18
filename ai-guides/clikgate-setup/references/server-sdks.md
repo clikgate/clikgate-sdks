@@ -160,7 +160,7 @@ for await (const m of clikgate.websiteMessages.list({ q: 'spring', status: 'live
 - Website messages show through the web script: the script line needs `data-messages="on"` (see the web guide). The WordPress plugin, the Tag Manager template and the Shopify app embed add it themselves.
 - The other server SDKs: Python `clikgate.flows.add_people(flow_id, [user.id])`, `event.as_flow_entry()`, `event.as_flow_action()`; PHP `$clikgate->flows->addPeople($flowId, [$user->id])`; Laravel `Clikgate::flows()->addPeople(...)`; Java `clikgate.flows().addPeople(flowId, List.of(user.getId()))`; .NET `await clikgate.Flows.AddPeopleAsync(flowId, new[] { user.Id })`, `event.AsFlowEntry()`, `event.AsFlowAction()`, Go `client.Flows.AddPeople(ctx, flowID, []string{user.ID})`, `event.AsFlowEntry()`, `event.AsFlowAction()`.
 
-### Uninstalls reported by your server and cart events from your server (2.2.0+)
+### Uninstalls reported by your server and cart events from your server (2.5.0+)
 
 Only when the user asks for it. If the app's server already sends pushes with its own Apple push key and Firebase service account, it can report uninstalls itself, so Clikgate never needs the push keys or device tokens (the recommended route for uninstall tracking). Switch the route on in the dashboard (Connect › Apps › the app › Uninstall tracking and push) or from the server with the client's `installations.updateUninstallTracking`.
 
@@ -168,7 +168,7 @@ Only when the user asks for it. If the app's server already sends pushes with it
 // Uninstall tracking on, reported by this server; Clikgate's own silent pushes off ('follow_keys': on while the app has push keys)
 await clikgate.installations.updateUninstallTracking(appId, { enabled: true, serverReports: true, serverCheckRequests: true, clikgatePush: 'off' });
 // Store the installation ID with each push token: req.clikgate.installation (or installationFromRequest(req))
-// on the call where the app registers its token. No SDK method takes a device token.
+// on the call where the app registers its token. No report method takes a device token.
 if (clikgate.installations.pushResultFromApns(res.status, body) === 'unregistered') {
   await clikgate.installations.reportUninstalled(installationId, { appId, provider: 'apns' });
 }
@@ -195,6 +195,25 @@ await clikgate.carts.reportEvents({
 - Cart events: up to 50 per call, `add_to_cart`, `remove_from_cart`, `cart_viewed` or `checkout_started`; `eventId` (8 to 64 characters) makes a resend safe; events older than 7 days are dropped. They feed the Customer Trail and the flows' cart triggers, never goals, never charged. `not_stored` (`cart_signals_off`, `no_person`, `unknown_person`, `consent_denied`) says why nothing was kept.
 - Never log installation IDs or device tokens, and never put names, emails or phone numbers in cart events.
 - The other server SDKs: Python `clikgate.installations.report_uninstalled(installation_id, app_id=app_id, provider="apns")`, `update_uninstall_tracking(app_id, enabled=True, server_reports=True, clikgate_push="off")`, `report_push_results(...)`, `installations.push_result_from_apns(...)`, `event.as_uninstall_check_request()`, `clikgate.carts.report_events(...)`; PHP `$clikgate->installations->reportUninstalled(...)`, `updateUninstallTracking($appId, ['enabled' => true, 'serverReports' => true])`, `Installations::pushResultFromApns($status, $body)` (static), `$event->asUninstallCheckRequest()`, `$clikgate->carts->reportEvents(...)`; Laravel `Clikgate::installations()`, `Clikgate::carts()`; Java `clikgate.installations().reportUninstalled(...)`, `updateUninstallTracking(appId, UpdateUninstallTrackingParams.builder()…)`, `Installations.pushResultFromApns(...)`, `event.asUninstallCheckRequest()`, `clikgate.carts().reportEvents(ReportCartEventsParams.builder()…)`; .NET `await clikgate.Installations.ReportUninstalledAsync(...)`, `UpdateUninstallTrackingAsync(appId, new UpdateUninstallTrackingParams { … })`, `Installations.PushResultFromApns(...)`, `ev.AsUninstallCheckRequest()`, `await clikgate.Carts.ReportEventsAsync(...)`; Go `client.Installations.ReportUninstalled(ctx, …)`, `client.Installations.UpdateUninstallTracking(ctx, appID, clikgate.UpdateUninstallTrackingParams{…})`, `clikgate.PushResultFromAPNs(…)`, `event.AsUninstallCheckRequest()`, `client.Carts.ReportEvents(ctx, …)`.
+
+### Push sent by Clikgate (2.5.0+)
+
+Only when the user asks for it. An app can let Clikgate send its flow push messages with the app's own Apple push key or Firebase service account. Upload the key once (the same upload serves Clikgate's uninstall checks), then turn sending on. This is usually done in the dashboard (Connect › Apps › the app › Uninstall tracking and push); from the server:
+
+```ts
+await clikgate.push.setApnsCredentials(appId, { keyId, teamId, topic: 'com.shop.app', p8 }); // or setFcmCredentials(appId, { projectId, serviceAccountJson })
+const test = await clikgate.push.testCredentials(appId, { provider: 'apns', token: myTestDeviceToken }); // test.result: 'accepted', 'bad_token', 'auth_error', ...
+await clikgate.push.updateSending(appId, { clikgateSends: true }); // 400 push_credentials_missing without a usable key
+const status = await clikgate.push.getSendingStatus(appId); // both switches, keys, devices with a token, last 7 days
+const results = await clikgate.flows.pushResults(flowId); // delivered, failed (by reason), pending, opened per push step
+const key = event.asPushCredential(); // app.push_credentials_invalid: upload a new key (null for other types)
+```
+
+- Also `listCredentials(appId)` (status only, never the key) and `deleteCredentials(appId, 'apns' | 'fcm')`.
+- The key needs `apps:manage` (`apps:read` for `getSendingStatus`, `flows:read` for `flows.pushResults`).
+- Push only: Clikgate never sends email or SMS, and never stores names, emails or phone numbers. Keys are encrypted and never returned; never log the p8 key, the service account or device tokens.
+- With sending off (the default) a flow's push step can't be published. Device tokens are deleted 30 days after both sending and Clikgate's uninstall checks are off.
+- The other server SDKs: Python `clikgate.push.set_apns_credentials(app_id, key_id=..., team_id=..., topic=..., p8=...)`, `update_sending(app_id, clikgate_sends=True)`, `get_sending_status(app_id)`, `clikgate.flows.push_results(flow_id)`, `event.as_push_credential()`; PHP `$clikgate->push->setApnsCredentials($appId, ['keyId' => ..., 'teamId' => ..., 'topic' => ..., 'p8' => ...])`, `updateSending($appId, ['clikgateSends' => true])`, `$clikgate->flows->pushResults($flowId)`, `$event->asPushCredential()`; Laravel `Clikgate::push()`; Java `clikgate.push().setApnsCredentials(appId, ApnsCredentialsParams.builder()…)`, `updateSending(appId, UpdatePushSendingParams.builder().clikgateSends(true).build())`, `clikgate.flows().pushResults(flowId)`, `event.asPushCredential()`; .NET `await clikgate.Push.SetApnsCredentialsAsync(appId, new ApnsCredentialsParams { … })`, `UpdateSendingAsync(appId, new UpdatePushSendingParams { ClikgateSends = true })`, `clikgate.Flows.PushResultsAsync(flowId)`, `ev.AsPushCredential()`; Go `client.Push.SetAPNsCredentials(ctx, appID, clikgate.APNsCredentialsParams{…})`, `client.Push.UpdateSending(ctx, appID, clikgate.UpdatePushSendingParams{ClikgateSends: clikgate.Bool(true)})`, `client.Flows.PushResults(ctx, flowID, clikgate.FlowPushResultsParams{})`, `event.AsPushCredential()`.
 
 ### Serverless and shutdown
 

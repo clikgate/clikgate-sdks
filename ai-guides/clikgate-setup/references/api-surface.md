@@ -291,6 +291,7 @@ class Clikgate {
   readonly customerImports: CustomerImports;
   readonly installations: Installations;
   readonly carts: Carts;
+  readonly push: Push;
   readonly clickIds: ClickIds;
   readonly api: ApiClient;
   readonly signing: ClikgateSigning;
@@ -356,10 +357,11 @@ class ClickIds { // clikgate.clickIds
   get paramName(): string;
   get cookieName(): string;
   isValid(id: unknown): id is string;
-  fromRequest(req: RequestLike): string | null;
-  context(req: RequestLike): ClickContext;
+  fromRequest(req: RequestLike, options?: ConsentOption): string | null;
+  cookieAllowed(req: RequestLike, consent?: boolean): boolean;
+  context(req: RequestLike, options?: ConsentOption): ClickContext;
   cookieHeader(id: string, options?: PersistOptions): string;
-  persist(res: ResponseLike, id: string, options?: PersistOptions): void;
+  persist(res: ResponseLike, id: string, options?: PersistOptions & ConsentOption): boolean;
   keepRoute(options?: KeepRouteOptions): KeepRoute;
   fromPaymentMetadata(payload: unknown): string | null;
 }
@@ -445,6 +447,7 @@ type Client struct {
   CustomerImports *CustomerImportsService
   Installations *InstallationsService
   Carts *CartsService
+  Push *PushService
   Webhooks *WebhooksService
   API *api.Client
   Signing *signing.Signing
@@ -611,6 +614,7 @@ func (*FlowsService) AbTestBreakdown(ctx context.Context, flowID, stepID, catego
 func (*FlowsService) PickAbTestWinner(ctx context.Context, flowID, stepID, pathKey string, reqOpts ...RequestOption) (*Flow, error)
 func (*FlowsService) Breakdown(ctx context.Context, flowID, category string, period *ReportPeriod, reqOpts ...RequestOption) (*FlowBreakdown, error)
 func (*FlowsService) Export(ctx context.Context, flowID string, params *FlowExportParams, reqOpts ...RequestOption) (string, error)
+func (*FlowsService) PushResults(ctx context.Context, flowID string, params FlowPushResultsParams, reqOpts ...RequestOption) (*FlowPushResults, error)
 
 // client.WebsiteMessages
 func (*WebsiteMessagesService) ListPage(ctx context.Context, params *WebsiteMessageListParams, reqOpts ...RequestOption) (*WebsiteMessagePage, error)
@@ -650,9 +654,20 @@ func (*InstallationsService) ReportStillInstalled(ctx context.Context, installat
 func (*InstallationsService) ReportNoPushToken(ctx context.Context, installationID string, p ReportPushResultParams, reqOpts ...RequestOption) (*PushResultOutcome, error)
 func (*InstallationsService) ReportPushResults(ctx context.Context, items []PushResultItem, reqOpts ...RequestOption) (*PushResults, error)
 func (*InstallationsService) GetCheckRequest(ctx context.Context, requestID string, reqOpts ...RequestOption) (*UninstallCheckRequest, error)
+func (*InstallationsService) GetUninstallTracking(ctx context.Context, appID string, reqOpts ...RequestOption) (*UninstallTrackingStatus, error)
+func (*InstallationsService) UpdateUninstallTracking(ctx context.Context, appID string, params UpdateUninstallTrackingParams, reqOpts ...RequestOption) (*UninstallTrackingSettings, error)
 
 // client.Carts
 func (*CartsService) ReportEvents(ctx context.Context, p ReportCartEventsParams, reqOpts ...RequestOption) (*CartEventsResult, error)
+
+// client.Push
+func (*PushService) GetSendingStatus(ctx context.Context, appID string, reqOpts ...RequestOption) (*PushSendingStatus, error)
+func (*PushService) UpdateSending(ctx context.Context, appID string, params UpdatePushSendingParams, reqOpts ...RequestOption) (*PushSendingSettings, error)
+func (*PushService) SetAPNsCredentials(ctx context.Context, appID string, params APNsCredentialsParams, reqOpts ...RequestOption) (*PushCredential, error)
+func (*PushService) SetFCMCredentials(ctx context.Context, appID string, params FCMCredentialsParams, reqOpts ...RequestOption) (*PushCredential, error)
+func (*PushService) ListCredentials(ctx context.Context, appID string, reqOpts ...RequestOption) (*PushCredentialList, error)
+func (*PushService) DeleteCredentials(ctx context.Context, appID, provider string, reqOpts ...RequestOption) error
+func (*PushService) TestCredentials(ctx context.Context, appID string, params TestPushCredentialsParams, reqOpts ...RequestOption) (*PushTestResult, error)
 
 // client.Webhooks
 func (*WebhooksService) Verify(body []byte, header, secret string) (*WebhookEvent, error)
