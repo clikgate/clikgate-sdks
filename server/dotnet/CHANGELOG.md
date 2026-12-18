@@ -23,7 +23,7 @@ All notable changes to these packages, which are released together. The format f
 - **Added:** `clikgate.Installations.GetUninstallTrackingAsync(appId)` (`UninstallTrackingStatus`) and `UpdateUninstallTrackingAsync(appId, new UpdateUninstallTrackingParams { Enabled, ServerReports, ServerCheckRequests, ClikgatePush })` (`ClikgatePush` is `ClikgatePushChoice.On`, `Off` or `FollowKeys`; only the settings you set change; returns the stored `UninstallTrackingSettings`). No setting, or another `ClikgatePush`, is `invalid_argument` before anything is sent.
 - **Added:** an install's `uninstall_source` can also be `clikgate_message_push` (an "unregistered" answer to a flow push Clikgate sent for you).
 
-## [2.4.0] - unreleased
+## [2.4.0] - not published separately (included in 2.5.0)
 
 ### Flows, website messages, discount code lists and customer imports
 
@@ -36,7 +36,7 @@ All notable changes to these packages, which are released together. The format f
 - **Added:** `WebsiteMessages.VersionsAsync` returns a typed `WebsiteMessageVersionList` (`WebsiteMessageVersion`: `Id`, `MessageId`, `Version`, `Snapshot`, `PublishedBy`, `ApprovedBy`, `CreatedAt`, `Livemode`) and `ChecksAsync` a typed `WebsiteMessageChecks` (`Ready`, `ApprovalRequired`, `Problems` of `WebsiteMessageProblem` with `Path`, `Code`, `Message`, `Severity`, `LanguageSummary`, `Livemode`).
 - **Changed:** `client.Api` is regenerated from the current API: it gains the flow, website message, discount code list and customer import operations.
 
-## [2.3.0] - unreleased
+## [2.3.0] - 2026-12-18
 
 ### Customers and segments
 

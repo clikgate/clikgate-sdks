@@ -24,7 +24,7 @@ All notable changes to this module. The format follows [Keep a Changelog](https:
 - **Added:** an install's `uninstall_source` can also be `clikgate_message_push` (an "unregistered" answer to a flow push Clikgate sent for you).
 - **Changed:** the generated `api` package follows the current public API (uninstall push results, uninstall check requests and server cart events).
 
-## [1.2.0] - unreleased
+## [1.2.0] - not published separately (included in 1.3.0)
 
 ### Flows, website messages, discount code lists and customer imports
 
@@ -37,7 +37,7 @@ All notable changes to this module. The format follows [Keep a Changelog](https:
 - **Added:** error code sentinels `ErrFlowsUnavailable`, `ErrWebsiteMessagesUnavailable`, `ErrPublishNotAllowed`, `ErrPlanRequired`, `ErrFlowNotLive`, `ErrFlowNotManual`, `ErrFlowNotPaused`, `ErrLiveFlowLimit`, `ErrNotWaitingForApproval`, `ErrPeopleMissing`, `ErrPeriodInvalid`, `ErrPeriodTooLong`, `ErrTooManyCodes` and `ErrAttributeNotAllowed`.
 - **Changed:** the generated `api` package follows the current public API (flows, website messages, discount code lists, customer imports and the flow webhooks).
 
-## [1.1.0] - unreleased
+## [1.1.0] - 2026-12-18
 
 ### Customers and segments
 

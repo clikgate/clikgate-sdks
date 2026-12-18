@@ -20,7 +20,7 @@ All notable changes to these artifacts, which are released together. The format 
 - **Added:** `clikgate.carts()`: `reportEvents(ReportCartEventsParams)`, cart events from your server (`add_to_cart`, `remove_from_cart`, `cart_viewed`, `checkout_started`; `CartEvent.builder()` with `eventId`, `type`, `productId`, `quantity`, `unitAmountMinor`, `currency`, `occurredAt`), returning `CartEventsResult` (`accepted`, `duplicates`, `dropped`, `not_stored`). No events is `invalid_argument` before anything is sent. The customer ID is never logged.
 - **Changed:** the generated `com.clikgate.api` classes follow the current public API (push results, uninstall check requests and server cart events).
 
-## [2.4.0] - unreleased
+## [2.4.0] - not published separately (included in 2.5.0)
 
 ### Flows, website messages, discount code lists and customer imports
 
@@ -32,7 +32,7 @@ All notable changes to these artifacts, which are released together. The format 
 - **Added:** webhook events `flow.entered`, `flow.exited`, `flow.converted`, `flow.step_failed` and `flow.action`: `event.asFlowEntry()`, `event.asFlowConversion()`, `event.asFlowStepFailure()` and `event.asFlowAction()` (`FlowEntry`, `FlowConversion`, `FlowStepFailure`, `FlowAction`), and `EventType.FLOW_ENTERED`, `FLOW_EXITED`, `FLOW_CONVERTED`, `FLOW_STEP_FAILED`, `FLOW_ACTION` (109 types in all). `flow.action` is what a flow's "Tell your server" step sends; `FlowAction` gives the event name, the flow, step and entry IDs, `getDetails()` (as the step sends them), `getInQuietHours()`, `getTest()` and the customer ID. The SDK never logs `details` or the customer ID, and `toString()` leaves them out.
 - **Changed:** the generated `com.clikgate.api` classes are regenerated from the current API: they gain flows, website messages, discount code lists and customer imports.
 
-## [2.3.0] - unreleased
+## [2.3.0] - 2026-12-18
 
 ### Customers and segments
 

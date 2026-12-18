@@ -43,7 +43,7 @@ your app.
 ## SDK version
 
 `go.mod` replaces `github.com/clikgate/clikgate-go` with `server/go` in this repository
-(`replace github.com/clikgate/clikgate-go => ../../../server/go`), so the sample builds against SDK 1.2.0 before it is
+(`replace github.com/clikgate/clikgate-go => ../../../server/go`), so the sample builds against SDK 1.3.0 before it is
 published. At release, remove the `replace` line and run `go mod tidy`. The referral code uses
 `client.Referrals.GetOrCreateReferrer(...)` and the webhook handler reads the referral with `event.AsReferral()` and
 compares types with the `clikgate.EventType…` constants.

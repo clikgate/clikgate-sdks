@@ -24,7 +24,7 @@ All notable changes to this package. The format follows [Keep a Changelog](https
 - **Added:** an install's `uninstall_source` can also be `clikgate_message_push` (an "unregistered" answer to a flow push Clikgate sent for you).
 - **Changed:** the generated `Clikgate\Generated` layer follows the current public API (push results, uninstall check requests and server cart events).
 
-## [2.4.0] - unreleased
+## [2.4.0] - not published separately (included in 2.5.0)
 
 ### Flows, website messages, discount code lists and customer imports
 
@@ -38,7 +38,7 @@ All notable changes to this package. The format follows [Keep a Changelog](https
 - **Added:** `websiteMessages->versions()` returns a `WebsiteMessageVersionList` (of `WebsiteMessageVersion`), and `websiteMessages->checks()` a `WebsiteMessageChecks` (of `WebsiteMessageProblem`: `path`, `code`, `message`, `severity`).
 - **Changed:** empty IDs, an empty `customer_ids`, `codes` or `rows`, and an empty `reason`, `path_key`, `variant` or `category` are refused before anything is sent (`InvalidRequestException`, `invalid_argument`).
 
-## [2.3.0] - unreleased
+## [2.3.0] - 2026-12-18
 
 ### Customers and segments
 

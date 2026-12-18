@@ -2,12 +2,12 @@
 
 | Language | Package | Directory | Status |
 |---|---|---|---|
-| Node.js / TypeScript | `@clikgate/node` | [`node/`](node/) | 2.4.0, the reference implementation |
-| Python | `clikgate` | [`python/`](python/) | 2.4.0: sync and async, Django, Flask, FastAPI/Starlette |
-| PHP (+ Laravel) | `clikgate/clikgate-php`, `clikgate/clikgate-laravel` | [`php/`](php/), [`php-laravel/`](php-laravel/) | 2.4.0: PSR-15 middleware, Laravel 12-13 |
-| Java (+ Spring Boot) | `com.clikgate:clikgate-java`, `clikgate-servlet-javax`, `clikgate-servlet-jakarta`, `clikgate-spring-boot-starter` | [`java/`](java/), [`java-spring-boot-starter/`](java-spring-boot-starter/) | 2.4.0: Java 8+, Servlet filters, Spring Boot 4 |
-| C# / .NET | `Clikgate`, `Clikgate.AspNetCore` | [`dotnet/`](dotnet/) | 2.4.0: netstandard2.0, net8.0, net10.0; ASP.NET Core |
-| Go | `github.com/clikgate/clikgate-go` | [`go/`](go/) | 1.2.0: Go 1.22+, standard library only; `net/http` middleware (chi, gorilla/mux) |
+| Node.js / TypeScript | `@clikgate/node` | [`node/`](node/) | 2.5.0, the reference implementation |
+| Python | `clikgate` | [`python/`](python/) | 2.5.0: sync and async, Django, Flask, FastAPI/Starlette |
+| PHP (+ Laravel) | `clikgate/clikgate-php`, `clikgate/clikgate-laravel` | [`php/`](php/), [`php-laravel/`](php-laravel/) | 2.5.0: PSR-15 middleware, Laravel 12-13 |
+| Java (+ Spring Boot) | `com.clikgate:clikgate-java`, `clikgate-servlet-javax`, `clikgate-servlet-jakarta`, `clikgate-spring-boot-starter` | [`java/`](java/), [`java-spring-boot-starter/`](java-spring-boot-starter/) | 2.5.0: Java 8+, Servlet filters, Spring Boot 4 |
+| C# / .NET | `Clikgate`, `Clikgate.AspNetCore` | [`dotnet/`](dotnet/) | 2.5.0: netstandard2.0, net8.0, net10.0; ASP.NET Core |
+| Go | `github.com/clikgate/clikgate-go` | [`go/`](go/) | 1.3.0: Go 1.22+, standard library only; `net/http` middleware (chi, gorilla/mux) |
 
 - [`SPEC.md`](SPEC.md) is the shared contract: options, methods, errors, sending modes, retries, idempotency, click IDs, private mode, money, webhooks, the User-Agent and (section 22) payments confirmed by your server: `payments.confirm` and `fromPaystack` / `fromFlutterwave` / `fromMonnify` / `fromStripe`.
 - [`conformance/`](conformance/) holds 617 language-neutral cases (123 for payments, with the backend's helper vectors; 7 for the hashed identifiers, `ads_matching`) and the mock server that judges them. Its README documents the runner protocol every SDK implements.

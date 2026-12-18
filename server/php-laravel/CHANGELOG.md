@@ -12,13 +12,13 @@ All notable changes to this package. The format follows [Keep a Changelog](https
 
 - **Added:** `Clikgate::installations()` (`reportUninstalled`, `reportStillInstalled`, `reportNoPushToken`, `reportPushResults`, `getCheckRequest`; the static helpers `Installations::pushResultFromApns()` and `pushResultFromFcm()`) and `Clikgate::carts()` (`reportEvents`) through the facade (see `clikgate/clikgate-php` 2.2.0). `$event->asUninstallCheckRequest()` works on `Clikgate::verifyWebhook()` results. Nothing changes in the configuration.
 
-## [2.4.0] - unreleased
+## [2.4.0] - not published separately (included in 2.5.0)
 
 ### Flows, website messages, discount code lists and customer imports
 
 - **Added:** `Clikgate::flows()`, `Clikgate::websiteMessages()`, `Clikgate::discountCodeLists()` and `Clikgate::customerImports()` through the facade (see `clikgate/clikgate-php` 2.2.0). `$event->asFlowEntry()`, `asFlowConversion()`, `asFlowStepFailure()` and `asFlowAction()` work on `Clikgate::verifyWebhook()` results. Nothing changes in the configuration.
 
-## [2.3.0] - unreleased
+## [2.3.0] - 2026-12-18
 
 ### Customers and segments
 

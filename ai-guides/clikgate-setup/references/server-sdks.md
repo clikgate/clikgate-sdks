@@ -8,7 +8,7 @@ Use a server SDK to send goals that happen on the backend (an account approved, 
 | Go (1.22+; net/http, chi and any `http.Handler` router) | `github.com/clikgate/clikgate-go` | `go get github.com/clikgate/clikgate-go` |
 | Python (3.9+; Django, Flask, FastAPI) | `clikgate` (PyPI) | `pip install clikgate` |
 | PHP (8.1+) / Laravel (12 and 13) | `clikgate/clikgate-php`, `clikgate/clikgate-laravel` (Packagist) | `composer require clikgate/clikgate-php`, or `composer require clikgate/clikgate-laravel` |
-| Java / Kotlin (Java 8+) / Spring Boot 4 | `com.clikgate:clikgate-java`, `com.clikgate:clikgate-spring-boot-starter` (Maven Central) | `implementation("com.clikgate:clikgate-java:2.4.0")` |
+| Java / Kotlin (Java 8+) / Spring Boot 4 | `com.clikgate:clikgate-java`, `com.clikgate:clikgate-spring-boot-starter` (Maven Central) | `implementation("com.clikgate:clikgate-java:2.5.0")` |
 | C# / .NET (.NET Standard 2.0, .NET 8, .NET 10) | `Clikgate`, `Clikgate.AspNetCore` (NuGet) | `dotnet add package Clikgate` |
 
 Every SDK in this table is published and available: install it with the line shown. Use the SDK for the project's language. Use the HTTP API (at the end of this page) only for a language that isn't in the table. Don't invent other package names or install lines.
@@ -321,12 +321,12 @@ In Laravel, use the facade: `Clikgate::goal(...)` from `Clikgate\Laravel\Facades
 ### Java and Kotlin (`com.clikgate:clikgate-java`)
 
 ```kotlin
-implementation("com.clikgate:clikgate-java:2.4.0")
-// Spring Boot 4 (Java 17+): implementation("com.clikgate:clikgate-spring-boot-starter:2.4.0")
-// Servlet filter: implementation("com.clikgate:clikgate-servlet-jakarta:2.4.0") (or clikgate-servlet-javax)
+implementation("com.clikgate:clikgate-java:2.5.0")
+// Spring Boot 4 (Java 17+): implementation("com.clikgate:clikgate-spring-boot-starter:2.5.0")
+// Servlet filter: implementation("com.clikgate:clikgate-servlet-jakarta:2.5.0") (or clikgate-servlet-javax)
 ```
 
-Maven: `<groupId>com.clikgate</groupId>`, `<artifactId>clikgate-java</artifactId>` (or `clikgate-spring-boot-starter`), `<version>2.4.0</version>`.
+Maven: `<groupId>com.clikgate</groupId>`, `<artifactId>clikgate-java</artifactId>` (or `clikgate-spring-boot-starter`), `<version>2.5.0</version>`.
 
 ```java
 Clikgate clikgate = Clikgate.fromEnv(); // reads CLIKGATE_API_KEY

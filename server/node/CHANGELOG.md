@@ -23,7 +23,7 @@ All notable changes to this package. The format follows [Keep a Changelog](https
 - **Added:** `Install.uninstall_source` can also be `clikgate_message_push` (an "unregistered" answer to a flow push Clikgate sent for you).
 - **Changed:** the generated `api.*` layer follows the current public API (push results, uninstall check requests and server cart events).
 
-## [2.4.0] - unreleased
+## [2.4.0] - not published separately (included in 2.5.0)
 
 ### Flows, website messages, discount code lists and customer imports
 
@@ -35,7 +35,7 @@ All notable changes to this package. The format follows [Keep a Changelog](https
 - **Added:** webhook events `flow.entered`, `flow.exited`, `flow.converted`, `flow.step_failed` and `flow.action`: `event.asFlowEntry()`, `event.asFlowConversion()`, `event.asFlowStepFailure()` and `event.asFlowAction()` (`FlowEntry`, `FlowConversion`, `FlowStepFailure`, `FlowAction`), members of `event.typed()`, and `EventType.FlowEntered`, `FlowExited`, `FlowConverted`, `FlowStepFailed`, `FlowAction`. `flow.action` is what a flow's "Tell your server" step sends; the SDK never logs its `details` or `customer_id`.
 - **Added:** `KnownErrorCode` gains `flows_unavailable`, `website_messages_unavailable`, `publish_not_allowed`, `flow_not_live`, `flow_not_manual`, `flow_not_paused`, `live_flow_limit`, `not_waiting_for_approval`, `people_missing`, `period_invalid`, `period_too_long` and `too_many_codes`.
 
-## [2.3.0] - unreleased
+## [2.3.0] - 2026-12-18
 
 ### Customers and segments
 

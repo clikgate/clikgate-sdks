@@ -26,7 +26,7 @@ All notable changes to this package. The format follows [Keep a Changelog](https
 - **Added:** an install's `uninstall_source` can also be `clikgate_message_push` (an "unregistered" answer to a flow push Clikgate sent for you).
 - **Changed:** the generated `api` layer follows the current public API (push results, uninstall check requests and server cart events).
 
-## [2.4.0] - unreleased
+## [2.4.0] - not published separately (included in 2.5.0)
 
 ### Flows, website messages, discount codes and customer imports
 
@@ -37,7 +37,7 @@ All notable changes to this package. The format follows [Keep a Changelog](https
 - **Added:** `TypedDict`s `Flow`, `FlowListItem`, `FlowPage`, `FlowCheck`, `FlowVersion`, `FlowVersionList`, `FlowPeopleResult`, `FlowResults`, `FlowPerformance`, `FlowAbTests`, `AbTestBreakdown`, `FlowBreakdown`, `WebsiteMessage`, `WebsiteMessagePage`, `WebsiteMessageVersionList`, `WebsiteMessageVersion`, `WebsiteMessageChecks`, `WebsiteMessageProblem`, `WebsiteMessageResults`, `WebsiteMessageAbBreakdown`, `DiscountCodeList`, `DiscountCodeListList`, `DiscountCodeUpload`, `CustomerImport`, `CustomerImportList` and the rows inside them. Counts of people are `None` when 1 to 9 or held back, with `hidden` saying why.
 - **Added:** webhook events `flow.entered`, `flow.exited`, `flow.converted`, `flow.step_failed` and `flow.action`: `event.as_flow_entry()`, `as_flow_conversion()`, `as_flow_step_failure()` and `as_flow_action()` (`FlowEntry`, `FlowConversion`, `FlowStepFailure`, `FlowAction`), members of `event.typed()`, and `EventType.FLOW_ENTERED`, `FLOW_EXITED`, `FLOW_CONVERTED`, `FLOW_STEP_FAILED`, `FLOW_ACTION`. `flow.action` is what a flow's "Tell your server" step sends (`event_name`, `details`, `in_quiet_hours`, `test`, `customer_id`); the SDK never logs `details` or `customer_id`.
 
-## [2.3.0] - unreleased
+## [2.3.0] - 2026-12-18
 
 ### Customers and segments
 
