@@ -3,7 +3,7 @@
 All notable changes to this module. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the module uses [semantic versioning](https://semver.org/). Breaking changes come only in a new major version, and each change is listed here. Go versions are dropped only after the Go project stops supporting them.
 
 
-## [1.0.0] - unreleased (first release)
+## [1.0.0] - 2026-12-18 (first release)
 
 The first release of the Clikgate server SDK for Go. It follows the same contract as the other Clikgate server SDKs (`server/SPEC.md`) and passes the shared conformance suite. Go 1.22 or later; the standard library only, with no dependencies.
 

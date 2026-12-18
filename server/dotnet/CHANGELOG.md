@@ -3,7 +3,7 @@
 All notable changes to these packages, which are released together. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the packages use [semantic versioning](https://semver.org/). Deprecations are announced at least 6 months ahead, and .NET versions are dropped only after their end of support.
 
 
-## [2.2.0] - unreleased
+## [2.2.0] - 2026-12-18
 
 ### Consent before the click-ID cookie
 
