@@ -104,7 +104,12 @@ export type KnownErrorCode =
   | 'people_missing'
   | 'period_invalid'
   | 'period_too_long'
-  | 'too_many_codes';
+  | 'too_many_codes'
+  | 'push_credentials_missing'
+  | 'validate_only_not_supported'
+  | 'invalid_apns_key'
+  | 'topic_mismatch'
+  | 'invalid_service_account';
 
 /** Fields every Clikgate error carries. */
 export interface ClikgateErrorInit {

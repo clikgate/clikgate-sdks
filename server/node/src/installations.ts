@@ -27,7 +27,14 @@ export type PushResult = (typeof PushResult)[keyof typeof PushResult];
 /** A push result to report: `unregistered`, `still_installed` or `no_push_token` (a string: values added later work). */
 export type PushResultValue = 'unregistered' | 'still_installed' | 'no_push_token' | (string & {});
 
-/** The provider that answered: `apns` or `fcm`. */
+/** The push providers: Apple (`apns`) and Firebase (`fcm`). */
+export const PushProvider = {
+  /** Apple Push Notification service. */
+  Apns: 'apns',
+  /** Firebase Cloud Messaging. */
+  Fcm: 'fcm',
+} as const;
+/** A push provider: `apns` or `fcm` (a string: values added later work). */
 export type PushProvider = 'apns' | 'fcm' | (string & {});
 
 /** The most items `reportPushResults` takes in one call. The SDK never splits a batch on its own. */

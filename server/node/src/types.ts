@@ -11,6 +11,7 @@ import type {
   FlowAction,
   Install,
   UninstallCheckRequest,
+  PushCredential,
   PaymentReport,
   Referral,
   ReferralAlreadyReferred,
@@ -241,6 +242,8 @@ export interface WebhookEventAccessors {
   asFlowAction(): FlowAction | null;
   /** `installation.uninstall_check_requested`: installations for your server to check with its own silent push. */
   asUninstallCheckRequest(): UninstallCheckRequest | null;
+  /** `app.push_credentials_invalid`: Apple or Firebase refused the app's stored push key (never the key itself). */
+  asPushCredential(): PushCredential | null;
   /** The same event, typed as the union discriminated by `type`. */
   typed(): TypedWebhookEvent;
 }
@@ -296,7 +299,8 @@ type Typed =
   | 'flow.converted'
   | 'flow.step_failed'
   | 'flow.action'
-  | 'installation.uninstall_check_requested';
+  | 'installation.uninstall_check_requested'
+  | 'app.push_credentials_invalid';
 
 /**
  * Every webhook event this SDK release knows, discriminated by `type` (`event.typed()`):
@@ -321,6 +325,7 @@ export type TypedWebhookEvent =
   | WebhookEventOf<'flow.step_failed', FlowStepFailure>
   | WebhookEventOf<'flow.action', FlowAction>
   | WebhookEventOf<'installation.uninstall_check_requested', UninstallCheckRequest>
+  | WebhookEventOf<'app.push_credentials_invalid', PushCredential>
   | WebhookEventOf<Exclude<EventTypeValue, Typed>, Record<string, unknown>>;
 
 /** QR code bytes. */

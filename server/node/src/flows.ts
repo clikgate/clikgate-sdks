@@ -18,6 +18,7 @@ import type {
   FlowPage,
   FlowPeopleResult,
   FlowPerformance,
+  FlowPushResults,
   FlowResults,
   FlowStatus,
   FlowVersion,
@@ -109,6 +110,12 @@ export interface FlowReportParams extends PeriodParams {
 }
 
 /** A report of `flows.export`. */
+/** Options of `flows.pushResults`. */
+export interface FlowPushResultsParams {
+  /** Only this push step. */
+  stepId?: string | null;
+}
+
 export type FlowExportReport = 'results' | 'steps' | 'ab_tests' | (string & {});
 
 /** Fields of `flows.export`. */
@@ -480,6 +487,21 @@ export class Flows {
     const query = defined({ report: params.report, ...periodQuery(params) });
     const res = await this.core.requester.send({ method: 'GET', path, query, raw: true, ...requestOptions });
     return csvText(res.body);
+  }
+
+  /**
+   * Delivery counts per push step of a flow (push sent by Clikgate), with the failure reasons. `stepId` narrows it
+   * to one step.
+   *
+   * @example
+   * const { data } = await clikgate.flows.pushResults('flw_01J…');
+   * for (const step of data) console.log(step.step_id, step.delivered, step.failed_by_reason);
+   */
+  async pushResults(flowId: string, params: FlowPushResultsParams = {}, requestOptions: RequestOptions = {}): Promise<FlowPushResults> {
+    const path = flowPath(flowId, '/push-results');
+    const query = defined({ step_id: params?.stepId ?? undefined });
+    const { data } = await this.core.requester.request<FlowPushResults>({ method: 'GET', path, query, ...requestOptions });
+    return data;
   }
 
   private async post(path: string, requestOptions: RequestOptions): Promise<Flow> {

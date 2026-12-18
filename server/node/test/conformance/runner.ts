@@ -481,6 +481,7 @@ async function runCase(c: RunnerCase): Promise<Record<string, unknown>> {
             flow_step_failure: () => event.asFlowStepFailure(),
             flow_action: () => event.asFlowAction(),
             uninstall_check_request: () => event.asUninstallCheckRequest(),
+            push_credential: () => event.asPushCredential(),
           };
           result = (as[a.as as string] ?? (() => { throw new Error(`unknown accessor ${String(a.as)}`); }))();
           break;
@@ -725,6 +726,31 @@ async function runCase(c: RunnerCase): Promise<Record<string, unknown>> {
           break;
         case 'installations.update_uninstall_tracking':
           result = await client.installations.updateUninstallTracking(a.app_id as string, { enabled: a.enabled as boolean | undefined, serverReports: a.server_reports as boolean | undefined, serverCheckRequests: a.server_check_requests as boolean | undefined, clikgatePush: a.clikgate_push as ClikgatePushChoice | undefined }, reqOpts);
+          break;
+        case 'push.get_sending_status':
+          result = await client.push.getSendingStatus(a.app_id as string, reqOpts);
+          break;
+        case 'push.update_sending':
+          result = await client.push.updateSending(a.app_id as string, { clikgateSends: a.clikgate_sends as boolean | undefined }, reqOpts);
+          break;
+        case 'push.set_apns_credentials':
+          result = await client.push.setApnsCredentials(a.app_id as string, { keyId: a.key_id as string, teamId: a.team_id as string, topic: a.topic as string, p8: a.p8 as string, environment: a.environment as string | undefined }, reqOpts);
+          break;
+        case 'push.set_fcm_credentials':
+          result = await client.push.setFcmCredentials(a.app_id as string, { projectId: a.project_id as string, serviceAccountJson: a.service_account_json as string | Record<string, unknown> }, reqOpts);
+          break;
+        case 'push.list_credentials':
+          result = await client.push.listCredentials(a.app_id as string, reqOpts);
+          break;
+        case 'push.delete_credentials':
+          await client.push.deleteCredentials(a.app_id as string, a.provider as string, reqOpts);
+          result = null;
+          break;
+        case 'push.test_credentials':
+          result = await client.push.testCredentials(a.app_id as string, { provider: a.provider as string, token: a.token as string, validateOnly: a.validate_only as boolean | undefined }, reqOpts);
+          break;
+        case 'flows.push_results':
+          result = await client.flows.pushResults(a.flow_id as string, { stepId: a.step_id as string | undefined }, reqOpts);
           break;
         case 'installations.push_result_from_apns':
           result = { value: installations.pushResultFromApns(a.status as number, a.body as string | Record<string, unknown> | null | undefined) };

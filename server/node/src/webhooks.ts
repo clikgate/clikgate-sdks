@@ -128,6 +128,7 @@ export function withAccessors(event: Record<string, unknown>): WebhookEvent {
         ? ({ ...o, status: o.status ?? null, reason: o.reason ?? null, sent_at: o.sent_at ?? null, installations_count: o.installations_count ?? null, answered_count: o.answered_count ?? null } as unknown as ReturnType<WebhookEventAccessors['asUninstallCheckRequest']>)
         : null;
     },
+    asPushCredential: () => exactObject(event, ['app.push_credentials_invalid']) as ReturnType<WebhookEventAccessors['asPushCredential']>,
     asAlreadyReferred: () => {
       if (event.type !== 'referral.already_referred') return null;
       return objectOf(event, 'referral') as ReturnType<WebhookEventAccessors['asAlreadyReferred']>;

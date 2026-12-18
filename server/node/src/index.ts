@@ -55,7 +55,7 @@ export {
   PUSH_RESULTS_MAX_ITEMS,
   type Installations,
   type PushResultValue,
-  type PushProvider,
+  PushProvider,
   type PushResultItem,
   type ReportPushResultParams,
   type UpdateUninstallTrackingParams,
@@ -63,6 +63,7 @@ export {
   type ReportNoPushTokenParams,
 } from './installations.js';
 export type { Carts, CartEvent, CartEventType, ReportCartEventsParams } from './carts.js';
+export type { Push, UpdatePushSendingParams, ApnsCredentialsParams, FcmCredentialsParams, TestPushCredentialsParams } from './push.js';
 export { canonicalCustomerId, customerIdWarning, CUSTOMER_ID_MAX_LENGTH, type CustomerIdWarning } from './customer-id.js';
 export { KNOWN_CUSTOMERS_BATCH, type KnownCustomers, type KnownCustomer, type KnownCustomerRefusal, type KnownCustomersImportResult } from './known-customers.js';
 export { createIdentityToken, IDENTITY_SECRET_ENV, IDENTITY_SECRETS_ENV, type IdentityTokenOptions } from './identity.js';
@@ -130,6 +131,7 @@ export type {
   FlowReportParams,
   FlowExportParams,
   FlowExportReport,
+  FlowPushResultsParams,
   MovePolicy,
   PeriodParams,
   DayInput,
@@ -249,6 +251,15 @@ export type {
   UninstallRoutes,
   UninstallTrackingSettings,
   UninstallTrackingStatus,
+  PushSendingStatus,
+  PushCredentialState,
+  PushDeliveryCounts,
+  PushSendingSettings,
+  PushCredential,
+  PushCredentialList,
+  PushTestResult,
+  FlowPushResults,
+  FlowPushStepResult,
   UninstallCheckInstallation,
   CartEventsResult,
   PaymentReport,

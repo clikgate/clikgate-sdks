@@ -1523,6 +1523,115 @@ export interface UninstallTrackingStatus {
   [key: string]: unknown;
 }
 
+/** One stored push key in a `PushSendingStatus`. */
+export interface PushCredentialState {
+  /** `apns` or `fcm`. */
+  provider: string;
+  /** `untested`, `valid` or `invalid`. */
+  status: string;
+  [key: string]: unknown;
+}
+
+/** Push messages of the last 7 days (`PushSendingStatus.last_7_days`). */
+export interface PushDeliveryCounts {
+  delivered: number;
+  failed: number;
+  pending: number;
+  opened: number;
+  [key: string]: unknown;
+}
+
+/** An app's push sending status (`push.getSendingStatus`). */
+export interface PushSendingStatus {
+  object: 'push_sending_status';
+  app_id: string;
+  /** Clikgate sends the app's flow push messages. */
+  clikgate_sends: boolean;
+  /** Clikgate's uninstall checks use the same keys. */
+  uninstall_checks: boolean;
+  credentials: PushCredentialState[];
+  /** A key for this mode that isn't marked invalid is stored, so sending can be turned on. */
+  can_turn_on: boolean;
+  devices_with_token: number;
+  /** When the stored device tokens are deleted; null while a switch is on. */
+  tokens_delete_at: string | null;
+  last_7_days: PushDeliveryCounts;
+  livemode: boolean;
+  [key: string]: unknown;
+}
+
+/** An app's push sending settings, as stored (the answer of `push.updateSending`). */
+export interface PushSendingSettings {
+  clikgate_sends: boolean;
+  [key: string]: unknown;
+}
+
+/** A stored push key: which key it is and whether it works. Never the key itself. */
+export interface PushCredential {
+  object: 'push_credential';
+  id: string;
+  app_id: string;
+  /** `apns` or `fcm`. */
+  provider: string;
+  /** `untested`, `valid` or `invalid`. */
+  status: string;
+  apns_key_id: string | null;
+  apns_team_id: string | null;
+  apns_topic: string | null;
+  /** `production` or `sandbox`. */
+  apns_environment: string | null;
+  fcm_project_id: string | null;
+  /** The service account's address (never a person's). */
+  fcm_client_email: string | null;
+  last_tested_at: string | null;
+  last_error: string | null;
+  created_at: string;
+  updated_at: string;
+  livemode: boolean;
+  [key: string]: unknown;
+}
+
+/** An app's stored push keys (`push.listCredentials`). */
+export interface PushCredentialList {
+  object: 'list';
+  data: PushCredential[];
+  [key: string]: unknown;
+}
+
+/** Apple's or Firebase's answer to a test push (`push.testCredentials`). */
+export interface PushTestResult {
+  object: 'push_test_result';
+  /** `apns` or `fcm`. */
+  provider: string;
+  /** `accepted`, `unregistered`, `bad_token`, `auth_error`, `rate_limited` or `error` (a string: values added later work). */
+  result: string;
+  http_status: number | null;
+  provider_reason: string | null;
+  latency_ms: number | null;
+  livemode: boolean;
+  [key: string]: unknown;
+}
+
+/** Delivery counts of one push step of a flow. */
+export interface FlowPushStepResult {
+  step_id: string;
+  delivered: number;
+  failed: number;
+  pending: number;
+  opened: number;
+  /** Failed pushes by reason (`unregistered`, `bad_token`, `credentials_rejected`, `provider_error`, `no_credentials`, …). */
+  failed_by_reason: Record<string, number>;
+  [key: string]: unknown;
+}
+
+/** Delivery counts per push step of a flow (`flows.pushResults`). */
+export interface FlowPushResults {
+  object: 'list';
+  flow_id: string;
+  data: FlowPushStepResult[];
+  [key: string]: unknown;
+}
+
 /** The answer of `carts.reportEvents`. Cart events are never goals, never charged and never on a meter. */
 export interface CartEventsResult {
   object: 'cart_events';

@@ -19,6 +19,7 @@ import { Customers, QuestionAnswers, Segments } from './customers.js';
 import { CustomerImports, DiscountCodeLists, Flows, WebsiteMessages } from './flows.js';
 import { Installations } from './installations.js';
 import { Carts } from './carts.js';
+import { Push } from './push.js';
 import { registerShutdown, unregisterShutdown } from './shutdown.js';
 import { ClikgateSigning, type SigningOptions } from './signing/index.js';
 import { fetchTransport, nodeTransport, type FetchLike, type Transport } from './transport.js';
@@ -196,6 +197,11 @@ export class Clikgate {
   readonly installations: Installations;
   /** Cart events from your server: `reportEvents`. */
   readonly carts: Carts;
+  /**
+   * Push sent by Clikgate: `getSendingStatus`, `updateSending`, `setApnsCredentials`, `setFcmCredentials`,
+   * `listCredentials`, `deleteCredentials`, `testCredentials`.
+   */
+  readonly push: Push;
   /** Click-ID helpers using this client's `clickIdParam` (or the organisation's from config). */
   readonly clickIds: ClickIds;
   /** Every API-key operation, generated from openapi.json ("advanced"). */
@@ -276,6 +282,7 @@ export class Clikgate {
     this.customerImports = new CustomerImports(this.core);
     this.installations = new Installations(this.core);
     this.carts = new Carts(this.core);
+    this.push = new Push(this.core);
     const explicitParam = options.clickIdParam;
     this.clickIds = new ClickIds(() => explicitParam ?? configCache.peek()?.click_id_param ?? 'cgid');
     this.api = new ApiClient(requester);

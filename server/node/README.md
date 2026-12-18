@@ -311,8 +311,10 @@ app.post('/webhooks/clikgate', express.raw({ type: 'application/json' }), (req, 
   the credit), `asCustomerStatusChange()` (`customer.status_changed`), `asSegmentMembership()` (`segment.entered`,
   `segment.left`), `asFlowEntry()` (`flow.entered`, `flow.exited`), `asFlowConversion()` (`flow.converted`),
   `asFlowStepFailure()` (`flow.step_failed`), `asFlowAction()` (`flow.action`: what a flow's "Tell your server"
-  step sends; never log its `details` or `customer_id`) and `asUninstallCheckRequest()`
-  (`installation.uninstall_check_requested`, see [Uninstalls reported by your server](#uninstalls-reported-by-your-server)). Each returns `null` for an event of another family, so the same handler
+  step sends; never log its `details` or `customer_id`), `asUninstallCheckRequest()`
+  (`installation.uninstall_check_requested`, see [Uninstalls reported by your server](#uninstalls-reported-by-your-server))
+  and `asPushCredential()` (`app.push_credentials_invalid`, see [Push sent by Clikgate](#push-sent-by-clikgate)). Each
+  returns `null` for an event of another family, so the same handler
   can take every event. `event.data` stays the raw payload.
 - `EventType` holds every event type as a string (`EventType.ReferralQualified === 'referral.qualified'`); `event.type`
   stays a plain string, so a type added later is never an error. `event.typed()` gives the same event as a union
@@ -527,6 +529,58 @@ const tracking = await clikgate.installations.getUninstallTracking(appId);   // 
   route saw it (`clikgate_push` or `server_report`). The API key needs the `installs:write` scope.
 - No items, an empty `installationId` or `appId` (`invalid_argument`) and more than 500 items (`too_many_items`) throw
   `InvalidRequestError` before anything is sent. The SDK never logs installation IDs or puts them in its errors.
+
+## Push sent by Clikgate
+
+Let Clikgate send your app's flow push messages. Upload the app's Apple push key (`.p8`) or Firebase service account
+once, then turn sending on. The same keys serve Clikgate's uninstall checks (`clikgatePush` in
+`updateUninstallTracking`); the two switches are separate. The keys are encrypted at rest and never returned, and the
+SDK never logs them, the service account or a device token, or puts them in its errors.
+
+```ts
+import { readFileSync } from 'node:fs';
+import { PushProvider } from '@clikgate/node';
+
+// Upload the keys (each replaces the app's stored key for that provider)
+await clikgate.push.setApnsCredentials(appId, { keyId, teamId, topic: 'com.shop.app', p8: readFileSync('AuthKey.p8', 'utf8') });
+await clikgate.push.setFcmCredentials(appId, { projectId: 'shop-prod', serviceAccountJson: readFileSync('service-account.json', 'utf8') });
+
+// Check a key with one silent push to your own test device
+const test = await clikgate.push.testCredentials(appId, { provider: PushProvider.Fcm, token: testDeviceToken });
+console.log(test.result, test.provider_reason);   // accepted, unregistered, bad_token, auth_error, rate_limited, error
+
+// Turn sending on, and see the switches, the keys and the last 7 days
+await clikgate.push.updateSending(appId, { clikgateSends: true });
+const status = await clikgate.push.getSendingStatus(appId);   // can_turn_on, credentials, devices_with_token, last_7_days
+
+const { data: keys } = await clikgate.push.listCredentials(appId);   // provider, status, last_error; never the key
+await clikgate.push.deleteCredentials(appId, PushProvider.Apns);
+
+// Delivery counts per push step of a flow
+const { data: steps } = await clikgate.flows.pushResults('flw_01J…');   // or { stepId }
+for (const step of steps) console.log(step.step_id, step.delivered, step.failed_by_reason);
+
+// Apple or Firebase refused the stored key: upload a new one
+const refused = event.asPushCredential();   // app.push_credentials_invalid
+if (refused) console.log(refused.provider, refused.last_error, event.data.provider_reason);
+```
+
+- `setApnsCredentials(appId, { keyId, teamId, topic, p8, environment? })`: `topic` is the app's bundle ID and
+  `environment` is `production` or `sandbox` (unset: `production` for live keys, `sandbox` for test keys).
+  `setFcmCredentials(appId, { projectId, serviceAccountJson })` takes the service account file's text or the parsed
+  file, sent as given. Both return the stored `PushCredential` (`status` `untested`, `valid` or `invalid`).
+- `updateSending(appId, { clikgateSends })` sends only the settings you give and returns the stored
+  `PushSendingSettings`. Turning it on needs a stored key that isn't marked invalid, or the API answers
+  `push_credentials_missing`. Turning it off keeps the keys; device tokens are deleted 30 days after both switches
+  are off (`tokens_delete_at`).
+- `testCredentials(appId, { provider, token, validateOnly? })`: `validateOnly` (Firebase only) asks Firebase to check
+  the push without delivering it. `result` and `provider` are plain strings, so a value added later works.
+- `getSendingStatus` needs the `apps:read` scope, `flows.pushResults` `flows:read`, and the other methods
+  `apps:manage`. An empty `appId`, `flowId`, `provider`, `token`, `keyId`, `teamId`, `topic`, `p8`, `projectId` or
+  `serviceAccountJson`, no setting in `updateSending`, or a `clikgateSends` that isn't a boolean throws
+  `InvalidRequestError` (`invalid_argument`) before anything is sent. The API's refusals `invalid_apns_key`,
+  `topic_mismatch`, `invalid_service_account` and `validate_only_not_supported` are `InvalidRequestError`s too; an
+  unknown app, flow or stored key is a `NotFoundError`.
 
 ## Cart events from your server
 
