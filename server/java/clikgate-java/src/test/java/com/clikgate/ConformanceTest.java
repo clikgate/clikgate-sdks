@@ -696,6 +696,8 @@ class ConformanceTest {
         return ev.asFlowAction();
       case "uninstall_check_request":
         return ev.asUninstallCheckRequest();
+      case "push_credential":
+        return ev.asPushCredential();
       default:
         throw new IllegalStateException("runner: unknown accessor " + as);
     }
@@ -989,6 +991,32 @@ class ConformanceTest {
           }
           return client.carts().reportEvents(cb.build(), ro);
         }
+      case "push.get_sending_status":
+        return client.push().getSendingStatus((String) a.get("app_id"), ro);
+      case "push.update_sending":
+        return client.push().updateSending((String) a.get("app_id"), UpdatePushSendingParams.builder().clikgateSends((Boolean) a.get("clikgate_sends")).build(), ro);
+      case "push.set_apns_credentials":
+        return client.push().setApnsCredentials((String) a.get("app_id"), ApnsCredentialsParams.builder()
+            .keyId((String) a.get("key_id")).teamId((String) a.get("team_id")).topic((String) a.get("topic")).p8((String) a.get("p8")).environment((String) a.get("environment"))
+            .build(), ro);
+      case "push.set_fcm_credentials":
+        {
+          FcmCredentialsParams.Builder fb = FcmCredentialsParams.builder().projectId((String) a.get("project_id"));
+          Object account = a.get("service_account_json");
+          if (account instanceof Map) fb.serviceAccountJson(map(account));
+          else fb.serviceAccountJson((String) account);
+          return client.push().setFcmCredentials((String) a.get("app_id"), fb.build(), ro);
+        }
+      case "push.list_credentials":
+        return client.push().listCredentials((String) a.get("app_id"), ro);
+      case "push.delete_credentials":
+        client.push().deleteCredentials((String) a.get("app_id"), (String) a.get("provider"), ro);
+        return null;
+      case "push.test_credentials":
+        return client.push().testCredentials((String) a.get("app_id"), TestPushCredentialsParams.builder()
+            .provider((String) a.get("provider")).token((String) a.get("token")).validateOnly((Boolean) a.get("validate_only")).build(), ro);
+      case "flows.push_results":
+        return client.flows().pushResults((String) a.get("flow_id"), (String) a.get("step_id"), ro);
       case "webhooks.event_types":
         {
           List<String> all = new ArrayList<>(com.clikgate.model.EventType.ALL);

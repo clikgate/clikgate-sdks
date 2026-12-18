@@ -395,7 +395,7 @@ class AppController {
 
 - `getOrCreateReferrer(programId, customerId)` is the short form of `getOrCreateReferrer(programId, GetOrCreateReferrerParams.builder().customerId(…).displayName(…).externalCode(…).code(…).build())`. `referrer.isCreated()` is true when this call created it.
 - `code(…)` gives a new referrer your own referral code instead of one Clikgate makes up: 3-32 characters, letters, digits, `_` and `-`, stored as sent. It must be unique in your organisation, ignoring case. It applies only when the referrer is created; an existing referrer keeps theirs. A taken code throws `ConflictException` (`409 code_taken`), and an invalid one `InvalidRequestException` (`422 invalid_code`, or `422 reserved_link_ending` when it ends like a share link).
-- `event.asReferral()`, `asReferrer()`, `asGoalEvent()`, `asInstall()`, `asPayment()`, `asConversion()`, `asDeviceChange()`, `asAlreadyReferred()` (`referral.already_referred`: the attempt's IDs and the referral and programme that got the credit), `asCustomerStatusChange()` (`customer.status_changed`), `asSegmentMembership()` (`segment.entered`, `segment.left`), `asFlowEntry()` (`flow.entered`, `flow.exited`), `asFlowConversion()` (`flow.converted`), `asFlowStepFailure()` (`flow.step_failed`), `asFlowAction()` (`flow.action`) and `asUninstallCheckRequest()` (`installation.uninstall_check_requested`, see [Uninstalls reported by your server](#uninstalls-reported-by-your-server)) read `data.object` typed. Each returns `null` (`@Nullable`) when the event belongs to another family, never a wrong object. `EventType` constants are strings, so they also work with `equals` and in a `switch`.
+- `event.asReferral()`, `asReferrer()`, `asGoalEvent()`, `asInstall()`, `asPayment()`, `asConversion()`, `asDeviceChange()`, `asAlreadyReferred()` (`referral.already_referred`: the attempt's IDs and the referral and programme that got the credit), `asCustomerStatusChange()` (`customer.status_changed`), `asSegmentMembership()` (`segment.entered`, `segment.left`), `asFlowEntry()` (`flow.entered`, `flow.exited`), `asFlowConversion()` (`flow.converted`), `asFlowStepFailure()` (`flow.step_failed`), `asFlowAction()` (`flow.action`), `asUninstallCheckRequest()` (`installation.uninstall_check_requested`, see [Uninstalls reported by your server](#uninstalls-reported-by-your-server)) and `asPushCredential()` (`app.push_credentials_invalid`, see [Push sent by Clikgate](#push-sent-by-clikgate)) read `data.object` typed. Each returns `null` (`@Nullable`) when the event belongs to another family, never a wrong object. `EventType` constants are strings, so they also work with `equals` and in a `switch`.
 - Money in responses: `amountMinor` stays the wire's minor units, and `getAmount()` is the same amount as an exact `BigDecimal` in normal units (`50000` NGN is `500.00`, `1500` JPY is `1500`).
 
 ## Referrals, people, installs, codes and privacy
@@ -478,6 +478,64 @@ UninstallTrackingStatus tracking = clikgate.installations().getUninstallTracking
 - No items, an empty installation ID, `appId` or `result` (`invalid_argument`, `getIndex()` set for items) and more
   than 500 items (`too_many_items`) throw `InvalidRequestException` before anything is sent. The SDK never logs
   installation IDs or puts them in its errors, and `toString()` of the items and results leaves them out.
+
+## Push sent by Clikgate
+
+Upload the app's Apple push key (`.p8`) or Firebase service account once and Clikgate sends the app's flow push
+messages. The same keys serve Clikgate's uninstall checks (`updateUninstallTracking(…clikgatePush…)`); this switch is
+only for flow push messages and stays off until you turn it on. Clikgate keeps no names, emails or phone numbers for
+this, only the device push token the app's SDK registers. The keys are encrypted at rest and never returned.
+
+```java
+// Upload the keys (a stored key is replaced, never added twice)
+PushCredential apns = clikgate.push().setApnsCredentials(appId, ApnsCredentialsParams.builder()
+    .keyId("ABC123DEFG").teamId("DEF123GHIJ").topic("com.shop.app").p8(p8)   // p8: the .p8 file's text
+    .build());                                                              // environment(...) unset: the API picks
+String serviceAccount = new String(Files.readAllBytes(Paths.get("service-account.json")), StandardCharsets.UTF_8);
+clikgate.push().setFcmCredentials(appId, FcmCredentialsParams.builder().projectId("shop-prod").serviceAccountJson(serviceAccount).build());
+
+// Check a key with your own test device, then turn sending on
+PushTestResult test = clikgate.push().testCredentials(appId, TestPushCredentialsParams.builder()
+    .provider(PushProvider.FCM).token(testDeviceToken).validateOnly(true).build());   // getResult(): accepted, unregistered, …
+clikgate.push().updateSending(appId, UpdatePushSendingParams.builder().clikgateSends(true).build());
+
+PushSendingStatus status = clikgate.push().getSendingStatus(appId);   // canTurnOn(), getCredentials(), getLast7Days()
+for (PushCredential key : clikgate.push().listCredentials(appId).getData()) {
+  System.out.println(key.getProvider() + " " + key.getStatus() + " " + key.getLastError());
+}
+clikgate.push().deleteCredentials(appId, PushProvider.APNS);
+
+// Delivery counts per push step of a flow
+for (FlowPushStepResult step : clikgate.flows().pushResults(flowId).getData()) {   // pushResults(flowId, stepId) for one step
+  System.out.println(step.getStepId() + " " + step.getDelivered() + " " + step.getFailedByReason());
+}
+
+// Apple or Firebase refused a stored key: upload a new one
+PushCredential refused = event.asPushCredential();   // app.push_credentials_invalid; null for other events
+```
+
+- `getSendingStatus` needs the `apps:read` scope, `flows().pushResults` `flows:read`, and `updateSending` and the
+  credential methods `apps:manage` (`PermissionException` otherwise).
+- `updateSending` sends only the settings you set and returns the stored `PushSendingSettings`. Turning it on needs a
+  stored key that isn't marked invalid: otherwise `InvalidRequestException` (`400 push_credentials_missing`). Turning
+  it off keeps the keys; device tokens are deleted 30 days after both switches are off (`getTokensDeleteAt()`).
+- `ApnsCredentialsParams`: `keyId` and `teamId` are Apple's 10-character IDs, `topic` is the app's bundle ID and
+  `environment` is `production` or `sandbox` (`ApnsCredentialsParams.ENVIRONMENT_PRODUCTION`, `ENVIRONMENT_SANDBOX`;
+  unset, the API picks `production` for live keys and `sandbox` for test keys). The API refuses a key it can't read
+  (`422 invalid_apns_key`) and an iOS app's topic that isn't its bundle ID (`422 topic_mismatch`).
+- `FcmCredentialsParams.serviceAccountJson(…)` takes the service account file's text (`String`) or the parsed file
+  (`Map<String, Object>`), sent as given. The API refuses one it can't use (`422 invalid_service_account`).
+- `testCredentials` sends one silent check push with the stored key to your own test device. `validateOnly(true)`
+  (Firebase only; `400 validate_only_not_supported` for `apns`) checks the push without delivering it.
+- Providers (`PushProvider.APNS`, `PushProvider.FCM`), key statuses (`untested`, `valid`, `invalid`) and test results
+  are plain strings, so a value added later works too. Every model keeps fields this SDK release doesn't know
+  (`toMap()`).
+- An empty `appId`, `flowId`, `provider`, `token`, `keyId`, `teamId`, `topic`, `p8`, `projectId` or
+  `serviceAccountJson`, and `updateSending` with no setting (`settings`), throw `InvalidRequestException`
+  (`invalid_argument`, `getParam()` the wire name) before anything is sent. `updateSending` and `testCredentials`
+  send a random idempotency key, reused across retries.
+- The SDK never logs the `.p8` key, the service account or the device token, and never puts them in its own error
+  messages; `toString()` of the params leaves them out.
 
 ## Cart events from your server
 
@@ -664,7 +722,8 @@ System.out.println(clikgate.customerImports().get(job.getId()).getStatus());   /
 - **Flows:** `list` (every page) and `listPage` (with the period totals), `get`, `create`, `update`, `archive`,
   `check`, `publish`, `approve`, `reject`, `pause`, `resume`, `duplicate`, `versions`, `getVersion`,
   `restoreVersion`, `addPeople`, `addSegment`, `removePeople`, `removeEveryone`, `results`, `performance` (the flow
-  map: steps and arrows), `abTests`, `abTestBreakdown`, `pickAbTestWinner`, `breakdown` and `export` (CSV text).
+  map: steps and arrows), `abTests`, `abTestBreakdown`, `pickAbTestWinner`, `breakdown`, `export` (CSV text) and
+  `pushResults` (see [Push sent by Clikgate](#push-sent-by-clikgate)).
   `definition` and `canvas` are maps, sent and returned as given; the steps are built in the dashboard's flow editor.
 - **Website messages:** `list`, `listPage`, `get`, `create`, `update`, `archive`, `versions`, `checks`, `publish`,
   `approve`, `pause`, `end`, `duplicate`, `reject`, `pickWinner`, `results` and `abBreakdown`.

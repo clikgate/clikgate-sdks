@@ -15,6 +15,7 @@ import com.clikgate.model.FlowListItem;
 import com.clikgate.model.FlowPage;
 import com.clikgate.model.FlowPeopleResult;
 import com.clikgate.model.FlowPerformance;
+import com.clikgate.model.FlowPushResults;
 import com.clikgate.model.FlowResults;
 import com.clikgate.model.FlowVersion;
 import com.clikgate.model.FlowVersionList;
@@ -426,6 +427,34 @@ public final class Flows {
   /** {@link #results(String, FlowReportParams)} with per-call options. */
   public FlowResults results(String flowId, FlowReportParams params, RequestOptions options) {
     return new FlowResults(call(new ApiRequest("GET", path(flowId) + "/results", params.query()), options));
+  }
+
+  /**
+   * Delivery counts per push step of a flow (push messages Clikgate sent for you), with the failure reasons (scope
+   * {@code flows:read}).
+   *
+   * <pre>{@code
+   * FlowPushResults push = clikgate.flows().pushResults("flw_01J…");
+   * for (FlowPushStepResult step : push.getData()) System.out.println(step.getStepId() + " " + step.getDelivered());
+   * }</pre>
+   */
+  public FlowPushResults pushResults(String flowId) {
+    return pushResults(flowId, null, RequestOptions.NONE);
+  }
+
+  /** {@link #pushResults(String)} for one push step. */
+  public FlowPushResults pushResults(String flowId, @Nullable String stepId) {
+    return pushResults(flowId, stepId, RequestOptions.NONE);
+  }
+
+  /** {@link #pushResults(String, String)} with per-call options ({@code stepId} null for every push step). */
+  public FlowPushResults pushResults(String flowId, @Nullable String stepId, RequestOptions options) {
+    Map<String, Object> query = new LinkedHashMap<>();
+    String p = path(flowId) + "/push-results";
+    if (stepId != null && !stepId.isEmpty()) {
+      query.put("step_id", stepId);
+    }
+    return new FlowPushResults(call(new ApiRequest("GET", p, query), options));
   }
 
   /** The flow map with numbers: how many people reached each step and took each arrow. */

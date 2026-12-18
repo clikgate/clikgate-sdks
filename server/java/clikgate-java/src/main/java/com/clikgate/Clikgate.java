@@ -73,6 +73,7 @@ public final class Clikgate implements AutoCloseable {
   private final Installs installs;
   private final Installations installations;
   private final Carts carts;
+  private final Push push;
   private final Codes codes;
   private final ClickIds clickIds;
   private final ApiClient api;
@@ -188,6 +189,7 @@ public final class Clikgate implements AutoCloseable {
     this.installs = new Installs(core);
     this.installations = new Installations(core);
     this.carts = new Carts(core);
+    this.push = new Push(core);
     this.codes = new Codes(core);
     Core c = core;
     this.clickIds =
@@ -301,7 +303,7 @@ public final class Clikgate implements AutoCloseable {
    * {@code publish}, {@code approve}, {@code reject}, {@code pause}, {@code resume}, {@code duplicate},
    * {@code versions}, {@code getVersion}, {@code restoreVersion}, {@code addPeople}, {@code addSegment},
    * {@code removePeople}, {@code removeEveryone}, {@code results}, {@code performance}, {@code abTests},
-   * {@code abTestBreakdown}, {@code pickAbTestWinner}, {@code breakdown} and {@code export}.
+   * {@code abTestBreakdown}, {@code pickAbTestWinner}, {@code breakdown}, {@code export} and {@code pushResults}.
    */
   public Flows flows() {
     return flows;
@@ -343,6 +345,14 @@ public final class Clikgate implements AutoCloseable {
   /** Cart events from your server: {@code reportEvents}. */
   public Carts carts() {
     return carts;
+  }
+
+  /**
+   * Push sent by Clikgate: {@code getSendingStatus}, {@code updateSending}, {@code setApnsCredentials},
+   * {@code setFcmCredentials}, {@code listCredentials}, {@code deleteCredentials} and {@code testCredentials}.
+   */
+  public Push push() {
+    return push;
   }
 
   /** Offline codes: {@code redeem}. */

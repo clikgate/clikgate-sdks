@@ -10,7 +10,7 @@ import org.jspecify.annotations.Nullable;
  * typed with {@link #asReferral()}, {@link #asReferrer()}, {@link #asGoalEvent()}, {@link #asInstall()},
  * {@link #asPayment()}, {@link #asConversion()}, {@link #asDeviceChange()}, {@link #asAlreadyReferred()},
  * {@link #asCustomerStatusChange()}, {@link #asSegmentMembership()}, {@link #asFlowEntry()}, {@link #asFlowConversion()}
- * {@link #asFlowStepFailure()}, {@link #asFlowAction()} or {@link #asUninstallCheckRequest()}. Each one returns null when the event's
+ * {@link #asFlowStepFailure()}, {@link #asFlowAction()}, {@link #asUninstallCheckRequest()} or {@link #asPushCredential()}. Each one returns null when the event's
  * type belongs to another family (or {@code data.object} isn't an object), never a wrong object.
  *
  * <pre>{@code
@@ -199,6 +199,19 @@ public final class WebhookEvent extends WireObject {
       return null;
     }
     return typed(EventType.INSTALLATION_UNINSTALL_CHECK_REQUESTED, UninstallCheckRequest::new);
+  }
+
+  /**
+   * The app's push key of an {@code app.push_credentials_invalid} event: Apple or Firebase refused it ({@code status}
+   * {@code invalid}, {@code last_error}; never the key). The event's {@code provider_reason} and {@code http_status}
+   * stay in {@link #getData()}. Upload a new key with {@code push().setApnsCredentials} or {@code setFcmCredentials}.
+   * Null for any other event type.
+   */
+  public @Nullable PushCredential asPushCredential() {
+    if (!EventType.APP_PUSH_CREDENTIALS_INVALID.equals(getType())) {
+      return null;
+    }
+    return typed(EventType.APP_PUSH_CREDENTIALS_INVALID, PushCredential::new);
   }
 
   private <T> @Nullable T typed(String prefix, Function<Map<String, ?>, T> make) {
