@@ -725,6 +725,7 @@ final class MessageCheck
 
             return;
         }
+        $allowed = null === $pattern ? [] : $pattern['values'];
         foreach ($values ?? [] as $name => $item) {
             $valuePath = Documents::pointer(Documents::pointer($path, 'values'), $name);
             $scalar = \is_string($item) || \is_int($item) || $item instanceof Decimal || \is_bool($item);
@@ -732,7 +733,7 @@ final class MessageCheck
                 $this->add(Reasons::invalidAction($this->at($valuePath)));
                 continue;
             }
-            if ($this->enforce && !\in_array('*', $pattern['values'], true) && !\in_array($name, $pattern['values'], true)) {
+            if ($this->enforce && !\in_array('*', $allowed, true) && !\in_array($name, $allowed, true)) {
                 $this->add(Reasons::customValueNotAllowed($this->at($valuePath), $key, $name));
                 continue;
             }
