@@ -28,6 +28,7 @@ use Illuminate\Support\Facades\Facade;
  * @method static \Clikgate\CustomerImports customerImports()
  * @method static \Clikgate\Installations installations()
  * @method static \Clikgate\Carts carts()
+ * @method static \Clikgate\Push push()
  * @method static \Clikgate\ClickIds clickIds()
  * @method static void consentUsing(?callable $callback)
  * @method static \Clikgate\Generated\ApiClient api()

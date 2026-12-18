@@ -98,6 +98,8 @@ final class Clikgate
     public readonly Installations $installations;
     /** Cart events from your server: `reportEvents()`. */
     public readonly Carts $carts;
+    /** Push sent by Clikgate: `getSendingStatus()`, `updateSending()`, `setApnsCredentials()`, `setFcmCredentials()`, `listCredentials()`, `deleteCredentials()`, `testCredentials()`. */
+    public readonly Push $push;
     /** Click-ID helpers using this client's `clickIdParam` (or the organisation's, from config). */
     public readonly ClickIds $clickIds;
     /** Every API-key operation, generated from openapi.json ("advanced"). */
@@ -207,6 +209,7 @@ final class Clikgate
         $this->customerImports = new CustomerImports($this->core);
         $this->installations = new Installations($this->core);
         $this->carts = new Carts($this->core);
+        $this->push = new Push($this->core);
         $core = $this->core;
         $this->clickIds = new ClickIds(static function () use ($clickIdParam, $core): string {
             $fromConfig = $core->peekConfig()['click_id_param'] ?? null;

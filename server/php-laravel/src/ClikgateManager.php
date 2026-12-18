@@ -27,6 +27,7 @@ use Clikgate\Model\WebhookEvent;
 use Clikgate\Payments;
 use Clikgate\People;
 use Clikgate\Privacy;
+use Clikgate\Push;
 use Clikgate\QuestionAnswers;
 use Clikgate\Referrals;
 use Clikgate\Segments;
@@ -214,6 +215,12 @@ final class ClikgateManager
     public function carts(): Carts
     {
         return $this->client()->carts;
+    }
+
+    /** Push sent by Clikgate: `getSendingStatus()`, `updateSending()`, `setApnsCredentials()`, `setFcmCredentials()`, `listCredentials()`, `deleteCredentials()`, `testCredentials()`. */
+    public function push(): Push
+    {
+        return $this->client()->push;
     }
 
     public function clickIds(): ClickIds

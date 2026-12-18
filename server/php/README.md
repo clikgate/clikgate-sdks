@@ -271,7 +271,7 @@ if (EventType::GoalCompleted === $event->type) {
 ```
 
 - Pass the **raw** body. Deliveries are at-least-once: dedupe on `$event->id`.
-- `$event` is a `Clikgate\Model\WebhookEvent` (`->id`, `->type`, `->apiVersion`, `->createdAt`, `->organizationId`, `->livemode`, `->data`). The typed accessors `asReferral()`, `asReferrer()`, `asGoalEvent()`, `asInstall()`, `asPayment()`, `asConversion()`, `asDeviceChange()` (`person.device_changed`), `asAlreadyReferred()` (`referral.already_referred`: the attempt's IDs and the `winningReferralId` and `winningProgramId` that got the credit), `asCustomerStatusChange()` (`customer.status_changed`), `asSegmentMembership()` (`segment.entered`, `segment.left`), `asFlowEntry()` (`flow.entered`, `flow.exited`), `asFlowConversion()` (`flow.converted`), `asFlowStepFailure()` (`flow.step_failed`), `asFlowAction()` (`flow.action`) and `asUninstallCheckRequest()` (`installation.uninstall_check_requested`, see [Uninstalls reported by your server](#uninstalls-reported-by-your-server)) return the model for their family of events (`referral.*`, …) and `null` for any other event. `Clikgate\Enum\EventType` holds every event type as a string constant, so compare `$event->type` with it directly. Array access keeps working: `$event['type']`, `$event['data']['object']`.
+- `$event` is a `Clikgate\Model\WebhookEvent` (`->id`, `->type`, `->apiVersion`, `->createdAt`, `->organizationId`, `->livemode`, `->data`). The typed accessors `asReferral()`, `asReferrer()`, `asGoalEvent()`, `asInstall()`, `asPayment()`, `asConversion()`, `asDeviceChange()` (`person.device_changed`), `asAlreadyReferred()` (`referral.already_referred`: the attempt's IDs and the `winningReferralId` and `winningProgramId` that got the credit), `asCustomerStatusChange()` (`customer.status_changed`), `asSegmentMembership()` (`segment.entered`, `segment.left`), `asFlowEntry()` (`flow.entered`, `flow.exited`), `asFlowConversion()` (`flow.converted`), `asFlowStepFailure()` (`flow.step_failed`), `asFlowAction()` (`flow.action`), `asUninstallCheckRequest()` (`installation.uninstall_check_requested`, see [Uninstalls reported by your server](#uninstalls-reported-by-your-server)) and `asPushCredential()` (`app.push_credentials_invalid`, see [Push sent by Clikgate](#push-sent-by-clikgate)) return the model for their family of events (`referral.*`, …) and `null` for any other event. `Clikgate\Enum\EventType` holds every event type as a string constant, so compare `$event->type` with it directly. Array access keeps working: `$event['type']`, `$event['data']['object']`.
 - Use `Webhooks::verifyAny($body, $header, [$newSecret, $oldSecret])` while you rotate your own secrets.
 
 ## Private mode
@@ -384,6 +384,64 @@ $tracking = $clikgate->installations->getUninstallTracking($appId);   // routes,
 - No items, an empty `installationId` or `appId` (`invalid_argument`, with `getIndex()` for items) and more than 500
   items (`too_many_items`) throw `InvalidRequestException` before anything is sent. The SDK never logs installation IDs
   or puts them in its errors.
+
+## Push sent by Clikgate
+
+Let Clikgate send your app's flow push messages: upload the app's Apple push key (APNs `.p8`) or Firebase service
+account once, then turn sending on. The same keys serve Clikgate's uninstall checks (`clikgatePush` in
+`updateUninstallTracking()`); `updateSending()` is the separate switch for flow push messages, off until you turn it
+on. The keys are encrypted at rest and never returned: a `PushCredential` says which key is stored and whether it
+works.
+
+```php
+use Clikgate\Enum\PushProvider;
+
+// Upload the keys (a key is replaced, never added twice)
+$clikgate->push->setApnsCredentials($appId, ['keyId' => 'ABC123DEFG', 'teamId' => 'DEF123GHIJ', 'topic' => 'com.shop.app', 'p8' => $p8]);
+$clikgate->push->setFcmCredentials($appId, ['projectId' => 'shop-prod', 'serviceAccountJson' => file_get_contents($serviceAccountFile)]);
+
+// Check a key with your own test device, then turn sending on
+$test = $clikgate->push->testCredentials($appId, ['provider' => PushProvider::Fcm, 'token' => $testDeviceToken]);
+echo $test->result;   // accepted, unregistered, bad_token, auth_error, rate_limited or error
+$clikgate->push->updateSending($appId, ['clikgateSends' => true]);
+
+$status = $clikgate->push->getSendingStatus($appId);   // clikgateSends, credentials, canTurnOn, devicesWithToken, last7Days
+foreach ($clikgate->push->listCredentials($appId)->data as $key) { echo $key->provider, ' ', $key->status, "\n"; }
+$clikgate->push->deleteCredentials($appId, PushProvider::Apns);
+
+// Delivery counts per push step of a flow (stepId narrows it to one step)
+foreach ($clikgate->flows->pushResults('flw_01J…')->data as $step) {
+    echo $step->stepId, ': ', $step->delivered, ' delivered, ', $step->failed, ' failed', "\n";   // failedByReason
+}
+
+// Apple or Firebase refused a stored key (app.push_credentials_invalid): upload a new one
+$credential = $event->asPushCredential();   // status invalid, lastError; provider_reason and http_status stay in $event->data
+```
+
+- `setApnsCredentials($appId, ['keyId' => …, 'teamId' => …, 'topic' => …, 'p8' => …, 'environment' => …])`: `keyId`
+  and `teamId` are Apple's 10-character IDs, `topic` the app's bundle ID, `p8` the private key text and
+  `environment` `production` or `sandbox` (unset: the API picks `production` for live keys and `sandbox` for test
+  keys). The API refuses a key it can't read (`invalid_apns_key`) and an iOS app's topic that isn't its bundle ID
+  (`topic_mismatch`).
+- `setFcmCredentials($appId, ['projectId' => …, 'serviceAccountJson' => …])`: the service account file from the
+  Firebase console, as its text (a string) or parsed (an array), sent as given. The API refuses one it can't use
+  (`invalid_service_account`).
+- `updateSending($appId, ['clikgateSends' => true])` changes only the settings you give and returns the stored
+  `PushSendingSettings`. Turning it on needs a stored key that isn't marked invalid (otherwise
+  `push_credentials_missing`); turning it off keeps the keys, and device tokens are deleted 30 days after both
+  switches are off (`tokensDeleteAt` in the status).
+- `testCredentials($appId, ['provider' => …, 'token' => …, 'validateOnly' => …])` sends one silent check push with the
+  stored key to a device push token of your own test device and returns Apple's or Firebase's answer
+  (`PushTestResult`: `result`, `httpStatus`, `providerReason`, `latencyMs`). `validateOnly` (Firebase only; refused
+  for `apns` with `validate_only_not_supported`) asks Firebase to check the push without delivering it.
+- `deleteCredentials($appId, $provider)` removes one provider's key (`PushProvider::Apns` or `PushProvider::Fcm`) and
+  returns nothing. Providers, statuses and results are plain strings, so a value added later works.
+- `getSendingStatus` needs the `apps:read` scope; `updateSending` and the credential methods need `apps:manage`;
+  `flows->pushResults()` needs `flows:read`.
+- An empty `appId`, `flowId`, `provider` or `token`, an empty `keyId`, `teamId`, `topic`, `p8`, `projectId` or
+  `serviceAccountJson`, no setting in `updateSending` and a `clikgateSends` that isn't a boolean throw
+  `InvalidRequestException` (`invalid_argument`, `getParam()` the wire name) before anything is sent. The `p8` key,
+  the service account and device tokens are never logged or put in the SDK's errors.
 
 ## Cart events from your server
 

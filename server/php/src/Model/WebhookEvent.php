@@ -180,6 +180,19 @@ final class WebhookEvent extends Model
     }
 
     /**
+     * `app.push_credentials_invalid`: Apple or Firebase refused the app's stored push key. The key's
+     * `PushCredential` (`status` `invalid`, `lastError`; never the key); the event's `provider_reason` and
+     * `http_status` stay in `data`. Else null. Upload a new key with `push->setApnsCredentials()` or
+     * `setFcmCredentials()`.
+     */
+    public function asPushCredential(): ?PushCredential
+    {
+        $o = $this->exactObject([EventType::AppPushCredentialsInvalid]);
+
+        return null === $o ? null : new PushCredential($o);
+    }
+
+    /**
      * @param list<string> $types
      *
      * @return array<string, mixed>|null

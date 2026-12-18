@@ -588,6 +588,7 @@ function runCase(string $base, array $c): array
                         'flow_step_failure' => $event->asFlowStepFailure(),
                         'flow_action' => $event->asFlowAction(),
                         'uninstall_check_request' => $event->asUninstallCheckRequest(),
+                        'push_credential' => $event->asPushCredential(),
                     };
                 })(),
                 'webhooks.event_types' => (static function (): array {
@@ -603,6 +604,18 @@ function runCase(string $base, array $c): array
                 'installations.get_check_request' => $client->installations->getCheckRequest((string) $a['request_id']),
                 'installations.get_uninstall_tracking' => $client->installations->getUninstallTracking((string) $a['app_id'], $ro),
                 'installations.update_uninstall_tracking' => $client->installations->updateUninstallTracking((string) $a['app_id'], nn(['enabled' => $a['enabled'] ?? null, 'serverReports' => $a['server_reports'] ?? null, 'serverCheckRequests' => $a['server_check_requests'] ?? null, 'clikgatePush' => $a['clikgate_push'] ?? null]), $ro),
+                'push.get_sending_status' => $client->push->getSendingStatus((string) $a['app_id'], $ro),
+                'push.update_sending' => $client->push->updateSending((string) $a['app_id'], nn(['clikgateSends' => $a['clikgate_sends'] ?? null]), $ro),
+                'push.set_apns_credentials' => $client->push->setApnsCredentials((string) $a['app_id'], nn(['keyId' => $a['key_id'] ?? null, 'teamId' => $a['team_id'] ?? null, 'topic' => $a['topic'] ?? null, 'p8' => $a['p8'] ?? null, 'environment' => $a['environment'] ?? null]), $ro),
+                'push.set_fcm_credentials' => $client->push->setFcmCredentials((string) $a['app_id'], nn(['projectId' => $a['project_id'] ?? null, 'serviceAccountJson' => $a['service_account_json'] ?? null]), $ro),
+                'push.list_credentials' => $client->push->listCredentials((string) $a['app_id'], $ro),
+                'push.delete_credentials' => (static function () use ($client, $a, $ro) {
+                    $client->push->deleteCredentials((string) $a['app_id'], (string) $a['provider'], $ro);
+
+                    return null;
+                })(),
+                'push.test_credentials' => $client->push->testCredentials((string) $a['app_id'], nn(['provider' => $a['provider'] ?? null, 'token' => $a['token'] ?? null, 'validateOnly' => $a['validate_only'] ?? null]), $ro),
+                'flows.push_results' => $client->flows->pushResults((string) $a['flow_id'], nn(['stepId' => $a['step_id'] ?? null]), $ro),
                 'installations.push_result_from_apns' => ['value' => \Clikgate\Installations::pushResultFromApns((int) $a['status'], $a['body'] ?? null)],
                 'installations.push_result_from_fcm' => ['value' => \Clikgate\Installations::pushResultFromFcm($a['error'] ?? null)],
                 'carts.report_events' => $client->carts->reportEvents(nn([

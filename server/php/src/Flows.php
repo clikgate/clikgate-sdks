@@ -16,6 +16,7 @@ use Clikgate\Model\FlowListItem;
 use Clikgate\Model\FlowPage;
 use Clikgate\Model\FlowPeopleResult;
 use Clikgate\Model\FlowPerformance;
+use Clikgate\Model\FlowPushResults;
 use Clikgate\Model\FlowResults;
 use Clikgate\Model\FlowVersion;
 use Clikgate\Model\FlowVersionList;
@@ -413,6 +414,28 @@ final class Flows
         $query = ['category' => Requester::requireId($category, 'category')] + self::periodQuery($options, false);
 
         return new FlowBreakdown($this->send(new ApiRequest('GET', $path, $query), $requestOptions));
+    }
+
+    /**
+     * Delivery counts per push step of the flow, for push messages Clikgate sent (`delivered`, `failed`, `pending`,
+     * `opened` and `failedByReason`), newest data included. `stepId` narrows it to one step.
+     *
+     * ```php
+     * foreach ($clikgate->flows->pushResults('flw_01J…')->data as $step) {
+     *     echo $step->stepId, ': ', $step->delivered, ' delivered, ', $step->failed, ' failed';
+     * }
+     * ```
+     *
+     * @param array{stepId?: ?string} $options
+     * @param array<string, mixed>    $requestOptions
+     */
+    public function pushResults(string $flowId, array $options = [], array $requestOptions = []): FlowPushResults
+    {
+        $path = self::path($flowId) . '/push-results';
+        $stepId = $options['stepId'] ?? null;
+        $query = null === $stepId ? [] : ['step_id' => Requester::requireId($stepId, 'step_id')];
+
+        return new FlowPushResults($this->send(new ApiRequest('GET', $path, $query), $requestOptions));
     }
 
     /**
