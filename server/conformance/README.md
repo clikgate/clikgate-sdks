@@ -1,11 +1,11 @@
 # Server SDK conformance suite
 
 Language-neutral cases (`cases/*.json`) and a local mock server that **judges** them. Every server
-SDK (Node, Python, PHP, Java, .NET) has a thin runner that executes the cases' steps with its own
+SDK (Node, Python, PHP, Java, .NET, Go) has a thin runner that executes the cases' steps with its own
 client and reports what happened. The mock server compares the result with the expectations, so the
 matching rules live in one place (`mock-server/judge.mjs`).
 
-**A case that passes in one SDK must pass in all five.** The only exceptions are cases with a
+**A case that passes in one SDK must pass in all six.** The only exceptions are cases with a
 `languages` list. Those cover language-specific money types (SPEC section 8).
 
 ```
@@ -45,6 +45,7 @@ CLIKGATE_CONFORMANCE_SUITES=flows_web_messages,webhook_events <runner>  # serve 
 
 The Node runner is `server/node/test/conformance/runner.ts` (`npm run test:conformance`). Use it as
 the reference when writing another runner.
+The Go runner is `server/go/internal/conformance` (`go run ./internal/conformance` from `server/go`).
 
 ---
 
@@ -57,7 +58,7 @@ A runner MUST:
    - Read stdout until a line `CLIKGATE_MOCK_READY {"port":<n>,"cases":<total>}` appears.
    - The base URL is `http://127.0.0.1:<n>`.
    - Node 18+ must be on the PATH. CI installs it in every language job.
-3. **List the cases.** `GET /__control/cases?language=<lang>` → `{"cases": [RunnerCase, …]}`. `<lang>` is `node`, `python`, `php`, `java` or `dotnet`. The list already excludes cases whose `languages` doesn't include `<lang>`.
+3. **List the cases.** `GET /__control/cases?language=<lang>` → `{"cases": [RunnerCase, …]}`. `<lang>` is `node`, `python`, `php`, `java`, `dotnet` or `go`. The list already excludes cases whose `languages` doesn't include `<lang>`.
 4. **For each case, in order:**
    1. `POST /__control/start` with `{"case_id": "<id>"}`. This resets the mock, loads the case's scripted responses and returns the RunnerCase again.
    2. **Construct a client** from `client` (below) with the test seams (SPEC section 18).
@@ -115,13 +116,13 @@ The mock serves one case at a time. Run cases **sequentially**.
 
 Step `args` are JSON. These single-key objects stand for native values:
 
-| Encoding | Node | Python | PHP | Java | .NET |
-|---|---|---|---|---|---|
-| `{"$decimal": "1500.50"}` | the string | `Decimal("1500.50")` | the string | `new BigDecimal("1500.50")` | `decimal.Parse("1500.50", NumberStyles.Float, CultureInfo.InvariantCulture)` |
-| `{"$float": 0.1}` (also `"NaN"`, `"Infinity"`) | `number` | `float` | `float` | n/a | n/a |
-| `{"$bigint": "9007199254740993"}` | `BigInt` | `int` | `int` (64-bit) | `long` | n/a |
-| `{"$datetime": "2026-10-23T09:12:00Z"}` | `Date` | aware `datetime` (UTC) | `DateTimeImmutable` | `Instant` / `OffsetDateTime` | `DateTimeOffset` |
-| `{"$bytes_base64": "…"}` | `Buffer` | `bytes` | binary string | `byte[]` | `byte[]` |
+| Encoding | Node | Python | PHP | Java | .NET | Go |
+|---|---|---|---|---|---|---|
+| `{"$decimal": "1500.50"}` | the string | `Decimal("1500.50")` | the string | `new BigDecimal("1500.50")` | `decimal.Parse("1500.50", NumberStyles.Float, CultureInfo.InvariantCulture)` | the string (`clikgate.Money`) |
+| `{"$float": 0.1}` (also `"NaN"`, `"Infinity"`) | `number` | `float` | `float` | n/a | n/a | n/a |
+| `{"$bigint": "9007199254740993"}` | `BigInt` | `int` | `int` (64-bit) | `long` | n/a | `*big.Int` |
+| `{"$datetime": "2026-10-23T09:12:00Z"}` | `Date` | aware `datetime` (UTC) | `DateTimeImmutable` | `Instant` / `OffsetDateTime` | `DateTimeOffset` | `time.Time` (passed as `clikgate.Time(t)`) |
+| `{"$bytes_base64": "…"}` | `Buffer` | `bytes` | binary string | `byte[]` | `byte[]` | `[]byte` |
 
 - **Gateway responses** (`payments.*` `response`) are passed as your helper's input type with numbers unchanged: a JSON `1500.25` must reach the helper as that exact decimal (SPEC 22.5).
 - **Plain JSON values:**

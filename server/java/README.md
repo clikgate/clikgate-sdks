@@ -13,11 +13,11 @@ It supports Java 8+ (bytecode 52, for banks still on Java 8) and has one runtime
 <dependency>
   <groupId>com.clikgate</groupId>
   <artifactId>clikgate-java</artifactId>
-  <version>2.2.0</version>
+  <version>2.4.0</version>
 </dependency>
 ```
 
-Gradle: `implementation("com.clikgate:clikgate-java:2.2.0")`.
+Gradle: `implementation("com.clikgate:clikgate-java:2.4.0")`.
 
 ```java
 Clikgate clikgate = Clikgate.fromEnv();   // reads CLIKGATE_API_KEY (cg_live_… or cg_test_…)
@@ -128,6 +128,18 @@ clikgate.goal("account_opened", Goal.builder().clickId(app.getClickId()).referen
 - **By hand:** `clikgate.clickIds().fromRequest(url, request::getHeader)` and `clikgate.clickIds().persist(response::addHeader, clickId, CookieOptions.defaults())`.
 - **From payment payloads** (Paystack, Flutterwave, Shopify, WooCommerce): `clikgate.clickIds().fromPaymentMetadata(json)`.
 
+### Consent before the cookie
+
+A website visit without consent never gets credit for a sale, so the SDK uses the `_cg_<param>` cookie only when the visitor allowed attribution or doesn't need to. By default the cookie is used when the web script marked it (`_cg_ok=1`, written when it keeps a click ID with consent), or when the visitor's country (from `CF-IPCountry`, `CloudFront-Viewer-Country` or `X-Vercel-IP-Country`) is unknown or outside the EEA, the UK and Switzerland. A click ID in the query string or the `Clikgate-Click-Id` header is always available.
+
+If you run your own consent banner, or your organisation requires consent everywhere, tell the SDK:
+
+```java
+new ClikgateFilter(clikgate).consent(request -> myBanner.allowsMarketing(request)); // per request
+String clickId = clikgate.clickIds().fromRequest(url, request::getHeader, allowed);   // true, false, or null for the default
+clikgate.clickIds().persist(response::addHeader, clickId, CookieOptions.defaults(), true); // also writes _cg_ok=1
+```
+
 ## Keep the click ID longer (Safari)
 
 Safari, and every browser on iPhone, keeps a click ID saved by a script for up to 7 days (sometimes less). When your server saves it, it lasts as long as you choose, up to the browser's limit.
@@ -164,7 +176,7 @@ SecurityFilterChain security(HttpSecurity http) throws Exception {
 }
 ```
 
-- **Same server only.** The route must be served by the same host as the website (same scheme, host and port), because the cookie is first-party. It accepts only a same-origin `POST` (`Sec-Fetch-Site: same-origin`, else an `Origin` equal to the host), a JSON body of at most 1 KB with the same valid click ID in `click_id` and `page_click_id`, and answers `204` with `Cache-Control: no-store, private` (`400`, `403` or `405` otherwise, always empty). It never redirects and never echoes or logs what it receives.
+- **Same server only.** The route must be served by the same host as the website (same scheme, host and port), because the cookie is first-party. It accepts only a same-origin `POST` (`Sec-Fetch-Site: same-origin`, else an `Origin` equal to the host), a JSON body of at most 1 KB with the same valid click ID in `click_id` and `page_click_id` and the web script's consent statement `"attribution": "allowed"` (then it also sets `_cg_ok=1`; without it, from an older script, the visitor's country decides, as for the cookie), and answers `204` with `Cache-Control: no-store, private` (`400`, `403` or `405` otherwise, always empty). It never redirects and never echoes or logs what it receives.
 - **The cookie name comes from your configuration** (`clickIdParam`, else `cgid`), never from the request. `days` is 1 to 400 (default 30); `Secure` is on unless you turn it off.
 - **The cookie is readable by the page on purpose** (not `HttpOnly`): the web script needs to read it. It only holds the click ID.
 - **Elsewhere:** `clikgate.clickIds().keepRoute(options).respond(method, request::getHeader, body)` returns the status and headers to send (read at most `KeepRoute.MAX_BODY + 1` bytes of the body).

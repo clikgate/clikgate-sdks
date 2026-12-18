@@ -4,14 +4,14 @@ This repository holds the **server SDKs + AI guides**. The setup command (`npx @
 
 | Part | Directory | Package |
 |---|---|---|
-| Server SDKs | [`server/`](server/) | `@clikgate/node`, `clikgate` (PyPI), `clikgate/clikgate-php` + `clikgate/clikgate-laravel`, `com.clikgate:clikgate-java` (+ Servlet filters, Spring Boot starter), `Clikgate` + `Clikgate.AspNetCore` (NuGet) |
+| Server SDKs | [`server/`](server/) | `@clikgate/node`, `clikgate` (PyPI), `clikgate/clikgate-php` + `clikgate/clikgate-laravel`, `com.clikgate:clikgate-java` (+ Servlet filters, Spring Boot starter), `Clikgate` + `Clikgate.AspNetCore` (NuGet), `github.com/clikgate/clikgate-go` |
 | AI guides | [`ai-guides/`](ai-guides/) | the `clikgate-setup` skill, published to `clikgate/clikgate-skills` |
 
 Licence: [MIT](LICENSE).
 
 ## Server SDKs
 
-- `server/SPEC.md`: the contract shared by all five server SDKs.
+- `server/SPEC.md`: the contract shared by all six server SDKs.
 - `server/conformance/`: cross-language cases and the mock server.
 - `server/codegen/`: the generated `api.*` layer (OpenAPI Generator, custom templates).
 - `server/signing/`: message signing. `SPEC.md` (the specification), `@clikgate/signing` (the reference implementation, the standalone Clikgate Signing Service and the browser key module), and the vectors in `server/conformance/vectors/signing/`.
@@ -19,7 +19,8 @@ Licence: [MIT](LICENSE).
 - `server/python/`: `clikgate`. Install it with `pip install clikgate`, plus the extras `[django]`, `[flask]` and `[fastapi]`.
 - `server/php/` and `server/php-laravel/`: install them with `composer require clikgate/clikgate-php` or `composer require clikgate/clikgate-laravel`. Both are split into their own repositories on release.
 - `server/dotnet/`: install with `dotnet add package Clikgate` and `dotnet add package Clikgate.AspNetCore`.
-- `server/java/` and `server/java-spring-boot-starter/`: `com.clikgate:clikgate-java:2.2.0` (Java 8+), and `com.clikgate:clikgate-spring-boot-starter:2.2.0` (Spring Boot 4).
+- `server/java/` and `server/java-spring-boot-starter/`: `com.clikgate:clikgate-java:2.4.0` (Java 8+), and `com.clikgate:clikgate-spring-boot-starter:2.4.0` (Spring Boot 4).
+- `server/go/`: `github.com/clikgate/clikgate-go` (Go 1.22+, standard library only). Install it with `go get github.com/clikgate/clikgate-go`. It is copied to its own repository on release.
 
 CI:
 
@@ -28,10 +29,11 @@ CI:
 - `server-php.yml` / `server-php-release.yml`: PHP 8.1-8.5 and Laravel 12-13; split repositories for Packagist.
 - `server-java.yml` / `server-java-release.yml`: Java 8-27; Maven Central with GPG signatures.
 - `server-dotnet.yml` / `server-dotnet-release.yml`: .NET 8 and 10, and .NET Framework 4.7.2; NuGet trusted publishing.
+- `server-go.yml` / `server-go-release.yml`: Go 1.22 and the two newest Go releases, plus the middleware under chi and gorilla/mux; the module is copied to `clikgate/clikgate-go` and tagged there.
 - `server-codegen.yml`: the drift check for every generated layer.
 - `server-signing.yml`: the signing core on Node 18-26, its vectors and the browser key module.
 
-The five SDK workflows run on Linux and Windows with the conformance suite, and every release attaches a CycloneDX SBOM.
+The six SDK workflows run on Linux and Windows with the conformance suite, and every release attaches a CycloneDX SBOM.
 
 ## Setup command (moved)
 

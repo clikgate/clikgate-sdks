@@ -52,7 +52,7 @@ final class ClikgateServiceProvider extends ServiceProvider
         $router->aliasMiddleware('clikgate', CaptureClickId::class);
         // The web script reads the click-ID cookie, so Laravel must not encrypt it
         $param = $this->config()['click_id_param'] ?? null;
-        EncryptCookies::except(array_values(array_unique(['_cg_cgid', '_cg_' . (\is_string($param) && '' !== $param ? $param : 'cgid'), ClickIds::MARKER])));
+        EncryptCookies::except(array_values(array_unique(['_cg_cgid', '_cg_' . (\is_string($param) && '' !== $param ? $param : 'cgid'), ClickIds::MARKER, ClickIds::CONSENT_MARKER])));
         // Route::clikgateKeep('/cg/keep'): the /cg/keep route for the web script's data-server-endpoint (SPEC 13.1).
         // Every method reaches the handler (it answers 405 itself, with Cache-Control); CSRF is skipped for this
         // route only, because the handler checks Sec-Fetch-Site / Origin and accepts nothing but a click ID.
@@ -82,7 +82,7 @@ final class ClikgateServiceProvider extends ServiceProvider
                 return $value;
             }
 
-            return app(Client::class)->clickIds->fromRequest($this);
+            return app(Client::class)->clickIds->fromRequest($this, ['consent' => CaptureClickId::consentFor($this, app())]);
         });
         // The app's Clikgate-Installation header (for identifyUser, after your own sign-in check): null when missing or invalid
         Request::macro('clikgateInstallation', function (): ?Installation {

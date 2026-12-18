@@ -264,7 +264,7 @@ Constants: `Clikgate.GoalStatus` (`COUNTED`, `WAITING`, `REFUSED`); `Clikgate.Pr
 
 ## Server
 
-### Node.js: `@clikgate/node` 2.2.0
+### Node.js: `@clikgate/node` 2.4.0
 
 `import { Clikgate, webhooks } from '@clikgate/node';` Add-ons: `@clikgate/node/express` (`clikgateMiddleware`), `@clikgate/node/fastify` (`clikgatePlugin`), `@clikgate/node/next` (`applyClikgate`, `createClikgateProxy`, `clikgateProxy`, `clikgateMiddleware`, `getClickId`, `keepRoute`, `getInstallation`).
 
@@ -418,4 +418,317 @@ Webhooks: `webhooks.verify(rawBody, signatureHeader, secret, { tolerance? })` an
 
 Enums (constants and types, `import { GoalKind, GoalStatus, Provider } from '@clikgate/node';`): `GoalKind` (`GoalKind.Standard`, `GoalKind.Payment`); `GoalStatus` (`GoalStatus.Counted`, `GoalStatus.Waiting`, `GoalStatus.Refused`, `GoalStatus.Received`); `Provider` (`Provider.Paystack`, `Provider.Flutterwave`, `Provider.Monnify`, …, `Provider.Custom`); `ExportColumn` (`ExportColumn.CustomerId`, `ExportColumn.Status`, `ExportColumn.FirstChannel`, …, `ExportColumn.LastActivityAt`). `Provider` lists every gateway; a provider key string works too.
 
-Python (`clikgate`), PHP (`clikgate/clikgate-php`), Java (`com.clikgate:clikgate-java`) and .NET (`Clikgate`) are **not available yet**. Use the HTTP API in [server-sdks.md](server-sdks.md).
+### Go: `github.com/clikgate/clikgate-go` 1.2.0
+
+`import "github.com/clikgate/clikgate-go"` (package `clikgate`). Methods that call the API take a `context.Context` first and return `(result, error)`. `client.Goal` returns an error too: see [server-sdks.md](server-sdks.md).
+
+```go
+type Client struct {
+  Goals *GoalsService
+  Conversions *ConversionsService
+  Payments *PaymentsService
+  Links *LinksService
+  Clicks *ClicksService
+  ClickIDs *ClickIDsService
+  KnownCustomers *KnownCustomersService
+  Referrals *ReferralsService
+  Privacy *PrivacyService
+  People *PeopleService
+  Installs *InstallsService
+  Codes *CodesService
+  Customers *CustomersService
+  Segments *SegmentsService
+  QuestionAnswers *QuestionAnswersService
+  Flows *FlowsService
+  WebsiteMessages *WebsiteMessagesService
+  DiscountCodeLists *DiscountCodeListsService
+  CustomerImports *CustomerImportsService
+  Webhooks *WebhooksService
+  API *api.Client
+  Signing *signing.Signing
+}
+
+// client
+func (*Client) Mode() string
+func (*Client) Config(ctx context.Context) *ServerSDKConfig
+func (*Client) Goal(ctx context.Context, key string, opts GoalOptions) error
+func (*Client) IdentifyUser(ctx context.Context, opts IdentifyOptions, reqOpts ...RequestOption) (*PersonIdentified, error)
+func (*Client) CreateIdentityToken(customerID string, opts IdentityTokenOptions) (string, error)
+func (*Client) Flush(ctx context.Context) error
+func (*Client) Close(ctx context.Context) error
+
+// client.Goals
+func (*GoalsService) Send(ctx context.Context, key string, opts GoalOptions, reqOpts ...RequestOption) (*GoalEvent, error)
+func (*GoalsService) SendBatch(ctx context.Context, events []BatchEvent, reqOpts ...RequestOption) (*GoalBatchResult, error)
+func (*GoalsService) Reverse(ctx context.Context, key, reference string, opts ReverseOptions, reqOpts ...RequestOption) (*GoalEvent, error)
+
+// client.Conversions
+func (*ConversionsService) Create(ctx context.Context, params Params, reqOpts ...RequestOption) (*Conversion, error)
+func (*ConversionsService) Reverse(ctx context.Context, id string, params Params, reqOpts ...RequestOption) (*Conversion, error)
+
+// client.Payments
+func (*PaymentsService) Confirm(ctx context.Context, params PaymentConfirmParams, reqOpts ...RequestOption) (*PaymentConfirmation, error)
+func (*PaymentsService) FromPaystack(ctx context.Context, response any, opts PaymentHelperOptions, reqOpts ...RequestOption) (*PaymentConfirmation, error)
+func (*PaymentsService) FromFlutterwave(ctx context.Context, response any, opts PaymentHelperOptions, reqOpts ...RequestOption) (*PaymentConfirmation, error)
+func (*PaymentsService) FromMonnify(ctx context.Context, response any, opts PaymentHelperOptions, reqOpts ...RequestOption) (*PaymentConfirmation, error)
+func (*PaymentsService) FromStripe(ctx context.Context, object any, opts PaymentHelperOptions, reqOpts ...RequestOption) (*PaymentConfirmation, error)
+func (*PaymentsService) BuildFromPaystack(response any, opts PaymentHelperOptions) Params
+func (*PaymentsService) BuildFromFlutterwave(response any, opts PaymentHelperOptions) Params
+func (*PaymentsService) BuildFromMonnify(response any, opts PaymentHelperOptions) Params
+func (*PaymentsService) BuildFromStripe(object any, opts PaymentHelperOptions) Params
+
+// client.Links
+func (*LinksService) Create(ctx context.Context, params Params, reqOpts ...RequestOption) (*Link, error)
+func (*LinksService) Get(ctx context.Context, id string, reqOpts ...RequestOption) (*Link, error)
+func (*LinksService) Update(ctx context.Context, id string, params Params, reqOpts ...RequestOption) (*LinkUpdateResult, error)
+func (*LinksService) ListPage(ctx context.Context, params Params, reqOpts ...RequestOption) (*LinkPage, error)
+func (*LinksService) List(params Params, reqOpts ...RequestOption) *Iter[*Link]
+func (*LinksService) Archive(ctx context.Context, id string, reqOpts ...RequestOption) (*Link, error)
+func (*LinksService) GetByReference(ctx context.Context, reference string, reqOpts ...RequestOption) (*Link, error)
+func (*LinksService) Pause(ctx context.Context, id string, reqOpts ...RequestOption) (*Link, error)
+func (*LinksService) Resume(ctx context.Context, id string, reqOpts ...RequestOption) (*Link, error)
+func (*LinksService) QR(ctx context.Context, id string, opts QROptions, reqOpts ...RequestOption) (*QRCode, error)
+
+// client.Clicks
+func (*ClicksService) Get(ctx context.Context, clickID string, reqOpts ...RequestOption) (*Click, error)
+
+// client.ClickIDs
+func (*ClickIDsService) IsValid(id any) bool
+func (*ClickIDsService) ParamName() string
+func (*ClickIDsService) CookieName() string
+func (*ClickIDsService) FromRequest(r *http.Request) string
+func (*ClickIDsService) FromRequestWithConsent(r *http.Request, consent *bool) string
+func (*ClickIDsService) CookieHeader(id string, opts CookieOptions) (string, error)
+func (*ClickIDsService) Persist(w http.ResponseWriter, r *http.Request, id string, opts CookieOptions) error
+func (*ClickIDsService) PersistWithConsent(w http.ResponseWriter, r *http.Request, id string, opts CookieOptions, consent *bool) (bool, error)
+func (*ClickIDsService) FromPaymentMetadata(payload any) string
+func (*ClickIDsService) Context(r *http.Request) VisitorContext
+func (*ClickIDsService) ContextWithConsent(r *http.Request, consent *bool) VisitorContext
+func (*ClickIDsService) KeepHandler(opts KeepOptions) (http.Handler, error)
+
+// client.KnownCustomers
+func (*KnownCustomersService) Import(ctx context.Context, customers []KnownCustomer, reqOpts ...RequestOption) (*KnownCustomersImportResult, error)
+func (*KnownCustomersService) Remove(ctx context.Context, customerID string, reqOpts ...RequestOption) (*KnownCustomerRemoved, error)
+
+// client.Referrals
+func (*ReferralsService) GetOrCreateReferrer(ctx context.Context, programID string, params GetOrCreateReferrerParams, reqOpts ...RequestOption) (*Referrer, error)
+func (*ReferralsService) GetOrCreateDefaultReferrer(ctx context.Context, params GetOrCreateReferrerParams, reqOpts ...RequestOption) (*Referrer, error)
+func (*ReferralsService) GetReferrer(ctx context.Context, referrerID string, reqOpts ...RequestOption) (*Referrer, error)
+func (*ReferralsService) FindReferrer(ctx context.Context, programID string, lookup FindReferrerParams, reqOpts ...RequestOption) (*Referrer, error)
+func (*ReferralsService) Get(ctx context.Context, referralID string, reqOpts ...RequestOption) (*Referral, error)
+func (*ReferralsService) ListPage(ctx context.Context, params ReferralListParams, reqOpts ...RequestOption) (*ListPage[*Referral], error)
+func (*ReferralsService) List(params ReferralListParams, reqOpts ...RequestOption) *Iter[*Referral]
+func (*ReferralsService) Qualify(ctx context.Context, referralID, reason string, reqOpts ...RequestOption) (*Referral, error)
+func (*ReferralsService) Disqualify(ctx context.Context, referralID, reason string, reqOpts ...RequestOption) (*Referral, error)
+func (*ReferralsService) CompleteStep(ctx context.Context, referralID string, params CompleteStepParams, reqOpts ...RequestOption) (*Referral, error)
+func (*ReferralsService) ImportReferrers(ctx context.Context, programID string, rows []ReferrerImportRow, reqOpts ...RequestOption) ([]*Job, error)
+func (*ReferralsService) BlockReferrer(ctx context.Context, referrerID, reason string, reqOpts ...RequestOption) (*Referrer, error)
+func (*ReferralsService) UnblockReferrer(ctx context.Context, referrerID string, reqOpts ...RequestOption) (*Referrer, error)
+func (*ReferralsService) UpdateReferrer(ctx context.Context, referrerID string, params UpdateReferrerParams, reqOpts ...RequestOption) (*Referrer, error)
+func (*ReferralsService) PauseProgram(ctx context.Context, programID string, reqOpts ...RequestOption) (*ReferralProgram, error)
+func (*ReferralsService) ResumeProgram(ctx context.Context, programID string, reqOpts ...RequestOption) (*ReferralProgram, error)
+func (*ReferralsService) ArchiveProgram(ctx context.Context, programID string, reqOpts ...RequestOption) (*ReferralProgram, error)
+func (*ReferralsService) RestoreProgram(ctx context.Context, programID string, reqOpts ...RequestOption) (*ReferralProgram, error)
+func (*ReferralsService) MakeDefaultProgram(ctx context.Context, programID, appID string, reqOpts ...RequestOption) (*ReferralProgram, error)
+
+// client.Privacy
+func (*PrivacyService) CreateRequest(ctx context.Context, params PrivacyRequestParams, reqOpts ...RequestOption) (*PrivacyRequest, error)
+func (*PrivacyService) GetRequest(ctx context.Context, requestID string, reqOpts ...RequestOption) (*PrivacyRequest, error)
+
+// client.People
+func (*PeopleService) Get(ctx context.Context, personID string, reqOpts ...RequestOption) (*Person, error)
+func (*PeopleService) SearchPage(ctx context.Context, q string, opts PeopleSearchOptions, reqOpts ...RequestOption) (*PersonSearchPage, error)
+func (*PeopleService) Search(q string, opts PeopleSearchOptions, reqOpts ...RequestOption) *Iter[*PersonSummary]
+func (*PeopleService) SetLabel(ctx context.Context, personID, label string, reqOpts ...RequestOption) (*Person, error)
+func (*PeopleService) ClearLabel(ctx context.Context, personID string, reqOpts ...RequestOption) (*Person, error)
+
+// client.Installs
+func (*InstallsService) GetByCustomer(ctx context.Context, customerID, appID string, reqOpts ...RequestOption) (*Install, error)
+func (*InstallsService) GetByInstallation(ctx context.Context, installationID, appID string, reqOpts ...RequestOption) (*Install, error)
+
+// client.Codes
+func (*CodesService) Redeem(ctx context.Context, params CodeRedeemParams, reqOpts ...RequestOption) (*CodeRedemption, error)
+
+// client.Customers
+func (*CustomersService) Get(ctx context.Context, customerID string, reqOpts ...RequestOption) (*Customer, error)
+func (*CustomersService) ListPage(ctx context.Context, params CustomerListParams, reqOpts ...RequestOption) (*CustomerPage, error)
+func (*CustomersService) List(params CustomerListParams, reqOpts ...RequestOption) *Iter[*Customer]
+func (*CustomersService) Timeline(ctx context.Context, customerID string, opts CustomerTimelineOptions, reqOpts ...RequestOption) (*CustomerTimeline, error)
+func (*CustomersService) SetAttributes(ctx context.Context, customerID string, attributes map[string]any, reqOpts ...RequestOption) (*Customer, error)
+func (*CustomersService) Delete(ctx context.Context, customerID string, reqOpts ...RequestOption) (*CustomerDeletion, error)
+func (*CustomersService) SetTags(ctx context.Context, customerID string, tags CustomerTagsParams, reqOpts ...RequestOption) (*Customer, error)
+func (*CustomersService) ListTags(ctx context.Context, reqOpts ...RequestOption) (*TagList, error)
+func (*CustomersService) Export(ctx context.Context, params CustomerExportParams, reqOpts ...RequestOption) (string, error)
+func (*CustomersService) GetDeletion(ctx context.Context, deletionID string, reqOpts ...RequestOption) (*CustomerDeletion, error)
+
+// client.Segments
+func (*SegmentsService) List(ctx context.Context, reqOpts ...RequestOption) (*SegmentList, error)
+func (*SegmentsService) Get(ctx context.Context, segmentID string, reqOpts ...RequestOption) (*Segment, error)
+func (*SegmentsService) Create(ctx context.Context, params SegmentCreateParams, reqOpts ...RequestOption) (*Segment, error)
+func (*SegmentsService) Update(ctx context.Context, segmentID string, params SegmentUpdateParams, reqOpts ...RequestOption) (*Segment, error)
+func (*SegmentsService) Delete(ctx context.Context, segmentID string, reqOpts ...RequestOption) error
+func (*SegmentsService) MembersPage(ctx context.Context, segmentID string, opts SegmentMembersOptions, reqOpts ...RequestOption) (*SegmentMemberPage, error)
+func (*SegmentsService) Members(segmentID string, opts SegmentMembersOptions, reqOpts ...RequestOption) *Iter[*SegmentMember]
+func (*SegmentsService) AddMembers(ctx context.Context, segmentID string, customerIDs []string, reqOpts ...RequestOption) (*GroupMembersChange, error)
+func (*SegmentsService) RemoveMembers(ctx context.Context, segmentID string, customerIDs []string, reqOpts ...RequestOption) (*GroupMembersChange, error)
+func (*SegmentsService) Summary(ctx context.Context, segmentID string, reqOpts ...RequestOption) (*SegmentSummary, error)
+
+// client.QuestionAnswers
+func (*QuestionAnswersService) ListPage(ctx context.Context, messageID string, opts QuestionAnswerListOptions, reqOpts ...RequestOption) (*QuestionAnswerPage, error)
+func (*QuestionAnswersService) List(messageID string, opts QuestionAnswerListOptions, reqOpts ...RequestOption) *Iter[*QuestionAnswer]
+func (*QuestionAnswersService) LookupPage(ctx context.Context, customerID string, opts QuestionAnswerLookupOptions, reqOpts ...RequestOption) (*QuestionAnswerPage, error)
+func (*QuestionAnswersService) Lookup(customerID string, opts QuestionAnswerLookupOptions, reqOpts ...RequestOption) *Iter[*QuestionAnswer]
+func (*QuestionAnswersService) Summary(ctx context.Context, messageID string, reqOpts ...RequestOption) (*QuestionSummary, error)
+func (*QuestionAnswersService) Export(ctx context.Context, messageID string, reqOpts ...RequestOption) (string, error)
+
+// client.Flows
+func (*FlowsService) ListPage(ctx context.Context, params *FlowListParams, reqOpts ...RequestOption) (*FlowPage, error)
+func (*FlowsService) List(params *FlowListParams, reqOpts ...RequestOption) *Iter[*FlowListItem]
+func (*FlowsService) Get(ctx context.Context, flowID string, reqOpts ...RequestOption) (*Flow, error)
+func (*FlowsService) Create(ctx context.Context, params *FlowCreateParams, reqOpts ...RequestOption) (*Flow, error)
+func (*FlowsService) Update(ctx context.Context, flowID string, params *FlowUpdateParams, reqOpts ...RequestOption) (*Flow, error)
+func (*FlowsService) Archive(ctx context.Context, flowID string, reqOpts ...RequestOption) (*Flow, error)
+func (*FlowsService) Check(ctx context.Context, flowID string, params *FlowPublishParams, reqOpts ...RequestOption) (*FlowCheck, error)
+func (*FlowsService) Publish(ctx context.Context, flowID string, params *FlowPublishParams, reqOpts ...RequestOption) (*Flow, error)
+func (*FlowsService) Approve(ctx context.Context, flowID string, reqOpts ...RequestOption) (*Flow, error)
+func (*FlowsService) Reject(ctx context.Context, flowID, reason string, reqOpts ...RequestOption) (*Flow, error)
+func (*FlowsService) Pause(ctx context.Context, flowID string, reqOpts ...RequestOption) (*Flow, error)
+func (*FlowsService) Resume(ctx context.Context, flowID string, reqOpts ...RequestOption) (*Flow, error)
+func (*FlowsService) Duplicate(ctx context.Context, flowID string, reqOpts ...RequestOption) (*Flow, error)
+func (*FlowsService) Versions(ctx context.Context, flowID string, reqOpts ...RequestOption) (*FlowVersionList, error)
+func (*FlowsService) GetVersion(ctx context.Context, flowID, versionID string, reqOpts ...RequestOption) (*FlowVersion, error)
+func (*FlowsService) RestoreVersion(ctx context.Context, flowID, versionID string, reqOpts ...RequestOption) (*Flow, error)
+func (*FlowsService) AddPeople(ctx context.Context, flowID string, customerIDs []string, reqOpts ...RequestOption) (*FlowPeopleResult, error)
+func (*FlowsService) AddSegment(ctx context.Context, flowID, segmentID string, reqOpts ...RequestOption) (*FlowPeopleResult, error)
+func (*FlowsService) RemovePeople(ctx context.Context, flowID string, customerIDs []string, reqOpts ...RequestOption) (*FlowPeopleResult, error)
+func (*FlowsService) RemoveEveryone(ctx context.Context, flowID string, reqOpts ...RequestOption) (*FlowPeopleResult, error)
+func (*FlowsService) Results(ctx context.Context, flowID string, params *FlowReportParams, reqOpts ...RequestOption) (*FlowResults, error)
+func (*FlowsService) Performance(ctx context.Context, flowID string, params *FlowReportParams, reqOpts ...RequestOption) (*FlowPerformance, error)
+func (*FlowsService) AbTests(ctx context.Context, flowID string, period *ReportPeriod, reqOpts ...RequestOption) (*FlowAbTests, error)
+func (*FlowsService) AbTestBreakdown(ctx context.Context, flowID, stepID, category string, reqOpts ...RequestOption) (*AbTestBreakdown, error)
+func (*FlowsService) PickAbTestWinner(ctx context.Context, flowID, stepID, pathKey string, reqOpts ...RequestOption) (*Flow, error)
+func (*FlowsService) Breakdown(ctx context.Context, flowID, category string, period *ReportPeriod, reqOpts ...RequestOption) (*FlowBreakdown, error)
+func (*FlowsService) Export(ctx context.Context, flowID string, params *FlowExportParams, reqOpts ...RequestOption) (string, error)
+
+// client.WebsiteMessages
+func (*WebsiteMessagesService) ListPage(ctx context.Context, params *WebsiteMessageListParams, reqOpts ...RequestOption) (*WebsiteMessagePage, error)
+func (*WebsiteMessagesService) List(params *WebsiteMessageListParams, reqOpts ...RequestOption) *Iter[*WebsiteMessage]
+func (*WebsiteMessagesService) Get(ctx context.Context, messageID string, reqOpts ...RequestOption) (*WebsiteMessage, error)
+func (*WebsiteMessagesService) Create(ctx context.Context, params *WebsiteMessageCreateParams, reqOpts ...RequestOption) (*WebsiteMessage, error)
+func (*WebsiteMessagesService) Update(ctx context.Context, messageID string, params *WebsiteMessageUpdateParams, reqOpts ...RequestOption) (*WebsiteMessage, error)
+func (*WebsiteMessagesService) Archive(ctx context.Context, messageID string, reqOpts ...RequestOption) (*WebsiteMessage, error)
+func (*WebsiteMessagesService) Versions(ctx context.Context, messageID string, reqOpts ...RequestOption) (*WebsiteMessageVersionList, error)
+func (*WebsiteMessagesService) Checks(ctx context.Context, messageID string, reqOpts ...RequestOption) (*WebsiteMessageChecks, error)
+func (*WebsiteMessagesService) Publish(ctx context.Context, messageID string, reqOpts ...RequestOption) (*WebsiteMessage, error)
+func (*WebsiteMessagesService) Approve(ctx context.Context, messageID string, reqOpts ...RequestOption) (*WebsiteMessage, error)
+func (*WebsiteMessagesService) Pause(ctx context.Context, messageID string, reqOpts ...RequestOption) (*WebsiteMessage, error)
+func (*WebsiteMessagesService) End(ctx context.Context, messageID string, reqOpts ...RequestOption) (*WebsiteMessage, error)
+func (*WebsiteMessagesService) Duplicate(ctx context.Context, messageID string, reqOpts ...RequestOption) (*WebsiteMessage, error)
+func (*WebsiteMessagesService) Reject(ctx context.Context, messageID, reason string, reqOpts ...RequestOption) (*WebsiteMessage, error)
+func (*WebsiteMessagesService) PickWinner(ctx context.Context, messageID, variant string, reqOpts ...RequestOption) (*WebsiteMessage, error)
+func (*WebsiteMessagesService) Results(ctx context.Context, messageID string, period *ReportPeriod, reqOpts ...RequestOption) (*WebsiteMessageResults, error)
+func (*WebsiteMessagesService) AbBreakdown(ctx context.Context, messageID, category string, period *ReportPeriod, reqOpts ...RequestOption) (*WebsiteMessageAbBreakdown, error)
+
+// client.DiscountCodeLists
+func (*DiscountCodeListsService) List(ctx context.Context, reqOpts ...RequestOption) (*DiscountCodeListList, error)
+func (*DiscountCodeListsService) Get(ctx context.Context, listID string, reqOpts ...RequestOption) (*DiscountCodeList, error)
+func (*DiscountCodeListsService) Create(ctx context.Context, params *DiscountCodeListCreateParams, reqOpts ...RequestOption) (*DiscountCodeList, error)
+func (*DiscountCodeListsService) Update(ctx context.Context, listID string, params *DiscountCodeListUpdateParams, reqOpts ...RequestOption) (*DiscountCodeList, error)
+func (*DiscountCodeListsService) Delete(ctx context.Context, listID string, reqOpts ...RequestOption) error
+func (*DiscountCodeListsService) AddCodes(ctx context.Context, listID string, codes []string, reqOpts ...RequestOption) (*DiscountCodeUpload, error)
+
+// client.CustomerImports
+func (*CustomerImportsService) ImportRows(ctx context.Context, rows []ImportRow, reqOpts ...RequestOption) (*CustomerImport, error)
+func (*CustomerImportsService) List(ctx context.Context, reqOpts ...RequestOption) (*CustomerImportList, error)
+func (*CustomerImportsService) Get(ctx context.Context, importID string, reqOpts ...RequestOption) (*CustomerImport, error)
+
+// client.Webhooks
+func (*WebhooksService) Verify(body []byte, header, secret string) (*WebhookEvent, error)
+func (*WebhooksService) VerifyAny(body []byte, header string, secrets []string) (*WebhookEvent, error)
+
+type GoalOptions struct {
+  Reference string
+  ClickID string
+  Code string
+  Value Money
+  Currency string
+  Provider *Provider
+  IsFirst *bool
+  OccurredAt DateTime
+  Metadata map[string]any
+  Consent map[string]any
+  Label string
+  KeptBy string
+  BrowserEngine string
+  Platform string
+  HashedEmail string
+  HashedPhoneE164 string
+  HashedPhoneDigits string
+  Extra Params
+}
+
+// package clikgate
+func HashForAds(email, phone string) (HashedIdentifiers, error)
+func EdgeCountry(r *http.Request) string
+func CookieAllowed(r *http.Request, consent *bool) bool
+func IsValidClickID(id any) bool
+func ClickIDFromRequest(r *http.Request) string
+func ClickIDCookieHeader(id string, opts CookieOptions) (string, error)
+func PersistClickID(w http.ResponseWriter, r *http.Request, id string, opts CookieOptions) error
+func ClickIDFromPaymentMetadata(payload any) string
+func ClickIDContext(r *http.Request) VisitorContext
+func KeepClickIDHandler(opts KeepOptions) (http.Handler, error)
+func New(opts ...Option) (*Client, error)
+func CurrencyExponent(currency string) int
+func MinorToAmount(amountMinor int64, currency string) string
+func CanonicalCustomerID(id string) string
+func CustomerIDWarning(id string, allow11DigitIDs bool) string
+func Providers() []Provider
+func EventTypes() []string
+func SecretText(text string) Secret
+func CreateIdentityToken(customerID string, opts IdentityTokenOptions) (string, error)
+func ParseInstallationHeader(v string) *Installation
+func InstallationFromRequest(r *http.Request) *Installation
+func String(v string) *string
+func Bool(v bool) *bool
+func Int(v int) *int
+func Int64(v int64) *int64
+func Ptr[T any](v T) *T
+func WithConsent(fn func(*http.Request) bool) MiddlewareOption
+func WithPersist(on bool) MiddlewareOption
+func WithCookieOptions(o CookieOptions) MiddlewareOption
+func Middleware(client *Client, opts ...MiddlewareOption) func(http.Handler) http.Handler
+func ClickIDFromContext(ctx context.Context) string
+func InstallationFromContext(ctx context.Context) *Installation
+func MoneyInt(n int64) Money
+func MoneyBig(n *big.Int) Money
+func FormatValue(value any) (string, error)
+func WithAPIKey(key string) Option
+func WithBaseURL(u string) Option
+func WithTimeout(d time.Duration) Option
+func WithMaxRetries(n int) Option
+func WithSendMode(m SendMode) Option
+func WithPrivateMode(m PrivateMode) Option
+func WithClickIDParam(name string) Option
+func WithLogger(l *slog.Logger) Option
+func WithOnError(f func(err error)) Option
+func WithHTTPClient(c *http.Client) Option
+func WithProxy(proxyURL string) Option
+func WithoutProxy() Option
+func WithBatchSize(n int) Option
+func WithFlushInterval(d time.Duration) Option
+func WithMaxQueueSize(n int) Option
+func WithIdentitySecret(secret string) Option
+func WithIdentitySecrets(byApp map[string]string) Option
+func WithSigning(opts signing.Options) Option
+func Time(t time.Time) DateTime
+func WithIdempotencyKey(key string) RequestOption
+func WithRequestTimeout(d time.Duration) RequestOption
+func WithRequestMaxRetries(n int) RequestOption
+func VerifyWebhook(body []byte, header, secret string) (*WebhookEvent, error)
+func VerifyWebhookWithOptions(body []byte, header string, secrets []string, opts VerifyOptions) (*WebhookEvent, error)
+```
+
+Enums (string types with constants): `GoalStatus` (`clikgate.GoalStatusCounted`, `clikgate.GoalStatusWaiting`, `clikgate.GoalStatusRefused`, `clikgate.GoalStatusReceived`); `GoalKind` (`clikgate.GoalKindStandard`, `clikgate.GoalKindPayment`); `Provider` (`clikgate.ProviderPaystack`, `clikgate.ProviderFlutterwave`, `clikgate.ProviderMonnify`, …, `clikgate.ProviderCustom`). `clikgate.Providers()` lists every gateway; a provider key string works too.
+
+Python (`clikgate`), PHP (`clikgate/clikgate-php`, `clikgate/clikgate-laravel`), Java (`com.clikgate:clikgate-java`) and .NET (`Clikgate`) are available too, with the same methods in each language's own naming. Their install lines and links to each SDK's README are in [server-sdks.md](server-sdks.md).

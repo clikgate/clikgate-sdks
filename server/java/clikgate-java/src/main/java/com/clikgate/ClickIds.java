@@ -6,10 +6,13 @@ import java.io.UnsupportedEncodingException;
 import java.net.URLDecoder;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.BiConsumer;
 import java.util.function.Function;
 import java.util.function.Supplier;
@@ -27,6 +30,16 @@ public final class ClickIds {
   public static final String HEADER = "Clikgate-Click-Id";
   /** The marker cookie: {@code _cg_kept=s} says your server kept the click ID ({@code kept_by: server_cookie}). */
   public static final String MARKER = "_cg_kept";
+  /**
+   * The consent marker cookie (SPEC 13.2): {@code _cg_ok=1} says the click ID was kept with attribution allowed. The
+   * web script, {@code /cg/keep} and {@code persist} with consent true write it.
+   */
+  public static final String CONSENT_COOKIE = "_cg_ok";
+  /** The default consent regions (SPEC 13.2): the EEA, the UK and Switzerland. */
+  public static final Set<String> CONSENT_COUNTRIES =
+      Collections.unmodifiableSet(new HashSet<>(Arrays.asList("AT BE BG HR CY CZ DK EE FI FR DE GR HU IE IT LV LT LU MT NL PL PT RO SK SI ES SE IS LI NO GB CH".split(" "))));
+  private static final Pattern TWO_LETTERS = Pattern.compile("[A-Z]{2}");
+  private static final List<String> COUNTRY_HEADERS = Arrays.asList("CF-IPCountry", "CloudFront-Viewer-Country", "X-Vercel-IP-Country");
   private static final List<String> PAYMENT_KEYS = Arrays.asList("cg_click_id", "cgid", "clikgate_click_id");
   private static final List<String> CONTAINERS = Arrays.asList("metadata", "meta", "meta_data", "note_attributes", "attributes", "custom_attributes", "customAttributes");
 
@@ -64,7 +77,9 @@ public final class ClickIds {
 
   /**
    * Read the click ID: the query parameter, then the {@code _cg_<param>} cookie, then the {@code Clikgate-Click-Id}
-   * header. Only valid IDs are returned.
+   * header. Only valid IDs are returned. The cookie is read only with consent (SPEC 13.2): the {@code _cg_ok=1}
+   * marker, or a visitor whose country (from your CDN's header) is unknown or outside the EEA, the UK and Switzerland.
+   * Use {@link #fromRequest(String, Function, Boolean)} to pass your own consent.
    *
    * <pre>{@code
    * String clickId = clikgate.clickIds().fromRequest(request.getRequestURI() + "?" + request.getQueryString(), request::getHeader);
@@ -74,19 +89,66 @@ public final class ClickIds {
    * @param header a case-insensitive header lookup (null when absent)
    */
   public @Nullable String fromRequest(@Nullable String url, Function<String, @Nullable String> header) {
-    return locate(url, header)[0];
+    return fromRequest(url, header, null);
   }
 
-  /** The click ID and where it came from: {@code query}, {@code cookie} or {@code header}. */
-  private @Nullable String[] locate(@Nullable String url, Function<String, @Nullable String> header) {
+  /**
+   * {@link #fromRequest(String, Function)} with the visitor's consent (SPEC 13.2): {@code true} the visitor allowed
+   * attribution (or doesn't need to), {@code false} they didn't (the cookie is never read), {@code null} the edge rule.
+   */
+  public @Nullable String fromRequest(@Nullable String url, Function<String, @Nullable String> header, @Nullable Boolean consent) {
+    return locate(url, header, consent)[0];
+  }
+
+  /**
+   * May the {@code _cg_<param>} cookie be read or written for this request (SPEC 13.2)? {@code consent} wins when
+   * given; else the {@code _cg_ok=1} marker; else when the visitor's country is unknown or outside the default
+   * consent regions.
+   */
+  public boolean cookieAllowed(Function<String, @Nullable String> header, @Nullable Boolean consent) {
+    if (consent != null) {
+      return consent;
+    }
+    if (cookieValues(header.apply("Cookie"), CONSENT_COOKIE).contains("1")) {
+      return true;
+    }
+    String country = edgeCountry(header);
+    return country == null || !CONSENT_COUNTRIES.contains(country);
+  }
+
+  /** {@link #cookieAllowed(Function, Boolean)} with a header map (names in any case; list values allowed). */
+  public boolean cookieAllowed(Map<String, ?> headers, @Nullable Boolean consent) {
+    return cookieAllowed(name -> headerValue(headers, name), consent);
+  }
+
+  /**
+   * The visitor's country from the edge headers (SPEC 13.2): the first of {@code CF-IPCountry},
+   * {@code CloudFront-Viewer-Country}, {@code X-Vercel-IP-Country} that holds two letters, upper case; null when
+   * unknown ({@code XX}, {@code T1} or none).
+   */
+  public static @Nullable String edgeCountry(Function<String, @Nullable String> header) {
+    for (String name : COUNTRY_HEADERS) {
+      String v = header.apply(name);
+      v = v == null ? "" : v.trim().toUpperCase(Locale.ROOT);
+      if (TWO_LETTERS.matcher(v).matches()) {
+        return "XX".equals(v) || "T1".equals(v) ? null : v;
+      }
+    }
+    return null;
+  }
+
+  /** The click ID and where it came from: {@code query}, {@code cookie} or {@code header}. The cookie only with consent. */
+  private @Nullable String[] locate(@Nullable String url, Function<String, @Nullable String> header, @Nullable Boolean consent) {
     for (String v : queryValues(url, getParamName())) {
       if (isValid(v)) {
         return new @Nullable String[] {v, "query"};
       }
     }
-    for (String v : cookieValues(header.apply("Cookie"), getCookieName())) {
-      if (isValid(v)) {
-        return new @Nullable String[] {v, "cookie"};
+    if (cookieAllowed(header, consent)) {
+      for (String v : cookieValues(header.apply("Cookie"), getCookieName())) {
+        if (isValid(v)) {
+          return new @Nullable String[] {v, "cookie"};
+        }
       }
     }
     String h = header.apply(HEADER);
@@ -107,7 +169,12 @@ public final class ClickIds {
    * @param header a case-insensitive header lookup (null when absent)
    */
   public ClickContext context(@Nullable String url, Function<String, @Nullable String> header) {
-    @Nullable String[] found = locate(url, header);
+    return context(url, header, (Boolean) null);
+  }
+
+  /** {@link #context(String, Function)} with the visitor's consent for the cookie (SPEC 13.2; null: the edge rule). */
+  public ClickContext context(@Nullable String url, Function<String, @Nullable String> header, @Nullable Boolean consent) {
+    @Nullable String[] found = locate(url, header, consent);
     String keptBy = null;
     if ("cookie".equals(found[1])) {
       keptBy = cookieValues(header.apply("Cookie"), MARKER).contains("s") ? "server_cookie" : "script_cookie";
@@ -121,6 +188,11 @@ public final class ClickIds {
   /** {@link #context(String, Function)} with a header map (names in any case; list values allowed). */
   public ClickContext context(@Nullable String url, Map<String, ?> headers) {
     return context(url, name -> headerValue(headers, name));
+  }
+
+  /** {@link #context(String, Function, Boolean)} with a header map (names in any case; list values allowed). */
+  public ClickContext context(@Nullable String url, Map<String, ?> headers, @Nullable Boolean consent) {
+    return context(url, name -> headerValue(headers, name), consent);
   }
 
   /** The browser engine from a {@code User-Agent} (SPEC 13.1): {@code webkit_ios}, {@code gecko}, {@code chromium}, {@code safari_mac} or {@code other}. */
@@ -190,6 +262,11 @@ public final class ClickIds {
   /** {@link #fromRequest(String, Function)} with a header map (names in any case; list values allowed). */
   public @Nullable String fromRequest(@Nullable String url, Map<String, ?> headers) {
     return fromRequest(url, name -> headerValue(headers, name));
+  }
+
+  /** {@link #fromRequest(String, Function, Boolean)} with a header map (names in any case; list values allowed). */
+  public @Nullable String fromRequest(@Nullable String url, Map<String, ?> headers, @Nullable Boolean consent) {
+    return fromRequest(url, name -> headerValue(headers, name), consent);
   }
 
   /** The first valid click ID in the query string only (the add-ons persist only those). */
@@ -268,6 +345,28 @@ public final class ClickIds {
   public void persist(BiConsumer<String, String> addHeader, String clickId, CookieOptions options) {
     addHeader.accept("Set-Cookie", cookieHeader(clickId, options));
     addHeader.accept("Set-Cookie", markerHeader(options));
+  }
+
+  /**
+   * {@link #persist(BiConsumer, String, CookieOptions)} with the visitor's consent (SPEC 13.2): {@code false} writes
+   * nothing and answers false; {@code true} also writes the {@code _cg_ok=1} marker; {@code null} writes as before.
+   *
+   * @return true when the cookie was written
+   */
+  public boolean persist(BiConsumer<String, String> addHeader, String clickId, CookieOptions options, @Nullable Boolean consent) {
+    if (Boolean.FALSE.equals(consent)) {
+      return false;
+    }
+    persist(addHeader, clickId, options);
+    if (Boolean.TRUE.equals(consent)) {
+      addHeader.accept("Set-Cookie", consentMarkerHeader(options));
+    }
+    return true;
+  }
+
+  /** The {@code Set-Cookie} value of the {@code _cg_ok=1} consent marker (SPEC 13.2), with the click-ID cookie's attributes. */
+  public String consentMarkerHeader(CookieOptions options) {
+    return markerHeader(options).replaceFirst("^" + MARKER + "=s", CONSENT_COOKIE + "=1");
   }
 
   /**

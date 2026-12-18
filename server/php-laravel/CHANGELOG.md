@@ -2,19 +2,34 @@
 
 All notable changes to this package. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the package uses [semantic versioning](https://semver.org/).
 
-## [2.2.0] - unreleased
+## [2.5.0] - unreleased
 
 ### Uninstalls reported by your server and cart events from your server
 
 - **Added:** `Clikgate::installations()` (`reportUninstalled`, `reportStillInstalled`, `reportNoPushToken`, `reportPushResults`, `getCheckRequest`; the static helpers `Installations::pushResultFromApns()` and `pushResultFromFcm()`) and `Clikgate::carts()` (`reportEvents`) through the facade (see `clikgate/clikgate-php` 2.2.0). `$event->asUninstallCheckRequest()` works on `Clikgate::verifyWebhook()` results. Nothing changes in the configuration.
 
+## [2.4.0] - unreleased
+
 ### Flows, website messages, discount code lists and customer imports
 
 - **Added:** `Clikgate::flows()`, `Clikgate::websiteMessages()`, `Clikgate::discountCodeLists()` and `Clikgate::customerImports()` through the facade (see `clikgate/clikgate-php` 2.2.0). `$event->asFlowEntry()`, `asFlowConversion()`, `asFlowStepFailure()` and `asFlowAction()` work on `Clikgate::verifyWebhook()` results. Nothing changes in the configuration.
 
+## [2.3.0] - unreleased
+
 ### Customers and segments
 
 - **Added:** `Clikgate::questionAnswers()` (answers to the question blocks of in-app messages), and through `Clikgate::customers()` and `Clikgate::segments()` the new `setTags`, `listTags`, `export` (with `ExportColumn` and the `tag` filter), `addMembers` and `removeMembers` and manual groups, and paged `lookup` / `lookupPage` of question answers (see `clikgate/clikgate-php` 2.2.0).
+
+## [2.2.0] - unreleased
+
+### Consent before the click-ID cookie
+
+- **Changed:** the `clikgate` middleware and `$request->clikgateClickId()` read and write the `_cg_<param>` cookie only when the visitor allowed attribution or doesn't need to (see `clikgate/clikgate-php` 2.2.0). Without a setting, the cookie is used when the web script marked it (`_cg_ok=1`), or when the visitor's country is unknown or outside the EEA, the UK and Switzerland. A click ID in the query string or the `Clikgate-Click-Id` header is not affected.
+- **Added:** `cookie.consent` in `config/clikgate.php` (null, true, false, or an invokable class given the request) and `Clikgate::consentUsing(fn (Request $request): bool => …)` to tell the middleware from your own consent banner.
+- **Changed:** `Route::clikgateKeep()` keeps a click ID with `_cg_ok=1` when the web script says `"attribution": "allowed"`. A web script from before this change sends no statement: consent is then unknown, and the edge rule decides on the request (the `_cg_ok=1` cookie, else the visitor's country): outside the EEA, the UK and Switzerland it keeps the click ID exactly as before (no `_cg_ok`); inside them it answers `400` and sets nothing. Any other value gets `400`. The provider excludes `_cg_ok` from `EncryptCookies`.
+
+### Customers and segments
+
 - **Added:** `Clikgate::customers()` and `Clikgate::segments()` through the facade (see `clikgate/clikgate-php` 2.2.0): the Customer Trail by your own customer ID and segments. `$event->asCustomerStatusChange()` and `$event->asSegmentMembership()` work on `Clikgate::verifyWebhook()` results. Nothing changes in the configuration.
 
 ### Message signing

@@ -3,7 +3,7 @@
 All notable changes to this package. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the package uses [semantic versioning](https://semver.org/). Deprecations are announced at least 6 months ahead, and PHP versions are dropped only after their end of life.
 
 
-## [2.2.0] - unreleased
+## [2.5.0] - unreleased
 
 ### Uninstalls reported by your server and cart events from your server
 
@@ -15,6 +15,8 @@ All notable changes to this package. The format follows [Keep a Changelog](https
 - **Added:** `$clikgate->installations->getUninstallTracking($appId)` (`UninstallTrackingStatus`) and `updateUninstallTracking($appId, ['enabled' => …, 'serverReports' => …, 'serverCheckRequests' => …, 'clikgatePush' => 'on'|'off'|'follow_keys'])` (only the settings you give change; returns the stored `UninstallTrackingSettings`). No setting, or another `clikgatePush`, is `invalid_argument` before anything is sent.
 - **Added:** an install's `uninstall_source` can also be `clikgate_message_push` (an "unregistered" answer to a flow push Clikgate sent for you).
 - **Changed:** the generated `Clikgate\Generated` layer follows the current public API (push results, uninstall check requests and server cart events).
+
+## [2.4.0] - unreleased
 
 ### Flows, website messages, discount code lists and customer imports
 
@@ -28,6 +30,8 @@ All notable changes to this package. The format follows [Keep a Changelog](https
 - **Added:** `websiteMessages->versions()` returns a `WebsiteMessageVersionList` (of `WebsiteMessageVersion`), and `websiteMessages->checks()` a `WebsiteMessageChecks` (of `WebsiteMessageProblem`: `path`, `code`, `message`, `severity`).
 - **Changed:** empty IDs, an empty `customer_ids`, `codes` or `rows`, and an empty `reason`, `path_key`, `variant` or `category` are refused before anything is sent (`InvalidRequestException`, `invalid_argument`).
 
+## [2.3.0] - unreleased
+
 ### Customers and segments
 
 - **Added:** `customers->setTags($customerId, ['add' => […], 'remove' => […]])` (the customer now has `tags`) and `customers->export(['customerId' => …, 'filters' => …, 'viewId' => …, 'columns' => […]])`, which returns the Customer Trail CSV as text.
@@ -37,6 +41,18 @@ All notable changes to this package. The format follows [Keep a Changelog](https
 - **Added:** `questionAnswers->lookup($customerId, …)` now walks every page (a generator); `questionAnswers->lookupPage($customerId, ['startingAfter' => …])` gives one page.
 - **Changed:** `SegmentSummary->last7Days` and `last30Days`: `joined` and `left` are `null` when 1 to 9.
 - **Changed:** the generated `api()` layer follows the current public API (also `hidden` and `previous_hidden` on the ad platform comparison rows).
+
+## [2.2.0] - unreleased
+
+### Consent before the click-ID cookie
+
+- **Changed:** a website visit without consent never gets credit for a sale, so the `_cg_<param>` cookie is read (`fromRequest()`, `context()`) and written (`ClikgateMiddleware`) only when the visitor allowed attribution or doesn't need to. Without a `consent` option, the cookie is used when the web script marked it (`_cg_ok=1`), or when the visitor's country (`CF-IPCountry`, `CloudFront-Viewer-Country`, `X-Vercel-IP-Country`) is unknown or outside the EEA, the UK and Switzerland. Visitors elsewhere, and servers behind no CDN country header, work as before. A click ID in the query string or the `Clikgate-Click-Id` header is not affected.
+- **Added:** an optional `consent` option: `fromRequest($request, ['consent' => $allowed])`, `context($request, ['consent' => $allowed])`, `persist($response, $id, ['consent' => $allowed])` (false writes nothing; true also writes `_cg_ok=1`), and `new ClikgateMiddleware($clikgate, ['consent' => fn (ServerRequestInterface $r): bool => …])` (a bool or a callable). Existing calls keep their signatures.
+- **Added:** `ClickIds::cookieAllowed($request, $consent)`, `ClickIds::edgeCountry($request)`, `consentMarkerHeader()`, and the constants `ClickIds::CONSENT_MARKER` and `ClickIds::CONSENT_COUNTRIES`.
+- **Changed:** the `/cg/keep` route sets `_cg_ok=1` next to the click-ID cookie and `_cg_kept=s` when the body says `"attribution": "allowed"` (the current web script sends it when the visitor allowed attribution or doesn't need to). A web script from before this change sends no statement: consent is then unknown, and the edge rule decides on the request (the `_cg_ok=1` cookie, else the visitor's country): outside the EEA, the UK and Switzerland it keeps the click ID exactly as before (no `_cg_ok`); inside them it answers `400` and sets nothing. Any other value gets `400`.
+
+### Customers and segments
+
 - **Added:** `$clikgate->customers`, the Customer Trail by your own customer ID: `get($customerId)`, `list($params)` and `listPage($params)` (filters, a saved view, sort, paging), `timeline($customerId, ['before' => …, 'limit' => …])`, `setAttributes($customerId, $attributes)`, `delete($customerId)` and `getDeletion($deletionId)`. Customer IDs are always sent in the request body, never in a URL, and the SDK never logs them or puts them in its own error messages.
 - **Added:** `setAttributes` takes up to 50 attributes per customer; `null` removes one. The API refuses values that look like an email address, a phone number, a BVN or NIN, a card or bank account number, and names such as `name`, `email` or `phone` (`attribute_not_allowed`).
 - **Added:** `$clikgate->segments`: `list()`, `get($id)`, `create(['name' => …, 'rules' => …, 'description' => …])`, `update($id, […])`, `delete($id)`, `members($id)` and `membersPage($id, …)`, and `summary($id)`.
@@ -75,6 +91,10 @@ All notable changes to this package. The format follows [Keep a Changelog](https
 ### Your customer ID on confirmed payments
 
 - **Added:** the `customerId` option of `$clikgate->payments->confirm()` and of the `fromPaystack()` / `fromFlutterwave()` / `fromMonnify()` / `fromStripe()` helpers and builders: your customer ID, so repeat payments from the same customer are recognised and their first payment is counted once (sent as `customer_id`, 1-128 characters; refused in private mode).
+
+### Hashed email for ad network matching
+
+- **Fixed:** `HashForAds::hash` lowercases a capital sigma `Σ` at the end of a word to `ς` on every supported PHP version, as JavaScript, Python and the other Clikgate SDKs do (Unicode's Final_Sigma rule), so `ΟΔΟΣ@EXAMPLE.COM` gives the same `hashed_email` as `οδος@example.com` in every SDK. `mb_strtolower` applies this rule only from PHP 8.3, so on PHP 8.1 and 8.2 such an email hashed differently. Every other email hashes as before.
 
 ## [2.1.0] - 2026-11-21
 

@@ -18,6 +18,11 @@ final class ClickIds
     public const HEADER = 'Clikgate-Click-Id';
     /** The marker cookie: `_cg_kept=s` says the server kept the click ID, so goals report `server_cookie`. */
     public const MARKER = '_cg_kept';
+    /** The consent marker (SPEC 13.2): `_cg_ok=1` says the click ID was kept with attribution allowed. */
+    public const CONSENT_MARKER = '_cg_ok';
+    /** The default consent regions (SPEC 13.2): the EEA, the UK and Switzerland. */
+    public const CONSENT_COUNTRIES = ['AT', 'BE', 'BG', 'HR', 'CY', 'CZ', 'DK', 'EE', 'FI', 'FR', 'DE', 'GR', 'HU', 'IE', 'IT', 'LV', 'LT', 'LU', 'MT', 'NL', 'PL', 'PT', 'RO', 'SK', 'SI', 'ES', 'SE', 'IS', 'LI', 'NO', 'GB', 'CH'];
+    private const COUNTRY_HEADERS = ['cf-ipcountry', 'cloudfront-viewer-country', 'x-vercel-ip-country'];
     private const PAYMENT_KEYS = ['cg_click_id', 'cgid', 'clikgate_click_id'];
     private const CONTAINERS = ['metadata', 'meta', 'meta_data', 'note_attributes', 'attributes', 'custom_attributes', 'customAttributes'];
 
@@ -60,16 +65,66 @@ final class ClickIds
      * Read the click ID: the query parameter, then the `_cg_<param>` cookie, then the `Clikgate-Click-Id` header.
      * Only valid IDs are returned.
      *
+     * The cookie is read only with consent (SPEC 13.2): `$options['consent']` when given, else when the request carries
+     * the `_cg_ok=1` marker, else when the visitor's country (`CF-IPCountry`, `CloudFront-Viewer-Country`,
+     * `X-Vercel-IP-Country`) is unknown or outside the EEA, the UK and Switzerland.
+     *
      * Accepts a PSR-7 `ServerRequestInterface`, a Symfony/Laravel `Request`, `['url' => …, 'headers' => […]]`,
      * or `null` for the current request (`$_SERVER`).
      *
      * ```php
      * $clickId = $clikgate->clickIds->fromRequest($request);   // save it with the application
+     * $clickId = $clikgate->clickIds->fromRequest($request, ['consent' => $visitorAllowedAttribution]);
      * ```
+     *
+     * @param array{consent?: ?bool} $options
      */
-    public function fromRequest(mixed $request = null): ?string
+    public function fromRequest(mixed $request = null, array $options = []): ?string
     {
-        return $this->locate(self::parts($request))[0];
+        return $this->locate(self::parts($request), $options['consent'] ?? null)[0];
+    }
+
+    /**
+     * May the `_cg_<param>` cookie be read or written for this request (SPEC 13.2)? `$consent` wins when given; else
+     * the `_cg_ok=1` marker; else the edge rule (a country in the default consent regions needs the marker).
+     */
+    public function cookieAllowed(mixed $request = null, ?bool $consent = null): bool
+    {
+        return self::consented(self::parts($request)[1], $consent);
+    }
+
+    /** The visitor's country from the edge headers (SPEC 13.2), upper case, or null when unknown (`XX`, `T1`, none). */
+    public static function edgeCountry(mixed $request = null): ?string
+    {
+        return self::country(self::parts($request)[1]);
+    }
+
+    /** @param \Closure(string): ?string $header */
+    private static function country(\Closure $header): ?string
+    {
+        foreach (self::COUNTRY_HEADERS as $name) {
+            $v = $header($name);
+            $v = null === $v ? '' : strtoupper(trim($v));
+            if (1 === preg_match('/^[A-Z]{2}$/D', $v)) {
+                return 'XX' === $v || 'T1' === $v ? null : $v;
+            }
+        }
+
+        return null;
+    }
+
+    /** @param \Closure(string): ?string $header */
+    private static function consented(\Closure $header, ?bool $consent): bool
+    {
+        if (null !== $consent) {
+            return $consent;
+        }
+        if (\in_array('1', self::cookieValues($header('cookie'), self::CONSENT_MARKER), true)) {
+            return true;
+        }
+        $country = self::country($header);
+
+        return null === $country || !\in_array($country, self::CONSENT_COUNTRIES, true);
     }
 
     /**
@@ -85,12 +140,16 @@ final class ClickIds
      * $clikgate->goal('account_opened', ['reference' => $ref, ...$clikgate->clickIds->context($request)]);
      * ```
      *
+     * The cookie is used only with consent, as in `fromRequest()` (SPEC 13.2).
+     *
+     * @param array{consent?: ?bool} $options
+     *
      * @return array{clickId: ?string, keptBy: ?string, browserEngine: string, platform: string}
      */
-    public function context(mixed $request = null): array
+    public function context(mixed $request = null, array $options = []): array
     {
         $parts = self::parts($request);
-        [$clickId, $source] = $this->locate($parts);
+        [$clickId, $source] = $this->locate($parts, $options['consent'] ?? null);
         $keptBy = null;
         if ('cookie' === $source) {
             $keptBy = \in_array('s', self::cookieValues($parts[1]('cookie'), self::MARKER), true) ? 'server_cookie' : 'script_cookie';
@@ -171,7 +230,7 @@ final class ClickIds
      *
      * @return array{0: ?string, 1: ?string} the click ID and where it came from (`query`, `cookie`, `header`)
      */
-    private function locate(array $parts): array
+    private function locate(array $parts, ?bool $consent = null): array
     {
         [$query, $header] = $parts;
         foreach (self::queryValues($query, $this->paramName()) as $v) {
@@ -179,9 +238,11 @@ final class ClickIds
                 return [$v, 'query'];
             }
         }
-        foreach (self::cookieValues($header('cookie'), $this->cookieName()) as $v) {
-            if (self::isValid($v)) {
-                return [$v, 'cookie'];
+        if (self::consented($header, $consent)) { // SPEC 13.2: the cookie only with consent
+            foreach (self::cookieValues($header('cookie'), $this->cookieName()) as $v) {
+                if (self::isValid($v)) {
+                    return [$v, 'cookie'];
+                }
             }
         }
         $h = $header(self::HEADER);
@@ -239,8 +300,24 @@ final class ClickIds
      */
     public function markerHeader(array $options = []): string
     {
+        return self::attributes(self::MARKER . '=s', $options);
+    }
+
+    /**
+     * The `Set-Cookie` value of the `_cg_ok=1` consent marker (SPEC 13.2), with the click-ID cookie's attributes.
+     *
+     * @param array{days?: int|float, secure?: bool, domain?: string} $options
+     */
+    public function consentMarkerHeader(array $options = []): string
+    {
+        return self::attributes(self::CONSENT_MARKER . '=1', $options);
+    }
+
+    /** @param array{days?: int|float, secure?: bool, domain?: string} $options */
+    private static function attributes(string $pair, array $options): string
+    {
         $days = $options['days'] ?? 30;
-        $parts = [self::MARKER . '=s', 'Path=/', 'Max-Age=' . (int) round($days * 86400)];
+        $parts = [$pair, 'Path=/', 'Max-Age=' . (int) round($days * 86400)];
         if (isset($options['domain']) && '' !== $options['domain']) {
             $parts[] = 'Domain=' . $options['domain'];
         }
@@ -263,22 +340,32 @@ final class ClickIds
      *
      * `secure` defaults to whether `$request` was HTTPS (`X-Forwarded-Proto` included), and to true when unknown.
      *
+     * Consent (SPEC 13.2): `'consent' => false` writes nothing and returns the response unchanged; `'consent' => true`
+     * also writes the `_cg_ok=1` marker. Without it, the cookie is written as before (no marker).
+     *
      * ```php
      * $response = $clikgate->clickIds->persist($response, $clickId, ['request' => $request]);
      * ```
      *
-     * @param array{days?: int|float, secure?: bool, domain?: string, request?: mixed} $options
+     * @param array{days?: int|float, secure?: bool, domain?: string, request?: mixed, consent?: ?bool} $options
      *
      * @return mixed the response (a new instance for PSR-7)
      */
     public function persist(mixed $response, string $id, array $options = []): mixed
     {
+        $consent = $options['consent'] ?? null;
+        if (false === $consent) {
+            return $response; // SPEC 13.2: no consent, nothing written
+        }
         $cookieOptions = $options;
-        unset($cookieOptions['request']);
+        unset($cookieOptions['request'], $cookieOptions['consent']);
         if (!isset($cookieOptions['secure'])) {
             $cookieOptions['secure'] = self::isSecure($options['request'] ?? null);
         }
         $values = [$this->cookieHeader($id, $cookieOptions), $this->markerHeader($cookieOptions)];
+        if (true === $consent) {
+            $values[] = $this->consentMarkerHeader($cookieOptions);
+        }
         if ($response instanceof MessageInterface) {
             foreach ($values as $value) {
                 $response = $response->withAddedHeader('Set-Cookie', $value);

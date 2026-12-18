@@ -184,6 +184,28 @@ get_client().goal("account_opened", click_id=app.click_id, reference=app.referen
 - **The app's installation** (`Clikgate-Installation` header, for `identify_user`): Django `request.clikgate_installation`, Flask `g.clikgate_installation`, FastAPI / Starlette `Depends(installation)` from `clikgate.fastapi`, and without a framework `installation_from_request(request)` or `parse_installation_header(value)`. Each is an `Installation(app_id, installation_id)` or `None`, and can be passed to `identify_user` as `installation`, like the raw header.
 - **From payment payloads** (Paystack, Flutterwave, Shopify, WooCommerce): `clikgate.click_ids.from_payment_metadata(payload)`.
 
+### Consent before the click-ID cookie
+
+A website visit without consent never gets credit for a sale. A click ID kept in a cookie follows a visitor across visits, so the SDK reads and writes the `_cg_<param>` cookie only when the visitor allowed attribution or doesn't need to:
+
+- **By default (the edge rule):** the cookie is used when the web script marked it with `_cg_ok=1` (it does that when it keeps a click ID with attribution allowed), or when the visitor's country is unknown or outside the EEA, the UK and Switzerland. The country comes from your CDN's header: `CF-IPCountry`, `CloudFront-Viewer-Country` or `X-Vercel-IP-Country`. Visitors elsewhere, and requests without a country header, are handled as before.
+- **Your own consent banner, or consent required everywhere:** pass `consent`, a boolean or a function of the request.
+- **Not affected:** a click ID in the query string (this request only, nothing stored) or in the `Clikgate-Click-Id` header (the web script already applied consent in the page).
+
+```python
+def allows(request) -> bool:
+    return request.COOKIES.get("cookie_consent") == "all"   # however your banner stores it
+
+CLIKGATE = {"api_key": env("CLIKGATE_API_KEY"), "consent": allows}           # Django
+Clikgate(app, consent=lambda request: request.cookies.get("cookie_consent") == "all")   # Flask
+app.add_middleware(ClikgateMiddleware, client=clikgate, consent=lambda r: r.cookies.get("cookie_consent") == "all")  # FastAPI
+
+clikgate.click_ids.from_request(request, consent=allows(request))   # without a framework
+clikgate.click_ids.persist(response, click_id, request=request, consent=True)   # also writes _cg_ok=1
+```
+
+With `consent=False` the cookie is never read, and `persist` writes nothing and returns `False`. Clikgate checks consent on its side too: a goal whose `consent` doesn't allow `attribution` is never credited to its click.
+
 ## Keep the click ID longer (Safari)
 
 Safari, and every browser on iPhone, keeps a click ID saved by a script for up to 7 days (sometimes less). When your server saves it, it lasts as long as you choose, up to the browser's limit.
@@ -191,8 +213,8 @@ Safari, and every browser on iPhone, keeps a click ID saved by a script for up t
 Add a `/cg/keep` route to your server and tell the web script about it with `data-server-endpoint="/cg/keep"`. When a click ID arrives in the page URL, the script makes one `POST` to that route, and your server sets the `_cg_<param>` cookie (30 days by default, `days` up to 400) plus a small `_cg_kept=s` marker, so goals report `kept_by="server_cookie"`.
 
 - **Same server:** the route must be served by the same host as the website (the page's own origin, e.g. `https://shop.example.com/cg/keep`), not by another domain or subdomain. A cookie set by another host doesn't get the longer lifetime.
-- **Readable by the page on purpose:** both cookies are not `HttpOnly`, because the web script reads them. They are `SameSite=Lax` and `Secure` (default `True` here; pass `secure=False` only for local `http://` development).
-- **Locked down:** only a same-origin `POST` (`Sec-Fetch-Site: same-origin`, or an `Origin` equal to the request's host) with a valid click ID that matches the page URL's is accepted. Every answer is `Cache-Control: no-store, private` with an empty body; it never redirects, and the input is never echoed or logged. The cookie name comes from your configuration (`click_id_param`, else `cgid`), never from the request.
+- **Readable by the page on purpose:** the cookies are not `HttpOnly`, because the web script reads them. They are `SameSite=Lax` and `Secure` (default `True` here; pass `secure=False` only for local `http://` development).
+- **Locked down:** only a same-origin `POST` (`Sec-Fetch-Site: same-origin`, or an `Origin` equal to the request's host) with a valid click ID that matches the page URL's, is accepted. With the web script's statement that the visitor allowed attribution (`"attribution": "allowed"`) the route also sets the `_cg_ok=1` consent marker; without it (an older script) the visitor's country decides, as for the cookie; any other value is refused. Every answer is `Cache-Control: no-store, private` with an empty body; it never redirects, and the input is never echoed or logged. The cookie name comes from your configuration (`click_id_param`, else `cgid`), never from the request.
 
 ```html
 <script src="https://sdk.clikgate.com/v1/static/clikgate.js" data-web-key="cgw_live_…" data-server-endpoint="/cg/keep" async></script>

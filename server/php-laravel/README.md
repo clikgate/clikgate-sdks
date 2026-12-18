@@ -93,11 +93,26 @@ Route::clikgateKeep('/cg/keep');
 ```
 
 - **Same server only.** The route must be served by the same host as the website (same scheme, host and port), because the cookie is first-party.
-- **CSRF:** the macro removes Laravel's CSRF middleware (`ValidateCsrfToken`) from this one route, because the web script has no CSRF token. The route checks the origin itself (`Sec-Fetch-Site: same-origin`, else an `Origin` equal to the host), accepts only a JSON body of at most 1 KB with the same valid click ID in `click_id` and `page_click_id`, and changes nothing but these two cookies. Every answer is empty with `Cache-Control: no-store, private`; it never redirects and never echoes or logs what it receives.
+- **CSRF:** the macro removes Laravel's CSRF middleware (`ValidateCsrfToken`) from this one route, because the web script has no CSRF token. The route checks the origin itself (`Sec-Fetch-Site: same-origin`, else an `Origin` equal to the host), accepts only a JSON body of at most 1 KB with the same valid click ID in `click_id` and `page_click_id` and the web script's consent statement `"attribution": "allowed"` (without it, from an older script, the visitor's country decides; see "Consent"), and changes nothing but the click-ID cookie and its `_cg_kept` and `_cg_ok` markers. Every answer is empty with `Cache-Control: no-store, private`; it never redirects and never echoes or logs what it receives.
 - **Settings:** `cookie.days` (1 to 400, default 30) and `cookie.domain` in `config/clikgate.php`. `Secure` is always on unless `cookie.keep_secure` is false. The cookie name comes from `click_id_param` (else `cgid`), never from the request.
 - **The cookie is readable by the page on purpose** (not `HttpOnly`, and excluded from `EncryptCookies`): the web script needs to read it. It only holds the click ID.
 - **Visitor context for goals:** `Clikgate::clickIds()->context($request)` returns `clickId`, `keptBy`, `browserEngine` and `platform`, worked out in the SDK from the cookie and the `User-Agent` (the User-Agent itself is never sent): `Clikgate::goal('account_opened', ['reference' => $application->reference, ...Clikgate::clickIds()->context($request)])`. Allowed in private mode.
 - **Hashed email and phone for ad networks:** when the business has turned on matching by hashed email or phone for a destination, add `\Clikgate\HashForAds::hash($email, $phone)` to a goal's options (`hashedEmail`, `hashedPhoneE164`, `hashedPhoneDigits`; see the `clikgate/clikgate-php` README). In private mode, hash on your own server: Clikgate never hashes for you there.
+
+## Consent before the click-ID cookie
+
+A website visit without consent never gets credit for a sale. The `clikgate` middleware and `$request->clikgateClickId()` read and write the `_cg_cgid` cookie only when the visitor allowed attribution or doesn't need to:
+
+- **Without a setting**, the cookie is used when the web script marked it (`_cg_ok=1`), or when the visitor's country (`CF-IPCountry`, `CloudFront-Viewer-Country` or `X-Vercel-IP-Country` from your CDN) is unknown or outside the EEA, the UK and Switzerland.
+- **With your own consent banner**, tell the middleware:
+
+```php
+// AppServiceProvider::boot()
+Clikgate::consentUsing(fn (Request $request): bool => $request->cookie('consent') === 'all');
+```
+
+- **Or in the config:** set `cookie.consent` in `config/clikgate.php` to `true`, `false`, or an invokable class of yours given the request.
+- A click ID in the query string or the `Clikgate-Click-Id` header is always available.
 
 ## Identify your users
 

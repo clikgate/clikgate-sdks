@@ -644,7 +644,8 @@
               "python": "1.0.0",
               "php": "1.0.0",
               "java": "1.0.0",
-              "dotnet": "1.0.0"
+              "dotnet": "1.0.0",
+              "go": "1.0.0"
             }
           },
           "headers": {
@@ -875,7 +876,7 @@
                 "sec-fetch-site": "same-origin",
                 "content-type": "application/json"
               },
-              "body": "{\"click_id\":\"clk_01JCK8Z9V7Q4M2N6P8R0S2T4W6\",\"page_click_id\":\"clk_01JCK8Z9V7Q4M2N6P8R0S2T4W6\"}"
+              "body": "{\"click_id\":\"clk_01JCK8Z9V7Q4M2N6P8R0S2T4W6\",\"page_click_id\":\"clk_01JCK8Z9V7Q4M2N6P8R0S2T4W6\",\"attribution\":\"allowed\"}"
             }
           },
           "expect": {
@@ -885,7 +886,8 @@
               "cache_control": "no-store, private",
               "set_cookie": [
                 "_cg_cgid=clk_01JCK8Z9V7Q4M2N6P8R0S2T4W6; Path=/; Max-Age=2592000; SameSite=Lax; Secure",
-                "_cg_kept=s; Path=/; Max-Age=2592000; SameSite=Lax; Secure"
+                "_cg_kept=s; Path=/; Max-Age=2592000; SameSite=Lax; Secure",
+                "_cg_ok=1; Path=/; Max-Age=2592000; SameSite=Lax; Secure"
               ],
               "body": "",
               "location": null
@@ -914,7 +916,7 @@
                 "origin": "https://shop.example.com",
                 "content-type": "application/json"
               },
-              "body": "{\"click_id\":\"clk_01JCK8Z9V7Q4M2N6P8R0S2T4W6\",\"page_click_id\":\"clk_01JCK8Z9V7Q4M2N6P8R0S2T4W6\"}"
+              "body": "{\"click_id\":\"clk_01JCK8Z9V7Q4M2N6P8R0S2T4W6\",\"page_click_id\":\"clk_01JCK8Z9V7Q4M2N6P8R0S2T4W6\",\"attribution\":\"allowed\"}"
             }
           },
           "expect": {
@@ -924,7 +926,8 @@
               "cache_control": "no-store, private",
               "set_cookie": [
                 "_cg_cgid=clk_01JCK8Z9V7Q4M2N6P8R0S2T4W6; Path=/; Max-Age=2592000; SameSite=Lax; Secure",
-                "_cg_kept=s; Path=/; Max-Age=2592000; SameSite=Lax; Secure"
+                "_cg_kept=s; Path=/; Max-Age=2592000; SameSite=Lax; Secure",
+                "_cg_ok=1; Path=/; Max-Age=2592000; SameSite=Lax; Secure"
               ],
               "body": "",
               "location": null
@@ -953,7 +956,7 @@
                 "Sec-Fetch-Site": "same-origin",
                 "Content-Type": "application/json"
               },
-              "body": "{\"click_id\":\"clk_01JCK8Z9V7Q4M2N6P8R0S2T4W6\",\"page_click_id\":\"clk_01JCK8Z9V7Q4M2N6P8R0S2T4W6\"}"
+              "body": "{\"click_id\":\"clk_01JCK8Z9V7Q4M2N6P8R0S2T4W6\",\"page_click_id\":\"clk_01JCK8Z9V7Q4M2N6P8R0S2T4W6\",\"attribution\":\"allowed\"}"
             }
           },
           "expect": {
@@ -963,7 +966,8 @@
               "cache_control": "no-store, private",
               "set_cookie": [
                 "_cg_cgid=clk_01JCK8Z9V7Q4M2N6P8R0S2T4W6; Path=/; Max-Age=2592000; SameSite=Lax; Secure",
-                "_cg_kept=s; Path=/; Max-Age=2592000; SameSite=Lax; Secure"
+                "_cg_kept=s; Path=/; Max-Age=2592000; SameSite=Lax; Secure",
+                "_cg_ok=1; Path=/; Max-Age=2592000; SameSite=Lax; Secure"
               ],
               "body": "",
               "location": null
@@ -992,7 +996,7 @@
                 "sec-fetch-site": "cross-site",
                 "origin": "https://evil.example.net"
               },
-              "body": "{\"click_id\":\"clk_01JCK8Z9V7Q4M2N6P8R0S2T4W6\",\"page_click_id\":\"clk_01JCK8Z9V7Q4M2N6P8R0S2T4W6\"}"
+              "body": "{\"click_id\":\"clk_01JCK8Z9V7Q4M2N6P8R0S2T4W6\",\"page_click_id\":\"clk_01JCK8Z9V7Q4M2N6P8R0S2T4W6\",\"attribution\":\"allowed\"}"
             }
           },
           "expect": {
@@ -1028,7 +1032,7 @@
                 "sec-fetch-site": "same-site",
                 "origin": "https://blog.example.com"
               },
-              "body": "{\"click_id\":\"clk_01JCK8Z9V7Q4M2N6P8R0S2T4W6\",\"page_click_id\":\"clk_01JCK8Z9V7Q4M2N6P8R0S2T4W6\"}"
+              "body": "{\"click_id\":\"clk_01JCK8Z9V7Q4M2N6P8R0S2T4W6\",\"page_click_id\":\"clk_01JCK8Z9V7Q4M2N6P8R0S2T4W6\",\"attribution\":\"allowed\"}"
             }
           },
           "expect": {
@@ -1064,7 +1068,7 @@
                 "sec-fetch-site": "cross-site",
                 "origin": "https://shop.example.com"
               },
-              "body": "{\"click_id\":\"clk_01JCK8Z9V7Q4M2N6P8R0S2T4W6\",\"page_click_id\":\"clk_01JCK8Z9V7Q4M2N6P8R0S2T4W6\"}"
+              "body": "{\"click_id\":\"clk_01JCK8Z9V7Q4M2N6P8R0S2T4W6\",\"page_click_id\":\"clk_01JCK8Z9V7Q4M2N6P8R0S2T4W6\",\"attribution\":\"allowed\"}"
             }
           },
           "expect": {
@@ -1099,7 +1103,7 @@
                 "host": "shop.example.com",
                 "origin": "https://evil.example.net"
               },
-              "body": "{\"click_id\":\"clk_01JCK8Z9V7Q4M2N6P8R0S2T4W6\",\"page_click_id\":\"clk_01JCK8Z9V7Q4M2N6P8R0S2T4W6\"}"
+              "body": "{\"click_id\":\"clk_01JCK8Z9V7Q4M2N6P8R0S2T4W6\",\"page_click_id\":\"clk_01JCK8Z9V7Q4M2N6P8R0S2T4W6\",\"attribution\":\"allowed\"}"
             }
           },
           "expect": {
@@ -1134,7 +1138,7 @@
                 "host": "shop.example.com",
                 "origin": "https://shop.example.com:8443"
               },
-              "body": "{\"click_id\":\"clk_01JCK8Z9V7Q4M2N6P8R0S2T4W6\",\"page_click_id\":\"clk_01JCK8Z9V7Q4M2N6P8R0S2T4W6\"}"
+              "body": "{\"click_id\":\"clk_01JCK8Z9V7Q4M2N6P8R0S2T4W6\",\"page_click_id\":\"clk_01JCK8Z9V7Q4M2N6P8R0S2T4W6\",\"attribution\":\"allowed\"}"
             }
           },
           "expect": {
@@ -1169,7 +1173,7 @@
                 "host": "shop.example.com",
                 "content-type": "application/json"
               },
-              "body": "{\"click_id\":\"clk_01JCK8Z9V7Q4M2N6P8R0S2T4W6\",\"page_click_id\":\"clk_01JCK8Z9V7Q4M2N6P8R0S2T4W6\"}"
+              "body": "{\"click_id\":\"clk_01JCK8Z9V7Q4M2N6P8R0S2T4W6\",\"page_click_id\":\"clk_01JCK8Z9V7Q4M2N6P8R0S2T4W6\",\"attribution\":\"allowed\"}"
             }
           },
           "expect": {
@@ -1204,7 +1208,7 @@
                 "host": "shop.example.com",
                 "origin": "null"
               },
-              "body": "{\"click_id\":\"clk_01JCK8Z9V7Q4M2N6P8R0S2T4W6\",\"page_click_id\":\"clk_01JCK8Z9V7Q4M2N6P8R0S2T4W6\"}"
+              "body": "{\"click_id\":\"clk_01JCK8Z9V7Q4M2N6P8R0S2T4W6\",\"page_click_id\":\"clk_01JCK8Z9V7Q4M2N6P8R0S2T4W6\",\"attribution\":\"allowed\"}"
             }
           },
           "expect": {
@@ -1277,7 +1281,7 @@
                 "sec-fetch-site": "same-origin",
                 "content-type": "application/json"
               },
-              "body": "{\"click_id\":\"clk_01JCK8Z9V7Q4M2N6P8R0S2T4W6\",\"page_click_id\":\"clk_01JCK8Z9V7Q4M2N6P8R0S2T4W7\"}"
+              "body": "{\"click_id\":\"clk_01JCK8Z9V7Q4M2N6P8R0S2T4W6\",\"page_click_id\":\"clk_01JCK8Z9V7Q4M2N6P8R0S2T4W7\",\"attribution\":\"allowed\"}"
             }
           },
           "expect": {
@@ -1313,7 +1317,7 @@
                 "sec-fetch-site": "same-origin",
                 "content-type": "application/json"
               },
-              "body": "{\"click_id\":\"clk_01JCK8Z9V7Q4M2N6P8R0S2T4W6\"}"
+              "body": "{\"click_id\":\"clk_01JCK8Z9V7Q4M2N6P8R0S2T4W6\",\"attribution\":\"allowed\"}"
             }
           },
           "expect": {
@@ -1349,7 +1353,7 @@
                 "sec-fetch-site": "same-origin",
                 "content-type": "application/json"
               },
-              "body": "{\"click_id\":\"clk_bad\",\"page_click_id\":\"clk_bad\"}"
+              "body": "{\"click_id\":\"clk_bad\",\"page_click_id\":\"clk_bad\",\"attribution\":\"allowed\"}"
             }
           },
           "expect": {
@@ -1385,7 +1389,7 @@
                 "sec-fetch-site": "same-origin",
                 "content-type": "application/json"
               },
-              "body": "{\"click_id\":\"clk_01jck8z9v7q4m2n6p8r0s2t4w6\",\"page_click_id\":\"clk_01jck8z9v7q4m2n6p8r0s2t4w6\"}"
+              "body": "{\"click_id\":\"clk_01jck8z9v7q4m2n6p8r0s2t4w6\",\"page_click_id\":\"clk_01jck8z9v7q4m2n6p8r0s2t4w6\",\"attribution\":\"allowed\"}"
             }
           },
           "expect": {
@@ -1421,7 +1425,7 @@
                 "sec-fetch-site": "same-origin",
                 "content-type": "application/json"
               },
-              "body": "{\"click_id\":\"<script>alert(1)</script>\",\"page_click_id\":\"<script>alert(1)</script>\"}"
+              "body": "{\"click_id\":\"<script>alert(1)</script>\",\"page_click_id\":\"<script>alert(1)</script>\",\"attribution\":\"allowed\"}"
             }
           },
           "expect": {
@@ -1565,7 +1569,7 @@
                 "sec-fetch-site": "same-origin",
                 "content-type": "application/json"
               },
-              "body": "{\"click_id\":\"clk_01JCK8Z9V7Q4M2N6P8R0S2T4W6\",\"page_click_id\":\"clk_01JCK8Z9V7Q4M2N6P8R0S2T4W6\",\"name\":\"session\",\"param\":\"evil\",\"cookie\":\"x\"}"
+              "body": "{\"click_id\":\"clk_01JCK8Z9V7Q4M2N6P8R0S2T4W6\",\"page_click_id\":\"clk_01JCK8Z9V7Q4M2N6P8R0S2T4W6\",\"attribution\":\"allowed\",\"name\":\"session\",\"param\":\"evil\",\"cookie\":\"x\"}"
             }
           },
           "expect": {
@@ -1575,7 +1579,8 @@
               "cache_control": "no-store, private",
               "set_cookie": [
                 "_cg_cgid=clk_01JCK8Z9V7Q4M2N6P8R0S2T4W6; Path=/; Max-Age=2592000; SameSite=Lax; Secure",
-                "_cg_kept=s; Path=/; Max-Age=2592000; SameSite=Lax; Secure"
+                "_cg_kept=s; Path=/; Max-Age=2592000; SameSite=Lax; Secure",
+                "_cg_ok=1; Path=/; Max-Age=2592000; SameSite=Lax; Secure"
               ],
               "body": "",
               "location": null
@@ -1606,7 +1611,7 @@
                 "sec-fetch-site": "same-origin",
                 "content-type": "application/json"
               },
-              "body": "{\"click_id\":\"clk_01JCK8Z9V7Q4M2N6P8R0S2T4W6\",\"page_click_id\":\"clk_01JCK8Z9V7Q4M2N6P8R0S2T4W6\"}"
+              "body": "{\"click_id\":\"clk_01JCK8Z9V7Q4M2N6P8R0S2T4W6\",\"page_click_id\":\"clk_01JCK8Z9V7Q4M2N6P8R0S2T4W6\",\"attribution\":\"allowed\"}"
             }
           },
           "expect": {
@@ -1616,7 +1621,8 @@
               "cache_control": "no-store, private",
               "set_cookie": [
                 "_cg_ref=clk_01JCK8Z9V7Q4M2N6P8R0S2T4W6; Path=/; Max-Age=2592000; SameSite=Lax; Secure",
-                "_cg_kept=s; Path=/; Max-Age=2592000; SameSite=Lax; Secure"
+                "_cg_kept=s; Path=/; Max-Age=2592000; SameSite=Lax; Secure",
+                "_cg_ok=1; Path=/; Max-Age=2592000; SameSite=Lax; Secure"
               ],
               "body": "",
               "location": null
@@ -1631,7 +1637,7 @@
     },
     {
       "id": "click_ids.keep.days",
-      "description": "days 90: Max-Age 7776000 on both cookies",
+      "description": "days 90: Max-Age 7776000 on every cookie",
       "client": {},
       "steps": [
         {
@@ -1645,7 +1651,7 @@
                 "sec-fetch-site": "same-origin",
                 "content-type": "application/json"
               },
-              "body": "{\"click_id\":\"clk_01JCK8Z9V7Q4M2N6P8R0S2T4W6\",\"page_click_id\":\"clk_01JCK8Z9V7Q4M2N6P8R0S2T4W6\"}"
+              "body": "{\"click_id\":\"clk_01JCK8Z9V7Q4M2N6P8R0S2T4W6\",\"page_click_id\":\"clk_01JCK8Z9V7Q4M2N6P8R0S2T4W6\",\"attribution\":\"allowed\"}"
             },
             "days": 90
           },
@@ -1656,7 +1662,8 @@
               "cache_control": "no-store, private",
               "set_cookie": [
                 "_cg_cgid=clk_01JCK8Z9V7Q4M2N6P8R0S2T4W6; Path=/; Max-Age=7776000; SameSite=Lax; Secure",
-                "_cg_kept=s; Path=/; Max-Age=7776000; SameSite=Lax; Secure"
+                "_cg_kept=s; Path=/; Max-Age=7776000; SameSite=Lax; Secure",
+                "_cg_ok=1; Path=/; Max-Age=7776000; SameSite=Lax; Secure"
               ],
               "body": "",
               "location": null
@@ -1975,6 +1982,726 @@
               "kept_by": "server_cookie",
               "browser_engine": "safari_mac",
               "platform": "macos"
+            }
+          }
+        }
+      ],
+      "expect": {
+        "requests": []
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "click_ids.consent.eea_cookie_without_marker",
+      "description": "CF-IPCountry DE without the _cg_ok marker: the cookie is not read",
+      "steps": [
+        {
+          "call": "click_ids.from_request",
+          "args": {
+            "request": {
+              "url": "https://shop.example.com/checkout",
+              "headers": {
+                "cookie": "_cg_cgid=clk_01JCK8Z9V7Q4M2N6P8R0S2T4W6",
+                "CF-IPCountry": "DE"
+              }
+            }
+          },
+          "expect": {
+            "result": {
+              "value": null
+            }
+          }
+        }
+      ],
+      "expect": {
+        "requests": []
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "click_ids.consent.eea_cookie_with_marker",
+      "description": "CF-IPCountry DE (any case) with _cg_ok=1, kept with attribution allowed: read",
+      "steps": [
+        {
+          "call": "click_ids.from_request",
+          "args": {
+            "request": {
+              "url": "https://shop.example.com/checkout",
+              "headers": {
+                "cookie": "_cg_cgid=clk_01JCK8Z9V7Q4M2N6P8R0S2T4W6; _cg_ok=1",
+                "cf-ipcountry": "de"
+              }
+            }
+          },
+          "expect": {
+            "result": {
+              "value": "clk_01JCK8Z9V7Q4M2N6P8R0S2T4W6"
+            }
+          }
+        }
+      ],
+      "expect": {
+        "requests": []
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "click_ids.consent.eea_marker_other_value",
+      "description": "_cg_ok=0 is not the marker",
+      "steps": [
+        {
+          "call": "click_ids.from_request",
+          "args": {
+            "request": {
+              "url": "https://shop.example.com/checkout",
+              "headers": {
+                "cookie": "_cg_cgid=clk_01JCK8Z9V7Q4M2N6P8R0S2T4W6; _cg_ok=0",
+                "CF-IPCountry": "FR"
+              }
+            }
+          },
+          "expect": {
+            "result": {
+              "value": null
+            }
+          }
+        }
+      ],
+      "expect": {
+        "requests": []
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "click_ids.consent.eea_falls_to_header",
+      "description": "No consent for the cookie: the Clikgate-Click-Id header (sent by the page) still counts",
+      "steps": [
+        {
+          "call": "click_ids.from_request",
+          "args": {
+            "request": {
+              "url": "https://shop.example.com/checkout",
+              "headers": {
+                "cookie": "_cg_cgid=clk_01JCK8Z9V7Q4M2N6P8R0S2T4W6",
+                "CF-IPCountry": "DE",
+                "Clikgate-Click-Id": "clk_01JCK8Z9V7Q4M2N6P8R0S2T4W7"
+              }
+            }
+          },
+          "expect": {
+            "result": {
+              "value": "clk_01JCK8Z9V7Q4M2N6P8R0S2T4W7"
+            }
+          }
+        }
+      ],
+      "expect": {
+        "requests": []
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "click_ids.consent.eea_query_unaffected",
+      "description": "The query parameter (this request only, nothing stored) is used without consent",
+      "steps": [
+        {
+          "call": "click_ids.from_request",
+          "args": {
+            "request": {
+              "url": "https://shop.example.com/landing?cgid=clk_01JCK8Z9V7Q4M2N6P8R0S2T4W6",
+              "headers": {
+                "cookie": "_cg_cgid=clk_01JCK8Z9V7Q4M2N6P8R0S2T4W7",
+                "CF-IPCountry": "DE"
+              }
+            }
+          },
+          "expect": {
+            "result": {
+              "value": "clk_01JCK8Z9V7Q4M2N6P8R0S2T4W6"
+            }
+          }
+        }
+      ],
+      "expect": {
+        "requests": []
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "click_ids.consent.uk_cloudfront",
+      "description": "CloudFront-Viewer-Country GB: the UK is a consent region",
+      "steps": [
+        {
+          "call": "click_ids.from_request",
+          "args": {
+            "request": {
+              "url": "https://shop.example.com/checkout",
+              "headers": {
+                "cookie": "_cg_cgid=clk_01JCK8Z9V7Q4M2N6P8R0S2T4W6",
+                "CloudFront-Viewer-Country": "GB"
+              }
+            }
+          },
+          "expect": {
+            "result": {
+              "value": null
+            }
+          }
+        }
+      ],
+      "expect": {
+        "requests": []
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "click_ids.consent.switzerland_vercel",
+      "description": "X-Vercel-IP-Country CH: Switzerland is a consent region",
+      "steps": [
+        {
+          "call": "click_ids.from_request",
+          "args": {
+            "request": {
+              "url": "https://shop.example.com/checkout",
+              "headers": {
+                "cookie": "_cg_cgid=clk_01JCK8Z9V7Q4M2N6P8R0S2T4W6",
+                "X-Vercel-IP-Country": "CH"
+              }
+            }
+          },
+          "expect": {
+            "result": {
+              "value": null
+            }
+          }
+        }
+      ],
+      "expect": {
+        "requests": []
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "click_ids.consent.nigeria",
+      "description": "CF-IPCountry NG, outside the default consent regions: read as before",
+      "steps": [
+        {
+          "call": "click_ids.from_request",
+          "args": {
+            "request": {
+              "url": "https://shop.example.com/checkout",
+              "headers": {
+                "cookie": "_cg_cgid=clk_01JCK8Z9V7Q4M2N6P8R0S2T4W6",
+                "CF-IPCountry": "NG"
+              }
+            }
+          },
+          "expect": {
+            "result": {
+              "value": "clk_01JCK8Z9V7Q4M2N6P8R0S2T4W6"
+            }
+          }
+        }
+      ],
+      "expect": {
+        "requests": []
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "click_ids.consent.unknown_country",
+      "description": "CF-IPCountry XX (unknown): read as before",
+      "steps": [
+        {
+          "call": "click_ids.from_request",
+          "args": {
+            "request": {
+              "url": "https://shop.example.com/checkout",
+              "headers": {
+                "cookie": "_cg_cgid=clk_01JCK8Z9V7Q4M2N6P8R0S2T4W6",
+                "CF-IPCountry": "XX"
+              }
+            }
+          },
+          "expect": {
+            "result": {
+              "value": "clk_01JCK8Z9V7Q4M2N6P8R0S2T4W6"
+            }
+          }
+        }
+      ],
+      "expect": {
+        "requests": []
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "click_ids.consent.first_country_header_wins",
+      "description": "CF-IPCountry NG comes before CloudFront-Viewer-Country DE",
+      "steps": [
+        {
+          "call": "click_ids.from_request",
+          "args": {
+            "request": {
+              "url": "https://shop.example.com/checkout",
+              "headers": {
+                "cookie": "_cg_cgid=clk_01JCK8Z9V7Q4M2N6P8R0S2T4W6",
+                "CF-IPCountry": "NG",
+                "CloudFront-Viewer-Country": "DE"
+              }
+            }
+          },
+          "expect": {
+            "result": {
+              "value": "clk_01JCK8Z9V7Q4M2N6P8R0S2T4W6"
+            }
+          }
+        }
+      ],
+      "expect": {
+        "requests": []
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "click_ids.consent.option_true",
+      "description": "consent: true in Germany without the marker: read",
+      "steps": [
+        {
+          "call": "click_ids.from_request",
+          "args": {
+            "request": {
+              "url": "https://shop.example.com/checkout",
+              "headers": {
+                "cookie": "_cg_cgid=clk_01JCK8Z9V7Q4M2N6P8R0S2T4W6",
+                "CF-IPCountry": "DE"
+              }
+            },
+            "consent": true
+          },
+          "expect": {
+            "result": {
+              "value": "clk_01JCK8Z9V7Q4M2N6P8R0S2T4W6"
+            }
+          }
+        }
+      ],
+      "expect": {
+        "requests": []
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "click_ids.consent.option_false",
+      "description": "consent: false in Nigeria, even with the marker: the cookie is never read",
+      "steps": [
+        {
+          "call": "click_ids.from_request",
+          "args": {
+            "request": {
+              "url": "https://shop.example.com/checkout",
+              "headers": {
+                "cookie": "_cg_cgid=clk_01JCK8Z9V7Q4M2N6P8R0S2T4W6; _cg_ok=1",
+                "CF-IPCountry": "NG"
+              }
+            },
+            "consent": false
+          },
+          "expect": {
+            "result": {
+              "value": null
+            }
+          }
+        }
+      ],
+      "expect": {
+        "requests": []
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "click_ids.consent.context_eea_without_marker",
+      "description": "context(): no consent for the cookie in Germany: no click ID, not kept",
+      "steps": [
+        {
+          "call": "click_ids.context",
+          "args": {
+            "request": {
+              "url": "https://shop.example.com/checkout",
+              "headers": {
+                "cookie": "_cg_cgid=clk_01JCK8Z9V7Q4M2N6P8R0S2T4W6; _cg_kept=s",
+                "CF-IPCountry": "DE",
+                "user-agent": "Mozilla/5.0 (X11; Linux x86_64; rv:125.0) Gecko/20100101 Firefox/125.0"
+              }
+            }
+          },
+          "expect": {
+            "exact": true,
+            "result": {
+              "click_id": null,
+              "kept_by": null,
+              "browser_engine": "gecko",
+              "platform": "linux"
+            }
+          }
+        }
+      ],
+      "expect": {
+        "requests": []
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "click_ids.consent.context_option_true",
+      "description": "context() with consent: true: the cookie and its marker as before",
+      "steps": [
+        {
+          "call": "click_ids.context",
+          "args": {
+            "request": {
+              "url": "https://shop.example.com/checkout",
+              "headers": {
+                "cookie": "_cg_cgid=clk_01JCK8Z9V7Q4M2N6P8R0S2T4W6; _cg_kept=s",
+                "CF-IPCountry": "DE",
+                "user-agent": "Mozilla/5.0 (X11; Linux x86_64; rv:125.0) Gecko/20100101 Firefox/125.0"
+              }
+            },
+            "consent": true
+          },
+          "expect": {
+            "exact": true,
+            "result": {
+              "click_id": "clk_01JCK8Z9V7Q4M2N6P8R0S2T4W6",
+              "kept_by": "server_cookie",
+              "browser_engine": "gecko",
+              "platform": "linux"
+            }
+          }
+        }
+      ],
+      "expect": {
+        "requests": []
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "click_ids.consent.persist_option_true",
+      "description": "persist with consent: true also writes the _cg_ok marker",
+      "steps": [
+        {
+          "call": "click_ids.persist",
+          "args": {
+            "id": "clk_01JCK8Z9V7Q4M2N6P8R0S2T4W6",
+            "secure": true,
+            "consent": true,
+            "existing_set_cookie": []
+          },
+          "expect": {
+            "result": {
+              "set_cookie": [
+                "_cg_cgid=clk_01JCK8Z9V7Q4M2N6P8R0S2T4W6; Path=/; Max-Age=2592000; SameSite=Lax; Secure",
+                "_cg_kept=s; Path=/; Max-Age=2592000; SameSite=Lax; Secure",
+                "_cg_ok=1; Path=/; Max-Age=2592000; SameSite=Lax; Secure"
+              ]
+            }
+          }
+        }
+      ],
+      "expect": {
+        "requests": []
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "click_ids.consent.persist_option_false",
+      "description": "persist with consent: false writes nothing",
+      "steps": [
+        {
+          "call": "click_ids.persist",
+          "args": {
+            "id": "clk_01JCK8Z9V7Q4M2N6P8R0S2T4W6",
+            "secure": true,
+            "consent": false,
+            "existing_set_cookie": [
+              "session=abc; Path=/; HttpOnly"
+            ]
+          },
+          "expect": {
+            "result": {
+              "set_cookie": [
+                "session=abc; Path=/; HttpOnly"
+              ]
+            }
+          }
+        }
+      ],
+      "expect": {
+        "requests": []
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "click_ids.consent.keep_without_statement",
+      "description": "/cg/keep without a statement (an older web script), no country header: kept as before (two cookies, no _cg_ok)",
+      "client": {},
+      "steps": [
+        {
+          "call": "click_ids.keep",
+          "args": {
+            "request": {
+              "method": "POST",
+              "url": "https://shop.example.com/cg/keep",
+              "headers": {
+                "host": "shop.example.com",
+                "sec-fetch-site": "same-origin",
+                "content-type": "application/json"
+              },
+              "body": "{\"click_id\":\"clk_01JCK8Z9V7Q4M2N6P8R0S2T4W6\",\"page_click_id\":\"clk_01JCK8Z9V7Q4M2N6P8R0S2T4W6\"}"
+            }
+          },
+          "expect": {
+            "exact": true,
+            "result": {
+              "status": 204,
+              "cache_control": "no-store, private",
+              "set_cookie": [
+                "_cg_cgid=clk_01JCK8Z9V7Q4M2N6P8R0S2T4W6; Path=/; Max-Age=2592000; SameSite=Lax; Secure",
+                "_cg_kept=s; Path=/; Max-Age=2592000; SameSite=Lax; Secure"
+              ],
+              "body": "",
+              "location": null
+            }
+          }
+        }
+      ],
+      "expect": {
+        "requests": []
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "click_ids.consent.keep_without_statement_nigeria",
+      "description": "/cg/keep without a statement, CF-IPCountry NG: kept as before",
+      "client": {},
+      "steps": [
+        {
+          "call": "click_ids.keep",
+          "args": {
+            "request": {
+              "method": "POST",
+              "url": "https://shop.example.com/cg/keep",
+              "headers": {
+                "host": "shop.example.com",
+                "sec-fetch-site": "same-origin",
+                "content-type": "application/json",
+                "cf-ipcountry": "NG"
+              },
+              "body": "{\"click_id\":\"clk_01JCK8Z9V7Q4M2N6P8R0S2T4W6\",\"page_click_id\":\"clk_01JCK8Z9V7Q4M2N6P8R0S2T4W6\"}"
+            }
+          },
+          "expect": {
+            "exact": true,
+            "result": {
+              "status": 204,
+              "cache_control": "no-store, private",
+              "set_cookie": [
+                "_cg_cgid=clk_01JCK8Z9V7Q4M2N6P8R0S2T4W6; Path=/; Max-Age=2592000; SameSite=Lax; Secure",
+                "_cg_kept=s; Path=/; Max-Age=2592000; SameSite=Lax; Secure"
+              ],
+              "body": "",
+              "location": null
+            }
+          }
+        }
+      ],
+      "expect": {
+        "requests": []
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "click_ids.consent.keep_without_statement_eea",
+      "description": "/cg/keep without a statement, CF-IPCountry DE: consent unknown in a consent region, 400 and nothing set",
+      "client": {},
+      "steps": [
+        {
+          "call": "click_ids.keep",
+          "args": {
+            "request": {
+              "method": "POST",
+              "url": "https://shop.example.com/cg/keep",
+              "headers": {
+                "host": "shop.example.com",
+                "sec-fetch-site": "same-origin",
+                "content-type": "application/json",
+                "cf-ipcountry": "DE"
+              },
+              "body": "{\"click_id\":\"clk_01JCK8Z9V7Q4M2N6P8R0S2T4W6\",\"page_click_id\":\"clk_01JCK8Z9V7Q4M2N6P8R0S2T4W6\"}"
+            }
+          },
+          "expect": {
+            "exact": true,
+            "result": {
+              "status": 400,
+              "cache_control": "no-store, private",
+              "set_cookie": [],
+              "body": "",
+              "location": null
+            }
+          }
+        }
+      ],
+      "expect": {
+        "requests": []
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "click_ids.consent.keep_without_statement_eea_marker",
+      "description": "/cg/keep without a statement, CF-IPCountry DE with the _cg_ok=1 marker: kept as before",
+      "client": {},
+      "steps": [
+        {
+          "call": "click_ids.keep",
+          "args": {
+            "request": {
+              "method": "POST",
+              "url": "https://shop.example.com/cg/keep",
+              "headers": {
+                "host": "shop.example.com",
+                "sec-fetch-site": "same-origin",
+                "content-type": "application/json",
+                "cf-ipcountry": "DE",
+                "cookie": "_cg_ok=1"
+              },
+              "body": "{\"click_id\":\"clk_01JCK8Z9V7Q4M2N6P8R0S2T4W6\",\"page_click_id\":\"clk_01JCK8Z9V7Q4M2N6P8R0S2T4W6\"}"
+            }
+          },
+          "expect": {
+            "exact": true,
+            "result": {
+              "status": 204,
+              "cache_control": "no-store, private",
+              "set_cookie": [
+                "_cg_cgid=clk_01JCK8Z9V7Q4M2N6P8R0S2T4W6; Path=/; Max-Age=2592000; SameSite=Lax; Secure",
+                "_cg_kept=s; Path=/; Max-Age=2592000; SameSite=Lax; Secure"
+              ],
+              "body": "",
+              "location": null
+            }
+          }
+        }
+      ],
+      "expect": {
+        "requests": []
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "click_ids.consent.keep_statement_in_eea",
+      "description": "/cg/keep with attribution \"allowed\", CF-IPCountry DE: the statement wins, three cookies",
+      "client": {},
+      "steps": [
+        {
+          "call": "click_ids.keep",
+          "args": {
+            "request": {
+              "method": "POST",
+              "url": "https://shop.example.com/cg/keep",
+              "headers": {
+                "host": "shop.example.com",
+                "sec-fetch-site": "same-origin",
+                "content-type": "application/json",
+                "cf-ipcountry": "DE"
+              },
+              "body": "{\"click_id\":\"clk_01JCK8Z9V7Q4M2N6P8R0S2T4W6\",\"page_click_id\":\"clk_01JCK8Z9V7Q4M2N6P8R0S2T4W6\",\"attribution\":\"allowed\"}"
+            }
+          },
+          "expect": {
+            "exact": true,
+            "result": {
+              "status": 204,
+              "cache_control": "no-store, private",
+              "set_cookie": [
+                "_cg_cgid=clk_01JCK8Z9V7Q4M2N6P8R0S2T4W6; Path=/; Max-Age=2592000; SameSite=Lax; Secure",
+                "_cg_kept=s; Path=/; Max-Age=2592000; SameSite=Lax; Secure",
+                "_cg_ok=1; Path=/; Max-Age=2592000; SameSite=Lax; Secure"
+              ],
+              "body": "",
+              "location": null
+            }
+          }
+        }
+      ],
+      "expect": {
+        "requests": []
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "click_ids.consent.keep_attribution_denied",
+      "description": "/cg/keep with attribution other than \"allowed\": 400, no cookies",
+      "client": {},
+      "steps": [
+        {
+          "call": "click_ids.keep",
+          "args": {
+            "request": {
+              "method": "POST",
+              "url": "https://shop.example.com/cg/keep",
+              "headers": {
+                "host": "shop.example.com",
+                "sec-fetch-site": "same-origin",
+                "content-type": "application/json"
+              },
+              "body": "{\"click_id\":\"clk_01JCK8Z9V7Q4M2N6P8R0S2T4W6\",\"page_click_id\":\"clk_01JCK8Z9V7Q4M2N6P8R0S2T4W6\",\"attribution\":\"denied\"}"
+            }
+          },
+          "expect": {
+            "exact": true,
+            "result": {
+              "status": 400,
+              "cache_control": "no-store, private",
+              "set_cookie": [],
+              "body": "",
+              "location": null
+            }
+          }
+        }
+      ],
+      "expect": {
+        "requests": []
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "click_ids.consent.keep_attribution_not_string",
+      "description": "/cg/keep with attribution true (not the string \"allowed\"): 400, no cookies",
+      "client": {},
+      "steps": [
+        {
+          "call": "click_ids.keep",
+          "args": {
+            "request": {
+              "method": "POST",
+              "url": "https://shop.example.com/cg/keep",
+              "headers": {
+                "host": "shop.example.com",
+                "sec-fetch-site": "same-origin",
+                "content-type": "application/json",
+                "cf-ipcountry": "NG"
+              },
+              "body": "{\"click_id\":\"clk_01JCK8Z9V7Q4M2N6P8R0S2T4W6\",\"page_click_id\":\"clk_01JCK8Z9V7Q4M2N6P8R0S2T4W6\",\"attribution\":true}"
+            }
+          },
+          "expect": {
+            "exact": true,
+            "result": {
+              "status": 400,
+              "cache_control": "no-store, private",
+              "set_cookie": [],
+              "body": "",
+              "location": null
             }
           }
         }

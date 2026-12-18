@@ -2,7 +2,7 @@
 // Compiles every code block tagged ```<lang> clikgate-check in the AI guides against the SDK sources ("Kept
 // accurate"). Untagged blocks are fragments (manifest lines, one method) and aren't compiled.
 //
-//   node ai-guides/scripts/check-code-blocks.mjs --mobile <clikgate_mobile_sdk> [--require ts,swift,dart,kotlin]
+//   node ai-guides/scripts/check-code-blocks.mjs --mobile <clikgate_mobile_sdk> [--require ts,swift,dart,kotlin,go]
 //
 // | lang   | how                                                                                             |
 // |--------|-------------------------------------------------------------------------------------------------|
@@ -12,6 +12,8 @@
 // |        | simulator against a Clikgate module built from ios/Sources/Clikgate                               |
 // | dart   | flutter analyze in a scratch Flutter app with a path dependency on flutter/                     |
 // | kotlin | kotlinc against $ANDROID_JAR and $CLIKGATE_ANDROID_CLASSES (classes of the built AAR)            |
+// | go     | go vet in a scratch module that replaces github.com/clikgate/clikgate-go with server/go; each      |
+// |        | block is a whole file (package line included) in its own package                                |
 //
 // A language whose tool is missing is skipped with a warning, unless it is listed in --require (CI).
 import fs from 'node:fs';
@@ -31,7 +33,7 @@ const mobile = mobileOpt && path.resolve(mobileOpt);
 const required = new Set((opt('--require') ?? '').split(',').filter(Boolean));
 const swiftTypecheck = args.includes('--swift-typecheck');
 if (!mobile) {
-  console.error('usage: check-code-blocks.mjs --mobile <clikgate_mobile_sdk> [--require ts,swift,dart,kotlin] [--swift-typecheck]');
+  console.error('usage: check-code-blocks.mjs --mobile <clikgate_mobile_sdk> [--require ts,swift,dart,kotlin,go] [--swift-typecheck]');
   process.exit(2);
 }
 
@@ -163,7 +165,18 @@ if (of('kotlin').length) {
   }
 }
 
-for (const lang of langs.filter((l) => !['ts', 'swift', 'dart', 'kotlin'].includes(l))) skip(lang, 'no checker for this language yet');
+// ---- Go
+if (of('go').length) {
+  if (!has('go')) skip('go', 'go not found');
+  else {
+    const dir = path.join(work, 'go');
+    write(path.join(dir, 'go.mod'), `module guideblocks\n\ngo 1.22\n\nrequire github.com/clikgate/clikgate-go v0.0.0\n\nreplace github.com/clikgate/clikgate-go => ${path.join(repo, 'server', 'go')}\n`);
+    for (const b of of('go')) write(path.join(dir, b.name, 'block.go'), b.code);
+    run('go', ['vet', './...'], dir, `go: ${of('go').map((b) => b.file).join(', ')}`);
+  }
+}
+
+for (const lang of langs.filter((l) => !['ts', 'swift', 'dart', 'kotlin', 'go'].includes(l))) skip(lang, 'no checker for this language yet');
 
 if (skipped.length) console.warn(`skipped: ${skipped.join('; ')}`);
 if (failures.length) {

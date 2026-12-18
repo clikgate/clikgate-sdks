@@ -19,7 +19,7 @@ import org.junit.jupiter.api.Test;
 
 class ClikgateKeepServletTest {
   private static final String CID = "clk_01JCK8Z9V7Q4M2N6P8R0S2T4W6";
-  private static final String BODY = "{\"click_id\":\"" + CID + "\",\"page_click_id\":\"" + CID + "\"}";
+  private static final String BODY = "{\"click_id\":\"" + CID + "\",\"page_click_id\":\"" + CID + "\",\"attribution\":\"allowed\"}";
 
   /** What the servlet sent: status and headers in order. */
   static final class Sent {
@@ -142,9 +142,10 @@ class ClikgateKeepServletTest {
     Sent sent = keep(new ClikgateKeepServlet(), "POST", headers("Sec-Fetch-Site", "same-origin"), BODY);
     assertEquals(204, sent.status);
     List<String> cookies = sent.all("Set-Cookie");
-    assertEquals(2, cookies.size());
+    assertEquals(3, cookies.size());
     assertEquals("_cg_cgid=" + CID + "; Path=/; Max-Age=2592000; SameSite=Lax; Secure", cookies.get(0));
     assertEquals("_cg_kept=s; Path=/; Max-Age=2592000; SameSite=Lax; Secure", cookies.get(1));
+    assertEquals("_cg_ok=1; Path=/; Max-Age=2592000; SameSite=Lax; Secure", cookies.get(2));
     assertFalse(cookies.get(0).contains("HttpOnly"));
   }
 
@@ -163,13 +164,13 @@ class ClikgateKeepServletTest {
     Sent get = keep(new ClikgateKeepServlet(), "GET", headers("Sec-Fetch-Site", "same-origin"), "");
     assertEquals(405, get.status);
     assertEquals("POST", String.join(",", get.all("Allow")));
-    String script = "{\"click_id\":\"<script>alert(1)</script>\",\"page_click_id\":\"<script>alert(1)</script>\"}";
+    String script = "{\"click_id\":\"<script>alert(1)</script>\",\"page_click_id\":\"<script>alert(1)</script>\",\"attribution\":\"allowed\"}";
     StringBuilder big = new StringBuilder(BODY.substring(0, BODY.length() - 1)).append(",\"pad\":\"");
     while (big.length() < 1100) {
       big.append('x');
     }
     big.append("\"}");
-    for (String body : new String[] {script, "[]", "not json", big.toString(), "{\"click_id\":\"" + CID + "\"}"}) {
+    for (String body : new String[] {script, "[]", "not json", big.toString(), "{\"click_id\":\"" + CID + "\",\"attribution\":\"allowed\"}", "{\"click_id\":\"" + CID + "\",\"page_click_id\":\"" + CID + "\",\"attribution\":\"denied\"}"}) {
       Sent sent = keep(new ClikgateKeepServlet(), "POST", headers("Sec-Fetch-Site", "same-origin"), body);
       assertEquals(400, sent.status, body);
       assertTrue(sent.all("Set-Cookie").isEmpty());

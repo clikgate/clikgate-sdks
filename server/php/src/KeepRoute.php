@@ -13,7 +13,11 @@ use Clikgate\Exception\ErrorMapper;
  * less). When your server saves it, it lasts as long as you choose, up to the browser's limit.
  *
  * - Only `POST` from the same origin (`Sec-Fetch-Site: same-origin`, else an `Origin` equal to the request's host).
- * - The body is `{"click_id": "...", "page_click_id": "..."}` (at most 1024 bytes); both must be the same valid ID.
+ * - The body is `{"click_id": "...", "page_click_id": "...", "attribution": "allowed"}` (at most 1024 bytes); both IDs
+ *   must be the same valid ID, and `attribution` is the web script's statement that this visitor allowed attribution
+ *   or doesn't need to (SPEC 13.2). Another value keeps nothing; without it (an older web script) the edge rule
+ *   decides on this request (the `_cg_ok=1` cookie, else the visitor's country).
+ * - It sets the click-ID cookie and the `_cg_kept=s` marker, plus the `_cg_ok=1` consent marker with the statement.
  * - The cookie name comes from your configuration (`clickIdParam`), never from the request.
  * - Every response is empty, `Cache-Control: no-store, private`, and never a redirect. Nothing is echoed or logged.
  *
@@ -82,8 +86,15 @@ final class KeepRoute
         if (!self::sameOrigin($header('sec-fetch-site'), $header('origin'), $header('x-forwarded-host'), $header('host'))) {
             return self::out(403);
         }
-        $id = self::clickId($body);
-        if (null === $id) {
+        $parsed = self::clickId($body);
+        if (null === $parsed) {
+            return self::out(400);
+        }
+        [$id, $statement] = $parsed;
+        // SPEC 13.2: the web script's statement that this visitor allowed attribution (or doesn't need to). Without one
+        // (a script from before 13.2) consent is unknown and the edge rule decides on this request; any other value is
+        // refused.
+        if ($statement ? 'allowed' !== $statement[0] : !$this->clickIds->cookieAllowed(['headers' => $headers])) {
             return self::out(400);
         }
         $cookie = ['days' => $this->days, 'secure' => $this->secure];
@@ -91,7 +102,15 @@ final class KeepRoute
             $cookie['domain'] = $this->domain;
         }
 
-        return self::out(204, [['Set-Cookie', $this->clickIds->cookieHeader($id, $cookie)], ['Set-Cookie', $this->clickIds->markerHeader($cookie)]]);
+        $cookies = [
+            ['Set-Cookie', $this->clickIds->cookieHeader($id, $cookie)],
+            ['Set-Cookie', $this->clickIds->markerHeader($cookie)],
+        ];
+        if ($statement) {
+            $cookies[] = ['Set-Cookie', $this->clickIds->consentMarkerHeader($cookie)];
+        }
+
+        return self::out(204, $cookies);
     }
 
     private static function sameOrigin(?string $fetchSite, ?string $origin, ?string $forwardedHost, ?string $host): bool
@@ -112,7 +131,12 @@ final class KeepRoute
         return 'https://' . $h === $o || 'http://' . $h === $o;
     }
 
-    private static function clickId(string $body): ?string
+    /**
+     * The click ID and the attribution statement: `[]` when the body has none, else `[its value]`.
+     *
+     * @return array{0: string, 1: list<mixed>}|null
+     */
+    private static function clickId(string $body): ?array
     {
         if (\strlen($body) > self::MAX_BODY) {
             return null;
@@ -131,7 +155,7 @@ final class KeepRoute
             return null;
         }
 
-        return $id;
+        return [$id, property_exists($data, 'attribution') ? [$data->attribution] : []];
     }
 
     /**

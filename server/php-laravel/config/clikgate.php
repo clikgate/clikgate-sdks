@@ -63,5 +63,10 @@ return [
         'domain' => env('CLIKGATE_COOKIE_DOMAIN'),
         // /cg/keep always adds Secure unless this is false (e.g. plain http://localhost while developing)
         'keep_secure' => true,
+        // Did the visitor allow attribution? null: the cookie is used when the web script marked it (_cg_ok=1) or when
+        // the visitor's country is unknown or outside the EEA, the UK and Switzerland. true, false, or an invokable
+        // class given the request and returning a bool (e.g. reading your consent banner's cookie). Clikgate::consentUsing()
+        // does the same from a service provider.
+        'consent' => null,
     ],
 ];

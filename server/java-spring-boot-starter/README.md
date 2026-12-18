@@ -14,7 +14,7 @@ Spring Boot 4 (Java 17+) auto-configuration for [`com.clikgate:clikgate-java`](h
 <dependency>
   <groupId>com.clikgate</groupId>
   <artifactId>clikgate-spring-boot-starter</artifactId>
-  <version>2.2.0</version>
+  <version>2.4.0</version>
 </dependency>
 ```
 
@@ -171,6 +171,22 @@ clikgate.signing.rules=./clikgate-signing.yaml               # default: CLIKGATE
 - `clikgate.signing.enabled=false` keeps signing off whatever keys are set.
 
 See "Message signing" in [the Java SDK README](https://github.com/clikgate/clikgate-sdks/blob/main/server/java/README.md#message-signing-in-app-messages) for every option.
+
+## Consent before the cookie
+
+A website visit without consent never gets credit for a sale, so the filter reads and writes the `_cg_<param>` cookie only when the visitor allowed attribution or doesn't need to. By default that is when the web script marked it (`_cg_ok=1`) or when the visitor's country (from your CDN's header) is unknown or outside the EEA, the UK and Switzerland. With your own consent banner, declare a bean (it wins over the property):
+
+```java
+@Bean
+ClikgateConsent clikgateConsent() {
+  return request -> myBanner.allowsMarketing(request);
+}
+```
+
+```properties
+# true or false: the same answer for every request
+clikgate.cookie.consent=true
+```
 
 ## Keep the click ID longer (Safari)
 

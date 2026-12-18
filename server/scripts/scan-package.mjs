@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // Release scan: a released package carries no internal comments, TODO/FIXME notes, debug code,
 // internal or staff URLs, or staff-only references. Run it on what is published: the npm tarball, the wheel and
-// sdist, the Composer archive, the jars (including -sources and -javadoc) and the nupkg/snupkg.
+// sdist, the Composer archive, the jars (including -sources and -javadoc), the nupkg/snupkg and the Go module's
+// source files (a Go module is published as its source).
 //
 //   node server/scripts/scan-package.mjs <file or directory>...
 //   node server/scripts/scan-package.mjs --self-test
@@ -25,7 +26,7 @@ export const RULES = [
   {
     id: 'debug',
     code: true,
-    re: /\bdebugger\s*;|\bconsole\.(?:log|debug|trace|dir)\(|\bbreakpoint\(\)|\bpdb\.set_trace\(|^\s*print\(|\bvar_dump\(|\bprint_r\(|(?<![\w$>:])dd\(|\bSystem\.(?:out|err)\.print|\.printStackTrace\(\)|\bConsole\.Write(?:Line)?\(|\bDebugger\.(?:Break|Launch)\(/,
+    re: /\bdebugger\s*;|\bconsole\.(?:log|debug|trace|dir)\(|\bbreakpoint\(\)|\bpdb\.set_trace\(|^\s*print\(|\bvar_dump\(|\bprint_r\(|(?<![\w$>:])dd\(|\bSystem\.(?:out|err)\.print|\.printStackTrace\(\)|\bConsole\.Write(?:Line)?\(|\bDebugger\.(?:Break|Launch)\(|(?<![\w.])println\(|\bruntime\.Breakpoint\(\)/,
     why: 'debug code',
   },
   {
@@ -44,7 +45,7 @@ export const RULES = [
 ];
 
 const ARCHIVES = ['.tgz', '.tar', '.zip', '.whl', '.jar', '.nupkg', '.snupkg'];
-const CODE_EXT = new Set(['.js', '.mjs', '.cjs', '.ts', '.mts', '.cts', '.py', '.php', '.java', '.kt', '.cs']);
+const CODE_EXT = new Set(['.js', '.mjs', '.cjs', '.ts', '.mts', '.cts', '.py', '.php', '.java', '.kt', '.cs', '.go']);
 const MAX_PER_FILE = 5;
 
 const isArchive = (p) => p.endsWith('.tar.gz') || ARCHIVES.includes(extname(p).toLowerCase());
@@ -181,6 +182,8 @@ function selfTest() {
     ['a.php', 'var_dump($x);'],
     ['a.java', 'e.printStackTrace();'],
     ['a.cs', 'Console.WriteLine(x);'],
+    ['a.go', '\tprintln(x)'],
+    ['a.go', '\truntime.Breakpoint()'],
     ['a.md', 'See https://app.clikgate.com/staff/orgs'],
     ['a.md', 'Open the staff console.'],
     ['a.md', 'GET /v1/staff/leads'],
@@ -201,6 +204,8 @@ function selfTest() {
     ['a.md', "runner: 'staff' (a value of the API)"],
     ['a.md', 'Exchange 09 rates'],
     ['a.md', 'cs_live_XXXX'],
+    ['a.go', '\tfmt.Println(link.ShortURL)'],
+    ['a.go', '//\tprintln("a doc example")'],
     // The metadata server of Google Cloud is a public, documented address, not one of ours
     ['a.ts', "const METADATA = 'http://metadata.google.internal/computeMetadata/v1/instance/service-accounts/default/token';"],
   ];

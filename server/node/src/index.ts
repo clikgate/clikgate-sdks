@@ -31,6 +31,11 @@ export {
   type KeepRouteOptions,
   type KeepInput,
   type KeepResult,
+  type ConsentOption,
+  CONSENT_COOKIE,
+  CONSENT_COUNTRIES,
+  edgeCountry,
+  cookieConsented,
 } from './click-ids.js';
 export { webhooks, type VerifyOptions, type RawBody } from './webhooks.js';
 export {

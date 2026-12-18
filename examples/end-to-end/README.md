@@ -12,6 +12,7 @@ any of them. The full walkthrough is [Backend setup for your mobile app](https:/
 | [`python-fastapi`](python-fastapi) | Python 3.9+, FastAPI, `clikgate` (`AsyncClikgate`) |
 | [`php-slim`](php-slim) | PHP 8.1+, Slim 4 (PSR-15), `clikgate/clikgate-php` |
 | [`dotnet-minimal-api`](dotnet-minimal-api) | .NET 10, ASP.NET Core minimal API, `Clikgate.AspNetCore` |
+| [`go-nethttp`](go-nethttp) | Go 1.24+, `net/http`, `github.com/clikgate/clikgate-go` |
 
 ## What each sample shows
 
@@ -72,17 +73,19 @@ The documentation shows parts of these files. The parts are marked with `#region
 
 ## SDK versions
 
-The samples build against SDK 2.2.0, from this
-repository (a path, file or project reference), so they work before a version is published. Each sample's README says what to change at release. Two functions per sample use the typed
+The samples build against SDK 2.4.0 (Go: 1.2.0), from this
+repository (a path, file, project reference or Go `replace` directive), so they work before a version is published. Each sample's README says what to change at release. Two functions per sample use the typed
 referral methods and typed webhook events of 2.1.0:
 
 - `getOrCreateReferralCode` (`get_or_create_referral_code` in Python) is one call that gets or creates
   the user's referrer: Node `clikgate.referrals.getOrCreateReferrer(programId, { customerId })`,
   Python `clikgate.referrals.get_or_create_referrer(program_id, customer_id=...)`, PHP
   `$clikgate->referrals->getOrCreateReferrer($programId, ['customerId' => ...])`, Java
-  `clikgate.referrals().getOrCreateReferrer(programId, customerId)` and .NET
-  `clikgate.Referrals.GetOrCreateReferrerAsync(programId, customerId)`. The same user always gets the same code.
+  `clikgate.referrals().getOrCreateReferrer(programId, customerId)`, .NET
+  `clikgate.Referrals.GetOrCreateReferrerAsync(programId, customerId)` and Go (`GetOrCreateReferralCode`)
+  `client.Referrals.GetOrCreateReferrer(ctx, programID, clikgate.GetOrCreateReferrerParams{CustomerID: userID})`. The same user always gets the same code.
 - `handleReferralEvent` (`handle_referral_event` in Python) reads the referral with `event.asReferral()`
-  (`as_referral()` in Python, `$event->asReferral()` in PHP, `AsReferral()` in .NET) and compares the event type with `EventType` constants
-  (`EventType.ReferralQualified` in Node and PHP, `EventType.REFERRAL_QUALIFIED` in Python, Java and .NET). Java's
+  (`as_referral()` in Python, `$event->asReferral()` in PHP, `AsReferral()` in .NET and Go) and compares the event type with `EventType` constants
+  (`EventType.ReferralQualified` in Node and PHP, `EventType.REFERRAL_QUALIFIED` in Python, Java and .NET,
+  `clikgate.EventTypeReferralQualified` in Go, where `HandleReferralEvent` is the function). Java's
   `asReferral()` returns null for an event of another family; the Java sample checks the type first anyway, which reads clearly.

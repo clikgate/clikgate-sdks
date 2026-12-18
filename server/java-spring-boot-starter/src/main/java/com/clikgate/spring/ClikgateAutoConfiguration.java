@@ -143,8 +143,16 @@ public class ClikgateAutoConfiguration {
   static class FilterConfiguration {
     @Bean
     @ConditionalOnMissingBean(name = "clikgateFilter")
-    FilterRegistrationBean<ClikgateFilter> clikgateFilter(Clikgate clikgate, ClikgateProperties p) {
+    FilterRegistrationBean<ClikgateFilter> clikgateFilter(Clikgate clikgate, ClikgateProperties p, ObjectProvider<ClikgateConsent> consent) {
       ClikgateFilter filter = new ClikgateFilter(clikgate, p.getCookie().isPersist(), p.getCookie().getDays(), p.getCookie().getDomain());
+      // consent for the cookie (SPEC 13.2): a ClikgateConsent bean, else clikgate.cookie.consent, else the edge rule
+      ClikgateConsent hook = consent.getIfAvailable();
+      Boolean fixed = p.getCookie().getConsent();
+      if (hook != null) {
+        filter.consent(hook);
+      } else if (fixed != null) {
+        filter.consent(fixed.booleanValue());
+      }
       FilterRegistrationBean<ClikgateFilter> reg = new FilterRegistrationBean<>(filter);
       reg.setName("clikgateFilter");
       reg.setOrder(p.getFilter().getOrder());

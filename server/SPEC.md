@@ -1,7 +1,7 @@
 # Clikgate server SDKs: the shared contract
 
 Version 1.0 (2026-10-26), with the additions of 2026-10-28 (section 23). This document is normative for `@clikgate/node`, `clikgate` (Python),
-`clikgate/clikgate-php`, `com.clikgate:clikgate-java` and `Clikgate` (.NET). Node is the reference
+`clikgate/clikgate-php`, `com.clikgate:clikgate-java`, `Clikgate` (.NET) and `github.com/clikgate/clikgate-go`. Node is the reference
 implementation. When an SDK and this file disagree, the SDK is wrong. When this file and the
 conformance cases (`conformance/cases/*.json`) disagree, fix one of them in the same change.
 
@@ -56,6 +56,7 @@ Contents:
 | PHP | `clikgate/clikgate-php` (+ `clikgate/clikgate-laravel`) | `server/php/`, `server/php-laravel/` | PHP 8.1 | `php` | `php` |
 | Java / Kotlin | `com.clikgate:clikgate-java` (+ `clikgate-spring-boot-starter`) | `server/java/`, `server/java-spring-boot-starter/` | Java 8 (bytecode 52) | `java` | `java` |
 | C# / .NET | `Clikgate` (+ `Clikgate.AspNetCore`) | `server/dotnet/` | .NET Standard 2.0 and .NET 8 | `dotnet` | `dotnet` |
+| Go | `github.com/clikgate/clikgate-go` | `server/go/` | Go 1.22 | `go` | `go` |
 
 - Licence: MIT, everywhere.
 - Runtime dependencies:
@@ -64,6 +65,7 @@ Contents:
   - PHP: PSR interfaces + `php-http/discovery`.
   - Java: Jackson databind only (declared, not shaded).
   - .NET: none on .NET 8; `System.Text.Json` on .NET Standard 2.0.
+  - Go: none (standard library only).
 - One client per process. Clients MUST be safe to share between threads, requests and async tasks. The docs say "create one client and reuse it".
 
 ## 2. Naming per language
@@ -71,23 +73,24 @@ Contents:
 The contract below uses **canonical names**: `snake_case` for options, arguments and wire fields, and
 dotted method paths (`goals.send`). Each SDK maps them with its language's convention:
 
-| Canonical | Node / TypeScript | Python | PHP | Java | .NET |
-|---|---|---|---|---|---|
-| option `api_key` | `apiKey` | `api_key` | `apiKey` | `apiKey(...)` builder | `ApiKey` |
-| method `goals.send` | `goals.send()` | `goals.send()` | `goals->send()` | `goals().send()` | `Goals.SendAsync()` |
-| method `goals.send_batch` | `goals.sendBatch()` | `goals.send_batch()` | `goals->sendBatch()` | `goals().sendBatch()` | `Goals.SendBatchAsync()` |
-| method `goal` | `goal()` | `goal()` | `goal()` | `goal()` | `Goal()` (enqueues, sync) / `GoalAsync()` (sync mode) |
-| error `RateLimitError` | `RateLimitError` | `RateLimitError` | `RateLimitException` | `RateLimitException` | `RateLimitException` |
-| enum member `GoalKind.payment` (section 23) | `GoalKind.Payment` | `GoalKind.PAYMENT` | `GoalKind::Payment` | `GoalKind.PAYMENT` | `GoalKind.PAYMENT` |
+| Canonical | Node / TypeScript | Python | PHP | Java | .NET | Go |
+|---|---|---|---|---|---|---|
+| option `api_key` | `apiKey` | `api_key` | `apiKey` | `apiKey(...)` builder | `ApiKey` | `WithAPIKey(...)` option |
+| method `goals.send` | `goals.send()` | `goals.send()` | `goals->send()` | `goals().send()` | `Goals.SendAsync()` | `Goals.Send(ctx, …)` |
+| method `goals.send_batch` | `goals.sendBatch()` | `goals.send_batch()` | `goals->sendBatch()` | `goals().sendBatch()` | `Goals.SendBatchAsync()` | `Goals.SendBatch(ctx, …)` |
+| method `goal` | `goal()` | `goal()` | `goal()` | `goal()` | `Goal()` (enqueues, sync) / `GoalAsync()` (sync mode) | `Goal(ctx, …)` (enqueues; returns an error, section 9.3) |
+| error `RateLimitError` | `RateLimitError` | `RateLimitError` | `RateLimitException` | `RateLimitException` | `RateLimitException` | `*Error` with `Kind` `KindRateLimit` (`errors.Is(err, ErrRateLimit)`) |
+| enum member `GoalKind.payment` (section 23) | `GoalKind.Payment` | `GoalKind.PAYMENT` | `GoalKind::Payment` | `GoalKind.PAYMENT` | `GoalKind.PAYMENT` | `GoalKindPayment` |
 
 - **Error classes:**
   - Node and Python keep the `…Error` suffix.
   - PHP, Java and .NET use `…Exception`.
   - Java and .NET rename the two that clash with platform types: `ClikgateTimeoutException` and `ClikgateNetworkException`. PHP does the same for symmetry.
+  - Go returns one `*Error` type whose `Kind` is the canonical name (`KindRateLimit` is `"RateLimitError"`); code tests the class with `errors.Is` and the `Err…` sentinels.
   - Conformance runners report the **canonical** (Node) name; see the table in section 5.
 - **Results:**
   - Results are the wire objects. Node and Python return the JSON with its `snake_case` keys (typed as interfaces or TypedDicts).
-  - Java, .NET and PHP MAY return typed models. Their conformance runner serialises them back to the wire JSON.
+  - Java, .NET, PHP and Go MAY return typed models. Their conformance runner serialises them back to the wire JSON.
   - The resources of sections 28-32 and 34 return typed models in every SDK (section 28).
 - **Options:** argument objects use the language's case (`clickId` in Node, `click_id` in Python). SDKs convert to `snake_case` on the wire.
 
@@ -136,10 +139,10 @@ Every request carries these headers:
 
   - `<runtime version>` has no leading `v`. For Java it is `java.version`; for .NET, `Environment.Version`.
   - **Sanitising (required by the backend parser):** `<sdk version>` and `<runtime version>` MUST match `^[0-9][0-9A-Za-z.+-]{0,39}$`. Replace any other character with `-` and truncate to 40 characters, so Java `1.8.0_402` becomes `1.8.0-402`. The backend keeps `sdk`, `sdk_version`, `runtime` and `runtime_version` (shown in Developers › SDKs and `GET /v1/developers/sdks`, with `latest_version`, `update_available` and `below_minimum`). A runtime version that fails the regex is silently stored as part of the runtime name.
-  - The runtime token is the lowercase SDK token (`node`, `python`, `php`, `java`, `dotnet`), never `.NET` or `OpenJDK`.
+  - The runtime token is the lowercase SDK token (`node`, `python`, `php`, `java`, `dotnet`, `go`), never `.NET` or `OpenJDK`.
   - `<os>` is lowercase: `linux`, `darwin`, `windows`, `freebsd`, … (Node `win32` becomes `windows`).
   - `<arch>` is normalised to `x64`, `arm64`, `x86` or `arm`. Anything else is passed through, lowercased, with spaces removed.
-  - Regex the conformance judge enforces: `^clikgate-(node|python|php|java|dotnet)/(\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?) \(([a-z]+) ([0-9][0-9A-Za-z.+-]{0,39}); ([^ ]+) ([^)]+)\)( .*)?$`.
+  - Regex the conformance judge enforces: `^clikgate-(node|python|php|java|dotnet|go)/(\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?) \(([a-z]+) ([0-9][0-9A-Za-z.+-]{0,39}); ([^ ]+) ([^)]+)\)( .*)?$`.
   - SDKs MAY append ` <framework>/<version>` after the closing parenthesis (for example ` express/5.3.0`), but only when the add-on knows it cheaply. The backend ignores anything after `)`.
 - **JSON bodies:**
   - UTF-8.
@@ -382,9 +385,11 @@ ClikgateError
 
 ### 9.3 Sending modes
 
-- **`background`** (default in Node, Python, Java and .NET):
+- **`background`** (default in Node, Python, Java, .NET and Go):
   - **Enqueueing:** `goal()` validates, then appends the event to an in-memory FIFO queue, and returns.
   - **When the queue is full** (`max_queue_size`), the **oldest** event is dropped. The SDK warns `queue_full_dropped`, and `on_error` gets `InvalidRequestError queue_full` for the dropped event.
+    In Go, `Goal` also returns that same `queue_full` error (the failure of the dropped event, as `on_error` gets it). Don't retry Goal on queue_full. The goal you passed is already queued; an older one was dropped.
+    An accidental retry is still safe: Clikgate counts a goal once per organisation, goal and reference (section 7), so sending the same `reference` again never counts it twice.
   - **The sender** sends `POST /v1/goals/events/batch` when the queue reaches `batch_size`, when the `flush_interval` timer fires, on `flush()` and on shutdown. **At most one batch request is in flight per client**, so requests leave in queue order.
   - **The guard and config checks** (section 12) run in the sender, **before** each batch is built, so `privateMode: auto` can fetch config without blocking `goal()`. An event refused by the guard is dropped and passed to `on_error`; the rest of the batch goes on.
   - **Batch results:**
@@ -408,6 +413,7 @@ ClikgateError
 | Java | `Runtime.addShutdownHook`; Spring `SmartLifecycle` / `DisposableBean` |
 | .NET | `IHostedService.StopAsync` with ASP.NET Core; `DisposeAsync` / `Dispose` |
 | PHP | `register_shutdown_function` (for `after_response`) |
+| Go | none: Go has no exit hooks. The docs say to call `client.Close(ctx)` when the program stops and `client.Flush(ctx)` before a serverless function returns |
 
 ### 9.5 `on_error(error, context)`
 
@@ -578,7 +584,8 @@ it lasts as long as you choose, up to the browser's limit.
 `click_ids.keep_route({days = 30, secure = true, domain?})` returns the framework's handler (Node: a Fetch handler
 `(Request) => Response` plus `.express` / `.node` adapters; Python: a WSGI/ASGI-neutral `handle_keep(method, headers,
 body)` plus Django view / Flask view / Starlette endpoint; PHP: PSR-15 handler and a Laravel route macro; Java: a
-servlet and a Spring controller in the starter; .NET: `app.MapClikgateKeep("/cg/keep")`). Every adapter calls one
+servlet and a Spring controller in the starter; .NET: `app.MapClikgateKeep("/cg/keep")`; Go: the `http.Handler` from
+`client.ClickIDs.KeepHandler(opts)`). Every adapter calls one
 core function that implements exactly:
 
 1. **Method:** anything but `POST` → `405` with `Allow: POST`. The query string is never read.
@@ -586,19 +593,58 @@ core function that implements exactly:
    an `Origin` header must be present and equal `<scheme>://<host>` where host is the request's `Host` (or the first
    `X-Forwarded-Host` value), compared case-insensitively including the port; scheme `https` or `http`; otherwise
    (`null`, missing, other host or port) `403`.
-3. **Body:** at most 1024 bytes of JSON object `{"click_id": "...", "page_click_id": "..."}` (other keys ignored).
-   Not JSON, not an object, too large, either value not a string matching `^clk_[0-9A-Z]{26}$`, or the two not equal
-   → `400`.
+3. **Body:** at most 1024 bytes of JSON object `{"click_id": "...", "page_click_id": "...", "attribution": "allowed"}`
+   (other keys ignored). Not JSON, not an object, too large, either value not a string matching `^clk_[0-9A-Z]{26}$`,
+   the two not equal → `400`. `attribution` is the script's consent statement (13.2): the web script sends
+   `"allowed"` only when the visitor allowed attribution, or the organisation's consent mode doesn't require consent
+   for the visitor's region. Present with any other value (`"denied"`, `true`, …) → `400`. **Absent** (a web script
+   from before 13.2) means consent unknown: the edge rule of 13.2 decides on this request's own headers (the
+   `_cg_ok=1` cookie, else the country headers). Allowed → the two cookies of before (no `_cg_ok`); not allowed →
+   `400`, nothing set.
 4. **Cookies:** the name is `_cg_<click_id_param>` from configuration (option, else loaded config, else `cgid`),
-   **never** from the request. Two `Set-Cookie` headers in this order:
-   `_cg_<param>=<id>; Path=/; Max-Age=<days*86400>[; Domain=<domain>]; SameSite=Lax[; Secure]` and
-   `_cg_kept=s; Path=/; Max-Age=<days*86400>[; Domain=<domain>]; SameSite=Lax[; Secure]`. Not `HttpOnly` (the web
-   script reads both). `secure` defaults to **true** here (not auto-detected).
+   **never** from the request. With the statement, three `Set-Cookie` headers in this order (without it, the first
+   two):
+   `_cg_<param>=<id>; Path=/; Max-Age=<days*86400>[; Domain=<domain>]; SameSite=Lax[; Secure]`,
+   `_cg_kept=s; Path=/; Max-Age=<days*86400>[; Domain=<domain>]; SameSite=Lax[; Secure]` and the consent marker
+   `_cg_ok=1` with the same attributes (13.2). Not `HttpOnly` (the web script reads them). `secure` defaults to
+   **true** here (not auto-detected).
 5. **Response:** `204` with an empty body. Every response (204, 400, 403, 405) carries `Cache-Control: no-store,
    private`, an empty body, no `Location`; never a redirect; the input is never echoed or logged.
 
 `days` must be 1–400 (browsers cap cookie lifetimes at 400 days); otherwise construction throws `InvalidRequestError
 invalid_argument`. Conformance: `conformance/cases/click_ids.json`, ids `click_ids.keep.*`.
+
+### 13.2 Consent before the click-ID cookie
+
+The rule: a website visit without consent never gets credit for a sale. A click ID kept in a cookie is a visitor
+tracked across visits, so the SDK uses the `_cg_<param>` cookie (reads it, or writes it from an add-on) only when
+the visitor allowed attribution or doesn't need to. The query parameter (this request only, nothing stored) and the
+`Clikgate-Click-Id` header (sent by the page, where the web script already applied consent) are not affected.
+
+- **The marker `_cg_ok=1`.** The web script writes it next to the click-ID cookie whenever it keeps a click ID with
+  attribution allowed (granted, or not required for the visitor's region under the organisation's consent mode),
+  and deletes both when attribution is withdrawn. `/cg/keep` (13.1) and `persist` with `consent: true` write it too.
+- **The `consent` option** (an addition: no existing signature changes). `from_request(request, {consent})`,
+  `context(request, {consent})` and `persist(response, id, {consent})` take an optional boolean; every add-on
+  (section 17) takes an optional `consent` that is a boolean or a function of the request returning a boolean (Node
+  `(req) => boolean`, Python `Callable[[request], bool]`, PHP `callable(ServerRequestInterface|Request): bool`, Java
+  `Predicate<HttpServletRequest>`, .NET `Func<HttpContext, bool>`, Go `func(*http.Request) bool`).
+  - `true`: the cookie may be used. `persist` and add-ons also write `_cg_ok=1` (same attributes as the click ID).
+  - `false`: the cookie is never read (`from_request` goes on to the header) and never written (`persist` writes
+    nothing and answers false where the language returns a value).
+- **Without the option: the edge rule.** The cookie may be used when the request carries `_cg_ok=1`, or when the
+  visitor's country is unknown or outside the default consent regions (the EEA, the UK and Switzerland). The country
+  is the first of the headers `CF-IPCountry`, `CloudFront-Viewer-Country`, `X-Vercel-IP-Country` (names in any case)
+  whose trimmed value is two letters; `XX` and `T1` are unknown. The default consent regions are `AT BE BG HR CY CZ
+  DK EE FI FR DE GR HU IE IT LV LT LU MT NL PL PT RO SK SI ES SE IS LI NO GB CH` (case-insensitive). So a visitor in
+  Germany is used only with the marker; a visitor in Nigeria, or behind a server that adds no country header, is
+  used as before. `persist` called directly without the option keeps writing as before (the application chose to
+  keep the click ID); it adds no marker.
+- **Organisations with another consent mode** (`required_everywhere`, other regions) or their own consent banner on
+  the server pass `consent` (for example from their consent cookie). Clikgate also checks consent on its side: a
+  goal or conversion whose `consent` doesn't allow `attribution` is never credited to its click.
+- Conformance: `conformance/cases/click_ids.json`, ids `click_ids.consent.*`; the runner passes `consent` from the
+  step's `args.consent` when present.
 
 **Visitor context for goals:** goals the business's server sends MAY carry `kept_by`
 (`server_cookie|script_cookie|form|payment_metadata|unknown`), `browser_engine`
@@ -678,7 +724,7 @@ hex = lowercase hex HMAC-SHA256(key = UTF-8 bytes of the whole secret including 
 
 ## 17. Framework add-ons
 
-Each add-on reads the click ID with `click_ids.from_request`. When the ID came from the **query string**, it also persists it with `click_ids.persist` ("last click wins", like the web script; option `persist`, default true). It exposes the ID:
+Each add-on reads the click ID with `click_ids.from_request`. When the ID came from the **query string**, it also persists it with `click_ids.persist` ("last click wins", like the web script; option `persist`, default true). Both follow section 13.2: the add-on's optional `consent` option (a boolean or a function of the request), else the edge rule; without consent the cookie is neither read nor written, and the query or header ID is still exposed. It exposes the ID:
 
 | Framework | Usage | Exposes |
 |---|---|---|
@@ -693,6 +739,7 @@ Each add-on reads the click ID with `click_ids.from_request`. When the ID came f
 | Spring Boot | starter, `clikgate.*` properties, servlet filter | `@ClikgateClickId String clickId`, `ClikgateContext.currentClickId()` |
 | Servlet | `ClikgateFilter` (`javax` and `jakarta` artifacts) | request attribute `clikgate.click_id` |
 | ASP.NET Core | `builder.Services.AddClikgate(…)`; `app.UseClikgateClickId()` | `HttpContext.GetClikgateClickId()`, `IClikgateClient` via DI |
+| Go `net/http` (chi, gorilla/mux, any `http.Handler` router) | `clikgate.Middleware(client)(mux)` (chi: `r.Use(clikgate.Middleware(client))`) | `clikgate.ClickIDFromContext(r.Context())`, `clikgate.InstallationFromContext(r.Context())` |
 
 - **The app's installation:** every add-on also exposes the `Clikgate-Installation` header, parsed (section 24.1).
 - **No hard dependency:** add-ons MUST NOT add runtime dependencies to the core package. Framework packages are optional peer dependencies or extras.
@@ -918,24 +965,25 @@ settings: never in a goal call). `goal()` is the only goal method; there is no `
 
 ### 23.1 The enums
 
-| Enum | Values (wire) | Node | Python | PHP | Java | .NET |
-|---|---|---|---|---|---|---|
-| `GoalKind` | `standard`, `payment` | `GoalKind.Payment` (type `'standard' \| 'payment'`) | `GoalKind.PAYMENT` | `GoalKind::Payment` | `GoalKind.PAYMENT` | `GoalKind.PAYMENT` |
-| `GoalStatus` | `counted`, `waiting`, `refused`, `received` | `GoalStatus.Counted` | `GoalStatus.COUNTED` | `GoalStatus::Counted` | `GoalStatus.COUNTED` | `GoalStatus.COUNTED` |
-| `Provider` | every provider in `GET /v1/payment-gateways`, plus `shopify`, `woocommerce`, `custom` | `Provider.Paystack` | `Provider.PAYSTACK` | `Provider::Paystack` | `Provider.PAYSTACK` | `Provider.PAYSTACK` |
-| `ExportColumn` | the Customer Trail export columns (section 35), from `ExportCustomersSchema.columns` | `ExportColumn.CustomerId` | `ExportColumn.CUSTOMER_ID` | `ExportColumn::CustomerId` | `ExportColumn.CUSTOMER_ID` | `ExportColumn.CUSTOMER_ID` |
+| Enum | Values (wire) | Node | Python | PHP | Java | .NET | Go |
+|---|---|---|---|---|---|---|---|
+| `GoalKind` | `standard`, `payment` | `GoalKind.Payment` (type `'standard' \| 'payment'`) | `GoalKind.PAYMENT` | `GoalKind::Payment` | `GoalKind.PAYMENT` | `GoalKind.PAYMENT` | `GoalKindPayment` |
+| `GoalStatus` | `counted`, `waiting`, `refused`, `received` | `GoalStatus.Counted` | `GoalStatus.COUNTED` | `GoalStatus::Counted` | `GoalStatus.COUNTED` | `GoalStatus.COUNTED` | `GoalStatusCounted` |
+| `Provider` | every provider in `GET /v1/payment-gateways`, plus `shopify`, `woocommerce`, `custom` | `Provider.Paystack` | `Provider.PAYSTACK` | `Provider::Paystack` | `Provider.PAYSTACK` | `Provider.PAYSTACK` | `ProviderPaystack` |
+| `ExportColumn` | the Customer Trail export columns (section 35), from `ExportCustomersSchema.columns` | `ExportColumn.CustomerId` | `ExportColumn.CUSTOMER_ID` | `ExportColumn::CustomerId` | `ExportColumn.CUSTOMER_ID` | `ExportColumn.CUSTOMER_ID` | `ExportColumnCustomerId` |
 
 - **Generated, never hand-written:** `node server/codegen/generate.mjs` writes them from `openapi.json`'s
   `components.schemas` (`GoalKind`, `GoalStatus`, `Provider`, and `ExportColumn` from the export's inline `columns`
   enum) into `node/src/enums.ts`, `python/src/clikgate/_enums.py`,
   `php/src/Enum/*.php`, `java/.../com/clikgate/model/{GoalKind,GoalStatus,Provider,ExportColumn}.java` and
-  `dotnet/src/Clikgate/Enums.cs`. `--check` fails when the backend's gateway list changes and the SDKs weren't
+  `dotnet/src/Clikgate/Enums.cs` and `go/enums_gen.go`. `--check` fails when the backend's gateway list changes and the SDKs weren't
   regenerated.
 - **Wire values:** Python members are `str` (`GoalStatus.COUNTED == "counted"`). PHP enums are backed by the wire
-  string. Java has `getValue()` / `fromValue()`, .NET `ToWire()` / `ClikgateEnums.ParseGoalStatus()`.
+  string. Java has `getValue()` / `fromValue()`, .NET `ToWire()` / `ClikgateEnums.ParseGoalStatus()`. Go enums are
+  string types, so the member is the wire string (`GoalStatusCounted == "counted"`).
 - **`Provider` takes newer gateways:** every input that takes a `Provider` also takes the provider-key string (Node
   `Provider | string`, Python `Provider | str`, PHP `Provider|string`, Java an overload and `Provider.fromString("…")`,
-  .NET `Provider.FromString("…")` or a string, converted implicitly). The API validates it (`422 unknown_provider`).
+  .NET `Provider.FromString("…")` or a string, converted implicitly, Go `clikgate.Provider("…")`). The API validates it (`422 unknown_provider`).
 
 ### 23.2 Goal results
 
@@ -943,7 +991,7 @@ Every goal call returns (batch items: in `goal_event`) the `goal_event` with:
 
 | Field | Values |
 |---|---|
-| `status` | `GoalStatus` (Node and Python: the wire string, which equals the enum member; Java `getStatus()` and .NET `Status` return the enum, or null for a value this SDK doesn't know) |
+| `status` | `GoalStatus` (Node and Python: the wire string, which equals the enum member; Java `getStatus()` and .NET `Status` return the enum, or null for a value this SDK doesn't know; Go's `Status` is a `GoalStatus`, the wire string) |
 | `reason` | `null` when counted; else `waiting_for_confirmation`, `pending_click`, `already_counted_for_click`, `unattributed`, `rejected_bot`, `outside_window`, `already_counted`, … (a plain string: new reasons can appear) |
 | `goal_kind` | `GoalKind` of the goal |
 | `counted` | `status == "counted"` (kept) |
@@ -1211,7 +1259,14 @@ goal. Clikgate never hashes on the business's behalf in private mode: **hash on 
   phone)` → `HashedIdentifiers`). Pure, offline, no client needed. It returns the goal options for the values given
   (absent or null inputs give no field), ready to pass to `goal()`:
   - **email:** trimmed (Unicode whitespace at both ends) and lowercased (locale-independent); it must contain `@`.
-    `hashed_email` = SHA-256 (UTF-8, lowercase hex) of that.
+    `hashed_email` = SHA-256 (UTF-8, lowercase hex) of that. Lowercasing is the Unicode full lowercase mapping
+    with its two context-free and context rules, as JavaScript `toLowerCase()` and Python `lower()` apply them:
+    `İ` (U+0130) becomes `i` + U+0307, and a capital sigma `Σ` becomes the final `ς` when Unicode's `Final_Sigma`
+    condition holds (a cased letter before it and none after it, skipping case-ignorable characters such as `.`
+    and combining marks), else `σ`. So `ΟΔΟΣ@EXAMPLE.COM` → `οδος@example.com` and `ΣΑΣ.ΒΑΣ@EXAMPLE.GR` →
+    `σασ.βας@example.gr` (case `ads_matching.hash_for_ads.final_sigma`), and `İSTANBUL@EXAMPLE.COM` →
+    `i̇stanbul@example.com` (case `ads_matching.hash_for_ads.dotted_capital_i`). A runtime whose lowercasing skips
+    `Final_Sigma` applies it itself.
   - **phone:** must include its country code: after trimming it starts with `+` or `00`. Every non-digit is removed,
     a leading `00` is dropped, and the rest must be 7 to 15 digits starting with 1-9 (E.164, as the backend's
     `^\+[1-9]\d{6,14}$`). `hashed_phone_digits` = SHA-256 of the digits; `hashed_phone_e164` = SHA-256 of `+` and the
@@ -1638,17 +1693,17 @@ same seven options, with the same names in each language's style. Section number
 
 ### 33.2 Names per language
 
-| Canonical | Node / TypeScript | Python | PHP | Laravel | Java | Spring Boot | .NET |
-|---|---|---|---|---|---|---|---|
-| `signing.key` | `signing: { key }` | `signing={"key": …}` | `'signing' => ['key' => …]` | `clikgate.signing.key` | `.signing(s -> s.key(…))` | `clikgate.signing.key` | `Signing.Key` |
-| `signing.backup_key` | `backupKey` | `backup_key` | `backupKey` | `backup_key` | `backupKey(…)` | `backup-key` | `BackupKey` |
-| `signing.test_key` | `testKey` | `test_key` | `testKey` | `test_key` | `testKey(…)` | `test-key` | `TestKey` |
-| `signing.rules` | `rules` | `rules` | `rules` | `rules` | `rules(…)` | `rules` | `Rules` |
-| `signing.request_key` | `requestKey` | `request_key` | `requestKey` | `request_key` | `requestKey(…)` | `request-key` | `RequestKey` |
-| `signing.allowed_ips` | `allowedIps` | `allowed_ips` | `allowedIps` | `allowed_ips` | `allowedIps(…)` | `allowed-ips` | `AllowedIps` |
-| `signing.trusted_proxies` | `trustedProxies` | `trusted_proxies` | `trustedProxies` | `trusted_proxies` | `trustedProxies(…)` | `trusted-proxies` | `TrustedProxies` |
-| `signing.handler()` | `clikgate.signing.handler()` (Fetch handler, with `.express` and `.node`) | `clikgate.signing.handler()` (plus Django, Flask and Starlette views) | `$clikgate->signing->handler()` (PSR-15) | `Route::clikgateSigning('/clikgate/sign')` | `clikgate.signing().handler()` (a servlet) | a controller at `clikgate.signing.path` | `app.MapClikgateSigning("/clikgate/sign")` |
-| `signing.revoke('live')` | `clikgate.signing.revoke('live')` | `clikgate.signing.revoke("live")` | `$clikgate->signing->revoke('live')` | `Clikgate::signing()->revoke('live')` | `clikgate.signing().revoke(SigningKeyRole.LIVE)` | the bean's `signing().revoke(…)` | `client.Signing.RevokeAsync(SigningKeyRole.Live)` |
+| Canonical | Node / TypeScript | Python | PHP | Laravel | Java | Spring Boot | .NET | Go |
+|---|---|---|---|---|---|---|---|---|
+| `signing.key` | `signing: { key }` | `signing={"key": …}` | `'signing' => ['key' => …]` | `clikgate.signing.key` | `.signing(s -> s.key(…))` | `clikgate.signing.key` | `Signing.Key` | `clikgate.WithSigning(signing.Options{Key: …})` |
+| `signing.backup_key` | `backupKey` | `backup_key` | `backupKey` | `backup_key` | `backupKey(…)` | `backup-key` | `BackupKey` | `BackupKey` |
+| `signing.test_key` | `testKey` | `test_key` | `testKey` | `test_key` | `testKey(…)` | `test-key` | `TestKey` | `TestKey` |
+| `signing.rules` | `rules` | `rules` | `rules` | `rules` | `rules(…)` | `rules` | `Rules` | `Rules` |
+| `signing.request_key` | `requestKey` | `request_key` | `requestKey` | `request_key` | `requestKey(…)` | `request-key` | `RequestKey` | `RequestKey` |
+| `signing.allowed_ips` | `allowedIps` | `allowed_ips` | `allowedIps` | `allowed_ips` | `allowedIps(…)` | `allowed-ips` | `AllowedIps` | `AllowedIPs` |
+| `signing.trusted_proxies` | `trustedProxies` | `trusted_proxies` | `trustedProxies` | `trusted_proxies` | `trustedProxies(…)` | `trusted-proxies` | `TrustedProxies` | `TrustedProxies` |
+| `signing.handler()` | `clikgate.signing.handler()` (Fetch handler, with `.express` and `.node`) | `clikgate.signing.handler()` (plus Django, Flask and Starlette views) | `$clikgate->signing->handler()` (PSR-15) | `Route::clikgateSigning('/clikgate/sign')` | `clikgate.signing().handler()` (a servlet) | a controller at `clikgate.signing.path` | `app.MapClikgateSigning("/clikgate/sign")` | `client.Signing.Handler()` (an `http.Handler`) |
+| `signing.revoke('live')` | `clikgate.signing.revoke('live')` | `clikgate.signing.revoke("live")` | `$clikgate->signing->revoke('live')` | `Clikgate::signing()->revoke('live')` | `clikgate.signing().revoke(SigningKeyRole.LIVE)` | the bean's `signing().revoke(…)` | `client.Signing.RevokeAsync(SigningKeyRole.Live)` | `client.Signing.Revoke(ctx, "live", "")` |
 
 ```ts
 // Node: nothing to write when the three variables are set. To change the rules:
@@ -1937,6 +1992,7 @@ bodies only, never in a path or a query string, and the SDKs never log them (sec
 | Laravel | `Clikgate::segments()->addMembers($groupId, [$user->id])`, `Clikgate::questionAnswers()->summary($messageId)` |
 | Java | `clikgate.segments().addMembers(groupId, List.of(user.getId()))`, `clikgate.questionAnswers().summary(messageId)` |
 | .NET | `await clikgate.Segments.AddMembersAsync(groupId, new[] { user.Id })`, `await clikgate.QuestionAnswers.SummaryAsync(messageId)` |
+| Go | `client.Segments.AddMembers(ctx, groupID, []string{user.ID})`, `client.QuestionAnswers.Summary(ctx, messageID)` |
 
 - **Tags:** `customers.set_tags` adds and removes tags in one call (up to 20 each per call, up to 50 per customer, up to
   40 characters each: letters, digits, spaces and `-_.:`). Unset lists are omitted. The answer is the customer, with
@@ -2123,7 +2179,8 @@ omitted.
 | `customer_imports.get(import_id)` | `GET /v1/customer-imports/{import_id}` | `CustomerImport` |
 
 A row is `{customer_id, customer_since?, attributes?, payments?}`; a payment is `{amount_minor, currency, paid_at}`
-(Java `ImportRow.builder()` and `ImportPayment`, .NET `ImportRow` and `ImportPayment` records; Node, Python and PHP take maps with the wire keys). `customer_since` and `paid_at` take a
+(Java `ImportRow.builder()` and `ImportPayment`, .NET `ImportRow` and `ImportPayment` records, Go `clikgate.ImportRow`
+and `clikgate.ImportPayment`; Node, Python and PHP take maps with the wire keys). `customer_since` and `paid_at` take a
 datetime or an RFC 3339 string (section 4).
 
 | Language | Example |
@@ -2134,10 +2191,13 @@ datetime or an RFC 3339 string (section 4).
 | Laravel | `Clikgate::flows()->addPeople($flowId, [$user->id])`, `Clikgate::websiteMessages()->results($messageId)` |
 | Java | `clikgate.flows().addPeople(flowId, List.of(user.getId()))`, `clikgate.websiteMessages().results(messageId)` |
 | .NET | `await clikgate.Flows.AddPeopleAsync(flowId, new[] { user.Id })`, `await clikgate.WebsiteMessages.ResultsAsync(messageId)` |
+| Go | `client.Flows.AddPeople(ctx, flowID, []string{user.ID})`, `client.WebsiteMessages.Results(ctx, messageID, nil)` |
 
 Names follow section 2: Node `listPage`, `getVersion`, `restoreVersion`, `addPeople`, `addSegment`, `removePeople`,
 `removeEveryone`, `abTests`, `abTestBreakdown`, `pickAbTestWinner`, `pickWinner`, `abBreakdown`, `addCodes`,
-`importRows`; .NET adds `Async`.
+`importRows`; .NET adds `Async`; Go takes a `context.Context` first and a pointer to a params struct (`nil` for none)
+for the optional fields (`FlowListParams`, `FlowPublishParams`, `FlowReportParams`, `FlowExportParams`,
+`WebsiteMessageListParams`, `ReportPeriod`, …).
 
 - **Paging:** `flows.list` and `website_messages.list` follow section 11 (`limit` 1-100, default 25). The flows page
   also carries the period totals (`live_flows`, `live_flow_limit`, `stopped`, `period_from`, `period_to`,
@@ -2146,7 +2206,7 @@ Names follow section 2: Node `listPage`, `getVersion`, `restoreVersion`, `addPeo
   `%` and `_` are plain characters). **`status`**: flows
   `draft`, `waiting_for_approval`, `live`, `paused`, `archived`; website messages also `scheduled` and `ended`.
 - **Periods:** `from` and `to` are dates (`YYYY-MM-DD`, or the language's date type: `LocalDate`, `DateOnly`,
-  `date`), in the organisation's time zone; the default is the last 30 days. A period the API refuses
+  `date`, Go `string`), in the organisation's time zone; the default is the last 30 days. A period the API refuses
   is `422 period_invalid` or `422 period_too_long`.
 - **Categories** (`breakdown`, `ab_test_breakdown`, `ab_breakdown`): `source`, `campaign`, `partner`, `agent`,
   `segment`, `platform`, `app_language`, `country`, `has_app`, `paid_before`, `customer_kind`. The SDK sends the
@@ -2162,7 +2222,7 @@ Names follow section 2: Node `listPage`, `getVersion`, `restoreVersion`, `addPeo
   as "Fewer than 10"), and a number hidden only so that a small group can't be worked out by subtraction is null
   too ("Hidden"). Rates made from a hidden count are null. `hidden` maps each such field to why it is null:
   `fewer_than_10` or `withheld`. The `*_text` fields give the words to show. Every such number is nullable in every
-  language (Java `Integer`/`Double`, .NET `int?`/`double?`).
+  language (Java `Integer`/`Double`, .NET `int?`/`double?`, Go `*int`/`*float64`).
 - **Flow definitions:** `definition` and `canvas` (on `Flow`, `FlowVersion`, `create` and `update`) are maps, sent
   and returned as given: the steps are built in the dashboard's flow editor, and a server rarely writes them. A
   step sent without an ID gets a new one.

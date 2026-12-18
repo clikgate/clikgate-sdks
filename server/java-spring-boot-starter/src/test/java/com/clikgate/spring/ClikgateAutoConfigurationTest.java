@@ -124,21 +124,93 @@ class ClikgateAutoConfigurationTest {
         .withPropertyValues("clikgate.api-key=cg_test_spring000", "clikgate.private-mode=false", "clikgate.keep-route.enabled=true", "clikgate.cookie.days=90")
         .run(ctx -> {
           ClikgateKeepController controller = ctx.getBean(ClikgateKeepController.class);
-          String body = "{\"click_id\":\"" + CID + "\",\"page_click_id\":\"" + CID + "\"}";
+          String body = "{\"click_id\":\"" + CID + "\",\"page_click_id\":\"" + CID + "\",\"attribution\":\"allowed\"}";
           MockHttpServletResponse ok = keep(controller, "POST", body, "Sec-Fetch-Site", "same-origin");
           assertThat(ok.getStatus()).isEqualTo(204);
-          assertThat(ok.getHeaders("Set-Cookie")).hasSize(2);
+          assertThat(ok.getHeaders("Set-Cookie")).hasSize(3);
           assertThat(ok.getHeaders("Set-Cookie").get(0)).startsWith("_cg_cgid=" + CID + "; Path=/; Max-Age=7776000").contains("SameSite=Lax", "Secure").doesNotContain("HttpOnly");
           assertThat(ok.getHeaders("Set-Cookie").get(1)).startsWith("_cg_kept=s; Path=/; Max-Age=7776000").contains("Secure");
+          assertThat(ok.getHeaders("Set-Cookie").get(2)).startsWith("_cg_ok=1; Path=/; Max-Age=7776000").contains("Secure");
+          // an older web script (no statement): the edge rule decides on the request (SPEC 13.2)
+          String old = "{\"click_id\":\"" + CID + "\",\"page_click_id\":\"" + CID + "\"}";
+          MockHttpServletResponse unstated = keep(controller, "POST", old, "Sec-Fetch-Site", "same-origin", "CF-IPCountry", "DE");
+          assertThat(unstated.getStatus()).isEqualTo(400);
+          assertThat(unstated.getHeaders("Set-Cookie")).isEmpty();
+          MockHttpServletResponse asBefore = keep(controller, "POST", old, "Sec-Fetch-Site", "same-origin", "CF-IPCountry", "NG");
+          assertThat(asBefore.getStatus()).isEqualTo(204);
+          assertThat(asBefore.getHeaders("Set-Cookie")).hasSize(2);
           assertThat(keep(controller, "POST", body, "Origin", "https://evil.example.net").getStatus()).isEqualTo(403);
           assertThat(keep(controller, "POST", body, "Origin", "https://shop.example.com:8443").getStatus()).isEqualTo(403);
           assertThat(keep(controller, "POST", body, "Origin", "https://shop.example.com").getStatus()).isEqualTo(204);
           MockHttpServletResponse get = keep(controller, "GET", "", "Sec-Fetch-Site", "same-origin");
           assertThat(get.getStatus()).isEqualTo(405);
           assertThat(get.getHeader("Allow")).isEqualTo("POST");
-          MockHttpServletResponse bad = keep(controller, "POST", "{\"click_id\":\"<script>\",\"page_click_id\":\"<script>\"}", "Sec-Fetch-Site", "same-origin");
+          MockHttpServletResponse bad = keep(controller, "POST", "{\"click_id\":\"<script>\",\"page_click_id\":\"<script>\",\"attribution\":\"allowed\"}", "Sec-Fetch-Site", "same-origin");
           assertThat(bad.getStatus()).isEqualTo(400);
           assertThat(bad.getHeaders("Set-Cookie")).isEmpty();
         });
+  }
+
+  /** Run the registered filter on one request: the click ID the application saw and the cookie names set. */
+  @SuppressWarnings("unchecked")
+  private static Object[] landing(org.springframework.context.ApplicationContext ctx, String query, String... headers) throws Exception {
+    FilterRegistrationBean<ClikgateFilter> reg = ctx.getBean(FilterRegistrationBean.class);
+    MockHttpServletRequest req = new MockHttpServletRequest("GET", "/landing");
+    req.setQueryString(query);
+    req.setSecure(true);
+    for (int i = 0; i + 1 < headers.length; i += 2) {
+      req.addHeader(headers[i], headers[i + 1]);
+    }
+    MockHttpServletResponse res = new MockHttpServletResponse();
+    reg.getFilter().doFilter(req, res, (rq, rs) -> {});
+    java.util.List<String> names = new java.util.ArrayList<>();
+    for (String c : res.getHeaders("Set-Cookie")) {
+      names.add(c.substring(0, c.indexOf('=')));
+    }
+    return new Object[] {ClikgateFilter.clickId(req), names};
+  }
+
+  private static WebApplicationContextRunner web(String... properties) {
+    return new WebApplicationContextRunner()
+        .withConfiguration(AutoConfigurations.of(ClikgateAutoConfiguration.class))
+        .withPropertyValues("clikgate.api-key=cg_test_spring000", "clikgate.private-mode=false")
+        .withPropertyValues(properties);
+  }
+
+  @Test
+  void withoutConsentInTheEeaTheCookieIsNotKeptOrRead() {
+    web().run(ctx -> {
+      assertThat(landing(ctx, "cgid=" + CID, "CF-IPCountry", "DE")).containsExactly(CID, java.util.Collections.emptyList());
+      assertThat(landing(ctx, null, "CF-IPCountry", "DE", "Cookie", "_cg_cgid=" + CID)).containsExactly(null, java.util.Collections.emptyList());
+      // the web script's marker allows it
+      assertThat(landing(ctx, null, "CF-IPCountry", "DE", "Cookie", "_cg_cgid=" + CID + "; _cg_ok=1")).containsExactly(CID, java.util.Collections.emptyList());
+    });
+  }
+
+  @Test
+  void aConsentBeanKeepsTheCookieWithTheMarker() {
+    web("clikgate.cookie.consent=false")
+        .withBean(ClikgateConsent.class, () -> request -> "yes".equals(request.getHeader("X-Banner")))
+        .run(ctx -> {
+          assertThat(landing(ctx, "cgid=" + CID, "CF-IPCountry", "DE", "X-Banner", "yes")).containsExactly(CID, java.util.Arrays.asList("_cg_cgid", "_cg_kept", "_cg_ok"));
+          assertThat(landing(ctx, "cgid=" + CID, "CF-IPCountry", "NG")).containsExactly(CID, java.util.Collections.emptyList());
+        });
+  }
+
+  @Test
+  void consentFalseInNigeriaDoesNotReadTheCookie() {
+    web("clikgate.cookie.consent=false").run(ctx -> {
+      assertThat(landing(ctx, null, "CF-IPCountry", "NG", "Cookie", "_cg_cgid=" + CID + "; _cg_ok=1")).containsExactly(null, java.util.Collections.emptyList());
+      assertThat(landing(ctx, "cgid=" + CID, "CF-IPCountry", "NG")).containsExactly(CID, java.util.Collections.emptyList());
+    });
+    web("clikgate.cookie.consent=true").run(ctx -> assertThat(landing(ctx, "cgid=" + CID, "CF-IPCountry", "DE")).containsExactly(CID, java.util.Arrays.asList("_cg_cgid", "_cg_kept", "_cg_ok")));
+  }
+
+  @Test
+  void inNigeriaAsBefore() {
+    web().run(ctx -> {
+      assertThat(landing(ctx, "cgid=" + CID, "CF-IPCountry", "NG")).containsExactly(CID, java.util.Arrays.asList("_cg_cgid", "_cg_kept"));
+      assertThat(landing(ctx, null, "CF-IPCountry", "NG", "Cookie", "_cg_cgid=" + CID)).containsExactly(CID, java.util.Collections.emptyList());
+    });
   }
 }

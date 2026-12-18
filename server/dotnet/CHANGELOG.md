@@ -3,7 +3,7 @@
 All notable changes to these packages, which are released together. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the packages use [semantic versioning](https://semver.org/). Deprecations are announced at least 6 months ahead, and .NET versions are dropped only after their end of support.
 
 
-## [2.2.0] - unreleased
+## [2.5.0] - unreleased
 
 ### Uninstalls reported by your server and cart events from your server
 
@@ -16,6 +16,8 @@ All notable changes to these packages, which are released together. The format f
 - **Added:** `clikgate.Installations.GetUninstallTrackingAsync(appId)` (`UninstallTrackingStatus`) and `UpdateUninstallTrackingAsync(appId, new UpdateUninstallTrackingParams { Enabled, ServerReports, ServerCheckRequests, ClikgatePush })` (`ClikgatePush` is `ClikgatePushChoice.On`, `Off` or `FollowKeys`; only the settings you set change; returns the stored `UninstallTrackingSettings`). No setting, or another `ClikgatePush`, is `invalid_argument` before anything is sent.
 - **Added:** an install's `uninstall_source` can also be `clikgate_message_push` (an "unregistered" answer to a flow push Clikgate sent for you).
 
+## [2.4.0] - unreleased
+
 ### Flows, website messages, discount code lists and customer imports
 
 - **Added:** `client.Flows`: `ListAsync(ListFlowsParams)` (every page, an `IAsyncEnumerable`) and `ListPageAsync`, `GetAsync`, `CreateAsync(CreateFlowParams)`, `UpdateAsync(id, UpdateFlowParams)`, `ArchiveAsync`, `CheckAsync` and `PublishAsync` (`PublishFlowParams`), `ApproveAsync`, `RejectAsync(id, reason)`, `PauseAsync`, `ResumeAsync`, `DuplicateAsync`, `VersionsAsync`, `GetVersionAsync`, `RestoreVersionAsync`, `AddPeopleAsync(id, customerIds)`, `AddSegmentAsync(id, segmentId)`, `RemovePeopleAsync`, `RemoveEveryoneAsync`, `ResultsAsync` and `PerformanceAsync` (`FlowReportParams`), `AbTestsAsync`, `AbTestBreakdownAsync`, `PickAbTestWinnerAsync`, `BreakdownAsync` (`ReportPeriod`) and `ExportAsync` (`FlowExportParams`; the CSV as text). Customer IDs go in the request body only and are never logged.
@@ -27,6 +29,8 @@ All notable changes to these packages, which are released together. The format f
 - **Added:** `WebsiteMessages.VersionsAsync` returns a typed `WebsiteMessageVersionList` (`WebsiteMessageVersion`: `Id`, `MessageId`, `Version`, `Snapshot`, `PublishedBy`, `ApprovedBy`, `CreatedAt`, `Livemode`) and `ChecksAsync` a typed `WebsiteMessageChecks` (`Ready`, `ApprovalRequired`, `Problems` of `WebsiteMessageProblem` with `Path`, `Code`, `Message`, `Severity`, `LanguageSummary`, `Livemode`).
 - **Changed:** `client.Api` is regenerated from the current API: it gains the flow, website message, discount code list and customer import operations.
 
+## [2.3.0] - unreleased
+
 ### Customers and segments
 
 - **Added:** `Customers.SetTagsAsync(customerId, add, remove)` (`Customer.Tags`) and `Customers.ExportAsync(ExportCustomersParams)`, which returns the Customer Trail CSV as text.
@@ -37,6 +41,19 @@ All notable changes to these packages, which are released together. The format f
 - **Added:** the README names the new error codes: `invalid_tag`, `tag_not_allowed`, `no_tags`, `too_many_tags`, `invalid_columns`, `manual_group_rules`, `not_a_manual_group`, `question_blocks_unavailable`, `tap_to_reveal_unavailable` and `invalid_cursor`.
 - **Changed:** `SegmentSummary.Last7Days` and `Last30Days`: `joined` and `left` are null when 1 to 9.
 - **Changed:** the generated `Api` layer follows the current public API (also `hidden` and `previous_hidden` on the ad platform comparison rows).
+
+## [2.2.0] - unreleased
+
+### Consent before the click-ID cookie
+
+- **Changed:** a website visit without consent never gets credit for a sale, so the SDK uses the `_cg_<param>` cookie only when the visitor allowed attribution or doesn't need to. Without a consent decision it follows the edge rule: the cookie is used when the web script marked it with `_cg_ok=1`, or when the visitor's country (from `CF-IPCountry`, `CloudFront-Viewer-Country` or `X-Vercel-IP-Country`) is unknown or outside the EEA, the UK and Switzerland. A visitor in Nigeria, or behind a server that adds no country header, is handled exactly as before. The query parameter and the `Clikgate-Click-Id` header are not affected.
+- **Added:** overloads that take your consent decision (`bool? consent`: `true` the cookie may be used, `false` it is never read or written, `null` the edge rule): `ClickIds.FromRequest(url, header, consent)`, `ClickIds.Context(url, header, consent)` (each also with a header dictionary), and `ClickIds.Persist(appendHeader, clickId, options, consent)`, which returns `true` when it wrote the cookie and with `consent: true` also writes `_cg_ok=1`. The existing methods are unchanged.
+- **Added:** `ClickIds.CookieAllowed(header, consent)`, `ClickIds.EdgeCountry(header)`, `ClickIds.ConsentMarkerHeader(options)`, `ClickIds.ConsentMarker` and `ClickIds.ConsentCountries`.
+- **Added:** `ClickIdMiddlewareOptions.Consent`, a `Func<HttpContext, bool>`: without consent `UseClikgateClickId()` neither reads nor writes the cookie (a click ID in the query string or the header is still exposed), and with consent it also writes `_cg_ok=1`. `HttpContext.GetClikgateContext()` follows the middleware's decision; `GetClikgateClickId(consent)` and `GetClikgateContext(consent)` take one directly.
+- **Changed:** with `"attribution": "allowed"` in the body (the current web script sends it only when the visitor allowed attribution or doesn't need to) the `/cg/keep` route sets three cookies: the click ID, `_cg_kept=s` and `_cg_ok=1`. A web script from before this change sends no statement: consent is then unknown, and the edge rule decides on the request (the `_cg_ok=1` cookie, else the visitor's country): outside the EEA, the UK and Switzerland it keeps the click ID exactly as before (no `_cg_ok`); inside them it answers `400` and sets nothing. Any other value gets `400`.
+
+### Customers and segments
+
 - **Added:** `client.Customers`, the Customer Trail by your own customer ID: `GetAsync(customerId)`, `ListAsync(ListCustomersParams)` and `ListPageAsync(…)` (filters with `CustomerFilters`, a saved view, sort, paging), `TimelineAsync(customerId, CustomerTimelineParams)`, `SetAttributesAsync(customerId, attributes)`, `DeleteAsync(customerId)` and `GetDeletionAsync(deletionId)`. Customer IDs are always sent in the request body, never in a URL, and the SDK never logs them or puts them in its own exception messages.
 - **Added:** `SetAttributesAsync` takes up to 50 attributes per customer; a null value removes one. The API refuses values that look like an email address, a phone number, a BVN or NIN, a card or bank account number, and names such as `name`, `email` or `phone` (`attribute_not_allowed`).
 - **Added:** `client.Segments`: `ListAsync()`, `GetAsync(id)`, `CreateAsync(CreateSegmentParams)`, `UpdateAsync(id, UpdateSegmentParams)` (only the properties you set are sent; null clears the description), `DeleteAsync(id)`, `MembersAsync(id)` and `MembersPageAsync(id, …)`, and `SummaryAsync(id)`. Both are on `IClikgateClient`, so `Clikgate.AspNetCore` gives them through DI.
@@ -69,6 +86,11 @@ Your own server signs every in-app message before it can be published; your app 
 ### Your customer ID on confirmed payments
 
 - **Added:** `PaymentConfirmParams.CustomerId` and `PaymentHelperOptions.CustomerId`: your customer ID, so repeat payments from the same customer are recognised and their first payment is counted once (sent as `customer_id`, 1-128 characters; refused in private mode).
+
+### Hashed email for ad network matching
+
+- **Fixed:** `HashForAds.Hash` lowercases a capital sigma `Σ` at the end of a word to `ς`, as JavaScript, Python and the other Clikgate SDKs do (Unicode's Final_Sigma rule), so `ΟΔΟΣ@EXAMPLE.COM` gives the same `hashed_email` as `οδος@example.com` in every SDK. `ToLowerInvariant()` gave `σ`, so such an email hashed differently.
+- **Fixed:** `HashForAds.Hash` lowercases `İ` (U+0130) to the two characters `i` + U+0307, as JavaScript, Python and the other Clikgate SDKs do, so `İSTANBUL@EXAMPLE.COM` gives the same `hashed_email` as `i̇stanbul@example.com` in every SDK. `ToLowerInvariant()` left `İ` as it was. Every email without `Σ` or `İ` hashes as before.
 
 ## [2.1.0] - 2026-11-21
 

@@ -214,6 +214,19 @@ public class ClikgateProperties {
     private double days = 30;
     /** Cookie domain, e.g. .example.com. */
     private @Nullable String domain;
+    /**
+     * The visitor's consent for the cookie: true or false for every request; unset uses the web script's marker
+     * ({@code _cg_ok=1}) or the visitor's country. A {@code ClikgateConsent} bean decides per request instead.
+     */
+    private @Nullable Boolean consent;
+
+    public @Nullable Boolean getConsent() {
+      return consent;
+    }
+
+    public void setConsent(@Nullable Boolean consent) {
+      this.consent = consent;
+    }
 
     public boolean isPersist() {
       return persist;

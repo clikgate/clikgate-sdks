@@ -178,6 +178,25 @@ clikgate.goal('account_opened', { clickId: application.clickId, reference: appli
 - **The app's installation** (`Clikgate-Installation` header, for `identifyUser`): Express `req.clikgate.installation`, Fastify `request.clikgate.installation`, Next.js `getInstallation(await headers())` from `@clikgate/node/next`, and without a framework `installationFromRequest(req)` or `parseInstallationHeader(value)`. Each is `{ appId, installationId }` or `null`, and can be passed to `identifyUser` as `installation`, like the raw header.
 - **From payment payloads** (Paystack, Flutterwave, Shopify, WooCommerce): `clikgate.clickIds.fromPaymentMetadata(payload)`.
 
+### Consent before the click-ID cookie
+
+A website visit without consent never gets credit for a sale. A click ID kept in a cookie follows a visitor across visits, so the SDK reads and writes the `_cg_<param>` cookie only when the visitor allowed attribution or doesn't need to:
+
+- **By default (the edge rule):** the cookie is used when the web script marked it with `_cg_ok=1` (it does when the visitor allowed attribution), or when the visitor's country (`CF-IPCountry`, `CloudFront-Viewer-Country` or `X-Vercel-IP-Country`) is unknown or outside the EEA, the UK and Switzerland. Visitors elsewhere are handled exactly as before.
+- **Your own consent banner, or consent required everywhere:** pass `consent`, a boolean or a function of the request.
+- **Not affected:** a click ID in the query string (this request only, nothing stored) or in the `Clikgate-Click-Id` header (the web script already applied consent in the page).
+
+```ts
+const allows = (req) => req.cookies?.cookie_consent === 'all';           // however your banner stores it
+app.use(clikgateMiddleware(clikgate, { consent: allows }));                // Express
+await app.register(clikgatePlugin, { client: clikgate, consent: allows }); // Fastify
+applyClikgate(request, response, { consent: allows });                     // Next.js proxy
+getClickId(await cookies(), undefined, { consent, headers: await headers() }); // Next.js, reading it
+clikgate.clickIds.fromRequest(req, { consent: allows(req) });             // without a framework
+```
+
+With `consent: true` the cookie is used, and the add-ons and `persist(res, id, { consent: true })` also write `_cg_ok=1`; with `false` it is neither read nor written (`persist` returns `false`). `cookieAllowed(req, consent)` and `edgeCountry(req)` give the same decision for your own code.
+
 ## Keep the click ID longer (Safari)
 
 Safari, and every browser on iPhone, keeps a click ID saved by a script for up to 7 days (sometimes less). When your server saves it, it lasts as long as you choose, up to the browser's limit.
@@ -186,7 +205,7 @@ Add a `/cg/keep` route to your server and tell the web script about it with `dat
 
 - **Same server:** the route must be served by the same host as the website (the page's own origin, e.g. `https://shop.example.com/cg/keep`), not by another domain or subdomain. A cookie set by another host doesn't get the longer lifetime.
 - **Readable by the page on purpose:** both cookies are not `HttpOnly`, because the web script reads them. They are `SameSite=Lax` and `Secure` (default `true` here; pass `secure: false` only for local `http://` development).
-- **Locked down:** only a same-origin `POST` (`Sec-Fetch-Site: same-origin`, or an `Origin` equal to the request's host) with a valid click ID that matches the page URL's is accepted. Every answer is `Cache-Control: no-store, private` with an empty body; it never redirects, and the input is never echoed or logged. The cookie name comes from your configuration (`clickIdParam`, else `cgid`), never from the request.
+- **Locked down:** only a same-origin `POST` (`Sec-Fetch-Site: same-origin`, or an `Origin` equal to the request's host) with a valid click ID that matches the page URL's, is accepted. The web script calls the route only when the visitor allowed attribution or doesn't need to, and says so (`"attribution": "allowed"`); the route then also sets the `_cg_ok=1` consent marker. Without the statement (an older script) the visitor's country decides, as for the cookie; any other value is refused. Every answer is `Cache-Control: no-store, private` with an empty body; it never redirects, and the input is never echoed or logged. The cookie name comes from your configuration (`clickIdParam`, else `cgid`), never from the request.
 
 ```html
 <script src="https://sdk.clikgate.com/v1/static/clikgate.js" data-web-key="cgw_live_…" data-server-endpoint="/cg/keep" async></script>

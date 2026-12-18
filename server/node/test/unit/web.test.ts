@@ -97,3 +97,45 @@ test('next proxy (Next 16 needs Node 20.9+)', { skip: major < 20 }, async () => 
   assert.equal(getClickId({ get: () => ({ value: CLICK }) }), CLICK);
   assert.equal(getClickId({ get: () => ({ value: 'nope' }) }), null);
 });
+
+// SPEC 13.2: consent before the click-ID cookie
+test('express middleware: in a consent region the cookie is used only with the marker or the consent option', async () => {
+  const run = (options: Parameters<typeof clikgateMiddleware>[1] = {}) => {
+    const mw = clikgateMiddleware(null, options);
+    return (req: IncomingMessage, res: ServerResponse) => mw(req, res, () => res.end(JSON.stringify((req as IncomingMessage & { clikgate: { clickId: unknown } }).clikgate.clickId)));
+  };
+  // Germany, no marker: the query ID is exposed for this request but not kept; a cookie isn't read
+  const landing = await serve(run(), `/landing?cgid=${CLICK}`, { 'cf-ipcountry': 'DE' });
+  assert.equal(JSON.parse(landing.body), CLICK);
+  assert.equal(landing.setCookie.length, 0);
+  const later = await serve(run(), '/signup', { 'cf-ipcountry': 'DE', cookie: `_cg_cgid=${CLICK}` });
+  assert.equal(JSON.parse(later.body), null);
+  // The web script kept it with attribution allowed (_cg_ok=1): read as before
+  const marked = await serve(run(), '/signup', { 'cf-ipcountry': 'DE', cookie: `_cg_cgid=${CLICK}; _cg_ok=1` });
+  assert.equal(JSON.parse(marked.body), CLICK);
+  // The app's consent hook: kept, with the marker
+  const granted = await serve(run({ consent: (req) => req.headers.cookie?.includes('my_consent=yes') ?? false }), `/landing?cgid=${CLICK}`, { 'cf-ipcountry': 'DE', cookie: 'my_consent=yes' });
+  assert.equal(granted.setCookie.length, 3);
+  assert.equal(granted.setCookie[2], '_cg_ok=1; Path=/; Max-Age=2592000; SameSite=Lax');
+  // consent: false in Nigeria: nothing kept or read
+  const refused = await serve(run({ consent: false }), '/signup', { 'cf-ipcountry': 'NG', cookie: `_cg_cgid=${CLICK}; _cg_ok=1` });
+  assert.equal(JSON.parse(refused.body), null);
+  // Nigeria without the option: as before
+  const nigeria = await serve(run(), `/landing?cgid=${CLICK}`, { 'cf-ipcountry': 'NG' });
+  assert.equal(nigeria.setCookie.length, 2);
+});
+
+test('next proxy and getClickId follow the consent rule (Next 16 needs Node 20.9+)', { skip: major < 20 }, async () => {
+  const { NextRequest } = await import('next/server.js');
+  const { clikgateProxy, createClikgateProxy, getClickId } = await import('../../src/next.js');
+  const eea = clikgateProxy(new NextRequest(`https://shop.example.com/landing?cgid=${CLICK}`, { headers: { 'cf-ipcountry': 'FR' } }));
+  assert.deepEqual(eea.headers.getSetCookie(), []);
+  const granted = createClikgateProxy({ consent: () => true })(new NextRequest(`https://shop.example.com/landing?cgid=${CLICK}`, { headers: { 'cf-ipcountry': 'FR' } }));
+  assert.equal(granted.headers.getSetCookie()[2], '_cg_ok=1; Path=/; Max-Age=2592000; SameSite=Lax; Secure');
+  const store = (marker: boolean) => ({ get: (name: string) => (name === '_cg_ok' ? (marker ? { value: '1' } : undefined) : { value: CLICK }) });
+  const germany = { get: (name: string) => (name === 'cf-ipcountry' ? 'DE' : null) };
+  assert.equal(getClickId(store(false), undefined, { headers: germany }), null);
+  assert.equal(getClickId(store(true), undefined, { headers: germany }), CLICK);
+  assert.equal(getClickId(store(false)), CLICK);
+  assert.equal(getClickId(store(true), undefined, { consent: false }), null);
+});

@@ -126,6 +126,26 @@ The pattern is: capture it on landing, save it with your own record, then send t
   - `clikgate.ClickIds.Persist((n, v) => response.AddHeader(n, v), clickId)`
   - `clikgate.ClickIds.FromPaymentMetadata(json)` for Paystack, Flutterwave, Shopify and WooCommerce payloads.
 
+## Consent before the click-ID cookie
+
+A website visit without consent never gets credit for a sale. A click ID kept in a cookie follows a visitor across visits, so the SDK reads and writes the `_cg_<param>` cookie only when the visitor allowed attribution or doesn't need to:
+
+- **By default (the edge rule):** the cookie is used when the web script marked it with `_cg_ok=1` (it does that when it keeps a click ID with attribution allowed), or when the visitor's country is unknown or outside the EEA, the UK and Switzerland. The country comes from your CDN's header: `CF-IPCountry`, `CloudFront-Viewer-Country` or `X-Vercel-IP-Country`. Visitors elsewhere, and requests without a country header, are handled as before.
+- **Your own consent banner, or consent required everywhere:** pass your decision.
+- **Not affected:** a click ID in the query string (this request only, nothing stored) or in the `Clikgate-Click-Id` header (the web script already applied consent in the page).
+
+```csharp
+app.UseClikgateClickId(new ClickIdMiddlewareOptions
+{
+    Consent = ctx => ctx.Request.Cookies["cookie_consent"] == "all",   // however your banner stores it
+});
+
+var clickId = clikgate.ClickIds.FromRequest(url, name => headers[name], consent: allows);   // without the middleware
+clikgate.ClickIds.Persist((n, v) => response.AddHeader(n, v), clickId, null, consent: true);   // also writes _cg_ok=1
+```
+
+With `consent: false` the cookie is never read, and `Persist` writes nothing and returns `false`. Clikgate checks consent on its side too: a goal whose `Consent` doesn't allow `attribution` is never credited to its click.
+
 ## Keep the click ID longer (Safari)
 
 Safari, and every browser on iPhone, keeps a click ID saved by a script for up to 7 days (sometimes less). When your server saves it, it lasts as long as you choose, up to the browser's limit.
@@ -144,10 +164,10 @@ app.MapClikgateKeep("/cg/keep", new Clikgate.CookieOptions { Days = 90 }); // PO
 <script src="https://sdk.clikgate.com/v1/static/clikgate.js" data-web-key="cgw_test_…" data-server-endpoint="/cg/keep" async></script>
 ```
 
-- **Same server only.** The route must be served by the same host as the website (same scheme, host and port), because the cookie is first-party. It accepts only a same-origin `POST` (`Sec-Fetch-Site: same-origin`, else an `Origin` equal to the host), a JSON body of at most 1 KB with the same valid click ID in `click_id` and `page_click_id`, and answers `204` with `Cache-Control: no-store, private` (`400`, `403` or `405` otherwise, always empty). It never redirects and never echoes or logs what it receives.
+- **Same server only.** The route must be served by the same host as the website (same scheme, host and port), because the cookie is first-party. It accepts only a same-origin `POST` (`Sec-Fetch-Site: same-origin`, else an `Origin` equal to the host), a JSON body of at most 1 KB with the same valid click ID in `click_id` and `page_click_id` and the web script's consent statement `"attribution": "allowed"` (without it, from an older script, the visitor's country decides, as for the cookie), and answers `204` with `Cache-Control: no-store, private` (`400`, `403` or `405` otherwise, always empty). It never redirects and never echoes or logs what it receives.
 - **Antiforgery:** ASP.NET Core's antiforgery checks don't apply here: they cover form posts, and this minimal-API endpoint reads a JSON body itself and checks the origin. Nothing to switch off.
 - **The cookie name comes from your configuration** (`ClickIdParam`, else `cgid`), never from the request. `Days` is 1 to 400 (default 30; anything else throws `InvalidRequestException` `invalid_argument` at startup); `Secure` is on unless you set `Secure = false`.
-- **The cookie is readable by the page on purpose** (not `HttpOnly`): the web script needs to read it. It only holds the click ID.
+- **The cookie is readable by the page on purpose** (not `HttpOnly`): the web script needs to read it. It only holds the click ID. The route also sets the `_cg_kept=s` and `_cg_ok=1` markers.
 - **Elsewhere:** `clikgate.ClickIds.KeepRoute(options).Respond(method, header, body)` returns a `KeepResponse` (status and headers to send); read at most `ClikgateKeepRoute.MaxBody + 1` bytes of the body.
 - **Visitor context for goals:** `HttpContext.GetClikgateContext()` (or `clikgate.ClickIds.Context(url, header)`) returns a `ClickContext` with `ClickId`, `KeptBy` (`server_cookie`, `script_cookie`, `form` or null), `BrowserEngine` and `Platform`. The SDK reads the `User-Agent` to work these out; the User-Agent itself is never sent. Use `new GoalOptions { Reference = "APP-55231" }.WithContext(ctx.GetClikgateContext())`, or set `KeptBy`, `BrowserEngine` and `Platform` yourself. These three fields are allowed in private mode.
 

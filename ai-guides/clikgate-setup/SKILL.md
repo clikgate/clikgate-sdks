@@ -21,7 +21,7 @@ Clikgate tracks every click on a link through to the app install, the app open a
 6. **Respect consent.** Keep the app's existing consent flow, and pass its result to Clikgate (`setConsent`) when the app has one.
 7. **No customer data in goal calls.** The goal key and `reference` hold the business's own reference (application number, order ID), never names, emails, phone numbers, account numbers or user IDs.
 8. **Money is exact.** Send values in normal units (₦2,000,000 is `2000000`, never kobo) as `Decimal` / `BigDecimal` / `decimal` / strings, never floating point.
-9. **Use only the APIs in [references/api-surface.md](references/api-surface.md).** If a method isn't listed there, it doesn't exist. Don't invent methods, options or flags.
+9. **Use only the APIs in [references/api-surface.md](references/api-surface.md)** (for the Python, PHP, Java and .NET server SDKs, the SDK's own README, linked from [references/server-sdks.md](references/server-sdks.md)). If a method isn't listed there, it doesn't exist. Don't invent methods, options or flags.
 10. **Never remove existing deep-link handling** (routers, other SDKs' link handlers, intent filters, entitlements). Add Clikgate alongside them.
 11. **`goal()` is the only method for anything that happens in an app, website or server.** Clikgate has no separate event method. Use the snake_case name the team defined (or will tick) in the dashboard.
 12. **The identity secret stays on the server.** Never put `CLIKGATE_IDENTITY_SECRET` (or any `cgis_…` value) in app code, web pages or the repository; it goes in the server's environment, like the API key.
@@ -37,7 +37,7 @@ Clikgate tracks every click on a link through to the app install, the app open a
 | a native Android app (Gradle, no `package.json`/`pubspec.yaml`) | [references/android.md](references/android.md) |
 | a native iOS app (`.xcodeproj`, no `package.json`/`pubspec.yaml`) | [references/ios.md](references/ios.md) |
 | a website | [references/web.md](references/web.md) |
-| a backend (Node.js, Python, PHP, Java, .NET) | [references/server-sdks.md](references/server-sdks.md) |
+| a backend (Node.js, Go, Python, PHP, Java, .NET) | [references/server-sdks.md](references/server-sdks.md) |
 
 Goals (the end of the funnel) are in [references/goals.md](references/goals.md). Payment goals (the page or app reports, and a trusted source confirms) are in [references/payments.md](references/payments.md). Errors and their fixes are in [references/troubleshooting.md](references/troubleshooting.md).
 
@@ -136,8 +136,8 @@ Release builds need the live SDK key. The setup summary prints the file and line
 
 - **Website:** one script tag with the publishable web key (`data-web-key`), then `Clikgate.goal(…)` for goals that allow browser goals, and `Clikgate.clickId()`. See [references/web.md](references/web.md).
 - **Sharing links from an app** (only when the user asks for share buttons, and only for apps without their own backend): the SDK's Engage features (`ClikgateEngage`, part of the core package on every platform: nothing extra to install; on iOS `import ClikgateEngage` (Swift Package Manager) or `import Clikgate` (CocoaPods), in Flutter `package:clikgate_flutter/engage.dart`) have `share.link(url, …)` and `share.referralLink(link, …)`. They open the phone's share menu, give each app its own version of the link and record the share. Never build or guess the link versions yourself; pass the link as it is, or the API's `share_urls`. React Native apps must be rebuilt after installing `@clikgate/react-native` (the share menu is native).
-- **Identify users** (only when the user asks for sign-in identification, labels, or referrals and leaderboards that need a verified user): the app calls `identifyUser(label, customerId, identityToken)` after sign-in and at app open when signed in, and clears it on sign-out. **Path A (default):** the server adds one field to its sign-in and "current user" responses, made by `createIdentityToken(user.id)` (Node; the formula for other languages is in [references/server-sdks.md](references/server-sdks.md)) with `CLIKGATE_IDENTITY_SECRET` from the server's environment. **Path B** (no secret or token): the app sends `getInstallationId()` with its sign-in request and the server calls `identifyUser({ appId, installationId, customerId })`. See [references/goals.md](references/goals.md) and https://clikgate.com/docs/identify-users.
-- **Server:** `@clikgate/node` is available now. The Python, PHP, Java and .NET SDKs are **not available yet**. Use the HTTP API for those, as [references/server-sdks.md](references/server-sdks.md) shows. Don't invent package names or install lines.
+- **Identify users** (only when the user asks for sign-in identification, labels, or referrals and leaderboards that need a verified user): the app calls `identifyUser(label, customerId, identityToken)` after sign-in and at app open when signed in, and clears it on sign-out. **Path A (default):** the server adds one field to its sign-in and "current user" responses, made by `createIdentityToken(user.id)` (Node; `client.CreateIdentityToken(user.ID, clikgate.IdentityTokenOptions{})` in Go; the formula for other languages is in [references/server-sdks.md](references/server-sdks.md)) with `CLIKGATE_IDENTITY_SECRET` from the server's environment. **Path B** (no secret or token): the app sends `getInstallationId()` with its sign-in request and the server calls `identifyUser({ appId, installationId, customerId })`. See [references/goals.md](references/goals.md) and https://clikgate.com/docs/identify-users.
+- **Server:** server SDKs are available for Node.js (`@clikgate/node`), Go (`github.com/clikgate/clikgate-go`), Python (`clikgate`), PHP and Laravel (`clikgate/clikgate-php`, `clikgate/clikgate-laravel`), Java, Kotlin and Spring Boot (`com.clikgate:clikgate-java`) and .NET (`Clikgate`). Use the one for the project's language, with the install line in [references/server-sdks.md](references/server-sdks.md); use the HTTP API only for other languages. Don't invent package names or install lines.
 
 ## Reference files
 
@@ -147,5 +147,5 @@ Release builds need the live SDK key. The setup summary prints the file and line
 - [references/goals.md](references/goals.md): sending the end goal from apps, websites and servers; private mode.
 - [references/payments.md](references/payments.md): Payment goals. The same `goal()` call with `provider` and `reference` (no amount) in the checkout success callback, then a trusted confirmation: the server sends the goal with the value, or uses `payments.fromPaystack(...)` and the other helpers, right after its own verification.
 - [references/test-links.md](references/test-links.md): test subdomain rules and test pages.
-- [references/api-surface.md](references/api-surface.md): every public SDK method. Use nothing else.
+- [references/api-surface.md](references/api-surface.md): every public method of the app SDKs, the web script and the Node SDK (the other server SDKs: their READMEs). Use nothing else.
 - [references/troubleshooting.md](references/troubleshooting.md): doctor check IDs, API errors and fixes.

@@ -3,7 +3,7 @@
 All notable changes to these artifacts, which are released together. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the artifacts use [semantic versioning](https://semver.org/). Deprecations are announced at least 6 months ahead, and Java versions are dropped only after their end of life.
 
 
-## [2.2.0] - unreleased
+## [2.5.0] - unreleased
 
 ### Uninstalls reported by your server and cart events from your server
 
@@ -16,6 +16,8 @@ All notable changes to these artifacts, which are released together. The format 
 - **Added:** an install's `uninstall_source` can also be `clikgate_message_push` (an "unregistered" answer to a flow push Clikgate sent for you).
 - **Changed:** the generated `com.clikgate.api` classes follow the current public API (push results, uninstall check requests and server cart events).
 
+## [2.4.0] - unreleased
+
 ### Flows, website messages, discount code lists and customer imports
 
 - **Added:** `clikgate.flows()`: `list(ListFlowsParams)` (every page) and `listPage(…)` (`FlowPage`, with the period totals), `get`, `create(FlowParams)`, `update(id, FlowParams)`, `archive`, `check` and `publish` (`PublishFlowParams`), `approve`, `reject(id, reason)`, `pause`, `resume`, `duplicate`, `versions`, `getVersion`, `restoreVersion`, `addPeople(id, customerIds)`, `addSegment(id, segmentId)`, `removePeople`, `removeEveryone`, `results`, `performance`, `abTests` (`FlowReportParams`), `abTestBreakdown(id, stepId, category)`, `pickAbTestWinner(id, stepId, pathKey)`, `breakdown(id, category)` and `export` (CSV text). Customer IDs are sent in the request body only and never logged.
@@ -25,6 +27,8 @@ All notable changes to these artifacts, which are released together. The format 
 - **Added:** typed models `FlowListItem`, `FlowPage`, `Flow`, `FlowApproval`, `FlowCheck`, `FlowProblem`, `FlowVersionList`, `FlowVersion`, `FlowPeopleResult`, `FlowResults`, `FlowTotals`, `ReasonCount`, `TrendPoint`, `FlowLift`, `FlowPerformance`, `StepPerformance`, `StepOutcomeCount`, `ArrowPerformance`, `FlowAbTests`, `AbTestResult`, `AbPathResult`, `AbTestBreakdown`, `AbCategoryRow`, `AbCategoryPath`, `FlowBreakdown`, `BreakdownRow`, `WebsiteMessage`, `WebsiteMessagePage`, `WebsiteMessageVersionList`, `WebsiteMessageVersion`, `WebsiteMessageChecks`, `WebsiteMessageProblem`, `WebsiteMessageResults`, `WebsiteResultTotals`, `WebsiteResultRow`, `WebsiteMessageAbBreakdown`, `WebsiteBreakdownRow`, `WebsiteBreakdownPath`, `DiscountCodeList`, `DiscountCodeListList`, `DiscountCodeUpload`, `CustomerImport` and `CustomerImportList`. Counts of people are `Integer` and null when 1 to 9 or hidden; `getHidden()` says why (`fewer_than_10` or `withheld`). Dates of reports are `LocalDate`.
 - **Added:** webhook events `flow.entered`, `flow.exited`, `flow.converted`, `flow.step_failed` and `flow.action`: `event.asFlowEntry()`, `event.asFlowConversion()`, `event.asFlowStepFailure()` and `event.asFlowAction()` (`FlowEntry`, `FlowConversion`, `FlowStepFailure`, `FlowAction`), and `EventType.FLOW_ENTERED`, `FLOW_EXITED`, `FLOW_CONVERTED`, `FLOW_STEP_FAILED`, `FLOW_ACTION` (109 types in all). `flow.action` is what a flow's "Tell your server" step sends; `FlowAction` gives the event name, the flow, step and entry IDs, `getDetails()` (as the step sends them), `getInQuietHours()`, `getTest()` and the customer ID. The SDK never logs `details` or the customer ID, and `toString()` leaves them out.
 - **Changed:** the generated `com.clikgate.api` classes are regenerated from the current API: they gain flows, website messages, discount code lists and customer imports.
+
+## [2.3.0] - unreleased
 
 ### Customers and segments
 
@@ -36,6 +40,19 @@ All notable changes to these artifacts, which are released together. The format 
 - **Added:** the README names the new error codes: `invalid_tag`, `tag_not_allowed`, `no_tags`, `too_many_tags`, `invalid_columns`, `manual_group_rules`, `not_a_manual_group`, `question_blocks_unavailable`, `tap_to_reveal_unavailable` and `invalid_cursor`.
 - **Changed:** `SegmentSummary.getLast7Days()` and `getLast30Days()`: `joined` and `left` are null when 1 to 9.
 - **Changed:** the generated `api` layer follows the current public API (also `hidden` and `previous_hidden` on the ad platform comparison rows).
+
+## [2.2.0] - unreleased
+
+### Consent before the click-ID cookie
+
+- **Changed:** a website visit without consent never gets credit for a sale, so the `_cg_<param>` cookie is read (`fromRequest`, `context`) and written (`ClikgateFilter`) only when the visitor allowed attribution or doesn't need to. Without a consent argument, the cookie is used when the web script marked it (`_cg_ok=1`), or when the visitor's country (`CF-IPCountry`, `CloudFront-Viewer-Country`, `X-Vercel-IP-Country`) is unknown or outside the EEA, the UK and Switzerland. Visitors elsewhere, and servers behind no CDN country header, work as before. A click ID in the query string or the `Clikgate-Click-Id` header is not affected.
+- **Added:** overloads with a trailing `@Nullable Boolean consent`: `fromRequest(url, header, consent)`, `context(url, header, consent)` (function or map of headers), and `persist(addHeader, clickId, options, consent)`, which returns false and writes nothing for `false`, and also writes `_cg_ok=1` for `true`. Existing methods keep their signatures.
+- **Added:** `ClickIds.cookieAllowed(header, consent)`, `ClickIds.edgeCountry(header)`, `consentMarkerHeader(options)`, and the constants `ClickIds.CONSENT_COOKIE` and `ClickIds.CONSENT_COUNTRIES`.
+- **Added:** `ClikgateFilter.consent(Predicate<HttpServletRequest>)` and `consent(boolean)` (and the `consent` init parameter) in both Servlet filters, and `ClikgateFilter.context(client, request, consent)`. Without consent the filter neither reads nor writes the cookie; a click ID in the query string or the header is still exposed.
+- **Changed:** the `/cg/keep` route sets `_cg_ok=1` next to the click-ID cookie and `_cg_kept=s` when the body says `"attribution": "allowed"` (the current web script sends it when the visitor allowed attribution or doesn't need to). A web script from before this change sends no statement: consent is then unknown, and the edge rule decides on the request (the `_cg_ok=1` cookie, else the visitor's country): outside the EEA, the UK and Switzerland it keeps the click ID exactly as before (no `_cg_ok`); inside them it answers `400` and sets nothing. Any other value gets `400`.
+
+### Customers and segments
+
 - **Added:** `clikgate.customers()`, the Customer Trail by your own customer ID: `get(customerId)`, `list(ListCustomersParams)` and `listPage(…)` (typed `CustomerFilters`, a saved view, sort, paging), `timeline(customerId, CustomerTimelineParams)`, `setAttributes(customerId, attributes)`, `delete(customerId)` and `getDeletion(deletionId)`. Customer IDs are always sent in the request body, never in a URL, and the SDK never logs them or puts them in its own error messages.
 - **Added:** `setAttributes` takes up to 50 attributes per customer; a null value removes one and is sent as null. The API refuses values that look like an email address, a phone number, a BVN or NIN, a card or bank account number, and names such as `name`, `email` or `phone` (`attribute_not_allowed`).
 - **Added:** `clikgate.segments()`: `list()`, `get(id)`, `create(CreateSegmentParams)`, `update(id, UpdateSegmentParams)`, `delete(id)`, `members(id)` and `membersPage(id, limit, startingAfter)`, and `summary(id)`.

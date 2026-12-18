@@ -21,6 +21,7 @@ final class KeepRouteTest extends TestCase
     private const CID = 'clk_01JCK8Z9V7Q4M2N6P8R0S2T4W6';
     private const COOKIE = '_cg_cgid=' . self::CID . '; Path=/; Max-Age=2592000; SameSite=Lax; Secure';
     private const MARKER = '_cg_kept=s; Path=/; Max-Age=2592000; SameSite=Lax; Secure';
+    private const CONSENT = '_cg_ok=1; Path=/; Max-Age=2592000; SameSite=Lax; Secure';
 
     /**
      * @param array<string, string> $headers
@@ -35,7 +36,7 @@ final class KeepRouteTest extends TestCase
 
     private static function body(string $id, ?string $page = null): string
     {
-        return json_encode(['click_id' => $id, 'page_click_id' => $page ?? $id], \JSON_THROW_ON_ERROR);
+        return json_encode(['click_id' => $id, 'page_click_id' => $page ?? $id, 'attribution' => 'allowed'], \JSON_THROW_ON_ERROR);
     }
 
     private static function assertEmptyNoStore(ResponseInterface $r): void
@@ -49,11 +50,37 @@ final class KeepRouteTest extends TestCase
     {
         $r = $this->keep(['Sec-Fetch-Site' => 'same-origin'], self::body(self::CID));
         self::assertSame(204, $r->getStatusCode());
-        self::assertSame([self::COOKIE, self::MARKER], $r->getHeader('Set-Cookie'));
+        self::assertSame([self::COOKIE, self::MARKER, self::CONSENT], $r->getHeader('Set-Cookie'));
         foreach ($r->getHeader('Set-Cookie') as $c) {
             self::assertStringNotContainsStringIgnoringCase('HttpOnly', $c);
         }
         self::assertEmptyNoStore($r);
+    }
+
+    public function testAStatementOtherThanAllowedKeepsNothing(): void
+    {
+        foreach (['denied', true, 'Allowed', null] as $statement) {
+            $body = json_encode(['click_id' => self::CID, 'page_click_id' => self::CID, 'attribution' => $statement], \JSON_THROW_ON_ERROR);
+            $r = $this->keep(['Sec-Fetch-Site' => 'same-origin', 'CF-IPCountry' => 'NG'], $body);
+            self::assertSame(400, $r->getStatusCode(), var_export($statement, true));
+            self::assertSame([], $r->getHeader('Set-Cookie'));
+        }
+    }
+
+    public function testWithoutAStatementTheEdgeRuleDecides(): void
+    {
+        // SPEC 13.2: an older web script sends no statement; consent is unknown, so the edge rule decides on the request
+        $old = json_encode(['click_id' => self::CID, 'page_click_id' => self::CID], \JSON_THROW_ON_ERROR);
+        foreach ([[], ['CF-IPCountry' => 'NG'], ['CF-IPCountry' => 'XX'], ['CF-IPCountry' => 'DE', 'Cookie' => '_cg_ok=1']] as $extra) {
+            $r = $this->keep(['Sec-Fetch-Site' => 'same-origin'] + $extra, $old);
+            self::assertSame(204, $r->getStatusCode(), json_encode($extra, \JSON_THROW_ON_ERROR));
+            self::assertSame([self::COOKIE, self::MARKER], $r->getHeader('Set-Cookie'));
+        }
+        foreach ([['CF-IPCountry' => 'DE'], ['CloudFront-Viewer-Country' => 'GB'], ['X-Vercel-IP-Country' => 'CH', 'Cookie' => '_cg_ok=0']] as $extra) {
+            $r = $this->keep(['Sec-Fetch-Site' => 'same-origin'] + $extra, $old);
+            self::assertSame(400, $r->getStatusCode(), json_encode($extra, \JSON_THROW_ON_ERROR));
+            self::assertSame([], $r->getHeader('Set-Cookie'));
+        }
     }
 
     public function testOriginMustMatchTheHostIncludingThePort(): void
@@ -81,7 +108,7 @@ final class KeepRouteTest extends TestCase
 
     public function testBadBodiesAre400AndNeverEchoed(): void
     {
-        $bodies = ['<script>x</script>', '[]', '"' . self::CID . '"', self::body('<b>' . self::CID . '</b>'), self::body(self::CID, 'clk_01JCK8Z9V7Q4M2N6P8R0S2T4W7'), self::body(strtolower(self::CID)), '{"click_id":"' . self::CID . '"}', self::body(self::CID) . str_repeat(' ', 1024)];
+        $bodies = ['<script>x</script>', '[]', '"' . self::CID . '"', self::body('<b>' . self::CID . '</b>'), self::body(self::CID, 'clk_01JCK8Z9V7Q4M2N6P8R0S2T4W7'), self::body(strtolower(self::CID)), '{"click_id":"' . self::CID . '","attribution":"allowed"}', self::body(self::CID) . str_repeat(' ', 1024)];
         foreach ($bodies as $body) {
             $r = $this->keep(['Sec-Fetch-Site' => 'same-origin'], $body);
             self::assertSame(400, $r->getStatusCode(), $body);
@@ -93,12 +120,25 @@ final class KeepRouteTest extends TestCase
     public function testNameFromConfigurationAndOptions(): void
     {
         $client = new Clikgate(['apiKey' => 'cg_test_unit000000000000', 'clickIdParam' => 'ref', 'shutdownHooks' => false, 'httpClient' => new RecordingClient()]);
-        $body = json_encode(['click_id' => self::CID, 'page_click_id' => self::CID, 'name' => 'session', 'param' => 'evil'], \JSON_THROW_ON_ERROR);
+        $body = json_encode(['click_id' => self::CID, 'page_click_id' => self::CID, 'attribution' => 'allowed', 'name' => 'session', 'param' => 'evil'], \JSON_THROW_ON_ERROR);
         $r = $this->keep(['Sec-Fetch-Site' => 'same-origin'], $body, 'POST', ['days' => 90, 'secure' => false, 'domain' => '.example.com'], $client->clickIds);
         self::assertSame([
             '_cg_ref=' . self::CID . '; Path=/; Max-Age=7776000; Domain=.example.com; SameSite=Lax',
             '_cg_kept=s; Path=/; Max-Age=7776000; Domain=.example.com; SameSite=Lax',
+            '_cg_ok=1; Path=/; Max-Age=7776000; Domain=.example.com; SameSite=Lax',
         ], $r->getHeader('Set-Cookie'));
+    }
+
+    public function testKeepsOnlyOnTheAttributionStatement(): void
+    {
+        // an older web script (no statement) in a consent region without the marker, or a statement other than "allowed"
+        $without = json_encode(['click_id' => self::CID, 'page_click_id' => self::CID], \JSON_THROW_ON_ERROR);
+        foreach ([$without, str_replace('"allowed"', '"denied"', self::body(self::CID)), str_replace('"allowed"', 'true', self::body(self::CID))] as $body) {
+            $r = $this->keep(['Sec-Fetch-Site' => 'same-origin', 'CF-IPCountry' => 'DE'], $body);
+            self::assertSame(400, $r->getStatusCode(), $body);
+            self::assertSame([], $r->getHeader('Set-Cookie'));
+            self::assertEmptyNoStore($r);
+        }
     }
 
     public function testDaysMustBe1To400(): void
