@@ -15,6 +15,7 @@ from ._models import (
     FlowStepFailure,
     Install,
     PaymentReport,
+    PushCredential,
     Referral,
     ReferralAlreadyReferred,
     Referrer,
@@ -174,6 +175,13 @@ class WebhookEvent(Dict[str, Any]):
         for key in ("status", "reason", "sent_at", "installations_count", "answered_count"):
             request.setdefault(key, None)
         return cast(UninstallCheckRequest, request)
+
+    def as_push_credential(self) -> Optional[PushCredential]:
+        """``app.push_credentials_invalid``: Apple or Firebase refused the app's stored push key. Gives the key's
+        :class:`PushCredential` (``status`` ``invalid``, ``last_error``; never the key); the event's
+        ``provider_reason`` and ``http_status`` stay in ``event.data``. Else ``None``. Upload a new key with
+        ``push.set_apns_credentials`` or ``push.set_fcm_credentials``."""
+        return cast(Optional[PushCredential], self._typed_object("app.push_credentials_invalid"))
 
     def typed(self) -> TypedWebhookEvent:
         """The same event typed as :data:`TypedWebhookEvent`, narrowed by ``e["type"] == "referral.qualified"``.
@@ -488,6 +496,28 @@ class UninstallCheckRequestWebhookEvent(TypedDict, total=False):
     data: UninstallCheckRequestEventData
 
 
+class PushCredentialEventData(TypedDict, total=False):
+    object: PushCredential
+    previous_attributes: Optional[Dict[str, Any]]
+    #: Apple's or Firebase's reason for refusing the key.
+    provider_reason: Optional[str]
+    #: The HTTP status of Apple's or Firebase's answer.
+    http_status: Optional[int]
+
+
+class PushCredentialWebhookEvent(TypedDict, total=False):
+    """An ``app.push_credentials_invalid`` event."""
+
+    id: str
+    object: Literal["event"]
+    type: Literal["app.push_credentials_invalid"]
+    api_version: str
+    created_at: str
+    organization_id: str
+    livemode: bool
+    data: PushCredentialEventData
+
+
 class OtherEventData(TypedDict, total=False):
     object: Dict[str, Any]
     previous_attributes: Optional[Dict[str, Any]]
@@ -502,7 +532,6 @@ class OtherWebhookEvent(TypedDict, total=False):
         "ab_test.likely_winner",
         "alert.resolved",
         "alert.triggered",
-        "app.push_credentials_invalid",
         "app.reengaged",
         "app_banner.paused",
         "app_banner.published",
@@ -598,5 +627,6 @@ TypedWebhookEvent = Union[
     FlowStepFailureWebhookEvent,
     FlowActionWebhookEvent,
     UninstallCheckRequestWebhookEvent,
+    PushCredentialWebhookEvent,
     OtherWebhookEvent,
 ]

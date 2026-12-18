@@ -443,6 +443,62 @@ tracking = clikgate.installations.get_uninstall_tracking(app_id)   # routes, las
   (`too_many_items`) raise `InvalidRequestError` before anything is sent. The SDK never logs installation IDs or puts
   them in its errors.
 
+## Push sent by Clikgate
+
+Clikgate can send your app's flow push messages. Upload the app's Apple push key (APNs `.p8`) or Firebase service
+account once; the same upload serves Clikgate's uninstall checks. Two switches decide what the keys are used for:
+`installations.update_uninstall_tracking(…, clikgate_push=…)` for uninstall checks and `push.update_sending(…,
+clikgate_sends=…)` for flow push messages. Sending is off until you turn it on.
+
+```python
+from pathlib import Path
+from clikgate import PushProvider
+
+clikgate.push.set_apns_credentials(app_id, key_id=key_id, team_id=team_id, topic="com.shop.app", p8=p8)
+clikgate.push.set_fcm_credentials(app_id, project_id="shop-prod", service_account_json=Path("sa.json").read_text())
+result = clikgate.push.test_credentials(app_id, provider=PushProvider.FCM, token=test_device_token)
+print(result["result"], result["provider_reason"])   # accepted, unregistered, bad_token, auth_error, rate_limited, error
+
+clikgate.push.update_sending(app_id, clikgate_sends=True)
+status = clikgate.push.get_sending_status(app_id)    # clikgate_sends, uninstall_checks, credentials, last_7_days
+for credential in clikgate.push.list_credentials(app_id)["data"]:
+    print(credential["provider"], credential["status"], credential["last_error"])
+clikgate.push.delete_credentials(app_id, PushProvider.APNS)
+
+for step in clikgate.flows.push_results(flow_id)["data"]:   # step_id=… narrows it to one step
+    print(step["step_id"], step["delivered"], step["failed"], step["opened"], step["failed_by_reason"])
+
+credential = event.as_push_credential()   # app.push_credentials_invalid: Apple or Firebase refused the key
+if credential is not None:
+    print(credential["provider"], credential["last_error"], event.data["provider_reason"])
+```
+
+- `set_apns_credentials(app_id, key_id=…, team_id=…, topic=…, p8=…, environment=None)`: `key_id` and `team_id` are
+  Apple's 10-character IDs, `topic` is the app's bundle ID, `p8` the key file's text; `environment` is `production` or
+  `sandbox` (unset: `production` for live keys, `sandbox` for test keys). `set_fcm_credentials(app_id,
+  project_id=…, service_account_json=…)` takes the service account file's text or the parsed file (a `dict`), sent as
+  given. A new key replaces the stored one. Both return a `PushCredential` (which key and whether it works; never the
+  key).
+- `update_sending` sends only the settings you give and returns the stored `PushSendingSettings`. Turning it on needs a
+  stored key that isn't marked invalid (`push_credentials_missing`). Turning it off keeps the keys; device tokens are
+  deleted 30 days after both switches are off (`tokens_delete_at` in the status).
+- `test_credentials(app_id, provider=…, token=…, validate_only=None)` sends one silent check push with the stored key
+  to a device push token of your own test device, and returns Apple's or Firebase's answer (`PushTestResult`).
+  `validate_only` (Firebase only) checks the push without delivering it.
+- `delete_credentials(app_id, provider)` deletes one provider's key and returns `None`.
+- Providers, results and statuses are plain strings (`PushProvider.APNS`, `PushProvider.FCM`), so a value added later
+  works too.
+- Scopes: `get_sending_status` needs `apps:read`; `update_sending` and the key methods need `apps:manage`;
+  `flows.push_results` needs `flows:read`.
+- Errors: `InvalidRequestError` with `push_credentials_missing`, `validate_only_not_supported`, `invalid_apns_key`
+  (param `p8`), `topic_mismatch` (param `topic`) or `invalid_service_account` (param `service_account_json`);
+  `NotFoundError` for an unknown app, flow or provider key. An empty `app_id`, `flow_id`, `provider`, `token`,
+  `key_id`, `team_id`, `topic`, `p8`, `project_id` or `service_account_json`, `update_sending` with no setting and a
+  `clikgate_sends` that isn't a boolean raise `invalid_argument` before anything is sent.
+- The SDK never logs the `p8` key, the service account or the device token, and never puts them in its errors.
+
+All of it is on `AsyncClikgate` too (`await`).
+
 ## Cart events from your server
 
 ```python

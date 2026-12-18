@@ -362,6 +362,7 @@ _ACCESSORS = {
     "flow_step_failure": "as_flow_step_failure",
     "flow_action": "as_flow_action",
     "uninstall_check_request": "as_uninstall_check_request",
+    "push_credential": "as_push_credential",
 }
 
 
@@ -462,6 +463,37 @@ def _uninstall_and_cart_calls(client: Any, a: Dict[str, Any]) -> Dict[str, Any]:
             {"customer_id": a.get("customer_id"), "click_id": a.get("click_id"), "consent": a.get("consent"), "events": a.get("events")},
             False,
         ),
+    }
+
+
+def _push_calls(client: Any, a: Dict[str, Any]) -> Dict[str, Any]:
+    """SPEC 39.4: push sent by Clikgate."""
+    pu = client.push
+    app = (a.get("app_id"),)
+    return {
+        "push.get_sending_status": (pu.get_sending_status, app, {}, False),
+        "push.update_sending": (pu.update_sending, app, {"clikgate_sends": a.get("clikgate_sends")}, False),
+        "push.set_apns_credentials": (
+            pu.set_apns_credentials,
+            app,
+            {k: a.get(k) for k in ("key_id", "team_id", "topic", "p8", "environment")},
+            False,
+        ),
+        "push.set_fcm_credentials": (
+            pu.set_fcm_credentials,
+            app,
+            {"project_id": a.get("project_id"), "service_account_json": a.get("service_account_json")},
+            False,
+        ),
+        "push.list_credentials": (pu.list_credentials, app, {}, False),
+        "push.delete_credentials": (pu.delete_credentials, (a.get("app_id"), a.get("provider")), {}, False),
+        "push.test_credentials": (
+            pu.test_credentials,
+            app,
+            {k: a.get(k) for k in ("provider", "token", "validate_only")},
+            False,
+        ),
+        "flows.push_results": (client.flows.push_results, (a.get("flow_id"),), {"step_id": a.get("step_id")}, False),
     }
 
 
@@ -610,6 +642,8 @@ def typed_call(client: Any, call: str, a: Dict[str, Any]) -> Optional[Tuple[Any,
         table.update(_flow_calls(client, a))
     if call.startswith(("installations.", "carts.")):
         table.update(_uninstall_and_cart_calls(client, a))
+    if call.startswith("push.") or call == "flows.push_results":
+        table.update(_push_calls(client, a))
     if call == "customers.export":
         table[call] = (cu.export, (), dict(a.get("params") or {}), False)
     if call == "question_answers.export":

@@ -46,6 +46,7 @@ from ._known_customers import AsyncKnownCustomers, KnownCustomers
 from ._lookups import AsyncCodes, AsyncInstalls, AsyncPeople, AsyncPrivacy, Codes, Installs, People, Privacy
 from ._money import MoneyInput
 from ._payments import AsyncPayments, Payments
+from ._push import AsyncPush, Push
 from ._referrals import AsyncReferrals, Referrals
 from ._resources import AsyncClicks, AsyncConversions, AsyncLinks, Clicks, Conversions, Links
 from ._types import ServerSdkConfig, WebhookEvent
@@ -531,6 +532,9 @@ class Clikgate:
         self.installations = Installations(self._core)
         #: Cart events from your server: ``report_events``.
         self.carts = Carts(self._core)
+        #: Push sent by Clikgate: ``get_sending_status``, ``update_sending``, ``set_apns_credentials``,
+        #: ``set_fcm_credentials``, ``list_credentials``, ``delete_credentials``, ``test_credentials``.
+        self.push = Push(self._core)
         explicit = r.click_id_param
         #: Click-ID helpers using this client's ``click_id_param`` (or the organisation's, from config).
         self.click_ids = ClickIds(lambda: explicit or (config.peek() or {}).get("click_id_param") or "cgid")
@@ -866,6 +870,7 @@ class AsyncClikgate:
         self.customer_imports = AsyncCustomerImports(self._core)
         self.installations = AsyncInstallations(self._core)
         self.carts = AsyncCarts(self._core)
+        self.push = AsyncPush(self._core)
         explicit = r.click_id_param
         self.click_ids = ClickIds(lambda: explicit or (config.peek() or {}).get("click_id_param") or "cgid")
         self.api = AsyncApiClient(requester)

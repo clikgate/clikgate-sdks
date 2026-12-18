@@ -27,6 +27,7 @@ from ._models import (
     FlowPage,
     FlowPeopleResult,
     FlowPerformance,
+    FlowPushResults,
     FlowResults,
     FlowVersion,
     FlowVersionList,
@@ -188,6 +189,10 @@ def _pick_ab_test_winner(flow_id: str, step_id: str, path_key: str) -> ApiReques
 def _breakdown(flow_id: str, category: str, from_: Optional[DateLike], to: Optional[DateLike]) -> ApiRequest:
     path = _flow_path(flow_id, "/breakdown")
     return ApiRequest("GET", path, query={"category": _text(category, "category"), **_period(from_, to)})
+
+
+def _push_results(flow_id: str, step_id: Optional[str]) -> ApiRequest:
+    return ApiRequest("GET", _flow_path(flow_id, "/push-results"), query=_defined(step_id=step_id))
 
 
 def _flow_export(flow_id: str, report: Optional[str], from_: Optional[DateLike], to: Optional[DateLike]) -> ApiRequest:
@@ -639,6 +644,19 @@ class Flows:
         """
         return cast(FlowBreakdown, self._send(_breakdown(flow_id, category, from_, to), request_options))
 
+    def push_results(
+        self, flow_id: str, *, step_id: Optional[str] = None, request_options: Optional[RequestOptions] = None
+    ) -> FlowPushResults:
+        """Delivery counts per push step of the flow (``delivered``, ``failed``, ``pending``, ``opened`` and
+        ``failed_by_reason``), newest data included; ``step_id`` narrows it to one step (scope ``flows:read``).
+
+        Example::
+
+            for step in clikgate.flows.push_results("flw_01J…")["data"]:
+                print(step["step_id"], step["delivered"], step["failed_by_reason"])
+        """
+        return cast(FlowPushResults, self._send(_push_results(flow_id, step_id), request_options))
+
     def export(
         self,
         flow_id: str,
@@ -888,6 +906,12 @@ class AsyncFlows:
     ) -> FlowBreakdown:
         """A flow's results per value of a category."""
         return cast(FlowBreakdown, await self._send(_breakdown(flow_id, category, from_, to), request_options))
+
+    async def push_results(
+        self, flow_id: str, *, step_id: Optional[str] = None, request_options: Optional[RequestOptions] = None
+    ) -> FlowPushResults:
+        """Delivery counts per push step of the flow. See :meth:`Flows.push_results`."""
+        return cast(FlowPushResults, await self._send(_push_results(flow_id, step_id), request_options))
 
     async def export(
         self,

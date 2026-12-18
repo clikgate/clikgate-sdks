@@ -1,5 +1,5 @@
 """Typed models of the referrals, privacy, people, installs, codes, customers, segments, flows, website messages,
-discount code lists, customer imports, installations and carts resources (SPEC 28-32, 34-38).
+discount code lists, customer imports, installations, carts and push resources (SPEC 28-32, 34-39).
 
 They are ``TypedDict``\\ s over the wire JSON (``snake_case`` keys): results are plain ``dict``\\ s, typed for editors and
 mypy. Unknown keys are kept. ``amount`` (on reward sides) and ``created`` (on ``get_or_create_referrer``) are added by
@@ -126,6 +126,15 @@ __all__ = [
     "UninstallRoutes",
     "UninstallTrackingSettings",
     "UninstallTrackingStatus",
+    "FlowPushResults",
+    "FlowPushStepResult",
+    "PushCredential",
+    "PushCredentialList",
+    "PushCredentialState",
+    "PushDeliveryCounts",
+    "PushSendingSettings",
+    "PushSendingStatus",
+    "PushTestResult",
 ]
 
 #: A person: one customer across clicks, installs and your customer ID (``people.get``).
@@ -1764,3 +1773,115 @@ class CartEventsResult(TypedDict, total=False):
     #: A string: new values may be added.
     not_stored: Optional[str]
     livemode: bool
+
+
+class PushCredentialState(TypedDict, total=False):
+    """One stored push key in :class:`PushSendingStatus`."""
+
+    #: ``apns`` or ``fcm`` (a string: new values may be added).
+    provider: str
+    #: ``untested``, ``valid`` or ``invalid`` (a string).
+    status: str
+
+
+class PushDeliveryCounts(TypedDict, total=False):
+    """Push messages Clikgate sent, by what happened to them."""
+
+    delivered: int
+    failed: int
+    pending: int
+    opened: int
+
+
+class PushSendingStatus(TypedDict, total=False):
+    """An app's push sending status (``push.get_sending_status``)."""
+
+    object: Literal["push_sending_status"]
+    app_id: str
+    #: Clikgate sends the app's flow push messages.
+    clikgate_sends: bool
+    #: Clikgate's uninstall checks use the same keys.
+    uninstall_checks: bool
+    credentials: List[PushCredentialState]
+    #: The app has a key for this mode that isn't marked invalid, so sending can be turned on.
+    can_turn_on: bool
+    devices_with_token: int
+    #: When the stored device tokens are deleted (both switches off); ``None`` while a switch is on.
+    tokens_delete_at: Optional[str]
+    last_7_days: PushDeliveryCounts
+    livemode: bool
+
+
+class PushSendingSettings(TypedDict, total=False):
+    """An app's push sending settings, as stored (``push.update_sending``). Other stored fields are kept."""
+
+    clikgate_sends: bool
+
+
+class PushCredential(TypedDict, total=False):
+    """A stored push key: which key and whether it works (``push.set_apns_credentials``, ``set_fcm_credentials``,
+    ``list_credentials``, the ``app.push_credentials_invalid`` webhook). Never the key itself."""
+
+    object: Literal["push_credential"]
+    id: str
+    app_id: str
+    #: ``apns`` or ``fcm`` (a string).
+    provider: str
+    #: ``untested``, ``valid`` or ``invalid`` (a string).
+    status: str
+    apns_key_id: Optional[str]
+    apns_team_id: Optional[str]
+    apns_topic: Optional[str]
+    #: ``production`` or ``sandbox``.
+    apns_environment: Optional[str]
+    fcm_project_id: Optional[str]
+    #: The service account's address (never a person's).
+    fcm_client_email: Optional[str]
+    last_tested_at: Optional[str]
+    #: What Apple or Firebase answered when they refused the key.
+    last_error: Optional[str]
+    created_at: str
+    updated_at: str
+    livemode: bool
+
+
+class PushCredentialList(TypedDict, total=False):
+    """The app's stored push keys (``push.list_credentials``)."""
+
+    object: Literal["list"]
+    data: List[PushCredential]
+
+
+class PushTestResult(TypedDict, total=False):
+    """Apple's or Firebase's answer to a test push (``push.test_credentials``)."""
+
+    object: Literal["push_test_result"]
+    provider: str
+    #: ``accepted``, ``unregistered``, ``bad_token``, ``auth_error``, ``rate_limited`` or ``error`` (a string: new values
+    #: may be added).
+    result: str
+    http_status: Optional[int]
+    provider_reason: Optional[str]
+    latency_ms: Optional[int]
+    livemode: bool
+
+
+class FlowPushStepResult(TypedDict, total=False):
+    """Delivery counts of one push step of a flow."""
+
+    step_id: str
+    delivered: int
+    failed: int
+    pending: int
+    opened: int
+    #: Failures by reason (``unregistered``, ``bad_token``, ``credentials_rejected``, ``provider_error``,
+    #: ``no_credentials``, …) to count.
+    failed_by_reason: Dict[str, int]
+
+
+class FlowPushResults(TypedDict, total=False):
+    """Delivery counts per push step of a flow (``flows.push_results``)."""
+
+    object: Literal["list"]
+    flow_id: str
+    data: List[FlowPushStepResult]
