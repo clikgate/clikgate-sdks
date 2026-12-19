@@ -1,14 +1,17 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Threading.Tasks;
 using Clikgate;
+using Clikgate.AspNetCore;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
 
 namespace Microsoft.AspNetCore.Builder;
 
-/// <summary>Maps the <c>/cg/keep</c> route (SPEC 13.1).</summary>
+/// <summary>Maps the SDK's routes: <c>/cg/keep</c> (SPEC 13.1), message signing, and messages your server sends.</summary>
 public static class ClikgateEndpointRouteBuilderExtensions
 {
     /// <summary>
@@ -111,15 +114,59 @@ public static class ClikgateEndpointRouteBuilderExtensions
         }).WithDisplayName("Clikgate signing approvals");
     }
 
-    private static async Task WriteAsync(HttpContext context, Clikgate.Signing.SigningRoute.Response output)
+    /// <summary>
+    /// Maps the route for messages your server sends, for a backend that can't keep a connection open (serverless):
+    /// Clikgate posts each message of a flow here (a webhook endpoint for <c>send_request.created</c> only), signed with the
+    /// endpoint's secret. Set <c>Clikgate:Messages:Connect</c> to <c>false</c> with it. Every method is mapped so the route
+    /// answers <c>405</c> itself; the body is never echoed or logged; antiforgery does not apply (it checks the signature
+    /// itself). Nothing in front of it may read the body, unless the body is buffered.
+    /// </summary>
+    /// <param name="endpoints">The app.</param>
+    /// <param name="pattern">The route (default <c>/clikgate/messages</c>).</param>
+    /// <param name="secrets">The endpoint's secret, or several during a rotation. None: <c>Clikgate:Messages:WebhookSecret</c>, else <c>CLIKGATE_WEBHOOK_SECRET</c>.</param>
+    /// <example><code>app.MapClikgateMessages();</code></example>
+    public static IEndpointConventionBuilder MapClikgateMessages(this IEndpointRouteBuilder endpoints, string pattern = "/clikgate/messages", params string[] secrets)
+    {
+        var services = endpoints.ServiceProvider;
+        if (secrets.Length == 0 && services.GetService<IOptions<ClikgateMessagesOptions>>()?.Value.WebhookSecret is { Length: > 0 } configured)
+        {
+            secrets = [configured];
+        }
+        return endpoints.Map(pattern, CreateClikgateMessagesHandler(services.GetRequiredService<ClikgateClient>().Messages.Handler(secrets))).WithDisplayName("Clikgate messages route");
+    }
+
+    /// <summary>The messages route as a <see cref="RequestDelegate"/>.</summary>
+    public static RequestDelegate CreateClikgateMessagesHandler(Clikgate.Messaging.MessagesRoute route) => async context =>
+    {
+        var request = context.Request;
+        string? Header(string name) => request.Headers.TryGetValue(name, out var v) ? v.ToString() : null;
+        // Everything that can be said without the body is said before a byte of it is read
+        var output = route.BeforeBody(request.Method, Header, request.ContentLength);
+        if (output is null)
+        {
+            if (request.Body.CanSeek)
+            {
+                request.Body.Position = 0; // buffered, and perhaps read already
+            }
+            var body = await ReadAsync(request.Body, Clikgate.Messaging.MessagesRoute.MaxBodyBytes).ConfigureAwait(false);
+            output = body is null ? Clikgate.Messaging.MessagesRoute.TooLarge()
+                : body.Length == 0 && request.ContentLength > 0 ? Clikgate.Messaging.MessagesRoute.RawBodyRequired()
+                : await route.HandleAsync(request.Method, Header, body).ConfigureAwait(false);
+        }
+        await WriteAsync(context, output.Status, output.Headers, output.Body).ConfigureAwait(false);
+    };
+
+    private static Task WriteAsync(HttpContext context, Clikgate.Signing.SigningRoute.Response output) => WriteAsync(context, output.Status, output.Headers, output.Body);
+
+    private static async Task WriteAsync(HttpContext context, int status, IReadOnlyDictionary<string, string> headers, string body)
     {
         var response = context.Response;
-        response.StatusCode = output.Status;
-        foreach (var h in output.Headers)
+        response.StatusCode = status;
+        foreach (var h in headers)
         {
             response.Headers[h.Key] = h.Value;
         }
-        var bytes = System.Text.Encoding.UTF8.GetBytes(output.Body);
+        var bytes = System.Text.Encoding.UTF8.GetBytes(body);
         response.ContentLength = bytes.Length;
         await response.Body.WriteAsync(bytes).ConfigureAwait(false);
     }
