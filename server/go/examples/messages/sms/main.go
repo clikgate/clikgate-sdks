@@ -47,6 +47,9 @@ func (g gateway) send(ctx context.Context, message *clikgate.Message) (clikgate.
 	request.Header.Set("Authorization", "Bearer "+g.key)
 	// The ID never changes for one message: a provider that takes such a key sends it once
 	request.Header.Set("Idempotency-Key", message.ID)
+	// With such a key net/http would send a request again by itself when a kept connection is lost. Not a message: the
+	// provider may have it already
+	request.GetBody = nil
 	answer, err := g.http.Do(request)
 	if err != nil {
 		var dial *net.OpError
