@@ -19,7 +19,7 @@ from clikgate._config import LoggerLike
 from clikgate._core import AsyncCore, Core
 from clikgate._errors import ClikgateError, ConfigurationError, InvalidRequestError, local_error
 from clikgate._http import ApiRequest, AsyncRequester, Clock, Requester, RequestOptions, encode_path_segment, require_id
-from clikgate._installations import TimeLike, at_index, wire_time
+from clikgate._installations import TimeLike, at_index, defined, wire_time
 from clikgate._version import VERSION
 
 from ._calls import Caller, Hung, call_async, check_function, keep
@@ -46,6 +46,7 @@ from ._types import (
     SendRequestState,
     SendServer,
     SmsMessage,
+    StartedRequest,
     ValuesRequest,
     VariableStyle,
 )
@@ -113,20 +114,19 @@ def _items(given: Any, param: str) -> List[Any]:
     return list(given)
 
 
-def _opt_out_wire(item: Any) -> Dict[str, Any]:
+def _opt_out_wire(item: Any, now: float) -> Dict[str, Any]:
+    """One choice as it is sent. It always says when it was made: a retry that arrives late must not undo a newer one."""
     given: Mapping[str, Any] = item if isinstance(item, Mapping) else {}
     opted_out = given.get("opted_out")
     opted_out = True if opted_out is None else opted_out
     if not isinstance(opted_out, bool):
         raise local_error("invalid_argument", "opted_out must be True or False.", "opted_out")
-    out: Dict[str, Any] = {
+    return {
         "customer_id": require_id(given.get("customer_id"), "customer_id"),
         "channel": _require_channel(given.get("channel")),
         "opted_out": opted_out,
+        "at": wire_time(given.get("at"), now, "at"),
     }
-    if given.get("at") is not None:
-        out["at"] = wire_time(given["at"], 0, "at")
-    return out
 
 
 def _report_wire(item: Any) -> Dict[str, Any]:
@@ -135,6 +135,13 @@ def _report_wire(item: Any) -> Dict[str, Any]:
     if given.get("at") is not None:
         out["at"] = wire_time(given["at"], 0, "at")
     return out
+
+
+def _read_attempt_id(value: Any) -> Optional[str]:
+    """The ``attempt_id`` an application gives, or None."""
+    if value is None or (isinstance(value, str) and _ATTEMPT_ID.fullmatch(value)):
+        return value
+    raise local_error("invalid_argument", "attempt_id must be 32 lower-case hex digits.", "attempt_id")
 
 
 class _MessagesBase:
@@ -337,8 +344,9 @@ class _MessagesBase:
         raise InvalidRequestError(f"Clikgate refused the {what} ({code}).", code=code)
 
     def _opt_outs_request(self, opt_outs: Any, options: Optional[RequestOptions]) -> ApiRequest:
-        items = _items(opt_outs, "opt_outs")
-        return self._opt_out_request([at_index(i, lambda item=item: _opt_out_wire(item)) for i, item in enumerate(items)], options)  # type: ignore[misc]
+        items, now = _items(opt_outs, "opt_outs"), self._clock.now()
+        wires = [at_index(i, lambda item=item: _opt_out_wire(item, now)) for i, item in enumerate(items)]  # type: ignore[misc]
+        return self._opt_out_request(wires, options)
 
     @staticmethod
     def _lookup_request(customer_id: Any, options: Optional[RequestOptions]) -> ApiRequest:
@@ -359,16 +367,22 @@ class _MessagesBase:
     def _start_request(self, request_id: Any, lease_id: Any, attempt_id: Any, options: Any = None) -> ApiRequest:
         """One call of ``start``. Its retries send the same body, so the same attempt; another call is another attempt: a
         lease is started by one of them only."""
-        if attempt_id is None:
-            attempt_id = secrets.token_hex(16)
-        elif not isinstance(attempt_id, str) or not _ATTEMPT_ID.fullmatch(attempt_id):
-            raise local_error("invalid_argument", "attempt_id must be 32 lower-case hex digits.", "attempt_id")
-        return self._step_request(request_id, "start", lease_id, {"attempt_id": attempt_id}, options)
+        attempt = _read_attempt_id(attempt_id) or secrets.token_hex(16)
+        return self._step_request(request_id, "start", lease_id, {"attempt_id": attempt}, options)
 
-    def _result_request(self, request_id: Any, lease_id: Any, outcome: Any, options: Optional[RequestOptions]) -> ApiRequest:
+    @staticmethod
+    def _started(request: ApiRequest, answer: Any) -> StartedRequest:
+        """The API's answer, and the attempt that has the message."""
+        body = cast(Dict[str, Any], request.body)
+        return cast(StartedRequest, {**(answer if isinstance(answer, dict) else {}), "attempt_id": body["attempt_id"]})
+
+    def _result_request(
+        self, request_id: Any, lease_id: Any, outcome: Any, attempt_id: Any, options: Optional[RequestOptions]
+    ) -> ApiRequest:
+        attempt = _read_attempt_id(attempt_id)
         given = as_outcome(outcome)
         wire = None if given is None else wire_outcome(given)
-        request = self._step_request(request_id, "result", lease_id, wire or {}, options)
+        request = self._step_request(request_id, "result", lease_id, {**defined(attempt_id=attempt), **(wire or {})}, options)
         if wire is None:
             text = (
                 "The outcome's status or code isn't one Clikgate knows. Make it with outcome.accepted(), outcome.skipped(…), "
@@ -582,7 +596,7 @@ class Messages(_MessagesBase):
                     try:
                         caller.ready()
                         # The answer's status is all that counts here, so a body nobody can read doesn't undo a start
-                        requester.send(self._start_request(step.id, step.lease_id, None))
+                        requester.send(self._start_request(step.id, step.lease_id, step.attempt_id))
                         answer = None
                     except Exception as error:
                         answer = error
@@ -665,14 +679,14 @@ class Messages(_MessagesBase):
 
             clikgate.messages.opt_out(str(user.id), "email")
         """
-        item = _opt_out_wire({"customer_id": customer_id, "channel": channel, "opted_out": True, "at": at})
+        item = _opt_out_wire({"customer_id": customer_id, "channel": channel, "opted_out": True, "at": at}, self._clock.now())
         self._one_taken(self._core.requester.request(self._opt_out_request([item], request_options))[1], "opt-out")
 
     def opt_in(
         self, customer_id: str, channel: MessageChannel, *, at: Optional[TimeLike] = None, request_options: Optional[RequestOptions] = None
     ) -> None:
         """The customer wants messages on a channel again."""
-        item = _opt_out_wire({"customer_id": customer_id, "channel": channel, "opted_out": False, "at": at})
+        item = _opt_out_wire({"customer_id": customer_id, "channel": channel, "opted_out": False, "at": at}, self._clock.now())
         self._one_taken(self._core.requester.request(self._opt_out_request([item], request_options))[1], "opt-in")
 
     def report_opt_outs(self, opt_outs: Sequence[OptOutItem], *, request_options: Optional[RequestOptions] = None) -> ReportResult:
@@ -703,18 +717,30 @@ class Messages(_MessagesBase):
 
     def start(
         self, id: str, lease_id: str, attempt_id: Optional[str] = None, *, request_options: Optional[RequestOptions] = None
-    ) -> SendRequestState:
+    ) -> StartedRequest:
         """Says that a message is about to be sent. Only for an application that takes send requests in without this SDK's
         connection or route: send nothing when this raises. A ``ConflictError`` means someone else has it.
 
         Each call is an attempt of its own, and a lease is started by one attempt only (``already_started``). To ask again
         after an answer that never came, give both calls the same ``attempt_id``: 32 lower-case hex digits you made at random, with
-        ``secrets.token_hex(16)`` for example."""
-        return cast(SendRequestState, self._core.requester.request(self._start_request(id, lease_id, attempt_id, request_options))[1])
+        ``secrets.token_hex(16)`` for example. The answer has the ``attempt_id``; give it to ``result()``."""
+        request = self._start_request(id, lease_id, attempt_id, request_options)
+        return self._started(request, self._core.requester.request(request)[1])
 
-    def result(self, id: str, lease_id: str, outcome: SendOutcome, *, request_options: Optional[RequestOptions] = None) -> SendRequestState:
-        """Says what became of a message; the counterpart of ``start()``."""
-        return cast(SendRequestState, self._core.requester.request(self._result_request(id, lease_id, outcome, request_options))[1])
+    def result(
+        self,
+        id: str,
+        lease_id: str,
+        outcome: SendOutcome,
+        attempt_id: Optional[str] = None,
+        *,
+        request_options: Optional[RequestOptions] = None,
+    ) -> SendRequestState:
+        """Says what became of a message; the counterpart of ``start()``. Give it the ``attempt_id`` of ``start()``'s answer:
+        without it Clikgate refuses a ``retry`` of a message that was started. A ``ConflictError`` is final: don't call it
+        again."""
+        request = self._result_request(id, lease_id, outcome, attempt_id, request_options)
+        return cast(SendRequestState, self._core.requester.request(request)[1])
 
     # CLOSING
 
@@ -822,7 +848,7 @@ class AsyncMessages(_MessagesBase):
                     answer = await asyncio.to_thread(step.fn)
                 else:
                     try:
-                        await self._core.requester.send(self._start_request(step.id, step.lease_id, None))
+                        await self._core.requester.send(self._start_request(step.id, step.lease_id, step.attempt_id))
                         answer = None
                     except Exception as error:
                         answer = error
@@ -890,14 +916,14 @@ class AsyncMessages(_MessagesBase):
     ) -> None:
         """The customer opted out of a channel (your unsubscribe page, a "STOP" text): flows stop sending to them there.
         Raises when Clikgate refuses it, so an opt-out is never lost without a word."""
-        item = _opt_out_wire({"customer_id": customer_id, "channel": channel, "opted_out": True, "at": at})
+        item = _opt_out_wire({"customer_id": customer_id, "channel": channel, "opted_out": True, "at": at}, self._clock.now())
         self._one_taken((await self._core.requester.request(self._opt_out_request([item], request_options)))[1], "opt-out")
 
     async def opt_in(
         self, customer_id: str, channel: MessageChannel, *, at: Optional[TimeLike] = None, request_options: Optional[RequestOptions] = None
     ) -> None:
         """The customer wants messages on a channel again."""
-        item = _opt_out_wire({"customer_id": customer_id, "channel": channel, "opted_out": False, "at": at})
+        item = _opt_out_wire({"customer_id": customer_id, "channel": channel, "opted_out": False, "at": at}, self._clock.now())
         self._one_taken((await self._core.requester.request(self._opt_out_request([item], request_options)))[1], "opt-in")
 
     async def report_opt_outs(self, opt_outs: Sequence[OptOutItem], *, request_options: Optional[RequestOptions] = None) -> ReportResult:
@@ -918,21 +944,29 @@ class AsyncMessages(_MessagesBase):
 
     async def start(
         self, id: str, lease_id: str, attempt_id: Optional[str] = None, *, request_options: Optional[RequestOptions] = None
-    ) -> SendRequestState:
+    ) -> StartedRequest:
         """Says that a message is about to be sent. Only for an application that takes send requests in without this SDK's
         connection or route: send nothing when this raises. A ``ConflictError`` means someone else has it.
 
         Each call is an attempt of its own, and a lease is started by one attempt only (``already_started``). To ask again
         after an answer that never came, give both calls the same ``attempt_id``: 32 lower-case hex digits you made at random, with
-        ``secrets.token_hex(16)`` for example."""
+        ``secrets.token_hex(16)`` for example. The answer has the ``attempt_id``; give it to ``result()``."""
         request = self._start_request(id, lease_id, attempt_id, request_options)
-        return cast(SendRequestState, (await self._core.requester.request(request))[1])
+        return self._started(request, (await self._core.requester.request(request))[1])
 
     async def result(
-        self, id: str, lease_id: str, outcome: SendOutcome, *, request_options: Optional[RequestOptions] = None
+        self,
+        id: str,
+        lease_id: str,
+        outcome: SendOutcome,
+        attempt_id: Optional[str] = None,
+        *,
+        request_options: Optional[RequestOptions] = None,
     ) -> SendRequestState:
-        """Says what became of a message; the counterpart of ``start()``."""
-        request = self._result_request(id, lease_id, outcome, request_options)
+        """Says what became of a message; the counterpart of ``start()``. Give it the ``attempt_id`` of ``start()``'s answer:
+        without it Clikgate refuses a ``retry`` of a message that was started. A ``ConflictError`` is final: don't call it
+        again."""
+        request = self._result_request(id, lease_id, outcome, attempt_id, request_options)
         return cast(SendRequestState, (await self._core.requester.request(request))[1])
 
     # CLOSING

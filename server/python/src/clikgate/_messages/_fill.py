@@ -110,6 +110,10 @@ class _Resolved(NamedTuple):
     given: bool
 
 
+#: How often the pieces of a content are read before its values are given up
+_MAX_PASSES = 20
+
+
 class Filler:
     """One set of variables and values, for one or several contents. Each value is read and judged once."""
 
@@ -176,10 +180,9 @@ class Filler:
         for at, parts in enumerate(pieces):
             for name in parts[1::2]:
                 holding.setdefault(name, set()).add(at)
-        # In order, then again from the first, until nothing changes; a piece is read again only when a value in it changed
+        # In order, then again from the first, until a pass changes nothing; a piece is read again only when a value in it changed
         due = [True] * len(pieces)
-        changed = True
-        while changed:
+        for _ in range(_MAX_PASSES):
             changed = False
             for at, parts in enumerate(pieces):
                 if not due[at]:
@@ -193,7 +196,10 @@ class Filler:
                     for place in holding[name]:
                         due[place] = True
                 changed = True
-        return refused
+            if not changed:
+                return refused
+        # A chain this long is nobody's message: no value of the content is used, in an `alt` either
+        return {name for name in names if name in self._variables and self._variables[name].kind == "text"}
 
     def _shown(self, name: str, refused: bool) -> str:
         """A variable as a reader sees it."""
