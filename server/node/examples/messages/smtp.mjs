@@ -31,10 +31,11 @@ clikgate.messages
         messageId: `<${message.id}@shop.example>`,
       });
     } catch (error) {
-      // The server's own answer says that it didn't take the email; so does a connection that was never made
+      // The server's own answer says that it didn't take the email; so does a connection that was never made (nodemailer's
+      // command "CONN" doesn't say that: a connection lost after the email was handed over has it too)
       if (error.code === 'EAUTH') return outcome.failed('not_configured');
       if (error.responseCode >= 500) return outcome.failed('provider_rejected');
-      if (error.responseCode >= 400 || error.command === 'CONN') return outcome.retry('provider_unavailable');
+      if (error.responseCode >= 400 || error.syscall === 'connect' || error.code === 'EDNS') return outcome.retry('provider_unavailable');
       throw error; // it may have been taken: "failed", never sent twice
     }
   })
