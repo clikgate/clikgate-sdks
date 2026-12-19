@@ -683,6 +683,7 @@ public class MessagesTests
     [InlineData("not json", 400)]
     [InlineData("{\"type\":\"send_request.created\",\"type\":\"send_request.created\"}", 400)] // a key that comes twice
     [InlineData("{\"type\":\"send_request.created\",\"data\":{\"object\":{\"id\":\"srq_1\"}}}", 400)] // no lease
+    [InlineData("{\"type\":\"send_request.created\",\"data\":{\"object\":{\"id\":\"srq_1\",\"lease_id\":\"l\",\"customer_id\":\"\\ud83d\"}}}", 400)] // half of a character
     [InlineData("{\"type\":\"goal.created\",\"data\":{\"object\":{}}}", 200)] // another event
     public async Task ASignedBodyThatIsNoSendRequest(string text, int status)
     {
@@ -692,6 +693,11 @@ public class MessagesTests
         var body = Encoding.UTF8.GetBytes(text);
         var answer = await client.Messages.Handler(Secret).HandleAsync("POST", Signed(body), body);
         Assert.Equal(status, answer.Status);
+        if (text[0] == '{')
+        {
+            // The same for an event that the application verified itself
+            Assert.Equal(status, (await client.Messages.HandleEventAsync(new WebhookEvent((JsonObject)JsonNode.Parse(text)!))).Status);
+        }
         Assert.Empty(server.To("/start"));
     }
 

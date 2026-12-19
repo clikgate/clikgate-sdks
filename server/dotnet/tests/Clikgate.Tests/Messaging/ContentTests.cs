@@ -223,6 +223,11 @@ public sealed class ContentTests : IDisposable
     [InlineData("<style>{{a}}", "zq", "<style>-")]
     [InlineData("<?{{a}}", "zq", "<?-")]
     [InlineData("<!--{{a}}", "zq", "<!--zq")]
+    [InlineData("<!-- {{a}}> b", "zq-\u202e-", "<!-- -> b")] // two hyphens once it is cleaned, in a comment without an end
+    [InlineData("<!--{{a}}> {{a}}", "!", "<!---> -")]
+    [InlineData("<!-- {{a}} -->", "Ada-Lu", "<!-- Ada-Lu -->")]
+    [InlineData("<!-->{{a}}", "zq--", "<!-->zq--")] // a whole comment
+    [InlineData("<!-- b --!>{{a}}", "zq--", "<!-- b --!>zq--")]
     [InlineData("{{a}}", "bad.com\u0436", "-")]
     [InlineData("{{a}}", "\ud83d\ude00bad.com\ud83d\ude00", "-")]
     [InlineData("{{a}}", "192.0.2.7:8080", "-")]

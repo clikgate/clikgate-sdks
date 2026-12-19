@@ -114,13 +114,17 @@ internal sealed class HtmlTexts
         return html.Length;
     }
 
-    /// <summary>Reads a document.</summary>
-    /// <param name="html">The document.</param>
-    /// <param name="elsewhere">
-    /// Gets the rest but for comments: every tag without its quoted <c>alt</c> and <c>title</c>, and what stands in a
-    /// <c>style</c> or <c>script</c>.
-    /// </param>
-    public static HtmlTexts Read(string html, List<string>? elsewhere = null)
+    /// <summary>What a reader doesn't see.</summary>
+    internal sealed class Hidden
+    {
+        /// <summary>Every tag without its quoted <c>alt</c> and <c>title</c> (a closing tag whole), and what stands in a <c>style</c> or <c>script</c>.</summary>
+        public List<string> Elsewhere { get; } = [];
+
+        public List<string> Comments { get; } = [];
+    }
+
+    /// <summary>Reads a document; <paramref name="hidden"/> gets the rest of it.</summary>
+    public static HtmlTexts Read(string html, Hidden? hidden = null)
     {
         var body = new StringBuilder(html.Length);
         var attributes = new List<string>();
@@ -141,13 +145,14 @@ internal sealed class HtmlTexts
             if (MessageText.HasAt(html, open, "<!--"))
             {
                 at = CommentEnd(html, open);
+                hidden?.Comments.Add(html.Substring(open, at - open));
                 continue;
             }
             var closing = IsAt(html, open + 1, '/');
             if (IsAt(html, open + 1, '!') || IsAt(html, open + 1, '?') || (closing && !IsLetter(html, open + 2)))
             {
                 at = Math.Min(Find(html, '>', open + 1) + 1, length);
-                elsewhere?.Add(html.Substring(open, at - open));
+                hidden?.Elsewhere.Add(html.Substring(open, at - open));
                 continue;
             }
             if (!closing && !IsLetter(html, open + 1))
@@ -200,7 +205,7 @@ internal sealed class HtmlTexts
                         value = html.Substring(i + 1, end - i - 1);
                         if (!closing && attribute is "alt" or "title")
                         {
-                            elsewhere?.Add(html.Substring(rest, i - rest));
+                            hidden?.Elsewhere.Add(html.Substring(rest, i - rest));
                             rest = end;
                         }
                         i = end + 1;
@@ -229,7 +234,7 @@ internal sealed class HtmlTexts
                     attributes.Add(ReadReferences(value));
                 }
             }
-            elsewhere?.Add(html.Substring(Math.Min(rest, length), Math.Max(0, Math.Min(i, length) - rest)));
+            hidden?.Elsewhere.Add(html.Substring(Math.Min(rest, length), Math.Max(0, Math.Min(i, length) - rest)));
             at = i + 1;
             if (!Inline.Contains(name))
             {
@@ -239,7 +244,7 @@ internal sealed class HtmlTexts
             {
                 var raw = at;
                 at = RawEnd(html, at, name);
-                elsewhere?.Add(html.Substring(raw, at - raw));
+                hidden?.Elsewhere.Add(html.Substring(raw, at - raw));
             }
         }
         return new HtmlTexts(body.ToString(), attributes, hrefs);

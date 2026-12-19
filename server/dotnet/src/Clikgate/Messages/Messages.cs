@@ -404,12 +404,12 @@ public sealed class Messages
         }
         catch (Exception e) when (e is ArgumentException or InvalidOperationException or JsonException or SigningJsonException)
         {
-            return MessagesRoute.Refuse(400, "invalid_payload", "The body is not an event"); // a key that comes twice
+            return MessagesRoute.Refuse(400, "invalid_payload", "The body is not an event"); // a key that comes twice, half of a surrogate pair
         }
         return await HandleEventAsync((Dictionary<string, object?>)given!).ConfigureAwait(false);
     }
 
-    /// <summary>A JSON value with its numbers as they were written. A text with half of a surrogate pair stays one that isn't Unicode.</summary>
+    /// <summary>A JSON value with its numbers as they were written. Throws when a text in it has half of a surrogate pair.</summary>
     private static object? Exact(JsonNode? node)
     {
         switch (node)
@@ -431,24 +431,17 @@ public sealed class Messages
                 {
                     return value.TryGetValue(out string? text) ? text : SigningJson.Parse(value.ToJsonString(), true);
                 }
-                if (element.ValueKind != JsonValueKind.String)
-                {
-                    return SigningJson.Parse(element.GetRawText(), true);
-                }
-                try
-                {
-                    return element.GetString();
-                }
-                catch (InvalidOperationException)
-                {
-                    return "\ud800";
-                }
+                return element.ValueKind == JsonValueKind.String ? element.GetString() : SigningJson.Parse(element.GetRawText(), true);
         }
     }
 
     private async Task<MessagesRoute.Response> HandleEventAsync(Dictionary<string, object?> given)
     {
         object? Get(object? map, string key) => map is Dictionary<string, object?> found && found.TryGetValue(key, out var value) ? value : null;
+        if (!SigningRequest.IsUnicodeJson(given))
+        {
+            return MessagesRoute.Refuse(400, "invalid_payload", "The body is not an event"); // half of a surrogate pair: many JSON readers refuse it whole
+        }
         var type = Get(given, "type") as string;
         if (type is not null and not "send_request.created")
         {

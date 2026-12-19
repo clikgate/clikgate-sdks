@@ -257,6 +257,16 @@ internal sealed class Filler
         return at >= 0 && html[at] == '&' ? html.Substring(0, at) + "&amp;" + html.Substring(at + 1) : html;
     }
 
+    /// <summary>
+    /// A value that could end the HTML comment it stands in, alone or with what is next to it: <c>--></c> and <c>--!></c>
+    /// do, and <c>&lt;!--></c> and <c>&lt;!---></c> are whole ones.
+    /// </summary>
+    private static bool EndsComment(string value)
+    {
+        var text = Written(value, FillFormat.Text);
+        return text.Length > 0 && (text[0] is '-' or '!' || text[text.Length - 1] == '-' || text.IndexOf("--", StringComparison.Ordinal) >= 0);
+    }
+
     /// <summary>A value that can be used, trimmed; null when it counts as missing.</summary>
     private static string? Usable(object? value, bool link)
     {
@@ -365,7 +375,7 @@ internal sealed class Filler
     /// <summary>
     /// The text variables whose values can't be used in this content: those that make a link, together or with the text next
     /// to them ("bad" and ".com" in <c>{{a}}{{b}}</c>), and in HTML those that don't stand in text or a quoted <c>alt</c> or
-    /// <c>title</c>. Their fallbacks take their place in all of it.
+    /// <c>title</c>, or could end a comment. Their fallbacks take their place in all of it.
     /// </summary>
     private HashSet<string> Refused(List<string> texts, List<int> used, FillFormat format)
     {
@@ -378,20 +388,10 @@ internal sealed class Filler
         var shown = Joined(texts, used, Marks.Without, at => Marks.Text + at.ToString(CultureInfo.InvariantCulture) + Marks.Text);
         if (format == FillFormat.Html)
         {
-            var elsewhere = new List<string>();
-            shown = HtmlTexts.Read(shown, elsewhere).Body;
-            foreach (var text in elsewhere)
-            {
-                var at = 0;
-                for (var mark = text.IndexOf(Marks.Text); mark >= 0; mark = text.IndexOf(Marks.Text, at))
-                {
-                    (var number, at) = Marks.Read(text, mark);
-                    if (given.Contains(_listed[number].Name))
-                    {
-                        refused.Add(_listed[number].Name);
-                    }
-                }
-            }
+            var hidden = new HtmlTexts.Hidden();
+            shown = HtmlTexts.Read(shown, hidden).Body;
+            refused.UnionWith(NamesIn(hidden.Elsewhere).Where(given.Contains));
+            refused.UnionWith(NamesIn(hidden.Comments).Where(name => given.Contains(name) && EndsComment(_read[name]!)));
         }
         var pieces = Pieces(shown);
         var holding = new Dictionary<string, List<Piece>>(StringComparer.Ordinal);
@@ -440,6 +440,22 @@ internal sealed class Filler
             }
         }
         return given; // it never settles: no value in it is used
+    }
+
+    /// <summary>The variables that are marked in these texts.</summary>
+    private HashSet<string> NamesIn(List<string> texts)
+    {
+        var output = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var text in texts)
+        {
+            var at = 0;
+            for (var mark = text.IndexOf(Marks.Text); mark >= 0; mark = text.IndexOf(Marks.Text, at))
+            {
+                (var number, at) = Marks.Read(text, mark);
+                output.Add(_listed[number].Name);
+            }
+        }
+        return output;
     }
 
     private string Filled(Piece piece, HashSet<string> refused)
