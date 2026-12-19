@@ -183,7 +183,7 @@ public final class MessagesSteps {
       case "messages.start":
         return messages.start(id, leaseId, (String) a.get("attempt_id"), RequestOptions.NONE);
       case "messages.result":
-        return messages.result(id, leaseId, outcome(a));
+        return messages.result(id, leaseId, outcome(a), (String) a.get("attempt_id"));
       case "messages.poll":
         {
           Map<String, Object> application = application(messages, a);

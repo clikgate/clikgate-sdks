@@ -13,6 +13,14 @@ public final class SendRequestState extends WireObject {
     return string("id");
   }
 
+  /**
+   * In the answer of {@code start(…)}: the attempt that has the message. Give it to {@code result(…)}. Null in the answer of
+   * {@code result(…)}.
+   */
+  public @Nullable String getAttemptId() {
+    return string("attempt_id");
+  }
+
   /** A string: new values may be added. */
   public @Nullable String getStatus() {
     return string("status");

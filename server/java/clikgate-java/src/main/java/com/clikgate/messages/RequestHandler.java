@@ -30,19 +30,23 @@ final class RequestHandler {
 
   /** The answer to a request. */
   static final class Handled {
-    static final Handled NOTHING = new Handled(null);
-    static final Handled START_REFUSED = new Handled(null);
+    static final Handled NOTHING = new Handled(null, "");
+    static final Handled START_REFUSED = new Handled(null, "");
     /** Null when there is none to give. */
     final @Nullable SendOutcome outcome;
 
-    private Handled(@Nullable SendOutcome outcome) {
+    /** The attempt it is the answer of: only the one that started a request may give it back. */
+    final String attemptId;
+
+    private Handled(@Nullable SendOutcome outcome, String attemptId) {
       this.outcome = outcome;
+      this.attemptId = attemptId;
     }
   }
 
   /** Says that a message is about to be sent. Throws when Clikgate doesn't take it. */
   interface Start {
-    void start(String id, String leaseId);
+    void start(String id, String leaseId, String attemptId);
   }
 
   volatile @Nullable ValuesFunction values;
@@ -73,7 +77,7 @@ final class RequestHandler {
   }
 
   private static Handled answer(SendOutcome outcome) {
-    return new Handled(outcome);
+    return new Handled(outcome, "");
   }
 
   /** What a function returned, as it may go to Clikgate: a code that isn't one of its status is {@code failed}, {@code internal}. */
@@ -83,8 +87,14 @@ final class RequestHandler {
     return answer(SendOutcome.FAILED_INTERNAL);
   }
 
-  /** Handles one request. Never throws. */
+  /** Handles one request. Never throws. Each handling is an attempt of its own, and its answer says which. */
   Handled handle(String leaseId, @Nullable Object value) {
+    String attemptId = Messages.randomId();
+    Handled handled = handle(leaseId, attemptId, value);
+    return handled.outcome == null ? handled : new Handled(handled.outcome, attemptId);
+  }
+
+  private Handled handle(String leaseId, String attemptId, @Nullable Object value) {
     String id = SendRequest.idOf(value);
     if (id == null) return Handled.NOTHING;
     SendRequest request;
@@ -100,7 +110,7 @@ final class RequestHandler {
       if (started.contains(id) || !inHand.add(id)) return Handled.NOTHING;
     }
     try {
-      return send(leaseId, request);
+      return send(leaseId, attemptId, request);
     } catch (RuntimeException | StackOverflowError | OutOfMemoryError e) {
       // Nothing above throws; should it, it was before the send function (which is guarded by itself)
       log.error("messages_send_failed", Text.shownId(id) + " could not be handled");
@@ -116,7 +126,7 @@ final class RequestHandler {
     return clock.nowMillis() >= request.expiresMillis;
   }
 
-  private Handled send(String leaseId, SendRequest request) {
+  private Handled send(String leaseId, String attemptId, SendRequest request) {
     SendFunction<?> send = senders.get(request.channel);
     if (send == null) return answer(SendOutcome.failed(SendOutcome.NOT_CONFIGURED));
     String shown = Text.shownId(request.id);
@@ -169,7 +179,7 @@ final class RequestHandler {
 
     if (isExpired(request)) return Handled.NOTHING;
     try {
-      start.start(request.id, leaseId);
+      start.start(request.id, leaseId, attemptId);
     } catch (RuntimeException e) {
       Integer status = e instanceof ClikgateException ? ((ClikgateException) e).getHttpStatus() : null;
       if (status != null && status == 409) return Handled.NOTHING;

@@ -23,6 +23,8 @@ import org.jspecify.annotations.Nullable;
  * and judged once. No error here holds the content or a value.
  */
 final class Filler {
+  /** How often the pieces of a content are read before its values are given up. */
+  private static final int MAX_PASSES = 20;
   private static final int MAX_TEXT = 1000;
   private static final int MAX_LINK = 2048;
   private static final Pattern LINK = Pattern.compile("https://[A-Za-z0-9](?:[A-Za-z0-9.-]{0,251}[A-Za-z0-9])?(?::[0-9]{1,5})?(?:[/?#][!-~]*)?");
@@ -166,8 +168,18 @@ final class Filler {
       for (String name : piece.given) holding.computeIfAbsent(name, key -> new ArrayList<>()).add(piece);
     }
     Set<String> refused = new HashSet<>();
-    // In order, then again from the first, until nothing changes; a piece is read again only when a value in it changed
-    for (boolean changed = true; changed; ) {
+    // In order, then again from the first, until a pass changes nothing; a piece is read again only when a value in it changed
+    boolean changed = true;
+    for (int pass = 1; changed; pass++) {
+      if (pass > MAX_PASSES) {
+        // A chain this long is nobody's message: no value of the content is used, in an "alt" either
+        Matcher match = pattern.matcher(content);
+        while (match.find()) {
+          FillVariable variable = variables.get(match.group(1));
+          if (variable != null && !variable.link) refused.add(variable.name);
+        }
+        break;
+      }
       changed = false;
       for (Piece piece : pieces) {
         if (!piece.due) continue;

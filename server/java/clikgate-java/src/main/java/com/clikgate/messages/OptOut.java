@@ -32,13 +32,14 @@ public final class OptOut {
     return new Builder();
   }
 
-  Map<String, Object> wire() {
+  /** It always says when the choice was made: a retry that arrives late must not undo a newer one. */
+  Map<String, Object> wire(String now) {
     Map<String, Object> out = new LinkedHashMap<>();
     out.put("customer_id", Requester.requireId(customerId, "customer_id"));
     if (channel == null) throw MessageChannel.unknown();
     out.put("channel", channel.getValue());
     out.put("opted_out", optedOut);
-    if (at != null) out.put("at", at);
+    out.put("at", at != null ? at : now);
     return out;
   }
 
@@ -74,7 +75,7 @@ public final class OptOut {
       return this;
     }
 
-    /** When the person chose. Default: when Clikgate gets it. */
+    /** When the person chose. Default: when you call the client with it. */
     public Builder at(@Nullable Instant at) {
       this.at = at == null ? null : Dates.format(at);
       return this;

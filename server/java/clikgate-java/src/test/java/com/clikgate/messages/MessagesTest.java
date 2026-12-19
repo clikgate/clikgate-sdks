@@ -89,9 +89,13 @@ class MessagesTest {
     return clikgate.messages().handleEvent(new WebhookEvent(Wire.event(request)));
   }
 
+  /** The JSON of an answer, without the {@code attempt_id} that every one about a message has. */
   private static Map<String, Object> body(MessagesRoute.Response response) {
     try {
-      return map(Json.parse(response.getBody()));
+      Map<String, Object> out = map(Json.parse(response.getBody()));
+      Object attempt = out.remove("attempt_id");
+      assertEquals(out.containsKey("status"), attempt != null && ((String) attempt).matches("[0-9a-f]{32}"), response.getBody());
+      return out;
     } catch (IOException e) {
       throw new IllegalStateException(e);
     }
@@ -325,7 +329,7 @@ class MessagesTest {
                 return SendOutcome.retry(SendOutcome.PROVIDER_UNAVAILABLE);
               });
       clikgate.messages().pollOnce();
-      assertEquals(json("lease_id", "lease_1", "status", "failed", "code", "internal"), server.of("/result").get(0), "never a second try: it may have been sent");
+      assertEquals(json("lease_id", "lease_1", "attempt_id", server.of("/start").get(0).get("attempt_id"), "status", "failed", "code", "internal"), server.of("/result").get(0), "never a second try: it may have been sent");
       assertEquals(Arrays.asList("messages_on", "messages_values_failed", "messages_send_failed"), lines.codes());
       String shown = lines.all();
       assertTrue(shown.contains("MailerException") && shown.contains("40 ms") && shown.contains("srq_a"), shown);
@@ -391,7 +395,7 @@ class MessagesTest {
       for (int i = 0; i < given.length; i++) {
         SendOutcome outcome = given[i];
         clikgate.messages().onSend(MessageChannel.SMS, message -> outcome);
-        assertEquals(Json.stringify(expected.get(i)), handle(clikgate, sms("srq_" + i)).getBody());
+        assertEquals(Json.stringify(expected.get(i)), Json.stringify(body(handle(clikgate, sms("srq_" + i)))));
       }
       assertFalse(lines.all().contains("secret detail"));
       assertEquals("invalid_code", assertThrows(ClikgateException.class, () -> clikgate.messages().result("srq_1", "lease_1", SendOutcome.failed("secret detail"))).getCode());
@@ -642,10 +646,64 @@ class MessagesTest {
                 if (message.getId().equals("srq_a")) now.addAndGet(8001);
                 return null;
               });
-      assertEquals(200, handle(clikgate, sms("srq_a")).getStatus());
-      assertEquals(Collections.singletonList(json("lease_id", "lease_1", "status", "accepted")), server.of("/srq_a/result"));
+      MessagesRoute.Response late = handle(clikgate, sms("srq_a"));
+      Object attempt = server.of("/srq_a/start").get(0).get("attempt_id");
+      assertEquals(200, late.getStatus());
+      assertEquals(json("status", "accepted", "attempt_id", attempt), Json.parse(late.getBody()));
+      assertEquals(Collections.singletonList(json("lease_id", "lease_1", "attempt_id", attempt, "status", "accepted")), server.of("/srq_a/result"));
       assertEquals(200, handle(clikgate, sms("srq_b")).getStatus());
       assertEquals(0, server.of("/srq_b/result").size());
+    }
+  }
+
+  /** A retry that arrives late must not count as a newer choice than the one the person made in between. */
+  @Test
+  void anOptOutSaysWhenItWasMadeAlsoInItsRetries() throws Exception {
+    AtomicLong now = new AtomicLong(1_796_083_260_123L);
+    Clock clock =
+        new Clock() {
+          @Override
+          public long nowMillis() {
+            return now.getAndAdd(1000);
+          }
+
+          @Override
+          public void sleep(Duration duration) {}
+        };
+    AtomicInteger calls = new AtomicInteger();
+    try (FakeMessagesServer server = FakeMessagesServer.of();
+        Clikgate clikgate = client(server, new Wire.Lines(), b -> b.clock(clock))) {
+      server.other = (path, body) -> calls.incrementAndGet() < 3 ? new Answer(503, "") : Answer.ok(json("accepted", 1, "rejected", new ArrayList<>()));
+      clikgate.messages().optOut("user_8841", MessageChannel.EMAIL);
+      List<Map<String, Object>> sent = server.of("/message-opt-outs");
+      assertEquals(3, sent.size());
+      for (Map<String, Object> body : sent) assertEquals(sent.get(0), body);
+      assertTrue(((String) maps(sent.get(0).get("opt_outs")).get(0).get("at")).matches("2026-.*Z"));
+      clikgate
+          .messages()
+          .reportOptOuts(
+              Arrays.asList(
+                  OptOut.builder().customerId("user_1").channel(MessageChannel.SMS).build(),
+                  OptOut.builder().customerId("user_2").channel(MessageChannel.SMS).at("2025-01-01T00:00:00Z").build(),
+                  OptOut.builder().customerId("user_3").channel(MessageChannel.SMS).build()));
+      List<Map<String, Object>> items = maps(server.of("/message-opt-outs").get(3).get("opt_outs"));
+      assertEquals(items.get(0).get("at"), items.get(2).get("at"), "one time for the call");
+      assertEquals("2025-01-01T00:00:00Z", items.get(1).get("at"));
+    }
+  }
+
+  @Test
+  void startGivesTheAttemptForTheResult() throws Exception {
+    try (FakeMessagesServer server = FakeMessagesServer.of();
+        Clikgate clikgate = client(server)) {
+      String attempt = clikgate.messages().start("srq_a", "lease_1").getAttemptId();
+      assertEquals(server.of("/start").get(0).get("attempt_id"), attempt);
+      clikgate.messages().result("srq_a", "lease_1", SendOutcome.retry(SendOutcome.INTERNAL), attempt);
+      clikgate.messages().result("srq_a", "lease_1", SendOutcome.accepted());
+      assertEquals(attempt, server.of("/result").get(0).get("attempt_id"));
+      assertFalse(server.of("/result").get(1).containsKey("attempt_id"));
+      assertEquals("invalid_argument", assertThrows(ClikgateException.class, () -> clikgate.messages().result("srq_a", "lease_1", SendOutcome.accepted(), "ABC")).getCode());
+      assertEquals(2, server.of("/result").size());
     }
   }
 
@@ -668,7 +726,7 @@ class MessagesTest {
       byte[] body = Json.stringify(Wire.event(sms("srq_a"))).getBytes(StandardCharsets.UTF_8);
       MessagesRoute.Response sent = route.handle("POST", signature(body), body);
       assertEquals(200, sent.getStatus());
-      assertEquals("{\"status\":\"accepted\"}", sent.getBody());
+      assertEquals(json("status", "accepted"), body(sent));
       assertEquals("no-store", sent.getHeaders().get("Cache-Control"));
       byte[] changed = new String(body, StandardCharsets.UTF_8).replace("user_8841", "user_0001").getBytes(StandardCharsets.UTF_8);
       MessagesRoute.Response refused = route.handle("POST", signature(body), changed);
@@ -841,7 +899,7 @@ class MessagesTest {
         assertEquals("sending", line);
         process.destroy(); // SIGTERM
         assertTrue(process.waitFor(20, TimeUnit.SECONDS));
-        assertEquals(Collections.singletonList(json("lease_id", "lease_1", "status", "accepted")), server.of("/srq_a/result"));
+        assertEquals(Collections.singletonList(json("lease_id", "lease_1", "attempt_id", server.of("/start").get(0).get("attempt_id"), "status", "accepted")), server.of("/srq_a/result"));
       } finally {
         process.destroyForcibly();
       }

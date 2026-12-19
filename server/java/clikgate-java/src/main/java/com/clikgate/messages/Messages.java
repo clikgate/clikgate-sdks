@@ -8,6 +8,7 @@ import com.clikgate.exception.MissingVariablesException;
 import com.clikgate.http.RequestOptions;
 import com.clikgate.internal.ApiRequest;
 import com.clikgate.internal.Core;
+import com.clikgate.internal.Dates;
 import com.clikgate.internal.ErrorMapper;
 import com.clikgate.internal.Requester;
 import com.clikgate.model.MessageOptOutStatus;
@@ -98,12 +99,13 @@ public final class Messages {
             log,
             given,
             rules,
-            // One fresh attempt ID for this handling, and the same one in the retries of this call: a lease is started by one
+            // One attempt ID for this handling, and the same one in the retries of this call: a lease is started by one
             // attempt only. The answer's status is all that counts here, so a body nobody can read doesn't undo a start
-            (id, leaseId) -> requester.send(startRequest(id, leaseId, randomId())));
+            (id, leaseId, attemptId) -> requester.send(startRequest(id, leaseId, attemptId)));
   }
 
-  private static String randomId() {
+  /** 32 lower-case hex digits from the system's secure random source. */
+  static String randomId() {
     byte[] bytes = new byte[16];
     RANDOM.nextBytes(bytes);
     StringBuilder out = new StringBuilder(32);
@@ -234,9 +236,9 @@ public final class Messages {
           @Override
           public void handle(String leaseId, @Nullable Object request) {
             try {
-              SendOutcome outcome = handler.handle(leaseId, request).outcome;
+              RequestHandler.Handled handled = handler.handle(leaseId, request);
               String id = SendRequest.idOf(request);
-              if (outcome != null && id != null) sendResult(id, leaseId, outcome);
+              if (handled.outcome != null && id != null) sendResult(id, leaseId, handled.outcome, handled.attemptId);
             } finally {
               count(-1);
             }
@@ -270,10 +272,10 @@ public final class Messages {
   }
 
   /** Sends what became of a request. Never throws. */
-  private void sendResult(String id, String leaseId, SendOutcome outcome) {
+  private void sendResult(String id, String leaseId, SendOutcome outcome, String attemptId) {
     String shown = Text.shownId(id);
     try {
-      requester.send(resultRequest(id, leaseId, outcome));
+      requester.send(resultRequest(id, leaseId, outcome, attemptId));
     } catch (RuntimeException e) {
       ClikgateException known = e instanceof ClikgateException ? (ClikgateException) e : null;
       String code = known == null ? "error" : Text.shownCode(known.getCode());
@@ -438,8 +440,10 @@ public final class Messages {
     String id = SendRequest.idOf(request);
     if (outcome == null || id == null) return MessagesRoute.empty(202);
     // Clikgate may have stopped waiting: a message that was sent is recorded all the same
-    if (requester.clock().nowMillis() - began > LATE_ANSWER_MILLIS) sendResult(id, leaseId, outcome);
-    return MessagesRoute.json(200, outcome.wire());
+    if (requester.clock().nowMillis() - began > LATE_ANSWER_MILLIS) sendResult(id, leaseId, outcome, handled.attemptId);
+    Map<String, Object> answer = new LinkedHashMap<>(outcome.wire());
+    answer.put("attempt_id", handled.attemptId);
+    return MessagesRoute.json(200, answer);
   }
 
   // FILL
@@ -486,7 +490,7 @@ public final class Messages {
     optOut(customerId, channel, null, RequestOptions.NONE);
   }
 
-  /** {@link #optOut(String, MessageChannel)} with when the person chose (null: when Clikgate gets it), and per-call options. */
+  /** {@link #optOut(String, MessageChannel)} with when the person chose (null: now), and per-call options. */
   public void optOut(String customerId, MessageChannel<?> channel, @Nullable Instant at, RequestOptions options) {
     one(OptOut.builder().customerId(customerId).channel(channel).at(at).build(), options);
   }
@@ -496,13 +500,13 @@ public final class Messages {
     optIn(customerId, channel, null, RequestOptions.NONE);
   }
 
-  /** {@link #optIn(String, MessageChannel)} with when the person chose (null: when Clikgate gets it), and per-call options. */
+  /** {@link #optIn(String, MessageChannel)} with when the person chose (null: now), and per-call options. */
   public void optIn(String customerId, MessageChannel<?> channel, @Nullable Instant at, RequestOptions options) {
     one(OptOut.builder().customerId(customerId).channel(channel).optedOut(false).at(at).build(), options);
   }
 
   private void one(OptOut item, RequestOptions options) {
-    List<MessageReportResult.RejectedItem> refused = postOptOuts(Collections.singletonList(item.wire()), options).getRejected();
+    List<MessageReportResult.RejectedItem> refused = postOptOuts(Collections.singletonList(item.wire(now())), options).getRejected();
     if (refused.isEmpty()) return;
     String code = Text.shownCode(refused.get(0).getCode());
     throw ErrorMapper.local(code, "Clikgate refused the " + (item.optedOut ? "opt-out" : "opt-in") + " (" + code + ").", null);
@@ -518,7 +522,13 @@ public final class Messages {
 
   /** {@link #reportOptOuts(List)} with per-call options. */
   public MessageReportResult reportOptOuts(List<OptOut> optOuts, RequestOptions options) {
-    return postOptOuts(wires(optOuts, "opt_outs", OptOut::wire), options);
+    String now = now();
+    return postOptOuts(wires(optOuts, "opt_outs", item -> item.wire(now)), options);
+  }
+
+  /** The time of this call, taken once: every retry sends the same. */
+  private String now() {
+    return Dates.format(Instant.ofEpochMilli(requester.clock().nowMillis()));
   }
 
   private MessageReportResult postOptOuts(List<Map<String, Object>> items, RequestOptions options) {
@@ -578,9 +588,10 @@ public final class Messages {
     return new ApiRequest("POST", "/v1/send-requests/" + Requester.encodePathSegment(id) + "/start").body(body).singleAttempt();
   }
 
-  private static ApiRequest resultRequest(String id, String leaseId, SendOutcome outcome) {
+  private static ApiRequest resultRequest(String id, String leaseId, SendOutcome outcome, @Nullable String attemptId) {
     Map<String, Object> body = new LinkedHashMap<>();
     body.put("lease_id", leaseId);
+    if (attemptId != null) body.put("attempt_id", attemptId);
     body.putAll(outcome.wire());
     return new ApiRequest("POST", "/v1/send-requests/" + Requester.encodePathSegment(id) + "/result").body(body).singleAttempt();
   }
@@ -588,7 +599,8 @@ public final class Messages {
   /**
    * Says that a message is about to be sent. Only for an application that takes send requests in without this SDK's
    * connection or route: send nothing when this throws. A {@link com.clikgate.exception.ConflictException} means someone
-   * else has it. Each call is an attempt of its own, and a lease is started by one attempt only ({@code already_started}).
+   * else has it. Each call is an attempt of its own, and a lease is started by one attempt only ({@code already_started}). The answer has
+   * the attempt's ID: give it to {@link #result(String, String, SendOutcome, String)}.
    */
   public SendRequestState start(String id, String leaseId) {
     return start(id, leaseId, null, RequestOptions.NONE);
@@ -601,23 +613,45 @@ public final class Messages {
    * @param attemptId 32 lower-case hex digits you made at random, or null for a fresh one
    */
   public SendRequestState start(String id, String leaseId, @Nullable String attemptId, RequestOptions options) {
-    if (attemptId != null && !ATTEMPT_ID.matcher(attemptId).matches()) throw ErrorMapper.local("invalid_argument", "attemptId must be 32 lower-case hex digits.", "attempt_id");
+    checkAttemptId(attemptId);
+    String attempt = attemptId == null ? randomId() : attemptId;
     String request = Requester.requireId(id, "id");
     String lease = Requester.requireId(leaseId, "lease_id");
-    return new SendRequestState(data(startRequest(request, lease, attemptId == null ? randomId() : attemptId).options(options)));
+    Map<String, ?> answer = data(startRequest(request, lease, attempt).options(options));
+    Map<String, Object> started = answer == null ? new LinkedHashMap<>() : new LinkedHashMap<>(answer);
+    started.put("attempt_id", attempt);
+    return new SendRequestState(started);
   }
 
-  /** Says what became of a message; the counterpart of {@link #start(String, String)}. */
+  private static void checkAttemptId(@Nullable String attemptId) {
+    if (attemptId != null && !ATTEMPT_ID.matcher(attemptId).matches()) throw ErrorMapper.local("invalid_argument", "attemptId must be 32 lower-case hex digits.", "attempt_id");
+  }
+
+  /**
+   * Says what became of a message that was never started. For one that was, give the attempt's ID too: without it Clikgate
+   * refuses a {@code retry}.
+   */
   public SendRequestState result(String id, String leaseId, SendOutcome outcome) {
-    return result(id, leaseId, outcome, RequestOptions.NONE);
+    return result(id, leaseId, outcome, null, RequestOptions.NONE);
   }
 
-  /** {@link #result(String, String, SendOutcome)} with per-call options. */
-  public SendRequestState result(String id, String leaseId, SendOutcome outcome, RequestOptions options) {
+  /**
+   * Says what became of a message; the counterpart of {@link #start(String, String)}. A
+   * {@link com.clikgate.exception.ConflictException} is final: don't call it again.
+   *
+   * @param attemptId {@link SendRequestState#getAttemptId()} of the answer of {@code start}
+   */
+  public SendRequestState result(String id, String leaseId, SendOutcome outcome, @Nullable String attemptId) {
+    return result(id, leaseId, outcome, attemptId, RequestOptions.NONE);
+  }
+
+  /** {@link #result(String, String, SendOutcome, String)} with per-call options. */
+  public SendRequestState result(String id, String leaseId, SendOutcome outcome, @Nullable String attemptId, RequestOptions options) {
+    checkAttemptId(attemptId);
     String request = Requester.requireId(id, "id");
     String lease = Requester.requireId(leaseId, "lease_id");
     if (outcome == null || !outcome.isKnown()) throw ErrorMapper.local("invalid_code", "The outcome's code isn't one Clikgate knows for its status. Use the constants of SendOutcome.", "code");
-    return new SendRequestState(data(resultRequest(request, lease, outcome).options(options)));
+    return new SendRequestState(data(resultRequest(request, lease, outcome, attemptId).options(options)));
   }
 
   // CLOSING

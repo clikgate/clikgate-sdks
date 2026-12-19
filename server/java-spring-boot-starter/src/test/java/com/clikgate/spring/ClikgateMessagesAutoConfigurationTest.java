@@ -252,6 +252,12 @@ class ClikgateMessagesAutoConfigurationTest {
     return out;
   }
 
+  /** The answer without its {@code attempt_id}, which every one has. */
+  private static String said(MessagesRoute.Response answer) {
+    assertThat(answer.getBody()).matches("\\{.*,\"attempt_id\":\"[0-9a-f]{32}\"\\}");
+    return answer.getBody().replaceFirst(",\"attempt_id\":\"[0-9a-f]{32}\"", "");
+  }
+
   private ApplicationContextRunner mail(int port, String... more) {
     return app().withUserConfiguration(Mail.class).withPropertyValues("smtp.port=" + port, "clikgate.messages.mail.from=hello@shop.example", "clikgate.messages.mail.from-name=The shop", "clikgate.messages.connect=false").withPropertyValues(more);
   }
@@ -263,7 +269,7 @@ class ClikgateMessagesAutoConfigurationTest {
           .run(
               ctx -> {
                 MessagesRoute.Response answer = ctx.getBean(Clikgate.class).messages().handleEvent(new WebhookEvent(event(request("srq_1", "email", EMAIL))));
-                assertThat(answer.getBody()).isEqualTo("{\"status\":\"accepted\"}");
+                assertThat(said(answer)).isEqualTo("{\"status\":\"accepted\"}");
                 assertThat(smtp.commands).anyMatch(c -> c.startsWith("MAIL FROM:<hello@shop.example>")).anyMatch(c -> c.startsWith("RCPT TO:<ada@shop.example>"));
                 assertThat(smtp.emails).hasSize(1);
                 assertThat(smtp.emails.get(0))
@@ -282,7 +288,7 @@ class ClikgateMessagesAutoConfigurationTest {
                 assertThat(smtp.emails.get(1)).contains("From: The shop <hello@shop.example>").contains("Content-Type: text/html; charset=UTF-8").doesNotContain("multipart");
 
                 String template = request("srq_3", "email", "{\"subject\":\"Hi\",\"provider_template_id\":\"tpl_1\",\"template_data\":{}}");
-                assertThat(ctx.getBean(Clikgate.class).messages().handleEvent(new WebhookEvent(event(template))).getBody()).isEqualTo("{\"status\":\"failed\",\"code\":\"not_configured\"}");
+                assertThat(said(ctx.getBean(Clikgate.class).messages().handleEvent(new WebhookEvent(event(template))))).isEqualTo("{\"status\":\"failed\",\"code\":\"not_configured\"}");
               });
     }
   }
@@ -290,7 +296,7 @@ class ClikgateMessagesAutoConfigurationTest {
   private String sent(int port, String... more) {
     String[] out = new String[1];
     mail(port, more)
-        .run(ctx -> out[0] = ctx.getBean(Clikgate.class).messages().handleEvent(new WebhookEvent(event(request("srq_1", "email", EMAIL)))).getBody());
+        .run(ctx -> out[0] = said(ctx.getBean(Clikgate.class).messages().handleEvent(new WebhookEvent(event(request("srq_1", "email", EMAIL))))));
     return out[0];
   }
 
@@ -367,7 +373,7 @@ class ClikgateMessagesAutoConfigurationTest {
             ctx -> {
               MockMvc mvc = MockMvcBuilders.standaloneSetup(ctx.getBean(ClikgateMessagesController.class)).addPlaceholderValue("clikgate.messages.path", "/clikgate/messages").build();
               String body = "{\"id\":\"evt_1\",\"object\":\"event\",\"type\":\"send_request.created\",\"livemode\":false,\"data\":{\"object\":" + request("srq_1", "sms", "{\"text\":\"Hi\"}") + "}}";
-              mvc.perform(post("/clikgate/messages").content(body).header("Clikgate-Signature", signature(body))).andExpect(status().isOk()).andExpect(content().string("{\"status\":\"accepted\"}"));
+              mvc.perform(post("/clikgate/messages").content(body).header("Clikgate-Signature", signature(body))).andExpect(status().isOk()).andExpect(content().string(org.hamcrest.Matchers.matchesPattern("\\{\"status\":\"accepted\",\"attempt_id\":\"[0-9a-f]{32}\"\\}")));
               mvc.perform(post("/clikgate/messages").content(body).header("Clikgate-Signature", signature(body + " "))).andExpect(status().isUnauthorized());
               List<String> paths = new ArrayList<>(calls);
               assertThat(paths).noneMatch(c -> c.contains("/lease")).anyMatch(c -> c.contains("/srq_1/start"));

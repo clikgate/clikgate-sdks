@@ -169,7 +169,7 @@ class ClikgateMessagesServletTest {
               });
       ClikgateMessagesServlet servlet = new ClikgateMessagesServlet(clikgate.messages().handler(SECRET));
       byte[] body = event("srq_1");
-      answers(call(servlet, "POST", signature(body), body, body.length, null), 200, "{\"status\":\"accepted\"}");
+      answers(call(servlet, "POST", signature(body), body, body.length, null), 200, "{\"status\":\"accepted\",\"attempt_id\":\"");
       byte[] second = event("srq_2");
       answers(call(servlet, "POST", signature(second), second, -1, null), 200, "\"code\":\"provider_rejected\"");
       assertEquals(Arrays.asList("Hi", "Hi"), texts);
