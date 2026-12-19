@@ -19,6 +19,7 @@ from clikgate.connectors import _push, _smtp
 from clikgate.connectors._common import Seams
 from clikgate.connectors._http import Answer, Ask, NoAnswer, http2_exchange, http_exchange
 from clikgate.connectors._sms import make_twilio
+from tests.unit.messages.helpers import answered
 
 
 def ask(url: str, timeout: float = 2) -> Ask:
@@ -276,7 +277,7 @@ def test_a_connectors_answer_is_one_line_of_the_log(caplog: pytest.LogCaptureFix
         clikgate.messages.on_contact(lambda _request: "+2348030000000")
         clikgate.messages.on_send("sms", _twilio())
         reply = clikgate.messages.handle_event(EVENT)
-    assert json.loads(reply.body) == {"status": "skipped", "code": "opted_out"}
+    assert answered(reply.body) == {"status": "skipped", "code": "opted_out"}
     _check_log(caplog)
 
 
@@ -291,7 +292,7 @@ def test_a_connector_never_holds_up_the_event_loop(caplog: pytest.LogCaptureFixt
             clikgate.messages.on_send("sms", _twilio(threads))
             return await clikgate.messages.handle_event(EVENT)
 
-    assert json.loads(asyncio.run(run()).body) == {"status": "skipped", "code": "opted_out"}
+    assert answered(asyncio.run(run()).body) == {"status": "skipped", "code": "opted_out"}
     assert threads
     assert threads[0] != threading.get_ident()
     _check_log(caplog)
