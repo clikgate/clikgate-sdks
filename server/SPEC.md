@@ -2882,8 +2882,8 @@ In this order:
    language's object inherits (`constructor` is a possible name). It is **missing** when it is absent or null; when it isn't a
    text or a whole number (true, decimals, lists and objects aren't text); and when nothing is left after trimming spaces, tabs,
    CR and LF from its ends. The trimmed text is used.
-   - `kind: text`: also missing when it is longer than 1,000 code points; when it holds `://` or `www.` (ASCII letters of either
-     case), **as given or once the characters of step 5 are removed from it**; or when nothing is left of it in format `line`.
+   - `kind: text`: also missing when it is longer than 1,000 code points; when it **holds a link** (below); or when nothing is left of
+     it in format `line`. A fallback is the team's own words, and isn't judged.
    - `kind: link`: also missing when longer than 2,048 or not exactly `https://`, a host (1 to 253 of `A-Z a-z 0-9 . -`, the
      first and last a letter or digit), optionally `:` and 1 to 5 digits, optionally `/`, `?` or `#` and printable ASCII
      (`!` to `~`) without ``" ' < > \ ` { } | ^``. A user name is not possible.
@@ -2895,6 +2895,31 @@ In this order:
 6. `html`: `&`, `<`, `>`, `"`, `'` become `&amp;`, `&lt;`, `&gt;`, `&quot;`, `&#39;`, `&` first. Nothing else is escaped, and a text
    that already looks escaped is escaped again.
 7. It is put in as plain text: `$1`, `\1`, `$&` and the like mean nothing.
+
+**Links made by values.** Nobody but the team puts a link in a message: a customer who signs up as `bad.com` must not have it sent to anybody.
+
+A text **holds a link** when one of these is true:
+
+- it has `://` or `www.` (ASCII letters of either case), as it is or with every character of step 5 (directions and controls) taken out;
+- it has a `web_address` of `signing/SPEC.md` 11.6, as it is or cleaned for the format `text`: the text is folded and its marks are taken out as
+  there, nothing is allowed, and email addresses are found first and are no links. Only the text as it stands is read, not the other
+  orders of a right-to-left text. `bad.com`, `bad。com` and `pay.bad.com/x` are links; `J.P. Morgan`, `2.5`, `10.30`, `10.pm` and
+  `ada@example.com` aren't.
+
+Values that are harmless alone can make a link together (`{{a}}{{b}}` with `bad` and `.com`), or with the text next to them. So, after step 3 and **before anything
+is put in**, for each content by itself:
+
+1. Take its texts as a reader sees them. `text` and `line`: the content. `html`: the text between tags, read as in 40.9 point 1 (inline tags join what is
+   around them, every other tag is a line break, character references are read); `alt` and `title` are left out, step 3 has judged what goes there.
+2. Cut them, the variables still unfilled, at spaces, tabs, CR, LF, U+00A0, U+2028 and U+2029. Spaces inside a variable's own brackets don't cut. (An SDK that
+   marks the variables with a character takes that character out of the content first; this is for judging only.)
+3. Look at each piece that has a `text` variable **with a value** in it, not its fallback. Put in every value and fallback, cleaned for `text` and not escaped, and
+   `https://` for a variable of kind `link`. When the result holds a link, every `text` value in that piece counts as missing, **everywhere in this content**.
+4. The pieces are looked at in the order they first appear, and a value that counts as missing does so for the pieces after it. Then again from the first one, with the
+   fallbacks in place, until nothing changes. Then fill; a null fallback is `missing_variable` as ever.
+
+- Each content of a message is judged alone: a value refused in the `html` can stand in the `subject`. An entry of `template_data` is a content of one variable.
+- It is close to linear in the size of the filled text: a piece is read again only when a value in it changed, and a piece that comes twice is read once.
 
 - `MissingVariablesError` holds names only. No error or log line of `fill` holds the content or a value.
 - A language whose text type has subclasses or wrappers takes their plain text first (Python `str.__str__`), so that no
@@ -2937,8 +2962,11 @@ The first line that applies ends it. "Nothing" is no answer on the connection, a
   the four words is an outcome, **the value `false` is `failed`, `internal`** (many mail functions return it when they couldn't send; one error line,
   `messages_send_failed`), and every other value (true, a provider's answer) is `accepted`. Only the boolean itself: 0 and an empty text are `accepted`. An outcome with a code
   that isn't in its row is sent as `failed`, `internal`, with the warning `messages_invalid_outcome`.
+- Where a send function can give back **an error and an outcome together** (Go), an explicit outcome counts and the error is only logged: the application knows
+  best what its provider said. Unless `send_timeout` had passed: then it is `failed`, `internal`. An error alone is `failed`, `internal`.
 - **A send function that throws, or passes `send_timeout`, is `failed`, `internal`, never `retry`:** the provider may have taken the message.
-- `retry_after_seconds` goes with `retry` only, as a whole number held between 30 and 21,600; left out when not given (the API then chooses).
+- `retry_after_seconds` goes with `retry` only, as a whole number held between 30 and 21,600; left out when not given (the API then chooses). The API holds
+  it there too, and never refuses one.
 - `skipped`, `opted_out` also records the opt-out.
 - **Once per process.** The SDK remembers the IDs it has started (the newest 10,000), and those in hand, and doesn't send one again
   unless the outcome was `retry`.
@@ -2946,7 +2974,18 @@ The first line that applies ends it. "Nothing" is no answer on the connection, a
   request and sent with its `start`. The first one has the lease. The same lease with the same `attempt_id` is 200 again; with another one it is
   `409 already_started`, and nothing is sent. So the retries of section 6 for **that one call** MUST send the same `attempt_id` (a start whose answer was lost is
   still this handler's), and nothing else may reuse it: a webhook delivered twice to two processes is sent once. It is never derived from the
-  request, the lease or the worker.
+  request, the lease or the worker. What Clikgate answers to `start` (the mock server does the same):
+
+  | Already started with | Answer |
+  |---|---|
+  | nothing, or its result was `retry` | 200, and this lease and `attempt_id` have it |
+  | this lease and this `attempt_id` | 200 |
+  | this lease and another `attempt_id` | `409 already_started` |
+  | this lease, and only one of the two has an `attempt_id` | `409 already_started` |
+  | this lease, and neither has one | 200 |
+  | another lease | `409 already_started` |
+
+  The SDKs always send one. Only an application that calls the API itself can leave it out, and then nothing protects it from a webhook that arrives twice.
 - **A function that passed its time limit** can't always be stopped. Where a language leaves it running (a thread), what it returns later
   is not used, and with 50 of them still running the connection takes nothing new in until some end, with one error line, `messages_functions_hang`.
 - An application's exception is logged by its class name, never with its message or stack: either can hold an address.
@@ -2959,7 +2998,8 @@ two loops, and neither waits for the other.**
 
 ```
 POST /v1/send-requests/server   {"protocol":1,"worker_id":"<32 hex>","sdk":{"name":"node","version":"2.6.0"},
-                                 "variable_style":"{{ }}","channels":["email","sms"],"variables":[{"name":"…","description":"…"}]}
+                                 "variable_style":"{{ }}","channels":["email","sms"],"variables":[{"name":"…","description":"…"}],
+                                 "link_rules":{"domains":["shop.example.com","*.help.example.com"],"link_domains":["go.example.com"]}}
 POST /v1/send-requests/lease    {"protocol":1,"worker_id":"<32 hex>","wait_seconds":25,"max_requests":5,"channels":["email","sms"]}
 → {"requests":[{"lease_id":"…","lease_seconds":60,"request":{…}}]}
 POST /v1/send-requests/{id}/start    {"lease_id":"…","attempt_id":"<32 hex>"}
@@ -2970,7 +3010,12 @@ POST /v1/send-requests/{id}/result   {"lease_id":"…","status":"failed","code":
   lease, hand each request out. `max_requests` is the number of free places, so a leased request never waits here for
   another one, and a slow provider doesn't hold up the rest. `channels` are those with a send function, in the order `email`, `sms`, `push`.
 - **Declaring:** a network error, 401, 403, 429 or 5xx is a failed turn. Any other refusal is one warning (`messages_declare_failed`), and
-  the next try is 12 hours later: a server whose variables aren't taken still sends.
+  the next try is 12 hours later: a server whose variables aren't taken still sends. The API judges each variable by itself and never refuses the
+  call for one; what it didn't take is in the answer's `variables.refused`.
+- **`link_rules`: exactly when 40.9 applies** (message signing on, mode not `automatic`), also with two empty lists; left out otherwise, which clears what an earlier
+  declaration said. `domains` and `link_domains` are `web.domains` and `web.link_domains` of the settings, in their order, a wildcard as `*.host`, the first 200 of each.
+  Clikgate then refuses at publish what this server would refuse to send. When the settings can't be read now, nothing is declared: on the
+  connection a failed turn, and `declare()` raises the error. Cases: `conformance/vectors/message-link-rules-cases.json` (settings, or null for signing off, and the `link_rules`, or null for none).
 - **Lease:** one attempt, no retries of section 6; a deadline of `wait_seconds` and 10 seconds for the whole call; an answer of at most 8,388,608 bytes.
   It is read as in `signing/SPEC.md` section 14 (an unreadable answer is a failed poll; entries without a text `lease_id` are passed over).
 - **Pacing:** that of `signing/SPEC.md` section 14. A 403 with `flows_sending_off` is one line of its own, `messages_sending_off`, and is asked again once a minute.

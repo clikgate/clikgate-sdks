@@ -23,6 +23,7 @@ conformance/
                                        (tools/build_customer_id_vectors.py [--check]); copied to the backend's test fixtures
   vectors/message-fill-cases.json      messages.fill() cases, the same file the backend runs; build-cases.mjs makes a case of each
   vectors/message-content-cases.json   the text rules on a send request's content (SPEC section 40.9); each SDK's unit tests read it
+  vectors/message-link-rules-cases.json  the `link_rules` a server declares, by its signing settings (SPEC section 40.6); the same
   vectors/signing/*.json               message signing: canonical JSON, keys, signatures, documents, the fixed tables of
                                        the text rules (fold.json, data.json), rules, a generated corpus with a case at
                                        every edge of the rules (corpus.json), requests, the check in the app,
