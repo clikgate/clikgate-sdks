@@ -234,9 +234,9 @@ func TestValuesThatMakeALinkTogether(t *testing.T) {
 
 // No value changes what the team's HTML is: its tags, its links and its character references stay the same.
 func TestAValueStaysText(t *testing.T) {
-	team := []string{"<", "</", "&", "&#", "&#x", "&per", "{{a}}", "{{b}}", "{{a}}", "{{b}}", "<p>", "</p>", "<img alt=", `<img alt="`, "<p title='", `"`, "'", ">", " ", "<!--", "-->", "<!", "<style>", "</style>",
+	team := []string{"<", "</", "&", "&#", "&#x", "&per", "{{a}}", "{{b}}", "{{a}}", "{{b}}", "<p>", "</p>", "<img alt=", `<img alt="`, "<p title='", `"`, "'", ">", " ", "<!--", "<!--", "-->", "--", "-", "!", "<!", "<style>", "</style>",
 		`<a href="https://shop.example">`, "x", ";", "=", "/", "<p ", "{{unknown}}", "\x01", "\u4e2d"}
-	nasty := []string{"!--", "-->", "style", "p", "/p", "#46;", "46;", "lt;", "iod;", "x2e;", `"`, "'", ">", "<", "&", "onload=q", "/", "="}
+	nasty := []string{"!--", "--", "-", "!", "--!", "a-", "-\u202e-", "a\u2066-", "-->", "style", "p", "/p", "#46;", "46;", "lt;", "iod;", "x2e;", `"`, "'", ">", "<", "&", "onload=q", "/", "="}
 	names := []Variable{{Name: "a", Source: SourceServer, Kind: KindText}, {Name: "b", Source: SourceServer, Kind: KindText}}
 	fallback := "q"
 	for i := range names {
@@ -253,9 +253,6 @@ func TestAValueStaysText(t *testing.T) {
 			content.WriteString(team[random.Intn(len(team))])
 		}
 		a, b := nasty[random.Intn(len(nasty))], nasty[random.Intn(len(nasty))]
-		if strings.Contains(content.String(), "<!--") && (a == "!--" || b == "!--") {
-			continue // "--" before a ">" of the team's own ends the team's comment early; it brings nothing of the customer's but text
-		}
 		got := NewFiller(names, map[string]any{"a": a, "b": b}, DefaultStyle).Fill(content.String(), FormatHTML)
 		plain := NewFiller(names, nil, DefaultStyle).Fill(content.String(), FormatHTML)
 		if shape(got) != shape(plain) {
@@ -266,13 +263,16 @@ func TestAValueStaysText(t *testing.T) {
 
 func TestWhereATextStands(t *testing.T) {
 	fallback := "x"
-	variables := []Variable{{Name: "a", Source: SourceServer, Kind: KindText, Fallback: &fallback}}
+	variables := []Variable{{Name: "a"}, {Name: "c"}, {Name: "d"}}
+	for i := range variables {
+		variables[i].Source, variables[i].Kind, variables[i].Fallback = SourceServer, KindText, &fallback
+	}
 	for content, want := range map[string]string{
-		`<!--{{a}}`: `<!--zq`, `<!--> {{a}}`: `<!--> zq`, `<IMG ALT='{{ a }}'>`: `<IMG ALT='zq'>`, `<img alt="1" alt="{{a}}">`: `<img alt="1" alt="zq">`,
+		`<!--{{a}}`: `<!--zq`, `<!--{{c}}>{{a}}`: `<!--x>zq`, `<!--{{c}}--><p>{{c}}</p>`: `<!--x--><p>x</p>`, `<p>{{c}}</p>`: `<p>b-</p>`, `<!--{{d}}-->`: `<!--Ada-Lu-->`, `<!--> {{a}}`: `<!--> zq`, `<IMG ALT='{{ a }}'>`: `<IMG ALT='zq'>`, `<img alt="1" alt="{{a}}">`: `<img alt="1" alt="zq">`,
 		`</p title="{{a}}">`: `</p title="x">`, `<?{{a}}>`: `<?x>`, `</ {{a}}>`: `</ x>`, `< {{a}}>`: `< zq>`, `<style>{{a}}`: `<style>x`, `<style></style>{{a}}`: `<style></style>zq`,
 		`<img data-alt="{{a}}">`: `<img data-alt="x">`, `<b title="a" {{a}}="b">`: `<b title="a" x="b">`, "\x01{{a}}\x01": "\x01zq\x01",
 	} {
-		if got := NewFiller(variables, map[string]any{"a": "zq"}, DefaultStyle).Fill(content, FormatHTML); got != want {
+		if got := NewFiller(variables, map[string]any{"a": "zq", "c": "b-", "d": "Ada-Lu"}, DefaultStyle).Fill(content, FormatHTML); got != want {
 			t.Errorf("%q: %q", content, got)
 		}
 	}

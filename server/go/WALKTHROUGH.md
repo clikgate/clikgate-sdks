@@ -1451,7 +1451,7 @@ Everything about a send request that needs no network: reading one, filling it, 
   filled content is read again after each value that was taken away, at most 20 times. Still not settled then: every text
   value counts as missing. In HTML two more things come first: a `<` or `&` that the team wrote right before a variable is
   escaped, so that no value finishes it, and a text that stands anywhere but between tags, in a comment or in a quoted `alt` or
-  `title` counts as missing.
+  `title` counts as missing, as does a value in a comment that could end it (`--`, or a `-` at one of its ends).
 - **`html.go`** reads HTML the way a mail program does, far enough to know which text a reader sees as one piece. The
   signing rules use it too.
 

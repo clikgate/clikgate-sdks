@@ -409,15 +409,21 @@ func (f *Filler) unbegun(content string) string {
 	return out.String()
 }
 
-// misplaced counts the marked variables of an HTML content, less those that stand where a customer's text may:
-// between the tags, in a comment, in a quoted alt or title. What is left over 0 stands elsewhere.
-type misplaced map[string]int
+// places counts how often each marked variable stands in some part of an HTML content.
+type places map[string]int
 
-func (m misplaced) count(marked string, by int) {
+func (m places) count(marked string, by int) {
 	parts := strings.Split(marked, mark)
 	for i := 1; i < len(parts); i += 2 {
 		m[parts[i]] += by
 	}
+}
+
+// endsComment reports whether a value could end the HTML comment it stands in, alone or with what is next to it: "-->",
+// "--!>", "<!-->" and "<!--->" end one. A ">" of the value's own is always "&gt;".
+func endsComment(value string) bool {
+	value = Written(value, FormatText)
+	return strings.Contains(value, "--") || strings.HasPrefix(value, "-") || strings.HasPrefix(value, "!") || strings.HasSuffix(value, "-")
 }
 
 // piece is what a reader sees between two spaces: texts and names by turns, the names at the odd places.
@@ -428,8 +434,8 @@ type piece struct {
 }
 
 // madeLinks are the names whose values make a link in this content, together or with the text next to them: "bad" and
-// ".com" in {{a}}{{b}}; and, in HTML, the texts that stand where only the team may write. Their fallbacks take their
-// place in all of it.
+// ".com" in {{a}}{{b}}; and, in HTML, the texts that stand where only the team may write, or could end a comment they
+// stand in. Their fallbacks take their place in all of it.
 func (f *Filler) madeLinks(content, format string) map[string]bool {
 	refused := map[string]bool{}
 	isGiven := func(name string) bool {
@@ -450,11 +456,21 @@ func (f *Filler) madeLinks(content, format string) map[string]bool {
 	}
 	if format == FormatHTML {
 		// The text between the tags. alt and title hold one value each or words of the team: each value was judged by itself
-		elsewhere := misplaced{}
+		// elsewhere is every place, less those where a customer's text may stand
+		elsewhere := places{}
 		elsewhere.count(marked, 1)
-		texts, _ := readHTML(marked, func(stretch string) { elsewhere.count(stretch, -1) })
+		commented := places{}
+		texts, _ := readHTML(marked, func(stretch string, comment bool) {
+			elsewhere.count(stretch, -1)
+			if comment {
+				commented.count(stretch, 1)
+			}
+		})
 		for _, name := range given {
-			if elsewhere[name] > 0 {
+			if refused[name] {
+				continue // it stands in the content more than once
+			}
+			if elsewhere[name] > 0 || commented[name] > 0 && endsComment(*f.value(name).text) {
 				refused[name] = true
 			}
 		}

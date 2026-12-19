@@ -132,15 +132,15 @@ func readAttributes(html string, at int, place func(name, quoted string), each f
 // one, which is always there.
 //
 //	texts, hrefs := ReadHTML(`<a href="https://shop.example">Shop</a>`) // [Shop] [https://shop.example]
-func ReadHTML(html string) (texts, hrefs []string) { return readHTML(html, func(string) {}) }
+func ReadHTML(html string) (texts, hrefs []string) { return readHTML(html, func(string, bool) {}) }
 
 // readHTML is ReadHTML that also gives every stretch of the document, as it is written, where a customer's text may
-// stand: the text between the tags, the comments, and each alt and title in quotes.
-func readHTML(html string, open func(stretch string)) (texts, hrefs []string) {
+// stand: the text between the tags, the comments (comment is true), and each alt and title in quotes of an opening tag.
+func readHTML(html string, open func(stretch string, comment bool)) (texts, hrefs []string) {
 	var body strings.Builder
 	for at := 0; at < len(html); {
 		tag := until(html, at, "<")
-		open(html[at:tag])
+		open(html[at:tag], false)
 		body.WriteString(readReferences(html[at:tag]))
 		if tag >= len(html) {
 			break
@@ -157,7 +157,7 @@ func readHTML(html string, open func(stretch string)) (texts, hrefs []string) {
 			} else {
 				at = len(html)
 			}
-			open(html[tag:at])
+			open(html[tag:at], true)
 			continue
 		}
 		closing := strings.HasPrefix(rest, "</")
@@ -178,7 +178,7 @@ func readHTML(html string, open func(stretch string)) (texts, hrefs []string) {
 		name := ASCIILower(html[nameAt:nameEnd])
 		place := func(attribute, quoted string) {
 			if !closing && (attribute == "alt" || attribute == "title") {
-				open(quoted)
+				open(quoted, false)
 			}
 		}
 		at = 1 + readAttributes(html, nameEnd, place, func(attribute, value string) {
