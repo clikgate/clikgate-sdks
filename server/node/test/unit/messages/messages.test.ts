@@ -302,6 +302,30 @@ test('a retry may be sent again by the same process; anything else is sent once'
   assert.equal(sends, 2);
 });
 
+test('one delivery to two processes at the same time is sent once, also when the start that won lost its answer', async () => {
+  const attempts = new Map<string, string>();
+  let calls = 0;
+  const api = fakeApi(never, (path, body) => {
+    if (!path.endsWith('/start')) return undefined;
+    calls += 1;
+    assert.match(body.attempt_id as string, /^[0-9a-f]{32}$/);
+    const first = attempts.get(path) ?? (body.attempt_id as string);
+    attempts.set(path, first);
+    if (first !== body.attempt_id) return { status: 409, json: { error: { type: 'conflict', code: 'already_started', message: 'x' } } };
+    return calls === 1 ? { status: 503 } : { status: 200, json: { id: 'srq_a', status: 'started' } };
+  });
+  let sends = 0;
+  const processes = [1, 2].map(() => {
+    const clikgate = client(api.fetchLike, { random: () => 0 });
+    clikgate.messages.onSend('sms', () => void (sends += 1));
+    return clikgate;
+  });
+  const event = { type: 'send_request.created', data: { object: { ...sms('srq_a'), lease_id: 'lease_1' } } };
+  const answers = await Promise.all(processes.map((one) => one.messages.handleEvent(event)));
+  assert.deepEqual(answers.map((answer) => answer.status).sort(), [200, 202]);
+  assert.equal(sends, 1);
+});
+
 test('a message prints its ID and channel only', async () => {
   const clikgate = client(fakeApi(never).fetchLike);
   let shown = '';

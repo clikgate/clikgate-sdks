@@ -246,6 +246,7 @@ async function runCase(c: RunnerCase): Promise<Record<string, unknown>> {
     return { language: 'node', construct_error: serialiseError(err), steps: [], sleeps_ms: sleeps, warnings, logs, on_error: onError };
   }
 
+  const closing: Clikgate[] = [];
   const steps: Array<Record<string, unknown>> = [];
   for (const step of c.steps) {
     const a = decode(step.args) as Record<string, unknown>;
@@ -273,6 +274,10 @@ async function runCase(c: RunnerCase): Promise<Record<string, unknown>> {
           break;
         case 'close':
           result = { value: await client.close((a.timeout_ms as number | undefined) ?? 10_000) };
+          break;
+        case 'new_process':
+          closing.push(client);
+          client = new Clikgate(options);
           break;
         case 'advance_clock':
           now += a.ms as number;
@@ -891,7 +896,7 @@ async function runCase(c: RunnerCase): Promise<Record<string, unknown>> {
           result = await client.messages.reportDelivery(a.reports as DeliveryReport[]);
           break;
         case 'messages.start':
-          result = await client.messages.start(a.id as string, a.lease_id as string);
+          result = await client.messages.start(a.id as string, a.lease_id as string, a.attempt_id as string | undefined);
           break;
         case 'messages.result':
           result = await client.messages.result(a.id as string, a.lease_id as string, { status: a.status, code: a.code, retryAfterSeconds: a.retry_after_seconds } as SendOutcome);
@@ -920,7 +925,7 @@ async function runCase(c: RunnerCase): Promise<Record<string, unknown>> {
     }
   }
   const outcome = { language: 'node', steps, sleeps_ms: sleeps, warnings, logs, on_error: onError };
-  (outcome as Record<string, unknown>).close = () => client.close(1000);
+  (outcome as Record<string, unknown>).close = () => Promise.all([...closing, client].map((one) => one.close(1000)));
   return outcome;
 }
 
@@ -934,7 +939,7 @@ async function main(): Promise<void> {
       if (filter && !c.id.includes(filter)) continue;
       const started = await control<RunnerCase>(base, '/start', { case_id: c.id });
       const outcome = await runCase(started);
-      const close = outcome.close as (() => Promise<boolean>) | undefined;
+      const close = outcome.close as (() => Promise<unknown>) | undefined;
       delete outcome.close;
       const verdict = await control<{ ok: boolean; failures: string[] }>(base, '/finish', { case_id: c.id, ...outcome });
       if (close) await close();

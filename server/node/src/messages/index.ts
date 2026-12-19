@@ -55,6 +55,9 @@ function number(options: MessagesOptions, name: 'valuesTimeout' | 'sendTimeout' 
   return value;
 }
 
+const ATTEMPT_ID = /^[0-9a-f]{32}$/;
+const newAttemptId = (): string => randomBytes(16).toString('hex');
+
 const cut = (text: string, max: number): string => (text.length <= max ? text : Array.from(text).slice(0, max).join(''));
 
 function requireChannel(channel: unknown): MessageChannel {
@@ -119,8 +122,9 @@ export class Messages {
       sendTimeoutMs: number(given, 'sendTimeout', 60_000, 600_000, false),
       rules: () => deps.rules(),
       start: async (id, leaseId) => {
+        // One fresh attempt_id for this handling, and the same one in the retries of this call: a lease is started by one attempt only.
         // The answer's status is all that counts here, so a body nobody can read doesn't undo a start
-        await this.#core.requester.send({ method: 'POST', path: `/v1/send-requests/${encodePathSegment(id)}/start`, body: { lease_id: leaseId } });
+        await this.#core.requester.send({ method: 'POST', path: `/v1/send-requests/${encodePathSegment(id)}/start`, body: { lease_id: leaseId, attempt_id: newAttemptId() } });
       },
     });
   }
@@ -421,9 +425,12 @@ export class Messages {
   /**
    * Says that a message is about to be sent. Only for an application that takes send requests in without this SDK's
    * connection or route: send nothing when this throws. A `ConflictError` means someone else has it.
+   * Each call is an attempt of its own, and a lease is started by one attempt only (`already_started`). To ask again after
+   * an answer that never came, give both calls the same `attemptId`: 32 lower-case hex digits you made at random.
    */
-  async start(id: string, leaseId: string, requestOptions: RequestOptions = {}): Promise<SendRequestState> {
-    const body = { lease_id: requireId(leaseId, 'lease_id') };
+  async start(id: string, leaseId: string, attemptId?: string | null, requestOptions: RequestOptions = {}): Promise<SendRequestState> {
+    if (attemptId != null && !(typeof attemptId === 'string' && ATTEMPT_ID.test(attemptId))) throw localError('invalid_argument', 'attemptId must be 32 lower-case hex digits.', 'attempt_id');
+    const body = { lease_id: requireId(leaseId, 'lease_id'), attempt_id: attemptId ?? newAttemptId() };
     const { data } = await this.#core.requester.request<SendRequestState>({ method: 'POST', path: `/v1/send-requests/${encodePathSegment(requireId(id))}/start`, body, ...requestOptions });
     return data;
   }
