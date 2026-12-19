@@ -175,7 +175,9 @@ See "Message signing" in [the Java SDK README](https://github.com/clikgate/clikg
 
 ## Messages your server sends
 
-A flow's email, SMS or push step can ask **your own server** to send. Clikgate says who (your customer ID), what and when; your variables are filled and your customer's address is found here, and neither goes to Clikgate. The API key needs the scope `messages:send`; a test key gets Test messages only.
+A flow's email and SMS steps ask **your own server** to send. Clikgate says who (your customer ID), what and when; your variables are filled and your customer's address is found here, and neither goes to Clikgate. The API key needs the scope `messages:send`; a test key gets Test messages only.
+
+**Push** can go two ways. Clikgate sends it, with the Apple and Firebase keys you upload (`clikgate.push()`); or your own server does, with a `SendFunction<PushMessage>` bean. Choose the second when you don't want Clikgate to hold your push keys.
 
 Your functions are beans. With a send function the application connects to Clikgate when it starts, with no controller and no open port, and when it stops it sends and answers the messages in hand first.
 
@@ -201,6 +203,9 @@ clikgate.messages.variables.first_name=The customer's first name
 clikgate.messages.mail.from=hello@shop.example
 # the sender's name, when the message has none of its own
 clikgate.messages.mail.from-name=Shop
+# neither the password nor an email goes to a server without TLS
+spring.mail.properties.mail.smtp.starttls.enable=true
+spring.mail.properties.mail.smtp.starttls.required=true
 # JavaMail waits for ever unless you say so (milliseconds)
 spring.mail.properties.mail.smtp.connectiontimeout=10000
 spring.mail.properties.mail.smtp.timeout=20000
@@ -209,7 +214,7 @@ spring.mail.properties.mail.smtp.writetimeout=20000
 
 An email is tried again only when it is certain that it wasn't taken: there was no connection to the SMTP server, or the server itself refused it for now. A connection lost on the way, and any other error, is `failed`. To send with another `JavaMailSender` than the application's own, declare a `ClikgateMailSender` bean yourself.
 
-**Any other provider, and SMS or push:** a bean of type `SendFunction<EmailMessage>`, `SendFunction<SmsMessage>` or `SendFunction<PushMessage>` (or `SendFunction<Message>` for all three). An email function of yours comes before `clikgate.messages.mail.from`.
+**SMS, and any other provider for email:** a bean of type `SendFunction<SmsMessage>` or `SendFunction<EmailMessage>`; for push from your own server, `SendFunction<PushMessage>` (`SendFunction<Message>` takes all three). An email function of yours comes before `clikgate.messages.mail.from`.
 
 ```java
 @Bean
