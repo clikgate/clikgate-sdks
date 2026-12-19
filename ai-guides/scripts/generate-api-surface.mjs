@@ -5,12 +5,18 @@
 //   node ai-guides/scripts/generate-api-surface.mjs --mobile <clikgate_mobile_sdk> [--web <clikgate.js>] [--check]
 //
 // Sources (public declarations only, comments stripped):
-//   Flutter  flutter/lib/src/{clikgate,referrals,models}.dart      React Native  react-native/src/*.ts
-//   Android  android/clikgate/src/main/java/com/clikgate/*.kt      iOS           ios/Sources/Clikgate/Public/*.swift
+//   Flutter  flutter/lib/src/{clikgate,referrals,models}.dart, engage/engage.dart
+//   React Native  react-native/src/*.ts, engage/ClikgateEngage.ts
+//   Android  android/clikgate/src/main/java/com/clikgate/*.kt, engage/*.kt
+//   iOS      ios/Sources/Clikgate/Public/*.swift, ios/Sources/ClikgateEngage/*.swift
 //   Node     server/node/dist/esm/*.d.ts (tsc's declaration output; run `npm run build` in server/node first)
 //   Go       server/go/*.go (the root package's exported functions, the Client's services and their methods)
 //   Web      the backend's web script, clikgate.js (optional: without --web the existing Web section is kept)
 // --check exits 1 when the file on disk differs (CI drift check).
+//
+// Nothing public is left out silently: the services are read from each client itself, and the generator stops with an
+// error when a service, or a function of the Node package's index, can't be listed. check.mjs looks again, from the
+// server SDKs' sources.
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -162,6 +168,12 @@ const TEST_SEAMS = /^(clock|random)\?:/;
 // How an object prints itself isn't API to call.
 const PRINTING = /^(\[inspect\.custom\]|toJSON)\(/;
 
+/** The list, or an error when it is empty: a service without methods here means the generator lost it. */
+const some = (list, what) => {
+  if (list.length === 0) throw new Error(`${what}: nothing found to list (has it moved? update generate-api-surface.mjs)`);
+  return list;
+};
+
 const block = (lang, lines) => '```' + lang + '\n' + lines.join('\n') + '\n```\n';
 
 // ---------- Flutter
@@ -177,6 +189,11 @@ function flutter() {
   const referrals = stripComments(read(base, 'lib/src/referrals.dart'));
   const refBody = bodyOf(referrals, /class ClikgateReferrals\b[^{]*\{/);
   const refs = members(refBody, 2, /^(?!const |final |static |_|@)[\w<>?]+[\w<>?, ]*\s+\w+\(/);
+  // ClikgateEngage and its parts (`final EngageShare share;`), each with its methods.
+  const engage = stripComments(read(base, 'lib/src/engage/engage.dart'));
+  const engageMethods = (name) =>
+    some(members(bodyOf(engage, new RegExp(`class ${name}\\b[^{]*\\{`)), 2, /^(?!const |final |static |return |_|@)[\w<>?]+[\w<>?, ]*\s+\w+\(/, { skipIf: (l) => /\b_\w+\(/.test(l) }), `Flutter ${name}`);
+  const engageParts = some([...bodyOf(engage, /class ClikgateEngage\b[^{]*\{/).matchAll(/^ {2}final (Engage\w+) ([a-z]\w*);/gm)], 'Flutter ClikgateEngage');
   const models = stripComments(read(base, 'lib/src/models.dart'));
   const fields = (name) => members(bodyOf(models, new RegExp(`class ${name}\\b[^{]*\\{`)), 2, /^final /).map((f) => '  ' + f + ';');
   return [
@@ -190,12 +207,19 @@ function flutter() {
       '}',
       '',
       'class ClikgateReferrals { // Clikgate.referrals',
-      ...refs.map((s) => '  ' + s + ';'),
+      ...some(refs, 'Flutter ClikgateReferrals').map((s) => '  ' + s + ';'),
       '}',
       '',
       'class ClikgateDeepLink {',
       ...fields('ClikgateDeepLink'),
       '}',
+      '',
+      "// import 'package:clikgate_flutter/engage.dart'; for apps without their own backend: final engage = ClikgateEngage();",
+      'class ClikgateEngage {',
+      ...engageParts.map((m) => `  final ${m[1]} ${m[2]};`),
+      ...engageMethods('ClikgateEngage').map((s) => '  ' + s + ';'),
+      '}',
+      ...engageParts.flatMap((m) => ['', `class ${m[1]} { // engage.${m[2]}`, ...engageMethods(m[1]).map((s) => '  ' + s + ';'), '}']),
     ]),
   ].join('\n');
 }
@@ -216,12 +240,20 @@ function reactNative() {
   const obj = bodyOf(src, /export const Clikgate\b[^=]*=\s*\{/);
   const methods = members(obj, 2, /^(async\s+)?\w+\s*[(<]/, { skipIf: (l) => /^(async\s+)?_/.test(l), equals: false }).map((s) => s.replace(/^async\s+/, ''));
   const refSrc = stripComments(read(base, 'src/referrals.ts'));
-  let refs = [];
-  try {
-    refs = members(bodyOf(refSrc, /export const referrals\b[^=]*=\s*\{/), 2, /^(async\s+)?\w+\s*[(<]/, { equals: false }).map((s) => s.replace(/^async\s+/, ''));
-  } catch {
-    refs = [];
-  }
+  const refs = some(members(bodyOf(refSrc, /export const referrals\b[^=]*=\s*\{/), 2, /^(async\s+)?\w+\s*[(<]/, { equals: false }).map((s) => s.replace(/^async\s+/, '')), 'React Native referrals');
+  // ClikgateEngage: its parts are objects of arrow functions (`link: (url: string, …): Promise<boolean> => …`).
+  const engage = bodyOf(stripComments(read(base, 'src/engage/ClikgateEngage.ts')), /export class ClikgateEngage\b[^{]*\{/);
+  const engageParts = some([...engage.matchAll(/^ {2}readonly (\w+) = \{/gm)], 'React Native ClikgateEngage').map((m) => {
+    const body = bodyOf(engage, new RegExp(`^ {2}readonly ${m[1]} = \\{`, 'm'));
+    const methods = [...body.matchAll(/^ {4}(\w+): (?:async )?\(/gm)].map((f) => {
+      const open = f.index + f[0].length - 1;
+      const close = closeOf(body, open);
+      const params = tidy(body.slice(open, close)).replace(/;\}/g, '}').replace(/(\w+): (\{[^]*\}) = \{\}/, '$1?: $2');
+      return `${f[1]}${params}${tidy(body.slice(close, body.indexOf('=>', close)))};`;
+    });
+    return [`  readonly ${m[1]}: {`, ...some(methods, `React Native ClikgateEngage.${m[1]}`).map((s) => '    ' + s), '  };'];
+  });
+  const engageMethods = members(engage, 2, /^\w+\(.*\{$/, { skipIf: (l) => l.startsWith('constructor') });
   const models = stripComments(read(base, 'src/models.ts'));
   const iface = (name) => {
     const body = bodyOf(models, new RegExp(`export interface ${name}\\b[^{]*\\{`));
@@ -241,6 +273,12 @@ function reactNative() {
       'const referrals: { // import { referrals } from \'@clikgate/react-native\'',
       ...refs.map((s) => '  ' + s + ';'),
       '};',
+      '',
+      '// for apps without their own backend: const engage = new ClikgateEngage();',
+      'class ClikgateEngage { // import { ClikgateEngage } from \'@clikgate/react-native\'',
+      ...engageParts.flat(),
+      ...engageMethods.map((s) => '  ' + s + ';'),
+      '}',
       '',
       ...iface('ClikgateConfig'),
       ...iface('GoalOptions'),
@@ -269,12 +307,13 @@ function android() {
   const obj = bodyOf(src, /public object Clikgate\b[^{]*\{/);
   const api = members(obj, 4, /^public (fun|val|var|suspend fun) /, { skipIf: internal }).map((s) => s.replace(/^public /, '').replace(/\s+get\(\)$/, ''));
   const refSrc = stripComments(read(pkg, 'ClikgateReferrals.kt'));
-  let refs = [];
-  try {
-    refs = members(bodyOf(refSrc, /public object ClikgateReferrals\b[^{]*\{/), 4, /^public (fun|suspend fun) /, { skipIf: internal }).map((s) => s.replace(/^public /, ''));
-  } catch {
-    refs = [];
-  }
+  const methodsOf = (source, name) =>
+    some(members(bodyOf(source, new RegExp(`public object ${name}\\b[^{]*\\{`)), 4, /^public (fun|suspend fun) /, { skipIf: internal }).map((s) => s.replace(/^public /, '')), `Android ${name}`);
+  const refs = methodsOf(refSrc, 'ClikgateReferrals');
+  // ClikgateEngage and its parts (`public val share: EngageShare = EngageShare`), each with its methods.
+  const engageDir = path.join(pkg, 'engage');
+  const engage = fs.readdirSync(engageDir).filter((f) => f.endsWith('.kt')).sort().map((f) => stripComments(read(engageDir, f))).join('\n');
+  const engageParts = some([...bodyOf(engage, /public object ClikgateEngage\b[^{]*\{/).matchAll(/^ {4}public val (\w+): (Engage\w+)/gm)], 'Android ClikgateEngage');
   const dataClass = (file, name) => {
     const s = stripComments(read(pkg, file));
     const m = new RegExp(`public data class ${name}\\b[^(]*\\(`).exec(s);
@@ -308,6 +347,13 @@ function android() {
       enumClass('Models.kt', 'GoalKind'),
       'class Provider { companion object { val PAYSTACK: Provider; val FLUTTERWAVE: Provider; …; fun fromString(value: String): Provider? } } // every gateway, generated',
       dataClass('Models.kt', 'ClikgateDeepLink'),
+      '',
+      '// import com.clikgate.engage.ClikgateEngage: for apps without their own backend',
+      'object ClikgateEngage {',
+      ...engageParts.map((m) => `    val ${m[1]}: ${m[2]}`),
+      ...methodsOf(engage, 'ClikgateEngage').map((s) => '    ' + s),
+      '}',
+      ...engageParts.flatMap((m) => ['', `object ${m[2]} { // ClikgateEngage.${m[1]}`, ...methodsOf(engage, m[2]).map((s) => '    ' + s), '}']),
     ]),
   ].join('\n');
 }
@@ -331,6 +377,14 @@ function ios() {
   const optionsSrc = stripComments(read(pub, 'ClikgateOptions.swift'));
   const optBody = bodyOf(optionsSrc, /public struct ClikgateOptions\b[^{]*\{/);
   const init = members(optBody, 4, /^public init\(/).map((s) => s.replace(/^public /, ''));
+  // A type's methods, with those of its extensions.
+  const methodsOf = (source, name) =>
+    some([...source.matchAll(new RegExp(`^(?:public (?:final class|enum)|(?:public )?extension) ${name}\\b[^{]*\\{`, 'gm'))].flatMap((m) => members(source.slice(m.index + m[0].length, closeOf(source, m.index + m[0].length - 1) - 1), 4, /^(@objc\s+)?public (static )?func /, { skipIf: skip })).map((s) => s.replace(/^@objc\s+/, '').replace(/^public /, '')), `iOS ${name}`);
+  const refs = methodsOf(stripComments(read(pub, 'ClikgateReferrals.swift')), 'ClikgateReferrals');
+  // ClikgateEngage and its parts (`public static let share = ClikgateEngageShare()`), each with its methods.
+  const engageDir = path.join(base, 'Sources/ClikgateEngage');
+  const engage = fs.readdirSync(engageDir).filter((f) => f.endsWith('.swift')).sort().map((f) => stripComments(read(engageDir, f))).join('\n');
+  const engageParts = some([...bodyOf(engage, /public enum ClikgateEngage\b[^{]*\{/).matchAll(/^ {4}public static let (\w+) = (ClikgateEngage\w+)\(/gm)], 'iOS ClikgateEngage');
   return [
     `### iOS: pod \`Clikgate\` / Swift package \`clikgate-ios-sdk\` ${version}`,
     '',
@@ -348,6 +402,17 @@ function ios() {
       'struct ClikgateDeepLinkResult {',
       ...structFields('ClikgateModels.swift', 'ClikgateDeepLinkResult'),
       '}',
+      '',
+      'final class ClikgateReferrals { // Clikgate.shared.referrals',
+      ...refs.map((s) => '    ' + s),
+      '}',
+      '',
+      '// import ClikgateEngage (Swift package) or Clikgate (pod): for apps without their own backend',
+      'enum ClikgateEngage {',
+      ...engageParts.map((m) => `    static let ${m[1]}: ${m[2]}`),
+      ...methodsOf(engage, 'ClikgateEngage').map((s) => '    ' + s),
+      '}',
+      ...engageParts.flatMap((m) => ['', `final class ${m[2]} { // ClikgateEngage.${m[1]}`, ...methodsOf(engage, m[2]).map((s) => '    ' + s), '}']),
     ]),
   ].join('\n');
 }
@@ -365,6 +430,29 @@ function node() {
       .map((m) => tidy(m))
       .filter((m) => m && !/^(private|#|protected)\b/.test(m) && !m.startsWith('_') && !TEST_SEAMS.test(m) && !PRINTING.test(m));
   };
+  // Every service of the client, from its own `readonly name: Type;` fields, and the file each class is declared in.
+  const walk = (dir) => fs.readdirSync(path.join(dist, dir), { withFileTypes: true }).flatMap((e) => {
+    const f = path.join(dir, e.name);
+    return e.isDirectory() ? (f === 'generated' ? [] : walk(f)) : f.endsWith('.d.ts') ? [f] : [];
+  });
+  const files = walk('').sort();
+  const fileOf = (name) => {
+    const file = files.find((f) => new RegExp(`^export declare class ${name}\\b`, 'm').test(dts(f)));
+    if (!file) throw new Error(`server/node: no declaration of class ${name}`);
+    return file;
+  };
+  const fields = splitTop(bodyOf(dts('client.d.ts'), /export declare class Clikgate\b[^{]*\{/)).map(tidy).map((m) => /^readonly (\w+): (.+)$/.exec(m)).filter(Boolean);
+  // Not classes of their own: `mode` is a value, `api` the generated layer and `webhooks` has its own line below.
+  const elsewhere = new Set(['mode', 'api', 'webhooks']);
+  const services = some(fields.filter((m) => !elsewhere.has(m[1])), 'server/node Clikgate').map(([, name, type]) => {
+    if (!/^[A-Z]\w*$/.test(type)) throw new Error(`server/node: the service ${name} isn't a class (${type}): list it in generate-api-surface.mjs`);
+    const file = fileOf(type);
+    some(classMembers(file, type).filter((m) => m.includes('(')), `server/node ${type}`);
+    return [type, file, name];
+  });
+  // The parameters most apps need, under their service.
+  const params = { Goals: ['goals.d.ts', 'GoalOptions'], Payments: ['payments.d.ts', 'PaymentConfirmParams'] };
+  const groups = some([...bodyOf(stripComments(read(dist, 'generated', 'index.d.ts')), /export declare class ApiClient\b[^{]*\{/).matchAll(/readonly (\w+): \w+Api;/g)].map((m) => m[1]), 'server/node ApiClient');
   const section = (title, file, name, kw, note) => [`${title} {${note ? ' // ' + note : ''}`, ...classMembers(file, name, kw).map((m) => '  ' + m + ';'), '}', ''];
   const exports = (file) =>
     [...dts(file).matchAll(/export (?:declare )?(?:const|function) (\w+)/g)].map((m) => m[1]);
@@ -382,18 +470,24 @@ function node() {
     block('ts', [
       ...section('class Clikgate', 'client.d.ts', 'Clikgate'),
       ...section('interface ClikgateOptions', 'client.d.ts', 'ClikgateOptions', 'interface'),
-      ...section('class Goals', 'goals.d.ts', 'Goals', 'class', 'clikgate.goals'),
-      ...section('interface GoalOptions', 'goals.d.ts', 'GoalOptions', 'interface'),
-      ...section('class ClickIds', 'click-ids.d.ts', 'ClickIds', 'class', 'clikgate.clickIds'),
-      ...section('class Links', 'resources.d.ts', 'Links', 'class', 'clikgate.links'),
-      ...section('class Conversions', 'resources.d.ts', 'Conversions', 'class', 'clikgate.conversions'),
-      ...section('class Payments', 'payments.d.ts', 'Payments', 'class', 'clikgate.payments'),
-      ...section('interface PaymentConfirmParams', 'payments.d.ts', 'PaymentConfirmParams', 'interface'),
-      ...section('class Messages', 'messages/index.d.ts', 'Messages', 'class', 'clikgate.messages'),
+      ...services.flatMap(([type, file, name]) => [
+        ...section(`class ${type}`, file, type, 'class', `clikgate.${name}`),
+        ...(params[type] ? section(`interface ${params[type][1]}`, params[type][0], params[type][1], 'interface') : []),
+      ]),
       ...nodeOutcome(dts('messages/outcomes.d.ts')),
     ]).trimEnd(),
     '',
-    'Webhooks: `webhooks.verify(rawBody, signatureHeader, secret, { tolerance? })` and `webhooks.verifyAny(rawBody, signatureHeader, secrets[], { tolerance? })`. No client or API key is needed.',
+    'Webhooks: `webhooks.verify(rawBody, signatureHeader, secret, { tolerance? })` and `webhooks.verifyAny(rawBody, signatureHeader, secrets[], { tolerance? })`. No client or API key is needed. Both return a `WebhookEvent`: `id`, `type` (compare it with `EventType`, for example `EventType.ReferralQualified`), `data`, and typed accessors that give `null` for an event of another family:',
+    '',
+    block('ts', section('interface WebhookEvent', 'types.d.ts', 'WebhookEventAccessors', 'interface').slice(0, -1)).trimEnd(),
+    '',
+    'Also exported by `@clikgate/node`:',
+    '',
+    block('ts', nodeFunctions(dts, services.map((s) => s[0]))).trimEnd(),
+    '',
+    'Parameter and result types are exported too (for example `FlowReportParams`, `FlowResults`); your editor shows their fields. Lists (`list(…)`, `members(…)`) return a `PageIterator`: use `for await`, or `.toArray(max?)`.',
+    '',
+    `Every other API-key operation is a generated method, \`clikgate.api.<group>.<operation>(…)\`. Prefer the services above when they have what you need. Groups: ${groups.map((g) => '`' + g + '`').join(', ')}.`,
     '',
     'Provider connectors, ready-made send functions for `messages.onSend` (the options are in the SDK\'s README):',
     '',
@@ -402,6 +496,34 @@ function node() {
     nodeEnums(),
     '',
   ].join('\n');
+}
+
+// What the package's index exports besides the client and its services: functions, helper objects, constants, errors.
+// Every exported value must be listed: one that can't be found is an error.
+function nodeFunctions(dts, serviceNames) {
+  const index = dts('index.d.ts');
+  // Shown in their own place in the section.
+  const shown = new Set(['Clikgate', 'webhooks', 'outcome', 'EventType', ...serviceNames]);
+  const enums = new Set([...read(repo, 'server', 'node', 'src', 'enums.ts').matchAll(/export const (\w+) = \{/g)].map((m) => m[1]));
+  const functions = [];
+  const constants = [];
+  const errors = [];
+  for (const m of index.matchAll(/export \{([^}]*)\} from '\.\/([^']+)\.js';/g)) {
+    const src = dts(`${m[2]}.d.ts`);
+    for (const item of m[1].split(',').map((s) => s.trim()).filter((s) => s && !s.startsWith('type '))) {
+      const [, name, alias] = /^(\w+)(?: as (\w+))?$/.exec(item) ?? [];
+      const as = alias ?? name;
+      if (shown.has(as) || enums.has(as)) continue;
+      const declares = (kind) => new RegExp(`^export declare ${kind} ${name}\\b`, 'm').test(src);
+      if (declares('function')) functions.push(...[...src.matchAll(new RegExp(`^export declare function ${name}\\b`, 'gm'))].map((f) => splitTop(src.slice(f.index))[0]).map((s) => tidy(s).replace('export declare ', '').replace(`function ${name}`, `function ${as}`) + ';'));
+      else if (declares('class')) errors.push(as);
+      else if (declares('const')) constants.push(as);
+      else throw new Error(`server/node: the index exports ${as}, but ${m[2]}.d.ts doesn't declare it: update generate-api-surface.mjs`);
+    }
+  }
+  const notErrors = errors.filter((e) => !/Error$/.test(e));
+  if (notErrors.length) throw new Error(`server/node: exported classes that aren't listed: ${notErrors.join(', ')}`);
+  return [...some(functions, 'server/node functions'), '', `// errors: ${some(errors, 'server/node errors').join(', ')}`, `// values: ${constants.join(', ')}`];
 }
 
 // `outcome`: what a send function returns.
@@ -431,6 +553,9 @@ function nodeEnums() {
 }
 
 // ---------- Go
+
+/** Used by the client itself to set signing up and stop it: not for an app to call. */
+const SIGNING_WIRING = new Set(['Start', 'Join', 'Stop', 'RefusedContent', 'LinkRules', 'New', 'Off']);
 
 function goSdk() {
   const dir = path.join(repo, 'server', 'go');
@@ -466,9 +591,16 @@ function goSdk() {
   };
   const fields = structFields('Client');
   const services = fields.map((f) => /^(\w+) \*(\w+Service)$/.exec(f)).filter(Boolean);
+  // The two fields from other packages are listed below; any other kind of field would be lost, so it is an error.
+  const others = fields.filter((f) => !/^\w+ \*\w+Service$/.test(f) && !['API *api.Client', 'Signing *signing.Signing'].includes(f));
+  if (others.length) throw new Error(`server/go: Client fields that aren't listed: ${others.join(', ')}`);
+  const signingSrc = fs.readdirSync(path.join(dir, 'signing')).filter((f) => f.endsWith('.go') && !f.endsWith('_test.go')).sort().map((f) => stripComments(read(dir, 'signing', f))).join('\n');
+  const signingMethods = some([...signingSrc.matchAll(/^func \(\w+ \*Signing\) ([A-Z]\w*.*)$/gm)].map((m) => signature(m[1])).filter((f) => !hooks.has(/^(\w+)/.exec(f)[1]) && !SIGNING_WIRING.has(/^(\w+)/.exec(f)[1])), 'server/go Signing');
+  const signingFuncs = [...signingSrc.matchAll(/^func ([A-Z]\w*\(.*)$/gm)].map((m) => signature('func ' + m[1])).filter((f) => !SIGNING_WIRING.has(/^func (\w+)/.exec(f)[1]));
+  const groups = some([...(/^type Client struct \{\n([\s\S]*?)^\}/m.exec(fs.readdirSync(path.join(dir, 'api')).filter((f) => f.endsWith('.go') && !f.endsWith('_test.go')).map((f) => stripComments(read(dir, 'api', f))).join('\n'))?.[1] ?? '').matchAll(/^\s*([A-Z]\w*) \*\w+API$/gm)].map((m) => m[1]), 'server/go api.Client');
   if (services.length === 0) throw new Error('server/go: Client has no services');
   const struct = (name, list) => [`type ${name} struct {`, ...list.map((l) => '  ' + l), '}', ''];
-  const methods = (type, note) => [`// ${note}`, ...methodsOf(type).map((m) => `func (*${type}) ${m}`), ''];
+  const methods = (type, note) => [`// ${note}`, ...some(methodsOf(type), `server/go ${type}`).map((m) => `func (*${type}) ${m}`), ''];
   return [
     `### Go: \`github.com/clikgate/clikgate-go\` ${version}`,
     '',
@@ -478,15 +610,28 @@ function goSdk() {
       ...struct('Client', fields),
       ...methods('Client', 'client'),
       ...services.flatMap((m) => methods(m[2], 'client.' + m[1])),
+      '// client.Signing (github.com/clikgate/clikgate-go/signing)',
+      ...signingMethods.map((m) => `func (*Signing) ${m}`),
+      '',
+      ...methods('WebhookEvent', 'a verified webhook event; each accessor gives nil for an event of another family'),
+      ...methods('Error', 'an API error (errors.As)'),
+      '// a list: call Next, then Current; check Err at the end',
+      ...some([...src.matchAll(/^func \(\w+ \*Iter\[T\]\) ([A-Z]\w*.*)$/gm)].map((m) => signature(m[1])), 'server/go Iter').map((m) => `func (*Iter[T]) ${m}`),
+      '',
       ...struct('GoalOptions', structFields('GoalOptions')),
       '// package clikgate',
       ...funcs,
+      '',
+      '// package signing (github.com/clikgate/clikgate-go/signing)',
+      ...signingFuncs,
       '',
       '// package connectors (github.com/clikgate/clikgate-go/connectors): ready-made send functions for client.Messages.OnSend',
       ...connectors,
     ]).trimEnd(),
     '',
     goEnums(src),
+    '',
+    `Every other API-key operation is a generated method, \`client.API.<Group>.<Operation>(ctx, …)\`. Prefer the services above when they have what you need. Groups: ${groups.map((g) => '`' + g + '`').join(', ')}.`,
     '',
   ].join('\n');
 }
@@ -515,25 +660,29 @@ function webScript(existing) {
   const fns = [...src.matchAll(/api\.(\w+)\s*=\s*function\s*\(([^)]*)\)/g)].map((m) => `Clikgate.${m[1]}(${m[2].trim()})`);
   // namespaced methods: `api.share = { mount: function (element, o) ...`
   for (const m of src.matchAll(/api\.(\w+)\s*=\s*\{\s*(\w+):\s*function\s*\(([^)]*)\)/g)) fns.push(`Clikgate.${m[1]}.${m[2]}(${m[3].trim()})`);
-  const attrs = [...src.matchAll(/attr\("(data-[\w-]+)",\s*(?:"([^"]*)"|'([^']*)'|[^)]*)\)/g)].map((m) => {
+  const attrs = [...src.matchAll(/attr\("(data-[\w-]+)"(?:\)|,\s*(?:"([^"]*)"|'([^']*)'|[^)]*)\))/g)].map((m) => {
     const def = m[2] ?? m[3];
     return def ? `\`${m[1]}\` (default \`${def}\`)` : `\`${m[1]}\``;
   });
   // constant objects on the api (GoalStatus, Provider): `Name: CONST_NAME,` inside `var api = {`
   const apiObj = /var api = \{([\s\S]*?)\n  \};/.exec(src)?.[1] ?? '';
   const consts = [...apiObj.matchAll(/^\s*([A-Z]\w*): ([A-Z_]+),/gm)].map((m) => {
-    const body = new RegExp(`var ${m[2]} = \\{([^}]*)\\}`).exec(src)?.[1] ?? '';
-    const keys = [...body.matchAll(/(\w+):/g)].map((k) => k[1]);
+    const values = new RegExp(`var ${m[2]} = enumOf\\("([^"]+)"\\)`).exec(src)?.[1];
+    if (!values) throw new Error(`web script: no values of ${m[2]}`);
+    const keys = values.split(' ').map((k) => k.toUpperCase());
     const shown = keys.length > 6 ? [...keys.slice(0, 3), '…', keys[keys.length - 1]] : keys;
     return `\`Clikgate.${m[1]}\` (${shown.map((k) => (k === '…' ? k : `\`${k}\``)).join(', ')})`;
   });
+  some(fns, 'web script');
+  const unlisted = [...apiObj.matchAll(/^\s*([a-z]\w*):/gm)].map((m) => m[1]).filter((n) => !fns.some((f) => new RegExp(`^Clikgate\\.${n}[.(]`).test(f)));
+  if (unlisted.length) throw new Error(`web script: functions that aren't listed: ${unlisted.join(', ')}`);
   return [
     '### Web script: `https://sdk.clikgate.com/v1/static/clikgate.js`',
     '',
     'Script tag attributes: ' + [...new Set(attrs)].join(', ') + '.',
     '',
     block('js', [...new Set(fns)].sort()),
-    ...(consts.length ? ['', `Constants: ${consts.join('; ')}. \`Clikgate.goal(key, {reference, provider, value, currency, isFirst})\` returns a promise of \`{status, reason}\`.`] : []),
+    ...(consts.length ? ['', `Constants: ${consts.join('; ')}. \`Clikgate.goal(key, {reference, provider, value, currency, isFirst})\` returns a promise of \`{status, reason}\`.`, ''] : []),
   ].join('\n');
 }
 
@@ -545,7 +694,9 @@ const doc = [
   '',
   '<!-- Generated by ai-guides/scripts/generate-api-surface.mjs from the SDK sources. Do not edit by hand. -->',
   '',
-  'These are **all** the public methods. If something isn\'t listed here, it doesn\'t exist: don\'t call it.',
+  'These are **all** the public methods of these SDKs. If something isn\'t listed here, it doesn\'t exist: don\'t call it.',
+  'The separate in-app message add-ons of the mobile SDKs are the one exception: what to use from them is in each platform\'s guide.',
+  'This file is long: search it for your SDK\'s heading, then for the class or service you need.',
   'Signatures are shown in each language\'s own syntax, with comments and bodies removed.',
   '',
   '## Mobile',

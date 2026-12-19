@@ -8,6 +8,9 @@
 //  5. Every doctor check ID mentioned exists in the CLI source, and the doctor JSON sample uses only
 //     fields from <cli>/schema/doctor-report.schema.json.
 //  6. Safety: no real-looking keys, no old domains, IDFA mentioned only to forbid it.
+//  7. Nothing public is missing: every service of the Node and Go clients, and every value the Node package
+//     exports, is in api-surface.md, and every service is in the README of each server SDK. Read from the SDKs'
+//     sources (not from generate-api-surface.mjs), so a service the generator lost is found too.
 // Usage: node ai-guides/scripts/check.mjs [--cli <path to cli.cjs>]
 //
 // <cli> is the setup command's folder, which lives in the clikgate_mobile_sdk repository (cli/): set
@@ -197,6 +200,55 @@ for (const [file, src] of Object.entries(text)) {
     if (/\bguarantee|never blocked|100% safe/i.test(line)) fail(file, `${where}: banned claim`);
     if (/\b\d+\s*(seconds?|minutes?)\b.*\bset ?up\b|\bset ?up\b.*\b\d+\s*minutes?\b/i.test(line)) fail(file, `${where}: no setup time claims`);
   });
+}
+
+// ---------- 7. Nothing public is missing
+{
+  const server = path.join(repo, 'server');
+  const source = (...p) => fs.readFileSync(path.join(server, ...p), 'utf8');
+  const surfaceFile = path.join(skillDir, 'references', 'api-surface.md');
+  const section = (title) => new RegExp(`^### ${title}[\\s\\S]*?(?=^### |(?![\\s\\S]))`, 'm').exec(text[surfaceFile] ?? '')?.[0] ?? '';
+  const has = (s, word) => new RegExp(`(^|[^\\w.])${word}(?!\\w)`, 'm').test(s);
+  const regenerate = 'run generate-api-surface.mjs';
+
+  const node = section('Node\\.js');
+  const clientClass = /^export class Clikgate \{\n([\s\S]*?)\n {2}constructor\(/m.exec(source('node', 'src', 'client.ts'))?.[1] ?? '';
+  const nodeServices = [...clientClass.matchAll(/^ {2}readonly (\w+): ([A-Z]\w*);/gm)].filter((m) => m[1] !== 'api');
+  if (nodeServices.length < 20) fail(surfaceFile, `only ${nodeServices.length} services found in server/node/src/client.ts: update check.mjs`);
+  for (const [, name, type] of nodeServices) {
+    if (!new RegExp(`^class ${type} \\{ // clikgate\\.${name}\\n(?: {2}.*\\n)*? {2}\\w+\\(`, 'm').test(node)) fail(surfaceFile, `the Node service ${name} (${type}) is missing: ${regenerate}`);
+  }
+  const index = source('node', 'src', 'index.ts').replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, '');
+  for (const m of index.matchAll(/export \{([^}]*)\}/g)) {
+    for (const item of m[1].split(',').map((s) => s.trim()).filter((s) => s && !s.startsWith('type '))) {
+      const name = item.split(/\s+as\s+/).pop();
+      if (!has(node, name)) fail(surfaceFile, `${name}, exported by @clikgate/node, is missing: ${regenerate}`);
+    }
+  }
+
+  const go = section('Go:');
+  const goServices = [...(/^type Client struct \{\n([\s\S]*?)^\}/m.exec(source('go', 'client.go'))?.[1] ?? '').matchAll(/^\t([A-Z]\w*) +\*/gm)].map((m) => m[1]).filter((n) => n !== 'API');
+  if (goServices.length < 20) fail(surfaceFile, `only ${goServices.length} services found in server/go/client.go: update check.mjs`);
+  for (const name of goServices) {
+    if (!new RegExp(`^// client\\.${name}\\b.*\\nfunc `, 'm').test(go)) fail(surfaceFile, `the Go service ${name} is missing: ${regenerate}`);
+  }
+
+  // The READMEs, where an assistant reads the other languages: every service is used or named with a method.
+  const pascal = (n) => n[0].toUpperCase() + n.slice(1);
+  const spellings = {
+    node: (n) => `${n}\\.`,
+    python: (n) => `${n.replace(/[A-Z]/g, (c) => '_' + c.toLowerCase())}\\.`,
+    php: (n) => `${n}(\\(\\))?->`,
+    java: (n) => `${n}\\(\\)\\s*\\.`,
+    dotnet: (n) => `${pascal(n)}\\.`,
+    go: (n) => `${n === 'clickIds' ? 'ClickIDs' : pascal(n)}\\.`,
+  };
+  for (const [dir, spell] of Object.entries(spellings)) {
+    const readme = source(dir, 'README.md');
+    for (const [, name] of nodeServices) {
+      if (!new RegExp(`\\b${spell(name)}[A-Za-z]`).test(readme)) fail(path.join(server, dir, 'README.md'), `the service ${name} isn't mentioned`);
+    }
+  }
 }
 
 if (errors.length) {

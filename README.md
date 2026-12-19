@@ -50,7 +50,8 @@ The six SDK workflows run on Linux and Windows with the conformance suite, and e
     - links and versions;
     - every `npx @clikgate/setup` command against the CLI's `--help`;
     - the doctor check IDs and JSON fields;
-    - safety rules.
+    - safety rules;
+    - nothing public is missing: every service of the Node and Go clients and every value `@clikgate/node` exports is in `api-surface.md`, and every service is in each server SDK's README.
 
     It reads the setup command from `CLIKGATE_CLI_DIR` (default `../clikgate_mobile_sdk/cli`) and needs its build, `dist/cli.cjs` (`cd ../clikgate_mobile_sdk/cli && npm ci && npm run build`).
   - `node ai-guides/scripts/generate-api-surface.mjs --mobile ../clikgate_mobile_sdk [--web <path to the web script, clikgate.js>] [--check]` regenerates `api-surface.md` from the SDK sources. It needs `server/node/dist`.

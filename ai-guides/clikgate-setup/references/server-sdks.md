@@ -142,6 +142,7 @@ await clikgate.flows.removePeople(flowId, [user.id]);         // removeEveryone(
 for await (const flow of clikgate.flows.list({ q: 'welcome', status: 'live' })) console.log(flow.name, flow.people_in_flow_text);
 const results = await clikgate.flows.results(flowId, { from: '2026-12-01', to: '2026-12-16' }); // totals, reasons, trend, lift
 const map = await clikgate.flows.performance(flowId);         // the flow map: people per step and per arrow
+const one = await clikgate.flows.abTests(flowId, { versionId: 'flv_…' }); // every report also takes one version of the flow
 const csv = await clikgate.flows.export(flowId, { report: 'steps' });
 const site = await clikgate.websiteMessages.results(messageId);
 await clikgate.discountCodeLists.addCodes(listId, ['XMAS-7Q2A', 'XMAS-9KD3']);
