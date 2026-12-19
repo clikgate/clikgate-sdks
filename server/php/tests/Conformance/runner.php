@@ -830,7 +830,7 @@ function runCase(string $base, array $c): array
                 'messages.get_opt_outs' => $client->messages->getOptOuts((string) ($a['customer_id'] ?? '')),
                 'messages.report_delivery' => $client->messages->reportDelivery($a['reports']),
                 'messages.start' => $client->messages->start((string) ($a['id'] ?? ''), (string) ($a['lease_id'] ?? ''), $a['attempt_id'] ?? null),
-                'messages.result' => $client->messages->result((string) ($a['id'] ?? ''), (string) ($a['lease_id'] ?? ''), new \Clikgate\Messages\SendOutcome((string) ($a['status'] ?? ''), $a['code'] ?? null, $a['retry_after_seconds'] ?? null)),
+                'messages.result' => $client->messages->result((string) ($a['id'] ?? ''), (string) ($a['lease_id'] ?? ''), new \Clikgate\Messages\SendOutcome((string) ($a['status'] ?? ''), $a['code'] ?? null, $a['retry_after_seconds'] ?? null), $a['attempt_id'] ?? null),
                 'messages.poll' => (static function () use ($client, $a): stdClass {
                     $seen = messagesApp($client, $a);
                     messagesWorker($client)->pollOnce();

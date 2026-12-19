@@ -463,7 +463,7 @@ final class Messages
             $this->sendResult((string) SendRequest::idOf($request), $leaseId, $attemptId, $handled->outcome);
         }
 
-        return MessagesRoute::json($handled->outcome);
+        return MessagesRoute::json($handled->outcome + ['attempt_id' => $attemptId]);
     }
 
     // FILL
@@ -547,7 +547,7 @@ final class Messages
     /** @param array<string, mixed> $requestOptions */
     private function oneOptOut(#[\SensitiveParameter] string $customerId, string $channel, bool $optedOut, \DateTimeInterface|string|null $at, array $requestOptions): void
     {
-        $result = $this->postOptOuts([$this->optOutWire(['customerId' => $customerId, 'channel' => $channel, 'optedOut' => $optedOut, 'at' => $at])], $requestOptions);
+        $result = $this->postOptOuts([self::optOutWire(['customerId' => $customerId, 'channel' => $channel, 'optedOut' => $optedOut, 'at' => $at], $this->core->requester->nowMs())], $requestOptions);
         if ([] !== $result->rejected) {
             $code = self::shownCode($result->rejected[0]['code']);
             throw new InvalidRequestException(\sprintf('Clikgate refused the %s (%s).', $optedOut ? 'opt-out' : 'opt-in', $code), $code);
@@ -567,7 +567,9 @@ final class Messages
      */
     public function reportOptOuts(#[\SensitiveParameter] array $optOuts, array $requestOptions = []): MessageReportResult
     {
-        return $this->postOptOuts(self::items($optOuts, 'opt_outs', $this->optOutWire(...)), $requestOptions);
+        $now = $this->core->requester->nowMs();
+
+        return $this->postOptOuts(self::items($optOuts, 'opt_outs', static fn(array $item): array => self::optOutWire($item, $now)), $requestOptions);
     }
 
     /**
@@ -626,13 +628,15 @@ final class Messages
         self::text($id, 'id', 'id');
         self::text($leaseId, 'lease_id', 'leaseId');
 
-        return $this->state(self::call($id, 'start', ['lease_id' => $leaseId, 'attempt_id' => self::requireAttempt($attemptId ?? self::attemptId())]), $requestOptions);
+        $attemptId = self::requireAttempt($attemptId ?? self::attemptId());
+
+        return $this->state(self::call($id, 'start', ['lease_id' => $leaseId, 'attempt_id' => $attemptId]), $requestOptions, ['attempt_id' => $attemptId]);
     }
 
     /**
-     * Says what became of a message; the counterpart of {@see start()}.
+     * Says what became of a message; the counterpart of {@see start()}. A `ConflictException` is final: don't call it again.
      *
-     * @param string|null          $attemptId      the one you gave {@see start()}
+     * @param string|null          $attemptId      the `attemptId` of {@see start()}'s answer: without it Clikgate refuses a `retry` of a message that was started
      * @param array<string, mixed> $requestOptions
      */
     public function result(string $id, #[\SensitiveParameter] string $leaseId, SendOutcome $outcome, ?string $attemptId = null, array $requestOptions = []): SendRequestState
@@ -653,12 +657,15 @@ final class Messages
         return $attemptId;
     }
 
-    /** @param array<string, mixed> $requestOptions */
-    private function state(ApiRequest $request, array $requestOptions): SendRequestState
+    /**
+     * @param array<string, mixed>  $requestOptions
+     * @param array<string, string> $sent           what the answer is to say about the call
+     */
+    private function state(ApiRequest $request, array $requestOptions, array $sent = []): SendRequestState
     {
         [, $data] = $this->core->requester->request($request->withOptions($requestOptions));
 
-        return new SendRequestState(Links::arr($data));
+        return new SendRequestState($sent + Links::arr($data));
     }
 
     /**
@@ -721,14 +728,14 @@ final class Messages
      *
      * @return array<string, mixed>
      */
-    private function optOutWire(#[\SensitiveParameter] array $item): array
+    private static function optOutWire(#[\SensitiveParameter] array $item, int $nowMs): array
     {
         $optedOut = $item['optedOut'] ?? true;
         if (!\is_bool($optedOut)) {
             throw ErrorMapper::local('invalid_argument', 'optedOut must be true or false.', 'opted_out');
         }
 
-        return ['customer_id' => self::text($item['customerId'] ?? null, 'customer_id', 'customerId'), 'channel' => self::requireChannel($item['channel'] ?? null), 'opted_out' => $optedOut, 'at' => Installations::timeWire($item['at'] ?? null, $this->core->requester->nowMs(), 'at')];
+        return ['customer_id' => self::text($item['customerId'] ?? null, 'customer_id', 'customerId'), 'channel' => self::requireChannel($item['channel'] ?? null), 'opted_out' => $optedOut, 'at' => Installations::timeWire($item['at'] ?? null, $nowMs, 'at')];
     }
 
     /**

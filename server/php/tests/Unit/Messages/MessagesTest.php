@@ -29,8 +29,25 @@ final class MessagesTest extends TestCase
     private static function answer(Messages $messages, string $id, array $extra = []): array
     {
         $answer = $messages->handleEvent(Api::event($id, $extra));
-        $body = '' === $answer->body ? [] : json_decode($answer->body, true);
+
+        return self::withoutAttempt($answer->body);
+    }
+
+    /**
+     * An answer's JSON, whose `attempt_id` is there and is taken out: it is another one each time.
+     *
+     * @return array<mixed, mixed>
+     */
+    private static function withoutAttempt(string $json): array
+    {
+        if ('' === $json) {
+            return [];
+        }
+        $body = json_decode($json, true);
         self::assertIsArray($body);
+        self::assertIsString($body['attempt_id'] ?? null);
+        self::assertMatchesRegularExpression('/\A[0-9a-f]{32}\z/', $body['attempt_id']);
+        unset($body['attempt_id']);
 
         return $body;
     }
@@ -354,7 +371,7 @@ final class MessagesTest extends TestCase
         putenv('CLIKGATE_WEBHOOK_SECRET=whsec_environment');
         try {
             $answer = $messages->route()->handle('POST', ['Clikgate-Signature' => [self::signed($body, 'whsec_environment')]], $body);
-            self::assertSame([200, '{"status":"accepted"}'], [$answer->status, $answer->body]);
+            self::assertSame([200, ['status' => 'accepted']], [$answer->status, self::withoutAttempt($answer->body)]);
         } finally {
             putenv('CLIKGATE_WEBHOOK_SECRET');
         }
@@ -365,7 +382,7 @@ final class MessagesTest extends TestCase
         $body = json_encode(Api::event('srq_2'), \JSON_THROW_ON_ERROR);
         $request = new ServerRequest('POST', 'https://shop.example/clikgate/messages', ['Clikgate-Signature' => self::signed($body, 'whsec_old')], $body);
         $response = $handler->handle($request);
-        self::assertSame([200, '{"status":"accepted"}', 'no-store'], [$response->getStatusCode(), (string) $response->getBody(), $response->getHeaderLine('Cache-Control')]);
+        self::assertSame([200, ['status' => 'accepted'], 'no-store'], [$response->getStatusCode(), self::withoutAttempt((string) $response->getBody()), $response->getHeaderLine('Cache-Control')]);
         self::assertSame(405, $handler->handle(new ServerRequest('GET', '/'))->getStatusCode());
         $read = (new ServerRequest('POST', '/', ['Clikgate-Signature' => 'x', 'Content-Length' => '12'], ''))->withParsedBody(['id' => 'evt_1']);
         self::assertStringContainsString('raw_body_required', (string) $handler->handle($read)->getBody());

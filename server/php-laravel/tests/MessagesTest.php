@@ -156,7 +156,17 @@ final class MessagesTest extends TestCase
         $answer = Clikgate::messages()->handleEvent(self::event('email', $extra));
         self::assertSame(200, $answer->status);
 
-        return json_decode($answer->body, true);
+        return self::withoutAttempt($answer->body);
+    }
+
+    /** @return array<string, mixed> an answer's JSON, whose `attempt_id` is there and is taken out: it is another one each time */
+    private static function withoutAttempt(string $json): array
+    {
+        $body = json_decode($json, true);
+        self::assertMatchesRegularExpression('/\A[0-9a-f]{32}\z/', $body['attempt_id']);
+        unset($body['attempt_id']);
+
+        return $body;
     }
 
     public function testTheWorkerCommandSendsWithTheClassesOfTheConfiguration(): void
@@ -189,7 +199,7 @@ final class MessagesTest extends TestCase
         $headers = static fn(string $secret): array => ['HTTP_CLIKGATE_SIGNATURE' => 't=' . time() . ',v1=' . hash_hmac('sha256', time() . ".{$body}", $secret), 'CONTENT_TYPE' => 'application/json'];
         $response = $this->call('POST', '/clikgate/messages', [], [], [], $headers(self::SECRET), $body);
         $response->assertOk();
-        self::assertSame('{"status":"accepted"}', $response->getContent());
+        self::assertSame(['status' => 'accepted'], self::withoutAttempt((string) $response->getContent()));
         self::assertStringContainsString('no-store', (string) $response->headers->get('Cache-Control'));
         self::assertCount(1, SendSms::$sent);
         $this->call('POST', '/clikgate/messages', [], [], [], $headers('whsec_other'), $body)->assertStatus(401);
@@ -203,7 +213,7 @@ final class MessagesTest extends TestCase
     {
         config()->set('clikgate.messages.send.sms', RefuseSms::class);
         $this->app->forgetInstance(Client::class);
-        self::assertSame('{"status":"failed","code":"internal"}', Clikgate::messages()->handleEvent(self::event('sms'))->body);
+        self::assertSame(['status' => 'failed', 'code' => 'internal'], self::withoutAttempt(Clikgate::messages()->handleEvent(self::event('sms'))->body));
     }
 
     public function testFunctionsSetInAServiceProviderWin(): void
@@ -316,7 +326,7 @@ final class MessagesTest extends TestCase
         self::assertCount(1, $this->received());
         self::assertStringContainsString('From: "Ngozi" <hello@shop.example>', $this->received()[0]);
         $answer = Clikgate::messages()->handleEvent(self::event('sms', ['id' => 'srq_2']));
-        self::assertSame('{"status":"retry","code":"provider_unavailable"}', $answer->body, 'nobody listens there');
+        self::assertSame(['status' => 'retry', 'code' => 'provider_unavailable'], self::withoutAttempt($answer->body), 'nobody listens there');
     }
 
     public function testAConnectorWithWrongOptionsIsNamedBeforeTheWorkerStarts(): void
@@ -343,7 +353,7 @@ final class MessagesTest extends TestCase
         self::assertNull($this->app->make(Functions::class)->problem());
         // What else the client is for goes on
         config()->set('clikgate.messages.send', ['sms' => ['connector' => 'termii']]);
-        self::assertSame('{"status":"failed","code":"internal"}', Clikgate::messages()->handleEvent(self::event('sms'))->body);
+        self::assertSame(['status' => 'failed', 'code' => 'internal'], self::withoutAttempt(Clikgate::messages()->handleEvent(self::event('sms'))->body));
     }
 
     public function testAFailedReconnectionAfterAnEmailWasTakenIsNotARetry(): void

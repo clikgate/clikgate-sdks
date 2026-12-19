@@ -223,6 +223,36 @@ final class TransportTest extends TestCase
         return [$said, array_values(array_map(Cases::text(...), $got))];
     }
 
+    public function testSesFindsItsCredentialsInTheEnvironment(): void
+    {
+        $cases = array_column(Cases::items('cases'), null, 'id');
+        $message = Cases::message($cases['ses.sent']['message']);
+        $before = [getenv('AWS_ACCESS_KEY_ID'), getenv('AWS_SECRET_ACCESS_KEY')];
+        putenv('AWS_ACCESS_KEY_ID=AKIAENVIRONMENT');
+        putenv('AWS_SECRET_ACCESS_KEY=made-up');
+        try {
+            $asked = [];
+            $seams = new Seams(static function (Ask $ask) use (&$asked): Answer {
+                $asked[] = $ask->headers['authorization'];
+
+                return new Answer(200, [], '{"MessageId":"1"}');
+            }, Cases::now(...));
+            $send = Connectors::make('ses', ['region' => 'eu-west-1', 'fromEmail' => 'hello@shop.example'], $seams);
+            self::assertSame('accepted', $send($message)->status);
+            self::assertCount(1, $asked);
+            self::assertStringStartsWith('AWS4-HMAC-SHA256 Credential=AKIAENVIRONMENT/20261026/eu-west-1/ses/aws4_request', $asked[0]);
+        } finally {
+            foreach (['AWS_ACCESS_KEY_ID', 'AWS_SECRET_ACCESS_KEY'] as $i => $name) {
+                putenv(false === $before[$i] ? $name : "{$name}={$before[$i]}");
+            }
+        }
+        // A function that finds none, and one that fails
+        foreach ([[static fn(): ?array => null, 'failed'], [static fn() => throw new \RuntimeException('made-up'), 'retry']] as [$credentials, $status]) {
+            $got = Connectors::ses(['region' => 'eu-west-1', 'fromEmail' => 'hello@shop.example', 'credentials' => $credentials])($message);
+            self::assertSame([$status, 'ses: credentials'], [$got->status, Note::of($got)]);
+        }
+    }
+
     public function testAProviderThatIsNotThere(): void
     {
         $send = Connectors::termii(['apiKey' => 'x', 'sender' => 'Shop', 'baseUrl' => self::url('closed', '')]);
@@ -236,7 +266,7 @@ final class TransportTest extends TestCase
         $answer = new Answer(400, [], '{"code":21610,"message":"blocked +2348030000000"}');
         $twilio = Connectors::make('twilio', ['accountSid' => 'AC1', 'authToken' => 'made-up', 'sender' => 'Shop'], new Seams(static fn(Ask $ask): Answer => $answer, Cases::now(...)));
         $messages = $api->client()->messages->onContact(static fn(): string => '+2348030000000')->onSend('sms', $twilio);
-        self::assertSame('{"status":"skipped","code":"opted_out"}', $messages->handleEvent(Api::event('srq_1'))->body);
+        self::assertStringStartsWith('{"status":"skipped","code":"opted_out","attempt_id":"', $messages->handleEvent(Api::event('srq_1'))->body);
         self::assertStringContainsString('srq_1 is skipped, opted_out (twilio: 400 21610)', $api->logged());
         foreach (['234803', 'user_secret', 'blocked', 'made-up'] as $personal) {
             self::assertStringNotContainsString($personal, $api->logged());
