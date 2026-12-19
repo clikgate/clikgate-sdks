@@ -28,6 +28,13 @@ final class HtmlTexts {
   final List<String> attributes;
   final List<String> hrefs;
 
+  /** What a reader doesn't see. */
+  static final class Rest {
+    /** Every tag without its quoted {@code alt} and {@code title} (a closing tag whole), and what stands in a {@code style} or {@code script}. */
+    final List<String> elsewhere = new ArrayList<>();
+    final List<String> comments = new ArrayList<>();
+  }
+
   private HtmlTexts(String body, List<String> attributes, List<String> hrefs) {
     this.body = body;
     this.attributes = attributes;
@@ -99,6 +106,11 @@ final class HtmlTexts {
   }
 
   static HtmlTexts read(String html) {
+    return read(html, new Rest());
+  }
+
+  /** As {@link #read(String)}; {@code rest} gets what isn't in the result. */
+  static HtmlTexts read(String html, Rest rest) {
     StringBuilder body = new StringBuilder(html.length());
     List<String> attributes = new ArrayList<>();
     List<String> hrefs = new ArrayList<>();
@@ -110,11 +122,13 @@ final class HtmlTexts {
       if (open >= length) break;
       if (html.startsWith("<!--", open)) {
         at = commentEnd(html, open);
+        rest.comments.add(html.substring(open, at));
         continue;
       }
       boolean closing = isAt(html, open + 1, '/');
       if (isAt(html, open + 1, '!') || isAt(html, open + 1, '?') || (closing && !isLetter(html, open + 2))) {
-        at = find(html, '>', open + 1) + 1;
+        at = Math.min(find(html, '>', open + 1) + 1, length);
+        rest.elsewhere.add(html.substring(open, at));
         continue;
       }
       if (!closing && !isLetter(html, open + 1)) {
@@ -127,6 +141,7 @@ final class HtmlTexts {
       while (i < length && !isBlank(html.charAt(i)) && html.charAt(i) != '/' && html.charAt(i) != '>') i++;
       String name = Text.asciiLower(html.substring(nameFrom, i));
       Set<String> seen = new HashSet<>();
+      int tagFrom = open;
       for (; ; ) {
         while (i < length && (isBlank(html.charAt(i)) || html.charAt(i) == '/')) i++;
         if (i >= length || html.charAt(i) == '>') break;
@@ -142,6 +157,10 @@ final class HtmlTexts {
           if (isAt(html, i, '"') || isAt(html, i, '\'')) {
             int end = find(html, html.charAt(i), i + 1);
             value = html.substring(i + 1, end);
+            if (!closing && (attribute.equals("alt") || attribute.equals("title"))) {
+              rest.elsewhere.add(html.substring(tagFrom, i));
+              tagFrom = end;
+            }
             i = end + 1;
           } else {
             int start = i;
@@ -154,11 +173,14 @@ final class HtmlTexts {
         if (attribute.equals("href")) hrefs.add(readReferences(value));
         else if (attribute.equals("alt") || attribute.equals("title")) attributes.add(readReferences(value));
       }
+      rest.elsewhere.add(html.substring(tagFrom, Math.min(i, length)));
       at = i + 1;
       if (!INLINE.contains(name)) body.append('\n');
       if (!closing && (name.equals("style") || name.equals("script")) && at < length) {
         Matcher end = (name.equals("style") ? STYLE_END : SCRIPT_END).matcher(html);
-        at = end.find(at) ? end.start() : length;
+        int raw = at;
+        at = end.find(raw) ? end.start() : length;
+        rest.elsewhere.add(html.substring(raw, at));
       }
     }
     return new HtmlTexts(body.toString(), attributes, hrefs);

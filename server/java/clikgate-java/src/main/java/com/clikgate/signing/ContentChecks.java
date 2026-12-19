@@ -37,6 +37,11 @@ public final class ContentChecks {
     return TextRules.holdsWebAddress(text);
   }
 
+  /** The text folded (signing SPEC 11.1), without its marks, and with a space for every character that still isn't ASCII. */
+  public static String onlyAscii(String text) {
+    return TextRules.onlyAscii(text);
+  }
+
   /** True when every text in a parsed JSON value is valid Unicode (no half of a surrogate pair). */
   public static boolean isUnicode(@Nullable Object json) {
     return SigningRequest.isUnicodeJson(json, 0);

@@ -718,6 +718,55 @@ class MessagesTest {
   }
 
   @Test
+  void anIdThatIsNoIdGetsNoAnswer() throws Exception {
+    AtomicInteger sent = new AtomicInteger();
+    try (FakeMessagesServer server = FakeMessagesServer.of();
+        Clikgate clikgate = client(server)) {
+      clikgate
+          .messages()
+          .onSend(
+              MessageChannel.SMS,
+              message -> {
+                sent.incrementAndGet();
+                return null;
+              });
+      for (Object id : new Object[] {null, 7, "", "srq_a\n", "srq_a\r\n", "\nsrq_a", "srq/../a", "srq a", "srq_\u00e9", "srq_\u0661", repeat("a", 65)}) {
+        Map<String, Object> request = sms("srq_a");
+        request.put("id", id);
+        MessagesRoute.Response answer = handle(clikgate, request);
+        assertFalse(answer.getBody().contains("srq") || answer.getBody().contains("attempt_id"), answer.getBody());
+      }
+      assertEquals(0, sent.get());
+      assertEquals(0, server.of("/start").size());
+      assertEquals(200, handle(clikgate, sms(repeat("a", 64))).getStatus());
+      assertEquals(1, sent.get());
+    }
+  }
+
+  @Test
+  void halfOfACharacterIsNeverSent() throws Exception {
+    AtomicInteger sent = new AtomicInteger();
+    try (FakeMessagesServer server = FakeMessagesServer.of();
+        Clikgate clikgate = client(server)) {
+      clikgate
+          .messages()
+          .onSend(
+              MessageChannel.SMS,
+              message -> {
+                sent.incrementAndGet();
+                return null;
+              });
+      Map<String, Object> half = sms("srq_a");
+      half.put("sms", json("text", "Hi \ud83d"));
+      assertEquals(json("status", "failed", "code", "internal"), body(handle(clikgate, half)));
+      String event = Json.stringify(Wire.event(sms("srq_a")));
+      byte[] escaped = event.replace("Hi ", "Hi \\ud83d ").getBytes(StandardCharsets.UTF_8);
+      assertEquals(json("status", "failed", "code", "internal"), body(clikgate.messages().handler(SECRET).handle("POST", signature(escaped), escaped)));
+      assertEquals(0, sent.get());
+    }
+  }
+
+  @Test
   void theRoute() throws Exception {
     try (FakeMessagesServer server = FakeMessagesServer.of();
         Clikgate clikgate = client(server)) {

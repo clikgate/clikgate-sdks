@@ -83,10 +83,10 @@ final class SendRequest {
     return isWhole(value) ? value.toString().equals("1") : value instanceof BigDecimal && ((BigDecimal) value).compareTo(BigDecimal.ONE) == 0;
   }
 
-  /** The ID of a request, however unreadable the rest is. */
+  /** The ID of a request, however unreadable the rest is; null for one without an ID, or with something else in its place. */
   static @Nullable String idOf(@Nullable Object value) {
     Object id = value instanceof Map ? ((Map<?, ?>) value).get("id") : null;
-    return id instanceof String && !((String) id).isEmpty() ? (String) id : null;
+    return id instanceof String && Text.isId((String) id) ? (String) id : null;
   }
 
   private static @Nullable Long millis(@Nullable Object value) {

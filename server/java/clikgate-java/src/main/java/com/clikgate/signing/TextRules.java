@@ -149,6 +149,19 @@ public final class TextRules {
     return out.toString();
   }
 
+  /** A text folded, without its marks, and with a space for every code point that still isn't ASCII. */
+  static String onlyAscii(String value) {
+    String folded = fold(value);
+    StringBuilder out = new StringBuilder(folded.length());
+    for (int i = 0; i < folded.length(); ) {
+      int cp = folded.codePointAt(i);
+      if (cp < 0x80) out.append((char) cp);
+      else if (!isMark(cp)) out.append(' ');
+      i += Character.charCount(cp);
+    }
+    return out.toString();
+  }
+
   /** A word with look-alike signs and digits read as letters ({@code p1n}, {@code pln}, {@code p!n} are all {@code pin}). */
   private static String skeleton(String bare) {
     Map<String, String> table = data().skeleton;

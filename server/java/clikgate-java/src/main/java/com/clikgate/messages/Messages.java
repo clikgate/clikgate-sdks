@@ -35,8 +35,9 @@ import java.util.regex.Pattern;
 import org.jspecify.annotations.Nullable;
 
 /**
- * Messages your own server sends for a flow: {@code clikgate.messages()}. A flow's email, SMS or push step asks this
- * server to send; your values, addresses and phone numbers stay here. The API key needs the scope {@code messages:send}.
+ * Messages your own server sends for a flow: {@code clikgate.messages()}. A flow's email and SMS steps ask this server to
+ * send, and its push step can too, when you don't want Clikgate to hold your push keys. Your values, addresses and phone
+ * numbers stay here. The API key needs the scope {@code messages:send}.
  *
  * <pre>{@code
  * clikgate.messages()
@@ -451,7 +452,8 @@ public final class Messages {
   /**
    * Fills the variables of a content: a pure function, the same one messages are filled with. {@code format} says where the
    * content goes: {@link FillFormat#HTML} escapes every value, the others don't. Throws {@link MissingVariablesException}
-   * with every name that has neither a usable value nor a fallback.
+   * with every name that has neither a usable value nor a fallback. A value that holds or makes a link can't be used, and in
+   * HTML neither can one that isn't in the text or in a quoted {@code alt} or {@code title}.
    *
    * <pre>{@code
    * clikgate.messages().fill("Hi {{first_name}}", Collections.singletonMap("first_name", "Ada"), FillFormat.TEXT);   // "Hi Ada"

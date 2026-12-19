@@ -145,6 +145,69 @@ class ContentTest {
     assertEquals("%b%", MESSAGES.fill("%a%b%", json("a", "%", "b", "x"), percent));
   }
 
+  /** {@code content} as HTML with one value for {@code {{a}}}, whose fallback is "-". */
+  private static String html(String content, String value) {
+    return fill(content, Collections.singletonMap("a", value), FillFormat.HTML, FillVariable.text("a").fallback("-"));
+  }
+
+  @Test
+  void aValueCannotFinishATagOrACharacterReference() {
+    assertEquals("&lt;!--", html("<{{a}}", "!--"));
+    assertEquals("&lt;/b", html("</{{a}}", "b"));
+    assertEquals("&amp;#46;com", html("&{{a}}", "#46;com"));
+    assertEquals("&amp;#x46;", html("&#x{{a}}", "46;"));
+    assertEquals("&amp;lt;", html("&l{{a}}", "t;"));
+    assertEquals("&amp;-;", html("&{{a}};", "www.bad.example"), "the fallback neither");
+    assertEquals("a / b &amp; c #1c", html("a / b &amp; c #1{{a}}", "c"));
+    assertEquals("<{{a}}", fill("<{{b}}", Collections.singletonMap("b", "{{a}}"), FillFormat.TEXT, FillVariable.text("b")));
+    assertEquals("- -", html("{{a}} {{a}}", "https://bad.example"));
+    // Two variables: the second begins where the first ended
+    FillVariable b = FillVariable.text("b").fallback("-");
+    assertEquals("&lt;xy", fill("<{{a}}{{b}}", json("a", "x", "b", "y"), FillFormat.HTML, FillVariable.text("a"), b));
+  }
+
+  @Test
+  void inHtmlATextStandsInTextOrAQuotedAltOrTitle() {
+    for (String content : new String[] {"<p>{{a}}</p>", "<img alt=\"{{a}}\">", "<img src=x alt = 'Hi {{a}}'/>", "<a TITLE=\"{{a}}\" href=\"https://shop.example\">x</a>", "<style>p{}</style>{{a}}", "a < b {{a}}"}) {
+      assertTrue(html(content, "Ada").contains("Ada"), content);
+    }
+    for (String content :
+        new String[] {
+          "<img alt={{a}}>", "<img title=x{{a}}>", "<a href=\"{{a}}\">x</a>", "<p style=\"{{a}}\">x</p>", "<p {{a}}>x</p>", "<p{{a}}>x</p>", "<p {{a}}=\"x\">x</p>", "<p>x</p {{a}}>", "<p>x</p title=\"{{a}}\">", "<!DOCTYPE {{a}}>",
+          "<?xml {{a}}?>", "</ {{a}}>", "<style>{{a}}</style>", "<script>{{a}}</script>", "<script>{{a}}", "<img alt=\"x\" {{a}}", "<img alt=\"x\" class=\"{{a}}\" title=\"y\">"
+        }) {
+      assertFalse(html(content, "Ada").contains("Ada"), content);
+      assertFalse(html("<p>{{a}}</p>" + content, "Ada").contains("Ada"), "everywhere in the content: " + content);
+    }
+    assertEquals("<p -=\"1\">", html("<p {{a}}=\"1\">", "onclick"));
+  }
+
+  @Test
+  void aValueInACommentMustNotEndIt() {
+    for (String open : new String[] {"<!--[if mso]>Hi {{a}}<![endif]-->", "<!--{{a}}", "<!--{{a}}-->"}) {
+      for (String value : new String[] {"Ada", "Ada-Lu", "a!", "a&gt;"}) assertEquals(open.replace("{{a}}", value.replace("&", "&amp;")), html(open, value), open + value);
+      for (String value : new String[] {"-->", "--!>", "a--b", "-", "-a", "!a", "a-", ">-", "-\u202e-", "a-\u0000-b", "\u202e-a", "!>"}) {
+        assertEquals(open.replace("{{a}}", "x"), fill(open, Collections.singletonMap("a", value), FillFormat.HTML, FillVariable.text("a").fallback("x")), open + value);
+      }
+    }
+    assertEquals("<p>-</p><!----->", html("<p>{{a}}</p><!--{{a}}-->", "a--b"), "everywhere in the content, and a fallback isn't judged");
+    assertEquals("<p>a--b</p><!-- x -->", html("<p>{{a}}</p><!-- x -->", "a--b"));
+  }
+
+  @Test
+  void linksNextToAnotherScriptAndIpv4Addresses() {
+    for (String value :
+        new String[] {"bad.com\u0436", "bad.com\u4e2d", "\u4e2dbad.com", "\u0436 bad.com\u0436/x", "192.0.2.7", "192.0.2.7:8080", "192.0.2.7/pay", "see 192.0.2.7.", "(192.0.2.7)", "\u4e2d192.0.2.7\u4e2d", "\uff11\uff19\uff12.0.2.7", "192.0\u202e.2.7", "0.0.0.0"}) {
+      assertEquals("-", html("{{a}}", value), value);
+    }
+    for (String value : new String[] {"2.5", "10.30", "1.2.3", "v1.2.3.4", "1.2.3.4.5", "256.1.1.1", "1.250.000.000", "01.2.3.4", "1.2.3.4a", "a.1.2.3.4", "\u0418\u0432\u0430\u043d", "\u00c9lodie", "\u4e2d\u6587"}) {
+      assertEquals(value, html("{{a}}", value), value);
+    }
+    FillVariable[] both = {FillVariable.text("a").fallback("-"), FillVariable.text("b").fallback("-")};
+    assertEquals("--", fill("{{a}}{{b}}", json("a", "192.0", "b", ".2.7"), FillFormat.TEXT, both));
+    assertEquals("--", fill("{{a}}{{b}}", json("a", "bad.com", "b", "\u0436"), FillFormat.TEXT, both).replace("-\u0436", "--"));
+  }
+
   @Test
   void theErrorsHoldNamesOnly() {
     MissingVariablesException error =
@@ -192,6 +255,9 @@ class ContentTest {
     inTime("many pieces", () -> assertFalse(fill(pieces.toString(), values, FillFormat.TEXT, variables).contains("bad.com")));
     inTime("long values", () -> fill(String.join("", every), addresses, FillFormat.TEXT, variables));
     inTime("tags that are never closed", () -> fill(repeat("<b {{v0}}", 20_000), values, FillFormat.HTML, variables));
+    inTime("comments", () -> fill(repeat("<!--{{v0}}-->", 20_000), values, FillFormat.HTML, variables));
+    inTime("a reference that never ends", () -> fill(repeat("&" + repeat("a", 5_000) + "{{v0}}", 100) + "&" + repeat("a", 500_000) + "{{v0}}", values, FillFormat.HTML, variables));
+    inTime("attributes", () -> fill("<b " + repeat("title=\"{{v0}}\" ", 20_000), values, FillFormat.HTML, variables));
     inTime("another script", () -> fill(String.join("\u3002", every), hebrew, FillFormat.TEXT, variables));
     // Each piece has its turn after the one before it made a value count as missing
     StringBuilder chain = new StringBuilder();

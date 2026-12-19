@@ -4,15 +4,20 @@ import java.util.regex.Pattern;
 
 /** Small things with texts. What is a letter, a digit or a space is said here, never by the runtime's locale or tables. */
 final class Text {
-  private static final Pattern SHOWN_ID = Pattern.compile("[A-Za-z0-9_-]{1,64}");
+  private static final Pattern ID = Pattern.compile("[A-Za-z0-9_-]{1,64}");
   private static final Pattern SHOWN_CODE = Pattern.compile("[a-z0-9_]{1,60}");
   private static final Pattern SHOWN_CLASS = Pattern.compile("[A-Za-z0-9_$]{1,60}");
 
   private Text() {}
 
+  /** True for a request's ID, which goes into the path of an API call and into logs. */
+  static boolean isId(String id) {
+    return ID.matcher(id).matches();
+  }
+
   /** A request's ID as it may be logged: an ID, or nothing. */
   static String shownId(String id) {
-    return SHOWN_ID.matcher(id).matches() ? id : "(unreadable)";
+    return isId(id) ? id : "(unreadable)";
   }
 
   /** A code of the API as it may be logged. */
