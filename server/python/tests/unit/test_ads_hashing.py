@@ -6,7 +6,6 @@ from typing import Any, Dict, List
 
 import httpx
 import pytest
-
 from clikgate import AsyncClikgate, Clikgate, ErrorContext, InvalidRequestError, PrivateModeFieldRejectedError, hash_for_ads
 
 from .conftest import KEY, Recorder

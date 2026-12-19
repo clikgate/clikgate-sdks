@@ -10,7 +10,6 @@ from typing import Any, Dict, List
 
 import httpx
 import pytest
-
 from clikgate import (
     AsyncClikgate,
     Clikgate,

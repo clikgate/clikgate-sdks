@@ -4,9 +4,12 @@ text stays text wherever it is put. No error here holds the content or a value."
 from __future__ import annotations
 
 import re
-from typing import Any, Dict, List, Mapping, NamedTuple, Optional, Sequence
+from typing import Any, Dict, List, Mapping, NamedTuple, Optional, Sequence, Set
 
 from clikgate._errors import MissingVariablesError, local_error
+from clikgate.signing._core.text import DisplayOrders, contact_allowances, contact_details, prepare_text
+
+from ._html import read_html
 
 _NAME = "[A-Za-z][A-Za-z0-9_]{0,39}"
 STYLES: Dict[str, re.Pattern[str]] = {
@@ -24,11 +27,16 @@ _MAX_LINK = 2048
 _MAX_NUMBER = 10**_MAX_TEXT
 _LINK = re.compile(r"https://[A-Za-z0-9](?:[A-Za-z0-9.-]{0,251}[A-Za-z0-9])?(?::[0-9]{1,5})?(?:[/?#][!-~]*)?")
 _LINK_REFUSED = re.compile(r"[\"'<>\\`{}|^]")
-_HOLDS_LINK = re.compile(r"://|www\.", re.IGNORECASE | re.ASCII)
+_SCHEME_OR_WWW = re.compile(r"://|www\.", re.IGNORECASE | re.ASCII)
 
 _DIRECTIONS = re.compile("[\u202a-\u202e\u2066-\u2069]")
 _CONTROLS = re.compile("[\x00-\x1f\x7f-\x9f\u2028\u2029]+")
 _CONTROLS_BUT_TAB_AND_LF = re.compile("[\x00-\x08\x0b-\x1f\x7f-\x9f\u2028\u2029]")
+#: What stands around a variable's name while a content is judged. The content itself is rid of it first
+_MARK = "\x01"
+#: What a reader sees between two spaces
+_PIECE = re.compile("[^ \t\r\n\xa0\u2028\u2029]+")
+_NOTHING_ALLOWED = contact_allowances([], [])
 
 
 class Variable(NamedTuple):
@@ -73,12 +81,33 @@ def _usable(value: Any, kind: str) -> Optional[str]:
         return None
     if kind == "link":
         return text if len(text) <= _MAX_LINK and _LINK.fullmatch(text) and not _LINK_REFUSED.search(text) else None
-    if len(text) > _MAX_TEXT or _HOLDS_LINK.search(text):
-        return None
-    # What the cleaning takes away must not have hidden a link ("www", a direction mark, ".")
-    if _HOLDS_LINK.search(_CONTROLS.sub("", _DIRECTIONS.sub("", text))):
-        return None
-    return text if _written(text, "line") else None
+    return None if len(text) > _MAX_TEXT or _holds_link(text) or not _written(text, "line") else text
+
+
+def _has_web_address(text: str) -> bool:
+    """True when a mail or phone program would make a link of a part of it, also with look-alike letters or another full
+    stop."""
+    if "." not in text and text.isascii():
+        return False
+    prepared = prepare_text(text)
+    # Only the text as it stands: not the orders a screen shows a right-to-left text in
+    prepared.orders = DisplayOrders([], [])
+    return any(found["kind"] == "web_address" for found in contact_details(prepared, _NOTHING_ALLOWED))
+
+
+def _holds_link(text: str) -> bool:
+    """A link, as it is or once what the cleaning takes away is gone ("www", a direction mark, ".")."""
+    if _SCHEME_OR_WWW.search(text) or _SCHEME_OR_WWW.search(_CONTROLS.sub("", _DIRECTIONS.sub("", text))) or _has_web_address(text):
+        return True
+    cleaned = _written(text, "text")
+    return cleaned != text and _has_web_address(cleaned)
+
+
+class _Resolved(NamedTuple):
+    """What stands for a variable: its value, else its fallback (``given`` is then False), else None."""
+
+    text: Optional[str]
+    given: bool
 
 
 class Filler:
@@ -90,30 +119,87 @@ class Filler:
         self._pattern = STYLES[style]
         self._variables = {item.name: item for item in variables}
         self._values: Mapping[str, Any] = values if isinstance(values, Mapping) else {}
-        self._resolved: Dict[str, Optional[str]] = {}
+        self._resolved: Dict[str, _Resolved] = {}
         self._missing: Dict[str, None] = {}
 
-    def _value(self, name: str) -> Optional[str]:
+    def _value(self, name: str) -> _Resolved:
         if name not in self._resolved:
             variable = self._variables[name]
             found = _usable(self._values.get(name) if variable.source == "server" else variable.value, variable.kind)
-            if found is None and variable.kind != "link":
-                found = variable.fallback
-            self._resolved[name] = found
+            self._resolved[name] = self._fallback(name) if found is None else _Resolved(found, True)
         return self._resolved[name]
 
-    def value(self, name: str, format: str = "line") -> str:
-        """One variable. What is missing is noted, and left empty."""
-        found = self._value(name)
-        if found is None:
+    def _fallback(self, name: str) -> _Resolved:
+        variable = self._variables[name]
+        return _Resolved(None if variable.kind == "link" else variable.fallback, False)
+
+    def value(self, name: str) -> str:
+        """One variable, as one line. What is missing is noted, and left empty."""
+        return self._put(name, "line", False)
+
+    def _put(self, name: str, format: str, refused: bool) -> str:
+        text = (self._fallback(name) if refused else self._value(name)).text
+        if text is None:
             self._missing[name] = None
             return ""
-        return _written(found, format)
+        return _written(text, format)
 
     def fill(self, content: str, format: str) -> str:
         """The content with its variables filled."""
+        refused = self._made_links(content, format)
         # A function as the replacement: nothing in a value is read as a pattern, and nothing filled in is read again
-        return self._pattern.sub(lambda m: self.value(m[1], format) if m[1] in self._variables else m[0], content)
+        return self._pattern.sub(lambda m: self._put(m[1], format, m[1] in refused) if m[1] in self._variables else m[0], content)
+
+    def _made_links(self, content: str, format: str) -> Set[str]:
+        """The names whose values make a link in this content, together or with the text next to them: "bad" and ".com"
+        in ``{{a}}{{b}}``. Their fallbacks take their place in all of it."""
+        refused: Set[str] = set()
+
+        def is_given(name: str) -> bool:
+            return name not in refused and self._variables[name].kind == "text" and self._value(name).given
+
+        def mark(match: re.Match[str]) -> str:
+            return f"{_MARK}{match[1]}{_MARK}" if match[1] in self._variables else match[0]
+
+        content = content.replace(_MARK, "")
+        names = {match[1] for match in self._pattern.finditer(content)}
+        if not any(name in self._variables and is_given(name) for name in names):
+            return refused
+        marked = self._pattern.sub(mark, content)
+        if format == "html":
+            # `alt` and `title` come first and are left out: each value was judged by itself
+            marked = read_html(marked)[0][-1]
+
+        # Text and names by turns: the names are the odd ones
+        pieces = [piece.split(_MARK) for piece in dict.fromkeys(_PIECE.findall(marked)) if _MARK in piece]
+        holding: Dict[str, Set[int]] = {}
+        for at, parts in enumerate(pieces):
+            for name in parts[1::2]:
+                holding.setdefault(name, set()).add(at)
+        # In order, then again from the first, until nothing changes; a piece is read again only when a value in it changed
+        due = [True] * len(pieces)
+        changed = True
+        while changed:
+            changed = False
+            for at, parts in enumerate(pieces):
+                if not due[at]:
+                    continue
+                due[at] = False
+                given = {name for name in parts[1::2] if is_given(name)}
+                if not given or not _holds_link("".join(self._shown(p, p in refused) if i % 2 else p for i, p in enumerate(parts))):
+                    continue
+                refused |= given
+                for name in given:
+                    for place in holding[name]:
+                        due[place] = True
+                changed = True
+        return refused
+
+    def _shown(self, name: str, refused: bool) -> str:
+        """A variable as a reader sees it."""
+        if self._variables[name].kind == "link":
+            return "https://"
+        return _written((self._fallback(name) if refused else self._value(name)).text or "", "text")
 
     def all(self) -> Dict[str, str]:
         """Every variable by name, each as one line."""

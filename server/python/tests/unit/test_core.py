@@ -8,7 +8,6 @@ from typing import Any, List, cast
 
 import httpx
 import pytest
-
 from clikgate import (
     Clikgate,
     ConfigurationError,

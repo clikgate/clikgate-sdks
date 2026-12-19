@@ -11,7 +11,6 @@ from typing import Any, Awaitable, Callable, Dict, List
 
 import httpx
 import pytest
-
 from clikgate import AsyncClikgate, ClikgateError, EmailMessage, SmsMessage, ValuesRequest, outcome
 
 from .helpers import NEVER, PERSONAL, SECRET, Api, Lines, event, leased, signed, sms, until_async
@@ -226,11 +225,10 @@ def test_two_deliveries_at_the_same_time_are_one_message() -> None:
 @pytest.mark.parametrize("kind", ["async", "sync"])
 def test_the_route_in_starlette(kind: str) -> None:
     pytest.importorskip("starlette")
+    from clikgate.fastapi import messages_endpoint
     from starlette.applications import Starlette
     from starlette.routing import Route
     from starlette.testclient import TestClient
-
-    from clikgate.fastapi import messages_endpoint
 
     api = Api()
     clikgate: Any = api.async_client() if kind == "async" else api.client()
