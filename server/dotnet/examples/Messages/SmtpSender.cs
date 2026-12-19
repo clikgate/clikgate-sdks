@@ -10,7 +10,10 @@ using Clikgate.AspNetCore;
 using Clikgate.Messaging;
 using Microsoft.Extensions.Configuration;
 
-/// <summary>Emails over SMTP (STARTTLS, port 587), with nothing but .NET's own client.</summary>
+/// <summary>
+/// Emails over SMTP (STARTTLS, port 587), with nothing but .NET's own client. It checks the server's certificate, and sends
+/// neither the password nor the email to a server without STARTTLS.
+/// </summary>
 internal sealed class SmtpSender(IConfiguration configuration) : IMessageSender<EmailMessage>
 {
     public async Task<SendOutcome> SendAsync(EmailMessage message, CancellationToken cancellationToken)

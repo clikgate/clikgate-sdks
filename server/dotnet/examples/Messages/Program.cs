@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Net.Http;
 using System.Threading;
 using System.Threading.Tasks;
 using Clikgate;
@@ -11,14 +12,15 @@ using Microsoft.Extensions.DependencyInjection;
 
 var builder = WebApplication.CreateBuilder(args);
 builder.Services.AddSingleton<Customers>(); // your database in real life
-builder.Services.AddSingleton<StopLinks>();
+builder.Services.AddSingleton(new StopLinks(builder.Configuration));
 
 // 1. The values of your variables, and where a message goes: read here, filled in here, never sent to Clikgate
 builder.Services.AddScoped<IMessageValues, CustomerValues>();
 builder.Services.AddScoped<IMessageContact, CustomerContact>();
 
 // 2. Your own send functions, one for each channel your server sends
-builder.Services.AddHttpClient<IMessageSender<SmsMessage>, SmsSender>(http => http.Timeout = TimeSpan.FromSeconds(15));
+builder.Services.AddHttpClient<IMessageSender<SmsMessage>, SmsSender>(http => http.Timeout = TimeSpan.FromSeconds(15))
+    .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { AllowAutoRedirect = false }); // the key and the phone number go to this address only
 builder.Services.AddScoped<IMessageSender<EmailMessage>, SmtpSender>();
 
 // 3. The variables your team can use in messages (names only, never a value), and the connection: it opens when the

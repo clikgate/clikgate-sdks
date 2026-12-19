@@ -17,7 +17,11 @@ internal sealed class Customers
 /// <summary>The address where a person can stop these emails. Signed, so nobody can stop them for someone else.</summary>
 internal sealed class StopLinks(IConfiguration configuration)
 {
-    private readonly byte[] _secret = Encoding.UTF8.GetBytes(configuration["LINK_SECRET"] ?? throw new InvalidOperationException("Set LINK_SECRET to a long random text."));
+    // Whoever can guess it can stop the emails of any customer. Keep one: with a new one, the links in the emails you already sent stop working
+    private readonly byte[] _secret = configuration["LINK_SECRET"] is { Length: >= 32 } secret
+        ? Encoding.UTF8.GetBytes(secret)
+        : throw new InvalidOperationException("Set LINK_SECRET to a random text of at least 32 characters.");
+
     private readonly string _site = configuration["SITE"] ?? "https://shop.example";
 
     public string For(string customerId) => _site + "/stop?u=" + Uri.EscapeDataString(customerId) + "&s=" + Seal(customerId);

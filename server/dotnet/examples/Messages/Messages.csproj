@@ -1,6 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk.Web">
   <!-- Messages your own server sends: texts through a provider's HTTP API, emails over SMTP, and an unsubscribe page.
-       CLIKGATE_API_KEY=cg_test_… SMS_URL=https://sms.example/send SMS_KEY=… SMTP_HOST=mail.example SMTP_USER=… SMTP_PASSWORD=… LINK_SECRET=… dotnet run
+       CLIKGATE_API_KEY=cg_test_… SMS_URL=https://sms.example/send SMS_KEY=… SMTP_HOST=mail.example SMTP_USER=… SMTP_PASSWORD=… LINK_SECRET=$(openssl rand -hex 32) dotnet run
        The API key needs the scope messages:send. With a test key only Test messages come in. -->
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
