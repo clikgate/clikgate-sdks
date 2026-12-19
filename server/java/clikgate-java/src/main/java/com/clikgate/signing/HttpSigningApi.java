@@ -106,9 +106,17 @@ public final class HttpSigningApi implements SigningApi {
    * in either list is passed over, and a missing list is an empty one.
    */
   public static @Nullable LeaseAnswer readLeaseAnswer(String body, int maxRequests) {
+    return readLeaseAnswer(body, maxRequests, false);
+  }
+
+  /**
+   * {@link #readLeaseAnswer(String, int)}; with {@code exactNumbers}, a number stays what was written: a whole one is a
+   * {@link Long} or a {@link java.math.BigInteger}, one with a fraction or an exponent a {@link java.math.BigDecimal}.
+   */
+  public static @Nullable LeaseAnswer readLeaseAnswer(String body, int maxRequests, boolean exactNumbers) {
     Object json;
     try {
-      json = Json.parse(body);
+      json = Json.parse(body, exactNumbers);
     } catch (RuntimeException e) {
       return null;
     }

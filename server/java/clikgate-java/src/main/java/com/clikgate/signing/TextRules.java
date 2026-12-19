@@ -2449,6 +2449,19 @@ public final class TextRules {
     return findings.found;
   }
 
+  private static final ContactAllowances NOTHING_ALLOWED = new ContactAllowances(Collections.<String>emptyList(), Collections.<String>emptyList());
+
+  /** True when the text as it stands (not the other orders of a right-to-left text) holds a web address. */
+  static boolean holdsWebAddress(String text) {
+    if (text.isEmpty()) return false;
+    Findings findings = new Findings();
+    contactsIn(fold(text), NOTHING_ALLOWED, findings);
+    for (ContactFinding found : findings.found) {
+      if (found.kind.equals("web_address")) return true;
+    }
+    return false;
+  }
+
   private static void take(boolean[] taken, int from, int to) {
     for (int j = Math.max(0, from); j < to && j < taken.length; j++) taken[j] = true;
   }

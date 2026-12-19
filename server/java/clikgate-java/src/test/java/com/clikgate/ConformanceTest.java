@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.clikgate.exception.ClikgateException;
 import com.clikgate.exception.InvalidRequestException;
+import com.clikgate.exception.MissingVariablesException;
 import com.clikgate.exception.PermissionException;
 import com.clikgate.exception.PrivateModeFieldRejectedException;
 import com.clikgate.exception.RateLimitException;
@@ -13,6 +14,7 @@ import com.clikgate.http.Clock;
 import com.clikgate.http.RequestOptions;
 import com.clikgate.internal.Core;
 import com.clikgate.internal.Json;
+import com.clikgate.messages.MessagesSteps;
 import com.clikgate.model.LinkUpdateResult;
 import com.clikgate.model.Provider;
 import com.clikgate.model.QrCode;
@@ -141,6 +143,7 @@ class ConformanceTest {
       m.put("doc_url", c instanceof InvalidRequestException ? ((InvalidRequestException) c).getDocUrl() : null);
       m.put("required_plan", c instanceof PermissionException ? ((PermissionException) c).getRequiredPlan() : null);
       m.put("limit", c instanceof PermissionException ? ((PermissionException) c).getLimit() : null);
+      m.put("names", c instanceof MissingVariablesException ? ((MissingVariablesException) c).getNames() : null);
       m.put("message", c.getMessage());
     } else {
       m.put("class", e.getClass().getSimpleName());
@@ -318,6 +321,9 @@ class ConformanceTest {
   private Object step(Clikgate client, String call, Map<String, Object> a, long[] now) throws Exception {
     RequestOptions ro = a.get("idempotency_key") != null ? RequestOptions.builder().idempotencyKey((String) a.get("idempotency_key")).build() : RequestOptions.NONE;
     Map<String, Object> params = a.get("params") == null ? new LinkedHashMap<String, Object>() : map(a.get("params"));
+    if (call.startsWith("messages.")) {
+      return MessagesSteps.step(client, call, a);
+    }
     switch (call) {
       case "client.mode":
         return Collections.singletonMap("value", client.mode());
@@ -1234,10 +1240,11 @@ class ConformanceTest {
   private Map<String, Object> runCase(Map<String, Object> c, int index) throws Exception {
     Map<String, Object> cl = map(c.get("client"));
     long[] now = {((Number) c.get("now_ms")).longValue()};
-    List<Long> sleeps = new ArrayList<>();
-    List<String> warnings = new ArrayList<>();
-    List<String> logs = new ArrayList<>();
-    List<Object> onError = new ArrayList<>();
+    // Messages are handled on several threads
+    List<Long> sleeps = Collections.synchronizedList(new ArrayList<>());
+    List<String> warnings = Collections.synchronizedList(new ArrayList<>());
+    List<String> logs = Collections.synchronizedList(new ArrayList<>());
+    List<Object> onError = Collections.synchronizedList(new ArrayList<>());
     List<Object> rand = list(c.get("random"));
     int[] draw = {0};
     Clikgate.Builder b =
@@ -1263,6 +1270,11 @@ class ConformanceTest {
 
                   @Override
                   public void error(String code, String message) {
+                    logs.add(message + " " + code);
+                  }
+
+                  @Override
+                  public void info(String code, String message) {
                     logs.add(message + " " + code);
                   }
                 })
@@ -1292,6 +1304,7 @@ class ConformanceTest {
                   draw[0]++;
                   return r;
                 });
+    Map<String, Object> messagesOptions = map(cl.get("messages"));
     if (cl.get("api_key") != null) {
       b.apiKey((String) cl.get("api_key"));
     }
@@ -1300,6 +1313,7 @@ class ConformanceTest {
     outcome.put("language", "java");
     Clikgate client;
     try {
+      b.messages(m -> MessagesSteps.configure(m, messagesOptions));
       client = b.build();
     } catch (RuntimeException e) {
       outcome.put("construct_error", serialiseError(e));
@@ -1310,13 +1324,20 @@ class ConformanceTest {
       outcome.put("on_error", onError);
       return map(control("/finish", outcome));
     }
+    List<Clikgate> earlier = new ArrayList<>();
     List<Object> steps = new ArrayList<>();
     for (Object s : list(c.get("steps"))) {
       Map<String, Object> step = map(s);
       Map<String, Object> a = map(decode(step.get("args") == null ? new LinkedHashMap<String, Object>() : step.get("args")));
       Map<String, Object> rec = new LinkedHashMap<>();
       try {
-        rec.put("result", canonical(step(client, (String) step.get("call"), a, now)));
+        if ("new_process".equals(step.get("call"))) {
+          earlier.add(client);
+          client = b.build();
+          rec.put("result", null);
+        } else {
+          rec.put("result", canonical(step(client, (String) step.get("call"), a, now)));
+        }
       } catch (Exception e) {
         rec.put("error", serialiseError(e));
       }
@@ -1330,6 +1351,9 @@ class ConformanceTest {
     outcome.put("on_error", new ArrayList<>(onError));
     Map<String, Object> verdict = map(control("/finish", outcome));
     client.close(Duration.ofSeconds(1));
+    for (Clikgate one : earlier) {
+      one.close(Duration.ofSeconds(1));
+    }
     return verdict;
   }
 

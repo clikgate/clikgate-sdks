@@ -17,6 +17,7 @@ public final class ApiRequest {
   @Nullable String idempotencyKey;
   @Nullable Duration timeout;
   @Nullable Integer maxRetries;
+  boolean singleAttempt;
 
   public ApiRequest(String method, String path) {
     this(method, path, Collections.<String, Object>emptyMap());
@@ -46,6 +47,12 @@ public final class ApiRequest {
 
   public ApiRequest maxRetries(int maxRetries) {
     this.maxRetries = maxRetries;
+    return this;
+  }
+
+  /** Each attempt is sent once, also over a kept-open connection that the server has closed meanwhile. */
+  public ApiRequest singleAttempt() {
+    this.singleAttempt = true;
     return this;
   }
 

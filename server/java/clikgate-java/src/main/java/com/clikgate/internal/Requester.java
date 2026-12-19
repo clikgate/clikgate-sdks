@@ -109,7 +109,7 @@ public final class Requester {
     }
     int retries = req.maxRetries != null ? req.maxRetries : maxRetries;
     Duration attemptTimeout = req.timeout != null ? req.timeout : timeout;
-    TransportRequest attempt = new TransportRequest(req.method, url, headers, body, attemptTimeout);
+    TransportRequest attempt = new TransportRequest(req.method, url, headers, body, attemptTimeout, req.singleAttempt);
     for (int n = 0; ; n++) {
       TransportResponse res;
       try {
