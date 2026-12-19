@@ -27,13 +27,20 @@ final class {{classname}}
      * @param array<string, mixed>{{^required}}|null{{/required}} $body {{baseType}}
 {{/bodyParam}}
 {{#queryParams}}
+{{^vendorExtensions.x-cg-late}}
      * @param mixed ${{paramName}} `{{baseName}}` ({{{dataType}}})
+{{/vendorExtensions.x-cg-late}}
 {{/queryParams}}
      * @param array<string, mixed> $options `idempotencyKey`, `timeout` (seconds), `maxRetries`
+{{#queryParams}}
+{{#vendorExtensions.x-cg-late}}
+     * @param mixed ${{paramName}} `{{baseName}}` ({{{dataType}}})
+{{/vendorExtensions.x-cg-late}}
+{{/queryParams}}
      *
      * @return {{#vendorExtensions.x-cg-binary}}BinaryResponse{{/vendorExtensions.x-cg-binary}}{{^vendorExtensions.x-cg-binary}}mixed {{#returnType}}{{{returnBaseType}}}{{/returnType}}{{^returnType}}JSON{{/returnType}} (the decoded wire JSON){{/vendorExtensions.x-cg-binary}}
      */
-    public function {{nickname}}({{#pathParams}}string ${{paramName}}, {{/pathParams}}{{#bodyParam}}{{^required}}?{{/required}}array $body{{^required}} = null{{/required}}, {{/bodyParam}}{{#queryParams}}mixed ${{paramName}} = null, {{/queryParams}}array $options = []): {{#vendorExtensions.x-cg-binary}}BinaryResponse{{/vendorExtensions.x-cg-binary}}{{^vendorExtensions.x-cg-binary}}mixed{{/vendorExtensions.x-cg-binary}}
+    public function {{nickname}}({{#pathParams}}string ${{paramName}}, {{/pathParams}}{{#bodyParam}}{{^required}}?{{/required}}array $body{{^required}} = null{{/required}}, {{/bodyParam}}{{#queryParams}}{{^vendorExtensions.x-cg-late}}mixed ${{paramName}} = null, {{/vendorExtensions.x-cg-late}}{{/queryParams}}array $options = []{{#queryParams}}{{#vendorExtensions.x-cg-late}}, mixed ${{paramName}} = null{{/vendorExtensions.x-cg-late}}{{/queryParams}}): {{#vendorExtensions.x-cg-binary}}BinaryResponse{{/vendorExtensions.x-cg-binary}}{{^vendorExtensions.x-cg-binary}}mixed{{/vendorExtensions.x-cg-binary}}
     {
         $req = (new ApiRequest('{{httpMethod}}', Requester::path('{{{path}}}', [{{#pathParams}}'{{baseName}}' => ${{paramName}}, {{/pathParams}}]), [{{#queryParams}}'{{baseName}}' => ${{paramName}}, {{/queryParams}}]))->withOptions($options);
 {{#bodyParam}}

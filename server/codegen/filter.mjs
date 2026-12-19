@@ -206,6 +206,18 @@ function scrubDescriptions(node) {
   }
 }
 
+/**
+ * Query parameters that came to an operation after its method was published. In a language whose arguments have a position
+ * (PHP) they go after `$options`, so that a call written before still means the same. Add new ones here.
+ */
+export const LATE_QUERY = {
+  '/v1/flows/{flow_id}/ab-tests': ['version_id'],
+  '/v1/flows/{flow_id}/ab-tests/{step_id}/breakdown': ['version_id'],
+  '/v1/flows/{flow_id}/breakdown': ['version_id'],
+  '/v1/flows/{flow_id}/export': ['version_id'],
+};
+const isLate = (path, name) => (LATE_QUERY[path] ?? []).includes(name);
+
 export function filterSpec(source) {
   const report = { included: 0, skipped: [] };
   const paths = {};
@@ -253,7 +265,7 @@ export function filterSpec(source) {
       }
       if (successCodes.length === 0) responses.default = { description: 'OK' };
 
-      const params = (op.parameters || []).filter((p) => p.in === 'path' || p.in === 'query').map((p) => ({ ...p, schema: downconvert(p.schema || { type: 'string' }) }));
+      const params = (op.parameters || []).filter((p) => p.in === 'path' || p.in === 'query').map((p) => ({ ...p, ...(isLate(path, p.name) ? { 'x-cg-late': true } : {}), schema: downconvert(p.schema || { type: 'string' }) }));
       if (METADATA_FILTER_OPERATIONS.includes(key) && !params.some((p) => p.name === 'metadata')) params.push(METADATA_FILTER_PARAM);
       const resource = resourceName(tag);
       const args = [...params.filter((p) => p.in === 'path').map(placeholder), ...(op.requestBody ? ['{ … }'] : [])];

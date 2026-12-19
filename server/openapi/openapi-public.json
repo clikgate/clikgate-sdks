@@ -112108,6 +112108,25 @@
             }
           },
           {
+            "name": "version_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "pattern": "^flv_[0-9A-Za-z]{26}$"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Default: all versions.",
+              "title": "Version Id"
+            },
+            "description": "Default: all versions."
+          },
+          {
             "name": "from",
             "in": "query",
             "required": false,
@@ -112303,6 +112322,25 @@
               "title": "Category"
             },
             "description": "The category to split the results by."
+          },
+          {
+            "name": "version_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "pattern": "^flv_[0-9A-Za-z]{26}$"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Default: all versions.",
+              "title": "Version Id"
+            },
+            "description": "Default: all versions."
           }
         ],
         "responses": {
@@ -112599,6 +112637,25 @@
             "description": "The category to split the results by."
           },
           {
+            "name": "version_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "pattern": "^flv_[0-9A-Za-z]{26}$"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Default: all versions.",
+              "title": "Version Id"
+            },
+            "description": "Default: all versions."
+          },
+          {
             "name": "from",
             "in": "query",
             "required": false,
@@ -112771,6 +112828,25 @@
               "default": "results",
               "title": "Report"
             }
+          },
+          {
+            "name": "version_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "pattern": "^flv_[0-9A-Za-z]{26}$"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Default: all versions.",
+              "title": "Version Id"
+            },
+            "description": "Default: all versions."
           },
           {
             "name": "from",
@@ -116076,6 +116152,898 @@
         "x-clikgate-scopes": {
           "all_of": [
             "conversions:write"
+          ]
+        }
+      }
+    },
+    "/v1/send-requests/server": {
+      "post": {
+        "tags": [
+          "Sending messages"
+        ],
+        "summary": "Register Sending Server",
+        "description": "Called by the server SDK when it starts and every 12 hours: its variable style, the channels it sends, and the\nnames of the variables it fills. Names and descriptions only, never a customer's value.",
+        "operationId": "Register_Sending_Server_v1_send_requests_server_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SendServerSchema"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SendServerResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation error (also `reserved_domain`, `invalid_url`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request (invalid parameters, mode mismatch, ...)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, invalid or expired credentials",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Missing scope, role, feature or plan (e.g. `insufficient_scope`, `feature_disabled`, `plan_upgrade_required` with `required_plan`, `plan_limit_reached`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Resource not found (or not visible to the caller)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict (duplicate, state conflict, idempotency key reuse; `slug_conflict`, `domain_in_use`, `domain_has_links`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limited (see `Retry-After`); `usage_limit_reached` when a plan meter is used up",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "x-clikgate-auth": "api_key",
+        "x-audience": "public",
+        "x-clikgate-scopes": {
+          "all_of": [
+            "messages:send"
+          ]
+        }
+      }
+    },
+    "/v1/send-requests/lease": {
+      "post": {
+        "tags": [
+          "Sending messages"
+        ],
+        "summary": "Lease Send Requests",
+        "description": "Waits up to `wait_seconds` for messages. Each is leased to one server at a time. A test key gets messages of Test\nmode only, a live key those of Live only.",
+        "operationId": "Lease_Send_Requests_v1_send_requests_lease_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LeaseSendRequestsSchema"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LeaseSendRequestsResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation error (also `reserved_domain`, `invalid_url`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request (invalid parameters, mode mismatch, ...)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, invalid or expired credentials",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Missing scope, role, feature or plan (e.g. `insufficient_scope`, `feature_disabled`, `plan_upgrade_required` with `required_plan`, `plan_limit_reached`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Resource not found (or not visible to the caller)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict (duplicate, state conflict, idempotency key reuse; `slug_conflict`, `domain_in_use`, `domain_has_links`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limited (see `Retry-After`); `usage_limit_reached` when a plan meter is used up",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "x-clikgate-auth": "api_key",
+        "x-audience": "public",
+        "x-clikgate-scopes": {
+          "all_of": [
+            "messages:send"
+          ]
+        }
+      }
+    },
+    "/v1/send-requests/reports": {
+      "post": {
+        "tags": [
+          "Sending messages"
+        ],
+        "summary": "Report Message Delivery",
+        "description": "What became of messages your provider took: up to 500, in any order, repeats welcome. Each gets its own outcome.\n`unsubscribed` also stops that channel for the person.",
+        "operationId": "Report_Message_Delivery_v1_send_requests_reports_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DeliveryReportsSchema"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeliveryReportsResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation error (also `reserved_domain`, `invalid_url`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request (invalid parameters, mode mismatch, ...)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, invalid or expired credentials",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Missing scope, role, feature or plan (e.g. `insufficient_scope`, `feature_disabled`, `plan_upgrade_required` with `required_plan`, `plan_limit_reached`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Resource not found (or not visible to the caller)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict (duplicate, state conflict, idempotency key reuse; `slug_conflict`, `domain_in_use`, `domain_has_links`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limited (see `Retry-After`); `usage_limit_reached` when a plan meter is used up",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "x-clikgate-auth": "api_key",
+        "x-audience": "public",
+        "x-clikgate-scopes": {
+          "all_of": [
+            "messages:send"
+          ]
+        }
+      }
+    },
+    "/v1/send-requests/{id}/start": {
+      "post": {
+        "tags": [
+          "Sending messages"
+        ],
+        "summary": "Start Send Request",
+        "description": "Call it just before you hand the message to your provider, and send only when it answers 200. From then on the\nmessage is never offered to another server. With an `attempt_id`, the same message delivered twice starts once.",
+        "operationId": "Start_Send_Request_v1_send_requests__id__start_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^srq_[0-9A-Za-z]{26}$",
+              "title": "Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StartSendRequestSchema"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SendRequestStatusResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation error (also `reserved_domain`, `invalid_url`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request (invalid parameters, mode mismatch, ...)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, invalid or expired credentials",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Missing scope, role, feature or plan (e.g. `insufficient_scope`, `feature_disabled`, `plan_upgrade_required` with `required_plan`, `plan_limit_reached`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Resource not found (or not visible to the caller)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict (duplicate, state conflict, idempotency key reuse; `slug_conflict`, `domain_in_use`, `domain_has_links`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limited (see `Retry-After`); `usage_limit_reached` when a plan meter is used up",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "x-clikgate-auth": "api_key",
+        "x-audience": "public",
+        "x-clikgate-scopes": {
+          "all_of": [
+            "messages:send"
+          ]
+        }
+      }
+    },
+    "/v1/send-requests/{id}/result": {
+      "post": {
+        "tags": [
+          "Sending messages"
+        ],
+        "summary": "Finish Send Request",
+        "description": "Accepted by your provider, skipped, failed, or `retry` when you are certain nothing was sent.",
+        "operationId": "Finish_Send_Request_v1_send_requests__id__result_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^srq_[0-9A-Za-z]{26}$",
+              "title": "Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SendRequestResultSchema"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SendRequestStatusResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation error (also `reserved_domain`, `invalid_url`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request (invalid parameters, mode mismatch, ...)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, invalid or expired credentials",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Missing scope, role, feature or plan (e.g. `insufficient_scope`, `feature_disabled`, `plan_upgrade_required` with `required_plan`, `plan_limit_reached`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Resource not found (or not visible to the caller)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict (duplicate, state conflict, idempotency key reuse; `slug_conflict`, `domain_in_use`, `domain_has_links`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limited (see `Retry-After`); `usage_limit_reached` when a plan meter is used up",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "x-clikgate-auth": "api_key",
+        "x-audience": "public",
+        "x-clikgate-scopes": {
+          "all_of": [
+            "messages:send"
+          ]
+        }
+      }
+    },
+    "/v1/message-opt-outs": {
+      "post": {
+        "tags": [
+          "Sending messages"
+        ],
+        "summary": "Report Message Opt-Outs",
+        "description": "People who don't want email, SMS or push, or want it again: up to 500. Flows stop messaging them on that channel\nat once. Customer IDs are kept only as a keyed hash.",
+        "operationId": "Report_Message_Opt_outs_v1_message_opt_outs_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OptOutsSchema"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OptOutsResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation error (also `reserved_domain`, `invalid_url`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request (invalid parameters, mode mismatch, ...)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, invalid or expired credentials",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Missing scope, role, feature or plan (e.g. `insufficient_scope`, `feature_disabled`, `plan_upgrade_required` with `required_plan`, `plan_limit_reached`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Resource not found (or not visible to the caller)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict (duplicate, state conflict, idempotency key reuse; `slug_conflict`, `domain_in_use`, `domain_has_links`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limited (see `Retry-After`); `usage_limit_reached` when a plan meter is used up",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "x-clikgate-auth": "api_key",
+        "x-audience": "public",
+        "x-clikgate-scopes": {
+          "all_of": [
+            "messages:send"
+          ]
+        }
+      }
+    },
+    "/v1/message-opt-outs/lookup": {
+      "post": {
+        "tags": [
+          "Sending messages"
+        ],
+        "summary": "Look Up Message Opt-Outs",
+        "description": "What a customer opted out of. The answer is the same for a customer Clikgate doesn't know.",
+        "operationId": "Look_Up_Message_Opt_outs_v1_message_opt_outs_lookup_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OptOutLookupSchema"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OptOutStatusResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation error (also `reserved_domain`, `invalid_url`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request (invalid parameters, mode mismatch, ...)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, invalid or expired credentials",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Missing scope, role, feature or plan (e.g. `insufficient_scope`, `feature_disabled`, `plan_upgrade_required` with `required_plan`, `plan_limit_reached`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Resource not found (or not visible to the caller)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict (duplicate, state conflict, idempotency key reuse; `slug_conflict`, `domain_in_use`, `domain_has_links`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limited (see `Retry-After`); `usage_limit_reached` when a plan meter is used up",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "x-clikgate-auth": "api_key",
+        "x-audience": "public",
+        "x-clikgate-scopes": {
+          "all_of": [
+            "messages:send"
           ]
         }
       }
@@ -146583,6 +147551,80 @@
           }
         }
       },
+      "DeliveryReportSchema": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "maxLength": 64,
+            "title": "Id",
+            "description": "The send request (`srq_`)."
+          },
+          "status": {
+            "type": "string",
+            "maxLength": 40,
+            "title": "Status",
+            "description": "`sent`, `delivered`, `opened`, `clicked`, `bounced`, `failed` or `unsubscribed`."
+          },
+          "at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "At",
+            "description": "Now when left out."
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "status"
+        ],
+        "title": "DeliveryReportSchema"
+      },
+      "DeliveryReportsResponse": {
+        "properties": {
+          "accepted": {
+            "type": "integer",
+            "title": "Accepted"
+          },
+          "rejected": {
+            "items": {
+              "$ref": "#/components/schemas/ItemRejectedResponse"
+            },
+            "type": "array",
+            "title": "Rejected"
+          }
+        },
+        "type": "object",
+        "required": [
+          "accepted",
+          "rejected"
+        ],
+        "title": "DeliveryReportsResponse"
+      },
+      "DeliveryReportsSchema": {
+        "properties": {
+          "reports": {
+            "items": {
+              "$ref": "#/components/schemas/DeliveryReportSchema"
+            },
+            "type": "array",
+            "maxItems": 500,
+            "minItems": 1,
+            "title": "Reports"
+          }
+        },
+        "type": "object",
+        "required": [
+          "reports"
+        ],
+        "title": "DeliveryReportsSchema"
+      },
       "DestinationCheckResponse": {
         "properties": {
           "object": {
@@ -149163,6 +150205,146 @@
         "title": "EligibilityConfig",
         "description": "`{\"type\": \"all\"}` or `{\"type\": \"group\", \"by\": \"country\" | \"attribute:<key>\", \"values\": [...]}`."
       },
+      "EmailContentResponse": {
+        "properties": {
+          "subject": {
+            "type": "string",
+            "title": "Subject"
+          },
+          "from_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "From Name"
+          },
+          "html": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Html"
+          },
+          "text": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Text"
+          },
+          "provider_template_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Provider Template Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "subject",
+          "from_name",
+          "html",
+          "text",
+          "provider_template_id"
+        ],
+        "title": "EmailContentResponse"
+      },
+      "EmailVariantSchema": {
+        "properties": {
+          "key": {
+            "type": "string",
+            "pattern": "^[a-z0-9_]{1,20}$",
+            "title": "Key"
+          },
+          "percent": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 100.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Percent"
+          },
+          "control": {
+            "type": "boolean",
+            "title": "Control",
+            "default": false
+          },
+          "template_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Template Id"
+          },
+          "subject": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 200
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Subject"
+          },
+          "preview_text": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 200
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Preview Text"
+          },
+          "from_name": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 80
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "From Name"
+          }
+        },
+        "type": "object",
+        "required": [
+          "key"
+        ],
+        "title": "EmailVariantSchema"
+      },
       "EndGoalInfoResponse": {
         "properties": {
           "object": {
@@ -149640,6 +150822,12 @@
               },
               {
                 "$ref": "#/components/schemas/SegmentMembershipEventData"
+              },
+              {
+                "$ref": "#/components/schemas/SendRequestCreatedEventData"
+              },
+              {
+                "$ref": "#/components/schemas/SendRequestFailedEventData"
               },
               {
                 "$ref": "#/components/schemas/SkanPostbackEventData"
@@ -152182,6 +153370,12 @@
                   "$ref": "#/components/schemas/GoToFlowStepSchema"
                 },
                 {
+                  "$ref": "#/components/schemas/SendEmailStepSchema"
+                },
+                {
+                  "$ref": "#/components/schemas/SendSmsStepSchema"
+                },
+                {
                   "$ref": "#/components/schemas/SendPushStepSchema"
                 },
                 {
@@ -152199,7 +153393,9 @@
                   "go_to_flow": "#/components/schemas/GoToFlowStepSchema",
                   "notify_team": "#/components/schemas/NotifyTeamStepSchema",
                   "remove_from_group": "#/components/schemas/GroupStepSchema",
+                  "send_email": "#/components/schemas/SendEmailStepSchema",
                   "send_push": "#/components/schemas/SendPushStepSchema",
+                  "send_sms": "#/components/schemas/SendSmsStepSchema",
                   "show_inapp_message": "#/components/schemas/ShowInAppMessageStepSchema",
                   "show_website_message": "#/components/schemas/ShowWebsiteMessageStepSchema",
                   "split": "#/components/schemas/SplitStepSchema",
@@ -152370,6 +153566,12 @@
                   "$ref": "#/components/schemas/GoToFlowStepSchema"
                 },
                 {
+                  "$ref": "#/components/schemas/SendEmailStepSchema"
+                },
+                {
+                  "$ref": "#/components/schemas/SendSmsStepSchema"
+                },
+                {
                   "$ref": "#/components/schemas/SendPushStepSchema"
                 },
                 {
@@ -152387,7 +153589,9 @@
                   "go_to_flow": "#/components/schemas/GoToFlowStepSchema",
                   "notify_team": "#/components/schemas/NotifyTeamStepSchema",
                   "remove_from_group": "#/components/schemas/GroupStepSchema",
+                  "send_email": "#/components/schemas/SendEmailStepSchema",
                   "send_push": "#/components/schemas/SendPushStepSchema",
+                  "send_sms": "#/components/schemas/SendSmsStepSchema",
                   "show_inapp_message": "#/components/schemas/ShowInAppMessageStepSchema",
                   "show_website_message": "#/components/schemas/ShowWebsiteMessageStepSchema",
                   "split": "#/components/schemas/SplitStepSchema",
@@ -152503,11 +153707,31 @@
                 "type": "null"
               }
             ]
+          },
+          "email": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ChannelLimitSchema"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "sms": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ChannelLimitSchema"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "type": "object",
         "title": "FlowLimitsSchema",
-        "description": "Frequency limits per person: all channels, in-app, website messages and push (Clikgate-sent, default 2 a day)."
+        "description": "Frequency limits per person, over all channels and per channel. Not set: push 2 a day, email 1, SMS 1."
       },
       "FlowListItemResponse": {
         "properties": {
@@ -162398,6 +163622,24 @@
         ],
         "title": "IosInterstitial"
       },
+      "ItemRejectedResponse": {
+        "properties": {
+          "index": {
+            "type": "integer",
+            "title": "Index"
+          },
+          "code": {
+            "type": "string",
+            "title": "Code"
+          }
+        },
+        "type": "object",
+        "required": [
+          "index",
+          "code"
+        ],
+        "title": "ItemRejectedResponse"
+      },
       "JobInfoResponse": {
         "properties": {
           "id": {
@@ -164023,6 +165265,72 @@
         ],
         "title": "LeaseSchema"
       },
+      "LeaseSendRequestsResponse": {
+        "properties": {
+          "requests": {
+            "items": {
+              "$ref": "#/components/schemas/LeasedSendRequestResponse"
+            },
+            "type": "array",
+            "title": "Requests"
+          }
+        },
+        "type": "object",
+        "required": [
+          "requests"
+        ],
+        "title": "LeaseSendRequestsResponse"
+      },
+      "LeaseSendRequestsSchema": {
+        "properties": {
+          "protocol": {
+            "type": "integer",
+            "title": "Protocol",
+            "description": "1."
+          },
+          "worker_id": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{32}$",
+            "title": "Worker Id"
+          },
+          "wait_seconds": {
+            "type": "integer",
+            "maximum": 25.0,
+            "minimum": 0.0,
+            "title": "Wait Seconds",
+            "default": 25
+          },
+          "max_requests": {
+            "type": "integer",
+            "maximum": 20.0,
+            "minimum": 1.0,
+            "title": "Max Requests",
+            "default": 10
+          },
+          "channels": {
+            "items": {
+              "type": "string",
+              "enum": [
+                "email",
+                "sms",
+                "push"
+              ]
+            },
+            "type": "array",
+            "maxItems": 3,
+            "minItems": 1,
+            "title": "Channels",
+            "description": "The channels this server can send."
+          }
+        },
+        "type": "object",
+        "required": [
+          "protocol",
+          "worker_id",
+          "channels"
+        ],
+        "title": "LeaseSendRequestsSchema"
+      },
       "LeasedRequestResponse": {
         "properties": {
           "lease_id": {
@@ -164047,6 +165355,28 @@
           "request"
         ],
         "title": "LeasedRequestResponse"
+      },
+      "LeasedSendRequestResponse": {
+        "properties": {
+          "lease_id": {
+            "type": "string",
+            "title": "Lease Id"
+          },
+          "lease_seconds": {
+            "type": "integer",
+            "title": "Lease Seconds"
+          },
+          "request": {
+            "$ref": "#/components/schemas/SendRequestResponse"
+          }
+        },
+        "type": "object",
+        "required": [
+          "lease_id",
+          "lease_seconds",
+          "request"
+        ],
+        "title": "LeasedSendRequestResponse"
       },
       "LegalDocumentListResponse": {
         "properties": {
@@ -165767,6 +167097,25 @@
         ],
         "title": "LinkRuleStatsResponse",
         "description": "\"By routing rule\": taps (bots excluded) and counted goals per rule (blocked taps: the gate stats)."
+      },
+      "LinkRulesSchema": {
+        "properties": {
+          "domains": {
+            "items": {},
+            "type": "array",
+            "title": "Domains",
+            "description": "Your web domains."
+          },
+          "link_domains": {
+            "items": {},
+            "type": "array",
+            "title": "Link Domains",
+            "description": "The domains Clikgate serves links on."
+          }
+        },
+        "type": "object",
+        "title": "LinkRulesSchema",
+        "description": "Hosts as your signing settings have them: `shop.example.com`, or `*.example.com` for every host under it."
       },
       "LinkSafetyResponse": {
         "properties": {
@@ -172502,6 +173851,21 @@
         ],
         "title": "OpenResponse"
       },
+      "OptOutLookupSchema": {
+        "properties": {
+          "customer_id": {
+            "type": "string",
+            "maxLength": 512,
+            "minLength": 1,
+            "title": "Customer Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "customer_id"
+        ],
+        "title": "OptOutLookupSchema"
+      },
       "OptOutRequestSchema": {
         "properties": {
           "opt_out": {
@@ -172528,6 +173892,122 @@
           "opt_out"
         ],
         "title": "OptOutResponse"
+      },
+      "OptOutSchema": {
+        "properties": {
+          "customer_id": {
+            "type": "string",
+            "maxLength": 2000,
+            "title": "Customer Id",
+            "description": "Your customer ID. Kept only as a keyed hash."
+          },
+          "channel": {
+            "type": "string",
+            "maxLength": 40,
+            "title": "Channel",
+            "description": "`email`, `sms` or `push`."
+          },
+          "opted_out": {
+            "type": "boolean",
+            "title": "Opted Out",
+            "description": "False: the person wants these messages again.",
+            "default": true
+          },
+          "at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "At",
+            "description": "When they chose. Now when left out; the newest wins."
+          }
+        },
+        "type": "object",
+        "required": [
+          "customer_id",
+          "channel"
+        ],
+        "title": "OptOutSchema"
+      },
+      "OptOutStatusResponse": {
+        "properties": {
+          "object": {
+            "type": "string",
+            "const": "message_opt_out_status",
+            "title": "Object",
+            "default": "message_opt_out_status"
+          },
+          "email": {
+            "type": "boolean",
+            "title": "Email"
+          },
+          "sms": {
+            "type": "boolean",
+            "title": "Sms"
+          },
+          "push": {
+            "type": "boolean",
+            "title": "Push"
+          },
+          "livemode": {
+            "type": "boolean",
+            "title": "Livemode",
+            "description": "true for live-environment data, false for test mode."
+          }
+        },
+        "type": "object",
+        "required": [
+          "email",
+          "sms",
+          "push",
+          "livemode"
+        ],
+        "title": "OptOutStatusResponse"
+      },
+      "OptOutsResponse": {
+        "properties": {
+          "accepted": {
+            "type": "integer",
+            "title": "Accepted"
+          },
+          "rejected": {
+            "items": {
+              "$ref": "#/components/schemas/ItemRejectedResponse"
+            },
+            "type": "array",
+            "title": "Rejected",
+            "description": "By position, never by customer ID."
+          }
+        },
+        "type": "object",
+        "required": [
+          "accepted",
+          "rejected"
+        ],
+        "title": "OptOutsResponse"
+      },
+      "OptOutsSchema": {
+        "properties": {
+          "opt_outs": {
+            "items": {
+              "$ref": "#/components/schemas/OptOutSchema"
+            },
+            "type": "array",
+            "maxItems": 500,
+            "minItems": 1,
+            "title": "Opt Outs"
+          }
+        },
+        "type": "object",
+        "required": [
+          "opt_outs"
+        ],
+        "title": "OptOutsSchema"
       },
       "OptionResult": {
         "properties": {
@@ -181658,6 +183138,53 @@
         "type": "object",
         "title": "PublishInAppMessageSchema"
       },
+      "PushContentResponse": {
+        "properties": {
+          "app_id": {
+            "type": "string",
+            "title": "App Id"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "body": {
+            "type": "string",
+            "title": "Body"
+          },
+          "image_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Image Url"
+          },
+          "deep_link": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Deep Link"
+          }
+        },
+        "type": "object",
+        "required": [
+          "app_id",
+          "title",
+          "body",
+          "image_url",
+          "deep_link"
+        ],
+        "title": "PushContentResponse"
+      },
       "PushCredentialInfoResponse": {
         "properties": {
           "id": {
@@ -182426,6 +183953,86 @@
         ],
         "title": "PushTokenSchema",
         "description": "POST /v1/sdk/push-token, and the `push` object of /install and /open."
+      },
+      "PushVariantSchema": {
+        "properties": {
+          "key": {
+            "type": "string",
+            "pattern": "^[a-z0-9_]{1,20}$",
+            "title": "Key"
+          },
+          "percent": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 100.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Percent"
+          },
+          "control": {
+            "type": "boolean",
+            "title": "Control",
+            "default": false
+          },
+          "title": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 65
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title"
+          },
+          "body": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 240
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Body"
+          },
+          "image_url": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 2000
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Image Url"
+          },
+          "deep_link": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 2000
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Deep Link"
+          }
+        },
+        "type": "object",
+        "required": [
+          "key"
+        ],
+        "title": "PushVariantSchema"
       },
       "PutApnsCredentialsSchema": {
         "properties": {
@@ -186870,6 +188477,62 @@
         "example": {
           "message": "This is our real promo page."
         }
+      },
+      "RequestVariableResponse": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "clikgate",
+              "server"
+            ],
+            "title": "Source"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "text",
+              "link"
+            ],
+            "title": "Kind"
+          },
+          "fallback": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fallback",
+            "description": "Used when there is no value. Null: without a value, the message must not be sent."
+          },
+          "value": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Value",
+            "description": "Only for `clikgate` variables."
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "source",
+          "kind",
+          "fallback"
+        ],
+        "title": "RequestVariableResponse"
       },
       "ResetInstallationSchema": {
         "properties": {
@@ -192924,6 +194587,28 @@
         "title": "SdkReportSchema",
         "description": "What the message module tells Clikgate about the app (setup; never screen content)."
       },
+      "SdkSchema": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 40,
+            "pattern": "^[A-Za-z0-9._ -]{1,40}$",
+            "title": "Name"
+          },
+          "version": {
+            "type": "string",
+            "maxLength": 40,
+            "pattern": "^[A-Za-z0-9.+_-]{1,40}$",
+            "title": "Version"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "version"
+        ],
+        "title": "SdkSchema"
+      },
       "SdkThemeSchema": {
         "properties": {
           "font_family": {
@@ -193610,6 +195295,160 @@
           "note": "For the marketing short links."
         }
       },
+      "SendEmailStepSchema": {
+        "properties": {
+          "id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^stp_[0-9A-Za-z]{26}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Id",
+            "description": "Made by the API when left out."
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 80
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "next": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "type": "object",
+            "title": "Next",
+            "description": "Way-out name \u2192 the next step's ID (null only in a draft)."
+          },
+          "test": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ABTestSchema"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "on_missing": {
+            "type": "string",
+            "enum": [
+              "fallback",
+              "skip"
+            ],
+            "title": "On Missing",
+            "description": "When your server has no value for a variable: use its fallback, or don't send to that person.",
+            "default": "fallback"
+          },
+          "respect_quiet_hours": {
+            "type": "boolean",
+            "title": "Respect Quiet Hours",
+            "description": "Hold the message until quiet hours end (default on).",
+            "default": true
+          },
+          "on_limit": {
+            "type": "string",
+            "enum": [
+              "skip",
+              "wait"
+            ],
+            "title": "On Limit",
+            "description": "When a frequency limit stops it: skip, or wait (3 days at most).",
+            "default": "skip"
+          },
+          "type": {
+            "type": "string",
+            "const": "send_email",
+            "title": "Type"
+          },
+          "template_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Template Id",
+            "description": "The email template (`emt_`)."
+          },
+          "subject": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 200
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Subject",
+            "description": "The template's when left out."
+          },
+          "preview_text": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 200
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Preview Text"
+          },
+          "from_name": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 80
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "From Name"
+          },
+          "variants": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/EmailVariantSchema"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Variants"
+          }
+        },
+        "type": "object",
+        "required": [
+          "type"
+        ],
+        "title": "SendEmailStepSchema",
+        "description": "An email your own server sends. Publishing keeps the template as it is at that moment."
+      },
       "SendPushStepSchema": {
         "properties": {
           "id": {
@@ -193651,6 +195490,42 @@
             "type": "object",
             "title": "Next",
             "description": "Way-out name \u2192 the next step's ID (null only in a draft)."
+          },
+          "test": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ABTestSchema"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "on_missing": {
+            "type": "string",
+            "enum": [
+              "fallback",
+              "skip"
+            ],
+            "title": "On Missing",
+            "description": "When your server has no value for a variable: use its fallback, or don't send to that person.",
+            "default": "fallback"
+          },
+          "respect_quiet_hours": {
+            "type": "boolean",
+            "title": "Respect Quiet Hours",
+            "description": "Hold the message until quiet hours end (default on).",
+            "default": true
+          },
+          "on_limit": {
+            "type": "string",
+            "enum": [
+              "skip",
+              "wait"
+            ],
+            "title": "On Limit",
+            "description": "When a frequency limit stops it: skip, or wait (3 days at most).",
+            "default": "skip"
           },
           "type": {
             "type": "string",
@@ -193718,10 +195593,407 @@
             "title": "Deep Link",
             "description": "An https address or an app link."
           },
+          "variants": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/PushVariantSchema"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Variants"
+          }
+        },
+        "type": "object",
+        "required": [
+          "type"
+        ],
+        "title": "SendPushStepSchema",
+        "description": "A push to the person's devices on one app. Clikgate sends it with the app's uploaded keys when the app has \"Send\nflow push messages\" on (the person's push opt-out and a daily push cap apply too); otherwise your own server does."
+      },
+      "SendRequestResponse": {
+        "properties": {
+          "object": {
+            "type": "string",
+            "const": "send_request",
+            "title": "Object",
+            "default": "send_request"
+          },
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "protocol": {
+            "type": "integer",
+            "const": 1,
+            "title": "Protocol",
+            "default": 1
+          },
+          "livemode": {
+            "type": "boolean",
+            "title": "Livemode"
+          },
+          "channel": {
+            "type": "string",
+            "enum": [
+              "email",
+              "sms",
+              "push"
+            ],
+            "title": "Channel"
+          },
+          "customer_id": {
+            "type": "string",
+            "title": "Customer Id",
+            "description": "Your own customer ID: find the address or number in your own records."
+          },
+          "flow_id": {
+            "type": "string",
+            "title": "Flow Id"
+          },
+          "step_id": {
+            "type": "string",
+            "title": "Step Id"
+          },
+          "purpose": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "marketing",
+                  "service"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Purpose"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "expires_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Expires At"
+          },
+          "variable_style": {
+            "type": "string",
+            "title": "Variable Style"
+          },
+          "variables": {
+            "items": {
+              "$ref": "#/components/schemas/RequestVariableResponse"
+            },
+            "type": "array",
+            "title": "Variables"
+          },
+          "email": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/EmailContentResponse"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "sms": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SmsContentResponse"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "push": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PushContentResponse"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "livemode",
+          "channel",
+          "customer_id",
+          "flow_id",
+          "step_id",
+          "purpose",
+          "created_at",
+          "expires_at",
+          "variable_style",
+          "variables"
+        ],
+        "title": "SendRequestResponse",
+        "description": "One message for one person. Send it at most once: `id` never changes."
+      },
+      "SendRequestResultSchema": {
+        "properties": {
+          "lease_id": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{32}$",
+            "title": "Lease Id"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "accepted",
+              "skipped",
+              "failed",
+              "retry"
+            ],
+            "title": "Status"
+          },
+          "code": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 100
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Code",
+            "description": "Required except for `accepted`."
+          },
+          "attempt_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9a-f]{32}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Attempt Id",
+            "description": "The one you sent with `start`. A started request can be opened again with `retry` only by the attempt that started it."
+          },
+          "retry_after_seconds": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Retry After Seconds",
+            "description": "With `retry`. Held between 30 and 21,600 (6 hours)."
+          }
+        },
+        "type": "object",
+        "required": [
+          "lease_id",
+          "status"
+        ],
+        "title": "SendRequestResultSchema"
+      },
+      "SendRequestStatusResponse": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "status"
+        ],
+        "title": "SendRequestStatusResponse"
+      },
+      "SendServerResponse": {
+        "properties": {
+          "object": {
+            "type": "string",
+            "const": "send_server",
+            "title": "Object",
+            "default": "send_server"
+          },
+          "variable_style": {
+            "type": "string",
+            "title": "Variable Style"
+          },
+          "variables": {
+            "$ref": "#/components/schemas/ServerVariablesResponse"
+          },
+          "livemode": {
+            "type": "boolean",
+            "title": "Livemode",
+            "description": "true for live-environment data, false for test mode."
+          }
+        },
+        "type": "object",
+        "required": [
+          "variable_style",
+          "variables",
+          "livemode"
+        ],
+        "title": "SendServerResponse"
+      },
+      "SendServerSchema": {
+        "properties": {
+          "protocol": {
+            "type": "integer",
+            "title": "Protocol",
+            "description": "1."
+          },
+          "worker_id": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{32}$",
+            "title": "Worker Id",
+            "description": "32 hex characters, random for each process."
+          },
+          "sdk": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SdkSchema"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "variable_style": {
+            "type": "string",
+            "enum": [
+              "{{ }}",
+              "{ }",
+              "*| |*",
+              "% %"
+            ],
+            "title": "Variable Style",
+            "description": "How your server writes variables; every request's text uses it.",
+            "default": "{{ }}"
+          },
+          "channels": {
+            "items": {
+              "type": "string",
+              "enum": [
+                "email",
+                "sms",
+                "push"
+              ]
+            },
+            "type": "array",
+            "maxItems": 3,
+            "title": "Channels"
+          },
+          "variables": {
+            "items": {
+              "$ref": "#/components/schemas/ServerVariableSchema"
+            },
+            "type": "array",
+            "title": "Variables",
+            "description": "The names your server fills, 200 at most. Never values. One that can't be taken is named in `refused`; the others are."
+          },
+          "link_rules": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LinkRulesSchema"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Send it when your server checks the links of a message before sending: a flow with a link your server would refuse then can't be published. Leaving it out clears it."
+          }
+        },
+        "type": "object",
+        "required": [
+          "protocol",
+          "worker_id"
+        ],
+        "title": "SendServerSchema"
+      },
+      "SendSmsStepSchema": {
+        "properties": {
+          "id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^stp_[0-9A-Za-z]{26}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Id",
+            "description": "Made by the API when left out."
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 80
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "next": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "type": "object",
+            "title": "Next",
+            "description": "Way-out name \u2192 the next step's ID (null only in a draft)."
+          },
+          "test": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ABTestSchema"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "on_missing": {
+            "type": "string",
+            "enum": [
+              "fallback",
+              "skip"
+            ],
+            "title": "On Missing",
+            "description": "When your server has no value for a variable: use its fallback, or don't send to that person.",
+            "default": "fallback"
+          },
           "respect_quiet_hours": {
             "type": "boolean",
             "title": "Respect Quiet Hours",
-            "description": "Hold the push until quiet hours end (default on).",
+            "description": "Hold the message until quiet hours end (default on).",
             "default": true
           },
           "on_limit": {
@@ -193733,14 +196005,45 @@
             "title": "On Limit",
             "description": "When a frequency limit stops it: skip, or wait (3 days at most).",
             "default": "skip"
+          },
+          "type": {
+            "type": "string",
+            "const": "send_sms",
+            "title": "Type"
+          },
+          "text": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 1000
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Text"
+          },
+          "variants": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/SmsVariantSchema"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Variants"
           }
         },
         "type": "object",
         "required": [
           "type"
         ],
-        "title": "SendPushStepSchema",
-        "description": "Release 4: a push to the person's devices on one app, sent by Clikgate with the app's uploaded keys (the app's\n`push_sending.clikgate_sends` must be on to publish). Frequency limits, quiet hours, the person's push opt-out\nand the organisation's daily push cap apply."
+        "title": "SendSmsStepSchema",
+        "description": "A text message your own server sends."
       },
       "SendStatus": {
         "type": "string",
@@ -194116,6 +196419,53 @@
           "default_currency"
         ],
         "title": "ServerSdkGoal"
+      },
+      "ServerVariableSchema": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name",
+            "description": "Letters, digits and `_`, starting with a letter, 40 at most."
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description",
+            "description": "For your team, in your own words, cut to 120 characters. Never a customer's value."
+          }
+        },
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "title": "ServerVariableSchema"
+      },
+      "ServerVariablesResponse": {
+        "properties": {
+          "accepted": {
+            "type": "integer",
+            "title": "Accepted"
+          },
+          "refused": {
+            "items": {
+              "$ref": "#/components/schemas/VariableRefusedResponse"
+            },
+            "type": "array",
+            "title": "Refused"
+          }
+        },
+        "type": "object",
+        "required": [
+          "accepted",
+          "refused"
+        ],
+        "title": "ServerVariablesResponse"
       },
       "SetAttributesSchema": {
         "properties": {
@@ -195922,6 +198272,63 @@
         "title": "SkanStatusResponse",
         "description": "Apple install report copies for the organisation (counts only)."
       },
+      "SmsContentResponse": {
+        "properties": {
+          "text": {
+            "type": "string",
+            "title": "Text"
+          }
+        },
+        "type": "object",
+        "required": [
+          "text"
+        ],
+        "title": "SmsContentResponse"
+      },
+      "SmsVariantSchema": {
+        "properties": {
+          "key": {
+            "type": "string",
+            "pattern": "^[a-z0-9_]{1,20}$",
+            "title": "Key"
+          },
+          "percent": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 100.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Percent"
+          },
+          "control": {
+            "type": "boolean",
+            "title": "Control",
+            "default": false
+          },
+          "text": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 1000
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Text"
+          }
+        },
+        "type": "object",
+        "required": [
+          "key"
+        ],
+        "title": "SmsVariantSchema"
+      },
       "SourceEventType": {
         "type": "string",
         "enum": [
@@ -197138,6 +199545,33 @@
           "type"
         ],
         "title": "SplitStepSchema"
+      },
+      "StartSendRequestSchema": {
+        "properties": {
+          "lease_id": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{32}$",
+            "title": "Lease Id"
+          },
+          "attempt_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9a-f]{32}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Attempt Id",
+            "description": "32 hex characters, random for each time you handle a request, and the same only when you repeat this call because it wasn't answered. A request delivered twice is then sent once."
+          }
+        },
+        "type": "object",
+        "required": [
+          "lease_id"
+        ],
+        "title": "StartSendRequestSchema"
       },
       "StarterAllowance": {
         "properties": {
@@ -207224,6 +209658,30 @@
         ],
         "title": "ValueReason",
         "description": "Why value columns are empty: the cohort (or its 90-day fallback) has fewer than 30 customers."
+      },
+      "VariableRefusedResponse": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "code": {
+            "type": "string",
+            "enum": [
+              "invalid_name",
+              "reserved_name",
+              "description_not_allowed",
+              "too_many"
+            ],
+            "title": "Code"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "code"
+        ],
+        "title": "VariableRefusedResponse"
       },
       "VariantInfoResponse": {
         "properties": {
@@ -224036,6 +226494,359 @@
         ],
         "title": "SegmentMembershipEventData"
       },
+      "SendRequestCreatedEvent": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id",
+            "description": "The event's ID (`evt_`), also sent as the `Clikgate-Event-Id` header."
+          },
+          "object": {
+            "type": "string",
+            "const": "event",
+            "title": "Object"
+          },
+          "type": {
+            "type": "string",
+            "const": "send_request.created",
+            "title": "Type"
+          },
+          "api_version": {
+            "type": "string",
+            "title": "Api Version",
+            "description": "The API version the payload is shaped for."
+          },
+          "created_at": {
+            "type": "string",
+            "title": "Created At"
+          },
+          "organization_id": {
+            "type": "string",
+            "title": "Organization Id"
+          },
+          "livemode": {
+            "type": "boolean",
+            "title": "Livemode",
+            "description": "true for live-environment events, false for test mode."
+          },
+          "data": {
+            "$ref": "#/components/schemas/SendRequestCreatedEventData"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "object",
+          "type",
+          "api_version",
+          "created_at",
+          "organization_id",
+          "livemode",
+          "data"
+        ],
+        "title": "SendRequestCreatedEvent",
+        "description": "An email, SMS or push for one person, for your server to send through your own provider. Sent only to the endpoint chosen for messages in Settings \u203a Flows; other endpoints never receive it. Call `POST /v1/send-requests/{id}/start` just before sending, so a repeated delivery can't send twice."
+      },
+      "SendRequestCreatedEventData": {
+        "properties": {
+          "previous_attributes": {
+            "type": "null",
+            "title": "Previous Attributes",
+            "description": "Always null for this event type."
+          },
+          "object": {
+            "$ref": "#/components/schemas/SendRequestOffer"
+          }
+        },
+        "type": "object",
+        "required": [
+          "previous_attributes",
+          "object"
+        ],
+        "title": "SendRequestCreatedEventData"
+      },
+      "SendRequestFailedEvent": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id",
+            "description": "The event's ID (`evt_`), also sent as the `Clikgate-Event-Id` header."
+          },
+          "object": {
+            "type": "string",
+            "const": "event",
+            "title": "Object"
+          },
+          "type": {
+            "type": "string",
+            "const": "send_request.failed",
+            "title": "Type"
+          },
+          "api_version": {
+            "type": "string",
+            "title": "Api Version",
+            "description": "The API version the payload is shaped for."
+          },
+          "created_at": {
+            "type": "string",
+            "title": "Created At"
+          },
+          "organization_id": {
+            "type": "string",
+            "title": "Organization Id"
+          },
+          "livemode": {
+            "type": "boolean",
+            "title": "Livemode",
+            "description": "true for live-environment events, false for test mode."
+          },
+          "data": {
+            "$ref": "#/components/schemas/SendRequestFailedEventData"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "object",
+          "type",
+          "api_version",
+          "created_at",
+          "organization_id",
+          "livemode",
+          "data"
+        ],
+        "title": "SendRequestFailedEvent",
+        "description": "The message, the reason and the time. It isn't tried again."
+      },
+      "SendRequestFailedEventData": {
+        "properties": {
+          "previous_attributes": {
+            "type": "null",
+            "title": "Previous Attributes",
+            "description": "Always null for this event type."
+          },
+          "object": {
+            "$ref": "#/components/schemas/SendRequestFailure"
+          }
+        },
+        "type": "object",
+        "required": [
+          "previous_attributes",
+          "object"
+        ],
+        "title": "SendRequestFailedEventData"
+      },
+      "SendRequestFailure": {
+        "properties": {
+          "object": {
+            "type": "string",
+            "const": "send_request",
+            "title": "Object"
+          },
+          "id": {
+            "type": "string",
+            "title": "Id",
+            "description": "The send request (`srq_`)."
+          },
+          "channel": {
+            "type": "string",
+            "enum": [
+              "email",
+              "sms",
+              "push"
+            ],
+            "title": "Channel"
+          },
+          "status": {
+            "type": "string",
+            "const": "failed",
+            "title": "Status"
+          },
+          "code": {
+            "type": "string",
+            "title": "Code",
+            "description": "Why it wasn't sent."
+          },
+          "flow_id": {
+            "type": "string",
+            "title": "Flow Id",
+            "description": "The flow (`flw_`)."
+          },
+          "step_id": {
+            "type": "string",
+            "title": "Step Id",
+            "description": "The step (`stp_`)."
+          },
+          "failed_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Failed At"
+          },
+          "customer_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Customer Id",
+            "description": "Your customer ID, when the person is an identified customer and private mode is off."
+          },
+          "livemode": {
+            "type": "boolean",
+            "title": "Livemode",
+            "description": "true for live-environment data, false for test mode."
+          }
+        },
+        "type": "object",
+        "required": [
+          "object",
+          "id",
+          "channel",
+          "status",
+          "code",
+          "flow_id",
+          "step_id",
+          "failed_at",
+          "livemode"
+        ],
+        "title": "SendRequestFailure"
+      },
+      "SendRequestOffer": {
+        "properties": {
+          "object": {
+            "type": "string",
+            "const": "send_request",
+            "title": "Object",
+            "default": "send_request"
+          },
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "protocol": {
+            "type": "integer",
+            "const": 1,
+            "title": "Protocol",
+            "default": 1
+          },
+          "livemode": {
+            "type": "boolean",
+            "title": "Livemode"
+          },
+          "channel": {
+            "type": "string",
+            "enum": [
+              "email",
+              "sms",
+              "push"
+            ],
+            "title": "Channel"
+          },
+          "customer_id": {
+            "type": "string",
+            "title": "Customer Id",
+            "description": "Your own customer ID: find the address or number in your own records."
+          },
+          "flow_id": {
+            "type": "string",
+            "title": "Flow Id"
+          },
+          "step_id": {
+            "type": "string",
+            "title": "Step Id"
+          },
+          "purpose": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "marketing",
+                  "service"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Purpose"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "expires_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Expires At"
+          },
+          "variable_style": {
+            "type": "string",
+            "title": "Variable Style"
+          },
+          "variables": {
+            "items": {
+              "$ref": "#/components/schemas/RequestVariableResponse"
+            },
+            "type": "array",
+            "title": "Variables"
+          },
+          "email": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/EmailContentResponse"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "sms": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SmsContentResponse"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "push": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PushContentResponse"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "lease_id": {
+            "type": "string",
+            "title": "Lease Id",
+            "description": "Name it when you call start and result."
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "livemode",
+          "channel",
+          "customer_id",
+          "flow_id",
+          "step_id",
+          "purpose",
+          "created_at",
+          "expires_at",
+          "variable_style",
+          "variables",
+          "lease_id"
+        ],
+        "title": "SendRequestOffer"
+      },
       "SkanPostbackEventData": {
         "properties": {
           "previous_attributes": {
@@ -226050,6 +228861,12 @@
             "$ref": "#/components/schemas/SegmentLeftEvent"
           },
           {
+            "$ref": "#/components/schemas/SendRequestCreatedEvent"
+          },
+          {
+            "$ref": "#/components/schemas/SendRequestFailedEvent"
+          },
+          {
             "$ref": "#/components/schemas/SkanPostbackReceivedEvent"
           },
           {
@@ -226197,6 +229014,8 @@
             "sale.refunded": "#/components/schemas/SaleRefundedEvent",
             "segment.entered": "#/components/schemas/SegmentEnteredEvent",
             "segment.left": "#/components/schemas/SegmentLeftEvent",
+            "send_request.created": "#/components/schemas/SendRequestCreatedEvent",
+            "send_request.failed": "#/components/schemas/SendRequestFailedEvent",
             "skan.postback_received": "#/components/schemas/SkanPostbackReceivedEvent",
             "subscription.activated": "#/components/schemas/SubscriptionActivatedEvent",
             "subscription.cancelled": "#/components/schemas/SubscriptionCancelledEvent",
@@ -231497,6 +234316,108 @@
         "description": "Customer ID, segment ID and time only."
       }
     },
+    "send_request.created": {
+      "post": {
+        "summary": "A flow asks your server to send a message",
+        "operationId": "webhook_send_request_created",
+        "parameters": [
+          {
+            "name": "Clikgate-Event-Id",
+            "in": "header",
+            "required": true,
+            "description": "The event's ID, the same as `id` in the body.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Clikgate-Event-Type",
+            "in": "header",
+            "required": true,
+            "description": "`send_request.created`",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Clikgate-Signature",
+            "in": "header",
+            "required": true,
+            "description": "`t=<unix seconds>,v1=<hex>`: hex is HMAC-SHA256 of `<t>.<raw body>` with the endpoint's secret. While a secret is being rotated the header carries a second `v1` (new secret first).",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SendRequestCreatedEvent"
+              }
+            }
+          }
+        },
+        "responses": {
+          "2XX": {
+            "description": "Any 2xx status acknowledges the delivery. Other statuses, redirects and timeouts are retried with backoff."
+          }
+        },
+        "description": "An email, SMS or push for one person, for your server to send through your own provider. Sent only to the endpoint chosen for messages in Settings \u203a Flows; other endpoints never receive it. Call `POST /v1/send-requests/{id}/start` just before sending, so a repeated delivery can't send twice."
+      }
+    },
+    "send_request.failed": {
+      "post": {
+        "summary": "A message couldn't be sent",
+        "operationId": "webhook_send_request_failed",
+        "parameters": [
+          {
+            "name": "Clikgate-Event-Id",
+            "in": "header",
+            "required": true,
+            "description": "The event's ID, the same as `id` in the body.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Clikgate-Event-Type",
+            "in": "header",
+            "required": true,
+            "description": "`send_request.failed`",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Clikgate-Signature",
+            "in": "header",
+            "required": true,
+            "description": "`t=<unix seconds>,v1=<hex>`: hex is HMAC-SHA256 of `<t>.<raw body>` with the endpoint's secret. While a secret is being rotated the header carries a second `v1` (new secret first).",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SendRequestFailedEvent"
+              }
+            }
+          }
+        },
+        "responses": {
+          "2XX": {
+            "description": "Any 2xx status acknowledges the delivery. Other statuses, redirects and timeouts are retried with backoff."
+          }
+        },
+        "description": "The message, the reason and the time. It isn't tried again."
+      }
+    },
     "skan.postback_received": {
       "post": {
         "summary": "A SKAdNetwork postback was received",
@@ -232558,6 +235479,9 @@
       "name": "Cart Signals"
     },
     {
+      "name": "Sending messages"
+    },
+    {
       "name": "Discount code lists"
     },
     {
@@ -232691,6 +235615,7 @@
         "Question answers",
         "Website Messages",
         "Cart Signals",
+        "Sending messages",
         "Discount code lists",
         "Customer imports"
       ]
