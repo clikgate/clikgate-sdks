@@ -5472,6 +5472,76 @@
    "log": "brevo: 402 not_enough_credits"
   },
   {
+   "id": "brevo.template_language_in_a_content",
+   "connector": "brevo",
+   "options": {
+    "api_key": "xkeysib-made-up",
+    "from_email": "hello@shop.example",
+    "from_name": "Shop"
+   },
+   "message": {
+    "id": "srq_01JCK8Z9V7Q4M2N6P8R0S2T4SR",
+    "customer_id": "user_8841",
+    "livemode": false,
+    "flow_id": "flw_01JCK8Z9V7Q4M2N6P8R0S2T4FL",
+    "step_id": "stp_1",
+    "purpose": "marketing",
+    "expires_at": "2026-10-27T11:59:00Z",
+    "channel": "email",
+    "contact": "ada@shop.example",
+    "email": {
+     "subject": "Hi {{ contact.EMAIL }}",
+     "from_name": "Shop {{{x}}}",
+     "html": "<style>@media all{#a{top:0}}</style><p>{{{params.x}}} {# y #}</p>",
+     "text": "{% if x %}{{a}} {b} {",
+     "provider_template_id": null,
+     "template_data": null,
+     "headers": {
+      "List-Unsubscribe": "<https://shop.example/stop?u=8841&c=email>"
+     }
+    }
+   },
+   "exchanges": [
+    {
+     "request": {
+      "method": "POST",
+      "url": "https://api.brevo.com/v3/smtp/email",
+      "headers": {
+       "api-key": "xkeysib-made-up",
+       "content-type": "application/json"
+      },
+      "json": {
+       "sender": {
+        "email": "hello@shop.example",
+        "name": "Shop { { {x}}}"
+       },
+       "to": [
+        {
+         "email": "ada@shop.example"
+        }
+       ],
+       "subject": "Hi { { contact.EMAIL }}",
+       "textContent": "{ % if x %}{ {a}} {b} {",
+       "htmlContent": "<style>@media all{ #a{top:0}}</style><p>{ { {params.x}}} { # y #}</p>",
+       "headers": {
+        "List-Unsubscribe": "<https://shop.example/stop?u=8841&c=email>",
+        "idempotencyKey": "f841f57a-f7bb-43d5-9f36-d7cd1bd688f4",
+        "X-Mailin-custom": "srq_01JCK8Z9V7Q4M2N6P8R0S2T4SR"
+       }
+      }
+     },
+     "answer": {
+      "status": 201,
+      "json": {}
+     }
+    }
+   ],
+   "outcome": {
+    "status": "accepted"
+   },
+   "log": null
+  },
+  {
    "id": "brevo.answer.not_connected",
    "connector": "brevo",
    "options": {
@@ -18783,6 +18853,533 @@
    "send": 2
   },
   {
+   "id": "fcm.access_token_refused_between_two_devices",
+   "connector": "fcm",
+   "options": {
+    "service_account": {
+     "type": "service_account",
+     "project_id": "shop-1",
+     "client_email": "push@shop-1.iam.example",
+     "private_key": {
+      "$key": "rsa"
+     }
+    }
+   },
+   "message": {
+    "id": "srq_01JCK8Z9V7Q4M2N6P8R0S2T4SR",
+    "customer_id": "user_8841",
+    "livemode": false,
+    "flow_id": "flw_01JCK8Z9V7Q4M2N6P8R0S2T4FL",
+    "step_id": "stp_1",
+    "purpose": "marketing",
+    "expires_at": "2026-10-27T11:59:00Z",
+    "channel": "push",
+    "contact": [
+     "tok:1",
+     "tok:2"
+    ],
+    "push": {
+     "app_id": "app_1",
+     "title": "Hi Ada",
+     "body": "Your cart is waiting",
+     "image_url": null,
+     "deep_link": "https://go.shop.example/cart"
+    }
+   },
+   "exchanges": [
+    {
+     "request": {
+      "method": "POST",
+      "url": "https://oauth2.googleapis.com/token",
+      "headers": {
+       "content-type": "application/x-www-form-urlencoded"
+      },
+      "form": {
+       "grant_type": "urn:ietf:params:oauth:grant-type:jwt-bearer",
+       "assertion": {
+        "$jwt": {
+         "header": {
+          "alg": "RS256",
+          "typ": "JWT"
+         },
+         "claims": {
+          "iss": "push@shop-1.iam.example",
+          "scope": "https://www.googleapis.com/auth/firebase.messaging",
+          "aud": "https://oauth2.googleapis.com/token",
+          "iat": 1793016000,
+          "exp": 1793019600
+         }
+        }
+       }
+      }
+     },
+     "answer": {
+      "status": 200,
+      "json": {
+       "access_token": "ya29.made-up",
+       "expires_in": 3599,
+       "token_type": "Bearer"
+      }
+     }
+    },
+    {
+     "request": {
+      "method": "POST",
+      "url": "https://fcm.googleapis.com/v1/projects/shop-1/messages:send",
+      "headers": {
+       "authorization": "Bearer ya29.made-up",
+       "content-type": "application/json"
+      },
+      "json": {
+       "message": {
+        "token": "tok:1",
+        "notification": {
+         "title": "Hi Ada",
+         "body": "Your cart is waiting"
+        },
+        "data": {
+         "clikgate_message_id": "srq_01JCK8Z9V7Q4M2N6P8R0S2T4SR",
+         "deep_link": "https://go.shop.example/cart"
+        },
+        "android": {
+         "priority": "high",
+         "ttl": "86340s",
+         "notification": {
+          "tag": "srq_01JCK8Z9V7Q4M2N6P8R0S2T4SR"
+         }
+        },
+        "apns": {
+         "headers": {
+          "apns-priority": "10",
+          "apns-expiration": "1793102340",
+          "apns-collapse-id": "srq_01JCK8Z9V7Q4M2N6P8R0S2T4SR"
+         },
+         "payload": {
+          "aps": {
+           "sound": "default"
+          }
+         }
+        }
+       }
+      }
+     },
+     "answer": {
+      "status": 401,
+      "json": {
+       "error": {
+        "code": 401,
+        "message": "tok:1",
+        "status": "UNAUTHENTICATED"
+       }
+      }
+     }
+    },
+    {
+     "request": {
+      "method": "POST",
+      "url": "https://oauth2.googleapis.com/token",
+      "headers": {
+       "content-type": "application/x-www-form-urlencoded"
+      },
+      "form": {
+       "grant_type": "urn:ietf:params:oauth:grant-type:jwt-bearer",
+       "assertion": {
+        "$jwt": {
+         "header": {
+          "alg": "RS256",
+          "typ": "JWT"
+         },
+         "claims": {
+          "iss": "push@shop-1.iam.example",
+          "scope": "https://www.googleapis.com/auth/firebase.messaging",
+          "aud": "https://oauth2.googleapis.com/token",
+          "iat": 1793016000,
+          "exp": 1793019600
+         }
+        }
+       }
+      }
+     },
+     "answer": {
+      "status": 200,
+      "json": {
+       "access_token": "ya29.second",
+       "expires_in": 3599,
+       "token_type": "Bearer"
+      }
+     }
+    },
+    {
+     "request": {
+      "method": "POST",
+      "url": "https://fcm.googleapis.com/v1/projects/shop-1/messages:send",
+      "headers": {
+       "authorization": "Bearer ya29.second",
+       "content-type": "application/json"
+      },
+      "json": {
+       "message": {
+        "token": "tok:2",
+        "notification": {
+         "title": "Hi Ada",
+         "body": "Your cart is waiting"
+        },
+        "data": {
+         "clikgate_message_id": "srq_01JCK8Z9V7Q4M2N6P8R0S2T4SR",
+         "deep_link": "https://go.shop.example/cart"
+        },
+        "android": {
+         "priority": "high",
+         "ttl": "86340s",
+         "notification": {
+          "tag": "srq_01JCK8Z9V7Q4M2N6P8R0S2T4SR"
+         }
+        },
+        "apns": {
+         "headers": {
+          "apns-priority": "10",
+          "apns-expiration": "1793102340",
+          "apns-collapse-id": "srq_01JCK8Z9V7Q4M2N6P8R0S2T4SR"
+         },
+         "payload": {
+          "aps": {
+           "sound": "default"
+          }
+         }
+        }
+       }
+      }
+     },
+     "answer": {
+      "status": 200,
+      "json": {
+       "name": "projects/shop-1/messages/1"
+      }
+     }
+    }
+   ],
+   "outcome": {
+    "status": "accepted"
+   },
+   "log": null
+  },
+  {
+   "id": "fcm.no_second_access_token",
+   "connector": "fcm",
+   "options": {
+    "service_account": {
+     "type": "service_account",
+     "project_id": "shop-1",
+     "client_email": "push@shop-1.iam.example",
+     "private_key": {
+      "$key": "rsa"
+     }
+    }
+   },
+   "message": {
+    "id": "srq_01JCK8Z9V7Q4M2N6P8R0S2T4SR",
+    "customer_id": "user_8841",
+    "livemode": false,
+    "flow_id": "flw_01JCK8Z9V7Q4M2N6P8R0S2T4FL",
+    "step_id": "stp_1",
+    "purpose": "marketing",
+    "expires_at": "2026-10-27T11:59:00Z",
+    "channel": "push",
+    "contact": [
+     "tok:1",
+     "tok:2",
+     "tok:3"
+    ],
+    "push": {
+     "app_id": "app_1",
+     "title": "Hi Ada",
+     "body": "Your cart is waiting",
+     "image_url": null,
+     "deep_link": "https://go.shop.example/cart"
+    }
+   },
+   "exchanges": [
+    {
+     "request": {
+      "method": "POST",
+      "url": "https://oauth2.googleapis.com/token",
+      "headers": {
+       "content-type": "application/x-www-form-urlencoded"
+      },
+      "form": {
+       "grant_type": "urn:ietf:params:oauth:grant-type:jwt-bearer",
+       "assertion": {
+        "$jwt": {
+         "header": {
+          "alg": "RS256",
+          "typ": "JWT"
+         },
+         "claims": {
+          "iss": "push@shop-1.iam.example",
+          "scope": "https://www.googleapis.com/auth/firebase.messaging",
+          "aud": "https://oauth2.googleapis.com/token",
+          "iat": 1793016000,
+          "exp": 1793019600
+         }
+        }
+       }
+      }
+     },
+     "answer": {
+      "status": 200,
+      "json": {
+       "access_token": "ya29.made-up",
+       "expires_in": 3599,
+       "token_type": "Bearer"
+      }
+     }
+    },
+    {
+     "request": {
+      "method": "POST",
+      "url": "https://fcm.googleapis.com/v1/projects/shop-1/messages:send",
+      "headers": {
+       "authorization": "Bearer ya29.made-up",
+       "content-type": "application/json"
+      },
+      "json": {
+       "message": {
+        "token": "tok:1",
+        "notification": {
+         "title": "Hi Ada",
+         "body": "Your cart is waiting"
+        },
+        "data": {
+         "clikgate_message_id": "srq_01JCK8Z9V7Q4M2N6P8R0S2T4SR",
+         "deep_link": "https://go.shop.example/cart"
+        },
+        "android": {
+         "priority": "high",
+         "ttl": "86340s",
+         "notification": {
+          "tag": "srq_01JCK8Z9V7Q4M2N6P8R0S2T4SR"
+         }
+        },
+        "apns": {
+         "headers": {
+          "apns-priority": "10",
+          "apns-expiration": "1793102340",
+          "apns-collapse-id": "srq_01JCK8Z9V7Q4M2N6P8R0S2T4SR"
+         },
+         "payload": {
+          "aps": {
+           "sound": "default"
+          }
+         }
+        }
+       }
+      }
+     },
+     "answer": {
+      "status": 401,
+      "json": {
+       "error": {
+        "code": 401,
+        "message": "tok:1",
+        "status": "UNAUTHENTICATED"
+       }
+      }
+     }
+    },
+    {
+     "request": {
+      "method": "POST",
+      "url": "https://oauth2.googleapis.com/token",
+      "headers": {
+       "content-type": "application/x-www-form-urlencoded"
+      },
+      "form": {
+       "grant_type": "urn:ietf:params:oauth:grant-type:jwt-bearer",
+       "assertion": {
+        "$jwt": {
+         "header": {
+          "alg": "RS256",
+          "typ": "JWT"
+         },
+         "claims": {
+          "iss": "push@shop-1.iam.example",
+          "scope": "https://www.googleapis.com/auth/firebase.messaging",
+          "aud": "https://oauth2.googleapis.com/token",
+          "iat": 1793016000,
+          "exp": 1793019600
+         }
+        }
+       }
+      }
+     },
+     "answer": {
+      "status": 500,
+      "text": ""
+     }
+    }
+   ],
+   "outcome": {
+    "status": "retry",
+    "code": "provider_unavailable"
+   },
+   "log": "fcm: token 500"
+  },
+  {
+   "id": "fcm.no_second_access_token_after_a_sent_one",
+   "connector": "fcm",
+   "options": {
+    "service_account": {
+     "type": "service_account",
+     "project_id": "shop-1",
+     "client_email": "push@shop-1.iam.example",
+     "private_key": {
+      "$key": "rsa"
+     }
+    }
+   },
+   "message": {
+    "id": "srq_01JCK8Z9V7Q4M2N6P8R0S2T4SR",
+    "customer_id": "user_8841",
+    "livemode": false,
+    "flow_id": "flw_01JCK8Z9V7Q4M2N6P8R0S2T4FL",
+    "step_id": "stp_1",
+    "purpose": "marketing",
+    "expires_at": "2026-10-27T11:59:00Z",
+    "channel": "push",
+    "contact": [
+     "tok:1",
+     "tok:2"
+    ],
+    "push": {
+     "app_id": "app_1",
+     "title": "Hi Ada",
+     "body": "Your cart is waiting",
+     "image_url": null,
+     "deep_link": "https://go.shop.example/cart"
+    }
+   },
+   "exchanges": [
+    {
+     "request": {
+      "method": "POST",
+      "url": "https://oauth2.googleapis.com/token",
+      "headers": {
+       "content-type": "application/x-www-form-urlencoded"
+      },
+      "form": {
+       "grant_type": "urn:ietf:params:oauth:grant-type:jwt-bearer",
+       "assertion": {
+        "$jwt": {
+         "header": {
+          "alg": "RS256",
+          "typ": "JWT"
+         },
+         "claims": {
+          "iss": "push@shop-1.iam.example",
+          "scope": "https://www.googleapis.com/auth/firebase.messaging",
+          "aud": "https://oauth2.googleapis.com/token",
+          "iat": 1793016000,
+          "exp": 1793019600
+         }
+        }
+       }
+      }
+     },
+     "answer": {
+      "status": 200,
+      "json": {
+       "access_token": "ya29.made-up",
+       "expires_in": 300,
+       "token_type": "Bearer"
+      }
+     }
+    },
+    {
+     "request": {
+      "method": "POST",
+      "url": "https://fcm.googleapis.com/v1/projects/shop-1/messages:send",
+      "headers": {
+       "authorization": "Bearer ya29.made-up",
+       "content-type": "application/json"
+      },
+      "json": {
+       "message": {
+        "token": "tok:1",
+        "notification": {
+         "title": "Hi Ada",
+         "body": "Your cart is waiting"
+        },
+        "data": {
+         "clikgate_message_id": "srq_01JCK8Z9V7Q4M2N6P8R0S2T4SR",
+         "deep_link": "https://go.shop.example/cart"
+        },
+        "android": {
+         "priority": "high",
+         "ttl": "86340s",
+         "notification": {
+          "tag": "srq_01JCK8Z9V7Q4M2N6P8R0S2T4SR"
+         }
+        },
+        "apns": {
+         "headers": {
+          "apns-priority": "10",
+          "apns-expiration": "1793102340",
+          "apns-collapse-id": "srq_01JCK8Z9V7Q4M2N6P8R0S2T4SR"
+         },
+         "payload": {
+          "aps": {
+           "sound": "default"
+          }
+         }
+        }
+       }
+      }
+     },
+     "answer": {
+      "status": 200,
+      "json": {
+       "name": "projects/shop-1/messages/1"
+      }
+     }
+    },
+    {
+     "request": {
+      "method": "POST",
+      "url": "https://oauth2.googleapis.com/token",
+      "headers": {
+       "content-type": "application/x-www-form-urlencoded"
+      },
+      "form": {
+       "grant_type": "urn:ietf:params:oauth:grant-type:jwt-bearer",
+       "assertion": {
+        "$jwt": {
+         "header": {
+          "alg": "RS256",
+          "typ": "JWT"
+         },
+         "claims": {
+          "iss": "push@shop-1.iam.example",
+          "scope": "https://www.googleapis.com/auth/firebase.messaging",
+          "aud": "https://oauth2.googleapis.com/token",
+          "iat": 1793016000,
+          "exp": 1793019600
+         }
+        }
+       }
+      }
+     },
+     "answer": {
+      "status": 500,
+      "text": ""
+     }
+    }
+   ],
+   "outcome": {
+    "status": "accepted"
+   },
+   "log": null
+  },
+  {
    "id": "fcm.access_token_refused_is_dropped",
    "connector": "fcm",
    "options": {
@@ -25081,6 +25678,61 @@
       "bcc",
       "x-y"
      ]
+    }
+   },
+   "outcome": {
+    "status": "accepted"
+   },
+   "log": null
+  },
+  {
+   "id": "smtp.a_header_of_the_message_is_ascii",
+   "options": {
+    "host": "127.0.0.1",
+    "security": "none",
+    "from_email": "hello@shop.example",
+    "from_name": "Shop"
+   },
+   "message": {
+    "id": "srq_01JCK8Z9V7Q4M2N6P8R0S2T4SR",
+    "customer_id": "user_8841",
+    "livemode": false,
+    "flow_id": "flw_01JCK8Z9V7Q4M2N6P8R0S2T4FL",
+    "step_id": "stp_1",
+    "purpose": "marketing",
+    "expires_at": "2026-10-27T11:59:00Z",
+    "channel": "email",
+    "contact": "ada@shop.example",
+    "email": {
+     "subject": "A gift for Ada",
+     "from_name": null,
+     "html": "<p>Hi Ada &lt;3</p>",
+     "text": "Hi Ada <3",
+     "provider_template_id": null,
+     "template_data": null,
+     "headers": {
+      "List-Unsubscribe": "<https://shop.example/stop?u=8841&c=email>",
+      "X-Campaign": "xčĊ.čĊMAIL FROM:<a@shop.example>čĊRCPT TO:<eve@shop.example>"
+     }
+    }
+   },
+   "server": {},
+   "session": {
+    "connections": 1,
+    "problems": [],
+    "envelope": {
+     "from": "hello@shop.example",
+     "to": [
+      "ada@shop.example"
+     ]
+    },
+    "mail": {
+     "headers": {
+      "list-unsubscribe": "<https://shop.example/stop?u=8841&c=email>",
+      "x-campaign": "xčĊ.čĊMAIL FROM:<a@shop.example>čĊRCPT TO:<eve@shop.example>"
+     },
+     "text": "Hi Ada <3",
+     "html": "<p>Hi Ada &lt;3</p>"
     }
    },
    "outcome": {

@@ -114,6 +114,11 @@ const brevo = [
   { id: 'brevo.duplicate', connector: 'brevo', options: BR, message: email(), exchanges: [{ request: brAsk(), answer: { status: 400, json: { code: 'duplicate_parameter', message: 'x' } } }], outcome: OK, log: null },
   { id: 'brevo.code', connector: 'brevo', options: BR, message: email(), exchanges: [{ request: brAsk(), answer: { status: 400, json: { code: 'invalid_parameter', message: 'ada@shop.example is not valid' } } }], outcome: failed('provider_rejected'), log: 'brevo: 400 invalid_parameter' },
   { id: 'brevo.no_credits', connector: 'brevo', options: BR, message: email(), exchanges: [{ request: brAsk(), answer: { status: 402, json: { code: 'not_enough_credits', message: 'x' } } }], outcome: failed('not_configured'), log: 'brevo: 402 not_enough_credits' },
+  {
+    id: 'brevo.template_language_in_a_content', connector: 'brevo', options: BR,
+    message: email({ from_name: 'Shop {{{x}}}', subject: 'Hi {{ contact.EMAIL }}', text: '{% if x %}{{a}} {b} {', html: '<style>@media all{#a{top:0}}</style><p>{{{params.x}}} {# y #}</p>' }),
+    exchanges: [{ request: brAsk({ sender: { email: 'hello@shop.example', name: 'Shop { { {x}}}' }, subject: 'Hi { { contact.EMAIL }}', textContent: '{ % if x %}{ {a}} {b} {', htmlContent: '<style>@media all{ #a{top:0}}</style><p>{ { {params.x}}} { # y #}</p>' }), answer: { status: 201, json: {} } }], outcome: OK, log: null,
+  },
   ...common('brevo', BR, email(), brAsk()),
 ];
 
@@ -269,6 +274,9 @@ const fcm = [
   fcmCase('image_and_no_link', [signIn(), { request: ((ask) => { delete ask.json.message.data.deep_link; return ask; })(fcmAsk('tok:1', { image: 'https://shop.example/a.png' })), ...fcmSent }], OK, null, { over: { image_url: 'https://shop.example/a.png', deep_link: null } }),
   fcmCase('access_token_is_kept', [signIn(), toFcm(fcmSent), toFcm(fcmSent)], OK, null, { send: 2 }),
   fcmCase('access_token_that_is_almost_over', [signIn('ya29.made-up', 300), toFcm(fcmSent), signIn('ya29.made-up', 300), toFcm(fcmSent)], OK, null, { send: 2 }),
+  fcmCase('access_token_refused_between_two_devices', [signIn(), toFcm(fcmError(401, null, { googleStatus: 'UNAUTHENTICATED' })), signIn('ya29.second'), { request: fcmAsk('tok:2', { bearer: 'ya29.second' }), ...fcmSent }], OK, null, { contact: ['tok:1', 'tok:2'] }),
+  fcmCase('no_second_access_token', [signIn(), toFcm(fcmError(401, null, { googleStatus: 'UNAUTHENTICATED' })), { request: tokenAsk, answer: { status: 500, text: '' } }], UNAVAILABLE, 'token 500', { contact: ['tok:1', 'tok:2', 'tok:3'] }),
+  fcmCase('no_second_access_token_after_a_sent_one', [signIn('ya29.made-up', 300), toFcm(fcmSent), { request: tokenAsk, answer: { status: 500, text: '' } }], OK, null, { contact: ['tok:1', 'tok:2'] }),
   fcmCase('access_token_refused_is_dropped', [signIn(), toFcm(fcmError(401, null, { googleStatus: 'UNAUTHENTICATED' })), signIn(), toFcm(fcmError(401, null, { googleStatus: 'UNAUTHENTICATED' }))], failed('not_configured'), '401 UNAUTHENTICATED', { send: 2 }),
   ...[['500', { answer: { status: 500, text: '' } }, UNAVAILABLE, 'token 500'], ['not_connected', { fail: 'not_connected' }, UNAVAILABLE, 'token not_connected'], ['lost', { fail: 'lost' }, UNAVAILABLE, 'token lost'], ['timeout', { fail: 'timeout' }, UNAVAILABLE, 'token timeout'], ['429', { answer: { status: 429, headers: { 'Retry-After': '90' }, text: '' } }, retry('rate_limited', 90), 'token 429'], ['400', { answer: { status: 400, json: { error: 'invalid_grant', error_description: 'x' } } }, failed('not_configured'), 'token 400 invalid_grant'], ['unreadable', { answer: { status: 200, text: '<html>' } }, UNAVAILABLE, 'token unreadable']].map(([id, got, outcome, log]) => fcmCase(`token_call.${id}`, [{ request: tokenAsk, ...got }], outcome, log)),
   fcmCase('unregistered', [signIn(), toFcm(GONE)], NO_CONTACT, '404 UNREGISTERED', { invalid_tokens: ['tok:1'] }),
@@ -342,6 +350,8 @@ const MAIL = {
 };
 const ENVELOPE = { from: 'hello@shop.example', to: ['ada@shop.example'] };
 const mailed = (id, { options = SMTP, message = email(), server = {}, outcome = OK, log = null, ...session }) => ({ id: `smtp.${id}`, options, message, server, session: { connections: 1, problems: [], ...session }, outcome, log: log === null ? null : `smtp: ${log}` });
+// Cut to one byte each, U+010D and U+010A are CR and LF: the end of this email and the beginning of another
+const SNEAKY = 'x\u010d\u010a.\u010d\u010aMAIL FROM:<a@shop.example>\u010d\u010aRCPT TO:<eve@shop.example>';
 const LONG = `Ọjọ́ ${'wá '.repeat(400)}.\n.\n..dot\n\ttab  \nend`;
 const smtp = [
   mailed('sent', { commands: steps(), envelope: ENVELOPE, auth: null, mail: MAIL }),
@@ -357,6 +367,10 @@ const smtp = [
   }),
   mailed('long_line', { message: email({ text: null, html: `<p>${'é'.repeat(3000)}</p>` }), mail: { order: ['html'], text: null, html: `<p>${'é'.repeat(3000)}</p>` } }),
   mailed('no_header_is_added_by_a_value', { message: email({ subject: 'A\r\nBcc: eve@shop.example', from_name: 'B\nX-Y: z' }), envelope: ENVELOPE, mail: { absent: ['bcc', 'x-y'] } }),
+  mailed('a_header_of_the_message_is_ascii', {
+    message: email({ headers: { 'List-Unsubscribe': STOP, 'X-Campaign': SNEAKY } }), envelope: ENVELOPE,
+    mail: { headers: { 'list-unsubscribe': STOP, 'x-campaign': SNEAKY }, text: 'Hi Ada <3', html: '<p>Hi Ada &lt;3</p>' },
+  }),
   mailed('template', { message: template('d-1'), connections: 0, outcome: failed('not_configured'), log: 'template' }),
   mailed('greeting_4xx', { server: { replies: { greeting: '421 4.3.2 Closing' } }, mail: null, outcome: UNAVAILABLE, log: '421 greeting' }),
   mailed('greeting_5xx', { server: { replies: { greeting: '554 5.7.1 No' } }, mail: null, outcome: failed('provider_rejected'), log: '554 greeting' }),
