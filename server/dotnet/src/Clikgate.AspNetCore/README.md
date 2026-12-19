@@ -59,6 +59,32 @@ app.MapClikgateSigning("/clikgate/sign");
 
 Ed25519 keys need the `Clikgate.Signing` package. See "Message signing" in the [Clikgate README](https://github.com/clikgate/clikgate-sdks/blob/main/server/dotnet/README.md#message-signing-in-app-messages).
 
+## Messages your server sends
+
+A flow's email, SMS or push step can ask your own server to send, through your own provider. Your functions are services, and each message has a scope of its own:
+
+```csharp
+builder.Services.AddScoped<IMessageValues, CustomerValues>();              // the values of your variables
+builder.Services.AddScoped<IMessageContact, CustomerContact>();            // where a message goes
+builder.Services.AddScoped<IMessageSender<EmailMessage>, EmailSender>();   // one for each channel you send: EmailMessage, SmsMessage, PushMessage
+builder.Services.AddClikgateMessages();
+```
+
+```json
+{ "Clikgate": { "Messages": { "Variables": { "first_name": "The customer's first name" }, "SendTimeout": "00:01:00", "Concurrency": 5 } } }
+```
+
+- The application asks Clikgate for messages from its start to its end, over an outgoing connection: no route and no open port. Before it stops, it sends and answers the messages in hand (at most 10 seconds, and never longer than the host's `ShutdownTimeout`).
+- `Clikgate:Messages:*`: `Variables` (name and description), `Connect` (default `true`), `WebhookSecret`, `VariableStyle`, `ValuesTimeout`, `SendTimeout` and `Concurrency`. A setting that can't be read is a `ConfigurationException` when the application starts.
+- Starting without any `IMessageSender<…>` is an error (`messages_no_sender`) unless `Connect` is `false`.
+- **Serverless:** set `Connect` to `false` and map the webhook route, with the endpoint's secret in `Clikgate:Messages:WebhookSecret` or `CLIKGATE_WEBHOOK_SECRET`. It checks the signature over the raw body, so nothing may read the body before it. Antiforgery doesn't apply to it.
+
+```csharp
+app.MapClikgateMessages("/clikgate/messages");
+```
+
+What your functions return, and the rest, is in "Messages your server sends" in the [Clikgate README](https://github.com/clikgate/clikgate-sdks/blob/main/server/dotnet/README.md#messages-your-server-sends).
+
 ## Consent
 
 The middleware reads and writes the click-ID cookie only when the visitor allowed attribution or doesn't need to. By default it uses the cookie when the web script marked it with `_cg_ok=1`, or when the visitor's country (`CF-IPCountry`, `CloudFront-Viewer-Country` or `X-Vercel-IP-Country`) is unknown or outside the EEA, the UK and Switzerland. With your own consent banner, set `new ClickIdMiddlewareOptions { Consent = ctx => … }`; a click ID in the query string or the `Clikgate-Click-Id` header is available either way.

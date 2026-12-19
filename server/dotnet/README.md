@@ -113,6 +113,7 @@ app.MapPost("/applications/{id}/approve", (string id, IClikgateClient clikgate) 
 - `AddClikgate(o => …)` overrides settings in code.
 - The client is an `IClikgateClient` singleton. It logs through `ILogger` (category `Clikgate`, with the warning code as the `EventId` name).
 - An `IHostedService` flushes queued goals in `StopAsync`.
+- `AddClikgateMessages()` sends a flow's messages with your own services (see [Messages your server sends](#messages-your-server-sends)).
 - The full example is in `examples/MinimalApi`.
 
 ## Keep the click ID
@@ -257,6 +258,79 @@ Clikgate signing is on: live key njqwrd5z7c3fhqdz (secret key), backup key j4ifi
 - A set-up that can't work fails in the constructor with a `ConfigurationException` (`signing_key_invalid`, `signing_key_wrong_slot`, `signing_rules_invalid`, `signing_request_key_invalid`, `signing_allowed_ips_invalid`, `signing_approval_not_set_up`, `signing_vault_unavailable`, `signing_unavailable`, …). No message, log line, `ToString()` or JSON of the options or of the signer ever contains a key: configuration errors go through the redaction rule of the specification.
 - On .NET Framework (the .NET Standard 2.0 build), sign in to Google Cloud KMS with your own access token, and P-256 secret keys need `Clikgate.Signing` too.
 - The formats, the settings file and the rules are in [`../signing/SPEC.md`](../signing/SPEC.md); this SDK passes every file of [`../conformance/vectors/signing`](../conformance/vectors/signing).
+
+## Messages your server sends
+
+A flow's email, SMS or push step can ask **your own server** to send, through your own provider. Clikgate says who (your customer ID), what (the content) and when; this SDK fills your variables here, finds the address here, calls your send function and answers with a fixed word. Addresses, phone numbers, names and filled values never go to Clikgate. The API key needs the scope `messages:send`; a test key gets Test messages only.
+
+```csharp
+using Clikgate.Messaging;
+
+clikgate.Messages.SetVariables(new MessageVariable("first_name", "The customer's first name"));   // names only, never a value
+
+clikgate.Messages.OnValues(async (request, ct) =>                // request.CustomerId, Needed, Channel
+{
+    var user = await users.FindAsync(request.CustomerId, ct);
+    return new Dictionary<string, object?> { ["first_name"] = user?.FirstName, ["unsubscribe_url"] = StopLink(request.CustomerId) };
+});
+
+clikgate.Messages.OnContact(async (request, ct) => (await users.FindAsync(request.CustomerId, ct))?.Email);
+
+clikgate.Messages.OnSend(MessageChannel.Email, async (message, ct) =>
+{
+    var email = message.Email;                                   // filled; the values in the HTML are escaped
+    var status = await mailer.SendAsync(message.ContactText!, email.Subject, email.Html, email.Text, email.Headers, message.Id, ct);
+    return status == 429 ? SendOutcome.Retry(OutcomeCodes.RateLimited, TimeSpan.FromMinutes(2))
+        : status < 400 ? SendOutcome.Accepted()
+        : SendOutcome.Failed(OutcomeCodes.ProviderRejected);
+});
+
+clikgate.Messages.Connect();                                     // asks Clikgate for messages; no route, no open port
+```
+
+- **`Connect()`** runs on the thread pool of your web application or worker, on as many servers as you like: each message goes to one of them. Up to 5 messages are handled at the same time (`Concurrency`). It doesn't keep the process alive by itself. `CloseAsync(timeout)` and disposing the client wait for the messages in hand; `Messages.DisconnectAsync(timeout)` stops the messages only.
+- **What your send function returns:** `SendOutcome.Accepted()`; `Skipped(CustomerNotFound | NoContact | OptedOut)`; `Failed(ProviderRejected | NotConfigured | …)`; `Retry(RateLimited | ProviderUnavailable, after)`. The codes are constants of `OutcomeCodes`. **Return `Retry` only when it is certain that nothing was sent.** An exception, or taking longer than `SendTimeout`, is `failed` and never sent again: the provider may have taken the message. A function that returns a `bool` says whether the provider took it (`false` is `failed`), and one that returns nothing is `accepted` when it completes.
+- `message` has `Id` (the same for every try of one message: use it as your provider's idempotency key), `CustomerId`, `Contact` (whatever your contact function returned; `ContactText` when it is a text), `FlowId`, `StepId`, `Purpose`, `Livemode` and the channel's content: `Email` (`Subject`, `FromName`, `Html`, `Text`, `ProviderTemplateId`, `TemplateData`, `Headers` with `List-Unsubscribe`), `Sms` (`Text`) or `Push` (`Title`, `Body`, `ImageUrl`, `DeepLink`, `AppId`). `ToString()` shows its ID and channel only.
+- **The contact function** skips the message (`no_contact`) with null or something empty; a `SendOutcome` ends it with that.
+- **Values:** texts and whole numbers (write a `decimal` or a date as text yourself). An `HtmlString` counts as its text and is escaped like any other value. A missing value, one longer than 1,000 characters and one that holds a link (`https://…`, but also a bare `shop.com`) take the fallback your team wrote; without one the message is skipped. So do values that make a link together, or with the text next to them. `unsubscribe_url` is an `https` address of your own.
+- **Your functions run outside any request**, so there is no `HttpContext`. One that passes its time has its `CancellationToken` cancelled and is left behind: pass the token on, and give a provider's client a timeout shorter than `SendTimeout`. While 50 of them hang, no new message is taken.
+
+**In ASP.NET Core**, your functions are services, each message with a scope of its own (a `DbContext` works as usual). The application connects when it starts and sends the messages in hand before it stops:
+
+```csharp
+builder.Services.AddScoped<IMessageValues, CustomerValues>();              // GetAsync(request, ct)
+builder.Services.AddScoped<IMessageContact, CustomerContact>();            // FindAsync(request, ct)
+builder.Services.AddScoped<IMessageSender<EmailMessage>, EmailSender>();   // SendAsync(message, ct)
+builder.Services.AddClikgateMessages(o => o.Variables.Add(new MessageVariable("first_name", "The customer's first name")));
+```
+
+**Serverless backends** use the webhook route instead. Add a webhook endpoint for `send_request.created` only, and put its secret in `CLIKGATE_WEBHOOK_SECRET` (or give it to the route). Call `Messages.DeclareAsync()` once per deployment. Clikgate waits 10 seconds for the answer.
+
+```csharp
+app.MapClikgateMessages("/clikgate/messages");                                                      // Clikgate.AspNetCore, with Clikgate:Messages:Connect = false
+var answer = await clikgate.Messages.Handler().HandleAsync(method, name => headers[name], rawBody);   // anything else: answer.Status, Headers, Body
+```
+
+If that endpoint gets other events too, verify them yourself and pass these on: `clikgate.Messages.HandleEventAsync(ev)`. Never give it an event you didn't verify.
+
+**Opt-outs and delivery news:**
+
+```csharp
+await clikgate.Messages.OptOutAsync(user.Id, MessageChannel.Email);      // your unsubscribe page, a "STOP" text; OptInAsync undoes it
+var status = await clikgate.Messages.GetOptOutsAsync(user.Id);           // status.Email, Sms, Push
+await clikgate.Messages.ReportOptOutsAsync([new OptOutItem { CustomerId = user.Id, Channel = MessageChannel.Sms, At = stoppedAt }]);   // up to 500
+await clikgate.Messages.ReportDeliveryAsync([new DeliveryReport { Id = messageId, Status = DeliveryStatus.Delivered }]);
+```
+
+**`Fill()`** is what messages are filled with, for your own use: `clikgate.Messages.Fill("<p>Hi {{first_name}}</p>", values, FillFormat.Html)`. `Html` escapes the values; `Text` and `Line` (a subject) don't, so never put their result into HTML. It throws `MissingVariablesException` (`Names`). `new FillOptions { Variables = …, Style = … }` sets the variables and their fallbacks.
+
+Options, in `ClikgateOptions.Messages` (or `Clikgate:Messages:*`): `VariableStyle` (a constant of `VariableStyles`: `"{{ }}"`, `"{ }"`, `"*| |*"` or `"% %"`, how variables are written in what your server gets; default `"{{ }}"`), `ValuesTimeout` (2 seconds), `SendTimeout` (60 seconds), `Concurrency` (5).
+
+- With [message signing](#message-signing-in-app-messages) on, its rules also look at what is to be sent: content that asks for a PIN, password or OTP, or that leads to a web address that isn't one of your `web.domains` or `web.link_domains` (or a Clikgate link), is not sent (`content_refused`, `link_not_allowed`).
+- A webhook delivery that comes twice, to one server or to two, is one message: Clikgate lets one attempt start it.
+- The SDK never logs customer IDs, contacts, values or content, and it logs an error of your functions by its class name only.
+- An `HttpClient` of your own with a `Timeout` under 35 seconds works too: Clikgate is then asked to answer sooner.
+- The example in [`examples/Messages`](examples/Messages) has a send function of your own for texts, emails over SMTP and an unsubscribe page.
 
 ## Private mode
 
@@ -764,13 +838,14 @@ await foreach (var l in clikgate.Links.ListAsync(bySeller)) Console.WriteLine(l.
   - `NotFoundException`, `ConflictException`, `LinkLockedException`, `IdempotencyException`;
   - `RateLimitException` (`RetryAfter`), `ServerException`;
   - `ClikgateNetworkException`, `ClikgateTimeoutException`;
-  - `SignatureVerificationException`.
+  - `SignatureVerificationException`, `MissingVariablesException` (`Names`).
 - **Retries.** Network errors, timeouts and HTTP 429, 500, 502, 503 and 504 are retried with full-jitter backoff, honouring `Retry-After`.
 - **Options** (`ClikgateOptions`):
   - `ApiKey`, `BaseUrl`, `Timeout`, `MaxRetries`, `SendMode`, `PrivateMode`, `ClickIdParam`;
   - `Logger` (an `IClikgateLogger`; the default is `Trace`), `OnError`;
   - `HttpClient`: bring your own, e.g. from `IHttpClientFactory`, with mTLS. Turn off `AllowAutoRedirect`;
   - `Proxy`, `NoProxy`, `BatchSize`, `FlushInterval`, `MaxQueueSize`, `ShutdownHooks`;
+  - `Signing` and `Messages` (see their sections);
   - `Clock` and `Random`, for tests.
 
 Licence: MIT. Security: report vulnerabilities to support@clikgate.com; see the [trust centre](https://clikgate.com/trust).
