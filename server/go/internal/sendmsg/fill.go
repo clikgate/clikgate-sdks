@@ -58,9 +58,6 @@ var styles = map[string]*regexp.Regexp{
 var (
 	wholeName = regexp.MustCompile(`^` + namePattern + `$`)
 	wholeLink = regexp.MustCompile(`^https://[A-Za-z0-9](?:[A-Za-z0-9.-]{0,251}[A-Za-z0-9])?(?::[0-9]{1,5})?(?:[/?#][!-~]*)?$`)
-	// linkText is what may not stand in a text value. Its letters are spelled out: (?i) would also take letters that
-	// aren't ASCII for some of them
-	linkText  = regexp.MustCompile(`://|[wW][wW][wW]\.`)
 	wholeJSON = regexp.MustCompile(`^-?(?:0|[1-9][0-9]*)$`)
 	escapes   = strings.NewReplacer("&", "&amp;", "<", "&lt;", ">", "&gt;", `"`, "&quot;", "'", "&#39;")
 )
@@ -172,17 +169,35 @@ func Written(value, format string) string {
 	return out.String()
 }
 
+// hasLinkText reports whether "://", or "www." in any case, stands in a text. Written out, not a pattern: a filled
+// content can be long.
+func hasLinkText(text string) bool {
+	if strings.Contains(text, "://") {
+		return true
+	}
+	for rest := text; ; {
+		dot := strings.IndexByte(rest, '.')
+		if dot < 0 {
+			return false
+		}
+		if dot >= 3 && rest[dot-1]|0x20 == 'w' && rest[dot-2]|0x20 == 'w' && rest[dot-3]|0x20 == 'w' {
+			return true
+		}
+		rest = rest[dot+1:]
+	}
+}
+
 // holdsLink reports whether a text brings a web address with it: as it is, or once what Written takes out of it is gone
 // ("www", a direction mark, "."). A mail or phone program also makes a link of a bare "bad.com".
 func holdsLink(value string) bool {
-	if linkText.MatchString(value) || textrules.HasWebAddress(value) {
+	if hasLinkText(value) || textrules.HasWebAddress(value) {
 		return true
 	}
 	bare := without(value, func(r rune) bool { return isDirection(r) || isControl(r) })
 	if len(bare) == len(value) {
 		return false
 	}
-	return linkText.MatchString(bare) || textrules.HasWebAddress(Written(value, FormatText))
+	return hasLinkText(bare) || textrules.HasWebAddress(Written(value, FormatText))
 }
 
 // plain is the text of a value: a text as it is, or a whole number in digits. A text of a type of its own

@@ -103,8 +103,10 @@ type ContactFunc func(ctx context.Context, request ContactRequest) (any, error)
 // Return OutcomeAccepted() (or the zero SendOutcome) when the provider took the message, another outcome when it
 // didn't, or an error. An error, a panic and a function that takes longer than MessagesOptions.SendTimeout are
 // "failed", never a second try: the provider may have taken the message. Return OutcomeRetry only when it is certain
-// that nothing was sent. An outcome that says skipped, failed or retry counts even next to an error (the error is
-// logged by its type, never its text).
+// that nothing was sent. An outcome you name, OutcomeAccepted() too, counts even next to an error (the error is logged by
+// its type, never its text): return the zero SendOutcome with an error.
+//
+// The package connectors has send functions ready for well-known providers.
 //
 // ctx ends after SendTimeout: pass it to your provider's client.
 type SendFunc func(ctx context.Context, message *Message) (SendOutcome, error)

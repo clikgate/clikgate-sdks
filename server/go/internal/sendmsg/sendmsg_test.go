@@ -154,6 +154,17 @@ func TestReadLease(t *testing.T) {
 	}
 }
 
+func TestHasLinkText(t *testing.T) {
+	for text, want := range map[string]bool{
+		"": false, "://": true, "a://b": true, ":/": false, "www.": true, "x.wWw.y": true, "awww.": true, "ww.": false, ".ww.w": false,
+		"www": false, "w.ww.": false, "\x17\x17\x17.": false, "ſwww": false, "a.b.c": false, "ww\uff57.": false,
+	} {
+		if hasLinkText(text) != want {
+			t.Errorf("%q: not %v", text, want)
+		}
+	}
+}
+
 // A hostile content takes no time.
 func TestLongContent(t *testing.T) {
 	start := time.Now()

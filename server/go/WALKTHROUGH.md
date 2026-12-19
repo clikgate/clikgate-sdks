@@ -38,14 +38,15 @@ version are in `go.mod`. This module is `github.com/clikgate/clikgate-go` and ne
 | `signing/internal/engine` | `engine` | The decision-maker: the settings file, every check, approval, and the `Signer`. |
 | `signing/internal/vault` | `vault` | Signing with keys that stay inside Google Cloud KMS, AWS KMS or Azure Key Vault. |
 | `signing/internal/transport` | `transport` | How signing requests arrive and answers leave: the outgoing connection, the signing route, the review page. |
+| `connectors/` | `connectors` | Ready-made send functions for `client.Messages.OnSend`: push, email and SMS through the business's own account at a provider. |
 | `internal/lease` | `lease` | The general "leased-request loop": asks Clikgate for work and hands it to the right handler. Signing and the messages your server sends each have a loop of their own. |
 | `internal/sendmsg` | `sendmsg` | Send requests: reading one, filling its variables, reading a lease answer. No network, no settings. |
 | `signing/internal/msgrules` | `msgrules` | The text rules of signing, applied to the content of a message your server is about to send. |
-| `internal/seam` | `seam` | One function the conformance runner needs and applications must not have: one turn of the messages connection. |
+| `internal/seam` | `seam` | What packages of this module need from each other and applications must not have: one turn of the messages connection, a connector's note for the log, AWS signatures. |
 | `internal/conformance` | `main` (a command) | The Go runner of the shared cross-language conformance suite. |
 | `internal/logscan` | `logscan` | Finds secrets and personal data in log lines and test output. |
 | `internal/frameworktest` | `frameworktest` | Tests that the middleware works inside chi and gorilla/mux. A separate module, so the SDK itself stays dependency-free. |
-| `examples/quickstart`, `examples/nethttp`, `examples/messages/sms`, `examples/messages/smtp` | `main` | Small programs that use the SDK. They compile and run as part of the tests. |
+| `examples/quickstart`, `examples/nethttp`, `examples/messages/sms`, `examples/messages/smtp`, `examples/messages/connectors` | `main` | Small programs that use the SDK. They compile and run as part of the tests. |
 
 **Why it is split this way.**
 
@@ -55,7 +56,8 @@ version are in `go.mod`. This module is `github.com/clikgate/clikgate-go` and ne
   a small public surface (what applications may depend on) while the large signing code underneath can change
   freely.
 - **The signing code is kept apart so it can be audited alone.** Everything that decides whether a message is
-  signed lives under `signing/`. It does not import the root `clikgate` package. The client hands it a few things
+  signed lives under `signing/` and in two small packages it shares with messages: the text rules (`internal/textrules`) and
+  the HTML reader (`internal/sendmsg/html.go`). It does not import the root `clikgate` package. The client hands it a few things
   it needs (a request function, a logger, a clock, an HTTP client) through a small struct, `signing.Connection`.
   An auditor can read `signing/` without reading the rest of the SDK.
 - **The generated code is kept apart.** Everything in `api/` ending in `_gen.go` is written by a generator from
@@ -1082,7 +1084,32 @@ filled value and a customer's name never leave this server, and never stand in a
 - **`messages_route.go`**: the webhook route. Everything that can be said without the body is said before a byte of it is
   read; the signature is checked over the raw bytes; then the same `handle` as above.
 
-A connector for a provider is a function that returns a `SendFunc`; nothing else of this code has to know about it.
+The connectors for providers are functions that return a `SendFunc`; nothing else of this code has to know about them.
+
+---
+
+# Provider connectors (`connectors`)
+
+Each connector checks its options once and returns a `clikgate.SendFunc`. The rule behind all of it: one call for one
+message, and `retry` only when it is certain that nothing was sent.
+
+- **`options.go`**: the checks every connector shares. A wrong option is a `ConfigurationError` with the option's name,
+  never its value.
+- **`contact.go`**: what `OnContact` returned, read as an address, a number or device tokens. Nothing is guessed.
+- **`answers.go`**: what an answer means: the shared table, and the note for the log.
+- **`http.go`**: the call. `net/http` sends some requests again by itself when a kept connection was lost, which a
+  message must never be. So each call has a connection of its own (`DisableKeepAlives`), the request has no `GetBody` (without it
+  `net/http` can't send a body twice) and goes straight to the transport, which follows no redirect. `httptrace` tells whether
+  a connection was made: before that nothing can have been sent, after it nobody knows.
+- **`http2.go`**: Apple's one HTTP/2 connection, kept and dropped after 5 minutes without use. A stream that Apple
+  says it never worked on is a `retry`. `net/http` has no error type for it, so its text is read; one that isn't known
+  counts as lost, the safe side.
+- **`push.go`**: several devices one after another and the one outcome of all; the tokens that are gone; the access
+  token that calls share.
+- **`fcm.go`, `apns.go`, `email.go` (SendGrid and Brevo), `ses.go`, `sms.go`**: what each provider is sent and
+  its own answers.
+- **`smtp.go` and `mime.go`**: the conversation with a mail server, step by step, because the outcome depends on the step it
+  stopped at (`net/smtp` doesn't say); and the email itself.
 
 ---
 
@@ -1337,72 +1364,7 @@ Because `sync.Mutex` is embedded, `source.Lock()` and `source.Unlock()` work dir
 
 ---
 
-# The signing internals (`signing/internal/...`)
-
-These packages are a port of the signing reference implementation in TypeScript (`server/signing/src`). They
-behave exactly as it does, and the shared vector files in `server/conformance/vectors/signing` are run against them
-in their tests. Each package's `doc.go` maps its files to the TypeScript files they port.
-
-Two rules run through all of them:
-
-- **Nothing asks Go about Unicode or JSON where Go's answer could differ from the reference.** The text rules use
-  tables (no `unicode` package, no `strings.ToLower`); JSON is read with a reader written for the purpose.
-- **Nothing prints a key.** Every type that holds a key or a secret keeps it inside a closure in a private field
-  (a pointer is not enough: `fmt` follows one pointer for `%s`, `%x` and similar verbs) and shows only key IDs when
-  printed, logged or encoded.
-
-## `signing/internal/sigcore`
-
-The parts every signer and every check share; no network, no settings.
-
-### `signing/internal/sigcore/doc.go`
-
-The package map.
-
-### `signing/internal/sigcore/bytes.go`
-
-Base32 (keys), base64url (signatures), hex, strict UTF-8 checks, SHA-256, HMAC, and
-`ConstantTimeEqual`. Also text helpers the specification defines itself (length in code points, ASCII-only
-lowercasing). The comment explains how Go's UTF-8 strings map to the reference's UTF-16 strings.
-
-### `signing/internal/sigcore/canonical.go`
-
-Canonical JSON, the one byte form of every signed document. `Canonicalize` writes it;
-`ParseCanonical` accepts exactly what `Canonicalize` can produce and nothing else, so the text the rules checked
-is byte for byte the text that is signed and that the phone reads. Object keys are sorted by UTF-16 code units
-(`compareUTF16`), as the reference sorts them.
-
-### `signing/internal/sigcore/json.go`
-
-`ParseJSON`, a JSON reader "by value" for signing requests and lease answers. Go's `encoding/json`
-answers differently from the reference on a few points (duplicate keys, `1.0` versus `1`, a byte order mark,
-invalid UTF-8), so it isn't used here. Numbers read by this reader are `float64`, as in JavaScript;
-`JSONInteger` turns them into whole numbers within a checked range.
-
-### `signing/internal/sigcore/keys.go`
-
-Keys as text (`cgsk_<role>_…` secret, `cgpk_<role>_…` public) with a checksum, key IDs, and
-`SigningKey`, the interface every key implements (`PublicKey`, `Source`, `Sign`). A `SecretKey` keeps its bytes
-in a closure behind a pointer (`material *secretMaterial`, whose `get` returns them; `sealMaterial` makes it) and has `String`, `GoString`, `Format` and `MarshalJSON` that show
-only role, algorithm and key ID. Only Go's own crypto is used (`crypto/ed25519`, `crypto/ecdsa`, `crypto/ecdh`).
-
-### `signing/internal/sigcore/signature.go`
-
-What a key signs. A key never signs a document directly: it signs a short "signing input" naming
-the purpose, the key ID and the document's SHA-256. The input is about 120 bytes, so a key vault only ever sees a
-digest, never message content. `SignDocument` checks every signature against the public key before it is used.
-It also converts ECDSA signatures between DER (as vaults answer) and R‖S (as signatures travel).
-
-### `signing/internal/sigcore/document.go`
-
-The documents that get signed (message documents, revocation notices, setup checks), read from
-canonical text with their exact shape.
-
-### `signing/internal/sigcore/vault.go`
-
-The parts of key vault support that need no network: reading `gcp-kms://`, `aws-kms://` and
-`azure-kv://` references, reading a public key in SubjectPublicKeyInfo form, and `NewVaultSigningKey`, which turns
-a vault's sign call into a `SigningKey`.
+# Text rules and messages (`internal/textrules`, `internal/sendmsg`, `internal/seam`)
 
 ## `internal/textrules`
 
@@ -1479,6 +1441,97 @@ unambiguous form is accepted; anything else is refused, never repaired. Results 
 
 Why a request isn't signed: each reason has a fixed code and one plain sentence. The sentences are
 part of the contract and the vectors check them word for word.
+
+## `internal/sendmsg`
+
+Everything about a send request that needs no network: reading one, filling it, reading a lease answer.
+
+- **`fill.go`** fills variables in one pass over the content; a value is never read as a variable. A value that holds a
+  link counts as missing, and so do values that make one together or with the text beside them. To find those, the
+  filled content is read again after each value that was taken away, at most 20 times. Still not settled then: every text
+  value counts as missing.
+- **`html.go`** reads HTML the way a mail program does, far enough to know which text a reader sees as one piece. The
+  signing rules use it too.
+
+## `internal/seam`
+
+What packages of this module need from each other and applications must not have. Each is a variable or a context value
+that one package sets and another uses, so that neither has to import the other.
+
+- **`seam.go`**: one turn of the messages connection, for the conformance runner.
+- **`note.go`**: the note a connector leaves about its outcome (`twilio: 400 21610`), for the log. It travels with the
+  context of the send function, so that `SendOutcome` stays a plain value that `==` compares. A note that doesn't have the
+  fixed shape is dropped, so a provider's text can't reach the log by this way.
+- **`aws.go`**: AWS signatures and credentials, which the key vaults already have, for the Amazon SES connector.
+
+---
+
+# The signing internals (`signing/internal/...`)
+
+These packages are a port of the signing reference implementation in TypeScript (`server/signing/src`). They
+behave exactly as it does, and the shared vector files in `server/conformance/vectors/signing` are run against them
+in their tests. Each package's `doc.go` maps its files to the TypeScript files they port.
+
+Two rules run through all of them:
+
+- **Nothing asks Go about Unicode or JSON where Go's answer could differ from the reference.** The text rules use
+  tables (no `unicode` package, no `strings.ToLower`); JSON is read with a reader written for the purpose.
+- **Nothing prints a key.** Every type that holds a key or a secret keeps it inside a closure in a private field
+  (a pointer is not enough: `fmt` follows one pointer for `%s`, `%x` and similar verbs) and shows only key IDs when
+  printed, logged or encoded.
+
+## `signing/internal/sigcore`
+
+The parts every signer and every check share; no network, no settings.
+
+### `signing/internal/sigcore/doc.go`
+
+The package map.
+
+### `signing/internal/sigcore/bytes.go`
+
+Base32 (keys), base64url (signatures), hex, strict UTF-8 checks, SHA-256, HMAC, and
+`ConstantTimeEqual`. Also text helpers the specification defines itself (length in code points, ASCII-only
+lowercasing). The comment explains how Go's UTF-8 strings map to the reference's UTF-16 strings.
+
+### `signing/internal/sigcore/canonical.go`
+
+Canonical JSON, the one byte form of every signed document. `Canonicalize` writes it;
+`ParseCanonical` accepts exactly what `Canonicalize` can produce and nothing else, so the text the rules checked
+is byte for byte the text that is signed and that the phone reads. Object keys are sorted by UTF-16 code units
+(`compareUTF16`), as the reference sorts them.
+
+### `signing/internal/sigcore/json.go`
+
+`ParseJSON`, a JSON reader "by value" for signing requests and lease answers. Go's `encoding/json`
+answers differently from the reference on a few points (duplicate keys, `1.0` versus `1`, a byte order mark,
+invalid UTF-8), so it isn't used here. Numbers read by this reader are `float64`, as in JavaScript;
+`JSONInteger` turns them into whole numbers within a checked range.
+
+### `signing/internal/sigcore/keys.go`
+
+Keys as text (`cgsk_<role>_…` secret, `cgpk_<role>_…` public) with a checksum, key IDs, and
+`SigningKey`, the interface every key implements (`PublicKey`, `Source`, `Sign`). A `SecretKey` keeps its bytes
+in a closure behind a pointer (`material *secretMaterial`, whose `get` returns them; `sealMaterial` makes it) and has `String`, `GoString`, `Format` and `MarshalJSON` that show
+only role, algorithm and key ID. Only Go's own crypto is used (`crypto/ed25519`, `crypto/ecdsa`, `crypto/ecdh`).
+
+### `signing/internal/sigcore/signature.go`
+
+What a key signs. A key never signs a document directly: it signs a short "signing input" naming
+the purpose, the key ID and the document's SHA-256. The input is about 120 bytes, so a key vault only ever sees a
+digest, never message content. `SignDocument` checks every signature against the public key before it is used.
+It also converts ECDSA signatures between DER (as vaults answer) and R‖S (as signatures travel).
+
+### `signing/internal/sigcore/document.go`
+
+The documents that get signed (message documents, revocation notices, setup checks), read from
+canonical text with their exact shape.
+
+### `signing/internal/sigcore/vault.go`
+
+The parts of key vault support that need no network: reading `gcp-kms://`, `aws-kms://` and
+`azure-kv://` references, reading a public key in SubjectPublicKeyInfo form, and `NewVaultSigningKey`, which turns
+a vault's sign call into a `SigningKey`.
 
 ## `signing/internal/engine`
 
@@ -1633,6 +1686,10 @@ environment, a web identity token, the container credentials address or the inst
 Azure Key Vault and Managed HSM (P-256 keys only), with a managed identity, a workload identity token
 or a client secret.
 
+### `signing/internal/vault/connectors.go`
+
+Lends the AWS signature and the search for credentials to the Amazon SES connector, through `internal/seam`.
+
 ### `signing/internal/vault/shared.go`
 
 What every call does (one deadline, a bounded answer) and a few JavaScript behaviours the adapters
@@ -1779,10 +1836,10 @@ go func() {
 in `newHandler`, separate from `main`, so `main_test.go` can run the whole flow against a fake Clikgate API made
 with `httptest.NewServer`.
 
-## `examples/messages/sms` and `examples/messages/smtp`
+## `examples/messages/sms`, `examples/messages/smtp` and `examples/messages/connectors`
 
-Two servers that send a flow's messages: one through an SMS gateway with a small JSON API, one through a mail server,
-with an unsubscribe page. Both show the one decision a send function has to get right: `OutcomeRetry` only when the
+Servers that send a flow's messages: one through an SMS gateway with a small JSON API, one through a mail server, with an
+unsubscribe page, and one through ready-made connectors. The first two show the one decision a send function has to get right: `OutcomeRetry` only when the
 connection was never made or the provider itself said no, an error (so `failed`) when a connection was lost after that.
 
 ---
@@ -1809,6 +1866,9 @@ Tests in Go live next to the code in files ending in `_test.go`, in functions na
 - **Signing packages**: `engine_test.go`, `approval_test.go`, `fetch_test.go`, `core_test.go`, `reasons_test.go`,
   `page_test.go`, `worker_test.go`, `adapters_test.go` (each vault against a fake server), `shared_test.go`,
   `signing/signing_test.go`, plus `helpers_test.go` files with shared fakes.
+- **`connectors/vectors_test.go`** reads the shared cases for connectors: what is sent, and what each answer means.
+  **`connectors/transport_test.go`** has what cases can't say: lost and kept connections, HTTP/2, TLS, mail server conversations,
+  all against servers on this machine.
 - **`internal/lease/lease_test.go`**: the pacing rules with a fake clock: backoff, the one-second floor, the
   refused-key wait, Stop with a deadline, a handler that panics.
 - **`internal/logscan/logscan_test.go`** and **`internal/conformance/conformance_test.go`**.

@@ -550,10 +550,46 @@ if err := m.Connect(); err != nil { // asks Clikgate for messages; no route, no 
 ```
 
 - **`Connect()`** returns at once and works on its own goroutine, on as many servers as you like: each message goes to one of them. Up to 5 messages are handled at the same time (`Concurrency`), and a slow one holds up nothing else, message signing included. `client.Close(ctx)` stops asking at once and waits, as long as `ctx` allows, until the messages in hand are sent and answered. Give it the time your provider needs.
-- **What your send function returns:** `OutcomeAccepted()` (or the zero `SendOutcome`), `OutcomeSkipped(code)` (`OutcomeCustomerNotFound`, `OutcomeNoContact`, `OutcomeOptedOut`), `OutcomeFailed(code)` (`OutcomeProviderRejected`, `OutcomeNotConfigured`, …) or `OutcomeRetry(code, after)` (`OutcomeRateLimited`, `OutcomeProviderUnavailable`; `after` 0 lets Clikgate choose). **Return `OutcomeRetry` only when it is certain that nothing was sent.** An error, a panic, or taking longer than `SendTimeout` is `failed` and never sent again: the provider may have taken the message. An outcome that says skipped, failed or retry counts even next to an error.
+- **What your send function returns:** `OutcomeAccepted()` (or the zero `SendOutcome`), `OutcomeSkipped(code)` (`OutcomeCustomerNotFound`, `OutcomeNoContact`, `OutcomeOptedOut`), `OutcomeFailed(code)` (`OutcomeProviderRejected`, `OutcomeNotConfigured`, …) or `OutcomeRetry(code, after)` (`OutcomeRateLimited`, `OutcomeProviderUnavailable`; `after` 0 lets Clikgate choose). **Return `OutcomeRetry` only when it is certain that nothing was sent.** An error, a panic, or taking longer than `SendTimeout` is `failed` and never sent again: the provider may have taken the message. An outcome you name, `OutcomeAccepted()` too, counts even next to an error, so return `clikgate.SendOutcome{}, err`.
 - **`ctx`** ends after `SendTimeout` (`ValuesTimeout` in `OnValues`, 10 seconds in `OnContact`): pass it to what you call. Go can't stop a function that ignores it. One that goes on is left behind and what it returns is not used; with 50 of them still running, the connection takes no new messages until some end.
 - `Message` has `ID` (the same for every try of one message: use it as your provider's idempotency key), `CustomerID`, `Contact`, `FlowID`, `StepID`, `Purpose`, `Livemode`, `ExpiresAt` and the channel's content: `Email` (`Subject`, `FromName`, `HTML`, `Text`, `ProviderTemplateID`, `TemplateData`, `Headers` with `List-Unsubscribe`), `SMS` (`Text`) or `Push` (`Title`, `Body`, `ImageURL`, `DeepLink`, `AppID`). A field that isn't given is `""`. Printed or logged, a message shows its ID and channel only.
-- **Values** are texts and whole numbers: a `string`, an integer, a `json.Number`, a `*big.Int`, a type made from one of them, or a pointer to one. A `float64`, a `bool` or a `time.Time` counts as missing: write it as text yourself. `template.HTML` is escaped like any other text. A missing value, one longer than 1,000 characters and one that holds a web address take the fallback your team wrote; without one the message is skipped. `unsubscribe_url` is an `https` address of your own.
+- **Values** are texts and whole numbers: a `string`, an integer, a `json.Number`, a `*big.Int`, a type made from one of them, or a pointer to one. A `float64`, a `bool` or a `time.Time` counts as missing: write it as text yourself. `template.HTML` is escaped like any other text. A missing value, one longer than 1,000 characters and one that holds a link (`https://…`, but also a bare `shop.com`) take the fallback your team wrote; without one the message is skipped. So do values that make a link together, or with the text next to them. `unsubscribe_url` is an `https` address of your own.
+
+**Provider connectors** are ready-made send functions, so you don't write the call to your provider yourself. They are in the package `github.com/clikgate/clikgate-go/connectors`:
+
+```go
+send, err := connectors.SendGrid(connectors.SendGridOptions{
+	APIKey:    clikgate.SecretText(os.Getenv("SENDGRID_API_KEY")),
+	FromEmail: "hello@shop.example",
+	FromName:  "Shop",
+})
+if err != nil {
+	log.Fatal(err) // a wrong option: found here, not with the first message
+}
+err = client.Messages.OnSend(clikgate.ChannelEmail, send)
+```
+
+| Channel | Connector | Options (`?`: can be left out) |
+|---|---|---|
+| Email | all four | `FromEmail`, `FromName?`, `ReplyTo?` |
+| | `SendGrid` | `APIKey`, `Region?` (`"eu"`) |
+| | `Brevo` | `APIKey` |
+| | `SES` | `Region`, `Credentials?` or `CredentialsFunc?` (default: those of the place your server runs in), `ConfigurationSet?` |
+| | `SMTP` | `Host`, `Port?`, `Security?` (`"starttls"`, `"tls"`, `"none"`), `Username?`, `Password?` |
+| SMS | `Termii` | `APIKey`, `Sender`, `BaseURL` (from your Termii dashboard), `Channel?` (`"dnd"`) |
+| | `Infobip` | `APIKey`, `Sender`, `BaseURL` |
+| | `AfricasTalking` | `APIKey`, `Username`, `Sender?` |
+| | `Twilio` | `AccountSID`, `AuthToken` (or `APIKey` and `APIKeySecret`), `Sender` or `MessagingServiceSID` |
+| Push | `FCM` | `ServiceAccount` (the JSON file's text), `OnInvalidToken?` |
+| | `APNs` | `KeyID`, `TeamID`, `P8`, `Topic`, `Environment?` (`"sandbox"`), `OnInvalidToken?` |
+
+- They need `OnContact`: one email address, one phone number **with its country code**, or one device token (or a `[]string` of up to 20).
+- Each takes `Timeout` (10 seconds, at most 15). Wrong options are a `ConfigurationError` (`invalid_option`, `Param` the option) when the connector is made. Keys and passwords are a `clikgate.Secret`, which never prints.
+- A message is handed over once. `retry` is only answered when it is certain that nothing was sent; a connection lost after that is `failed`, so nobody gets a message twice.
+- When a message isn't accepted, your log has one warning with the provider's status and code (`twilio: 400 21610`), never its text: that often repeats the recipient.
+- Push: your app finds the link to open in the data field `deep_link`, and the message's ID in `clikgate_message_id`. `OnInvalidToken` is called when a token is gone for good: delete it.
+- Delivery news: point your provider's webhook at your own server and call `ReportDelivery`. SendGrid and SES return the message's ID as `clikgate_message_id`, Brevo as `X-Mailin-custom`, Infobip as `messageId`.
+- A connector is a plain `SendFunc`, so you can wrap it: call one for Nigerian numbers and another for the rest. Writing your own with `net/http`? Set `request.GetBody = nil` on a request with an `Idempotency-Key` header, or Go may send it again by itself on a new connection.
 
 **Serverless backends** use the webhook route instead. Add a webhook endpoint for `send_request.created` only, and put its secret in `CLIKGATE_WEBHOOK_SECRET` (or pass it: `Handler(secret)`, or two during a rotation). Call `client.Messages.Declare(ctx)` once per deployment. Clikgate waits 10 seconds for the answer. The handler reads the raw body itself, so mount it before anything that reads the body:
 
@@ -587,7 +623,7 @@ Options, all in `clikgate.WithMessages(clikgate.MessagesOptions{…})`: `Variabl
 - With [message signing](#message-signing) on, its rules also look at what is to be sent: content that asks for a PIN, password or OTP, or that leads to a web address that isn't one of your `web.domains` or `web.link_domains` (or a Clikgate link), is not sent (`content_refused`, `link_not_allowed`).
 - A webhook delivery that comes twice, to one server or to two, is one message: Clikgate lets one attempt start it.
 - The SDK never logs customer IDs, contacts, values or content, and it logs an error of your functions by its type only.
-- Examples: [your own send function](https://github.com/clikgate/clikgate-sdks/blob/main/server/go/examples/messages/sms/main.go) and [SMTP](https://github.com/clikgate/clikgate-sdks/blob/main/server/go/examples/messages/smtp/mail.go), with an unsubscribe page.
+- Examples: [your own send function](https://github.com/clikgate/clikgate-sdks/blob/main/server/go/examples/messages/sms/main.go), [provider connectors](https://github.com/clikgate/clikgate-sdks/blob/main/server/go/examples/messages/connectors/main.go) and [SMTP](https://github.com/clikgate/clikgate-sdks/blob/main/server/go/examples/messages/smtp/mail.go), with an unsubscribe page.
 
 ## Serverless
 

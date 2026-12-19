@@ -186,7 +186,7 @@ func (g *given) done() string {
 }
 
 // makeConnector makes a case's connector. cant isn't empty when its options can't be written in Go.
-func makeConnector(t *testing.T, name string, options object, with seams, gone InvalidTokenFunc) (send clikgate.SendFunc, shown any, err error, cant string) {
+func makeConnector(t *testing.T, name string, options object, with seams, gone InvalidTokenFunc) (send clikgate.SendFunc, shown any, cant string, err error) {
 	t.Helper()
 	ready, _ := prepared(options).(object)
 	g := &given{options: ready, read: map[string]bool{}}
@@ -252,10 +252,10 @@ func makeConnector(t *testing.T, name string, options object, with seams, gone I
 		t.Fatalf("no connector %s", name)
 	}
 	if cant = g.done(); cant != "" {
-		return nil, nil, nil, cant
+		return nil, nil, cant, nil
 	}
 	send, err = run()
-	return send, shown, err, ""
+	return send, shown, "", err
 }
 
 // secrets may be in nothing that is shown.
@@ -269,7 +269,7 @@ func TestOptions(t *testing.T) {
 	checked := 0
 	for _, item := range vectors.Options {
 		where := fmt.Sprintf("%s %.200s", item.Connector, encode(item.Options))
-		send, shown, err, cant := makeConnector(t, item.Connector, item.Options, noCall, nil)
+		send, shown, cant, err := makeConnector(t, item.Connector, item.Options, noCall, nil)
 		if cant != "" {
 			if item.Error == nil {
 				t.Errorf("%s: good options that Go can't have (%s)", where, cant)
@@ -482,7 +482,7 @@ func TestEveryCase(t *testing.T) {
 			return got, ""
 		}}
 		gone := []string{}
-		send, _, err, cant := makeConnector(t, item.Connector, item.Options, with, func(_ context.Context, token InvalidToken) {
+		send, _, cant, err := makeConnector(t, item.Connector, item.Options, with, func(_ context.Context, token InvalidToken) {
 			if token.CustomerID != "user_8841" || token.AppID != "app_1" {
 				t.Errorf("%s: the dead token of somebody else", item.ID)
 			}
@@ -569,7 +569,7 @@ func TestEverySMTPCase(t *testing.T) {
 		}
 		_ = answer.Body.Close()
 		item.Options["port"] = float64(port)
-		send, _, err, cant := makeConnector(t, "smtp", item.Options, seams{now: func() time.Time { return now }}, nil)
+		send, _, cant, err := makeConnector(t, "smtp", item.Options, seams{now: func() time.Time { return now }}, nil)
 		if err != nil || cant != "" {
 			t.Errorf("%s: %v %s", item.ID, err, cant)
 			continue
