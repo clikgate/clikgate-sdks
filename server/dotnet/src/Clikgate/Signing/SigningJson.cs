@@ -20,9 +20,15 @@ public static class SigningJson
     private const int MaxDepth = 512;
 
     /// <summary>Reads a JSON text into dictionaries, lists, strings, longs, doubles, booleans and null.</summary>
-    public static object? Parse(string text)
+    public static object? Parse(string text) => Parse(text, false);
+
+    /// <summary>
+    /// <see cref="Parse(string)"/>; with <paramref name="exactNumbers"/>, a number stays what was written: a whole one is a
+    /// long or a <see cref="System.Numerics.BigInteger"/>, one with a fraction or an exponent a double, also <c>1.0</c>.
+    /// </summary>
+    internal static object? Parse(string text, bool exactNumbers)
     {
-        var reader = new Reader(text);
+        var reader = new Reader(text, exactNumbers);
         reader.Space();
         var value = reader.Value(0);
         reader.Space();
@@ -260,7 +266,7 @@ public static class SigningJson
         return d.ToString("R", CultureInfo.InvariantCulture);
     }
 
-    private sealed class Reader(string text)
+    private sealed class Reader(string text, bool exactNumbers)
     {
         public int At { get; private set; }
 
@@ -428,7 +434,25 @@ public static class SigningJson
             {
                 return long.Parse(literal, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture);
             }
-            var d = double.Parse(literal, NumberStyles.Float, CultureInfo.InvariantCulture);
+            // As large as a value may be long: beyond it, no value
+            if (whole && exactNumbers && literal.Length <= 1001)
+            {
+                return System.Numerics.BigInteger.Parse(literal, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture);
+            }
+            double d;
+            try
+            {
+                d = double.Parse(literal, NumberStyles.Float, CultureInfo.InvariantCulture);
+            }
+            catch (OverflowException) when (exactNumbers)
+            {
+                // .NET Framework only; elsewhere it is infinity
+                return double.PositiveInfinity;
+            }
+            if (exactNumbers)
+            {
+                return d;
+            }
             if (d == Math.Floor(d) && Math.Abs(d) <= CanonicalJson.MaxInteger && !(d == 0 && literal.StartsWith("-", StringComparison.Ordinal)))
             {
                 return (long)d;

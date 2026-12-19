@@ -61,6 +61,22 @@ public static class Webhooks
 
     private static WebhookEvent Check(byte[] body, string? header, IReadOnlyList<string> secrets, long tolerance, long? now)
     {
+        CheckSignature(body, header, secrets, tolerance, now);
+        JsonNode? ev;
+        try
+        {
+            ev = JsonNode.Parse(Encoding.UTF8.GetString(body));
+        }
+        catch (JsonException)
+        {
+            throw Fail("invalid_payload", "The body is not JSON.");
+        }
+        return ev is JsonObject o ? new WebhookEvent(o) : throw Fail("invalid_payload", "The body is not an event object.");
+    }
+
+    /// <summary>Everything but the body's content: throws <see cref="SignatureVerificationException"/> unless one of the secrets signed these bytes in time.</summary>
+    internal static void CheckSignature(byte[] body, string? header, IReadOnlyList<string> secrets, long tolerance, long? now)
+    {
         if (string.IsNullOrWhiteSpace(header))
         {
             throw Fail("missing_signature", "The Clikgate-Signature header is missing.");
@@ -125,16 +141,6 @@ public static class Webhooks
         {
             throw Fail("no_matching_signature", "No signature matches: check the endpoint secret, and that you pass the raw body.");
         }
-        JsonNode? ev;
-        try
-        {
-            ev = JsonNode.Parse(Encoding.UTF8.GetString(body));
-        }
-        catch (JsonException)
-        {
-            throw Fail("invalid_payload", "The body is not JSON.");
-        }
-        return ev is JsonObject o ? new WebhookEvent(o) : throw Fail("invalid_payload", "The body is not an event object.");
     }
 
     private static bool FixedTimeEquals(byte[] a, byte[] b)

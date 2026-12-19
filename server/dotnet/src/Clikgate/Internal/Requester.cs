@@ -31,6 +31,9 @@ internal sealed class ApiRequest(string method, string path, IEnumerable<KeyValu
 
     public int? MaxRetries { get; set; }
 
+    /// <summary>The most bytes the answer may hold: a larger one is not read to its end. Null: no limit.</summary>
+    public long? MaxBytes { get; set; }
+
     public ApiRequest WithBody(object? body)
     {
         HasBody = true;
@@ -77,6 +80,31 @@ internal sealed class Requester(string apiKey, string baseUrl, TimeSpan timeout,
 
     public TimeSpan Timeout { get; } = timeout;
 
+    /// <summary>When the HttpClient itself gives up on a request; null when it never does.</summary>
+    public TimeSpan? HttpTimeout => http.Timeout == System.Threading.Timeout.InfiniteTimeSpan ? null : http.Timeout;
+
+    /// <summary>
+    /// On .NET Framework a process has two connections to a host unless it says otherwise: two long polls would hold up
+    /// every other call. Elsewhere there is no such limit.
+    /// </summary>
+    public void AllowManyConnections()
+    {
+#if NETSTANDARD2_0
+        try
+        {
+            var point = ServicePointManager.FindServicePoint(new Uri(baseUrl));
+            if (point.ConnectionLimit < 64)
+            {
+                point.ConnectionLimit = 64;
+            }
+        }
+        catch (Exception e) when (e is InvalidOperationException or NotSupportedException)
+        {
+            // it stays as it is
+        }
+#endif
+    }
+
     public long BackoffMs(int n)
     {
         double r;
@@ -113,7 +141,7 @@ internal sealed class Requester(string apiKey, string baseUrl, TimeSpan timeout,
             RawResponse res;
             try
             {
-                res = await AttemptAsync(req.Method, url, body, key, attemptTimeout, ct).ConfigureAwait(false);
+                res = await AttemptAsync(req.Method, url, body, key, attemptTimeout, req.MaxBytes, ct).ConfigureAwait(false);
             }
             catch (ClikgateException e) when (e is ClikgateNetworkException or ClikgateTimeoutException)
             {
@@ -154,7 +182,7 @@ internal sealed class Requester(string apiKey, string baseUrl, TimeSpan timeout,
         }
     }
 
-    private async Task<RawResponse> AttemptAsync(string method, string url, byte[]? body, string? idempotencyKey, TimeSpan attemptTimeout, CancellationToken ct)
+    private async Task<RawResponse> AttemptAsync(string method, string url, byte[]? body, string? idempotencyKey, TimeSpan attemptTimeout, long? maxBytes, CancellationToken ct)
     {
         using var message = new HttpRequestMessage(method == "PATCH" ? Patch : new HttpMethod(method), url);
         message.Headers.TryAddWithoutValidation("Authorization", "Bearer " + apiKey);
@@ -173,12 +201,20 @@ internal sealed class Requester(string apiKey, string baseUrl, TimeSpan timeout,
         cts.CancelAfter(attemptTimeout);
         try
         {
-            using var response = await http.SendAsync(message, HttpCompletionOption.ResponseContentRead, cts.Token).ConfigureAwait(false);
+            using var response = await http.SendAsync(message, maxBytes is null ? HttpCompletionOption.ResponseContentRead : HttpCompletionOption.ResponseHeadersRead, cts.Token).ConfigureAwait(false);
+            byte[] bytes;
+            if (maxBytes is { } limit)
+            {
+                bytes = await ReadAsync(response, limit, cts.Token).ConfigureAwait(false);
+            }
+            else
+            {
 #if NETSTANDARD2_0
-            var bytes = await response.Content.ReadAsByteArrayAsync().ConfigureAwait(false);
+                bytes = await response.Content.ReadAsByteArrayAsync().ConfigureAwait(false);
 #else
-            var bytes = await response.Content.ReadAsByteArrayAsync(cts.Token).ConfigureAwait(false);
+                bytes = await response.Content.ReadAsByteArrayAsync(cts.Token).ConfigureAwait(false);
 #endif
+            }
             var headers = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
             foreach (var h in response.Headers.Concat(response.Content.Headers))
             {
@@ -199,6 +235,44 @@ internal sealed class Requester(string apiKey, string baseUrl, TimeSpan timeout,
         catch (System.IO.IOException e)
         {
             throw new ClikgateNetworkException("Could not reach the Clikgate API (" + e.GetType().Name + ").", e);
+        }
+    }
+
+    /// <summary>The body, at most <paramref name="limit"/> bytes of it: a larger answer ends the call without being kept.</summary>
+    private static async Task<byte[]> ReadAsync(HttpResponseMessage response, long limit, CancellationToken ct)
+    {
+        if (response.Content.Headers.ContentLength > limit)
+        {
+            throw new HttpRequestException("the answer is too large");
+        }
+        // A read under way on .NET Framework doesn't look at the token: closing the answer ends it
+        using var closing = ct.Register(response.Dispose);
+        try
+        {
+#if NETSTANDARD2_0
+            using var stream = await response.Content.ReadAsStreamAsync().ConfigureAwait(false);
+#else
+            using var stream = await response.Content.ReadAsStreamAsync(ct).ConfigureAwait(false);
+#endif
+            using var copy = new System.IO.MemoryStream();
+            var buffer = new byte[16_384];
+            while (true)
+            {
+                var read = await stream.ReadAsync(buffer, 0, buffer.Length, ct).ConfigureAwait(false);
+                if (read == 0)
+                {
+                    return copy.ToArray();
+                }
+                if (copy.Length + read > limit)
+                {
+                    throw new HttpRequestException("the answer is too large");
+                }
+                copy.Write(buffer, 0, read);
+            }
+        }
+        catch (Exception e) when (e is not OperationCanceledException && ct.IsCancellationRequested)
+        {
+            throw new OperationCanceledException(ct);
         }
     }
 

@@ -91,7 +91,7 @@ internal static class Program
                         case "$float":
                             return double.Parse(s, CultureInfo.InvariantCulture);
                         case "$bigint":
-                            return long.Parse(s, CultureInfo.InvariantCulture);
+                            return long.TryParse(s, NumberStyles.Integer, CultureInfo.InvariantCulture, out var big) ? big : System.Numerics.BigInteger.Parse(s, CultureInfo.InvariantCulture);
                         case "$datetime":
                             return DateTimeOffset.Parse(s, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal);
                         case "$bytes_base64":
@@ -139,6 +139,7 @@ internal static class Program
                 ["doc_url"] = c is InvalidRequestException id ? id.DocUrl : null,
                 ["required_plan"] = c is PermissionException pe ? pe.RequiredPlan : null,
                 ["limit"] = c is PermissionException pl ? pl.Limit : null,
+                ["names"] = c is MissingVariablesException missing ? new JsonArray(missing.Names.Select(x => (JsonNode?)x).ToArray()) : null,
                 ["message"] = c.Message,
             };
         }
@@ -929,6 +930,10 @@ internal static class Program
     {
         var ro = Str(a, "idempotency_key") is { } key ? new RequestOptions { IdempotencyKey = key } : null;
         var p = a.TryGetValue("params", out var pp) ? pp as Dictionary<string, object?> ?? [] : [];
+        if (call.StartsWith("messages.", StringComparison.Ordinal))
+        {
+            return await MessagesSteps.StepAsync(client, call, a, ro).ConfigureAwait(false);
+        }
         TimeSpan T() => TimeSpan.FromMilliseconds(a.TryGetValue("timeout_ms", out var t) && t is long l ? l : 10_000);
         switch (call)
         {
@@ -1184,6 +1189,7 @@ internal static class Program
             NoProxy = true,
             Logger = logger,
             Clock = clock,
+            Messages = MessagesSteps.Options(cl["messages"] as JsonObject),
             Random = () => rand.Count == 0 ? 0.5 : rand[draw++ % rand.Count],
             OnError = (e, ctx) =>
             {
@@ -1201,6 +1207,7 @@ internal static class Program
         {
             lock (logger.Logs)
             {
+                lock (clock.Sleeps)
                 lock (onError)
                 {
                     return new JsonObject
@@ -1227,12 +1234,20 @@ internal static class Program
             return await ControlAsync("/finish", Outcome([], SerialiseError(e))).ConfigureAwait(false);
         }
         var steps = new JsonArray();
+        var earlier = new List<ClikgateClient>();
         foreach (var s in (JsonArray)c["steps"]!)
         {
             var step = (JsonObject)s!;
             var a = Map(Decode(step["args"] ?? new JsonObject()));
             try
             {
+                if (Json.Str(step["call"]) == "new_process")
+                {
+                    earlier.Add(client);
+                    client = new ClikgateClient(options);
+                    steps.Add(new JsonObject { ["result"] = null });
+                    continue;
+                }
                 var result = await StepAsync(client, Json.Str(step["call"])!, a, clock, step["args"] as JsonObject).ConfigureAwait(false);
                 steps.Add(new JsonObject { ["result"] = Canonical(result) });
             }
@@ -1242,7 +1257,10 @@ internal static class Program
             }
         }
         var verdict = await ControlAsync("/finish", Outcome(steps, null)).ConfigureAwait(false);
-        await client.CloseAsync(TimeSpan.FromSeconds(1)).ConfigureAwait(false);
+        foreach (var one in earlier.Append(client))
+        {
+            await one.CloseAsync(TimeSpan.FromSeconds(1)).ConfigureAwait(false);
+        }
         return verdict;
     }
 

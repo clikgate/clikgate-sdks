@@ -4,6 +4,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using Clikgate;
 using Clikgate.AspNetCore;
+using Clikgate.Messaging;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Hosting;
@@ -53,6 +54,66 @@ public static class ClikgateServiceCollectionExtensions
         return services;
     }
 
+    /// <summary>
+    /// Messages your own server sends for a flow: your <see cref="IMessageSender{TMessage}"/>, <see cref="IMessageValues"/>
+    /// and <see cref="IMessageContact"/> services handle them, each message in a scope of its own. The application connects
+    /// when it starts and sends the messages in hand before it stops. Registers the client too, when <c>AddClikgate()</c>
+    /// hasn't. Options come from the section <c>Clikgate:Messages</c>, then <paramref name="configure"/>.
+    /// </summary>
+    /// <example>
+    /// <code>
+    /// builder.Services.AddScoped&lt;IMessageValues, CustomerValues>();
+    /// builder.Services.AddScoped&lt;IMessageContact, CustomerContact>();
+    /// builder.Services.AddScoped&lt;IMessageSender&lt;EmailMessage>, EmailSender>();
+    /// builder.Services.AddClikgateMessages(o => o.Variables.Add(new MessageVariable("first_name", "The customer's first name")));
+    /// </code>
+    /// </example>
+    public static IServiceCollection AddClikgateMessages(this IServiceCollection services, Action<ClikgateMessagesOptions>? configure = null)
+    {
+        if (!services.Any(service => service.ServiceType == typeof(IClikgateClient)))
+        {
+            services.AddClikgate();
+        }
+        services.AddOptions<ClikgateMessagesOptions>().Configure<IConfiguration>((o, config) => BindMessages(config.GetSection("Clikgate:Messages"), o));
+        if (configure is not null)
+        {
+            services.Configure(configure);
+        }
+        services.AddHostedService<ClikgateMessagesService>();
+        return services;
+    }
+
+    /// <summary><c>Connect</c>, <c>WebhookSecret</c> and <c>Variables</c> (name to description).</summary>
+    internal static void BindMessages(IConfiguration c, ClikgateMessagesOptions o)
+    {
+        if (c["Connect"] is { Length: > 0 } connect)
+        {
+            o.Connect = bool.TryParse(connect, out var on) ? on : throw Unreadable("Connect", "true or false");
+        }
+        o.WebhookSecret = c["WebhookSecret"] ?? o.WebhookSecret;
+        foreach (var variable in c.GetSection("Variables").GetChildren())
+        {
+            o.Variables.Add(new MessageVariable(variable.Key, variable.Value));
+        }
+    }
+
+    /// <summary><c>VariableStyle</c>, <c>ValuesTimeout</c>, <c>SendTimeout</c> (<c>00:00:30</c>) and <c>Concurrency</c>.</summary>
+    internal static void BindMessages(IConfiguration c, MessagesOptions o)
+    {
+        var culture = System.Globalization.CultureInfo.InvariantCulture;
+        TimeSpan Time(string name, TimeSpan given) =>
+            c[name] is not { Length: > 0 } text ? given : TimeSpan.TryParse(text, culture, out var time) ? time : throw Unreadable(name, "a time like 00:00:30");
+        o.VariableStyle = c["VariableStyle"] ?? o.VariableStyle;
+        o.ValuesTimeout = Time("ValuesTimeout", o.ValuesTimeout);
+        o.SendTimeout = Time("SendTimeout", o.SendTimeout);
+        if (c["Concurrency"] is { Length: > 0 } concurrency)
+        {
+            o.Concurrency = int.TryParse(concurrency, System.Globalization.NumberStyles.None, culture, out var n) ? n : throw Unreadable("Concurrency", "a whole number");
+        }
+    }
+
+    private static ConfigurationException Unreadable(string name, string expected) => new("Clikgate:Messages:" + name + " must be " + expected + ".", "invalid_option", "messages");
+
     /// <summary>Binds the scalar options by hand (no reflection binder, trimming-safe).</summary>
     internal static void Bind(IConfiguration c, ClikgateOptions o)
     {
@@ -95,6 +156,7 @@ public static class ClikgateServiceCollectionExtensions
             o.MaxQueueSize = mq;
         }
         BindSigning(c.GetSection("Signing"), o.Signing);
+        BindMessages(c.GetSection("Messages"), o.Messages);
         // Identity tokens: "Clikgate:IdentitySecret", and "Clikgate:IdentitySecrets:app_…" for several apps.
         // Unset, the client reads CLIKGATE_IDENTITY_SECRET / CLIKGATE_IDENTITY_SECRETS.
         o.IdentitySecret = c["IdentitySecret"] ?? o.IdentitySecret;
@@ -160,10 +222,17 @@ public static class ClikgateServiceCollectionExtensions
     }
 }
 
-/// <summary>Flushes queued goals when the host stops (SPEC 9.4).</summary>
+/// <summary>When the host stops: waits for the messages in hand, also of an application that connected by itself, and flushes queued goals (SPEC 9.4).</summary>
 internal sealed class ClikgateFlushService(IClikgateClient client) : IHostedService
 {
     public Task StartAsync(CancellationToken cancellationToken) => Task.CompletedTask;
 
-    public Task StopAsync(CancellationToken cancellationToken) => client.FlushAsync(TimeSpan.FromSeconds(5));
+    public async Task StopAsync(CancellationToken cancellationToken)
+    {
+        if (client is ClikgateClient own)
+        {
+            await own.Messages.DisconnectAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(false);
+        }
+        await client.FlushAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(false);
+    }
 }

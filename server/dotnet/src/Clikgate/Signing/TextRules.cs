@@ -2875,6 +2875,31 @@ public static class TextRules
         return found;
     }
 
+    private static readonly ContactAllowances NothingAllowed = MakeContactAllowances([], []);
+
+    /// <summary>True when the text as it stands (not the other orders of a right-to-left text) holds a web address.</summary>
+    internal static bool HoldsWebAddress(string text)
+    {
+        if (text.Length == 0)
+        {
+            return false;
+        }
+        var found = false;
+        ContactsIn(Fold(text), NothingAllowed, (kind, _) => found |= kind == "web_address");
+        return found;
+    }
+
+    /// <summary>The text folded, without its marks, and with a space for every character that still isn't ASCII.</summary>
+    internal static string AsciiOnly(string text)
+    {
+        var output = new System.Text.StringBuilder(text.Length);
+        foreach (var c in WithoutMarks(Fold(text)))
+        {
+            output.Append(c < 0x80 ? c : ' ');
+        }
+        return output.ToString();
+    }
+
     /// <summary>The contact details of one folded text.</summary>
     private static void ContactsIn(string folded, ContactAllowances allow, Action<string, string> add)
     {

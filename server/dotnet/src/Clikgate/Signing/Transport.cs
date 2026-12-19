@@ -240,12 +240,15 @@ public sealed class HttpSigningApi : ISigningApi
     /// text <c>lease_id</c>, at most <paramref name="maxRequests"/> of them; <c>revoked_key_ids</c> the texts. Anything
     /// else in either list is passed over, and a missing list is an empty one.
     /// </summary>
-    public static LeaseAnswer? ReadLeaseAnswer(string body, int maxRequests)
+    public static LeaseAnswer? ReadLeaseAnswer(string body, int maxRequests) => ReadLeaseAnswer(body, maxRequests, false);
+
+    /// <summary><see cref="ReadLeaseAnswer(string, int)"/>; with <paramref name="exactNumbers"/>, whole numbers and decimals are kept apart, as they were written.</summary>
+    internal static LeaseAnswer? ReadLeaseAnswer(string body, int maxRequests, bool exactNumbers)
     {
         object? json;
         try
         {
-            json = SigningJson.Parse(body);
+            json = SigningJson.Parse(body, exactNumbers);
         }
         catch (SigningJsonException)
         {
@@ -313,13 +316,13 @@ public sealed class HttpSigningApi : ISigningApi
 public sealed class SigningWorker
 {
     /// <summary>The shortest time between two polls that brought nothing.</summary>
-    public const int MinPollIntervalMs = 1000;
+    public const int MinPollIntervalMs = Internal.LeaseLoop.MinPollIntervalMs;
 
     /// <summary>The longest wait after a failed poll.</summary>
-    public const int MaxBackoffMs = 30_000;
+    public const int MaxBackoffMs = Internal.LeaseLoop.MaxBackoffMs;
 
     /// <summary>The wait after Clikgate refused the API key.</summary>
-    public const int AuthBackoffMs = 60_000;
+    public const int AuthBackoffMs = Internal.LeaseLoop.AuthBackoffMs;
 
     private readonly Signer _signer;
     private readonly ISigningApi _api;
@@ -327,10 +330,7 @@ public sealed class SigningWorker
     private readonly string _sdk;
     private readonly int _waitSeconds;
     private readonly int _maxRequests;
-    private readonly Func<int, CancellationToken, Task> _delay;
-    private readonly Func<double> _random;
-    private CancellationTokenSource? _stop;
-    private Task? _loop;
+    private readonly Internal.LeaseLoop _loop;
 
     /// <summary>Creates the worker.</summary>
     public SigningWorker(Signer signer, ISigningApi api, ISigningLogger? logger, string sdk, int waitSeconds = 25, int maxRequests = 4, Func<int, CancellationToken, Task>? delay = null, Func<double>? random = null)
@@ -341,9 +341,7 @@ public sealed class SigningWorker
         _sdk = sdk;
         _waitSeconds = Math.Max(0, Math.Min(25, waitSeconds));
         _maxRequests = Math.Max(1, Math.Min(10, maxRequests));
-        _delay = delay ?? ((ms, ct) => Task.Delay(ms, ct));
-        var rng = new Random();
-        _random = random ?? (() => rng.NextDouble());
+        _loop = new Internal.LeaseLoop(new Turns(this), delay, random);
         var id = new byte[16];
         using (var generator = RandomNumberGenerator.Create())
         {
@@ -356,10 +354,10 @@ public sealed class SigningWorker
     public string WorkerId { get; }
 
     /// <summary>True while the loop runs.</summary>
-    public bool Running => _loop is not null && !_loop.IsCompleted;
+    public bool Running => _loop.Running;
 
     /// <summary>Full jitter: a random wait up to 500 ms doubled per failure in a row, capped at 30 s.</summary>
-    public static int BackoffMs(int failures, double random) => (int)Math.Floor(random * Math.Min(MaxBackoffMs, 500L * (1L << Math.Min(failures, 16))));
+    public static int BackoffMs(int failures, double random) => Internal.LeaseLoop.BackoffMs(failures, random);
 
     /// <summary>The modes this worker can sign for.</summary>
     public List<string> Modes()
@@ -450,77 +448,31 @@ public sealed class SigningWorker
         {
             _logger?.Log("warn", "signing_test_api_key", "Clikgate signing: this server holds a live signing key but is connected with a test API key. It takes Test requests only; a Live request is refused here");
         }
-        _stop = new CancellationTokenSource();
-        var token = _stop.Token;
-        _loop = Task.Run(() => RunAsync(token));
+        _loop.Start();
     }
 
-    private async Task RunAsync(CancellationToken ct)
+    /// <summary>What the shared loop asks of signing.</summary>
+    private sealed class Turns(SigningWorker worker) : Internal.LeaseLoop.ITurns
     {
-        var failures = 0;
-        var authWarned = false;
-        while (!ct.IsCancellationRequested)
+        public bool Idle => worker.Modes().Count == 0;
+
+        public Task<int> TurnAsync(CancellationToken cancellationToken) => worker.PollOnceAsync(cancellationToken);
+
+        public int? StatusOf(Exception error) => (error as SigningApiException)?.Status;
+
+        public void Refused(Exception error, bool first)
         {
-            try
+            if (first)
             {
-                var started = DateTime.UtcNow;
-                var given = await PollOnceAsync(ct).ConfigureAwait(false);
-                failures = 0;
-                authWarned = false;
-                if (Modes().Count == 0)
-                {
-                    await _delay(AuthBackoffMs, ct).ConfigureAwait(false);
-                }
-                else if (given == 0 && (DateTime.UtcNow - started).TotalMilliseconds < MinPollIntervalMs)
-                {
-                    // An empty answer that came back at once must not turn into a busy loop
-                    await _delay(MinPollIntervalMs, ct).ConfigureAwait(false);
-                }
-            }
-            catch (OperationCanceledException) when (ct.IsCancellationRequested)
-            {
-                break;
-            }
-            catch (Exception e)
-            {
-                try
-                {
-                    if (e is SigningApiException { Status: 401 or 403 })
-                    {
-                        if (!authWarned)
-                        {
-                            _logger?.Log("error", "signing_connection_refused", "Clikgate signing: Clikgate refused the API key for the signing connection. Signing waits until the key works");
-                            authWarned = true;
-                        }
-                        await _delay(AuthBackoffMs, ct).ConfigureAwait(false);
-                    }
-                    else
-                    {
-                        failures++;
-                        if (failures == 3)
-                        {
-                            _logger?.Log("warn", "signing_connection_failed", "Clikgate signing: Clikgate can't be reached. Publishing waits; trying again");
-                        }
-                        await _delay(BackoffMs(failures, _random()), ct).ConfigureAwait(false);
-                    }
-                }
-                catch (OperationCanceledException)
-                {
-                    break;
-                }
+                worker._logger?.Log("error", "signing_connection_refused", "Clikgate signing: Clikgate refused the API key for the signing connection. Signing waits until the key works");
             }
         }
+
+        public void Unreachable() => worker._logger?.Log("warn", "signing_connection_failed", "Clikgate signing: Clikgate can't be reached. Publishing waits; trying again");
     }
 
     /// <summary>Stops polling; a poll in flight is cancelled.</summary>
-    public async Task StopAsync()
-    {
-        _stop?.Cancel();
-        if (_loop is not null)
-        {
-            await Task.WhenAny(_loop, Task.Delay(1000)).ConfigureAwait(false);
-        }
-    }
+    public Task StopAsync() => _loop.StopAsync();
 }
 
 /// <summary>
