@@ -1,0 +1,2 @@
+# Files are checked out exactly as committed, also on Windows (the tests compare shared files byte for byte)
+* -text

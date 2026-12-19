@@ -415,7 +415,15 @@ export class ClikgateSigning {
   /** @internal Stops the outgoing connection. Called by `clikgate.close()`. */
   async close(): Promise<void> {
     this.#closed = true;
-    await this.#worker?.stop();
+    if (this.#worker === null || this.#worker === undefined) return;
+    // The connection's own timers never keep a process alive. This one does, so a script that awaits
+    // `clikgate.close()` gets to the end of it, and goals still queued are sent, when nothing else is running
+    const hold = setTimeout(() => undefined, 5000);
+    try {
+      await this.#worker.stop();
+    } finally {
+      clearTimeout(hold);
+    }
   }
 
   /** What `console.log` and `util.inspect` show: the status, never a key. */

@@ -431,6 +431,36 @@ test('no key shows in inspection, JSON or the status', async () => {
   await clikgate.close();
 });
 
+test('a script that awaits close() gets to the end of it, with the connection still waiting', async () => {
+  const fake = await new FakeClikgate([live.publicKey]).start();
+  fake.hang = true;
+  const entry = new URL('../../../src/index.js', import.meta.url).href;
+  const script = `
+    const { Clikgate } = await import(${JSON.stringify(entry)});
+    const clikgate = new Clikgate({ apiKey: ${JSON.stringify(API_KEY)}, baseUrl: ${JSON.stringify(fake.baseUrl)}, shutdownHooks: false, privateMode: false, signing: { env: ${JSON.stringify({ CLIKGATE_SIGNING_KEY: live.secretText })} } });
+    await clikgate.signing.ready();
+    await clikgate.close();
+    console.log('closed');
+  `;
+  const child = spawn(process.execPath, ['--input-type=module', '-e', script], { stdio: ['ignore', 'pipe', 'pipe'] });
+  let output = '';
+  child.stdout.on('data', (chunk: Buffer) => (output += chunk.toString()));
+  child.stderr.on('data', (chunk: Buffer) => (output += chunk.toString()));
+  const exited = await new Promise<number | null>((resolve) => {
+    const timer = setTimeout(() => {
+      child.kill();
+      resolve(-1);
+    }, 8000);
+    child.on('close', (code) => {
+      clearTimeout(timer);
+      resolve(code);
+    });
+  });
+  await fake.stop();
+  assert.equal(exited, 0, output);
+  assert.match(output, /^closed$/m);
+});
+
 test('the long poll never keeps a process alive', async () => {
   const fake = await new FakeClikgate([live.publicKey]).start();
   fake.hang = true;

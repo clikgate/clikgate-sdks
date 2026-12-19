@@ -7,7 +7,7 @@ Signatures are shown in each language's own syntax, with comments and bodies rem
 
 ## Mobile
 
-### Flutter: `clikgate_flutter` 2.1.8
+### Flutter: `clikgate_flutter` 2.2.0
 
 `import 'package:clikgate_flutter/clikgate_flutter.dart';` Every method is static on `Clikgate`.
 
@@ -26,6 +26,8 @@ class Clikgate {
   static Future<ClikgateInstallationHeader?> getInstallationHeader();
   static Future<void> setTrackingEnabled(bool enabled);
   static Future<void> setPushToken(String? token, {required PushProvider provider});
+  static Future<void> setPushOptOut(bool optOut);
+  static Future<bool> handlePushOpened(Map<String, dynamic>? data);
   static bool isClikgateMessage(Map<String, dynamic>? data);
   static Future<bool> handleUrl(String url);
   static Future<void> setConsent({ConsentState? analytics, ConsentState? attribution, ConsentState? adUserData, ConsentState? adPersonalization});
@@ -57,7 +59,7 @@ class ClikgateDeepLink {
 }
 ```
 
-### React Native and Expo: `@clikgate/react-native` 2.1.8
+### React Native and Expo: `@clikgate/react-native` 2.2.0
 
 `import { Clikgate } from '@clikgate/react-native';`
 
@@ -74,6 +76,8 @@ const Clikgate: {
   getInstallationHeader(): Promise<ClikgateInstallationHeader | null>;
   setTrackingEnabled(enabled: boolean): Promise<void>;
   setPushToken(token: string | null | undefined, options: {provider: PushProvider}): Promise<void>;
+  setPushOptOut(optOut: boolean): Promise<void>;
+  handlePushOpened(data: {[key: string]: unknown} | null | undefined): Promise<boolean>;
   handleUrl(url: string): Promise<boolean>;
   getRequestContext(options?: {wait?: boolean;}): Promise<ClikgateRequestContext>;
   reportServerError(code: string, feature?: string | null): Promise<void>;
@@ -137,7 +141,7 @@ type ClikgateLogLevel = 'verbose' | 'debug' | 'info' | 'warn' | 'error' | 'none'
 
 Expo config plugin props (`app.json` › `plugins` › `["@clikgate/react-native", {…}]`): `linkDomains` (live domains: the app link subdomain and custom domains, never a shared domain), `testLinkDomain` (the app test subdomain, e.g. `"yourapp.dev.ciz.to"`), `testVariants` (default `["development", "preview"]`), `uriScheme`, `enableBackgroundRemoteNotifications`, `enableWhatsAppSharing`.
 
-### Android: `com.clikgate:clikgate-android:2.1.8`
+### Android: `com.clikgate:clikgate-android:2.2.0`
 
 `import com.clikgate.Clikgate` (and `com.clikgate.ClikgateOptions`, `com.clikgate.Provider`, `com.clikgate.GoalStatus`). Every method is on the `Clikgate` object.
 
@@ -168,6 +172,9 @@ object Clikgate {
     fun attributionMetadata(): Map<String, String>
     fun setPushToken(token: String?, provider: PushProvider = PushProvider.FCM)
     fun isClikgateMessage(data: Map<String, *>?): Boolean
+    fun setPushOptOut(optOut: Boolean)
+    fun handlePushOpened(data: Map<String, *>?): Boolean
+    fun handlePushOpened(extras: Bundle?): Boolean
     fun isClikgateMessage(extras: Bundle?): Boolean
 }
 
@@ -186,7 +193,7 @@ class Provider { companion object { val PAYSTACK: Provider; val FLUTTERWAVE: Pro
 data class ClikgateDeepLink(val url: String?, val path: String?, val data: Map<String, Any?>, val isDeferred: Boolean, val clickId: String?, val matchType: String?, val link: ClikgateLink?, val referral: Referral?, val blockMessage: String? = null)
 ```
 
-### iOS: pod `Clikgate` / Swift package `clikgate-ios-sdk` 2.1.8
+### iOS: pod `Clikgate` / Swift package `clikgate-ios-sdk` 2.2.0
 
 `import Clikgate`. `configure` is static; everything else is on `Clikgate.shared`.
 

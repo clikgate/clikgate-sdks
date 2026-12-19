@@ -32,7 +32,7 @@ jobs:
       - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
         with:
           php-version: "8.4"
-          extensions: curl, mbstring
+          extensions: curl, mbstring, sodium
           coverage: none
       # the release scan (server/scripts/scan-package.mjs) needs Node 18+
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
@@ -65,7 +65,7 @@ jobs:
       - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
         with:
           php-version: ${{ matrix.php }}
-          extensions: curl, mbstring
+          extensions: curl, mbstring, sodium
           coverage: none
       # the conformance mock server needs Node 18+
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
@@ -94,7 +94,7 @@ jobs:
       - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
         with:
           php-version: ${{ matrix.php }}
-          extensions: curl, mbstring
+          extensions: curl, mbstring, sodium
           coverage: none
       - name: Use the core package from this checkout
         run: v=$(sed -n "s/.*VERSION = '\\([^']*\\)'.*/\\1/p" ../php/src/Version.php) && composer config repositories.clikgate-php "{\"type\":\"path\",\"url\":\"../php\",\"options\":{\"symlink\":false,\"versions\":{\"clikgate/clikgate-php\":\"$v\"}}}"

@@ -3,7 +3,7 @@
 All notable changes to this package. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the package uses [semantic versioning](https://semver.org/). Deprecations are announced at least 6 months ahead, and Node versions are dropped only after their end of life.
 
 
-## [2.5.0] - unreleased
+## [2.5.0] - 2026-12-19
 
 ### Push sent by Clikgate
 
@@ -22,6 +22,10 @@ All notable changes to this package. The format follows [Keep a Changelog](https
 - **Added:** `clikgate.installations.getUninstallTracking(appId)` (`UninstallTrackingStatus`: the switch, each route, whether a webhook endpoint asks for check requests, the last report and request, open requests, the 7-day answer rate and the last 30 days' uninstalls by route) and `updateUninstallTracking(appId, { enabled?, serverReports?, serverCheckRequests?, clikgatePush? })` (`clikgatePush` is `'on'`, `'off'` or `'follow_keys'`: on while the app has push keys; only the settings you give change; returns the stored `UninstallTrackingSettings`). No setting, or another `clikgatePush`, is `invalid_argument` before anything is sent.
 - **Added:** `Install.uninstall_source` can also be `clikgate_message_push` (an "unregistered" answer to a flow push Clikgate sent for you).
 - **Changed:** the generated `api.*` layer follows the current public API (push results, uninstall check requests and server cart events).
+
+### Closing
+
+- **Fixed:** with message signing on, a script that awaited `clikgate.close()` with nothing else running could end before `close()` did, with exit code 13 and queued goals not sent. `close()` now always finishes, and it still takes no longer than before.
 
 ## [2.4.0] - not published separately (included in 2.5.0)
 

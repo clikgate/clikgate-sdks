@@ -108,7 +108,7 @@ for (const [file, src] of Object.entries(text)) {
     react_native: grab(/reactNative: \{[^}]*constraint: '\^([^']+)'/),
     android: grab(/android: \{[^}]*version: '([^']+)'/),
     ios: grab(/ios: \{[^}]*version: '([^']+)'/),
-    ios_pod: grab(/podConstraint: '~> ([^']+)'/),
+    ios_pod: grab(/podConstraint: '(?:~> )?([^']+)'/),
     node: JSON.parse(fs.readFileSync(path.join(repo, 'server', 'node', 'package.json'), 'utf8')).version,
   };
   for (const [k, v] of Object.entries(expect)) {

@@ -8,7 +8,7 @@ Each check has `id`, `status` (`pass`, `warn`, `fail`, `skip`), `title`, and opt
 |---|---|---|
 | `project.detected` | no project, or several | run from the app folder, or pass `--cwd <folder>` / `--platform <name>` |
 | `sdk.dependency` | the Clikgate SDK isn't a dependency | rerun the setup command. Native iOS without a Podfile: the user adds the Swift package in Xcode (see [ios.md](ios.md)) |
-| `sdk.version` | below the minimum | raise it to Flutter ^{{versions.flutter}}, React Native ^{{versions.react_native}}, Android {{versions.android}} or iOS ~> {{versions.ios_pod}} |
+| `sdk.version` | below the minimum | raise it to Flutter ^{{versions.flutter}}, React Native ^{{versions.react_native}}, Android {{versions.android}} or iOS {{versions.ios}} (Swift package; the last pod is {{versions.ios_pod}}) |
 | `startup.code` | `Clikgate.configure(` not found | add the start-up code from the platform file. The command edits only recognised template shapes; otherwise it prints the snippet as a manual step |
 | `sdk.key` | the warn "no cg_sdk_ key found": the key is read from elsewhere | fine if the app loads the test key from its own config |
 | `sdk.key` | the title says "Live SDK key in use" | put the **test** key in debug builds. Tell the user that the live key is for release builds and is their step. Don't write it yourself |

@@ -1,12 +1,12 @@
 # Native iOS
 
-Package: the `Clikgate` pod (`pod 'Clikgate', '~> {{versions.ios_pod}}'`), or the Swift package `https://github.com/clikgate/clikgate-ios-sdk` from {{versions.ios}}. It requires iOS 13.
+Package: the Swift package `https://github.com/clikgate/clikgate-ios-sdk` from {{versions.ios}}, or the `Clikgate` pod (`pod 'Clikgate', '{{versions.ios_pod}}'`). CocoaPods' public repository takes no new versions, so {{versions.ios_pod}} is the last pod; later versions and in-app messages need the Swift package. It requires iOS 13.
 
 ## What `npx @clikgate/setup` changes
 
 | File | Change |
 |---|---|
-| `Podfile` | `pod 'Clikgate', '~> {{versions.ios_pod}}'` in the app target, then `pod install` when CocoaPods is available |
+| `Podfile` | `pod 'Clikgate', '{{versions.ios_pod}}'` in the app target, then `pod install` when CocoaPods is available |
 | no Podfile | a **manual step**: in Xcode, File › Add Package Dependencies…, enter `https://github.com/clikgate/clikgate-ios-sdk`, choose "Up to Next Major Version" from {{versions.ios}}, and add the `Clikgate` library to the app target. Until this is done, doctor fails `sdk.dependency`. Tell the user; you can't do it with a text edit |
 | `<Target>.entitlements` | Release (and Profile): `applinks:` for each live domain |
 | `<Target>Debug.entitlements` | Debug: the live domains plus `applinks:acme.dev.ciz.to` |
