@@ -1,8 +1,9 @@
-"""Messages through ready-made connectors: SMS with Termii, push with Firebase. No send function of your own to write.
+"""Messages through ready-made connectors: email with SendGrid, SMS with Termii. No send function of your own to write.
 
-pip install "clikgate[push]"
-CLIKGATE_API_KEY=cg_test_… TERMII_API_KEY=… TERMII_BASE_URL=… \\
-  FIREBASE_SERVICE_ACCOUNT="$(cat service-account.json)" python with_connectors.py
+CLIKGATE_API_KEY=cg_test_… SENDGRID_API_KEY=… TERMII_API_KEY=… TERMII_BASE_URL=… python with_connectors.py
+
+Push can go through your server too, with pip install "clikgate[push]" and FIREBASE_SERVICE_ACCOUNT="$(cat service-account.json)":
+for when you don't want Clikgate to hold your push keys. Otherwise upload them to Clikgate, and it sends your push messages itself.
 
 The API key needs the scope messages:send. The provider keys stay on this server: Clikgate never gets them.
 """
@@ -30,11 +31,14 @@ def values(request: ValuesRequest) -> Dict[str, Any]:
 
 @clikgate.messages.on_contact
 def contact(request: ContactRequest) -> Union[str, List[str], None]:
-    """A phone number with its country code, or the tokens of the customer's devices. None: the message is skipped."""
+    """An email address, a phone number with its country code, or the tokens of the customer's devices. None: the message is
+    skipped."""
     customer = customers.find(request.customer_id)
     if customer is None:
         return None
-    return customer.device_tokens if request.channel == "push" else customer.phone
+    if request.channel == "push":
+        return customer.device_tokens
+    return customer.email if request.channel == "email" else customer.phone
 
 
 def forget(gone: connectors.InvalidToken) -> None:
@@ -43,12 +47,15 @@ def forget(gone: connectors.InvalidToken) -> None:
 
 
 # Wrong options raise here, when your server starts, and not with the first message
+email = connectors.sendgrid(api_key=os.environ["SENDGRID_API_KEY"], from_email="hello@shop.example", from_name="Shop")
 sms = connectors.termii(api_key=os.environ["TERMII_API_KEY"], sender="Shop", base_url=os.environ["TERMII_BASE_URL"])
-push = connectors.fcm(service_account=os.environ["FIREBASE_SERVICE_ACCOUNT"], on_invalid_token=forget)
+clikgate.messages.on_send("email", email)
 clikgate.messages.on_send("sms", sms)
-clikgate.messages.on_send("push", push)
+if "FIREBASE_SERVICE_ACCOUNT" in os.environ:
+    push = connectors.fcm(service_account=os.environ["FIREBASE_SERVICE_ACCOUNT"], on_invalid_token=forget)
+    clikgate.messages.on_send("push", push)
 
-# Email works the same: connectors.sendgrid(api_key=…, from_email=…), with an unsubscribe_url from on_values (smtp_sender.py)
+# A marketing email also needs an unsubscribe_url from on_values: smtp_sender.py has one, with its page
 
 if __name__ == "__main__":
     # In a web application, call this where the application starts

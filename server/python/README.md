@@ -793,7 +793,9 @@ The organisation is the one you pass (`revoke("live", "org_…")`), else `organi
 
 ## Messages your server sends
 
-A flow's email, SMS or push step can ask **your own server** to send, through your own provider. Clikgate says who (your customer ID), what (the content) and when; this SDK fills your variables here, finds the address here, calls your send function and answers with a fixed word. Addresses, phone numbers, names and filled values never go to Clikgate. The API key needs the scope `messages:send`; a test key gets Test messages only.
+A flow's email and SMS steps ask **your own server** to send, through your own provider. Clikgate says who (your customer ID), what (the content) and when; this SDK fills your variables here, finds the address here, calls your send function and answers with a fixed word. Addresses, phone numbers, names and filled values never go to Clikgate. The API key needs the scope `messages:send`; a test key gets Test messages only.
+
+**Push** can go two ways. Clikgate sends it, with the Apple and Firebase keys you upload (`clikgate.push`); or your own server does, with a send function for `push` like the ones below. Choose the second when you don't want Clikgate to hold your push keys.
 
 ```python
 from clikgate import Clikgate, outcome
@@ -866,7 +868,7 @@ clikgate.messages.on_send("push", connectors.fcm(service_account=os.environ["FIR
 - Each takes `timeout` (10 seconds, at most 15). Wrong options raise `ConfigurationError` when the connector is made.
 - A message is handed over once. `retry` is only answered when it is certain that nothing was sent; a connection lost after that is `failed`, so nobody gets a message twice.
 - When a message isn't accepted, your log has one warning with the provider's status and code (`twilio: 400 21610`), never its text: that often repeats the recipient.
-- Push: your app finds the link to open in the data field `deep_link`, and the message's ID in `clikgate_message_id`.
+- `fcm` and `apns` are for push from your own server: the push keys stay with you. Your app finds the link to open in the data field `deep_link`, and the message's ID in `clikgate_message_id`.
 - Delivery news: point your provider's webhook at your own server and call `report_delivery`. SendGrid and SES return the message's ID as `clikgate_message_id`, Brevo as `X-Mailin-custom`, Infobip as `messageId`.
 - A connector is a plain function, so you can wrap it, and it works with `AsyncClikgate` too, on a thread of its own.
 

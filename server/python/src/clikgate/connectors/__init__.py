@@ -11,7 +11,8 @@ Example::
     clikgate.messages.on_send("email", connectors.sendgrid(api_key=os.environ["SENDGRID_API_KEY"], from_email="hello@shop.example"))
     clikgate.messages.connect()
 
-``fcm`` and ``apns`` need ``pip install "clikgate[push]"``.
+``fcm`` and ``apns`` are for push from your own server, when you don't want Clikgate to hold your push keys. They need
+``pip install "clikgate[push]"``.
 """
 
 from __future__ import annotations
