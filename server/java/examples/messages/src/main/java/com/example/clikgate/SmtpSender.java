@@ -38,10 +38,13 @@ import org.eclipse.angus.mail.smtp.SMTPSenderFailedException;
  * Emails your own server sends over SMTP, with an unsubscribe page that tells Clikgate. (With Spring Boot you need none
  * of the sending: set {@code clikgate.messages.mail.from}.)
  *
- * <p>{@code CLIKGATE_API_KEY=cg_test_… SMTP_HOST=mail.example SMTP_USER=… SMTP_PASSWORD=… LINK_SECRET=…}
+ * <p>{@code CLIKGATE_API_KEY=cg_test_… SMTP_HOST=mail.example SMTP_USER=… SMTP_PASSWORD=… LINK_SECRET=$(openssl rand -hex 32)}
+ *
+ * <p>Keep one {@code LINK_SECRET}: with a new one, the links in the emails you already sent stop working.
  */
 public final class SmtpSender {
   private static final String SITE = System.getenv().getOrDefault("SITE", "https://shop.example");
+  private static final String LINK_SECRET = System.getenv().getOrDefault("LINK_SECRET", "");
   private static final String STOP_FORM = "<form method=\"post\"><button>Stop these emails</button></form>";
 
   private final Clikgate clikgate = Clikgate.fromEnv();
@@ -56,6 +59,8 @@ public final class SmtpSender {
   }
 
   public static void main(String[] args) throws IOException {
+    // Whoever can guess it can stop the emails of any customer
+    if (LINK_SECRET.length() < 32) throw new IllegalStateException("Set LINK_SECRET to a random text of at least 32 characters.");
     new SmtpSender().run();
   }
 
@@ -150,7 +155,7 @@ public final class SmtpSender {
   private static String seal(String customerId) {
     try {
       Mac mac = Mac.getInstance("HmacSHA256");
-      mac.init(new SecretKeySpec(System.getenv("LINK_SECRET").getBytes(StandardCharsets.UTF_8), "HmacSHA256"));
+      mac.init(new SecretKeySpec(LINK_SECRET.getBytes(StandardCharsets.UTF_8), "HmacSHA256"));
       return HexFormat.of().formatHex(mac.doFinal(customerId.getBytes(StandardCharsets.UTF_8)));
     } catch (GeneralSecurityException e) {
       throw new IllegalStateException(e);

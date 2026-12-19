@@ -25,7 +25,8 @@ import java.util.Map;
  * <p>The API key needs the scope {@code messages:send}. With a test key only Test messages come in.
  */
 public final class OwnSendFunction {
-  private static final HttpClient HTTP = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build();
+  /** Follows no redirects: the key and the phone number go to your provider's address only. */
+  private static final HttpClient HTTP = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).followRedirects(HttpClient.Redirect.NEVER).build();
 
   private OwnSendFunction() {}
 
