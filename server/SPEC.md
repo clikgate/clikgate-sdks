@@ -2934,7 +2934,8 @@ The first line that applies ends it. "Nothing" is no answer on the connection, a
 | `retry`: **certain that nothing was sent** | `rate_limited`, `provider_unavailable`, `values_unavailable`, `internal` |
 
 - The send function returns an outcome, or nothing for `accepted`. Where a language returns any value, a value whose `status` is one of
-  the four words is an outcome, and every other value (a provider's answer, for example) is `accepted`. An outcome with a code
+  the four words is an outcome, **the value `false` is `failed`, `internal`** (many mail functions return it when they couldn't send; one error line,
+  `messages_send_failed`), and every other value (true, a provider's answer) is `accepted`. Only the boolean itself: 0 and an empty text are `accepted`. An outcome with a code
   that isn't in its row is sent as `failed`, `internal`, with the warning `messages_invalid_outcome`.
 - **A send function that throws, or passes `send_timeout`, is `failed`, `internal`, never `retry`:** the provider may have taken the message.
 - `retry_after_seconds` goes with `retry` only, as a whole number held between 30 and 21,600; left out when not given (the API then chooses).
@@ -3068,7 +3069,7 @@ Suite `messages`:
 | `channels` | the channels that get a send function |
 | `values` | absent: no `on_values`. `{"return": {…}}` returns that; `{"throw": "text"}` throws an error with that text; `delay_ms` waits (real time) first |
 | `contact` | absent: no `on_contact`. `return`, `throw` as above; `{"outcome": {…}}` returns an outcome |
-| `send` | absent: returns nothing. `outcome`, `throw` as above |
+| `send` | absent: returns nothing. `return`, `outcome`, `throw` as above |
 
 `sent` is what the send functions got, in order, as wire JSON: the fields of `message` in 40.3 with the channel's object under its name.
 `values_calls` is what `on_values` got: `{customer_id, needed, channel}`. The case's client can have `messages: {variable_style, values_timeout_ms}`.
