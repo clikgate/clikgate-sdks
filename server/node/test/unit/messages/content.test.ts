@@ -107,6 +107,12 @@ test('fill: the errors hold names only', () => {
   bad(() => fill('x', {}, [{ name: 'a', kind: 'html' as never }], '{{ }}', 'text'), 'variables');
 });
 
+test('a request with half of a character cannot be read', () => {
+  const item = { channel: 'sms', variable_style: '{{ }}', variables: [] };
+  assert.ok(requestOf({ ...item, content: { text: 'Hi \u{1f600}' } }));
+  assert.equal(requestOf({ ...item, content: { text: 'Hi \ud800' } }), null);
+});
+
 test('fill: long runs of spaces take no time', () => {
   const started = Date.now();
   fill('{{first_name}}', { first_name: `a${' '.repeat(2_000_000)}b` }, [{ ...text, fallback: '-' }], '{{ }}', 'text');

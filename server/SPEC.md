@@ -2910,7 +2910,7 @@ The first line that applies ends it. "Nothing" is no answer on the connection, a
 
 | | Step | Answer |
 |---|---|---|
-| 1 | It can't be read: no text `id`, another `protocol`, an unknown channel or style, an unreadable `expires_at`, or a part missing | `failed`, `internal` (nothing without an `id`) |
+| 1 | It can't be read: no text `id`, another `protocol`, an unknown channel or style, an unreadable `expires_at`, a part missing, or a text in it that isn't valid Unicode (half of a surrogate pair) | `failed`, `internal` (nothing without an `id`) |
 | 2 | Its `livemode` isn't the API key's mode | `failed`, `not_configured` |
 | 3 | `expires_at` has passed | nothing |
 | 4 | This process has the request in hand, or has started it | nothing |
@@ -2942,6 +2942,8 @@ The first line that applies ends it. "Nothing" is no answer on the connection, a
 - **Once per process.** The SDK remembers the IDs it has started (the newest 10,000), and those in hand, and doesn't send one again
   unless the outcome was `retry`. `start` answers 200 again for the same lease, so a delivery that is repeated as it was
   (a proxy, a replay) is stopped here.
+- **A function that passed its time limit** can't always be stopped. Where a language leaves it running (a thread), what it returns later
+  is not used, and with 50 of them still running the connection takes nothing new in until some end, with one error line, `messages_functions_hang`.
 - An application's exception is logged by its class name, never with its message or stack: either can hold an address.
 
 ### 40.6 The connection
@@ -3004,7 +3006,7 @@ Never in a log line, an error or `on_error`: a customer ID, a contact, a value, 
 A line has a request's `id`, its channel, a status and a code. Codes: `messages_on` (info: the connection opened),
 `messages_connection_refused` (error, once: 401 or 403), `messages_sending_off` (warn, once), `messages_connection_failed` (warn, after
 the third failure in a row), `messages_declare_failed`, `messages_variable_refused`, `messages_invalid_outcome`, `messages_other_event`,
-`messages_values_failed`, `messages_contact_failed` (warn), `messages_send_failed`, `messages_start_failed`, `messages_result_failed` (error),
+`messages_values_failed`, `messages_contact_failed` (warn), `messages_send_failed`, `messages_start_failed`, `messages_result_failed`, `messages_functions_hang` (error),
 `messages_result_not_needed` (debug).
 
 ### 40.9 Text rules

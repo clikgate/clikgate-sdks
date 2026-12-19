@@ -1,5 +1,6 @@
 // Reading a send request, and making the message a send function gets out of it.
 import { inspect } from 'node:util';
+import { isUnicodeJson } from '../signing/core/request.js';
 import { isStyle, type Filler } from './fill.js';
 import type { ContentParts } from './content.js';
 import type { EmailContent, Message, MessageChannel, PushContent, SmsContent, VariableStyle } from './types.js';
@@ -73,6 +74,8 @@ export function readRequest(value: unknown): SendRequest | null {
   const given = record(value);
   const id = requestId(value);
   if (given === null || id === null || given.protocol !== PROTOCOL || !isChannel(given.channel) || !isStyle(given.variable_style)) return null;
+  // Half of a surrogate pair is no character: what a provider makes of it is anyone's guess
+  if (!isUnicodeJson(value)) return null;
   if (typeof given.livemode !== 'boolean' || typeof given.customer_id !== 'string' || given.customer_id === '') return null;
   const expiresMs = typeof given.expires_at === 'string' && TIME.test(given.expires_at) ? Date.parse(given.expires_at) : Number.NaN;
   const variables = readVariables(given.variables);
