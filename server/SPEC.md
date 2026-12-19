@@ -48,6 +48,7 @@ Contents:
 37. [Uninstalls reported by your server: `clikgate.installations`](#37-uninstalls-reported-by-your-server-clikgateinstallations)
 38. [Cart events from your server: `clikgate.carts`](#38-cart-events-from-your-server-clikgatecarts)
 39. [Push sent by Clikgate: `clikgate.push`](#39-push-sent-by-clikgate-clikgatepush)
+40. [Messages your server sends: `clikgate.messages`](#40-messages-your-server-sends-clikgatemessages)
 
 ---
 
@@ -117,6 +118,7 @@ dotted method paths (`goals.send`). Each SDK maps them with its language's conve
 | `flush_interval` | 1 s | Background timer. |
 | `max_queue_size` | 10,000 | Background queue bound. |
 | `shutdown_hooks` | `true` | Flush on process exit (section 9.4). `false` opts out. |
+| `messages` | none | Email, SMS and push your own server sends: `variable_style` and three limits. See section 40.1. |
 
 - **Unknown options:** typed languages reject them at compile time. Python and PHP raise `ConfigurationError` for an unknown option name.
 - **Configuration errors** are thrown at construction, never later.
@@ -212,7 +214,8 @@ ClikgateError
 ├── ServerError                   (5xx, unexpected status)
 ├── NetworkError
 ├── TimeoutError
-└── SignatureVerificationError    (webhooks; code below)
+├── SignatureVerificationError    (webhooks; code below)
+└── MissingVariablesError         (messages.fill, section 40.4; code missing_variable; names)
 ```
 
 - **Known codes with extra fields.** These come from the backend (checked 2026-10-26). SDKs MUST expose the extra fields as typed properties, and `null` when absent:
@@ -277,7 +280,7 @@ ClikgateError
   - Sync calls (`goals.send`, `links.*`, `api.*`, …) throw.
   - `goal()` **never throws**, in any mode. Its failures go to `logger` (`error` level) and `on_error`.
   - Constructors throw `ConfigurationError`.
-- **Canonical class names for conformance:** `ClikgateError`, `ConfigurationError`, `AuthenticationError`, `PermissionError`, `InvalidRequestError`, `PrivateModeFieldRejectedError`, `NotFoundError`, `ConflictError`, `LinkLockedError`, `IdempotencyError`, `RateLimitError`, `ServerError`, `NetworkError`, `TimeoutError`, `SignatureVerificationError`.
+- **Canonical class names for conformance:** `ClikgateError`, `ConfigurationError`, `AuthenticationError`, `PermissionError`, `InvalidRequestError`, `PrivateModeFieldRejectedError`, `NotFoundError`, `ConflictError`, `LinkLockedError`, `IdempotencyError`, `RateLimitError`, `ServerError`, `NetworkError`, `TimeoutError`, `SignatureVerificationError`, `MissingVariablesError` (section 40.4).
 
 ## 6. Retries and backoff
 
@@ -713,7 +716,7 @@ hex = lowercase hex HMAC-SHA256(key = UTF-8 bytes of the whole secret including 
 ## 15. Logging and warnings
 
 - **Signature:** every warning is logged at `warn` level with a stable code, `logger.warn(message, {code, ...context})`. Python passes `extra={"clikgate_code": code}`; Java uses an SLF4J marker or MDC key `clikgate_code`; .NET uses an `EventId` name. Conformance runners capture the codes.
-- **Warning codes:** `inexact_number`, `unknown_goal`, `value_not_allowed`, `value_required`, `config_unavailable`, `sdk_below_minimum_version`, `queue_full_dropped`.
+- **Warning codes:** `inexact_number`, `unknown_goal`, `value_not_allowed`, `value_required`, `config_unavailable`, `sdk_below_minimum_version`, `queue_full_dropped`, and those of section 40.8.
 - **Debug lines:** a goal refused with `unknown_goal` (section 23.2) logs ``Goal `{name}` isn't set up in Clikgate`` at **debug** level, code `unknown_goal`, so it shows only when debug logging is on: Node, a `logger` with a `debug` method; Python, the `clikgate` logger enabled for `DEBUG`; PHP, the PSR-3 logger's `debug()`; Java, SLF4J debug or java.util.logging `FINE` (`ClikgateLogger.debug`, a default method that does nothing, so existing loggers keep compiling); .NET, `ClikgateLogLevel.Debug`. The goal name only.
 - **Errors** in background or `goal()` sends are logged at `error` level with the error's class, code and request ID, plus `on_error`.
 - **Never logged:** API keys (at most the first 8 characters, `cg_live_` style, and only at debug level), webhook secrets, bodies, values, metadata, and (in private mode) references.
@@ -2755,3 +2758,312 @@ Suite `push_sending`:
 
 `webhook_events` gains `webhooks.typed` with `as` `push_credential` (ids `webhook_events.push_credential` and
 `webhook_events.push_credential.mismatch`).
+
+## 40. Messages your server sends: `clikgate.messages`
+
+A flow's email, SMS or push step can ask the business's own server to send. Clikgate makes one **send request**; the
+SDK takes it in, fills the business's variables here, finds the contact here, sends through the business's own provider
+and answers with a fixed word. **An address, a phone number, a name or a filled value never goes to Clikgate:** no call
+below has a field for one, and none is ever in a log line, an error or an answer.
+
+### 40.1 Options
+
+The client option `messages` (typed languages: an options type; Python and PHP: a dict/array whose unknown names are
+`ConfigurationError invalid_option`):
+
+| Canonical | Default | Rules |
+|---|---|---|
+| `variable_style` | `{{ }}` | `{{ }}`, `{ }`, `*\| \|*` or `% %`; anything else is `ConfigurationError invalid_option` (param `messages`) |
+| `values_timeout` | 2 s | how long `on_values` may take; more than 0, at most 30 s |
+| `send_timeout` | 60 s | how long a send function may take; more than 0, at most 600 s |
+| `concurrency` | 5 | requests handled at the same time on the connection, 1 to 20 |
+
+### 40.2 Methods
+
+| Canonical | What it does |
+|---|---|
+| `messages.set_variables([{name, description?}])` | The variables this server fills: names and descriptions only. Kept, and declared by `connect` and `declare` |
+| `messages.on_values(fn)` | `fn({customer_id, needed, channel})` returns name → value |
+| `messages.on_contact(fn)` | Optional. `fn({customer_id, channel})` returns the address, number or tokens the send function gets as `contact`; nothing (or an empty text) means `skipped`, `no_contact`; an outcome (40.5) is the answer |
+| `messages.on_send(channel, fn)` | The send function of `email`, `sms` or `push`: `fn(message)` sends, and returns an outcome or nothing (`accepted`). A second call for a channel replaces the first |
+| `messages.connect()` | Opens the outgoing connection (40.6). Without a send function: `ConfigurationError` `messages_no_sender`. Calling it again does nothing |
+| `messages.handler({secret?})` | The webhook route (40.7), in the forms of `signing.handler()` |
+| `messages.handle_event(event)` | The same for an event the application already verified: returns the HTTP status and body to answer with |
+| `messages.declare()` | `POST /v1/send-requests/server`: says which variables, style and channels this server has. `connect` does it by itself; a server that only uses the webhook route calls it once per deployment |
+| `messages.fill(content, values, {format, variables?, style?})` | Section 40.4 |
+| `messages.opt_out(customer_id, channel, {at?})`, `messages.opt_in(…)` | `POST /v1/message-opt-outs` with one item. A refused item is raised: `InvalidRequestError` with the item's code, never silently lost |
+| `messages.report_opt_outs([{customer_id, channel, opted_out?, at?}])` | The same for 1 to 500 items; returns `{accepted, rejected: [{index, code}]}` |
+| `messages.get_opt_outs(customer_id)` | `POST /v1/message-opt-outs/lookup`: `{object: "message_opt_out_status", email, sms, push}` |
+| `messages.report_delivery([{id, status, at?}])` | `POST /v1/send-requests/reports`: 1 to 500 of `sent`, `delivered`, `opened`, `clicked`, `bounced`, `failed`, `unsubscribed`; returns `{accepted, rejected}` |
+| `messages.start(id, lease_id)`, `messages.result(id, lease_id, outcome)` | `POST /v1/send-requests/{id}/start` and `/result`, for an application that takes requests in without the SDK's handler |
+
+- **Scope:** every call needs an API key with `messages:send`. The key's mode is the requests' mode: a test key gets Test requests only.
+- **The customer ID is in a body only,** never in a path, a query or a log line.
+- **Private mode:** the local guard (section 12) doesn't apply here: an opt-out must always reach Clikgate, which keeps a keyed hash only.
+- **Local checks** (`InvalidRequestError`, `http_status` null, nothing is sent): an empty or non-text `customer_id`, `id` or
+  `lease_id` is `invalid_argument`; a channel that isn't one of the three is `invalid_channel` (param `channel`); no item is
+  `batch_empty`, more than 500 `batch_too_large`; more than 200 variables, or a variable without a text `name`, is
+  `invalid_argument` (param `variables`); an outcome whose status or code isn't in 40.5 is `invalid_code` (param `code`).
+- **`set_variables` sends nothing but `name` and `description`.** Every other field of an item is dropped. A description is cut
+  to 120 code points and a name to 41, so that a name that is too long is still refused by name. What the API refuses
+  (`refused: [{name, code}]`) is logged as one warning, `messages_variable_refused`; a name that doesn't match
+  `[A-Za-z][A-Za-z0-9_]{0,39}` is not shown in it.
+- **Idempotency:** the calls send a random key like every POST (section 7); the API ignores it on `/v1/send-requests/*`, where the request's `id` does that job.
+
+Names per language (section 2 casing; Python's async client has the same names):
+
+| Canonical | Node / PHP | Python | Java | .NET | Go |
+|---|---|---|---|---|---|
+| `messages.set_variables` | `setVariables` | `set_variables` | `setVariables` | `SetVariables` | `SetVariables` |
+| `messages.on_values` | `onValues` | `on_values` | `onValues` | `OnValues` | `OnValues` |
+| `messages.on_contact` | `onContact` | `on_contact` | `onContact` | `OnContact` | `OnContact` |
+| `messages.on_send` | `onSend` | `on_send` | `onSend` | `OnSend` | `OnSend` |
+| `messages.connect` | `connect` (PHP: a worker command) | `connect` | `connect` | `Connect` | `Connect` |
+| `messages.handler` | `handler` | `handler` | `handler` | `MapClikgateMessages` | `Handler` |
+| `messages.handle_event` | `handleEvent` | `handle_event` | `handleEvent` | `HandleEventAsync` | `HandleEvent` |
+| `messages.fill` | `fill` | `fill` | `fill` | `Fill` | `Fill` |
+| `messages.opt_out` | `optOut` | `opt_out` | `optOut` | `OptOutAsync` | `OptOut` |
+| `messages.get_opt_outs` | `getOptOuts` | `get_opt_outs` | `getOptOuts` | `GetOptOutsAsync` | `GetOptOuts` |
+| `messages.report_delivery` | `reportDelivery` | `report_delivery` | `reportDelivery` | `ReportDeliveryAsync` | `ReportDelivery` |
+
+### 40.3 The send request
+
+```json
+{"object": "send_request", "id": "srq_…", "protocol": 1, "livemode": true, "channel": "email", "customer_id": "user_8841",
+ "flow_id": "flw_…", "step_id": "stp_…", "purpose": "marketing",
+ "created_at": "2026-12-19T09:00:00Z", "expires_at": "2026-12-20T09:00:00Z", "variable_style": "{{ }}",
+ "variables": [{"name": "first_name", "source": "server", "kind": "text", "fallback": "there"},
+               {"name": "coupon_code", "source": "clikgate", "kind": "text", "fallback": null, "value": "SAVE10"},
+               {"name": "unsubscribe_url", "source": "server", "kind": "link", "fallback": null}],
+ "email": {"subject": "…", "from_name": null, "html": "…", "text": "…", "provider_template_id": null}}
+```
+
+- `variable_style` is the style of **this** request's content: use it, not the option.
+- `variables` lists every variable the content uses, once each, in order of first use. `fallback: null` means the message must
+  not be sent without a value; `""` means leave it blank. `value` comes with `source: "clikgate"` only.
+- `id` never changes for one message: hand it to a provider that takes an idempotency key.
+
+What the send function gets (`message`): `id`, `channel`, `customer_id`, `livemode`, `flow_id`, `step_id`, `purpose`, `expires_at`,
+`contact` (what `on_contact` returned, else null) and the channel's filled content:
+
+| Channel | Fields, and the `fill` format of each |
+|---|---|
+| `email` | `subject` and `from_name` (`line`), `html` (`html`), `text` (`text`), `provider_template_id` (as given), `template_data` and `headers` |
+| `sms` | `text` (`text`) |
+| `push` | `app_id`, `title` (`line`), `body` (`text`), `image_url` and `deep_link` (as given: they never hold variables) |
+
+- **`template_data`** (with a `provider_template_id`, else null): every variable of the request by name, each filled with format
+  `line`. The provider's template escapes it.
+- **`headers`**: `{"List-Unsubscribe": "<https://…>"}` when `variables` has `unsubscribe_url`, else empty. Set them on the email.
+- `from_name`, `html`, `text`, `image_url`, `deep_link` can be null. The sender's address, reply-to and SMS sender ID are the server's own.
+- The printed form of a `message` (`inspect`, `repr`, `toString`, a debugger's dump) shows its `id` and `channel` only.
+
+### 40.4 `fill()`
+
+`fill(content, values, variables, style, format)`, a pure function. **`format` has no default:** `html` escapes, `text` and `line`
+don't, and a forgotten one must not send a customer's text as HTML. `style` defaults to the option; `variables` defaults to the
+declared ones (`source: server`, `kind: text`, no fallback) and `unsubscribe_url` (`kind: link`). An unknown format or style
+is `invalid_argument`.
+
+A name is `[A-Za-z][A-Za-z0-9_]{0,39}`, ASCII, case-sensitive.
+
+| Style | Looks like | Spaces or tabs inside |
+|---|---|---|
+| `{{ }}` | `{{first_name}}` | allowed |
+| `{ }` | `{first_name}` | allowed |
+| `*\| \|*` | `*\|first_name\|*` | allowed |
+| `% %` | `%first_name%` | not allowed |
+
+In this order:
+
+1. Read the content **once**, left to right, finding variables of `style`. What was filled in is never read again.
+2. A name that isn't in `variables` stays exactly as written.
+3. The value is `variable.value` for `source: clikgate`, else `values[name]`: an entry of the map itself, never something the
+   language's object inherits (`constructor` is a possible name). It is **missing** when it is absent or null; when it isn't a
+   text or a whole number (true, decimals, lists and objects aren't text); and when nothing is left after trimming spaces, tabs,
+   CR and LF from its ends. The trimmed text is used.
+   - `kind: text`: also missing when it is longer than 1,000 code points; when it holds `://` or `www.` (ASCII letters of either
+     case), **as given or once the characters of step 5 are removed from it**; or when nothing is left of it in format `line`.
+   - `kind: link`: also missing when longer than 2,048 or not exactly `https://`, a host (1 to 253 of `A-Z a-z 0-9 . -`, the
+     first and last a letter or digit), optionally `:` and 1 to 5 digits, optionally `/`, `?` or `#` and printable ASCII
+     (`!` to `~`) without ``" ' < > \ ` { } | ^``. A user name is not possible.
+4. A missing value takes the variable's `fallback`. With a `link`, or a null fallback, the content can't be filled:
+   `MissingVariablesError`, `code` `missing_variable`, `names` = **every** such name once, in order of first use.
+5. The value or fallback is cleaned. All formats: U+202A to U+202E and U+2066 to U+2069 are removed. `line`: each run of U+0000 to
+   U+001F, U+007F to U+009F, U+2028 and U+2029 becomes one space, then the ends are trimmed. `text` and `html`: CR LF, then CR, become LF,
+   and the others of that list are removed except tab and LF.
+6. `html`: `&`, `<`, `>`, `"`, `'` become `&amp;`, `&lt;`, `&gt;`, `&quot;`, `&#39;`, `&` first. Nothing else is escaped, and a text
+   that already looks escaped is escaped again.
+7. It is put in as plain text: `$1`, `\1`, `$&` and the like mean nothing.
+
+- `MissingVariablesError` holds names only. No error or log line of `fill` holds the content or a value.
+- A language whose text type has subclasses or wrappers takes their plain text first (Python `str.__str__`), so that no
+  override (an "already safe" HTML text, for example) changes what `replace` does.
+- A variable of `kind: link` is written as a whole quoted `href`, and one of `kind: text` in text, an `alt` or a `title`: the API promises
+  both for `email.html`. An application that calls `fill` on HTML of its own keeps to the same places.
+
+Cases: `conformance/vectors/message-fill-cases.json` (`filled` is the exact text, `missing` the exact names) and more in the suite.
+
+### 40.5 What happens to one request
+
+The first line that applies ends it. "Nothing" is no answer on the connection, and an empty `202` on the webhook route.
+
+| | Step | Answer |
+|---|---|---|
+| 1 | It can't be read: no text `id`, another `protocol`, an unknown channel or style, an unreadable `expires_at`, or a part missing | `failed`, `internal` (nothing without an `id`) |
+| 2 | Its `livemode` isn't the API key's mode | `failed`, `not_configured` |
+| 3 | `expires_at` has passed | nothing |
+| 4 | This process has the request in hand, or has started it | nothing |
+| 5 | No send function for its channel | `failed`, `not_configured` |
+| 6 | The text rules refuse its content (40.9) | `failed`, `content_refused` or `link_not_allowed`; `retry`, `internal` when the rules can't be read now |
+| 7 | `on_values` is asked for the names with `source: server` (not called when there are none), and the content is filled. Something is missing: | `retry`, `values_unavailable` when `on_values` failed or was too slow and a missing name is the server's; else `skipped`, `missing_variable` |
+| 8 | `on_contact`, when there is one: no contact, or an outcome | `skipped`, `no_contact`, or the outcome; `retry`, `internal` when it failed or took longer than 10 s |
+| 9 | `expires_at` has passed | nothing |
+| 10 | **`start`** with the lease. `409`: | nothing |
+| | it never answered (network, timeout, 429, 5xx, after the retries of section 6): **don't send** | `retry`, `internal` |
+| | any other answer: **don't send** | nothing (webhook: `503 start_refused`), one error line |
+| 11 | The send function | its outcome |
+
+**Outcomes** (`status`, `code`, `retry_after_seconds`):
+
+| `status` | `code` |
+|---|---|
+| `accepted` | none |
+| `skipped` | `customer_not_found`, `no_contact`, `opted_out`, `missing_variable` |
+| `failed` | `content_refused`, `link_not_allowed`, `provider_rejected`, `not_configured`, `internal` |
+| `retry`: **certain that nothing was sent** | `rate_limited`, `provider_unavailable`, `values_unavailable`, `internal` |
+
+- The send function returns an outcome, or nothing for `accepted`. Where a language returns any value, a value whose `status` is one of
+  the four words is an outcome, and every other value (a provider's answer, for example) is `accepted`. An outcome with a code
+  that isn't in its row is sent as `failed`, `internal`, with the warning `messages_invalid_outcome`.
+- **A send function that throws, or passes `send_timeout`, is `failed`, `internal`, never `retry`:** the provider may have taken the message.
+- `retry_after_seconds` goes with `retry` only, as a whole number held between 30 and 21,600; left out when not given (the API then chooses).
+- `skipped`, `opted_out` also records the opt-out.
+- **Once per process.** The SDK remembers the IDs it has started (the newest 10,000), and those in hand, and doesn't send one again
+  unless the outcome was `retry`. `start` answers 200 again for the same lease, so a delivery that is repeated as it was
+  (a proxy, a replay) is stopped here.
+- An application's exception is logged by its class name, never with its message or stack: either can hold an address.
+
+### 40.6 The connection
+
+The loop of `signing/SPEC.md` section 14 (lease, hand out, pace), as **one general leased-request loop** that signing and
+messages both use: the pacing is the loop's; what to ask and how to handle an answer is each kind's. **A client with both runs
+two loops, and neither waits for the other.**
+
+```
+POST /v1/send-requests/server   {"protocol":1,"worker_id":"<32 hex>","sdk":{"name":"node","version":"2.6.0"},
+                                 "variable_style":"{{ }}","channels":["email","sms"],"variables":[{"name":"…","description":"…"}]}
+POST /v1/send-requests/lease    {"protocol":1,"worker_id":"<32 hex>","wait_seconds":25,"max_requests":5,"channels":["email","sms"]}
+→ {"requests":[{"lease_id":"…","lease_seconds":60,"request":{…}}]}
+POST /v1/send-requests/{id}/start    {"lease_id":"…"}
+POST /v1/send-requests/{id}/result   {"lease_id":"…","status":"failed","code":"provider_rejected"}
+```
+
+- **One turn:** declare when it is due (the first turn, after `set_variables` or `on_send`, and every 12 hours), wait until a place is free,
+  lease, hand each request out. `max_requests` is the number of free places, so a leased request never waits here for
+  another one, and a slow provider doesn't hold up the rest. `channels` are those with a send function, in the order `email`, `sms`, `push`.
+- **Declaring:** a network error, 401, 403, 429 or 5xx is a failed turn. Any other refusal is one warning (`messages_declare_failed`), and
+  the next try is 12 hours later: a server whose variables aren't taken still sends.
+- **Lease:** one attempt, no retries of section 6; a deadline of `wait_seconds` and 10 seconds for the whole call; an answer of at most 8,388,608 bytes.
+  It is read as in `signing/SPEC.md` section 14 (an unreadable answer is a failed poll; entries without a text `lease_id` are passed over).
+- **Pacing:** that of `signing/SPEC.md` section 14. A 403 with `flows_sending_off` is one line of its own, `messages_sending_off`, and is asked again once a minute.
+- A turn, and every wait between turns, MUST NOT keep a process alive. The calls that follow a lease (`start`, `result`) are ordinary calls.
+- **`result`** goes through section 6 (retries). `409` is not needed and logged at debug level; any other failure is one error line, `messages_result_failed`.
+- **`close()`** stops asking, then waits for the requests in hand within its timeout, so that a message that was sent is also answered. The
+  shutdown hooks (section 9.4) do the same within their 5 seconds.
+- **After a fork** (a pre-forking server) each child opens its own connection with a new `worker_id`.
+- A runtime without a long-lived process (PHP under FPM) runs the loop from a worker command, or uses the webhook route.
+
+### 40.7 The webhook route
+
+For a serverless backend. Clikgate posts the event `send_request.created` to one webhook endpoint of the organisation, signed as every
+webhook (section 14); `data.object` is the send request with `lease_id` added. The secret is the endpoint's (`whsec_…`): the option
+`secret` (one, or a list during a rotation), else the environment's `CLIKGATE_WEBHOOK_SECRET`. The handler, in this order:
+
+| | Answer |
+|---|---|
+| not `POST` | 405 `method_not_allowed`, `Allow: POST` |
+| no secret is set | 503 `secret_not_set` |
+| no `Clikgate-Signature`, or an empty one | 401 `missing_signature` |
+| more than 4,194,304 bytes | 413 `request_too_large` |
+| the signature is unreadable, more than 300 seconds off, or not this secret's | 401 and the code of section 14 |
+| the body isn't a JSON object | 400 `invalid_payload` |
+| another event type | 200, empty: nothing is done, one warning (`messages_other_event`). An endpoint that gets other events verifies them itself and calls `handle_event` for this type |
+| no text `lease_id`, or no object | 400 `invalid_payload` |
+| otherwise | 40.5: `200 {"status", "code"?, "retry_after_seconds"?}`, an empty `202`, or `503 start_refused` |
+
+- Errors are `{"error": {"code", "message"}}`. Every answer has `Cache-Control: no-store`. Nothing of the body is echoed or logged.
+- The method and header names are compared as on the signing route (`signing/SPEC.md` section 15), and an adapter whose framework
+  has already parsed the body answers 400 `raw_body_required`.
+- **Clikgate waits 10 seconds.** An answer that took longer than 8 is also sent with `result`, so a message that was sent late is still recorded.
+- `handle_event` is for an event that was verified. It MUST NOT be given anything else.
+
+### 40.8 Logging
+
+Never in a log line, an error or `on_error`: a customer ID, a contact, a value, content, a lease ID, an application's error message.
+A line has a request's `id`, its channel, a status and a code. Codes: `messages_on` (info: the connection opened),
+`messages_connection_refused` (error, once: 401 or 403), `messages_sending_off` (warn, once), `messages_connection_failed` (warn, after
+the third failure in a row), `messages_declare_failed`, `messages_variable_refused`, `messages_invalid_outcome`, `messages_other_event`,
+`messages_values_failed`, `messages_contact_failed` (warn), `messages_send_failed`, `messages_start_failed`, `messages_result_failed` (error),
+`messages_result_not_needed` (debug).
+
+### 40.9 Text rules
+
+When message signing is on in this client (section 33) and its mode isn't `automatic`, the content is checked **before** it is filled, with
+the same settings:
+
+1. **The texts**: every text of the channel's object (40.3) except the IDs and `image_url`. A `deep_link` is an address, not a text. Of `html`:
+   the text between tags, each `alt` and each `title`; `style` and `script` elements and comments are left out; tags of `a`, `abbr`, `b`, `bdi`,
+   `bdo`, `big`, `code`, `em`, `font`, `i`, `mark`, `s`, `small`, `span`, `strong`, `sub`, `sup`, `tt`, `u`, `wbr` join what is around them, and every other tag is a line break. Character
+   references are read: numeric ones and `amp`, `lt`, `gt`, `quot`, `apos`, `nbsp`, `shy`, `zwnj`, `zwj`.
+2. Each text is read twice: with a space for each listed variable, and with each `text` variable's Clikgate value or fallback in its place (a space when it has
+   neither, and for a `link` variable: `unsubscribe_url` and `referral_link` aren't checked).
+3. `content_refused`: the text's direction is `refused` (`signing/SPEC.md` 11.2), it asks for a secret (11.4), or it holds a blocked word (11.5).
+   The rules on contact details and placeholders are not applied: a business's SMS may hold its phone number.
+4. `link_not_allowed`: an address whose host isn't allowed. Allowed hosts: `web.domains`, `web.link_domains` (the host or one under
+   it) and Clikgate's own link domains, because links in content are Clikgate links by then.
+   - In a text: each `web_address` of the contact rule (11.6) with nothing allowed, judged here. It is allowed when it has no scheme or `https`, its host is an
+     allowed one, and nothing follows the host but `/`, `?` or `#` with anything after it, or the marks ``. , ; : ! ? ) ] } ' " »`` alone.
+   - An `href` is allowed when it is exactly one `link` variable, starts with `#`, is `https://` with an allowed host followed by nothing, `/`, `?` or `#`
+     (so no user name and no port) and holds no space, control character or `\`, or is `mailto:` an address on an allowed host. Anything else is refused.
+   - A `deep_link` that starts with `http:` or `https:` (either case) is judged as an `href`. Other schemes and paths are the app's own.
+   - Any other variable inside an address is refused, whatever its value: in a text, one that stands in a run without spaces after `://`.
+5. `content_refused` is said when both apply.
+
+The variables' values are the business's own and are not checked. It is a second look at what Clikgate sends, next to the checks made when the
+flow was published, and not a sanitiser for HTML.
+
+Cases: `conformance/vectors/message-content-cases.json` (settings, a request's channel object and variables, and the code or null).
+
+### 40.10 Conformance
+
+Suite `messages`:
+
+| `call` | `args` | Canonical result |
+|---|---|---|
+| `messages.fill` | `content`, `values`, `format`, `variables?`, `style?` | `{"value"}`; `MissingVariablesError` has `names` |
+| `messages.set_variables` | `variables` | `null` |
+| `messages.declare` | — | the answer |
+| `messages.opt_out`, `messages.opt_in` | `customer_id`, `channel`, `at?` | `null` |
+| `messages.report_opt_outs` | `opt_outs` | `{accepted, rejected}` |
+| `messages.get_opt_outs` | `customer_id` | the status |
+| `messages.report_delivery` | `reports` | `{accepted, rejected}` |
+| `messages.start` | `id`, `lease_id` | `{id, status}` |
+| `messages.result` | `id`, `lease_id`, `status`, `code?`, `retry_after_seconds?` | `{id, status}` |
+| `messages.poll` | the application (below) | one turn of the connection, and its requests handled: `{"sent", "values_calls"}` |
+| `messages.webhook` | the application, `method?` (`POST`), `headers`, `raw_body`, `secret` (a text, a list or null) | `{"status", "body" (JSON, null when empty), "sent", "values_calls"}` |
+
+**The application** a `poll` or `webhook` step describes; the runner registers it before the step:
+
+| Arg | Meaning |
+|---|---|
+| `channels` | the channels that get a send function |
+| `values` | absent: no `on_values`. `{"return": {…}}` returns that; `{"throw": "text"}` throws an error with that text; `delay_ms` waits (real time) first |
+| `contact` | absent: no `on_contact`. `return`, `throw` as above; `{"outcome": {…}}` returns an outcome |
+| `send` | absent: returns nothing. `outcome`, `throw` as above |
+
+`sent` is what the send functions got, in order, as wire JSON: the fields of `message` in 40.3 with the channel's object under its name.
+`values_calls` is what `on_values` got: `{customer_id, needed, channel}`. The case's client can have `messages: {variable_style, values_timeout_ms}`.
+
+Two parts of the case format exist for requests handled at the same time: a scripted response with `for` (a path) answers only a request to that
+path, and `expect.unordered` compares the requests without their order.

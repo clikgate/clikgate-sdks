@@ -1,0 +1,941 @@
+{
+ "version": 1,
+ "cases": [
+  {
+   "id": "plain",
+   "style": "{{ }}",
+   "format": "text",
+   "content": "Hi {{first_name}}",
+   "variables": [
+    {
+     "name": "first_name",
+     "source": "server",
+     "kind": "text",
+     "fallback": "there"
+    }
+   ],
+   "values": {
+    "first_name": "Ada"
+   },
+   "filled": "Hi Ada"
+  },
+  {
+   "id": "spaces_inside",
+   "style": "{{ }}",
+   "format": "text",
+   "content": "Hi {{ first_name }}",
+   "variables": [
+    {
+     "name": "first_name",
+     "source": "server",
+     "kind": "text",
+     "fallback": "there"
+    }
+   ],
+   "values": {
+    "first_name": "Ada"
+   },
+   "filled": "Hi Ada"
+  },
+  {
+   "id": "style_single",
+   "style": "{ }",
+   "format": "text",
+   "content": "Hi {first_name}",
+   "variables": [
+    {
+     "name": "first_name",
+     "source": "server",
+     "kind": "text",
+     "fallback": "there"
+    }
+   ],
+   "values": {
+    "first_name": "Ada"
+   },
+   "filled": "Hi Ada"
+  },
+  {
+   "id": "style_star",
+   "style": "*| |*",
+   "format": "text",
+   "content": "Hi *|first_name|*",
+   "variables": [
+    {
+     "name": "first_name",
+     "source": "server",
+     "kind": "text",
+     "fallback": "there"
+    }
+   ],
+   "values": {
+    "first_name": "Ada"
+   },
+   "filled": "Hi Ada"
+  },
+  {
+   "id": "style_percent",
+   "style": "% %",
+   "format": "text",
+   "content": "Hi %first_name%, 50% off",
+   "variables": [
+    {
+     "name": "first_name",
+     "source": "server",
+     "kind": "text",
+     "fallback": "there"
+    }
+   ],
+   "values": {
+    "first_name": "Ada"
+   },
+   "filled": "Hi Ada, 50% off"
+  },
+  {
+   "id": "only_the_requests_style",
+   "style": "{{ }}",
+   "format": "text",
+   "content": "Hi {first_name} {{first_name}}",
+   "variables": [
+    {
+     "name": "first_name",
+     "source": "server",
+     "kind": "text",
+     "fallback": "there"
+    }
+   ],
+   "values": {
+    "first_name": "Ada"
+   },
+   "filled": "Hi {first_name} Ada"
+  },
+  {
+   "id": "twice",
+   "style": "{{ }}",
+   "format": "text",
+   "content": "{{first_name}} {{first_name}}",
+   "variables": [
+    {
+     "name": "first_name",
+     "source": "server",
+     "kind": "text",
+     "fallback": "there"
+    }
+   ],
+   "values": {
+    "first_name": "Ada"
+   },
+   "filled": "Ada Ada"
+  },
+  {
+   "id": "names_are_case_sensitive",
+   "style": "{{ }}",
+   "format": "text",
+   "content": "Hi {{First_Name}}",
+   "variables": [
+    {
+     "name": "first_name",
+     "source": "server",
+     "kind": "text",
+     "fallback": "there"
+    }
+   ],
+   "values": {
+    "first_name": "Ada"
+   },
+   "filled": "Hi {{First_Name}}"
+  },
+  {
+   "id": "unlisted_left_alone",
+   "style": "{{ }}",
+   "format": "text",
+   "content": "Hi {{nickname}}",
+   "variables": [
+    {
+     "name": "first_name",
+     "source": "server",
+     "kind": "text",
+     "fallback": "there"
+    }
+   ],
+   "values": {
+    "nickname": "Ade"
+   },
+   "filled": "Hi {{nickname}}"
+  },
+  {
+   "id": "fallback_when_absent",
+   "style": "{{ }}",
+   "format": "text",
+   "content": "Hi {{first_name}}",
+   "variables": [
+    {
+     "name": "first_name",
+     "source": "server",
+     "kind": "text",
+     "fallback": "there"
+    }
+   ],
+   "values": {},
+   "filled": "Hi there"
+  },
+  {
+   "id": "fallback_when_null",
+   "style": "{{ }}",
+   "format": "text",
+   "content": "Hi {{first_name}}",
+   "variables": [
+    {
+     "name": "first_name",
+     "source": "server",
+     "kind": "text",
+     "fallback": "there"
+    }
+   ],
+   "values": {
+    "first_name": null
+   },
+   "filled": "Hi there"
+  },
+  {
+   "id": "fallback_when_blank",
+   "style": "{{ }}",
+   "format": "text",
+   "content": "Hi {{first_name}}",
+   "variables": [
+    {
+     "name": "first_name",
+     "source": "server",
+     "kind": "text",
+     "fallback": "there"
+    }
+   ],
+   "values": {
+    "first_name": "  \n"
+   },
+   "filled": "Hi there"
+  },
+  {
+   "id": "empty_fallback",
+   "style": "{{ }}",
+   "format": "text",
+   "content": "Hi{{first_name}}!",
+   "variables": [
+    {
+     "name": "first_name",
+     "source": "server",
+     "kind": "text",
+     "fallback": ""
+    }
+   ],
+   "values": {},
+   "filled": "Hi!"
+  },
+  {
+   "id": "missing",
+   "style": "{{ }}",
+   "format": "text",
+   "content": "Hi {{first_name}} {{plan}} {{first_name}}",
+   "variables": [
+    {
+     "name": "first_name",
+     "source": "server",
+     "kind": "text",
+     "fallback": null
+    },
+    {
+     "name": "plan",
+     "source": "server",
+     "kind": "text",
+     "fallback": null
+    }
+   ],
+   "values": {},
+   "missing": [
+    "first_name",
+    "plan"
+   ]
+  },
+  {
+   "id": "missing_but_unused",
+   "style": "{{ }}",
+   "format": "text",
+   "content": "Hi",
+   "variables": [
+    {
+     "name": "plan",
+     "source": "server",
+     "kind": "text",
+     "fallback": null
+    }
+   ],
+   "values": {},
+   "filled": "Hi"
+  },
+  {
+   "id": "whole_number",
+   "style": "{{ }}",
+   "format": "text",
+   "content": "{{n}} days",
+   "variables": [
+    {
+     "name": "n",
+     "source": "server",
+     "kind": "text",
+     "fallback": null
+    }
+   ],
+   "values": {
+    "n": 7
+   },
+   "filled": "7 days"
+  },
+  {
+   "id": "zero_is_a_value",
+   "style": "{{ }}",
+   "format": "text",
+   "content": "{{n}} left",
+   "variables": [
+    {
+     "name": "n",
+     "source": "server",
+     "kind": "text",
+     "fallback": null
+    }
+   ],
+   "values": {
+    "n": 0
+   },
+   "filled": "0 left"
+  },
+  {
+   "id": "true_is_not_text",
+   "style": "{{ }}",
+   "format": "text",
+   "content": "{{n}}",
+   "variables": [
+    {
+     "name": "n",
+     "source": "server",
+     "kind": "text",
+     "fallback": null
+    }
+   ],
+   "values": {
+    "n": true
+   },
+   "missing": [
+    "n"
+   ]
+  },
+  {
+   "id": "decimal_must_be_text",
+   "style": "{{ }}",
+   "format": "text",
+   "content": "{{n}}",
+   "variables": [
+    {
+     "name": "n",
+     "source": "server",
+     "kind": "text",
+     "fallback": null
+    }
+   ],
+   "values": {
+    "n": 1.5
+   },
+   "missing": [
+    "n"
+   ]
+  },
+  {
+   "id": "list_is_not_text",
+   "style": "{{ }}",
+   "format": "text",
+   "content": "{{n}}",
+   "variables": [
+    {
+     "name": "n",
+     "source": "server",
+     "kind": "text",
+     "fallback": null
+    }
+   ],
+   "values": {
+    "n": [
+     "a"
+    ]
+   },
+   "missing": [
+    "n"
+   ]
+  },
+  {
+   "id": "html_escaped",
+   "style": "{{ }}",
+   "format": "html",
+   "content": "<p>Hi {{first_name}}</p>",
+   "variables": [
+    {
+     "name": "first_name",
+     "source": "server",
+     "kind": "text",
+     "fallback": "there"
+    }
+   ],
+   "values": {
+    "first_name": "<b>A&B</b> \"x\" 'y'"
+   },
+   "filled": "<p>Hi &lt;b&gt;A&amp;B&lt;/b&gt; &quot;x&quot; &#39;y&#39;</p>"
+  },
+  {
+   "id": "html_fallback_escaped",
+   "style": "{{ }}",
+   "format": "html",
+   "content": "<p>{{first_name}}</p>",
+   "variables": [
+    {
+     "name": "first_name",
+     "source": "server",
+     "kind": "text",
+     "fallback": "you & yours"
+    }
+   ],
+   "values": {},
+   "filled": "<p>you &amp; yours</p>"
+  },
+  {
+   "id": "html_already_escaped_is_escaped_again",
+   "style": "{{ }}",
+   "format": "html",
+   "content": "{{first_name}}",
+   "variables": [
+    {
+     "name": "first_name",
+     "source": "server",
+     "kind": "text",
+     "fallback": "there"
+    }
+   ],
+   "values": {
+    "first_name": "A &amp; B"
+   },
+   "filled": "A &amp;amp; B"
+  },
+  {
+   "id": "text_not_escaped",
+   "style": "{{ }}",
+   "format": "text",
+   "content": "Hi {{first_name}}",
+   "variables": [
+    {
+     "name": "first_name",
+     "source": "server",
+     "kind": "text",
+     "fallback": "there"
+    }
+   ],
+   "values": {
+    "first_name": "O'Neil & Sons <3"
+   },
+   "filled": "Hi O'Neil & Sons <3"
+  },
+  {
+   "id": "dollar_and_backslash_are_plain",
+   "style": "{{ }}",
+   "format": "text",
+   "content": "Hi {{first_name}}",
+   "variables": [
+    {
+     "name": "first_name",
+     "source": "server",
+     "kind": "text",
+     "fallback": "there"
+    }
+   ],
+   "values": {
+    "first_name": "$1 \\1 $& \\g<0>"
+   },
+   "filled": "Hi $1 \\1 $& \\g<0>"
+  },
+  {
+   "id": "one_pass",
+   "style": "{{ }}",
+   "format": "text",
+   "content": "Hi {{first_name}}",
+   "variables": [
+    {
+     "name": "first_name",
+     "source": "server",
+     "kind": "text",
+     "fallback": "there"
+    },
+    {
+     "name": "plan",
+     "source": "server",
+     "kind": "text",
+     "fallback": null
+    }
+   ],
+   "values": {
+    "first_name": "{{plan}}",
+    "plan": "Gold"
+   },
+   "filled": "Hi {{plan}}"
+  },
+  {
+   "id": "one_pass_joined",
+   "style": "{{ }}",
+   "format": "text",
+   "content": "{{first_name}}{{plan}}",
+   "variables": [
+    {
+     "name": "first_name",
+     "source": "server",
+     "kind": "text",
+     "fallback": "there"
+    },
+    {
+     "name": "plan",
+     "source": "server",
+     "kind": "text",
+     "fallback": null
+    }
+   ],
+   "values": {
+    "first_name": "{{",
+    "plan": "plan}}"
+   },
+   "filled": "{{plan}}"
+  },
+  {
+   "id": "line_header_injection",
+   "style": "{{ }}",
+   "format": "line",
+   "content": "Hello {{first_name}}",
+   "variables": [
+    {
+     "name": "first_name",
+     "source": "server",
+     "kind": "text",
+     "fallback": "there"
+    }
+   ],
+   "values": {
+    "first_name": "Ada\r\nBcc: x@example.com"
+   },
+   "filled": "Hello Ada Bcc: x@example.com"
+  },
+  {
+   "id": "line_separator",
+   "style": "{{ }}",
+   "format": "line",
+   "content": "{{first_name}}",
+   "variables": [
+    {
+     "name": "first_name",
+     "source": "server",
+     "kind": "text",
+     "fallback": "there"
+    }
+   ],
+   "values": {
+    "first_name": "a b"
+   },
+   "filled": "a b"
+  },
+  {
+   "id": "text_keeps_new_lines",
+   "style": "{{ }}",
+   "format": "text",
+   "content": "{{first_name}}",
+   "variables": [
+    {
+     "name": "first_name",
+     "source": "server",
+     "kind": "text",
+     "fallback": "there"
+    }
+   ],
+   "values": {
+    "first_name": "a\r\nb\tc"
+   },
+   "filled": "a\nb\tc"
+  },
+  {
+   "id": "text_drops_controls",
+   "style": "{{ }}",
+   "format": "text",
+   "content": "{{first_name}}",
+   "variables": [
+    {
+     "name": "first_name",
+     "source": "server",
+     "kind": "text",
+     "fallback": "there"
+    }
+   ],
+   "values": {
+    "first_name": "a\u0000b\u0007c"
+   },
+   "filled": "abc"
+  },
+  {
+   "id": "direction_marks_dropped",
+   "style": "{{ }}",
+   "format": "text",
+   "content": "{{first_name}}",
+   "variables": [
+    {
+     "name": "first_name",
+     "source": "server",
+     "kind": "text",
+     "fallback": "there"
+    }
+   ],
+   "values": {
+    "first_name": "a‮b⁦c"
+   },
+   "filled": "abc"
+  },
+  {
+   "id": "only_controls_is_missing",
+   "style": "{{ }}",
+   "format": "text",
+   "content": "Hi {{first_name}}",
+   "variables": [
+    {
+     "name": "first_name",
+     "source": "server",
+     "kind": "text",
+     "fallback": "there"
+    }
+   ],
+   "values": {
+    "first_name": "\u0000‮"
+   },
+   "filled": "Hi there"
+  },
+  {
+   "id": "link_in_text_refused",
+   "style": "{{ }}",
+   "format": "text",
+   "content": "Hi {{first_name}}",
+   "variables": [
+    {
+     "name": "first_name",
+     "source": "server",
+     "kind": "text",
+     "fallback": "there"
+    }
+   ],
+   "values": {
+    "first_name": "see HTTPS://bad.example"
+   },
+   "filled": "Hi there"
+  },
+  {
+   "id": "www_in_text_refused",
+   "style": "{{ }}",
+   "format": "text",
+   "content": "Hi {{first_name}}",
+   "variables": [
+    {
+     "name": "first_name",
+     "source": "server",
+     "kind": "text",
+     "fallback": "there"
+    }
+   ],
+   "values": {
+    "first_name": "WWW.bad.example"
+   },
+   "filled": "Hi there"
+  },
+  {
+   "id": "value_1000_characters",
+   "style": "{{ }}",
+   "format": "text",
+   "content": "{{first_name}}",
+   "variables": [
+    {
+     "name": "first_name",
+     "source": "server",
+     "kind": "text",
+     "fallback": "there"
+    }
+   ],
+   "values": {
+    "first_name": "éééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé"
+   },
+   "filled": "éééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé"
+  },
+  {
+   "id": "value_1000_characters_outside_the_basic_plane",
+   "style": "{{ }}",
+   "format": "text",
+   "content": "{{first_name}}",
+   "variables": [
+    {
+     "name": "first_name",
+     "source": "server",
+     "kind": "text",
+     "fallback": "there"
+    }
+   ],
+   "values": {
+    "first_name": "😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀"
+   },
+   "filled": "😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀"
+  },
+  {
+   "id": "value_1001_characters",
+   "style": "{{ }}",
+   "format": "text",
+   "content": "{{first_name}}",
+   "variables": [
+    {
+     "name": "first_name",
+     "source": "server",
+     "kind": "text",
+     "fallback": "there"
+    }
+   ],
+   "values": {
+    "first_name": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+   },
+   "filled": "there"
+  },
+  {
+   "id": "yoruba_text",
+   "style": "{{ }}",
+   "format": "text",
+   "content": "Ẹ n lẹ {{first_name}}",
+   "variables": [
+    {
+     "name": "first_name",
+     "source": "server",
+     "kind": "text",
+     "fallback": "there"
+    }
+   ],
+   "values": {
+    "first_name": "Ọláṣubọ̀mí"
+   },
+   "filled": "Ẹ n lẹ Ọláṣubọ̀mí"
+  },
+  {
+   "id": "clikgate_value",
+   "style": "{{ }}",
+   "format": "text",
+   "content": "Use {{coupon_code}}",
+   "variables": [
+    {
+     "name": "coupon_code",
+     "source": "clikgate",
+     "kind": "text",
+     "fallback": null,
+     "value": "SAVE10"
+    }
+   ],
+   "values": {},
+   "filled": "Use SAVE10"
+  },
+  {
+   "id": "server_cannot_replace_a_clikgate_value",
+   "style": "{{ }}",
+   "format": "text",
+   "content": "Use {{coupon_code}}",
+   "variables": [
+    {
+     "name": "coupon_code",
+     "source": "clikgate",
+     "kind": "text",
+     "fallback": null,
+     "value": "SAVE10"
+    }
+   ],
+   "values": {
+    "coupon_code": "FREE"
+   },
+   "filled": "Use SAVE10"
+  },
+  {
+   "id": "clikgate_value_absent",
+   "style": "{{ }}",
+   "format": "text",
+   "content": "Use {{coupon_code}}",
+   "variables": [
+    {
+     "name": "coupon_code",
+     "source": "clikgate",
+     "kind": "text",
+     "fallback": null,
+     "value": null
+    }
+   ],
+   "values": {
+    "coupon_code": "FREE"
+   },
+   "missing": [
+    "coupon_code"
+   ]
+  },
+  {
+   "id": "link",
+   "style": "{{ }}",
+   "format": "html",
+   "content": "<a href=\"{{unsubscribe_url}}\">Stop</a>",
+   "variables": [
+    {
+     "name": "unsubscribe_url",
+     "source": "server",
+     "kind": "link",
+     "fallback": null
+    }
+   ],
+   "values": {
+    "unsubscribe_url": "https://shop.example/u?a=1&b=2"
+   },
+   "filled": "<a href=\"https://shop.example/u?a=1&amp;b=2\">Stop</a>"
+  },
+  {
+   "id": "link_http",
+   "style": "{{ }}",
+   "format": "html",
+   "content": "<a href=\"{{unsubscribe_url}}\">Stop</a>",
+   "variables": [
+    {
+     "name": "unsubscribe_url",
+     "source": "server",
+     "kind": "link",
+     "fallback": null
+    }
+   ],
+   "values": {
+    "unsubscribe_url": "http://shop.example/u"
+   },
+   "missing": [
+    "unsubscribe_url"
+   ]
+  },
+  {
+   "id": "link_javascript",
+   "style": "{{ }}",
+   "format": "html",
+   "content": "<a href=\"{{unsubscribe_url}}\">Stop</a>",
+   "variables": [
+    {
+     "name": "unsubscribe_url",
+     "source": "server",
+     "kind": "link",
+     "fallback": null
+    }
+   ],
+   "values": {
+    "unsubscribe_url": "javascript:alert(1)"
+   },
+   "missing": [
+    "unsubscribe_url"
+   ]
+  },
+  {
+   "id": "link_with_quote",
+   "style": "{{ }}",
+   "format": "html",
+   "content": "<a href=\"{{unsubscribe_url}}\">Stop</a>",
+   "variables": [
+    {
+     "name": "unsubscribe_url",
+     "source": "server",
+     "kind": "link",
+     "fallback": null
+    }
+   ],
+   "values": {
+    "unsubscribe_url": "https://shop.example/\"onclick="
+   },
+   "missing": [
+    "unsubscribe_url"
+   ]
+  },
+  {
+   "id": "link_with_user",
+   "style": "{{ }}",
+   "format": "html",
+   "content": "<a href=\"{{unsubscribe_url}}\">Stop</a>",
+   "variables": [
+    {
+     "name": "unsubscribe_url",
+     "source": "server",
+     "kind": "link",
+     "fallback": null
+    }
+   ],
+   "values": {
+    "unsubscribe_url": "https://shop.example@bad.example/"
+   },
+   "missing": [
+    "unsubscribe_url"
+   ]
+  },
+  {
+   "id": "link_with_space",
+   "style": "{{ }}",
+   "format": "html",
+   "content": "<a href=\"{{unsubscribe_url}}\">Stop</a>",
+   "variables": [
+    {
+     "name": "unsubscribe_url",
+     "source": "server",
+     "kind": "link",
+     "fallback": null
+    }
+   ],
+   "values": {
+    "unsubscribe_url": "https://shop.example/a b"
+   },
+   "missing": [
+    "unsubscribe_url"
+   ]
+  },
+  {
+   "id": "link_with_backslash",
+   "style": "{{ }}",
+   "format": "html",
+   "content": "<a href=\"{{unsubscribe_url}}\">Stop</a>",
+   "variables": [
+    {
+     "name": "unsubscribe_url",
+     "source": "server",
+     "kind": "link",
+     "fallback": null
+    }
+   ],
+   "values": {
+    "unsubscribe_url": "https://shop.example\\@bad.example/"
+   },
+   "missing": [
+    "unsubscribe_url"
+   ]
+  },
+  {
+   "id": "link_never_uses_a_fallback",
+   "style": "{{ }}",
+   "format": "text",
+   "content": "{{unsubscribe_url}}",
+   "variables": [
+    {
+     "name": "unsubscribe_url",
+     "source": "server",
+     "kind": "link",
+     "fallback": "https://shop.example/"
+    }
+   ],
+   "values": {},
+   "missing": [
+    "unsubscribe_url"
+   ]
+  }
+ ]
+}

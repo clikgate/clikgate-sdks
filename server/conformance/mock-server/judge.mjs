@@ -159,8 +159,17 @@ export function judge(kase, recorded, outcome) {
   }
   recorded.forEach((req, i) => {
     if (!kase.skip_default_header_checks) f.push(...checkDefaultHeaders(req, i, kase, language));
-    if (expectedRequests[i]) f.push(...checkRequest(expectedRequests[i], req, i, recorded));
+    if (!exp.unordered && expectedRequests[i]) f.push(...checkRequest(expectedRequests[i], req, i, recorded));
   });
+  if (exp.unordered) {
+    // Each expected request needs a recorded one of its own that matches it in full
+    const left = recorded.map((req, i) => ({ req, i }));
+    expectedRequests.forEach((want, n) => {
+      const at = left.findIndex(({ req, i }) => checkRequest(want, req, i, recorded).length === 0);
+      if (at < 0) f.push(`no request matches expected request ${n} (${want.method} ${want.path})`);
+      else left.splice(at, 1);
+    });
+  }
 
   if (exp.sleeps_ms !== undefined) f.push(...match(exp.sleeps_ms, outcome.sleeps_ms || [], { path: 'sleeps_ms' }));
   if (exp.warnings !== undefined) {

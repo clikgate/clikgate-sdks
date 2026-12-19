@@ -32,7 +32,12 @@
             "click_id_param": { "type": ["string", "null"] },
             "batch_size": { "type": "integer" },
             "flush_interval_ms": { "type": "integer" },
-            "max_queue_size": { "type": "integer" }
+            "max_queue_size": { "type": "integer" },
+            "messages": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": { "variable_style": { "type": "string" }, "values_timeout_ms": { "type": "integer" } }
+            }
           }
         },
         "base_url_suffix": { "type": "string" },
@@ -54,7 +59,8 @@
         "body_text": { "type": "string" },
         "body_base64": { "type": "string" },
         "delay_ms": { "type": "integer" },
-        "action": { "enum": ["reset"] }
+        "action": { "enum": ["reset"] },
+        "for": { "type": "string", "description": "Answers only a request to this path (requests that run at the same time)." }
       }
     },
     "step": {
@@ -87,7 +93,9 @@
             "installations.report_push_results", "installations.get_check_request", "installations.get_uninstall_tracking", "installations.update_uninstall_tracking", "installations.push_result_from_apns",
             "installations.push_result_from_fcm", "carts.report_events",
             "push.get_sending_status", "push.update_sending", "push.set_apns_credentials", "push.set_fcm_credentials", "push.list_credentials",
-            "push.delete_credentials", "push.test_credentials", "flows.push_results"
+            "push.delete_credentials", "push.test_credentials", "flows.push_results",
+            "messages.fill", "messages.set_variables", "messages.declare", "messages.opt_out", "messages.opt_in", "messages.report_opt_outs",
+            "messages.get_opt_outs", "messages.report_delivery", "messages.start", "messages.result", "messages.poll", "messages.webhook"
           ]
         },
         "args": { "type": "object" },
@@ -103,6 +111,7 @@
       "additionalProperties": false,
       "properties": {
         "requests": { "type": "array", "items": { "$ref": "#/$defs/request" } },
+        "unordered": { "type": "boolean", "description": "The requests may come in any order." },
         "construct_error": { "type": "object" },
         "sleeps_ms": { "type": "array", "items": { "type": "integer" } },
         "warnings": { "type": "array", "items": { "type": "string" } },

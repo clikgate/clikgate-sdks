@@ -5844,6 +5844,475 @@ add('webhook_events', 'Typed webhook events: asReferral, asReferrer, asGoalEvent
   },
 ]);
 
+// ---------------------------------------------------------------------------------------------
+// Messages the business's own server sends (SPEC 40). The fill cases are the ones the backend runs too
+// (../vectors/message-fill-cases.json); the rest of the rules are pinned by the list after them.
+const FILL = JSON.parse(readFileSync(join(here, '..', 'vectors', 'message-fill-cases.json'), 'utf8')).cases;
+const serverVar = (name, fallback = null, kind = 'text') => ({ name, source: 'server', kind, fallback });
+const clikgateVar = (name, value, kind = 'text', fallback = null) => ({ name, source: 'clikgate', kind, fallback, value });
+const FIRST = serverVar('first_name', 'there');
+const UNSUB = serverVar('unsubscribe_url', null, 'link');
+const moreFill = (id, content, values, expected, { variables = [FIRST], style = '{{ }}', format = 'text' } = {}) => ({ id, style, format, content, variables, values, ...(Array.isArray(expected) ? { missing: expected } : { filled: expected }) });
+const FILL_MORE = [
+  moreFill('link_hidden_by_a_direction_mark', 'Hi {{first_name}}', { first_name: 'www\u202e.bad.example' }, 'Hi there'),
+  moreFill('link_hidden_by_a_control', 'Hi {{first_name}}', { first_name: 'https:\u0000//bad.example' }, 'Hi there'),
+  moreFill('link_hidden_by_a_direction_mark_in_a_line', 'Hi {{first_name}}', { first_name: 'https:/\u2066/bad.example' }, 'Hi there', { format: 'line' }),
+  moreFill('link_hidden_by_a_control_in_html', '<p>{{first_name}}</p>', { first_name: 'ww\u0007w.bad.example' }, '<p>there</p>', { format: 'html' }),
+  moreFill('www_without_a_dot_is_text', '{{first_name}}', { first_name: 'www' }, 'www'),
+  moreFill('inherited_members_are_not_values', '{{constructor}} {{toString}}', {}, ['constructor', 'toString'], { variables: [serverVar('constructor'), serverVar('toString')] }),
+  moreFill('object_is_not_text', '{{first_name}}', { first_name: { a: 'b' } }, 'there'),
+  moreFill('negative_number', '{{n}}', { n: -5 }, '-5', { variables: [serverVar('n')] }),
+  moreFill('large_whole_number', '{{n}}', { n: 9007199254740991 }, '9007199254740991', { variables: [serverVar('n')] }),
+  moreFill('value_is_trimmed', '[{{first_name}}]', { first_name: ' \t\r\n Ada \n' }, '[Ada]'),
+  moreFill('only_four_characters_are_trimmed', '[{{first_name}}]', { first_name: '\u00a0Ada\u00a0' }, '[\u00a0Ada\u00a0]'),
+  moreFill('fallback_is_cleaned', '{{first_name}}', {}, 'a b', { variables: [serverVar('first_name', 'a\r\nb')], format: 'line' }),
+  moreFill('fallback_is_not_read_again', '{{first_name}}', { plan: 'Gold' }, '{{plan}}', { variables: [serverVar('first_name', '{{plan}}'), serverVar('plan')] }),
+  moreFill('fallback_is_used_for_a_clikgate_variable', 'From {{campaign_name}}', {}, 'From us', { variables: [clikgateVar('campaign_name', null, 'text', 'us')] }),
+  moreFill('clikgate_value_is_escaped', '<p>{{campaign_name}}</p>', {}, '<p>Ada &amp; &lt;i&gt;</p>', { variables: [clikgateVar('campaign_name', 'Ada & <i>')], format: 'html' }),
+  moreFill('html_keeps_new_lines_and_tabs', '{{first_name}}', { first_name: 'a\r\nb\rc\td\u0085e' }, 'a\nb\nc\tde', { format: 'html' }),
+  moreFill('html_quotes_in_a_title', '<img alt="{{first_name}}">', { first_name: '" onload="x' }, '<img alt="&quot; onload=&quot;x">', { format: 'html' }),
+  moreFill('three_braces', '{{{first_name}}}', { first_name: 'Ada' }, '{Ada}'),
+  moreFill('two_braces_in_the_single_style', '{{first_name}}', { first_name: 'Ada' }, '{Ada}', { style: '{ }' }),
+  moreFill('a_new_line_inside_is_no_variable', '{{ first_name\n}}', { first_name: 'Ada' }, '{{ first_name\n}}'),
+  moreFill('a_fallback_in_the_content_is_no_variable', '{{first_name|there}}', { first_name: 'Ada' }, '{{first_name|there}}'),
+  moreFill('a_name_of_41_characters_is_no_variable', `{{${'a'.repeat(41)}}}`, { [`${'a'.repeat(41)}`]: 'x' }, `{{${'a'.repeat(41)}}}`, { variables: [serverVar('a'.repeat(41))] }),
+  moreFill('a_name_of_40_characters', `{{${'a'.repeat(40)}}}`, { [`${'a'.repeat(40)}`]: 'x' }, 'x', { variables: [serverVar('a'.repeat(40))] }),
+  moreFill('percent_after_a_number', '100%first_name%', { first_name: 'Ada' }, '100Ada', { style: '% %' }),
+  moreFill('percent_is_read_left_to_right', '50%off%first_name%', { first_name: 'Ada' }, '50%off%first_name%', { style: '% %' }),
+  moreFill('percent_takes_no_spaces', '% first_name %', { first_name: 'Ada' }, '% first_name %', { style: '% %' }),
+  moreFill('star_with_spaces', '*| first_name |*', { first_name: 'Ada' }, 'Ada', { style: '*| |*' }),
+  moreFill('link_is_not_escaped_in_text', 'Stop: {{unsubscribe_url}}', { unsubscribe_url: ' https://shop.example:8443/u?a=1&b=2#x ' }, 'Stop: https://shop.example:8443/u?a=1&b=2#x', { variables: [UNSUB] }),
+  moreFill('link_host_only', '{{unsubscribe_url}}', { unsubscribe_url: 'https://shop.example' }, 'https://shop.example', { variables: [UNSUB] }),
+  moreFill('link_2048_characters', '{{unsubscribe_url}}', { unsubscribe_url: `https://shop.example/${'a'.repeat(2027)}` }, `https://shop.example/${'a'.repeat(2027)}`, { variables: [UNSUB] }),
+  ...[
+    ['2049_characters', `https://shop.example/${'a'.repeat(2028)}`],
+    ['with_upper_case_scheme', 'HTTPS://shop.example/'],
+    ['without_a_host', 'https:///u'],
+    ['host_ends_with_a_hyphen', 'https://shop-/u'],
+    ['with_a_long_port', 'https://shop.example:123456/'],
+    ['with_another_script', 'https://shop.example/\u00e9'],
+    ['with_a_new_line', 'https://shop.example/a\nb'],
+    ['with_braces', 'https://shop.example/{{plan}}'],
+    ['with_a_password', 'https://a:b@shop.example/'],
+    ['as_a_number', 7],
+  ].map(([id, value]) => moreFill(`link_${id}`, '<a href="{{unsubscribe_url}}">Stop</a>', { unsubscribe_url: value }, ['unsubscribe_url'], { variables: [UNSUB], format: 'html' })),
+  moreFill('clikgate_link', '<a href="{{referral_link}}">Share</a>', { referral_link: 'https://bad.example/' }, '<a href="https://go.shop.example/ada">Share</a>', { variables: [clikgateVar('referral_link', 'https://go.shop.example/ada', 'link')], format: 'html' }),
+  moreFill('every_missing_name_once_in_order', '{{plan}} {{unsubscribe_url}} {{first_name}} {{plan}} {{city}}', { city: '' }, ['plan', 'unsubscribe_url', 'city'], { variables: [serverVar('city'), FIRST, UNSUB, serverVar('plan')] }),
+];
+const fillCase = (c) => ({
+  id: `messages.fill.${c.id}`,
+  description: `fill(): ${c.id.replace(/_/g, ' ')}`,
+  steps: [{
+    call: 'messages.fill',
+    args: { content: c.content, values: c.values, variables: c.variables, style: c.style, format: c.format },
+    expect: c.missing ? { error: { class: 'MissingVariablesError', code: 'missing_variable', http_status: null, names: c.missing } } : { result: { value: c.filled }, exact: true },
+  }],
+  expect: { requests: [] },
+});
+
+const SRQ = 'srq_01JCK8Z9V7Q4M2N6P8R0S2T4SR';
+const SRQ2 = 'srq_01JCK8Z9V7Q4M2N6P8R0S2T4SS';
+const LEASE = 'a1'.repeat(16);
+const LEASE2 = 'b2'.repeat(16);
+const MSG_PERSON = 'user_8841';
+const ADDRESS = 'ada@shop.example';
+const STOP = 'https://shop.example/stop?u=8841&c=email';
+const MSG_FLW = 'flw_01JCK8Z9V7Q4M2N6P8R0S2T4FL';
+const MSG_STP = 'stp_email_1';
+const sendRequest = (over = {}) => ({
+  object: 'send_request',
+  id: SRQ,
+  protocol: 1,
+  livemode: false,
+  channel: 'email',
+  customer_id: MSG_PERSON,
+  flow_id: MSG_FLW,
+  step_id: MSG_STP,
+  purpose: 'marketing',
+  created_at: '2026-10-26T11:59:00Z',
+  expires_at: '2026-10-27T11:59:00Z',
+  variable_style: '{{ }}',
+  variables: [FIRST, clikgateVar('coupon_code', 'SAVE10'), UNSUB],
+  email: {
+    subject: 'A gift for {{first_name}}',
+    from_name: null,
+    html: '<p>Hi {{first_name}}, use {{coupon_code}}. <a href="{{unsubscribe_url}}">Stop</a></p>',
+    text: 'Hi {{first_name}}, use {{coupon_code}}. Stop: {{unsubscribe_url}}',
+    provider_template_id: null,
+  },
+  ...over,
+});
+const smsRequest = (over = {}) => {
+  const { email: _, ...rest } = sendRequest();
+  return { ...rest, channel: 'sms', purpose: null, variables: [FIRST], sms: { text: 'Hi {{first_name}}' }, ...over };
+};
+const offered = (...requests) => ok({ requests: requests.map((request, i) => ({ lease_id: i === 0 ? LEASE : LEASE2, lease_seconds: 60, request })) });
+const DECLARED = ok({ object: 'send_server', variable_style: '{{ }}', variables: { accepted: 0, refused: [] } });
+const STARTED = ok({ id: SRQ, status: 'started' });
+const answered = (status) => ok({ id: SRQ, status });
+const HEX32 = { $regex: '^[0-9a-f]{32}$' };
+const declareRequest = (over = {}) => ({
+  method: 'POST',
+  path: '/v1/send-requests/server',
+  json: { protocol: 1, worker_id: HEX32, sdk: { name: { $regex: '^(node|python|php|java|dotnet|go)$' }, version: { $regex: '^[0-9]+\\.[0-9]+\\.[0-9]+' } }, variable_style: '{{ }}', channels: ['email'], variables: [], ...over },
+});
+const leaseRequest = (channels = ['email']) => ({ method: 'POST', path: '/v1/send-requests/lease', json: { protocol: 1, worker_id: HEX32, wait_seconds: 25, max_requests: 5, channels } });
+const startRequest = (id = SRQ, lease_id = LEASE) => ({ method: 'POST', path: `/v1/send-requests/${id}/start`, json: { lease_id } });
+const resultRequest = (outcome, id = SRQ, lease_id = LEASE) => ({ method: 'POST', path: `/v1/send-requests/${id}/result`, json: { lease_id, ...outcome } });
+const VALUES = { return: { first_name: 'Ada <b>', unsubscribe_url: STOP } };
+const sentBase = { id: SRQ, channel: 'email', customer_id: MSG_PERSON, livemode: false, flow_id: MSG_FLW, step_id: MSG_STP, purpose: 'marketing', expires_at: '2026-10-27T11:59:00Z', contact: ADDRESS };
+const SENT_EMAIL = {
+  ...sentBase,
+  email: {
+    subject: 'A gift for Ada <b>',
+    from_name: null,
+    html: '<p>Hi Ada &lt;b&gt;, use SAVE10. <a href="https://shop.example/stop?u=8841&amp;c=email">Stop</a></p>',
+    text: `Hi Ada <b>, use SAVE10. Stop: ${STOP}`,
+    provider_template_id: null,
+    template_data: null,
+    headers: { 'List-Unsubscribe': `<${STOP}>` },
+  },
+};
+const ASKED = { customer_id: MSG_PERSON, needed: ['first_name', 'unsubscribe_url'], channel: 'email' };
+/** What must never be in a log line, whatever happens. */
+const PRIVATE = [MSG_PERSON, ADDRESS, 'Ada', STOP, LEASE, 'SAVE10', '+2348030000000', 'secret detail'];
+const EMAIL_APP = { channels: ['email'], values: VALUES, contact: { return: ADDRESS } };
+/** One turn of the connection that is given one request: the answers after the lease, and what is expected after it. */
+const turn = (id, description, { app = EMAIL_APP, request = sendRequest(), then = [], requests = [], sent = [], asked = [ASKED], warnings = [], client, more = {} }) => ({
+  id: `messages.poll.${id}`,
+  description,
+  ...(client ? { client } : {}),
+  responses: [DECLARED, offered(request), ...then],
+  steps: [{ call: 'messages.poll', args: app, expect: { result: { sent, values_calls: asked }, exact: true } }],
+  expect: { requests: [declareRequest({ channels: app.channels }), leaseRequest(app.channels), ...requests], warnings, logs_exclude: PRIVATE, ...more },
+});
+const sentOnce = (outcome, sentStatus = outcome.status) => ({ then: [STARTED, answered(sentStatus)], requests: [startRequest(), resultRequest(outcome)], sent: [SENT_EMAIL] });
+const notStarted = (outcome) => ({ then: [answered(outcome.status)], requests: [resultRequest(outcome)] });
+
+const sendEvent = (object, over = {}) => JSON.stringify({ id: 'evt_01JCK8Z9V7Q4M2N6P8R0S2T4EV', object: 'event', type: 'send_request.created', api_version: '2026-10-01', created_at: '2026-10-26T12:00:00Z', organization_id: 'org_01JCK8Z9V7Q4M2N6P8R0S2T4OR', livemode: false, data: { object, previous_attributes: null }, ...over });
+const delivery = (raw_body, app = EMAIL_APP, over = {}) => ({ ...app, headers: { 'Clikgate-Signature': hdr(NOW_S, sig(SECRET, NOW_S, raw_body)) }, raw_body, secret: SECRET, ...over });
+const hook = (id, description, args, result, { responses = [], requests = [], warnings = [], sent = [], asked = [] } = {}) => ({
+  id: `messages.webhook.${id}`,
+  description,
+  responses,
+  steps: [{ call: 'messages.webhook', args, expect: { result: { ...result, sent, values_calls: asked }, exact: true } }],
+  expect: { requests, warnings, logs_exclude: [...PRIVATE, SECRET] },
+});
+const EVENT = sendEvent({ ...sendRequest(), lease_id: LEASE });
+const hookError = (code) => ({ error: { code, message: { $any: true } } });
+const OPT_OUT = { method: 'POST', path: '/v1/message-opt-outs' };
+const refusedItem = (code) => ok({ accepted: 0, rejected: [{ index: 0, code }] });
+
+add('messages', 'Messages the business server sends: fill, variables, opt-outs, reports, the outgoing connection and the webhook route (SPEC 40)', [
+  ...FILL.map(fillCase),
+  ...FILL_MORE.map(fillCase),
+  {
+    id: 'messages.fill.declared_variables',
+    description: 'Without variables, fill uses the declared ones and unsubscribe_url; another name stays as written; without a style, the client\'s',
+    client: { messages: { variable_style: '{ }' } },
+    steps: [
+      { call: 'messages.set_variables', args: { variables: [{ name: 'first_name', description: 'The first name' }, { name: 'plan' }] }, expect: { result: null } },
+      { call: 'messages.fill', args: { content: '{first_name} {nickname} {unsubscribe_url}', values: { first_name: 'A&B', nickname: 'x', unsubscribe_url: STOP }, format: 'html' }, expect: { result: { value: 'A&amp;B {nickname} https://shop.example/stop?u=8841&amp;c=email' }, exact: true } },
+      { call: 'messages.fill', args: { content: '{first_name} {plan}', values: {}, format: 'text' }, expect: { error: { class: 'MissingVariablesError', names: ['first_name', 'plan'] } } },
+    ],
+    expect: { requests: [] },
+  },
+  {
+    id: 'messages.fill.unknown_format_and_style',
+    description: 'A format or style that does not exist is refused, and the message never holds the content or a value',
+    steps: [
+      { call: 'messages.fill', args: { content: 'secret detail', values: { first_name: ADDRESS }, format: 'markdown' }, expect: { error: { class: 'InvalidRequestError', code: 'invalid_argument', param: 'format', message_excludes: ['secret detail', ADDRESS] } } },
+      { call: 'messages.fill', args: { content: 'secret detail', values: { first_name: ADDRESS }, format: 'text', style: '[ ]' }, expect: { error: { class: 'InvalidRequestError', code: 'invalid_argument', param: 'style', message_excludes: ['secret detail', ADDRESS] } } },
+    ],
+    expect: { requests: [] },
+  },
+  {
+    id: 'messages.config_error.variable_style',
+    description: 'A variable style that does not exist: ConfigurationError at construction',
+    client: { messages: { variable_style: '[ ]' } },
+    steps: [],
+    expect: { construct_error: { class: 'ConfigurationError', code: 'invalid_option', param: 'messages' }, requests: [] },
+  },
+
+  // Opt-outs
+  {
+    id: 'messages.opt_out',
+    description: 'opt_out sends one item, the customer ID in the body only',
+    responses: [ok({ accepted: 1, rejected: [] })],
+    steps: [{ call: 'messages.opt_out', args: { customer_id: MSG_PERSON, channel: 'sms' }, expect: { result: null } }],
+    expect: { requests: [{ ...OPT_OUT, query: {}, json: { opt_outs: [{ customer_id: MSG_PERSON, channel: 'sms', opted_out: true }] } }], logs_exclude: PRIVATE },
+  },
+  {
+    id: 'messages.opt_out.at',
+    description: 'opt_out with the time the person chose',
+    responses: [ok({ accepted: 1, rejected: [] })],
+    steps: [{ call: 'messages.opt_out', args: { customer_id: MSG_PERSON, channel: 'email', at: { $datetime: '2026-10-26T09:00:00Z' } } }],
+    expect: { requests: [{ ...OPT_OUT, json: { opt_outs: [{ customer_id: MSG_PERSON, channel: 'email', opted_out: true, at: '2026-10-26T09:00:00Z' }] } }] },
+  },
+  {
+    id: 'messages.opt_in',
+    description: 'opt_in sends opted_out false',
+    responses: [ok({ accepted: 1, rejected: [] })],
+    steps: [{ call: 'messages.opt_in', args: { customer_id: MSG_PERSON, channel: 'push' }, expect: { result: null } }],
+    expect: { requests: [{ ...OPT_OUT, json: { opt_outs: [{ customer_id: MSG_PERSON, channel: 'push', opted_out: false }] } }] },
+  },
+  {
+    id: 'messages.opt_out.refused',
+    description: 'An opt-out the API refuses is raised with its code, never lost; the message has no customer ID',
+    responses: [refusedItem('invalid_customer_id')],
+    steps: [{ call: 'messages.opt_out', args: { customer_id: MSG_PERSON, channel: 'sms' }, expect: { error: { class: 'InvalidRequestError', code: 'invalid_customer_id', http_status: null, message_excludes: [MSG_PERSON] } } }],
+    expect: { requests: [OPT_OUT] },
+  },
+  {
+    id: 'messages.opt_out.private_mode',
+    description: 'The private-mode guard does not stop an opt-out',
+    client: { private_mode: true },
+    responses: [ok({ accepted: 1, rejected: [] })],
+    steps: [{ call: 'messages.opt_out', args: { customer_id: MSG_PERSON, channel: 'sms' }, expect: { result: null } }],
+    expect: { requests: [OPT_OUT] },
+  },
+  {
+    id: 'messages.opt_out.local_checks',
+    description: 'An empty customer ID and an unknown channel are refused before anything is sent',
+    steps: [
+      { call: 'messages.opt_out', args: { customer_id: '', channel: 'sms' }, expect: { error: { class: 'InvalidRequestError', code: 'invalid_argument', param: 'customer_id', http_status: null } } },
+      { call: 'messages.opt_in', args: { customer_id: MSG_PERSON, channel: 'whatsapp' }, expect: { error: { class: 'InvalidRequestError', code: 'invalid_channel', param: 'channel', http_status: null, message_excludes: [MSG_PERSON] } } },
+      { call: 'messages.report_opt_outs', args: { opt_outs: [] }, expect: { error: { class: 'InvalidRequestError', code: 'batch_empty' } } },
+      { call: 'messages.get_opt_outs', args: { customer_id: '' }, expect: { error: { class: 'InvalidRequestError', code: 'invalid_argument', param: 'customer_id' } } },
+      { call: 'messages.report_delivery', args: { reports: [] }, expect: { error: { class: 'InvalidRequestError', code: 'batch_empty' } } },
+      { call: 'messages.start', args: { id: '', lease_id: LEASE }, expect: { error: { class: 'InvalidRequestError', code: 'invalid_argument', param: 'id' } } },
+      { call: 'messages.result', args: { id: SRQ, lease_id: LEASE, status: 'failed', code: 'secret detail' }, expect: { error: { class: 'InvalidRequestError', code: 'invalid_code', param: 'code', message_excludes: ['secret detail'] } } },
+    ],
+    expect: { requests: [] },
+  },
+  {
+    id: 'messages.report_opt_outs',
+    description: 'report_opt_outs sends the items and returns what was refused, by position; opted_out is true when not given',
+    responses: [ok({ accepted: 1, rejected: [{ index: 1, code: 'invalid_time' }] })],
+    steps: [{ call: 'messages.report_opt_outs', args: { opt_outs: [{ customer_id: MSG_PERSON, channel: 'sms' }, { customer_id: 'user_2', channel: 'email', opted_out: false, at: '2030-01-01T00:00:00Z' }] }, expect: { result: { accepted: 1, rejected: [{ index: 1, code: 'invalid_time' }] } } }],
+    expect: { requests: [{ ...OPT_OUT, json: { opt_outs: [{ customer_id: MSG_PERSON, channel: 'sms', opted_out: true }, { customer_id: 'user_2', channel: 'email', opted_out: false, at: '2030-01-01T00:00:00Z' }] } }] },
+  },
+  {
+    id: 'messages.get_opt_outs',
+    description: 'get_opt_outs asks with the customer ID in the body',
+    responses: [ok({ object: 'message_opt_out_status', email: false, sms: true, push: false })],
+    steps: [{ call: 'messages.get_opt_outs', args: { customer_id: MSG_PERSON }, expect: { result: { object: 'message_opt_out_status', email: false, sms: true, push: false } } }],
+    expect: { requests: [{ method: 'POST', path: '/v1/message-opt-outs/lookup', query: {}, json: { customer_id: MSG_PERSON } }] },
+  },
+
+  // Reports, start and result by hand
+  {
+    id: 'messages.report_delivery',
+    description: 'report_delivery sends id, status and time, and nothing else an item holds',
+    responses: [ok({ accepted: 1, rejected: [{ index: 1, code: 'not_found' }] })],
+    steps: [{ call: 'messages.report_delivery', args: { reports: [{ id: SRQ, status: 'delivered', at: '2026-10-26T12:00:04Z', email: ADDRESS }, { id: SRQ2, status: 'bounced' }] }, expect: { result: { accepted: 1, rejected: [{ index: 1, code: 'not_found' }] } } }],
+    expect: { requests: [{ method: 'POST', path: '/v1/send-requests/reports', json: { reports: [{ id: SRQ, status: 'delivered', at: '2026-10-26T12:00:04Z' }, { id: SRQ2, status: 'bounced' }] } }] },
+  },
+  {
+    id: 'messages.start_and_result',
+    description: 'start and result by hand; a 409 is a ConflictError',
+    responses: [STARTED, answered('retry'), err(409, 'conflict', 'already_completed', 'This request has its result.')],
+    steps: [
+      { call: 'messages.start', args: { id: SRQ, lease_id: LEASE }, expect: { result: { id: SRQ, status: 'started' } } },
+      { call: 'messages.result', args: { id: SRQ, lease_id: LEASE, status: 'retry', code: 'rate_limited', retry_after_seconds: 120 }, expect: { result: { id: SRQ, status: 'retry' } } },
+      { call: 'messages.result', args: { id: SRQ, lease_id: LEASE, status: 'accepted' }, expect: { error: { class: 'ConflictError', code: 'already_completed', http_status: 409 } } },
+    ],
+    expect: { requests: [startRequest(), resultRequest({ status: 'retry', code: 'rate_limited', retry_after_seconds: 120 }), resultRequest({ status: 'accepted' })] },
+  },
+
+  // Declaring
+  {
+    id: 'messages.declare',
+    description: 'declare sends names and descriptions only (a value next to them is dropped), cut to their limits; refused names are one warning',
+    client: { messages: { variable_style: '*| |*' } },
+    responses: [ok({ object: 'send_server', variable_style: '*| |*', variables: { accepted: 1, refused: [{ name: ADDRESS, code: 'invalid_name' }, { name: 'coupon_code', code: 'reserved_name' }] } })],
+    steps: [
+      { call: 'messages.set_variables', args: { variables: [{ name: 'first_name', description: 'd'.repeat(130), value: 'Ada', sample: 'Ada' }, { name: 'n'.repeat(60) }, { name: ADDRESS }, { name: 'coupon_code' }] } },
+      { call: 'messages.declare', expect: { result: { object: 'send_server', variables: { accepted: 1 } } } },
+    ],
+    expect: {
+      requests: [declareRequest({ variable_style: '*| |*', channels: [], variables: [{ name: 'first_name', description: 'd'.repeat(120) }, { name: 'n'.repeat(41) }, { name: ADDRESS }, { name: 'coupon_code' }] })],
+      warnings: ['messages_variable_refused'],
+      logs_exclude: [ADDRESS, 'Ada'],
+    },
+  },
+  {
+    id: 'messages.set_variables.local_checks',
+    description: 'More than 200 variables, or one without a name, is refused at once',
+    steps: [
+      { call: 'messages.set_variables', args: { variables: Array.from({ length: 201 }, (_, i) => ({ name: `v${i}` })) }, expect: { error: { class: 'InvalidRequestError', code: 'invalid_argument', param: 'variables' } } },
+      { call: 'messages.set_variables', args: { variables: [{ description: 'no name' }] }, expect: { error: { class: 'InvalidRequestError', code: 'invalid_argument', param: 'variables' } } },
+    ],
+    expect: { requests: [] },
+  },
+  {
+    id: 'messages.poll.declares_when_due',
+    description: 'The connection declares on its first turn, not again on the next, and again after set_variables and after 12 hours; a refused declaration does not stop the lease',
+    responses: [err(422, 'invalid_request', 'invalid_value', 'No.'), offered(), offered(), DECLARED, offered(), DECLARED, offered()],
+    steps: [
+      { call: 'messages.poll', args: { channels: ['email'] }, expect: { result: { sent: [], values_calls: [] } } },
+      { call: 'messages.poll', args: { channels: ['email'] } },
+      { call: 'messages.set_variables', args: { variables: [{ name: 'plan', description: 'The plan' }] } },
+      { call: 'messages.poll', args: { channels: ['email'] } },
+      { call: 'advance_clock', args: { ms: 43_200_000 } },
+      { call: 'messages.poll', args: { channels: ['email'] } },
+    ],
+    expect: {
+      requests: [declareRequest(), leaseRequest(), leaseRequest(), declareRequest({ variables: [{ name: 'plan', description: 'The plan' }] }), leaseRequest(), declareRequest({ variables: [{ name: 'plan', description: 'The plan' }] }), leaseRequest()],
+      warnings: ['messages_declare_failed'],
+    },
+  },
+  {
+    id: 'messages.poll.lease_has_no_retries',
+    description: 'A lease that fails is one attempt: the loop, not the retries, decides when to ask again',
+    responses: [DECLARED, err(503, 'server', 'unavailable', 'Later.')],
+    steps: [{ call: 'messages.poll', args: { channels: ['email'] }, expect: { error: { class: 'ServerError', code: 'unavailable' } } }],
+    expect: { requests: [declareRequest(), leaseRequest()], sleeps_ms: [] },
+  },
+  {
+    id: 'messages.poll.sending_off',
+    description: 'While sending is off for the organisation, a turn fails with flows_sending_off',
+    responses: [err(403, 'permission', 'flows_sending_off', 'Sending is off.')],
+    steps: [{ call: 'messages.poll', args: { channels: ['email'] }, expect: { error: { class: 'PermissionError', code: 'flows_sending_off' } } }],
+    expect: { requests: [declareRequest()] },
+  },
+
+  // One request on the connection
+  turn('email', 'An email: values asked for, filled per format, the contact found, start, the send function, accepted. Nothing personal goes to Clikgate', sentOnce({ status: 'accepted' })),
+  turn('live', 'A live key takes live requests', { ...sentOnce({ status: 'accepted' }), client: { api_key: LIVE_KEY }, request: sendRequest({ livemode: true }), sent: [{ ...SENT_EMAIL, livemode: true }] }),
+  turn('sms_in_the_requests_style', "An SMS, filled in the request's style, not the client's", {
+    ...sentOnce({ status: 'accepted' }),
+    app: { channels: ['sms'], values: { return: { first_name: 'Ada' } }, contact: { return: '+2348030000000' } },
+    request: smsRequest({ variable_style: '% %', sms: { text: 'Hi %first_name%, {{first_name}}' } }),
+    sent: [{ ...sentBase, channel: 'sms', purpose: null, contact: '+2348030000000', sms: { text: 'Hi Ada, {{first_name}}' } }],
+    asked: [{ customer_id: MSG_PERSON, needed: ['first_name'], channel: 'sms' }],
+  }),
+  turn('push', 'A push: the title is one line, the body keeps its lines, the image and deep link are as given', {
+    ...sentOnce({ status: 'accepted' }),
+    app: { channels: ['push'], values: { return: { first_name: 'Ada\nB' } } },
+    request: (() => { const { sms: _, ...rest } = smsRequest(); return { ...rest, channel: 'push', push: { app_id: APP, title: 'Hi {{first_name}}', body: 'Hi {{first_name}}', image_url: 'https://img.shop.example/a.png', deep_link: '/gifts/{{first_name}}' } }; })(),
+    sent: [{ ...sentBase, channel: 'push', purpose: null, contact: null, push: { app_id: APP, title: 'Hi Ada B', body: 'Hi Ada\nB', image_url: 'https://img.shop.example/a.png', deep_link: '/gifts/{{first_name}}' } }],
+    asked: [{ customer_id: MSG_PERSON, needed: ['first_name'], channel: 'push' }],
+  }),
+  turn('provider_template', "A provider's template: every variable is filled as a line for its data; html and text are null", {
+    ...sentOnce({ status: 'accepted' }),
+    request: sendRequest({ email: { subject: 'Hi {{first_name}}', from_name: 'Shop for {{first_name}}', html: null, text: null, provider_template_id: 'd-123' } }),
+    sent: [{ ...sentBase, email: { subject: 'Hi Ada <b>', from_name: 'Shop for Ada <b>', html: null, text: null, provider_template_id: 'd-123', template_data: { first_name: 'Ada <b>', coupon_code: 'SAVE10', unsubscribe_url: STOP }, headers: { 'List-Unsubscribe': `<${STOP}>` } } }],
+  }),
+  turn('no_server_variables', 'on_values is not called when the server has nothing to fill', {
+    ...sentOnce({ status: 'accepted' }),
+    app: { channels: ['sms'], values: VALUES, contact: { return: ADDRESS } },
+    request: smsRequest({ variables: [clikgateVar('coupon_code', 'SAVE10')], sms: { text: 'Use {{coupon_code}}' } }),
+    sent: [{ ...sentBase, channel: 'sms', purpose: null, sms: { text: 'Use SAVE10' } }],
+    asked: [],
+  }),
+  turn('missing_variable', 'on_values answered without a variable that has no fallback: skipped, and start is never called', { ...notStarted({ status: 'skipped', code: 'missing_variable' }), app: { ...EMAIL_APP, values: { return: { first_name: 'Ada' } } } }),
+  turn('missing_variable.no_on_values', 'Without on_values, a variable with no fallback is missing_variable', { ...notStarted({ status: 'skipped', code: 'missing_variable' }), app: { channels: ['email'] }, asked: [] }),
+  turn('values_failed', 'on_values threw and a variable has no fallback: retry. The thrown text is never logged', { ...notStarted({ status: 'retry', code: 'values_unavailable' }), app: { ...EMAIL_APP, values: { throw: 'secret detail' } }, warnings: ['messages_values_failed'] }),
+  turn('values_slow', 'on_values was too slow: the same', { ...notStarted({ status: 'retry', code: 'values_unavailable' }), client: { messages: { values_timeout_ms: 50 } }, app: { ...EMAIL_APP, values: { ...VALUES, delay_ms: 600 } }, warnings: ['messages_values_failed'] }),
+  turn('values_failed.fallbacks', 'on_values threw and every variable has a fallback: sent with the fallbacks', {
+    ...sentOnce({ status: 'accepted' }),
+    app: { channels: ['sms'], values: { throw: 'secret detail' }, contact: { return: ADDRESS } },
+    request: smsRequest(),
+    sent: [{ ...sentBase, channel: 'sms', purpose: null, sms: { text: 'Hi there' } }],
+    asked: [{ customer_id: MSG_PERSON, needed: ['first_name'], channel: 'sms' }],
+    warnings: ['messages_values_failed'],
+  }),
+  turn('values_failed.clikgate_value_missing', "on_values threw, but only a value of Clikgate's is missing: trying again would not help", {
+    ...notStarted({ status: 'skipped', code: 'missing_variable' }),
+    app: { channels: ['sms'], values: { throw: 'secret detail' } },
+    request: smsRequest({ variables: [FIRST, clikgateVar('coupon_code', null)], sms: { text: 'Hi {{first_name}}, use {{coupon_code}}' } }),
+    asked: [{ customer_id: MSG_PERSON, needed: ['first_name'], channel: 'sms' }],
+    warnings: ['messages_values_failed'],
+  }),
+  turn('no_contact', 'on_contact found nothing: skipped, and start is never called', { ...notStarted({ status: 'skipped', code: 'no_contact' }), app: { ...EMAIL_APP, contact: { return: null } } }),
+  turn('contact_outcome', 'on_contact answers with an outcome of its own', { ...notStarted({ status: 'skipped', code: 'customer_not_found' }), app: { ...EMAIL_APP, contact: { outcome: { status: 'skipped', code: 'customer_not_found' } } } }),
+  turn('contact_failed', 'on_contact threw: nothing was sent, so retry', { ...notStarted({ status: 'retry', code: 'internal' }), app: { ...EMAIL_APP, contact: { throw: 'secret detail' } }, warnings: ['messages_contact_failed'] }),
+  turn('start_refused', 'start answers 409: nothing is sent and nothing more is said', { then: [err(409, 'conflict', 'request_closed', 'Closed.')], requests: [startRequest()] }),
+  turn('start_forbidden', 'start answers 403: nothing is sent', { then: [err(403, 'permission', 'flows_sending_off', 'Off.')], requests: [startRequest()] }),
+  turn('start_tried_again', 'A start that got no answer is called again with the same lease, and the message is sent once', { then: [{ action: 'reset' }, STARTED, answered('accepted')], requests: [startRequest(), startRequest(), resultRequest({ status: 'accepted' })], sent: [SENT_EMAIL], more: { sleeps_ms: [250] } }),
+  turn('start_never_answers', 'start never answers: nothing is sent, and the request is given back', { client: { max_retries: 1 }, then: [err(503, 'server', 'unavailable', 'x'), err(503, 'server', 'unavailable', 'x'), answered('retry')], requests: [startRequest(), startRequest(), resultRequest({ status: 'retry', code: 'internal' })], more: { sleeps_ms: [250] } }),
+  turn('send_outcome', 'The send function answers with an outcome; the wait is held to at least 30 seconds', { ...sentOnce({ status: 'retry', code: 'rate_limited', retry_after_seconds: 30 }), app: { ...EMAIL_APP, send: { outcome: { status: 'retry', code: 'rate_limited', retry_after_seconds: 5 } } } }),
+  turn('send_outcome.longest_wait', 'and to at most 6 hours', { ...sentOnce({ status: 'retry', code: 'provider_unavailable', retry_after_seconds: 21600 }), app: { ...EMAIL_APP, send: { outcome: { status: 'retry', code: 'provider_unavailable', retry_after_seconds: 99999 } } } }),
+  turn('send_outcome.opted_out', 'opted_out after start', { ...sentOnce({ status: 'skipped', code: 'opted_out' }), app: { ...EMAIL_APP, send: { outcome: { status: 'skipped', code: 'opted_out' } } } }),
+  turn('send_outcome.unknown_code', "A code that isn't one of the fixed words never goes to Clikgate", { ...sentOnce({ status: 'failed', code: 'internal' }), app: { ...EMAIL_APP, send: { outcome: { status: 'failed', code: 'secret detail' } } }, warnings: ['messages_invalid_outcome'] }),
+  turn('send_threw', 'The send function threw: the provider may have the message, so failed and never retry; the thrown text is never logged', { ...sentOnce({ status: 'failed', code: 'internal' }), app: { ...EMAIL_APP, send: { throw: 'secret detail' } } }),
+  turn('result_not_needed', 'A result that comes back 409 is no problem', { then: [STARTED, err(409, 'conflict', 'already_completed', 'x')], requests: [startRequest(), resultRequest({ status: 'accepted' })], sent: [SENT_EMAIL] }),
+  turn('other_mode', "A request of the other mode than the key's is never sent", { ...notStarted({ status: 'failed', code: 'not_configured' }), request: sendRequest({ livemode: true }), asked: [] }),
+  turn('expired', 'A request past its expires_at is left alone', { request: sendRequest({ expires_at: '2026-10-26T12:00:00Z' }), asked: [] }),
+  turn('no_send_function', 'A request for a channel without a send function', { ...notStarted({ status: 'failed', code: 'not_configured' }), request: smsRequest(), asked: [] }),
+  ...[
+    ['unknown_protocol', sendRequest({ protocol: 2 })],
+    ['unknown_style', sendRequest({ variable_style: '[ ]' })],
+    ['unknown_channel', sendRequest({ channel: 'whatsapp' })],
+    ['no_content', sendRequest({ email: null })],
+    ['no_expiry', sendRequest({ expires_at: 'soon' })],
+  ].map(([id, request]) => turn(`unreadable.${id}`, `A request this SDK can't read (${id.replace(/_/g, ' ')}) is failed, never guessed at`, { ...notStarted({ status: 'failed', code: 'internal' }), request, asked: [] })),
+  {
+    id: 'messages.poll.two_at_once',
+    description: 'Two requests of one lease are handled at the same time, each with its own lease and result',
+    responses: [
+      { ...DECLARED, for: '/v1/send-requests/server' },
+      { ...offered(smsRequest({ variables: [], sms: { text: 'one' } }), smsRequest({ id: SRQ2, variables: [], sms: { text: 'one' } })), for: '/v1/send-requests/lease' },
+      ...[SRQ, SRQ2].flatMap((id) => [{ ...STARTED, for: `/v1/send-requests/${id}/start` }, { ...answered('accepted'), for: `/v1/send-requests/${id}/result` }]),
+    ],
+    steps: [{ call: 'messages.poll', args: { channels: ['sms'] }, expect: { result: { sent: { $len: 2 }, values_calls: [] } } }],
+    expect: {
+      unordered: true,
+      requests: [declareRequest({ channels: ['sms'] }), leaseRequest(['sms']), startRequest(), startRequest(SRQ2, LEASE2), resultRequest({ status: 'accepted' }), resultRequest({ status: 'accepted' }, SRQ2, LEASE2)],
+    },
+  },
+  {
+    id: 'messages.poll.once_per_process',
+    description: 'A request that was started here is not sent again when it is offered again; one given back with retry is',
+    responses: [DECLARED, offered(smsRequest()), STARTED, answered('accepted'), offered(smsRequest()), offered(smsRequest({ id: SRQ2 })), STARTED, answered('retry'), offered(smsRequest({ id: SRQ2 })), STARTED, answered('accepted')],
+    steps: [
+      { call: 'messages.poll', args: { channels: ['sms'] }, expect: { result: { sent: { $len: 1 }, values_calls: [] } } },
+      { call: 'messages.poll', args: { channels: ['sms'] }, expect: { result: { sent: [], values_calls: [] } } },
+      { call: 'messages.poll', args: { channels: ['sms'], send: { outcome: { status: 'retry', code: 'rate_limited' } } }, expect: { result: { sent: { $len: 1 }, values_calls: [] } } },
+      { call: 'messages.poll', args: { channels: ['sms'] }, expect: { result: { sent: { $len: 1 }, values_calls: [] } } },
+    ],
+    expect: {
+      requests: [
+        declareRequest({ channels: ['sms'] }), leaseRequest(['sms']), startRequest(), resultRequest({ status: 'accepted' }),
+        leaseRequest(['sms']),
+        leaseRequest(['sms']), startRequest(SRQ2), resultRequest({ status: 'retry', code: 'rate_limited' }, SRQ2),
+        leaseRequest(['sms']), startRequest(SRQ2), resultRequest({ status: 'accepted' }, SRQ2),
+      ],
+    },
+  },
+
+  // The webhook route
+  hook('accepted', 'A signed delivery: start with its lease, the message, and the answer in the body', delivery(EVENT), { status: 200, body: { status: 'accepted' } }, { responses: [STARTED], requests: [startRequest()], sent: [SENT_EMAIL], asked: [ASKED] }),
+  hook('rotated_secret', 'Any of several secrets, while one is rotated', delivery(EVENT, EMAIL_APP, { secret: ['whsec_other', SECRET] }), { status: 200, body: { status: 'accepted' } }, { responses: [STARTED], requests: [startRequest()], sent: [SENT_EMAIL], asked: [ASKED] }),
+  hook('retry', 'A retry is answered with its wait', delivery(EVENT, { ...EMAIL_APP, send: { outcome: { status: 'retry', code: 'rate_limited', retry_after_seconds: 120 } } }), { status: 200, body: { status: 'retry', code: 'rate_limited', retry_after_seconds: 120 } }, { responses: [STARTED], requests: [startRequest()], sent: [SENT_EMAIL], asked: [ASKED] }),
+  hook('skipped', 'A skipped message is answered without start', delivery(EVENT, { ...EMAIL_APP, contact: { return: null } }), { status: 200, body: { status: 'skipped', code: 'no_contact' } }, { asked: [ASKED] }),
+  hook('start_refused', 'start answers 409: an empty 202, so nothing is recorded as sent', delivery(EVENT), { status: 202, body: null }, { responses: [err(409, 'conflict', 'already_started', 'x')], requests: [startRequest()], asked: [ASKED] }),
+  hook('start_forbidden', 'start answers 403: 503, so Clikgate tries again later', delivery(EVENT), { status: 503, body: hookError('start_refused') }, { responses: [err(403, 'permission', 'insufficient_scope', 'x')], requests: [startRequest()], asked: [ASKED] }),
+  {
+    id: 'messages.webhook.repeated_delivery',
+    description: 'The same delivery twice: start would answer 200 again for the same lease, but the message is sent once',
+    responses: [STARTED],
+    steps: [
+      { call: 'messages.webhook', args: delivery(EVENT), expect: { result: { status: 200, body: { status: 'accepted' }, sent: { $len: 1 }, values_calls: { $len: 1 } } } },
+      { call: 'messages.webhook', args: delivery(EVENT), expect: { result: { status: 202, body: null, sent: [], values_calls: [] }, exact: true } },
+    ],
+    expect: { requests: [startRequest()] },
+  },
+  ...[
+    ['no_signature', 'No signature', { headers: {} }, 401, 'missing_signature'],
+    ['bad_signature', "Another secret's signature", { headers: { 'Clikgate-Signature': hdr(NOW_S, sig('whsec_other', NOW_S, EVENT)) } }, 401, 'no_matching_signature'],
+    ['changed_body', 'A body that was changed', { raw_body: EVENT.replace(MSG_PERSON, 'user_9999') }, 401, 'no_matching_signature'],
+    ['old_signature', 'A signature from 301 seconds ago', { headers: { 'Clikgate-Signature': hdr(NOW_S - 301, sig(SECRET, NOW_S - 301, EVENT)) } }, 401, 'timestamp_outside_tolerance'],
+    ['malformed_signature', 'An unreadable signature', { headers: { 'clikgate-signature': 'v1=00' } }, 401, 'malformed_signature'],
+    ['not_post', 'Only POST', { method: 'GET' }, 405, 'method_not_allowed'],
+    ['no_secret', 'No secret is set: no delivery is believed', { secret: null }, 503, 'secret_not_set'],
+  ].map(([id, description, over, status, code]) => hook(id, `${description}: nothing is read or sent`, delivery(EVENT, EMAIL_APP, over), { status, body: hookError(code) })),
+  hook('not_json', 'A signed body that is not JSON', delivery('nope'), { status: 400, body: hookError('invalid_payload') }),
+  hook('no_lease', 'A request without a lease', delivery(sendEvent(sendRequest())), { status: 400, body: hookError('invalid_payload') }),
+  hook('other_event', 'Another event type is answered 200 and does nothing', delivery(sendEvent({ object: 'send_request', id: SRQ }, { type: 'send_request.failed' })), { status: 200, body: null }, { warnings: ['messages_other_event'] }),
+]);
+
 const problems = [];
 const keysOk = (obj, def, where) => {
   for (const k of Object.keys(obj ?? {})) if (!(k in schema[def].properties)) problems.push(`${where}: unknown key ${k}`);

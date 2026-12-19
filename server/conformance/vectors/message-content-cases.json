@@ -1,0 +1,1242 @@
+{
+ "version": 1,
+ "settings": {
+  "built_in": {
+   "version": 1
+  },
+  "own": {
+   "version": 1,
+   "web": {
+    "domains": [
+     "shop.example.com",
+     "*.help.example.com"
+    ],
+    "link_domains": [
+     "go.example.com"
+    ]
+   },
+   "text": {
+    "blocked_words": [
+     "guaranteed"
+    ]
+   }
+  }
+ },
+ "cases": [
+  {
+   "id": "plain",
+   "settings": "own",
+   "channel": "sms",
+   "variable_style": "{{ }}",
+   "variables": [
+    {
+     "name": "first_name",
+     "source": "server",
+     "kind": "text",
+     "fallback": "there"
+    }
+   ],
+   "content": {
+    "text": "Hi {{first_name}}, your order is on its way."
+   },
+   "code": null
+  },
+  {
+   "id": "asks_for_a_secret",
+   "settings": "own",
+   "channel": "sms",
+   "variable_style": "{{ }}",
+   "variables": [],
+   "content": {
+    "text": "Reply with your PIN to keep your account."
+   },
+   "code": "content_refused"
+  },
+  {
+   "id": "asks_for_a_secret_look_alike",
+   "settings": "own",
+   "channel": "sms",
+   "variable_style": "{{ }}",
+   "variables": [],
+   "content": {
+    "text": "Reply with your РІN to keep your account."
+   },
+   "code": "content_refused"
+  },
+  {
+   "id": "asks_across_a_variable",
+   "settings": "own",
+   "channel": "sms",
+   "variable_style": "{{ }}",
+   "variables": [
+    {
+     "name": "first_name",
+     "source": "server",
+     "kind": "text",
+     "fallback": ""
+    }
+   ],
+   "content": {
+    "text": "Reply with your {{first_name}} PIN"
+   },
+   "code": "content_refused"
+  },
+  {
+   "id": "asks_with_a_fallback",
+   "settings": "own",
+   "channel": "sms",
+   "variable_style": "{{ }}",
+   "variables": [
+    {
+     "name": "what",
+     "source": "server",
+     "kind": "text",
+     "fallback": "PIN"
+    }
+   ],
+   "content": {
+    "text": "Reply with your {{what}} now"
+   },
+   "code": "content_refused"
+  },
+  {
+   "id": "asks_with_a_clikgate_value",
+   "settings": "own",
+   "channel": "sms",
+   "variable_style": "{{ }}",
+   "variables": [
+    {
+     "name": "campaign_name",
+     "source": "clikgate",
+     "kind": "text",
+     "fallback": null,
+     "value": "PIN"
+    }
+   ],
+   "content": {
+    "text": "Reply with your {{campaign_name}} now"
+   },
+   "code": "content_refused"
+  },
+  {
+   "id": "blocked_word",
+   "settings": "own",
+   "channel": "sms",
+   "variable_style": "{{ }}",
+   "variables": [],
+   "content": {
+    "text": "Guaranteed returns this week"
+   },
+   "code": "content_refused"
+  },
+  {
+   "id": "blocked_word_in_the_fallback",
+   "settings": "own",
+   "channel": "sms",
+   "variable_style": "{{ }}",
+   "variables": [
+    {
+     "name": "first_name",
+     "source": "server",
+     "kind": "text",
+     "fallback": "guaranteed"
+    }
+   ],
+   "content": {
+    "text": "Hello {{first_name}}"
+   },
+   "code": "content_refused"
+  },
+  {
+   "id": "blocked_word_without_the_setting",
+   "settings": "built_in",
+   "channel": "sms",
+   "variable_style": "{{ }}",
+   "variables": [],
+   "content": {
+    "text": "Guaranteed returns this week"
+   },
+   "code": null
+  },
+  {
+   "id": "refused_direction",
+   "settings": "own",
+   "channel": "sms",
+   "variable_style": "{{ }}",
+   "variables": [],
+   "content": {
+    "text": "Hello ‮NIP ruoy yalpeR‬"
+   },
+   "code": "content_refused"
+  },
+  {
+   "id": "phone_number_allowed",
+   "settings": "own",
+   "channel": "sms",
+   "variable_style": "{{ }}",
+   "variables": [],
+   "content": {
+    "text": "Call us on 0803 123 4567 or *901#"
+   },
+   "code": null
+  },
+  {
+   "id": "link_own_domain",
+   "settings": "own",
+   "channel": "sms",
+   "variable_style": "{{ }}",
+   "variables": [],
+   "content": {
+    "text": "Track it: https://shop.example.com/orders/1."
+   },
+   "code": null
+  },
+  {
+   "id": "link_wildcard",
+   "settings": "own",
+   "channel": "sms",
+   "variable_style": "{{ }}",
+   "variables": [],
+   "content": {
+    "text": "See https://faq.help.example.com"
+   },
+   "code": null
+  },
+  {
+   "id": "link_wildcard_not_the_name_itself",
+   "settings": "own",
+   "channel": "sms",
+   "variable_style": "{{ }}",
+   "variables": [],
+   "content": {
+    "text": "See https://help.example.com"
+   },
+   "code": "link_not_allowed"
+  },
+  {
+   "id": "link_link_domain",
+   "settings": "own",
+   "channel": "sms",
+   "variable_style": "{{ }}",
+   "variables": [],
+   "content": {
+    "text": "Track it: https://go.example.com/abc?x=1"
+   },
+   "code": null
+  },
+  {
+   "id": "link_under_a_link_domain",
+   "settings": "own",
+   "channel": "sms",
+   "variable_style": "{{ }}",
+   "variables": [],
+   "content": {
+    "text": "Track it: https://a.go.example.com/abc"
+   },
+   "code": null
+  },
+  {
+   "id": "link_clikgate_domain",
+   "settings": "own",
+   "channel": "sms",
+   "variable_style": "{{ }}",
+   "variables": [],
+   "content": {
+    "text": "Track it: https://ciz.to/abc"
+   },
+   "code": null
+  },
+  {
+   "id": "link_clikgate_domain_built_in",
+   "settings": "built_in",
+   "channel": "sms",
+   "variable_style": "{{ }}",
+   "variables": [],
+   "content": {
+    "text": "Track it: https://ciz.to/abc"
+   },
+   "code": null
+  },
+  {
+   "id": "link_other_host",
+   "settings": "own",
+   "channel": "sms",
+   "variable_style": "{{ }}",
+   "variables": [],
+   "content": {
+    "text": "Track it: https://bad.example/abc"
+   },
+   "code": "link_not_allowed"
+  },
+  {
+   "id": "link_other_host_built_in",
+   "settings": "built_in",
+   "channel": "sms",
+   "variable_style": "{{ }}",
+   "variables": [],
+   "content": {
+    "text": "Track it: https://shop.example.com/abc"
+   },
+   "code": "link_not_allowed"
+  },
+  {
+   "id": "link_http",
+   "settings": "own",
+   "channel": "sms",
+   "variable_style": "{{ }}",
+   "variables": [],
+   "content": {
+    "text": "Track it: http://shop.example.com/abc"
+   },
+   "code": "link_not_allowed"
+  },
+  {
+   "id": "link_bare_host",
+   "settings": "own",
+   "channel": "sms",
+   "variable_style": "{{ }}",
+   "variables": [],
+   "content": {
+    "text": "Track it at go.example.com/abc"
+   },
+   "code": null
+  },
+  {
+   "id": "link_bare_other_host",
+   "settings": "own",
+   "channel": "sms",
+   "variable_style": "{{ }}",
+   "variables": [],
+   "content": {
+    "text": "Track it at bad.com/abc"
+   },
+   "code": "link_not_allowed"
+  },
+  {
+   "id": "link_www",
+   "settings": "own",
+   "channel": "sms",
+   "variable_style": "{{ }}",
+   "variables": [],
+   "content": {
+    "text": "Track it at www.bad.com"
+   },
+   "code": "link_not_allowed"
+  },
+  {
+   "id": "link_in_brackets",
+   "settings": "own",
+   "channel": "sms",
+   "variable_style": "{{ }}",
+   "variables": [],
+   "content": {
+    "text": "Track it (https://go.example.com)."
+   },
+   "code": null
+  },
+  {
+   "id": "link_user_name",
+   "settings": "own",
+   "channel": "sms",
+   "variable_style": "{{ }}",
+   "variables": [],
+   "content": {
+    "text": "Track it: https://shop.example.com@bad.com/"
+   },
+   "code": "link_not_allowed"
+  },
+  {
+   "id": "link_port",
+   "settings": "own",
+   "channel": "sms",
+   "variable_style": "{{ }}",
+   "variables": [],
+   "content": {
+    "text": "Track it: https://shop.example.com:8443/"
+   },
+   "code": "link_not_allowed"
+  },
+  {
+   "id": "link_longer_host",
+   "settings": "own",
+   "channel": "sms",
+   "variable_style": "{{ }}",
+   "variables": [],
+   "content": {
+    "text": "Track it: https://shop.example.com.bad.com/"
+   },
+   "code": "link_not_allowed"
+  },
+  {
+   "id": "link_variable_in_the_path",
+   "settings": "own",
+   "channel": "sms",
+   "variable_style": "{{ }}",
+   "variables": [
+    {
+     "name": "first_name",
+     "source": "server",
+     "kind": "text",
+     "fallback": "there"
+    }
+   ],
+   "content": {
+    "text": "Track it: https://go.example.com/{{first_name}}"
+   },
+   "code": "link_not_allowed"
+  },
+  {
+   "id": "link_variable_after_the_host",
+   "settings": "own",
+   "channel": "sms",
+   "variable_style": "{{ }}",
+   "variables": [
+    {
+     "name": "first_name",
+     "source": "server",
+     "kind": "text",
+     "fallback": "there"
+    }
+   ],
+   "content": {
+    "text": "Track it: https://go.example.com{{first_name}}"
+   },
+   "code": "link_not_allowed"
+  },
+  {
+   "id": "link_variable_as_the_host",
+   "settings": "own",
+   "channel": "sms",
+   "variable_style": "{{ }}",
+   "variables": [
+    {
+     "name": "first_name",
+     "source": "server",
+     "kind": "text",
+     "fallback": "there"
+    }
+   ],
+   "content": {
+    "text": "Track it: https://{{first_name}}/a"
+   },
+   "code": "link_not_allowed"
+  },
+  {
+   "id": "link_variable_after_a_space",
+   "settings": "own",
+   "channel": "sms",
+   "variable_style": "{{ }}",
+   "variables": [
+    {
+     "name": "first_name",
+     "source": "server",
+     "kind": "text",
+     "fallback": "there"
+    }
+   ],
+   "content": {
+    "text": "https://go.example.com/a {{first_name}}"
+   },
+   "code": null
+  },
+  {
+   "id": "link_unknown_variable_is_text",
+   "settings": "own",
+   "channel": "sms",
+   "variable_style": "{{ }}",
+   "variables": [
+    {
+     "name": "first_name",
+     "source": "server",
+     "kind": "text",
+     "fallback": "there"
+    }
+   ],
+   "content": {
+    "text": "Use {{other}} here"
+   },
+   "code": null
+  },
+  {
+   "id": "link_variable_of_kind_link",
+   "settings": "own",
+   "channel": "sms",
+   "variable_style": "{{ }}",
+   "variables": [
+    {
+     "name": "referral_link",
+     "source": "clikgate",
+     "kind": "link",
+     "fallback": null,
+     "value": "https://elsewhere.example/r/1"
+    }
+   ],
+   "content": {
+    "text": "Invite: {{referral_link}}"
+   },
+   "code": null
+  },
+  {
+   "id": "both_reasons",
+   "settings": "own",
+   "channel": "sms",
+   "variable_style": "{{ }}",
+   "variables": [],
+   "content": {
+    "text": "Guaranteed: https://bad.com/a"
+   },
+   "code": "content_refused"
+  },
+  {
+   "id": "html_plain",
+   "settings": "own",
+   "channel": "email",
+   "variable_style": "{{ }}",
+   "variables": [
+    {
+     "name": "first_name",
+     "source": "server",
+     "kind": "text",
+     "fallback": "there"
+    },
+    {
+     "name": "unsubscribe_url",
+     "source": "server",
+     "kind": "link",
+     "fallback": null
+    }
+   ],
+   "content": {
+    "subject": "Your order",
+    "from_name": null,
+    "html": "<p>Hi {{first_name}}</p><p><a href=\"https://go.example.com/a\">Open</a></p><p><a href=\"{{unsubscribe_url}}\">Unsubscribe</a></p>",
+    "text": null,
+    "provider_template_id": null
+   },
+   "code": null
+  },
+  {
+   "id": "html_href_other_host",
+   "settings": "own",
+   "channel": "email",
+   "variable_style": "{{ }}",
+   "variables": [
+    {
+     "name": "first_name",
+     "source": "server",
+     "kind": "text",
+     "fallback": "there"
+    },
+    {
+     "name": "unsubscribe_url",
+     "source": "server",
+     "kind": "link",
+     "fallback": null
+    }
+   ],
+   "content": {
+    "subject": "Your order",
+    "from_name": null,
+    "html": "<p>Hi {{first_name}}</p><p><a href=\"https://bad.com/a\">Open</a></p><p><a href=\"{{unsubscribe_url}}\">Unsubscribe</a></p>",
+    "text": null,
+    "provider_template_id": null
+   },
+   "code": "link_not_allowed"
+  },
+  {
+   "id": "html_href_single_quotes",
+   "settings": "own",
+   "channel": "email",
+   "variable_style": "{{ }}",
+   "variables": [],
+   "content": {
+    "subject": "Your order",
+    "from_name": null,
+    "html": "<a href='https://bad.com/a'>Open</a>",
+    "text": null,
+    "provider_template_id": null
+   },
+   "code": "link_not_allowed"
+  },
+  {
+   "id": "html_href_unquoted",
+   "settings": "own",
+   "channel": "email",
+   "variable_style": "{{ }}",
+   "variables": [],
+   "content": {
+    "subject": "Your order",
+    "from_name": null,
+    "html": "<a href=https://bad.com/a>Open</a>",
+    "text": null,
+    "provider_template_id": null
+   },
+   "code": "link_not_allowed"
+  },
+  {
+   "id": "html_href_capitals",
+   "settings": "own",
+   "channel": "email",
+   "variable_style": "{{ }}",
+   "variables": [],
+   "content": {
+    "subject": "Your order",
+    "from_name": null,
+    "html": "<A HREF=\"https://bad.com/a\">Open</A>",
+    "text": null,
+    "provider_template_id": null
+   },
+   "code": "link_not_allowed"
+  },
+  {
+   "id": "html_href_references",
+   "settings": "own",
+   "channel": "email",
+   "variable_style": "{{ }}",
+   "variables": [],
+   "content": {
+    "subject": "Your order",
+    "from_name": null,
+    "html": "<a href=\"https&#58;//bad&#46;com/a\">Open</a>",
+    "text": null,
+    "provider_template_id": null
+   },
+   "code": "link_not_allowed"
+  },
+  {
+   "id": "html_href_reference_in_query",
+   "settings": "own",
+   "channel": "email",
+   "variable_style": "{{ }}",
+   "variables": [],
+   "content": {
+    "subject": "Your order",
+    "from_name": null,
+    "html": "<a href=\"https://go.example.com/a?x=1&amp;y=2\">Open</a>",
+    "text": null,
+    "provider_template_id": null
+   },
+   "code": null
+  },
+  {
+   "id": "html_href_script",
+   "settings": "own",
+   "channel": "email",
+   "variable_style": "{{ }}",
+   "variables": [],
+   "content": {
+    "subject": "Your order",
+    "from_name": null,
+    "html": "<a href=\"javascript:alert(1)\">Open</a>",
+    "text": null,
+    "provider_template_id": null
+   },
+   "code": "link_not_allowed"
+  },
+  {
+   "id": "html_href_http",
+   "settings": "own",
+   "channel": "email",
+   "variable_style": "{{ }}",
+   "variables": [],
+   "content": {
+    "subject": "Your order",
+    "from_name": null,
+    "html": "<a href=\"http://go.example.com/a\">Open</a>",
+    "text": null,
+    "provider_template_id": null
+   },
+   "code": "link_not_allowed"
+  },
+  {
+   "id": "html_href_relative",
+   "settings": "own",
+   "channel": "email",
+   "variable_style": "{{ }}",
+   "variables": [],
+   "content": {
+    "subject": "Your order",
+    "from_name": null,
+    "html": "<a href=\"//bad.com/a\">Open</a>",
+    "text": null,
+    "provider_template_id": null
+   },
+   "code": "link_not_allowed"
+  },
+  {
+   "id": "html_href_anchor",
+   "settings": "own",
+   "channel": "email",
+   "variable_style": "{{ }}",
+   "variables": [],
+   "content": {
+    "subject": "Your order",
+    "from_name": null,
+    "html": "<a href=\"#top\">Top</a>",
+    "text": null,
+    "provider_template_id": null
+   },
+   "code": null
+  },
+  {
+   "id": "html_href_backslash",
+   "settings": "own",
+   "channel": "email",
+   "variable_style": "{{ }}",
+   "variables": [],
+   "content": {
+    "subject": "Your order",
+    "from_name": null,
+    "html": "<a href=\"https://go.example.com\\@bad.com/\">Open</a>",
+    "text": null,
+    "provider_template_id": null
+   },
+   "code": "link_not_allowed"
+  },
+  {
+   "id": "html_href_user_name",
+   "settings": "own",
+   "channel": "email",
+   "variable_style": "{{ }}",
+   "variables": [],
+   "content": {
+    "subject": "Your order",
+    "from_name": null,
+    "html": "<a href=\"https://go.example.com@bad.com/\">Open</a>",
+    "text": null,
+    "provider_template_id": null
+   },
+   "code": "link_not_allowed"
+  },
+  {
+   "id": "html_href_port",
+   "settings": "own",
+   "channel": "email",
+   "variable_style": "{{ }}",
+   "variables": [],
+   "content": {
+    "subject": "Your order",
+    "from_name": null,
+    "html": "<a href=\"https://go.example.com:444/\">Open</a>",
+    "text": null,
+    "provider_template_id": null
+   },
+   "code": "link_not_allowed"
+  },
+  {
+   "id": "html_href_text_variable",
+   "settings": "own",
+   "channel": "email",
+   "variable_style": "{{ }}",
+   "variables": [
+    {
+     "name": "first_name",
+     "source": "server",
+     "kind": "text",
+     "fallback": "there"
+    }
+   ],
+   "content": {
+    "subject": "Your order",
+    "from_name": null,
+    "html": "<a href=\"{{first_name}}\">Open</a>",
+    "text": null,
+    "provider_template_id": null
+   },
+   "code": "link_not_allowed"
+  },
+  {
+   "id": "html_href_variable_in_address",
+   "settings": "own",
+   "channel": "email",
+   "variable_style": "{{ }}",
+   "variables": [
+    {
+     "name": "first_name",
+     "source": "server",
+     "kind": "text",
+     "fallback": "there"
+    }
+   ],
+   "content": {
+    "subject": "Your order",
+    "from_name": null,
+    "html": "<a href=\"https://go.example.com/{{first_name}}\">Open</a>",
+    "text": null,
+    "provider_template_id": null
+   },
+   "code": "link_not_allowed"
+  },
+  {
+   "id": "html_href_unknown_variable",
+   "settings": "own",
+   "channel": "email",
+   "variable_style": "{{ }}",
+   "variables": [
+    {
+     "name": "first_name",
+     "source": "server",
+     "kind": "text",
+     "fallback": "there"
+    }
+   ],
+   "content": {
+    "subject": "Your order",
+    "from_name": null,
+    "html": "<a href=\"{{other}}\">Open</a>",
+    "text": null,
+    "provider_template_id": null
+   },
+   "code": "link_not_allowed"
+  },
+  {
+   "id": "html_href_link_variable_and_more",
+   "settings": "own",
+   "channel": "email",
+   "variable_style": "{{ }}",
+   "variables": [
+    {
+     "name": "unsubscribe_url",
+     "source": "server",
+     "kind": "link",
+     "fallback": null
+    }
+   ],
+   "content": {
+    "subject": "Your order",
+    "from_name": null,
+    "html": "<a href=\"{{unsubscribe_url}}/x\">Open</a>",
+    "text": null,
+    "provider_template_id": null
+   },
+   "code": "link_not_allowed"
+  },
+  {
+   "id": "html_mailto_own",
+   "settings": "own",
+   "channel": "email",
+   "variable_style": "{{ }}",
+   "variables": [],
+   "content": {
+    "subject": "Your order",
+    "from_name": null,
+    "html": "<a href=\"mailto:help@shop.example.com\">Write</a>",
+    "text": null,
+    "provider_template_id": null
+   },
+   "code": null
+  },
+  {
+   "id": "html_mailto_other",
+   "settings": "own",
+   "channel": "email",
+   "variable_style": "{{ }}",
+   "variables": [],
+   "content": {
+    "subject": "Your order",
+    "from_name": null,
+    "html": "<a href=\"mailto:help@bad.com\">Write</a>",
+    "text": null,
+    "provider_template_id": null
+   },
+   "code": "link_not_allowed"
+  },
+  {
+   "id": "html_area_href",
+   "settings": "own",
+   "channel": "email",
+   "variable_style": "{{ }}",
+   "variables": [],
+   "content": {
+    "subject": "Your order",
+    "from_name": null,
+    "html": "<map><area href=\"https://bad.com/a\"></map>",
+    "text": null,
+    "provider_template_id": null
+   },
+   "code": "link_not_allowed"
+  },
+  {
+   "id": "html_text_split_by_tags",
+   "settings": "own",
+   "channel": "email",
+   "variable_style": "{{ }}",
+   "variables": [],
+   "content": {
+    "subject": "Your order",
+    "from_name": null,
+    "html": "<p>Reply with your P<b>I</b><span>N</span></p>",
+    "text": null,
+    "provider_template_id": null
+   },
+   "code": "content_refused"
+  },
+  {
+   "id": "html_text_split_by_a_comment",
+   "settings": "own",
+   "channel": "email",
+   "variable_style": "{{ }}",
+   "variables": [],
+   "content": {
+    "subject": "Your order",
+    "from_name": null,
+    "html": "<p>Reply with your P<!-- x -->IN</p>",
+    "text": null,
+    "provider_template_id": null
+   },
+   "code": "content_refused"
+  },
+  {
+   "id": "html_text_references",
+   "settings": "own",
+   "channel": "email",
+   "variable_style": "{{ }}",
+   "variables": [],
+   "content": {
+    "subject": "Your order",
+    "from_name": null,
+    "html": "<p>Reply with your &#80;&#x49;N</p>",
+    "text": null,
+    "provider_template_id": null
+   },
+   "code": "content_refused"
+  },
+  {
+   "id": "html_text_soft_hyphen",
+   "settings": "own",
+   "channel": "email",
+   "variable_style": "{{ }}",
+   "variables": [],
+   "content": {
+    "subject": "Your order",
+    "from_name": null,
+    "html": "<p>Reply with your P&shy;IN</p>",
+    "text": null,
+    "provider_template_id": null
+   },
+   "code": "content_refused"
+  },
+  {
+   "id": "html_text_across_a_break",
+   "settings": "own",
+   "channel": "email",
+   "variable_style": "{{ }}",
+   "variables": [],
+   "content": {
+    "subject": "Your order",
+    "from_name": null,
+    "html": "<p>Reply with your<br>PIN</p>",
+    "text": null,
+    "provider_template_id": null
+   },
+   "code": "content_refused"
+  },
+  {
+   "id": "html_style_left_out",
+   "settings": "own",
+   "channel": "email",
+   "variable_style": "{{ }}",
+   "variables": [],
+   "content": {
+    "subject": "Your order",
+    "from_name": null,
+    "html": "<style>.guaranteed { color: red }</style><p>Hello</p>",
+    "text": null,
+    "provider_template_id": null
+   },
+   "code": null
+  },
+  {
+   "id": "html_comment_left_out",
+   "settings": "own",
+   "channel": "email",
+   "variable_style": "{{ }}",
+   "variables": [],
+   "content": {
+    "subject": "Your order",
+    "from_name": null,
+    "html": "<!-- guaranteed --><p>Hello</p>",
+    "text": null,
+    "provider_template_id": null
+   },
+   "code": null
+  },
+  {
+   "id": "html_alt",
+   "settings": "own",
+   "channel": "email",
+   "variable_style": "{{ }}",
+   "variables": [],
+   "content": {
+    "subject": "Your order",
+    "from_name": null,
+    "html": "<img alt=\"Guaranteed\" src=\"https://cdn.bad.com/a.png\">",
+    "text": null,
+    "provider_template_id": null
+   },
+   "code": "content_refused"
+  },
+  {
+   "id": "html_title",
+   "settings": "own",
+   "channel": "email",
+   "variable_style": "{{ }}",
+   "variables": [],
+   "content": {
+    "subject": "Your order",
+    "from_name": null,
+    "html": "<p title=\"Guaranteed\">Hello</p>",
+    "text": null,
+    "provider_template_id": null
+   },
+   "code": "content_refused"
+  },
+  {
+   "id": "html_image_source_not_checked",
+   "settings": "own",
+   "channel": "email",
+   "variable_style": "{{ }}",
+   "variables": [],
+   "content": {
+    "subject": "Your order",
+    "from_name": null,
+    "html": "<img alt=\"\" src=\"https://cdn.bad.com/a.png\">",
+    "text": null,
+    "provider_template_id": null
+   },
+   "code": null
+  },
+  {
+   "id": "html_bad_text_link",
+   "settings": "own",
+   "channel": "email",
+   "variable_style": "{{ }}",
+   "variables": [],
+   "content": {
+    "subject": "Your order",
+    "from_name": null,
+    "html": "<p>Go to bad.com now</p>",
+    "text": null,
+    "provider_template_id": null
+   },
+   "code": "link_not_allowed"
+  },
+  {
+   "id": "html_greater_than_in_an_attribute",
+   "settings": "own",
+   "channel": "email",
+   "variable_style": "{{ }}",
+   "variables": [],
+   "content": {
+    "subject": "Your order",
+    "from_name": null,
+    "html": "<p title=\"a > b\">Hello</p><p>Guaranteed</p>",
+    "text": null,
+    "provider_template_id": null
+   },
+   "code": "content_refused"
+  },
+  {
+   "id": "html_never_closed_tag",
+   "settings": "own",
+   "channel": "email",
+   "variable_style": "{{ }}",
+   "variables": [],
+   "content": {
+    "subject": "Your order",
+    "from_name": null,
+    "html": "<p>Hello</p><a href=\"https://bad.com/a\"",
+    "text": null,
+    "provider_template_id": null
+   },
+   "code": "link_not_allowed"
+  },
+  {
+   "id": "subject",
+   "settings": "own",
+   "channel": "email",
+   "variable_style": "{{ }}",
+   "variables": [],
+   "content": {
+    "subject": "Guaranteed returns",
+    "from_name": null,
+    "html": "<p>Hello</p>",
+    "text": null,
+    "provider_template_id": null
+   },
+   "code": "content_refused"
+  },
+  {
+   "id": "from_name",
+   "settings": "own",
+   "channel": "email",
+   "variable_style": "{{ }}",
+   "variables": [],
+   "content": {
+    "subject": "Your order",
+    "from_name": "Guaranteed Bank",
+    "html": "<p>Hello</p>",
+    "text": null,
+    "provider_template_id": null
+   },
+   "code": "content_refused"
+  },
+  {
+   "id": "text_part",
+   "settings": "own",
+   "channel": "email",
+   "variable_style": "{{ }}",
+   "variables": [],
+   "content": {
+    "subject": "Your order",
+    "from_name": null,
+    "html": "<p>Hello</p>",
+    "text": "Guaranteed returns",
+    "provider_template_id": null
+   },
+   "code": "content_refused"
+  },
+  {
+   "id": "provider_template",
+   "settings": "own",
+   "channel": "email",
+   "variable_style": "{{ }}",
+   "variables": [
+    {
+     "name": "first_name",
+     "source": "server",
+     "kind": "text",
+     "fallback": "there"
+    }
+   ],
+   "content": {
+    "subject": "Your order",
+    "from_name": null,
+    "html": null,
+    "text": null,
+    "provider_template_id": "tpl_1"
+   },
+   "code": null
+  },
+  {
+   "id": "push_plain",
+   "settings": "own",
+   "channel": "push",
+   "variable_style": "{{ }}",
+   "variables": [],
+   "content": {
+    "app_id": "app_1",
+    "title": "Hello",
+    "body": "Your order is on its way",
+    "image_url": null,
+    "deep_link": "myapp://orders/1"
+   },
+   "code": null
+  },
+  {
+   "id": "push_title",
+   "settings": "own",
+   "channel": "push",
+   "variable_style": "{{ }}",
+   "variables": [],
+   "content": {
+    "app_id": "app_1",
+    "title": "Guaranteed",
+    "body": "Your order is on its way",
+    "image_url": null,
+    "deep_link": null
+   },
+   "code": "content_refused"
+  },
+  {
+   "id": "push_body_link",
+   "settings": "own",
+   "channel": "push",
+   "variable_style": "{{ }}",
+   "variables": [],
+   "content": {
+    "app_id": "app_1",
+    "title": "Hello",
+    "body": "Open https://bad.com/a",
+    "image_url": null,
+    "deep_link": null
+   },
+   "code": "link_not_allowed"
+  },
+  {
+   "id": "push_deep_link_app_path",
+   "settings": "own",
+   "channel": "push",
+   "variable_style": "{{ }}",
+   "variables": [],
+   "content": {
+    "app_id": "app_1",
+    "title": "Hello",
+    "body": "Your order is on its way",
+    "image_url": null,
+    "deep_link": "/orders/1"
+   },
+   "code": null
+  },
+  {
+   "id": "push_deep_link_own_host",
+   "settings": "own",
+   "channel": "push",
+   "variable_style": "{{ }}",
+   "variables": [],
+   "content": {
+    "app_id": "app_1",
+    "title": "Hello",
+    "body": "Your order is on its way",
+    "image_url": null,
+    "deep_link": "https://go.example.com/a"
+   },
+   "code": null
+  },
+  {
+   "id": "push_deep_link_other_host",
+   "settings": "own",
+   "channel": "push",
+   "variable_style": "{{ }}",
+   "variables": [],
+   "content": {
+    "app_id": "app_1",
+    "title": "Hello",
+    "body": "Your order is on its way",
+    "image_url": null,
+    "deep_link": "https://bad.com/a"
+   },
+   "code": "link_not_allowed"
+  },
+  {
+   "id": "push_deep_link_http",
+   "settings": "own",
+   "channel": "push",
+   "variable_style": "{{ }}",
+   "variables": [],
+   "content": {
+    "app_id": "app_1",
+    "title": "Hello",
+    "body": "Your order is on its way",
+    "image_url": null,
+    "deep_link": "HTTP://go.example.com/a"
+   },
+   "code": "link_not_allowed"
+  },
+  {
+   "id": "push_image_not_checked",
+   "settings": "own",
+   "channel": "push",
+   "variable_style": "{{ }}",
+   "variables": [],
+   "content": {
+    "app_id": "app_1",
+    "title": "Hello",
+    "body": "Your order is on its way",
+    "image_url": "https://cdn.bad.com/a.png",
+    "deep_link": null
+   },
+   "code": null
+  }
+ ]
+}

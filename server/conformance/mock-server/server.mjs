@@ -170,7 +170,9 @@ const server = createServer(async (req, res) => {
     body_base64: body.toString('base64'),
   });
 
-  const r = state.queue.shift();
+  // A response with `for` answers only a request to that path: for cases whose requests run at the same time
+  const next = state.queue.findIndex((item) => item.for === undefined || item.for === rawPath.split('?')[0]);
+  const r = next < 0 ? undefined : state.queue.splice(next, 1)[0];
   if (!r) {
     return sendJson(res, 500, { error: { type: 'server', code: 'mock_unexpected_request', message: `No scripted response for ${req.method} ${rawPath}`, param: null, request_id: 'req_mock' } });
   }

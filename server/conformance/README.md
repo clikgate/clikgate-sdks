@@ -21,6 +21,8 @@ conformance/
                                        It also has version 2 tokens (`v2`, `v2_invalid_customer_since`, `forgeries`)
   vectors/customer-id-vectors.json     canonical customer ID and validator warnings
                                        (tools/build_customer_id_vectors.py [--check]); copied to the backend's test fixtures
+  vectors/message-fill-cases.json      messages.fill() cases, the same file the backend runs; build-cases.mjs makes a case of each
+  vectors/message-content-cases.json   the text rules on a send request's content (SPEC section 40.9); each SDK's unit tests read it
   vectors/signing/*.json               message signing: canonical JSON, keys, signatures, documents, the fixed tables of
                                        the text rules (fold.json, data.json), rules, a generated corpus with a case at
                                        every edge of the rules (corpus.json), requests, the check in the app,
@@ -110,6 +112,7 @@ The mock serves one case at a time. Run cases **sequentially**.
 - `click_id_param: null` means "not given".
 - `private_mode` is `true`, `false` or `"auto"`.
 - Durations are milliseconds. Convert them to your language's unit.
+- `messages` (only when the case has it): `{"variable_style"?, "values_timeout_ms"?}`, the client's `messages` option (SPEC section 40.1).
 - `base_url` is always set. Use it as given, even when it is invalid on purpose (configuration-error cases) or has a trailing `/`.
 
 ### Argument encodings
@@ -134,6 +137,8 @@ Step `args` are JSON. These single-key objects stand for native values:
 ### Step vocabulary
 
 Result shapes are canonical JSON, the wire objects with `snake_case` keys. Typed SDKs serialise their models back to wire JSON.
+
+The `messages.*` calls, and the application a `messages.poll` or `messages.webhook` step describes, are in SPEC section 40.10.
 
 | `call` | `args` | Canonical result |
 |---|---|---|
@@ -292,6 +297,7 @@ Objects are subset-matched, except request `json`, which is exact. Arrays need t
 - `{"status", "body_base64"}`
 - Any of the above plus `"delay_ms"`. The mock waits before answering; cases set `timeout_ms` below this to produce timeouts.
 - `{"action": "reset"}`: the socket is destroyed, which gives a network error.
+- Any of the above plus `"for": "/v1/…"`: it answers only a request to that path. For requests that run at the same time, together with `expect.unordered: true`, which compares the requests without their order.
 
 A request with no scripted response gets `500 mock_unexpected_request`, and is counted against the case.
 
