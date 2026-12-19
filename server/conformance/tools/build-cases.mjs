@@ -5984,9 +5984,10 @@ const ASKED = { customer_id: MSG_PERSON, needed: ['first_name', 'unsubscribe_url
 const PRIVATE = [MSG_PERSON, ADDRESS, 'Ada', STOP, LEASE, 'SAVE10', '+2348030000000', 'secret detail'];
 const EMAIL_APP = { channels: ['email'], values: VALUES, contact: { return: ADDRESS } };
 /** One turn of the connection that is given one request: the answers after the lease, and what is expected after it. */
-const turn = (id, description, { app = EMAIL_APP, request = sendRequest(), then = [], requests = [], sent = [], asked = [ASKED], warnings = [], client, more = {} }) => ({
+const turn = (id, description, { app = EMAIL_APP, request = sendRequest(), then = [], requests = [], sent = [], asked = [ASKED], warnings = [], client, languages, more = {} }) => ({
   id: `messages.poll.${id}`,
   description,
+  ...(languages ? { languages } : {}),
   ...(client ? { client } : {}),
   responses: [DECLARED, offered(request), ...then],
   steps: [{ call: 'messages.poll', args: app, expect: { result: { sent, values_calls: asked }, exact: true } }],
@@ -6256,6 +6257,8 @@ add('messages', 'Messages the business server sends: fill, variables, opt-outs, 
   turn('send_outcome.opted_out', 'opted_out after start', { ...sentOnce({ status: 'skipped', code: 'opted_out' }), app: { ...EMAIL_APP, send: { outcome: { status: 'skipped', code: 'opted_out' } } } }),
   turn('send_outcome.unknown_code', "A code that isn't one of the fixed words never goes to Clikgate", { ...sentOnce({ status: 'failed', code: 'internal' }), app: { ...EMAIL_APP, send: { outcome: { status: 'failed', code: 'secret detail' } } }, warnings: ['messages_invalid_outcome'] }),
   turn('send_threw', 'The send function threw: the provider may have the message, so failed and never retry; the thrown text is never logged', { ...sentOnce({ status: 'failed', code: 'internal' }), app: { ...EMAIL_APP, send: { throw: 'secret detail' } } }),
+  turn('send_returned_false', 'The send function returned false, as many mail functions do when they could not send: failed, never accepted', { ...sentOnce({ status: 'failed', code: 'internal' }), languages: ['node', 'python', 'php'], app: { ...EMAIL_APP, send: { return: false } } }),
+  ...[['true', true], ['zero', 0], ['answer', { status: 'queued', id: 'x1' }]].map(([id, value]) => turn(`send_returned.${id}`, `Any other value the send function returns (${id}) is accepted`, { ...sentOnce({ status: 'accepted' }), languages: ['node', 'python', 'php'], app: { ...EMAIL_APP, send: { return: value } } })),
   turn('result_not_needed', 'A result that comes back 409 is no problem', { then: [STARTED, err(409, 'conflict', 'already_completed', 'x')], requests: [startRequest(), resultRequest({ status: 'accepted' })], sent: [SENT_EMAIL] }),
   turn('other_mode', "A request of the other mode than the key's is never sent", { ...notStarted({ status: 'failed', code: 'not_configured' }), request: sendRequest({ livemode: true }), asked: [] }),
   turn('expired', 'A request past its expires_at is left alone', { request: sendRequest({ expires_at: '2026-10-26T12:00:00Z' }), asked: [] }),

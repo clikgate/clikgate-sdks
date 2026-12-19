@@ -10440,6 +10440,946 @@
       "now_ms": 1793016000000
     },
     {
+      "id": "messages.poll.send_returned_false",
+      "description": "The send function returned false, as many mail functions do when they could not send: failed, never accepted",
+      "languages": [
+        "node",
+        "python",
+        "php"
+      ],
+      "responses": [
+        {
+          "status": 200,
+          "json": {
+            "object": "send_server",
+            "variable_style": "{{ }}",
+            "variables": {
+              "accepted": 0,
+              "refused": []
+            }
+          },
+          "headers": {
+            "x-request-id": "req_ok"
+          }
+        },
+        {
+          "status": 200,
+          "json": {
+            "requests": [
+              {
+                "lease_id": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+                "lease_seconds": 60,
+                "request": {
+                  "object": "send_request",
+                  "id": "srq_01JCK8Z9V7Q4M2N6P8R0S2T4SR",
+                  "protocol": 1,
+                  "livemode": false,
+                  "channel": "email",
+                  "customer_id": "user_8841",
+                  "flow_id": "flw_01JCK8Z9V7Q4M2N6P8R0S2T4FL",
+                  "step_id": "stp_email_1",
+                  "purpose": "marketing",
+                  "created_at": "2026-10-26T11:59:00Z",
+                  "expires_at": "2026-10-27T11:59:00Z",
+                  "variable_style": "{{ }}",
+                  "variables": [
+                    {
+                      "name": "first_name",
+                      "source": "server",
+                      "kind": "text",
+                      "fallback": "there"
+                    },
+                    {
+                      "name": "coupon_code",
+                      "source": "clikgate",
+                      "kind": "text",
+                      "fallback": null,
+                      "value": "SAVE10"
+                    },
+                    {
+                      "name": "unsubscribe_url",
+                      "source": "server",
+                      "kind": "link",
+                      "fallback": null
+                    }
+                  ],
+                  "email": {
+                    "subject": "A gift for {{first_name}}",
+                    "from_name": null,
+                    "html": "<p>Hi {{first_name}}, use {{coupon_code}}. <a href=\"{{unsubscribe_url}}\">Stop</a></p>",
+                    "text": "Hi {{first_name}}, use {{coupon_code}}. Stop: {{unsubscribe_url}}",
+                    "provider_template_id": null
+                  }
+                }
+              }
+            ]
+          },
+          "headers": {
+            "x-request-id": "req_ok"
+          }
+        },
+        {
+          "status": 200,
+          "json": {
+            "id": "srq_01JCK8Z9V7Q4M2N6P8R0S2T4SR",
+            "status": "started"
+          },
+          "headers": {
+            "x-request-id": "req_ok"
+          }
+        },
+        {
+          "status": 200,
+          "json": {
+            "id": "srq_01JCK8Z9V7Q4M2N6P8R0S2T4SR",
+            "status": "failed"
+          },
+          "headers": {
+            "x-request-id": "req_ok"
+          }
+        }
+      ],
+      "steps": [
+        {
+          "call": "messages.poll",
+          "args": {
+            "channels": [
+              "email"
+            ],
+            "values": {
+              "return": {
+                "first_name": "Ada <b>",
+                "unsubscribe_url": "https://shop.example/stop?u=8841&c=email"
+              }
+            },
+            "contact": {
+              "return": "ada@shop.example"
+            },
+            "send": {
+              "return": false
+            }
+          },
+          "expect": {
+            "result": {
+              "sent": [
+                {
+                  "id": "srq_01JCK8Z9V7Q4M2N6P8R0S2T4SR",
+                  "channel": "email",
+                  "customer_id": "user_8841",
+                  "livemode": false,
+                  "flow_id": "flw_01JCK8Z9V7Q4M2N6P8R0S2T4FL",
+                  "step_id": "stp_email_1",
+                  "purpose": "marketing",
+                  "expires_at": "2026-10-27T11:59:00Z",
+                  "contact": "ada@shop.example",
+                  "email": {
+                    "subject": "A gift for Ada <b>",
+                    "from_name": null,
+                    "html": "<p>Hi Ada &lt;b&gt;, use SAVE10. <a href=\"https://shop.example/stop?u=8841&amp;c=email\">Stop</a></p>",
+                    "text": "Hi Ada <b>, use SAVE10. Stop: https://shop.example/stop?u=8841&c=email",
+                    "provider_template_id": null,
+                    "template_data": null,
+                    "headers": {
+                      "List-Unsubscribe": "<https://shop.example/stop?u=8841&c=email>"
+                    }
+                  }
+                }
+              ],
+              "values_calls": [
+                {
+                  "customer_id": "user_8841",
+                  "needed": [
+                    "first_name",
+                    "unsubscribe_url"
+                  ],
+                  "channel": "email"
+                }
+              ]
+            },
+            "exact": true
+          }
+        }
+      ],
+      "expect": {
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/v1/send-requests/server",
+            "json": {
+              "protocol": 1,
+              "worker_id": {
+                "$regex": "^[0-9a-f]{32}$"
+              },
+              "sdk": {
+                "name": {
+                  "$regex": "^(node|python|php|java|dotnet|go)$"
+                },
+                "version": {
+                  "$regex": "^[0-9]+\\.[0-9]+\\.[0-9]+"
+                }
+              },
+              "variable_style": "{{ }}",
+              "channels": [
+                "email"
+              ],
+              "variables": []
+            }
+          },
+          {
+            "method": "POST",
+            "path": "/v1/send-requests/lease",
+            "json": {
+              "protocol": 1,
+              "worker_id": {
+                "$regex": "^[0-9a-f]{32}$"
+              },
+              "wait_seconds": 25,
+              "max_requests": 5,
+              "channels": [
+                "email"
+              ]
+            }
+          },
+          {
+            "method": "POST",
+            "path": "/v1/send-requests/srq_01JCK8Z9V7Q4M2N6P8R0S2T4SR/start",
+            "json": {
+              "lease_id": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+              "attempt_id": {
+                "$regex": "^[0-9a-f]{32}$"
+              }
+            }
+          },
+          {
+            "method": "POST",
+            "path": "/v1/send-requests/srq_01JCK8Z9V7Q4M2N6P8R0S2T4SR/result",
+            "json": {
+              "lease_id": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+              "status": "failed",
+              "code": "internal"
+            }
+          }
+        ],
+        "warnings": [],
+        "logs_exclude": [
+          "user_8841",
+          "ada@shop.example",
+          "Ada",
+          "https://shop.example/stop?u=8841&c=email",
+          "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+          "SAVE10",
+          "+2348030000000",
+          "secret detail"
+        ]
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "messages.poll.send_returned.true",
+      "description": "Any other value the send function returns (true) is accepted",
+      "languages": [
+        "node",
+        "python",
+        "php"
+      ],
+      "responses": [
+        {
+          "status": 200,
+          "json": {
+            "object": "send_server",
+            "variable_style": "{{ }}",
+            "variables": {
+              "accepted": 0,
+              "refused": []
+            }
+          },
+          "headers": {
+            "x-request-id": "req_ok"
+          }
+        },
+        {
+          "status": 200,
+          "json": {
+            "requests": [
+              {
+                "lease_id": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+                "lease_seconds": 60,
+                "request": {
+                  "object": "send_request",
+                  "id": "srq_01JCK8Z9V7Q4M2N6P8R0S2T4SR",
+                  "protocol": 1,
+                  "livemode": false,
+                  "channel": "email",
+                  "customer_id": "user_8841",
+                  "flow_id": "flw_01JCK8Z9V7Q4M2N6P8R0S2T4FL",
+                  "step_id": "stp_email_1",
+                  "purpose": "marketing",
+                  "created_at": "2026-10-26T11:59:00Z",
+                  "expires_at": "2026-10-27T11:59:00Z",
+                  "variable_style": "{{ }}",
+                  "variables": [
+                    {
+                      "name": "first_name",
+                      "source": "server",
+                      "kind": "text",
+                      "fallback": "there"
+                    },
+                    {
+                      "name": "coupon_code",
+                      "source": "clikgate",
+                      "kind": "text",
+                      "fallback": null,
+                      "value": "SAVE10"
+                    },
+                    {
+                      "name": "unsubscribe_url",
+                      "source": "server",
+                      "kind": "link",
+                      "fallback": null
+                    }
+                  ],
+                  "email": {
+                    "subject": "A gift for {{first_name}}",
+                    "from_name": null,
+                    "html": "<p>Hi {{first_name}}, use {{coupon_code}}. <a href=\"{{unsubscribe_url}}\">Stop</a></p>",
+                    "text": "Hi {{first_name}}, use {{coupon_code}}. Stop: {{unsubscribe_url}}",
+                    "provider_template_id": null
+                  }
+                }
+              }
+            ]
+          },
+          "headers": {
+            "x-request-id": "req_ok"
+          }
+        },
+        {
+          "status": 200,
+          "json": {
+            "id": "srq_01JCK8Z9V7Q4M2N6P8R0S2T4SR",
+            "status": "started"
+          },
+          "headers": {
+            "x-request-id": "req_ok"
+          }
+        },
+        {
+          "status": 200,
+          "json": {
+            "id": "srq_01JCK8Z9V7Q4M2N6P8R0S2T4SR",
+            "status": "accepted"
+          },
+          "headers": {
+            "x-request-id": "req_ok"
+          }
+        }
+      ],
+      "steps": [
+        {
+          "call": "messages.poll",
+          "args": {
+            "channels": [
+              "email"
+            ],
+            "values": {
+              "return": {
+                "first_name": "Ada <b>",
+                "unsubscribe_url": "https://shop.example/stop?u=8841&c=email"
+              }
+            },
+            "contact": {
+              "return": "ada@shop.example"
+            },
+            "send": {
+              "return": true
+            }
+          },
+          "expect": {
+            "result": {
+              "sent": [
+                {
+                  "id": "srq_01JCK8Z9V7Q4M2N6P8R0S2T4SR",
+                  "channel": "email",
+                  "customer_id": "user_8841",
+                  "livemode": false,
+                  "flow_id": "flw_01JCK8Z9V7Q4M2N6P8R0S2T4FL",
+                  "step_id": "stp_email_1",
+                  "purpose": "marketing",
+                  "expires_at": "2026-10-27T11:59:00Z",
+                  "contact": "ada@shop.example",
+                  "email": {
+                    "subject": "A gift for Ada <b>",
+                    "from_name": null,
+                    "html": "<p>Hi Ada &lt;b&gt;, use SAVE10. <a href=\"https://shop.example/stop?u=8841&amp;c=email\">Stop</a></p>",
+                    "text": "Hi Ada <b>, use SAVE10. Stop: https://shop.example/stop?u=8841&c=email",
+                    "provider_template_id": null,
+                    "template_data": null,
+                    "headers": {
+                      "List-Unsubscribe": "<https://shop.example/stop?u=8841&c=email>"
+                    }
+                  }
+                }
+              ],
+              "values_calls": [
+                {
+                  "customer_id": "user_8841",
+                  "needed": [
+                    "first_name",
+                    "unsubscribe_url"
+                  ],
+                  "channel": "email"
+                }
+              ]
+            },
+            "exact": true
+          }
+        }
+      ],
+      "expect": {
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/v1/send-requests/server",
+            "json": {
+              "protocol": 1,
+              "worker_id": {
+                "$regex": "^[0-9a-f]{32}$"
+              },
+              "sdk": {
+                "name": {
+                  "$regex": "^(node|python|php|java|dotnet|go)$"
+                },
+                "version": {
+                  "$regex": "^[0-9]+\\.[0-9]+\\.[0-9]+"
+                }
+              },
+              "variable_style": "{{ }}",
+              "channels": [
+                "email"
+              ],
+              "variables": []
+            }
+          },
+          {
+            "method": "POST",
+            "path": "/v1/send-requests/lease",
+            "json": {
+              "protocol": 1,
+              "worker_id": {
+                "$regex": "^[0-9a-f]{32}$"
+              },
+              "wait_seconds": 25,
+              "max_requests": 5,
+              "channels": [
+                "email"
+              ]
+            }
+          },
+          {
+            "method": "POST",
+            "path": "/v1/send-requests/srq_01JCK8Z9V7Q4M2N6P8R0S2T4SR/start",
+            "json": {
+              "lease_id": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+              "attempt_id": {
+                "$regex": "^[0-9a-f]{32}$"
+              }
+            }
+          },
+          {
+            "method": "POST",
+            "path": "/v1/send-requests/srq_01JCK8Z9V7Q4M2N6P8R0S2T4SR/result",
+            "json": {
+              "lease_id": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+              "status": "accepted"
+            }
+          }
+        ],
+        "warnings": [],
+        "logs_exclude": [
+          "user_8841",
+          "ada@shop.example",
+          "Ada",
+          "https://shop.example/stop?u=8841&c=email",
+          "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+          "SAVE10",
+          "+2348030000000",
+          "secret detail"
+        ]
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "messages.poll.send_returned.zero",
+      "description": "Any other value the send function returns (zero) is accepted",
+      "languages": [
+        "node",
+        "python",
+        "php"
+      ],
+      "responses": [
+        {
+          "status": 200,
+          "json": {
+            "object": "send_server",
+            "variable_style": "{{ }}",
+            "variables": {
+              "accepted": 0,
+              "refused": []
+            }
+          },
+          "headers": {
+            "x-request-id": "req_ok"
+          }
+        },
+        {
+          "status": 200,
+          "json": {
+            "requests": [
+              {
+                "lease_id": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+                "lease_seconds": 60,
+                "request": {
+                  "object": "send_request",
+                  "id": "srq_01JCK8Z9V7Q4M2N6P8R0S2T4SR",
+                  "protocol": 1,
+                  "livemode": false,
+                  "channel": "email",
+                  "customer_id": "user_8841",
+                  "flow_id": "flw_01JCK8Z9V7Q4M2N6P8R0S2T4FL",
+                  "step_id": "stp_email_1",
+                  "purpose": "marketing",
+                  "created_at": "2026-10-26T11:59:00Z",
+                  "expires_at": "2026-10-27T11:59:00Z",
+                  "variable_style": "{{ }}",
+                  "variables": [
+                    {
+                      "name": "first_name",
+                      "source": "server",
+                      "kind": "text",
+                      "fallback": "there"
+                    },
+                    {
+                      "name": "coupon_code",
+                      "source": "clikgate",
+                      "kind": "text",
+                      "fallback": null,
+                      "value": "SAVE10"
+                    },
+                    {
+                      "name": "unsubscribe_url",
+                      "source": "server",
+                      "kind": "link",
+                      "fallback": null
+                    }
+                  ],
+                  "email": {
+                    "subject": "A gift for {{first_name}}",
+                    "from_name": null,
+                    "html": "<p>Hi {{first_name}}, use {{coupon_code}}. <a href=\"{{unsubscribe_url}}\">Stop</a></p>",
+                    "text": "Hi {{first_name}}, use {{coupon_code}}. Stop: {{unsubscribe_url}}",
+                    "provider_template_id": null
+                  }
+                }
+              }
+            ]
+          },
+          "headers": {
+            "x-request-id": "req_ok"
+          }
+        },
+        {
+          "status": 200,
+          "json": {
+            "id": "srq_01JCK8Z9V7Q4M2N6P8R0S2T4SR",
+            "status": "started"
+          },
+          "headers": {
+            "x-request-id": "req_ok"
+          }
+        },
+        {
+          "status": 200,
+          "json": {
+            "id": "srq_01JCK8Z9V7Q4M2N6P8R0S2T4SR",
+            "status": "accepted"
+          },
+          "headers": {
+            "x-request-id": "req_ok"
+          }
+        }
+      ],
+      "steps": [
+        {
+          "call": "messages.poll",
+          "args": {
+            "channels": [
+              "email"
+            ],
+            "values": {
+              "return": {
+                "first_name": "Ada <b>",
+                "unsubscribe_url": "https://shop.example/stop?u=8841&c=email"
+              }
+            },
+            "contact": {
+              "return": "ada@shop.example"
+            },
+            "send": {
+              "return": 0
+            }
+          },
+          "expect": {
+            "result": {
+              "sent": [
+                {
+                  "id": "srq_01JCK8Z9V7Q4M2N6P8R0S2T4SR",
+                  "channel": "email",
+                  "customer_id": "user_8841",
+                  "livemode": false,
+                  "flow_id": "flw_01JCK8Z9V7Q4M2N6P8R0S2T4FL",
+                  "step_id": "stp_email_1",
+                  "purpose": "marketing",
+                  "expires_at": "2026-10-27T11:59:00Z",
+                  "contact": "ada@shop.example",
+                  "email": {
+                    "subject": "A gift for Ada <b>",
+                    "from_name": null,
+                    "html": "<p>Hi Ada &lt;b&gt;, use SAVE10. <a href=\"https://shop.example/stop?u=8841&amp;c=email\">Stop</a></p>",
+                    "text": "Hi Ada <b>, use SAVE10. Stop: https://shop.example/stop?u=8841&c=email",
+                    "provider_template_id": null,
+                    "template_data": null,
+                    "headers": {
+                      "List-Unsubscribe": "<https://shop.example/stop?u=8841&c=email>"
+                    }
+                  }
+                }
+              ],
+              "values_calls": [
+                {
+                  "customer_id": "user_8841",
+                  "needed": [
+                    "first_name",
+                    "unsubscribe_url"
+                  ],
+                  "channel": "email"
+                }
+              ]
+            },
+            "exact": true
+          }
+        }
+      ],
+      "expect": {
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/v1/send-requests/server",
+            "json": {
+              "protocol": 1,
+              "worker_id": {
+                "$regex": "^[0-9a-f]{32}$"
+              },
+              "sdk": {
+                "name": {
+                  "$regex": "^(node|python|php|java|dotnet|go)$"
+                },
+                "version": {
+                  "$regex": "^[0-9]+\\.[0-9]+\\.[0-9]+"
+                }
+              },
+              "variable_style": "{{ }}",
+              "channels": [
+                "email"
+              ],
+              "variables": []
+            }
+          },
+          {
+            "method": "POST",
+            "path": "/v1/send-requests/lease",
+            "json": {
+              "protocol": 1,
+              "worker_id": {
+                "$regex": "^[0-9a-f]{32}$"
+              },
+              "wait_seconds": 25,
+              "max_requests": 5,
+              "channels": [
+                "email"
+              ]
+            }
+          },
+          {
+            "method": "POST",
+            "path": "/v1/send-requests/srq_01JCK8Z9V7Q4M2N6P8R0S2T4SR/start",
+            "json": {
+              "lease_id": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+              "attempt_id": {
+                "$regex": "^[0-9a-f]{32}$"
+              }
+            }
+          },
+          {
+            "method": "POST",
+            "path": "/v1/send-requests/srq_01JCK8Z9V7Q4M2N6P8R0S2T4SR/result",
+            "json": {
+              "lease_id": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+              "status": "accepted"
+            }
+          }
+        ],
+        "warnings": [],
+        "logs_exclude": [
+          "user_8841",
+          "ada@shop.example",
+          "Ada",
+          "https://shop.example/stop?u=8841&c=email",
+          "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+          "SAVE10",
+          "+2348030000000",
+          "secret detail"
+        ]
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "messages.poll.send_returned.answer",
+      "description": "Any other value the send function returns (answer) is accepted",
+      "languages": [
+        "node",
+        "python",
+        "php"
+      ],
+      "responses": [
+        {
+          "status": 200,
+          "json": {
+            "object": "send_server",
+            "variable_style": "{{ }}",
+            "variables": {
+              "accepted": 0,
+              "refused": []
+            }
+          },
+          "headers": {
+            "x-request-id": "req_ok"
+          }
+        },
+        {
+          "status": 200,
+          "json": {
+            "requests": [
+              {
+                "lease_id": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+                "lease_seconds": 60,
+                "request": {
+                  "object": "send_request",
+                  "id": "srq_01JCK8Z9V7Q4M2N6P8R0S2T4SR",
+                  "protocol": 1,
+                  "livemode": false,
+                  "channel": "email",
+                  "customer_id": "user_8841",
+                  "flow_id": "flw_01JCK8Z9V7Q4M2N6P8R0S2T4FL",
+                  "step_id": "stp_email_1",
+                  "purpose": "marketing",
+                  "created_at": "2026-10-26T11:59:00Z",
+                  "expires_at": "2026-10-27T11:59:00Z",
+                  "variable_style": "{{ }}",
+                  "variables": [
+                    {
+                      "name": "first_name",
+                      "source": "server",
+                      "kind": "text",
+                      "fallback": "there"
+                    },
+                    {
+                      "name": "coupon_code",
+                      "source": "clikgate",
+                      "kind": "text",
+                      "fallback": null,
+                      "value": "SAVE10"
+                    },
+                    {
+                      "name": "unsubscribe_url",
+                      "source": "server",
+                      "kind": "link",
+                      "fallback": null
+                    }
+                  ],
+                  "email": {
+                    "subject": "A gift for {{first_name}}",
+                    "from_name": null,
+                    "html": "<p>Hi {{first_name}}, use {{coupon_code}}. <a href=\"{{unsubscribe_url}}\">Stop</a></p>",
+                    "text": "Hi {{first_name}}, use {{coupon_code}}. Stop: {{unsubscribe_url}}",
+                    "provider_template_id": null
+                  }
+                }
+              }
+            ]
+          },
+          "headers": {
+            "x-request-id": "req_ok"
+          }
+        },
+        {
+          "status": 200,
+          "json": {
+            "id": "srq_01JCK8Z9V7Q4M2N6P8R0S2T4SR",
+            "status": "started"
+          },
+          "headers": {
+            "x-request-id": "req_ok"
+          }
+        },
+        {
+          "status": 200,
+          "json": {
+            "id": "srq_01JCK8Z9V7Q4M2N6P8R0S2T4SR",
+            "status": "accepted"
+          },
+          "headers": {
+            "x-request-id": "req_ok"
+          }
+        }
+      ],
+      "steps": [
+        {
+          "call": "messages.poll",
+          "args": {
+            "channels": [
+              "email"
+            ],
+            "values": {
+              "return": {
+                "first_name": "Ada <b>",
+                "unsubscribe_url": "https://shop.example/stop?u=8841&c=email"
+              }
+            },
+            "contact": {
+              "return": "ada@shop.example"
+            },
+            "send": {
+              "return": {
+                "status": "queued",
+                "id": "x1"
+              }
+            }
+          },
+          "expect": {
+            "result": {
+              "sent": [
+                {
+                  "id": "srq_01JCK8Z9V7Q4M2N6P8R0S2T4SR",
+                  "channel": "email",
+                  "customer_id": "user_8841",
+                  "livemode": false,
+                  "flow_id": "flw_01JCK8Z9V7Q4M2N6P8R0S2T4FL",
+                  "step_id": "stp_email_1",
+                  "purpose": "marketing",
+                  "expires_at": "2026-10-27T11:59:00Z",
+                  "contact": "ada@shop.example",
+                  "email": {
+                    "subject": "A gift for Ada <b>",
+                    "from_name": null,
+                    "html": "<p>Hi Ada &lt;b&gt;, use SAVE10. <a href=\"https://shop.example/stop?u=8841&amp;c=email\">Stop</a></p>",
+                    "text": "Hi Ada <b>, use SAVE10. Stop: https://shop.example/stop?u=8841&c=email",
+                    "provider_template_id": null,
+                    "template_data": null,
+                    "headers": {
+                      "List-Unsubscribe": "<https://shop.example/stop?u=8841&c=email>"
+                    }
+                  }
+                }
+              ],
+              "values_calls": [
+                {
+                  "customer_id": "user_8841",
+                  "needed": [
+                    "first_name",
+                    "unsubscribe_url"
+                  ],
+                  "channel": "email"
+                }
+              ]
+            },
+            "exact": true
+          }
+        }
+      ],
+      "expect": {
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/v1/send-requests/server",
+            "json": {
+              "protocol": 1,
+              "worker_id": {
+                "$regex": "^[0-9a-f]{32}$"
+              },
+              "sdk": {
+                "name": {
+                  "$regex": "^(node|python|php|java|dotnet|go)$"
+                },
+                "version": {
+                  "$regex": "^[0-9]+\\.[0-9]+\\.[0-9]+"
+                }
+              },
+              "variable_style": "{{ }}",
+              "channels": [
+                "email"
+              ],
+              "variables": []
+            }
+          },
+          {
+            "method": "POST",
+            "path": "/v1/send-requests/lease",
+            "json": {
+              "protocol": 1,
+              "worker_id": {
+                "$regex": "^[0-9a-f]{32}$"
+              },
+              "wait_seconds": 25,
+              "max_requests": 5,
+              "channels": [
+                "email"
+              ]
+            }
+          },
+          {
+            "method": "POST",
+            "path": "/v1/send-requests/srq_01JCK8Z9V7Q4M2N6P8R0S2T4SR/start",
+            "json": {
+              "lease_id": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+              "attempt_id": {
+                "$regex": "^[0-9a-f]{32}$"
+              }
+            }
+          },
+          {
+            "method": "POST",
+            "path": "/v1/send-requests/srq_01JCK8Z9V7Q4M2N6P8R0S2T4SR/result",
+            "json": {
+              "lease_id": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+              "status": "accepted"
+            }
+          }
+        ],
+        "warnings": [],
+        "logs_exclude": [
+          "user_8841",
+          "ada@shop.example",
+          "Ada",
+          "https://shop.example/stop?u=8841&c=email",
+          "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+          "SAVE10",
+          "+2348030000000",
+          "secret detail"
+        ]
+      },
+      "now_ms": 1793016000000
+    },
+    {
       "id": "messages.poll.result_not_needed",
       "description": "A result that comes back 409 is no problem",
       "responses": [

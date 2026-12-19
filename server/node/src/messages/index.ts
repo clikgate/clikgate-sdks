@@ -179,7 +179,7 @@ export class Messages {
 
   /**
    * Your send function for a channel: it sends one message through your provider, and returns an `outcome` or nothing
-   * for `accepted`. Return `outcome.retry(…)` only when it is certain that nothing was sent. Throwing means `failed`.
+   * for `accepted`. Return `outcome.retry(…)` only when it is certain that nothing was sent. Returning `false` or throwing means `failed`.
    *
    * @example
    * clikgate.messages.onSend('sms', async (message) => { await sms.send(message.contact, message.sms.text); });

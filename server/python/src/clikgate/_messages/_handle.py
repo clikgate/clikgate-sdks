@@ -222,6 +222,10 @@ class RequestHandler:
             # The provider may have taken it: never a second try
             self._log("error", "messages_send_failed", f"the {channel} send function {called.why} for {shown}", request)
             return _INTERNAL
+        if called.value is False:
+            # What many mail functions return when they couldn't send
+            self._log("error", "messages_send_failed", f"the {channel} send function returned False for {shown}", request)
+            return _INTERNAL
         given = as_outcome(called.value)
         handled = Handled({"status": "accepted"}) if given is None else self._outcome(given, request)
         if handled.outcome is not None and handled.outcome["status"] == "retry":
