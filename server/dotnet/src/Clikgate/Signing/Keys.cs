@@ -187,6 +187,7 @@ public interface ISigningCryptoProvider
 /// <summary>Where the signing core gets its primitives.</summary>
 public static class SigningCrypto
 {
+    private static readonly object ProviderGate = new();
     private static ISigningCryptoProvider? _provider;
     private static bool _looked;
 
@@ -200,17 +201,24 @@ public static class SigningCrypto
     {
         get
         {
-            if (_provider is null && !_looked)
+            // Calls that arrive while the first one is still looking wait for what it finds
+            lock (ProviderGate)
             {
-                _looked = true;
-                _provider = Discover();
+                if (_provider is null && !_looked)
+                {
+                    _provider = Discover();
+                    _looked = true;
+                }
+                return _provider;
             }
-            return _provider;
         }
         set
         {
-            _provider = value;
-            _looked = true;
+            lock (ProviderGate)
+            {
+                _provider = value;
+                _looked = true;
+            }
         }
     }
 

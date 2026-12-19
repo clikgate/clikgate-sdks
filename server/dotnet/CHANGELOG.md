@@ -23,6 +23,10 @@ All notable changes to these packages, which are released together. The format f
 - **Added:** `clikgate.Installations.GetUninstallTrackingAsync(appId)` (`UninstallTrackingStatus`) and `UpdateUninstallTrackingAsync(appId, new UpdateUninstallTrackingParams { Enabled, ServerReports, ServerCheckRequests, ClikgatePush })` (`ClikgatePush` is `ClikgatePushChoice.On`, `Off` or `FollowKeys`; only the settings you set change; returns the stored `UninstallTrackingSettings`). No setting, or another `ClikgatePush`, is `invalid_argument` before anything is sent.
 - **Added:** an install's `uninstall_source` can also be `clikgate_message_push` (an "unregistered" answer to a flow push Clikgate sent for you).
 
+### Signing
+
+- **Fixed:** when several threads checked or made an Ed25519 signature as the very first one in a process, some of them could run before the `Clikgate.Signing` package was found: a good signature was then refused, or the keys were reported as needing the package. They now wait for the first one to find it.
+
 ## [2.4.0] - not published separately (included in 2.5.0)
 
 ### Flows, website messages, discount code lists and customer imports

@@ -487,22 +487,22 @@ internal static class Program
 
     // `with` on the base type keeps the runtime type (a CreateWebsiteMessageParams stays one)
     private static UpdateWebsiteMessageParams MessageFields(UpdateWebsiteMessageParams m, Dictionary<string, object?> p) => m with
-        {
-            Name = Str(p, "name"),
-            Format = Str(p, "format"),
-            PlaceKey = Str(p, "place_key"),
-            Content = MapOf(p, "content"),
-            Translations = MapOf(p, "translations"),
-            DefaultLanguage = Str(p, "default_language"),
-            PlaceholderFallbacks = MapOf(p, "placeholder_fallbacks"),
-            Trigger = MapOf(p, "trigger"),
-            Audience = MapOf(p, "audience"),
-            Schedule = MapOf(p, "schedule"),
-            Limits = MapOf(p, "limits"),
-            Experiment = MapOf(p, "experiment"),
-            ShowOnCheckout = p.TryGetValue("show_on_checkout", out var sc) ? sc as bool? : null,
-            Domains = Strings(p, "domains"),
-        };
+    {
+        Name = Str(p, "name"),
+        Format = Str(p, "format"),
+        PlaceKey = Str(p, "place_key"),
+        Content = MapOf(p, "content"),
+        Translations = MapOf(p, "translations"),
+        DefaultLanguage = Str(p, "default_language"),
+        PlaceholderFallbacks = MapOf(p, "placeholder_fallbacks"),
+        Trigger = MapOf(p, "trigger"),
+        Audience = MapOf(p, "audience"),
+        Schedule = MapOf(p, "schedule"),
+        Limits = MapOf(p, "limits"),
+        Experiment = MapOf(p, "experiment"),
+        ShowOnCheckout = p.TryGetValue("show_on_checkout", out var sc) ? sc as bool? : null,
+        Domains = Strings(p, "domains"),
+    };
 
     private static ImportRow ImportRowOf(Dictionary<string, object?> r) => new(Str(r, "customer_id")!)
     {

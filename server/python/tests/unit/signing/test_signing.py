@@ -302,9 +302,14 @@ def test_key_vault_references(fake: FakeClikgate) -> None:
 
 
 def test_several_servers_each_request_is_leased_once_and_signed_once(fake: FakeClikgate) -> None:
+    servers = [client({"env": ENV}, base_url=fake.base_url) for _ in range(3)]
+    # Every server is asking before the requests arrive, so none of them can take all 30 while the others start
+    until = time.monotonic() + 15
+    while len({poll["body"]["worker_id"] for poll in list(fake.polls)}) < 3 and time.monotonic() < until:
+        time.sleep(0.01)
+    assert len({poll["body"]["worker_id"] for poll in list(fake.polls)}) == 3
     for i in range(30):
         fake.add(f"sgr_many_{i}", "test" if i % 5 == 0 else "live")
-    servers = [client({"env": ENV}, base_url=fake.base_url) for _ in range(3)]
     fake.settled(15)
     for server in servers:
         server.close()

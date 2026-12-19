@@ -81,7 +81,8 @@ final class BoundedReadTest extends TestCase
         // Sends 8 MiB in chunks, and notes how far it got before the client hung up
         file_put_contents("{$dir}/index.php", '<?php ignore_user_abort(true); header("Content-Type: application/octet-stream"); for ($i = 0; $i < 128; ++$i) { echo str_repeat("a", 65536); flush(); if (connection_aborted()) { break; } usleep(2000); }');
         $port = random_int(20_000, 40_000);
-        $process = proc_open([\PHP_BINARY, '-S', "127.0.0.1:{$port}", '-t', $dir], [['pipe', 'r'], ['file', '/dev/null', 'w'], ['file', '/dev/null', 'w']], $pipes);
+        $nowhere = '\\' === \DIRECTORY_SEPARATOR ? 'NUL' : '/dev/null';
+        $process = proc_open([\PHP_BINARY, '-S', "127.0.0.1:{$port}", '-t', $dir], [['pipe', 'r'], ['file', $nowhere, 'w'], ['file', $nowhere, 'w']], $pipes);
         self::assertIsResource($process);
         try {
             $until = microtime(true) + 5;
