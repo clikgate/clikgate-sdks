@@ -32,8 +32,11 @@ export function withoutBlankEnds(value: string): string {
   return value.slice(from, to);
 }
 
-/** @internal Reads the texts and the `href`s of an HTML document, the way a browser splits it into tags and text. */
-export function readHtml(html: string): HtmlTexts {
+/**
+ * @internal Reads the texts and the `href`s of an HTML document, the way a browser splits it into tags and text.
+ * `elsewhere` gets the rest but for comments: every tag without its quoted `alt` and `title`, and what stands in a `style` or `script`.
+ */
+export function readHtml(html: string, elsewhere?: string[]): HtmlTexts {
   const texts: string[] = [];
   const hrefs: string[] = [];
   const body: string[] = [];
@@ -63,6 +66,7 @@ export function readHtml(html: string): HtmlTexts {
     const closing = html[open + 1] === '/';
     if (html[open + 1] === '!' || html[open + 1] === '?' || (closing && !isLetter(html.charCodeAt(open + 2)))) {
       at = find('>', open + 1) + 1;
+      elsewhere?.push(html.slice(open, at));
       continue;
     }
     if (!closing && !isLetter(next)) {
@@ -75,6 +79,7 @@ export function readHtml(html: string): HtmlTexts {
     while (i < length && !isBlank(html.charCodeAt(i)) && html[i] !== '/' && html[i] !== '>') i += 1;
     const name = html.slice(nameFrom, i).toLowerCase();
     const seen = new Set<string>();
+    let rest = open;
     for (;;) {
       while (i < length && (isBlank(html.charCodeAt(i)) || html[i] === '/')) i += 1;
       if (i >= length || html[i] === '>') break;
@@ -91,6 +96,10 @@ export function readHtml(html: string): HtmlTexts {
         if (quote === '"' || quote === "'") {
           const end = find(quote, i + 1);
           value = html.slice(i + 1, end);
+          if (attribute === 'alt' || attribute === 'title') {
+            elsewhere?.push(html.slice(rest, i));
+            rest = end;
+          }
           i = end + 1;
         } else {
           const start = i;
@@ -104,12 +113,15 @@ export function readHtml(html: string): HtmlTexts {
       if (attribute === 'href') hrefs.push(readReferences(value));
       else if (attribute === 'alt' || attribute === 'title') texts.push(readReferences(value));
     }
+    elsewhere?.push(html.slice(rest, i));
     at = i + 1;
     if (!INLINE.has(name)) body.push('\n');
     if (!closing && (name === 'style' || name === 'script')) {
       const end = new RegExp(`</${name}(?=[ \\t\\n\\f\\r/>])`, 'gi');
       end.lastIndex = at;
+      const raw = at;
       at = end.exec(html)?.index ?? length;
+      elsewhere?.push(html.slice(raw, at));
     }
   }
   texts.push(body.join(''));

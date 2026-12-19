@@ -2761,10 +2761,13 @@ Suite `push_sending`:
 
 ## 40. Messages your server sends: `clikgate.messages`
 
-A flow's email, SMS or push step can ask the business's own server to send. Clikgate makes one **send request**; the
+A flow's email and SMS steps ask the business's own server to send, and its push step can. Clikgate makes one **send request**; the
 SDK takes it in, fills the business's variables here, finds the contact here, sends through the business's own provider
 and answers with a fixed word. **An address, a phone number, a name or a filled value never goes to Clikgate:** no call
 below has a field for one, and none is ever in a log line, an error or an answer.
+
+**Push has two routes.** Clikgate sends it, with the keys the business uploaded (section 39); or the business's own server does, as here: the option for a business that doesn't want
+Clikgate to hold its push keys. READMEs and examples show email and SMS first, then push, and say which route is which.
 
 ### 40.1 Options
 
@@ -3164,9 +3167,9 @@ clikgate.messages.on_send("email", connectors.sendgrid(api_key=os.environ["SENDG
 
 | Channel | Connectors |
 |---|---|
-| `push` | `fcm` (Firebase Cloud Messaging), `apns` (Apple Push Notification service) |
 | `email` | `sendgrid`, `brevo`, `ses` (Amazon SES), `smtp` |
 | `sms` | `termii`, `infobip`, `africas_talking`, `twilio` |
+| `push`, when Clikgate holds no push keys | `fcm` (Firebase Cloud Messaging), `apns` (Apple Push Notification service) |
 
 Names: `africasTalking` in Node and PHP, `AfricasTalking` and the like in Go. They are a module of their own (`@clikgate/node/connectors`, `clikgate.connectors`), so that a server
 without them loads nothing. No provider's library is a dependency. What comes back is a plain function: an application can wrap it, or call it for one channel of several apps.
@@ -3179,8 +3182,6 @@ A message never holds an option's value.
 | Connector | Required | Optional |
 |---|---|---|
 | all | | `timeout` (10 s, at most 15, for each call) |
-| `fcm` | `service_account` (Google's JSON file: its text, or read: `project_id`, `client_email`, `private_key`) | `on_invalid_token` |
-| `apns` | `key_id`, `team_id`, `p8` (the key file's text), `topic` (the app's bundle ID) | `environment` (`production`, or `sandbox`), `on_invalid_token` |
 | every email | `from_email` | `from_name`, `reply_to` |
 | `sendgrid` | `api_key` | `region` (`global`, or `eu`) |
 | `brevo` | `api_key` | |
@@ -3190,6 +3191,8 @@ A message never holds an option's value.
 | `infobip` | `api_key`, `sender`, `base_url` (the account's own) | |
 | `africas_talking` | `api_key`, `username` | `sender` |
 | `twilio` | `account_sid`; `auth_token`, or `api_key` and `api_key_secret`; `sender` or `messaging_service_sid` (one of the two) | |
+| `fcm` | `service_account` (Google's JSON file: its text, or read: `project_id`, `client_email`, `private_key`) | `on_invalid_token` |
+| `apns` | `key_id`, `team_id`, `p8` (the key file's text), `topic` (the app's bundle ID) | `environment` (`production`, or `sandbox`), `on_invalid_token` |
 
 - `base_url` is `https` with a host and nothing else; without `https://` in front it is added. `http` only for `localhost`, `127.0.0.1` and `[::1]`.
 - `ses` without `credentials` finds them where the process runs, as the AWS key vault does (`signing/SPEC.md`, "Key vaults").
