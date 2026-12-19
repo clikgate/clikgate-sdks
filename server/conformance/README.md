@@ -24,6 +24,9 @@ conformance/
   vectors/message-fill-cases.json      messages.fill() cases, the same file the backend runs; build-cases.mjs makes a case of each
   vectors/message-content-cases.json   the text rules on a send request's content (SPEC section 40.9); each SDK's unit tests read it
   vectors/message-link-rules-cases.json  the `link_rules` a server declares, by its signing settings (SPEC section 40.6); the same
+  vectors/message-connector-cases.json  the provider connectors: options, requests, answers and outcomes (SPEC section 41;
+                                       tools/build-connector-cases.mjs [--check]); run by the unit tests of each SDK that has them
+  mock-server/smtp.mjs                 the stand-in mail server of the `smtp` cases
   vectors/signing/*.json               message signing: canonical JSON, keys, signatures, documents, the fixed tables of
                                        the text rules (fold.json, data.json), rules, a generated corpus with a case at
                                        every edge of the rules (corpus.json), requests, the check in the app,

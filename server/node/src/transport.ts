@@ -128,8 +128,8 @@ function proxyAuth(proxy: URL): Record<string, string> {
   return { 'proxy-authorization': `Basic ${Buffer.from(cred).toString('base64')}` };
 }
 
-/** Open a CONNECT tunnel through the proxy and return a TLS socket to the target. */
-function tunnel(proxy: URL, target: URL, timeoutMs: number): Promise<tls.TLSSocket> {
+/** @internal Open a CONNECT tunnel through the proxy and return a TLS socket to the target. */
+export function tunnel(proxy: URL, target: URL, timeoutMs: number): Promise<tls.TLSSocket> {
   return new Promise((resolve, reject) => {
     const port = Number(target.port || 443);
     const connectReq = (proxy.protocol === 'https:' ? https : http).request({
