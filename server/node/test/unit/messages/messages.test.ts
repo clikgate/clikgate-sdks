@@ -89,6 +89,14 @@ async function until(what: () => boolean, ms = 3000): Promise<void> {
   }
 }
 
+/** The JSON of a webhook answer without its `attempt_id`, which every one has. */
+function answered(text: string): Record<string, unknown> {
+  const { attempt_id, ...rest } = JSON.parse(text) as Record<string, unknown>;
+  if ('status' in rest) assert.match(attempt_id as string, /^[0-9a-f]{32}$/);
+  else assert.equal(attempt_id, undefined);
+  return rest;
+}
+
 function client(fetchLike: FetchLike, extra: ClikgateOptions = {}): Clikgate {
   return new Clikgate({ apiKey: API_KEY, httpClient: fetchLike, privateMode: false, shutdownHooks: false, logger: memoryLogger(), ...extra });
 }
@@ -268,7 +276,7 @@ test('the functions may throw or be slow: fixed words go out, and no message of 
   });
   clikgate.messages.onSend('sms', () => wait(120));
   await clikgate.messages.pollOnce();
-  assert.deepEqual(api.of('/result')[0]?.body, { lease_id: 'lease_1', status: 'failed', code: 'internal' });
+  assert.deepEqual(api.of('/result')[0]?.body, { lease_id: 'lease_1', status: 'failed', code: 'internal', attempt_id: api.of('/start')[0]?.body.attempt_id });
   assert.deepEqual(codes(logger), ['messages_on', 'messages_values_failed', 'messages_send_failed']);
   const shown = JSON.stringify(logger.lines);
   assert.ok(shown.includes('MailerError') && shown.includes('40 ms') && shown.includes('srq_a'));
@@ -283,7 +291,7 @@ test('an outcome is sent as a known word and code, and nothing else an object ho
   for (const [i, value] of given.entries()) {
     clikgate.messages.onSend('sms', () => value);
     const answer = await clikgate.messages.handleEvent({ type: 'send_request.created', data: { object: { ...sms(`srq_${i}`), lease_id: 'lease_1' } } });
-    assert.deepEqual(JSON.parse(answer.body), expected[i]);
+    assert.deepEqual(answered(answer.body), expected[i]);
   }
   await assert.rejects(clikgate.messages.result('srq_1', 'lease_1', { status: 'toString' } as never), (error: unknown) => error instanceof ClikgateError && error.code === 'invalid_code');
 });
@@ -350,7 +358,9 @@ test('an answer later than 8 seconds is also sent through the API', async () => 
   clikgate.messages.onSend('sms', () => void (now += 8001));
   const answer = await clikgate.messages.handleEvent({ type: 'send_request.created', data: { object: { ...sms('srq_a'), lease_id: 'lease_1' } } });
   assert.equal(answer.status, 200);
-  assert.deepEqual(api.of('/srq_a/result').map((item) => item.body), [{ lease_id: 'lease_1', status: 'accepted' }]);
+  const attempt_id = api.of('/srq_a/start')[0]?.body.attempt_id;
+  assert.deepEqual(api.of('/srq_a/result').map((item) => item.body), [{ lease_id: 'lease_1', status: 'accepted', attempt_id }]);
+  assert.deepEqual(JSON.parse(answer.body), { status: 'accepted', attempt_id });
   clikgate.messages.onSend('sms', () => undefined);
   await clikgate.messages.handleEvent({ type: 'send_request.created', data: { object: { ...sms('srq_b'), lease_id: 'lease_1' } } });
   assert.equal(api.of('/srq_b/result').length, 0);
@@ -378,7 +388,7 @@ test('the route on Express, node:http and Fetch', async () => {
       change(item);
       const response = await fetch(`${base}${path}`, { method: 'POST', ...item });
       const text = await response.text();
-      return { status: response.status, body: text === '' ? null : (JSON.parse(text) as { status?: string; error?: { code: string } }), cache: response.headers.get('cache-control') };
+      return { status: response.status, body: text === '' ? null : (answered(text) as { status?: string; error?: { code: string } }), cache: response.headers.get('cache-control') };
     };
     for (const path of ['/first', '/raw', '/text', '/node']) assert.deepEqual(await post(path), { status: 200, body: { status: 'accepted' }, cache: 'no-store' }, path);
     const parsed = await post('/parsed');
@@ -437,7 +447,7 @@ test('with message signing on, its text rules look at the content first', async 
     clikgate.messages.onSend('sms', () => undefined);
     const reply = await clikgate.messages.handleEvent({ type: 'send_request.created', data: { object: { ...sms('srq_a', { sms: { text } }), lease_id: 'lease_1' } } });
     await clikgate.close(100);
-    return { answer: JSON.parse(reply.body), asked };
+    return { answer: answered(reply.body), asked };
   };
   const web = { web: { domains: ['shop.example.com'] } };
   assert.deepEqual(await run(web, 'Hi {{first_name}}, see https://shop.example.com/a'), { answer: { status: 'accepted' }, asked: true });

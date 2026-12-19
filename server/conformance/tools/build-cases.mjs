@@ -5856,11 +5856,26 @@ const moreFill = (id, content, values, expected, { variables = [FIRST], style = 
 const AB = [serverVar('a', 'x'), serverVar('b', 'y')];
 const ABC = [...AB, serverVar('c', 'z')];
 const BAD_COM = { a: 'bad', b: '.com' };
+// Each pass finds one more link, from the last pair to the first: n passes that change something
+const chained = (n) => ({
+  content: [...Array.from({ length: n - 1 }, (_, i) => `{{v${i + 1}}}.{{v${i + 2}}}`), `x{{v${n}}}.com`].join(' '),
+  filled: [...Array.from({ length: n - 1 }, () => 'com.com'), 'xcom.com'].join(' '),
+  variables: Array.from({ length: n }, (_, i) => serverVar(`v${i + 1}`, 'com')),
+  values: Object.fromEntries(Array.from({ length: n }, (_, i) => [`v${i + 1}`, 'zq'])),
+});
+const CHAIN19 = chained(19);
+const CHAIN20 = chained(20);
+const ALT = (chain) => `<img alt="{{z}}"><p>{{c}}</p><p>${chain}</p><a href="{{unsubscribe_url}}">Stop</a>`;
+const ALT_VARS = [serverVar('z', 'friend'), clikgateVar('c', 'Spring', 'text', 'now'), UNSUB];
+const ALT_VALUES = { z: 'Ada', unsubscribe_url: 'https://shop.example/u' };
 const FILL_MORE = [
   moreFill('www_hidden_by_a_direction_mark', 'Hi {{first_name}}', { first_name: 'www\u202e.bad.example' }, 'Hi there'),
   moreFill('scheme_hidden_by_a_control', 'Hi {{first_name}}', { first_name: 'https:\u0000//bad.example' }, 'Hi there'),
   moreFill('link_hidden_by_a_direction_mark_in_a_line', 'Hi {{first_name}}', { first_name: 'https:/\u2066/bad.example' }, 'Hi there', { format: 'line' }),
   moreFill('link_hidden_by_a_control_in_html', '<p>{{first_name}}</p>', { first_name: 'ww\u0007w.bad.example' }, '<p>there</p>', { format: 'html' }),
+  moreFill('nineteen_passes_in_html', ALT(CHAIN19.content), { ...ALT_VALUES, ...CHAIN19.values }, `<img alt="Ada"><p>Spring</p><p>${CHAIN19.filled}</p><a href="https://shop.example/u">Stop</a>`, { variables: [...ALT_VARS, ...CHAIN19.variables], format: 'html' }),
+  moreFill('twenty_passes_in_html', ALT(CHAIN20.content), { ...ALT_VALUES, ...CHAIN20.values }, `<img alt="friend"><p>now</p><p>${CHAIN20.filled}</p><a href="https://shop.example/u">Stop</a>`, { variables: [...ALT_VARS, ...CHAIN20.variables], format: 'html' }),
+  moreFill('twenty_passes_without_a_fallback', `{{z}} ${CHAIN20.content}`, { z: 'Ada', ...CHAIN20.values }, ['z'], { variables: [serverVar('z'), ...CHAIN20.variables] }),
   moreFill('www_without_a_dot_is_text', '{{first_name}}', { first_name: 'www' }, 'www'),
   moreFill('inherited_members_are_not_values', '{{constructor}} {{toString}}', {}, ['constructor', 'toString'], { variables: [serverVar('constructor'), serverVar('toString')] }),
   moreFill('object_is_not_text', '{{first_name}}', { first_name: { a: 'b' } }, 'there'),
@@ -5986,12 +6001,17 @@ const declareRequest = (over = {}) => ({
 const leaseRequest = (channels = ['email']) => ({ method: 'POST', path: '/v1/send-requests/lease', json: { protocol: 1, worker_id: HEX32, wait_seconds: 25, max_requests: 5, channels } });
 // Made fresh for each handling of a request
 const ATTEMPT = { $regex: '^[0-9a-f]{32}$' };
-/** `start` as Clikgate answers it, by lease and attempt_id */
+const C3 = 'c3'.repeat(16);
+/** `start` and `result` as Clikgate answers them, by lease and attempt_id */
 const REAL_START = { action: 'start' };
 const startRequest = (id = SRQ, lease_id = LEASE) => ({ method: 'POST', path: `/v1/send-requests/${id}/start`, json: { lease_id, attempt_id: ATTEMPT } });
 const sameStart = (as) => ({ ...startRequest(), attempt_id_same_as: as });
 const otherStart = (than, ...of) => ({ ...startRequest(...of), attempt_id_differs_from: than });
-const resultRequest = (outcome, id = SRQ, lease_id = LEASE) => ({ method: 'POST', path: `/v1/send-requests/${id}/result`, json: { lease_id, ...outcome } });
+const REAL_RESULT = { action: 'result' };
+/** A result of the SDK's own: always with the attempt_id of its handling */
+const resultRequest = (outcome, id = SRQ, lease_id = LEASE) => ({ method: 'POST', path: `/v1/send-requests/${id}/result`, json: { lease_id, attempt_id: ATTEMPT, ...outcome } });
+const resultOf = (start, ...of) => ({ ...resultRequest(...of), attempt_id_same_as: start });
+const handResult = (outcome, attempt_id) => ({ ...resultRequest(outcome), json: { lease_id: LEASE, ...(attempt_id === undefined ? {} : { attempt_id }), ...outcome } });
 const VALUES = { return: { first_name: 'Ada <b>', unsubscribe_url: STOP } };
 const sentBase = { id: SRQ, channel: 'email', customer_id: MSG_PERSON, livemode: false, flow_id: MSG_FLW, step_id: MSG_STP, purpose: 'marketing', expires_at: '2026-10-27T11:59:00Z', contact: ADDRESS };
 const SENT_EMAIL = {
@@ -6020,20 +6040,22 @@ const turn = (id, description, { app = EMAIL_APP, request = sendRequest(), then 
   steps: [{ call: 'messages.poll', args: app, expect: { result: { sent, values_calls: asked }, exact: true } }],
   expect: { requests: [declareRequest({ channels: app.channels }), leaseRequest(app.channels), ...requests], warnings, logs_exclude: PRIVATE, ...more },
 });
-const sentOnce = (outcome, sentStatus = outcome.status) => ({ then: [STARTED, answered(sentStatus)], requests: [startRequest(), resultRequest(outcome)], sent: [SENT_EMAIL] });
+const sentOnce = (outcome, sentStatus = outcome.status) => ({ then: [STARTED, answered(sentStatus)], requests: [startRequest(), resultOf(2, outcome)], sent: [SENT_EMAIL] });
 const notStarted = (outcome) => ({ then: [answered(outcome.status)], requests: [resultRequest(outcome)] });
 
 const sendEvent = (object, over = {}) => JSON.stringify({ id: 'evt_01JCK8Z9V7Q4M2N6P8R0S2T4EV', object: 'event', type: 'send_request.created', api_version: '2026-10-01', created_at: '2026-10-26T12:00:00Z', organization_id: 'org_01JCK8Z9V7Q4M2N6P8R0S2T4OR', livemode: false, data: { object, previous_attributes: null }, ...over });
 const delivery = (raw_body, app = EMAIL_APP, over = {}) => ({ ...app, headers: { 'Clikgate-Signature': hdr(NOW_S, sig(SECRET, NOW_S, raw_body)) }, raw_body, secret: SECRET, ...over });
-const hook = (id, description, args, result, { responses = [], requests = [], warnings = [], sent = [], asked = [] } = {}) => ({
+const hook = (id, description, args, result, { client, responses = [], requests = [], warnings = [], sent = [], asked = [] } = {}) => ({
   id: `messages.webhook.${id}`,
   description,
+  ...(client ? { client } : {}),
   responses,
   steps: [{ call: 'messages.webhook', args, expect: { result: { ...result, sent, values_calls: asked }, exact: true } }],
   expect: { requests, warnings, logs_exclude: [...PRIVATE, SECRET] },
 });
 const EVENT = sendEvent({ ...sendRequest(), lease_id: LEASE });
 const hookError = (code) => ({ error: { code, message: { $any: true } } });
+const NOW_AT = '2026-10-26T12:00:00Z';
 const OPT_OUT = { method: 'POST', path: '/v1/message-opt-outs' };
 const refusedItem = (code) => ok({ accepted: 0, rejected: [{ index: 0, code }] });
 
@@ -6071,10 +6093,10 @@ add('messages', 'Messages the business server sends: fill, variables, opt-outs, 
   // Opt-outs
   {
     id: 'messages.opt_out',
-    description: 'opt_out sends one item, the customer ID in the body only',
+    description: 'opt_out sends one item, the customer ID in the body only, with the time it was called',
     responses: [ok({ accepted: 1, rejected: [] })],
     steps: [{ call: 'messages.opt_out', args: { customer_id: MSG_PERSON, channel: 'sms' }, expect: { result: null } }],
-    expect: { requests: [{ ...OPT_OUT, query: {}, json: { opt_outs: [{ customer_id: MSG_PERSON, channel: 'sms', opted_out: true }] } }], logs_exclude: PRIVATE },
+    expect: { requests: [{ ...OPT_OUT, query: {}, json: { opt_outs: [{ customer_id: MSG_PERSON, channel: 'sms', opted_out: true, at: NOW_AT }] } }], logs_exclude: PRIVATE },
   },
   {
     id: 'messages.opt_out.at',
@@ -6085,10 +6107,27 @@ add('messages', 'Messages the business server sends: fill, variables, opt-outs, 
   },
   {
     id: 'messages.opt_in',
-    description: 'opt_in sends opted_out false',
+    description: 'opt_in sends opted_out false, with the time it was called',
     responses: [ok({ accepted: 1, rejected: [] })],
     steps: [{ call: 'messages.opt_in', args: { customer_id: MSG_PERSON, channel: 'push' }, expect: { result: null } }],
-    expect: { requests: [{ ...OPT_OUT, json: { opt_outs: [{ customer_id: MSG_PERSON, channel: 'push', opted_out: false }] } }] },
+    expect: { requests: [{ ...OPT_OUT, json: { opt_outs: [{ customer_id: MSG_PERSON, channel: 'push', opted_out: false, at: NOW_AT }] } }] },
+  },
+  {
+    id: 'messages.opt_out.tried_again',
+    description: 'The time of an opt-out is taken once, before the first try; another call has a time of its own',
+    responses: [err(503, 'server', 'unavailable', 'x'), ok({ accepted: 1, rejected: [] }), ok({ accepted: 1, rejected: [] })],
+    steps: [
+      { call: 'messages.opt_out', args: { customer_id: MSG_PERSON, channel: 'sms' }, expect: { result: null } },
+      { call: 'advance_clock', args: { ms: 61_500 } },
+      { call: 'messages.opt_in', args: { customer_id: MSG_PERSON, channel: 'sms' }, expect: { result: null } },
+    ],
+    expect: {
+      requests: [
+        { ...OPT_OUT, json: { opt_outs: [{ customer_id: MSG_PERSON, channel: 'sms', opted_out: true, at: NOW_AT }] } },
+        { ...OPT_OUT, json: { opt_outs: [{ customer_id: MSG_PERSON, channel: 'sms', opted_out: true, at: NOW_AT }] }, idempotency_key_same_as: 0 },
+        { ...OPT_OUT, json: { opt_outs: [{ customer_id: MSG_PERSON, channel: 'sms', opted_out: false, at: { $regex: '^2026-10-26T12:01:0[0-9]' } }] } },
+      ],
+    },
   },
   {
     id: 'messages.opt_out.refused',
@@ -6115,16 +6154,17 @@ add('messages', 'Messages the business server sends: fill, variables, opt-outs, 
       { call: 'messages.get_opt_outs', args: { customer_id: '' }, expect: { error: { class: 'InvalidRequestError', code: 'invalid_argument', param: 'customer_id' } } },
       { call: 'messages.report_delivery', args: { reports: [] }, expect: { error: { class: 'InvalidRequestError', code: 'batch_empty' } } },
       { call: 'messages.start', args: { id: '', lease_id: LEASE }, expect: { error: { class: 'InvalidRequestError', code: 'invalid_argument', param: 'id' } } },
+      { call: 'messages.result', args: { id: SRQ, lease_id: LEASE, status: 'accepted', attempt_id: 'C3'.repeat(16) }, expect: { error: { class: 'InvalidRequestError', code: 'invalid_argument', param: 'attempt_id', http_status: null } } },
       { call: 'messages.result', args: { id: SRQ, lease_id: LEASE, status: 'failed', code: 'secret detail' }, expect: { error: { class: 'InvalidRequestError', code: 'invalid_code', param: 'code', message_excludes: ['secret detail'] } } },
     ],
     expect: { requests: [] },
   },
   {
     id: 'messages.report_opt_outs',
-    description: 'report_opt_outs sends the items and returns what was refused, by position; opted_out is true when not given',
+    description: 'report_opt_outs sends the items and returns what was refused, by position; opted_out is true and the time is now when not given',
     responses: [ok({ accepted: 1, rejected: [{ index: 1, code: 'invalid_time' }] })],
     steps: [{ call: 'messages.report_opt_outs', args: { opt_outs: [{ customer_id: MSG_PERSON, channel: 'sms' }, { customer_id: 'user_2', channel: 'email', opted_out: false, at: '2030-01-01T00:00:00Z' }] }, expect: { result: { accepted: 1, rejected: [{ index: 1, code: 'invalid_time' }] } } }],
-    expect: { requests: [{ ...OPT_OUT, json: { opt_outs: [{ customer_id: MSG_PERSON, channel: 'sms', opted_out: true }, { customer_id: 'user_2', channel: 'email', opted_out: false, at: '2030-01-01T00:00:00Z' }] } }] },
+    expect: { requests: [{ ...OPT_OUT, json: { opt_outs: [{ customer_id: MSG_PERSON, channel: 'sms', opted_out: true, at: NOW_AT }, { customer_id: 'user_2', channel: 'email', opted_out: false, at: '2030-01-01T00:00:00Z' }] } }] },
   },
   {
     id: 'messages.get_opt_outs',
@@ -6144,14 +6184,14 @@ add('messages', 'Messages the business server sends: fill, variables, opt-outs, 
   },
   {
     id: 'messages.start_and_result',
-    description: 'start and result by hand; a 409 is a ConflictError',
+    description: 'start and result by hand; start says which attempt_id it made, result sends one only when given; a 409 is a ConflictError',
     responses: [STARTED, answered('retry'), err(409, 'conflict', 'already_completed', 'This request has its result.')],
     steps: [
-      { call: 'messages.start', args: { id: SRQ, lease_id: LEASE }, expect: { result: { id: SRQ, status: 'started' } } },
-      { call: 'messages.result', args: { id: SRQ, lease_id: LEASE, status: 'retry', code: 'rate_limited', retry_after_seconds: 120 }, expect: { result: { id: SRQ, status: 'retry' } } },
+      { call: 'messages.start', args: { id: SRQ, lease_id: LEASE }, expect: { result: { id: SRQ, status: 'started', attempt_id: { $attempt_id_of: 0 } }, exact: true } },
+      { call: 'messages.result', args: { id: SRQ, lease_id: LEASE, status: 'retry', code: 'rate_limited', retry_after_seconds: 120, attempt_id: C3 }, expect: { result: { id: SRQ, status: 'retry' } } },
       { call: 'messages.result', args: { id: SRQ, lease_id: LEASE, status: 'accepted' }, expect: { error: { class: 'ConflictError', code: 'already_completed', http_status: 409 } } },
     ],
-    expect: { requests: [startRequest(), resultRequest({ status: 'retry', code: 'rate_limited', retry_after_seconds: 120 }), resultRequest({ status: 'accepted' })] },
+    expect: { requests: [startRequest(), handResult({ status: 'retry', code: 'rate_limited', retry_after_seconds: 120 }, C3), handResult({ status: 'accepted' })] },
   },
 
   {
@@ -6159,24 +6199,37 @@ add('messages', 'Messages the business server sends: fill, variables, opt-outs, 
     description: 'start by hand takes an attempt_id; without one it makes another for each call, which Clikgate refuses for a lease that is started',
     responses: [REAL_START, REAL_START, REAL_START],
     steps: [
-      { call: 'messages.start', args: { id: SRQ, lease_id: LEASE, attempt_id: 'c3'.repeat(16) }, expect: { result: { id: SRQ, status: 'started' } } },
-      { call: 'messages.start', args: { id: SRQ, lease_id: LEASE, attempt_id: 'c3'.repeat(16) }, expect: { result: { id: SRQ, status: 'started' } } },
+      { call: 'messages.start', args: { id: SRQ, lease_id: LEASE, attempt_id: C3 }, expect: { result: { id: SRQ, status: 'started' } } },
+      { call: 'messages.start', args: { id: SRQ, lease_id: LEASE, attempt_id: C3 }, expect: { result: { id: SRQ, status: 'started' } } },
       { call: 'messages.start', args: { id: SRQ, lease_id: LEASE }, expect: { error: { class: 'ConflictError', code: 'already_started', http_status: 409 } } },
       { call: 'messages.start', args: { id: SRQ, lease_id: LEASE, attempt_id: 'C3'.repeat(16) }, expect: { error: { class: 'InvalidRequestError', code: 'invalid_argument', param: 'attempt_id', http_status: null } } },
     ],
-    expect: { requests: [{ ...startRequest(), json: { lease_id: LEASE, attempt_id: 'c3'.repeat(16) } }, { ...startRequest(), json: { lease_id: LEASE, attempt_id: 'c3'.repeat(16) } }, otherStart(0)] },
+    expect: { requests: [{ ...startRequest(), json: { lease_id: LEASE, attempt_id: C3 } }, { ...startRequest(), json: { lease_id: LEASE, attempt_id: C3 } }, otherStart(0)] },
   },
   {
     id: 'messages.start.another_lease',
     description: 'A request that was started is refused to another lease, until its result is retry',
-    responses: [REAL_START, REAL_START, answered('retry'), REAL_START],
+    responses: [REAL_START, REAL_START, REAL_RESULT, REAL_START],
     steps: [
-      { call: 'messages.start', args: { id: SRQ, lease_id: LEASE, attempt_id: 'c3'.repeat(16) }, expect: { result: { id: SRQ, status: 'started' } } },
-      { call: 'messages.start', args: { id: SRQ, lease_id: LEASE2, attempt_id: 'c3'.repeat(16) }, expect: { error: { class: 'ConflictError', code: 'already_started', http_status: 409 } } },
-      { call: 'messages.result', args: { id: SRQ, lease_id: LEASE, status: 'retry', code: 'rate_limited' }, expect: { result: { id: SRQ, status: 'retry' } } },
+      { call: 'messages.start', args: { id: SRQ, lease_id: LEASE, attempt_id: C3 }, expect: { result: { id: SRQ, status: 'started' } } },
+      { call: 'messages.start', args: { id: SRQ, lease_id: LEASE2, attempt_id: C3 }, expect: { error: { class: 'ConflictError', code: 'already_started', http_status: 409 } } },
+      { call: 'messages.result', args: { id: SRQ, lease_id: LEASE, status: 'retry', code: 'rate_limited', attempt_id: C3 }, expect: { result: { id: SRQ, status: 'retry' } } },
       { call: 'messages.start', args: { id: SRQ, lease_id: LEASE2 }, expect: { result: { id: SRQ, status: 'started' } } },
     ],
-    expect: { requests: [{ ...startRequest(), json: { lease_id: LEASE, attempt_id: 'c3'.repeat(16) } }, { ...startRequest(SRQ, LEASE2), json: { lease_id: LEASE2, attempt_id: 'c3'.repeat(16) } }, resultRequest({ status: 'retry', code: 'rate_limited' }), startRequest(SRQ, LEASE2)] },
+    expect: { requests: [{ ...startRequest(), json: { lease_id: LEASE, attempt_id: C3 } }, { ...startRequest(SRQ, LEASE2), json: { lease_id: LEASE2, attempt_id: C3 } }, handResult({ status: 'retry', code: 'rate_limited' }, C3), startRequest(SRQ, LEASE2)] },
+  },
+  {
+    id: 'messages.result.attempt_id',
+    description: 'Only the attempt that started a request may give it back: a retry with another attempt_id, or none, is refused; a final result without one is taken',
+    responses: [REAL_START, REAL_RESULT, REAL_RESULT, REAL_RESULT, REAL_RESULT],
+    steps: [
+      { call: 'messages.start', args: { id: SRQ, lease_id: LEASE, attempt_id: C3 }, expect: { result: { id: SRQ, status: 'started', attempt_id: C3 }, exact: true } },
+      { call: 'messages.result', args: { id: SRQ, lease_id: LEASE, status: 'retry', code: 'internal', attempt_id: 'd4'.repeat(16) }, expect: { error: { class: 'ConflictError', code: 'already_started', http_status: 409 } } },
+      { call: 'messages.result', args: { id: SRQ, lease_id: LEASE, status: 'accepted', attempt_id: 'd4'.repeat(16) }, expect: { error: { class: 'ConflictError', code: 'already_started', http_status: 409 } } },
+      { call: 'messages.result', args: { id: SRQ, lease_id: LEASE, status: 'retry', code: 'internal' }, expect: { error: { class: 'ConflictError', code: 'already_started', http_status: 409 } } },
+      { call: 'messages.result', args: { id: SRQ, lease_id: LEASE, status: 'accepted' }, expect: { result: { id: SRQ, status: 'accepted' } } },
+    ],
+    expect: { requests: [{ ...startRequest(), json: { lease_id: LEASE, attempt_id: C3 } }, handResult({ status: 'retry', code: 'internal' }, 'd4'.repeat(16)), handResult({ status: 'accepted' }, 'd4'.repeat(16)), handResult({ status: 'retry', code: 'internal' }), handResult({ status: 'accepted' })] },
   },
 
   // Declaring
@@ -6309,8 +6362,8 @@ add('messages', 'Messages the business server sends: fill, variables, opt-outs, 
   turn('contact_failed', 'on_contact threw: nothing was sent, so retry', { ...notStarted({ status: 'retry', code: 'internal' }), app: { ...EMAIL_APP, contact: { throw: 'secret detail' } }, warnings: ['messages_contact_failed'] }),
   turn('start_refused', 'start answers 409: nothing is sent and nothing more is said', { then: [err(409, 'conflict', 'request_closed', 'Closed.')], requests: [startRequest()] }),
   turn('start_forbidden', 'start answers 403: nothing is sent', { then: [err(403, 'permission', 'flows_sending_off', 'Off.')], requests: [startRequest()] }),
-  turn('start_tried_again', 'A start whose answer was lost is called again with the same lease and attempt_id: Clikgate says yes again, and the message is sent once', { then: [{ ...REAL_START, lost: true }, REAL_START, answered('accepted')], requests: [startRequest(), sameStart(2), resultRequest({ status: 'accepted' })], sent: [SENT_EMAIL], more: { sleeps_ms: [250] } }),
-  turn('start_never_answers', 'start never answers: nothing is sent, and the request is given back', { client: { max_retries: 1 }, then: [err(503, 'server', 'unavailable', 'x'), err(503, 'server', 'unavailable', 'x'), answered('retry')], requests: [startRequest(), sameStart(2), resultRequest({ status: 'retry', code: 'internal' })], more: { sleeps_ms: [250] } }),
+  turn('start_tried_again', 'A start whose answer was lost is called again with the same lease and attempt_id: Clikgate says yes again, and the message is sent once', { then: [{ ...REAL_START, lost: true }, REAL_START, answered('accepted')], requests: [startRequest(), sameStart(2), resultOf(2, { status: 'accepted' })], sent: [SENT_EMAIL], more: { sleeps_ms: [250] } }),
+  turn('start_never_answers', 'start never answers: nothing is sent, and the request is given back', { client: { max_retries: 1 }, then: [err(503, 'server', 'unavailable', 'x'), err(503, 'server', 'unavailable', 'x'), answered('retry')], requests: [startRequest(), sameStart(2), resultOf(2, { status: 'retry', code: 'internal' })], more: { sleeps_ms: [250] } }),
   turn('send_outcome', 'The send function answers with an outcome; the wait is held to at least 30 seconds', { ...sentOnce({ status: 'retry', code: 'rate_limited', retry_after_seconds: 30 }), app: { ...EMAIL_APP, send: { outcome: { status: 'retry', code: 'rate_limited', retry_after_seconds: 5 } } } }),
   turn('send_outcome.longest_wait', 'and to at most 6 hours', { ...sentOnce({ status: 'retry', code: 'provider_unavailable', retry_after_seconds: 21600 }), app: { ...EMAIL_APP, send: { outcome: { status: 'retry', code: 'provider_unavailable', retry_after_seconds: 99999 } } } }),
   turn('send_outcome.opted_out', 'opted_out after start', { ...sentOnce({ status: 'skipped', code: 'opted_out' }), app: { ...EMAIL_APP, send: { outcome: { status: 'skipped', code: 'opted_out' } } } }),
@@ -6318,7 +6371,8 @@ add('messages', 'Messages the business server sends: fill, variables, opt-outs, 
   turn('send_threw', 'The send function threw: the provider may have the message, so failed and never retry; the thrown text is never logged', { ...sentOnce({ status: 'failed', code: 'internal' }), app: { ...EMAIL_APP, send: { throw: 'secret detail' } } }),
   turn('send_returned_false', 'The send function returned false, as many mail functions do when they could not send: failed, never accepted', { ...sentOnce({ status: 'failed', code: 'internal' }), languages: ['node', 'python', 'php'], app: { ...EMAIL_APP, send: { return: false } } }),
   ...[['true', true], ['zero', 0], ['answer', { status: 'queued', id: 'x1' }]].map(([id, value]) => turn(`send_returned.${id}`, `Any other value the send function returns (${id}) is accepted`, { ...sentOnce({ status: 'accepted' }), languages: ['node', 'python', 'php'], app: { ...EMAIL_APP, send: { return: value } } })),
-  turn('result_not_needed', 'A result that comes back 409 is no problem', { then: [STARTED, err(409, 'conflict', 'already_completed', 'x')], requests: [startRequest(), resultRequest({ status: 'accepted' })], sent: [SENT_EMAIL] }),
+  turn('result_not_needed', 'A result that comes back 409 is no problem', { then: [STARTED, err(409, 'conflict', 'already_completed', 'x')], requests: [startRequest(), resultOf(2, { status: 'accepted' })], sent: [SENT_EMAIL] }),
+  turn('result_refused', 'A result refused because another attempt has the request is final: one call, no warning', { then: [STARTED, err(409, 'conflict', 'already_started', 'x')], requests: [startRequest(), resultOf(2, { status: 'retry', code: 'rate_limited' })], sent: [SENT_EMAIL], app: { ...EMAIL_APP, send: { outcome: { status: 'retry', code: 'rate_limited' } } } }),
   turn('other_mode', "A request of the other mode than the key's is never sent", { ...notStarted({ status: 'failed', code: 'not_configured' }), request: sendRequest({ livemode: true }), asked: [] }),
   turn('expired', 'A request past its expires_at is left alone', { request: sendRequest({ expires_at: '2026-10-26T12:00:00Z' }), asked: [] }),
   turn('no_send_function', 'A request for a channel without a send function', { ...notStarted({ status: 'failed', code: 'not_configured' }), request: smsRequest(), asked: [] }),
@@ -6340,13 +6394,13 @@ add('messages', 'Messages the business server sends: fill, variables, opt-outs, 
     steps: [{ call: 'messages.poll', args: { channels: ['sms'] }, expect: { result: { sent: { $len: 2 }, values_calls: [] } } }],
     expect: {
       unordered: true,
-      requests: [declareRequest({ channels: ['sms'] }), leaseRequest(['sms']), startRequest(), startRequest(SRQ2, LEASE2), resultRequest({ status: 'accepted' }), resultRequest({ status: 'accepted' }, SRQ2, LEASE2)],
+      requests: [declareRequest({ channels: ['sms'] }), leaseRequest(['sms']), startRequest(), startRequest(SRQ2, LEASE2), resultOf(startRequest().path, { status: 'accepted' }), resultOf(startRequest(SRQ2).path, { status: 'accepted' }, SRQ2, LEASE2)],
     },
   },
   {
     id: 'messages.poll.once_per_process',
     description: 'A request that was started here is not sent again when it is offered again; one given back with retry is',
-    responses: [DECLARED, offered(smsRequest()), STARTED, answered('accepted'), offered(smsRequest()), offered(smsRequest({ id: SRQ2 })), STARTED, answered('retry'), offered(smsRequest({ id: SRQ2 })), STARTED, answered('accepted')],
+    responses: [DECLARED, offered(smsRequest()), STARTED, answered('accepted'), offered(smsRequest()), offered(smsRequest({ id: SRQ2 })), REAL_START, REAL_RESULT, offered(smsRequest({ id: SRQ2 })), REAL_START, REAL_RESULT],
     steps: [
       { call: 'messages.poll', args: { channels: ['sms'] }, expect: { result: { sent: { $len: 1 }, values_calls: [] } } },
       { call: 'messages.poll', args: { channels: ['sms'] }, expect: { result: { sent: [], values_calls: [] } } },
@@ -6355,19 +6409,20 @@ add('messages', 'Messages the business server sends: fill, variables, opt-outs, 
     ],
     expect: {
       requests: [
-        declareRequest({ channels: ['sms'] }), leaseRequest(['sms']), startRequest(), resultRequest({ status: 'accepted' }),
+        declareRequest({ channels: ['sms'] }), leaseRequest(['sms']), startRequest(), resultOf(2, { status: 'accepted' }),
         leaseRequest(['sms']),
-        leaseRequest(['sms']), startRequest(SRQ2), resultRequest({ status: 'retry', code: 'rate_limited' }, SRQ2),
-        leaseRequest(['sms']), otherStart(6, SRQ2), resultRequest({ status: 'accepted' }, SRQ2),
+        leaseRequest(['sms']), startRequest(SRQ2), resultOf(6, { status: 'retry', code: 'rate_limited' }, SRQ2),
+        leaseRequest(['sms']), otherStart(6, SRQ2), resultOf(9, { status: 'accepted' }, SRQ2),
       ],
     },
   },
 
   // The webhook route
-  hook('accepted', 'A signed delivery: start with its lease, the message, and the answer in the body', delivery(EVENT), { status: 200, body: { status: 'accepted' } }, { responses: [STARTED], requests: [startRequest()], sent: [SENT_EMAIL], asked: [ASKED] }),
-  hook('rotated_secret', 'Any of several secrets, while one is rotated', delivery(EVENT, EMAIL_APP, { secret: ['whsec_other', SECRET] }), { status: 200, body: { status: 'accepted' } }, { responses: [STARTED], requests: [startRequest()], sent: [SENT_EMAIL], asked: [ASKED] }),
-  hook('retry', 'A retry is answered with its wait', delivery(EVENT, { ...EMAIL_APP, send: { outcome: { status: 'retry', code: 'rate_limited', retry_after_seconds: 120 } } }), { status: 200, body: { status: 'retry', code: 'rate_limited', retry_after_seconds: 120 } }, { responses: [STARTED], requests: [startRequest()], sent: [SENT_EMAIL], asked: [ASKED] }),
-  hook('skipped', 'A skipped message is answered without start', delivery(EVENT, { ...EMAIL_APP, contact: { return: null } }), { status: 200, body: { status: 'skipped', code: 'no_contact' } }, { asked: [ASKED] }),
+  hook('accepted', 'A signed delivery: start with its lease, the message, and the answer in the body', delivery(EVENT), { status: 200, body: { status: 'accepted', attempt_id: { $attempt_id_of: 0 } } }, { responses: [STARTED], requests: [startRequest()], sent: [SENT_EMAIL], asked: [ASKED] }),
+  hook('rotated_secret', 'Any of several secrets, while one is rotated', delivery(EVENT, EMAIL_APP, { secret: ['whsec_other', SECRET] }), { status: 200, body: { status: 'accepted', attempt_id: { $attempt_id_of: 0 } } }, { responses: [STARTED], requests: [startRequest()], sent: [SENT_EMAIL], asked: [ASKED] }),
+  hook('retry', 'A retry is answered with its wait', delivery(EVENT, { ...EMAIL_APP, send: { outcome: { status: 'retry', code: 'rate_limited', retry_after_seconds: 120 } } }), { status: 200, body: { status: 'retry', code: 'rate_limited', retry_after_seconds: 120, attempt_id: { $attempt_id_of: 0 } } }, { responses: [STARTED], requests: [startRequest()], sent: [SENT_EMAIL], asked: [ASKED] }),
+  hook('skipped', 'A skipped message is answered without start', delivery(EVENT, { ...EMAIL_APP, contact: { return: null } }), { status: 200, body: { status: 'skipped', code: 'no_contact', attempt_id: ATTEMPT } }, { asked: [ASKED] }),
+  hook('start_never_answers', 'start never answers: a retry in the body, with the attempt_id that may have started it', delivery(EVENT), { status: 200, body: { status: 'retry', code: 'internal', attempt_id: { $attempt_id_of: 0 } } }, { client: { max_retries: 0 }, responses: [err(503, 'server', 'unavailable', 'x')], requests: [startRequest()], asked: [ASKED] }),
   hook('start_refused', 'start answers 409: an empty 202, so nothing is recorded as sent', delivery(EVENT), { status: 202, body: null }, { responses: [err(409, 'conflict', 'already_started', 'x')], requests: [startRequest()], asked: [ASKED] }),
   hook('start_forbidden', 'start answers 403: 503, so Clikgate tries again later', delivery(EVENT), { status: 503, body: hookError('start_refused') }, { responses: [err(403, 'permission', 'insufficient_scope', 'x')], requests: [startRequest()], asked: [ASKED] }),
   {
@@ -6375,7 +6430,7 @@ add('messages', 'Messages the business server sends: fill, variables, opt-outs, 
     description: 'The same delivery twice to one process: the second is stopped before start',
     responses: [REAL_START],
     steps: [
-      { call: 'messages.webhook', args: delivery(EVENT), expect: { result: { status: 200, body: { status: 'accepted' }, sent: { $len: 1 }, values_calls: { $len: 1 } } } },
+      { call: 'messages.webhook', args: delivery(EVENT), expect: { result: { status: 200, body: { status: 'accepted', attempt_id: { $attempt_id_of: 0 } }, sent: { $len: 1 }, values_calls: { $len: 1 } } } },
       { call: 'messages.webhook', args: delivery(EVENT), expect: { result: { status: 202, body: null, sent: [], values_calls: [] }, exact: true } },
     ],
     expect: { requests: [startRequest()] },
@@ -6385,7 +6440,7 @@ add('messages', 'Messages the business server sends: fill, variables, opt-outs, 
     description: 'The same delivery to two processes: each makes its own attempt_id, so Clikgate refuses the second start and the message is sent once',
     responses: [REAL_START, REAL_START],
     steps: [
-      { call: 'messages.webhook', args: delivery(EVENT), expect: { result: { status: 200, body: { status: 'accepted' }, sent: { $len: 1 }, values_calls: { $len: 1 } } } },
+      { call: 'messages.webhook', args: delivery(EVENT), expect: { result: { status: 200, body: { status: 'accepted', attempt_id: { $attempt_id_of: 0 } }, sent: { $len: 1 }, values_calls: { $len: 1 } } } },
       { call: 'new_process' },
       { call: 'messages.webhook', args: delivery(EVENT), expect: { result: { status: 202, body: null, sent: [], values_calls: [ASKED] }, exact: true } },
     ],
@@ -6395,7 +6450,7 @@ add('messages', 'Messages the business server sends: fill, variables, opt-outs, 
     id: 'messages.webhook.start_answer_lost',
     description: 'On the webhook route too, a start whose answer was lost is called again with the same attempt_id, and the message is sent once',
     responses: [{ ...REAL_START, lost: true }, REAL_START],
-    steps: [{ call: 'messages.webhook', args: delivery(EVENT), expect: { result: { status: 200, body: { status: 'accepted' }, sent: { $len: 1 }, values_calls: { $len: 1 } } } }],
+    steps: [{ call: 'messages.webhook', args: delivery(EVENT), expect: { result: { status: 200, body: { status: 'accepted', attempt_id: { $attempt_id_of: 0 } }, sent: { $len: 1 }, values_calls: { $len: 1 } } } }],
     expect: { requests: [startRequest(), sameStart(0)], sleeps_ms: [250] },
   },
   ...[

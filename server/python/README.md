@@ -838,6 +838,38 @@ async def lifespan(app):
     await clikgate.close()
 ```
 
+**Provider connectors** are ready-made send functions, so you don't write the call to your provider yourself:
+
+```python
+from clikgate import connectors
+clikgate.messages.on_send("email", connectors.sendgrid(api_key=os.environ["SENDGRID_API_KEY"], from_email="hello@shop.example", from_name="Shop"))
+clikgate.messages.on_send("sms", connectors.termii(api_key=os.environ["TERMII_API_KEY"], sender="Shop", base_url=os.environ["TERMII_BASE_URL"]))
+clikgate.messages.on_send("push", connectors.fcm(service_account=os.environ["FIREBASE_SERVICE_ACCOUNT"], on_invalid_token=lambda gone: delete_token(gone.token)))
+```
+
+| Channel | Connector | Options (`?`: can be left out) |
+|---|---|---|
+| Email | all four | `from_email`, `from_name?`, `reply_to?` |
+| | `sendgrid` | `api_key`, `region?` (`"eu"`) |
+| | `brevo` | `api_key` |
+| | `ses` | `region`, `credentials?` (default: those of the place your server runs in), `configuration_set?` |
+| | `smtp` | `host`, `port?`, `security?` (`"starttls"`, `"tls"`, `"none"`), `username?`, `password?` |
+| SMS | `termii` | `api_key`, `sender`, `base_url` (from your Termii dashboard), `channel?` (`"dnd"`) |
+| | `infobip` | `api_key`, `sender`, `base_url` |
+| | `africas_talking` | `api_key`, `username`, `sender?` |
+| | `twilio` | `account_sid`, `auth_token` (or `api_key` and `api_key_secret`), `sender` or `messaging_service_sid` |
+| Push | `fcm` | `service_account` (the JSON file), `on_invalid_token?` |
+| | `apns` | `key_id`, `team_id`, `p8`, `topic`, `environment?` (`"sandbox"`), `on_invalid_token?` |
+
+- Push needs `pip install "clikgate[push]"` (`cryptography`, and `h2` for Apple). The others need nothing more.
+- They need `on_contact`: one email address, one phone number **with its country code**, or one device token (or a list of up to 20).
+- Each takes `timeout` (10 seconds, at most 15). Wrong options raise `ConfigurationError` when the connector is made.
+- A message is handed over once. `retry` is only answered when it is certain that nothing was sent; a connection lost after that is `failed`, so nobody gets a message twice.
+- When a message isn't accepted, your log has one warning with the provider's status and code (`twilio: 400 21610`), never its text: that often repeats the recipient.
+- Push: your app finds the link to open in the data field `deep_link`, and the message's ID in `clikgate_message_id`.
+- Delivery news: point your provider's webhook at your own server and call `report_delivery`. SendGrid and SES return the message's ID as `clikgate_message_id`, Brevo as `X-Mailin-custom`, Infobip as `messageId`.
+- A connector is a plain function, so you can wrap it, and it works with `AsyncClikgate` too, on a thread of its own.
+
 **Serverless backends** use the webhook route instead. Add a webhook endpoint for `send_request.created` only, and put its secret in `CLIKGATE_WEBHOOK_SECRET` (or pass `secret=`). Call `clikgate.messages.declare()` once per deployment. Clikgate waits 10 seconds for the answer.
 
 ```python

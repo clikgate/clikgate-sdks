@@ -143,7 +143,9 @@ test("a connector's answer is one line of the log: its status and code, nobody's
   clikgate.messages.onSend('sms', makeTwilio({ accountSid: 'AC1', authToken: 'made-up', sender: 'Shop' }, { exchange: () => Promise.resolve(answer), now: Date.now }));
   const request = { id: 'srq_1', protocol: 1, livemode: false, channel: 'sms', customer_id: 'user_8841', expires_at: '2099-01-01T00:00:00Z', variable_style: '{{ }}', variables: [], sms: { text: 'Hi Ada' }, lease_id: 'lease_1' };
   const reply = await clikgate.messages.handleEvent({ type: 'send_request.created', data: { object: request } });
-  assert.deepEqual(JSON.parse(reply.body), { status: 'skipped', code: 'opted_out' });
+  const { attempt_id, ...said } = JSON.parse(reply.body) as Record<string, unknown>;
+  assert.match(attempt_id as string, /^[0-9a-f]{32}$/);
+  assert.deepEqual(said, { status: 'skipped', code: 'opted_out' });
   assert.deepEqual(lines.map((line) => line.code), ['messages_provider_answer']);
   assert.ok(lines[0]?.message.includes('twilio: 400 21610'));
   for (const personal of ['234803', 'user_8841', 'Ada', 'blocked', 'made-up']) assert.ok(!lines[0]?.message.includes(personal), personal);

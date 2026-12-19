@@ -133,7 +133,7 @@ export interface OptOutItem {
   channel: MessageChannel;
   /** Default true. */
   optedOut?: boolean | null;
-  /** When the person chose: a `Date` or an RFC 3339 string. Default: when Clikgate gets it. */
+  /** When the person chose: a `Date` or an RFC 3339 string. Default: now. */
   at?: Date | string | null;
 }
 
@@ -172,6 +172,12 @@ export interface SendServer {
 export interface SendRequestState {
   id: string;
   status: string;
+}
+
+/** The answer of `start()`. */
+export interface StartedRequest extends SendRequestState {
+  /** The attempt that has the message: give it to `result()`. */
+  attempt_id: string;
 }
 
 /** A variable of `fill()`. */

@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
-import json
 import threading
 import time
 from typing import Any, Awaitable, Callable, Dict, List
@@ -14,7 +13,7 @@ import pytest
 
 from clikgate import AsyncClikgate, ClikgateError, EmailMessage, SmsMessage, ValuesRequest, outcome
 
-from .helpers import NEVER, PERSONAL, SECRET, Api, Lines, event, leased, signed, sms, until_async
+from .helpers import NEVER, PERSONAL, SECRET, Api, Lines, answered, event, leased, signed, sms, until_async
 
 
 def run(body: Callable[[], Awaitable[None]]) -> None:
@@ -157,7 +156,7 @@ def test_functions_that_raise_or_are_slow() -> None:
             clikgate.messages.on_values(raises if i % 2 else slow)
             clikgate.messages.on_send("sms", send)
             answer = await clikgate.messages.handle_event(event(f"srq_{i}"))
-            assert json.loads(answer.body) == failed, send.__name__
+            assert answered(answer.body) == failed, send.__name__
         assert lines.codes == ["messages_values_failed", "messages_send_failed"] * 5
         assert len(ended) == 4
         for item in PERSONAL:
@@ -184,7 +183,7 @@ def test_plain_functions_run_on_a_thread_and_what_they_return_is_awaited() -> No
         clikgate.messages.on_values(values)
         clikgate.messages.on_send("sms", lambda message: later(message))  # noqa: PLW0108
         answer = await clikgate.messages.handle_event(event("srq_a"))
-        assert json.loads(answer.body) == {"status": "retry", "code": "rate_limited"}
+        assert answered(answer.body) == {"status": "retry", "code": "rate_limited"}
         assert names == ["clikgate-messages-call", "Hi Ada"]
         await clikgate.close(1)
 
@@ -239,7 +238,11 @@ def test_the_route_in_starlette(kind: str) -> None:
     body, headers = signed({**sms("srq_starlette"), "lease_id": "lease_1"})
     tc = TestClient(app)
     response = tc.post("/clikgate/messages", content=body, headers=headers)
-    assert (response.status_code, response.json(), response.headers["cache-control"]) == (200, {"status": "accepted"}, "no-store")
+    assert (response.status_code, answered(response.content), response.headers["cache-control"]) == (
+        200,
+        {"status": "accepted"},
+        "no-store",
+    )
     assert tc.post("/clikgate/messages", content=body, headers=headers).status_code == 202
     assert tc.post("/clikgate/messages", content=body + b" ", headers=headers).status_code == 401
     assert tc.post("/clikgate/messages", content=b"x" * 4_194_305, headers=headers).status_code == 413

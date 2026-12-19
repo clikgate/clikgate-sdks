@@ -571,7 +571,7 @@ def _messages_calls(client: Any, a: Dict[str, Any]) -> Dict[str, Any]:
         "messages.get_opt_outs": (m.get_opt_outs, (a.get("customer_id"),), {}, False),
         "messages.report_delivery": (m.report_delivery, (a.get("reports"),), {}, False),
         "messages.start": (m.start, (a.get("id"), a.get("lease_id"), a.get("attempt_id")), {}, False),
-        "messages.result": (m.result, (a.get("id"), a.get("lease_id"), outcome), {}, False),
+        "messages.result": (m.result, (a.get("id"), a.get("lease_id"), outcome, a.get("attempt_id")), {}, False),
     }
 
 

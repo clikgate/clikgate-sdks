@@ -107,10 +107,16 @@ class SendServer(TypedDict):
 
 
 class SendRequestState(TypedDict):
-    """The answer of ``start()`` and ``result()``."""
+    """The answer of ``result()``."""
 
     id: str
     status: str
+
+
+class StartedRequest(SendRequestState):
+    """The answer of ``start()``. ``attempt_id`` is the attempt that has the message: give it to ``result()``."""
+
+    attempt_id: str
 
 
 @dataclass(frozen=True)

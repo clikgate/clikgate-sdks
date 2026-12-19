@@ -124,6 +124,7 @@ export {
   type ReportResult,
   type SendServer,
   type SendRequestState,
+  type StartedRequest,
 } from './messages/index.js';
 export type { QrOptions, LinkIterator, Conversions, Links, Clicks } from './resources.js';
 export { REFERRER_IMPORT_BATCH } from './referrals.js';
