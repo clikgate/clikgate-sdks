@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"strings"
 	"sync"
@@ -545,5 +546,36 @@ func TestALeasePanicIsLoggedAsAnInternalErrorWithItsType(t *testing.T) {
 	}
 	if strings.Contains(text, "test_unreachable") || strings.Contains(text, "a bug in reading") {
 		t.Errorf("the panic was blamed on the network, or its value was logged")
+	}
+}
+
+// refuser tells refusals apart by itself.
+type refuser struct {
+	scriptedKind
+	refused []string
+}
+
+func (k *refuser) Refused(err *StatusError) {
+	k.mu.Lock()
+	k.refused = append(k.refused, err.Code)
+	k.mu.Unlock()
+	panic("a logger that panics")
+}
+
+func TestAKindThatLogsItsOwnRefusalsIsToldOfEachAndTheLoopSaysNothing(t *testing.T) {
+	kind := &refuser{scriptedKind: scriptedKind{name: "messages", script: []func() ([]Item, error){
+		fail(&StatusError{Status: 403, Code: "sending_off"}), fail(fmt.Errorf("a turn: %w", &StatusError{Status: 401, Code: "unauthorized"}))}}}
+	clock := &fakeClock{now: time.Unix(0, 0)}
+	var logs logBuffer
+	loop := New(Options{Logger: newLogger(&logs), Clock: clock, Random: func() float64 { return 0.5 }})
+	_ = loop.Register(kind)
+	runUntil(t, loop, clock, func() bool { return len(clock.waits()) >= 2 })
+	if waits := clock.waits(); waits[0] != time.Minute || waits[1] != time.Minute {
+		t.Errorf("waits = %v", waits)
+	}
+	kind.mu.Lock()
+	defer kind.mu.Unlock()
+	if strings.Join(kind.refused, ",") != "sending_off,unauthorized" || logs.String() != "" {
+		t.Errorf("told of %v, logged %q", kind.refused, logs.String())
 	}
 }

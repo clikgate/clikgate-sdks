@@ -11,9 +11,10 @@
 //   - Lease asks Clikgate for work of that kind (one call) and returns the leased requests;
 //   - Handle decides one leased request and sends its result.
 //
-// Message signing is the only kind today: the client makes one loop and signing joins it. Adding another kind is
-// one more Register call with a new Kind, next to signing's in the client: neither the loop nor the signing code
-// changes.
+// Message signing is one kind, the messages your own server sends are another. Kinds registered with one loop are
+// handled one request at a time. Kinds that must not wait for each other get a loop each: signing has one, messages
+// another, because a slow email provider must not hold up a signature (and messages hand their requests out at
+// once, see messages_connection.go in the client).
 //
 // The pacing rules belong to the loop, the same for every kind (they are those of the signing specification,
 // "The outgoing connection"):
@@ -123,6 +124,12 @@ type Kind interface {
 	Handle(ctx context.Context, item Item)
 	// Notices are the lines the loop logs about this kind's connection.
 	Notices() Notices
+}
+
+// Refuser is a Kind that tells Clikgate's refusals of the API key apart, and logs them itself instead of the loop.
+// Refused is called for every refused ask in a row, so it remembers what it already said.
+type Refuser interface {
+	Refused(err *StatusError)
 }
 
 // Clock tells the time and waits. The client's clock is one.
@@ -298,7 +305,11 @@ func (l *Loop) run(ctx, handling context.Context, kind Kind) {
 			wait = RefusedWait
 		case refused(err):
 			// Not counted as a failure: the API key is wrong, and asking more often won't fix it
-			if !refusedLogged {
+			if refuser, ok := kind.(Refuser); ok {
+				var status *StatusError
+				errors.As(err, &status)
+				l.tell(refuser, status)
+			} else if !refusedLogged {
 				notices := kind.Notices()
 				l.log(slog.LevelError, notices.Refused, notices.RefusedCode)
 				refusedLogged = true
@@ -374,6 +385,12 @@ func (l *Loop) ask(ctx context.Context, kind Kind) (items []Item, err error) {
 		}
 	}()
 	return kind.Lease(ctx)
+}
+
+// tell calls a kind's Refused; a panic there (a logger of the application's) must not end the program.
+func (l *Loop) tell(refuser Refuser, err *StatusError) {
+	defer func() { _ = recover() }()
+	refuser.Refused(err)
 }
 
 // log writes one line with its code. A logger handler of the application's that panics is ignored, so it can't

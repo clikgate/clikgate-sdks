@@ -17,7 +17,9 @@ import (
 	"github.com/clikgate/clikgate-go/api"
 	"github.com/clikgate/clikgate-go/internal/lease"
 	"github.com/clikgate/clikgate-go/internal/secret"
+	"github.com/clikgate/clikgate-go/internal/sendmsg"
 	"github.com/clikgate/clikgate-go/signing/internal/engine"
+	"github.com/clikgate/clikgate-go/signing/internal/msgrules"
 	"github.com/clikgate/clikgate-go/signing/internal/sigcore"
 	"github.com/clikgate/clikgate-go/signing/internal/transport"
 	"github.com/clikgate/clikgate-go/signing/internal/vault"
@@ -318,6 +320,18 @@ func (s *Signing) Status() *Status {
 	}
 	status := s.signer.Status()
 	return &status
+}
+
+// RefusedContent looks with the signing rules at the content of a message your own server is about to send
+// (client.Messages): "content_refused", "link_not_allowed", or "" when the rules have nothing against it, signing is
+// off, or its mode is automatic. Code outside this module can't make a content, so only the client calls it.
+//
+//	code := s.RefusedContent(request.Content())
+func (s *Signing) RefusedContent(content *sendmsg.Content) string {
+	if !s.on || s.signer.Rules().Mode == engine.ModeAutomatic {
+		return ""
+	}
+	return msgrules.Refused(s.signer.Rules(), content)
 }
 
 // Handler is the signing route, for backends that can't keep a connection open (serverless). Clikgate posts each
