@@ -7,6 +7,7 @@ import type { Core } from '../core.js';
 import { ClikgateError, ConfigurationError, InvalidRequestError, localError } from '../errors.js';
 import { encodePathSegment, requireId, type RequestOptions } from '../http.js';
 import { asObject, atIndex, timeWire } from '../installations.js';
+import type { DomainPattern } from '../signing/core/address.js';
 import type { RouteResponse } from '../signing/core/handler.js';
 import type { Rules } from '../signing/core/rules-file.js';
 import { VERSION } from '../version.js';
@@ -37,6 +38,7 @@ import type {
 
 const MAX_VARIABLES = 200;
 const MAX_ITEMS = 500;
+const MAX_LINK_RULES = 200;
 const MAX_NAME = 41;
 const MAX_DESCRIPTION = 120;
 /** The most a lease answer may hold, in bytes. */
@@ -54,6 +56,9 @@ function number(options: MessagesOptions, name: 'valuesTimeout' | 'sendTimeout' 
   if (typeof value !== 'number' || !(value > 0) || value > max || (whole && !Number.isInteger(value))) throw invalid(`messages.${name} must be ${whole ? `a whole number from 1 to ${max}` : `more than 0 and at most ${max}`}.`);
   return value;
 }
+
+/** Domains of the signing settings as they are written there, the first 200. */
+const patterns = (items: readonly DomainPattern[]): string[] => items.slice(0, MAX_LINK_RULES).map((item) => (item.subdomains ? `*.${item.host}` : item.host));
 
 const ATTEMPT_ID = /^[0-9a-f]{32}$/;
 const newAttemptId = (): string => randomBytes(16).toString('hex');
@@ -99,6 +104,7 @@ export class Messages {
   readonly #handler: RequestHandler;
   /** Everything that is being handled, whichever way it came in. */
   readonly #busy = new Set<Promise<unknown>>();
+  readonly #rules: () => Promise<Rules | null>;
   #workerId: string | null = null;
   #variables: Array<{ name: string; description?: string }> = [];
   #connection: MessagesConnection | null = null;
@@ -114,13 +120,14 @@ export class Messages {
     this.#style = style;
     this.#concurrency = number(given, 'concurrency', 5, 20, true);
     this.#core = core;
+    this.#rules = () => deps.rules();
     this.#handler = new RequestHandler({
       livemode: deps.livemode,
       clock: core.clock,
       logger: core.logger,
       valuesTimeoutMs: number(given, 'valuesTimeout', 2000, 30_000, false),
       sendTimeoutMs: number(given, 'sendTimeout', 60_000, 600_000, false),
-      rules: () => deps.rules(),
+      rules: this.#rules,
       start: async (id, leaseId) => {
         // One fresh attempt_id for this handling, and the same one in the retries of this call: a lease is started by one attempt only.
         // The answer's status is all that counts here, so a body nobody can read doesn't undo a start
@@ -273,7 +280,18 @@ export class Messages {
   }
 
   async #declare(workerId: string, requestOptions: RequestOptions, unref: boolean): Promise<SendServer> {
-    const body = { protocol: 1, worker_id: workerId, sdk: { name: 'node', version: VERSION }, variable_style: this.#style, channels: this.#channels(), variables: this.#variables };
+    // When the settings can't be read now, nothing is declared: half of a declaration would clear the other half
+    const rules = await this.#rules();
+    const body = {
+      protocol: 1,
+      worker_id: workerId,
+      sdk: { name: 'node', version: VERSION },
+      variable_style: this.#style,
+      channels: this.#channels(),
+      variables: this.#variables,
+      // The hosts this server sends links to, so that Clikgate refuses others when the flow is published
+      ...(rules === null ? {} : { link_rules: { domains: patterns(rules.web.domains), link_domains: patterns(rules.web.linkDomains) } }),
+    };
     const { data } = await this.#core.requester.request<SendServer>({ method: 'POST', path: '/v1/send-requests/server', body, ...requestOptions, ...(unref ? { unref: true } : {}) });
     const refused: unknown = data?.variables?.refused;
     if (Array.isArray(refused) && refused.length > 0) {

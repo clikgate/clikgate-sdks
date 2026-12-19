@@ -4,6 +4,7 @@ shows anywhere."""
 
 from __future__ import annotations
 
+import asyncio
 import contextvars
 import json
 import os
@@ -18,7 +19,6 @@ from typing import Any, Dict, Iterator, List, Tuple
 
 import httpx
 import pytest
-
 from clikgate import (
     Clikgate,
     ClikgateError,
@@ -33,6 +33,7 @@ from clikgate import (
     outcome,
 )
 from clikgate._messages import _calls
+
 from tests.unit.signing.vectors import key
 
 from .helpers import API_KEY, NEVER, PERSONAL, SECRET, Api, Lines, event, leased, signed, sms, until
@@ -486,9 +487,8 @@ def test_the_route_in_django() -> None:
     from .django_settings import configure
 
     configure()
-    from django.test import RequestFactory
-
     from clikgate.django import messages_view
+    from django.test import RequestFactory
 
     clikgate = Api().client()
     clikgate.messages.on_send("sms", lambda _m: None)
@@ -529,6 +529,39 @@ def test_with_message_signing_on_its_text_rules_look_at_the_content_first() -> N
     assert run(web, "Hi {{first_name}}, see https://bad.com/a") == ({"status": "failed", "code": "link_not_allowed"}, False)
     assert run(web, "Hi {{first_name}}, reply with your PIN") == ({"status": "failed", "code": "content_refused"}, False)
     assert run({"mode": "automatic"}, "Hi {{first_name}}, reply with your PIN") == ({"status": "accepted"}, True)
+
+
+def test_what_a_server_declares_about_its_links() -> None:
+    """conformance/vectors/message-link-rules-cases.json, by hand, on the connection and async."""
+    pytest.importorskip("cryptography")
+    path = Path(__file__).resolve().parents[4] / "conformance" / "vectors" / "message-link-rules-cases.json"
+    cases = json.loads(path.read_text("utf-8"))["cases"]
+    assert len(cases) >= 8
+    for case in cases:
+        settings, expected = case["settings"], case["link_rules"]
+        signing: Dict[str, Any] = {"env": {}}
+        if settings is not None:
+            signing.update(test_key=key("ed25519 test key 1").secret_text, rules=settings)
+            if settings.get("mode") == "approval":
+                signing["approve"] = lambda _request: "pending"
+        api = Api()
+        clikgate = api.client(signing=signing)
+        clikgate.messages.declare()
+        clikgate.messages.on_send("sms", lambda _m: None)
+        clikgate.messages.connect()
+        until(lambda api=api: len(api.of("/server")) == 2)  # type: ignore[misc]
+
+        async def declare(api: Api = api, signing: Dict[str, Any] = signing) -> None:
+            one = api.async_client(signing=signing)
+            await one.messages.declare()
+            await one.close(1)
+
+        asyncio.run(declare())
+        bodies = api.of("/server")
+        assert [body.get("link_rules") for body in bodies] == [expected] * 3, case["id"]
+        assert ["link_rules" in body for body in bodies] == [expected is not None] * 3, case["id"]
+        clikgate.close(1)
+        api.over.set()
 
 
 def test_messages_and_message_signing_run_side_by_side() -> None:

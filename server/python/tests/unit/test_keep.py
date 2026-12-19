@@ -8,7 +8,6 @@ from typing import Any, Dict, List, Tuple
 
 import httpx
 import pytest
-
 from clikgate import Clikgate, InvalidRequestError, PrivateModeFieldRejectedError, click_ids
 
 from .conftest import KEY, Recorder
@@ -204,11 +203,10 @@ def test_keep_flask() -> None:
 def test_keep_starlette_and_fastapi() -> None:
     pytest.importorskip("starlette")
     fastapi = pytest.importorskip("fastapi")
+    from clikgate.fastapi import keep_endpoint
     from fastapi.testclient import TestClient
     from starlette.applications import Starlette
     from starlette.routing import Route
-
-    from clikgate.fastapi import keep_endpoint
 
     api = fastapi.FastAPI()
     api.add_api_route("/cg/keep", keep_endpoint(days=90), methods=["POST", "GET"])
@@ -244,9 +242,8 @@ def test_keep_django() -> None:
     import django
 
     django.setup()
-    from django.test import RequestFactory
-
     from clikgate.django import keep_view
+    from django.test import RequestFactory
 
     view = keep_view(days=90)
     assert getattr(view, "csrf_exempt", False) is True

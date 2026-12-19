@@ -450,11 +450,10 @@ def test_the_signing_route_in_flask() -> None:
 def test_the_signing_route_in_starlette() -> None:
     pytest.importorskip("starlette")
     pytest.importorskip("httpx")
+    from clikgate.starlette import signing_endpoint
     from starlette.applications import Starlette
     from starlette.routing import Route
     from starlette.testclient import TestClient
-
-    from clikgate.starlette import signing_endpoint
 
     clikgate = client({"env": ENV, "request_key": REQUEST_KEY})
     app = Starlette(routes=[Route("/clikgate/sign", signing_endpoint(clikgate), methods=["POST"])])
@@ -480,9 +479,8 @@ def test_the_signing_route_in_django() -> None:
             CLIKGATE={"api_key": "cg_test_django000", "shutdown_hooks": False, "private_mode": False},
         )
         django.setup()
-    from django.test import RequestFactory
-
     from clikgate.django import signing_view
+    from django.test import RequestFactory
 
     clikgate = client({"env": ENV, "request_key": REQUEST_KEY})
     body = json.dumps(signing_request("sgr_django")).encode("utf-8")

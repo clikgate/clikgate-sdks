@@ -11,7 +11,6 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 import pytest
-
 from clikgate import Clikgate, FillVariable, InvalidRequestError, MissingVariablesError
 from clikgate._messages._content import refused_content
 from clikgate._messages._fill import fill
@@ -162,6 +161,27 @@ def test_the_errors_of_fill_hold_names_only() -> None:
         with pytest.raises(InvalidRequestError) as refused:
             fill(*args)
         assert (refused.value.code, refused.value.param) == ("invalid_argument", param)
+
+
+def test_looking_for_links_that_values_make_takes_a_long_content_in_reasonable_time() -> None:
+    names = [f"v{i}" for i in range(200)]
+    variables = [{"name": name, "fallback": "-"} for name in names]
+    every = [f"{{{{{name}}}}}" for name in names]
+
+    def timed(content: str, format: str, values: Dict[str, str]) -> str:
+        started = time.monotonic()
+        out = fill(content, values, variables, "{{ }}", format)
+        took = time.monotonic() - started
+        assert took < 10, f"took {took} s"
+        return out
+
+    values = {name: ".com" if i % 2 else "bad" for i, name in enumerate(names)}
+    assert timed("".join(every) * 40, "html", values) == "-" * 8000
+    pieces = " ".join(f"{every[i % 200]}{every[(i * 7 + 1) % 200]}/{i}" for i in range(20_000))
+    assert "bad.com" not in timed(pieces, "text", values)
+    timed("".join(every), "text", dict.fromkeys(names, "a.b@" * 250))
+    timed("<b {{v0}}" * 20_000, "html", values)
+    timed("\u3002".join(every), "text", dict.fromkeys(names, "\u05d0\u3002" * 500))
 
 
 def test_long_runs_of_spaces_take_no_time() -> None:

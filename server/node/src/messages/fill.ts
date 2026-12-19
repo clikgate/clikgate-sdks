@@ -1,6 +1,8 @@
 // Filling a message's variables (`messages.fill`). A pure function with one job that must not go wrong: a customer's
 // text stays text wherever it is put. No error here holds the content or a value.
 import { MissingVariablesError, localError } from '../errors.js';
+import { contactAllowances, contactDetails, prepareText } from '../signing/core/text.js';
+import { readHtml } from './html.js';
 import type { FillFormat, FillVariable, MessageValue, MessageValues, VariableStyle } from './types.js';
 
 const NAME = '[A-Za-z][A-Za-z0-9_]{0,39}';
@@ -15,13 +17,21 @@ const MAX_TEXT = 1000;
 const MAX_LINK = 2048;
 const LINK = /^https:\/\/[A-Za-z0-9](?:[A-Za-z0-9.-]{0,251}[A-Za-z0-9])?(?::[0-9]{1,5})?(?:[/?#][!-~]*)?$/;
 const LINK_REFUSED = /["'<>\\`{}|^]/;
-const HOLDS_LINK = /:\/\/|www\./i;
+const SCHEME_OR_WWW = /:\/\/|www\./i;
 
 /* eslint-disable no-control-regex */
 const DIRECTIONS = /[\u202a-\u202e\u2066-\u2069]/g;
 const CONTROLS = /[\u0000-\u001f\u007f-\u009f\u2028\u2029]+/g;
 const CONTROLS_BUT_TAB_AND_LF = /[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u2028\u2029]/g;
+// What stands around a variable's name while a content is judged. The content itself is rid of it first
+const MARK = '\u0001';
+const MARKS = /\u0001/g;
+const ASCII = /^[\u0000-\u007f]*$/;
 /* eslint-enable no-control-regex */
+
+/** What a reader sees between two spaces. */
+const PIECE = /[^ \t\r\n\u00a0\u2028\u2029]+/g;
+const NOTHING_ALLOWED = contactAllowances([], []);
 
 const own = (object: object, name: string): unknown => (Object.prototype.hasOwnProperty.call(object, name) ? (object as Record<string, unknown>)[name] : undefined);
 
@@ -67,10 +77,28 @@ function usable(value: unknown, kind: 'text' | 'link'): string | null {
   else return null;
   if (text === '') return null;
   if (kind === 'link') return text.length > MAX_LINK || !LINK.test(text) || LINK_REFUSED.test(text) ? null : text;
-  if (longerThan(text, MAX_TEXT) || HOLDS_LINK.test(text)) return null;
-  // What the cleaning takes away must not have hidden a link ("www", a direction mark, ".")
-  if (HOLDS_LINK.test(text.replace(DIRECTIONS, '').replace(CONTROLS, ''))) return null;
-  return written(text, 'line') === '' ? null : text;
+  return longerThan(text, MAX_TEXT) || holdsLink(text) || written(text, 'line') === '' ? null : text;
+}
+
+/** True when a mail or phone program would make a link of a part of it, also with look-alike letters or another full stop. */
+function hasWebAddress(text: string): boolean {
+  if (!text.includes('.') && ASCII.test(text)) return false;
+  // Only the text as it stands: not the orders a screen shows a right-to-left text in
+  const asItStands = { ...prepareText(text), orders: { fromLeft: [], fromRight: [] } };
+  return contactDetails(asItStands, NOTHING_ALLOWED).some((found) => found.kind === 'web_address');
+}
+
+/** A link, as it is or once what the cleaning takes away is gone ("www", a direction mark, "."). */
+function holdsLink(text: string): boolean {
+  if (SCHEME_OR_WWW.test(text) || SCHEME_OR_WWW.test(text.replace(DIRECTIONS, '').replace(CONTROLS, '')) || hasWebAddress(text)) return true;
+  const cleaned = written(text, 'text');
+  return cleaned !== text && hasWebAddress(cleaned);
+}
+
+/** What stands for a variable: its value, else its fallback (`given` is then false), else null. */
+interface Resolved {
+  text: string | null;
+  given: boolean;
 }
 
 /** @internal One set of variables and values, for one or several contents. Each value is read and judged once. */
@@ -78,7 +106,7 @@ export class Filler {
   readonly #pattern: RegExp;
   readonly #variables = new Map<string, { source: string; kind: 'text' | 'link'; fallback: string | null; value: unknown }>();
   readonly #values: object;
-  readonly #resolved = new Map<string, string | null>();
+  readonly #resolved = new Map<string, Resolved>();
   readonly #missing = new Set<string>();
 
   constructor(variables: readonly FillVariable[], values: MessageValues | null | undefined, style: VariableStyle) {
@@ -95,42 +123,102 @@ export class Filler {
     }
   }
 
-  #value(name: string): string | null {
+  #value(name: string): Resolved {
     const known = this.#resolved.get(name);
     if (known !== undefined) return known;
     const variable = this.#variables.get(name) as { source: string; kind: 'text' | 'link'; fallback: string | null; value: unknown };
     let given: unknown = variable.value;
     if (variable.source === 'server') given = this.#values instanceof Map ? (this.#values.get(name) as MessageValue) : own(this.#values, name);
-    const value = usable(given, variable.kind) ?? (variable.kind === 'link' ? null : variable.fallback);
-    this.#resolved.set(name, value);
-    return value;
+    const value = usable(given, variable.kind);
+    const resolved = value === null ? this.#fallback(name) : { text: value, given: true };
+    this.#resolved.set(name, resolved);
+    return resolved;
+  }
+
+  #fallback(name: string): Resolved {
+    const variable = this.#variables.get(name);
+    return { text: variable === undefined || variable.kind === 'link' ? null : variable.fallback, given: false };
   }
 
   /** The content with its variables filled. What is missing is noted, and left empty. */
   fill(content: string, format: FillFormat): string {
+    const refused = this.#madeLinks(content, format);
     // A function as the replacement: nothing in a value is read as a pattern, and nothing filled in is read again
-    return content.replace(this.#pattern, (whole, name: string) => (this.#variables.has(name) ? this.#put(name, format) : whole));
+    return content.replace(this.#pattern, (whole, name: string) => (this.#variables.has(name) ? this.#put(name, format, refused.has(name)) : whole));
+  }
+
+  /**
+   * The names whose values make a link in this content, together or with the text next to them: "bad" and ".com" in
+   * `{{a}}{{b}}`. Their fallbacks take their place in all of it.
+   */
+  #madeLinks(content: string, format: FillFormat): Set<string> {
+    const refused = new Set<string>();
+    const isGiven = (name: string): boolean => !refused.has(name) && this.#variables.get(name)?.kind === 'text' && this.#value(name).given;
+    let any = false;
+    let marked = content.replace(MARKS, '').replace(this.#pattern, (whole, name: string) => {
+      if (!this.#variables.has(name)) return whole;
+      any ||= isGiven(name);
+      return `${MARK}${name}${MARK}`;
+    });
+    if (!any) return refused;
+    // `alt` and `title` come first and are left out: each value was judged by itself
+    if (format === 'html') marked = readHtml(marked).texts.at(-1) ?? '';
+
+    // Text and names by turns: the names are the odd ones
+    const pieces = [...new Set(marked.match(PIECE) ?? [])].filter((piece) => piece.includes(MARK)).map((piece) => piece.split(MARK));
+    const holding = new Map<string, Set<number>>();
+    pieces.forEach((parts, at) => {
+      for (let i = 1; i < parts.length; i += 2) {
+        const name = parts[i] as string;
+        const places = holding.get(name);
+        if (places === undefined) holding.set(name, new Set([at]));
+        else places.add(at);
+      }
+    });
+    // In order, then again from the first, until nothing changes; a piece is read again only when a value in it changed
+    const due = pieces.map(() => true);
+    for (let changed = true; changed; ) {
+      changed = false;
+      for (const [at, parts] of pieces.entries()) {
+        if (due[at] !== true) continue;
+        due[at] = false;
+        const given = new Set(parts.filter((part, i) => i % 2 === 1 && isGiven(part)));
+        if (given.size === 0 || !holdsLink(parts.map((part, i) => (i % 2 === 0 ? part : this.#shown(part, refused.has(part)))).join(''))) continue;
+        for (const name of given) {
+          refused.add(name);
+          for (const place of holding.get(name) as Set<number>) due[place] = true;
+        }
+        changed = true;
+      }
+    }
+    return refused;
+  }
+
+  /** A variable as a reader sees it. */
+  #shown(name: string, refused: boolean): string {
+    if (this.#variables.get(name)?.kind === 'link') return 'https://';
+    return written((refused ? this.#fallback(name) : this.#value(name)).text ?? '', 'text');
   }
 
   /** Every variable by name, each as one line. */
   all(): Record<string, string> {
     const out = Object.create(null) as Record<string, string>;
-    for (const name of this.#variables.keys()) out[name] = this.#put(name, 'line');
+    for (const name of this.#variables.keys()) out[name] = this.value(name);
     return { ...out };
   }
 
   /** One variable, as one line. */
   value(name: string): string {
-    return this.#put(name, 'line');
+    return this.#put(name, 'line', false);
   }
 
-  #put(name: string, format: FillFormat): string {
-    const value = this.#value(name);
-    if (value === null) {
+  #put(name: string, format: FillFormat, refused: boolean): string {
+    const { text } = refused ? this.#fallback(name) : this.#value(name);
+    if (text === null) {
       this.#missing.add(name);
       return '';
     }
-    return written(value, format);
+    return written(text, format);
   }
 
   /** The names whose value is missing, in order of first use. */
