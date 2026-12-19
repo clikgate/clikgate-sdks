@@ -2795,9 +2795,11 @@ The client option `messages` (typed languages: an options type; Python and PHP: 
 | `messages.report_opt_outs([{customer_id, channel, opted_out?, at?}])` | The same for 1 to 500 items; returns `{accepted, rejected: [{index, code}]}` |
 | `messages.get_opt_outs(customer_id)` | `POST /v1/message-opt-outs/lookup`: `{object: "message_opt_out_status", email, sms, push}` |
 | `messages.report_delivery([{id, status, at?}])` | `POST /v1/send-requests/reports`: 1 to 500 of `sent`, `delivered`, `opened`, `clicked`, `bounced`, `failed`, `unsubscribed`; returns `{accepted, rejected}` |
-| `messages.start(id, lease_id, attempt_id?)`, `messages.result(id, lease_id, outcome)` | `POST /v1/send-requests/{id}/start` and `/result`, for an application that takes requests in without the SDK's handler. Without an `attempt_id`, `start` makes a fresh one (40.5) |
+| `messages.start(id, lease_id, attempt_id?)`, `messages.result(id, lease_id, outcome, attempt_id?)` | `POST /v1/send-requests/{id}/start` and `/result`, for an application that takes requests in without the SDK's handler. Without an `attempt_id`, `start` makes a fresh one (40.5). `start` returns the API's answer with the `attempt_id` it sent added: the application gives it to `result`, which sends it when given. Without it a `retry` is refused |
 
 - **Scope:** every call needs an API key with `messages:send`. The key's mode is the requests' mode: a test key gets Test requests only.
+- **`at` is always sent** with an opt-out or opt-in. When the application gives none, it is the SDK clock's time (section 4's format) at the moment the application calls, taken once, before the first try: every retry sends the same body,
+  and one that arrives late never counts as a newer choice than the one the person made in between. Items of one `report_opt_outs` call share that time. An `at` that is given is sent as it is.
 - **The customer ID is in a body only,** never in a path, a query or a log line.
 - **Private mode:** the local guard (section 12) doesn't apply here: an opt-out must always reach Clikgate, which keeps a keyed hash only.
 - **Local checks** (`InvalidRequestError`, `http_status` null, nothing is sent): an empty or non-text `customer_id`, `id` or
@@ -2916,7 +2918,9 @@ is put in**, for each content by itself:
 3. Look at each piece that has a `text` variable **with a value** in it, not its fallback. Put in every value and fallback, cleaned for `text` and not escaped, and
    `https://` for a variable of kind `link`. When the result holds a link, every `text` value in that piece counts as missing, **everywhere in this content**.
 4. The pieces are looked at in the order they first appear, and a value that counts as missing does so for the pieces after it. Then again from the first one, with the
-   fallbacks in place, until nothing changes. Then fill; a null fallback is `missing_variable` as ever.
+   fallbacks in place, until a pass changes nothing. Then fill; a null fallback is `missing_variable` as ever.
+5. **At most 20 passes.** A pass looks at every piece once. When the 20th still changed something, every `text` value in the content (one in an `alt` or `title` too) counts as missing and nothing more is looked
+   at: without the limit a long chain of variables takes time that grows with its square. The pass that finds nothing to change counts: 19 that change something are fine, 20 aren't.
 
 - Each content of a message is judged alone: a value refused in the `html` can stand in the `subject`. An entry of `template_data` is a content of one variable.
 - It is close to linear in the size of the filled text: a piece is read again only when a value in it changed, and a piece that comes twice is read once.
@@ -2986,6 +2990,19 @@ The first line that applies ends it. "Nothing" is no answer on the connection, a
   | another lease | `409 already_started` |
 
   The SDKs always send one. Only an application that calls the API itself can leave it out, and then nothing protects it from a webhook that arrives twice.
+- **Every answer of a handling has its `attempt_id`,** also one that never reached `start`: it is made when the handling begins, and goes into the `result` body and into the JSON of the webhook route. `retry` opens a
+  started request again, so a process that lost the race must not be able to open it for the one that won. What Clikgate answers to `result` while the request is started:
+
+  | Started with | `result` has | Answer |
+  |---|---|---|
+  | an `attempt_id` | the same one | taken |
+  | an `attempt_id` | another one | `409 already_started`, nothing changes |
+  | an `attempt_id` | none, `status` `retry` | `409 already_started`, nothing changes |
+  | an `attempt_id` | none, another `status` | taken |
+  | none | one | `409 already_started`, nothing changes |
+  | none | none | taken |
+
+  When the request isn't started, it is ignored. A 409 is final: the result is not sent again.
 - **A function that passed its time limit** can't always be stopped. Where a language leaves it running (a thread), what it returns later
   is not used, and with 50 of them still running the connection takes nothing new in until some end, with one error line, `messages_functions_hang`.
 - An application's exception is logged by its class name, never with its message or stack: either can hold an address.
@@ -3003,7 +3020,7 @@ POST /v1/send-requests/server   {"protocol":1,"worker_id":"<32 hex>","sdk":{"nam
 POST /v1/send-requests/lease    {"protocol":1,"worker_id":"<32 hex>","wait_seconds":25,"max_requests":5,"channels":["email","sms"]}
 → {"requests":[{"lease_id":"…","lease_seconds":60,"request":{…}}]}
 POST /v1/send-requests/{id}/start    {"lease_id":"…","attempt_id":"<32 hex>"}
-POST /v1/send-requests/{id}/result   {"lease_id":"…","status":"failed","code":"provider_rejected"}
+POST /v1/send-requests/{id}/result   {"lease_id":"…","attempt_id":"<the one of start>","status":"failed","code":"provider_rejected"}
 ```
 
 - **One turn:** declare when it is due (the first turn, after `set_variables` or `on_send`, and every 12 hours), wait until a place is free,
@@ -3011,7 +3028,7 @@ POST /v1/send-requests/{id}/result   {"lease_id":"…","status":"failed","code":
   another one, and a slow provider doesn't hold up the rest. `channels` are those with a send function, in the order `email`, `sms`, `push`.
 - **Declaring:** a network error, 401, 403, 429 or 5xx is a failed turn. Any other refusal is one warning (`messages_declare_failed`), and
   the next try is 12 hours later: a server whose variables aren't taken still sends. The API judges each variable by itself and never refuses the
-  call for one; what it didn't take is in the answer's `variables.refused`.
+  call for one; what it didn't take is in the answer's `variables.refused`. Names belong to the key's mode: a server that runs with a test and a live key has a client for each, and both declare.
 - **`link_rules`: exactly when 40.9 applies** (message signing on, mode not `automatic`), also with two empty lists; left out otherwise, which clears what an earlier
   declaration said. `domains` and `link_domains` are `web.domains` and `web.link_domains` of the settings, in their order, a wildcard as `*.host`, the first 200 of each.
   Clikgate then refuses at publish what this server would refuse to send. When the settings can't be read now, nothing is declared: on the
@@ -3020,7 +3037,7 @@ POST /v1/send-requests/{id}/result   {"lease_id":"…","status":"failed","code":
   It is read as in `signing/SPEC.md` section 14 (an unreadable answer is a failed poll; entries without a text `lease_id` are passed over).
 - **Pacing:** that of `signing/SPEC.md` section 14. A 403 with `flows_sending_off` is one line of its own, `messages_sending_off`, and is asked again once a minute.
 - A turn, and every wait between turns, MUST NOT keep a process alive. The calls that follow a lease (`start`, `result`) are ordinary calls.
-- **`result`** goes through section 6 (retries). `409` is not needed and logged at debug level; any other failure is one error line, `messages_result_failed`.
+- **`result`** goes through section 6 (retries). `409` is final: not needed, not repeated, and logged at debug level; any other failure is one error line, `messages_result_failed`.
 - **`close()`** stops asking, then waits for the requests in hand within its timeout, so that a message that was sent is also answered. The
   shutdown hooks (section 9.4) do the same within their 5 seconds.
 - **After a fork** (a pre-forking server) each child opens its own connection with a new `worker_id`.
@@ -3042,11 +3059,13 @@ webhook (section 14); `data.object` is the send request with `lease_id` added. T
 | the body isn't a JSON object | 400 `invalid_payload` |
 | another event type | 200, empty: nothing is done, one warning (`messages_other_event`). An endpoint that gets other events verifies them itself and calls `handle_event` for this type |
 | no text `lease_id`, or no object | 400 `invalid_payload` |
-| otherwise | 40.5: `200 {"status", "code"?, "retry_after_seconds"?}`, an empty `202`, or `503 start_refused` |
+| otherwise | 40.5: `200 {"status", "code"?, "retry_after_seconds"?, "attempt_id"}`, an empty `202`, or `503 start_refused` |
 
 - Errors are `{"error": {"code", "message"}}`. Every answer has `Cache-Control: no-store`. Nothing of the body is echoed or logged.
 - The method and header names are compared as on the signing route (`signing/SPEC.md` section 15), and an adapter whose framework
   has already parsed the body answers 400 `raw_body_required`.
+- **Never plain text.** To Clikgate a 202 says that the result comes later, whatever its body. Any other 2xx that is empty, or is JSON without a `status`, counts as sent. JSON with an unknown `status`, and a body that isn't JSON
+  (a sign-in page, "ok") or is longer than 16 KB, is `failed`, `internal` for a started request, and is tried again for another one. So an adapter answers with the status, headers and body above and nothing of its framework's.
 - **Clikgate waits 10 seconds.** An answer that took longer than 8 is also sent with `result`, so a message that was sent late is still recorded.
 - `handle_event` is for an event that was verified. It MUST NOT be given anything else.
 
@@ -3102,8 +3121,8 @@ Suite `messages`:
 | `messages.report_opt_outs` | `opt_outs` | `{accepted, rejected}` |
 | `messages.get_opt_outs` | `customer_id` | the status |
 | `messages.report_delivery` | `reports` | `{accepted, rejected}` |
-| `messages.start` | `id`, `lease_id`, `attempt_id?` | `{id, status}` |
-| `messages.result` | `id`, `lease_id`, `status`, `code?`, `retry_after_seconds?` | `{id, status}` |
+| `messages.start` | `id`, `lease_id`, `attempt_id?` | `{id, status, attempt_id}` |
+| `messages.result` | `id`, `lease_id`, `status`, `code?`, `retry_after_seconds?`, `attempt_id?` | `{id, status}` |
 | `messages.poll` | the application (below) | one turn of the connection, and its requests handled: `{"sent", "values_calls"}` |
 | `messages.webhook` | the application, `method?` (`POST`), `headers`, `raw_body`, `secret` (a text, a list or null) | `{"status", "body" (JSON, null when empty), "sent", "values_calls"}` |
 
