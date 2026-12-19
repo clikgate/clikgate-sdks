@@ -106,15 +106,18 @@ public class ClikgateMailSender implements SendFunction<EmailMessage> {
   /** The SMTP server's own answer that it didn't take the email, or null when there is none. */
   private static @Nullable SendOutcome refusal(Exception failure) {
     boolean permanent = false;
+    boolean signIn = false;
     boolean forNow = false;
     Exception next = failure;
     for (int i = 0; next != null && i < 20; i++) {
       int code = returnCode(next);
+      signIn |= code == 530 || code == 535; // it wants a sign-in, or another one
       permanent |= code >= 500 && code <= 599;
       forNow |= code >= 400 && code <= 499;
       next = next instanceof MessagingException ? ((MessagingException) next).getNextException() : null;
     }
     if (permanent == forNow) return null;
+    if (signIn) return SendOutcome.failed(SendOutcome.NOT_CONFIGURED);
     return permanent ? SendOutcome.failed(SendOutcome.PROVIDER_REJECTED) : SendOutcome.retry(SendOutcome.PROVIDER_UNAVAILABLE);
   }
 

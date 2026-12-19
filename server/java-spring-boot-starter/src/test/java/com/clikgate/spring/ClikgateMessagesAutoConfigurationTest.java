@@ -300,7 +300,7 @@ class ClikgateMessagesAutoConfigurationTest {
     String refused = "{\"status\":\"failed\",\"code\":\"provider_rejected\"}";
     String unknown = "{\"status\":\"failed\",\"code\":\"internal\"}";
     Object[][] cases = {
-      {"MAIL", "451 try later", again}, {"MAIL", "550 no", refused}, {"RCPT", "450 busy", again}, {"RCPT", "550 nobody here", refused}, {"DATA", "421 closing", again}, {"DATA", "554 no", refused},
+      {"MAIL", "451 try later", again}, {"MAIL", "550 no", refused}, {"MAIL", "530 5.7.0 sign in first", "{\"status\":\"failed\",\"code\":\"not_configured\"}"}, {"RCPT", "450 busy", again}, {"RCPT", "550 nobody here", refused}, {"DATA", "421 closing", again}, {"DATA", "554 no", refused},
       {".", "451 try later", again}, {".", "552 too big", refused}, {".", "drop", unknown}, {"RCPT", "drop", unknown}, {"QUIT", "drop", "{\"status\":\"accepted\"}"}, {"QUIT", "451 what", "{\"status\":\"accepted\"}"}
     };
     for (Object[] item : cases) {
