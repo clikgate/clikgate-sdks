@@ -56,6 +56,32 @@ return [
         'approve' => null,
     ],
 
+    // Messages your own server sends for your flows (https://clikgate.com/docs/sdks/php/laravel#messages-your-server-sends):
+    // run `php artisan clikgate:messages`, or add Route::clikgateMessages() on a serverless host. The API key needs the
+    // scope messages:send. Each class is invokable, one of yours, and made by the container.
+    'messages' => [
+        // The variables this server fills: names and what they are, never a value, e.g.
+        // ['first_name' => "The customer's first name"]
+        'variables' => [],
+        // Given a Clikgate\Messages\ValuesRequest (customerId, needed, channel); returns the values by name
+        'values' => null,
+        // Given a Clikgate\Messages\ContactRequest (customerId, channel); returns the address, number or token, or null
+        'contact' => null,
+        // The send function of each channel: 'email', 'sms', 'push'. Clikgate\Laravel\Messages\MailSender::class sends
+        // emails with Laravel's own Mail
+        'send' => [],
+        // The mailer MailSender uses; null: your default one
+        'mailer' => null,
+        // For Route::clikgateMessages(): the webhook endpoint's secret (several during a change, separated by commas)
+        'webhook_secret' => env('CLIKGATE_WEBHOOK_SECRET'),
+        // How variables are written in what this server gets: '{{ }}', '{ }', '*| |*' or '% %'
+        'variable_style' => '{{ }}',
+        // Seconds your functions may take, and how many messages one poll may bring (1 to 20)
+        'values_timeout' => 2,
+        'send_timeout' => 60,
+        'concurrency' => 5,
+    ],
+
     // The click-ID cookie written by the "clikgate" middleware and by Route::clikgateKeep('/cg/keep') (days: 1-400)
     'cookie' => [
         'persist' => true,

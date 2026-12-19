@@ -2,6 +2,14 @@
 
 All notable changes to this package. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the package uses [semantic versioning](https://semver.org/).
 
+## [2.6.0] - unreleased
+
+### Messages your server sends
+
+- **Added:** a flow's email, SMS or push step can ask your own server to send (see `clikgate/clikgate-php` 2.6.0). `clikgate.messages` in the config names your variables and your invokable classes: `values`, `contact` and `send` by channel. `Clikgate::messages()` has `optOut()`, `optIn()`, `getOptOuts()`, `reportOptOuts()`, `reportDelivery()`, `fill()` and the rest.
+- **Added:** `php artisan clikgate:messages {--once} {--wait=25}`, the worker, and `Route::clikgateMessages('/clikgate/messages')`, the webhook route for serverless hosts (secret: `CLIKGATE_WEBHOOK_SECRET`).
+- **Added:** `Clikgate\Laravel\Messages\MailSender`: sends the emails with Laravel's own Mail, through your default mailer or the one `clikgate.messages.mailer` names. Over SMTP an email is tried again only when it was certainly not taken; a connection lost on the way is `failed`.
+
 ## [2.5.0] - 2026-12-19
 
 ### Push sent by Clikgate

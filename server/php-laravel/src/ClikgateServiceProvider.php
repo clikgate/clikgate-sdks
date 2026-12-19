@@ -8,12 +8,15 @@ use Clikgate\ClickIds;
 use Clikgate\Clikgate as Client;
 use Clikgate\Installation;
 use Clikgate\Laravel\Console\RevokeSigningKey;
+use Clikgate\Laravel\Console\RunMessages;
 use Clikgate\Laravel\Console\RunSigner;
 use Clikgate\Laravel\Events\SigningDecided;
 use Clikgate\Laravel\Http\Controllers\KeepClickId;
 use Clikgate\Laravel\Http\Controllers\ReviewSigningRequest;
+use Clikgate\Laravel\Http\Controllers\SendMessage;
 use Clikgate\Laravel\Http\Controllers\SignRequest;
 use Clikgate\Laravel\Http\Middleware\CaptureClickId;
+use Clikgate\Laravel\Messages\Functions;
 use Clikgate\Signing\ApprovalRequest;
 use Clikgate\Signing\Signer;
 use Illuminate\Contracts\Foundation\Application;
@@ -27,6 +30,8 @@ use Illuminate\Support\ServiceProvider;
  * the `$request->clikgateClickId()` and `$request->clikgateInstallation()` macros and the `Route::clikgateKeep('/cg/keep')` route macro.
  * Message signing: the `Route::clikgateSigning('/clikgate/sign')` and `Route::clikgateSigningApprovals()` route
  * macros and the `clikgate:signer` and `clikgate:signing-revoke` commands.
+ * Messages your server sends: the functions of `clikgate.messages`, the `Route::clikgateMessages('/clikgate/messages')`
+ * route macro and the `clikgate:messages` command.
  */
 final class ClikgateServiceProvider extends ServiceProvider
 {
@@ -41,6 +46,8 @@ final class ClikgateServiceProvider extends ServiceProvider
     {
         $this->mergeConfigFrom(__DIR__ . '/../config/clikgate.php', 'clikgate');
         $this->app->singleton(Client::class, fn(Application $app): Client => new Client(self::clientOptions($this->config(), $app->bound('log') ? $app->make('log') : null, $app)));
+        // Sets the functions of clikgate.messages; what your own service provider sets afterwards wins
+        $this->app->afterResolving(Client::class, static fn(Client $client, Application $app) => $app->make(Functions::class)->register($client));
         $this->app->singleton(ClikgateManager::class, static fn(Application $app): ClikgateManager => new ClikgateManager($app));
         $this->app->alias(ClikgateManager::class, 'clikgate');
     }
@@ -72,8 +79,14 @@ final class ClikgateServiceProvider extends ServiceProvider
             /** @var Router $this */
             return $this->match(['GET', 'POST'], $uri, ReviewSigningRequest::class)->withoutMiddleware(ClikgateServiceProvider::CSRF_MIDDLEWARE);
         });
+        // Route::clikgateMessages('/clikgate/messages'): the webhook route for messages, for serverless backends. Every
+        // method reaches the handler (it answers 405 itself); CSRF is skipped because the webhook signature proves the sender.
+        Router::macro('clikgateMessages', function (string $uri = '/clikgate/messages'): \Illuminate\Routing\Route {
+            /** @var Router $this */
+            return $this->any($uri, SendMessage::class)->withoutMiddleware(ClikgateServiceProvider::CSRF_MIDDLEWARE);
+        });
         if ($this->app->runningInConsole()) {
-            $this->commands([RunSigner::class, RevokeSigningKey::class]);
+            $this->commands([RunSigner::class, RevokeSigningKey::class, RunMessages::class]);
         }
         Request::macro('clikgateClickId', function (): ?string {
             /** @var Request $this */
@@ -128,6 +141,13 @@ final class ClikgateServiceProvider extends ServiceProvider
             $options['logger'] = $logger;
         }
         $options['signing'] = self::signingOptions(\is_array($c['signing'] ?? null) ? $c['signing'] : [], $app);
+        $messages = \is_array($c['messages'] ?? null) ? $c['messages'] : [];
+        $options['messages'] = array_filter([
+            'variableStyle' => $messages['variable_style'] ?? null,
+            'valuesTimeout' => $messages['values_timeout'] ?? null,
+            'sendTimeout' => $messages['send_timeout'] ?? null,
+            'concurrency' => $messages['concurrency'] ?? null,
+        ], static fn(mixed $v): bool => null !== $v);
 
         return $options;
     }
