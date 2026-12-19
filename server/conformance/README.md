@@ -290,6 +290,7 @@ Inside expectations:
 - `{"$uuid4": true}`
 - `{"$one_of": [...]}`
 - `{"$len": n}`
+- `{"$attempt_id_of": n}`: in a step's `result`, the `attempt_id` that request `n` of the case had.
 
 Objects are subset-matched, except request `json`, which is exact. Arrays need the same length.
 
@@ -302,6 +303,7 @@ Objects are subset-matched, except request `json`, which is exact. Arrays need t
 - `{"status", "body_base64"}`
 - Any of the above plus `"delay_ms"`. The mock waits before answering; cases set `timeout_ms` below this to produce timeouts.
 - `{"action": "start", "lost"?: true}`: answers `/v1/send-requests/{id}/start` as Clikgate does. The first `attempt_id` of a lease has it and gets 200, also when it asks again; another one gets `409 already_started`; a missing one, or one that isn't 32 lower-case hex digits, 422. With `lost` the start counts, but the socket is destroyed instead of an answer.
+- `{"action": "result", "lost"?: true}`: answers `/v1/send-requests/{id}/result` as Clikgate does, after a `start` that was answered with the action above. Another `attempt_id` than that of the start, or a `retry` without one, gets `409 already_started`.
 - `{"action": "reset"}`: the socket is destroyed, which gives a network error.
 - Any of the above plus `"for": "/v1/…"`: it answers only a request to that path. For requests that run at the same time, together with `expect.unordered: true`, which compares the requests without their order.
 

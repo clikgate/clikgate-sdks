@@ -56,6 +56,22 @@ export function match(expected, actual, { exact = false, path = '$' } = {}) {
   return expected === actual ? [] : [`${path}: expected ${show(expected)}, got ${show(actual)}`];
 }
 
+function attempt(request) {
+  try {
+    return JSON.parse(request.body_text).attempt_id;
+  } catch {
+    return undefined;
+  }
+}
+
+/** Puts the `attempt_id` a recorded request had in the place of `{"$attempt_id_of": i}`. */
+function withAttempts(expected, recorded) {
+  if (Array.isArray(expected)) return expected.map((item) => withAttempts(item, recorded));
+  if (!isObject(expected)) return expected;
+  if ('$attempt_id_of' in expected) return (recorded[expected.$attempt_id_of] && attempt(recorded[expected.$attempt_id_of])) ?? `the attempt_id of request[${expected.$attempt_id_of}]`;
+  return Object.fromEntries(Object.entries(expected).map(([key, item]) => [key, withAttempts(item, recorded)]));
+}
+
 function checkDefaultHeaders(req, i, kase, language) {
   const f = [];
   const h = req.headers;
@@ -94,15 +110,9 @@ function checkRequest(exp, req, i, all) {
     const other = all[exp.idempotency_key_differs_from];
     if (other && other.headers['idempotency-key'] === req.headers['idempotency-key']) f.push(`${p}: Idempotency-Key must differ from request[${exp.idempotency_key_differs_from}]'s`);
   }
-  const attempt = (one) => {
-    try {
-      return JSON.parse(one.body_text).attempt_id;
-    } catch {
-      return undefined;
-    }
-  };
   if (exp.attempt_id_same_as !== undefined) {
-    const other = all[exp.attempt_id_same_as];
+    // A position, or the path of the request it belongs to when the order isn't fixed
+    const other = typeof exp.attempt_id_same_as === 'string' ? all.find((one) => one.path === exp.attempt_id_same_as) : all[exp.attempt_id_same_as];
     if (!other || attempt(other) === undefined || attempt(other) !== attempt(req)) f.push(`${p}: attempt_id must equal request[${exp.attempt_id_same_as}]'s (${show(other && attempt(other))}), got ${show(attempt(req))}`);
   }
   if (exp.attempt_id_differs_from !== undefined) {
@@ -163,7 +173,7 @@ export function judge(kase, recorded, outcome) {
       const e = step.expect || {};
       if (e.error) f.push(...checkError(e.error, got.error, `${p}.error`));
       else if (got.error) f.push(`${p}: unexpected error ${show(got.error)}`);
-      else if (e.result !== undefined) f.push(...match(e.result, got.result, { exact: !!e.exact, path: `${p}.result` }));
+      else if (e.result !== undefined) f.push(...match(withAttempts(e.result, recorded), got.result, { exact: !!e.exact, path: `${p}.result` }));
     });
   }
 

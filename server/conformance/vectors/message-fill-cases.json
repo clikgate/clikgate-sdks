@@ -1,5 +1,5 @@
 {
- "version": 2,
+ "version": 3,
  "cases": [
   {
    "id": "plain",
@@ -1629,6 +1629,315 @@
     "b": ".com"
    },
    "filled": "xy"
+  },
+  {
+   "id": "nineteen_passes",
+   "style": "{{ }}",
+   "format": "text",
+   "content": "{{z}} {{v1}}.{{v2}} {{v2}}.{{v3}} {{v3}}.{{v4}} {{v4}}.{{v5}} {{v5}}.{{v6}} {{v6}}.{{v7}} {{v7}}.{{v8}} {{v8}}.{{v9}} {{v9}}.{{v10}} {{v10}}.{{v11}} {{v11}}.{{v12}} {{v12}}.{{v13}} {{v13}}.{{v14}} {{v14}}.{{v15}} {{v15}}.{{v16}} {{v16}}.{{v17}} {{v17}}.{{v18}} {{v18}}.{{v19}} x{{v19}}.com",
+   "variables": [
+    {
+     "name": "z",
+     "source": "server",
+     "kind": "text",
+     "fallback": "friend"
+    },
+    {
+     "name": "v1",
+     "source": "server",
+     "kind": "text",
+     "fallback": "com"
+    },
+    {
+     "name": "v2",
+     "source": "server",
+     "kind": "text",
+     "fallback": "com"
+    },
+    {
+     "name": "v3",
+     "source": "server",
+     "kind": "text",
+     "fallback": "com"
+    },
+    {
+     "name": "v4",
+     "source": "server",
+     "kind": "text",
+     "fallback": "com"
+    },
+    {
+     "name": "v5",
+     "source": "server",
+     "kind": "text",
+     "fallback": "com"
+    },
+    {
+     "name": "v6",
+     "source": "server",
+     "kind": "text",
+     "fallback": "com"
+    },
+    {
+     "name": "v7",
+     "source": "server",
+     "kind": "text",
+     "fallback": "com"
+    },
+    {
+     "name": "v8",
+     "source": "server",
+     "kind": "text",
+     "fallback": "com"
+    },
+    {
+     "name": "v9",
+     "source": "server",
+     "kind": "text",
+     "fallback": "com"
+    },
+    {
+     "name": "v10",
+     "source": "server",
+     "kind": "text",
+     "fallback": "com"
+    },
+    {
+     "name": "v11",
+     "source": "server",
+     "kind": "text",
+     "fallback": "com"
+    },
+    {
+     "name": "v12",
+     "source": "server",
+     "kind": "text",
+     "fallback": "com"
+    },
+    {
+     "name": "v13",
+     "source": "server",
+     "kind": "text",
+     "fallback": "com"
+    },
+    {
+     "name": "v14",
+     "source": "server",
+     "kind": "text",
+     "fallback": "com"
+    },
+    {
+     "name": "v15",
+     "source": "server",
+     "kind": "text",
+     "fallback": "com"
+    },
+    {
+     "name": "v16",
+     "source": "server",
+     "kind": "text",
+     "fallback": "com"
+    },
+    {
+     "name": "v17",
+     "source": "server",
+     "kind": "text",
+     "fallback": "com"
+    },
+    {
+     "name": "v18",
+     "source": "server",
+     "kind": "text",
+     "fallback": "com"
+    },
+    {
+     "name": "v19",
+     "source": "server",
+     "kind": "text",
+     "fallback": "com"
+    }
+   ],
+   "values": {
+    "z": "Ada",
+    "v1": "zq",
+    "v2": "zq",
+    "v3": "zq",
+    "v4": "zq",
+    "v5": "zq",
+    "v6": "zq",
+    "v7": "zq",
+    "v8": "zq",
+    "v9": "zq",
+    "v10": "zq",
+    "v11": "zq",
+    "v12": "zq",
+    "v13": "zq",
+    "v14": "zq",
+    "v15": "zq",
+    "v16": "zq",
+    "v17": "zq",
+    "v18": "zq",
+    "v19": "zq"
+   },
+   "filled": "Ada com.com com.com com.com com.com com.com com.com com.com com.com com.com com.com com.com com.com com.com com.com com.com com.com com.com com.com xcom.com"
+  },
+  {
+   "id": "twenty_passes",
+   "style": "{{ }}",
+   "format": "text",
+   "content": "{{z}} {{v1}}.{{v2}} {{v2}}.{{v3}} {{v3}}.{{v4}} {{v4}}.{{v5}} {{v5}}.{{v6}} {{v6}}.{{v7}} {{v7}}.{{v8}} {{v8}}.{{v9}} {{v9}}.{{v10}} {{v10}}.{{v11}} {{v11}}.{{v12}} {{v12}}.{{v13}} {{v13}}.{{v14}} {{v14}}.{{v15}} {{v15}}.{{v16}} {{v16}}.{{v17}} {{v17}}.{{v18}} {{v18}}.{{v19}} {{v19}}.{{v20}} x{{v20}}.com",
+   "variables": [
+    {
+     "name": "z",
+     "source": "server",
+     "kind": "text",
+     "fallback": "friend"
+    },
+    {
+     "name": "v1",
+     "source": "server",
+     "kind": "text",
+     "fallback": "com"
+    },
+    {
+     "name": "v2",
+     "source": "server",
+     "kind": "text",
+     "fallback": "com"
+    },
+    {
+     "name": "v3",
+     "source": "server",
+     "kind": "text",
+     "fallback": "com"
+    },
+    {
+     "name": "v4",
+     "source": "server",
+     "kind": "text",
+     "fallback": "com"
+    },
+    {
+     "name": "v5",
+     "source": "server",
+     "kind": "text",
+     "fallback": "com"
+    },
+    {
+     "name": "v6",
+     "source": "server",
+     "kind": "text",
+     "fallback": "com"
+    },
+    {
+     "name": "v7",
+     "source": "server",
+     "kind": "text",
+     "fallback": "com"
+    },
+    {
+     "name": "v8",
+     "source": "server",
+     "kind": "text",
+     "fallback": "com"
+    },
+    {
+     "name": "v9",
+     "source": "server",
+     "kind": "text",
+     "fallback": "com"
+    },
+    {
+     "name": "v10",
+     "source": "server",
+     "kind": "text",
+     "fallback": "com"
+    },
+    {
+     "name": "v11",
+     "source": "server",
+     "kind": "text",
+     "fallback": "com"
+    },
+    {
+     "name": "v12",
+     "source": "server",
+     "kind": "text",
+     "fallback": "com"
+    },
+    {
+     "name": "v13",
+     "source": "server",
+     "kind": "text",
+     "fallback": "com"
+    },
+    {
+     "name": "v14",
+     "source": "server",
+     "kind": "text",
+     "fallback": "com"
+    },
+    {
+     "name": "v15",
+     "source": "server",
+     "kind": "text",
+     "fallback": "com"
+    },
+    {
+     "name": "v16",
+     "source": "server",
+     "kind": "text",
+     "fallback": "com"
+    },
+    {
+     "name": "v17",
+     "source": "server",
+     "kind": "text",
+     "fallback": "com"
+    },
+    {
+     "name": "v18",
+     "source": "server",
+     "kind": "text",
+     "fallback": "com"
+    },
+    {
+     "name": "v19",
+     "source": "server",
+     "kind": "text",
+     "fallback": "com"
+    },
+    {
+     "name": "v20",
+     "source": "server",
+     "kind": "text",
+     "fallback": "com"
+    }
+   ],
+   "values": {
+    "z": "Ada",
+    "v1": "zq",
+    "v2": "zq",
+    "v3": "zq",
+    "v4": "zq",
+    "v5": "zq",
+    "v6": "zq",
+    "v7": "zq",
+    "v8": "zq",
+    "v9": "zq",
+    "v10": "zq",
+    "v11": "zq",
+    "v12": "zq",
+    "v13": "zq",
+    "v14": "zq",
+    "v15": "zq",
+    "v16": "zq",
+    "v17": "zq",
+    "v18": "zq",
+    "v19": "zq",
+    "v20": "zq"
+   },
+   "filled": "friend com.com com.com com.com com.com com.com com.com com.com com.com com.com com.com com.com com.com com.com com.com com.com com.com com.com com.com com.com xcom.com"
   }
  ]
 }

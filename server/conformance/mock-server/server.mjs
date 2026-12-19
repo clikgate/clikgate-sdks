@@ -173,6 +173,28 @@ function startAnswer(path, text) {
   return { status: 200, json: { id, status: 'started' } };
 }
 
+/**
+ * What Clikgate answers to `result` while a request is started (SPEC 40.5): only the attempt that started it may say
+ * what became of it, and `retry` needs its `attempt_id`.
+ */
+function resultAnswer(path, text) {
+  let body = null;
+  try {
+    body = JSON.parse(text);
+  } catch {
+    // answered below
+  }
+  const error = (status, type, code) => ({ status, json: { error: { type, code, message: code, param: null, request_id: 'req_mock' } } });
+  const attempt = body?.attempt_id ?? null;
+  if (typeof body?.lease_id !== 'string' || typeof body.status !== 'string' || (attempt !== null && !/^[0-9a-f]{32}$/.test(attempt))) return error(422, 'invalid_request', 'invalid_value');
+  const id = path.split('/').at(-2);
+  const started = state.starts.get(id);
+  if (started === undefined) return body.status === 'accepted' ? error(409, 'conflict', 'not_started') : { status: 200, json: { id, status: body.status } };
+  if (started.lease !== body.lease_id) return error(409, 'conflict', 'lease_expired');
+  const refused = attempt === null ? started.attempt !== null && body.status === 'retry' : attempt !== started.attempt;
+  return refused ? error(409, 'conflict', 'already_started') : { status: 200, json: { id, status: body.status } };
+}
+
 /** A `retry` result gives the request back: the next `start` can have it. */
 function forgetStart(path, text) {
   const id = /^\/v1\/send-requests\/([^/]+)\/result$/.exec(path)?.[1];
@@ -213,8 +235,8 @@ const server = createServer(async (req, res) => {
     req.socket.destroy();
     return undefined;
   }
-  if (r.action === 'start') {
-    const answer = startAnswer(rawPath.split('?')[0], body.toString('utf8'));
+  if (r.action === 'start' || r.action === 'result') {
+    const answer = (r.action === 'start' ? startAnswer : resultAnswer)(rawPath.split('?')[0], body.toString('utf8'));
     if (r.lost) {
       req.socket.destroy();
       return undefined;
