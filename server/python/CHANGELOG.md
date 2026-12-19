@@ -16,6 +16,8 @@ All notable changes to this package. The format follows [Keep a Changelog](https
 - **Added:** with message signing on, the server also tells Clikgate the domains of its signing settings (`web.domains`, `web.link_domains`), so a message with a link it would refuse can't be published.
 - **Added:** the client option `messages` (`variable_style`, `values_timeout`, `send_timeout`, `concurrency`).
 - **Added:** the types `EmailMessage`, `SmsMessage`, `PushMessage`, `ValuesRequest`, `ContactRequest`, `SendOutcome`, `MessagesOptions`, `MessageVariable`, `FillVariable`, `OptOutItem`, `OptOutStatus` and `DeliveryReport`.
+- **Added:** the `send_request.failed` webhook: `event.as_send_request_failure()` (`SendRequestFailure`: the message's ID, its channel, flow and step, and `code`, why it wasn't sent) and its member of `event.typed()`; `None` for any other event. The event types `EventType.SEND_REQUEST_CREATED` and `EventType.SEND_REQUEST_FAILED`; `send_request.created` goes to the messages route or `handle_event`.
+- **Added:** `clikgate.api`: the API's methods for sending messages, and the query parameter `version_id` on a flow's breakdown, A/B tests, A/B test breakdown and export.
 - **Changed:** `close()` and a normal exit of the process also wait, within their timeout, for the messages your server is sending. Message signing behaves as before.
 
 ## [2.5.0] - 2026-12-19

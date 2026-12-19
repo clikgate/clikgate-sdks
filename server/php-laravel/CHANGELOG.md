@@ -10,6 +10,7 @@ All notable changes to this package. The format follows [Keep a Changelog](https
 - **Added:** `php artisan clikgate:messages {--once} {--wait=25}`, the worker, and `Route::clikgateMessages('/clikgate/messages')`, the webhook route for serverless hosts (secret: `CLIKGATE_WEBHOOK_SECRET`).
 - **Added:** provider connectors in the config: `'send' => ['sms' => ['connector' => 'termii', 'api_key' => env('TERMII_API_KEY'), …]]` sends through your own account at SendGrid, Brevo, Amazon SES, any SMTP server, Termii, Infobip, Africa's Talking, Twilio, Firebase or Apple (see `Clikgate\Connectors` in `clikgate/clikgate-php` 2.6.0). Emails come from your `mail.from` address unless you give another.
 - **Added:** `Clikgate\Laravel\Messages\MailSender`: sends the emails with Laravel's own Mail, through your default mailer or the one `clikgate.messages.mailer` names. Over SMTP an email is tried again only when it was certainly not taken; a connection lost on the way is `failed`.
+- **Added:** `$event->asSendRequestFailure()` on `Clikgate::verifyWebhook()` results: the `send_request.failed` webhook (see `clikgate/clikgate-php` 2.6.0).
 
 ## [2.5.0] - 2026-12-19
 

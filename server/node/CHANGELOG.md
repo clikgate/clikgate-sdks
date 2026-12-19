@@ -15,6 +15,8 @@ All notable changes to this package. The format follows [Keep a Changelog](https
 - **Added:** `@clikgate/node/connectors`: ready-made send functions for `onSend`: `sendgrid`, `brevo`, `ses` and `smtp` (email), `termii`, `infobip`, `africasTalking` and `twilio` (SMS), `fcm` and `apns` (push, when Clikgate holds no push keys). They use your own account at the provider, and need no provider library.
 - **Added:** the client option `messages` (`variableStyle`, `valuesTimeout`, `sendTimeout`, `concurrency`).
 - **Added:** `KnownErrorCode` gains `missing_variable`, `messages_no_sender`, `invalid_channel`, `invalid_code` and `flows_sending_off`.
+- **Added:** the `send_request.failed` webhook: `event.asSendRequestFailure()` (`SendRequestFailure`: the message's ID, its channel, flow and step, and `code`, why it wasn't sent) and its member of `event.typed()`; null for any other event. The event types `EventType.SendRequestCreated` and `EventType.SendRequestFailed`; `send_request.created` goes to the messages route or `handleEvent`.
+- **Added:** `clikgate.api`: the API's methods for sending messages, and the query parameter `version_id` on a flow's breakdown, A/B tests, A/B test breakdown and export.
 - **Changed:** `close()` also waits, within its timeout, for the messages your server is sending. Message signing behaves as before.
 
 ## [2.5.0] - 2026-12-19

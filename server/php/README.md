@@ -271,7 +271,7 @@ if (EventType::GoalCompleted === $event->type) {
 ```
 
 - Pass the **raw** body. Deliveries are at-least-once: dedupe on `$event->id`.
-- `$event` is a `Clikgate\Model\WebhookEvent` (`->id`, `->type`, `->apiVersion`, `->createdAt`, `->organizationId`, `->livemode`, `->data`). The typed accessors `asReferral()`, `asReferrer()`, `asGoalEvent()`, `asInstall()`, `asPayment()`, `asConversion()`, `asDeviceChange()` (`person.device_changed`), `asAlreadyReferred()` (`referral.already_referred`: the attempt's IDs and the `winningReferralId` and `winningProgramId` that got the credit), `asCustomerStatusChange()` (`customer.status_changed`), `asSegmentMembership()` (`segment.entered`, `segment.left`), `asFlowEntry()` (`flow.entered`, `flow.exited`), `asFlowConversion()` (`flow.converted`), `asFlowStepFailure()` (`flow.step_failed`), `asFlowAction()` (`flow.action`), `asUninstallCheckRequest()` (`installation.uninstall_check_requested`, see [Uninstalls reported by your server](#uninstalls-reported-by-your-server)) and `asPushCredential()` (`app.push_credentials_invalid`, see [Push sent by Clikgate](#push-sent-by-clikgate)) return the model for their family of events (`referral.*`, …) and `null` for any other event. `Clikgate\Enum\EventType` holds every event type as a string constant, so compare `$event->type` with it directly. Array access keeps working: `$event['type']`, `$event['data']['object']`.
+- `$event` is a `Clikgate\Model\WebhookEvent` (`->id`, `->type`, `->apiVersion`, `->createdAt`, `->organizationId`, `->livemode`, `->data`). The typed accessors `asReferral()`, `asReferrer()`, `asGoalEvent()`, `asInstall()`, `asPayment()`, `asConversion()`, `asDeviceChange()` (`person.device_changed`), `asAlreadyReferred()` (`referral.already_referred`: the attempt's IDs and the `winningReferralId` and `winningProgramId` that got the credit), `asCustomerStatusChange()` (`customer.status_changed`), `asSegmentMembership()` (`segment.entered`, `segment.left`), `asFlowEntry()` (`flow.entered`, `flow.exited`), `asFlowConversion()` (`flow.converted`), `asFlowStepFailure()` (`flow.step_failed`), `asFlowAction()` (`flow.action`), `asUninstallCheckRequest()` (`installation.uninstall_check_requested`, see [Uninstalls reported by your server](#uninstalls-reported-by-your-server)), `asPushCredential()` (`app.push_credentials_invalid`, see [Push sent by Clikgate](#push-sent-by-clikgate)) and `asSendRequestFailure()` (`send_request.failed`: a message for your own server that wasn't sent, and why) return the model for their family of events (`referral.*`, …) and `null` for any other event. `Clikgate\Enum\EventType` holds every event type as a string constant, so compare `$event->type` with it directly. Array access keeps working: `$event['type']`, `$event['data']['object']`.
 - Use `Webhooks::verifyAny($body, $header, [$newSecret, $oldSecret])` while you rotate your own secrets.
 
 ## Private mode
@@ -386,6 +386,8 @@ $tracking = $clikgate->installations->getUninstallTracking($appId);   // routes,
   or puts them in its errors.
 
 ## Push sent by Clikgate
+
+This is one of two ways to send push. When you don't want Clikgate to hold your push keys, your own server sends it: see [Messages your server sends](#messages-your-server-sends).
 
 Let Clikgate send your app's flow push messages: upload the app's Apple push key (APNs `.p8`) or Firebase service
 account once, then turn sending on. The same keys serve Clikgate's uninstall checks (`clikgatePush` in
@@ -771,6 +773,7 @@ $clikgate->messages->reportDelivery([['id' => $messageId, 'status' => 'delivered
 Options, all under `'messages' => [...]`: `variableStyle` (`'{{ }}'`, `'{ }'`, `'*| |*'` or `'% %'`: how variables are written in what your server gets; default `'{{ }}'`), `valuesTimeout` (2 seconds), `sendTimeout` (60 seconds), `concurrency` (how many messages one poll may bring, default 5).
 
 - With [message signing](#message-signing) on, its rules also look at what is to be sent: content that asks for a PIN, password or OTP, or that leads to a web address that isn't one of your `web.domains` or `web.link_domains` (or a Clikgate link), is not sent (`content_refused`, `link_not_allowed`). The worker also tells Clikgate those two lists of domains, so your team hears about such a link when they publish.
+- The `send_request.failed` webhook says which message wasn't sent, and why (`$event->asSendRequestFailure()`). It isn't tried again.
 - A webhook delivery that comes twice, to one server or to two, is one message: Clikgate lets one attempt start it.
 - The SDK never logs customer IDs, contacts, values or content, and it logs an exception of your functions by its class name only.
 - With your own PSR-18 client, its timeout must be longer than a poll (35 seconds), or run the worker with `--wait=0`.

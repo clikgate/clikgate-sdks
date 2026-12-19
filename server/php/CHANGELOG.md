@@ -16,6 +16,8 @@ All notable changes to this package. The format follows [Keep a Changelog](https
 - **Added:** `Clikgate\Connectors`: ready-made send functions for `onSend()`: `sendgrid`, `brevo`, `ses` and `smtp` (email), `termii`, `infobip`, `africasTalking` and `twilio` (SMS), `fcm` and `apns` (push, when Clikgate holds no push keys). They use your own account at the provider, and need no provider library (`ext-curl`, and `ext-openssl` for push and a secure `smtp`).
 - **Added:** the client option `messages` (`variableStyle`, `valuesTimeout`, `sendTimeout`, `concurrency`).
 - **Added:** with message signing on, the server also tells Clikgate the domains of its signing settings (`web.domains`, `web.link_domains`), so a message with a link it would refuse can't be published.
+- **Added:** the `send_request.failed` webhook: `$event->asSendRequestFailure()` (`SendRequestFailure`: the message's ID, its channel, flow and step, and `code`, why it wasn't sent); null for any other event. The event types `EventType::SendRequestCreated` and `EventType::SendRequestFailed`; `send_request.created` goes to the messages route or `handleEvent`.
+- **Added:** `$clikgate->api`: the API's methods for sending messages, and the query parameter `version_id` on a flow's breakdown, A/B tests, A/B test breakdown and export (the last argument, `versionId`, so calls with arguments by position keep their meaning).
 - **Fixed:** a process that forks after a call (`pcntl_fork`) no longer shares its connection to Clikgate with the child.
 - Message signing behaves as before.
 

@@ -15,6 +15,8 @@ All notable changes to these artifacts, which are released together. The format 
 - **Added:** with message signing on, the server also tells Clikgate the domains of its signing settings (`web.domains`, `web.link_domains`), so a message with a link it would refuse can't be published.
 - **Added:** the client option `messages` (`variableStyle`, `valuesTimeout`, `sendTimeout`, `concurrency`).
 - **Added:** `TransportRequest.isSingleAttempt()`: a transport of your own must not send such a request again by itself when a kept-open connection turns out to be closed. The built-in transport doesn't.
+- **Added:** the `send_request.failed` webhook: `event.asSendRequestFailure()` (`SendRequestFailure`: the message's ID, its channel, flow and step, and `code`, why it wasn't sent); null for any other event. The event types `EventType.SEND_REQUEST_CREATED` and `EventType.SEND_REQUEST_FAILED`; `send_request.created` goes to the messages route or `handleEvent`.
+- **Added:** `clikgate.api()`: the API's methods for sending messages, and the query parameter `version_id` on a flow's breakdown, A/B tests, A/B test breakdown and export.
 - **Changed:** `close()` and the JVM's shutdown hook also wait, within their timeout, for the messages your server is sending. Message signing behaves as before.
 
 ## [2.5.0] - 2026-12-19

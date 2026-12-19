@@ -313,7 +313,8 @@ app.post('/webhooks/clikgate', express.raw({ type: 'application/json' }), (req, 
   `asFlowStepFailure()` (`flow.step_failed`), `asFlowAction()` (`flow.action`: what a flow's "Tell your server"
   step sends; never log its `details` or `customer_id`), `asUninstallCheckRequest()`
   (`installation.uninstall_check_requested`, see [Uninstalls reported by your server](#uninstalls-reported-by-your-server))
-  and `asPushCredential()` (`app.push_credentials_invalid`, see [Push sent by Clikgate](#push-sent-by-clikgate)). Each
+  `asPushCredential()` (`app.push_credentials_invalid`, see [Push sent by Clikgate](#push-sent-by-clikgate)) and
+  `asSendRequestFailure()` (`send_request.failed`: a message for your own server that wasn't sent, and why). Each
   returns `null` for an event of another family, so the same handler
   can take every event. `event.data` stays the raw payload.
 - `EventType` holds every event type as a string (`EventType.ReferralQualified === 'referral.qualified'`); `event.type`
@@ -471,6 +472,7 @@ await clikgate.messages.reportDelivery([{ id: message.id, status: 'delivered' }]
 Options, all in `messages: { … }`: `variableStyle` (`'{{ }}'`, `'{ }'`, `'*| |*'` or `'% %'`: how variables are written in what your server gets; default `'{{ }}'`), `valuesTimeout` (2000 ms), `sendTimeout` (60 000 ms), `concurrency` (5).
 
 - With [message signing](#message-signing) on, its rules also look at what is to be sent: content that asks for a PIN, password or OTP, or that leads to a web address that isn't one of your `web.domains` or `web.link_domains` (or a Clikgate link), is not sent (`content_refused`, `link_not_allowed`).
+- The `send_request.failed` webhook says which message wasn't sent, and why (`event.asSendRequestFailure()`). It isn't tried again.
 - A webhook delivery that comes twice, to one server or to two, is one message: Clikgate lets one attempt start it.
 - The SDK never logs customer IDs, contacts, values or content, and it logs an error of your functions by its class name only.
 - Examples: [your own send function](https://github.com/clikgate/clikgate-sdks/blob/main/server/node/examples/messages/own-send-function.mjs), [provider connectors](https://github.com/clikgate/clikgate-sdks/blob/main/server/node/examples/messages/connectors.mjs) and [SMTP](https://github.com/clikgate/clikgate-sdks/blob/main/server/node/examples/messages/smtp.mjs), with an unsubscribe page.
@@ -619,6 +621,8 @@ const tracking = await clikgate.installations.getUninstallTracking(appId);   // 
   `InvalidRequestError` before anything is sent. The SDK never logs installation IDs or puts them in its errors.
 
 ## Push sent by Clikgate
+
+This is one of two ways to send push. When you don't want Clikgate to hold your push keys, your own server sends it: see [Messages your server sends](#messages-your-server-sends).
 
 Let Clikgate send your app's flow push messages. Upload the app's Apple push key (`.p8`) or Firebase service account
 once, then turn sending on. The same keys serve Clikgate's uninstall checks (`clikgatePush` in

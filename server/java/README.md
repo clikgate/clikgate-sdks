@@ -367,6 +367,8 @@ messages.connect();                                            // asks Clikgate 
 - **Values:** texts and whole numbers (write a `BigDecimal` or a date as text yourself). A missing value, one longer than 1,000 characters and one that holds a link (`https://…`, but also a bare `shop.com` or `192.0.2.7`) take the fallback your team wrote; without one the message is skipped. So do values that make a link together, or with the text next to them, and in an email's HTML a value that isn't in the text or in a quoted `alt` or `title` (in a comment, one that could end it). `unsubscribe_url` is an `https` address of your own.
 - **Your functions run on a thread of their own**, so that a slow one can be left behind: `ThreadLocal`s of yours (a security context, the MDC) aren't there. One that passes its time is interrupted, and may still go on: give a provider's client a timeout shorter than `sendTimeout`. While 50 of them hang, no new message is taken.
 
+**Your provider.** This SDK has no ready-made provider connectors: write your own send function, as above, with your provider's client or HTTP API. It must answer `failed` when it can't tell whether the provider took the message.
+
 **Serverless backends** use the webhook route instead. Add a webhook endpoint for `send_request.created` only, and put its secret in `CLIKGATE_WEBHOOK_SECRET` (or give it to `handler(secret)`). Call `messages.declare()` once per deployment. Clikgate waits 10 seconds for the answer.
 
 ```java
@@ -382,7 +384,7 @@ If that endpoint gets other events too, verify them yourself and pass these on: 
 messages.optOut(user.getId(), MessageChannel.EMAIL);                 // your unsubscribe page, a "STOP" text; optIn() undoes it
 MessageOptOutStatus status = messages.getOptOuts(user.getId());      // isEmail(), isSms(), isPush()
 messages.reportOptOuts(Arrays.asList(OptOut.builder().customerId(user.getId()).channel(MessageChannel.SMS).at(stoppedAt).build()));   // up to 500
-messages.reportDelivery(Arrays.asList(DeliveryReport.builder().id(messageId).status(DeliveryReport.DELIVERED).build()));
+messages.reportDelivery(Arrays.asList(DeliveryReport.builder().id(messageId).status(DeliveryReport.DELIVERED).build()));   // SENT, DELIVERED, OPENED, CLICKED, BOUNCED, FAILED, UNSUBSCRIBED
 ```
 
 **`fill()`** is what messages are filled with, for your own use: `messages.fill("<p>Hi {{first_name}}</p>", values, FillFormat.HTML)`. `HTML` escapes the values; `TEXT` and `LINE` (a subject) don't, so never put their result into HTML. It throws `MissingVariablesException` (`getNames()`). `FillOptions.of(format).variables(…).style(…)` sets the variables and their fallbacks.
@@ -390,6 +392,7 @@ messages.reportDelivery(Arrays.asList(DeliveryReport.builder().id(messageId).sta
 Options, in `Clikgate.builder().messages(m -> m…)`: `variableStyle` (`"{{ }}"`, `"{ }"`, `"*| |*"` or `"% %"`: how variables are written in what your server gets; default `"{{ }}"`), `valuesTimeout` (2 seconds), `sendTimeout` (60 seconds), `concurrency` (5).
 
 - With [message signing](#message-signing-in-app-messages) on, its rules also look at what is to be sent: content that asks for a PIN, password or OTP, or that leads to a web address that isn't one of your `web.domains` or `web.link_domains` (or a Clikgate link), is not sent (`content_refused`, `link_not_allowed`).
+- The `send_request.failed` webhook says which message wasn't sent, and why (`event.asSendRequestFailure()`). It isn't tried again.
 - A webhook delivery that comes twice, to one server or to two, is one message: Clikgate lets one attempt start it.
 - The SDK never logs customer IDs, contacts, values or content, and it logs an error of your functions by its class name only.
 - With Spring Boot, your functions are beans and `JavaMailSender` can send the emails: see [the starter](https://github.com/clikgate/clikgate-sdks/blob/main/server/java-spring-boot-starter/README.md#messages-your-server-sends).
@@ -462,7 +465,7 @@ class AppController {
 
 - `getOrCreateReferrer(programId, customerId)` is the short form of `getOrCreateReferrer(programId, GetOrCreateReferrerParams.builder().customerId(…).displayName(…).externalCode(…).code(…).build())`. `referrer.isCreated()` is true when this call created it.
 - `code(…)` gives a new referrer your own referral code instead of one Clikgate makes up: 3-32 characters, letters, digits, `_` and `-`, stored as sent. It must be unique in your organisation, ignoring case. It applies only when the referrer is created; an existing referrer keeps theirs. A taken code throws `ConflictException` (`409 code_taken`), and an invalid one `InvalidRequestException` (`422 invalid_code`, or `422 reserved_link_ending` when it ends like a share link).
-- `event.asReferral()`, `asReferrer()`, `asGoalEvent()`, `asInstall()`, `asPayment()`, `asConversion()`, `asDeviceChange()`, `asAlreadyReferred()` (`referral.already_referred`: the attempt's IDs and the referral and programme that got the credit), `asCustomerStatusChange()` (`customer.status_changed`), `asSegmentMembership()` (`segment.entered`, `segment.left`), `asFlowEntry()` (`flow.entered`, `flow.exited`), `asFlowConversion()` (`flow.converted`), `asFlowStepFailure()` (`flow.step_failed`), `asFlowAction()` (`flow.action`), `asUninstallCheckRequest()` (`installation.uninstall_check_requested`, see [Uninstalls reported by your server](#uninstalls-reported-by-your-server)) and `asPushCredential()` (`app.push_credentials_invalid`, see [Push sent by Clikgate](#push-sent-by-clikgate)) read `data.object` typed. Each returns `null` (`@Nullable`) when the event belongs to another family, never a wrong object. `EventType` constants are strings, so they also work with `equals` and in a `switch`.
+- `event.asReferral()`, `asReferrer()`, `asGoalEvent()`, `asInstall()`, `asPayment()`, `asConversion()`, `asDeviceChange()`, `asAlreadyReferred()` (`referral.already_referred`: the attempt's IDs and the referral and programme that got the credit), `asCustomerStatusChange()` (`customer.status_changed`), `asSegmentMembership()` (`segment.entered`, `segment.left`), `asFlowEntry()` (`flow.entered`, `flow.exited`), `asFlowConversion()` (`flow.converted`), `asFlowStepFailure()` (`flow.step_failed`), `asFlowAction()` (`flow.action`), `asUninstallCheckRequest()` (`installation.uninstall_check_requested`, see [Uninstalls reported by your server](#uninstalls-reported-by-your-server)), `asPushCredential()` (`app.push_credentials_invalid`, see [Push sent by Clikgate](#push-sent-by-clikgate)) and `asSendRequestFailure()` (`send_request.failed`: a message for your own server that wasn't sent, and why) read `data.object` typed. Each returns `null` (`@Nullable`) when the event belongs to another family, never a wrong object. `EventType` constants are strings, so they also work with `equals` and in a `switch`.
 - Money in responses: `amountMinor` stays the wire's minor units, and `getAmount()` is the same amount as an exact `BigDecimal` in normal units (`50000` NGN is `500.00`, `1500` JPY is `1500`).
 
 ## Referrals, people, installs, codes and privacy
@@ -547,6 +550,8 @@ UninstallTrackingStatus tracking = clikgate.installations().getUninstallTracking
   installation IDs or puts them in its errors, and `toString()` of the items and results leaves them out.
 
 ## Push sent by Clikgate
+
+This is one of two ways to send push. When you don't want Clikgate to hold your push keys, your own server sends it: see [Messages your server sends](#messages-your-server-sends).
 
 Upload the app's Apple push key (`.p8`) or Firebase service account once and Clikgate sends the app's flow push
 messages. The same keys serve Clikgate's uninstall checks (`updateUninstallTracking(…clikgatePush…)`); this switch is

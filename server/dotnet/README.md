@@ -297,6 +297,8 @@ clikgate.Messages.Connect();                                     // asks Clikgat
 - **Values:** texts and whole numbers (write a `decimal` or a date as text yourself). An `HtmlString` counts as its text and is escaped like any other value. A missing value, one longer than 1,000 characters and one that holds a link (`https://…`, but also a bare `shop.com` or `192.0.2.7`) take the fallback your team wrote; without one the message is skipped. So do values that make a link together, or with the text next to them, and in HTML a value that stands anywhere but in text or a quoted `alt` or `title` (in a comment, one that could end it). `unsubscribe_url` is an `https` address of your own.
 - **Your functions run outside any request**, so there is no `HttpContext`. One that passes its time has its `CancellationToken` cancelled and is left behind: pass the token on, and give a provider's client a timeout shorter than `SendTimeout`. While 50 of them hang, no new message is taken.
 
+**Your provider.** This SDK has no ready-made provider connectors: write your own send function, as above, with your provider's client or HTTP API. It must answer `failed` when it can't tell whether the provider took the message.
+
 **In ASP.NET Core**, your functions are services, each message with a scope of its own (a `DbContext` works as usual). The application connects when it starts and sends the messages in hand before it stops:
 
 ```csharp
@@ -321,7 +323,7 @@ If that endpoint gets other events too, verify them yourself and pass these on: 
 await clikgate.Messages.OptOutAsync(user.Id, MessageChannel.Email);      // your unsubscribe page, a "STOP" text; OptInAsync undoes it
 var status = await clikgate.Messages.GetOptOutsAsync(user.Id);           // status.Email, Sms, Push
 await clikgate.Messages.ReportOptOutsAsync([new OptOutItem { CustomerId = user.Id, Channel = MessageChannel.Sms, At = stoppedAt }]);   // up to 500
-await clikgate.Messages.ReportDeliveryAsync([new DeliveryReport { Id = messageId, Status = DeliveryStatus.Delivered }]);
+await clikgate.Messages.ReportDeliveryAsync([new DeliveryReport { Id = messageId, Status = DeliveryStatus.Delivered }]);   // Sent, Delivered, Opened, Clicked, Bounced, Failed, Unsubscribed
 ```
 
 **`Fill()`** is what messages are filled with, for your own use: `clikgate.Messages.Fill("<p>Hi {{first_name}}</p>", values, FillFormat.Html)`. `Html` escapes the values; `Text` and `Line` (a subject) don't, so never put their result into HTML. It throws `MissingVariablesException` (`Names`). `new FillOptions { Variables = …, Style = … }` sets the variables and their fallbacks.
@@ -329,6 +331,7 @@ await clikgate.Messages.ReportDeliveryAsync([new DeliveryReport { Id = messageId
 Options, in `ClikgateOptions.Messages` (or `Clikgate:Messages:*`): `VariableStyle` (a constant of `VariableStyles`: `"{{ }}"`, `"{ }"`, `"*| |*"` or `"% %"`, how variables are written in what your server gets; default `"{{ }}"`), `ValuesTimeout` (2 seconds), `SendTimeout` (60 seconds), `Concurrency` (5).
 
 - With [message signing](#message-signing-in-app-messages) on, its rules also look at what is to be sent: content that asks for a PIN, password or OTP, or that leads to a web address that isn't one of your `web.domains` or `web.link_domains` (or a Clikgate link), is not sent (`content_refused`, `link_not_allowed`).
+- The `send_request.failed` webhook says which message wasn't sent, and why (`ev.AsSendRequestFailure()`). It isn't tried again.
 - A webhook delivery that comes twice, to one server or to two, is one message: Clikgate lets one attempt start it.
 - The SDK never logs customer IDs, contacts, values or content, and it logs an error of your functions by its class name only.
 - An `HttpClient` of your own with a `Timeout` under 35 seconds works too: Clikgate is then asked to answer sooner.
@@ -443,7 +446,7 @@ app.MapPost("/webhooks/clikgate", async (HttpRequest req) =>
 
 - `GetOrCreateReferrerAsync(programId, customerId, ct)` is the short form of `GetOrCreateReferrerAsync(programId, new GetOrCreateReferrerParams { CustomerId = …, DisplayName = …, ExternalCode = …, Code = … })`. `referrer.Created` is true when this call created it.
 - `Code` gives a new referrer your own referral code instead of one Clikgate makes up: 3-32 characters of letters, digits, `_` or `-`, stored as you send it. It must be unique across your organisation (ignoring case), among referrers and link codes. It applies only when the referrer is created: an existing referrer keeps their code. The API answers `409 code_taken` (`ConflictException`), `422 invalid_code`, or `422 reserved_link_ending` when it ends in a hyphen and one letter, which is kept for share links (both `InvalidRequestException`). `ExternalCode` (your own code, 2-64 characters) can also be changed later with `UpdateReferrerAsync`.
-- `AsReferral()`, `AsReferrer()`, `AsGoalEvent()`, `AsInstall()`, `AsPayment()`, `AsConversion()`, `AsDeviceChange()`, `AsAlreadyReferred()` (`referral.already_referred`: the attempt's IDs and the referral and programme that got the credit), `AsCustomerStatusChange()` (`customer.status_changed`), `AsSegmentMembership()` (`segment.entered`, `segment.left`), `AsFlowEntry()` (`flow.entered`, `flow.exited`), `AsFlowConversion()` (`flow.converted`), `AsFlowStepFailure()` (`flow.step_failed`), `AsFlowAction()` (`flow.action`), `AsUninstallCheckRequest()` (`installation.uninstall_check_requested`, see [Uninstalls reported by your server](#uninstalls-reported-by-your-server)) and `AsPushCredential()` (`app.push_credentials_invalid`, see [Push sent by Clikgate](#push-sent-by-clikgate)) read `data.object` typed. Like the `as` operator, each returns null when the event belongs to another family. `EventType` members are `const string`s, so they also work in `switch`.
+- `AsReferral()`, `AsReferrer()`, `AsGoalEvent()`, `AsInstall()`, `AsPayment()`, `AsConversion()`, `AsDeviceChange()`, `AsAlreadyReferred()` (`referral.already_referred`: the attempt's IDs and the referral and programme that got the credit), `AsCustomerStatusChange()` (`customer.status_changed`), `AsSegmentMembership()` (`segment.entered`, `segment.left`), `AsFlowEntry()` (`flow.entered`, `flow.exited`), `AsFlowConversion()` (`flow.converted`), `AsFlowStepFailure()` (`flow.step_failed`), `AsFlowAction()` (`flow.action`), `AsUninstallCheckRequest()` (`installation.uninstall_check_requested`, see [Uninstalls reported by your server](#uninstalls-reported-by-your-server)), `AsPushCredential()` (`app.push_credentials_invalid`, see [Push sent by Clikgate](#push-sent-by-clikgate)) and `AsSendRequestFailure()` (`send_request.failed`: a message for your own server that wasn't sent, and why) read `data.object` typed. Like the `as` operator, each returns null when the event belongs to another family. `EventType` members are `const string`s, so they also work in `switch`.
 - Money in responses: `AmountMinor` stays the wire's minor units, and `Amount` is the same amount as an exact `decimal` in normal units (`50000` NGN is `500.00`, `1500` JPY is `1500`).
 - The new results are records: two results with the same JSON are equal, and `Raw` keeps every field.
 
@@ -531,6 +534,8 @@ var tracking = await clikgate.Installations.GetUninstallTrackingAsync(appId);   
   puts them in its errors.
 
 ## Push sent by Clikgate
+
+This is one of two ways to send push. When you don't want Clikgate to hold your push keys, your own server sends it: see [Messages your server sends](#messages-your-server-sends).
 
 Clikgate can send your app's flow push messages. Upload the app's Apple push key (`.p8`) or Firebase service account
 once (the same keys serve Clikgate's uninstall checks), then turn sending on. The keys are encrypted at rest and never

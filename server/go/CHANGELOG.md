@@ -15,6 +15,8 @@ All notable changes to this module. The format follows [Keep a Changelog](https:
 - **Added:** the package `connectors`: ready-made send functions for `OnSend`: `SendGrid`, `Brevo`, `SES` and `SMTP` (email), `Termii`, `Infobip`, `AfricasTalking` and `Twilio` (SMS), `FCM` and `APNs` (push, when Clikgate holds no push keys). They use your own account at the provider, and need no provider library.
 - **Added:** the client option `WithMessages(MessagesOptions{VariableStyle, ValuesTimeout, SendTimeout, Concurrency})`.
 - **Added:** the sentinels `ErrNoSender`, `ErrFlowsSendingOff` and `ErrAlreadyStarted`.
+- **Added:** the `send_request.failed` webhook: `event.AsSendRequestFailure()` (`*SendRequestFailure`: the message's ID, its channel, flow and step, and `code`, why it wasn't sent); `nil` for any other event. The event types `EventTypeSendRequestCreated` and `EventTypeSendRequestFailed`; `send_request.created` goes to the messages route or `HandleEvent`.
+- **Added:** `client.API`: the API's methods for sending messages, and the query parameter `version_id` on a flow's breakdown, A/B tests, A/B test breakdown and export.
 - **Changed:** `Close` also waits, within its deadline, for the messages your server is sending, and `ErrStillRunning` also says that one of your messages functions is still running past its time limit. Message signing behaves as before.
 
 ## [1.3.0] - 2026-12-19

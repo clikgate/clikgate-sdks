@@ -304,7 +304,7 @@ if referral is not None and event.type == EventType.REFERRAL_QUALIFIED:
 - Pass the **raw** body (`request.body` in Django, `request.get_data()` in Flask, `await request.body()` in Starlette).
 - Deliveries are at-least-once: dedupe on `event.id`.
 - `event` is a `WebhookEvent`: a `dict` (`event["data"]["object"]` keeps working) with the attributes `id`, `type`, `api_version`, `created_at`, `organization_id`, `livemode` and `data`.
-- Typed accessors give `data.object` for their family of events, or `None` for any other: `as_referral()` (`referral.*`, with reward `amount`s), `as_referrer()` (`referrer.*`), `as_goal_event()` (`goal.completed`, `goal.reversed`), `as_install()` (`install.*`), `as_payment()` (`payment.*`), `as_conversion()` (`conversion.*`), `as_device_change()` (`person.device_changed`), `as_already_referred()` (`referral.already_referred`: the attempt's IDs and the `winning_referral_id` and `winning_program_id` that got the credit), `as_customer_status_change()` (`customer.status_changed`), `as_segment_membership()` (`segment.entered`, `segment.left`), `as_flow_entry()` (`flow.entered`, `flow.exited`), `as_flow_conversion()` (`flow.converted`), `as_flow_step_failure()` (`flow.step_failed`), `as_flow_action()` (`flow.action`) and `as_uninstall_check_request()` (`installation.uninstall_check_requested`, see [Uninstalls reported by your server](#uninstalls-reported-by-your-server)).
+- Typed accessors give `data.object` for their family of events, or `None` for any other: `as_referral()` (`referral.*`, with reward `amount`s), `as_referrer()` (`referrer.*`), `as_goal_event()` (`goal.completed`, `goal.reversed`), `as_install()` (`install.*`), `as_payment()` (`payment.*`), `as_conversion()` (`conversion.*`), `as_device_change()` (`person.device_changed`), `as_already_referred()` (`referral.already_referred`: the attempt's IDs and the `winning_referral_id` and `winning_program_id` that got the credit), `as_customer_status_change()` (`customer.status_changed`), `as_segment_membership()` (`segment.entered`, `segment.left`), `as_flow_entry()` (`flow.entered`, `flow.exited`), `as_flow_conversion()` (`flow.converted`), `as_flow_step_failure()` (`flow.step_failed`), `as_flow_action()` (`flow.action`), `as_uninstall_check_request()` (`installation.uninstall_check_requested`, see [Uninstalls reported by your server](#uninstalls-reported-by-your-server)), `as_push_credential()` (`app.push_credentials_invalid`, see [Push sent by Clikgate](#push-sent-by-clikgate)) and `as_send_request_failure()` (`send_request.failed`: a message for your own server that wasn't sent, and why).
 - `EventType` lists every event type (`EventType.REFERRAL_QUALIFIED == "referral.qualified"`). `event.typed()` returns the event typed as the `TypedWebhookEvent` union, which mypy narrows on `e["type"] == "referral.qualified"`.
 - Use `webhooks.verify_any(body, header, [new_secret, old_secret])` while you rotate your own secrets.
 
@@ -444,6 +444,8 @@ tracking = clikgate.installations.get_uninstall_tracking(app_id)   # routes, las
   them in its errors.
 
 ## Push sent by Clikgate
+
+This is one of two ways to send push. When you don't want Clikgate to hold your push keys, your own server sends it: see [Messages your server sends](#messages-your-server-sends).
 
 Clikgate can send your app's flow push messages. Upload the app's Apple push key (APNs `.p8`) or Firebase service
 account once; the same upload serves Clikgate's uninstall checks. Two switches decide what the keys are used for:
@@ -897,6 +899,7 @@ clikgate.messages.report_delivery([{"id": message_id, "status": "delivered"}])  
 Options, all in `messages={...}`: `variable_style` (`"{{ }}"`, `"{ }"`, `"*| |*"` or `"% %"`: how variables are written in what your server gets; default `"{{ }}"`), `values_timeout` (2 seconds), `send_timeout` (60 seconds), `concurrency` (5).
 
 - With [message signing](#message-signing) on, its rules also look at what is to be sent: content that asks for a PIN, password or OTP, or that leads to a web address that isn't one of your `web.domains` or `web.link_domains` (or a Clikgate link), is not sent (`content_refused`, `link_not_allowed`).
+- The `send_request.failed` webhook says which message wasn't sent, and why (`event.as_send_request_failure()`). It isn't tried again.
 - A webhook delivery that comes twice, to one server or to two, is one message: Clikgate lets one attempt start it.
 - The SDK never logs customer IDs, contacts, values or content, and it logs an error of your functions by its class name only.
 - Examples: [your own send function](https://github.com/clikgate/clikgate-sdks/blob/main/server/python/examples/messages/own_send_function.py), [provider connectors](https://github.com/clikgate/clikgate-sdks/blob/main/server/python/examples/messages/with_connectors.py) and [SMTP](https://github.com/clikgate/clikgate-sdks/blob/main/server/python/examples/messages/smtp_sender.py), with an unsubscribe page.

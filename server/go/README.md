@@ -431,8 +431,9 @@ func clikgateWebhook(w http.ResponseWriter, r *http.Request) {
   `AsFlowStepFailure()` (`flow.step_failed`), `AsFlowAction()` (`flow.action`: what a flow's "Tell your server" step
   sends, with `EventName`, `Details`, `InQuietHours` and `Test`; answer with a 2xx status),
   `AsUninstallCheckRequest()` (`installation.uninstall_check_requested`, see
-  [Uninstalls reported by your server](#uninstalls-reported-by-your-server)) and `AsPushCredential()`
-  (`app.push_credentials_invalid`, see [Push sent by Clikgate](#push-sent-by-clikgate)). Each returns `nil` for an event of another family, so the same handler can take every event.
+  [Uninstalls reported by your server](#uninstalls-reported-by-your-server)), `AsPushCredential()`
+  (`app.push_credentials_invalid`, see [Push sent by Clikgate](#push-sent-by-clikgate)) and `AsSendRequestFailure()`
+  (`send_request.failed`: a message for your own server that wasn't sent, and why). Each returns `nil` for an event of another family, so the same handler can take every event.
   `event.Data` stays the raw payload, and `event.RawJSON()` the whole event as sent.
 - The `EventType…` constants hold every event type as a string (`clikgate.EventTypeReferralQualified` is
   `"referral.qualified"`), and `clikgate.EventTypes()` lists them. `event.Type` stays a plain string, so a type added
@@ -610,6 +611,7 @@ result, err := client.Messages.ReportOptOuts(ctx, []clikgate.OptOutItem{        
 	{CustomerID: user.ID, Channel: clikgate.ChannelSMS, At: clikgate.Time(stoppedAt)},
 })
 result, err = client.Messages.ReportDelivery(ctx, []clikgate.DeliveryReport{{ID: messageID, Status: clikgate.DeliveryDelivered}}) // up to 500
+// DeliverySent, DeliveryDelivered, DeliveryOpened, DeliveryClicked, DeliveryBounced, DeliveryFailed, DeliveryUnsubscribed
 ```
 
 **`Fill`** is what messages are filled with, for your own use:
@@ -623,6 +625,7 @@ html, err := client.Messages.Fill("<p>Hi {{first_name}}</p>", map[string]any{"fi
 Options, all in `clikgate.WithMessages(clikgate.MessagesOptions{…})`: `VariableStyle` (`StyleDoubleBraces` `{{name}}`, `StyleBraces` `{name}`, `StyleStarPipes` `*|name|*` or `StylePercents` `%name%`: how variables are written in what your server gets; default `StyleDoubleBraces`), `ValuesTimeout` (2 s), `SendTimeout` (60 s) and `Concurrency` (5).
 
 - With [message signing](#message-signing) on, its rules also look at what is to be sent: content that asks for a PIN, password or OTP, or that leads to a web address that isn't one of your `web.domains` or `web.link_domains` (or a Clikgate link), is not sent (`content_refused`, `link_not_allowed`).
+- The `send_request.failed` webhook says which message wasn't sent, and why (`event.AsSendRequestFailure()`). It isn't tried again.
 - A webhook delivery that comes twice, to one server or to two, is one message: Clikgate lets one attempt start it.
 - The SDK never logs customer IDs, contacts, values or content, and it logs an error of your functions by its type only.
 - Examples: [your own send function](https://github.com/clikgate/clikgate-sdks/blob/main/server/go/examples/messages/sms/main.go), [provider connectors](https://github.com/clikgate/clikgate-sdks/blob/main/server/go/examples/messages/connectors/main.go) and [SMTP](https://github.com/clikgate/clikgate-sdks/blob/main/server/go/examples/messages/smtp/mail.go), with an unsubscribe page.
@@ -1057,6 +1060,8 @@ tracking, err := client.Installations.GetUninstallTracking(ctx, appID) // Routes
 - The key needs the `installs:write` scope. Installation IDs are never logged, and never in the errors the SDK makes.
 
 ## Push sent by Clikgate
+
+This is one of two ways to send push. When you don't want Clikgate to hold your push keys, your own server sends it: see [Messages your server sends](#messages-your-server-sends).
 
 An app can let Clikgate send its flow push messages. Upload the app's Apple push key (APNs `.p8`) or Firebase service
 account once; the same keys serve Clikgate's uninstall checks, which have their own switch (`ClikgatePush` in

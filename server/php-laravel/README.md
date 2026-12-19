@@ -263,6 +263,18 @@ final class SendSms
 }
 ```
 
+**Provider connectors** send through your own account at a provider, so you don't write that class yourself. Give the connector's name and its options in `send`; emails come from your `mail.from` address unless you give `from_email`:
+
+```php
+'send' => [
+    'email' => ['connector' => 'sendgrid', 'api_key' => env('SENDGRID_API_KEY')],
+    'sms' => ['connector' => 'termii', 'api_key' => env('TERMII_API_KEY'), 'sender' => 'Shop', 'base_url' => env('TERMII_BASE_URL')],
+    'push' => ['connector' => 'fcm', 'service_account' => env('FIREBASE_SERVICE_ACCOUNT')],
+],
+```
+
+Email: `sendgrid`, `brevo`, `ses`, `smtp`. SMS: `termii`, `infobip`, `africas_talking`, `twilio`. Push: `fcm`, `apns`. The options are those of the [PHP SDK's table](https://github.com/clikgate/clikgate-php#messages-your-server-sends), in snake_case. They need `contact`, whose phone numbers must have their country code.
+
 Then run the worker next to your queue workers (Supervisor, a container):
 
 ```bash
@@ -271,6 +283,7 @@ php artisan clikgate:messages          # until stopped; --once for the scheduler
 
 - **One worker sends its messages one after another:** run several for more at the same time (Supervisor's `numprocs`), on as many servers as you like; each message goes to one of them. Told to stop, it finishes the message in hand: set `stopwaitsecs` longer than a poll and a send (90). Restart it when you deploy, like your queue workers. It is another process than `clikgate:signer`.
 - **`MailSender`** sends through your default mailer, or the one `messages.mailer` names, from your `mail.from.address`, with the sender's name your team wrote (else `mail.from.name`) and the `List-Unsubscribe` header. The content is sent as it is, never read as a Blade view. Over SMTP each email has a connection of its own, and only what was certainly not taken is tried again: no connection, or the server's own "not now". A connection lost on the way is `failed`, so nobody gets an email twice; with other mail transports every error is `failed`. Set the mailer's `timeout` (15, for example) below `send_timeout`.
+- The `send_request.failed` webhook says which message wasn't sent, and why (`$event->asSendRequestFailure()`).
 - **What a send function returns**, what is in `$message`, and what counts as a value: see [Messages your server sends](https://github.com/clikgate/clikgate-php#messages-your-server-sends) in the PHP SDK. An exception or `false` is `failed` and never sent again; any other value counts as accepted.
 - You can also set functions in a service provider: `Clikgate::messages()->onSend('push', fn (PushMessage $message) => …)`.
 
@@ -307,7 +320,7 @@ Route::post('/messages/stop/{user}/{channel}', function (string $user, string $c
 - `Clikgate::flows()`, `Clikgate::websiteMessages()`, `Clikgate::discountCodeLists()` and `Clikgate::customerImports()`: flows (`Clikgate::flows()->addPeople($flowId, [(string) $user->id])`, `results`, `publish`, `pause`, `export`, …), website messages (`Clikgate::websiteMessages()->results($messageId)`, …), discount code lists for flow steps and imports of your existing customers; see the PHP SDK's "Flows, website messages, discount codes and customer imports" section. Customer IDs and discount codes are sent in the request body and never logged.
 - `Clikgate::installations()` and `Clikgate::carts()`: uninstalls reported by your server (`Clikgate::installations()->reportUninstalled($installationId, ['appId' => $appId, 'provider' => 'apns'])`, `reportPushResults`, `getCheckRequest`; read Apple's and Firebase's answers with `Installations::pushResultFromApns()` and `pushResultFromFcm()`) and cart events from your server (`Clikgate::carts()->reportEvents(['customerId' => (string) $user->id, 'events' => [...]])`); see the PHP SDK's "Uninstalls reported by your server" and "Cart events from your server" sections. Installation IDs and customer IDs are never logged.
 - `Clikgate::push()`: push sent by Clikgate (`Clikgate::push()->setApnsCredentials($appId, ['keyId' => $keyId, 'teamId' => $teamId, 'topic' => 'com.shop.app', 'p8' => $p8])`, `Clikgate::push()->updateSending($appId, ['clikgateSends' => true])`, `getSendingStatus`, `setFcmCredentials`, `listCredentials`, `deleteCredentials`, `testCredentials`) and flow push results (`Clikgate::flows()->pushResults($flowId)`); see the PHP SDK's "Push sent by Clikgate" section. The push keys and device tokens are never logged.
-- `Clikgate::verifyWebhook($request->getContent(), $request->header('Clikgate-Signature'), $secret)` returns a `Clikgate\Model\WebhookEvent`: `asReferral()`, `asReferrer()`, `asGoalEvent()`, `asInstall()`, `asPayment()`, `asConversion()`, `asDeviceChange()`, `asCustomerStatusChange()`, `asSegmentMembership()`, `asFlowEntry()`, `asFlowConversion()`, `asFlowStepFailure()`, `asUninstallCheckRequest()`, `asPushCredential()`, `asAlreadyReferred()` (an existing webhook endpoint receives `referral.already_referred` only once you add it to the endpoint's subscribed events (Developers › Webhooks in the dashboard); endpoints subscribed to every event get it automatically); compare `$event->type` with the `EventType` string constants; `$event['type']` keeps working.
+- `Clikgate::verifyWebhook($request->getContent(), $request->header('Clikgate-Signature'), $secret)` returns a `Clikgate\Model\WebhookEvent`: `asReferral()`, `asReferrer()`, `asGoalEvent()`, `asInstall()`, `asPayment()`, `asConversion()`, `asDeviceChange()`, `asCustomerStatusChange()`, `asSegmentMembership()`, `asFlowEntry()`, `asFlowConversion()`, `asFlowStepFailure()`, `asUninstallCheckRequest()`, `asPushCredential()`, `asSendRequestFailure()`, `asAlreadyReferred()` (an existing webhook endpoint receives `referral.already_referred` only once you add it to the endpoint's subscribed events (Developers › Webhooks in the dashboard); endpoints subscribed to every event get it automatically); compare `$event->type` with the `EventType` string constants; `$event['type']` keeps working.
 - `app(\Clikgate\Clikgate::class)` gives the client itself.
 
 See [`clikgate/clikgate-php`](https://github.com/clikgate/clikgate-php#readme). The full example is in `examples/routes/web.php`.

@@ -14,6 +14,8 @@ All notable changes to these packages, which are released together. The format f
 - **Added:** `Messages.OptOutAsync(customerId, channel)`, `OptInAsync(…)`, `ReportOptOutsAsync(items)`, `GetOptOutsAsync(customerId)` and `ReportDeliveryAsync(items)`; `DeclareAsync()`, `StartAsync(id, leaseId)` and `ResultAsync(…)` for applications that do a part themselves. Each start says which attempt it is, so a delivery that reaches two of your servers is sent once.
 - **Added:** with message signing on, the server also tells Clikgate the domains of its signing settings (`web.domains`, `web.link_domains`), so a message with a link it would refuse can't be published.
 - **Added:** the client option `Messages` (`VariableStyle`, `ValuesTimeout`, `SendTimeout`, `Concurrency`).
+- **Added:** the `send_request.failed` webhook: `ev.AsSendRequestFailure()` (`SendRequestFailure`: the message's ID, its channel, flow and step, and `code`, why it wasn't sent); null for any other event. The event types `EventType.SEND_REQUEST_CREATED` and `EventType.SEND_REQUEST_FAILED`; `send_request.created` goes to the messages route or `HandleEventAsync`.
+- **Added:** `clikgate.Api`: the API's methods for sending messages, and the query parameter `version_id` on a flow's breakdown, A/B tests, A/B test breakdown and export.
 - **Changed:** `CloseAsync`, disposing the client and the host's stop also wait, within their timeout, for the messages your server is sending. Message signing behaves as before.
 
 ## [2.5.0] - 2026-12-19
