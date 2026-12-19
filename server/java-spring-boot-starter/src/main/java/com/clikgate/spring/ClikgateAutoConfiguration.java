@@ -6,10 +6,17 @@ import com.clikgate.Installation;
 import com.clikgate.OnError;
 import com.clikgate.PrivateMode;
 import com.clikgate.SendMode;
+import com.clikgate.messages.ContactFunction;
+import com.clikgate.messages.EmailMessage;
+import com.clikgate.messages.PushMessage;
+import com.clikgate.messages.SendFunction;
+import com.clikgate.messages.SmsMessage;
+import com.clikgate.messages.ValuesFunction;
 import com.clikgate.servlet.jakarta.ClikgateFilter;
 import com.clikgate.servlet.jakarta.ClikgateInstallations;
 import com.clikgate.signing.ApprovalCallback;
 import com.clikgate.signing.SigningStatus;
+import jakarta.mail.internet.MimeMessage;
 import jakarta.servlet.http.HttpServletRequest;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -29,7 +36,10 @@ import org.springframework.boot.context.properties.EnableConfigurationProperties
 import org.springframework.boot.web.servlet.FilterRegistrationBean;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.context.annotation.Fallback;
+import org.springframework.context.annotation.Lazy;
 import org.springframework.core.MethodParameter;
+import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.web.bind.support.WebDataBinderFactory;
 import org.springframework.web.context.request.NativeWebRequest;
 import org.springframework.web.context.request.RequestAttributes;
@@ -45,6 +55,9 @@ import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
  * {@code clikgate.signing.*}; the start-up line is logged at INFO on the {@code com.clikgate} logger, and with Spring
  * Boot Actuator the signing status (key IDs, rules, mode; never a key) is under {@code clikgate.signing} in
  * {@code /actuator/info}. The signing route is registered only with {@code clikgate.signing.path}.
+ *
+ * <p>With a {@code SendFunction} bean, or {@code clikgate.messages.mail.from}, the messages of your flows come in and are
+ * sent from this application ({@code clikgate.messages.*}).
  */
 @AutoConfiguration
 @EnableConfigurationProperties(ClikgateProperties.class)
@@ -84,6 +97,12 @@ public class ClikgateAutoConfiguration {
         s -> {
           signing(s, sp, System::getenv);
           if (callback != null) s.approve(callback);
+        });
+    ClikgateProperties.Messages mp = p.getMessages();
+    b.messages(
+        m -> {
+          if (mp.getVariableStyle() != null && !mp.getVariableStyle().isEmpty()) m.variableStyle(mp.getVariableStyle());
+          m.valuesTimeout(mp.getValuesTimeout()).sendTimeout(mp.getSendTimeout()).concurrency(mp.getConcurrency());
         });
     return b.build();
   }
@@ -206,6 +225,56 @@ public class ClikgateAutoConfiguration {
     @ConditionalOnMissingBean
     ClikgateSigningController.Approvals clikgateSigningApprovals(Clikgate clikgate) {
       return new ClikgateSigningController.Approvals(clikgate.signing().approvalsHandler());
+    }
+  }
+
+  /** The messages of your flows: your functions are given to the client, which connects and disconnects with the context. */
+  @Configuration(proxyBeanMethods = false)
+  static class MessagesConfiguration {
+    @Bean
+    @Lazy(false)
+    @ConditionalOnMissingBean
+    ClikgateMessagesLifecycle clikgateMessagesLifecycle(
+        Clikgate clikgate,
+        ClikgateProperties p,
+        ObjectProvider<ValuesFunction> values,
+        ObjectProvider<ContactFunction> contact,
+        ObjectProvider<SendFunction<? super EmailMessage>> email,
+        ObjectProvider<SendFunction<? super SmsMessage>> sms,
+        ObjectProvider<SendFunction<? super PushMessage>> push) {
+      return new ClikgateMessagesLifecycle(clikgate.messages(), p.getMessages(), values.getIfAvailable(), contact.getIfAvailable(), email.getIfAvailable(), sms.getIfAvailable(), push.getIfAvailable());
+    }
+  }
+
+  /**
+   * With {@code clikgate.messages.mail.from}: a flow's emails are sent with the application's {@code JavaMailSender}. A
+   * {@code SendFunction<EmailMessage>} bean of your own comes first.
+   */
+  @Configuration(proxyBeanMethods = false)
+  @ConditionalOnClass({JavaMailSender.class, MimeMessage.class})
+  @ConditionalOnProperty(prefix = "clikgate.messages.mail", name = "from")
+  static class MessagesMailConfiguration {
+    @Bean
+    @Fallback
+    @ConditionalOnMissingBean
+    ClikgateMailSender clikgateMailSender(ClikgateProperties p, ObjectProvider<JavaMailSender> sender) {
+      JavaMailSender mail = sender.getIfAvailable();
+      if (mail == null) throw ClikgateMessagesLifecycle.noMailSender();
+      return new ClikgateMailSender(mail, String.valueOf(p.getMessages().getMail().getFrom()), p.getMessages().getMail().getFromName());
+    }
+  }
+
+  /** The messages route at {@code clikgate.messages.path}, only when that is set. */
+  @Configuration(proxyBeanMethods = false)
+  @ConditionalOnWebApplication(type = ConditionalOnWebApplication.Type.SERVLET)
+  @ConditionalOnClass(WebMvcConfigurer.class)
+  @ConditionalOnProperty(prefix = "clikgate.messages", name = "path")
+  static class MessagesRouteConfiguration {
+    @Bean
+    @ConditionalOnMissingBean
+    ClikgateMessagesController clikgateMessagesController(Clikgate clikgate, ClikgateProperties p) {
+      List<String> secrets = p.getMessages().getWebhookSecret();
+      return new ClikgateMessagesController(secrets.isEmpty() ? clikgate.messages().handler() : clikgate.messages().handler(secrets));
     }
   }
 
