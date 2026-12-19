@@ -59,8 +59,8 @@
         "body_text": { "type": "string" },
         "body_base64": { "type": "string" },
         "delay_ms": { "type": "integer" },
-        "action": { "enum": ["reset", "start"] },
-        "lost": { "type": "boolean", "description": "With action start: the start counts, and its answer never arrives." },
+        "action": { "enum": ["reset", "start", "result"] },
+        "lost": { "type": "boolean", "description": "With action start or result: it counts, and its answer never arrives." },
         "for": { "type": "string", "description": "Answers only a request to this path (requests that run at the same time)." }
       }
     },
@@ -134,7 +134,7 @@
         "no_body": { "type": "boolean" },
         "idempotency_key_same_as": { "type": "integer" },
         "idempotency_key_differs_from": { "type": "integer" },
-        "attempt_id_same_as": { "type": "integer" },
+        "attempt_id_same_as": { "type": ["integer", "string"], "description": "A request's position, or its path." },
         "attempt_id_differs_from": { "type": "integer" }
       }
     }
