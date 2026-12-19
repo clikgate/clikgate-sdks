@@ -71,7 +71,7 @@ const server = createServer(async (request, response) => {
   }
 }).listen(Number(process.env.PORT ?? 3000));
 
-process.once('SIGTERM', async () => {
+process.on('SIGTERM', async () => {
   await clikgate.close();
   server.close();
 });

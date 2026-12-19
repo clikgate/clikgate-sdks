@@ -39,7 +39,7 @@ clikgate.messages.connect();
 
 const server = createServer((_request, response) => response.end('ok')).listen(Number(process.env.PORT ?? 3000));
 
-process.once('SIGTERM', async () => {
+process.on('SIGTERM', async () => {
   await clikgate.close(); // the messages in hand are sent and answered first
   server.close();
 });
