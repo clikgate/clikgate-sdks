@@ -2139,11 +2139,11 @@ logging). Customer IDs go in request bodies only, never in a path or a query str
 | `flows.remove_everyone(flow_id)` | `POST /v1/flows/{flow_id}/people/remove` `{everyone: true}` | `FlowPeopleResult` |
 | `flows.results(flow_id, {version_id?, from?, to?})` | `GET /v1/flows/{flow_id}/results` | `FlowResults` |
 | `flows.performance(flow_id, {version_id?, from?, to?})` | `GET /v1/flows/{flow_id}/performance` | `FlowPerformance` (the flow map: steps and arrows) |
-| `flows.ab_tests(flow_id, {from?, to?})` | `GET /v1/flows/{flow_id}/ab-tests` | `FlowAbTests` |
-| `flows.ab_test_breakdown(flow_id, step_id, category)` | `GET /v1/flows/{flow_id}/ab-tests/{step_id}/breakdown?category=…` | `AbTestBreakdown` |
+| `flows.ab_tests(flow_id, {version_id?, from?, to?})` | `GET /v1/flows/{flow_id}/ab-tests` | `FlowAbTests` |
+| `flows.ab_test_breakdown(flow_id, step_id, category, {version_id?})` | `GET /v1/flows/{flow_id}/ab-tests/{step_id}/breakdown?category=…` | `AbTestBreakdown` |
 | `flows.pick_ab_test_winner(flow_id, step_id, path_key)` | `POST /v1/flows/{flow_id}/ab-tests/{step_id}/winner` `{path_key}` | `Flow` |
-| `flows.breakdown(flow_id, category, {from?, to?})` | `GET /v1/flows/{flow_id}/breakdown?category=…` | `FlowBreakdown` |
-| `flows.export(flow_id, {report?, from?, to?})` | `GET /v1/flows/{flow_id}/export` | the CSV text |
+| `flows.breakdown(flow_id, category, {version_id?, from?, to?})` | `GET /v1/flows/{flow_id}/breakdown?category=…` | `FlowBreakdown` |
+| `flows.export(flow_id, {report?, version_id?, from?, to?})` | `GET /v1/flows/{flow_id}/export` | the CSV text |
 
 **Website messages** (`clikgate.website_messages`):
 
@@ -2219,6 +2219,11 @@ for the optional fields (`FlowListParams`, `FlowPublishParams`, `FlowReportParam
 - **Periods:** `from` and `to` are dates (`YYYY-MM-DD`, or the language's date type: `LocalDate`, `DateOnly`,
   `date`, Go `string`), in the organisation's time zone; the default is the last 30 days. A period the API refuses
   is `422 period_invalid` or `422 period_too_long`.
+- **Versions:** `version_id` (`flv_…`) keeps one version of the flow; left out, a report covers every version. It is sent
+  only when given. An SDK that had `ab_tests`, `breakdown`, `ab_test_breakdown` or `export` without it adds it without
+  changing what an existing call means: Node and PHP take the options of `abTestBreakdown` after the request options;
+  Java and .NET have one more overload of it; in .NET a `FlowReportParams` is a `ReportPeriod`, so `AbTestsAsync` and
+  `BreakdownAsync` take one; Go has `AbTestsWithOptions`, `BreakdownWithOptions` and `AbTestBreakdownWithOptions`.
 - **Categories** (`breakdown`, `ab_test_breakdown`, `ab_breakdown`): `source`, `campaign`, `partner`, `agent`,
   `segment`, `platform`, `app_language`, `country`, `has_app`, `paid_before`, `customer_kind`. The SDK sends the
   string as given.
@@ -2391,11 +2396,11 @@ Suite `flows_web_messages`. Results are the wire objects:
 | `flows.add_segment` | `flow_id`, `segment_id` | the result |
 | `flows.remove_everyone` | `flow_id` | the result |
 | `flows.results`, `flows.performance` | `flow_id`, `params?` (`version_id`, `from`, `to`) | the report |
-| `flows.ab_tests` | `flow_id`, `params?` (`from`, `to`) | the report |
-| `flows.ab_test_breakdown` | `flow_id`, `step_id`, `category` | the breakdown |
+| `flows.ab_tests` | `flow_id`, `params?` (`version_id`, `from`, `to`) | the report |
+| `flows.ab_test_breakdown` | `flow_id`, `step_id`, `category`, `params?` (`version_id`) | the breakdown |
 | `flows.pick_ab_test_winner` | `flow_id`, `step_id`, `path_key` | the flow |
-| `flows.breakdown` | `flow_id`, `category`, `params?` (`from`, `to`) | the breakdown |
-| `flows.export` | `flow_id`, `params?` (`report`, `from`, `to`) | `{"value": "<the CSV text>"}` |
+| `flows.breakdown` | `flow_id`, `category`, `params?` (`version_id`, `from`, `to`) | the breakdown |
+| `flows.export` | `flow_id`, `params?` (`report`, `version_id`, `from`, `to`) | `{"value": "<the CSV text>"}` |
 | `website_messages.list` | `params?` (`status`, `q`, `limit`), `max_items?` | `{"items": [message, …]}` |
 | `website_messages.list_page` | `params?` (also `starting_after`, `ending_before`) | the page |
 | `website_messages.get`, `.archive`, `.versions`, `.checks`, `.publish`, `.approve`, `.pause`, `.end`, `.duplicate` | `message_id` | the message (versions: the list; checks: the checks) |

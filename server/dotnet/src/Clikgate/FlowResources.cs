@@ -218,7 +218,10 @@ public record ReportPeriod
     }
 }
 
-/// <summary>The options of <see cref="Flows.ResultsAsync"/> and <see cref="Flows.PerformanceAsync"/>: a period and a version.</summary>
+/// <summary>
+/// The options of <see cref="Flows.ResultsAsync"/> and <see cref="Flows.PerformanceAsync"/>, and of
+/// <see cref="Flows.AbTestsAsync"/> and <see cref="Flows.BreakdownAsync"/> for one version: a period and a version.
+/// </summary>
 /// <example><code>new FlowReportParams { VersionId = "flv_01J…", From = "2026-11-17" }</code></example>
 public sealed record FlowReportParams : ReportPeriod
 {
@@ -232,6 +235,9 @@ public sealed record FlowExportParams : ReportPeriod
 {
     /// <summary><c>results</c> (the default), <c>steps</c> or <c>ab_tests</c>.</summary>
     public string? Report { get; init; }
+
+    /// <summary>One version (<c>flv_…</c>); every version when unset.</summary>
+    public string? VersionId { get; init; }
 }
 
 /// <summary>The filters of <see cref="WebsiteMessages.ListAsync"/> and <see cref="WebsiteMessages.ListPageAsync"/>.</summary>
@@ -650,10 +656,11 @@ public sealed class Flows
         return new(await CallAsync(new ApiRequest("POST", path).WithBody(new JsonObject { ["everyone"] = true }).With(requestOptions), cancellationToken).ConfigureAwait(false));
     }
 
-    private static Dictionary<string, object?> ReportQuery(FlowReportParams? p)
+    // A FlowReportParams is a ReportPeriod with a version
+    private static Dictionary<string, object?> ReportQuery(ReportPeriod? p)
     {
-        var q = (p ?? new FlowReportParams()).Query();
-        FlowWire.Put(q, "version_id", p?.VersionId);
+        var q = (p ?? new ReportPeriod()).Query();
+        FlowWire.Put(q, "version_id", (p as FlowReportParams)?.VersionId);
         return q;
     }
 
@@ -688,20 +695,29 @@ public sealed class Flows
         return new(await CallAsync(new ApiRequest("GET", path, query).With(requestOptions), cancellationToken).ConfigureAwait(false));
     }
 
-    /// <summary>The flow's A/B tests (split and variants steps) for a period.</summary>
+    /// <summary>
+    /// The flow's A/B tests (split and variants steps) for a period. Give a <see cref="FlowReportParams"/> as the period for
+    /// one version of the flow.
+    /// </summary>
     /// <example><code>var tests = await clikgate.Flows.AbTestsAsync("flw_01J…");</code></example>
     public async Task<FlowAbTests> AbTestsAsync(string flowId, ReportPeriod? period = null, RequestOptions? requestOptions = null, CancellationToken cancellationToken = default)
     {
         var path = PathOf(flowId) + "/ab-tests";
-        return new(await CallAsync(new ApiRequest("GET", path, (period ?? new ReportPeriod()).Query()).With(requestOptions), cancellationToken).ConfigureAwait(false));
+        return new(await CallAsync(new ApiRequest("GET", path, ReportQuery(period)).With(requestOptions), cancellationToken).ConfigureAwait(false));
     }
 
     /// <summary>One A/B test's paths by a category (<c>source</c>, <c>campaign</c>, <c>platform</c>, <c>country</c>, …).</summary>
     /// <example><code>var rows = await clikgate.Flows.AbTestBreakdownAsync("flw_01J…", "stp_split_1", "platform");</code></example>
-    public async Task<AbTestBreakdown> AbTestBreakdownAsync(string flowId, string stepId, string category, RequestOptions? requestOptions = null, CancellationToken cancellationToken = default)
+    public Task<AbTestBreakdown> AbTestBreakdownAsync(string flowId, string stepId, string category, RequestOptions? requestOptions = null, CancellationToken cancellationToken = default)
+        => AbTestBreakdownAsync(flowId, stepId, category, null, requestOptions, cancellationToken);
+
+    /// <summary>One A/B test's paths by a category, for one version of the flow (<c>flv_…</c>; null for every version).</summary>
+    /// <example><code>var rows = await clikgate.Flows.AbTestBreakdownAsync("flw_01J…", "stp_split_1", "platform", "flv_01J…", null, cancellationToken);</code></example>
+    public async Task<AbTestBreakdown> AbTestBreakdownAsync(string flowId, string stepId, string category, string? versionId, RequestOptions? requestOptions, CancellationToken cancellationToken)
     {
         var path = PathOf(flowId) + "/ab-tests/" + Requester.EncodePathSegment(Requester.RequireId(stepId, "step_id")) + "/breakdown";
         var query = new Dictionary<string, object?> { ["category"] = FlowWire.Require(category, "category") };
+        FlowWire.Put(query, "version_id", versionId);
         return new(await CallAsync(new ApiRequest("GET", path, query).With(requestOptions), cancellationToken).ConfigureAwait(false));
     }
 
@@ -714,13 +730,13 @@ public sealed class Flows
         return FlowAsync(new ApiRequest("POST", path).WithBody(body).With(requestOptions), cancellationToken);
     }
 
-    /// <summary>A flow's results by a category for a period.</summary>
+    /// <summary>A flow's results by a category for a period. Give a <see cref="FlowReportParams"/> as the period for one version.</summary>
     /// <example><code>var byCountry = await clikgate.Flows.BreakdownAsync("flw_01J…", "country");</code></example>
     public async Task<FlowBreakdown> BreakdownAsync(string flowId, string category, ReportPeriod? period = null, RequestOptions? requestOptions = null, CancellationToken cancellationToken = default)
     {
         var path = PathOf(flowId) + "/breakdown";
         var query = new Dictionary<string, object?> { ["category"] = FlowWire.Require(category, "category") };
-        foreach (var kv in (period ?? new ReportPeriod()).Query())
+        foreach (var kv in ReportQuery(period))
         {
             query[kv.Key] = kv.Value;
         }
@@ -734,6 +750,7 @@ public sealed class Flows
         var path = PathOf(flowId) + "/export";
         var query = new Dictionary<string, object?>();
         FlowWire.Put(query, "report", parameters?.Report);
+        FlowWire.Put(query, "version_id", parameters?.VersionId);
         foreach (var kv in (parameters ?? new FlowExportParams()).Query())
         {
             query[kv.Key] = kv.Value;

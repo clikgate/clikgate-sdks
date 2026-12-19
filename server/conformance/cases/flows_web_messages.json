@@ -2974,6 +2974,124 @@
       "now_ms": 1793016000000
     },
     {
+      "id": "flows.performance.version",
+      "description": "flows.performance for one version sends version_id with the period",
+      "responses": [
+        {
+          "status": 200,
+          "json": {
+            "object": "flow_performance",
+            "flow_id": "flw_01JCK8Z9V7Q4M2N6P8R0S2T4FL",
+            "version_id": "flv_01JCK8Z9V7Q4M2N6P8R0S2T4FV",
+            "date_from": "2026-11-17",
+            "date_to": "2026-12-16",
+            "steps": [
+              {
+                "step_id": "stp_wait_1",
+                "step_type": "wait",
+                "name": null,
+                "reached": 1204,
+                "moved_on": 1100,
+                "left": 104,
+                "converted": 30,
+                "waiting_now": 70,
+                "late": 0,
+                "outcomes": [
+                  {
+                    "outcome": "moved_on",
+                    "reason": null,
+                    "count": 1100,
+                    "text": "1,100"
+                  }
+                ],
+                "median_minutes_to_next": 2880,
+                "shown": null,
+                "tapped": null,
+                "in_present_version": true,
+                "hidden": {}
+              },
+              {
+                "step_id": "stp_msg_1",
+                "step_type": "show_website_message",
+                "name": "Offer",
+                "reached": 1100,
+                "moved_on": 1095,
+                "left": null,
+                "converted": null,
+                "waiting_now": 0,
+                "late": null,
+                "outcomes": [],
+                "median_minutes_to_next": null,
+                "shown": 900,
+                "tapped": 120,
+                "in_present_version": false,
+                "hidden": {
+                  "left": "fewer_than_10",
+                  "converted": "withheld",
+                  "late": "fewer_than_10"
+                }
+              }
+            ],
+            "arrows": [
+              {
+                "from_step_id": "stp_wait_1",
+                "path": "next",
+                "to_step_id": "stp_msg_1",
+                "people": 1100,
+                "text": "1,100"
+              },
+              {
+                "from_step_id": "stp_msg_1",
+                "path": "next",
+                "to_step_id": null,
+                "people": null,
+                "text": "Fewer than 10",
+                "hidden": {
+                  "people": "fewer_than_10"
+                }
+              }
+            ],
+            "biggest_drop_step_id": "stp_wait_1",
+            "livemode": false
+          },
+          "headers": {
+            "x-request-id": "req_ok"
+          }
+        }
+      ],
+      "steps": [
+        {
+          "call": "flows.performance",
+          "args": {
+            "flow_id": "flw_01JCK8Z9V7Q4M2N6P8R0S2T4FL",
+            "params": {
+              "version_id": "flv_01JCK8Z9V7Q4M2N6P8R0S2T4FV",
+              "from": "2026-11-17"
+            }
+          },
+          "expect": {
+            "result": {
+              "version_id": "flv_01JCK8Z9V7Q4M2N6P8R0S2T4FV"
+            }
+          }
+        }
+      ],
+      "expect": {
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/v1/flows/flw_01JCK8Z9V7Q4M2N6P8R0S2T4FL/performance",
+            "query": {
+              "version_id": "flv_01JCK8Z9V7Q4M2N6P8R0S2T4FV",
+              "from": "2026-11-17"
+            },
+            "no_body": true
+          }
+        ]
+      },
+      "now_ms": 1793016000000
+    },
+    {
       "id": "flows.performance",
       "description": "flows.performance calls GET /v1/flows/flw_01JCK8Z9V7Q4M2N6P8R0S2T4FL/performance and returns the typed result",
       "responses": [
@@ -3244,6 +3362,114 @@
       "now_ms": 1793016000000
     },
     {
+      "id": "flows.ab_tests.version",
+      "description": "flows.ab_tests for one version sends version_id with the period",
+      "responses": [
+        {
+          "status": 200,
+          "json": {
+            "object": "flow_ab_results",
+            "flow_id": "flw_01JCK8Z9V7Q4M2N6P8R0S2T4FL",
+            "date_from": "2026-11-17",
+            "date_to": "2026-12-16",
+            "tests": [
+              {
+                "step_id": "stp_split_1",
+                "kind": "split",
+                "measure": "order_paid",
+                "window_days": 7,
+                "min_people": 100,
+                "min_days": 7,
+                "days_running": 12,
+                "verdict": "not_clear_yet",
+                "leader_key": null,
+                "auto_winner": false,
+                "winner_key": null,
+                "paths": [
+                  {
+                    "key": "a",
+                    "name": null,
+                    "control": true,
+                    "percent": 50,
+                    "people": 600,
+                    "people_text": "600",
+                    "conversions": 90,
+                    "rate": 0.15,
+                    "confirmed_revenue_minor": 400000,
+                    "currency": "NGN",
+                    "difference_vs_control": null,
+                    "p_value": null,
+                    "secondary": {
+                      "taps": 210
+                    },
+                    "hidden": {}
+                  },
+                  {
+                    "key": "b",
+                    "name": null,
+                    "control": false,
+                    "percent": 50,
+                    "people": 600,
+                    "people_text": "600",
+                    "conversions": null,
+                    "rate": null,
+                    "confirmed_revenue_minor": 400000,
+                    "currency": "NGN",
+                    "difference_vs_control": null,
+                    "p_value": null,
+                    "secondary": {
+                      "taps": 210
+                    },
+                    "hidden": {
+                      "conversions": "fewer_than_10",
+                      "rate": "fewer_than_10"
+                    }
+                  }
+                ]
+              }
+            ],
+            "livemode": false
+          },
+          "headers": {
+            "x-request-id": "req_ok"
+          }
+        }
+      ],
+      "steps": [
+        {
+          "call": "flows.ab_tests",
+          "args": {
+            "flow_id": "flw_01JCK8Z9V7Q4M2N6P8R0S2T4FL",
+            "params": {
+              "version_id": "flv_01JCK8Z9V7Q4M2N6P8R0S2T4FV",
+              "from": "2026-11-17",
+              "to": "2026-12-16"
+            }
+          },
+          "expect": {
+            "result": {
+              "object": "flow_ab_results"
+            }
+          }
+        }
+      ],
+      "expect": {
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/v1/flows/flw_01JCK8Z9V7Q4M2N6P8R0S2T4FL/ab-tests",
+            "query": {
+              "version_id": "flv_01JCK8Z9V7Q4M2N6P8R0S2T4FV",
+              "from": "2026-11-17",
+              "to": "2026-12-16"
+            },
+            "no_body": true
+          }
+        ]
+      },
+      "now_ms": 1793016000000
+    },
+    {
       "id": "flows.ab_test_breakdown",
       "description": "flows.ab_test_breakdown sends the category in the query",
       "responses": [
@@ -3318,6 +3544,79 @@
             "path": "/v1/flows/flw_01JCK8Z9V7Q4M2N6P8R0S2T4FL/ab-tests/stp_split_1/breakdown",
             "query": {
               "category": "platform"
+            },
+            "no_body": true
+          }
+        ]
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "flows.ab_test_breakdown.version",
+      "description": "flows.ab_test_breakdown for one version sends version_id next to the category",
+      "responses": [
+        {
+          "status": 200,
+          "json": {
+            "object": "ab_breakdown",
+            "flow_id": "flw_01JCK8Z9V7Q4M2N6P8R0S2T4FL",
+            "step_id": "stp_split_1",
+            "category": "platform",
+            "rows": [
+              {
+                "value": "ios",
+                "label": "iOS",
+                "verdict": "fewer_than_10",
+                "paths": [
+                  {
+                    "key": "a",
+                    "people": 300,
+                    "people_text": "300",
+                    "conversions": null,
+                    "rate": null,
+                    "confirmed_revenue_minor": 0,
+                    "currency": "NGN",
+                    "hidden": {
+                      "conversions": "fewer_than_10"
+                    }
+                  }
+                ]
+              }
+            ],
+            "note": "Splitting by a category is for looking, not deciding.",
+            "livemode": false
+          },
+          "headers": {
+            "x-request-id": "req_ok"
+          }
+        }
+      ],
+      "steps": [
+        {
+          "call": "flows.ab_test_breakdown",
+          "args": {
+            "flow_id": "flw_01JCK8Z9V7Q4M2N6P8R0S2T4FL",
+            "step_id": "stp_split_1",
+            "category": "platform",
+            "params": {
+              "version_id": "flv_01JCK8Z9V7Q4M2N6P8R0S2T4FV"
+            }
+          },
+          "expect": {
+            "result": {
+              "object": "ab_breakdown"
+            }
+          }
+        }
+      ],
+      "expect": {
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/v1/flows/flw_01JCK8Z9V7Q4M2N6P8R0S2T4FL/ab-tests/stp_split_1/breakdown",
+            "query": {
+              "category": "platform",
+              "version_id": "flv_01JCK8Z9V7Q4M2N6P8R0S2T4FV"
             },
             "no_body": true
           }
@@ -3557,6 +3856,84 @@
       "now_ms": 1793016000000
     },
     {
+      "id": "flows.breakdown.version",
+      "description": "flows.breakdown for one version sends version_id with the category and the period",
+      "responses": [
+        {
+          "status": 200,
+          "json": {
+            "object": "flow_breakdown",
+            "flow_id": "flw_01JCK8Z9V7Q4M2N6P8R0S2T4FL",
+            "category": "country",
+            "date_from": "2026-11-17",
+            "date_to": "2026-12-16",
+            "rows": [
+              {
+                "value": "NG",
+                "label": "Nigeria",
+                "entered": 1100,
+                "converted": 200,
+                "rate": 0.182,
+                "confirmed_revenue_minor": 9000000,
+                "currency": "NGN",
+                "hidden": {}
+              },
+              {
+                "value": "GH",
+                "label": "Ghana",
+                "entered": null,
+                "converted": null,
+                "rate": null,
+                "confirmed_revenue_minor": 0,
+                "currency": "NGN",
+                "hidden": {
+                  "entered": "fewer_than_10",
+                  "converted": "withheld"
+                }
+              }
+            ],
+            "livemode": false
+          },
+          "headers": {
+            "x-request-id": "req_ok"
+          }
+        }
+      ],
+      "steps": [
+        {
+          "call": "flows.breakdown",
+          "args": {
+            "flow_id": "flw_01JCK8Z9V7Q4M2N6P8R0S2T4FL",
+            "category": "country",
+            "params": {
+              "version_id": "flv_01JCK8Z9V7Q4M2N6P8R0S2T4FV",
+              "to": "2026-12-16"
+            }
+          },
+          "expect": {
+            "result": {
+              "object": "flow_breakdown"
+            }
+          }
+        }
+      ],
+      "expect": {
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/v1/flows/flw_01JCK8Z9V7Q4M2N6P8R0S2T4FL/breakdown",
+            "query": {
+              "category": "country",
+              "version_id": "flv_01JCK8Z9V7Q4M2N6P8R0S2T4FV",
+              "to": "2026-12-16"
+            },
+            "no_body": true
+          }
+        ]
+      },
+      "now_ms": 1793016000000
+    },
+    {
       "id": "flows.breakdown.empty_category",
       "description": "flows.breakdown: an empty category is refused locally with invalid_argument (param category); nothing is sent",
       "steps": [
@@ -3624,6 +4001,54 @@
         ],
         "logs_exclude": [
           "2026-12-15,40"
+        ]
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "flows.export.version",
+      "description": "flows.export for one version sends version_id with the report and the period",
+      "responses": [
+        {
+          "status": 200,
+          "headers": {
+            "x-request-id": "req_ok",
+            "content-type": "text/csv; charset=utf-8",
+            "content-disposition": "attachment; filename=\"export.csv\""
+          },
+          "body_text": "day,entered,converted,confirmed_revenue_minor\n2026-12-15,40,Fewer than 10,120000\n"
+        }
+      ],
+      "steps": [
+        {
+          "call": "flows.export",
+          "args": {
+            "flow_id": "flw_01JCK8Z9V7Q4M2N6P8R0S2T4FL",
+            "params": {
+              "report": "ab_tests",
+              "version_id": "flv_01JCK8Z9V7Q4M2N6P8R0S2T4FV",
+              "from": "2026-11-17"
+            }
+          },
+          "expect": {
+            "result": {
+              "value": "day,entered,converted,confirmed_revenue_minor\n2026-12-15,40,Fewer than 10,120000\n"
+            }
+          }
+        }
+      ],
+      "expect": {
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/v1/flows/flw_01JCK8Z9V7Q4M2N6P8R0S2T4FL/export",
+            "query": {
+              "report": "ab_tests",
+              "version_id": "flv_01JCK8Z9V7Q4M2N6P8R0S2T4FV",
+              "from": "2026-11-17"
+            },
+            "no_body": true
+          }
         ]
       },
       "now_ms": 1793016000000

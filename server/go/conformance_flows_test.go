@@ -49,6 +49,15 @@ func periodOf(a map[string]any) *ReportPeriod {
 	return &ReportPeriod{From: str(q, "from"), To: str(q, "to")}
 }
 
+// flowReportOf reads a flow report's params.
+func flowReportOf(a map[string]any) *FlowReportParams {
+	q := paramsOf(a)
+	if q == nil {
+		return nil
+	}
+	return &FlowReportParams{VersionID: str(q, "version_id"), From: str(q, "from"), To: str(q, "to")}
+}
+
 // harnessWebsiteMessage reads website message fields; other keys go to Extra.
 func harnessWebsiteMessage(q map[string]any) *WebsiteMessageUpdateParams {
 	if q == nil {
@@ -190,17 +199,17 @@ func (r *run) flowStep(ctx context.Context, call string, a map[string]any, ro []
 			result, err = nilIfEmpty(f.Performance(ctx, id, p, ro...))
 		}
 	case "flows.ab_tests":
-		result, err = nilIfEmpty(f.AbTests(ctx, id, periodOf(a), ro...))
+		result, err = nilIfEmpty(f.AbTestsWithOptions(ctx, id, flowReportOf(a), ro...))
 	case "flows.ab_test_breakdown":
-		result, err = nilIfEmpty(f.AbTestBreakdown(ctx, id, str(a, "step_id"), str(a, "category"), ro...))
+		result, err = nilIfEmpty(f.AbTestBreakdownWithOptions(ctx, id, str(a, "step_id"), str(a, "category"), AbTestBreakdownParams{VersionID: str(paramsOf(a), "version_id")}, ro...))
 	case "flows.pick_ab_test_winner":
 		result, err = nilIfEmpty(f.PickAbTestWinner(ctx, id, str(a, "step_id"), str(a, "path_key"), ro...))
 	case "flows.breakdown":
-		result, err = nilIfEmpty(f.Breakdown(ctx, id, str(a, "category"), periodOf(a), ro...))
+		result, err = nilIfEmpty(f.BreakdownWithOptions(ctx, id, str(a, "category"), flowReportOf(a), ro...))
 	case "flows.export":
 		var p *FlowExportParams
 		if q := paramsOf(a); q != nil {
-			p = &FlowExportParams{Report: str(q, "report"), From: str(q, "from"), To: str(q, "to")}
+			p = &FlowExportParams{Report: str(q, "report"), VersionID: str(q, "version_id"), From: str(q, "from"), To: str(q, "to")}
 		}
 		var text string
 		if text, err = f.Export(ctx, id, p, ro...); err == nil {

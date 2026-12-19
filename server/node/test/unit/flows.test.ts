@@ -118,6 +118,28 @@ test('flows: create, update, check, publish, reject, versions and the reports se
   assert.equal(calls[11]!.body, '');
 });
 
+test('flow reports for one version; calls with the request options by position keep their meaning', async () => {
+  const { calls, fetchLike } = capture(Array.from({ length: 6 }, () => ({ status: 200, json: { rows: [], tests: [] } })));
+  const c = client(fetchLike);
+  await c.flows.abTests(FLOW, { versionId: 'flv_1' }, { maxRetries: 0 });
+  await c.flows.breakdown(FLOW, 'country', { versionId: 'flv_1' }, { maxRetries: 0 });
+  await c.flows.abTestBreakdown(FLOW, 'stp_1', 'platform', { maxRetries: 0 }, { versionId: 'flv_1' });
+  await c.flows.abTestBreakdown(FLOW, 'stp_1', 'platform', { maxRetries: 0 });
+  await c.flows.breakdown(FLOW, 'country', { from: '2026-11-01' }, { maxRetries: 0 });
+  await c.flows.export(FLOW, { report: 'steps', versionId: 'flv_1' });
+  assert.deepEqual(
+    calls.map((x) => new URL(x.url).pathname.replace('/v1/flows/flw_1/', '') + new URL(x.url).search),
+    [
+      'ab-tests?version_id=flv_1',
+      'breakdown?category=country&version_id=flv_1',
+      'ab-tests/stp_1/breakdown?category=platform&version_id=flv_1',
+      'ab-tests/stp_1/breakdown?category=platform',
+      'breakdown?category=country&from=2026-11-01',
+      'export?report=steps&version_id=flv_1',
+    ],
+  );
+});
+
 test('flows.export returns the CSV as UTF-8 text', async () => {
   const csv = 'day,entered\r\n2026-12-15,40\r\n"Ọjà, ₦",12\r\n';
   const { calls, fetchLike } = capture([{ status: 200, text: csv, headers: { 'content-type': 'text/csv; charset=utf-8' } }]);

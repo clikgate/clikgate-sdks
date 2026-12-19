@@ -103,25 +103,33 @@ export interface FlowPublishParams {
   note?: string;
 }
 
-/** Fields of `flows.results` and `flows.performance`. */
+/** Fields of `flows.results`, `performance`, `abTests` and `breakdown`. */
 export interface FlowReportParams extends PeriodParams {
   /** One version (`flv_…`); default every version. */
   versionId?: string;
 }
 
-/** A report of `flows.export`. */
+/** Fields of `flows.abTestBreakdown`. */
+export interface AbTestBreakdownParams {
+  /** One version (`flv_…`); default every version. */
+  versionId?: string;
+}
+
 /** Options of `flows.pushResults`. */
 export interface FlowPushResultsParams {
   /** Only this push step. */
   stepId?: string | null;
 }
 
+/** A report of `flows.export`. */
 export type FlowExportReport = 'results' | 'steps' | 'ab_tests' | (string & {});
 
 /** Fields of `flows.export`. */
 export interface FlowExportParams extends PeriodParams {
   /** `results` (the default), `steps` or `ab_tests`. */
   report?: FlowExportReport;
+  /** One version (`flv_…`); default every version. */
+  versionId?: string;
 }
 
 function dayOf(value: DayInput | undefined, param: string): string | undefined {
@@ -431,21 +439,22 @@ export class Flows {
    * const { tests } = await clikgate.flows.abTests('flw_01J…');
    * for (const t of tests) console.log(t.step_id, t.verdict, t.leader_key);
    */
-  async abTests(flowId: string, params: PeriodParams = {}, requestOptions: RequestOptions = {}): Promise<FlowAbTests> {
+  async abTests(flowId: string, params: FlowReportParams = {}, requestOptions: RequestOptions = {}): Promise<FlowAbTests> {
     const path = flowPath(flowId, '/ab-tests');
-    const { data } = await this.core.requester.request<FlowAbTests>({ method: 'GET', path, query: periodQuery(params), ...requestOptions });
+    const { data } = await this.core.requester.request<FlowAbTests>({ method: 'GET', path, query: reportQuery(params), ...requestOptions });
     return data;
   }
 
   /**
-   * A split step's paths broken down by one category (country, platform, …).
+   * A split step's paths broken down by one category (country, platform, …). For one version of the flow, give
+   * `{ versionId }` last, after the request options.
    *
    * @example
    * const breakdown = await clikgate.flows.abTestBreakdown('flw_01J…', 'stp_split_1', 'platform');
    */
-  async abTestBreakdown(flowId: string, stepId: string, category: BreakdownCategory, requestOptions: RequestOptions = {}): Promise<AbTestBreakdown> {
+  async abTestBreakdown(flowId: string, stepId: string, category: BreakdownCategory, requestOptions: RequestOptions = {}, params: AbTestBreakdownParams = {}): Promise<AbTestBreakdown> {
     const path = `${stepPath(flowId, stepId)}/breakdown`;
-    const query = { category: requireText(category, 'category') };
+    const query = defined({ category: requireText(category, 'category'), version_id: params.versionId });
     const { data } = await this.core.requester.request<AbTestBreakdown>({ method: 'GET', path, query, ...requestOptions });
     return data;
   }
@@ -469,9 +478,9 @@ export class Flows {
    * @example
    * const breakdown = await clikgate.flows.breakdown('flw_01J…', 'country', { from: '2026-11-01' });
    */
-  async breakdown(flowId: string, category: BreakdownCategory, params: PeriodParams = {}, requestOptions: RequestOptions = {}): Promise<FlowBreakdown> {
+  async breakdown(flowId: string, category: BreakdownCategory, params: FlowReportParams = {}, requestOptions: RequestOptions = {}): Promise<FlowBreakdown> {
     const path = flowPath(flowId, '/breakdown');
-    const query = { category: requireText(category, 'category'), ...periodQuery(params) };
+    const query = { category: requireText(category, 'category'), ...reportQuery(params) };
     const { data } = await this.core.requester.request<FlowBreakdown>({ method: 'GET', path, query, ...requestOptions });
     return data;
   }
@@ -484,7 +493,7 @@ export class Flows {
    */
   async export(flowId: string, params: FlowExportParams = {}, requestOptions: RequestOptions = {}): Promise<string> {
     const path = flowPath(flowId, '/export');
-    const query = defined({ report: params.report, ...periodQuery(params) });
+    const query = defined({ report: params.report, ...reportQuery(params) });
     const res = await this.core.requester.send({ method: 'GET', path, query, raw: true, ...requestOptions });
     return csvText(res.body);
   }

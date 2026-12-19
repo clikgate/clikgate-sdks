@@ -174,10 +174,11 @@ def _report(flow_id: str, suffix: str, version_id: Optional[str], from_: Optiona
     return ApiRequest("GET", _flow_path(flow_id, suffix), query={**_defined(version_id=version_id), **_period(from_, to)})
 
 
-def _ab_test_breakdown(flow_id: str, step_id: str, category: str) -> ApiRequest:
+def _ab_test_breakdown(flow_id: str, step_id: str, category: str, version_id: Optional[str]) -> ApiRequest:
     flow = _flow_path(flow_id)
     step = encode_path_segment(require_id(step_id, "step_id"))
-    return ApiRequest("GET", f"{flow}/ab-tests/{step}/breakdown", query={"category": _text(category, "category")})
+    query = {"category": _text(category, "category"), **_defined(version_id=version_id)}
+    return ApiRequest("GET", f"{flow}/ab-tests/{step}/breakdown", query=query)
 
 
 def _pick_ab_test_winner(flow_id: str, step_id: str, path_key: str) -> ApiRequest:
@@ -186,17 +187,19 @@ def _pick_ab_test_winner(flow_id: str, step_id: str, path_key: str) -> ApiReques
     return ApiRequest("POST", f"{flow}/ab-tests/{step}/winner", body={"path_key": _text(path_key, "path_key")})
 
 
-def _breakdown(flow_id: str, category: str, from_: Optional[DateLike], to: Optional[DateLike]) -> ApiRequest:
+def _breakdown(flow_id: str, category: str, version_id: Optional[str], from_: Optional[DateLike], to: Optional[DateLike]) -> ApiRequest:
     path = _flow_path(flow_id, "/breakdown")
-    return ApiRequest("GET", path, query={"category": _text(category, "category"), **_period(from_, to)})
+    return ApiRequest("GET", path, query={"category": _text(category, "category"), **_defined(version_id=version_id), **_period(from_, to)})
 
 
 def _push_results(flow_id: str, step_id: Optional[str]) -> ApiRequest:
     return ApiRequest("GET", _flow_path(flow_id, "/push-results"), query=_defined(step_id=step_id))
 
 
-def _flow_export(flow_id: str, report: Optional[str], from_: Optional[DateLike], to: Optional[DateLike]) -> ApiRequest:
-    query = {**_defined(report=report), **_period(from_, to)}
+def _flow_export(
+    flow_id: str, report: Optional[str], version_id: Optional[str], from_: Optional[DateLike], to: Optional[DateLike]
+) -> ApiRequest:
+    query = {**_defined(report=report, version_id=version_id), **_period(from_, to)}
     return ApiRequest("GET", _flow_path(flow_id, "/export"), query=query, raw=True)
 
 
@@ -593,21 +596,28 @@ class Flows:
         self,
         flow_id: str,
         *,
+        version_id: Optional[str] = None,
         from_: Optional[DateLike] = None,
         to: Optional[DateLike] = None,
         request_options: Optional[RequestOptions] = None,
     ) -> FlowAbTests:
-        """The A/B tests of a flow's split and variant steps.
+        """The A/B tests of a flow's split and variant steps (``version_id``: one version of the flow).
 
         Example::
 
             for test in clikgate.flows.ab_tests("flw_01J…")["tests"]:
                 print(test["step_id"], test["verdict"])
         """
-        return cast(FlowAbTests, self._send(_report(flow_id, "/ab-tests", None, from_, to), request_options))
+        return cast(FlowAbTests, self._send(_report(flow_id, "/ab-tests", version_id, from_, to), request_options))
 
     def ab_test_breakdown(
-        self, flow_id: str, step_id: str, category: str, *, request_options: Optional[RequestOptions] = None
+        self,
+        flow_id: str,
+        step_id: str,
+        category: str,
+        *,
+        version_id: Optional[str] = None,
+        request_options: Optional[RequestOptions] = None,
     ) -> AbTestBreakdown:
         """An A/B test's paths per value of a category (``platform``, ``country``, ``source``, …).
 
@@ -615,7 +625,7 @@ class Flows:
 
             breakdown = clikgate.flows.ab_test_breakdown("flw_01J…", "stp_split_1", "platform")
         """
-        return cast(AbTestBreakdown, self._send(_ab_test_breakdown(flow_id, step_id, category), request_options))
+        return cast(AbTestBreakdown, self._send(_ab_test_breakdown(flow_id, step_id, category, version_id), request_options))
 
     def pick_ab_test_winner(self, flow_id: str, step_id: str, path_key: str, *, request_options: Optional[RequestOptions] = None) -> Flow:
         """Send everyone down one path of an A/B test from now on.
@@ -631,18 +641,19 @@ class Flows:
         flow_id: str,
         category: str,
         *,
+        version_id: Optional[str] = None,
         from_: Optional[DateLike] = None,
         to: Optional[DateLike] = None,
         request_options: Optional[RequestOptions] = None,
     ) -> FlowBreakdown:
-        """A flow's results per value of a category.
+        """A flow's results per value of a category (``version_id``: one version of the flow).
 
         Example::
 
             for row in clikgate.flows.breakdown("flw_01J…", "country")["rows"]:
                 print(row["label"], row["entered"], row["rate"])
         """
-        return cast(FlowBreakdown, self._send(_breakdown(flow_id, category, from_, to), request_options))
+        return cast(FlowBreakdown, self._send(_breakdown(flow_id, category, version_id, from_, to), request_options))
 
     def push_results(
         self, flow_id: str, *, step_id: Optional[str] = None, request_options: Optional[RequestOptions] = None
@@ -661,6 +672,7 @@ class Flows:
         self,
         flow_id: str,
         *,
+        version_id: Optional[str] = None,
         report: Optional[str] = None,
         from_: Optional[DateLike] = None,
         to: Optional[DateLike] = None,
@@ -672,7 +684,7 @@ class Flows:
 
             Path("flow-steps.csv").write_text(clikgate.flows.export("flw_01J…", report="steps"), encoding="utf-8")
         """
-        req = _flow_export(flow_id, report, from_, to).with_options(request_options)
+        req = _flow_export(flow_id, report, version_id, from_, to).with_options(request_options)
         return _csv(self._core.requester.send(req))
 
 
@@ -876,18 +888,25 @@ class AsyncFlows:
         self,
         flow_id: str,
         *,
+        version_id: Optional[str] = None,
         from_: Optional[DateLike] = None,
         to: Optional[DateLike] = None,
         request_options: Optional[RequestOptions] = None,
     ) -> FlowAbTests:
         """The A/B tests of a flow's split and variant steps."""
-        return cast(FlowAbTests, await self._send(_report(flow_id, "/ab-tests", None, from_, to), request_options))
+        return cast(FlowAbTests, await self._send(_report(flow_id, "/ab-tests", version_id, from_, to), request_options))
 
     async def ab_test_breakdown(
-        self, flow_id: str, step_id: str, category: str, *, request_options: Optional[RequestOptions] = None
+        self,
+        flow_id: str,
+        step_id: str,
+        category: str,
+        *,
+        version_id: Optional[str] = None,
+        request_options: Optional[RequestOptions] = None,
     ) -> AbTestBreakdown:
         """An A/B test's paths per value of a category."""
-        return cast(AbTestBreakdown, await self._send(_ab_test_breakdown(flow_id, step_id, category), request_options))
+        return cast(AbTestBreakdown, await self._send(_ab_test_breakdown(flow_id, step_id, category, version_id), request_options))
 
     async def pick_ab_test_winner(
         self, flow_id: str, step_id: str, path_key: str, *, request_options: Optional[RequestOptions] = None
@@ -900,12 +919,13 @@ class AsyncFlows:
         flow_id: str,
         category: str,
         *,
+        version_id: Optional[str] = None,
         from_: Optional[DateLike] = None,
         to: Optional[DateLike] = None,
         request_options: Optional[RequestOptions] = None,
     ) -> FlowBreakdown:
         """A flow's results per value of a category."""
-        return cast(FlowBreakdown, await self._send(_breakdown(flow_id, category, from_, to), request_options))
+        return cast(FlowBreakdown, await self._send(_breakdown(flow_id, category, version_id, from_, to), request_options))
 
     async def push_results(
         self, flow_id: str, *, step_id: Optional[str] = None, request_options: Optional[RequestOptions] = None
@@ -917,6 +937,7 @@ class AsyncFlows:
         self,
         flow_id: str,
         *,
+        version_id: Optional[str] = None,
         report: Optional[str] = None,
         from_: Optional[DateLike] = None,
         to: Optional[DateLike] = None,
@@ -928,7 +949,7 @@ class AsyncFlows:
 
             csv = await clikgate.flows.export("flw_01J…", report="ab_tests")
         """
-        req = _flow_export(flow_id, report, from_, to).with_options(request_options)
+        req = _flow_export(flow_id, report, version_id, from_, to).with_options(request_options)
         return _csv(await self._core.requester.send(req))
 
 

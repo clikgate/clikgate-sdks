@@ -127,6 +127,21 @@ def test_flow_methods_send_the_documented_requests(recorder: Recorder) -> None:
     assert all(r.headers.get("idempotency-key") for r in recorder.requests if r.method in ("POST", "PATCH"))
 
 
+def test_flow_reports_for_one_version(recorder: Recorder) -> None:
+    answers(recorder, [{"status": 200, "json": {"rows": [], "tests": []}}] * 4)
+    c = sync_client(recorder)
+    c.flows.ab_tests("flw_1", version_id="flv_1")
+    c.flows.breakdown("flw_1", "country", version_id="flv_1", from_="2026-11-01")
+    c.flows.ab_test_breakdown("flw_1", "stp_1", "platform", version_id="flv_1")
+    c.flows.export("flw_1", report="steps", version_id="flv_1")
+    assert [(r.url.path.removeprefix("/v1/flows/flw_1/"), dict(r.url.params)) for r in recorder.requests] == [
+        ("ab-tests", {"version_id": "flv_1"}),
+        ("breakdown", {"category": "country", "version_id": "flv_1", "from": "2026-11-01"}),
+        ("ab-tests/stp_1/breakdown", {"category": "platform", "version_id": "flv_1"}),
+        ("export", {"report": "steps", "version_id": "flv_1"}),
+    ]
+
+
 def test_people_in_flows_keep_customer_ids_in_the_body_and_out_of_logs(recorder: Recorder, caplog: pytest.LogCaptureFixture) -> None:
     answers(
         recorder,

@@ -6,7 +6,7 @@ import java.util.Map;
 import org.jspecify.annotations.Nullable;
 
 /**
- * The period (and, for {@code results} and {@code performance}, the version) of a flow or website message report:
+ * The period (and, for a flow, the version) of a flow or website message report:
  * {@link Flows#results}, {@link Flows#performance}, {@link Flows#abTests}, {@link Flows#breakdown},
  * {@link Flows#export}, {@link WebsiteMessages#results} and {@link WebsiteMessages#abBreakdown}. Dates are days in your
  * organisation's time zone; the default period is the last 30 days. Only the fields you set are sent.
@@ -51,7 +51,7 @@ public final class FlowReportParams {
       return this;
     }
 
-    /** One version ({@code flv_…}) instead of every version ({@code results} and {@code performance}). */
+    /** One version ({@code flv_…}) instead of every version (flow reports only). */
     public Builder versionId(@Nullable String versionId) {
       return value("version_id", versionId);
     }

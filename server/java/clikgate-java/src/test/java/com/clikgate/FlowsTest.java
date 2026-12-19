@@ -10,6 +10,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import com.clikgate.exception.ConflictException;
 import com.clikgate.exception.InvalidRequestException;
 import com.clikgate.exception.PermissionException;
+import com.clikgate.http.RequestOptions;
 import com.clikgate.internal.Json;
 import com.clikgate.model.CustomerImport;
 import com.clikgate.model.DiscountCodeUpload;
@@ -137,6 +138,24 @@ class FlowsTest {
     assertEquals("/v1/flows/" + FLOW_ID + "/results?version_id=flv_1&from=2026-11-17", t.path(0));
     assertEquals("/v1/flows/" + FLOW_ID + "/breakdown?category=country&to=2026-12-16", t.path(1));
     assertEquals("/v1/flows/" + FLOW_ID + "/ab-tests/stp_split_1/breakdown?category=platform", t.path(2));
+  }
+
+  @Test
+  void reportsForOneVersionAndTheOldOverloads() {
+    TypedSurfaceTest.Scripted t = new TypedSurfaceTest.Scripted()
+        .then(200, "{\"tests\":[]}").then(200, "{\"rows\":[]}").then(200, "{\"rows\":[]}").then(200, "{\"rows\":[]}").then(200, "day\n");
+    Clikgate c = client(t);
+    FlowReportParams version = FlowReportParams.builder().versionId("flv_1").build();
+    c.flows().abTests(FLOW_ID, version);
+    c.flows().breakdown(FLOW_ID, "country", version);
+    c.flows().abTestBreakdown(FLOW_ID, "stp_1", "platform", "flv_1", RequestOptions.NONE);
+    c.flows().abTestBreakdown(FLOW_ID, "stp_1", "platform", RequestOptions.NONE);
+    c.flows().export(FLOW_ID, FlowReportParams.builder().report("steps").versionId("flv_1").build());
+    assertEquals("/v1/flows/" + FLOW_ID + "/ab-tests?version_id=flv_1", t.path(0));
+    assertEquals("/v1/flows/" + FLOW_ID + "/breakdown?category=country&version_id=flv_1", t.path(1));
+    assertEquals("/v1/flows/" + FLOW_ID + "/ab-tests/stp_1/breakdown?category=platform&version_id=flv_1", t.path(2));
+    assertEquals("/v1/flows/" + FLOW_ID + "/ab-tests/stp_1/breakdown?category=platform", t.path(3));
+    assertEquals("/v1/flows/" + FLOW_ID + "/export?report=steps&version_id=flv_1", t.path(4));
   }
 
   @Test

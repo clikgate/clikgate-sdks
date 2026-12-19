@@ -7,7 +7,7 @@ import { spawn, type ChildProcess } from 'node:child_process';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createInterface } from 'node:readline';
-import { Clikgate, ClikgateError, EventType, formatValue, type DeliveryReport, type FillFormat, type FillVariable, type Message, type MessageChannel, type MessageValues, type MessageVariable, type MessagesOptions, type SendOutcome, type VariableStyle, type ReferrerLookup, type ReferralListParams, type CustomerListParams, type CustomerFilters, type SegmentKind, type ImportRow, type FlowListParams, type PeriodParams, type WebsiteMessageCreateParams, type WebsiteMessageUpdateParams, hashForAds, installationFromRequest, installations, type ReportPushResultParams, type ClikgatePushChoice, parseInstallationHeader, type Installation, type ClikgateOptions, type ErrorContext, type GoalOptions, type PaymentConfirmParams, type PaymentHelperOptions } from '../../src/index.js';
+import { Clikgate, ClikgateError, EventType, formatValue, type DeliveryReport, type FillFormat, type FillVariable, type Message, type MessageChannel, type MessageValues, type MessageVariable, type MessagesOptions, type SendOutcome, type VariableStyle, type ReferrerLookup, type ReferralListParams, type CustomerListParams, type CustomerFilters, type SegmentKind, type ImportRow, type FlowListParams, type PeriodParams, type FlowReportParams, type WebsiteMessageCreateParams, type WebsiteMessageUpdateParams, hashForAds, installationFromRequest, installations, type ReportPushResultParams, type ClikgatePushChoice, parseInstallationHeader, type Installation, type ClikgateOptions, type ErrorContext, type GoalOptions, type PaymentConfirmParams, type PaymentHelperOptions } from '../../src/index.js';
 
 type Json = null | boolean | number | string | Json[] | { [k: string]: Json };
 interface RunnerCase {
@@ -613,20 +613,20 @@ async function runCase(c: RunnerCase): Promise<Record<string, unknown>> {
           break;
         }
         case 'flows.ab_tests':
-          result = await client.flows.abTests(a.flow_id as string, periodParams(a.params), reqOpts);
+          result = await client.flows.abTests(a.flow_id as string, flowReportParams(a.params), reqOpts);
           break;
         case 'flows.ab_test_breakdown':
-          result = await client.flows.abTestBreakdown(a.flow_id as string, a.step_id as string, a.category as string, reqOpts);
+          result = await client.flows.abTestBreakdown(a.flow_id as string, a.step_id as string, a.category as string, reqOpts, { versionId: ((a.params ?? {}) as Record<string, unknown>).version_id as string | undefined });
           break;
         case 'flows.pick_ab_test_winner':
           result = await client.flows.pickAbTestWinner(a.flow_id as string, a.step_id as string, a.path_key as string, reqOpts);
           break;
         case 'flows.breakdown':
-          result = await client.flows.breakdown(a.flow_id as string, a.category as string, periodParams(a.params), reqOpts);
+          result = await client.flows.breakdown(a.flow_id as string, a.category as string, flowReportParams(a.params), reqOpts);
           break;
         case 'flows.export': {
           const p = (a.params ?? {}) as Record<string, unknown>;
-          result = { value: await client.flows.export(a.flow_id as string, { report: p.report as string | undefined, from: p.from as string | undefined, to: p.to as string | undefined }, reqOpts) };
+          result = { value: await client.flows.export(a.flow_id as string, { report: p.report as string | undefined, versionId: p.version_id as string | undefined, from: p.from as string | undefined, to: p.to as string | undefined }, reqOpts) };
           break;
         }
         case 'website_messages.list': {
@@ -976,6 +976,10 @@ function flowListParams(p: Record<string, unknown>): FlowListParams {
 function periodParams(params: unknown): PeriodParams {
   const p = (params ?? {}) as Record<string, unknown>;
   return { from: p.from as string | undefined, to: p.to as string | undefined };
+}
+
+function flowReportParams(params: unknown): FlowReportParams {
+  return { versionId: ((params ?? {}) as Record<string, unknown>).version_id as string | undefined, ...periodParams(params) };
 }
 
 const WEBSITE_MESSAGE_KEYS: Record<string, string> = {

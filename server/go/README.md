@@ -964,6 +964,9 @@ bar, err := client.WebsiteMessages.Create(ctx, &clikgate.WebsiteMessageCreatePar
 - **Periods** are dates (`YYYY-MM-DD`) in your organisation's time zone, the last 30 days by default. Categories
   (`Breakdown…` constants: `source`, `campaign`, `partner`, `agent`, `segment`, `platform`, `app_language`,
   `country`, `has_app`, `paid_before`, `customer_kind`) are sent as given.
+- **One version of a flow:** `VersionID` (`flv_…`) in the options of `Results`, `Performance`, `Export`, `AbTestsWithOptions`,
+  `BreakdownWithOptions` and `AbTestBreakdownWithOptions`, e.g.
+  `client.Flows.AbTestsWithOptions(ctx, flowID, &clikgate.FlowReportParams{VersionID: versionID})`. The default is every version.
 - **Small numbers:** a count of 1 to 9 people is `nil` (a `*int`), and so is a number hidden only so that a small
   group can't be worked out by subtraction; rates made from them are `nil` too (`*float64`). `Hidden` maps each such
   field to why (`clikgate.HiddenFewerThan10`, `clikgate.HiddenWithheld`), and the `…Text` fields give the words to show.

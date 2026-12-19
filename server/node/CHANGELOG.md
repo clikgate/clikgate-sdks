@@ -19,6 +19,10 @@ All notable changes to this package. The format follows [Keep a Changelog](https
 - **Added:** `clikgate.api`: the API's methods for sending messages, and the query parameter `version_id` on a flow's breakdown, A/B tests, A/B test breakdown and export.
 - **Changed:** `close()` also waits, within its timeout, for the messages your server is sending. Message signing behaves as before.
 
+### One version of a flow in every report
+
+- **Added:** `flows.abTests`, `breakdown` and `export` take `versionId`, and `flows.abTestBreakdown` takes `{ versionId }` after the request options: the numbers of one version of a flow. Left out, a report covers every version, and existing calls work as before.
+
 ## [2.5.0] - 2026-12-19
 
 ### Push sent by Clikgate

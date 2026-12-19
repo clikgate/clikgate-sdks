@@ -257,6 +257,29 @@ public class FlowsTests
         Assert.DoesNotContain(logs.Lines, l => l.Contains(CustomerId, StringComparison.Ordinal) || l.Contains("XMAS", StringComparison.Ordinal) || l.Contains("gold", StringComparison.Ordinal));
     }
 
+    [Fact]
+    public async Task ReportsForOneVersionAndTheOldCalls()
+    {
+        var s = new Scripted().Then(200, "{\"tests\":[]}").Then(200, "{\"rows\":[]}").Then(200, "{\"rows\":[]}").Then(200, "{\"rows\":[]}").Then(200, "{\"rows\":[]}").Then(200, "day\n", "text/csv");
+        using var c = Client(s);
+        await c.Flows.AbTestsAsync("flw_1", new FlowReportParams { VersionId = "flv_1" });
+        await c.Flows.BreakdownAsync("flw_1", "country", new FlowReportParams { VersionId = "flv_1", From = "2026-11-01" });
+        await c.Flows.AbTestBreakdownAsync("flw_1", "stp_1", "platform", "flv_1", null, CancellationToken.None);
+        await c.Flows.AbTestBreakdownAsync("flw_1", "stp_1", "platform", null, default);
+        await c.Flows.AbTestsAsync("flw_1", new() { From = "2026-11-01" }, null, default);
+        await c.Flows.ExportAsync("flw_1", new FlowExportParams { Report = "steps", VersionId = "flv_1" });
+        Assert.Equal(
+            [
+                "/v1/flows/flw_1/ab-tests?version_id=flv_1",
+                "/v1/flows/flw_1/breakdown?category=country&from=2026-11-01&version_id=flv_1",
+                "/v1/flows/flw_1/ab-tests/stp_1/breakdown?category=platform&version_id=flv_1",
+                "/v1/flows/flw_1/ab-tests/stp_1/breakdown?category=platform",
+                "/v1/flows/flw_1/ab-tests?from=2026-11-01",
+                "/v1/flows/flw_1/export?report=steps&version_id=flv_1",
+            ],
+            s.Requests.Select(r => r.Request.RequestUri!.PathAndQuery).ToArray());
+    }
+
 #if NET6_0_OR_GREATER
     [Fact]
     public async Task PeriodsTakeDateOnly()

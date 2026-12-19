@@ -849,6 +849,9 @@ console.log((await clikgate.customerImports.get(imp.id)).processed_rows);
 - `from` and `to` are days (`'YYYY-MM-DD'` in your organisation's time zone, or a `Date`, whose UTC day is sent); the
   default is the last 30 days. Breakdown categories: `source`, `campaign`, `partner`, `agent`, `segment`, `platform`,
   `app_language`, `country`, `has_app`, `paid_before`, `customer_kind`.
+- **One version of a flow:** `versionId` (`flv_…`, from `flows.versions`) in `results`, `performance`, `abTests`, `breakdown` and `export`,
+  e.g. `flows.abTests(flowId, { versionId })`. In `abTestBreakdown` it comes after the request options:
+  `flows.abTestBreakdown(flowId, stepId, 'platform', {}, { versionId })`. The default is every version.
 - Also: `flows.get`, `create`, `update`, `archive`, `approve`, `reject`, `pause`, `resume`, `duplicate`, `versions`,
   `getVersion`, `restoreVersion`, `removeEveryone`, `abTestBreakdown`, `pickAbTestWinner`;
   `websiteMessages.listPage`, `get`, `update`, `archive`, `versions`, `checks`, `approve`, `reject`, `pause`, `end`,

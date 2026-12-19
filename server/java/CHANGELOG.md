@@ -20,6 +20,10 @@ All notable changes to these artifacts, which are released together. The format 
 - **Added:** `clikgate.api()`: the API's methods for sending messages, and the query parameter `version_id` on a flow's breakdown, A/B tests, A/B test breakdown and export.
 - **Changed:** `close()` and the JVM's shutdown hook also wait, within their timeout, for the messages your server is sending. Message signing behaves as before.
 
+### One version of a flow in every report
+
+- **Added:** `flows().abTests`, `breakdown` and `export` with `FlowReportParams.versionId(…)`, and a new overload `flows().abTestBreakdown(flowId, stepId, category, versionId, options)`: the numbers of one version of a flow. Left out, a report covers every version, and existing calls work as before.
+
 ## [2.5.0] - 2026-12-19
 
 ### Push sent by Clikgate

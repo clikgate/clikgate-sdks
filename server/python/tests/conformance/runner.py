@@ -470,7 +470,7 @@ def _flow_calls(client: Any, a: Dict[str, Any]) -> Dict[str, Any]:
         "flows.results": (fl.results, (fid,), _params(a), False),
         "flows.performance": (fl.performance, (fid,), _params(a), False),
         "flows.ab_tests": (fl.ab_tests, (fid,), _params(a), False),
-        "flows.ab_test_breakdown": (fl.ab_test_breakdown, (fid, a.get("step_id"), a.get("category")), {}, False),
+        "flows.ab_test_breakdown": (fl.ab_test_breakdown, (fid, a.get("step_id"), a.get("category")), _params(a), False),
         "flows.pick_ab_test_winner": (fl.pick_ab_test_winner, (fid, a.get("step_id"), a.get("path_key")), {}, False),
         "flows.breakdown": (fl.breakdown, (fid, a.get("category")), _params(a), False),
         "flows.export": (fl.export, (fid,), _params(a), False),

@@ -12,6 +12,10 @@ All notable changes to this package. The format follows [Keep a Changelog](https
 - **Added:** `Clikgate\Laravel\Messages\MailSender`: sends the emails with Laravel's own Mail, through your default mailer or the one `clikgate.messages.mailer` names. Over SMTP an email is tried again only when it was certainly not taken; a connection lost on the way is `failed`.
 - **Added:** `$event->asSendRequestFailure()` on `Clikgate::verifyWebhook()` results: the `send_request.failed` webhook (see `clikgate/clikgate-php` 2.6.0).
 
+### One version of a flow in every report
+
+- **Added:** `Clikgate::flows()`: `abTests()`, `breakdown()`, `export()` and `abTestBreakdown()` take `versionId` in their options: the numbers of one version of a flow. Left out, a report covers every version, and existing calls work as before.
+
 ## [2.5.0] - 2026-12-19
 
 ### Push sent by Clikgate

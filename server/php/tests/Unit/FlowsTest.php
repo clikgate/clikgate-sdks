@@ -171,6 +171,24 @@ final class FlowsTest extends TestCase
         self::assertSame('/v1/flows/flw_1/approve', $http->requests[5]->getUri()->getPath());
     }
 
+    public function testReportsForOneVersionAndPositionalCallsKeepTheirMeaning(): void
+    {
+        $http = self::http([[200, ['tests' => []]], [200, ['rows' => []]], [200, ['rows' => []]], [200, ['rows' => []]], [200, "day\n"]]);
+        $c = self::client($http);
+        $c->flows->abTests('flw_1', ['versionId' => 'flv_1'], ['maxRetries' => 0]);
+        $c->flows->breakdown('flw_1', 'country', ['versionId' => 'flv_1', 'from' => '2026-11-01'], ['maxRetries' => 0]);
+        $c->flows->abTestBreakdown('flw_1', 'stp_1', 'platform', ['maxRetries' => 0]);
+        $c->flows->abTestBreakdown('flw_1', 'stp_1', 'platform', options: ['versionId' => 'flv_1']);
+        $c->flows->export('flw_1', ['report' => 'steps', 'versionId' => 'flv_1']);
+        self::assertSame([
+            '/v1/flows/flw_1/ab-tests?version_id=flv_1',
+            '/v1/flows/flw_1/breakdown?category=country&version_id=flv_1&from=2026-11-01',
+            '/v1/flows/flw_1/ab-tests/stp_1/breakdown?category=platform',
+            '/v1/flows/flw_1/ab-tests/stp_1/breakdown?category=platform&version_id=flv_1',
+            '/v1/flows/flw_1/export?report=steps&version_id=flv_1',
+        ], array_map(static fn($r): string => $r->getUri()->getPath() . '?' . $r->getUri()->getQuery(), $http->requests));
+    }
+
     public function testExportGivesTheCsvTextAndNeverLogsIt(): void
     {
         $logger = new RecordingLogger();

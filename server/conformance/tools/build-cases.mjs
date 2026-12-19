@@ -4907,6 +4907,13 @@ add('flows_web_messages', 'Flows, website messages, discount code lists and cust
     steps: [{ call: 'flows.results', args: { flow_id: FLW, params: { version_id: FLV } }, expect: { result: { version_id: FLV } } }],
     expect: { requests: [{ method: 'GET', path: `${FLOWS}/results`, query: { version_id: FLV } }] },
   },
+  {
+    id: 'flows.performance.version',
+    description: 'flows.performance for one version sends version_id with the period',
+    responses: [ok({ ...flowPerformanceWire, version_id: FLV })],
+    steps: [{ call: 'flows.performance', args: { flow_id: FLW, params: { version_id: FLV, from: '2026-11-17' } }, expect: { result: { version_id: FLV } } }],
+    expect: { requests: [{ method: 'GET', path: `${FLOWS}/performance`, query: { version_id: FLV, from: '2026-11-17' }, no_body: true }] },
+  },
   simple('flows.performance', 'GET', `${FLOWS}/performance`, ok(flowPerformanceWire), { flow_id: FLW }, { object: 'flow_performance', biggest_drop_step_id: 'stp_wait_1', steps: [{ step_id: 'stp_wait_1', reached: 1204, median_minutes_to_next: 2880, outcomes: [{ outcome: 'moved_on', count: 1100 }] }, { step_id: 'stp_msg_1', left: null, shown: 900, in_present_version: false, hidden: { converted: 'withheld' } }], arrows: [{ people: 1100 }, { to_step_id: null, people: null, text: 'Fewer than 10' }] }),
   {
     id: 'flows.ab_tests',
@@ -4916,11 +4923,25 @@ add('flows_web_messages', 'Flows, website messages, discount code lists and cust
     expect: { requests: [{ method: 'GET', path: `${FLOWS}/ab-tests`, query: { from: '2026-11-17' }, no_body: true }] },
   },
   {
+    id: 'flows.ab_tests.version',
+    description: 'flows.ab_tests for one version sends version_id with the period',
+    responses: [ok(flowAbWire)],
+    steps: [{ call: 'flows.ab_tests', args: { flow_id: FLW, params: { version_id: FLV, from: '2026-11-17', to: '2026-12-16' } }, expect: { result: { object: 'flow_ab_results' } } }],
+    expect: { requests: [{ method: 'GET', path: `${FLOWS}/ab-tests`, query: { version_id: FLV, from: '2026-11-17', to: '2026-12-16' }, no_body: true }] },
+  },
+  {
     id: 'flows.ab_test_breakdown',
     description: 'flows.ab_test_breakdown sends the category in the query',
     responses: [ok(abBreakdownWire)],
     steps: [{ call: 'flows.ab_test_breakdown', args: { flow_id: FLW, step_id: STP, category: 'platform' }, expect: { result: { object: 'ab_breakdown', category: 'platform', rows: [{ value: 'ios', verdict: 'fewer_than_10', paths: [{ key: 'a', conversions: null }] }] } } }],
     expect: { requests: [{ method: 'GET', path: `${FLOWS}/ab-tests/${STP}/breakdown`, query: { category: 'platform' }, no_body: true }] },
+  },
+  {
+    id: 'flows.ab_test_breakdown.version',
+    description: 'flows.ab_test_breakdown for one version sends version_id next to the category',
+    responses: [ok(abBreakdownWire)],
+    steps: [{ call: 'flows.ab_test_breakdown', args: { flow_id: FLW, step_id: STP, category: 'platform', params: { version_id: FLV } }, expect: { result: { object: 'ab_breakdown' } } }],
+    expect: { requests: [{ method: 'GET', path: `${FLOWS}/ab-tests/${STP}/breakdown`, query: { category: 'platform', version_id: FLV }, no_body: true }] },
   },
   noArg('flows.ab_test_breakdown', { flow_id: FLW, step_id: '', category: 'platform' }, 'step_id'),
   {
@@ -4938,6 +4959,13 @@ add('flows_web_messages', 'Flows, website messages, discount code lists and cust
     steps: [{ call: 'flows.breakdown', args: { flow_id: FLW, category: 'country', params: { to: '2026-12-16' } }, expect: { result: { object: 'flow_breakdown', rows: [{ value: 'NG', rate: 0.182 }, { value: 'GH', entered: null, hidden: { converted: 'withheld' } }] } } }],
     expect: { requests: [{ method: 'GET', path: `${FLOWS}/breakdown`, query: { category: 'country', to: '2026-12-16' }, no_body: true }] },
   },
+  {
+    id: 'flows.breakdown.version',
+    description: 'flows.breakdown for one version sends version_id with the category and the period',
+    responses: [ok(flowBreakdownWire)],
+    steps: [{ call: 'flows.breakdown', args: { flow_id: FLW, category: 'country', params: { version_id: FLV, to: '2026-12-16' } }, expect: { result: { object: 'flow_breakdown' } } }],
+    expect: { requests: [{ method: 'GET', path: `${FLOWS}/breakdown`, query: { category: 'country', version_id: FLV, to: '2026-12-16' }, no_body: true }] },
+  },
   noArg('flows.breakdown', { flow_id: FLW, category: '' }, 'category'),
   {
     id: 'flows.export',
@@ -4945,6 +4973,13 @@ add('flows_web_messages', 'Flows, website messages, discount code lists and cust
     responses: [csv(FLOW_CSV)],
     steps: [{ call: 'flows.export', args: { flow_id: FLW, params: { report: 'steps' } }, expect: { result: { value: FLOW_CSV } } }],
     expect: { requests: [{ method: 'GET', path: `${FLOWS}/export`, query: { report: 'steps' }, no_body: true }], logs_exclude: ['2026-12-15,40'] },
+  },
+  {
+    id: 'flows.export.version',
+    description: 'flows.export for one version sends version_id with the report and the period',
+    responses: [csv(FLOW_CSV)],
+    steps: [{ call: 'flows.export', args: { flow_id: FLW, params: { report: 'ab_tests', version_id: FLV, from: '2026-11-17' } }, expect: { result: { value: FLOW_CSV } } }],
+    expect: { requests: [{ method: 'GET', path: `${FLOWS}/export`, query: { report: 'ab_tests', version_id: FLV, from: '2026-11-17' }, no_body: true }] },
   },
   {
     id: 'flows.export.period_too_long',

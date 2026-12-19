@@ -347,3 +347,35 @@ func TestWebsiteMessagesQVersionsAndChecks(t *testing.T) {
 		t.Errorf("versions/checks requests %+v %+v", reqs[3], reqs[4])
 	}
 }
+
+// One version of a flow in every report, and the methods without options keep sending what they sent.
+func TestFlowReportsForOneVersion(t *testing.T) {
+	ts := &testServer{answer: func(int, seen) (int, string) { return 200, `{}` }}
+	c, _, _ := newTestClient(t, ts)
+	ctx := context.Background()
+	report := &FlowReportParams{VersionID: "flv_1", From: "2026-11-01"}
+	check := func(want string, err error) {
+		t.Helper()
+		reqs := ts.requests()
+		if err != nil || len(reqs) == 0 {
+			t.Fatalf("%s: %v", want, err)
+		}
+		if got := reqs[len(reqs)-1]; got.path+"?"+got.query != "/v1/flows/flw_1/"+want {
+			t.Errorf("got %s?%s, want %s", got.path, got.query, want)
+		}
+	}
+	_, err := c.Flows.AbTestsWithOptions(ctx, "flw_1", report)
+	check("ab-tests?version_id=flv_1&from=2026-11-01", err)
+	_, err = c.Flows.AbTests(ctx, "flw_1", &ReportPeriod{From: "2026-11-01"})
+	check("ab-tests?from=2026-11-01", err)
+	_, err = c.Flows.BreakdownWithOptions(ctx, "flw_1", BreakdownCountry, report)
+	check("breakdown?category=country&version_id=flv_1&from=2026-11-01", err)
+	_, err = c.Flows.Breakdown(ctx, "flw_1", BreakdownCountry, nil)
+	check("breakdown?category=country", err)
+	_, err = c.Flows.AbTestBreakdownWithOptions(ctx, "flw_1", "stp_1", BreakdownPlatform, AbTestBreakdownParams{VersionID: "flv_1"})
+	check("ab-tests/stp_1/breakdown?category=platform&version_id=flv_1", err)
+	_, err = c.Flows.AbTestBreakdown(ctx, "flw_1", "stp_1", BreakdownPlatform)
+	check("ab-tests/stp_1/breakdown?category=platform", err)
+	_, err = c.Flows.Export(ctx, "flw_1", &FlowExportParams{Report: FlowReportSteps, VersionID: "flv_1"})
+	check("export?report=steps&version_id=flv_1", err)
+}

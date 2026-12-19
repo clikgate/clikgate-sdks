@@ -77,7 +77,7 @@ type ReportPeriod struct {
 	To   string
 }
 
-// FlowReportParams are the options of Flows.Results and Performance.
+// FlowReportParams are the options of Flows.Results, Performance, AbTestsWithOptions and BreakdownWithOptions.
 type FlowReportParams struct {
 	// VersionID keeps one version of the flow (flv_…).
 	VersionID string
@@ -98,6 +98,14 @@ type FlowExportParams struct {
 	Report string
 	From   string
 	To     string
+	// VersionID keeps one version of the flow (flv_…; "": every version).
+	VersionID string
+}
+
+// AbTestBreakdownParams are the options of Flows.AbTestBreakdownWithOptions.
+type AbTestBreakdownParams struct {
+	// VersionID keeps one version of the flow (flv_…; "": every version).
+	VersionID string
 }
 
 // The categories of Flows.Breakdown, Flows.AbTestBreakdown and WebsiteMessages.AbBreakdown. The SDK sends any
@@ -430,12 +438,24 @@ func (s *FlowsService) RemoveEveryone(ctx context.Context, flowID string, reqOpt
 // reportQuery is version_id, from and to (when set).
 func (p *FlowReportParams) query() string {
 	var q query
-	if p != nil {
-		setQuery(&q, "version_id", p.VersionID)
-		setQuery(&q, "from", p.From)
-		setQuery(&q, "to", p.To)
-	}
+	p.addTo(&q)
 	return q.encode()
+}
+
+func (p *FlowReportParams) addTo(q *query) {
+	if p != nil {
+		setQuery(q, "version_id", p.VersionID)
+		setQuery(q, "from", p.From)
+		setQuery(q, "to", p.To)
+	}
+}
+
+// report is the period as the options of a flow's report (nil for none).
+func (p *ReportPeriod) report() *FlowReportParams {
+	if p == nil {
+		return nil
+	}
+	return &FlowReportParams{From: p.From, To: p.To}
 }
 
 // Results gives a flow's results in a period: totals, why people ended or didn't enter, the daily trend and the
@@ -460,9 +480,14 @@ func (s *FlowsService) Performance(ctx context.Context, flowID string, params *F
 //
 //	tests, err := client.Flows.AbTests(ctx, "flw_…", &clikgate.ReportPeriod{From: "2026-11-17"})
 func (s *FlowsService) AbTests(ctx context.Context, flowID string, period *ReportPeriod, reqOpts ...RequestOption) (*FlowAbTests, error) {
-	var q query
-	q.addPeriod(period)
-	return flowCall[FlowAbTests](ctx, s, "GET", flowID, "/ab-tests", q.encode(), nil, reqOpts)
+	return s.AbTestsWithOptions(ctx, flowID, period.report(), reqOpts...)
+}
+
+// AbTestsWithOptions is AbTests for one version of the flow (VersionID), a period, or both.
+//
+//	tests, err := client.Flows.AbTestsWithOptions(ctx, "flw_…", &clikgate.FlowReportParams{VersionID: "flv_…"})
+func (s *FlowsService) AbTestsWithOptions(ctx context.Context, flowID string, params *FlowReportParams, reqOpts ...RequestOption) (*FlowAbTests, error) {
+	return flowCall[FlowAbTests](ctx, s, "GET", flowID, "/ab-tests", params.query(), nil, reqOpts)
 }
 
 // AbTestBreakdown splits an A/B test step's paths by a category (BreakdownPlatform, BreakdownCountry, …). It is
@@ -470,6 +495,14 @@ func (s *FlowsService) AbTests(ctx context.Context, flowID string, period *Repor
 //
 //	breakdown, err := client.Flows.AbTestBreakdown(ctx, "flw_…", "stp_…", clikgate.BreakdownPlatform)
 func (s *FlowsService) AbTestBreakdown(ctx context.Context, flowID, stepID, category string, reqOpts ...RequestOption) (*AbTestBreakdown, error) {
+	return s.AbTestBreakdownWithOptions(ctx, flowID, stepID, category, AbTestBreakdownParams{}, reqOpts...)
+}
+
+// AbTestBreakdownWithOptions is AbTestBreakdown for one version of the flow.
+//
+//	breakdown, err := client.Flows.AbTestBreakdownWithOptions(ctx, "flw_…", "stp_…", clikgate.BreakdownPlatform,
+//		clikgate.AbTestBreakdownParams{VersionID: "flv_…"})
+func (s *FlowsService) AbTestBreakdownWithOptions(ctx context.Context, flowID, stepID, category string, params AbTestBreakdownParams, reqOpts ...RequestOption) (*AbTestBreakdown, error) {
 	if _, err := flowPath(flowID); err != nil {
 		return nil, err
 	}
@@ -481,6 +514,7 @@ func (s *FlowsService) AbTestBreakdown(ctx context.Context, flowID, stepID, cate
 	}
 	var q query
 	q.add("category", category)
+	setQuery(&q, "version_id", params.VersionID)
 	return flowCall[AbTestBreakdown](ctx, s, "GET", flowID, "/ab-tests/"+pathSegment(stepID)+"/breakdown", q.encode(), nil, reqOpts)
 }
 
@@ -504,6 +538,14 @@ func (s *FlowsService) PickAbTestWinner(ctx context.Context, flowID, stepID, pat
 //
 //	breakdown, err := client.Flows.Breakdown(ctx, "flw_…", clikgate.BreakdownCountry, nil)
 func (s *FlowsService) Breakdown(ctx context.Context, flowID, category string, period *ReportPeriod, reqOpts ...RequestOption) (*FlowBreakdown, error) {
+	return s.BreakdownWithOptions(ctx, flowID, category, period.report(), reqOpts...)
+}
+
+// BreakdownWithOptions is Breakdown for one version of the flow (VersionID), a period, or both.
+//
+//	breakdown, err := client.Flows.BreakdownWithOptions(ctx, "flw_…", clikgate.BreakdownCountry,
+//		&clikgate.FlowReportParams{VersionID: "flv_…"})
+func (s *FlowsService) BreakdownWithOptions(ctx context.Context, flowID, category string, params *FlowReportParams, reqOpts ...RequestOption) (*FlowBreakdown, error) {
 	if _, err := flowPath(flowID); err != nil {
 		return nil, err
 	}
@@ -512,7 +554,7 @@ func (s *FlowsService) Breakdown(ctx context.Context, flowID, category string, p
 	}
 	var q query
 	q.add("category", category)
-	q.addPeriod(period)
+	params.addTo(&q)
 	return flowCall[FlowBreakdown](ctx, s, "GET", flowID, "/breakdown", q.encode(), nil, reqOpts)
 }
 
@@ -530,6 +572,7 @@ func (s *FlowsService) Export(ctx context.Context, flowID string, params *FlowEx
 	var q query
 	if params != nil {
 		setQuery(&q, "report", params.Report)
+		setQuery(&q, "version_id", params.VersionID)
 		setQuery(&q, "from", params.From)
 		setQuery(&q, "to", params.To)
 	}

@@ -658,7 +658,7 @@ function runCase(string $base, array $c): array
                 'flows.results' => $client->flows->results((string) $a['flow_id'], listOptions($a['params'] ?? [])),
                 'flows.performance' => $client->flows->performance((string) $a['flow_id'], listOptions($a['params'] ?? [])),
                 'flows.ab_tests' => $client->flows->abTests((string) $a['flow_id'], listOptions($a['params'] ?? [])),
-                'flows.ab_test_breakdown' => $client->flows->abTestBreakdown((string) $a['flow_id'], (string) $a['step_id'], (string) $a['category']),
+                'flows.ab_test_breakdown' => $client->flows->abTestBreakdown((string) $a['flow_id'], (string) $a['step_id'], (string) $a['category'], options: listOptions($a['params'] ?? [])),
                 'flows.pick_ab_test_winner' => $client->flows->pickAbTestWinner((string) $a['flow_id'], (string) $a['step_id'], (string) $a['path_key'], $ro),
                 'flows.breakdown' => $client->flows->breakdown((string) $a['flow_id'], (string) $a['category'], listOptions($a['params'] ?? [])),
                 'flows.export' => ['value' => $client->flows->export((string) $a['flow_id'], listOptions($a['params'] ?? []))],

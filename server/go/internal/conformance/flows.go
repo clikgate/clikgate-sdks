@@ -39,6 +39,15 @@ func periodArg(a map[string]any) *clikgate.ReportPeriod {
 	return &clikgate.ReportPeriod{From: str(q, "from"), To: str(q, "to")}
 }
 
+// flowReportArg reads a flow report's params.
+func flowReportArg(a map[string]any) *clikgate.FlowReportParams {
+	q := optParams(a)
+	if q == nil {
+		return nil
+	}
+	return &clikgate.FlowReportParams{VersionID: str(q, "version_id"), From: str(q, "from"), To: str(q, "to")}
+}
+
 // flowListArg reads flows.list params.
 func flowListArg(a map[string]any) *clikgate.FlowListParams {
 	q := optParams(a)
@@ -213,17 +222,17 @@ func (r *caseRun) flowsCall(ctx context.Context, call string, a map[string]any) 
 			result, err = model(f.Performance(ctx, id, p, ro...))
 		}
 	case "flows.ab_tests":
-		result, err = model(f.AbTests(ctx, id, periodArg(a), ro...))
+		result, err = model(f.AbTestsWithOptions(ctx, id, flowReportArg(a), ro...))
 	case "flows.ab_test_breakdown":
-		result, err = model(f.AbTestBreakdown(ctx, id, str(a, "step_id"), str(a, "category"), ro...))
+		result, err = model(f.AbTestBreakdownWithOptions(ctx, id, str(a, "step_id"), str(a, "category"), clikgate.AbTestBreakdownParams{VersionID: str(optParams(a), "version_id")}, ro...))
 	case "flows.pick_ab_test_winner":
 		result, err = model(f.PickAbTestWinner(ctx, id, str(a, "step_id"), str(a, "path_key"), ro...))
 	case "flows.breakdown":
-		result, err = model(f.Breakdown(ctx, id, str(a, "category"), periodArg(a), ro...))
+		result, err = model(f.BreakdownWithOptions(ctx, id, str(a, "category"), flowReportArg(a), ro...))
 	case "flows.export":
 		var p *clikgate.FlowExportParams
 		if q := optParams(a); q != nil {
-			p = &clikgate.FlowExportParams{Report: str(q, "report"), From: str(q, "from"), To: str(q, "to")}
+			p = &clikgate.FlowExportParams{Report: str(q, "report"), VersionID: str(q, "version_id"), From: str(q, "from"), To: str(q, "to")}
 		}
 		var text string
 		if text, err = f.Export(ctx, id, p, ro...); err == nil {

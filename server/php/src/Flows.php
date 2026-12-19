@@ -346,7 +346,7 @@ final class Flows
      */
     public function results(string $flowId, array $options = [], array $requestOptions = []): FlowResults
     {
-        return new FlowResults($this->report($flowId, '/results', self::periodQuery($options, true), $requestOptions));
+        return new FlowResults($this->report($flowId, '/results', self::periodQuery($options), $requestOptions));
     }
 
     /**
@@ -357,30 +357,35 @@ final class Flows
      */
     public function performance(string $flowId, array $options = [], array $requestOptions = []): FlowPerformance
     {
-        return new FlowPerformance($this->report($flowId, '/performance', self::periodQuery($options, true), $requestOptions));
+        return new FlowPerformance($this->report($flowId, '/performance', self::periodQuery($options), $requestOptions));
     }
 
     /**
      * Every A/B test in a flow (split and variants steps), with each path's numbers and the verdict.
      *
-     * @param array{from?: \DateTimeInterface|string|null, to?: \DateTimeInterface|string|null} $options
+     * @param array{versionId?: ?string, from?: \DateTimeInterface|string|null, to?: \DateTimeInterface|string|null} $options
      * @param array<string, mixed>                                                              $requestOptions
      */
     public function abTests(string $flowId, array $options = [], array $requestOptions = []): FlowAbTests
     {
-        return new FlowAbTests($this->report($flowId, '/ab-tests', self::periodQuery($options, false), $requestOptions));
+        return new FlowAbTests($this->report($flowId, '/ab-tests', self::periodQuery($options), $requestOptions));
     }
 
     /**
      * One A/B test split by a category: `source`, `campaign`, `partner`, `agent`, `segment`, `platform`,
      * `app_language`, `country`, `has_app`, `paid_before` or `customer_kind`.
      *
-     * @param array<string, mixed> $requestOptions
+     * ```php
+     * $byPlatform = $clikgate->flows->abTestBreakdown('flw_01J…', 'stp_split_1', 'platform', options: ['versionId' => 'flv_01J…']);
+     * ```
+     *
+     * @param array<string, mixed>        $requestOptions
+     * @param array{versionId?: ?string} $options        `versionId`: one version of the flow (default: every version)
      */
-    public function abTestBreakdown(string $flowId, string $stepId, string $category, array $requestOptions = []): AbTestBreakdown
+    public function abTestBreakdown(string $flowId, string $stepId, string $category, array $requestOptions = [], array $options = []): AbTestBreakdown
     {
         $path = self::stepPath($flowId, $stepId) . '/breakdown';
-        $query = ['category' => Requester::requireId($category, 'category')];
+        $query = ['category' => Requester::requireId($category, 'category')] + Referrals::defined(['version_id' => $options['versionId'] ?? null]);
 
         return new AbTestBreakdown($this->send(new ApiRequest('GET', $path, $query), $requestOptions));
     }
@@ -405,13 +410,13 @@ final class Flows
      * $byCountry = $clikgate->flows->breakdown('flw_01J…', 'country');
      * ```
      *
-     * @param array{from?: \DateTimeInterface|string|null, to?: \DateTimeInterface|string|null} $options
+     * @param array{versionId?: ?string, from?: \DateTimeInterface|string|null, to?: \DateTimeInterface|string|null} $options
      * @param array<string, mixed>                                                              $requestOptions
      */
     public function breakdown(string $flowId, string $category, array $options = [], array $requestOptions = []): FlowBreakdown
     {
         $path = self::path($flowId) . '/breakdown';
-        $query = ['category' => Requester::requireId($category, 'category')] + self::periodQuery($options, false);
+        $query = ['category' => Requester::requireId($category, 'category')] + self::periodQuery($options);
 
         return new FlowBreakdown($this->send(new ApiRequest('GET', $path, $query), $requestOptions));
     }
@@ -445,13 +450,13 @@ final class Flows
      * file_put_contents('flow-steps.csv', $clikgate->flows->export('flw_01J…', ['report' => 'steps']));
      * ```
      *
-     * @param array{report?: ?string, from?: \DateTimeInterface|string|null, to?: \DateTimeInterface|string|null} $options
+     * @param array{report?: ?string, versionId?: ?string, from?: \DateTimeInterface|string|null, to?: \DateTimeInterface|string|null} $options
      * @param array<string, mixed>                                                                                $requestOptions
      */
     public function export(string $flowId, array $options = [], array $requestOptions = []): string
     {
         $path = self::path($flowId) . '/export';
-        $query = Referrals::defined(['report' => $options['report'] ?? null]) + self::periodQuery($options, false);
+        $query = Referrals::defined(['report' => $options['report'] ?? null]) + self::periodQuery($options);
 
         return $this->core->requester->send((new ApiRequest('GET', $path, $query))->withOptions($requestOptions))->body;
     }
@@ -503,10 +508,10 @@ final class Flows
      *
      * @return array<string, mixed>
      */
-    private static function periodQuery(array $options, bool $withVersion): array
+    private static function periodQuery(array $options): array
     {
         return Referrals::defined([
-            'version_id' => $withVersion ? ($options['versionId'] ?? null) : null,
+            'version_id' => $options['versionId'] ?? null,
             'from' => self::day($options['from'] ?? null),
             'to' => self::day($options['to'] ?? null),
         ]);

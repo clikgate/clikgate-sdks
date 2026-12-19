@@ -18,6 +18,10 @@ All notable changes to these packages, which are released together. The format f
 - **Added:** `clikgate.Api`: the API's methods for sending messages, and the query parameter `version_id` on a flow's breakdown, A/B tests, A/B test breakdown and export.
 - **Changed:** `CloseAsync`, disposing the client and the host's stop also wait, within their timeout, for the messages your server is sending. Message signing behaves as before.
 
+### One version of a flow in every report
+
+- **Added:** `Flows.AbTestsAsync` and `BreakdownAsync` take the `VersionId` of a `FlowReportParams` (until now it was left out), `FlowExportParams` has `VersionId`, and `AbTestBreakdownAsync` has an overload with `versionId`: the numbers of one version of a flow. Left out, a report covers every version, and existing calls work as before.
+
 ## [2.5.0] - 2026-12-19
 
 ### Push sent by Clikgate

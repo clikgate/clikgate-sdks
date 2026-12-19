@@ -694,6 +694,8 @@ print(clikgate.customer_imports.get(imp["id"])["status"])          # queued, run
 - **Periods:** `from_` and `to` take a `date` or `"YYYY-MM-DD"`, in your organisation's time zone; the default is the
   last 30 days. **Categories** (`breakdown`, `ab_test_breakdown`, `ab_breakdown`): `source`, `campaign`, `partner`,
   `agent`, `segment`, `platform`, `app_language`, `country`, `has_app`, `paid_before`, `customer_kind`.
+- **One version of a flow:** `version_id=` (`flv_…`, from `flows.versions`) in `results`, `performance`, `ab_tests`,
+  `ab_test_breakdown`, `breakdown` and `export`, e.g. `clikgate.flows.ab_tests(flow_id, version_id=version_id)`. The default is every version.
 - **Small numbers:** every count of people is `None` when it is 1 to 9 ("Fewer than 10"), or when it is held back so a
   small group can't be worked out by subtraction ("Hidden"); `hidden` maps each such field to `fewer_than_10` or
   `withheld`, and the `*_text` fields give the words to show.

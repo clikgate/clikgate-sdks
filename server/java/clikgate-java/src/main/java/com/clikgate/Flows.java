@@ -477,7 +477,7 @@ public final class Flows {
     return abTests(flowId, FlowReportParams.none(), RequestOptions.NONE);
   }
 
-  /** {@link #abTests(String)} for a period ({@code from}, {@code to}). */
+  /** {@link #abTests(String)} for a version or period. */
   public FlowAbTests abTests(String flowId, FlowReportParams params) {
     return abTests(flowId, params, RequestOptions.NONE);
   }
@@ -502,9 +502,23 @@ public final class Flows {
 
   /** {@link #abTestBreakdown(String, String, String)} with per-call options. */
   public AbTestBreakdown abTestBreakdown(String flowId, String stepId, String category, RequestOptions options) {
+    return abTestBreakdown(flowId, stepId, category, null, options);
+  }
+
+  /**
+   * {@link #abTestBreakdown(String, String, String)} for one version of the flow ({@code flv_…}; null: every version).
+   *
+   * <pre>{@code
+   * clikgate.flows().abTestBreakdown("flw_01J…", "stp_split_1", "platform", "flv_01J…", RequestOptions.NONE);
+   * }</pre>
+   */
+  public AbTestBreakdown abTestBreakdown(String flowId, String stepId, String category, @Nullable String versionId, RequestOptions options) {
     String p = path(flowId) + "/ab-tests/" + segment(stepId, "step_id") + "/breakdown";
     Map<String, Object> query = new LinkedHashMap<>();
     query.put("category", required(category, "category"));
+    if (versionId != null && !versionId.isEmpty()) {
+      query.put("version_id", versionId);
+    }
     return new AbTestBreakdown(call(new ApiRequest("GET", p, query), options));
   }
 
@@ -538,7 +552,7 @@ public final class Flows {
     return breakdown(flowId, category, FlowReportParams.none(), RequestOptions.NONE);
   }
 
-  /** {@link #breakdown(String, String)} for a period. */
+  /** {@link #breakdown(String, String)} for a version or period. */
   public FlowBreakdown breakdown(String flowId, String category, FlowReportParams params) {
     return breakdown(flowId, category, params, RequestOptions.NONE);
   }
@@ -564,7 +578,7 @@ public final class Flows {
     return export(flowId, FlowReportParams.none(), RequestOptions.NONE);
   }
 
-  /** {@link #export(String)} with a report and period. */
+  /** {@link #export(String)} with a report, version and period. */
   public String export(String flowId, FlowReportParams params) {
     return export(flowId, params, RequestOptions.NONE);
   }

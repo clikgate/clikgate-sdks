@@ -570,15 +570,15 @@ internal static class Program
             case "flows.push_results":
                 return await flows.PushResultsAsync(Flow(), Str(a, "step_id"), ro).ConfigureAwait(false);
             case "flows.ab_tests":
-                return await flows.AbTestsAsync(Flow(), Period(p)).ConfigureAwait(false);
+                return await flows.AbTestsAsync(Flow(), new FlowReportParams { VersionId = Str(p, "version_id"), From = Str(p, "from"), To = Str(p, "to") }).ConfigureAwait(false);
             case "flows.ab_test_breakdown":
-                return await flows.AbTestBreakdownAsync(Flow(), Str(a, "step_id")!, Str(a, "category")!).ConfigureAwait(false);
+                return await flows.AbTestBreakdownAsync(Flow(), Str(a, "step_id")!, Str(a, "category")!, Str(p, "version_id"), null, default).ConfigureAwait(false);
             case "flows.pick_ab_test_winner":
                 return await flows.PickAbTestWinnerAsync(Flow(), Str(a, "step_id")!, Str(a, "path_key")!, ro).ConfigureAwait(false);
             case "flows.breakdown":
-                return await flows.BreakdownAsync(Flow(), Str(a, "category")!, Period(p)).ConfigureAwait(false);
+                return await flows.BreakdownAsync(Flow(), Str(a, "category")!, new FlowReportParams { VersionId = Str(p, "version_id"), From = Str(p, "from"), To = Str(p, "to") }).ConfigureAwait(false);
             case "flows.export":
-                return new Dictionary<string, object?> { ["value"] = await flows.ExportAsync(Flow(), new FlowExportParams { Report = Str(p, "report"), From = Str(p, "from"), To = Str(p, "to") }).ConfigureAwait(false) };
+                return new Dictionary<string, object?> { ["value"] = await flows.ExportAsync(Flow(), new FlowExportParams { Report = Str(p, "report"), VersionId = Str(p, "version_id"), From = Str(p, "from"), To = Str(p, "to") }).ConfigureAwait(false) };
             case "website_messages.list":
                 return await ItemsAsync(web.ListAsync(MessageList(p)), MaxItems(a)).ConfigureAwait(false);
             case "website_messages.list_page":

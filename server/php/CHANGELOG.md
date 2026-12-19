@@ -21,6 +21,10 @@ All notable changes to this package. The format follows [Keep a Changelog](https
 - **Fixed:** a process that forks after a call (`pcntl_fork`) no longer shares its connection to Clikgate with the child.
 - Message signing behaves as before.
 
+### One version of a flow in every report
+
+- **Added:** `flows->abTests()`, `breakdown()` and `export()` take `versionId` in their options, and `flows->abTestBreakdown()` has a last argument `$options` with `versionId`: the numbers of one version of a flow. Left out, a report covers every version, and existing calls work as before.
+
 ## [2.5.0] - 2026-12-19
 
 ### Push sent by Clikgate

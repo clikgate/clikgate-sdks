@@ -813,6 +813,8 @@ System.out.println(clikgate.customerImports().get(job.getId()).getStatus());   /
 - **Periods:** `from` and `to` take a `LocalDate` or `YYYY-MM-DD`, in your organisation's time zone; the default is
   the last 30 days. **Categories** for the breakdowns: `source`, `campaign`, `partner`, `agent`, `segment`,
   `platform`, `app_language`, `country`, `has_app`, `paid_before`, `customer_kind`.
+- **One version of a flow:** `FlowReportParams.builder().versionId("flv_…")` in `results`, `performance`, `abTests`,
+  `breakdown` and `export`, and `abTestBreakdown(flowId, stepId, "platform", versionId, RequestOptions.NONE)`. The default is every version.
 - **Small numbers:** every count of people is an `Integer` that is null when 1 to 9 ("Fewer than 10") or hidden so a
   small group can't be worked out by subtraction ("Hidden"); rates made from a hidden count are null `Double`s.
   `getHidden()` maps each such field to `fewer_than_10` or `withheld`, and the `…Text` getters give the words to show.

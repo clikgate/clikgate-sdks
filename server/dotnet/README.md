@@ -793,6 +793,9 @@ var progress = await clikgate.CustomerImports.GetAsync(import.Id!);   // Status,
   organisation's time zone; the default is the last 30 days.
 - **Categories** (`BreakdownAsync`, `AbTestBreakdownAsync`, `AbBreakdownAsync`): `source`, `campaign`, `partner`,
   `agent`, `segment`, `platform`, `app_language`, `country`, `has_app`, `paid_before`, `customer_kind`.
+- **One version of a flow:** `new FlowReportParams { VersionId = "flv_…" }` in `ResultsAsync`, `PerformanceAsync`, `AbTestsAsync`
+  and `BreakdownAsync` (in place of a `ReportPeriod`), `new FlowExportParams { VersionId = … }` in `ExportAsync`, and
+  `AbTestBreakdownAsync(flowId, stepId, "platform", versionId, requestOptions, cancellationToken)`. The default is every version.
 - **Small numbers:** every count of people is an `int?` that is null when 1 to 9 ("Fewer than 10") or hidden so that a
   small group can't be worked out by subtraction ("Hidden"); rates made from a hidden count are null too. `Hidden` maps
   each such field to `fewer_than_10` or `withheld`, and the `*Text` properties give the words to show.

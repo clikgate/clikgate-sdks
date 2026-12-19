@@ -1174,7 +1174,7 @@ class ConformanceTest {
       case "flows.ab_tests":
         return client.flows().abTests(flowId, report(q), ro);
       case "flows.ab_test_breakdown":
-        return client.flows().abTestBreakdown(flowId, (String) a.get("step_id"), (String) a.get("category"), ro);
+        return client.flows().abTestBreakdown(flowId, (String) a.get("step_id"), (String) a.get("category"), str(q, q, "version_id"), ro);
       case "flows.pick_ab_test_winner":
         return client.flows().pickAbTestWinner(flowId, (String) a.get("step_id"), (String) a.get("path_key"), ro);
       case "flows.breakdown":
