@@ -107,6 +107,8 @@ const (
 	EventTypeSaleRefunded                        = "sale.refunded"
 	EventTypeSegmentEntered                      = "segment.entered"
 	EventTypeSegmentLeft                         = "segment.left"
+	EventTypeSendRequestCreated                  = "send_request.created"
+	EventTypeSendRequestFailed                   = "send_request.failed"
 	EventTypeSkanPostbackReceived                = "skan.postback_received"
 	EventTypeSubscriptionActivated               = "subscription.activated"
 	EventTypeSubscriptionCancelled               = "subscription.cancelled"
@@ -221,6 +223,8 @@ var eventTypes = []string{
 	EventTypeSaleRefunded,
 	EventTypeSegmentEntered,
 	EventTypeSegmentLeft,
+	EventTypeSendRequestCreated,
+	EventTypeSendRequestFailed,
 	EventTypeSkanPostbackReceived,
 	EventTypeSubscriptionActivated,
 	EventTypeSubscriptionCancelled,

@@ -100,6 +100,8 @@ export const EventType = {
   SaleRefunded: 'sale.refunded',
   SegmentEntered: 'segment.entered',
   SegmentLeft: 'segment.left',
+  SendRequestCreated: 'send_request.created',
+  SendRequestFailed: 'send_request.failed',
   SkanPostbackReceived: 'skan.postback_received',
   SubscriptionActivated: 'subscription.activated',
   SubscriptionCancelled: 'subscription.cancelled',

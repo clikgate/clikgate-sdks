@@ -704,6 +704,8 @@ class ConformanceTest {
         return ev.asUninstallCheckRequest();
       case "push_credential":
         return ev.asPushCredential();
+      case "send_request_failure":
+        return ev.asSendRequestFailure();
       default:
         throw new IllegalStateException("runner: unknown accessor " + as);
     }

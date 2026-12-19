@@ -108,6 +108,8 @@ class EventType(str, Enum):
     SALE_REFUNDED = "sale.refunded"
     SEGMENT_ENTERED = "segment.entered"
     SEGMENT_LEFT = "segment.left"
+    SEND_REQUEST_CREATED = "send_request.created"
+    SEND_REQUEST_FAILED = "send_request.failed"
     SKAN_POSTBACK_RECEIVED = "skan.postback_received"
     SUBSCRIPTION_ACTIVATED = "subscription.activated"
     SUBSCRIPTION_CANCELLED = "subscription.cancelled"

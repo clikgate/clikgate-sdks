@@ -193,6 +193,17 @@ final class WebhookEvent extends Model
     }
 
     /**
+     * `send_request.failed`: a message for your own server that wasn't sent, and why; else null.
+     * (`send_request.created` goes to `messages->handleEvent()`.)
+     */
+    public function asSendRequestFailure(): ?SendRequestFailure
+    {
+        $o = $this->exactObject([EventType::SendRequestFailed]);
+
+        return null === $o ? null : new SendRequestFailure($o);
+    }
+
+    /**
      * @param list<string> $types
      *
      * @return array<string, mixed>|null

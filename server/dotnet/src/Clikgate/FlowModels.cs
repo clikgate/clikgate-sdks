@@ -1693,6 +1693,46 @@ public sealed record FlowStepFailure : WireRecord
 }
 
 /// <summary>
+/// A message for your own server that wasn't sent, and won't be tried again (<c>object: "send_request"</c>), from a
+/// <c>send_request.failed</c> webhook.
+/// </summary>
+public sealed record SendRequestFailure : WireRecord
+{
+    /// <summary>Wraps the object.</summary>
+    public SendRequestFailure(JsonObject? raw)
+        : base(raw)
+    {
+    }
+
+    /// <summary>The message's ID (<c>srq_…</c>): the ID your send function got.</summary>
+    public string? Id => Str("id");
+
+    /// <summary><c>email</c>, <c>sms</c> or <c>push</c>.</summary>
+    public string? Channel => Str("channel");
+
+    /// <summary><c>failed</c>.</summary>
+    public string? Status => Str("status");
+
+    /// <summary>Why: <c>provider_rejected</c>, <c>missing_variable</c>, <c>no_contact</c>, …</summary>
+    public string? Code => Str("code");
+
+    /// <summary>The flow.</summary>
+    public string? FlowId => Str("flow_id");
+
+    /// <summary>The step.</summary>
+    public string? StepId => Str("step_id");
+
+    /// <summary>When it failed.</summary>
+    public DateTimeOffset? FailedAt => Time("failed_at");
+
+    /// <summary>Your customer ID; null for a person without one, and in private mode. Never log it.</summary>
+    public string? CustomerId => Str("customer_id");
+
+    /// <summary>True in live mode.</summary>
+    public bool? Livemode => Bool("livemode");
+}
+
+/// <summary>
 /// What a flow's "Tell your server" step sends (<c>object: "flow_action"</c>), from a <c>flow.action</c> webhook.
 /// <see cref="Details"/> and <see cref="CustomerId"/> are personal data: don't log them.
 /// </summary>

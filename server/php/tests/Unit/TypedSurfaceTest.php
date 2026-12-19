@@ -206,8 +206,8 @@ final class TypedSurfaceTest extends TestCase
     public function testEventTypeHas110UniqueValues(): void
     {
         $values = EventType::all();
-        self::assertCount(110, $values);
-        self::assertCount(110, array_unique($values));
+        self::assertCount(112, $values);
+        self::assertCount(112, array_unique($values));
         self::assertSame('link.stats.hourly', EventType::LinkStatsHourly);
     }
 }

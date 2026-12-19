@@ -241,6 +241,13 @@ func TestFlowWebhookAccessors(t *testing.T) {
 	if b, _ := json.Marshal(f); !strings.Contains(string(b), `"extra":true`) {
 		t.Error("the typed object must marshal back to the JSON it was read from")
 	}
+	unsent := eventFrom(t, EventTypeSendRequestFailed, `{"object":"send_request","id":"srq_1","channel":"sms","code":"no_contact"}`).AsSendRequestFailure()
+	if unsent == nil || unsent.Code != "no_contact" || unsent.CustomerID != "" {
+		t.Fatalf("AsSendRequestFailure: %+v", unsent)
+	}
+	if eventFrom(t, EventTypeSendRequestCreated, `{"object":"send_request"}`).AsSendRequestFailure() != nil {
+		t.Error("AsSendRequestFailure must match only send_request.failed")
+	}
 	if eventFrom(t, "flow.updated", `{}`).AsFlowEntry() != nil {
 		t.Error("AsFlowEntry must match only flow.entered and flow.exited")
 	}

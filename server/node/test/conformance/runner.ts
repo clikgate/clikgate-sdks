@@ -531,6 +531,7 @@ async function runCase(c: RunnerCase): Promise<Record<string, unknown>> {
             flow_action: () => event.asFlowAction(),
             uninstall_check_request: () => event.asUninstallCheckRequest(),
             push_credential: () => event.asPushCredential(),
+            send_request_failure: () => event.asSendRequestFailure(),
           };
           result = (as[a.as as string] ?? (() => { throw new Error(`unknown accessor ${String(a.as)}`); }))();
           break;

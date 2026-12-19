@@ -98,6 +98,7 @@ __all__ = [
     "FlowProblem",
     "FlowResults",
     "FlowStepFailure",
+    "SendRequestFailure",
     "FlowTotals",
     "FlowVersion",
     "FlowVersionList",
@@ -1643,6 +1644,26 @@ class FlowStepFailure(TypedDict, total=False):
     step_type: str
     reason: str
     attempts: int
+    customer_id: Optional[str]
+    livemode: bool
+
+
+class SendRequestFailure(TypedDict, total=False):
+    """``send_request.failed``: a message for your own server that wasn't sent, and won't be tried again. Never log
+    ``customer_id``."""
+
+    object: Literal["send_request"]
+    #: The message's ID (``srq_…``): ``message.id`` in your send function.
+    id: str
+    #: ``email``, ``sms`` or ``push``.
+    channel: str
+    status: str
+    #: Why: ``provider_rejected``, ``missing_variable``, ``no_contact``, ...
+    code: str
+    flow_id: str
+    step_id: str
+    failed_at: str
+    #: ``None`` for a person without a customer ID, and in private mode.
     customer_id: Optional[str]
     livemode: bool
 

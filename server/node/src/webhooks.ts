@@ -129,6 +129,10 @@ export function withAccessors(event: Record<string, unknown>): WebhookEvent {
         : null;
     },
     asPushCredential: () => exactObject(event, ['app.push_credentials_invalid']) as ReturnType<WebhookEventAccessors['asPushCredential']>,
+    asSendRequestFailure: () => {
+      const o = exactObject(event, ['send_request.failed']);
+      return o ? ({ ...o, customer_id: o.customer_id ?? null } as unknown as ReturnType<WebhookEventAccessors['asSendRequestFailure']>) : null;
+    },
     asAlreadyReferred: () => {
       if (event.type !== 'referral.already_referred') return null;
       return objectOf(event, 'referral') as ReturnType<WebhookEventAccessors['asAlreadyReferred']>;

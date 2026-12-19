@@ -291,7 +291,11 @@ public class FlowsTests
         Assert.Contains(EventType.FLOW_STEP_FAILED, EventType.All);
         Assert.Contains(EventType.FLOW_ACTION, EventType.All);
         Assert.Equal("flow.action", EventType.FLOW_ACTION);
-        Assert.Equal(110, EventType.All.Count);
+        var unsent = Event(EventType.SEND_REQUEST_FAILED, "{\"object\":\"send_request\",\"id\":\"srq_1\",\"channel\":\"sms\",\"code\":\"no_contact\"}").AsSendRequestFailure()!;
+        Assert.Equal("no_contact", unsent.Code);
+        Assert.Null(unsent.CustomerId);
+        Assert.Null(Event(EventType.SEND_REQUEST_CREATED, "{\"object\":\"send_request\"}").AsSendRequestFailure());
+        Assert.Equal(112, EventType.All.Count);
     }
 
     [Fact]

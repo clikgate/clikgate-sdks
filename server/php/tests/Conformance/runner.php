@@ -712,6 +712,7 @@ function runCase(string $base, array $c): array
                         'flow_action' => $event->asFlowAction(),
                         'uninstall_check_request' => $event->asUninstallCheckRequest(),
                         'push_credential' => $event->asPushCredential(),
+                        'send_request_failure' => $event->asSendRequestFailure(),
                     };
                 })(),
                 'webhooks.event_types' => (static function (): array {

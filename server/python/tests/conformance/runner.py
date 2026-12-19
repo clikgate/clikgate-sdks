@@ -426,6 +426,7 @@ _ACCESSORS = {
     "flow_action": "as_flow_action",
     "uninstall_check_request": "as_uninstall_check_request",
     "push_credential": "as_push_credential",
+    "send_request_failure": "as_send_request_failure",
 }
 
 

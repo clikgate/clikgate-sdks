@@ -477,7 +477,14 @@ def test_webhooks_flow_events() -> None:
     assert verify("flow.entered", "nope").as_flow_entry() is None
     assert EventType.FLOW_STEP_FAILED.value == "flow.step_failed"
     assert EventType.FLOW_ACTION.value == "flow.action"
-    assert len(EventType) == 110
+    unsent = verify(
+        EventType.SEND_REQUEST_FAILED, {"object": "send_request", "id": "srq_1", "channel": "sms", "code": "no_contact"}
+    ).as_send_request_failure()
+    assert unsent is not None
+    assert unsent["code"] == "no_contact"
+    assert unsent["customer_id"] is None
+    assert verify(EventType.SEND_REQUEST_CREATED, {"object": "send_request"}).as_send_request_failure() is None
+    assert len(EventType) == 112
 
 
 def test_webhooks_flow_action(caplog: pytest.LogCaptureFixture) -> None:

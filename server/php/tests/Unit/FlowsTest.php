@@ -267,7 +267,12 @@ final class FlowsTest extends TestCase
         foreach (['flow.action', 'flow.converted', 'flow.entered', 'flow.exited', 'flow.step_failed'] as $type) {
             self::assertTrue(EventType::isKnown($type));
         }
-        self::assertCount(110, EventType::all());
+        $unsent = $verify(EventType::SendRequestFailed, ['object' => 'send_request', 'id' => 'srq_1', 'channel' => 'sms', 'code' => 'no_contact'])->asSendRequestFailure();
+        self::assertNotNull($unsent);
+        self::assertSame('no_contact', $unsent->code);
+        self::assertNull($unsent->customerId);
+        self::assertNull($verify(EventType::SendRequestCreated, ['object' => 'send_request', 'id' => 'srq_1'])->asSendRequestFailure());
+        self::assertCount(112, EventType::all());
     }
 
     public function testFlowActionEventIsTyped(): void

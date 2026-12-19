@@ -270,7 +270,11 @@ test('webhooks: flow.entered / flow.exited, flow.converted and flow.step_failed 
     [EventType.FlowConverted, EventType.FlowEntered, EventType.FlowExited, EventType.FlowStepFailed],
     ['flow.converted', 'flow.entered', 'flow.exited', 'flow.step_failed'],
   );
-  assert.equal(Object.keys(EventType).length, 110);
+  const unsent = verify(EventType.SendRequestFailed, { object: 'send_request', id: 'srq_1', channel: 'sms', status: 'failed', code: 'no_contact' }).asSendRequestFailure();
+  assert.equal(unsent?.code, 'no_contact');
+  assert.equal(unsent?.customer_id, null);
+  assert.equal(verify(EventType.SendRequestCreated, { object: 'send_request', id: 'srq_1' }).asSendRequestFailure(), null);
+  assert.equal(Object.keys(EventType).length, 112);
 });
 
 test('webhooks: flow.action gives FlowAction, only for flow.action', () => {

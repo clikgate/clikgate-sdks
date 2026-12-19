@@ -1497,6 +1497,7 @@ working). It gains typed accessors that read `data.object`:
 | `as_flow_entry()`, `as_flow_conversion()`, `as_flow_step_failure()`, `as_flow_action()` | `flow.entered`, `flow.exited`; `flow.converted`; `flow.step_failed`; `flow.action` | `FlowEntry`, `FlowConversion`, `FlowStepFailure`, `FlowAction` (section 36.3) |
 | `as_uninstall_check_request()` | `installation.uninstall_check_requested` | `UninstallCheckRequest` (section 37.3) |
 | `as_push_credential()` | `app.push_credentials_invalid` | `PushCredential` (section 39.3) |
+| `as_send_request_failure()` | `send_request.failed` | `SendRequestFailure` (section 40.7) |
 
 - **Matching** is by the type's family prefix (`referral.`, `referrer.`, `goal.`, `install.`, `payment.`,
   `conversion.`), so a newer type in a family (one this SDK release doesn't list) still gives the object. `app.reengaged`
@@ -1539,7 +1540,7 @@ upper-cased with `.` and `_` as word breaks (`link.stats.hourly` → `LINK_STATS
 itself stays a plain string (PHP `$event->type`, Python `event.type` and `event["type"]`), so an event type added later
 is never an error.
 
-The list (110 types; `build-cases.mjs` fails when it differs from the `webhooks` of the vendored public OpenAPI): `ab_test.likely_winner`, `alert.resolved`, `alert.triggered`, `app.push_credentials_invalid`,
+The list (112 types; `build-cases.mjs` fails when it differs from the `webhooks` of the vendored public OpenAPI): `ab_test.likely_winner`, `alert.resolved`, `alert.triggered`, `app.push_credentials_invalid`,
 `app.reengaged`, `app_banner.paused`, `app_banner.published`, `campaign.paused`, `campaign.resumed`,
 `challenge.cancelled`, `challenge.ended`, `challenge.finalized`, `challenge.scheduled`, `challenge.started`,
 `click.created`, `code.redeemed`, `conversion.attributed`, `conversion.reversed`, `conversion.unattributed`,
@@ -1556,7 +1557,7 @@ The list (110 types; `build-cases.mjs` fails when it differs from the `webhooks`
 `person.device_changed`, `privacy.request_completed`, `receipt.issued`, `referral.already_referred`, `referral.created`, `referral.disqualified`,
 `referral.holding`, `referral.qualified`, `referral.referee_uninstalled`, `referral.rejected`,
 `referral.step_completed`, `referrer.blocked`, `referrer.created`, `referrer.quality_changed`, `referrer.unblocked`,
-`sale.matched`, `sale.refunded`, `segment.entered`, `segment.left`, `skan.postback_received`, `subscription.activated`, `subscription.cancelled`,
+`sale.matched`, `sale.refunded`, `segment.entered`, `segment.left`, `send_request.created`, `send_request.failed`, `skan.postback_received`, `subscription.activated`, `subscription.cancelled`,
 `subscription.changed`, `subscription.expired`, `subscription.grace_started`, `subscription.renewed`,
 `subscription.trial_converted`, `subscription.trial_ended`, `subscription.trial_extended`, `subscription.trial_started`,
 `subscription.updated`, `usage.threshold_reached`, `webhook.test`, `webhook_endpoint.disabled`,
@@ -1568,7 +1569,7 @@ Suite `webhook_events`:
 
 | `call` | `args` | Canonical result |
 |---|---|---|
-| `webhooks.typed` | the `webhooks.verify` args + `as` (`referral` \| `referrer` \| `goal_event` \| `install` \| `payment` \| `conversion` \| `device_change` \| `already_referred` \| `customer_status_change` \| `segment_membership` \| `flow_entry` \| `flow_conversion` \| `flow_step_failure` \| `flow_action` \| `uninstall_check_request` \| `push_credential`) | the typed object as wire JSON (with `amount`), or `null` on a mismatch |
+| `webhooks.typed` | the `webhooks.verify` args + `as` (`referral` \| `referrer` \| `goal_event` \| `install` \| `payment` \| `conversion` \| `device_change` \| `already_referred` \| `customer_status_change` \| `segment_membership` \| `flow_entry` \| `flow_conversion` \| `flow_step_failure` \| `flow_action` \| `uninstall_check_request` \| `push_credential` \| `send_request_failure`) | the typed object as wire JSON (with `amount`), or `null` on a mismatch |
 | `webhooks.event_types` | — | `{"value": [every EventType wire string, sorted]}` |
 
 ## 30. Privacy requests: `clikgate.privacy`
@@ -3090,6 +3091,8 @@ webhook (section 14); `data.object` is the send request with `lease_id` added. T
   (a sign-in page, "ok") or is longer than 16 KB, is `failed`, `internal` for a started request, and is tried again for another one. So an adapter answers with the status, headers and body above and nothing of its framework's.
 - **Clikgate waits 10 seconds.** An answer that took longer than 8 is also sent with `result`, so a message that was sent late is still recorded.
 - `handle_event` is for an event that was verified. It MUST NOT be given anything else.
+- `send_request.created` has no accessor (section 29): the route above, or `handle_event(event)`, fills it, sends it once and answers. `send_request.failed` goes to any endpoint that asks for it, when a message wasn't sent and won't be tried again;
+  `as_send_request_failure()` gives a **`SendRequestFailure`** (`object: "send_request"`): `id` (`srq_…`), `channel`, `status` (`failed`), `code`, `flow_id`, `step_id`, `failed_at`, `customer_id` (null when the event leaves it out: the person isn't known by a customer ID, or private mode is on), `livemode`. It holds no address and no text.
 
 ### 40.8 Logging
 

@@ -22,6 +22,7 @@ import com.clikgate.model.FlowListItem;
 import com.clikgate.model.FlowPeopleResult;
 import com.clikgate.model.FlowResults;
 import com.clikgate.model.FlowStepFailure;
+import com.clikgate.model.SendRequestFailure;
 import com.clikgate.model.WebhookEvent;
 import com.clikgate.model.WebsiteMessage;
 import com.clikgate.model.WebsiteMessageChecks;
@@ -265,7 +266,12 @@ class FlowsTest {
     assertNull(failed.asFlowEntry());
     assertNull(event(EventType.SEGMENT_ENTERED, "{}").asFlowEntry());
     assertNull(failed.asFlowAction());
-    assertEquals(110, EventType.ALL.size());
+    SendRequestFailure unsent =
+        event(EventType.SEND_REQUEST_FAILED, "{\"object\":\"send_request\",\"id\":\"srq_1\",\"channel\":\"sms\",\"code\":\"no_contact\"}").asSendRequestFailure();
+    assertEquals("no_contact", unsent.getCode());
+    assertNull(unsent.getCustomerId());
+    assertNull(event(EventType.SEND_REQUEST_CREATED, "{\"object\":\"send_request\"}").asSendRequestFailure());
+    assertEquals(112, EventType.ALL.size());
     assertTrue(EventType.ALL.containsAll(Arrays.asList("flow.action", "flow.converted", "flow.entered", "flow.exited", "flow.step_failed")));
   }
 

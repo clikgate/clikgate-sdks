@@ -108,6 +108,8 @@ final class EventType
     public const SaleRefunded = 'sale.refunded';
     public const SegmentEntered = 'segment.entered';
     public const SegmentLeft = 'segment.left';
+    public const SendRequestCreated = 'send_request.created';
+    public const SendRequestFailed = 'send_request.failed';
     public const SkanPostbackReceived = 'skan.postback_received';
     public const SubscriptionActivated = 'subscription.activated';
     public const SubscriptionCancelled = 'subscription.cancelled';

@@ -407,7 +407,7 @@ public sealed class ServerSdkConfig(JsonObject? raw) : WireObject(raw)
 
 /// <summary>
 /// A webhook event. Read <c>data.object</c> typed with <see cref="AsReferral"/>, <see cref="AsReferrer"/>,
-/// <see cref="AsGoalEvent"/>, <see cref="AsInstall"/>, <see cref="AsPayment"/>, <see cref="AsConversion"/>, <see cref="AsDeviceChange"/>, <see cref="AsAlreadyReferred"/>, <see cref="AsCustomerStatusChange"/>, <see cref="AsSegmentMembership"/>, <see cref="AsFlowEntry"/>, <see cref="AsFlowConversion"/>, <see cref="AsFlowStepFailure"/>, <see cref="AsFlowAction"/>, <see cref="AsUninstallCheckRequest"/> or <see cref="AsPushCredential"/>: each returns
+/// <see cref="AsGoalEvent"/>, <see cref="AsInstall"/>, <see cref="AsPayment"/>, <see cref="AsConversion"/>, <see cref="AsDeviceChange"/>, <see cref="AsAlreadyReferred"/>, <see cref="AsCustomerStatusChange"/>, <see cref="AsSegmentMembership"/>, <see cref="AsFlowEntry"/>, <see cref="AsFlowConversion"/>, <see cref="AsFlowStepFailure"/>, <see cref="AsFlowAction"/>, <see cref="AsUninstallCheckRequest"/>, <see cref="AsPushCredential"/> or <see cref="AsSendRequestFailure"/>: each returns
 /// null when the event's type belongs to another family (or <c>data.object</c> isn't an object), like the <c>as</c> operator.
 /// </summary>
 /// <example><code>
@@ -493,6 +493,12 @@ public sealed class WebhookEvent(JsonObject? raw) : WireObject(raw)
     /// <see cref="Push.SetApnsCredentialsAsync"/> or <see cref="Push.SetFcmCredentialsAsync"/>. Null for any other event type.
     /// </summary>
     public PushCredential? AsPushCredential() => Type == EventType.APP_PUSH_CREDENTIALS_INVALID ? Typed("app.", o => new PushCredential(o)) : null;
+
+    /// <summary>
+    /// A message for your own server that wasn't sent, and why: a <c>send_request.failed</c> event. Null for any other event
+    /// type (<c>send_request.created</c> goes to the messages' <c>HandleEventAsync</c>).
+    /// </summary>
+    public SendRequestFailure? AsSendRequestFailure() => Type == EventType.SEND_REQUEST_FAILED ? Typed("send_request.", o => new SendRequestFailure(o)) : null;
 
     private T? Typed<T>(string prefix, Func<JsonObject, T> make)
         where T : class =>

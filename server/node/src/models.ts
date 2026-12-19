@@ -1408,6 +1408,25 @@ export interface FlowStepFailure {
   [key: string]: unknown;
 }
 
+/** `send_request.failed`: a message for your own server wasn't sent, and won't be tried again. Never log `customer_id`. */
+export interface SendRequestFailure {
+  object: 'send_request';
+  /** The message's ID (`srq_…`): `message.id` in your send function. */
+  id: string;
+  /** `email`, `sms` or `push`. */
+  channel: string;
+  status: string;
+  /** Why: `provider_rejected`, `missing_variable`, `no_contact`, … */
+  code: string;
+  flow_id: string;
+  step_id: string;
+  failed_at: string;
+  /** `null` for a person without a customer ID, and in private mode. */
+  customer_id: string | null;
+  livemode: boolean;
+  [key: string]: unknown;
+}
+
 /** `flow.action`: a flow's "Tell your server" step sent a request. Never log `details` or `customer_id`. */
 export interface FlowAction {
   object: 'flow_action';

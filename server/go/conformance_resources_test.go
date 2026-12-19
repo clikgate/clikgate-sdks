@@ -543,6 +543,8 @@ func (r *run) resourceStep(ctx context.Context, s harnessStep) (result any, err 
 			result = typedOrNil(event.AsUninstallCheckRequest())
 		case "push_credential":
 			result = typedOrNil(event.AsPushCredential())
+		case "send_request_failure":
+			result = typedOrNil(event.AsSendRequestFailure())
 		default:
 			return nil, fmt.Errorf("unknown accessor"), true
 		}

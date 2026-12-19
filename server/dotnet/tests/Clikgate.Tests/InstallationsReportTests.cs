@@ -244,7 +244,7 @@ public class InstallationsReportTests
         Assert.Null(ev.AsInstall());
         Assert.Equal("installation.uninstall_check_requested", EventType.INSTALLATION_UNINSTALL_CHECK_REQUESTED);
         Assert.Contains(EventType.INSTALLATION_UNINSTALL_CHECK_REQUESTED, EventType.All);
-        Assert.Equal(110, EventType.All.Count);
+        Assert.Equal(112, EventType.All.Count);
         var uninstalled = Event(EventType.INSTALL_UNINSTALLED, "{\"object\":\"install\",\"id\":\"ins_1\",\"uninstall_status\":\"uninstalled\",\"uninstall_source\":\"server_report\"}");
         Assert.Null(uninstalled.AsUninstallCheckRequest());
         Assert.Equal("server_report", uninstalled.AsInstall()!.UninstallSource);

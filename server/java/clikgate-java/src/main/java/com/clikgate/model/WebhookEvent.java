@@ -10,7 +10,8 @@ import org.jspecify.annotations.Nullable;
  * typed with {@link #asReferral()}, {@link #asReferrer()}, {@link #asGoalEvent()}, {@link #asInstall()},
  * {@link #asPayment()}, {@link #asConversion()}, {@link #asDeviceChange()}, {@link #asAlreadyReferred()},
  * {@link #asCustomerStatusChange()}, {@link #asSegmentMembership()}, {@link #asFlowEntry()}, {@link #asFlowConversion()}
- * {@link #asFlowStepFailure()}, {@link #asFlowAction()}, {@link #asUninstallCheckRequest()} or {@link #asPushCredential()}. Each one returns null when the event's
+ * {@link #asFlowStepFailure()}, {@link #asFlowAction()}, {@link #asUninstallCheckRequest()},
+ * {@link #asPushCredential()} or {@link #asSendRequestFailure()}. Each one returns null when the event's
  * type belongs to another family (or {@code data.object} isn't an object), never a wrong object.
  *
  * <pre>{@code
@@ -212,6 +213,17 @@ public final class WebhookEvent extends WireObject {
       return null;
     }
     return typed(EventType.APP_PUSH_CREDENTIALS_INVALID, PushCredential::new);
+  }
+
+  /**
+   * The message of a {@code send_request.failed} event: one for your own server that wasn't sent, and why. Null for any
+   * other event type ({@code send_request.created} goes to {@code messages().handleEvent}).
+   */
+  public @Nullable SendRequestFailure asSendRequestFailure() {
+    if (!EventType.SEND_REQUEST_FAILED.equals(getType())) {
+      return null;
+    }
+    return typed(EventType.SEND_REQUEST_FAILED, SendRequestFailure::new);
   }
 
   private <T> @Nullable T typed(String prefix, Function<Map<String, ?>, T> make) {

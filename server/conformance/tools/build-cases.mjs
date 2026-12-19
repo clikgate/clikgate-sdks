@@ -5733,7 +5733,7 @@ const EVENT_TYPES = [
   'partner_reward.reversed', 'payment.not_confirmed', 'payment.refunded', 'payment.rejected', 'payment.verified', 'person.device_changed',
   'privacy.request_completed', 'receipt.issued', 'referral.already_referred', 'referral.created', 'referral.disqualified', 'referral.holding', 'referral.qualified',
   'referral.referee_uninstalled', 'referral.rejected', 'referral.step_completed', 'referrer.blocked', 'referrer.created', 'referrer.quality_changed',
-  'referrer.unblocked', 'sale.matched', 'sale.refunded', 'segment.entered', 'segment.left', 'skan.postback_received', 'subscription.activated', 'subscription.cancelled', 'subscription.changed',
+  'referrer.unblocked', 'sale.matched', 'sale.refunded', 'segment.entered', 'segment.left', 'send_request.created', 'send_request.failed', 'skan.postback_received', 'subscription.activated', 'subscription.cancelled', 'subscription.changed',
   'subscription.expired', 'subscription.grace_started', 'subscription.renewed', 'subscription.trial_converted', 'subscription.trial_ended',
   'subscription.trial_extended', 'subscription.trial_started', 'subscription.updated', 'usage.threshold_reached', 'webhook.test', 'webhook_endpoint.disabled',
   'whatsapp.conversation_attributed',
@@ -5754,7 +5754,8 @@ const typed = (id, description, body, as, expectation) => ({
   steps: [{ call: 'webhooks.typed', args: { raw_body: body, header: hdr(NOW_S, sig(SECRET, NOW_S, body)), secret: SECRET, now: NOW_S, tolerance: 300, as }, expect: expectation }],
   expect: { requests: [] },
 });
-add('webhook_events', 'Typed webhook events: asReferral, asReferrer, asGoalEvent, asInstall, asPayment, asConversion, asDeviceChange, asAlreadyReferred, asCustomerStatusChange, asSegmentMembership, asFlowEntry, asFlowConversion, asFlowStepFailure, asFlowAction, asUninstallCheckRequest, asPushCredential and EventType (SPEC 29, 34.3, 36.3, 37.3, 39.3)', [
+const SEND_FAILURE = { object: 'send_request', id: 'srq_01JCK8Z9V7Q4M2N6P8R0S2T4SR', channel: 'email', status: 'failed', code: 'provider_rejected', flow_id: 'flw_01JCK8Z9V7Q4M2N6P8R0S2T4FL', step_id: 'stp_mail_1', failed_at: '2026-10-26T12:00:00Z', livemode: false };
+add('webhook_events', 'Typed webhook events: asReferral, asReferrer, asGoalEvent, asInstall, asPayment, asConversion, asDeviceChange, asAlreadyReferred, asCustomerStatusChange, asSegmentMembership, asFlowEntry, asFlowConversion, asFlowStepFailure, asFlowAction, asUninstallCheckRequest, asPushCredential, asSendRequestFailure and EventType (SPEC 29, 34.3, 36.3, 37.3, 39.3, 40.7)', [
   typed('referral', 'asReferral on referral.qualified gives the typed referral, with reward amounts', typedEvent('referral.qualified', referralWire()), 'referral', {
     result: { id: REFERRAL, object: 'referral', status: 'qualified', referrer: { customer_user_id: 'user-42' }, reward_snapshot: REWARD_TYPED },
   }),
@@ -5834,6 +5835,11 @@ add('webhook_events', 'Typed webhook events: asReferral, asReferrer, asGoalEvent
     result: { object: 'push_credential', id: 'pcr_01JCK8Z9V7Q4M2N6P8R0S2T4PC', app_id: APP, provider: 'apns', status: 'invalid', last_error: 'InvalidProviderToken', apns_key_id: 'ABC123DEFG' },
   }),
   typed('push_credential.mismatch', 'asPushCredential on app.reengaged gives null (only app.push_credentials_invalid)', typedEvent('app.reengaged', { object: 'install', id: 'ins_01JCK8Z9V7Q4M2N6P8R0S2T4IN', app_id: APP, installation_id: INST, livemode: false }), 'push_credential', { result: null }),
+  typed('send_request_failure', 'asSendRequestFailure on send_request.failed gives the message that was not sent, and why', typedEvent('send_request.failed', { ...SEND_FAILURE, customer_id: CUSTOMER_ID }), 'send_request_failure', {
+    result: { ...SEND_FAILURE, customer_id: CUSTOMER_ID },
+  }),
+  typed('send_request_failure.no_customer_id', 'asSendRequestFailure on an event without a customer ID (private mode, or a person without one) still gives the message', typedEvent('send_request.failed', SEND_FAILURE), 'send_request_failure', { result: SEND_FAILURE }),
+  typed('send_request_failure.mismatch', 'asSendRequestFailure on send_request.created gives null (only send_request.failed)', typedEvent('send_request.created', { object: 'send_request', id: SEND_FAILURE.id, channel: 'email', livemode: false }), 'send_request_failure', { result: null }),
   typed('install.uninstall_source', 'asInstall on install.uninstalled keeps uninstall_source', typedEvent('install.uninstalled', { object: 'install', id: 'ins_01JCK8Z9V7Q4M2N6P8R0S2T4IN', app_id: APP, installation_id: INST, uninstall_status: 'uninstalled', uninstall_source: 'server_report', livemode: false }), 'install', { result: { id: 'ins_01JCK8Z9V7Q4M2N6P8R0S2T4IN', uninstall_status: 'uninstalled', uninstall_source: 'server_report' } }),
   typed('data_object_not_an_object', 'An accessor gives null when data.object is not an object', typedEvent('referral.created', 'ref_1'), 'referral', { result: null }),
   {

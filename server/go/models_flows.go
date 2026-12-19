@@ -1031,6 +1031,38 @@ func (m FlowStepFailure) MarshalJSON() ([]byte, error) {
 	return writeModel(m.rawObject, plain(m))
 }
 
+// SendRequestFailure is the object of a send_request.failed webhook: a message for your own server that wasn't sent, and
+// won't be tried again. Never log CustomerID.
+type SendRequestFailure struct {
+	rawObject
+	Object string `json:"object"`
+	// ID is the message's ID (srq_…), the one your send function got.
+	ID string `json:"id"`
+	// Channel is email, sms or push.
+	Channel string `json:"channel"`
+	Status  string `json:"status"`
+	// Code says why: provider_rejected, missing_variable, no_contact, …
+	Code     string `json:"code"`
+	FlowID   string `json:"flow_id"`
+	StepID   string `json:"step_id"`
+	FailedAt string `json:"failed_at"`
+	// CustomerID is empty for a person without one, and in private mode.
+	CustomerID string `json:"customer_id"`
+	Livemode   bool   `json:"livemode"`
+}
+
+// UnmarshalJSON reads the failure and keeps its JSON as it was sent.
+func (m *SendRequestFailure) UnmarshalJSON(b []byte) error {
+	type plain SendRequestFailure
+	return readModel(b, (*plain)(m), &m.rawObject)
+}
+
+// MarshalJSON gives the failure back as the API sent it.
+func (m SendRequestFailure) MarshalJSON() ([]byte, error) {
+	type plain SendRequestFailure
+	return writeModel(m.rawObject, plain(m))
+}
+
 // FlowAction is the object of a flow.action webhook: what a flow's "Tell your server" step sends. Details and
 // CustomerID are never logged by this SDK.
 type FlowAction struct {

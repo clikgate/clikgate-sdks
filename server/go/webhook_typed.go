@@ -224,3 +224,13 @@ func (m *WebhookEvent) AsUninstallCheckRequest() *UninstallCheckRequest {
 func (m *WebhookEvent) AsPushCredential() *PushCredential {
 	return eventObject[PushCredential](m, m != nil && m.Type == EventTypeAppPushCredentialsInvalid)
 }
+
+// AsSendRequestFailure is the message in a send_request.failed event: one for your own server that wasn't sent, and why;
+// nil for any other event type (send_request.created goes to Messages.HandleEvent).
+//
+//	if failure := event.AsSendRequestFailure(); failure != nil {
+//		log.Printf("message %s wasn't sent: %s", failure.ID, failure.Code)
+//	}
+func (m *WebhookEvent) AsSendRequestFailure() *SendRequestFailure {
+	return eventObject[SendRequestFailure](m, m != nil && m.Type == EventTypeSendRequestFailed)
+}

@@ -17,17 +17,17 @@ func TestEventTypesMatchSpecAndOpenAPI(t *testing.T) {
 	if !sort.StringsAreSorted(got) {
 		t.Errorf("EventTypes must be sorted")
 	}
-	if len(got) != 110 {
-		t.Errorf("expected 110 event types, got %d", len(got))
+	if len(got) != 112 {
+		t.Errorf("expected 112 event types, got %d", len(got))
 	}
 
-	// SPEC 29.1 lists every type in one paragraph that starts "The list (110 types".
+	// SPEC 29.1 lists every type in one paragraph that starts "The list (112 types".
 	spec, err := os.ReadFile(filepath.Join("..", "SPEC.md"))
 	if err != nil {
 		t.Fatal("SPEC.md not found")
 	}
 	text := string(spec)
-	start := strings.Index(text, "The list (110 types")
+	start := strings.Index(text, "The list (112 types")
 	if start < 0 {
 		t.Fatal("SPEC 29.1 list not found")
 	}

@@ -283,6 +283,12 @@ public final class EventType {
   /** {@code segment.left} */
   public static final String SEGMENT_LEFT = "segment.left";
 
+  /** {@code send_request.created}: for {@code messages().handleEvent(...)}. */
+  public static final String SEND_REQUEST_CREATED = "send_request.created";
+
+  /** {@code send_request.failed} ({@link WebhookEvent#asSendRequestFailure()}). */
+  public static final String SEND_REQUEST_FAILED = "send_request.failed";
+
   /** {@code inapp_message.published} */
   public static final String INAPP_MESSAGE_PUBLISHED = "inapp_message.published";
 
@@ -446,6 +452,8 @@ public final class EventType {
                   CUSTOMER_STATUS_CHANGED,
                   SEGMENT_ENTERED,
                   SEGMENT_LEFT,
+                  SEND_REQUEST_CREATED,
+                  SEND_REQUEST_FAILED,
                   INAPP_MESSAGE_PUBLISHED,
                   INAPP_MESSAGE_PAUSED,
                   INAPP_MESSAGE_ENDED,

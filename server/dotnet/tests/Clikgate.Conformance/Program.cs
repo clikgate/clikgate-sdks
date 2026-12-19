@@ -447,6 +447,7 @@ internal static class Program
         "flow_action" => ev.AsFlowAction(),
         "uninstall_check_request" => ev.AsUninstallCheckRequest(),
         "push_credential" => ev.AsPushCredential(),
+        "send_request_failure" => ev.AsSendRequestFailure(),
         _ => throw new InvalidOperationException("runner: unknown accessor " + accessor),
     };
 

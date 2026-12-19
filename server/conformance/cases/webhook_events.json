@@ -1,7 +1,7 @@
 {
   "$schema": "../schema/case.schema.json",
   "suite": "webhook_events",
-  "description": "Typed webhook events: asReferral, asReferrer, asGoalEvent, asInstall, asPayment, asConversion, asDeviceChange, asAlreadyReferred, asCustomerStatusChange, asSegmentMembership, asFlowEntry, asFlowConversion, asFlowStepFailure, asFlowAction, asUninstallCheckRequest, asPushCredential and EventType (SPEC 29, 34.3, 36.3, 37.3, 39.3)",
+  "description": "Typed webhook events: asReferral, asReferrer, asGoalEvent, asInstall, asPayment, asConversion, asDeviceChange, asAlreadyReferred, asCustomerStatusChange, asSegmentMembership, asFlowEntry, asFlowConversion, asFlowStepFailure, asFlowAction, asUninstallCheckRequest, asPushCredential, asSendRequestFailure and EventType (SPEC 29, 34.3, 36.3, 37.3, 39.3, 40.7)",
   "cases": [
     {
       "id": "webhook_events.referral",
@@ -1125,6 +1125,99 @@
       "now_ms": 1793016000000
     },
     {
+      "id": "webhook_events.send_request_failure",
+      "description": "asSendRequestFailure on send_request.failed gives the message that was not sent, and why",
+      "steps": [
+        {
+          "call": "webhooks.typed",
+          "args": {
+            "raw_body": "{\"id\":\"evt_01JCK8Z9V7Q4M2N6P8R0S2T4EV\",\"object\":\"event\",\"type\":\"send_request.failed\",\"api_version\":\"2026-10-01\",\"created_at\":\"2026-10-26T12:00:00Z\",\"organization_id\":\"org_01JCK8Z9V7Q4M2N6P8R0S2T4OR\",\"livemode\":false,\"data\":{\"object\":{\"object\":\"send_request\",\"id\":\"srq_01JCK8Z9V7Q4M2N6P8R0S2T4SR\",\"channel\":\"email\",\"status\":\"failed\",\"code\":\"provider_rejected\",\"flow_id\":\"flw_01JCK8Z9V7Q4M2N6P8R0S2T4FL\",\"step_id\":\"stp_mail_1\",\"failed_at\":\"2026-10-26T12:00:00Z\",\"livemode\":false,\"customer_id\":\"CUS-1042\"},\"previous_attributes\":null}}",
+            "header": "t=1793016000,v1=c3e12ed7c6fcdc2ec252c74e31021ebf2d684d8f54db02d5345c4ba706073f0f",
+            "secret": "whsec_test_5f2bc1d0a9e84f7b",
+            "now": 1793016000,
+            "tolerance": 300,
+            "as": "send_request_failure"
+          },
+          "expect": {
+            "result": {
+              "object": "send_request",
+              "id": "srq_01JCK8Z9V7Q4M2N6P8R0S2T4SR",
+              "channel": "email",
+              "status": "failed",
+              "code": "provider_rejected",
+              "flow_id": "flw_01JCK8Z9V7Q4M2N6P8R0S2T4FL",
+              "step_id": "stp_mail_1",
+              "failed_at": "2026-10-26T12:00:00Z",
+              "livemode": false,
+              "customer_id": "CUS-1042"
+            }
+          }
+        }
+      ],
+      "expect": {
+        "requests": []
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "webhook_events.send_request_failure.no_customer_id",
+      "description": "asSendRequestFailure on an event without a customer ID (private mode, or a person without one) still gives the message",
+      "steps": [
+        {
+          "call": "webhooks.typed",
+          "args": {
+            "raw_body": "{\"id\":\"evt_01JCK8Z9V7Q4M2N6P8R0S2T4EV\",\"object\":\"event\",\"type\":\"send_request.failed\",\"api_version\":\"2026-10-01\",\"created_at\":\"2026-10-26T12:00:00Z\",\"organization_id\":\"org_01JCK8Z9V7Q4M2N6P8R0S2T4OR\",\"livemode\":false,\"data\":{\"object\":{\"object\":\"send_request\",\"id\":\"srq_01JCK8Z9V7Q4M2N6P8R0S2T4SR\",\"channel\":\"email\",\"status\":\"failed\",\"code\":\"provider_rejected\",\"flow_id\":\"flw_01JCK8Z9V7Q4M2N6P8R0S2T4FL\",\"step_id\":\"stp_mail_1\",\"failed_at\":\"2026-10-26T12:00:00Z\",\"livemode\":false},\"previous_attributes\":null}}",
+            "header": "t=1793016000,v1=1bc22c21eec8d2b37b690c58de4dea3acbcfddeecc138daf792725c4a83921b6",
+            "secret": "whsec_test_5f2bc1d0a9e84f7b",
+            "now": 1793016000,
+            "tolerance": 300,
+            "as": "send_request_failure"
+          },
+          "expect": {
+            "result": {
+              "object": "send_request",
+              "id": "srq_01JCK8Z9V7Q4M2N6P8R0S2T4SR",
+              "channel": "email",
+              "status": "failed",
+              "code": "provider_rejected",
+              "flow_id": "flw_01JCK8Z9V7Q4M2N6P8R0S2T4FL",
+              "step_id": "stp_mail_1",
+              "failed_at": "2026-10-26T12:00:00Z",
+              "livemode": false
+            }
+          }
+        }
+      ],
+      "expect": {
+        "requests": []
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "webhook_events.send_request_failure.mismatch",
+      "description": "asSendRequestFailure on send_request.created gives null (only send_request.failed)",
+      "steps": [
+        {
+          "call": "webhooks.typed",
+          "args": {
+            "raw_body": "{\"id\":\"evt_01JCK8Z9V7Q4M2N6P8R0S2T4EV\",\"object\":\"event\",\"type\":\"send_request.created\",\"api_version\":\"2026-10-01\",\"created_at\":\"2026-10-26T12:00:00Z\",\"organization_id\":\"org_01JCK8Z9V7Q4M2N6P8R0S2T4OR\",\"livemode\":false,\"data\":{\"object\":{\"object\":\"send_request\",\"id\":\"srq_01JCK8Z9V7Q4M2N6P8R0S2T4SR\",\"channel\":\"email\",\"livemode\":false},\"previous_attributes\":null}}",
+            "header": "t=1793016000,v1=4d052513c669ede9ca1c43930a9ccb3e09e106740ec2751e441ed6dc7b59ac7d",
+            "secret": "whsec_test_5f2bc1d0a9e84f7b",
+            "now": 1793016000,
+            "tolerance": 300,
+            "as": "send_request_failure"
+          },
+          "expect": {
+            "result": null
+          }
+        }
+      ],
+      "expect": {
+        "requests": []
+      },
+      "now_ms": 1793016000000
+    },
+    {
       "id": "webhook_events.install.uninstall_source",
       "description": "asInstall on install.uninstalled keeps uninstall_source",
       "steps": [
@@ -1280,6 +1373,8 @@
                 "sale.refunded",
                 "segment.entered",
                 "segment.left",
+                "send_request.created",
+                "send_request.failed",
                 "skan.postback_received",
                 "subscription.activated",
                 "subscription.cancelled",

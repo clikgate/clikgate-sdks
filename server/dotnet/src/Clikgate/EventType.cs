@@ -276,6 +276,12 @@ public static class EventType
     /// <summary><c>segment.left</c></summary>
     public const string SEGMENT_LEFT = "segment.left";
 
+    /// <summary><c>send_request.created</c></summary>
+    public const string SEND_REQUEST_CREATED = "send_request.created";
+
+    /// <summary><c>send_request.failed</c></summary>
+    public const string SEND_REQUEST_FAILED = "send_request.failed";
+
     /// <summary><c>inapp_message.published</c></summary>
     public const string INAPP_MESSAGE_PUBLISHED = "inapp_message.published";
 
@@ -437,6 +443,8 @@ public static class EventType
         CUSTOMER_STATUS_CHANGED,
         SEGMENT_ENTERED,
         SEGMENT_LEFT,
+        SEND_REQUEST_CREATED,
+        SEND_REQUEST_FAILED,
         INAPP_MESSAGE_PUBLISHED,
         INAPP_MESSAGE_PAUSED,
         INAPP_MESSAGE_ENDED,

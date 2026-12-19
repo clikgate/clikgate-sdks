@@ -20,6 +20,7 @@ from ._models import (
     ReferralAlreadyReferred,
     Referrer,
     SegmentMembership,
+    SendRequestFailure,
     UninstallCheckRequest,
     WebhookGoalEvent,
 )
@@ -182,6 +183,13 @@ class WebhookEvent(Dict[str, Any]):
         ``provider_reason`` and ``http_status`` stay in ``event.data``. Else ``None``. Upload a new key with
         ``push.set_apns_credentials`` or ``push.set_fcm_credentials``."""
         return cast(Optional[PushCredential], self._typed_object("app.push_credentials_invalid"))
+
+    def as_send_request_failure(self) -> Optional[SendRequestFailure]:
+        """``send_request.failed``: a message for your own server that wasn't sent, and why (``code``); else ``None``.
+        ``customer_id`` is ``None`` when the event leaves it out. Never log it. (``send_request.created`` goes to
+        ``messages.handle_event``.)"""
+        obj = self._typed_object("send_request.failed")
+        return None if obj is None else cast(SendRequestFailure, {"customer_id": None, **obj})
 
     def typed(self) -> TypedWebhookEvent:
         """The same event typed as :data:`TypedWebhookEvent`, narrowed by ``e["type"] == "referral.qualified"``.
@@ -518,6 +526,24 @@ class PushCredentialWebhookEvent(TypedDict, total=False):
     data: PushCredentialEventData
 
 
+class SendRequestFailureEventData(TypedDict, total=False):
+    object: SendRequestFailure
+    previous_attributes: Optional[Dict[str, Any]]
+
+
+class SendRequestFailureWebhookEvent(TypedDict, total=False):
+    """A ``send_request.failed`` event."""
+
+    id: str
+    object: Literal["event"]
+    type: Literal["send_request.failed"]
+    api_version: str
+    created_at: str
+    organization_id: str
+    livemode: bool
+    data: SendRequestFailureEventData
+
+
 class OtherEventData(TypedDict, total=False):
     object: Dict[str, Any]
     previous_attributes: Optional[Dict[str, Any]]
@@ -586,6 +612,7 @@ class OtherWebhookEvent(TypedDict, total=False):
         "receipt.issued",
         "sale.matched",
         "sale.refunded",
+        "send_request.created",
         "skan.postback_received",
         "subscription.activated",
         "subscription.cancelled",
@@ -628,5 +655,6 @@ TypedWebhookEvent = Union[
     FlowActionWebhookEvent,
     UninstallCheckRequestWebhookEvent,
     PushCredentialWebhookEvent,
+    SendRequestFailureWebhookEvent,
     OtherWebhookEvent,
 ]

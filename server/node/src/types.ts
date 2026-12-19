@@ -12,6 +12,7 @@ import type {
   Install,
   UninstallCheckRequest,
   PushCredential,
+  SendRequestFailure,
   PaymentReport,
   Referral,
   ReferralAlreadyReferred,
@@ -244,6 +245,8 @@ export interface WebhookEventAccessors {
   asUninstallCheckRequest(): UninstallCheckRequest | null;
   /** `app.push_credentials_invalid`: Apple or Firebase refused the app's stored push key (never the key itself). */
   asPushCredential(): PushCredential | null;
+  /** `send_request.failed`: a message for your own server that wasn't sent, and why. (`send_request.created` goes to `messages.handleEvent`.) */
+  asSendRequestFailure(): SendRequestFailure | null;
   /** The same event, typed as the union discriminated by `type`. */
   typed(): TypedWebhookEvent;
 }
@@ -298,6 +301,7 @@ type Typed =
   | 'flow.exited'
   | 'flow.converted'
   | 'flow.step_failed'
+  | 'send_request.failed'
   | 'flow.action'
   | 'installation.uninstall_check_requested'
   | 'app.push_credentials_invalid';
@@ -326,6 +330,7 @@ export type TypedWebhookEvent =
   | WebhookEventOf<'flow.action', FlowAction>
   | WebhookEventOf<'installation.uninstall_check_requested', UninstallCheckRequest>
   | WebhookEventOf<'app.push_credentials_invalid', PushCredential>
+  | WebhookEventOf<'send_request.failed', SendRequestFailure>
   | WebhookEventOf<Exclude<EventTypeValue, Typed>, Record<string, unknown>>;
 
 /** QR code bytes. */

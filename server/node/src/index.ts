@@ -281,6 +281,7 @@ export type {
   FlowEntry,
   FlowConversion,
   FlowStepFailure,
+  SendRequestFailure,
   FlowAction,
   Install,
   PushResultOutcome,
