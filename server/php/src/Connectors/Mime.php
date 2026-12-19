@@ -108,7 +108,7 @@ final class Mime
             if (1 === preg_match('/\A[A-Za-z][A-Za-z0-9-]{0,75}\z/', (string) $name)) {
                 // Whole, never folded: mail programs read the address in List-Unsubscribe as it stands
                 $shown = self::line($value);
-                $lines[] = "{$name}: " . (1 === preg_match(self::PLAIN, $shown) ? $shown : implode("\r\n ", self::encodedWords($shown)));
+                $lines[] = 1 === preg_match(self::PLAIN, $shown) ? "{$name}: {$shown}" : self::header((string) $name, self::encodedWords($shown));
             }
         }
         if (1 === \count($parts)) {

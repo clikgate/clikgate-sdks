@@ -23,22 +23,17 @@ final class Push
     private const APPLE_SETUP = ['DeviceTokenNotForTopic', 'BadTopic', 'MissingTopic', 'TopicDisallowed'];
 
     /**
-     * @param \Closure(string, PushMessage): Result $send   one device
-     * @param (\Closure(): ?Result)|null            $before what is to be done first; a result ends it
+     * @param \Closure(string, PushMessage): Result $send one device
      */
-    private static function connector(string $name, string $token, ?\Closure $onInvalidToken, Seams $seams, \Closure $send, ?\Closure $before = null): Connector
+    private static function connector(string $name, string $token, ?\Closure $onInvalidToken, Seams $seams, \Closure $send): Connector
     {
-        return new Connector($name, 'push', static function (#[\SensitiveParameter] Message $message) use ($token, $onInvalidToken, $seams, $send, $before): Result {
+        return new Connector($name, 'push', static function (#[\SensitiveParameter] Message $message) use ($token, $onInvalidToken, $seams, $send): Result {
             $devices = $message instanceof PushMessage ? Contact::deviceTokens($message->contact, $token) : null;
             if (!$message instanceof PushMessage || null === $devices) {
                 return Result::of(SendOutcome::failed('not_configured'), 'contact_missing');
             }
             if ([] === $devices) {
                 return Result::of(SendOutcome::skipped('no_contact'), 'contact_unusable');
-            }
-            $stopped = null === $before ? null : $before();
-            if (null !== $stopped) {
-                return $stopped;
             }
             $from = $seams->now();
             $results = [];
@@ -48,6 +43,9 @@ final class Push
                 }
                 $sent = $send($device, $message);
                 $results[] = $sent;
+                if ($sent->last) {
+                    break;
+                }
                 if ($sent->gone && null !== $onInvalidToken) {
                     try {
                         $onInvalidToken(new InvalidToken($device, $message->customerId, $message->push->appId));
@@ -117,9 +115,10 @@ final class Push
 
         /** @var array{token: string, until: int}|null $access */
         $access = null;
-        $signIn = static function () use (&$access, $seams, $email, $key, $timeout): ?Result {
+        // The access token, or why there is none
+        $signIn = static function () use (&$access, $seams, $email, $key, $timeout): string|Result {
             if (null !== $access && $seams->now() < $access['until']) {
-                return null;
+                return $access['token'];
             }
             $access = null;
             $iat = intdiv($seams->now(), 1000);
@@ -148,10 +147,10 @@ final class Push
             }
             $access = ['token' => $token, 'until' => $seams->now() + (\is_int($seconds) || \is_float($seconds) ? (int) ($seconds * 1000) : 0) - self::TOKEN_MARGIN_MS];
 
-            return null;
+            return $token;
         };
 
-        $read = static function (Answer $answer) use (&$access): Result {
+        $read = static function (Answer $answer, string $used) use (&$access): Result {
             $status = $answer->status;
             if ($answer->isTaken()) {
                 return Seams::byStatus($answer);
@@ -163,7 +162,7 @@ final class Push
                 $code ??= \is_string($found) ? $found : null;
             }
             $code ??= $answer->at('error', 'status');
-            if (401 === $status) {
+            if (401 === $status && $used === ($access['token'] ?? null)) {
                 $access = null;
             }
 
@@ -175,7 +174,12 @@ final class Push
             };
         };
 
-        return self::connector('fcm', '/\A[!-~]{1,4096}\z/', $onInvalidToken, $seams, static function (string $device, PushMessage $message) use (&$access, $seams, $url, $timeout, $read): Result {
+        return self::connector('fcm', '/\A[!-~]{1,4096}\z/', $onInvalidToken, $seams, static function (string $device, PushMessage $message) use ($signIn, $seams, $url, $timeout, $read): Result {
+            // Before every device: a refused token was dropped
+            $bearer = $signIn();
+            if ($bearer instanceof Result) {
+                return $bearer->last();
+            }
             $push = $message->push;
             $image = '' === $push->imageUrl ? null : $push->imageUrl;
             $expires = self::seconds($message->expiresAt);
@@ -192,8 +196,8 @@ final class Push
                 'apns' => $apns,
             ]]);
 
-            return $seams->call(new Ask($url, ['content-type' => 'application/json', 'authorization' => 'Bearer ' . ($access['token'] ?? '')], $body, $timeout), $read);
-        }, $signIn);
+            return $seams->call(new Ask($url, ['content-type' => 'application/json', 'authorization' => "Bearer {$bearer}"], $body, $timeout), static fn(Answer $answer): Result => $read($answer, $bearer));
+        });
     }
 
     /**

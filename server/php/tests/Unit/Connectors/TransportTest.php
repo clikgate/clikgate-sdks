@@ -12,8 +12,10 @@ use Clikgate\Connectors\NoAnswer;
 use Clikgate\Connectors\Seams;
 use Clikgate\Exception\ClikgateException;
 use Clikgate\Exception\ConfigurationException;
+use Clikgate\Http\CurlTransport;
 use Clikgate\Messages\Note;
 use Clikgate\Tests\Unit\Messages\Api;
+use PHPUnit\Framework\Attributes\RequiresPhpExtension;
 use PHPUnit\Framework\TestCase;
 
 /**
@@ -125,6 +127,38 @@ final class TransportTest extends TestCase
         self::assertSame($first + 3, $seen['sessions']);
         self::assertIsArray($seen['streams']);
         self::assertSame(['/last', '/after'], \array_slice($seen['streams'], -2));
+    }
+
+    #[RequiresPhpExtension('pcntl')]
+    #[RequiresPhpExtension('posix')]
+    public function testAKeptConnectionIsNotSharedAfterAFork(): void
+    {
+        $seen = static fn(string $what): mixed => Server::ask(self::url('http', '/seen'))[$what];
+        $kept = $this->exchange(true);
+        $http = new CurlTransport(false);
+        $call = function () use ($kept, $http): void {
+            $kept->send(self::ask(self::url('http2', '/fork')));
+            $http->send('GET', self::url('http', '/fork'), [], null, 2);
+        };
+        $call();
+        $sessions = $seen('sessions');
+        $sockets = $seen('sockets');
+        self::assertIsInt($sessions);
+        self::assertIsInt($sockets);
+        $child = pcntl_fork();
+        if (0 === $child) {
+            try {
+                $call();
+            } finally {
+                posix_kill((int) getmypid(), \SIGKILL); // without the end of this test run, which is the parent's
+            }
+        }
+        pcntl_waitpid($child, $status);
+        self::assertSame($sessions + 1, $seen('sessions'), 'the child has its own');
+        $call();
+        self::assertSame($sessions + 1, $seen('sessions'), 'the parent keeps its own');
+        // One of the child, and one for each of the three looks at what was seen
+        self::assertSame($sockets + 4, $seen('sockets'));
     }
 
     public function testOverHttp2RefusedLostAndTimeoutAreToldApart(): void

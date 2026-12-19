@@ -18,7 +18,8 @@ final class CurlExchange
     /** curl would have had to send the body a second time, and can't: see {@see send()}. */
     private const CANT_SEND_AGAIN = 65;
 
-    private ?\CurlHandle $kept = null;
+    /** @var array<int, \CurlHandle> by process ID: after a fork, the two never write on one connection. The other's is left alone, not closed */
+    private array $kept = [];
     private int $usedAt = 0;
 
     /** @param \Closure(): int $now milliseconds since 1970 */
@@ -28,8 +29,9 @@ final class CurlExchange
     public function send(#[\SensitiveParameter] Ask $ask): Answer
     {
         $now = ($this->now)();
-        $h = $this->http2 && $now - $this->usedAt < self::IDLE_MS ? $this->kept : null;
-        $this->kept = null;
+        $process = (int) getmypid();
+        $h = $this->http2 && $now - $this->usedAt < self::IDLE_MS ? ($this->kept[$process] ?? null) : null;
+        unset($this->kept[$process]);
         $h ??= curl_init() ?: throw new NoAnswer('not_connected');
         $secure = str_starts_with($ask->url, 'https:');
         $body = $ask->body;
@@ -107,7 +109,7 @@ final class CurlExchange
             throw new NoAnswer(0 === $handed || $never ? 'not_connected' : (\CURLE_OPERATION_TIMEDOUT === $error ? 'timeout' : 'lost'));
         }
         if ($this->http2) {
-            $this->kept = $h;
+            $this->kept[$process] = $h;
             $this->usedAt = $now;
         }
 

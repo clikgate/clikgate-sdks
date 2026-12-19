@@ -75,6 +75,12 @@ final class Email
         return null === $value || '' === $value ? [] : [$name => $value];
     }
 
+    /** Brevo reads its template language in every content, also without a template: "{{", "{%" and "{#" lose their meaning with a space. */
+    private static function noTags(#[\SensitiveParameter] ?string $text): string
+    {
+        return preg_replace('/\{(?=[{%#])/', '{ ', $text ?? '') ?? throw new \RuntimeException('A text could not be read.');
+    }
+
     /** @param array<array-key, mixed> $given */
     public static function brevo(#[\SensitiveParameter] array $given, Seams $seams): Connector
     {
@@ -89,13 +95,13 @@ final class Email
             if (null !== $letter->template && 1 !== preg_match('/\A[1-9][0-9]{0,14}\z/', $letter->template)) {
                 return Result::of(SendOutcome::failed('not_configured'), 'template');
             }
-            $body = ['sender' => ['email' => $sender->email] + self::given('name', $letter->fromName), 'to' => [['email' => $letter->to]]];
+            $body = ['sender' => ['email' => $sender->email] + self::given('name', self::noTags($letter->fromName)), 'to' => [['email' => $letter->to]]];
             if (null !== $sender->replyTo) {
                 $body['replyTo'] = ['email' => $sender->replyTo];
             }
-            $body['subject'] = $letter->subject;
+            $body['subject'] = self::noTags($letter->subject);
             if (null === $letter->template) {
-                $body += self::given('textContent', $letter->text) + self::given('htmlContent', $letter->html);
+                $body += self::given('textContent', self::noTags($letter->text)) + self::given('htmlContent', self::noTags($letter->html));
             } else {
                 $body['templateId'] = (int) $letter->template;
                 if ([] !== $letter->data) {
