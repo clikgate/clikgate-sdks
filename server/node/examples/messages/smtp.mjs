@@ -1,17 +1,25 @@
 // Emails your own server sends over SMTP, with an unsubscribe page that tells Clikgate.
-//   CLIKGATE_API_KEY=cg_test_… SMTP_URL=smtps://user:pass@mail.example LINK_SECRET=… node smtp.mjs
+//   CLIKGATE_API_KEY=cg_test_… SMTP_URL=smtps://user:pass@mail.example LINK_SECRET=$(openssl rand -hex 32) node smtp.mjs
+// Keep one LINK_SECRET: with a new one, the links in the emails you already sent stop working.
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import { createServer } from 'node:http';
 import { Clikgate, outcome } from '@clikgate/node';
 import nodemailer from 'nodemailer';
 import { customer } from './customers.mjs';
 
+// Whoever can guess it can stop the emails of any customer
+const { LINK_SECRET = '' } = process.env;
+if (LINK_SECRET.length < 32) throw new Error('Set LINK_SECRET to a random text of at least 32 characters.');
+
 const clikgate = new Clikgate();
-const smtp = nodemailer.createTransport(process.env.SMTP_URL);
+// With smtp:// the password and the emails wait for STARTTLS: without it, nothing is sent
+const smtpUrl = new URL(process.env.SMTP_URL);
+smtpUrl.searchParams.set('requireTLS', 'true');
+const smtp = nodemailer.createTransport(smtpUrl.href);
 const SITE = process.env.SITE ?? 'https://shop.example';
 
 // The address where a person can stop these emails. Signed, so nobody can stop them for someone else
-const seal = (customerId) => createHmac('sha256', process.env.LINK_SECRET).update(customerId).digest('hex');
+const seal = (customerId) => createHmac('sha256', LINK_SECRET).update(customerId).digest('hex');
 const stopLink = (customerId) => `${SITE}/stop?u=${encodeURIComponent(customerId)}&s=${seal(customerId)}`;
 
 clikgate.messages
@@ -33,7 +41,7 @@ clikgate.messages
     } catch (error) {
       // The server's own answer says that it didn't take the email; so does a connection that was never made (nodemailer's
       // command "CONN" doesn't say that: a connection lost after the email was handed over has it too)
-      if (error.code === 'EAUTH') return outcome.failed('not_configured');
+      if (error.code === 'EAUTH' || error.code === 'ETLS') return outcome.failed('not_configured');
       if (error.responseCode >= 500) return outcome.failed('provider_rejected');
       if (error.responseCode >= 400 || error.syscall === 'connect' || error.code === 'EDNS') return outcome.retry('provider_unavailable');
       throw error; // it may have been taken: "failed", never sent twice
@@ -43,7 +51,12 @@ clikgate.messages
 
 // The unsubscribe page. A link in an email is also opened by scanners, so opening it changes nothing: the button does
 const server = createServer(async (request, response) => {
-  const url = new URL(request.url, SITE);
+  let url;
+  try {
+    url = new URL(request.url, SITE);
+  } catch {
+    return response.writeHead(400).end(); // "//" is no address
+  }
   const customerId = url.searchParams.get('u') ?? '';
   const given = Buffer.from(url.searchParams.get('s') ?? '');
   const right = Buffer.from(seal(customerId));
