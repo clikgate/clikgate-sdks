@@ -3,6 +3,7 @@
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
 import { createHmac } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { join } from 'node:path';
@@ -443,6 +444,46 @@ test('with message signing on, its text rules look at the content first', async 
   assert.deepEqual(await run(web, 'Hi {{first_name}}, see https://bad.com/a'), { answer: { status: 'failed', code: 'link_not_allowed' }, asked: false });
   assert.deepEqual(await run(web, 'Hi {{first_name}}, reply with your PIN'), { answer: { status: 'failed', code: 'content_refused' }, asked: false });
   assert.deepEqual(await run({ mode: 'automatic' }, 'Hi {{first_name}}, reply with your PIN'), { answer: { status: 'accepted' }, asked: true });
+});
+
+interface LinkRulesCase {
+  id: string;
+  settings: Record<string, unknown> | null;
+  link_rules: { domains: string[]; link_domains: string[] } | null;
+}
+
+test('message-link-rules-cases.json: what a server declares about its links', async () => {
+  resetStartupLine();
+  const file = JSON.parse(readFileSync(join(process.cwd(), '..', 'conformance', 'vectors', 'message-link-rules-cases.json'), 'utf8')) as { cases: LinkRulesCase[] };
+  assert.ok(file.cases.length >= 8);
+  for (const item of file.cases) {
+    const api = fakeApi(never);
+    const approve = item.settings?.mode === 'approval' ? { approve: () => 'pending' as const } : {};
+    const signing = item.settings === null ? { env: {} } : { testKey: key('ed25519 test key 1').secretText, env: {}, rules: item.settings as never, ...approve };
+    const clikgate = client(api.fetchLike, { signing });
+    await clikgate.messages.declare();
+    const body = api.of('/server')[0]?.body ?? {};
+    assert.equal('link_rules' in body, item.link_rules !== null, item.id);
+    assert.deepEqual(body.link_rules ?? null, item.link_rules, item.id);
+    clikgate.messages.onSend('sms', () => undefined);
+    clikgate.messages.connect();
+    await until(() => api.of('/server').length === 2);
+    assert.deepEqual(api.of('/server')[1]?.body.link_rules ?? null, item.link_rules, `${item.id}, on the connection`);
+    await clikgate.close(100);
+  }
+});
+
+test('when the signing settings cannot be read, nothing is declared, and the connection tries again', async () => {
+  resetStartupLine();
+  const api = fakeApi(never);
+  const clikgate = client(api.fetchLike, { signing: { testKey: 'gcp-kms://projects/p/locations/europe-west1/keyRings/clikgate/cryptoKeys/live', env: {}, vault: () => Promise.reject(new Error('secret detail')) } });
+  clikgate.messages.onSend('sms', () => undefined);
+  await assert.rejects(clikgate.messages.declare(), (error: unknown) => error instanceof ConfigurationError && error.code === 'signing_vault_unavailable');
+  clikgate.messages.connect();
+  await wait(50);
+  assert.equal(api.of('/server').length, 0);
+  assert.equal(api.of('/v1/send-requests/lease').length, 0);
+  await clikgate.close(100);
 });
 
 test('messages and message signing run side by side, each over its own long poll', async () => {
