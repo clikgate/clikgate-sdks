@@ -72,6 +72,35 @@ final class CaptureLogger extends AbstractLogger
     }
 }
 
+/**
+ * A new connection for each request. curl itself sends a request again, unseen, when a connection it had kept open closes
+ * before any answer: the same bytes, so the same `attempt_id`. The SDK's own retries are what these cases count.
+ */
+final class FreshConnections implements \Psr\Http\Client\ClientInterface
+{
+    public function sendRequest(\Psr\Http\Message\RequestInterface $request): \Psr\Http\Message\ResponseInterface
+    {
+        $headers = array_map(static fn(array $lines): string => implode(', ', $lines), $request->getHeaders());
+        try {
+            $answer = (new \Clikgate\Http\CurlTransport())->send($request->getMethod(), (string) $request->getUri(), $headers, (string) $request->getBody(), 10.0);
+        } catch (ClikgateException $e) {
+            throw new class ($e->getMessage(), $request) extends RuntimeException implements \Psr\Http\Client\NetworkExceptionInterface {
+                public function __construct(string $message, private \Psr\Http\Message\RequestInterface $request)
+                {
+                    parent::__construct($message);
+                }
+
+                public function getRequest(): \Psr\Http\Message\RequestInterface
+                {
+                    return $this->request;
+                }
+            };
+        }
+
+        return new \Nyholm\Psr7\Response($answer->status, $answer->headers, $answer->body);
+    }
+}
+
 function startMock(): array
 {
     $mock = realpath(__DIR__ . '/../../../conformance/mock-server/server.mjs');
@@ -151,7 +180,7 @@ function serialiseError(Throwable $e): array
             'required_plan' => $e instanceof PermissionException ? $e->getRequiredPlan() : null,
             'limit' => $e instanceof PermissionException ? $e->getLimit() : null,
             'message' => $e->getMessage(),
-        ];
+        ] + ($e instanceof \Clikgate\Exception\MissingVariablesException ? ['names' => $e->getNames()] : []);
     }
     $short = substr((string) strrchr('\\' . $e::class, '\\'), 1);
 
@@ -291,6 +320,85 @@ function canonical(mixed $v): mixed
     return $v;
 }
 
+/** What an application's function does in a `messages.poll` or `messages.webhook` step (SPEC 40.10). */
+function act(?array $does): mixed
+{
+    usleep((int) ($does['delay_ms'] ?? 0) * 1000);
+    if (isset($does['throw'])) {
+        throw new RuntimeException($does['throw']);
+    }
+    if (isset($does['outcome'])) {
+        $o = $does['outcome'];
+
+        return new \Clikgate\Messages\SendOutcome($o['status'], $o['code'] ?? null, $o['retry_after_seconds'] ?? null);
+    }
+
+    return $does['return'] ?? null;
+}
+
+/** @return array<string, mixed> a message as a send function got it, as wire JSON */
+function messageWire(\Clikgate\Messages\Message $m): array
+{
+    $content = [];
+    foreach (get_object_vars($m->{$m->channel}) as $k => $v) {
+        $content[strtolower((string) preg_replace('/[A-Z]/', '_$0', $k))] = [] === $v ? new stdClass() : $v;
+    }
+
+    return [
+        'id' => $m->id, 'channel' => $m->channel, 'customer_id' => $m->customerId, 'livemode' => $m->livemode, 'flow_id' => $m->flowId,
+        'step_id' => $m->stepId, 'purpose' => $m->purpose, 'expires_at' => $m->expiresAt, 'contact' => $m->contact, $m->channel => $content,
+    ];
+}
+
+/** Registers the application a step describes, and notes what it gets. */
+function messagesApp(Clikgate $client, array $a): stdClass
+{
+    $seen = new stdClass();
+    $seen->sent = [];
+    $seen->values_calls = [];
+    if (array_key_exists('values', $a)) {
+        $client->messages->onValues(static function (\Clikgate\Messages\ValuesRequest $r) use ($seen, $a): mixed {
+            $seen->values_calls[] = ['customer_id' => $r->customerId, 'needed' => $r->needed, 'channel' => $r->channel];
+
+            return act($a['values']);
+        });
+    }
+    if (array_key_exists('contact', $a)) {
+        $client->messages->onContact(static fn(): mixed => act($a['contact']));
+    }
+    foreach ($a['channels'] ?? [] as $channel) {
+        $client->messages->onSend($channel, static function (\Clikgate\Messages\Message $m) use ($seen, $a): mixed {
+            $seen->sent[] = messageWire($m);
+
+            return act($a['send'] ?? null);
+        });
+    }
+
+    return $seen;
+}
+
+/** The client's one worker: it remembers what it declared from one poll to the next. */
+function messagesWorker(Clikgate $client): \Clikgate\Messages\Worker
+{
+    static $workers = null;
+    $workers ??= new WeakMap();
+
+    return $workers[$client] ??= $client->messages->worker();
+}
+
+function optOutItem(mixed $item): mixed
+{
+    if (!is_array($item)) {
+        return $item;
+    }
+    $out = [];
+    foreach ($item as $k => $v) {
+        $out[['customer_id' => 'customerId', 'opted_out' => 'optedOut'][$k] ?? $k] = $v;
+    }
+
+    return $out;
+}
+
 function runCase(string $base, array $c): array
 {
     $clock = new FakeClock($c['now_ms']);
@@ -327,6 +435,15 @@ function runCase(string $base, array $c): array
     if (null !== $cl['click_id_param']) {
         $options['clickIdParam'] = $cl['click_id_param'];
     }
+    if (isset($cl['messages'])) {
+        $options['messages'] = nn([
+            'variableStyle' => $cl['messages']['variable_style'] ?? null,
+            'valuesTimeout' => isset($cl['messages']['values_timeout_ms']) ? $cl['messages']['values_timeout_ms'] / 1000 : null,
+        ]);
+    }
+    if (in_array('messages.poll', array_column($c['steps'], 'call'), true)) {
+        $options['httpClient'] = new FreshConnections();
+    }
     $outcome = static function (array $steps, ?array $constructError = null) use (&$onError, $c, $clock, $logger): array {
         return [
             'case_id' => $c['id'], 'language' => 'php', 'construct_error' => $constructError, 'steps' => $steps,
@@ -339,8 +456,14 @@ function runCase(string $base, array $c): array
         return control($base, '/finish', $outcome([], serialiseError($e)));
     }
     $steps = [];
+    $clients = [$client];
     foreach ($c['steps'] as $step) {
         $a = decode($step['args'] ?? []);
+        if ('new_process' === $step['call']) {
+            $clients[] = $client = new Clikgate($options);
+            $steps[] = ['result' => null];
+            continue;
+        }
         $ro = isset($a['idempotency_key']) ? ['idempotencyKey' => $a['idempotency_key']] : [];
         try {
             $result = match ($step['call']) {
@@ -695,6 +818,31 @@ function runCase(string $base, array $c): array
 
                     return $out;
                 })(),
+                'messages.fill' => ['value' => $client->messages->fill($a['content'], $a['values'] ?? null, array_intersect_key($a, ['format' => 1, 'variables' => 1, 'style' => 1]))],
+                'messages.set_variables' => (static function () use ($client, $a) {
+                    $client->messages->setVariables($a['variables']);
+                    return null;
+                })(),
+                'messages.declare' => $client->messages->declare(),
+                'messages.opt_out' => $client->messages->optOut((string) ($a['customer_id'] ?? ''), (string) ($a['channel'] ?? ''), ['at' => $a['at'] ?? null]),
+                'messages.opt_in' => $client->messages->optIn((string) ($a['customer_id'] ?? ''), (string) ($a['channel'] ?? ''), ['at' => $a['at'] ?? null]),
+                'messages.report_opt_outs' => $client->messages->reportOptOuts(array_map(optOutItem(...), $a['opt_outs'])),
+                'messages.get_opt_outs' => $client->messages->getOptOuts((string) ($a['customer_id'] ?? '')),
+                'messages.report_delivery' => $client->messages->reportDelivery($a['reports']),
+                'messages.start' => $client->messages->start((string) ($a['id'] ?? ''), (string) ($a['lease_id'] ?? ''), $a['attempt_id'] ?? null),
+                'messages.result' => $client->messages->result((string) ($a['id'] ?? ''), (string) ($a['lease_id'] ?? ''), new \Clikgate\Messages\SendOutcome((string) ($a['status'] ?? ''), $a['code'] ?? null, $a['retry_after_seconds'] ?? null), $a['attempt_id'] ?? null),
+                'messages.poll' => (static function () use ($client, $a): stdClass {
+                    $seen = messagesApp($client, $a);
+                    messagesWorker($client)->pollOnce();
+
+                    return $seen;
+                })(),
+                'messages.webhook' => (static function () use ($client, $a): array {
+                    $seen = messagesApp($client, $a);
+                    $answer = $client->messages->route($a['secret'] ?? '')->handle($a['method'] ?? 'POST', $a['headers'] ?? [], $a['raw_body']);
+
+                    return ['status' => $answer->status, 'body' => '' === $answer->body ? null : json_decode($answer->body, true)] + (array) $seen;
+                })(),
                 default => throw new RuntimeException("runner: unknown call {$step['call']}"),
             };
             $steps[] = ['result' => $result];
@@ -703,7 +851,9 @@ function runCase(string $base, array $c): array
         }
     }
     $verdict = control($base, '/finish', $outcome($steps));
-    $client->close(1.0);
+    foreach ($clients as $client) {
+        $client->close(1.0);
+    }
 
     return $verdict;
 }

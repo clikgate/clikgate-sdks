@@ -1,0 +1,20 @@
+#!/usr/bin/env php
+<?php
+
+declare(strict_types=1);
+
+// The messages your server sends for Clikgate flows, as a worker process. See `clikgate-messages --help`.
+
+$autoload = $GLOBALS['_composer_autoload_path'] ?? null;
+foreach ([$autoload, __DIR__ . '/../vendor/autoload.php', __DIR__ . '/../../../autoload.php'] as $file) {
+    if (is_string($file) && is_file($file)) {
+        require $file;
+        break;
+    }
+}
+if (!class_exists(\Clikgate\MessagesCommand::class)) {
+    fwrite(STDERR, "clikgate-messages: run composer install first\n");
+    exit(1);
+}
+
+exit(\Clikgate\MessagesCommand::main(array_values(array_map('strval', $argv))));

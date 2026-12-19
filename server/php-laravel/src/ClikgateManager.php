@@ -22,6 +22,7 @@ use Clikgate\Installs;
 use Clikgate\KnownCustomers;
 use Clikgate\Laravel\Jobs\SendGoal;
 use Clikgate\Links;
+use Clikgate\Messages;
 use Clikgate\MessageSigning;
 use Clikgate\Model\WebhookEvent;
 use Clikgate\Payments;
@@ -254,6 +255,20 @@ final class ClikgateManager
     public function signing(): MessageSigning
     {
         return $this->client()->signing;
+    }
+
+    /**
+     * Messages your own server sends for your flows: `fill()`, `optOut()`, `optIn()`, `reportOptOuts()`, `getOptOuts()`,
+     * `reportDelivery()`, … Your functions are in `clikgate.messages`; the worker is `php artisan clikgate:messages`, the
+     * webhook route `Route::clikgateMessages()`.
+     *
+     * ```php
+     * Clikgate::messages()->optOut((string) $user->id, 'email');   // your unsubscribe page
+     * ```
+     */
+    public function messages(): Messages
+    {
+        return $this->client()->messages;
     }
 
     public function api(): ApiClient

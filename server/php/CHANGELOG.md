@@ -3,6 +3,22 @@
 All notable changes to this package. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the package uses [semantic versioning](https://semver.org/). Deprecations are announced at least 6 months ahead, and PHP versions are dropped only after their end of life.
 
 
+## [2.6.0] - unreleased
+
+### Messages your server sends
+
+- **Added:** `$clikgate->messages`: a flow's email and SMS steps ask your own server to send; its push step can too, when you don't want Clikgate to hold your push keys. `setVariables([['name' => …, 'description' => …]])`, `onValues($fn)`, `onContact($fn)` and `onSend($channel, $fn)` set your functions. Your variables are filled and your contacts are found on your server: addresses, phone numbers, names and values never go to Clikgate, and the SDK never logs them. Needs an API key with the scope `messages:send`.
+- **Added:** `vendor/bin/clikgate-messages [FILE] [--once] [--wait=25]`, the worker that asks Clikgate for messages over an outgoing connection, with no route and no open port; `worker()` runs it in a script of your own. One worker sends its messages one after another.
+- **Added:** the webhook route for serverless backends: `handler($secret)` (PSR-15), `route($secret)` (any framework), and `handleEvent($event)` for an event you verified yourself. The secret defaults to `CLIKGATE_WEBHOOK_SECRET`.
+- **Added:** `Clikgate\Messages\SendOutcome`: what a send function returns: `accepted()`, `skipped($code)`, `failed($code)` or `retry($code, $seconds)`. Returning nothing is `accepted`; a function that throws, returns `false` or passes `sendTimeout` is `failed`, never sent again.
+- **Added:** `messages->fill($content, $values, ['format' => …, 'variables' => …, 'style' => …])`: fills variables in one pass, escaping them for `html`. Throws the new `MissingVariablesException` (`getNames()`). A value that holds a link (a bare domain or IPv4 address too), or makes one together with another value or the text next to it, counts as missing. So does one in HTML that isn't in the text or in a quoted `alt` or `title`.
+- **Added:** `messages->optOut($customerId, $channel, ['at' => …])`, `optIn(…)`, `reportOptOuts($items)`, `getOptOuts($customerId)` and `reportDelivery($items)`; `declare()`, `start($id, $leaseId, $attemptId)` and `result()` for applications that do a part themselves. Each `start` and each result say which attempt they belong to, so a delivery that reaches two of your processes is sent once. An opt-out always says when the person chose (`at`, default: now), so one that arrives late never undoes a newer choice.
+- **Added:** `Clikgate\Connectors`: ready-made send functions for `onSend()`: `sendgrid`, `brevo`, `ses` and `smtp` (email), `termii`, `infobip`, `africasTalking` and `twilio` (SMS), `fcm` and `apns` (push, when Clikgate holds no push keys). They use your own account at the provider, and need no provider library (`ext-curl`, and `ext-openssl` for push and a secure `smtp`).
+- **Added:** the client option `messages` (`variableStyle`, `valuesTimeout`, `sendTimeout`, `concurrency`).
+- **Added:** with message signing on, the server also tells Clikgate the domains of its signing settings (`web.domains`, `web.link_domains`), so a message with a link it would refuse can't be published.
+- **Fixed:** a process that forks after a call (`pcntl_fork`) no longer shares its connection to Clikgate with the child.
+- Message signing behaves as before.
+
 ## [2.5.0] - 2026-12-19
 
 ### Push sent by Clikgate

@@ -1,6 +1,6 @@
 # clikgate/clikgate-laravel
 
-Laravel integration for [`clikgate/clikgate-php`](https://github.com/clikgate/clikgate-php): an auto-discovered service provider, the `Clikgate` facade, the `clikgate` middleware, `$request->clikgateClickId()`, `$request->clikgateInstallation()`, queued goal sending and message signing. Laravel 12 and 13.
+Laravel integration for [`clikgate/clikgate-php`](https://github.com/clikgate/clikgate-php): an auto-discovered service provider, the `Clikgate` facade, the `clikgate` middleware, `$request->clikgateClickId()`, `$request->clikgateInstallation()`, queued goal sending, message signing and the messages your server sends. Laravel 12 and 13.
 
 ```bash
 composer require clikgate/clikgate-laravel
@@ -164,6 +164,18 @@ CLIKGATE_SIGNING_BACKUP_KEY=cgsk_backup_…
 CLIKGATE_SIGNING_TEST_KEY=cgsk_test_…
 ```
 
+**A provider connector** takes the place of a send function: name it with its options, and nothing is left to write.
+
+```php
+'send' => [
+    'email' => ['connector' => 'sendgrid', 'api_key' => env('SENDGRID_API_KEY')],             // from your mail.from address and name
+    'sms' => ['connector' => 'termii', 'api_key' => env('TERMII_API_KEY'), 'sender' => 'Shop', 'base_url' => env('TERMII_BASE_URL')],
+    'push' => ['connector' => 'fcm', 'service_account' => env('FIREBASE_SERVICE_ACCOUNT'), 'on_invalid_token' => App\Clikgate\ForgetToken::class],
+],
+```
+
+There are `sendgrid`, `brevo`, `ses` and `smtp` for email, `termii`, `infobip`, `africas_talking` and `twilio` for SMS, and `fcm` and `apns` for push. Their options are those of the [PHP SDK](https://github.com/clikgate/clikgate-php#messages-your-server-sends), written with underscores. They need `contact`, which gives the email address, the phone number with its country code, or the device tokens. `on_invalid_token` is a class whose `__invoke(InvalidToken $gone)` deletes `$gone->token`. `clikgate:messages` says which option is wrong before it starts. The options work with `config:cache`: read `env()` in the config file only, and for `ses` name the keys under `credentials`, since a cached configuration doesn't load your `.env` file.
+
 Then run the worker next to your queue workers (Supervisor, a container). It connects out to Clikgate with your API key, signs each request and sends the signature back. Nothing is opened for Clikgate to call in, and each request is signed once however many servers run it.
 
 ```bash
@@ -192,6 +204,95 @@ Route::clikgateSigning('/clikgate/sign');
 - **If the main key is lost or exposed:** `php artisan clikgate:signing-revoke live` (or `Clikgate::signing()->revoke('live')`) with the backup key in the environment. Apps stop trusting the main key with no app release. It can't be undone: put the backup key in `CLIKGATE_SIGNING_KEY` on every signing server. The notice names your organisation: `--organization`, else `organization` in your settings, else the one Clikgate reports for your API key.
 - A set-up problem (a key in the wrong slot, a settings file that doesn't read) throws `ConfigurationException` when the client is made, and the message never contains a key. See the PHP SDK's Message signing section for the codes and the PHP extensions it uses.
 - Rules catch harmful links, actions, requests for secrets and contact details. A misleading message that breaks no rule can still be signed: turn on `mode: approval` so a person on your team sees every message before your server signs it.
+
+## Messages your server sends
+
+A flow's email and SMS steps ask **your own server** to send, through your own provider: Laravel's Mail, or anything you call yourself. Clikgate says who (your customer ID), what and when; your variables are filled and the address is found here. Addresses, phone numbers, names and filled values never go to Clikgate. The API key needs the scope `messages:send`; a test key gets Test messages only.
+
+**Push** can go two ways. Clikgate sends it, with the Apple and Firebase keys you upload (`Clikgate::push()`); or your own server does, with a send function for `push` like the ones below. Choose the second when you don't want Clikgate to hold your push keys.
+
+Name your classes in `config/clikgate.php`. Each has an `__invoke()` method and is made by the container:
+
+```php
+'messages' => [
+    'variables' => ['first_name' => "The customer's first name"],        // names only, never a value
+    'values' => App\Clikgate\CustomerValues::class,
+    'contact' => App\Clikgate\CustomerContact::class,
+    'send' => [
+        'email' => Clikgate\Laravel\Messages\MailSender::class,          // Laravel's own Mail
+        'sms' => App\Clikgate\SendSms::class,                            // your own send function
+    ],
+],
+```
+
+```php
+final class CustomerValues
+{
+    public function __invoke(ValuesRequest $request): array              // ->customerId, ->needed, ->channel
+    {
+        return [
+            'first_name' => User::find($request->customerId)?->first_name,
+            'unsubscribe_url' => URL::signedRoute('messages.stop', ['user' => $request->customerId, 'channel' => $request->channel]),
+        ];
+    }
+}
+
+final class CustomerContact
+{
+    public function __invoke(ContactRequest $request): ?string           // null: the customer has none, and the message is skipped
+    {
+        $user = User::find($request->customerId);
+
+        return 'email' === $request->channel ? $user?->email : $user?->phone;
+    }
+}
+
+final class SendSms
+{
+    public function __construct(private SmsGateway $gateway) {}
+
+    public function __invoke(SmsMessage $message): ?SendOutcome
+    {
+        $answer = $this->gateway->send($message->contact, $message->sms->text, idempotencyKey: $message->id);
+        if (429 === $answer->status()) {
+            return SendOutcome::retry('rate_limited', 120);              // only when it is certain that nothing was sent
+        }
+
+        return $answer->successful() ? null : SendOutcome::failed('provider_rejected');   // nothing returned: accepted
+    }
+}
+```
+
+Then run the worker next to your queue workers (Supervisor, a container):
+
+```bash
+php artisan clikgate:messages          # until stopped; --once for the scheduler, --wait=0 to not wait for work
+```
+
+- **One worker sends its messages one after another:** run several for more at the same time (Supervisor's `numprocs`), on as many servers as you like; each message goes to one of them. Told to stop, it finishes the message in hand: set `stopwaitsecs` longer than a poll and a send (90). Restart it when you deploy, like your queue workers. It is another process than `clikgate:signer`.
+- **`MailSender`** sends through your default mailer, or the one `messages.mailer` names, from your `mail.from.address`, with the sender's name your team wrote (else `mail.from.name`) and the `List-Unsubscribe` header. The content is sent as it is, never read as a Blade view. Over SMTP each email has a connection of its own, and only what was certainly not taken is tried again: no connection, or the server's own "not now". A connection lost on the way is `failed`, so nobody gets an email twice; with other mail transports every error is `failed`. Set the mailer's `timeout` (15, for example) below `send_timeout`.
+- **What a send function returns**, what is in `$message`, and what counts as a value: see [Messages your server sends](https://github.com/clikgate/clikgate-php#messages-your-server-sends) in the PHP SDK. An exception or `false` is `failed` and never sent again; any other value counts as accepted.
+- You can also set functions in a service provider: `Clikgate::messages()->onSend('push', fn (PushMessage $message) => …)`.
+
+**On a serverless host** (Laravel Vapor, for example), use the webhook route instead. Add a webhook endpoint for `send_request.created` only, put its secret in `CLIKGATE_WEBHOOK_SECRET`, and call `Clikgate::messages()->declare()` once per deployment. The route needs no CSRF token: what isn't signed with the secret is refused. Clikgate waits 10 seconds for the answer.
+
+```php
+// routes/web.php
+Route::clikgateMessages('/clikgate/messages');
+```
+
+**Opt-outs.** A link in an email is also opened by scanners, so opening it changes nothing: the button does.
+
+```php
+Route::get('/messages/stop/{user}/{channel}', fn () => view('messages.stop'))->name('messages.stop')->middleware('signed');
+Route::post('/messages/stop/{user}/{channel}', function (string $user, string $channel) {
+    Clikgate::messages()->optOut($user, $channel);                       // optIn() undoes it
+
+    return view('messages.stopped');
+})->middleware('signed');
+```
+
+`Clikgate::messages()` also has `getOptOuts()`, `reportOptOuts()`, `reportDelivery()` and `fill()`. The other settings are `variable_style`, `values_timeout` (2 seconds), `send_timeout` (60 seconds) and `concurrency` (how many messages one poll may bring). With [message signing](#message-signing) on, its rules also look at what is to be sent. Your classes are in [`examples/messages`](https://github.com/clikgate/clikgate-sdks/tree/main/server/php-laravel/examples/messages).
 
 ## Everything else
 

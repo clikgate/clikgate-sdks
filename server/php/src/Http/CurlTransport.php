@@ -13,7 +13,8 @@ use Clikgate\Exception\ClikgateTimeoutException;
  */
 final class CurlTransport implements BoundedTransport
 {
-    private ?\CurlHandle $handle = null;
+    /** @var array<int, \CurlHandle> by process ID: after a fork, the two never read each other's answers on one connection */
+    private array $handles = [];
 
     /**
      * @param string|false|null $proxy an `http(s)://user:pass@host:port` URL, false to ignore the environment, null for the environment
@@ -31,7 +32,7 @@ final class CurlTransport implements BoundedTransport
         if ('' === $url || '' === $method) {
             throw new ClikgateNetworkException('Empty URL or method.', 'network_error');
         }
-        $h = $this->handle ??= curl_init() ?: throw new ClikgateNetworkException('Could not initialise curl.', 'network_error');
+        $h = $this->handles[(int) getmypid()] ??= curl_init() ?: throw new ClikgateNetworkException('Could not initialise curl.', 'network_error');
         curl_reset($h);
         $lines = ['Expect:'];
         foreach ($headers as $k => $v) {

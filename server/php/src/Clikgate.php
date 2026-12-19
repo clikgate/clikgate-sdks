@@ -15,6 +15,7 @@ use Clikgate\Http\Psr18Transport;
 use Clikgate\Http\Requester;
 use Clikgate\Http\SystemClock;
 use Clikgate\Http\Transport;
+use Clikgate\Signing\Rules;
 use Http\Discovery\Psr17FactoryDiscovery;
 use Http\Discovery\Psr18ClientDiscovery;
 use Psr\Http\Client\ClientInterface;
@@ -47,11 +48,13 @@ use Psr\Log\LoggerInterface;
  *   reference or a list), `rules` (the settings file's path, or the settings as an array), `requestKey`,
  *   `allowedIps`, `trustedProxies` (the signing route), `approve`, `onDecision`, `enabled`. Without it, the
  *   `CLIKGATE_SIGNING_*` environment variables are read; without keys anywhere, signing stays off.
+ * - `messages`: the messages your server sends for flows ({@see Messages}): `variableStyle` (`'{{ }}'`, `'{ }'`, `'*| |*'` or
+ *   `'% %'`), `valuesTimeout` (2 seconds), `sendTimeout` (60 seconds), `concurrency` (5: the most one poll brings back).
  * - Advanced (tests): `clock` (a {@see Clock}) and `random` (a callable returning a float in [0, 1)).
  */
 final class Clikgate
 {
-    private const OPTIONS = ['apiKey', 'baseUrl', 'timeout', 'maxRetries', 'sendMode', 'privateMode', 'clickIdParam', 'logger', 'onError', 'httpClient', 'proxy', 'batchSize', 'flushInterval', 'maxQueueSize', 'shutdownHooks', 'identitySecret', 'identitySecrets', 'signing', 'clock', 'random'];
+    private const OPTIONS = ['apiKey', 'baseUrl', 'timeout', 'maxRetries', 'sendMode', 'privateMode', 'clickIdParam', 'logger', 'onError', 'httpClient', 'proxy', 'batchSize', 'flushInterval', 'maxQueueSize', 'shutdownHooks', 'identitySecret', 'identitySecrets', 'signing', 'messages', 'clock', 'random'];
 
     /** `live` or `test`, from the API key prefix. */
     public readonly string $mode;
@@ -106,6 +109,8 @@ final class Clikgate
     public readonly ApiClient $api;
     /** Message signing: on when signing keys are set; the signing route, the worker and revocation. */
     public readonly MessageSigning $signing;
+    /** Messages your own server sends for flows: `setVariables()`, `onValues()`, `onContact()`, `onSend()`, `worker()`, `handler()`, `handleEvent()`, `declare()`, `fill()`, `optOut()`, `optIn()`, `reportOptOuts()`, `getOptOuts()`, `reportDelivery()`, `start()`, `result()`. */
+    public readonly Messages $messages;
 
     private readonly Core $core;
     private readonly GoalQueue $queue;
@@ -243,6 +248,14 @@ final class Clikgate
         }
         /** @var array<string, mixed> $signing */
         $this->signing = new MessageSigning($signing, $apiKey, $baseUrl, $transport, $logger, $clock, fn(): ?array => $this->core->config());
+        $messages = $options['messages'] ?? [];
+        if (!\is_array($messages)) {
+            throw self::invalid('messages', 'messages must be an array of options.');
+        }
+        $signer = $this->signing->signer();
+        // With message signing on, its text rules look at what is to be sent (not in automatic mode, which has no rules)
+        $rules = null === $signer || 'automatic' === $signer->rules->mode ? null : $signer->rules;
+        $this->messages = new Messages($messages, $this->core, 'live' === $this->mode, static fn(): ?Rules => $rules);
     }
 
     /**

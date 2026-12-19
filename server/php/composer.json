@@ -46,12 +46,12 @@
     },
     "suggest": {
         "ext-intl": "Unicode NFC for customer IDs with non-ASCII characters (identity token version 2 and CustomerId); ASCII IDs need nothing. Message signing doesn't use it: its text rules read text with their own fixed tables.",
-        "ext-curl": "The built-in transport (timeouts, proxies). Without it, any PSR-18 client found by php-http/discovery is used.",
-        "psr/http-server-middleware": "For Clikgate\\Psr15\\ClikgateMiddleware, the /cg/keep handler (clickIds->keepRoute()) and the message signing route (signing->handler()).",
+        "ext-curl": "The built-in transport (timeouts, proxies). Without it, any PSR-18 client found by php-http/discovery is used. The provider connectors need it (all but smtp).",
+        "psr/http-server-middleware": "For Clikgate\\Psr15\\ClikgateMiddleware, the /cg/keep handler (clickIds->keepRoute()), the message signing route (signing->handler()) and the messages webhook route (messages->handler()).",
         "clikgate/clikgate-laravel": "Laravel integration: service provider, facade, middleware and queued sending.",
         "ext-sodium": "Message signing with Ed25519 keys (ships with PHP; enable it if your build left it out).",
-        "ext-openssl": "Message signing with P-256 keys, and Google Cloud KMS sign-in with a service account file.",
-        "ext-pcntl": "vendor/bin/clikgate-signer stops cleanly on SIGTERM and SIGINT."
+        "ext-openssl": "Message signing with P-256 keys, Google Cloud KMS sign-in with a service account file, and the fcm, apns and smtp connectors.",
+        "ext-pcntl": "vendor/bin/clikgate-signer and vendor/bin/clikgate-messages stop cleanly on SIGTERM and SIGINT."
     },
     "autoload": {
         "psr-4": {
@@ -64,6 +64,7 @@
         }
     },
     "bin": [
+        "bin/clikgate-messages",
         "bin/clikgate-signer"
     ],
     "config": {

@@ -57,3 +57,15 @@ Route::post('/webhooks/clikgate', function (Request $request) {
 // 5. Message signing on a serverless host: the signing route (with a long-lived server, run
 //    `php artisan clikgate:signer` instead and add no route)
 Route::clikgateSigning('/clikgate/sign');
+
+// 6. Messages your own server sends (the classes are in examples/messages, named in config/clikgate.php): run
+//    `php artisan clikgate:messages`; on a serverless host use this route instead
+Route::clikgateMessages('/clikgate/messages');
+
+// The unsubscribe page. A link in an email is also opened by scanners, so opening it changes nothing: the button does
+Route::get('/messages/stop/{user}/{channel}', fn() => view('messages.stop'))->name('messages.stop')->middleware('signed');
+Route::post('/messages/stop/{user}/{channel}', function (string $user, string $channel) {
+    Clikgate::messages()->optOut($user, $channel);
+
+    return view('messages.stopped');
+})->middleware('signed');
