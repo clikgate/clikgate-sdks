@@ -68,7 +68,8 @@ return [
         // Given a Clikgate\Messages\ContactRequest (customerId, channel); returns the address, number or token, or null
         'contact' => null,
         // The send function of each channel: 'email', 'sms', 'push'. Clikgate\Laravel\Messages\MailSender::class sends
-        // emails with Laravel's own Mail
+        // emails with Laravel's own Mail. A provider connector is an array with its name and options, e.g.
+        // 'sms' => ['connector' => 'termii', 'api_key' => env('TERMII_API_KEY'), 'sender' => 'Shop', 'base_url' => env('TERMII_BASE_URL')]
         'send' => [],
         // The mailer MailSender uses; null: your default one
         'mailer' => null,

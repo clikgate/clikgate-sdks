@@ -5,6 +5,10 @@ declare(strict_types=1);
 namespace Clikgate\Laravel\Messages;
 
 use Clikgate\Clikgate as Client;
+use Clikgate\Connectors;
+use Clikgate\Connectors\Connector;
+use Clikgate\Connectors\InvalidToken;
+use Clikgate\Exception\ConfigurationException;
 use Clikgate\Messages\ContactRequest;
 use Clikgate\Messages\Message;
 use Clikgate\Messages\ValuesRequest;
@@ -13,7 +17,7 @@ use Illuminate\Contracts\Container\Container;
 
 /**
  * @internal Sets the functions of `clikgate.messages` on the client: invokable classes of the application, made by the
- * container when a message needs them.
+ * container when a message needs them. A send function can be a provider connector as well: its name and its options.
  */
 final class Functions
 {
@@ -31,23 +35,86 @@ final class Functions
         return \is_string($value) && '' !== $value ? $value : null;
     }
 
-    /** @return array<string, string> the send function's class by channel */
+    /** @return array<string, string|array<array-key, mixed>> the send function's class, or the connector's options, by channel */
     private function senders(): array
     {
         $send = $this->setting('send');
         $out = [];
         foreach (self::CHANNELS as $channel) {
-            $class = self::className(\is_array($send) ? ($send[$channel] ?? null) : null);
-            if (null !== $class) {
-                $out[$channel] = $class;
+            $given = \is_array($send) ? ($send[$channel] ?? null) : null;
+            $given = \is_array($given) ? $given : self::className($given);
+            if (null !== $given) {
+                $out[$channel] = $given;
             }
         }
 
         return $out;
     }
 
+    /**
+     * Option names as the SDK writes them: `from_email` is `fromEmail`.
+     *
+     * @param array<array-key, mixed> $given
+     *
+     * @return array<array-key, mixed>
+     */
+    private static function camelCase(#[\SensitiveParameter] array $given): array
+    {
+        $out = [];
+        foreach ($given as $name => $value) {
+            $out[\is_string($name) ? self::camel($name) : $name] = $value;
+        }
+
+        return $out;
+    }
+
+    private static function camel(string $name): string
+    {
+        return lcfirst(str_replace('_', '', ucwords($name, '_')));
+    }
+
+    /**
+     * A provider connector: `['connector' => 'sendgrid', 'api_key' => env('SENDGRID_API_KEY')]`. Emails come from Laravel's
+     * own `mail.from` unless the options say otherwise.
+     *
+     * @param array<array-key, mixed> $given
+     *
+     * @throws ConfigurationException
+     */
+    private function connector(string $channel, #[\SensitiveParameter] array $given): Connector
+    {
+        $name = $given['connector'] ?? null;
+        unset($given['connector']);
+        $options = self::camelCase($given);
+        if (\is_array($options['credentials'] ?? null)) {
+            $options['credentials'] = self::camelCase($options['credentials']);
+        }
+        if ('email' === $channel) {
+            $options['fromEmail'] ??= $this->config->get('mail.from.address');
+            $options['fromName'] ??= $this->config->get('mail.from.name');
+        }
+        $class = self::className($options['onInvalidToken'] ?? null);
+        if (null !== $class) {
+            $this->check('on_invalid_token', $class);
+            $options['onInvalidToken'] = fn(#[\SensitiveParameter] InvalidToken $gone): mixed => $this->call($class, $gone);
+        }
+        $connector = Connectors::make(\is_string($name) ? self::camel($name) : '', $options);
+        if ($connector->channel !== $channel) {
+            throw new ConfigurationException("The connector {$connector->name} sends {$connector->channel} messages.", 'invalid_option', param: 'connector');
+        }
+
+        return $connector;
+    }
+
+    private function check(string $name, string $class): void
+    {
+        if (!$this->app->bound($class) && (!class_exists($class) || !method_exists($class, '__invoke'))) {
+            throw new ConfigurationException("{$name} must be a class with an __invoke() method; {$class} isn't one.", 'invalid_option', param: $name);
+        }
+    }
+
     /** Calls a class of the application. What can't be called throws: the SDK answers as for any function that does. */
-    private function call(string $class, #[\SensitiveParameter] ValuesRequest|ContactRequest|Message $given): mixed
+    private function call(string $class, #[\SensitiveParameter] ValuesRequest|ContactRequest|Message|InvalidToken $given): mixed
     {
         $handler = $this->app->make($class);
         if (!\is_callable($handler)) {
@@ -61,12 +128,24 @@ final class Functions
     public function problem(): ?string
     {
         $classes = ['values' => self::className($this->setting('values')), 'contact' => self::className($this->setting('contact'))];
-        foreach ($this->senders() as $channel => $class) {
-            $classes["send.{$channel}"] = $class;
+        foreach ($this->senders() as $channel => $given) {
+            if (\is_array($given)) {
+                try {
+                    $this->connector($channel, $given);
+                } catch (ConfigurationException $e) {
+                    return "clikgate.messages.send.{$channel}: {$e->getMessage()}";
+                }
+            } else {
+                $classes["send.{$channel}"] = $given;
+            }
         }
         foreach ($classes as $name => $class) {
-            if (null !== $class && !$this->app->bound($class) && (!class_exists($class) || !method_exists($class, '__invoke'))) {
-                return "clikgate.messages.{$name} must be a class with an __invoke() method; {$class} isn't one.";
+            try {
+                if (null !== $class) {
+                    $this->check($name, $class);
+                }
+            } catch (ConfigurationException $e) {
+                return "clikgate.messages.{$e->getMessage()}";
             }
         }
         $send = $this->setting('send');
@@ -117,9 +196,28 @@ final class Functions
         if (null !== $contact) {
             $messages->onContact(fn(#[\SensitiveParameter] ContactRequest $request): mixed => $this->call($contact, $request));
         }
-        foreach ($this->senders() as $channel => $class) {
-            $messages->onSend($channel, fn(#[\SensitiveParameter] Message $message): mixed => $this->call($class, $message));
+        foreach ($this->senders() as $channel => $given) {
+            $messages->onSend($channel, \is_array($given) ? $this->lazily($channel, $given) : fn(#[\SensitiveParameter] Message $message): mixed => $this->call($given, $message));
         }
+    }
+
+    /**
+     * A connector that is made with its first message, and then kept: a wrong option doesn't stop what else the client is
+     * for.
+     *
+     * @param array<array-key, mixed> $given
+     *
+     * @return \Closure(Message): mixed
+     */
+    private function lazily(string $channel, #[\SensitiveParameter] array $given): \Closure
+    {
+        $connector = null;
+
+        return function (#[\SensitiveParameter] Message $message) use (&$connector, $channel, $given): mixed {
+            $connector ??= $this->connector($channel, $given);
+
+            return $connector($message);
+        };
     }
 
     /**

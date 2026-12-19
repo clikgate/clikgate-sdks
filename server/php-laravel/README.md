@@ -164,6 +164,18 @@ CLIKGATE_SIGNING_BACKUP_KEY=cgsk_backup_…
 CLIKGATE_SIGNING_TEST_KEY=cgsk_test_…
 ```
 
+**A provider connector** takes the place of a send function: name it with its options, and nothing is left to write.
+
+```php
+'send' => [
+    'email' => ['connector' => 'sendgrid', 'api_key' => env('SENDGRID_API_KEY')],             // from your mail.from address and name
+    'sms' => ['connector' => 'termii', 'api_key' => env('TERMII_API_KEY'), 'sender' => 'Shop', 'base_url' => env('TERMII_BASE_URL')],
+    'push' => ['connector' => 'fcm', 'service_account' => env('FIREBASE_SERVICE_ACCOUNT'), 'on_invalid_token' => App\Clikgate\ForgetToken::class],
+],
+```
+
+There are `sendgrid`, `brevo`, `ses` and `smtp` for email, `termii`, `infobip`, `africas_talking` and `twilio` for SMS, and `fcm` and `apns` for push. Their options are those of the [PHP SDK](https://github.com/clikgate/clikgate-php#messages-your-server-sends), written with underscores. They need `contact`, which gives the email address, the phone number with its country code, or the device tokens. `on_invalid_token` is a class whose `__invoke(InvalidToken $gone)` deletes `$gone->token`. `clikgate:messages` says which option is wrong before it starts. The options work with `config:cache`: read `env()` in the config file only, and for `ses` name the keys under `credentials`, since a cached configuration doesn't load your `.env` file.
+
 Then run the worker next to your queue workers (Supervisor, a container). It connects out to Clikgate with your API key, signs each request and sends the signature back. Nothing is opened for Clikgate to call in, and each request is signed once however many servers run it.
 
 ```bash

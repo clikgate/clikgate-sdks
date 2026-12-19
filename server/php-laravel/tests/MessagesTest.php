@@ -7,6 +7,7 @@ namespace Clikgate\Laravel\Tests;
 use Clikgate\Clikgate as Client;
 use Clikgate\Laravel\ClikgateServiceProvider;
 use Clikgate\Laravel\Facades\Clikgate;
+use Clikgate\Laravel\Messages\Functions;
 use Clikgate\Laravel\Messages\MailSender;
 use Clikgate\Messages\ContactRequest;
 use Clikgate\Messages\SmsMessage;
@@ -298,6 +299,51 @@ final class MessagesTest extends TestCase
         }
         // Nobody listens there any more
         self::assertSame(['status' => 'retry', 'code' => 'provider_unavailable'], $this->outcome(['id' => 'srq_closed']));
+    }
+
+    public function testASendFunctionCanBeAProviderConnectorOfTheConfiguration(): void
+    {
+        $this->smtp('ok');
+        $port = config('mail.mailers.smtp.port');
+        config()->set('clikgate.messages.send', [
+            'email' => ['connector' => 'smtp', 'host' => '127.0.0.1', 'port' => $port, 'security' => 'none', 'username' => null, 'password' => null, 'timeout' => 5],
+            'sms' => ['connector' => 'termii', 'api_key' => 'made-up', 'sender' => 'Shop', 'base_url' => 'http://127.0.0.1:1'],
+        ]);
+        // As `php artisan config:cache` writes it and reads it back
+        self::assertSame(config('clikgate.messages.send'), eval('return ' . var_export(config('clikgate.messages.send'), true) . ';'));
+        self::assertNull($this->app->make(Functions::class)->problem());
+        self::assertSame(['status' => 'accepted'], $this->outcome());
+        self::assertCount(1, $this->received());
+        self::assertStringContainsString('From: "Ngozi" <hello@shop.example>', $this->received()[0]);
+        $answer = Clikgate::messages()->handleEvent(self::event('sms', ['id' => 'srq_2']));
+        self::assertSame('{"status":"retry","code":"provider_unavailable"}', $answer->body, 'nobody listens there');
+    }
+
+    public function testAConnectorWithWrongOptionsIsNamedBeforeTheWorkerStarts(): void
+    {
+        $good = ['connector' => 'africas_talking', 'api_key' => 'made-up', 'username' => 'shop'];
+        $problems = [
+            ['sms', ['connector' => 'termii', 'api_key' => null, 'sender' => 'Shop', 'base_url' => 'https://x.example'], 'apiKey is missing'],
+            ['sms', ['api_key' => 'made-up'], 'There is no connector of that name'],
+            ['sms', ['connector' => 'pigeon'], 'There is no connector of that name'],
+            ['sms', $good + ['colour' => 'mauve'], 'there is no option colour'],
+            ['email', ['connector' => 'ses', 'region' => 'eu-west-1', 'credentials' => ['access_key_id' => 'made-up']], 'credentials need accessKeyId'],
+            ['push', ['connector' => 'fcm', 'service_account' => '{}', 'on_invalid_token' => 'App\Nothing'], 'on_invalid_token must be a class with an __invoke() method'],
+            ['push', $good, 'sends sms messages'],
+        ];
+        foreach ($problems as [$channel, $given, $problem]) {
+            config()->set('clikgate.messages.send', [$channel => $given]);
+            $said = (string) $this->app->make(Functions::class)->problem();
+            self::assertStringStartsWith("clikgate.messages.send.{$channel}: ", $said);
+            self::assertStringContainsString($problem, $said);
+            self::assertStringNotContainsString('made-up', $said);
+            $this->artisan('clikgate:messages', ['--once' => true])->expectsOutputToContain($problem)->assertExitCode(1);
+        }
+        config()->set('clikgate.messages.send', ['sms' => $good, 'email' => ['connector' => 'ses', 'region' => 'eu-west-1', 'credentials' => ['access_key_id' => 'made-up', 'secret_access_key' => 'made-up']]]);
+        self::assertNull($this->app->make(Functions::class)->problem());
+        // What else the client is for goes on
+        config()->set('clikgate.messages.send', ['sms' => ['connector' => 'termii']]);
+        self::assertSame('{"status":"failed","code":"internal"}', Clikgate::messages()->handleEvent(self::event('sms'))->body);
     }
 
     public function testAFailedReconnectionAfterAnEmailWasTakenIsNotARetry(): void
