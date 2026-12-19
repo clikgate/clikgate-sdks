@@ -9,8 +9,8 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/clikgate/clikgate-go/internal/textrules"
 	"github.com/clikgate/clikgate-go/signing/internal/sigcore"
-	"github.com/clikgate/clikgate-go/signing/internal/textrules"
 )
 
 // Protocol is the version of the signing protocol this core speaks.

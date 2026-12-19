@@ -10,8 +10,8 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/clikgate/clikgate-go/internal/textrules"
 	"github.com/clikgate/clikgate-go/signing/internal/sigcore"
-	"github.com/clikgate/clikgate-go/signing/internal/textrules"
 )
 
 // RulesError is a problem in the settings: what is wrong and on which line (0 when no single line is at fault, or

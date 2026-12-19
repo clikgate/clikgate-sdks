@@ -15,7 +15,7 @@ import (
 )
 
 // vectorDir is where the vector files are, from this package's directory.
-var vectorDir = filepath.Join("..", "..", "..", "..", "conformance", "vectors", "signing")
+var vectorDir = filepath.Join("..", "..", "..", "conformance", "vectors", "signing")
 
 func readVectorBytes(t *testing.T, name string) []byte {
 	t.Helper()

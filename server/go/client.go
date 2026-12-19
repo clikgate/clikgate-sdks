@@ -71,6 +71,9 @@ type Client struct {
 	// Push lets Clikgate send the app's flow push messages: the sending switch and status, the app's push keys
 	// and test sends.
 	Push *PushService
+	// Messages sends a flow's emails, SMS and push through your own server and provider: your functions fill in the
+	// values and send, opt-outs and delivery news are reported.
+	Messages *MessagesService
 	// Webhooks verifies webhooks with this client's clock (the package-level VerifyWebhook needs no client).
 	Webhooks *WebhooksService
 	// API is every API-key operation, generated from Clikgate's OpenAPI document ("advanced").
@@ -94,9 +97,9 @@ type Client struct {
 	flushInterval        time.Duration
 	maxQueueSize         int
 	leases               *lease.Loop
-	closers              []func(ctx context.Context)
-	stillRunning         func() bool   // reports work Close couldn't wait for (a callback past the deadline)
-	closersDone          chan struct{} // closed when every closer returned; made by the first Close
+	closers              []func(ctx context.Context) // run at the same time by the first Close
+	stillRunning         func() bool                 // reports work Close couldn't wait for (a function past the deadline)
+	closersDone          chan struct{}               // closed when every closer returned; made by the first Close
 	closeOnce            sync.Once
 }
 
@@ -240,7 +243,7 @@ func New(opts ...Option) (*Client, error) {
 		c.explicitClickIDParam = *s.clickIDParam
 	}
 	c.log = newLogger(s.logger)
-	// The long poll of the signing connection waits longer than an application's own client Timeout may allow, so
+	// The long poll of a connection (signing, messages) waits longer than an application's own client Timeout may allow, so
 	// it uses a copy without one; every attempt still has its own deadline
 	longPoll := *httpClient
 	longPoll.Timeout = 0
@@ -287,6 +290,9 @@ func New(opts ...Option) (*Client, error) {
 		return nil, err
 	}
 	c.startLeases()
+	if err := c.setUpMessages(s.messages); err != nil {
+		return nil, err
+	}
 	return c, nil
 }
 

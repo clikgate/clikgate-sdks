@@ -23,6 +23,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -150,9 +151,35 @@ func signingRequestBody(t *testing.T) []byte {
 	return body
 }
 
-// settleGoroutines waits until the goroutine count is back at most at want.
-func settleGoroutines(want int) int {
+// sentCalls counts every call as it leaves the client, on the transport the SDK makes for itself. What the server saw
+// says less: a call that Close cut off can still arrive there a moment later.
+type sentCalls struct {
+	*http.Transport
+	count atomic.Int64
+}
+
+func (s *sentCalls) RoundTrip(r *http.Request) (*http.Response, error) {
+	s.count.Add(1)
+	return s.Transport.RoundTrip(r)
+}
+
+func countSentCalls(t *testing.T) (*sentCalls, Option) {
+	t.Helper()
+	made, err := buildHTTPClient(&settings{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	sent := &sentCalls{Transport: made.Transport.(*http.Transport)}
+	made.Transport = sent
+	return sent, WithHTTPClient(made)
+}
+
+// settleGoroutines waits until the goroutine count is back at most at want. release is called before each look.
+func settleGoroutines(want int, release ...func()) int {
 	for i := 0; i < 200 && runtime.NumGoroutine() > want; i++ {
+		for _, fn := range release {
+			fn()
+		}
 		time.Sleep(5 * time.Millisecond)
 	}
 	return runtime.NumGoroutine()
@@ -173,7 +200,8 @@ func TestSigningWithKeysInTheEnvironmentConnectsOutAndCloseStopsIt(t *testing.T)
 
 	var logs signingLogs
 	const apiKey = "cg_test_conformance0000000000"
-	client, err := New(WithAPIKey(apiKey), WithBaseURL(server.URL), WithClock(signingClock{}),
+	sent, sending := countSentCalls(t)
+	client, err := New(WithAPIKey(apiKey), WithBaseURL(server.URL), WithClock(signingClock{}), sending,
 		WithLogger(slog.New(slog.NewTextHandler(&logs, &slog.HandlerOptions{Level: slog.LevelDebug}))))
 	if err != nil {
 		t.Fatal("the client could not be made")
@@ -193,6 +221,7 @@ func TestSigningWithKeysInTheEnvironmentConnectsOutAndCloseStopsIt(t *testing.T)
 	if err := client.Close(ctx); err != nil {
 		t.Fatal("Close failed")
 	}
+	after := sent.count.Load()
 	calls, results := hub.seen()
 	if len(results) != 1 {
 		t.Fatalf("%d results were sent, want 1", len(results))
@@ -211,14 +240,16 @@ func TestSigningWithKeysInTheEnvironmentConnectsOutAndCloseStopsIt(t *testing.T)
 		}
 	}
 	// Close stopped the loop: no request after it, no goroutine left
-	after := len(calls)
 	time.Sleep(20 * time.Millisecond)
-	if calls, _ := hub.seen(); len(calls) != after {
-		t.Errorf("the client polled after Close")
+	if now := sent.count.Load(); now != after {
+		t.Errorf("the client polled after Close: %d calls more", now-after)
+	}
+	if calls, _ := hub.seen(); int64(len(calls)) > after {
+		t.Errorf("%d calls arrived, %d were sent: some didn't go through the client", len(calls), after)
 	}
 	server.Client().CloseIdleConnections()
-	client.req.http.CloseIdleConnections()
-	if left := settleGoroutines(before); left > before {
+	// Each time: a connection that was still being made for the call Close cut off becomes idle only once it is there
+	if left := settleGoroutines(before, client.req.http.CloseIdleConnections); left > before {
 		t.Errorf("goroutines left after Close: %d, were %d", left, before)
 	}
 

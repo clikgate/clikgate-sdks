@@ -151,9 +151,27 @@ func parseSignature(header string) (parsedSignature, *Error) {
 
 // verifyWebhook runs the steps of SPEC 14 in order: header, time, signature, body.
 func verifyWebhook(body []byte, header string, secrets []string, opts VerifyOptions) (*WebhookEvent, error) {
+	if err := checkSignature(body, header, secrets, opts); err != nil {
+		return nil, err
+	}
+
+	// The body must be a JSON object.
+	var probe map[string]any
+	if err := decodeJSON(body, &probe); err != nil || probe == nil {
+		return nil, signatureError("invalid_payload", "The body is not a JSON event object.")
+	}
+	var event WebhookEvent
+	if err := json.Unmarshal(body, &event); err != nil {
+		return nil, signatureError("invalid_payload", "The body is not a Clikgate event object.")
+	}
+	return &event, nil
+}
+
+// checkSignature is verifyWebhook without the body's own checks: header, time, signature. nil when they are right.
+func checkSignature(body []byte, header string, secrets []string, opts VerifyOptions) *Error {
 	sig, perr := parseSignature(header)
 	if perr != nil {
-		return nil, perr
+		return perr
 	}
 
 	// The time check, in both directions.
@@ -173,7 +191,7 @@ func verifyWebhook(body []byte, header string, secrets []string, opts VerifyOpti
 			diff = -diff
 		}
 		if sig.tOverflow || diff > seconds {
-			return nil, signatureError("timestamp_outside_tolerance", "The signature timestamp is more than "+
+			return signatureError("timestamp_outside_tolerance", "The signature timestamp is more than "+
 				strconv.FormatInt(seconds, 10)+" s from now; the request may be a replay, or this server's clock is wrong.")
 		}
 	}
@@ -190,19 +208,9 @@ func verifyWebhook(body []byte, header string, secrets []string, opts VerifyOpti
 		}
 	}
 	if !matched {
-		return nil, signatureError("no_matching_signature", "No signature matches: check the endpoint secret, and that you pass the raw body.")
+		return signatureError("no_matching_signature", "No signature matches: check the endpoint secret, and that you pass the raw body.")
 	}
-
-	// The body must be a JSON object.
-	var probe map[string]any
-	if err := decodeJSON(body, &probe); err != nil || probe == nil {
-		return nil, signatureError("invalid_payload", "The body is not a JSON event object.")
-	}
-	var event WebhookEvent
-	if err := json.Unmarshal(body, &event); err != nil {
-		return nil, signatureError("invalid_payload", "The body is not a Clikgate event object.")
-	}
-	return &event, nil
+	return nil
 }
 
 // expectedSignature is the lower-case hex HMAC-SHA256 of "<t>." + body, keyed with the whole secret.

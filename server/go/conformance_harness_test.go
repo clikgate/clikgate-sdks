@@ -371,6 +371,10 @@ func runCase(c harnessCase) ([]string, error) {
 	if p, ok := r.setting("click_id_param").(string); ok {
 		opts = append(opts, WithClickIDParam(p))
 	}
+	if m, ok := r.setting("messages").(map[string]any); ok {
+		style, _ := m["variable_style"].(string)
+		opts = append(opts, WithMessages(MessagesOptions{VariableStyle: VariableStyle(style)}))
+	}
 
 	var failures []string
 	client, err := New(opts...)

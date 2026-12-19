@@ -60,6 +60,7 @@ type settings struct {
 	random          func() float64
 	extra           []func(*Client) error
 	signing         *signing.Options
+	messages        MessagesOptions
 }
 
 // WithAPIKey sets the API key (cg_live_… or cg_test_…). The default is the CLIKGATE_API_KEY environment variable.
@@ -92,7 +93,7 @@ func WithPrivateMode(m PrivateMode) Option { return func(s *settings) { s.privat
 func WithClickIDParam(name string) Option { return func(s *settings) { s.clickIDParam = &name } }
 
 // WithLogger sets the logger. The SDK logs warnings and errors, a debug line or two, and one info line when
-// message signing starts. Without this option it uses slog.Default() and shows warnings and above.
+// message signing starts (and one when the messages connection opens). Without this option it uses slog.Default() and shows warnings and above.
 func WithLogger(l *slog.Logger) Option { return func(s *settings) { s.logger = l } }
 
 // WithOnError sets a function called for failures that can't be returned: goals sent in the background. It
@@ -103,10 +104,11 @@ func WithOnError(f func(err error)) Option { return func(s *settings) { s.onErro
 // WithHTTPClient sends every call through your own *http.Client (for mTLS, a bank network's proxy or tracing).
 // The SDK never follows redirects, so it uses a copy of your client with redirects turned off; your client is
 // not changed. The per-attempt timeout still applies. Your client's Timeout applies to every call but one: the
-// signing connection's long poll, which waits up to 25 seconds for work, is sent without it and ends at its own
-// deadline (35 seconds), so a Timeout of 10 seconds doesn't cut every poll. A timeout inside your transport is
+// long poll of the signing and the messages connection, which waits up to 25 seconds for work, is sent without it and
+// ends at its own deadline (35 seconds), so a Timeout of 10 seconds doesn't cut every poll. A timeout inside your transport is
 // another matter: an http.Transport ResponseHeaderTimeout (or a timeout in your own RoundTripper) under 35 seconds
-// cuts every signing poll, and the SDK can't lift it; leave it out, or above 35 seconds, when signing is on.
+// cuts every such poll, and the SDK can't lift it; leave it out, or above 35 seconds, when signing is on or your server
+// sends messages.
 func WithHTTPClient(c *http.Client) Option { return func(s *settings) { s.httpClient = c } }
 
 // WithProxy sends calls through this proxy (http://host:port or http://user:password@host:port; HTTPS calls are
@@ -159,4 +161,11 @@ func WithRandom(f func() float64) Option { return func(s *settings) { s.random =
 //	client, err := clikgate.New(clikgate.WithSigning(signing.Options{Rules: "./clikgate-signing.yaml"}))
 func WithSigning(opts signing.Options) Option {
 	return func(s *settings) { s.signing = &opts }
+}
+
+// WithMessages sets the options of client.Messages, the messages your own server sends for a flow. All are optional.
+//
+//	client, err := clikgate.New(clikgate.WithMessages(clikgate.MessagesOptions{SendTimeout: 30 * time.Second}))
+func WithMessages(opts MessagesOptions) Option {
+	return func(s *settings) { s.messages = opts }
 }

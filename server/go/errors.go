@@ -36,6 +36,7 @@ const (
 	KindTimeout                  Kind = "TimeoutError"
 	KindSignatureVerification    Kind = "SignatureVerificationError"
 	KindServerOnly               Kind = "ClikgateServerOnlyError"
+	KindMissingVariables         Kind = "MissingVariablesError"
 )
 
 // Error makes a Kind usable as a target of errors.Is.
@@ -73,6 +74,8 @@ var (
 	ErrTimeout                  error = KindTimeout
 	ErrSignatureVerification    error = KindSignatureVerification
 	ErrServerOnly               error = KindServerOnly
+	// ErrMissingVariables: Messages.Fill has no value and no fallback for some names (Error.Names).
+	ErrMissingVariables error = KindMissingVariables
 )
 
 // codeSentinel matches any *Error with this code (errors.Is(err, ErrQueueFull)).
@@ -86,9 +89,11 @@ func (c codeSentinel) Error() string { return "clikgate: " + string(c) }
 // apart.
 var ErrQueueFull error = codeSentinel("queue_full")
 
-// ErrStillRunning is the error of a Close that returned while a callback of yours was still running: a signing
-// approval or decision callback that didn't return before Close's deadline. Nothing more is sent to Clikgate for
-// that request (Clikgate offers it again when its lease runs out). errors.Is(err, ErrStillRunning) tells it apart.
+// ErrStillRunning is the error of a Close that returned while a function of yours was still running: a signing
+// approval or decision callback that didn't return before Close's deadline, or a messages function (OnValues,
+// OnContact, a send function) that didn't return within its time limit. For a signing request nothing more is sent
+// to Clikgate (it is offered again when its lease runs out); a message whose send function took too long was already
+// answered as failed. errors.Is(err, ErrStillRunning) tells it apart.
 var ErrStillRunning error = codeSentinel("still_running")
 
 // ErrClientClosed is the error of a goal given to a client that was closed.
@@ -166,6 +171,16 @@ var (
 	ErrInvalidServiceAccount error = codeSentinel("invalid_service_account")
 )
 
+// Codes of client.Messages. Each matches any *Error with that code.
+var (
+	// ErrNoSender: Connect before any OnSend (a ConfigurationError).
+	ErrNoSender error = codeSentinel("messages_no_sender")
+	// ErrFlowsSendingOff: sending by flows is switched off for your organisation (a PermissionError).
+	ErrFlowsSendingOff error = codeSentinel(flowsSendingOff)
+	// ErrAlreadyStarted: Start of a message someone else has (a ConflictError). Send nothing.
+	ErrAlreadyStarted error = codeSentinel("already_started")
+)
+
 // Error is every error the SDK returns for a Clikgate call. Read its fields with errors.As:
 //
 //	var e *clikgate.Error
@@ -197,6 +212,9 @@ type Error struct {
 	Field string
 	// Index is the position of the failing event in a batch, when one event of a batch failed a local check.
 	Index *int
+	// Names are, on a MissingVariablesError, the variables without a value or fallback, in order of first use. The
+	// names only, never a value.
+	Names []string
 	// Raw is the API's error object as it was sent, including extra keys such as required_plan, or nil.
 	Raw map[string]any
 

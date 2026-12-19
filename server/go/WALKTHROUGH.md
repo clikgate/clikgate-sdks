@@ -34,15 +34,19 @@ version are in `go.mod`. This module is `github.com/clikgate/clikgate-go` and ne
 | `api/` | `api` | The generated layer: one method for every API operation, made from Clikgate's OpenAPI document (`client.API`). Also the `Call` and `Requester` types that every request uses. |
 | `signing/` | `signing` | Message signing as the application sees it: `client.Signing`, its options, the signing route and the review page. |
 | `signing/internal/sigcore` | `sigcore` | The core of signing: canonical JSON, keys, signatures, the documents that get signed. No network, no settings. |
-| `signing/internal/textrules` | `textrules` | The text and address rules a message is checked against (blocked words, contact details, requests for secrets, addresses). |
+| `internal/textrules` | `textrules` | The text and address rules a message is checked against (blocked words, contact details, requests for secrets, addresses). |
 | `signing/internal/engine` | `engine` | The decision-maker: the settings file, every check, approval, and the `Signer`. |
 | `signing/internal/vault` | `vault` | Signing with keys that stay inside Google Cloud KMS, AWS KMS or Azure Key Vault. |
 | `signing/internal/transport` | `transport` | How signing requests arrive and answers leave: the outgoing connection, the signing route, the review page. |
-| `internal/lease` | `lease` | The general "leased-request loop": asks Clikgate for work and hands it to the right handler. Signing is its only user today. |
+| `connectors/` | `connectors` | Ready-made send functions for `client.Messages.OnSend`: push, email and SMS through the business's own account at a provider. |
+| `internal/lease` | `lease` | The general "leased-request loop": asks Clikgate for work and hands it to the right handler. Signing and the messages your server sends each have a loop of their own. |
+| `internal/sendmsg` | `sendmsg` | Send requests: reading one, filling its variables, reading a lease answer. No network, no settings. |
+| `signing/internal/msgrules` | `msgrules` | The text rules of signing, applied to the content of a message your server is about to send. |
+| `internal/seam` | `seam` | What packages of this module need from each other and applications must not have: one turn of the messages connection, a connector's note for the log, AWS signatures. |
 | `internal/conformance` | `main` (a command) | The Go runner of the shared cross-language conformance suite. |
 | `internal/logscan` | `logscan` | Finds secrets and personal data in log lines and test output. |
 | `internal/frameworktest` | `frameworktest` | Tests that the middleware works inside chi and gorilla/mux. A separate module, so the SDK itself stays dependency-free. |
-| `examples/quickstart`, `examples/nethttp` | `main` | Two small programs that use the SDK. They compile and run as part of the tests. |
+| `examples/quickstart`, `examples/nethttp`, `examples/messages/sms`, `examples/messages/smtp`, `examples/messages/connectors` | `main` | Small programs that use the SDK. They compile and run as part of the tests. |
 
 **Why it is split this way.**
 
@@ -52,7 +56,8 @@ version are in `go.mod`. This module is `github.com/clikgate/clikgate-go` and ne
   a small public surface (what applications may depend on) while the large signing code underneath can change
   freely.
 - **The signing code is kept apart so it can be audited alone.** Everything that decides whether a message is
-  signed lives under `signing/`. It does not import the root `clikgate` package. The client hands it a few things
+  signed lives under `signing/` and in two small packages it shares with messages: the text rules (`internal/textrules`) and
+  the HTML reader (`internal/sendmsg/html.go`). It does not import the root `clikgate` package. The client hands it a few things
   it needs (a request function, a logger, a clock, an HTTP client) through a small struct, `signing.Connection`.
   An auditor can read `signing/` without reading the rest of the SDK.
 - **The generated code is kept apart.** Everything in `api/` ending in `_gen.go` is written by a generator from
@@ -154,7 +159,8 @@ At the end of `New` every service gets a pointer back to the client (`c.Goals = 
 background queue is made (`newGoalQueue`), the leased-request loop is made (`setUpLeases`), signing is set up and
 joins that loop (`setUpSigning`), and the loop starts (`startLeases`). No goroutine is started without a reason:
 the goal queue's goroutine starts with the first queued goal, and the loop starts one goroutine per kind of work
-that joined it, so none without signing keys.
+that joined it, so none without signing keys. Last comes `setUpMessages`, which opens nothing: the messages loop starts
+with `client.Messages.Connect()`.
 
 `Mode()` is a **method**: a function attached to a type. `func (c *Client) Mode() string` means "a method on
 `*Client`"; inside it, `c` is the client. Methods with a pointer **receiver** (`*Client`) can change the value
@@ -706,8 +712,8 @@ The queue's slice of goals is shared between `Goal` callers and the goroutine, s
 
 `Flush(ctx)` asks the goroutine to try everything queued now and waits, or returns `ctx.Err()` when the context
 ends first (the goals stay queued). `Close(ctx)` does two things at the same time, under the one deadline of `ctx`:
-it tells the queue's goroutine to send what is left, and it runs the client's other closers (today: stopping the
-leased-request loop) in a goroutine of their own. It waits for both. When `ctx` ends first it cancels the running
+it tells the queue's goroutine to send what is left, and it runs the client's other closers (stopping the
+signing loop, stopping the messages loop), each in a goroutine of its own. It waits for all of them. When `ctx` ends first it cancels the running
 request, the goals that couldn't be sent are reported as dropped, and `Close` returns `ctx.Err()`. A signing
 request that is stuck in an application callback can no longer hold the goals back: they are sent while it waits.
 `closeOnce` (a `sync.Once`) makes sure the closers start only once; a second `Close` waits for the same
@@ -715,8 +721,8 @@ request that is stuck in an application callback can no longer hold the goals ba
 
 `nil` from `Close` means everything stopped. When an application's signing callback (`Approve`, `OnDecision`) is
 still running past the deadline, the first `Close` returns `ctx.Err()`, and any later `Close` returns an error that
-matches `ErrStillRunning` until the callback returns. `Close` asks `c.stillRunning`, which is the lease loop's
-`Busy`: an `atomic.Int32` counting the loop's goroutines, read without a lock. (`sync/atomic` types change a number
+matches `ErrStillRunning` until the callback returns. A messages function that passed its time limit counts too.
+`Close` asks `c.stillRunning`, which asks the messages service and the signing loop's `Busy`: an `atomic.Int32` counting the loop's goroutines, read without a lock. (`sync/atomic` types change a number
 safely from several goroutines at once.)
 
 `inflight` counts Sync-mode sends in progress, so `Flush` and `Close` wait for them too. It uses a mutex and a
@@ -1024,7 +1030,7 @@ telemetry.
 
 How the client sets up its leased work and message signing.
 
-The client owns one leased-request loop (`internal/lease`) for every kind of leased work. `setUpLeases` makes it;
+The client owns a leased-request loop (`internal/lease`) for signing. `setUpLeases` makes it;
 `startLeases` starts it once every kind has joined and adds a closer that `Close` runs:
 
 ```go
@@ -1043,14 +1049,67 @@ parent's deadline or its own.
 
 `setUpSigning` fills a `signing.Connection` with the client's request function, API key mode, loggers, clock and
 HTTP client, and calls `signing.New`. Without keys, signing is off and joins nothing. With keys, it calls
-`made.Join(c.leases)`: signing registers its worker as the kind "signing" on the client's loop. A second kind of
-leased work would be one more join between `setUpLeases` and `startLeases`, with no change to signing's code.
+`made.Join(c.leases)`: signing registers its worker as the kind "signing" on the client's loop. Messages don't
+join this loop, whose requests are handled one at a time: they have one of their own (below).
 
 `ConfigError: func(code, message string) error { return configError(code, message, "signing") }` is how signing's
 problems come back as `*clikgate.Error` values of kind ConfigurationError, without the `signing` package importing
 the root package.
 
 `signingOrganization` reads the organisation ID from the cached config, for a revocation notice.
+
+## `messages.go` and the `messages_*.go` files
+
+`client.Messages`: the messages a business's own server sends for a flow. The rule behind all of it: a contact, a
+filled value and a customer's name never leave this server, and never stand in a log line or an error.
+
+- **`messages.go`**: `MessagesService`, the options' checks, and the public methods. `Connect` makes a second
+  `lease.Loop`: a slow email provider must not hold up a signature. `close` is the closer `Close` runs.
+- **`messages_types.go`**: what an application gives and gets. `Message` and its contents have the methods that make
+  every way of printing them show an ID and a channel only.
+- **`messages_outcome.go`**: `SendOutcome` and its wire form. A status or code that isn't in the table has none.
+- **`messages_tally.go`**: `tally` counts the requests in hand, the places of the connection and the functions left
+  running, and lets a goroutine wait for a change with a context. `callApp` runs a function of the application in a
+  goroutine of its own with a time limit. Go can't stop a goroutine from outside, so one that doesn't return is left
+  behind and counted, and what it returns later is dropped. `context.WithoutCancel` keeps the caller's values but not
+  its cancellation: a webhook caller that hangs up must not cut off a send half way.
+- **`messages_handle.go`**: one request, step by step: read it, check the mode and the time, take it (once per process),
+  the text rules, the values, the contact, then `start`, then the send function. `start` comes last before sending: it is
+  the moment Clikgate gives the message to this attempt. Each handling makes a random `attempt_id`; the retries inside
+  that one call send the same, another process sends another, so one delivery to two processes is one message. Whatever
+  goes wrong after `start` is `failed`, never `retry`, unless the function itself says that nothing was sent.
+- **`messages_connection.go`**: the `lease.Kind` of messages. `Lease` is one turn: declare when it is due, wait for a free
+  place, ask for as many requests as there are free places. `Handle` starts a goroutine and returns at once. `Refused`
+  (the optional `lease.Refuser`) tells a switched-off organisation from a refused API key.
+- **`messages_route.go`**: the webhook route. Everything that can be said without the body is said before a byte of it is
+  read; the signature is checked over the raw bytes; then the same `handle` as above.
+
+The connectors for providers are functions that return a `SendFunc`; nothing else of this code has to know about them.
+
+---
+
+# Provider connectors (`connectors`)
+
+Each connector checks its options once and returns a `clikgate.SendFunc`. The rule behind all of it: one call for one
+message, and `retry` only when it is certain that nothing was sent.
+
+- **`options.go`**: the checks every connector shares. A wrong option is a `ConfigurationError` with the option's name,
+  never its value.
+- **`contact.go`**: what `OnContact` returned, read as an address, a number or device tokens. Nothing is guessed.
+- **`answers.go`**: what an answer means: the shared table, and the note for the log.
+- **`http.go`**: the call. `net/http` sends some requests again by itself when a kept connection was lost, which a
+  message must never be. So each call has a connection of its own (`DisableKeepAlives`), the request has no `GetBody` (without it
+  `net/http` can't send a body twice) and goes straight to the transport, which follows no redirect. `httptrace` tells whether
+  a connection was made: before that nothing can have been sent, after it nobody knows.
+- **`http2.go`**: Apple's one HTTP/2 connection, kept and dropped after 5 minutes without use. A stream that Apple
+  says it never worked on is a `retry`. `net/http` has no error type for it, so its text is read; one that isn't known
+  counts as lost, the safe side.
+- **`push.go`**: several devices one after another and the one outcome of all; the tokens that are gone; the access
+  token that calls share.
+- **`fcm.go`, `apns.go`, `email.go` (SendGrid and Brevo), `ses.go`, `sms.go`**: what each provider is sent and
+  its own answers.
+- **`smtp.go` and `mime.go`**: the conversation with a mail server, step by step, because the outcome depends on the step it
+  stopped at (`net/smtp` doesn't say); and the email itself.
 
 ---
 
@@ -1284,8 +1343,9 @@ logging handler of the application's that panics can't end the program from the 
 (`refused` uses `errors.As`).
 
 **Adding a second kind of leased work** means writing a type with `Name`, `Lease`, `Handle` and `Notices`, and
-calling `Register` with it before `Start`, next to signing's `Join` in the client (`signing_client.go`). Neither the
-loop nor the signing package changes. `TestSigningJoinsALoopNextToAnotherKind` shows it: a made-up second kind and
+calling `Register` with it before `Start`, on signing's loop, or on a loop of its own when the two must not wait for each
+other (as messages do). A kind that also has `Refused(*StatusError)` logs refusals itself. Neither the loop nor the
+signing package changes. `TestSigningJoinsALoopNextToAnotherKind` shows it: a made-up second kind and
 signing share one loop, and both are asked for work.
 
 ## `internal/lease/defaults.go`
@@ -1301,6 +1361,110 @@ var source = struct {
 ```
 
 Because `sync.Mutex` is embedded, `source.Lock()` and `source.Unlock()` work directly on the struct.
+
+---
+
+# Text rules and messages (`internal/textrules`, `internal/sendmsg`, `internal/seam`)
+
+## `internal/textrules`
+
+The text and address rules: what makes a message refused. Every file names the part of the reference it ports.
+
+### `internal/textrules/doc.go`
+
+The package map.
+
+### `internal/textrules/data.go`
+
+The fixed tables (scripts, marks, word lists, top-level domains, …). They are read from `data.json`
+and `fold.json`, copies of the vector files built into the program with **`//go:embed`**:
+
+```go
+//go:embed data.json
+var dataJSON []byte
+```
+
+The `//go:embed` line tells the compiler to put the file's bytes into the variable. The program carries the data
+inside it, and no file needs to be found at run time. A test fails if a copy differs from the vector file by one
+byte, so the tables can only change together with the vectors.
+
+### `internal/textrules/bytes.go`
+
+ASCII lowercase, trimming spaces and tabs, counting code points, spelt out so they never depend on
+Go's idea of Unicode.
+
+### `internal/textrules/fold.go`
+
+Folding a text for matching (invisible characters dropped, look-alikes read as the Latin letter or
+digit they stand for, lowercased, the digits of every script turned into 0 to 9), setting glued words apart at
+their capitals, and a text's direction.
+
+### `internal/textrules/display.go`
+
+The order in which a screen shows a text with right-to-left characters, so every rule reads the
+text the way a reader's eye meets it.
+
+### `internal/textrules/words.go`
+
+How a folded text is cut into words, the "readings" of one text, and how word list entries are
+prepared and matched. Uses a generic index type with a constraint (`index[T listItem]`): `T` may be any type
+that has the methods `listItem` asks for.
+
+### `internal/textrules/blocked.go`
+
+Blocked words and the allowed phrases that excuse them.
+
+### `internal/textrules/requests.go`
+
+Requests for secrets ("send us your PIN"), unless negated, reported, or inside an allowed phrase.
+
+### `internal/textrules/contacts.go`
+
+Phone and account numbers, email and web addresses, social media names written in a text, while
+telling dates, times and amounts apart from phone numbers.
+
+### `internal/textrules/placeholders.go`
+
+Placeholders (`{name}`) and the value word lists.
+
+### `internal/textrules/values.go`
+
+Whether an app may put a value it got at delivery into a signed text.
+
+### `internal/textrules/address.go`
+
+One strict reader for web addresses, app paths and app links, and domain patterns. Only a narrow,
+unambiguous form is accepted; anything else is refused, never repaired. Results use a small generic type
+`Read[T]` (`OK`, `Value`, `Problem`).
+
+### `internal/textrules/reasons.go`
+
+Why a request isn't signed: each reason has a fixed code and one plain sentence. The sentences are
+part of the contract and the vectors check them word for word.
+
+## `internal/sendmsg`
+
+Everything about a send request that needs no network: reading one, filling it, reading a lease answer.
+
+- **`fill.go`** fills variables in one pass over the content; a value is never read as a variable. A value that holds a
+  link counts as missing, and so do values that make one together or with the text beside them. To find those, the
+  filled content is read again after each value that was taken away, at most 20 times. Still not settled then: every text
+  value counts as missing. In HTML two more things come first: a `<` or `&` that the team wrote right before a variable is
+  escaped, so that no value finishes it, and a text that stands anywhere but between tags, in a comment or in a quoted `alt` or
+  `title` counts as missing, as does a value in a comment that could end it (`--`, or a `-` at one of its ends).
+- **`html.go`** reads HTML the way a mail program does, far enough to know which text a reader sees as one piece. The
+  signing rules use it too.
+
+## `internal/seam`
+
+What packages of this module need from each other and applications must not have. Each is a variable or a context value
+that one package sets and another uses, so that neither has to import the other.
+
+- **`seam.go`**: one turn of the messages connection, for the conformance runner.
+- **`note.go`**: the note a connector leaves about its outcome (`twilio: 400 21610`), for the log. It travels with the
+  context of the send function, so that `SendOutcome` stays a plain value that `==` compares. A note that doesn't have the
+  fixed shape is dropped, so a provider's text can't reach the log by this way.
+- **`aws.go`**: AWS signatures and credentials, which the key vaults already have, for the Amazon SES connector.
 
 ---
 
@@ -1370,82 +1534,6 @@ canonical text with their exact shape.
 The parts of key vault support that need no network: reading `gcp-kms://`, `aws-kms://` and
 `azure-kv://` references, reading a public key in SubjectPublicKeyInfo form, and `NewVaultSigningKey`, which turns
 a vault's sign call into a `SigningKey`.
-
-## `signing/internal/textrules`
-
-The text and address rules: what makes a message refused. Every file names the part of the reference it ports.
-
-### `signing/internal/textrules/doc.go`
-
-The package map.
-
-### `signing/internal/textrules/data.go`
-
-The fixed tables (scripts, marks, word lists, top-level domains, …). They are read from `data.json`
-and `fold.json`, copies of the vector files built into the program with **`//go:embed`**:
-
-```go
-//go:embed data.json
-var dataJSON []byte
-```
-
-The `//go:embed` line tells the compiler to put the file's bytes into the variable. The program carries the data
-inside it, and no file needs to be found at run time. A test fails if a copy differs from the vector file by one
-byte, so the tables can only change together with the vectors.
-
-### `signing/internal/textrules/bytes.go`
-
-ASCII lowercase, trimming spaces and tabs, counting code points, spelt out so they never depend on
-Go's idea of Unicode.
-
-### `signing/internal/textrules/fold.go`
-
-Folding a text for matching (invisible characters dropped, look-alikes read as the Latin letter or
-digit they stand for, lowercased, the digits of every script turned into 0 to 9), setting glued words apart at
-their capitals, and a text's direction.
-
-### `signing/internal/textrules/display.go`
-
-The order in which a screen shows a text with right-to-left characters, so every rule reads the
-text the way a reader's eye meets it.
-
-### `signing/internal/textrules/words.go`
-
-How a folded text is cut into words, the "readings" of one text, and how word list entries are
-prepared and matched. Uses a generic index type with a constraint (`index[T listItem]`): `T` may be any type
-that has the methods `listItem` asks for.
-
-### `signing/internal/textrules/blocked.go`
-
-Blocked words and the allowed phrases that excuse them.
-
-### `signing/internal/textrules/requests.go`
-
-Requests for secrets ("send us your PIN"), unless negated, reported, or inside an allowed phrase.
-
-### `signing/internal/textrules/contacts.go`
-
-Phone and account numbers, email and web addresses, social media names written in a text, while
-telling dates, times and amounts apart from phone numbers.
-
-### `signing/internal/textrules/placeholders.go`
-
-Placeholders (`{name}`) and the value word lists.
-
-### `signing/internal/textrules/values.go`
-
-Whether an app may put a value it got at delivery into a signed text.
-
-### `signing/internal/textrules/address.go`
-
-One strict reader for web addresses, app paths and app links, and domain patterns. Only a narrow,
-unambiguous form is accepted; anything else is refused, never repaired. Results use a small generic type
-`Read[T]` (`OK`, `Value`, `Problem`).
-
-### `signing/internal/textrules/reasons.go`
-
-Why a request isn't signed: each reason has a fixed code and one plain sentence. The sentences are
-part of the contract and the vectors check them word for word.
 
 ## `signing/internal/engine`
 
@@ -1600,6 +1688,10 @@ environment, a web identity token, the container credentials address or the inst
 Azure Key Vault and Managed HSM (P-256 keys only), with a managed identity, a workload identity token
 or a client secret.
 
+### `signing/internal/vault/connectors.go`
+
+Lends the AWS signature and the search for credentials to the Amazon SES connector, through `internal/seam`.
+
 ### `signing/internal/vault/shared.go`
 
 What every call does (one deadline, a bounded answer) and a few JavaScript behaviours the adapters
@@ -1746,6 +1838,12 @@ go func() {
 in `newHandler`, separate from `main`, so `main_test.go` can run the whole flow against a fake Clikgate API made
 with `httptest.NewServer`.
 
+## `examples/messages/sms`, `examples/messages/smtp` and `examples/messages/connectors`
+
+Servers that send a flow's messages: one through an SMS gateway with a small JSON API, one through a mail server, with an
+unsubscribe page, and one through ready-made connectors. The first two show the one decision a send function has to get right: `OutcomeRetry` only when the
+connection was never made or the provider itself said no, an error (so `failed`) when a connection was lost after that.
+
 ---
 
 # The test files, grouped
@@ -1756,12 +1854,13 @@ Tests in Go live next to the code in files ending in `_test.go`, in functions na
 
 - **Root package**: `queue_test.go` (batching, ordering, re-queueing, three rounds, queue full, Flush and Close with
   deadlines), `resources_test.go`, `payments_test.go`, `identity_token_test.go`, `customer_id_test.go`,
+  `messages_test.go` (messages against a stand-in for Clikgate: the connection, the route, every way a function can end),
   `webhook_typed_test.go`, `optional_fields_test.go`, `helpers_test.go` and `helpers_more_test.go` (small helpers
   and shared fakes), `api_client_test.go` (the generated layer through `clikgate.New`), `signing_client_test.go`
   (signing set up through the client).
 - **`conformance_harness_test.go` and `conformance_resources_test.go`**: a small in-package runner for the shared
   conformance cases. It serves each case's scripted answers from an `httptest` server and checks expectations the
-  way the judge does, for the cases whose steps it knows, without Node. The full runner is `internal/conformance`.
+  way the judge does, for the cases whose steps it knows (not those of messages), without Node. The full runner is `internal/conformance`.
 - **Vector tests** (`signing/internal/*/vectors_test.go`, and the root tests for customer IDs, identity tokens and
   payment helpers): read the shared vector files from `server/conformance/vectors/` and check every entry. The same
   files are checked by every other SDK.
@@ -1769,6 +1868,9 @@ Tests in Go live next to the code in files ending in `_test.go`, in functions na
 - **Signing packages**: `engine_test.go`, `approval_test.go`, `fetch_test.go`, `core_test.go`, `reasons_test.go`,
   `page_test.go`, `worker_test.go`, `adapters_test.go` (each vault against a fake server), `shared_test.go`,
   `signing/signing_test.go`, plus `helpers_test.go` files with shared fakes.
+- **`connectors/vectors_test.go`** reads the shared cases for connectors: what is sent, and what each answer means.
+  **`connectors/transport_test.go`** has what cases can't say: lost and kept connections, HTTP/2, TLS, mail server conversations,
+  all against servers on this machine.
 - **`internal/lease/lease_test.go`**: the pacing rules with a fake clock: backoff, the one-second floor, the
   refused-key wait, Stop with a deadline, a handler that panics.
 - **`internal/logscan/logscan_test.go`** and **`internal/conformance/conformance_test.go`**.
@@ -1936,8 +2038,8 @@ Private mode is an organisation setting: Clikgate stores no personal data beyond
 8. **No port is opened.** Every connection goes out from your server. Backends that can't keep a connection (such
    as serverless functions) mount `client.Signing.Handler()` instead: the signing route, where Clikgate posts each
    request signed with your request key.
-9. **A second kind of leased work** would be a new type with `Name`, `Lease`, `Handle` and `Notices`, registered
-   on the client's loop next to signing's `Join`. Neither the loop nor the signing package changes.
+9. **The other kind of leased work**, the messages your server sends, has a loop of its own, so neither waits for the
+   other.
 
 ---
 

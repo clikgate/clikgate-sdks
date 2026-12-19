@@ -71,5 +71,7 @@ type CartsService struct{ c *Client }
 // (client.Push).
 type PushService struct{ c *Client }
 
+// (MessagesService, client.Messages, is in messages.go.)
+
 // WebhooksService verifies webhooks with the client's clock (client.Webhooks).
 type WebhooksService struct{ c *Client }

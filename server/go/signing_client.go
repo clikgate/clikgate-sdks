@@ -32,7 +32,7 @@ func (c *Client) setUpLeases(random func() float64) {
 // deadline and at most leaseStopTimeout. A loop that didn't stop in time is logged: a handler is still running.
 func (c *Client) startLeases() {
 	c.leases.Start()
-	c.stillRunning = c.leases.Busy
+	c.stillRunning = func() bool { return c.leases.Busy() || c.Messages.busy() }
 	c.closers = append(c.closers, func(ctx context.Context) {
 		ctx, cancel := context.WithTimeout(ctx, leaseStopTimeout)
 		defer cancel()
