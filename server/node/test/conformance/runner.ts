@@ -899,7 +899,7 @@ async function runCase(c: RunnerCase): Promise<Record<string, unknown>> {
           result = await client.messages.start(a.id as string, a.lease_id as string, a.attempt_id as string | undefined);
           break;
         case 'messages.result':
-          result = await client.messages.result(a.id as string, a.lease_id as string, { status: a.status, code: a.code, retryAfterSeconds: a.retry_after_seconds } as SendOutcome);
+          result = await client.messages.result(a.id as string, a.lease_id as string, { status: a.status, code: a.code, retryAfterSeconds: a.retry_after_seconds } as SendOutcome, a.attempt_id as string | undefined);
           break;
         case 'messages.poll': {
           const app = messagesApp(client, a);

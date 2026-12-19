@@ -3072,6 +3072,349 @@
       "now_ms": 1793016000000
     },
     {
+      "id": "messages.fill.nineteen_passes",
+      "description": "fill(): nineteen passes",
+      "steps": [
+        {
+          "call": "messages.fill",
+          "args": {
+            "content": "{{z}} {{v1}}.{{v2}} {{v2}}.{{v3}} {{v3}}.{{v4}} {{v4}}.{{v5}} {{v5}}.{{v6}} {{v6}}.{{v7}} {{v7}}.{{v8}} {{v8}}.{{v9}} {{v9}}.{{v10}} {{v10}}.{{v11}} {{v11}}.{{v12}} {{v12}}.{{v13}} {{v13}}.{{v14}} {{v14}}.{{v15}} {{v15}}.{{v16}} {{v16}}.{{v17}} {{v17}}.{{v18}} {{v18}}.{{v19}} x{{v19}}.com",
+            "values": {
+              "z": "Ada",
+              "v1": "zq",
+              "v2": "zq",
+              "v3": "zq",
+              "v4": "zq",
+              "v5": "zq",
+              "v6": "zq",
+              "v7": "zq",
+              "v8": "zq",
+              "v9": "zq",
+              "v10": "zq",
+              "v11": "zq",
+              "v12": "zq",
+              "v13": "zq",
+              "v14": "zq",
+              "v15": "zq",
+              "v16": "zq",
+              "v17": "zq",
+              "v18": "zq",
+              "v19": "zq"
+            },
+            "variables": [
+              {
+                "name": "z",
+                "source": "server",
+                "kind": "text",
+                "fallback": "friend"
+              },
+              {
+                "name": "v1",
+                "source": "server",
+                "kind": "text",
+                "fallback": "com"
+              },
+              {
+                "name": "v2",
+                "source": "server",
+                "kind": "text",
+                "fallback": "com"
+              },
+              {
+                "name": "v3",
+                "source": "server",
+                "kind": "text",
+                "fallback": "com"
+              },
+              {
+                "name": "v4",
+                "source": "server",
+                "kind": "text",
+                "fallback": "com"
+              },
+              {
+                "name": "v5",
+                "source": "server",
+                "kind": "text",
+                "fallback": "com"
+              },
+              {
+                "name": "v6",
+                "source": "server",
+                "kind": "text",
+                "fallback": "com"
+              },
+              {
+                "name": "v7",
+                "source": "server",
+                "kind": "text",
+                "fallback": "com"
+              },
+              {
+                "name": "v8",
+                "source": "server",
+                "kind": "text",
+                "fallback": "com"
+              },
+              {
+                "name": "v9",
+                "source": "server",
+                "kind": "text",
+                "fallback": "com"
+              },
+              {
+                "name": "v10",
+                "source": "server",
+                "kind": "text",
+                "fallback": "com"
+              },
+              {
+                "name": "v11",
+                "source": "server",
+                "kind": "text",
+                "fallback": "com"
+              },
+              {
+                "name": "v12",
+                "source": "server",
+                "kind": "text",
+                "fallback": "com"
+              },
+              {
+                "name": "v13",
+                "source": "server",
+                "kind": "text",
+                "fallback": "com"
+              },
+              {
+                "name": "v14",
+                "source": "server",
+                "kind": "text",
+                "fallback": "com"
+              },
+              {
+                "name": "v15",
+                "source": "server",
+                "kind": "text",
+                "fallback": "com"
+              },
+              {
+                "name": "v16",
+                "source": "server",
+                "kind": "text",
+                "fallback": "com"
+              },
+              {
+                "name": "v17",
+                "source": "server",
+                "kind": "text",
+                "fallback": "com"
+              },
+              {
+                "name": "v18",
+                "source": "server",
+                "kind": "text",
+                "fallback": "com"
+              },
+              {
+                "name": "v19",
+                "source": "server",
+                "kind": "text",
+                "fallback": "com"
+              }
+            ],
+            "style": "{{ }}",
+            "format": "text"
+          },
+          "expect": {
+            "result": {
+              "value": "Ada com.com com.com com.com com.com com.com com.com com.com com.com com.com com.com com.com com.com com.com com.com com.com com.com com.com com.com xcom.com"
+            },
+            "exact": true
+          }
+        }
+      ],
+      "expect": {
+        "requests": []
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "messages.fill.twenty_passes",
+      "description": "fill(): twenty passes",
+      "steps": [
+        {
+          "call": "messages.fill",
+          "args": {
+            "content": "{{z}} {{v1}}.{{v2}} {{v2}}.{{v3}} {{v3}}.{{v4}} {{v4}}.{{v5}} {{v5}}.{{v6}} {{v6}}.{{v7}} {{v7}}.{{v8}} {{v8}}.{{v9}} {{v9}}.{{v10}} {{v10}}.{{v11}} {{v11}}.{{v12}} {{v12}}.{{v13}} {{v13}}.{{v14}} {{v14}}.{{v15}} {{v15}}.{{v16}} {{v16}}.{{v17}} {{v17}}.{{v18}} {{v18}}.{{v19}} {{v19}}.{{v20}} x{{v20}}.com",
+            "values": {
+              "z": "Ada",
+              "v1": "zq",
+              "v2": "zq",
+              "v3": "zq",
+              "v4": "zq",
+              "v5": "zq",
+              "v6": "zq",
+              "v7": "zq",
+              "v8": "zq",
+              "v9": "zq",
+              "v10": "zq",
+              "v11": "zq",
+              "v12": "zq",
+              "v13": "zq",
+              "v14": "zq",
+              "v15": "zq",
+              "v16": "zq",
+              "v17": "zq",
+              "v18": "zq",
+              "v19": "zq",
+              "v20": "zq"
+            },
+            "variables": [
+              {
+                "name": "z",
+                "source": "server",
+                "kind": "text",
+                "fallback": "friend"
+              },
+              {
+                "name": "v1",
+                "source": "server",
+                "kind": "text",
+                "fallback": "com"
+              },
+              {
+                "name": "v2",
+                "source": "server",
+                "kind": "text",
+                "fallback": "com"
+              },
+              {
+                "name": "v3",
+                "source": "server",
+                "kind": "text",
+                "fallback": "com"
+              },
+              {
+                "name": "v4",
+                "source": "server",
+                "kind": "text",
+                "fallback": "com"
+              },
+              {
+                "name": "v5",
+                "source": "server",
+                "kind": "text",
+                "fallback": "com"
+              },
+              {
+                "name": "v6",
+                "source": "server",
+                "kind": "text",
+                "fallback": "com"
+              },
+              {
+                "name": "v7",
+                "source": "server",
+                "kind": "text",
+                "fallback": "com"
+              },
+              {
+                "name": "v8",
+                "source": "server",
+                "kind": "text",
+                "fallback": "com"
+              },
+              {
+                "name": "v9",
+                "source": "server",
+                "kind": "text",
+                "fallback": "com"
+              },
+              {
+                "name": "v10",
+                "source": "server",
+                "kind": "text",
+                "fallback": "com"
+              },
+              {
+                "name": "v11",
+                "source": "server",
+                "kind": "text",
+                "fallback": "com"
+              },
+              {
+                "name": "v12",
+                "source": "server",
+                "kind": "text",
+                "fallback": "com"
+              },
+              {
+                "name": "v13",
+                "source": "server",
+                "kind": "text",
+                "fallback": "com"
+              },
+              {
+                "name": "v14",
+                "source": "server",
+                "kind": "text",
+                "fallback": "com"
+              },
+              {
+                "name": "v15",
+                "source": "server",
+                "kind": "text",
+                "fallback": "com"
+              },
+              {
+                "name": "v16",
+                "source": "server",
+                "kind": "text",
+                "fallback": "com"
+              },
+              {
+                "name": "v17",
+                "source": "server",
+                "kind": "text",
+                "fallback": "com"
+              },
+              {
+                "name": "v18",
+                "source": "server",
+                "kind": "text",
+                "fallback": "com"
+              },
+              {
+                "name": "v19",
+                "source": "server",
+                "kind": "text",
+                "fallback": "com"
+              },
+              {
+                "name": "v20",
+                "source": "server",
+                "kind": "text",
+                "fallback": "com"
+              }
+            ],
+            "style": "{{ }}",
+            "format": "text"
+          },
+          "expect": {
+            "result": {
+              "value": "friend com.com com.com com.com com.com com.com com.com com.com com.com com.com com.com com.com com.com com.com com.com com.com com.com com.com com.com com.com xcom.com"
+            },
+            "exact": true
+          }
+        }
+      ],
+      "expect": {
+        "requests": []
+      },
+      "now_ms": 1793016000000
+    },
+    {
       "id": "messages.fill.www_hidden_by_a_direction_mark",
       "description": "fill(): www hidden by a direction mark",
       "steps": [
@@ -3203,6 +3546,556 @@
               "value": "<p>there</p>"
             },
             "exact": true
+          }
+        }
+      ],
+      "expect": {
+        "requests": []
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "messages.fill.nineteen_passes_in_html",
+      "description": "fill(): nineteen passes in html",
+      "steps": [
+        {
+          "call": "messages.fill",
+          "args": {
+            "content": "<img alt=\"{{z}}\"><p>{{c}}</p><p>{{v1}}.{{v2}} {{v2}}.{{v3}} {{v3}}.{{v4}} {{v4}}.{{v5}} {{v5}}.{{v6}} {{v6}}.{{v7}} {{v7}}.{{v8}} {{v8}}.{{v9}} {{v9}}.{{v10}} {{v10}}.{{v11}} {{v11}}.{{v12}} {{v12}}.{{v13}} {{v13}}.{{v14}} {{v14}}.{{v15}} {{v15}}.{{v16}} {{v16}}.{{v17}} {{v17}}.{{v18}} {{v18}}.{{v19}} x{{v19}}.com</p><a href=\"{{unsubscribe_url}}\">Stop</a>",
+            "values": {
+              "z": "Ada",
+              "unsubscribe_url": "https://shop.example/u",
+              "v1": "zq",
+              "v2": "zq",
+              "v3": "zq",
+              "v4": "zq",
+              "v5": "zq",
+              "v6": "zq",
+              "v7": "zq",
+              "v8": "zq",
+              "v9": "zq",
+              "v10": "zq",
+              "v11": "zq",
+              "v12": "zq",
+              "v13": "zq",
+              "v14": "zq",
+              "v15": "zq",
+              "v16": "zq",
+              "v17": "zq",
+              "v18": "zq",
+              "v19": "zq"
+            },
+            "variables": [
+              {
+                "name": "z",
+                "source": "server",
+                "kind": "text",
+                "fallback": "friend"
+              },
+              {
+                "name": "c",
+                "source": "clikgate",
+                "kind": "text",
+                "fallback": "now",
+                "value": "Spring"
+              },
+              {
+                "name": "unsubscribe_url",
+                "source": "server",
+                "kind": "link",
+                "fallback": null
+              },
+              {
+                "name": "v1",
+                "source": "server",
+                "kind": "text",
+                "fallback": "com"
+              },
+              {
+                "name": "v2",
+                "source": "server",
+                "kind": "text",
+                "fallback": "com"
+              },
+              {
+                "name": "v3",
+                "source": "server",
+                "kind": "text",
+                "fallback": "com"
+              },
+              {
+                "name": "v4",
+                "source": "server",
+                "kind": "text",
+                "fallback": "com"
+              },
+              {
+                "name": "v5",
+                "source": "server",
+                "kind": "text",
+                "fallback": "com"
+              },
+              {
+                "name": "v6",
+                "source": "server",
+                "kind": "text",
+                "fallback": "com"
+              },
+              {
+                "name": "v7",
+                "source": "server",
+                "kind": "text",
+                "fallback": "com"
+              },
+              {
+                "name": "v8",
+                "source": "server",
+                "kind": "text",
+                "fallback": "com"
+              },
+              {
+                "name": "v9",
+                "source": "server",
+                "kind": "text",
+                "fallback": "com"
+              },
+              {
+                "name": "v10",
+                "source": "server",
+                "kind": "text",
+                "fallback": "com"
+              },
+              {
+                "name": "v11",
+                "source": "server",
+                "kind": "text",
+                "fallback": "com"
+              },
+              {
+                "name": "v12",
+                "source": "server",
+                "kind": "text",
+                "fallback": "com"
+              },
+              {
+                "name": "v13",
+                "source": "server",
+                "kind": "text",
+                "fallback": "com"
+              },
+              {
+                "name": "v14",
+                "source": "server",
+                "kind": "text",
+                "fallback": "com"
+              },
+              {
+                "name": "v15",
+                "source": "server",
+                "kind": "text",
+                "fallback": "com"
+              },
+              {
+                "name": "v16",
+                "source": "server",
+                "kind": "text",
+                "fallback": "com"
+              },
+              {
+                "name": "v17",
+                "source": "server",
+                "kind": "text",
+                "fallback": "com"
+              },
+              {
+                "name": "v18",
+                "source": "server",
+                "kind": "text",
+                "fallback": "com"
+              },
+              {
+                "name": "v19",
+                "source": "server",
+                "kind": "text",
+                "fallback": "com"
+              }
+            ],
+            "style": "{{ }}",
+            "format": "html"
+          },
+          "expect": {
+            "result": {
+              "value": "<img alt=\"Ada\"><p>Spring</p><p>com.com com.com com.com com.com com.com com.com com.com com.com com.com com.com com.com com.com com.com com.com com.com com.com com.com com.com xcom.com</p><a href=\"https://shop.example/u\">Stop</a>"
+            },
+            "exact": true
+          }
+        }
+      ],
+      "expect": {
+        "requests": []
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "messages.fill.twenty_passes_in_html",
+      "description": "fill(): twenty passes in html",
+      "steps": [
+        {
+          "call": "messages.fill",
+          "args": {
+            "content": "<img alt=\"{{z}}\"><p>{{c}}</p><p>{{v1}}.{{v2}} {{v2}}.{{v3}} {{v3}}.{{v4}} {{v4}}.{{v5}} {{v5}}.{{v6}} {{v6}}.{{v7}} {{v7}}.{{v8}} {{v8}}.{{v9}} {{v9}}.{{v10}} {{v10}}.{{v11}} {{v11}}.{{v12}} {{v12}}.{{v13}} {{v13}}.{{v14}} {{v14}}.{{v15}} {{v15}}.{{v16}} {{v16}}.{{v17}} {{v17}}.{{v18}} {{v18}}.{{v19}} {{v19}}.{{v20}} x{{v20}}.com</p><a href=\"{{unsubscribe_url}}\">Stop</a>",
+            "values": {
+              "z": "Ada",
+              "unsubscribe_url": "https://shop.example/u",
+              "v1": "zq",
+              "v2": "zq",
+              "v3": "zq",
+              "v4": "zq",
+              "v5": "zq",
+              "v6": "zq",
+              "v7": "zq",
+              "v8": "zq",
+              "v9": "zq",
+              "v10": "zq",
+              "v11": "zq",
+              "v12": "zq",
+              "v13": "zq",
+              "v14": "zq",
+              "v15": "zq",
+              "v16": "zq",
+              "v17": "zq",
+              "v18": "zq",
+              "v19": "zq",
+              "v20": "zq"
+            },
+            "variables": [
+              {
+                "name": "z",
+                "source": "server",
+                "kind": "text",
+                "fallback": "friend"
+              },
+              {
+                "name": "c",
+                "source": "clikgate",
+                "kind": "text",
+                "fallback": "now",
+                "value": "Spring"
+              },
+              {
+                "name": "unsubscribe_url",
+                "source": "server",
+                "kind": "link",
+                "fallback": null
+              },
+              {
+                "name": "v1",
+                "source": "server",
+                "kind": "text",
+                "fallback": "com"
+              },
+              {
+                "name": "v2",
+                "source": "server",
+                "kind": "text",
+                "fallback": "com"
+              },
+              {
+                "name": "v3",
+                "source": "server",
+                "kind": "text",
+                "fallback": "com"
+              },
+              {
+                "name": "v4",
+                "source": "server",
+                "kind": "text",
+                "fallback": "com"
+              },
+              {
+                "name": "v5",
+                "source": "server",
+                "kind": "text",
+                "fallback": "com"
+              },
+              {
+                "name": "v6",
+                "source": "server",
+                "kind": "text",
+                "fallback": "com"
+              },
+              {
+                "name": "v7",
+                "source": "server",
+                "kind": "text",
+                "fallback": "com"
+              },
+              {
+                "name": "v8",
+                "source": "server",
+                "kind": "text",
+                "fallback": "com"
+              },
+              {
+                "name": "v9",
+                "source": "server",
+                "kind": "text",
+                "fallback": "com"
+              },
+              {
+                "name": "v10",
+                "source": "server",
+                "kind": "text",
+                "fallback": "com"
+              },
+              {
+                "name": "v11",
+                "source": "server",
+                "kind": "text",
+                "fallback": "com"
+              },
+              {
+                "name": "v12",
+                "source": "server",
+                "kind": "text",
+                "fallback": "com"
+              },
+              {
+                "name": "v13",
+                "source": "server",
+                "kind": "text",
+                "fallback": "com"
+              },
+              {
+                "name": "v14",
+                "source": "server",
+                "kind": "text",
+                "fallback": "com"
+              },
+              {
+                "name": "v15",
+                "source": "server",
+                "kind": "text",
+                "fallback": "com"
+              },
+              {
+                "name": "v16",
+                "source": "server",
+                "kind": "text",
+                "fallback": "com"
+              },
+              {
+                "name": "v17",
+                "source": "server",
+                "kind": "text",
+                "fallback": "com"
+              },
+              {
+                "name": "v18",
+                "source": "server",
+                "kind": "text",
+                "fallback": "com"
+              },
+              {
+                "name": "v19",
+                "source": "server",
+                "kind": "text",
+                "fallback": "com"
+              },
+              {
+                "name": "v20",
+                "source": "server",
+                "kind": "text",
+                "fallback": "com"
+              }
+            ],
+            "style": "{{ }}",
+            "format": "html"
+          },
+          "expect": {
+            "result": {
+              "value": "<img alt=\"friend\"><p>now</p><p>com.com com.com com.com com.com com.com com.com com.com com.com com.com com.com com.com com.com com.com com.com com.com com.com com.com com.com com.com xcom.com</p><a href=\"https://shop.example/u\">Stop</a>"
+            },
+            "exact": true
+          }
+        }
+      ],
+      "expect": {
+        "requests": []
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "messages.fill.twenty_passes_without_a_fallback",
+      "description": "fill(): twenty passes without a fallback",
+      "steps": [
+        {
+          "call": "messages.fill",
+          "args": {
+            "content": "{{z}} {{v1}}.{{v2}} {{v2}}.{{v3}} {{v3}}.{{v4}} {{v4}}.{{v5}} {{v5}}.{{v6}} {{v6}}.{{v7}} {{v7}}.{{v8}} {{v8}}.{{v9}} {{v9}}.{{v10}} {{v10}}.{{v11}} {{v11}}.{{v12}} {{v12}}.{{v13}} {{v13}}.{{v14}} {{v14}}.{{v15}} {{v15}}.{{v16}} {{v16}}.{{v17}} {{v17}}.{{v18}} {{v18}}.{{v19}} {{v19}}.{{v20}} x{{v20}}.com",
+            "values": {
+              "z": "Ada",
+              "v1": "zq",
+              "v2": "zq",
+              "v3": "zq",
+              "v4": "zq",
+              "v5": "zq",
+              "v6": "zq",
+              "v7": "zq",
+              "v8": "zq",
+              "v9": "zq",
+              "v10": "zq",
+              "v11": "zq",
+              "v12": "zq",
+              "v13": "zq",
+              "v14": "zq",
+              "v15": "zq",
+              "v16": "zq",
+              "v17": "zq",
+              "v18": "zq",
+              "v19": "zq",
+              "v20": "zq"
+            },
+            "variables": [
+              {
+                "name": "z",
+                "source": "server",
+                "kind": "text",
+                "fallback": null
+              },
+              {
+                "name": "v1",
+                "source": "server",
+                "kind": "text",
+                "fallback": "com"
+              },
+              {
+                "name": "v2",
+                "source": "server",
+                "kind": "text",
+                "fallback": "com"
+              },
+              {
+                "name": "v3",
+                "source": "server",
+                "kind": "text",
+                "fallback": "com"
+              },
+              {
+                "name": "v4",
+                "source": "server",
+                "kind": "text",
+                "fallback": "com"
+              },
+              {
+                "name": "v5",
+                "source": "server",
+                "kind": "text",
+                "fallback": "com"
+              },
+              {
+                "name": "v6",
+                "source": "server",
+                "kind": "text",
+                "fallback": "com"
+              },
+              {
+                "name": "v7",
+                "source": "server",
+                "kind": "text",
+                "fallback": "com"
+              },
+              {
+                "name": "v8",
+                "source": "server",
+                "kind": "text",
+                "fallback": "com"
+              },
+              {
+                "name": "v9",
+                "source": "server",
+                "kind": "text",
+                "fallback": "com"
+              },
+              {
+                "name": "v10",
+                "source": "server",
+                "kind": "text",
+                "fallback": "com"
+              },
+              {
+                "name": "v11",
+                "source": "server",
+                "kind": "text",
+                "fallback": "com"
+              },
+              {
+                "name": "v12",
+                "source": "server",
+                "kind": "text",
+                "fallback": "com"
+              },
+              {
+                "name": "v13",
+                "source": "server",
+                "kind": "text",
+                "fallback": "com"
+              },
+              {
+                "name": "v14",
+                "source": "server",
+                "kind": "text",
+                "fallback": "com"
+              },
+              {
+                "name": "v15",
+                "source": "server",
+                "kind": "text",
+                "fallback": "com"
+              },
+              {
+                "name": "v16",
+                "source": "server",
+                "kind": "text",
+                "fallback": "com"
+              },
+              {
+                "name": "v17",
+                "source": "server",
+                "kind": "text",
+                "fallback": "com"
+              },
+              {
+                "name": "v18",
+                "source": "server",
+                "kind": "text",
+                "fallback": "com"
+              },
+              {
+                "name": "v19",
+                "source": "server",
+                "kind": "text",
+                "fallback": "com"
+              },
+              {
+                "name": "v20",
+                "source": "server",
+                "kind": "text",
+                "fallback": "com"
+              }
+            ],
+            "style": "{{ }}",
+            "format": "text"
+          },
+          "expect": {
+            "error": {
+              "class": "MissingVariablesError",
+              "code": "missing_variable",
+              "http_status": null,
+              "names": [
+                "z"
+              ]
+            }
           }
         }
       ],
@@ -5752,7 +6645,7 @@
     },
     {
       "id": "messages.opt_out",
-      "description": "opt_out sends one item, the customer ID in the body only",
+      "description": "opt_out sends one item, the customer ID in the body only, with the time it was called",
       "responses": [
         {
           "status": 200,
@@ -5788,7 +6681,8 @@
                 {
                   "customer_id": "user_8841",
                   "channel": "sms",
-                  "opted_out": true
+                  "opted_out": true,
+                  "at": "2026-10-26T12:00:00Z"
                 }
               ]
             }
@@ -5856,7 +6750,7 @@
     },
     {
       "id": "messages.opt_in",
-      "description": "opt_in sends opted_out false",
+      "description": "opt_in sends opted_out false, with the time it was called",
       "responses": [
         {
           "status": 200,
@@ -5891,7 +6785,127 @@
                 {
                   "customer_id": "user_8841",
                   "channel": "push",
-                  "opted_out": false
+                  "opted_out": false,
+                  "at": "2026-10-26T12:00:00Z"
+                }
+              ]
+            }
+          }
+        ]
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "messages.opt_out.tried_again",
+      "description": "The time of an opt-out is taken once, before the first try; another call has a time of its own",
+      "responses": [
+        {
+          "status": 503,
+          "headers": {
+            "x-request-id": "req_01JCK8Z9V7Q4M2N6P8R0S2T4RQ"
+          },
+          "json": {
+            "error": {
+              "type": "server",
+              "code": "unavailable",
+              "message": "x",
+              "param": null,
+              "request_id": "req_01JCK8Z9V7Q4M2N6P8R0S2T4RQ"
+            }
+          }
+        },
+        {
+          "status": 200,
+          "json": {
+            "accepted": 1,
+            "rejected": []
+          },
+          "headers": {
+            "x-request-id": "req_ok"
+          }
+        },
+        {
+          "status": 200,
+          "json": {
+            "accepted": 1,
+            "rejected": []
+          },
+          "headers": {
+            "x-request-id": "req_ok"
+          }
+        }
+      ],
+      "steps": [
+        {
+          "call": "messages.opt_out",
+          "args": {
+            "customer_id": "user_8841",
+            "channel": "sms"
+          },
+          "expect": {
+            "result": null
+          }
+        },
+        {
+          "call": "advance_clock",
+          "args": {
+            "ms": 61500
+          }
+        },
+        {
+          "call": "messages.opt_in",
+          "args": {
+            "customer_id": "user_8841",
+            "channel": "sms"
+          },
+          "expect": {
+            "result": null
+          }
+        }
+      ],
+      "expect": {
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/v1/message-opt-outs",
+            "json": {
+              "opt_outs": [
+                {
+                  "customer_id": "user_8841",
+                  "channel": "sms",
+                  "opted_out": true,
+                  "at": "2026-10-26T12:00:00Z"
+                }
+              ]
+            }
+          },
+          {
+            "method": "POST",
+            "path": "/v1/message-opt-outs",
+            "json": {
+              "opt_outs": [
+                {
+                  "customer_id": "user_8841",
+                  "channel": "sms",
+                  "opted_out": true,
+                  "at": "2026-10-26T12:00:00Z"
+                }
+              ]
+            },
+            "idempotency_key_same_as": 0
+          },
+          {
+            "method": "POST",
+            "path": "/v1/message-opt-outs",
+            "json": {
+              "opt_outs": [
+                {
+                  "customer_id": "user_8841",
+                  "channel": "sms",
+                  "opted_out": false,
+                  "at": {
+                    "$regex": "^2026-10-26T12:01:0[0-9]"
+                  }
                 }
               ]
             }
@@ -6082,6 +7096,23 @@
           "args": {
             "id": "srq_01JCK8Z9V7Q4M2N6P8R0S2T4SR",
             "lease_id": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+            "status": "accepted",
+            "attempt_id": "C3C3C3C3C3C3C3C3C3C3C3C3C3C3C3C3"
+          },
+          "expect": {
+            "error": {
+              "class": "InvalidRequestError",
+              "code": "invalid_argument",
+              "param": "attempt_id",
+              "http_status": null
+            }
+          }
+        },
+        {
+          "call": "messages.result",
+          "args": {
+            "id": "srq_01JCK8Z9V7Q4M2N6P8R0S2T4SR",
+            "lease_id": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
             "status": "failed",
             "code": "secret detail"
           },
@@ -6104,7 +7135,7 @@
     },
     {
       "id": "messages.report_opt_outs",
-      "description": "report_opt_outs sends the items and returns what was refused, by position; opted_out is true when not given",
+      "description": "report_opt_outs sends the items and returns what was refused, by position; opted_out is true and the time is now when not given",
       "responses": [
         {
           "status": 200,
@@ -6162,7 +7193,8 @@
                 {
                   "customer_id": "user_8841",
                   "channel": "sms",
-                  "opted_out": true
+                  "opted_out": true,
+                  "at": "2026-10-26T12:00:00Z"
                 },
                 {
                   "customer_id": "user_2",
@@ -6299,7 +7331,7 @@
     },
     {
       "id": "messages.start_and_result",
-      "description": "start and result by hand; a 409 is a ConflictError",
+      "description": "start and result by hand; start says which attempt_id it made, result sends one only when given; a 409 is a ConflictError",
       "responses": [
         {
           "status": 200,
@@ -6347,8 +7379,12 @@
           "expect": {
             "result": {
               "id": "srq_01JCK8Z9V7Q4M2N6P8R0S2T4SR",
-              "status": "started"
-            }
+              "status": "started",
+              "attempt_id": {
+                "$attempt_id_of": 0
+              }
+            },
+            "exact": true
           }
         },
         {
@@ -6358,7 +7394,8 @@
             "lease_id": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
             "status": "retry",
             "code": "rate_limited",
-            "retry_after_seconds": 120
+            "retry_after_seconds": 120,
+            "attempt_id": "c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3"
           },
           "expect": {
             "result": {
@@ -6400,6 +7437,7 @@
             "path": "/v1/send-requests/srq_01JCK8Z9V7Q4M2N6P8R0S2T4SR/result",
             "json": {
               "lease_id": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+              "attempt_id": "c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3",
               "status": "retry",
               "code": "rate_limited",
               "retry_after_seconds": 120
@@ -6535,14 +7573,7 @@
           "action": "start"
         },
         {
-          "status": 200,
-          "json": {
-            "id": "srq_01JCK8Z9V7Q4M2N6P8R0S2T4SR",
-            "status": "retry"
-          },
-          "headers": {
-            "x-request-id": "req_ok"
-          }
+          "action": "result"
         },
         {
           "action": "start"
@@ -6584,7 +7615,8 @@
             "id": "srq_01JCK8Z9V7Q4M2N6P8R0S2T4SR",
             "lease_id": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
             "status": "retry",
-            "code": "rate_limited"
+            "code": "rate_limited",
+            "attempt_id": "c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3"
           },
           "expect": {
             "result": {
@@ -6630,6 +7662,7 @@
             "path": "/v1/send-requests/srq_01JCK8Z9V7Q4M2N6P8R0S2T4SR/result",
             "json": {
               "lease_id": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+              "attempt_id": "c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3",
               "status": "retry",
               "code": "rate_limited"
             }
@@ -6642,6 +7675,157 @@
               "attempt_id": {
                 "$regex": "^[0-9a-f]{32}$"
               }
+            }
+          }
+        ]
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "messages.result.attempt_id",
+      "description": "Only the attempt that started a request may give it back: a retry with another attempt_id, or none, is refused; a final result without one is taken",
+      "responses": [
+        {
+          "action": "start"
+        },
+        {
+          "action": "result"
+        },
+        {
+          "action": "result"
+        },
+        {
+          "action": "result"
+        },
+        {
+          "action": "result"
+        }
+      ],
+      "steps": [
+        {
+          "call": "messages.start",
+          "args": {
+            "id": "srq_01JCK8Z9V7Q4M2N6P8R0S2T4SR",
+            "lease_id": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+            "attempt_id": "c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3"
+          },
+          "expect": {
+            "result": {
+              "id": "srq_01JCK8Z9V7Q4M2N6P8R0S2T4SR",
+              "status": "started",
+              "attempt_id": "c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3"
+            },
+            "exact": true
+          }
+        },
+        {
+          "call": "messages.result",
+          "args": {
+            "id": "srq_01JCK8Z9V7Q4M2N6P8R0S2T4SR",
+            "lease_id": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+            "status": "retry",
+            "code": "internal",
+            "attempt_id": "d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4"
+          },
+          "expect": {
+            "error": {
+              "class": "ConflictError",
+              "code": "already_started",
+              "http_status": 409
+            }
+          }
+        },
+        {
+          "call": "messages.result",
+          "args": {
+            "id": "srq_01JCK8Z9V7Q4M2N6P8R0S2T4SR",
+            "lease_id": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+            "status": "accepted",
+            "attempt_id": "d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4"
+          },
+          "expect": {
+            "error": {
+              "class": "ConflictError",
+              "code": "already_started",
+              "http_status": 409
+            }
+          }
+        },
+        {
+          "call": "messages.result",
+          "args": {
+            "id": "srq_01JCK8Z9V7Q4M2N6P8R0S2T4SR",
+            "lease_id": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+            "status": "retry",
+            "code": "internal"
+          },
+          "expect": {
+            "error": {
+              "class": "ConflictError",
+              "code": "already_started",
+              "http_status": 409
+            }
+          }
+        },
+        {
+          "call": "messages.result",
+          "args": {
+            "id": "srq_01JCK8Z9V7Q4M2N6P8R0S2T4SR",
+            "lease_id": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+            "status": "accepted"
+          },
+          "expect": {
+            "result": {
+              "id": "srq_01JCK8Z9V7Q4M2N6P8R0S2T4SR",
+              "status": "accepted"
+            }
+          }
+        }
+      ],
+      "expect": {
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/v1/send-requests/srq_01JCK8Z9V7Q4M2N6P8R0S2T4SR/start",
+            "json": {
+              "lease_id": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+              "attempt_id": "c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3"
+            }
+          },
+          {
+            "method": "POST",
+            "path": "/v1/send-requests/srq_01JCK8Z9V7Q4M2N6P8R0S2T4SR/result",
+            "json": {
+              "lease_id": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+              "attempt_id": "d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4",
+              "status": "retry",
+              "code": "internal"
+            }
+          },
+          {
+            "method": "POST",
+            "path": "/v1/send-requests/srq_01JCK8Z9V7Q4M2N6P8R0S2T4SR/result",
+            "json": {
+              "lease_id": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+              "attempt_id": "d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4",
+              "status": "accepted"
+            }
+          },
+          {
+            "method": "POST",
+            "path": "/v1/send-requests/srq_01JCK8Z9V7Q4M2N6P8R0S2T4SR/result",
+            "json": {
+              "lease_id": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+              "status": "retry",
+              "code": "internal"
+            }
+          },
+          {
+            "method": "POST",
+            "path": "/v1/send-requests/srq_01JCK8Z9V7Q4M2N6P8R0S2T4SR/result",
+            "json": {
+              "lease_id": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+              "status": "accepted"
             }
           }
         ]
@@ -8065,8 +9249,12 @@
             "path": "/v1/send-requests/srq_01JCK8Z9V7Q4M2N6P8R0S2T4SR/result",
             "json": {
               "lease_id": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+              "attempt_id": {
+                "$regex": "^[0-9a-f]{32}$"
+              },
               "status": "accepted"
-            }
+            },
+            "attempt_id_same_as": 2
           }
         ],
         "warnings": [],
@@ -8294,8 +9482,12 @@
             "path": "/v1/send-requests/srq_01JCK8Z9V7Q4M2N6P8R0S2T4SR/result",
             "json": {
               "lease_id": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+              "attempt_id": {
+                "$regex": "^[0-9a-f]{32}$"
+              },
               "status": "accepted"
-            }
+            },
+            "attempt_id_same_as": 2
           }
         ],
         "warnings": [],
@@ -8493,8 +9685,12 @@
             "path": "/v1/send-requests/srq_01JCK8Z9V7Q4M2N6P8R0S2T4SR/result",
             "json": {
               "lease_id": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+              "attempt_id": {
+                "$regex": "^[0-9a-f]{32}$"
+              },
               "status": "accepted"
-            }
+            },
+            "attempt_id_same_as": 2
           }
         ],
         "warnings": [],
@@ -8697,8 +9893,12 @@
             "path": "/v1/send-requests/srq_01JCK8Z9V7Q4M2N6P8R0S2T4SR/result",
             "json": {
               "lease_id": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+              "attempt_id": {
+                "$regex": "^[0-9a-f]{32}$"
+              },
               "status": "accepted"
-            }
+            },
+            "attempt_id_same_as": 2
           }
         ],
         "warnings": [],
@@ -8927,8 +10127,12 @@
             "path": "/v1/send-requests/srq_01JCK8Z9V7Q4M2N6P8R0S2T4SR/result",
             "json": {
               "lease_id": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+              "attempt_id": {
+                "$regex": "^[0-9a-f]{32}$"
+              },
               "status": "accepted"
-            }
+            },
+            "attempt_id_same_as": 2
           }
         ],
         "warnings": [],
@@ -9144,8 +10348,12 @@
             "path": "/v1/send-requests/srq_01JCK8Z9V7Q4M2N6P8R0S2T4SR/result",
             "json": {
               "lease_id": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+              "attempt_id": {
+                "$regex": "^[0-9a-f]{32}$"
+              },
               "status": "accepted"
-            }
+            },
+            "attempt_id_same_as": 2
           }
         ],
         "warnings": [],
@@ -9373,8 +10581,12 @@
             "path": "/v1/send-requests/srq_01JCK8Z9V7Q4M2N6P8R0S2T4SR/result",
             "json": {
               "lease_id": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+              "attempt_id": {
+                "$regex": "^[0-9a-f]{32}$"
+              },
               "status": "accepted"
-            }
+            },
+            "attempt_id_same_as": 2
           }
         ],
         "warnings": [],
@@ -9542,6 +10754,9 @@
             "path": "/v1/send-requests/srq_01JCK8Z9V7Q4M2N6P8R0S2T4SR/result",
             "json": {
               "lease_id": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+              "attempt_id": {
+                "$regex": "^[0-9a-f]{32}$"
+              },
               "status": "skipped",
               "code": "missing_variable"
             }
@@ -9736,8 +10951,12 @@
             "path": "/v1/send-requests/srq_01JCK8Z9V7Q4M2N6P8R0S2T4SR/result",
             "json": {
               "lease_id": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+              "attempt_id": {
+                "$regex": "^[0-9a-f]{32}$"
+              },
               "status": "accepted"
-            }
+            },
+            "attempt_id_same_as": 2
           }
         ],
         "warnings": [],
@@ -9918,6 +11137,9 @@
             "path": "/v1/send-requests/srq_01JCK8Z9V7Q4M2N6P8R0S2T4SR/result",
             "json": {
               "lease_id": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+              "attempt_id": {
+                "$regex": "^[0-9a-f]{32}$"
+              },
               "status": "skipped",
               "code": "missing_variable"
             }
@@ -10084,6 +11306,9 @@
             "path": "/v1/send-requests/srq_01JCK8Z9V7Q4M2N6P8R0S2T4SR/result",
             "json": {
               "lease_id": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+              "attempt_id": {
+                "$regex": "^[0-9a-f]{32}$"
+              },
               "status": "skipped",
               "code": "missing_variable"
             }
@@ -10265,6 +11490,9 @@
             "path": "/v1/send-requests/srq_01JCK8Z9V7Q4M2N6P8R0S2T4SR/result",
             "json": {
               "lease_id": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+              "attempt_id": {
+                "$regex": "^[0-9a-f]{32}$"
+              },
               "status": "retry",
               "code": "values_unavailable"
             }
@@ -10457,6 +11685,9 @@
             "path": "/v1/send-requests/srq_01JCK8Z9V7Q4M2N6P8R0S2T4SR/result",
             "json": {
               "lease_id": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+              "attempt_id": {
+                "$regex": "^[0-9a-f]{32}$"
+              },
               "status": "retry",
               "code": "values_unavailable"
             }
@@ -10657,8 +11888,12 @@
             "path": "/v1/send-requests/srq_01JCK8Z9V7Q4M2N6P8R0S2T4SR/result",
             "json": {
               "lease_id": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+              "attempt_id": {
+                "$regex": "^[0-9a-f]{32}$"
+              },
               "status": "accepted"
-            }
+            },
+            "attempt_id_same_as": 2
           }
         ],
         "warnings": [
@@ -10825,6 +12060,9 @@
             "path": "/v1/send-requests/srq_01JCK8Z9V7Q4M2N6P8R0S2T4SR/result",
             "json": {
               "lease_id": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+              "attempt_id": {
+                "$regex": "^[0-9a-f]{32}$"
+              },
               "status": "skipped",
               "code": "missing_variable"
             }
@@ -11011,6 +12249,9 @@
             "path": "/v1/send-requests/srq_01JCK8Z9V7Q4M2N6P8R0S2T4SR/result",
             "json": {
               "lease_id": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+              "attempt_id": {
+                "$regex": "^[0-9a-f]{32}$"
+              },
               "status": "skipped",
               "code": "no_contact"
             }
@@ -11198,6 +12439,9 @@
             "path": "/v1/send-requests/srq_01JCK8Z9V7Q4M2N6P8R0S2T4SR/result",
             "json": {
               "lease_id": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+              "attempt_id": {
+                "$regex": "^[0-9a-f]{32}$"
+              },
               "status": "skipped",
               "code": "customer_not_found"
             }
@@ -11382,6 +12626,9 @@
             "path": "/v1/send-requests/srq_01JCK8Z9V7Q4M2N6P8R0S2T4SR/result",
             "json": {
               "lease_id": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+              "attempt_id": {
+                "$regex": "^[0-9a-f]{32}$"
+              },
               "status": "retry",
               "code": "internal"
             }
@@ -11999,8 +13246,12 @@
             "path": "/v1/send-requests/srq_01JCK8Z9V7Q4M2N6P8R0S2T4SR/result",
             "json": {
               "lease_id": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+              "attempt_id": {
+                "$regex": "^[0-9a-f]{32}$"
+              },
               "status": "accepted"
-            }
+            },
+            "attempt_id_same_as": 2
           }
         ],
         "warnings": [],
@@ -12239,9 +13490,13 @@
             "path": "/v1/send-requests/srq_01JCK8Z9V7Q4M2N6P8R0S2T4SR/result",
             "json": {
               "lease_id": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+              "attempt_id": {
+                "$regex": "^[0-9a-f]{32}$"
+              },
               "status": "retry",
               "code": "internal"
-            }
+            },
+            "attempt_id_same_as": 2
           }
         ],
         "warnings": [],
@@ -12476,10 +13731,14 @@
             "path": "/v1/send-requests/srq_01JCK8Z9V7Q4M2N6P8R0S2T4SR/result",
             "json": {
               "lease_id": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+              "attempt_id": {
+                "$regex": "^[0-9a-f]{32}$"
+              },
               "status": "retry",
               "code": "rate_limited",
               "retry_after_seconds": 30
-            }
+            },
+            "attempt_id_same_as": 2
           }
         ],
         "warnings": [],
@@ -12711,10 +13970,14 @@
             "path": "/v1/send-requests/srq_01JCK8Z9V7Q4M2N6P8R0S2T4SR/result",
             "json": {
               "lease_id": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+              "attempt_id": {
+                "$regex": "^[0-9a-f]{32}$"
+              },
               "status": "retry",
               "code": "provider_unavailable",
               "retry_after_seconds": 21600
-            }
+            },
+            "attempt_id_same_as": 2
           }
         ],
         "warnings": [],
@@ -12945,9 +14208,13 @@
             "path": "/v1/send-requests/srq_01JCK8Z9V7Q4M2N6P8R0S2T4SR/result",
             "json": {
               "lease_id": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+              "attempt_id": {
+                "$regex": "^[0-9a-f]{32}$"
+              },
               "status": "skipped",
               "code": "opted_out"
-            }
+            },
+            "attempt_id_same_as": 2
           }
         ],
         "warnings": [],
@@ -13178,9 +14445,13 @@
             "path": "/v1/send-requests/srq_01JCK8Z9V7Q4M2N6P8R0S2T4SR/result",
             "json": {
               "lease_id": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+              "attempt_id": {
+                "$regex": "^[0-9a-f]{32}$"
+              },
               "status": "failed",
               "code": "internal"
-            }
+            },
+            "attempt_id_same_as": 2
           }
         ],
         "warnings": [
@@ -13410,9 +14681,13 @@
             "path": "/v1/send-requests/srq_01JCK8Z9V7Q4M2N6P8R0S2T4SR/result",
             "json": {
               "lease_id": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+              "attempt_id": {
+                "$regex": "^[0-9a-f]{32}$"
+              },
               "status": "failed",
               "code": "internal"
-            }
+            },
+            "attempt_id_same_as": 2
           }
         ],
         "warnings": [],
@@ -13645,9 +14920,13 @@
             "path": "/v1/send-requests/srq_01JCK8Z9V7Q4M2N6P8R0S2T4SR/result",
             "json": {
               "lease_id": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+              "attempt_id": {
+                "$regex": "^[0-9a-f]{32}$"
+              },
               "status": "failed",
               "code": "internal"
-            }
+            },
+            "attempt_id_same_as": 2
           }
         ],
         "warnings": [],
@@ -13880,8 +15159,12 @@
             "path": "/v1/send-requests/srq_01JCK8Z9V7Q4M2N6P8R0S2T4SR/result",
             "json": {
               "lease_id": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+              "attempt_id": {
+                "$regex": "^[0-9a-f]{32}$"
+              },
               "status": "accepted"
-            }
+            },
+            "attempt_id_same_as": 2
           }
         ],
         "warnings": [],
@@ -14114,8 +15397,12 @@
             "path": "/v1/send-requests/srq_01JCK8Z9V7Q4M2N6P8R0S2T4SR/result",
             "json": {
               "lease_id": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+              "attempt_id": {
+                "$regex": "^[0-9a-f]{32}$"
+              },
               "status": "accepted"
-            }
+            },
+            "attempt_id_same_as": 2
           }
         ],
         "warnings": [],
@@ -14351,8 +15638,12 @@
             "path": "/v1/send-requests/srq_01JCK8Z9V7Q4M2N6P8R0S2T4SR/result",
             "json": {
               "lease_id": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+              "attempt_id": {
+                "$regex": "^[0-9a-f]{32}$"
+              },
               "status": "accepted"
-            }
+            },
+            "attempt_id_same_as": 2
           }
         ],
         "warnings": [],
@@ -14582,8 +15873,254 @@
             "path": "/v1/send-requests/srq_01JCK8Z9V7Q4M2N6P8R0S2T4SR/result",
             "json": {
               "lease_id": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+              "attempt_id": {
+                "$regex": "^[0-9a-f]{32}$"
+              },
               "status": "accepted"
+            },
+            "attempt_id_same_as": 2
+          }
+        ],
+        "warnings": [],
+        "logs_exclude": [
+          "user_8841",
+          "ada@shop.example",
+          "Ada",
+          "https://shop.example/stop?u=8841&c=email",
+          "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+          "SAVE10",
+          "+2348030000000",
+          "secret detail"
+        ]
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "messages.poll.result_refused",
+      "description": "A result refused because another attempt has the request is final: one call, no warning",
+      "responses": [
+        {
+          "status": 200,
+          "json": {
+            "object": "send_server",
+            "variable_style": "{{ }}",
+            "variables": {
+              "accepted": 0,
+              "refused": []
             }
+          },
+          "headers": {
+            "x-request-id": "req_ok"
+          }
+        },
+        {
+          "status": 200,
+          "json": {
+            "requests": [
+              {
+                "lease_id": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+                "lease_seconds": 60,
+                "request": {
+                  "object": "send_request",
+                  "id": "srq_01JCK8Z9V7Q4M2N6P8R0S2T4SR",
+                  "protocol": 1,
+                  "livemode": false,
+                  "channel": "email",
+                  "customer_id": "user_8841",
+                  "flow_id": "flw_01JCK8Z9V7Q4M2N6P8R0S2T4FL",
+                  "step_id": "stp_email_1",
+                  "purpose": "marketing",
+                  "created_at": "2026-10-26T11:59:00Z",
+                  "expires_at": "2026-10-27T11:59:00Z",
+                  "variable_style": "{{ }}",
+                  "variables": [
+                    {
+                      "name": "first_name",
+                      "source": "server",
+                      "kind": "text",
+                      "fallback": "there"
+                    },
+                    {
+                      "name": "coupon_code",
+                      "source": "clikgate",
+                      "kind": "text",
+                      "fallback": null,
+                      "value": "SAVE10"
+                    },
+                    {
+                      "name": "unsubscribe_url",
+                      "source": "server",
+                      "kind": "link",
+                      "fallback": null
+                    }
+                  ],
+                  "email": {
+                    "subject": "A gift for {{first_name}}",
+                    "from_name": null,
+                    "html": "<p>Hi {{first_name}}, use {{coupon_code}}. <a href=\"{{unsubscribe_url}}\">Stop</a></p>",
+                    "text": "Hi {{first_name}}, use {{coupon_code}}. Stop: {{unsubscribe_url}}",
+                    "provider_template_id": null
+                  }
+                }
+              }
+            ]
+          },
+          "headers": {
+            "x-request-id": "req_ok"
+          }
+        },
+        {
+          "status": 200,
+          "json": {
+            "id": "srq_01JCK8Z9V7Q4M2N6P8R0S2T4SR",
+            "status": "started"
+          },
+          "headers": {
+            "x-request-id": "req_ok"
+          }
+        },
+        {
+          "status": 409,
+          "headers": {
+            "x-request-id": "req_01JCK8Z9V7Q4M2N6P8R0S2T4RQ"
+          },
+          "json": {
+            "error": {
+              "type": "conflict",
+              "code": "already_started",
+              "message": "x",
+              "param": null,
+              "request_id": "req_01JCK8Z9V7Q4M2N6P8R0S2T4RQ"
+            }
+          }
+        }
+      ],
+      "steps": [
+        {
+          "call": "messages.poll",
+          "args": {
+            "channels": [
+              "email"
+            ],
+            "values": {
+              "return": {
+                "first_name": "Ada <b>",
+                "unsubscribe_url": "https://shop.example/stop?u=8841&c=email"
+              }
+            },
+            "contact": {
+              "return": "ada@shop.example"
+            },
+            "send": {
+              "outcome": {
+                "status": "retry",
+                "code": "rate_limited"
+              }
+            }
+          },
+          "expect": {
+            "result": {
+              "sent": [
+                {
+                  "id": "srq_01JCK8Z9V7Q4M2N6P8R0S2T4SR",
+                  "channel": "email",
+                  "customer_id": "user_8841",
+                  "livemode": false,
+                  "flow_id": "flw_01JCK8Z9V7Q4M2N6P8R0S2T4FL",
+                  "step_id": "stp_email_1",
+                  "purpose": "marketing",
+                  "expires_at": "2026-10-27T11:59:00Z",
+                  "contact": "ada@shop.example",
+                  "email": {
+                    "subject": "A gift for Ada <b>",
+                    "from_name": null,
+                    "html": "<p>Hi Ada &lt;b&gt;, use SAVE10. <a href=\"https://shop.example/stop?u=8841&amp;c=email\">Stop</a></p>",
+                    "text": "Hi Ada <b>, use SAVE10. Stop: https://shop.example/stop?u=8841&c=email",
+                    "provider_template_id": null,
+                    "template_data": null,
+                    "headers": {
+                      "List-Unsubscribe": "<https://shop.example/stop?u=8841&c=email>"
+                    }
+                  }
+                }
+              ],
+              "values_calls": [
+                {
+                  "customer_id": "user_8841",
+                  "needed": [
+                    "first_name",
+                    "unsubscribe_url"
+                  ],
+                  "channel": "email"
+                }
+              ]
+            },
+            "exact": true
+          }
+        }
+      ],
+      "expect": {
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/v1/send-requests/server",
+            "json": {
+              "protocol": 1,
+              "worker_id": {
+                "$regex": "^[0-9a-f]{32}$"
+              },
+              "sdk": {
+                "name": {
+                  "$regex": "^(node|python|php|java|dotnet|go)$"
+                },
+                "version": {
+                  "$regex": "^[0-9]+\\.[0-9]+\\.[0-9]+"
+                }
+              },
+              "variable_style": "{{ }}",
+              "channels": [
+                "email"
+              ],
+              "variables": []
+            }
+          },
+          {
+            "method": "POST",
+            "path": "/v1/send-requests/lease",
+            "json": {
+              "protocol": 1,
+              "worker_id": {
+                "$regex": "^[0-9a-f]{32}$"
+              },
+              "wait_seconds": 25,
+              "max_requests": 5,
+              "channels": [
+                "email"
+              ]
+            }
+          },
+          {
+            "method": "POST",
+            "path": "/v1/send-requests/srq_01JCK8Z9V7Q4M2N6P8R0S2T4SR/start",
+            "json": {
+              "lease_id": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+              "attempt_id": {
+                "$regex": "^[0-9a-f]{32}$"
+              }
+            }
+          },
+          {
+            "method": "POST",
+            "path": "/v1/send-requests/srq_01JCK8Z9V7Q4M2N6P8R0S2T4SR/result",
+            "json": {
+              "lease_id": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+              "attempt_id": {
+                "$regex": "^[0-9a-f]{32}$"
+              },
+              "status": "retry",
+              "code": "rate_limited"
+            },
+            "attempt_id_same_as": 2
           }
         ],
         "warnings": [],
@@ -14756,6 +16293,9 @@
             "path": "/v1/send-requests/srq_01JCK8Z9V7Q4M2N6P8R0S2T4SR/result",
             "json": {
               "lease_id": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+              "attempt_id": {
+                "$regex": "^[0-9a-f]{32}$"
+              },
               "status": "failed",
               "code": "not_configured"
             }
@@ -15070,6 +16610,9 @@
             "path": "/v1/send-requests/srq_01JCK8Z9V7Q4M2N6P8R0S2T4SR/result",
             "json": {
               "lease_id": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+              "attempt_id": {
+                "$regex": "^[0-9a-f]{32}$"
+              },
               "status": "failed",
               "code": "not_configured"
             }
@@ -15245,6 +16788,9 @@
             "path": "/v1/send-requests/srq_01JCK8Z9V7Q4M2N6P8R0S2T4SR/result",
             "json": {
               "lease_id": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+              "attempt_id": {
+                "$regex": "^[0-9a-f]{32}$"
+              },
               "status": "failed",
               "code": "internal"
             }
@@ -15420,6 +16966,9 @@
             "path": "/v1/send-requests/srq_01JCK8Z9V7Q4M2N6P8R0S2T4SR/result",
             "json": {
               "lease_id": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+              "attempt_id": {
+                "$regex": "^[0-9a-f]{32}$"
+              },
               "status": "failed",
               "code": "internal"
             }
@@ -15595,6 +17144,9 @@
             "path": "/v1/send-requests/srq_01JCK8Z9V7Q4M2N6P8R0S2T4SR/result",
             "json": {
               "lease_id": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+              "attempt_id": {
+                "$regex": "^[0-9a-f]{32}$"
+              },
               "status": "failed",
               "code": "internal"
             }
@@ -15764,6 +17316,9 @@
             "path": "/v1/send-requests/srq_01JCK8Z9V7Q4M2N6P8R0S2T4SR/result",
             "json": {
               "lease_id": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+              "attempt_id": {
+                "$regex": "^[0-9a-f]{32}$"
+              },
               "status": "failed",
               "code": "internal"
             }
@@ -15939,6 +17494,9 @@
             "path": "/v1/send-requests/srq_01JCK8Z9V7Q4M2N6P8R0S2T4SR/result",
             "json": {
               "lease_id": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+              "attempt_id": {
+                "$regex": "^[0-9a-f]{32}$"
+              },
               "status": "failed",
               "code": "internal"
             }
@@ -16161,16 +17719,24 @@
             "path": "/v1/send-requests/srq_01JCK8Z9V7Q4M2N6P8R0S2T4SR/result",
             "json": {
               "lease_id": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+              "attempt_id": {
+                "$regex": "^[0-9a-f]{32}$"
+              },
               "status": "accepted"
-            }
+            },
+            "attempt_id_same_as": "/v1/send-requests/srq_01JCK8Z9V7Q4M2N6P8R0S2T4SR/start"
           },
           {
             "method": "POST",
             "path": "/v1/send-requests/srq_01JCK8Z9V7Q4M2N6P8R0S2T4SS/result",
             "json": {
               "lease_id": "b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2",
+              "attempt_id": {
+                "$regex": "^[0-9a-f]{32}$"
+              },
               "status": "accepted"
-            }
+            },
+            "attempt_id_same_as": "/v1/send-requests/srq_01JCK8Z9V7Q4M2N6P8R0S2T4SS/start"
           }
         ]
       },
@@ -16332,24 +17898,10 @@
           }
         },
         {
-          "status": 200,
-          "json": {
-            "id": "srq_01JCK8Z9V7Q4M2N6P8R0S2T4SR",
-            "status": "started"
-          },
-          "headers": {
-            "x-request-id": "req_ok"
-          }
+          "action": "start"
         },
         {
-          "status": 200,
-          "json": {
-            "id": "srq_01JCK8Z9V7Q4M2N6P8R0S2T4SR",
-            "status": "retry"
-          },
-          "headers": {
-            "x-request-id": "req_ok"
-          }
+          "action": "result"
         },
         {
           "status": 200,
@@ -16391,24 +17943,10 @@
           }
         },
         {
-          "status": 200,
-          "json": {
-            "id": "srq_01JCK8Z9V7Q4M2N6P8R0S2T4SR",
-            "status": "started"
-          },
-          "headers": {
-            "x-request-id": "req_ok"
-          }
+          "action": "start"
         },
         {
-          "status": 200,
-          "json": {
-            "id": "srq_01JCK8Z9V7Q4M2N6P8R0S2T4SR",
-            "status": "accepted"
-          },
-          "headers": {
-            "x-request-id": "req_ok"
-          }
+          "action": "result"
         }
       ],
       "steps": [
@@ -16536,8 +18074,12 @@
             "path": "/v1/send-requests/srq_01JCK8Z9V7Q4M2N6P8R0S2T4SR/result",
             "json": {
               "lease_id": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+              "attempt_id": {
+                "$regex": "^[0-9a-f]{32}$"
+              },
               "status": "accepted"
-            }
+            },
+            "attempt_id_same_as": 2
           },
           {
             "method": "POST",
@@ -16584,9 +18126,13 @@
             "path": "/v1/send-requests/srq_01JCK8Z9V7Q4M2N6P8R0S2T4SS/result",
             "json": {
               "lease_id": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+              "attempt_id": {
+                "$regex": "^[0-9a-f]{32}$"
+              },
               "status": "retry",
               "code": "rate_limited"
-            }
+            },
+            "attempt_id_same_as": 6
           },
           {
             "method": "POST",
@@ -16619,8 +18165,12 @@
             "path": "/v1/send-requests/srq_01JCK8Z9V7Q4M2N6P8R0S2T4SS/result",
             "json": {
               "lease_id": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+              "attempt_id": {
+                "$regex": "^[0-9a-f]{32}$"
+              },
               "status": "accepted"
-            }
+            },
+            "attempt_id_same_as": 9
           }
         ]
       },
@@ -16667,7 +18217,10 @@
             "result": {
               "status": 200,
               "body": {
-                "status": "accepted"
+                "status": "accepted",
+                "attempt_id": {
+                  "$attempt_id_of": 0
+                }
               },
               "sent": [
                 {
@@ -16780,7 +18333,10 @@
             "result": {
               "status": 200,
               "body": {
-                "status": "accepted"
+                "status": "accepted",
+                "attempt_id": {
+                  "$attempt_id_of": 0
+                }
               },
               "sent": [
                 {
@@ -16899,7 +18455,10 @@
               "body": {
                 "status": "retry",
                 "code": "rate_limited",
-                "retry_after_seconds": 120
+                "retry_after_seconds": 120,
+                "attempt_id": {
+                  "$attempt_id_of": 0
+                }
               },
               "sent": [
                 {
@@ -16999,7 +18558,10 @@
               "status": 200,
               "body": {
                 "status": "skipped",
-                "code": "no_contact"
+                "code": "no_contact",
+                "attempt_id": {
+                  "$regex": "^[0-9a-f]{32}$"
+                }
               },
               "sent": [],
               "values_calls": [
@@ -17019,6 +18581,105 @@
       ],
       "expect": {
         "requests": [],
+        "warnings": [],
+        "logs_exclude": [
+          "user_8841",
+          "ada@shop.example",
+          "Ada",
+          "https://shop.example/stop?u=8841&c=email",
+          "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+          "SAVE10",
+          "+2348030000000",
+          "secret detail",
+          "whsec_test_5f2bc1d0a9e84f7b"
+        ]
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "messages.webhook.start_never_answers",
+      "description": "start never answers: a retry in the body, with the attempt_id that may have started it",
+      "client": {
+        "max_retries": 0
+      },
+      "responses": [
+        {
+          "status": 503,
+          "headers": {
+            "x-request-id": "req_01JCK8Z9V7Q4M2N6P8R0S2T4RQ"
+          },
+          "json": {
+            "error": {
+              "type": "server",
+              "code": "unavailable",
+              "message": "x",
+              "param": null,
+              "request_id": "req_01JCK8Z9V7Q4M2N6P8R0S2T4RQ"
+            }
+          }
+        }
+      ],
+      "steps": [
+        {
+          "call": "messages.webhook",
+          "args": {
+            "channels": [
+              "email"
+            ],
+            "values": {
+              "return": {
+                "first_name": "Ada <b>",
+                "unsubscribe_url": "https://shop.example/stop?u=8841&c=email"
+              }
+            },
+            "contact": {
+              "return": "ada@shop.example"
+            },
+            "headers": {
+              "Clikgate-Signature": "t=1793016000,v1=e3bdf7d7e92cc6fa8a4c27acb8af03e358d28591090734b82c9a072e9e5b38dd"
+            },
+            "raw_body": "{\"id\":\"evt_01JCK8Z9V7Q4M2N6P8R0S2T4EV\",\"object\":\"event\",\"type\":\"send_request.created\",\"api_version\":\"2026-10-01\",\"created_at\":\"2026-10-26T12:00:00Z\",\"organization_id\":\"org_01JCK8Z9V7Q4M2N6P8R0S2T4OR\",\"livemode\":false,\"data\":{\"object\":{\"object\":\"send_request\",\"id\":\"srq_01JCK8Z9V7Q4M2N6P8R0S2T4SR\",\"protocol\":1,\"livemode\":false,\"channel\":\"email\",\"customer_id\":\"user_8841\",\"flow_id\":\"flw_01JCK8Z9V7Q4M2N6P8R0S2T4FL\",\"step_id\":\"stp_email_1\",\"purpose\":\"marketing\",\"created_at\":\"2026-10-26T11:59:00Z\",\"expires_at\":\"2026-10-27T11:59:00Z\",\"variable_style\":\"{{ }}\",\"variables\":[{\"name\":\"first_name\",\"source\":\"server\",\"kind\":\"text\",\"fallback\":\"there\"},{\"name\":\"coupon_code\",\"source\":\"clikgate\",\"kind\":\"text\",\"fallback\":null,\"value\":\"SAVE10\"},{\"name\":\"unsubscribe_url\",\"source\":\"server\",\"kind\":\"link\",\"fallback\":null}],\"email\":{\"subject\":\"A gift for {{first_name}}\",\"from_name\":null,\"html\":\"<p>Hi {{first_name}}, use {{coupon_code}}. <a href=\\\"{{unsubscribe_url}}\\\">Stop</a></p>\",\"text\":\"Hi {{first_name}}, use {{coupon_code}}. Stop: {{unsubscribe_url}}\",\"provider_template_id\":null},\"lease_id\":\"a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1\"},\"previous_attributes\":null}}",
+            "secret": "whsec_test_5f2bc1d0a9e84f7b"
+          },
+          "expect": {
+            "result": {
+              "status": 200,
+              "body": {
+                "status": "retry",
+                "code": "internal",
+                "attempt_id": {
+                  "$attempt_id_of": 0
+                }
+              },
+              "sent": [],
+              "values_calls": [
+                {
+                  "customer_id": "user_8841",
+                  "needed": [
+                    "first_name",
+                    "unsubscribe_url"
+                  ],
+                  "channel": "email"
+                }
+              ]
+            },
+            "exact": true
+          }
+        }
+      ],
+      "expect": {
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/v1/send-requests/srq_01JCK8Z9V7Q4M2N6P8R0S2T4SR/start",
+            "json": {
+              "lease_id": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+              "attempt_id": {
+                "$regex": "^[0-9a-f]{32}$"
+              }
+            }
+          }
+        ],
         "warnings": [],
         "logs_exclude": [
           "user_8841",
@@ -17255,7 +18916,10 @@
             "result": {
               "status": 200,
               "body": {
-                "status": "accepted"
+                "status": "accepted",
+                "attempt_id": {
+                  "$attempt_id_of": 0
+                }
               },
               "sent": {
                 "$len": 1
@@ -17351,7 +19015,10 @@
             "result": {
               "status": 200,
               "body": {
-                "status": "accepted"
+                "status": "accepted",
+                "attempt_id": {
+                  "$attempt_id_of": 0
+                }
               },
               "sent": {
                 "$len": 1
@@ -17482,7 +19149,10 @@
             "result": {
               "status": 200,
               "body": {
-                "status": "accepted"
+                "status": "accepted",
+                "attempt_id": {
+                  "$attempt_id_of": 0
+                }
               },
               "sent": {
                 "$len": 1

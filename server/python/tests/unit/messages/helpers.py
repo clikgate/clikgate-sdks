@@ -7,6 +7,7 @@ import hashlib
 import hmac
 import json
 import logging
+import re
 import threading
 import time
 from typing import Any, Callable, Dict, List, Optional, Tuple
@@ -38,6 +39,15 @@ def sms(id: str, **extra: Any) -> Dict[str, Any]:
         "sms": {"text": "Hi {{first_name}}"},
         **extra,
     }
+
+
+def answered(body: Any) -> Any:
+    """The JSON of a webhook answer without its ``attempt_id``, which every one has."""
+    answer = json.loads(body)
+    if "status" in answer:
+        assert re.fullmatch("[0-9a-f]{32}", answer.pop("attempt_id"))
+    assert "attempt_id" not in answer
+    return answer
 
 
 def event(id: str, **extra: Any) -> Dict[str, Any]:
