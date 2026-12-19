@@ -94,6 +94,21 @@ function checkRequest(exp, req, i, all) {
     const other = all[exp.idempotency_key_differs_from];
     if (other && other.headers['idempotency-key'] === req.headers['idempotency-key']) f.push(`${p}: Idempotency-Key must differ from request[${exp.idempotency_key_differs_from}]'s`);
   }
+  const attempt = (one) => {
+    try {
+      return JSON.parse(one.body_text).attempt_id;
+    } catch {
+      return undefined;
+    }
+  };
+  if (exp.attempt_id_same_as !== undefined) {
+    const other = all[exp.attempt_id_same_as];
+    if (!other || attempt(other) === undefined || attempt(other) !== attempt(req)) f.push(`${p}: attempt_id must equal request[${exp.attempt_id_same_as}]'s (${show(other && attempt(other))}), got ${show(attempt(req))}`);
+  }
+  if (exp.attempt_id_differs_from !== undefined) {
+    const other = all[exp.attempt_id_differs_from];
+    if (!other || attempt(other) === undefined || attempt(other) === attempt(req)) f.push(`${p}: attempt_id must differ from request[${exp.attempt_id_differs_from}]'s`);
+  }
   if (exp.json !== undefined || exp.json_subset !== undefined) {
     let parsed;
     try {

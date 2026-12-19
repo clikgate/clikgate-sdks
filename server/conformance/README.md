@@ -150,6 +150,7 @@ The `messages.*` calls, and the application a `messages.poll` or `messages.webho
 | `flush` | `timeout_ms?` (default 10 000) | `{"value": bool}` |
 | `close` | `timeout_ms?` | `{"value": bool}` |
 | `advance_clock` | `ms` | `null` (add `ms` to the fake clock) |
+| `new_process` | — | `null`. The steps after it use another client, made from the same `client` options, clock, random source and loggers, as another server process of the same application would have. Nothing the first one remembers may reach it. Close both after `finish` |
 | `config.get` | — | the config object (or `null`) |
 | `conversions.create` | `params` (wire fields), `idempotency_key?` | the conversion |
 | `conversions.reverse` | `id`, `params?` | the conversion |
@@ -264,7 +265,7 @@ The `messages.*` calls, and the application a `messages.poll` or `messages.webho
   - An `Idempotency-Key` on POST/PATCH, and none on GET/DELETE.
 - **Requests:**
   - The exact number of requests, in order.
-  - Per request: `method`, `path` (raw, still percent-encoded), the exact `query` map, header matchers, `absent_headers`, `json` (**exact** deep equality: no extra keys, so unset fields must be omitted), `json_subset`, `no_body`, `idempotency_key_same_as: i`, and `idempotency_key_differs_from: i`.
+  - Per request: `method`, `path` (raw, still percent-encoded), the exact `query` map, header matchers, `absent_headers`, `json` (**exact** deep equality: no extra keys, so unset fields must be omitted), `json_subset`, `no_body`, `idempotency_key_same_as: i`, `idempotency_key_differs_from: i`, and `attempt_id_same_as: i` and `attempt_id_differs_from: i` (the body's `attempt_id` against request `i`'s).
 - **Steps:**
   - Each step's `result` (subset match) or `error` (each listed field must match).
   - `message_excludes` strings must not appear in the error message.
@@ -296,6 +297,7 @@ Objects are subset-matched, except request `json`, which is exact. Arrays need t
 - `{"status", "body_text"}`
 - `{"status", "body_base64"}`
 - Any of the above plus `"delay_ms"`. The mock waits before answering; cases set `timeout_ms` below this to produce timeouts.
+- `{"action": "start", "lost"?: true}`: answers `/v1/send-requests/{id}/start` as Clikgate does. The first `attempt_id` of a lease has it and gets 200, also when it asks again; another one gets `409 already_started`; a missing one, or one that isn't 32 lower-case hex digits, 422. With `lost` the start counts, but the socket is destroyed instead of an answer.
 - `{"action": "reset"}`: the socket is destroyed, which gives a network error.
 - Any of the above plus `"for": "/v1/…"`: it answers only a request to that path. For requests that run at the same time, together with `expect.unordered: true`, which compares the requests without their order.
 

@@ -5957,7 +5957,13 @@ const declareRequest = (over = {}) => ({
   json: { protocol: 1, worker_id: HEX32, sdk: { name: { $regex: '^(node|python|php|java|dotnet|go)$' }, version: { $regex: '^[0-9]+\\.[0-9]+\\.[0-9]+' } }, variable_style: '{{ }}', channels: ['email'], variables: [], ...over },
 });
 const leaseRequest = (channels = ['email']) => ({ method: 'POST', path: '/v1/send-requests/lease', json: { protocol: 1, worker_id: HEX32, wait_seconds: 25, max_requests: 5, channels } });
-const startRequest = (id = SRQ, lease_id = LEASE) => ({ method: 'POST', path: `/v1/send-requests/${id}/start`, json: { lease_id } });
+// Made fresh for each handling of a request
+const ATTEMPT = { $regex: '^[0-9a-f]{32}$' };
+/** `start` as Clikgate answers it, by lease and attempt_id */
+const REAL_START = { action: 'start' };
+const startRequest = (id = SRQ, lease_id = LEASE) => ({ method: 'POST', path: `/v1/send-requests/${id}/start`, json: { lease_id, attempt_id: ATTEMPT } });
+const sameStart = (as) => ({ ...startRequest(), attempt_id_same_as: as });
+const otherStart = (than, ...of) => ({ ...startRequest(...of), attempt_id_differs_from: than });
 const resultRequest = (outcome, id = SRQ, lease_id = LEASE) => ({ method: 'POST', path: `/v1/send-requests/${id}/result`, json: { lease_id, ...outcome } });
 const VALUES = { return: { first_name: 'Ada <b>', unsubscribe_url: STOP } };
 const sentBase = { id: SRQ, channel: 'email', customer_id: MSG_PERSON, livemode: false, flow_id: MSG_FLW, step_id: MSG_STP, purpose: 'marketing', expires_at: '2026-10-27T11:59:00Z', contact: ADDRESS };
@@ -6120,6 +6126,19 @@ add('messages', 'Messages the business server sends: fill, variables, opt-outs, 
     expect: { requests: [startRequest(), resultRequest({ status: 'retry', code: 'rate_limited', retry_after_seconds: 120 }), resultRequest({ status: 'accepted' })] },
   },
 
+  {
+    id: 'messages.start.attempt_id',
+    description: 'start by hand takes an attempt_id; without one it makes another for each call, which Clikgate refuses for a lease that is started',
+    responses: [REAL_START, REAL_START, REAL_START],
+    steps: [
+      { call: 'messages.start', args: { id: SRQ, lease_id: LEASE, attempt_id: 'c3'.repeat(16) }, expect: { result: { id: SRQ, status: 'started' } } },
+      { call: 'messages.start', args: { id: SRQ, lease_id: LEASE, attempt_id: 'c3'.repeat(16) }, expect: { result: { id: SRQ, status: 'started' } } },
+      { call: 'messages.start', args: { id: SRQ, lease_id: LEASE }, expect: { error: { class: 'ConflictError', code: 'already_started', http_status: 409 } } },
+      { call: 'messages.start', args: { id: SRQ, lease_id: LEASE, attempt_id: 'C3'.repeat(16) }, expect: { error: { class: 'InvalidRequestError', code: 'invalid_argument', param: 'attempt_id', http_status: null } } },
+    ],
+    expect: { requests: [{ ...startRequest(), json: { lease_id: LEASE, attempt_id: 'c3'.repeat(16) } }, { ...startRequest(), json: { lease_id: LEASE, attempt_id: 'c3'.repeat(16) } }, otherStart(0)] },
+  },
+
   // Declaring
   {
     id: 'messages.declare',
@@ -6230,8 +6249,8 @@ add('messages', 'Messages the business server sends: fill, variables, opt-outs, 
   turn('contact_failed', 'on_contact threw: nothing was sent, so retry', { ...notStarted({ status: 'retry', code: 'internal' }), app: { ...EMAIL_APP, contact: { throw: 'secret detail' } }, warnings: ['messages_contact_failed'] }),
   turn('start_refused', 'start answers 409: nothing is sent and nothing more is said', { then: [err(409, 'conflict', 'request_closed', 'Closed.')], requests: [startRequest()] }),
   turn('start_forbidden', 'start answers 403: nothing is sent', { then: [err(403, 'permission', 'flows_sending_off', 'Off.')], requests: [startRequest()] }),
-  turn('start_tried_again', 'A start that got no answer is called again with the same lease, and the message is sent once', { then: [{ action: 'reset' }, STARTED, answered('accepted')], requests: [startRequest(), startRequest(), resultRequest({ status: 'accepted' })], sent: [SENT_EMAIL], more: { sleeps_ms: [250] } }),
-  turn('start_never_answers', 'start never answers: nothing is sent, and the request is given back', { client: { max_retries: 1 }, then: [err(503, 'server', 'unavailable', 'x'), err(503, 'server', 'unavailable', 'x'), answered('retry')], requests: [startRequest(), startRequest(), resultRequest({ status: 'retry', code: 'internal' })], more: { sleeps_ms: [250] } }),
+  turn('start_tried_again', 'A start whose answer was lost is called again with the same lease and attempt_id: Clikgate says yes again, and the message is sent once', { then: [{ ...REAL_START, lost: true }, REAL_START, answered('accepted')], requests: [startRequest(), sameStart(2), resultRequest({ status: 'accepted' })], sent: [SENT_EMAIL], more: { sleeps_ms: [250] } }),
+  turn('start_never_answers', 'start never answers: nothing is sent, and the request is given back', { client: { max_retries: 1 }, then: [err(503, 'server', 'unavailable', 'x'), err(503, 'server', 'unavailable', 'x'), answered('retry')], requests: [startRequest(), sameStart(2), resultRequest({ status: 'retry', code: 'internal' })], more: { sleeps_ms: [250] } }),
   turn('send_outcome', 'The send function answers with an outcome; the wait is held to at least 30 seconds', { ...sentOnce({ status: 'retry', code: 'rate_limited', retry_after_seconds: 30 }), app: { ...EMAIL_APP, send: { outcome: { status: 'retry', code: 'rate_limited', retry_after_seconds: 5 } } } }),
   turn('send_outcome.longest_wait', 'and to at most 6 hours', { ...sentOnce({ status: 'retry', code: 'provider_unavailable', retry_after_seconds: 21600 }), app: { ...EMAIL_APP, send: { outcome: { status: 'retry', code: 'provider_unavailable', retry_after_seconds: 99999 } } } }),
   turn('send_outcome.opted_out', 'opted_out after start', { ...sentOnce({ status: 'skipped', code: 'opted_out' }), app: { ...EMAIL_APP, send: { outcome: { status: 'skipped', code: 'opted_out' } } } }),
@@ -6277,7 +6296,7 @@ add('messages', 'Messages the business server sends: fill, variables, opt-outs, 
         declareRequest({ channels: ['sms'] }), leaseRequest(['sms']), startRequest(), resultRequest({ status: 'accepted' }),
         leaseRequest(['sms']),
         leaseRequest(['sms']), startRequest(SRQ2), resultRequest({ status: 'retry', code: 'rate_limited' }, SRQ2),
-        leaseRequest(['sms']), startRequest(SRQ2), resultRequest({ status: 'accepted' }, SRQ2),
+        leaseRequest(['sms']), otherStart(6, SRQ2), resultRequest({ status: 'accepted' }, SRQ2),
       ],
     },
   },
@@ -6291,13 +6310,31 @@ add('messages', 'Messages the business server sends: fill, variables, opt-outs, 
   hook('start_forbidden', 'start answers 403: 503, so Clikgate tries again later', delivery(EVENT), { status: 503, body: hookError('start_refused') }, { responses: [err(403, 'permission', 'insufficient_scope', 'x')], requests: [startRequest()], asked: [ASKED] }),
   {
     id: 'messages.webhook.repeated_delivery',
-    description: 'The same delivery twice: start would answer 200 again for the same lease, but the message is sent once',
-    responses: [STARTED],
+    description: 'The same delivery twice to one process: the second is stopped before start',
+    responses: [REAL_START],
     steps: [
       { call: 'messages.webhook', args: delivery(EVENT), expect: { result: { status: 200, body: { status: 'accepted' }, sent: { $len: 1 }, values_calls: { $len: 1 } } } },
       { call: 'messages.webhook', args: delivery(EVENT), expect: { result: { status: 202, body: null, sent: [], values_calls: [] }, exact: true } },
     ],
     expect: { requests: [startRequest()] },
+  },
+  {
+    id: 'messages.webhook.two_processes',
+    description: 'The same delivery to two processes: each makes its own attempt_id, so Clikgate refuses the second start and the message is sent once',
+    responses: [REAL_START, REAL_START],
+    steps: [
+      { call: 'messages.webhook', args: delivery(EVENT), expect: { result: { status: 200, body: { status: 'accepted' }, sent: { $len: 1 }, values_calls: { $len: 1 } } } },
+      { call: 'new_process' },
+      { call: 'messages.webhook', args: delivery(EVENT), expect: { result: { status: 202, body: null, sent: [], values_calls: [ASKED] }, exact: true } },
+    ],
+    expect: { requests: [startRequest(), otherStart(0)], warnings: [], logs_exclude: PRIVATE },
+  },
+  {
+    id: 'messages.webhook.start_answer_lost',
+    description: 'On the webhook route too, a start whose answer was lost is called again with the same attempt_id, and the message is sent once',
+    responses: [{ ...REAL_START, lost: true }, REAL_START],
+    steps: [{ call: 'messages.webhook', args: delivery(EVENT), expect: { result: { status: 200, body: { status: 'accepted' }, sent: { $len: 1 }, values_calls: { $len: 1 } } } }],
+    expect: { requests: [startRequest(), sameStart(0)], sleeps_ms: [250] },
   },
   ...[
     ['no_signature', 'No signature', { headers: {} }, 401, 'missing_signature'],

@@ -2795,13 +2795,13 @@ The client option `messages` (typed languages: an options type; Python and PHP: 
 | `messages.report_opt_outs([{customer_id, channel, opted_out?, at?}])` | The same for 1 to 500 items; returns `{accepted, rejected: [{index, code}]}` |
 | `messages.get_opt_outs(customer_id)` | `POST /v1/message-opt-outs/lookup`: `{object: "message_opt_out_status", email, sms, push}` |
 | `messages.report_delivery([{id, status, at?}])` | `POST /v1/send-requests/reports`: 1 to 500 of `sent`, `delivered`, `opened`, `clicked`, `bounced`, `failed`, `unsubscribed`; returns `{accepted, rejected}` |
-| `messages.start(id, lease_id)`, `messages.result(id, lease_id, outcome)` | `POST /v1/send-requests/{id}/start` and `/result`, for an application that takes requests in without the SDK's handler |
+| `messages.start(id, lease_id, attempt_id?)`, `messages.result(id, lease_id, outcome)` | `POST /v1/send-requests/{id}/start` and `/result`, for an application that takes requests in without the SDK's handler. Without an `attempt_id`, `start` makes a fresh one (40.5) |
 
 - **Scope:** every call needs an API key with `messages:send`. The key's mode is the requests' mode: a test key gets Test requests only.
 - **The customer ID is in a body only,** never in a path, a query or a log line.
 - **Private mode:** the local guard (section 12) doesn't apply here: an opt-out must always reach Clikgate, which keeps a keyed hash only.
 - **Local checks** (`InvalidRequestError`, `http_status` null, nothing is sent): an empty or non-text `customer_id`, `id` or
-  `lease_id` is `invalid_argument`; a channel that isn't one of the three is `invalid_channel` (param `channel`); no item is
+  `lease_id`, or an `attempt_id` that is given and isn't 32 lower-case hex digits, is `invalid_argument`; a channel that isn't one of the three is `invalid_channel` (param `channel`); no item is
   `batch_empty`, more than 500 `batch_too_large`; more than 200 variables, or a variable without a text `name`, is
   `invalid_argument` (param `variables`); an outcome whose status or code isn't in 40.5 is `invalid_code` (param `code`).
 - **`set_variables` sends nothing but `name` and `description`.** Every other field of an item is dropped. A description is cut
@@ -2919,7 +2919,7 @@ The first line that applies ends it. "Nothing" is no answer on the connection, a
 | 7 | `on_values` is asked for the names with `source: server` (not called when there are none), and the content is filled. Something is missing: | `retry`, `values_unavailable` when `on_values` failed or was too slow and a missing name is the server's; else `skipped`, `missing_variable` |
 | 8 | `on_contact`, when there is one: no contact, or an outcome | `skipped`, `no_contact`, or the outcome; `retry`, `internal` when it failed or took longer than 10 s |
 | 9 | `expires_at` has passed | nothing |
-| 10 | **`start`** with the lease. `409`: | nothing |
+| 10 | **`start`** with the lease and a fresh `attempt_id`. `409` (`already_started` among them): | nothing |
 | | it never answered (network, timeout, 429, 5xx, after the retries of section 6): **don't send** | `retry`, `internal` |
 | | any other answer: **don't send** | nothing (webhook: `503 start_refused`), one error line |
 | 11 | The send function | its outcome |
@@ -2940,8 +2940,12 @@ The first line that applies ends it. "Nothing" is no answer on the connection, a
 - `retry_after_seconds` goes with `retry` only, as a whole number held between 30 and 21,600; left out when not given (the API then chooses).
 - `skipped`, `opted_out` also records the opt-out.
 - **Once per process.** The SDK remembers the IDs it has started (the newest 10,000), and those in hand, and doesn't send one again
-  unless the outcome was `retry`. `start` answers 200 again for the same lease, so a delivery that is repeated as it was
-  (a proxy, a replay) is stopped here.
+  unless the outcome was `retry`.
+- **Once for all processes: `attempt_id`.** 32 lower-case hex digits from the language's secure random source, made fresh for **each handling** of a
+  request and sent with its `start`. The first one has the lease. The same lease with the same `attempt_id` is 200 again; with another one it is
+  `409 already_started`, and nothing is sent. So the retries of section 6 for **that one call** MUST send the same `attempt_id` (a start whose answer was lost is
+  still this handler's), and nothing else may reuse it: a webhook delivered twice to two processes is sent once. It is never derived from the
+  request, the lease or the worker.
 - **A function that passed its time limit** can't always be stopped. Where a language leaves it running (a thread), what it returns later
   is not used, and with 50 of them still running the connection takes nothing new in until some end, with one error line, `messages_functions_hang`.
 - An application's exception is logged by its class name, never with its message or stack: either can hold an address.
@@ -2957,7 +2961,7 @@ POST /v1/send-requests/server   {"protocol":1,"worker_id":"<32 hex>","sdk":{"nam
                                  "variable_style":"{{ }}","channels":["email","sms"],"variables":[{"name":"…","description":"…"}]}
 POST /v1/send-requests/lease    {"protocol":1,"worker_id":"<32 hex>","wait_seconds":25,"max_requests":5,"channels":["email","sms"]}
 → {"requests":[{"lease_id":"…","lease_seconds":60,"request":{…}}]}
-POST /v1/send-requests/{id}/start    {"lease_id":"…"}
+POST /v1/send-requests/{id}/start    {"lease_id":"…","attempt_id":"<32 hex>"}
 POST /v1/send-requests/{id}/result   {"lease_id":"…","status":"failed","code":"provider_rejected"}
 ```
 
@@ -3052,7 +3056,7 @@ Suite `messages`:
 | `messages.report_opt_outs` | `opt_outs` | `{accepted, rejected}` |
 | `messages.get_opt_outs` | `customer_id` | the status |
 | `messages.report_delivery` | `reports` | `{accepted, rejected}` |
-| `messages.start` | `id`, `lease_id` | `{id, status}` |
+| `messages.start` | `id`, `lease_id`, `attempt_id?` | `{id, status}` |
 | `messages.result` | `id`, `lease_id`, `status`, `code?`, `retry_after_seconds?` | `{id, status}` |
 | `messages.poll` | the application (below) | one turn of the connection, and its requests handled: `{"sent", "values_calls"}` |
 | `messages.webhook` | the application, `method?` (`POST`), `headers`, `raw_body`, `secret` (a text, a list or null) | `{"status", "body" (JSON, null when empty), "sent", "values_calls"}` |

@@ -76,7 +76,7 @@ function runnerView(c, baseUrl) {
   };
 }
 
-const state = { current: null, queue: [], recorded: [], results: new Map() };
+const state = { current: null, queue: [], recorded: [], results: new Map(), starts: new Map() };
 
 function readBody(req) {
   return new Promise((resolveBody, reject) => {
@@ -116,6 +116,7 @@ async function control(req, res, url, baseUrl) {
     state.current = c;
     state.queue = [...(c.responses || [])];
     state.recorded = [];
+    state.starts = new Map();
     return sendJson(res, 200, runnerView(c, baseUrl));
   }
   if (req.method === 'POST' && route === '/finish') {
@@ -151,6 +152,22 @@ async function control(req, res, url, baseUrl) {
   return sendJson(res, 404, { error: 'unknown control route' });
 }
 
+/** What Clikgate answers to `start`: the first attempt of a lease has it, and only that attempt is told so again. */
+function startAnswer(path, text) {
+  let body = null;
+  try {
+    body = JSON.parse(text);
+  } catch {
+    // answered below
+  }
+  const error = (status, type, code) => ({ status, json: { error: { type, code, message: code, param: null, request_id: 'req_mock' } } });
+  if (typeof body?.lease_id !== 'string' || !/^[0-9a-f]{32}$/.test(body.attempt_id)) return error(422, 'invalid_request', 'invalid_value');
+  const key = `${path} ${body.lease_id}`;
+  if (!state.starts.has(key)) state.starts.set(key, body.attempt_id);
+  if (state.starts.get(key) !== body.attempt_id) return error(409, 'conflict', 'already_started');
+  return { status: 200, json: { id: path.split('/').at(-2), status: 'started' } };
+}
+
 const server = createServer(async (req, res) => {
   const baseUrl = `http://${host}:${server.address().port}`;
   const url = new URL(req.url, baseUrl);
@@ -172,13 +189,21 @@ const server = createServer(async (req, res) => {
 
   // A response with `for` answers only a request to that path: for cases whose requests run at the same time
   const next = state.queue.findIndex((item) => item.for === undefined || item.for === rawPath.split('?')[0]);
-  const r = next < 0 ? undefined : state.queue.splice(next, 1)[0];
+  let r = next < 0 ? undefined : state.queue.splice(next, 1)[0];
   if (!r) {
     return sendJson(res, 500, { error: { type: 'server', code: 'mock_unexpected_request', message: `No scripted response for ${req.method} ${rawPath}`, param: null, request_id: 'req_mock' } });
   }
   if (r.action === 'reset') {
     req.socket.destroy();
     return undefined;
+  }
+  if (r.action === 'start') {
+    const answer = startAnswer(rawPath.split('?')[0], body.toString('utf8'));
+    if (r.lost) {
+      req.socket.destroy();
+      return undefined;
+    }
+    r = answer;
   }
   const respond = () => {
     if (res.destroyed || res.writableEnded) return;

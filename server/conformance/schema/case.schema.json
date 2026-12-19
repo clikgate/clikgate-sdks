@@ -59,7 +59,8 @@
         "body_text": { "type": "string" },
         "body_base64": { "type": "string" },
         "delay_ms": { "type": "integer" },
-        "action": { "enum": ["reset"] },
+        "action": { "enum": ["reset", "start"] },
+        "lost": { "type": "boolean", "description": "With action start: the start counts, and its answer never arrives." },
         "for": { "type": "string", "description": "Answers only a request to this path (requests that run at the same time)." }
       }
     },
@@ -95,7 +96,7 @@
             "push.get_sending_status", "push.update_sending", "push.set_apns_credentials", "push.set_fcm_credentials", "push.list_credentials",
             "push.delete_credentials", "push.test_credentials", "flows.push_results",
             "messages.fill", "messages.set_variables", "messages.declare", "messages.opt_out", "messages.opt_in", "messages.report_opt_outs",
-            "messages.get_opt_outs", "messages.report_delivery", "messages.start", "messages.result", "messages.poll", "messages.webhook"
+            "messages.get_opt_outs", "messages.report_delivery", "messages.start", "messages.result", "messages.poll", "messages.webhook", "new_process"
           ]
         },
         "args": { "type": "object" },
@@ -132,7 +133,9 @@
         "json_subset": {},
         "no_body": { "type": "boolean" },
         "idempotency_key_same_as": { "type": "integer" },
-        "idempotency_key_differs_from": { "type": "integer" }
+        "idempotency_key_differs_from": { "type": "integer" },
+        "attempt_id_same_as": { "type": "integer" },
+        "attempt_id_differs_from": { "type": "integer" }
       }
     }
   }

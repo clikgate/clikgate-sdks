@@ -4139,7 +4139,10 @@
             "method": "POST",
             "path": "/v1/send-requests/srq_01JCK8Z9V7Q4M2N6P8R0S2T4SR/start",
             "json": {
-              "lease_id": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"
+              "lease_id": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+              "attempt_id": {
+                "$regex": "^[0-9a-f]{32}$"
+              }
             }
           },
           {
@@ -4159,6 +4162,113 @@
               "lease_id": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
               "status": "accepted"
             }
+          }
+        ]
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "messages.start.attempt_id",
+      "description": "start by hand takes an attempt_id; without one it makes another for each call, which Clikgate refuses for a lease that is started",
+      "responses": [
+        {
+          "action": "start"
+        },
+        {
+          "action": "start"
+        },
+        {
+          "action": "start"
+        }
+      ],
+      "steps": [
+        {
+          "call": "messages.start",
+          "args": {
+            "id": "srq_01JCK8Z9V7Q4M2N6P8R0S2T4SR",
+            "lease_id": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+            "attempt_id": "c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3"
+          },
+          "expect": {
+            "result": {
+              "id": "srq_01JCK8Z9V7Q4M2N6P8R0S2T4SR",
+              "status": "started"
+            }
+          }
+        },
+        {
+          "call": "messages.start",
+          "args": {
+            "id": "srq_01JCK8Z9V7Q4M2N6P8R0S2T4SR",
+            "lease_id": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+            "attempt_id": "c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3"
+          },
+          "expect": {
+            "result": {
+              "id": "srq_01JCK8Z9V7Q4M2N6P8R0S2T4SR",
+              "status": "started"
+            }
+          }
+        },
+        {
+          "call": "messages.start",
+          "args": {
+            "id": "srq_01JCK8Z9V7Q4M2N6P8R0S2T4SR",
+            "lease_id": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"
+          },
+          "expect": {
+            "error": {
+              "class": "ConflictError",
+              "code": "already_started",
+              "http_status": 409
+            }
+          }
+        },
+        {
+          "call": "messages.start",
+          "args": {
+            "id": "srq_01JCK8Z9V7Q4M2N6P8R0S2T4SR",
+            "lease_id": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+            "attempt_id": "C3C3C3C3C3C3C3C3C3C3C3C3C3C3C3C3"
+          },
+          "expect": {
+            "error": {
+              "class": "InvalidRequestError",
+              "code": "invalid_argument",
+              "param": "attempt_id",
+              "http_status": null
+            }
+          }
+        }
+      ],
+      "expect": {
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/v1/send-requests/srq_01JCK8Z9V7Q4M2N6P8R0S2T4SR/start",
+            "json": {
+              "lease_id": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+              "attempt_id": "c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3"
+            }
+          },
+          {
+            "method": "POST",
+            "path": "/v1/send-requests/srq_01JCK8Z9V7Q4M2N6P8R0S2T4SR/start",
+            "json": {
+              "lease_id": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+              "attempt_id": "c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3"
+            }
+          },
+          {
+            "method": "POST",
+            "path": "/v1/send-requests/srq_01JCK8Z9V7Q4M2N6P8R0S2T4SR/start",
+            "json": {
+              "lease_id": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+              "attempt_id": {
+                "$regex": "^[0-9a-f]{32}$"
+              }
+            },
+            "attempt_id_differs_from": 0
           }
         ]
       },
@@ -5570,7 +5680,10 @@
             "method": "POST",
             "path": "/v1/send-requests/srq_01JCK8Z9V7Q4M2N6P8R0S2T4SR/start",
             "json": {
-              "lease_id": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"
+              "lease_id": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+              "attempt_id": {
+                "$regex": "^[0-9a-f]{32}$"
+              }
             }
           },
           {
@@ -5796,7 +5909,10 @@
             "method": "POST",
             "path": "/v1/send-requests/srq_01JCK8Z9V7Q4M2N6P8R0S2T4SR/start",
             "json": {
-              "lease_id": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"
+              "lease_id": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+              "attempt_id": {
+                "$regex": "^[0-9a-f]{32}$"
+              }
             }
           },
           {
@@ -5992,7 +6108,10 @@
             "method": "POST",
             "path": "/v1/send-requests/srq_01JCK8Z9V7Q4M2N6P8R0S2T4SR/start",
             "json": {
-              "lease_id": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"
+              "lease_id": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+              "attempt_id": {
+                "$regex": "^[0-9a-f]{32}$"
+              }
             }
           },
           {
@@ -6193,7 +6312,10 @@
             "method": "POST",
             "path": "/v1/send-requests/srq_01JCK8Z9V7Q4M2N6P8R0S2T4SR/start",
             "json": {
-              "lease_id": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"
+              "lease_id": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+              "attempt_id": {
+                "$regex": "^[0-9a-f]{32}$"
+              }
             }
           },
           {
@@ -6420,7 +6542,10 @@
             "method": "POST",
             "path": "/v1/send-requests/srq_01JCK8Z9V7Q4M2N6P8R0S2T4SR/start",
             "json": {
-              "lease_id": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"
+              "lease_id": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+              "attempt_id": {
+                "$regex": "^[0-9a-f]{32}$"
+              }
             }
           },
           {
@@ -6610,7 +6735,10 @@
             "method": "POST",
             "path": "/v1/send-requests/srq_01JCK8Z9V7Q4M2N6P8R0S2T4SR/start",
             "json": {
-              "lease_id": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"
+              "lease_id": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+              "attempt_id": {
+                "$regex": "^[0-9a-f]{32}$"
+              }
             }
           },
           {
@@ -7528,7 +7656,10 @@
             "method": "POST",
             "path": "/v1/send-requests/srq_01JCK8Z9V7Q4M2N6P8R0S2T4SR/start",
             "json": {
-              "lease_id": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"
+              "lease_id": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+              "attempt_id": {
+                "$regex": "^[0-9a-f]{32}$"
+              }
             }
           },
           {
@@ -8451,7 +8582,10 @@
             "method": "POST",
             "path": "/v1/send-requests/srq_01JCK8Z9V7Q4M2N6P8R0S2T4SR/start",
             "json": {
-              "lease_id": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"
+              "lease_id": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+              "attempt_id": {
+                "$regex": "^[0-9a-f]{32}$"
+              }
             }
           }
         ],
@@ -8638,7 +8772,10 @@
             "method": "POST",
             "path": "/v1/send-requests/srq_01JCK8Z9V7Q4M2N6P8R0S2T4SR/start",
             "json": {
-              "lease_id": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"
+              "lease_id": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+              "attempt_id": {
+                "$regex": "^[0-9a-f]{32}$"
+              }
             }
           }
         ],
@@ -8658,7 +8795,7 @@
     },
     {
       "id": "messages.poll.start_tried_again",
-      "description": "A start that got no answer is called again with the same lease, and the message is sent once",
+      "description": "A start whose answer was lost is called again with the same lease and attempt_id: Clikgate says yes again, and the message is sent once",
       "responses": [
         {
           "status": 200,
@@ -8731,17 +8868,11 @@
           }
         },
         {
-          "action": "reset"
+          "action": "start",
+          "lost": true
         },
         {
-          "status": 200,
-          "json": {
-            "id": "srq_01JCK8Z9V7Q4M2N6P8R0S2T4SR",
-            "status": "started"
-          },
-          "headers": {
-            "x-request-id": "req_ok"
-          }
+          "action": "start"
         },
         {
           "status": 200,
@@ -8856,15 +8987,22 @@
             "method": "POST",
             "path": "/v1/send-requests/srq_01JCK8Z9V7Q4M2N6P8R0S2T4SR/start",
             "json": {
-              "lease_id": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"
+              "lease_id": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+              "attempt_id": {
+                "$regex": "^[0-9a-f]{32}$"
+              }
             }
           },
           {
             "method": "POST",
             "path": "/v1/send-requests/srq_01JCK8Z9V7Q4M2N6P8R0S2T4SR/start",
             "json": {
-              "lease_id": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"
-            }
+              "lease_id": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+              "attempt_id": {
+                "$regex": "^[0-9a-f]{32}$"
+              }
+            },
+            "attempt_id_same_as": 2
           },
           {
             "method": "POST",
@@ -9089,15 +9227,22 @@
             "method": "POST",
             "path": "/v1/send-requests/srq_01JCK8Z9V7Q4M2N6P8R0S2T4SR/start",
             "json": {
-              "lease_id": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"
+              "lease_id": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+              "attempt_id": {
+                "$regex": "^[0-9a-f]{32}$"
+              }
             }
           },
           {
             "method": "POST",
             "path": "/v1/send-requests/srq_01JCK8Z9V7Q4M2N6P8R0S2T4SR/start",
             "json": {
-              "lease_id": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"
-            }
+              "lease_id": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+              "attempt_id": {
+                "$regex": "^[0-9a-f]{32}$"
+              }
+            },
+            "attempt_id_same_as": 2
           },
           {
             "method": "POST",
@@ -9330,7 +9475,10 @@
             "method": "POST",
             "path": "/v1/send-requests/srq_01JCK8Z9V7Q4M2N6P8R0S2T4SR/start",
             "json": {
-              "lease_id": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"
+              "lease_id": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+              "attempt_id": {
+                "$regex": "^[0-9a-f]{32}$"
+              }
             }
           },
           {
@@ -9562,7 +9710,10 @@
             "method": "POST",
             "path": "/v1/send-requests/srq_01JCK8Z9V7Q4M2N6P8R0S2T4SR/start",
             "json": {
-              "lease_id": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"
+              "lease_id": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+              "attempt_id": {
+                "$regex": "^[0-9a-f]{32}$"
+              }
             }
           },
           {
@@ -9793,7 +9944,10 @@
             "method": "POST",
             "path": "/v1/send-requests/srq_01JCK8Z9V7Q4M2N6P8R0S2T4SR/start",
             "json": {
-              "lease_id": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"
+              "lease_id": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+              "attempt_id": {
+                "$regex": "^[0-9a-f]{32}$"
+              }
             }
           },
           {
@@ -10023,7 +10177,10 @@
             "method": "POST",
             "path": "/v1/send-requests/srq_01JCK8Z9V7Q4M2N6P8R0S2T4SR/start",
             "json": {
-              "lease_id": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"
+              "lease_id": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+              "attempt_id": {
+                "$regex": "^[0-9a-f]{32}$"
+              }
             }
           },
           {
@@ -10252,7 +10409,10 @@
             "method": "POST",
             "path": "/v1/send-requests/srq_01JCK8Z9V7Q4M2N6P8R0S2T4SR/start",
             "json": {
-              "lease_id": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"
+              "lease_id": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+              "attempt_id": {
+                "$regex": "^[0-9a-f]{32}$"
+              }
             }
           },
           {
@@ -10481,7 +10641,10 @@
             "method": "POST",
             "path": "/v1/send-requests/srq_01JCK8Z9V7Q4M2N6P8R0S2T4SR/start",
             "json": {
-              "lease_id": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"
+              "lease_id": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+              "attempt_id": {
+                "$regex": "^[0-9a-f]{32}$"
+              }
             }
           },
           {
@@ -12047,14 +12210,20 @@
             "method": "POST",
             "path": "/v1/send-requests/srq_01JCK8Z9V7Q4M2N6P8R0S2T4SR/start",
             "json": {
-              "lease_id": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"
+              "lease_id": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+              "attempt_id": {
+                "$regex": "^[0-9a-f]{32}$"
+              }
             }
           },
           {
             "method": "POST",
             "path": "/v1/send-requests/srq_01JCK8Z9V7Q4M2N6P8R0S2T4SS/start",
             "json": {
-              "lease_id": "b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2"
+              "lease_id": "b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2",
+              "attempt_id": {
+                "$regex": "^[0-9a-f]{32}$"
+              }
             }
           },
           {
@@ -12426,7 +12595,10 @@
             "method": "POST",
             "path": "/v1/send-requests/srq_01JCK8Z9V7Q4M2N6P8R0S2T4SR/start",
             "json": {
-              "lease_id": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"
+              "lease_id": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+              "attempt_id": {
+                "$regex": "^[0-9a-f]{32}$"
+              }
             }
           },
           {
@@ -12471,7 +12643,10 @@
             "method": "POST",
             "path": "/v1/send-requests/srq_01JCK8Z9V7Q4M2N6P8R0S2T4SS/start",
             "json": {
-              "lease_id": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"
+              "lease_id": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+              "attempt_id": {
+                "$regex": "^[0-9a-f]{32}$"
+              }
             }
           },
           {
@@ -12502,8 +12677,12 @@
             "method": "POST",
             "path": "/v1/send-requests/srq_01JCK8Z9V7Q4M2N6P8R0S2T4SS/start",
             "json": {
-              "lease_id": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"
-            }
+              "lease_id": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+              "attempt_id": {
+                "$regex": "^[0-9a-f]{32}$"
+              }
+            },
+            "attempt_id_differs_from": 6
           },
           {
             "method": "POST",
@@ -12605,7 +12784,10 @@
             "method": "POST",
             "path": "/v1/send-requests/srq_01JCK8Z9V7Q4M2N6P8R0S2T4SR/start",
             "json": {
-              "lease_id": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"
+              "lease_id": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+              "attempt_id": {
+                "$regex": "^[0-9a-f]{32}$"
+              }
             }
           }
         ],
@@ -12715,7 +12897,10 @@
             "method": "POST",
             "path": "/v1/send-requests/srq_01JCK8Z9V7Q4M2N6P8R0S2T4SR/start",
             "json": {
-              "lease_id": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"
+              "lease_id": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+              "attempt_id": {
+                "$regex": "^[0-9a-f]{32}$"
+              }
             }
           }
         ],
@@ -12831,7 +13016,10 @@
             "method": "POST",
             "path": "/v1/send-requests/srq_01JCK8Z9V7Q4M2N6P8R0S2T4SR/start",
             "json": {
-              "lease_id": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"
+              "lease_id": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+              "attempt_id": {
+                "$regex": "^[0-9a-f]{32}$"
+              }
             }
           }
         ],
@@ -12984,7 +13172,10 @@
             "method": "POST",
             "path": "/v1/send-requests/srq_01JCK8Z9V7Q4M2N6P8R0S2T4SR/start",
             "json": {
-              "lease_id": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"
+              "lease_id": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+              "attempt_id": {
+                "$regex": "^[0-9a-f]{32}$"
+              }
             }
           }
         ],
@@ -13078,7 +13269,10 @@
             "method": "POST",
             "path": "/v1/send-requests/srq_01JCK8Z9V7Q4M2N6P8R0S2T4SR/start",
             "json": {
-              "lease_id": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"
+              "lease_id": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+              "attempt_id": {
+                "$regex": "^[0-9a-f]{32}$"
+              }
             }
           }
         ],
@@ -13099,17 +13293,10 @@
     },
     {
       "id": "messages.webhook.repeated_delivery",
-      "description": "The same delivery twice: start would answer 200 again for the same lease, but the message is sent once",
+      "description": "The same delivery twice to one process: the second is stopped before start",
       "responses": [
         {
-          "status": 200,
-          "json": {
-            "id": "srq_01JCK8Z9V7Q4M2N6P8R0S2T4SR",
-            "status": "started"
-          },
-          "headers": {
-            "x-request-id": "req_ok"
-          }
+          "action": "start"
         }
       ],
       "steps": [
@@ -13187,9 +13374,222 @@
             "method": "POST",
             "path": "/v1/send-requests/srq_01JCK8Z9V7Q4M2N6P8R0S2T4SR/start",
             "json": {
-              "lease_id": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"
+              "lease_id": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+              "attempt_id": {
+                "$regex": "^[0-9a-f]{32}$"
+              }
             }
           }
+        ]
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "messages.webhook.two_processes",
+      "description": "The same delivery to two processes: each makes its own attempt_id, so Clikgate refuses the second start and the message is sent once",
+      "responses": [
+        {
+          "action": "start"
+        },
+        {
+          "action": "start"
+        }
+      ],
+      "steps": [
+        {
+          "call": "messages.webhook",
+          "args": {
+            "channels": [
+              "email"
+            ],
+            "values": {
+              "return": {
+                "first_name": "Ada <b>",
+                "unsubscribe_url": "https://shop.example/stop?u=8841&c=email"
+              }
+            },
+            "contact": {
+              "return": "ada@shop.example"
+            },
+            "headers": {
+              "Clikgate-Signature": "t=1793016000,v1=e3bdf7d7e92cc6fa8a4c27acb8af03e358d28591090734b82c9a072e9e5b38dd"
+            },
+            "raw_body": "{\"id\":\"evt_01JCK8Z9V7Q4M2N6P8R0S2T4EV\",\"object\":\"event\",\"type\":\"send_request.created\",\"api_version\":\"2026-10-01\",\"created_at\":\"2026-10-26T12:00:00Z\",\"organization_id\":\"org_01JCK8Z9V7Q4M2N6P8R0S2T4OR\",\"livemode\":false,\"data\":{\"object\":{\"object\":\"send_request\",\"id\":\"srq_01JCK8Z9V7Q4M2N6P8R0S2T4SR\",\"protocol\":1,\"livemode\":false,\"channel\":\"email\",\"customer_id\":\"user_8841\",\"flow_id\":\"flw_01JCK8Z9V7Q4M2N6P8R0S2T4FL\",\"step_id\":\"stp_email_1\",\"purpose\":\"marketing\",\"created_at\":\"2026-10-26T11:59:00Z\",\"expires_at\":\"2026-10-27T11:59:00Z\",\"variable_style\":\"{{ }}\",\"variables\":[{\"name\":\"first_name\",\"source\":\"server\",\"kind\":\"text\",\"fallback\":\"there\"},{\"name\":\"coupon_code\",\"source\":\"clikgate\",\"kind\":\"text\",\"fallback\":null,\"value\":\"SAVE10\"},{\"name\":\"unsubscribe_url\",\"source\":\"server\",\"kind\":\"link\",\"fallback\":null}],\"email\":{\"subject\":\"A gift for {{first_name}}\",\"from_name\":null,\"html\":\"<p>Hi {{first_name}}, use {{coupon_code}}. <a href=\\\"{{unsubscribe_url}}\\\">Stop</a></p>\",\"text\":\"Hi {{first_name}}, use {{coupon_code}}. Stop: {{unsubscribe_url}}\",\"provider_template_id\":null},\"lease_id\":\"a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1\"},\"previous_attributes\":null}}",
+            "secret": "whsec_test_5f2bc1d0a9e84f7b"
+          },
+          "expect": {
+            "result": {
+              "status": 200,
+              "body": {
+                "status": "accepted"
+              },
+              "sent": {
+                "$len": 1
+              },
+              "values_calls": {
+                "$len": 1
+              }
+            }
+          }
+        },
+        {
+          "call": "new_process"
+        },
+        {
+          "call": "messages.webhook",
+          "args": {
+            "channels": [
+              "email"
+            ],
+            "values": {
+              "return": {
+                "first_name": "Ada <b>",
+                "unsubscribe_url": "https://shop.example/stop?u=8841&c=email"
+              }
+            },
+            "contact": {
+              "return": "ada@shop.example"
+            },
+            "headers": {
+              "Clikgate-Signature": "t=1793016000,v1=e3bdf7d7e92cc6fa8a4c27acb8af03e358d28591090734b82c9a072e9e5b38dd"
+            },
+            "raw_body": "{\"id\":\"evt_01JCK8Z9V7Q4M2N6P8R0S2T4EV\",\"object\":\"event\",\"type\":\"send_request.created\",\"api_version\":\"2026-10-01\",\"created_at\":\"2026-10-26T12:00:00Z\",\"organization_id\":\"org_01JCK8Z9V7Q4M2N6P8R0S2T4OR\",\"livemode\":false,\"data\":{\"object\":{\"object\":\"send_request\",\"id\":\"srq_01JCK8Z9V7Q4M2N6P8R0S2T4SR\",\"protocol\":1,\"livemode\":false,\"channel\":\"email\",\"customer_id\":\"user_8841\",\"flow_id\":\"flw_01JCK8Z9V7Q4M2N6P8R0S2T4FL\",\"step_id\":\"stp_email_1\",\"purpose\":\"marketing\",\"created_at\":\"2026-10-26T11:59:00Z\",\"expires_at\":\"2026-10-27T11:59:00Z\",\"variable_style\":\"{{ }}\",\"variables\":[{\"name\":\"first_name\",\"source\":\"server\",\"kind\":\"text\",\"fallback\":\"there\"},{\"name\":\"coupon_code\",\"source\":\"clikgate\",\"kind\":\"text\",\"fallback\":null,\"value\":\"SAVE10\"},{\"name\":\"unsubscribe_url\",\"source\":\"server\",\"kind\":\"link\",\"fallback\":null}],\"email\":{\"subject\":\"A gift for {{first_name}}\",\"from_name\":null,\"html\":\"<p>Hi {{first_name}}, use {{coupon_code}}. <a href=\\\"{{unsubscribe_url}}\\\">Stop</a></p>\",\"text\":\"Hi {{first_name}}, use {{coupon_code}}. Stop: {{unsubscribe_url}}\",\"provider_template_id\":null},\"lease_id\":\"a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1\"},\"previous_attributes\":null}}",
+            "secret": "whsec_test_5f2bc1d0a9e84f7b"
+          },
+          "expect": {
+            "result": {
+              "status": 202,
+              "body": null,
+              "sent": [],
+              "values_calls": [
+                {
+                  "customer_id": "user_8841",
+                  "needed": [
+                    "first_name",
+                    "unsubscribe_url"
+                  ],
+                  "channel": "email"
+                }
+              ]
+            },
+            "exact": true
+          }
+        }
+      ],
+      "expect": {
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/v1/send-requests/srq_01JCK8Z9V7Q4M2N6P8R0S2T4SR/start",
+            "json": {
+              "lease_id": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+              "attempt_id": {
+                "$regex": "^[0-9a-f]{32}$"
+              }
+            }
+          },
+          {
+            "method": "POST",
+            "path": "/v1/send-requests/srq_01JCK8Z9V7Q4M2N6P8R0S2T4SR/start",
+            "json": {
+              "lease_id": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+              "attempt_id": {
+                "$regex": "^[0-9a-f]{32}$"
+              }
+            },
+            "attempt_id_differs_from": 0
+          }
+        ],
+        "warnings": [],
+        "logs_exclude": [
+          "user_8841",
+          "ada@shop.example",
+          "Ada",
+          "https://shop.example/stop?u=8841&c=email",
+          "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+          "SAVE10",
+          "+2348030000000",
+          "secret detail"
+        ]
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "messages.webhook.start_answer_lost",
+      "description": "On the webhook route too, a start whose answer was lost is called again with the same attempt_id, and the message is sent once",
+      "responses": [
+        {
+          "action": "start",
+          "lost": true
+        },
+        {
+          "action": "start"
+        }
+      ],
+      "steps": [
+        {
+          "call": "messages.webhook",
+          "args": {
+            "channels": [
+              "email"
+            ],
+            "values": {
+              "return": {
+                "first_name": "Ada <b>",
+                "unsubscribe_url": "https://shop.example/stop?u=8841&c=email"
+              }
+            },
+            "contact": {
+              "return": "ada@shop.example"
+            },
+            "headers": {
+              "Clikgate-Signature": "t=1793016000,v1=e3bdf7d7e92cc6fa8a4c27acb8af03e358d28591090734b82c9a072e9e5b38dd"
+            },
+            "raw_body": "{\"id\":\"evt_01JCK8Z9V7Q4M2N6P8R0S2T4EV\",\"object\":\"event\",\"type\":\"send_request.created\",\"api_version\":\"2026-10-01\",\"created_at\":\"2026-10-26T12:00:00Z\",\"organization_id\":\"org_01JCK8Z9V7Q4M2N6P8R0S2T4OR\",\"livemode\":false,\"data\":{\"object\":{\"object\":\"send_request\",\"id\":\"srq_01JCK8Z9V7Q4M2N6P8R0S2T4SR\",\"protocol\":1,\"livemode\":false,\"channel\":\"email\",\"customer_id\":\"user_8841\",\"flow_id\":\"flw_01JCK8Z9V7Q4M2N6P8R0S2T4FL\",\"step_id\":\"stp_email_1\",\"purpose\":\"marketing\",\"created_at\":\"2026-10-26T11:59:00Z\",\"expires_at\":\"2026-10-27T11:59:00Z\",\"variable_style\":\"{{ }}\",\"variables\":[{\"name\":\"first_name\",\"source\":\"server\",\"kind\":\"text\",\"fallback\":\"there\"},{\"name\":\"coupon_code\",\"source\":\"clikgate\",\"kind\":\"text\",\"fallback\":null,\"value\":\"SAVE10\"},{\"name\":\"unsubscribe_url\",\"source\":\"server\",\"kind\":\"link\",\"fallback\":null}],\"email\":{\"subject\":\"A gift for {{first_name}}\",\"from_name\":null,\"html\":\"<p>Hi {{first_name}}, use {{coupon_code}}. <a href=\\\"{{unsubscribe_url}}\\\">Stop</a></p>\",\"text\":\"Hi {{first_name}}, use {{coupon_code}}. Stop: {{unsubscribe_url}}\",\"provider_template_id\":null},\"lease_id\":\"a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1\"},\"previous_attributes\":null}}",
+            "secret": "whsec_test_5f2bc1d0a9e84f7b"
+          },
+          "expect": {
+            "result": {
+              "status": 200,
+              "body": {
+                "status": "accepted"
+              },
+              "sent": {
+                "$len": 1
+              },
+              "values_calls": {
+                "$len": 1
+              }
+            }
+          }
+        }
+      ],
+      "expect": {
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/v1/send-requests/srq_01JCK8Z9V7Q4M2N6P8R0S2T4SR/start",
+            "json": {
+              "lease_id": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+              "attempt_id": {
+                "$regex": "^[0-9a-f]{32}$"
+              }
+            }
+          },
+          {
+            "method": "POST",
+            "path": "/v1/send-requests/srq_01JCK8Z9V7Q4M2N6P8R0S2T4SR/start",
+            "json": {
+              "lease_id": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+              "attempt_id": {
+                "$regex": "^[0-9a-f]{32}$"
+              }
+            },
+            "attempt_id_same_as": 0
+          }
+        ],
+        "sleeps_ms": [
+          250
         ]
       },
       "now_ms": 1793016000000
