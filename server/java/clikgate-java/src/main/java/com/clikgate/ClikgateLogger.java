@@ -24,8 +24,9 @@ public interface ClikgateLogger {
   default void debug(String code, String message) {}
 
   /**
-   * An info-level line. The SDK logs only one: the message signing start-up line ({@code signing_on}), which says
-   * signing is on and which keys (by key ID) and rules are loaded. The default sends it to {@link #warn}, so a logger
+   * An info-level line. The SDK logs two: the message signing start-up line ({@code signing_on}), which says signing is
+   * on and which keys (by key ID) and rules are loaded, and {@code messages_on}, when the connection for messages your
+   * server sends has opened. The default sends it to {@link #warn}, so a logger
    * that only shows warnings still shows it.
    */
   default void info(String code, String message) {

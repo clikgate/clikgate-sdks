@@ -1,6 +1,7 @@
 package com.clikgate.signing;
 
 import java.math.BigDecimal;
+import java.math.BigInteger;
 import java.math.MathContext;
 import java.math.RoundingMode;
 import java.nio.charset.StandardCharsets;
@@ -32,7 +33,12 @@ public final class Json {
 
   /** Reads a JSON text. Throws {@link JsonException}. */
   public static @Nullable Object parse(String text) {
-    Reader reader = new Reader(text);
+    return parse(text, false);
+  }
+
+  /** {@link #parse(String)}; with {@code exactNumbers}, whole numbers and decimals are kept apart, as they were written. */
+  static @Nullable Object parse(String text, boolean exactNumbers) {
+    Reader reader = new Reader(text, exactNumbers);
     reader.space();
     Object value = reader.value(0);
     reader.space();
@@ -163,10 +169,12 @@ public final class Json {
 
   private static final class Reader {
     private final String text;
+    private final boolean exactNumbers;
     private int at;
 
-    Reader(String text) {
+    Reader(String text, boolean exactNumbers) {
       this.text = text;
+      this.exactNumbers = exactNumbers;
     }
 
     void space() {
@@ -267,6 +275,13 @@ public final class Json {
       }
       String literal = text.substring(start, at);
       if (whole && literal.length() <= 18) return Long.parseLong(literal);
+      if (exactNumbers) {
+        try {
+          return whole ? (Object) new BigInteger(literal) : new BigDecimal(literal);
+        } catch (NumberFormatException e) {
+          throw new JsonException("bad number"); // an exponent that no number type holds
+        }
+      }
       double d = Double.parseDouble(literal);
       if (d == Math.rint(d) && Math.abs(d) <= CanonicalJson.MAX_INTEGER && !(d == 0 && literal.startsWith("-"))) return (long) d;
       return d;

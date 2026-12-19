@@ -199,6 +199,7 @@ Other properties:
 - `clikgate.cookie.persist`, `clikgate.cookie.domain`, `clikgate.filter.enabled`, `clikgate.filter.order`;
 - `clikgate.keep-route.enabled` (default false), `clikgate.keep-route.path` (`/cg/keep`), `clikgate.keep-route.secure` (true): the `/cg/keep` route above;
 - `clikgate.signing.key`, `clikgate.signing.backup-key`, `clikgate.signing.test-key`, `clikgate.signing.rules`, `clikgate.signing.request-key`, `clikgate.signing.allowed-ips`, `clikgate.signing.enabled`, and `clikgate.signing.path` for the signing route (see Message signing);
+- `clikgate.messages.variables`, `clikgate.messages.variable-style`, `clikgate.messages.values-timeout`, `clikgate.messages.send-timeout`, `clikgate.messages.concurrency`, `clikgate.messages.connect`, `clikgate.messages.mail.from`, `clikgate.messages.mail.from-name`, and `clikgate.messages.path` with `clikgate.messages.webhook-secret` for the messages route (see Messages your server sends);
 - `clikgate.enabled=false` turns the auto-configuration off.
 
 An `OnError` bean, if you define one, receives background failures. The full example is in `examples/spring-boot`.
@@ -327,6 +328,72 @@ Clikgate signing is on: live key njqwrd5z7c3fhqdz (secret key), backup key j4ifi
 - A set-up that can't work fails at `build()` with a `ConfigurationException` (`signing_key_invalid`, `signing_key_wrong_slot`, `signing_rules_invalid`, `signing_request_key_invalid`, `signing_allowed_ips_invalid`, `signing_approval_not_set_up`, `signing_vault_unavailable`, `signing_unavailable`, …). No message or log line ever contains a key.
 - Keys are Ed25519 or ECDSA P-256. ECDSA works on every Java version; Ed25519 uses the JDK's own provider on Java 15 and later, and on Java 8 to 14 needs Bouncy Castle (`org.bouncycastle:bcprov-jdk18on`) on the classpath. The SDK never adds a dependency for it.
 - The formats, the settings file and the rules are in [`../signing/SPEC.md`](../signing/SPEC.md); this SDK passes every file of [`../conformance/vectors/signing`](../conformance/vectors/signing).
+
+## Messages your server sends
+
+A flow's email and SMS steps ask **your own server** to send, through your own provider. Clikgate says who (your customer ID), what (the content) and when; this SDK fills your variables here, finds the address here, calls your send function and answers with a fixed word. Addresses, phone numbers, names and filled values never go to Clikgate. The API key needs the scope `messages:send`; a test key gets Test messages only.
+
+**Push** can go two ways. Clikgate sends it, with the Apple and Firebase keys you upload (`clikgate.push()`); or your own server does, with a send function for push messages like the ones below. Choose the second when you don't want Clikgate to hold your push keys.
+
+```java
+Messages messages = clikgate.messages();
+
+messages.setVariables(MessageVariable.of("first_name", "The customer's first name"));   // names only, never a value
+
+messages.onValues(request -> {                                 // getCustomerId(), getNeeded(), getChannel()
+  User user = users.find(request.getCustomerId());
+  Map<String, Object> values = new HashMap<>();
+  values.put("first_name", user.getFirstName());
+  values.put("unsubscribe_url", stopLink(user));
+  return values;
+});
+
+messages.onContact(request -> users.find(request.getCustomerId()).getEmail());
+
+messages.onSend(MessageChannel.EMAIL, message -> {
+  EmailContent email = message.getEmail();                     // filled; the values in the HTML are escaped
+  int status = mailer.send(message.getContactText(), email.getSubject(), email.getHtml(), email.getText(), email.getHeaders(), message.getId());
+  if (status == 429) return SendOutcome.retry(SendOutcome.RATE_LIMITED, Duration.ofMinutes(2));
+  return status < 400 ? SendOutcome.accepted() : SendOutcome.failed(SendOutcome.PROVIDER_REJECTED);
+});
+
+messages.connect();                                            // asks Clikgate for messages; no route, no open port
+```
+
+- **`connect()`** runs on daemon threads of your web server or worker, on as many servers as you like: each message goes to one of them. Up to 5 messages are handled at the same time (`concurrency`). It doesn't keep a JVM alive by itself; `clikgate.close()` (10 seconds, or the `Duration` you give) and the JVM's shutdown hook (5 seconds) wait for the messages in hand. `messages.disconnect(timeout)` stops the messages only.
+- **What your send function returns:** `null` or `SendOutcome.accepted()`; `SendOutcome.skipped(CUSTOMER_NOT_FOUND | NO_CONTACT | OPTED_OUT)`; `SendOutcome.failed(PROVIDER_REJECTED | NOT_CONFIGURED | …)`; `SendOutcome.retry(RATE_LIMITED | PROVIDER_UNAVAILABLE, after)`. The codes are constants of `SendOutcome`. **Return `retry` only when it is certain that nothing was sent.** An exception, or taking longer than `sendTimeout`, is `failed` and never sent again: the provider may have taken the message. A provider client that answers `false` doesn't throw: return `SendOutcome.failed(…)` for it yourself.
+- `message` has `getId()` (the same for every try of one message: use it as your provider's idempotency key), `getCustomerId()`, `getContact()` (whatever your contact function returned; `getContactText()` when it is a text), `getFlowId()`, `getStepId()`, `getPurpose()`, `isLivemode()` and the channel's content: `getEmail()` (`getSubject`, `getFromName`, `getHtml`, `getText`, `getProviderTemplateId`, `getTemplateData`, `getHeaders` with `List-Unsubscribe`), `getSms()` (`getText`) or `getPush()` (`getTitle`, `getBody`, `getImageUrl`, `getDeepLink`, `getAppId`). `toString()` shows its ID and channel only.
+- **The contact function** may also return an `Optional`. Null, empty or an empty `Optional` skips the message (`no_contact`); a `SendOutcome` ends it with that.
+- **Values:** texts and whole numbers (write a `BigDecimal` or a date as text yourself). A missing value, one longer than 1,000 characters and one that holds a link (`https://…`, but also a bare `shop.com` or `192.0.2.7`) take the fallback your team wrote; without one the message is skipped. So do values that make a link together, or with the text next to them, and in an email's HTML a value that isn't in the text or in a quoted `alt` or `title` (in a comment, one that could end it). `unsubscribe_url` is an `https` address of your own.
+- **Your functions run on a thread of their own**, so that a slow one can be left behind: `ThreadLocal`s of yours (a security context, the MDC) aren't there. One that passes its time is interrupted, and may still go on: give a provider's client a timeout shorter than `sendTimeout`. While 50 of them hang, no new message is taken.
+
+**Serverless backends** use the webhook route instead. Add a webhook endpoint for `send_request.created` only, and put its secret in `CLIKGATE_WEBHOOK_SECRET` (or give it to `handler(secret)`). Call `messages.declare()` once per deployment. Clikgate waits 10 seconds for the answer.
+
+```java
+servletContext.addServlet("clikgate-messages", new ClikgateMessagesServlet(clikgate)).addMapping("/clikgate/messages");   // clikgate-servlet-jakarta or -javax
+MessagesRoute.Response answer = clikgate.messages().handler().handle(method, headers, rawBody);                           // anything else
+```
+
+If that endpoint gets other events too, verify them yourself and pass these on: `clikgate.messages().handleEvent(event)`. Never give it an event you didn't verify.
+
+**Opt-outs and delivery news:**
+
+```java
+messages.optOut(user.getId(), MessageChannel.EMAIL);                 // your unsubscribe page, a "STOP" text; optIn() undoes it
+MessageOptOutStatus status = messages.getOptOuts(user.getId());      // isEmail(), isSms(), isPush()
+messages.reportOptOuts(Arrays.asList(OptOut.builder().customerId(user.getId()).channel(MessageChannel.SMS).at(stoppedAt).build()));   // up to 500
+messages.reportDelivery(Arrays.asList(DeliveryReport.builder().id(messageId).status(DeliveryReport.DELIVERED).build()));
+```
+
+**`fill()`** is what messages are filled with, for your own use: `messages.fill("<p>Hi {{first_name}}</p>", values, FillFormat.HTML)`. `HTML` escapes the values; `TEXT` and `LINE` (a subject) don't, so never put their result into HTML. It throws `MissingVariablesException` (`getNames()`). `FillOptions.of(format).variables(…).style(…)` sets the variables and their fallbacks.
+
+Options, in `Clikgate.builder().messages(m -> m…)`: `variableStyle` (`"{{ }}"`, `"{ }"`, `"*| |*"` or `"% %"`: how variables are written in what your server gets; default `"{{ }}"`), `valuesTimeout` (2 seconds), `sendTimeout` (60 seconds), `concurrency` (5).
+
+- With [message signing](#message-signing-in-app-messages) on, its rules also look at what is to be sent: content that asks for a PIN, password or OTP, or that leads to a web address that isn't one of your `web.domains` or `web.link_domains` (or a Clikgate link), is not sent (`content_refused`, `link_not_allowed`).
+- A webhook delivery that comes twice, to one server or to two, is one message: Clikgate lets one attempt start it.
+- The SDK never logs customer IDs, contacts, values or content, and it logs an error of your functions by its class name only.
+- With Spring Boot, your functions are beans and `JavaMailSender` can send the emails: see [the starter](https://github.com/clikgate/clikgate-sdks/blob/main/server/java-spring-boot-starter/README.md#messages-your-server-sends).
+- Examples: [your own send function](https://github.com/clikgate/clikgate-sdks/blob/main/server/java/examples/messages/src/main/java/com/example/clikgate/OwnSendFunction.java) and [SMTP](https://github.com/clikgate/clikgate-sdks/blob/main/server/java/examples/messages/src/main/java/com/example/clikgate/SmtpSender.java), with an unsubscribe page.
 
 ## Private mode
 
@@ -788,7 +855,8 @@ Every exception is unchecked and extends `com.clikgate.exception.ClikgateExcepti
 - `NotFoundException`, `ConflictException`, `LinkLockedException`, `IdempotencyException`;
 - `RateLimitException` (`getRetryAfter()`), `ServerException`;
 - `ClikgateNetworkException`, `ClikgateTimeoutException`;
-- `SignatureVerificationException`.
+- `SignatureVerificationException`;
+- `MissingVariablesException` (`getNames()`), only from `messages().fill(…)`.
 
 Network errors, timeouts and HTTP 429, 500, 502, 503 and 504 are retried up to `maxRetries` (3) with full-jitter backoff, honouring `Retry-After`. Each call sends a random `Idempotency-Key`, reused across its retries; the API ignores a second goal event with the same goal and reference, so a retry never double counts.
 

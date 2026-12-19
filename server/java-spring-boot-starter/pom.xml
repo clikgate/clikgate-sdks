@@ -11,7 +11,7 @@
 
   <artifactId>clikgate-spring-boot-starter</artifactId>
   <name>Clikgate Spring Boot starter</name>
-  <description>Spring Boot 4 auto-configuration for the Clikgate Java SDK: a Clikgate bean from clikgate.* properties, the click-ID servlet filter, @ClikgateClickId, ClikgateContext and message signing (clikgate.signing.*).</description>
+  <description>Spring Boot 4 auto-configuration for the Clikgate Java SDK: a Clikgate bean from clikgate.* properties, the click-ID servlet filter, @ClikgateClickId, ClikgateContext, message signing (clikgate.signing.*) and the messages of your flows (clikgate.messages.*).</description>
   <url>https://clikgate.com/docs/sdks/java#spring-boot</url>
 
   <properties>
@@ -63,6 +63,17 @@
       <artifactId>jakarta.servlet-api</artifactId>
       <scope>provided</scope>
     </dependency>
+    <!-- optional: only used to send a flow's emails with the application's own JavaMailSender (clikgate.messages.mail.from) -->
+    <dependency>
+      <groupId>org.springframework</groupId>
+      <artifactId>spring-context-support</artifactId>
+      <optional>true</optional>
+    </dependency>
+    <dependency>
+      <groupId>jakarta.mail</groupId>
+      <artifactId>jakarta.mail-api</artifactId>
+      <optional>true</optional>
+    </dependency>
     <!-- optional: with Spring Boot Actuator, the message signing status appears in /actuator/info -->
     <dependency>
       <groupId>org.springframework.boot</groupId>
@@ -87,6 +98,11 @@
     <dependency>
       <groupId>org.springframework.boot</groupId>
       <artifactId>spring-boot-starter-test</artifactId>
+      <scope>test</scope>
+    </dependency>
+    <dependency>
+      <groupId>org.eclipse.angus</groupId>
+      <artifactId>angus-mail</artifactId>
       <scope>test</scope>
     </dependency>
   </dependencies>

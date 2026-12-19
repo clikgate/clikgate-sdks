@@ -12,10 +12,13 @@ import com.clikgate.internal.ErrorMapper;
 import com.clikgate.internal.Guard;
 import com.clikgate.internal.Requester;
 import com.clikgate.internal.UserAgent;
+import com.clikgate.messages.Messages;
+import com.clikgate.messages.MessagesOptions;
 import com.clikgate.model.PersonIdentified;
 import com.clikgate.model.ServerSdkConfig;
 import com.clikgate.model.WebhookEvent;
 import com.clikgate.signing.ClikgateSigning;
+import com.clikgate.signing.ContentChecks;
 import com.clikgate.signing.SigningOptions;
 import java.net.URI;
 import java.time.Duration;
@@ -82,6 +85,7 @@ public final class Clikgate implements AutoCloseable {
   private final @Nullable String identitySecret;
   private final @Nullable Map<String, String> identitySecrets;
   private final ClikgateSigning signing;
+  private final Messages messages;
   private volatile boolean closed;
 
   private Clikgate(Builder b) {
@@ -152,6 +156,9 @@ public final class Clikgate implements AutoCloseable {
     ClikgateLogger logger = b.logger != null ? b.logger : ClikgateLogger.standard();
     this.core = new Core(requester, logger, b.privateMode, b.onError);
     Core forConfig = this.core;
+    MessagesOptions messagesOptions = b.messages;
+    // It names this client, not its parts: a client that takes messages in is kept until it is closed
+    this.messages = new Messages(messagesOptions, core, mode.equals("live"), () -> ContentChecks.of(Clikgate.this.signing));
     Clock clockForSigning = b.clock;
     // Message signing: on by itself when signing keys are set (configuration errors are thrown here)
     this.signing =
@@ -379,6 +386,19 @@ public final class Clikgate implements AutoCloseable {
     return signing;
   }
 
+  /**
+   * Messages your own server sends for a flow: a flow's email, SMS or push step asks this server to send, with your
+   * provider and your customers' addresses, which never leave it. Give it your functions and call {@code connect()}, or
+   * mount {@code handler()}.
+   *
+   * <pre>{@code
+   * clikgate.messages().onSend(MessageChannel.EMAIL, message -> mailer.send(message)).connect();
+   * }</pre>
+   */
+  public Messages messages() {
+    return messages;
+  }
+
   /** Every API-key operation, generated from openapi.json ("advanced"). */
   public ApiClient api() {
     return api;
@@ -568,26 +588,44 @@ public final class Clikgate implements AutoCloseable {
     }
   }
 
-  /** Flush, stop the sender thread and close connections. Later {@code goal()} calls go to {@code onError} ({@code client_closed}). */
+  /**
+   * Stop asking for signing requests and messages, wait for the messages in hand, flush, stop the sender thread and close
+   * connections. Later {@code goal()} calls go to {@code onError} ({@code client_closed}).
+   */
   @Override
   public void close() {
     close(Duration.ofSeconds(10));
   }
 
-  /** {@link #close()} with a flush timeout; returns whether the flush finished in time. */
+  /**
+   * {@link #close()} with a timeout for all of it; returns whether everything was sent and every message in hand answered
+   * in time.
+   */
   public boolean close(Duration timeout) {
     if (closed) {
       return flush(timeout);
     }
+    long until = System.nanoTime() + Math.max(0, timeout.toNanos());
+    signing.close();
+    messages.stop();
+    boolean answered = true;
+    if (messages.isBusy()) {
+      // A send function may still record a goal: both are waited for before this client says that it is closed
+      flush(timeout);
+      answered = messages.drain(left(until));
+    }
     closed = true;
     CLIENTS.remove(this);
-    signing.close();
-    boolean done = flush(timeout);
+    boolean done = flush(left(until)) && answered;
     sender.stop();
     if (ownTransport != null) {
       ownTransport.closeIdle();
     }
     return done;
+  }
+
+  private static Duration left(long untilNanos) {
+    return Duration.ofNanos(Math.max(0, untilNanos - System.nanoTime()));
   }
 
   private static void register(Clikgate client) {
@@ -609,9 +647,22 @@ public final class Clikgate implements AutoCloseable {
                       synchronized (CLIENTS) {
                         all = CLIENTS.toArray(new Clikgate[0]);
                       }
+                      long until = System.nanoTime() + SHUTDOWN_FLUSH.toNanos();
+                      for (Clikgate c : all) {
+                        c.messages.stop();
+                      }
                       for (Clikgate c : all) {
                         if (c.sender.busy()) {
                           c.flush(SHUTDOWN_FLUSH);
+                        }
+                      }
+                      for (Clikgate c : all) {
+                        // A message that was sent is also answered, and what its send function recorded is sent
+                        if (c.messages.isBusy()) {
+                          c.messages.drain(left(until));
+                          if (c.sender.busy()) {
+                            c.flush(left(until));
+                          }
                         }
                       }
                     },
@@ -668,6 +719,7 @@ public final class Clikgate implements AutoCloseable {
     private Clock clock = Clock.SYSTEM;
     private DoubleSupplier random = () -> ThreadLocalRandom.current().nextDouble();
     private @Nullable SigningOptions signing;
+    private @Nullable MessagesOptions messages;
 
     private Builder() {}
 
@@ -812,6 +864,27 @@ public final class Clikgate implements AutoCloseable {
     /** {@link #signing(Consumer)} with options made beforehand. */
     public Builder signing(SigningOptions options) {
       this.signing = options;
+      return this;
+    }
+
+    /**
+     * Messages your own server sends ({@code clikgate.messages()}). Nothing is needed; use this to change the variable
+     * style, the time limits or how many are sent at the same time.
+     *
+     * <pre>{@code
+     * Clikgate.builder().messages(m -> m.sendTimeout(Duration.ofSeconds(30)).concurrency(10)).build();
+     * }</pre>
+     */
+    public Builder messages(Consumer<MessagesOptions> configure) {
+      MessagesOptions options = this.messages != null ? this.messages : new MessagesOptions();
+      configure.accept(options);
+      this.messages = options;
+      return this;
+    }
+
+    /** {@link #messages(Consumer)} with options made beforehand. */
+    public Builder messages(MessagesOptions options) {
+      this.messages = options;
       return this;
     }
 

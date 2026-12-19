@@ -22,6 +22,9 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
  * clikgate.identity-secrets.app_shop=${SHOP_IDENTITY_SECRET}  # several apps, by app ID
  * clikgate.signing.rules=./clikgate-signing.yaml                # message signing (on by itself with CLIKGATE_SIGNING_KEY)
  * clikgate.signing.path=/clikgate/sign                         # the signing route, for serverless only (off by default)
+ * clikgate.messages.variables.first_name=The customer's first name
+ * clikgate.messages.mail.from=hello@shop.example               # send a flow's emails with your JavaMailSender
+ * clikgate.messages.path=/clikgate/messages                    # the messages route, for serverless only (off by default)
  * </pre>
  */
 @ConfigurationProperties(prefix = "clikgate")
@@ -59,6 +62,125 @@ public class ClikgateProperties {
   private final Filter filter = new Filter();
   private final KeepRoute keepRoute = new KeepRoute();
   private final Signing signing = new Signing();
+  private final Messages messages = new Messages();
+
+  /**
+   * Messages your server sends for a flow. The functions are beans of yours: {@code SendFunction<EmailMessage>},
+   * {@code SendFunction<SmsMessage>}, {@code SendFunction<PushMessage>}, {@code ValuesFunction} and
+   * {@code ContactFunction}. With a send function, the client connects when the application starts.
+   */
+  public static class Messages {
+    /** The variables your server fills, by name, each with a description for your team. */
+    private Map<String, String> variables = new LinkedHashMap<>();
+    /** How a variable is written in your content, "{{ }}" for example. Default: {{ }}. */
+    private @Nullable String variableStyle;
+    /** How long the ValuesFunction may take (at most 30 s). */
+    private Duration valuesTimeout = Duration.ofSeconds(2);
+    /** How long a SendFunction may take (at most 10 minutes). */
+    private Duration sendTimeout = Duration.ofSeconds(60);
+    /** How many messages are sent at the same time, 1-20. */
+    private int concurrency = 5;
+    /** Whether to connect when the application starts. Default: with a send function, unless clikgate.messages.path is set. */
+    private @Nullable Boolean connect;
+    /** The messages route's path (POST), for backends without a long-lived process. Not registered unless set. */
+    private @Nullable String path;
+    /** For the messages route: the webhook endpoint's secret, or several. Default: CLIKGATE_WEBHOOK_SECRET. */
+    private List<String> webhookSecret = new ArrayList<>();
+
+    private final Mail mail = new Mail();
+
+    /** A flow's emails, sent with the application's own JavaMailSender. */
+    public static class Mail {
+      /** The address they are sent from. Setting it is what turns this on. */
+      private @Nullable String from;
+      /** The sender's name, when a message has none of its own. */
+      private @Nullable String fromName;
+
+      public @Nullable String getFrom() {
+        return from;
+      }
+
+      public void setFrom(@Nullable String from) {
+        this.from = from;
+      }
+
+      public @Nullable String getFromName() {
+        return fromName;
+      }
+
+      public void setFromName(@Nullable String fromName) {
+        this.fromName = fromName;
+      }
+    }
+
+    public Map<String, String> getVariables() {
+      return variables;
+    }
+
+    public void setVariables(Map<String, String> variables) {
+      this.variables = variables;
+    }
+
+    public @Nullable String getVariableStyle() {
+      return variableStyle;
+    }
+
+    public void setVariableStyle(@Nullable String variableStyle) {
+      this.variableStyle = variableStyle;
+    }
+
+    public Duration getValuesTimeout() {
+      return valuesTimeout;
+    }
+
+    public void setValuesTimeout(Duration valuesTimeout) {
+      this.valuesTimeout = valuesTimeout;
+    }
+
+    public Duration getSendTimeout() {
+      return sendTimeout;
+    }
+
+    public void setSendTimeout(Duration sendTimeout) {
+      this.sendTimeout = sendTimeout;
+    }
+
+    public int getConcurrency() {
+      return concurrency;
+    }
+
+    public void setConcurrency(int concurrency) {
+      this.concurrency = concurrency;
+    }
+
+    public @Nullable Boolean getConnect() {
+      return connect;
+    }
+
+    public void setConnect(@Nullable Boolean connect) {
+      this.connect = connect;
+    }
+
+    public @Nullable String getPath() {
+      return path;
+    }
+
+    public void setPath(@Nullable String path) {
+      this.path = path;
+    }
+
+    public List<String> getWebhookSecret() {
+      return webhookSecret;
+    }
+
+    public void setWebhookSecret(List<String> webhookSecret) {
+      this.webhookSecret = webhookSecret;
+    }
+
+    public Mail getMail() {
+      return mail;
+    }
+  }
 
   /**
    * Message signing: your server signs every in-app message before it can be published. On by itself when
@@ -403,5 +525,9 @@ public class ClikgateProperties {
 
   public Signing getSigning() {
     return signing;
+  }
+
+  public Messages getMessages() {
+    return messages;
   }
 }

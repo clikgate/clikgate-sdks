@@ -117,6 +117,9 @@ public final class SocketTransport implements Transport {
       } catch (SocketTimeoutException e) {
         throw e;
       } catch (IOException stale) {
+        if (request.isSingleAttempt()) {
+          throw stale; // it may have arrived: whether it is sent again is for the SDK's retries to say
+        }
         pooled.close(); // the server closed an idle connection: try once on a fresh one
       }
     }

@@ -43,10 +43,11 @@ jobs:
         run: mvn -B -ntp -P release,sbom -Dgpg.skip -DskipTests package
       - name: Release scan (no internal comments, TODO notes, debug code, internal or staff URLs)
         run: node ../scripts/scan-package.mjs clikgate-java/target/*.jar clikgate-servlet-javax/target/*.jar clikgate-servlet-jakarta/target/*.jar ../java-spring-boot-starter/target/*.jar README.md CHANGELOG.md ../java-spring-boot-starter/README.md
-      - name: The Spring Boot example compiles
+      - name: The examples compile
         run: |
           mvn -B -ntp -q install -DskipTests
           mvn -B -ntp -q -f examples/spring-boot/pom.xml compile
+          mvn -B -ntp -q -f examples/messages/pom.xml compile
 
   runtimes:
     name: test on java ${{ matrix.java }} (${{ matrix.os }})

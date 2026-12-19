@@ -149,6 +149,19 @@ public final class TextRules {
     return out.toString();
   }
 
+  /** A text folded, without its marks, and with a space for every code point that still isn't ASCII. */
+  static String onlyAscii(String value) {
+    String folded = fold(value);
+    StringBuilder out = new StringBuilder(folded.length());
+    for (int i = 0; i < folded.length(); ) {
+      int cp = folded.codePointAt(i);
+      if (cp < 0x80) out.append((char) cp);
+      else if (!isMark(cp)) out.append(' ');
+      i += Character.charCount(cp);
+    }
+    return out.toString();
+  }
+
   /** A word with look-alike signs and digits read as letters ({@code p1n}, {@code pln}, {@code p!n} are all {@code pin}). */
   private static String skeleton(String bare) {
     Map<String, String> table = data().skeleton;
@@ -2447,6 +2460,19 @@ public final class TextRules {
     contactsIn(prepared.folded, allow, findings);
     for (String folded : ordersOf(prepared).fromLeft) contactsIn(folded, allow, findings);
     return findings.found;
+  }
+
+  private static final ContactAllowances NOTHING_ALLOWED = new ContactAllowances(Collections.<String>emptyList(), Collections.<String>emptyList());
+
+  /** True when the text as it stands (not the other orders of a right-to-left text) holds a web address. */
+  static boolean holdsWebAddress(String text) {
+    if (text.isEmpty()) return false;
+    Findings findings = new Findings();
+    contactsIn(fold(text), NOTHING_ALLOWED, findings);
+    for (ContactFinding found : findings.found) {
+      if (found.kind.equals("web_address")) return true;
+    }
+    return false;
   }
 
   private static void take(boolean[] taken, int from, int to) {
