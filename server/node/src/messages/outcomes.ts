@@ -45,6 +45,8 @@ export interface WireOutcome {
   status: 'accepted' | 'skipped' | 'failed' | 'retry';
   code?: string;
   retry_after_seconds?: number;
+  /** Of the handling it is the answer of. */
+  attempt_id?: string;
 }
 
 /** @internal */
