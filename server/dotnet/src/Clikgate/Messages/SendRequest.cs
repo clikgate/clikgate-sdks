@@ -63,9 +63,9 @@ internal sealed class SendRequest
 
     private static object? Get(Dictionary<string, object?> map, string key) => map.TryGetValue(key, out var value) ? value : null;
 
-    /// <summary>The ID of a request, however unreadable the rest is.</summary>
+    /// <summary>The ID of a request, however unreadable the rest is. It goes into a path, a log and a provider's fields: anything else than an ID is none.</summary>
     public static string? IdOf(object? value) =>
-        value is Dictionary<string, object?> map && Get(map, "id") is string { Length: > 0 } id && SigningBytes.IsWellFormed(id) ? id : null;
+        value is Dictionary<string, object?> map && Get(map, "id") is string id && MessageText.IsId(id) ? id : null;
 
     private static long? Milliseconds(object? value)
     {

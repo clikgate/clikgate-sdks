@@ -12,8 +12,11 @@ internal static class MessageText
     private static readonly Regex Code = new("^[a-z0-9_]{1,60}\\z", RegexOptions.CultureInvariant);
     private static readonly Regex Class = new("^[A-Za-z0-9_]{1,60}\\z", RegexOptions.CultureInvariant);
 
+    /// <summary>1 to 64 ASCII letters, digits, <c>_</c> and <c>-</c>.</summary>
+    public static bool IsId(string id) => Id.IsMatch(id);
+
     /// <summary>A request's ID as it may be logged: an ID, or nothing.</summary>
-    public static string ShownId(string id) => Id.IsMatch(id) ? id : "(unreadable)";
+    public static string ShownId(string id) => IsId(id) ? id : "(unreadable)";
 
     /// <summary>A code of the API as it may be logged.</summary>
     public static string ShownCode(string? code) => code is not null && Code.IsMatch(code) ? code : "refused";

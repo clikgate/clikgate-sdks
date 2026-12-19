@@ -2889,6 +2889,17 @@ public static class TextRules
         return found;
     }
 
+    /// <summary>The text folded, without its marks, and with a space for every character that still isn't ASCII.</summary>
+    internal static string AsciiOnly(string text)
+    {
+        var output = new System.Text.StringBuilder(text.Length);
+        foreach (var c in WithoutMarks(Fold(text)))
+        {
+            output.Append(c < 0x80 ? c : ' ');
+        }
+        return output.ToString();
+    }
+
     /// <summary>The contact details of one folded text.</summary>
     private static void ContactsIn(string folded, ContactAllowances allow, Action<string, string> add)
     {

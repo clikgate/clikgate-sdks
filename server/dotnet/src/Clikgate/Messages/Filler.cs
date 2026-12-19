@@ -27,6 +27,10 @@ internal sealed class Filler
     // Classes of ASCII letters are written out: RegexOptions.IgnoreCase would take other letters for them too
     private static readonly Regex Link = new("^https://[A-Za-z0-9](?:[A-Za-z0-9.-]{0,251}[A-Za-z0-9])?(?::[0-9]{1,5})?(?:[/?#][!-~]*)?\\z", RegexOptions.CultureInvariant);
     private static readonly char[] LinkRefused = ['"', '\'', '<', '>', '\\', '`', '{', '}', '|', '^'];
+    private const string Octet = "(?:25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9]?[0-9])";
+
+    /// <summary><c>192.0.2.7</c>, also with a port or a path. Not <c>2.5</c>, <c>1.250.000.000</c>, <c>v1.2.3.4</c> or five groups. Read in a folded text.</summary>
+    private static readonly Regex Ipv4 = new("(?<![0-9a-z])(?<![0-9a-z]\\.)" + Octet + "(?:\\." + Octet + "){3}(?![0-9a-z]|\\.[0-9])", RegexOptions.CultureInvariant);
     private static readonly Regex LinkStart = new("://|[Ww][Ww][Ww]\\.", RegexOptions.CultureInvariant);
 
     private readonly Regex _pattern;
@@ -223,7 +227,35 @@ internal sealed class Filler
     }
 
     /// <summary>True when a mail or phone program would make a link of a part of it, also with look-alike letters or another full stop.</summary>
-    private static bool HasWebAddress(string text) => text.Any(c => c == '.' || c > 0x7f) && TextRules.HoldsWebAddress(text);
+    private static bool HasWebAddress(string text)
+    {
+        if (!text.Any(c => c == '.' || c > 0x7f))
+        {
+            return false;
+        }
+        // Many programs end a link where another script begins: "bad.com" in "bad.com" and a Cyrillic letter
+        var latin = TextRules.AsciiOnly(text);
+        return Ipv4.IsMatch(latin) || TextRules.HoldsWebAddress(text) || (latin != text && TextRules.HoldsWebAddress(latin));
+    }
+
+    /// <summary>
+    /// The content's HTML right before a variable, so that the value can't finish what it began: a tag (<c>&lt;</c>) or a
+    /// character reference (<c>&amp;</c>, <c>&amp;#4</c>).
+    /// </summary>
+    private static string Shut(string html)
+    {
+        var tag = html.EndsWith("</", StringComparison.Ordinal) ? html.Length - 2 : html.Length - 1;
+        if (tag >= 0 && html[tag] == '<')
+        {
+            return html.Substring(0, tag) + "&lt;" + html.Substring(tag + 1);
+        }
+        var at = html.Length - 1;
+        while (at >= 0 && html[at] is '#' or (>= '0' and <= '9') or (>= 'A' and <= 'Z') or (>= 'a' and <= 'z'))
+        {
+            at--;
+        }
+        return at >= 0 && html[at] == '&' ? html.Substring(0, at) + "&amp;" + html.Substring(at + 1) : html;
+    }
 
     /// <summary>A value that can be used, trimmed; null when it counts as missing.</summary>
     private static string? Usable(object? value, bool link)
@@ -279,8 +311,34 @@ internal sealed class Filler
     /// <summary>The content with its variables filled. What is missing is noted, and left empty.</summary>
     public string Fill(string content, FillFormat format)
     {
-        var refused = MakingLinks(content, format);
-        return Marks.Replace(content, _pattern, name => _index.TryGetValue(name, out var at) ? Put(_listed[at], format, refused) : null);
+        // Text and variables by turns: the variables are the odd ones. What is put in is never read again
+        var texts = new List<string>();
+        var used = new List<int>();
+        var from = 0;
+        for (var match = _pattern.Match(content); match.Success; match = match.NextMatch())
+        {
+            if (!_index.TryGetValue(match.Groups[1].Value, out var at))
+            {
+                continue;
+            }
+            var before = content.Substring(from, match.Index - from);
+            texts.Add(format == FillFormat.Html ? Shut(before) : before);
+            used.Add(at);
+            from = match.Index + match.Length;
+        }
+        texts.Add(content.Substring(from));
+        var refused = Refused(texts, used, format);
+        return Joined(texts, used, text => text, at => Put(_listed[at], format, refused));
+    }
+
+    private static string Joined(List<string> texts, List<int> used, Func<string, string> text, Func<int, string> variable)
+    {
+        var output = new StringBuilder();
+        for (var i = 0; i < used.Count; i++)
+        {
+            output.Append(text(texts[i])).Append(variable(used[i]));
+        }
+        return output.Append(text(texts[used.Count])).ToString();
     }
 
     /// <summary>Every variable by name, each as one line.</summary>
@@ -305,30 +363,37 @@ internal sealed class Filler
     }
 
     /// <summary>
-    /// The text variables whose values make a link in this content, together or with the text next to them: "bad" and
-    /// ".com" in <c>{{a}}{{b}}</c>. Their fallbacks take their place in all of it.
+    /// The text variables whose values can't be used in this content: those that make a link, together or with the text next
+    /// to them ("bad" and ".com" in <c>{{a}}{{b}}</c>), and in HTML those that don't stand in text or a quoted <c>alt</c> or
+    /// <c>title</c>. Their fallbacks take their place in all of it.
     /// </summary>
-    private HashSet<string> MakingLinks(string content, FillFormat format)
+    private HashSet<string> Refused(List<string> texts, List<int> used, FillFormat format)
     {
         var refused = new HashSet<string>(StringComparer.Ordinal);
-        var given = new HashSet<string>(StringComparer.Ordinal);
-        var marked = Marks.Replace(Marks.Without(content), _pattern, name =>
-        {
-            if (!_index.TryGetValue(name, out var at))
-            {
-                return null;
-            }
-            if (!_listed[at].IsLink && ValueOf(_listed[at]) is not null)
-            {
-                given.Add(name);
-            }
-            return Marks.Text + at.ToString(CultureInfo.InvariantCulture) + Marks.Text;
-        });
+        var given = new HashSet<string>(used.Select(at => _listed[at]).Where(variable => !variable.IsLink && ValueOf(variable) is not null).Select(variable => variable.Name), StringComparer.Ordinal);
         if (given.Count == 0)
         {
             return refused;
         }
-        var pieces = Pieces(format == FillFormat.Html ? HtmlTexts.Read(marked).Body : marked);
+        var shown = Joined(texts, used, Marks.Without, at => Marks.Text + at.ToString(CultureInfo.InvariantCulture) + Marks.Text);
+        if (format == FillFormat.Html)
+        {
+            var elsewhere = new List<string>();
+            shown = HtmlTexts.Read(shown, elsewhere).Body;
+            foreach (var text in elsewhere)
+            {
+                var at = 0;
+                for (var mark = text.IndexOf(Marks.Text); mark >= 0; mark = text.IndexOf(Marks.Text, at))
+                {
+                    (var number, at) = Marks.Read(text, mark);
+                    if (given.Contains(_listed[number].Name))
+                    {
+                        refused.Add(_listed[number].Name);
+                    }
+                }
+            }
+        }
+        var pieces = Pieces(shown);
         var holding = new Dictionary<string, List<Piece>>(StringComparer.Ordinal);
         foreach (var piece in pieces)
         {

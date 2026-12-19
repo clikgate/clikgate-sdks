@@ -114,7 +114,13 @@ internal sealed class HtmlTexts
         return html.Length;
     }
 
-    public static HtmlTexts Read(string html)
+    /// <summary>Reads a document.</summary>
+    /// <param name="html">The document.</param>
+    /// <param name="elsewhere">
+    /// Gets the rest but for comments: every tag without its quoted <c>alt</c> and <c>title</c>, and what stands in a
+    /// <c>style</c> or <c>script</c>.
+    /// </param>
+    public static HtmlTexts Read(string html, List<string>? elsewhere = null)
     {
         var body = new StringBuilder(html.Length);
         var attributes = new List<string>();
@@ -140,7 +146,8 @@ internal sealed class HtmlTexts
             var closing = IsAt(html, open + 1, '/');
             if (IsAt(html, open + 1, '!') || IsAt(html, open + 1, '?') || (closing && !IsLetter(html, open + 2)))
             {
-                at = Find(html, '>', open + 1) + 1;
+                at = Math.Min(Find(html, '>', open + 1) + 1, length);
+                elsewhere?.Add(html.Substring(open, at - open));
                 continue;
             }
             if (!closing && !IsLetter(html, open + 1))
@@ -157,6 +164,7 @@ internal sealed class HtmlTexts
             }
             var name = SigningText.AsciiLower(html.Substring(nameFrom, i - nameFrom));
             var seen = new HashSet<string>(StringComparer.Ordinal);
+            var rest = open;
             while (true)
             {
                 while (i < length && (MessageText.IsBlank(html[i]) || html[i] == '/'))
@@ -190,6 +198,11 @@ internal sealed class HtmlTexts
                     {
                         var end = Find(html, html[i], i + 1);
                         value = html.Substring(i + 1, end - i - 1);
+                        if (!closing && attribute is "alt" or "title")
+                        {
+                            elsewhere?.Add(html.Substring(rest, i - rest));
+                            rest = end;
+                        }
                         i = end + 1;
                     }
                     else
@@ -216,6 +229,7 @@ internal sealed class HtmlTexts
                     attributes.Add(ReadReferences(value));
                 }
             }
+            elsewhere?.Add(html.Substring(Math.Min(rest, length), Math.Max(0, Math.Min(i, length) - rest)));
             at = i + 1;
             if (!Inline.Contains(name))
             {
@@ -223,7 +237,9 @@ internal sealed class HtmlTexts
             }
             if (!closing && name is "style" or "script" && at < length)
             {
+                var raw = at;
                 at = RawEnd(html, at, name);
+                elsewhere?.Add(html.Substring(raw, at - raw));
             }
         }
         return new HtmlTexts(body.ToString(), attributes, hrefs);

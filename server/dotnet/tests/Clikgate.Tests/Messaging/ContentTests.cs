@@ -141,6 +141,10 @@ public sealed class ContentTests : IDisposable
         var html = Repeat("<table><tr><td style=\"color:#333\">Hi {{first_name}}, your order number 12 is on its way &amp; will be there soon.</td></tr></table>", 800);
         InTime("a long email", () => Assert.Null(Check(settings["own"], Email(html, FirstName()))));
         // Markup that is never closed is read once, not again from every place it starts at
+        foreach (var piece in new[] { "<", "&#", "<a b={{first_name}} ", "<a title=\"{{first_name}}\" " })
+        {
+            InTime("fill " + piece, () => Fill(Repeat(piece, 20_000) + "{{first_name}}", Json("first_name", "Ada"), FillFormat.Html, Name));
+        }
         foreach (var piece in new[] { "<", "<a ", "<!--", "<a href=\"", "&#", "{{", "<style>", "\u0001", "://" })
         {
             InTime(piece, () => Check(settings["built_in"], Email(Repeat(piece, 20_000), FirstName())));
@@ -204,6 +208,36 @@ public sealed class ContentTests : IDisposable
         Assert.Equal("{{b}}$&$1$`\\1{{a}}", Fill("{{a}}{{b}}", Json("a", "{{b}}", "b", "$&$1$`\\1{{a}}"), FillFormat.Text, a, b));
         Assert.Equal("{{b}}", Fill("{{a}}b}}", Json("a", "{{", "b", "x"), FillFormat.Text, a, b));
         Assert.Equal("%b%", _client.Messages.Fill("%a%b%", Json("a", "%", "b", "x"), FillFormat.Text, new FillOptions { Variables = [a, b], Style = VariableStyles.Percent }));
+    }
+
+    [Theory]
+    [InlineData("<p>bad&#{{a}}</p>", "46;com", "<p>bad&amp;#46;com</p>")]
+    [InlineData("<p>x </{{a}}></p>", "p", "<p>x &lt;/p></p>")]
+    [InlineData("<{{a}}", "!--", "&lt;!--")]
+    [InlineData("&{{a}}", "lt;", "&amp;lt;")]
+    [InlineData("<img alt='{{a}}' title=\"{{a}}\">", "zq", "<img alt='zq' title=\"zq\">")]
+    [InlineData("<img alt={{a}}> {{a}}", "zq", "<img alt=-> -")] // everywhere in the content
+    [InlineData("<p>b</p title=\"{{a}}\">", "zq", "<p>b</p title=\"-\">")]
+    [InlineData("<p title=\"{{a}}", "zq", "<p title=\"zq")] // never closed
+    [InlineData("<p {{a}}", "zq", "<p -")]
+    [InlineData("<style>{{a}}", "zq", "<style>-")]
+    [InlineData("<?{{a}}", "zq", "<?-")]
+    [InlineData("<!--{{a}}", "zq", "<!--zq")]
+    [InlineData("{{a}}", "bad.com\u0436", "-")]
+    [InlineData("{{a}}", "\ud83d\ude00bad.com\ud83d\ude00", "-")]
+    [InlineData("{{a}}", "192.0.2.7:8080", "-")]
+    [InlineData("{{a}}", "1.250.000.000", "1.250.000.000")]
+    public void WhereAValueStandsInHtml(string content, string value, string filled) =>
+        Assert.Equal(filled, Fill(content, Json("a", value), FillFormat.Html, new FillVariable("a") { Fallback = "-" }));
+
+    [Fact]
+    public void ARequestsIdIsAnId()
+    {
+        foreach (var id in new[] { "../../v1/links", "srq_1>\r\nBcc: eve@shop.example", "srq_1\n", "srq_\u0661", new string('a', 65), string.Empty })
+        {
+            Assert.Null(SendRequest.IdOf(Json("id", id)));
+        }
+        Assert.Equal(new string('a', 64), SendRequest.IdOf(Json("id", new string('a', 64))));
     }
 
     [Fact]
