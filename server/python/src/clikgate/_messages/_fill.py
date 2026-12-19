@@ -10,7 +10,7 @@ from clikgate._errors import MissingVariablesError, local_error
 from clikgate.signing._core.data import MARKS as _ACCENTS
 from clikgate.signing._core.text import DisplayOrders, contact_allowances, contact_details, fold, prepare_text
 
-from ._html import read_html
+from ._html import HtmlRest, read_html
 
 _NAME = "[A-Za-z][A-Za-z0-9_]{0,39}"
 STYLES: Dict[str, re.Pattern[str]] = {
@@ -41,6 +41,8 @@ _CONTROLS = re.compile("[\x00-\x1f\x7f-\x9f\u2028\u2029]+")
 _CONTROLS_BUT_TAB_AND_LF = re.compile("[\x00-\x08\x0b-\x1f\x7f-\x9f\u2028\u2029]")
 #: What stands around a variable's name while a content is judged. The content itself is rid of it first
 _MARK = "\x01"
+#: A value that could end the comment it stands in, alone or with what is next to it: "-->", "--!>", "<!-->" or "<!--->"
+_ENDS_COMMENT = re.compile(r"\A[-!]|--|-\Z")
 _NAMES = re.compile("\x01([^\x01]*)\x01")
 #: What a reader sees between two spaces
 _PIECE = re.compile("[^ \t\r\n\xa0\u2028\u2029]+")
@@ -190,7 +192,7 @@ class Filler:
     def _refused(self, parts: List[str], format: str) -> Set[str]:
         """The names whose values can't be used in this content: those that make a link, together or with the text next to
         them ("bad" and ".com" in ``{{a}}{{b}}``), and in HTML those that don't stand in text or a quoted ``alt`` or
-        ``title``. Their fallbacks take their place in all of it."""
+        ``title``, or could end a comment. Their fallbacks take their place in all of it."""
         refused: Set[str] = set()
 
         def is_given(name: str) -> bool:
@@ -202,9 +204,11 @@ class Filler:
         marked = "".join(f"{_MARK}{part}{_MARK}" if i % 2 else part.replace(_MARK, "") for i, part in enumerate(parts))
         if format == "html":
             # `alt` and `title` come first and are left out: each value was judged by itself
-            elsewhere: List[str] = []
-            marked = read_html(marked, elsewhere)[0][-1]
-            refused |= {name for text in elsewhere for name in _NAMES.findall(text) if is_given(name)}
+            rest = HtmlRest([], [])
+            marked = read_html(marked, rest)[0][-1]
+            refused |= {name for text in rest.elsewhere for name in _NAMES.findall(text) if is_given(name)}
+            commented = {name for text in rest.comments for name in _NAMES.findall(text) if is_given(name)}
+            refused |= {name for name in commented if _ENDS_COMMENT.search(_written(self._value(name).text or "", "text"))}
 
         pieces = [found.split(_MARK) for found in dict.fromkeys(_PIECE.findall(marked)) if _MARK in found]
         holding: Dict[str, Set[int]] = {}

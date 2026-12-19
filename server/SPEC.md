@@ -2919,8 +2919,12 @@ A text **holds a link** when one of these is true:
   a full stop; after it no letter or digit, nor a full stop and a digit. `192.0.2.7`, `192.0.2.7:8080` and `192.0.2.7/pay` are links; `2.5`, `10.30`, `1.2.3`, `v1.2.3.4`, `1.2.3.4.5`, `256.1.1.1` and `1.250.000.000` aren't.
 
 **Where a text goes in HTML.** In `html`, a `text` variable stands in the text between tags or in a **quoted** `alt` or `title`. One that is anywhere else counts as missing, **everywhere in this content**: in an `alt` or `title` without
-quotes, in another attribute, in the name of an attribute or a tag, in a closing tag, in a `<!…>` or `<?…>`, or in a `style` or `script`. Tags are read as in 40.9 point 1, the variables still unfilled. Inside a comment (`<!-- -->`) it may stand. A `link`
+quotes, in another attribute, in the name of an attribute or a tag, anywhere in a closing tag (in a quoted `title` of one too), in a `<!…>` or `<?…>`, or in a `style` or `script`. Tags are read as in 40.9 point 1, the variables still unfilled. A `link`
 isn't looked at. This comes first, before the pieces below are read.
+
+**Inside a comment** (`<!-- … -->`, read in the same way; one without an end goes to the end of the content) a `text` variable may stand: the comments for Outlook hold names. But its value must not end the comment. HTML ends one at `-->`
+and at `--!>`, and takes `<!-->` and `<!--->` for whole ones. So a value that, cleaned for `text`, has `--` in it, starts with `-` or `!`, or ends with `-` counts as missing, **everywhere in this content**. No value that is left can make
+these ends, also not with the text or a value next to it: the `>` of a value is always `&gt;`. A name like `Ada-Lu` can stand. A fallback isn't judged.
 
 Values that are harmless alone can make a link together (`{{a}}{{b}}` with `bad` and `.com`), or with the text next to them. So, after step 3 and **before anything
 is put in**, for each content by itself:
@@ -2952,7 +2956,7 @@ The first line that applies ends it. "Nothing" is no answer on the connection, a
 
 | | Step | Answer |
 |---|---|---|
-| 1 | It can't be read: no `id` of 1 to 64 of `A-Z a-z 0-9 _ -` (the whole text, no line end after it), another `protocol`, an unknown channel or style, an unreadable `expires_at`, a part missing, or a text in it that isn't valid Unicode (half of a surrogate pair) | `failed`, `internal` (nothing without such an `id`: it would go into a path and a provider's fields) |
+| 1 | It can't be read: no `id` of 1 to 64 of `A-Z a-z 0-9 _ -` (the whole text, no line end after it), another `protocol`, an unknown channel or style, an unreadable `expires_at`, a part missing, or a text in it that isn't valid Unicode (half of a surrogate pair; see below) | `failed`, `internal` (nothing without such an `id`: it would go into a path and a provider's fields) |
 | 2 | Its `livemode` isn't the API key's mode | `failed`, `not_configured` |
 | 3 | `expires_at` has passed | nothing |
 | 4 | This process has the request in hand, or has started it | nothing |
@@ -2965,6 +2969,10 @@ The first line that applies ends it. "Nothing" is no answer on the connection, a
 | | it never answered (network, timeout, 429, 5xx, after the retries of section 6): **don't send** | `retry`, `internal` |
 | | any other answer: **don't send** | nothing (webhook: `503 start_refused`), one error line |
 | 11 | The send function | its outcome |
+
+**Half of a surrogate pair** (`"\ud83d"` alone) in one request of a lease: where the SDK can tell that request apart, row 1 is the rule and the other requests go on. Where the language's JSON reader refuses the whole
+body, the answer to the lease counts as a failed poll (40.6): nothing in it is handled, and Clikgate offers the requests again when the leases are over. On the webhook route such a body is one that isn't JSON: 400 `invalid_payload` (40.7).
+**Never** is a send function called for that request, in either case.
 
 **Outcomes** (`status`, `code`, `retry_after_seconds`):
 
@@ -2979,6 +2987,7 @@ The first line that applies ends it. "Nothing" is no answer on the connection, a
   the four words is an outcome, **the value `false` is `failed`, `internal`** (many mail functions return it when they couldn't send; one error line,
   `messages_send_failed`), and every other value (true, a provider's answer) is `accepted`. Only the boolean itself: 0 and an empty text are `accepted`. An outcome with a code
   that isn't in its row is sent as `failed`, `internal`, with the warning `messages_invalid_outcome`.
+- A typed language either requires an outcome (or nothing), or also takes a send function that returns a boolean: then `false` is `failed`, `internal` as above, and `true` is `accepted`. It never takes a boolean and ignores it.
 - Where a send function can give back **an error and an outcome together** (Go), an explicit outcome counts and the error is only logged: the application knows
   best what its provider said. Unless `send_timeout` had passed: then it is `failed`, `internal`. An error alone is `failed`, `internal`.
 - **A send function that throws, or passes `send_timeout`, is `failed`, `internal`, never `retry`:** the provider may have taken the message.

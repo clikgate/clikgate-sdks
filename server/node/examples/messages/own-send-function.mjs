@@ -44,7 +44,7 @@ const server = createServer((_request, response) => response.end('ok')).listen(N
 // Serverless instead of 5: the webhook route (endpoint for send_request.created, its secret in CLIKGATE_WEBHOOK_SECRET)
 //   export const POST = clikgate.messages.handler();
 
-process.once('SIGTERM', async () => {
+process.on('SIGTERM', async () => {
   await clikgate.close(); // the messages in hand are sent and answered first
   server.close();
 });
