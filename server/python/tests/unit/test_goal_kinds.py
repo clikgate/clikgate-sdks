@@ -5,6 +5,7 @@ from typing import Any, List
 
 import httpx
 import pytest
+
 from clikgate import Clikgate, ErrorContext, GoalKind, GoalStatus, InvalidRequestError, Provider
 
 from .conftest import KEY, Recorder

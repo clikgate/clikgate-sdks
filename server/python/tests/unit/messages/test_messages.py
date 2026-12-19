@@ -19,6 +19,7 @@ from typing import Any, Dict, Iterator, List, Tuple
 
 import httpx
 import pytest
+
 from clikgate import (
     Clikgate,
     ClikgateError,
@@ -33,7 +34,6 @@ from clikgate import (
     outcome,
 )
 from clikgate._messages import _calls
-
 from tests.unit.signing.vectors import key
 
 from .helpers import API_KEY, NEVER, PERSONAL, SECRET, Api, Lines, event, leased, signed, sms, until
@@ -487,8 +487,9 @@ def test_the_route_in_django() -> None:
     from .django_settings import configure
 
     configure()
-    from clikgate.django import messages_view
     from django.test import RequestFactory
+
+    from clikgate.django import messages_view
 
     clikgate = Api().client()
     clikgate.messages.on_send("sms", lambda _m: None)

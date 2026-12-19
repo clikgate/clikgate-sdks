@@ -3,6 +3,7 @@ from __future__ import annotations
 from typing import Any, Optional
 
 import pytest
+
 from clikgate import click_ids
 
 CID = "clk_01JCK8Z9V7Q4M2N6P8R0S2T4W6"
@@ -46,8 +47,9 @@ def test_flask() -> None:
 def test_starlette_and_fastapi() -> None:
     pytest.importorskip("starlette")
     fastapi = pytest.importorskip("fastapi")
-    from clikgate.fastapi import ClikgateMiddleware, click_id
     from fastapi.testclient import TestClient
+
+    from clikgate.fastapi import ClikgateMiddleware, click_id
 
     app = fastapi.FastAPI()
     app.add_middleware(ClikgateMiddleware)
@@ -84,9 +86,10 @@ def test_django() -> None:
     import django
 
     django.setup()
-    from clikgate.django import ClikgateMiddleware, get_client
     from django.http import HttpResponse
     from django.test import RequestFactory
+
+    from clikgate.django import ClikgateMiddleware, get_client
 
     def view(request: Any) -> HttpResponse:
         return HttpResponse(str(request.clikgate_click_id))
@@ -248,8 +251,9 @@ def test_flask_consent() -> None:
 def test_starlette_and_fastapi_consent() -> None:
     pytest.importorskip("starlette")
     fastapi = pytest.importorskip("fastapi")
-    from clikgate.fastapi import ClikgateMiddleware, click_id, click_id_with
     from fastapi.testclient import TestClient
+
+    from clikgate.fastapi import ClikgateMiddleware, click_id, click_id_with
 
     def app_with(**options: Any) -> Any:
         app = fastapi.FastAPI()
@@ -321,9 +325,10 @@ def test_django_consent() -> None:
     import django
 
     django.setup()
-    from clikgate.django import ClikgateMiddleware, get_client
     from django.http import HttpResponse
     from django.test import RequestFactory, override_settings
+
+    from clikgate.django import ClikgateMiddleware, get_client
 
     def view(request: Any) -> HttpResponse:
         return HttpResponse(str(request.clikgate_click_id))

@@ -8,6 +8,7 @@ from typing import Any, List, Tuple
 
 import httpx
 import pytest
+
 from clikgate import AsyncClikgate, Clikgate, ClikgateError, ErrorContext, InvalidRequestError
 
 from .conftest import KEY, Recorder

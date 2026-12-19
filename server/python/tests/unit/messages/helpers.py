@@ -12,6 +12,7 @@ import time
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
 import httpx
+
 from clikgate import AsyncClikgate, Clikgate
 
 API_KEY = "cg_test_messagesunit00"

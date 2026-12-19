@@ -11,6 +11,7 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 import pytest
+
 from clikgate import Clikgate, FillVariable, InvalidRequestError, MissingVariablesError
 from clikgate._messages._content import refused_content
 from clikgate._messages._fill import fill

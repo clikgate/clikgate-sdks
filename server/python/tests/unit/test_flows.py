@@ -10,6 +10,7 @@ from typing import Any, Callable, Dict, List, Tuple
 
 import httpx
 import pytest
+
 from clikgate import (
     AsyncClikgate,
     Clikgate,

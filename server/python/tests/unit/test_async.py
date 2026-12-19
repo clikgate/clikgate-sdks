@@ -5,6 +5,7 @@ from typing import Any, List
 
 import httpx
 import pytest
+
 from clikgate import AsyncClikgate, PrivateModeFieldRejectedError
 
 from .conftest import KEY, Recorder

@@ -8,6 +8,7 @@ from typing import Any
 
 import httpx
 import pytest
+
 from clikgate import AsyncClikgate, Clikgate, EventType, WebhookEvent, currency_exponent, minor_to_amount, webhooks
 
 from .conftest import KEY, Recorder

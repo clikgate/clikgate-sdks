@@ -8,6 +8,7 @@ from typing import Any, Optional
 
 import httpx
 import pytest
+
 from clikgate import (
     INSTALLATION_HEADER,
     AsyncClikgate,
@@ -190,8 +191,9 @@ def test_flask_sets_g_clikgate_installation() -> None:
 def test_fastapi_installation_dependency() -> None:
     pytest.importorskip("starlette")
     fastapi = pytest.importorskip("fastapi")
-    from clikgate.fastapi import ClikgateMiddleware, installation
     from fastapi.testclient import TestClient
+
+    from clikgate.fastapi import ClikgateMiddleware, installation
 
     for with_middleware in (True, False):
         app = fastapi.FastAPI()
@@ -225,9 +227,10 @@ def test_django_sets_request_clikgate_installation() -> None:
     import django
 
     django.setup()
-    from clikgate.django import ClikgateMiddleware
     from django.http import HttpResponse
     from django.test import RequestFactory
+
+    from clikgate.django import ClikgateMiddleware
 
     def view(request: Any) -> HttpResponse:
         inst = request.clikgate_installation

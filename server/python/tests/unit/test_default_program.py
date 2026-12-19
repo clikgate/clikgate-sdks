@@ -8,6 +8,7 @@ from typing import Any, Dict, Optional
 
 import httpx
 import pytest
+
 from clikgate import (
     AsyncClikgate,
     Clikgate,
