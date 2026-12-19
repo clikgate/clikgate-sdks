@@ -1,8 +1,9 @@
 // Filling a message's variables (`messages.fill`). A pure function with one job that must not go wrong: a customer's
 // text stays text wherever it is put. No error here holds the content or a value.
 import { MissingVariablesError, localError } from '../errors.js';
-import { contactAllowances, contactDetails, prepareText } from '../signing/core/text.js';
-import { readHtml } from './html.js';
+import { MARKS as ACCENTS, inRanges } from '../signing/core/data.js';
+import { contactAllowances, contactDetails, fold, prepareText } from '../signing/core/text.js';
+import { readHtml, type HtmlRest } from './html.js';
 import type { FillFormat, FillVariable, MessageValue, MessageValues, VariableStyle } from './types.js';
 
 const NAME = '[A-Za-z][A-Za-z0-9_]{0,39}';
@@ -18,6 +19,9 @@ const MAX_LINK = 2048;
 const LINK = /^https:\/\/[A-Za-z0-9](?:[A-Za-z0-9.-]{0,251}[A-Za-z0-9])?(?::[0-9]{1,5})?(?:[/?#][!-~]*)?$/;
 const LINK_REFUSED = /["'<>\\`{}|^]/;
 const SCHEME_OR_WWW = /:\/\/|www\./i;
+const OCTET = '(?:25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9]?[0-9])';
+/** `192.0.2.7`, also with a port or a path. Not `2.5`, `1.250.000.000`, `v1.2.3.4` or five groups. Read in a folded text. */
+const IPV4 = new RegExp(`(?<![0-9a-z])(?<![0-9a-z]\\.)${OCTET}(?:\\.${OCTET}){3}(?![0-9a-z]|\\.[0-9])`);
 
 /* eslint-disable no-control-regex */
 const DIRECTIONS = /[\u202a-\u202e\u2066-\u2069]/g;
@@ -26,6 +30,7 @@ const CONTROLS_BUT_TAB_AND_LF = /[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u2028\
 // What stands around a variable's name while a content is judged. The content itself is rid of it first
 const MARK = '\u0001';
 const MARKS = /\u0001/g;
+const NAMES = /\u0001([^\u0001]*)\u0001/g;
 const ASCII = /^[\u0000-\u007f]*$/;
 /* eslint-enable no-control-regex */
 
@@ -83,10 +88,33 @@ function usable(value: unknown, kind: 'text' | 'link'): string | null {
 /** True when a mail or phone program would make a link of a part of it, also with look-alike letters or another full stop. */
 function hasWebAddress(text: string): boolean {
   if (!text.includes('.') && ASCII.test(text)) return false;
+  // Many programs end a link where another script begins: "bad.com" in "bad.comж"
+  const latin = onlyAscii(text);
+  return IPV4.test(latin) || findsWebAddress(text) || (latin !== text && findsWebAddress(latin));
+}
+
+function findsWebAddress(text: string): boolean {
   // Only the text as it stands: not the orders a screen shows a right-to-left text in
   const asItStands = { ...prepareText(text), orders: { fromLeft: [], fromRight: [] } };
   return contactDetails(asItStands, NOTHING_ALLOWED).some((found) => found.kind === 'web_address');
 }
+
+/** The text folded, without its accents, and with a space for every character that still isn't ASCII. */
+function onlyAscii(text: string): string {
+  let out = '';
+  for (const char of fold(text)) {
+    const codePoint = char.codePointAt(0) as number;
+    if (codePoint < 0x80) out += char;
+    else if (!inRanges(codePoint, ACCENTS)) out += ' ';
+  }
+  return out;
+}
+
+/**
+ * The content's HTML right before a variable, so that the value can't finish what it began: a tag ("<") or a character
+ * reference ("&", "&#4").
+ */
+const shut = (html: string): string => html.replace(/<(\/?)$/, '&lt;$1').replace(/&([#0-9A-Za-z]*)$/, '&amp;$1');
 
 /** How often the pieces of a content are read before its values are given up. */
 const MAX_PASSES = 20;
@@ -97,6 +125,9 @@ function holdsLink(text: string): boolean {
   const cleaned = written(text, 'text');
   return cleaned !== text && hasWebAddress(cleaned);
 }
+
+/** A value that could end the comment it stands in, alone or with what is next to it: "-->", "--!>", "<!-->" or "<!--->". */
+const endsComment = (value: string): boolean => /^[-!]|--|-$/.test(written(value, 'text'));
 
 /** What stands for a variable: its value, else its fallback (`given` is then false), else null. */
 interface Resolved {
@@ -145,29 +176,41 @@ export class Filler {
 
   /** The content with its variables filled. What is missing is noted, and left empty. */
   fill(content: string, format: FillFormat): string {
-    const refused = this.#madeLinks(content, format);
-    // A function as the replacement: nothing in a value is read as a pattern, and nothing filled in is read again
-    return content.replace(this.#pattern, (whole, name: string) => (this.#variables.has(name) ? this.#put(name, format, refused.has(name)) : whole));
+    // Text and names by turns: the names are the odd ones. What is filled in is never read again
+    const parts: string[] = [];
+    let from = 0;
+    for (const match of content.matchAll(this.#pattern)) {
+      const name = match[1] as string;
+      if (!this.#variables.has(name)) continue;
+      const before = content.slice(from, match.index);
+      parts.push(format === 'html' ? shut(before) : before, name);
+      from = match.index + match[0].length;
+    }
+    parts.push(content.slice(from));
+    const refused = this.#refused(parts, format);
+    return parts.map((part, i) => (i % 2 === 0 ? part : this.#put(part, format, refused.has(part)))).join('');
   }
 
   /**
-   * The names whose values make a link in this content, together or with the text next to them: "bad" and ".com" in
-   * `{{a}}{{b}}`. Their fallbacks take their place in all of it.
+   * The names whose values can't be used in this content: those that make a link, together or with the text next to them
+   * ("bad" and ".com" in `{{a}}{{b}}`), and in HTML those that don't stand in text or a quoted `alt` or `title`, or could end a comment. Their
+   * fallbacks take their place in all of it.
    */
-  #madeLinks(content: string, format: FillFormat): Set<string> {
+  #refused(parts: readonly string[], format: FillFormat): Set<string> {
     const refused = new Set<string>();
     const isGiven = (name: string): boolean => !refused.has(name) && this.#variables.get(name)?.kind === 'text' && this.#value(name).given;
-    let any = false;
-    let marked = content.replace(MARKS, '').replace(this.#pattern, (whole, name: string) => {
-      if (!this.#variables.has(name)) return whole;
-      any ||= isGiven(name);
-      return `${MARK}${name}${MARK}`;
-    });
-    if (!any) return refused;
-    // `alt` and `title` come first and are left out: each value was judged by itself
-    if (format === 'html') marked = readHtml(marked).texts.at(-1) ?? '';
+    const names = parts.filter((_, i) => i % 2 === 1);
+    if (!names.some(isGiven)) return refused;
+    let marked = parts.map((part, i) => (i % 2 === 0 ? part.replace(MARKS, '') : `${MARK}${part}${MARK}`)).join('');
+    if (format === 'html') {
+      const rest: HtmlRest = { elsewhere: [], comments: [] };
+      // `alt` and `title` come first and are left out: each value was judged by itself
+      marked = readHtml(marked, rest).texts.at(-1) ?? '';
+      const namesIn = (texts: string[]): string[] => texts.flatMap((text) => Array.from(text.matchAll(NAMES), (match) => match[1] as string)).filter(isGiven);
+      for (const name of namesIn(rest.elsewhere)) refused.add(name);
+      for (const name of namesIn(rest.comments)) if (endsComment(this.#value(name).text ?? '')) refused.add(name);
+    }
 
-    // Text and names by turns: the names are the odd ones
     const pieces = [...new Set(marked.match(PIECE) ?? [])].filter((piece) => piece.includes(MARK)).map((piece) => piece.split(MARK));
     const holding = new Map<string, Set<number>>();
     pieces.forEach((parts, at) => {
@@ -195,7 +238,7 @@ export class Filler {
       }
       if (changed && pass === MAX_PASSES) {
         // A chain this long is nobody's message: no value of the content is used, in an `alt` either
-        for (const [, name] of content.matchAll(this.#pattern)) if (this.#variables.get(name as string)?.kind === 'text') refused.add(name as string);
+        for (const name of names) if (this.#variables.get(name)?.kind === 'text') refused.add(name);
         break;
       }
     }

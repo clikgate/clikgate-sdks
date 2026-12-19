@@ -36,6 +36,8 @@ export interface SendRequest {
 }
 
 const TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/;
+/** It goes into a path, a log and a provider's fields. */
+const ID = /^[A-Za-z0-9_-]{1,64}$/;
 const PROTOCOL = 1;
 /** The content fields of each channel; `true` for one that must be a text. */
 const FIELDS: Readonly<Record<MessageChannel, Readonly<Record<string, boolean>>>> = {
@@ -50,7 +52,7 @@ const textOrNull = (value: unknown): string | null => (typeof value === 'string'
 /** @internal The ID of a request, however unreadable the rest is. */
 export function requestId(value: unknown): string | null {
   const id = record(value)?.id;
-  return typeof id === 'string' && id !== '' ? id : null;
+  return typeof id === 'string' && ID.test(id) ? id : null;
 }
 
 function readVariables(value: unknown): RequestVariable[] | null {
@@ -137,7 +139,16 @@ export function filledContent(request: SendRequest, filler: Filler): EmailConten
   };
 }
 
-/** @internal What the send function gets. Printed, it shows its ID and channel only. */
+/** The object as it is, but printed as `shown`: nothing in it was escaped or judged for a log. */
+function printedAs<T extends object>(value: T, shown: string): T {
+  Object.defineProperty(value, inspect.custom, { value: () => shown, enumerable: false });
+  Object.defineProperty(value, 'toString', { value: () => shown, enumerable: false });
+  return value;
+}
+
+const CONTENT_NAMES: Readonly<Record<MessageChannel, string>> = { email: 'EmailContent', sms: 'SmsContent', push: 'PushContent' };
+
+/** @internal What the send function gets. Printed, it shows its ID and channel only, and its content nothing. */
 export function toMessage(request: SendRequest, contact: unknown, content: EmailContent | SmsContent | PushContent): Message {
   const message = {
     id: request.id,
@@ -149,10 +160,7 @@ export function toMessage(request: SendRequest, contact: unknown, content: Email
     purpose: request.purpose,
     expiresAt: request.expiresAt,
     contact: contact ?? null,
-    [request.channel]: content,
+    [request.channel]: printedAs(content, `${CONTENT_NAMES[request.channel]} {}`),
   };
-  const shown = (): string => `Message { id: '${request.id}', channel: '${request.channel}' }`;
-  Object.defineProperty(message, inspect.custom, { value: shown, enumerable: false });
-  Object.defineProperty(message, 'toString', { value: shown, enumerable: false });
-  return message as unknown as Message;
+  return printedAs(message, `Message { id: '${request.id}', channel: '${request.channel}' }`) as unknown as Message;
 }

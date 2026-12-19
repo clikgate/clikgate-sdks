@@ -56,6 +56,9 @@ const textHeader = (name: string, value: string): string => {
   return PLAIN.test(shown) && !shown.includes('=?') && shown.length < 900 ? header(name, shown.split(' ')) : header(name, encodedWords(shown));
 };
 
+/** A header of the message. Whole, never folded: mail programs read the address in List-Unsubscribe as it stands. */
+const ownHeader = (name: string, value: string): string => (PLAIN.test(value) ? `${name}: ${value}` : header(name, encodedWords(value)));
+
 function part(type: 'plain' | 'html', content: string): string[] {
   const body = Buffer.from(content.replace(/\r\n?|\n/g, '\r\n'), 'utf8').toString('base64');
   return [`Content-Type: text/${type}; charset=utf-8`, 'Content-Transfer-Encoding: base64', '', ...(body.match(/.{1,76}/g) ?? [''])];
@@ -95,8 +98,7 @@ export function mime(mail: Mail): string {
     `Date: ${date(mail.now)}`,
     `Message-ID: <${mail.messageId}>`,
     'MIME-Version: 1.0',
-    // Whole, never folded or encoded: mail programs read the address in List-Unsubscribe as it stands
-    ...own.map(([name, value]) => `${name}: ${line(value)}`),
+    ...own.map(([name, value]) => ownHeader(name, line(value))),
     ...(parts.length === 1 ? (parts[0] as string[]) : [`Content-Type: multipart/alternative; boundary="${boundary}"`, '', ...parts.flatMap((item) => [`--${boundary}`, ...item]), `--${boundary}--`]),
   ];
   return `${lines.join('\r\n')}\r\n`;

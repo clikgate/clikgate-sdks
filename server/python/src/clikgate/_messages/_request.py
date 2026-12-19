@@ -12,6 +12,8 @@ from ._fill import Filler, Variable, is_style
 from ._types import CHANNELS, EmailContent, EmailMessage, Message, PushContent, PushMessage, SmsContent, SmsMessage
 
 _PROTOCOL = 1
+#: It goes into a path, a log and a provider's fields
+_ID = re.compile("[A-Za-z0-9_-]{1,64}")
 _TIME = re.compile(r"([0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2})(\.[0-9]+)?(?:Z|([+-])([0-9]{2}):([0-9]{2}))")
 #: The content fields of each channel; True for one that must be a text.
 _FIELDS: Dict[str, Dict[str, bool]] = {
@@ -67,7 +69,7 @@ def _text_or_none(value: Any) -> Optional[str]:
 def request_id(value: Any) -> Optional[str]:
     """The ID of a request, however unreadable the rest is."""
     found = value.get("id") if isinstance(value, dict) else None
-    return found if isinstance(found, str) and found else None
+    return found if isinstance(found, str) and _ID.fullmatch(found) else None
 
 
 def _variables(value: Any) -> Optional[List[Variable]]:
