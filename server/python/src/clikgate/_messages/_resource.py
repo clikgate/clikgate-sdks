@@ -243,8 +243,8 @@ class _MessagesBase:
 
     def on_send(self, channel: str, fn: Any = None) -> Any:
         """Your send function for a channel: it sends one message through your provider, and returns an ``outcome``, or
-        nothing for ``accepted``. Return ``outcome.retry(…)`` only when it is certain that nothing was sent. Raising
-        means ``failed``.
+        nothing for ``accepted``. Return ``outcome.retry(…)`` only when it is certain that nothing was sent. Returning
+        False or raising means ``failed``.
 
         Example::
 
