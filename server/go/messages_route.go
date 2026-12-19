@@ -212,5 +212,8 @@ func (s *MessagesService) answerEvent(ctx context.Context, body []byte) Messages
 		// Clikgate may have stopped waiting: a message that was sent is recorded all the same
 		s.handler.result(ctx, sendmsg.RequestID(request), leaseID, handled)
 	}
-	return jsonAnswer(200, handled.outcome)
+	return jsonAnswer(200, struct {
+		wireOutcome
+		AttemptID string `json:"attempt_id,omitempty"`
+	}{handled.outcome, handled.attemptID})
 }

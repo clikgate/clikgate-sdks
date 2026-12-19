@@ -13,6 +13,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"reflect"
+	"regexp"
 	"runtime"
 	"strconv"
 	"strings"
@@ -658,6 +659,9 @@ func eventBody(id string) string {
 	return `{"id":"evt_1","object":"event","type":"send_request.created","data":{"object":` + request + `}}`
 }
 
+// acceptedAnswer is the whole body of an answer: the outcome and the attempt, nothing else.
+var acceptedAnswer = regexp.MustCompile(`^{"status":"accepted","attempt_id":"[0-9a-f]{32}"}$`)
+
 func signedEvent(body, secret string) *http.Request {
 	r := httptest.NewRequest("POST", "/clikgate/messages", strings.NewReader(body))
 	stamp := strconv.Itoa(signingTestNow)
@@ -713,7 +717,7 @@ func TestTheWebhookRoute(t *testing.T) {
 		if w.Code != test.status || answer.Error.Code != test.code || w.Header().Get("Cache-Control") != "no-store" {
 			t.Errorf("%s: %d %q", test.name, w.Code, w.Body.String())
 		}
-		if test.name == "a message" && strings.TrimSpace(w.Body.String()) != `{"status":"accepted"}` {
+		if test.name == "a message" && !acceptedAnswer.MatchString(strings.TrimSpace(w.Body.String())) {
 			t.Errorf("a message: %s", w.Body.String())
 		}
 		if (test.status == 202 || test.name == "another event") && w.Body.Len() != 0 {
@@ -755,7 +759,7 @@ func TestALateAnswerIsSentThroughTheAPIToo(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if answer := client.Messages.HandleEvent(ctx, event); answer.Status != 200 || string(answer.Body) != `{"status":"accepted"}` {
+	if answer := client.Messages.HandleEvent(ctx, event); answer.Status != 200 || !acceptedAnswer.Match(answer.Body) {
 		t.Errorf("%d %s", answer.Status, answer.Body)
 	}
 	if result := hub.result(t, "srq_1"); result != "accepted" {
@@ -918,8 +922,8 @@ func TestTheDeclarationHasTheDomainsOfTheSigningSettings(t *testing.T) {
 	}
 }
 
-// The same attempt starts a message and answers for it; what never started has none.
-func TestTheResultNamesTheAttemptThatStarted(t *testing.T) {
+// One attempt starts a message and answers for it, and so does one that never started anything.
+func TestEveryAnswerNamesItsAttempt(t *testing.T) {
 	client, hub, _ := messagesClient(t, MessagesOptions{})
 	onEmail(t, client, accept)
 	connect(t, client)
@@ -931,7 +935,17 @@ func TestTheResultNamesTheAttemptThatStarted(t *testing.T) {
 	if len(results) != 2 || orBlank(start["attempt_id"]) == "" || results[0].body["attempt_id"] != start["attempt_id"] {
 		t.Error("the result has another attempt than the start")
 	}
-	if _, given := results[1].body["attempt_id"]; given {
-		t.Error("a message that never started has an attempt")
+	if other := results[1].body["attempt_id"]; !attemptPattern.MatchString(orBlank(other)) || other == start["attempt_id"] {
+		t.Error("a message that never started has no attempt of its own")
+	}
+	state, err := client.Messages.Start(context.Background(), "srq_3", "lse_message", StartParams{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if sent := hub.seen("start")[1].body["attempt_id"]; state.AttemptID == "" || state.AttemptID != sent {
+		t.Error("Start doesn't say which attempt it was")
+	}
+	if text, _ := json.Marshal(state); !strings.Contains(string(text), state.AttemptID) || !strings.Contains(string(text), `"status":"ok"`) {
+		t.Errorf("the answer as JSON: %s", text)
 	}
 }

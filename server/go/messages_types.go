@@ -8,6 +8,8 @@ import (
 	"fmt"
 	"log/slog"
 	"time"
+
+	"github.com/clikgate/clikgate-go/internal/sendmsg"
 )
 
 // MessageChannel is where a message goes: ChannelEmail, ChannelSMS or ChannelPush.
@@ -323,6 +325,8 @@ type SendRequestState struct {
 	rawObject
 	ID     string `json:"id"`
 	Status string `json:"status"`
+	// AttemptID is the one Start sent, for Result.
+	AttemptID string `json:"attempt_id,omitempty"`
 }
 
 // UnmarshalJSON reads the answer and keeps its JSON as it was sent.
@@ -331,9 +335,13 @@ func (m *SendRequestState) UnmarshalJSON(b []byte) error {
 	return readModel(b, (*plain)(m), &m.rawObject)
 }
 
-// MarshalJSON gives the answer back as the API sent it.
+// MarshalJSON gives the answer back as the API sent it, with the AttemptID.
 func (m SendRequestState) MarshalJSON() ([]byte, error) {
 	type plain SendRequestState
+	if fields := sendmsg.Object(m.raw); fields != nil && m.AttemptID != "" {
+		fields["attempt_id"], _ = json.Marshal(m.AttemptID)
+		return json.Marshal(fields)
+	}
 	return writeModel(m.rawObject, plain(m))
 }
 
@@ -346,7 +354,7 @@ type StartParams struct {
 
 // ResultParams are the optional fields of Result.
 type ResultParams struct {
-	// AttemptID is the one Start was called with. "": none is sent.
+	// AttemptID is SendRequestState.AttemptID, from Start. "": none is sent.
 	AttemptID string
 }
 

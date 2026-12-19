@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/clikgate/clikgate-go/api"
+	"github.com/clikgate/clikgate-go/internal/seam"
 	"github.com/clikgate/clikgate-go/internal/sendmsg"
 )
 
@@ -38,6 +39,7 @@ const (
 	messagesResultFailed    = "messages_result_failed"
 	messagesFunctionsHang   = "messages_functions_hang"
 	messagesResultNotNeeded = "messages_result_not_needed"
+	messagesProviderAnswer  = "messages_provider_answer"
 )
 
 const (
@@ -90,7 +92,7 @@ const (
 type handledRequest struct {
 	kind    int
 	outcome wireOutcome
-	// attemptID is the attempt that started the request; "" when nothing was started.
+	// attemptID names this handling, in its start and in its answer, whichever way that goes.
 	attemptID string
 }
 
@@ -200,12 +202,17 @@ func (h *messageHandler) outcome(given SendOutcome, request *sendmsg.Request) wi
 
 // handle handles one request, the steps of SPEC 40.5 in order. It never panics.
 func (h *messageHandler) handle(ctx context.Context, leaseID string, data json.RawMessage) (out handledRequest) {
-	attemptID := ""
-	defer func() { out.attemptID = attemptID }()
 	id := sendmsg.RequestID(data)
 	if id == "" {
 		return nothingToAnswer
 	}
+	// Every answer has it, also one that never reached start: a process that lost the race must not open the request
+	// again for the one that won
+	attemptID, err := newAttemptID()
+	if err != nil {
+		return handledRequest{outcome: retryInternal}
+	}
+	defer func() { out.attemptID = attemptID }()
 	request := sendmsg.ReadRequest(data)
 	if request == nil {
 		return handledRequest{outcome: failedInternal}
@@ -223,10 +230,10 @@ func (h *messageHandler) handle(ctx context.Context, leaseID string, data json.R
 			out = handledRequest{outcome: failedInternal}
 		}
 	}()
-	return h.send(ctx, leaseID, request, &attemptID)
+	return h.send(ctx, leaseID, request, attemptID)
 }
 
-func (h *messageHandler) send(ctx context.Context, leaseID string, request *sendmsg.Request, attemptID *string) handledRequest {
+func (h *messageHandler) send(ctx context.Context, leaseID string, request *sendmsg.Request, attemptID string) handledRequest {
 	channel := MessageChannel(request.Channel)
 	h.mu.Lock()
 	send, onValues, onContact := h.senders[channel], h.values, h.contact
@@ -290,6 +297,7 @@ func (h *messageHandler) send(ctx context.Context, leaseID string, request *send
 	}
 	h.remember(request.ID)
 
+	ctx, notes := seam.WithNotes(ctx)
 	given := callApp(ctx, h.counts, h.sendTimeout, func(ctx context.Context) (SendOutcome, error) { return send(ctx, message) })
 	if given.end != endedWell {
 		h.fail(messagesSendFailed, "the "+request.Channel+" send function "+given.why+" for "+shownID(request.ID), request)
@@ -303,6 +311,10 @@ func (h *messageHandler) send(ctx context.Context, leaseID string, request *send
 		return handledRequest{outcome: wireOutcome{Status: OutcomeStatusAccepted}}
 	}
 	outcome := h.outcome(given.value, request)
+	// A connector's note: the provider's status and code, never its text
+	if note := notes.Of(given.value); note != "" && outcome.Status != OutcomeStatusAccepted {
+		h.warn(messagesProviderAnswer, shownID(request.ID)+" is "+outcome.Status+", "+outcome.Code+" ("+note+")", request)
+	}
 	if outcome.Status == OutcomeStatusRetry {
 		h.forget(request.ID)
 	}
@@ -313,14 +325,9 @@ func (h *messageHandler) send(ctx context.Context, leaseID string, request *send
 //
 // Each handling has an attempt ID of its own, and the retries inside this one call send the same: a lease is started
 // by one attempt only, so one delivery that reaches two processes is sent once. The result names the attempt too.
-func (h *messageHandler) start(ctx context.Context, leaseID string, request *sendmsg.Request, attempt *string) (handledRequest, bool) {
-	attemptID, err := newAttemptID()
-	if err != nil {
-		return handledRequest{outcome: retryInternal}, false
-	}
-	*attempt = attemptID
+func (h *messageHandler) start(ctx context.Context, leaseID string, request *sendmsg.Request, attemptID string) (handledRequest, bool) {
 	// The answer's status is all that counts, so a body nobody can read doesn't undo a start
-	_, err = h.c.req.Do(context.WithoutCancel(ctx), startCall(request.ID, leaseID, attemptID))
+	_, err := h.c.req.Do(context.WithoutCancel(ctx), startCall(request.ID, leaseID, attemptID))
 	if err == nil {
 		return handledRequest{}, true
 	}

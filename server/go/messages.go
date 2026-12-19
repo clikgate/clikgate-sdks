@@ -505,10 +505,10 @@ func (s *MessagesService) ReportDelivery(ctx context.Context, reports []Delivery
 // this SDK's connection or route. Send nothing when it returns an error: a ConflictError means someone else has the
 // message.
 //
-// Each call is an attempt of its own, and one attempt only starts a lease (ErrAlreadyStarted for the others). To ask
-// again after an answer that never came, give both calls the same AttemptID.
+// Each call is an attempt of its own, and one attempt only starts a lease (ErrAlreadyStarted for the others). The answer
+// has its AttemptID: give it to Result. To ask again after an answer that never came, give both calls the same AttemptID.
 //
-//	_, err := client.Messages.Start(ctx, request.ID, leaseID, clikgate.StartParams{})
+//	started, err := client.Messages.Start(ctx, request.ID, leaseID, clikgate.StartParams{})
 func (s *MessagesService) Start(ctx context.Context, id, leaseID string, params StartParams, reqOpts ...RequestOption) (*SendRequestState, error) {
 	if err := requireID(id, "id"); err != nil {
 		return nil, err
@@ -526,12 +526,17 @@ func (s *MessagesService) Start(ctx context.Context, id, leaseID string, params 
 	} else if !attemptPattern.MatchString(attemptID) {
 		return nil, badAttemptID()
 	}
-	return callModel[SendRequestState](ctx, s.c, startCall(id, leaseID, attemptID), reqOpts)
+	state, err := callModel[SendRequestState](ctx, s.c, startCall(id, leaseID, attemptID), reqOpts)
+	if state != nil {
+		state.AttemptID = attemptID
+	}
+	return state, err
 }
 
-// Result says what became of a message: the counterpart of Start. Give it the AttemptID you gave Start.
+// Result says what became of a message: the counterpart of Start. Give it the AttemptID of Start's answer: without it,
+// OutcomeRetry is refused, because it would open a message that another attempt may have started.
 //
-//	_, err := client.Messages.Result(ctx, request.ID, leaseID, clikgate.OutcomeAccepted(), clikgate.ResultParams{AttemptID: attemptID})
+//	_, err := client.Messages.Result(ctx, request.ID, leaseID, clikgate.OutcomeAccepted(), clikgate.ResultParams{AttemptID: started.AttemptID})
 func (s *MessagesService) Result(ctx context.Context, id, leaseID string, outcome SendOutcome, params ResultParams, reqOpts ...RequestOption) (*SendRequestState, error) {
 	if err := requireID(id, "id"); err != nil {
 		return nil, err
