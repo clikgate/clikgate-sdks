@@ -111,7 +111,7 @@ export interface MessageOf {
 
 /**
  * Sends one message through your provider. Return an outcome (`outcome.retry('rate_limited')`), or nothing for
- * `accepted`. Throwing means `failed`, never a second try: the provider may have taken the message.
+ * `accepted`. `false` and throwing mean `failed`, never a second try: the provider may have taken the message.
  */
 export type SendFunction<C extends MessageChannel = MessageChannel> = (message: MessageOf[C]) => SendOutcome | unknown | Promise<SendOutcome | unknown>;
 

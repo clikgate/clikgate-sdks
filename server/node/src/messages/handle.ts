@@ -185,6 +185,11 @@ export class RequestHandler {
       this.#log('error', 'messages_send_failed', `the ${channel} send function ${called.why} for ${shownId(request.id)}`, request);
       return answer(INTERNAL);
     }
+    // What many mail functions return when they couldn't send
+    if (called.value === false) {
+      this.#log('error', 'messages_send_failed', `the ${channel} send function returned false for ${shownId(request.id)}`, request);
+      return answer(INTERNAL);
+    }
     const outcome: WireOutcome = isOutcome(called.value) ? this.#outcome(called.value, request) : { status: 'accepted' };
     if (outcome.status === 'retry') this.#started.delete(request.id);
     return answer(outcome);
