@@ -25,6 +25,7 @@ clikgate.messages.onSend('sms', async (message) => {
       // The ID never changes for one message: a provider that takes such a key sends it once
       headers: { 'content-type': 'application/json', authorization: `Bearer ${process.env.SMS_KEY}`, 'idempotency-key': message.id },
       body: JSON.stringify({ to: message.contact, text: message.sms.text }),
+      redirect: 'error', // the key and the phone number go to this address only
       signal: AbortSignal.timeout(15_000),
     });
   } catch (error) {

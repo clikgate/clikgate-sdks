@@ -389,7 +389,9 @@ The notice names your organisation: the one you pass (`revoke('live', 'org_…')
 
 ## Messages your server sends
 
-A flow's email, SMS or push step can ask **your own server** to send, through your own provider. Clikgate says who (your customer ID), what (the content) and when; this SDK fills your variables here, finds the address here, calls your send function and answers with a fixed word. Addresses, phone numbers, names and filled values never go to Clikgate. The API key needs the scope `messages:send`; a test key gets Test messages only.
+A flow's email and SMS steps ask **your own server** to send, through your own provider. Clikgate says who (your customer ID), what (the content) and when; this SDK fills your variables here, finds the address here, calls your send function and answers with a fixed word. Addresses, phone numbers, names and filled values never go to Clikgate. The API key needs the scope `messages:send`; a test key gets Test messages only.
+
+**Push** can go two ways. Clikgate sends it, with the Apple and Firebase keys you upload (`clikgate.push`); or your own server does, with a send function for `push` like the ones below. Choose the second when you don't want Clikgate to hold your push keys.
 
 ```ts
 import { Clikgate, outcome } from '@clikgate/node';
@@ -412,7 +414,7 @@ clikgate.messages.connect();                                 // asks Clikgate fo
 - **`connect()`** runs in the background of your web server or worker, on as many servers as you like: each message goes to one of them. Up to 5 messages are handled at the same time (`concurrency`). It doesn't keep a process alive by itself, and `await clikgate.close()` waits for the messages in hand.
 - **What your send function returns:** nothing or `outcome.accepted()`; `outcome.skipped('customer_not_found' | 'no_contact' | 'opted_out')`; `outcome.failed('provider_rejected' | 'not_configured' | …)`; `outcome.retry('rate_limited' | 'provider_unavailable', seconds?)`. **Return `retry` only when it is certain that nothing was sent.** Returning `false`, throwing, or taking longer than `sendTimeout` is `failed` and never sent again: the provider may have taken the message.
 - `message` has `id` (the same for every try of one message: use it as your provider's idempotency key), `customerId`, `contact`, `flowId`, `stepId`, `purpose`, `livemode` and the channel's content: `message.email` (`subject`, `fromName`, `html`, `text`, `providerTemplateId`, `templateData`, `headers` with `List-Unsubscribe`), `message.sms` (`text`) or `message.push` (`title`, `body`, `imageUrl`, `deepLink`, `appId`). Printed, it shows its ID and channel only.
-- **Values:** texts and whole numbers. A missing value, one longer than 1,000 characters and one that holds a link (`https://…`, but also a bare `shop.com`) take the fallback your team wrote; without one the message is skipped. So do values that make a link together, or with the text next to them. `unsubscribe_url` is an `https` address of your own.
+- **Values:** texts and whole numbers. A missing value, one longer than 1,000 characters and one that holds a link (`https://…`, but also a bare `shop.com` or `192.0.2.7`) take the fallback your team wrote; without one the message is skipped. So do values that make a link together, or with the text next to them, and in an email's HTML a value that isn't in the text or in a quoted `alt` or `title` (in a comment, one that could end it). `unsubscribe_url` is an `https` address of your own.
 
 **Provider connectors** are ready-made send functions, so you don't write the call to your provider yourself:
 
@@ -441,7 +443,7 @@ clikgate.messages.onSend('push', fcm({ serviceAccount: process.env.FIREBASE_SERV
 - Each takes `timeout` (10 000 ms, at most 15 000). Wrong options throw `ConfigurationError` when the connector is made.
 - A message is handed over once. `retry` is only answered when it is certain that nothing was sent; a connection lost after that is `failed`, so nobody gets a message twice.
 - When a message isn't accepted, your log has one warning with the provider's status and code (`twilio: 400 21610`), never its text: that often repeats the recipient.
-- Push: your app finds the link to open in the data field `deep_link`, and the message's ID in `clikgate_message_id`.
+- `fcm` and `apns` are for push from your own server: the push keys stay with you. Your app finds the link to open in the data field `deep_link`, and the message's ID in `clikgate_message_id`.
 - Delivery news: point your provider's webhook at your own server and call `reportDelivery`. SendGrid and SES return the message's ID as `clikgate_message_id`, Brevo as `X-Mailin-custom`, Infobip as `messageId`.
 - A connector is a plain function, so you can wrap it: `onSend('sms', (message) => (message.contact.startsWith('+234') ? nigeria(message) : others(message)))`.
 
@@ -471,7 +473,7 @@ Options, all in `messages: { … }`: `variableStyle` (`'{{ }}'`, `'{ }'`, `'*| |
 - With [message signing](#message-signing) on, its rules also look at what is to be sent: content that asks for a PIN, password or OTP, or that leads to a web address that isn't one of your `web.domains` or `web.link_domains` (or a Clikgate link), is not sent (`content_refused`, `link_not_allowed`).
 - A webhook delivery that comes twice, to one server or to two, is one message: Clikgate lets one attempt start it.
 - The SDK never logs customer IDs, contacts, values or content, and it logs an error of your functions by its class name only.
-- Examples: [your own send function](https://github.com/clikgate/clikgate-sdks/blob/main/server/node/examples/messages/own-send-function.mjs) and [SMTP](https://github.com/clikgate/clikgate-sdks/blob/main/server/node/examples/messages/smtp.mjs), with an unsubscribe page.
+- Examples: [your own send function](https://github.com/clikgate/clikgate-sdks/blob/main/server/node/examples/messages/own-send-function.mjs), [provider connectors](https://github.com/clikgate/clikgate-sdks/blob/main/server/node/examples/messages/connectors.mjs) and [SMTP](https://github.com/clikgate/clikgate-sdks/blob/main/server/node/examples/messages/smtp.mjs), with an unsubscribe page.
 
 ## Serverless
 

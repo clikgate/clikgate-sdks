@@ -221,10 +221,12 @@ def test_api_layer_uses_the_same_pipeline(recorder: Recorder) -> None:
 
 def test_proxy_option_is_passed_to_httpx() -> None:
     c = Clikgate(KEY, proxy="http://user:pass@proxy.example:3128", shutdown_hooks=False)
-    assert c._http._mounts  # httpx mounted the proxy transport
+    assert c._own_http is not None
+    assert c._own_http.client()._mounts  # httpx mounted the proxy transport
     c.close(0.1)
     c2 = Clikgate(KEY, proxy=False, shutdown_hooks=False)
-    assert c2._http.trust_env is False
+    assert c2._own_http is not None
+    assert c2._own_http.client().trust_env is False
     c2.close(0.1)
 
 

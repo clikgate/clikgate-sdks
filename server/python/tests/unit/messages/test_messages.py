@@ -36,11 +36,11 @@ from clikgate import (
 from clikgate._messages import _calls
 from tests.unit.signing.vectors import key
 
-from .helpers import API_KEY, NEVER, PERSONAL, SECRET, Api, Lines, event, leased, signed, sms, until
+from .helpers import API_KEY, NEVER, PERSONAL, SECRET, Api, Lines, answered, event, leased, signed, sms, until
 
 
 def body_of(answer: Any) -> Any:
-    return json.loads(answer.body)
+    return answered(answer.body)
 
 
 def test_a_slow_provider_holds_up_its_own_message_only() -> None:
@@ -209,7 +209,8 @@ def test_the_functions_may_raise_or_be_slow_and_no_message_of_theirs_is_logged()
 
     clikgate.messages.on_send("sms", lambda _m: time.sleep(0.2))
     clikgate.messages._poll_once()
-    assert api.of("/result") == [{"lease_id": "lease_1", "status": "failed", "code": "internal"}]
+    attempt = api.of("/start")[0]["attempt_id"]
+    assert api.of("/result") == [{"lease_id": "lease_1", "status": "failed", "code": "internal", "attempt_id": attempt}]
     assert lines.codes == ["messages_on", "messages_values_failed", "messages_send_failed"]
     assert "MailerError" in lines.text
     assert "0.05 s" in lines.text
@@ -422,8 +423,11 @@ def test_an_answer_later_than_8_seconds_is_also_sent_through_the_api() -> None:
     def slow(_message: SmsMessage) -> None:
         clock.at += 8.1
 
-    assert clikgate.messages.handle_event(event("srq_a")).status == 200
-    assert api.of("/srq_a/result") == [{"lease_id": "lease_1", "status": "accepted"}]
+    answer = clikgate.messages.handle_event(event("srq_a"))
+    assert answer.status == 200
+    attempt = api.of("/srq_a/start")[0]["attempt_id"]
+    assert json.loads(answer.body) == {"status": "accepted", "attempt_id": attempt}
+    assert api.of("/srq_a/result") == [{"lease_id": "lease_1", "status": "accepted", "attempt_id": attempt}]
     clikgate.messages.on_send("sms", lambda _m: None)
     clikgate.messages.handle_event(event("srq_b"))
     assert api.of("/srq_b/result") == []
@@ -441,7 +445,9 @@ def test_the_route_and_its_wsgi_form(monkeypatch: pytest.MonkeyPatch) -> None:
     assert handler("POST", headers, body).status == 503
     monkeypatch.setenv("CLIKGATE_WEBHOOK_SECRET", SECRET)
     assert handler("POST", headers, body.replace(b"user_8841", b"user_0001")).status == 401
-    assert tuple(handler("POST", headers, body))[::2] == (200, '{"status":"accepted"}')
+    status, _headers, text = handler("POST", headers, body)
+    assert status == 200
+    assert re.fullmatch(r'\{"status":"accepted","attempt_id":"[0-9a-f]{32}"\}', text)
     for empty_secret in ("", [], [""]):
         unsigned = signed(sms("srq_2"), "")
         assert clikgate.messages.handler(empty_secret)("POST", unsigned[1], unsigned[0]).status == 503
@@ -456,7 +462,9 @@ def test_the_route_and_its_wsgi_form(monkeypatch: pytest.MonkeyPatch) -> None:
         return status[0], b"".join(out)
 
     body, headers = signed({**sms("srq_3"), "lease_id": "lease_1"}, "whsec_old")
-    assert wsgi("POST", body, headers) == ("200 OK", b'{"status":"accepted"}')
+    line, sent = wsgi("POST", body, headers)
+    assert line == "200 OK"
+    assert re.fullmatch(rb'\{"status":"accepted","attempt_id":"[0-9a-f]{32}"\}', sent)
     assert wsgi("POST", body, headers) == ("202 Accepted", b"")
     assert wsgi("GET", b"", {})[0] == "405 Method Not Allowed"
     assert wsgi("POST", b"x" * 4_194_305, headers)[0].startswith("413")
@@ -475,7 +483,7 @@ def test_the_route_in_flask() -> None:
     body, headers = signed({**sms("srq_flask"), "lease_id": "lease_1"})
     tc = app.test_client()
     response = tc.post("/clikgate/messages", data=body, headers=headers)
-    assert (response.status_code, response.get_json(), response.headers["Cache-Control"]) == (200, {"status": "accepted"}, "no-store")
+    assert (response.status_code, answered(response.data), response.headers["Cache-Control"]) == (200, {"status": "accepted"}, "no-store")
     assert seen == [app.name], "the application's context is there"
     assert tc.post("/clikgate/messages", data=body + b" ", headers=headers).status_code == 401
     assert tc.post("/clikgate/messages", data=b"x" * 4_194_305, headers=headers).status_code == 413
@@ -504,7 +512,7 @@ def test_the_route_in_django() -> None:
         )
 
     response = post(body)
-    assert (response.status_code, json.loads(response.content)) == (200, {"status": "accepted"})
+    assert (response.status_code, answered(response.content)) == (200, {"status": "accepted"})
     assert post(body + b" ").status_code == 401
     assert getattr(view, "csrf_exempt", False) is True
     clikgate.close(1)
@@ -705,7 +713,9 @@ assert sending.wait(10)
     ran = run_python(script)
     assert (ran.returncode, ran.stderr) == (0, "")
     assert time.monotonic() - started < 10, "a connection does not keep a process alive"
-    assert [body for path, body in server.seen if path.endswith("/srq_a/result")] == [{"lease_id": "lease_1", "status": "accepted"}]
+    started_with = next(body["attempt_id"] for path, body in server.seen if path.endswith("/srq_a/start"))
+    results = [body for path, body in server.seen if path.endswith("/srq_a/result")]
+    assert results == [{"lease_id": "lease_1", "status": "accepted", "attempt_id": started_with}]
 
 
 @pytest.mark.skipif(not hasattr(os, "fork"), reason="needs fork")
@@ -728,6 +738,56 @@ assert os.waitpid(child, 0)[1] == 0 and done
     assert ran.returncode == 0, ran.stderr
     workers = {body["worker_id"] for path, body in server.seen if path.endswith("/lease")}
     assert len(workers) == 2
+
+
+@pytest.mark.skipif(not hasattr(os, "fork"), reason="needs fork")
+def test_a_call_before_a_fork_leaves_no_shared_connection() -> None:
+    seen: Dict[str, List[int]] = {}
+
+    class Handler(BaseHTTPRequestHandler):
+        protocol_version = "HTTP/1.1"
+
+        def do_POST(self) -> None:
+            body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+            names = [item["name"] for item in body["variables"]]
+            seen.setdefault(names[0], []).append(self.client_address[1])
+            self.send_response(200)
+            self.send_header("Content-Length", "2")
+            self.end_headers()
+            self.wfile.write(b"{}")
+
+        def log_message(self, *_args: Any) -> None:
+            return
+
+    http = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    http.daemon_threads = True
+    threading.Thread(target=http.serve_forever, daemon=True).start()
+    script = f"""
+import os
+from clikgate import Clikgate
+clikgate = Clikgate({API_KEY!r}, base_url="http://127.0.0.1:{http.server_address[1]}", private_mode=False)
+def declare(name):
+    clikgate.messages.set_variables([{{"name": name}}])
+    clikgate.messages.declare()
+declare("before")
+child = os.fork()
+if child == 0:
+    declare("child")
+    os._exit(0 if clikgate.close(2) else 1)
+assert os.waitpid(child, 0)[1] == 0
+declare("parent")
+assert clikgate.close(2)
+"""
+    try:
+        ran = run_python(script)
+    finally:
+        http.shutdown()
+        http.server_close()
+    assert ran.returncode == 0, ran.stderr
+    ports = {name: set(found) for name, found in seen.items()}
+    assert set(ports) == {"before", "child", "parent"}
+    assert not ports["child"] & ports["before"], "the child has a connection of its own"
+    assert ports["parent"] == ports["before"], "and leaves the parent's open"
 
 
 def test_the_limit_of_hanging_functions_is_a_real_number() -> None:

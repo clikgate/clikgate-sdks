@@ -7,9 +7,10 @@ import re
 from typing import Any, Dict, List, Mapping, NamedTuple, Optional, Sequence, Set
 
 from clikgate._errors import MissingVariablesError, local_error
-from clikgate.signing._core.text import DisplayOrders, contact_allowances, contact_details, prepare_text
+from clikgate.signing._core.data import MARKS as _ACCENTS
+from clikgate.signing._core.text import DisplayOrders, contact_allowances, contact_details, fold, prepare_text
 
-from ._html import read_html
+from ._html import HtmlRest, read_html
 
 _NAME = "[A-Za-z][A-Za-z0-9_]{0,39}"
 STYLES: Dict[str, re.Pattern[str]] = {
@@ -28,12 +29,21 @@ _MAX_NUMBER = 10**_MAX_TEXT
 _LINK = re.compile(r"https://[A-Za-z0-9](?:[A-Za-z0-9.-]{0,251}[A-Za-z0-9])?(?::[0-9]{1,5})?(?:[/?#][!-~]*)?")
 _LINK_REFUSED = re.compile(r"[\"'<>\\`{}|^]")
 _SCHEME_OR_WWW = re.compile(r"://|www\.", re.IGNORECASE | re.ASCII)
+_OCTET = "(?:25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9]?[0-9])"
+#: ``192.0.2.7``, also with a port or a path. Not ``2.5``, ``1.250.000.000``, ``v1.2.3.4`` or five groups. Read in a folded text
+_IPV4 = re.compile(rf"(?<![0-9a-z])(?<![0-9a-z]\.){_OCTET}(?:\.{_OCTET}){{3}}(?![0-9a-z]|\.[0-9])")
+#: What an HTML content begins right before a variable: a tag ("<", "</") or a character reference ("&", "&#4")
+_TAG_BEGUN = re.compile(r"<(/?)\Z")
+_REFERENCE_BEGUN = re.compile(r"&([#0-9A-Za-z]*)\Z")
 
 _DIRECTIONS = re.compile("[\u202a-\u202e\u2066-\u2069]")
 _CONTROLS = re.compile("[\x00-\x1f\x7f-\x9f\u2028\u2029]+")
 _CONTROLS_BUT_TAB_AND_LF = re.compile("[\x00-\x08\x0b-\x1f\x7f-\x9f\u2028\u2029]")
 #: What stands around a variable's name while a content is judged. The content itself is rid of it first
 _MARK = "\x01"
+#: A value that could end the comment it stands in, alone or with what is next to it: "-->", "--!>", "<!-->" or "<!--->"
+_ENDS_COMMENT = re.compile(r"\A[-!]|--|-\Z")
+_NAMES = re.compile("\x01([^\x01]*)\x01")
 #: What a reader sees between two spaces
 _PIECE = re.compile("[^ \t\r\n\xa0\u2028\u2029]+")
 _NOTHING_ALLOWED = contact_allowances([], [])
@@ -89,10 +99,26 @@ def _has_web_address(text: str) -> bool:
     stop."""
     if "." not in text and text.isascii():
         return False
+    # Many programs end a link where another script begins: "bad.com" in "bad.comж"
+    latin = _only_ascii(text)
+    return bool(_IPV4.search(latin)) or _finds_web_address(text) or (latin != text and _finds_web_address(latin))
+
+
+def _finds_web_address(text: str) -> bool:
     prepared = prepare_text(text)
     # Only the text as it stands: not the orders a screen shows a right-to-left text in
     prepared.orders = DisplayOrders([], [])
     return any(found["kind"] == "web_address" for found in contact_details(prepared, _NOTHING_ALLOWED))
+
+
+def _only_ascii(text: str) -> str:
+    """The text folded, without its accents, and with a space for every character that still isn't ASCII."""
+    return "".join(char if char.isascii() else " " for char in fold(text) if char.isascii() or ord(char) not in _ACCENTS)
+
+
+def _shut(html: str) -> str:
+    """The content's HTML right before a variable, so that the value can't finish what it began."""
+    return _REFERENCE_BEGUN.sub(r"&amp;\1", _TAG_BEGUN.sub(r"&lt;\1", html))
 
 
 def _holds_link(text: str) -> bool:
@@ -108,6 +134,10 @@ class _Resolved(NamedTuple):
 
     text: Optional[str]
     given: bool
+
+
+#: How often the pieces of a content are read before its values are given up
+_MAX_PASSES = 20
 
 
 class Filler:
@@ -146,54 +176,65 @@ class Filler:
 
     def fill(self, content: str, format: str) -> str:
         """The content with its variables filled."""
-        refused = self._made_links(content, format)
-        # A function as the replacement: nothing in a value is read as a pattern, and nothing filled in is read again
-        return self._pattern.sub(lambda m: self._put(m[1], format, m[1] in refused) if m[1] in self._variables else m[0], content)
+        # Text and names by turns: the names are the odd ones. What is filled in is never read again
+        parts: List[str] = []
+        start = 0
+        for match in self._pattern.finditer(content):
+            if match[1] not in self._variables:
+                continue
+            before = content[start : match.start()]
+            parts += [_shut(before) if format == "html" else before, match[1]]
+            start = match.end()
+        parts.append(content[start:])
+        refused = self._refused(parts, format)
+        return "".join(self._put(part, format, part in refused) if i % 2 else part for i, part in enumerate(parts))
 
-    def _made_links(self, content: str, format: str) -> Set[str]:
-        """The names whose values make a link in this content, together or with the text next to them: "bad" and ".com"
-        in ``{{a}}{{b}}``. Their fallbacks take their place in all of it."""
+    def _refused(self, parts: List[str], format: str) -> Set[str]:
+        """The names whose values can't be used in this content: those that make a link, together or with the text next to
+        them ("bad" and ".com" in ``{{a}}{{b}}``), and in HTML those that don't stand in text or a quoted ``alt`` or
+        ``title``, or could end a comment. Their fallbacks take their place in all of it."""
         refused: Set[str] = set()
 
         def is_given(name: str) -> bool:
             return name not in refused and self._variables[name].kind == "text" and self._value(name).given
 
-        def mark(match: re.Match[str]) -> str:
-            return f"{_MARK}{match[1]}{_MARK}" if match[1] in self._variables else match[0]
-
-        content = content.replace(_MARK, "")
-        names = {match[1] for match in self._pattern.finditer(content)}
-        if not any(name in self._variables and is_given(name) for name in names):
+        names = parts[1::2]
+        if not any(is_given(name) for name in names):
             return refused
-        marked = self._pattern.sub(mark, content)
+        marked = "".join(f"{_MARK}{part}{_MARK}" if i % 2 else part.replace(_MARK, "") for i, part in enumerate(parts))
         if format == "html":
             # `alt` and `title` come first and are left out: each value was judged by itself
-            marked = read_html(marked)[0][-1]
+            rest = HtmlRest([], [])
+            marked = read_html(marked, rest)[0][-1]
+            refused |= {name for text in rest.elsewhere for name in _NAMES.findall(text) if is_given(name)}
+            commented = {name for text in rest.comments for name in _NAMES.findall(text) if is_given(name)}
+            refused |= {name for name in commented if _ENDS_COMMENT.search(_written(self._value(name).text or "", "text"))}
 
-        # Text and names by turns: the names are the odd ones
-        pieces = [piece.split(_MARK) for piece in dict.fromkeys(_PIECE.findall(marked)) if _MARK in piece]
+        pieces = [found.split(_MARK) for found in dict.fromkeys(_PIECE.findall(marked)) if _MARK in found]
         holding: Dict[str, Set[int]] = {}
-        for at, parts in enumerate(pieces):
-            for name in parts[1::2]:
+        for at, piece in enumerate(pieces):
+            for name in piece[1::2]:
                 holding.setdefault(name, set()).add(at)
-        # In order, then again from the first, until nothing changes; a piece is read again only when a value in it changed
+        # In order, then again from the first, until a pass changes nothing; a piece is read again only when a value in it changed
         due = [True] * len(pieces)
-        changed = True
-        while changed:
+        for _ in range(_MAX_PASSES):
             changed = False
-            for at, parts in enumerate(pieces):
+            for at, piece in enumerate(pieces):
                 if not due[at]:
                     continue
                 due[at] = False
-                given = {name for name in parts[1::2] if is_given(name)}
-                if not given or not _holds_link("".join(self._shown(p, p in refused) if i % 2 else p for i, p in enumerate(parts))):
+                given = {name for name in piece[1::2] if is_given(name)}
+                if not given or not _holds_link("".join(self._shown(p, p in refused) if i % 2 else p for i, p in enumerate(piece))):
                     continue
                 refused |= given
                 for name in given:
                     for place in holding[name]:
                         due[place] = True
                 changed = True
-        return refused
+            if not changed:
+                return refused
+        # A chain this long is nobody's message: no value of the content is used, in an `alt` either
+        return {name for name in names if self._variables[name].kind == "text"}
 
     def _shown(self, name: str, refused: bool) -> str:
         """A variable as a reader sees it."""

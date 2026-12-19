@@ -206,23 +206,20 @@ def _httpx_fetch(client: httpx.Client) -> Any:
 
 
 class _LazyHttp:
-    """The ``httpx.Client`` of an outgoing connection's threads (signing, messages), made when first needed with the
-    client's settings, and closed by the thread itself once its last poll has come back (closing it under a waiting poll
-    would strand the poll)."""
+    """An ``httpx.Client`` with the client's settings, made when first needed, and one for each process: after a fork (a
+    pre-forking server that made a call before it forked), a connection of the parent is never used by a child, where
+    the two would read each other's answers. The client itself has one, and so do the threads of an outgoing connection
+    (signing, messages), which close theirs once the last poll has come back (closing it under a waiting poll would
+    strand the poll)."""
 
     def __init__(self, r: _Resolved) -> None:
         self._kwargs = _httpx_kwargs(r)
-        self._client: Optional[httpx.Client] = None
-        self._lock = threading.Lock()
-        self._pid = os.getpid()
+        #: By process ID. No lock: one that another thread holds during the fork would never be free in the child
+        self._clients: Dict[int, httpx.Client] = {}
 
     def client(self) -> httpx.Client:
-        with self._lock:
-            # After a fork (a pre-forking server), the child makes its own: connections are never shared
-            if self._client is None or self._pid != os.getpid():
-                self._client = httpx.Client(**self._kwargs)
-                self._pid = os.getpid()
-            return self._client
+        pid = os.getpid()
+        return self._clients.get(pid) or self._clients.setdefault(pid, httpx.Client(**self._kwargs))
 
     # As much of ``httpx.Client`` as a requester uses
 
@@ -245,9 +242,11 @@ class _LazyHttp:
         return _httpx_fetch(self.client())(url, method, headers, body, timeout, max_bytes=max_bytes)
 
     def close(self) -> None:
-        if self._client is not None:
+        # Only this process's own: the parent still uses its connections
+        own = self._clients.get(os.getpid())
+        if own is not None:
             with contextlib.suppress(Exception):
-                self._client.close()
+                own.close()
 
 
 def _make_signing(options: Any, r: _Resolved, default_logger: bool, fetch: Any, release: Optional[Callable[[], None]] = None) -> Any:
@@ -503,9 +502,11 @@ class Clikgate:
             raise _invalid("http_client", "http_client must be an httpx.Client (use AsyncClikgate for httpx.AsyncClient).")
         #: ``live`` or ``test``, from the API key prefix.
         self.mode: Literal["live", "test"] = r.mode
-        self._owns_http = http_client is None
-        self._http = http_client if http_client is not None else httpx.Client(**_httpx_kwargs(r))
-        requester = Requester(_settings(r), self._http)
+        self._own_http = _LazyHttp(r) if http_client is None else None
+        if self._own_http is not None:
+            self._own_http.client()  # a wrong proxy is refused now, not at the first call
+        sends_with = http_client if http_client is not None else cast(httpx.Client, self._own_http)
+        requester = Requester(_settings(r), sends_with)
         config = ConfigCache(requester, r.logger, r.timeout)
         self._core = Core(requester, config, r.logger, r.private_mode, on_error)
         self._send_mode = r.send_mode
@@ -570,7 +571,7 @@ class Clikgate:
         #: outgoing connection (a long poll on a background thread) uses your ``http_client`` when you pass one, else
         #: an ``httpx.Client`` of its own with the same settings, closed when the connection stops.
         if http_client is not None:
-            self.signing = _make_signing(signing_options, r, logger is None, _httpx_fetch(self._http))
+            self.signing = _make_signing(signing_options, r, logger is None, _httpx_fetch(http_client))
         else:
             signing_http = _LazyHttp(r)
             self.signing = _make_signing(signing_options, r, logger is None, signing_http.fetch, signing_http.close)
@@ -582,7 +583,7 @@ class Clikgate:
             self._core,
             livemode=r.mode == "live",
             rules=_content_rules(self.signing),
-            connection_requester=Requester(_settings(r), self._http if messages_http is None else cast(httpx.Client, messages_http)),
+            connection_requester=Requester(_settings(r), sends_with if messages_http is None else cast(httpx.Client, messages_http)),
             release=(lambda: None) if messages_http is None else messages_http.close,
         )
         self.webhooks = _Webhooks(r.clock)
@@ -799,9 +800,8 @@ class Clikgate:
         done = self.messages._drain(until - time.monotonic()) and flushed
         self._sender.stop()
         self.signing.close()
-        if self._owns_http and done:
-            with contextlib.suppress(Exception):
-                self._http.close()
+        if self._own_http is not None and done:
+            self._own_http.close()
         return done
 
     def __enter__(self) -> Clikgate:

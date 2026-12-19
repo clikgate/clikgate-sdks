@@ -793,7 +793,9 @@ The organisation is the one you pass (`revoke("live", "org_…")`), else `organi
 
 ## Messages your server sends
 
-A flow's email, SMS or push step can ask **your own server** to send, through your own provider. Clikgate says who (your customer ID), what (the content) and when; this SDK fills your variables here, finds the address here, calls your send function and answers with a fixed word. Addresses, phone numbers, names and filled values never go to Clikgate. The API key needs the scope `messages:send`; a test key gets Test messages only.
+A flow's email and SMS steps ask **your own server** to send, through your own provider. Clikgate says who (your customer ID), what (the content) and when; this SDK fills your variables here, finds the address here, calls your send function and answers with a fixed word. Addresses, phone numbers, names and filled values never go to Clikgate. The API key needs the scope `messages:send`; a test key gets Test messages only.
+
+**Push** can go two ways. Clikgate sends it, with the Apple and Firebase keys you upload (`clikgate.push`); or your own server does, with a send function for `push` like the ones below. Choose the second when you don't want Clikgate to hold your push keys.
 
 ```python
 from clikgate import Clikgate, outcome
@@ -825,7 +827,7 @@ clikgate.messages.connect()                            # asks Clikgate for messa
 - **`connect()`** runs on daemon threads of your web server or worker, on as many servers as you like: each message goes to one of them. Up to 5 messages are handled at the same time (`concurrency`). It doesn't keep a process alive by itself; `clikgate.close()` and a normal exit of the process wait for the messages in hand. With a pre-forking server (gunicorn, uWSGI) each worker opens its own.
 - **What your send function returns:** `None` or `outcome.accepted()`; `outcome.skipped("customer_not_found" | "no_contact" | "opted_out")`; `outcome.failed("provider_rejected" | "not_configured" | …)`; `outcome.retry("rate_limited" | "provider_unavailable", seconds)`. **Return `retry` only when it is certain that nothing was sent.** Returning `False`, raising, or taking longer than `send_timeout` is `failed` and never sent again: the provider may have taken the message.
 - `message` has `id` (the same for every try of one message: use it as your provider's idempotency key), `customer_id`, `contact`, `flow_id`, `step_id`, `purpose`, `livemode` and the channel's content: `message.email` (`subject`, `from_name`, `html`, `text`, `provider_template_id`, `template_data`, `headers` with `List-Unsubscribe`), `message.sms` (`text`) or `message.push` (`title`, `body`, `image_url`, `deep_link`, `app_id`). Printed, it shows its ID and channel only.
-- **Values:** texts and whole numbers (write a `Decimal` or a date as text yourself). A missing value, one longer than 1,000 characters and one that holds a link (`https://…`, but also a bare `shop.com`) take the fallback your team wrote; without one the message is skipped. So do values that make a link together, or with the text next to them. `unsubscribe_url` is an `https` address of your own.
+- **Values:** texts and whole numbers (write a `Decimal` or a date as text yourself). A missing value, one longer than 1,000 characters and one that holds a link (`https://…`, but also a bare `shop.com` or `192.0.2.7`) take the fallback your team wrote; without one the message is skipped. So do values that make a link together, or with the text next to them, and in an email's HTML a value that isn't in the text or in a quoted `alt` or `title` (in a comment, one that could end it). `unsubscribe_url` is an `https` address of your own.
 - **Your functions run on a thread of their own**, so that a slow one can be left behind. The context of the caller (`contextvars`, Flask's `current_app`) is there, and Django's database connections of that thread are closed after it. Give a provider's client a timeout shorter than `send_timeout`: a thread can't be stopped from outside.
 
 **`AsyncClikgate`** has the same methods. Your functions can be `async`, or plain ones, which run on a thread. Call `clikgate.messages.connect()` (no `await`) while the event loop runs, in the lifespan of your application, and `await clikgate.close()` when it ends:
@@ -866,7 +868,7 @@ clikgate.messages.on_send("push", connectors.fcm(service_account=os.environ["FIR
 - Each takes `timeout` (10 seconds, at most 15). Wrong options raise `ConfigurationError` when the connector is made.
 - A message is handed over once. `retry` is only answered when it is certain that nothing was sent; a connection lost after that is `failed`, so nobody gets a message twice.
 - When a message isn't accepted, your log has one warning with the provider's status and code (`twilio: 400 21610`), never its text: that often repeats the recipient.
-- Push: your app finds the link to open in the data field `deep_link`, and the message's ID in `clikgate_message_id`.
+- `fcm` and `apns` are for push from your own server: the push keys stay with you. Your app finds the link to open in the data field `deep_link`, and the message's ID in `clikgate_message_id`.
 - Delivery news: point your provider's webhook at your own server and call `report_delivery`. SendGrid and SES return the message's ID as `clikgate_message_id`, Brevo as `X-Mailin-custom`, Infobip as `messageId`.
 - A connector is a plain function, so you can wrap it, and it works with `AsyncClikgate` too, on a thread of its own.
 
@@ -897,7 +899,7 @@ Options, all in `messages={...}`: `variable_style` (`"{{ }}"`, `"{ }"`, `"*| |*"
 - With [message signing](#message-signing) on, its rules also look at what is to be sent: content that asks for a PIN, password or OTP, or that leads to a web address that isn't one of your `web.domains` or `web.link_domains` (or a Clikgate link), is not sent (`content_refused`, `link_not_allowed`).
 - A webhook delivery that comes twice, to one server or to two, is one message: Clikgate lets one attempt start it.
 - The SDK never logs customer IDs, contacts, values or content, and it logs an error of your functions by its class name only.
-- Examples: [your own send function](https://github.com/clikgate/clikgate-sdks/blob/main/server/python/examples/messages/own_send_function.py) and [SMTP](https://github.com/clikgate/clikgate-sdks/blob/main/server/python/examples/messages/smtp_sender.py), with an unsubscribe page.
+- Examples: [your own send function](https://github.com/clikgate/clikgate-sdks/blob/main/server/python/examples/messages/own_send_function.py), [provider connectors](https://github.com/clikgate/clikgate-sdks/blob/main/server/python/examples/messages/with_connectors.py) and [SMTP](https://github.com/clikgate/clikgate-sdks/blob/main/server/python/examples/messages/smtp_sender.py), with an unsubscribe page.
 
 ## Errors
 

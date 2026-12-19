@@ -156,6 +156,8 @@ class Result(NamedTuple):
     note: str
     #: Push: this device's token is dead
     gone: bool = False
+    #: Push: nothing can be sent to the devices after this one either
+    last: bool = False
 
 
 _CODE = re.compile("[A-Za-z0-9_.-]{1,60}")

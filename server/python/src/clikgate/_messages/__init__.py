@@ -24,6 +24,7 @@ from ._types import (
     SendServer,
     SmsContent,
     SmsMessage,
+    StartedRequest,
     ValuesRequest,
     VariableStyle,
 )
@@ -52,6 +53,7 @@ __all__ = [
     "RouteAnswer",
     "SendOutcome",
     "SendRequestState",
+    "StartedRequest",
     "SendServer",
     "SkippedCode",
     "SmsContent",

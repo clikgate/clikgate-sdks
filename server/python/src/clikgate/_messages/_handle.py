@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import contextlib
 import re
+import secrets
 import threading
 from collections import OrderedDict
 from typing import Any, Callable, Dict, Generator, List, NamedTuple, Optional, Set, Tuple, Union
@@ -57,6 +58,7 @@ class Start(NamedTuple):
 
     id: str
     lease_id: str
+    attempt_id: str
 
 
 Step = Union[Call, Run, Start]
@@ -127,7 +129,13 @@ class RequestHandler:
         return self._clock.now() >= request.expires
 
     def handle(self, lease_id: str, value: Any) -> Steps:
-        """The steps of one request."""
+        """The steps of one request. Each handling is an attempt of its own, and its answer says which: only the attempt that
+        started a request may give it back."""
+        attempt_id = secrets.token_hex(16)
+        handled = yield from self._handle(lease_id, attempt_id, value)
+        return handled if handled.outcome is None else Handled({**handled.outcome, "attempt_id": attempt_id})
+
+    def _handle(self, lease_id: str, attempt_id: str, value: Any) -> Steps:
         found = request_id(value)
         if found is None:
             return NOTHING
@@ -143,7 +151,7 @@ class RequestHandler:
                 return NOTHING
             self._in_hand.add(found)
         try:
-            return (yield from self._send(lease_id, request))
+            return (yield from self._send(lease_id, attempt_id, request))
         except Exception:
             # Nothing in there raises; should it, it was before the send function (which is guarded by itself)
             self._log("error", "messages_send_failed", f"{shown_id(found)} could not be handled", request)
@@ -152,7 +160,7 @@ class RequestHandler:
             with self._lock:
                 self._in_hand.discard(found)
 
-    def _send(self, lease_id: str, request: SendRequest) -> Steps:
+    def _send(self, lease_id: str, attempt_id: str, request: SendRequest) -> Steps:
         channel, shown = request.channel, shown_id(request.id)
         send = self.senders.get(channel)
         if send is None:
@@ -202,7 +210,7 @@ class RequestHandler:
 
         if self._expired(request):
             return NOTHING
-        error: Optional[BaseException] = yield Start(request.id, lease_id)
+        error: Optional[BaseException] = yield Start(request.id, lease_id, attempt_id)
         if error is not None:
             status = error.http_status if isinstance(error, ClikgateError) else None
             if status == 409:
