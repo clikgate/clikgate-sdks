@@ -1,29 +1,18 @@
 """The outgoing connection: the signer asks Clikgate for work with a long poll, decides each request it is given,
 and sends the answer back. Several servers can run this at once; Clikgate gives each request to one of them.
 
-The loop runs on a daemon thread, so it never keeps a process alive."""
+The loop (:mod:`.lease`) runs on a daemon thread, so it never keeps a process alive."""
 
 from __future__ import annotations
 
-import contextlib
-import math
-import random as _random
 import secrets
-import threading
-import time
 from typing import Any, Callable, Dict, List, Optional, Protocol
 
 from .api import ApiError
 from .engine import VERSION, Signer, SigningLogger
+from .lease import AUTH_BACKOFF_MS, MAX_BACKOFF_MS, MIN_POLL_INTERVAL_MS, LeaseLoop, backoff_ms
 
-MIN_POLL_INTERVAL_MS = 1000
-MAX_BACKOFF_MS = 30_000
-AUTH_BACKOFF_MS = 60_000
-
-
-def backoff_ms(failures: int, random: float) -> int:
-    """Full jitter: a random wait up to 500 ms doubled for each failure in a row, capped at 30 s."""
-    return math.floor(random * min(MAX_BACKOFF_MS, 500 << min(failures, 16)))
+__all__ = ["AUTH_BACKOFF_MS", "MAX_BACKOFF_MS", "MIN_POLL_INTERVAL_MS", "LeaseApi", "SigningWorker", "backoff_ms"]
 
 
 class LeaseApi(Protocol):
@@ -57,12 +46,7 @@ class SigningWorker:
         self.max_requests = max(1, min(10, max_requests))
         self.reporter = reporter
         self.sdk = sdk
-        self._stop = threading.Event()
-        self._sleep = sleep
-        self._random = random or _random.random
-        self._thread: Optional[threading.Thread] = None
-        self._auth_warned = False
-        self._on_exit = on_exit
+        self._loop = LeaseLoop(self, "clikgate-signing", sleep=sleep, random=random, on_exit=on_exit)
 
     def __repr__(self) -> str:
         return f"SigningWorker(worker_id={self.worker_id!r})"
@@ -130,67 +114,43 @@ class SigningWorker:
                     )
         return len(requests)
 
-    def _wait(self, ms: float) -> None:
-        if self._sleep is not None:
-            self._sleep(ms / 1000)
-        else:
-            self._stop.wait(ms / 1000)
+    # What the loop asks for (LeaseTurns)
+
+    def turn(self) -> int:
+        return self.poll_once()
+
+    def idle(self) -> bool:
+        return not self.modes()
+
+    def status_of(self, error: BaseException) -> Optional[int]:
+        return error.status if isinstance(error, ApiError) else None
+
+    def refused(self, error: BaseException, first: bool) -> None:
+        if first and self.reporter is not None:
+            self.reporter.error(
+                "Clikgate signing: Clikgate refused the API key for the signing connection. Signing waits until the key works",
+                "signing_connection_refused",
+            )
+
+    def unreachable(self) -> None:
+        if self.reporter is not None:
+            self.reporter.warn("Clikgate signing: Clikgate can't be reached. Publishing waits; trying again", "signing_connection_failed")
 
     def run(self) -> None:
         """The loop, until :meth:`stop`. Never raises."""
-        try:
-            self._loop()
-        finally:
-            if self._on_exit is not None:
-                with contextlib.suppress(Exception):
-                    self._on_exit()
-
-    def _loop(self) -> None:
-        failures = 0
-        while not self._stop.is_set():
-            try:
-                started = time.monotonic()
-                given = self.poll_once()
-                failures = 0
-                self._auth_warned = False
-                if not self.modes():
-                    self._wait(AUTH_BACKOFF_MS)
-                elif given == 0 and (time.monotonic() - started) * 1000 < MIN_POLL_INTERVAL_MS:
-                    # An empty answer that came back at once must not turn into a busy loop
-                    self._wait(MIN_POLL_INTERVAL_MS)
-            except Exception as error:
-                if self._stop.is_set():
-                    break
-                if isinstance(error, ApiError) and error.status in (401, 403):
-                    if not self._auth_warned and self.reporter is not None:
-                        self.reporter.error(
-                            "Clikgate signing: Clikgate refused the API key for the signing connection. Signing waits until the key works",
-                            "signing_connection_refused",
-                        )
-                    self._auth_warned = True
-                    self._wait(AUTH_BACKOFF_MS)
-                else:
-                    failures += 1
-                    if failures == 3 and self.reporter is not None:
-                        self.reporter.warn(
-                            "Clikgate signing: Clikgate can't be reached. Publishing waits; trying again", "signing_connection_failed"
-                        )
-                    self._wait(backoff_ms(failures, self._random()))
+        self._loop.run()
 
     def start(self) -> None:
         """Starts polling on a daemon thread: it never keeps the process alive."""
-        if self._thread is not None:
+        if self._loop.started:
             return
         if self.api.mode == "test" and self.signer.signing_keys("live") and self.reporter is not None:
             self.reporter.warn(
                 "Clikgate signing: this server holds a live signing key but is connected with a test API key. It takes Test requests only; a Live request is refused here",
                 "signing_test_api_key",
             )
-        self._thread = threading.Thread(target=self.run, name="clikgate-signing", daemon=True)
-        self._thread.start()
+        self._loop.start()
 
     def stop(self, timeout: float = 0.1) -> None:
         """Stops polling. A poll that is waiting ends by itself; its answer is no longer used."""
-        self._stop.set()
-        if self._thread is not None:
-            self._thread.join(timeout)
+        self._loop.stop(timeout)

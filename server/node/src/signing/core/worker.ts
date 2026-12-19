@@ -4,7 +4,10 @@
 import { randomBytes } from 'node:crypto';
 import { ApiError, type ClikgateApi, type LeasedRequest } from './api.js';
 import type { Signer, SigningLogger } from './engine.js';
+import { LeaseLoop } from './lease.js';
 import { VERSION } from './version.js';
+
+export { AUTH_BACKOFF_MS, MAX_BACKOFF_MS, MIN_POLL_INTERVAL_MS, backoffMs } from './lease.js';
 
 export interface WorkerOptions {
   /** How long one poll may wait for a request, in seconds (0 to 25). 0 asks and returns at once. Default 25. */
@@ -19,36 +22,29 @@ export interface WorkerOptions {
   random?: () => number;
 }
 
-const defaultSleep = (ms: number): Promise<void> =>
-  new Promise((resolve) => {
-    // Waiting between polls never keeps a process alive
-    setTimeout(resolve, ms).unref();
-  });
-
-/** The shortest time between two polls that brought nothing, in milliseconds. */
-export const MIN_POLL_INTERVAL_MS = 1000;
-/** The longest wait after a failed poll, in milliseconds. */
-export const MAX_BACKOFF_MS = 30_000;
-/** The wait after Clikgate refused the API key, in milliseconds. */
-export const AUTH_BACKOFF_MS = 60_000;
-
-/** Full jitter: a random wait up to 500 ms doubled for each failure in a row, capped at 30 s. */
-export function backoffMs(failures: number, random: number): number {
-  return Math.floor(random * Math.min(MAX_BACKOFF_MS, 500 * 2 ** Math.min(failures, 16)));
-}
-
 export class SigningWorker {
   /** A random name for this process, so Clikgate can tell servers apart. Not a secret. */
   readonly workerId = randomBytes(16).toString('hex');
-  private running = false;
-  private loop: Promise<void> | null = null;
-  private authWarned = false;
+  private readonly loop: LeaseLoop;
 
   constructor(
     private readonly signer: Signer,
     private readonly api: ClikgateApi,
     private readonly options: WorkerOptions = {},
-  ) {}
+  ) {
+    this.loop = new LeaseLoop(
+      {
+        turn: () => this.pollOnce(),
+        idle: () => this.modes().length === 0,
+        statusOf: (error) => (error instanceof ApiError ? error.status : null),
+        refused: (_error, first) => {
+          if (first) this.logger?.error('Clikgate signing: Clikgate refused the API key for the signing connection. Signing waits until the key works', { code: 'signing_connection_refused' });
+        },
+        unreachable: () => this.logger?.warn("Clikgate signing: Clikgate can't be reached. Publishing waits; trying again", { code: 'signing_connection_failed' }),
+      },
+      { sleep: options.sleep, random: options.random },
+    );
+  }
 
   private get logger(): SigningLogger | undefined {
     return this.options.logger;
@@ -116,49 +112,15 @@ export class SigningWorker {
 
   /** Starts polling in the background. It never throws and never keeps the process alive. */
   start(): void {
-    if (this.running) return;
+    if (this.loop.started) return;
     if (this.api.mode === 'test' && this.signer.signingKeys('live').length > 0) {
       this.logger?.warn('Clikgate signing: this server holds a live signing key but is connected with a test API key. It takes Test requests only; a Live request is refused here', { code: 'signing_test_api_key' });
     }
-    this.running = true;
-    this.loop = this.run();
-  }
-
-  private async run(): Promise<void> {
-    const sleep = this.options.sleep ?? defaultSleep;
-    const random = this.options.random ?? Math.random;
-    let failures = 0;
-    while (this.running) {
-      try {
-        const started = Date.now();
-        const given = await this.pollOnce();
-        failures = 0;
-        this.authWarned = false;
-        if (this.modes().length === 0) await sleep(AUTH_BACKOFF_MS);
-        // A long poll paces the loop by itself. An empty answer that came back at once (no waiting asked for, or
-        // a server that didn't wait) must not turn into a busy loop
-        else if (given === 0 && Date.now() - started < MIN_POLL_INTERVAL_MS) await sleep(MIN_POLL_INTERVAL_MS);
-      } catch (error) {
-        if (!this.running) break;
-        const refused = error instanceof ApiError && (error.status === 401 || error.status === 403);
-        if (refused) {
-          if (!this.authWarned) {
-            this.logger?.error('Clikgate signing: Clikgate refused the API key for the signing connection. Signing waits until the key works', { code: 'signing_connection_refused' });
-            this.authWarned = true;
-          }
-          await sleep(AUTH_BACKOFF_MS);
-        } else {
-          failures += 1;
-          if (failures === 3) this.logger?.warn("Clikgate signing: Clikgate can't be reached. Publishing waits; trying again", { code: 'signing_connection_failed' });
-          await sleep(backoffMs(failures, random()));
-        }
-      }
-    }
+    this.loop.start();
   }
 
   /** Stops polling. A poll that is waiting is left to end by itself; its answer is no longer used. */
-  async stop(): Promise<void> {
-    this.running = false;
-    await Promise.race([this.loop ?? Promise.resolve(), new Promise((resolve) => setTimeout(resolve, 100).unref())]);
+  stop(): Promise<void> {
+    return this.loop.stop();
   }
 }
