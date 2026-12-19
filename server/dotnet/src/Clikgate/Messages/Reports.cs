@@ -142,9 +142,13 @@ public sealed record MessageOptOutStatus : WireRecord
 /// <summary>The answer of <see cref="Messages.StartAsync"/> and <see cref="Messages.ResultAsync"/>.</summary>
 public sealed record SendRequestState : WireRecord
 {
-    internal SendRequestState(JsonObject? raw)
+    internal SendRequestState(JsonObject? raw, string? attemptId = null)
         : base(raw)
     {
+        if (attemptId is not null)
+        {
+            Raw["attempt_id"] = attemptId;
+        }
     }
 
     /// <summary>The message's ID.</summary>
@@ -152,6 +156,9 @@ public sealed record SendRequestState : WireRecord
 
     /// <summary>Its status. New values may be added.</summary>
     public string? Status => Str("status");
+
+    /// <summary>Of a start: the attempt it was made with. Give it to <see cref="Messages.ResultAsync"/>.</summary>
+    public string? AttemptId => Str("attempt_id");
 }
 
 /// <summary>The answer of <see cref="Messages.DeclareAsync(RequestOptions, System.Threading.CancellationToken)"/>.</summary>

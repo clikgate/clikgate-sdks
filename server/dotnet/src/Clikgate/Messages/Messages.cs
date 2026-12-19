@@ -611,8 +611,8 @@ public sealed class Messages
     /// <param name="leaseId">The lease it came with.</param>
     /// <param name="attemptId">
     /// 32 lower-case hex digits, made at random for each handling of a message: a lease is started by one attempt only
-    /// (<c>already_started</c>). Give the same one only when you repeat a call whose answer never came, and to
-    /// <see cref="ResultAsync"/>. None: a fresh one.
+    /// (<c>already_started</c>). Give the same one only when you repeat a call whose answer never came. None: a fresh one,
+    /// which the answer has (<see cref="SendRequestState.AttemptId"/>).
     /// </param>
     /// <param name="requestOptions">Per-call options.</param>
     /// <param name="cancellationToken">Ends the call.</param>
@@ -620,14 +620,14 @@ public sealed class Messages
     {
         var attempt = CheckedAttempt(attemptId) ?? RandomId();
         var request = StartRequest(Requester.RequireId(id, "id"), Requester.RequireId(leaseId, "lease_id"), attempt);
-        return new SendRequestState(await DataAsync(request, requestOptions, cancellationToken).ConfigureAwait(false));
+        return new SendRequestState(await DataAsync(request, requestOptions, cancellationToken).ConfigureAwait(false), attempt);
     }
 
     /// <summary>Says what became of a message; the counterpart of <see cref="StartAsync"/>.</summary>
     /// <param name="id">The message's ID.</param>
     /// <param name="leaseId">The lease it came with.</param>
     /// <param name="outcome">What became of it.</param>
-    /// <param name="attemptId">The one you gave <see cref="StartAsync"/>.</param>
+    /// <param name="attemptId">The one of the <see cref="StartAsync"/> (<see cref="SendRequestState.AttemptId"/>). Without it, Clikgate refuses a <c>retry</c> of a started message.</param>
     /// <param name="requestOptions">Per-call options.</param>
     /// <param name="cancellationToken">Ends the call.</param>
     public async Task<SendRequestState> ResultAsync(string id, string leaseId, SendOutcome outcome, string? attemptId = null, RequestOptions? requestOptions = null, CancellationToken cancellationToken = default)
