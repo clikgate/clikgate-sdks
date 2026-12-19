@@ -351,6 +351,32 @@ test('a message prints its ID and channel only', async () => {
   assert.ok(!inspect(clikgate.messages).includes('function'));
 });
 
+test('the content of a message prints without its texts, and is a plain object all the same', async () => {
+  const clikgate = client(fakeApi(never).fetchLike);
+  const printed: string[] = [];
+  const keep = (content: object): void => void printed.push(inspect(content), inspect([content], { depth: 9, showHidden: true }), `${content as never}`);
+  clikgate.messages.onValues(() => ({ first_name: 'Ada' }));
+  clikgate.messages.onContact(() => 'ada@shop.example');
+  clikgate.messages.onSend('sms', (message) => {
+    keep(message.sms);
+    assert.deepEqual({ ...message.sms }, { text: 'Hi Ada' });
+    assert.equal(JSON.stringify(message.sms), '{"text":"Hi Ada"}');
+  });
+  clikgate.messages.onSend('push', (message) => keep(message.push));
+  clikgate.messages.onSend('email', (message) => {
+    keep(message.email);
+    assert.equal(message.email.subject, 'Hi Ada');
+  });
+  const base = sms('srq_a');
+  const text = 'Hi {{first_name}}';
+  for (const part of [{}, { channel: 'push', push: { title: text, body: text } }, { channel: 'email', email: { subject: text, html: text, text, provider_template_id: 'd-1' } }]) {
+    await clikgate.messages.handleEvent({ type: 'send_request.created', data: { object: { ...base, id: `srq_${printed.length}`, ...part, lease_id: 'lease_1' } } });
+  }
+  assert.equal(printed.length, 9);
+  for (const item of printed) assert.ok(!item.includes('Ada') && !item.includes('Hi'), item);
+  assert.deepEqual([printed[0], printed[2]], ['SmsContent {}', 'SmsContent {}']);
+});
+
 test('an answer later than 8 seconds is also sent through the API', async () => {
   let now = Date.now();
   const api = fakeApi(never);

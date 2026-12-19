@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import re
-from typing import List, Set, Tuple
+from typing import List, Optional, Set, Tuple
 
 _NAMED = {
     "amp": "&",
@@ -47,14 +47,17 @@ def _is_letter(char: str) -> bool:
     return char.isascii() and char.isalpha()
 
 
-def _attributes(html: str, at: int) -> Tuple[List[Tuple[str, str]], int]:
-    """The attributes of a tag whose name ends at ``at``, the first of each name, and where the tag ends."""
+def _attributes(html: str, start: int, at: int, elsewhere: Optional[List[str]]) -> Tuple[List[Tuple[str, str]], int]:
+    """The attributes of a tag that begins at ``start`` and whose name ends at ``at``, the first of each name, and where
+    the tag ends. ``elsewhere`` gets the tag without its quoted ``alt`` and ``title``."""
     found: List[Tuple[str, str]] = []
     seen: Set[str] = set()
     length = len(html)
     while True:
         at = _BETWEEN.match(html, at).end()  # type: ignore[union-attr]
         if at >= length or html[at] == ">":
+            if elsewhere is not None:
+                elsewhere.append(html[start:at])
             return found, at
         match = _ATTRIBUTE.match(html, at)
         assert match is not None
@@ -67,6 +70,9 @@ def _attributes(html: str, at: int) -> Tuple[List[Tuple[str, str]], int]:
             if quote in ('"', "'"):
                 end = html.find(quote, at + 1)
                 end = length if end < 0 else end
+                if elsewhere is not None and name in ("alt", "title"):
+                    elsewhere.append(html[start:at])
+                    start = end
                 value, at = html[at + 1 : end], end + 1
             else:
                 unquoted = _UNQUOTED.match(html, at)
@@ -77,9 +83,10 @@ def _attributes(html: str, at: int) -> Tuple[List[Tuple[str, str]], int]:
             found.append((name, value))
 
 
-def read_html(html: str) -> Tuple[List[str], List[str]]:
+def read_html(html: str, elsewhere: Optional[List[str]] = None) -> Tuple[List[str], List[str]]:
     """The texts and the ``href``s of an HTML document, the way a browser splits it into tags and text: each ``alt`` and
-    ``title``, then the text between the tags as the last one (there always is one)."""
+    ``title``, then the text between the tags as the last one (there always is one). ``elsewhere`` gets the rest but for comments: every
+    tag without its quoted ``alt`` and ``title``, and what stands in a ``style`` or ``script``."""
     texts: List[str] = []
     hrefs: List[str] = []
     body: List[str] = []
@@ -107,6 +114,8 @@ def read_html(html: str) -> Tuple[List[str], List[str]]:
         if html[start + 1 : start + 2] in ("!", "?") or (closing and not named):
             end = html.find(">", start + 1)
             at = length if end < 0 else end + 1
+            if elsewhere is not None:
+                elsewhere.append(html[start:at])
             continue
         if not named:
             body.append("<")
@@ -115,7 +124,7 @@ def read_html(html: str) -> Tuple[List[str], List[str]]:
         tag = _TAG_NAME.match(html, start + 1 + closing)
         assert tag is not None
         name = tag[0].translate(ASCII_LOWER)
-        attributes, end = _attributes(html, tag.end())
+        attributes, end = _attributes(html, start, tag.end(), elsewhere)
         for attribute, value in [] if closing else attributes:
             if attribute == "href":
                 hrefs.append(_read_references(value))
@@ -126,6 +135,9 @@ def read_html(html: str) -> Tuple[List[str], List[str]]:
             body.append("\n")
         if not closing and name in _RAW_END:
             raw_end = _RAW_END[name].search(html, at)
+            raw = at
             at = length if raw_end is None else raw_end.start()
+            if elsewhere is not None:
+                elsewhere.append(html[raw:at])
     texts.append("".join(body))
     return texts, hrefs

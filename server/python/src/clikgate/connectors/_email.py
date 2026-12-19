@@ -119,6 +119,12 @@ def make_sendgrid(given: Mapping[str, Any], seams: Seams) -> EmailSender:
     return _connector("sendgrid", sender, seams, ask, by_status)
 
 
+def _no_tags(text: str) -> str:
+    """Brevo reads its template language in every content, also without a template: "{{", "{%" and "{#" lose their meaning
+    with a space."""
+    return re.sub(r"\{(?=[{%#])", "{ ", text)
+
+
 def make_brevo(given: Mapping[str, Any], seams: Seams) -> EmailSender:
     options = Options("brevo", given)
     headers = {**_JSON, "api-key": options.text("api_key")}
@@ -127,7 +133,11 @@ def make_brevo(given: Mapping[str, Any], seams: Seams) -> EmailSender:
     options.done()
 
     def ask(letter: Letter) -> Union[Ask, Result]:
-        body: Dict[str, Any] = {"sender": _named(sender.email, letter.from_name), "to": [{"email": letter.to}], "subject": letter.subject}
+        body: Dict[str, Any] = {
+            "sender": _named(sender.email, _no_tags(letter.from_name or "")),
+            "to": [{"email": letter.to}],
+            "subject": _no_tags(letter.subject),
+        }
         if sender.reply_to is not None:
             body["replyTo"] = {"email": sender.reply_to}
         if letter.template is not None:
@@ -138,7 +148,8 @@ def make_brevo(given: Mapping[str, Any], seams: Seams) -> EmailSender:
             if letter.data:
                 body["params"] = letter.data
         else:
-            body.update({name: value for name, value in (("textContent", letter.text), ("htmlContent", letter.html)) if value is not None})
+            texts = (("textContent", letter.text), ("htmlContent", letter.html))
+            body.update({name: _no_tags(value) for name, value in texts if value is not None})
         body["headers"] = {**letter.headers, "idempotencyKey": uuid_of(letter.id), "X-Mailin-custom": letter.id}
         return Ask("https://api.brevo.com/v3/smtp/email", headers, as_json(body), timeout)
 

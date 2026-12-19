@@ -64,6 +64,11 @@ def _text_header(name: str, value: str) -> str:
     return _header(name, shown.split(" ") if plain else _encoded_words(shown))
 
 
+def _own_header(name: str, value: str) -> str:
+    """A header of the message. Whole, never folded: mail programs read the address in List-Unsubscribe as it stands."""
+    return f"{name}: {value}" if _PLAIN.fullmatch(value) else _header(name, _encoded_words(value))
+
+
 def _part(kind: str, content: str) -> List[str]:
     body = _b64(re.sub("\r\n?|\n", "\r\n", content).encode("utf-8", "replace"))
     lines = [body[i : i + 76] for i in range(0, len(body), 76)] or [""]
@@ -96,8 +101,7 @@ def mime(mail: Mail) -> bytes:
         f"Message-ID: <{mail.message_id}>",
         "MIME-Version: 1.0",
     ]
-    # Whole, never folded or encoded: mail programs read the address in List-Unsubscribe as it stands
-    lines += [f"{name}: {_line(value)}" for name, value in mail.headers.items() if _HEADER_NAME.fullmatch(name)]
+    lines += [_own_header(name, _line(value)) for name, value in mail.headers.items() if _HEADER_NAME.fullmatch(name)]
     if len(parts) == 1:
         lines += parts[0]
     else:

@@ -1,6 +1,9 @@
 """Emails your own server sends over SMTP, with an unsubscribe page that tells Clikgate.
 
-CLIKGATE_API_KEY=cg_test_… SMTP_HOST=mail.example SMTP_USER=… SMTP_PASSWORD=… LINK_SECRET=… python smtp_sender.py
+CLIKGATE_API_KEY=cg_test_… SMTP_HOST=mail.example SMTP_USER=… SMTP_PASSWORD=… LINK_SECRET=$(openssl rand -hex 32) \
+    python smtp_sender.py
+
+Keep one LINK_SECRET: with a new one, the links in the emails you already sent stop working.
 """
 
 from __future__ import annotations
@@ -11,6 +14,7 @@ import hmac
 import os
 import signal
 import smtplib
+import ssl
 import sys
 from email.headerregistry import Address
 from email.message import EmailMessage as Mail
@@ -23,13 +27,18 @@ import customers
 
 from clikgate import Clikgate, ClikgateError, ContactRequest, EmailMessage, SendOutcome, ValuesRequest, outcome
 
+# Whoever can guess it can stop the emails of any customer
+LINK_SECRET = os.environ.get("LINK_SECRET", "")
+if len(LINK_SECRET) < 32:
+    sys.exit("Set LINK_SECRET to a random text of at least 32 characters.")
+
 clikgate = Clikgate()
 SITE = os.environ.get("SITE", "https://shop.example")
 
 
 # The address where a person can stop these emails. Signed, so nobody can stop them for someone else
 def seal(customer_id: str) -> str:
-    return hmac.new(os.environ["LINK_SECRET"].encode(), customer_id.encode(), hashlib.sha256).hexdigest()
+    return hmac.new(LINK_SECRET.encode(), customer_id.encode(), hashlib.sha256).hexdigest()
 
 
 def stop_link(customer_id: str) -> str:
@@ -69,7 +78,8 @@ def send_email(message: EmailMessage) -> Optional[SendOutcome]:
         mail.set_content(message.email.html, subtype="html")
 
     try:
-        smtp = smtplib.SMTP_SSL(os.environ["SMTP_HOST"], timeout=20)
+        # Without a context of your own, smtplib doesn't check whose certificate it gets
+        smtp = smtplib.SMTP_SSL(os.environ["SMTP_HOST"], timeout=20, context=ssl.create_default_context())
     except (OSError, smtplib.SMTPException):
         return outcome.retry("provider_unavailable")  # nothing was sent: there is no connection
     try:

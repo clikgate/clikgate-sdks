@@ -8,7 +8,7 @@ import json
 import re
 import threading
 from dataclasses import dataclass, field
-from typing import Any, Callable, Dict, List, Mapping, NoReturn, Optional, Pattern
+from typing import Any, Callable, Dict, List, Mapping, NoReturn, Optional, Pattern, Union
 from urllib.parse import urlencode
 
 from clikgate._errors import ConfigurationError
@@ -116,7 +116,6 @@ def _connector(
     on_invalid_token: Optional[Callable[..., Any]],
     now: Callable[[], float],
     send_one: Callable[[str, PushMessage], Result],
-    before: Callable[[], Optional[Result]] = lambda: None,
 ) -> PushSender:
     def send(message: PushMessage) -> SendOutcome:
         devices = device_tokens(message.contact, token)
@@ -124,9 +123,6 @@ def _connector(
             return told(name, result(outcome.failed("not_configured"), "contact_missing"))
         if not devices:
             return told(name, result(outcome.skipped("no_contact"), "contact_unusable"))
-        stopped = before()
-        if stopped is not None:
-            return told(name, stopped)
         started = now()
         results: List[Result] = []
         for device in devices:
@@ -134,6 +130,8 @@ def _connector(
                 break
             sent = send_one(device, message)
             results.append(sent)
+            if sent.last:
+                break
             if sent.gone and on_invalid_token is not None:
                 # The application's own: what it raises changes nothing about the message
                 with contextlib.suppress(Exception):
@@ -177,7 +175,7 @@ def make_fcm(given: Mapping[str, Any], seams: Seams) -> PushSender:
     lock = threading.Lock()
     access: Dict[str, Any] = {"token": "", "until": 0.0}
 
-    def ask_for_token() -> Optional[Result]:
+    def ask_for_token() -> Union[str, Result]:
         now = int(seams.now())
         claims = {
             "iss": email,
@@ -208,13 +206,18 @@ def make_fcm(given: Mapping[str, Any], seams: Seams) -> PushSender:
         if not isinstance(token, str) or not re.fullmatch("[!-~]+", token):
             return result(unavailable, "token unreadable")
         access.update(token=token, until=seams.now() + (seconds if type(seconds) is int else 0) - _TOKEN_MARGIN)
-        return None
+        return token
 
-    def sign_in() -> Optional[Result]:
+    def sign_in() -> Union[str, Result]:
+        """The access token, or why there is none."""
         with lock:
-            return None if access["token"] and seams.now() < access["until"] else ask_for_token()
+            return str(access["token"]) if access["token"] and seams.now() < access["until"] else ask_for_token()
 
     def send_one(device: str, message: PushMessage) -> Result:
+        # Before every device: a refused token was dropped, perhaps by another message
+        used = sign_in()
+        if isinstance(used, Result):
+            return used._replace(last=True)
         push, image = message.push, message.push.image_url
         expires = epoch(message.expires_at)
         apple: Dict[str, Any] = {
@@ -233,7 +236,6 @@ def make_fcm(given: Mapping[str, Any], seams: Seams) -> PushSender:
             },
             "apns": apple,
         }
-        used = access["token"]
         headers = {"content-type": "application/json", "authorization": f"Bearer {used}"}
 
         def read(answer: Answer) -> Result:
@@ -244,8 +246,10 @@ def make_fcm(given: Mapping[str, Any], seams: Seams) -> PushSender:
             details = at(error, "details")
             codes = [at(item, "errorCode") for item in details] if isinstance(details, list) else []
             code = next((item for item in codes if isinstance(item, str)), at(error, "status"))
-            if status == 401 and access["token"] == used:
-                access["token"] = ""
+            if status == 401:
+                with lock:
+                    if access["token"] == used:
+                        access["token"] = ""
             if code == "UNREGISTERED":
                 return _gone(status, code)
             if status == 429 or code == "QUOTA_EXCEEDED":
@@ -257,7 +261,7 @@ def make_fcm(given: Mapping[str, Any], seams: Seams) -> PushSender:
 
         return call(seams.exchange, Ask(url, headers, as_json({"message": body}), timeout), read)
 
-    return _connector("fcm", re.compile("[!-~]{1,4096}"), on_invalid_token, seams.now, send_one, sign_in)
+    return _connector("fcm", re.compile("[!-~]{1,4096}"), on_invalid_token, seams.now, send_one)
 
 
 _APPLE_TOKEN = 50 * 60.0

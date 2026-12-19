@@ -130,6 +130,9 @@ export interface BrevoOptions extends EmailOptions {
   apiKey: string;
 }
 
+/** Brevo reads its template language in every content, also without a template: "{{", "{%" and "{#" lose their meaning with a space. */
+const noTags = (text: string): string => text.replace(/\{(?=[{%#])/g, '{ ');
+
 /** @internal */
 export function makeBrevo(given: BrevoOptions, seams: Seams): EmailSender {
   const options = new OptionReader('brevo', given);
@@ -149,12 +152,12 @@ export function makeBrevo(given: BrevoOptions, seams: Seams): EmailSender {
         url: 'https://api.brevo.com/v3/smtp/email',
         headers: { ...JSON_TYPE, 'api-key': apiKey },
         body: JSON.stringify({
-          sender: { email: sender.email, ...(letter.fromName ? { name: letter.fromName } : {}) },
+          sender: { email: sender.email, ...(letter.fromName ? { name: noTags(letter.fromName) } : {}) },
           to: [{ email: letter.to }],
           ...(sender.replyTo === undefined ? {} : { replyTo: { email: sender.replyTo } }),
-          subject: letter.subject,
+          subject: noTags(letter.subject),
           ...(letter.template === null
-            ? { ...(letter.text === null ? {} : { textContent: letter.text }), ...(letter.html === null ? {} : { htmlContent: letter.html }) }
+            ? { ...(letter.text === null ? {} : { textContent: noTags(letter.text) }), ...(letter.html === null ? {} : { htmlContent: noTags(letter.html) }) }
             : { templateId: Number(letter.template), ...(notEmpty(letter.data) ? { params: letter.data } : {}) }),
           headers: { ...letter.headers, idempotencyKey: uuidOf(letter.id), 'X-Mailin-custom': letter.id },
         }),

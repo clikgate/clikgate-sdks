@@ -740,5 +740,55 @@ assert os.waitpid(child, 0)[1] == 0 and done
     assert len(workers) == 2
 
 
+@pytest.mark.skipif(not hasattr(os, "fork"), reason="needs fork")
+def test_a_call_before_a_fork_leaves_no_shared_connection() -> None:
+    seen: Dict[str, List[int]] = {}
+
+    class Handler(BaseHTTPRequestHandler):
+        protocol_version = "HTTP/1.1"
+
+        def do_POST(self) -> None:
+            body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+            names = [item["name"] for item in body["variables"]]
+            seen.setdefault(names[0], []).append(self.client_address[1])
+            self.send_response(200)
+            self.send_header("Content-Length", "2")
+            self.end_headers()
+            self.wfile.write(b"{}")
+
+        def log_message(self, *_args: Any) -> None:
+            return
+
+    http = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    http.daemon_threads = True
+    threading.Thread(target=http.serve_forever, daemon=True).start()
+    script = f"""
+import os
+from clikgate import Clikgate
+clikgate = Clikgate({API_KEY!r}, base_url="http://127.0.0.1:{http.server_address[1]}", private_mode=False)
+def declare(name):
+    clikgate.messages.set_variables([{{"name": name}}])
+    clikgate.messages.declare()
+declare("before")
+child = os.fork()
+if child == 0:
+    declare("child")
+    os._exit(0 if clikgate.close(2) else 1)
+assert os.waitpid(child, 0)[1] == 0
+declare("parent")
+assert clikgate.close(2)
+"""
+    try:
+        ran = run_python(script)
+    finally:
+        http.shutdown()
+        http.server_close()
+    assert ran.returncode == 0, ran.stderr
+    ports = {name: set(found) for name, found in seen.items()}
+    assert set(ports) == {"before", "child", "parent"}
+    assert not ports["child"] & ports["before"], "the child has a connection of its own"
+    assert ports["parent"] == ports["before"], "and leaves the parent's open"
+
+
 def test_the_limit_of_hanging_functions_is_a_real_number() -> None:
     assert _calls.MAX_HUNG == 50
