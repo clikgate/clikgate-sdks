@@ -387,6 +387,60 @@ The notice names your organisation: the one you pass (`revoke('live', 'org_…')
 - Set-up problems throw `ConfigurationError` from the constructor, never later: `signing_key_invalid`, `signing_key_wrong_slot`, `signing_key_not_listed`, `signing_rules_invalid`, `signing_approval_not_set_up`, `signing_request_key_invalid`, `signing_allowed_ips_invalid`. A key vault key that can't be used is `signing_vault_unavailable`, from `ready()` and in the log. A message never contains a key.
 - Rules catch harmful links, actions, requests for secrets and contact details. A misleading message that breaks no rule can still be signed: turn on `mode: approval` so a person on your team sees every message before your server signs it.
 
+## Messages your server sends
+
+A flow's email, SMS or push step can ask **your own server** to send, through your own provider. Clikgate says who (your customer ID), what (the content) and when; this SDK fills your variables here, finds the address here, calls your send function and answers with a fixed word. Addresses, phone numbers, names and filled values never go to Clikgate. The API key needs the scope `messages:send`; a test key gets Test messages only.
+
+```ts
+import { Clikgate, outcome } from '@clikgate/node';
+const clikgate = new Clikgate();
+
+clikgate.messages.setVariables([{ name: 'first_name', description: "The customer's first name" }]);   // names only, never a value
+clikgate.messages.onValues(async ({ customerId, needed }) => ({ first_name: (await db.customer(customerId)).firstName, unsubscribe_url: stopLink(customerId) }));
+clikgate.messages.onContact(async ({ customerId, channel }) => (await db.customer(customerId)).email);
+
+clikgate.messages.onSend('email', async (message) => {
+  const { subject, html, text, headers } = message.email;   // filled; the values in html are escaped
+  const answer = await mailer.send({ to: message.contact, subject, html, text, headers, idempotencyKey: message.id });
+  if (answer.status === 429) return outcome.retry('rate_limited', 120);
+  if (!answer.ok) return outcome.failed('provider_rejected');
+});                                                          // nothing returned: accepted
+
+clikgate.messages.connect();                                 // asks Clikgate for messages; no route, no open port
+```
+
+- **`connect()`** runs in the background of your web server or worker, on as many servers as you like: each message goes to one of them. Up to 5 messages are handled at the same time (`concurrency`). It doesn't keep a process alive by itself, and `await clikgate.close()` waits for the messages in hand.
+- **What your send function returns:** nothing or `outcome.accepted()`; `outcome.skipped('customer_not_found' | 'no_contact' | 'opted_out')`; `outcome.failed('provider_rejected' | 'not_configured' | …)`; `outcome.retry('rate_limited' | 'provider_unavailable', seconds?)`. **Return `retry` only when it is certain that nothing was sent.** Throwing, or taking longer than `sendTimeout`, is `failed` and never sent again: the provider may have taken the message.
+- `message` has `id` (the same for every try of one message: use it as your provider's idempotency key), `customerId`, `contact`, `flowId`, `stepId`, `purpose`, `livemode` and the channel's content: `message.email` (`subject`, `fromName`, `html`, `text`, `providerTemplateId`, `templateData`, `headers` with `List-Unsubscribe`), `message.sms` (`text`) or `message.push` (`title`, `body`, `imageUrl`, `deepLink`, `appId`). Printed, it shows its ID and channel only.
+- **Values:** texts and whole numbers. A missing value, one longer than 1,000 characters and one that holds a web address take the fallback your team wrote; without one the message is skipped. `unsubscribe_url` is an `https` address of your own.
+
+**Serverless backends** use the webhook route instead. Add a webhook endpoint for `send_request.created` only, and put its secret in `CLIKGATE_WEBHOOK_SECRET` (or pass `handler({ secret })`). Call `await clikgate.messages.declare()` once per deployment. Clikgate waits 10 seconds for the answer.
+
+```ts
+app.post('/clikgate/messages', clikgate.messages.handler().express);   // Express: before express.json()
+export const POST = clikgate.messages.handler();                       // Next.js, or any runtime with Request and Response
+http.createServer(clikgate.messages.handler().node);                   // a plain node:http server
+```
+
+If that endpoint gets other events too, verify them yourself and pass these on: `const answer = await clikgate.messages.handleEvent(event)`, then answer with its `status`, `headers` and `body`. Never give it an event you didn't verify.
+
+**Opt-outs and delivery news:**
+
+```ts
+await clikgate.messages.optOut(user.id, 'email');            // your unsubscribe page, a "STOP" text; optIn() undoes it
+const status = await clikgate.messages.getOptOuts(user.id);  // { email: true, sms: false, push: false }
+await clikgate.messages.reportOptOuts([{ customerId: user.id, channel: 'sms', at: new Date('2026-03-01') }]);   // up to 500
+await clikgate.messages.reportDelivery([{ id: message.id, status: 'delivered' }]);   // sent, delivered, opened, clicked, bounced, failed, unsubscribed
+```
+
+**`fill()`** is what messages are filled with, for your own use: `clikgate.messages.fill('<p>Hi {{first_name}}</p>', values, { format: 'html' })`. `format` has no default: `html` escapes the values; `text` and `line` (a subject) don't, so never put their result into HTML. It throws `MissingVariablesError` (`names`).
+
+Options, all in `messages: { … }`: `variableStyle` (`'{{ }}'`, `'{ }'`, `'*| |*'` or `'% %'`: how variables are written in what your server gets; default `'{{ }}'`), `valuesTimeout` (2000 ms), `sendTimeout` (60 000 ms), `concurrency` (5).
+
+- With [message signing](#message-signing) on, its rules also look at what is to be sent: content that asks for a PIN, password or OTP, or that leads to a web address that isn't one of your `web.domains` or `web.link_domains` (or a Clikgate link), is not sent (`content_refused`, `link_not_allowed`).
+- The SDK never logs customer IDs, contacts, values or content, and it logs an error of your functions by its class name only.
+- Examples: [your own send function](https://github.com/clikgate/clikgate-sdks/blob/main/server/node/examples/messages/own-send-function.mjs) and [SMTP](https://github.com/clikgate/clikgate-sdks/blob/main/server/node/examples/messages/smtp.mjs), with an unsubscribe page.
+
 ## Serverless
 
 In a serverless function, call `await clikgate.flush()` before returning. Alternatively use `new Clikgate({ sendMode: 'sync' })` with `await clikgate.goals.send(…)`.
@@ -785,6 +839,7 @@ Every error extends `ClikgateError`, with `code`, `httpStatus`, `requestId` and 
 | `ServerError` | 5xx |
 | `NetworkError` / `TimeoutError` | the connection failed, or timed out |
 | `SignatureVerificationError` | webhook verification failed |
+| `MissingVariablesError` | `messages.fill()`: variables without a value or a fallback (`names`) |
 | `ConfigurationError` | thrown by the constructor |
 
 - **Retries:** network errors, timeouts and HTTP 429, 500, 502, 503 and 504 are retried up to `maxRetries` (default 3), with full-jitter backoff and `Retry-After`.
@@ -807,6 +862,7 @@ Every error extends `ClikgateError`, with `code`, `httpStatus`, `requestId` and 
 | `proxy` | `HTTPS_PROXY` / `HTTP_PROXY` / `NO_PROXY` (or an explicit URL, or `false`) |
 | `batchSize` / `flushInterval` / `maxQueueSize` | 100 / 1000 ms / 10 000 |
 | `shutdownHooks` | `true` |
+| `messages` | see [Messages your server sends](#messages-your-server-sends) |
 
 ## Everything else
 

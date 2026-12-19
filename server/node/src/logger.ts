@@ -15,7 +15,15 @@ export type WarningCode =
   | 'config_unavailable'
   | 'sdk_below_minimum_version'
   | 'queue_full_dropped'
-  | 'unrecognised_payment_response';
+  | 'unrecognised_payment_response'
+  | 'messages_sending_off'
+  | 'messages_connection_failed'
+  | 'messages_declare_failed'
+  | 'messages_variable_refused'
+  | 'messages_invalid_outcome'
+  | 'messages_other_event'
+  | 'messages_values_failed'
+  | 'messages_contact_failed';
 
 /** @internal The default logger: warnings and errors to the console, prefixed. */
 export const consoleLogger: Logger = {

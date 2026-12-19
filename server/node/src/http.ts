@@ -37,6 +37,10 @@ export interface ApiRequest extends RequestOptions {
   body?: unknown;
   /** Binary response (QR codes): return the raw bytes. */
   raw?: boolean;
+  /** The largest answer this call takes, in bytes. */
+  maxBytes?: number;
+  /** A waiting request that must never keep the process alive. */
+  unref?: boolean;
 }
 
 /** @internal */
@@ -144,7 +148,7 @@ export class Requester {
       let error: ClikgateError;
       let res: TransportResponse;
       try {
-        res = await this.s.transport({ method: req.method, url, headers, body, timeoutMs });
+        res = await this.s.transport({ method: req.method, url, headers, body, timeoutMs, ...(req.maxBytes === undefined ? {} : { maxBytes: req.maxBytes }), ...(req.unref === true ? { unref: true } : {}) });
       } catch (err) {
         error = err instanceof ClikgateError ? err : new NetworkError({ message: 'Could not reach the Clikgate API.', code: 'network_error' });
         if (attempt >= maxRetries) throw error;

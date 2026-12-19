@@ -180,7 +180,7 @@ export function nodeRoute(signer: Signer | null): (request: IncomingMessage, res
 }
 
 /** Reads the body of a Fetch API request up to `limit` bytes; null when it is larger. */
-async function readStream(request: Request, limit: number): Promise<Uint8Array | null> {
+export async function readStream(request: Request, limit: number): Promise<Uint8Array | null> {
   if (request.body === null) return new Uint8Array(0);
   const reader = request.body.getReader();
   const chunks: Uint8Array[] = [];

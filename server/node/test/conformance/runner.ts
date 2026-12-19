@@ -7,7 +7,7 @@ import { spawn, type ChildProcess } from 'node:child_process';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createInterface } from 'node:readline';
-import { Clikgate, ClikgateError, EventType, formatValue, type ReferrerLookup, type ReferralListParams, type CustomerListParams, type CustomerFilters, type SegmentKind, type ImportRow, type FlowListParams, type PeriodParams, type WebsiteMessageCreateParams, type WebsiteMessageUpdateParams, hashForAds, installationFromRequest, installations, type ReportPushResultParams, type ClikgatePushChoice, parseInstallationHeader, type Installation, type ClikgateOptions, type ErrorContext, type GoalOptions, type PaymentConfirmParams, type PaymentHelperOptions } from '../../src/index.js';
+import { Clikgate, ClikgateError, EventType, formatValue, type DeliveryReport, type FillFormat, type FillVariable, type Message, type MessageChannel, type MessageValues, type MessageVariable, type MessagesOptions, type SendOutcome, type VariableStyle, type ReferrerLookup, type ReferralListParams, type CustomerListParams, type CustomerFilters, type SegmentKind, type ImportRow, type FlowListParams, type PeriodParams, type WebsiteMessageCreateParams, type WebsiteMessageUpdateParams, hashForAds, installationFromRequest, installations, type ReportPushResultParams, type ClikgatePushChoice, parseInstallationHeader, type Installation, type ClikgateOptions, type ErrorContext, type GoalOptions, type PaymentConfirmParams, type PaymentHelperOptions } from '../../src/index.js';
 
 type Json = null | boolean | number | string | Json[] | { [k: string]: Json };
 interface RunnerCase {
@@ -132,6 +132,7 @@ function serialiseError(err: unknown): Record<string, unknown> {
       doc_url: (e as { docUrl?: string | null }).docUrl ?? null,
       required_plan: (e as { requiredPlan?: string | null }).requiredPlan ?? null,
       limit: (e as { limit?: number | null }).limit ?? null,
+      names: (e as { names?: string[] }).names ?? null,
       message: e.message,
     };
   }
@@ -146,6 +147,48 @@ function fakeResponse(existing: string[]) {
     getHeader: (n: string) => headers.get(n.toLowerCase()),
     setHeader: (n: string, v: string | string[]) => headers.set(n.toLowerCase(), Array.isArray(v) ? v : [v]),
   };
+}
+
+function messagesOptions(value: Json | undefined): MessagesOptions | undefined {
+  if (!value) return undefined;
+  const given = value as Record<string, Json>;
+  return { ...(given.variable_style === undefined ? {} : { variableStyle: given.variable_style as VariableStyle }), ...(given.values_timeout_ms === undefined ? {} : { valuesTimeout: given.values_timeout_ms as number }) };
+}
+
+/** Registers the application a `messages.poll` or `messages.webhook` step describes, and notes what it gets. */
+function messagesApp(client: Clikgate, a: Record<string, unknown>): { sent: unknown[]; values_calls: unknown[] } {
+  const sent: unknown[] = [];
+  const calls: unknown[] = [];
+  type Behaviour = { return?: unknown; throw?: string; outcome?: { status: string; code?: string; retry_after_seconds?: number }; delay_ms?: number } | undefined;
+  const act = async (b: Behaviour): Promise<unknown> => {
+    if (b?.delay_ms) await new Promise((r) => setTimeout(r, b.delay_ms));
+    if (b?.throw !== undefined) throw new Error(b.throw);
+    return b?.outcome ? { status: b.outcome.status, code: b.outcome.code, retryAfterSeconds: b.outcome.retry_after_seconds } : b?.return;
+  };
+  if (a.values !== undefined) {
+    client.messages.onValues(async (r) => {
+      calls.push({ customer_id: r.customerId, needed: r.needed, channel: r.channel });
+      return (await act(a.values as Behaviour)) as MessageValues;
+    });
+  }
+  if (a.contact !== undefined) client.messages.onContact(() => act(a.contact as Behaviour));
+  for (const channel of (a.channels as MessageChannel[] | undefined) ?? []) {
+    client.messages.onSend(channel, (message) => {
+      sent.push(messageWire(message as Message));
+      return act(a.send as Behaviour);
+    });
+  }
+  return { sent, values_calls: calls };
+}
+
+function messageWire(m: Message): Record<string, unknown> {
+  const content =
+    m.channel === 'email'
+      ? { subject: m.email.subject, from_name: m.email.fromName, html: m.email.html, text: m.email.text, provider_template_id: m.email.providerTemplateId, template_data: m.email.templateData, headers: m.email.headers }
+      : m.channel === 'sms'
+        ? m.sms
+        : { app_id: m.push.appId, title: m.push.title, body: m.push.body, image_url: m.push.imageUrl, deep_link: m.push.deepLink };
+  return { id: m.id, channel: m.channel, customer_id: m.customerId, livemode: m.livemode, flow_id: m.flowId, step_id: m.stepId, purpose: m.purpose, expires_at: m.expiresAt, contact: m.contact, [m.channel]: content };
 }
 
 async function runCase(c: RunnerCase): Promise<Record<string, unknown>> {
@@ -171,6 +214,7 @@ async function runCase(c: RunnerCase): Promise<Record<string, unknown>> {
     flushInterval: cl.flush_interval_ms as number,
     maxQueueSize: cl.max_queue_size as number,
     shutdownHooks: false,
+    messages: messagesOptions(cl.messages),
     logger: {
       warn: (m, ctx) => {
         if (ctx && typeof ctx.code === 'string') warnings.push(ctx.code);
@@ -824,6 +868,49 @@ async function runCase(c: RunnerCase): Promise<Record<string, unknown>> {
             }),
           };
           break;
+        case 'messages.fill':
+          result = { value: client.messages.fill(a.content as string, a.values as MessageValues, { format: a.format as FillFormat, variables: a.variables as FillVariable[] | undefined, style: a.style as VariableStyle | undefined }) };
+          break;
+        case 'messages.set_variables':
+          client.messages.setVariables(a.variables as MessageVariable[]);
+          break;
+        case 'messages.declare':
+          result = await client.messages.declare();
+          break;
+        case 'messages.opt_out':
+        case 'messages.opt_in':
+          result = await client.messages[step.call === 'messages.opt_in' ? 'optIn' : 'optOut'](a.customer_id as string, a.channel as MessageChannel, { at: a.at as Date | string | undefined });
+          break;
+        case 'messages.report_opt_outs':
+          result = await client.messages.reportOptOuts((a.opt_outs as Array<Record<string, unknown>>).map((o) => ({ customerId: o.customer_id as string, channel: o.channel as MessageChannel, optedOut: o.opted_out as boolean | undefined, at: o.at as string | undefined })));
+          break;
+        case 'messages.get_opt_outs':
+          result = await client.messages.getOptOuts(a.customer_id as string);
+          break;
+        case 'messages.report_delivery':
+          result = await client.messages.reportDelivery(a.reports as DeliveryReport[]);
+          break;
+        case 'messages.start':
+          result = await client.messages.start(a.id as string, a.lease_id as string);
+          break;
+        case 'messages.result':
+          result = await client.messages.result(a.id as string, a.lease_id as string, { status: a.status, code: a.code, retryAfterSeconds: a.retry_after_seconds } as SendOutcome);
+          break;
+        case 'messages.poll': {
+          const app = messagesApp(client, a);
+          await client.messages.pollOnce();
+          result = app;
+          break;
+        }
+        case 'messages.webhook': {
+          const app = messagesApp(client, a);
+          const method = (a.method as string | undefined) ?? 'POST';
+          const request = new Request('http://localhost/clikgate/messages', { method, headers: a.headers as Record<string, string>, ...(method === 'GET' ? {} : { body: a.raw_body as string }) });
+          const response = await client.messages.handler({ secret: (a.secret ?? '') as string | string[] })(request);
+          const text = await response.text();
+          result = { status: response.status, body: text === '' ? null : (JSON.parse(text) as unknown), ...app };
+          break;
+        }
         default:
           throw new Error(`runner: unknown call ${step.call}`);
       }

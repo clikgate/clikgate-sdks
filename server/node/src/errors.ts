@@ -109,7 +109,12 @@ export type KnownErrorCode =
   | 'validate_only_not_supported'
   | 'invalid_apns_key'
   | 'topic_mismatch'
-  | 'invalid_service_account';
+  | 'invalid_service_account'
+  | 'missing_variable'
+  | 'messages_no_sender'
+  | 'invalid_channel'
+  | 'invalid_code'
+  | 'flows_sending_off';
 
 /** Fields every Clikgate error carries. */
 export interface ClikgateErrorInit {
@@ -228,6 +233,18 @@ export class NetworkError extends ClikgateError {}
 export class TimeoutError extends ClikgateError {}
 /** A webhook signature didn't verify. `code`: `missing_signature`, `malformed_signature`, `timestamp_outside_tolerance`, `no_matching_signature` or `invalid_payload`. */
 export class SignatureVerificationError extends ClikgateError {}
+/**
+ * `messages.fill()`: variables of the content have neither a value nor a fallback. `code`: `missing_variable`. It holds
+ * the names only, never the content or a value.
+ */
+export class MissingVariablesError extends ClikgateError {
+  /** Every such name once, in order of first use. */
+  readonly names: string[];
+  constructor(names: readonly string[]) {
+    super({ message: `No value and no fallback for ${names.join(', ')}.`, code: 'missing_variable' });
+    this.names = [...names];
+  }
+}
 /**
  * `createIdentityToken()` ran in a browser or a React Native app. Identity tokens are signed with
  * your identity secret, which must stay on your server. `code`: `server_only`.

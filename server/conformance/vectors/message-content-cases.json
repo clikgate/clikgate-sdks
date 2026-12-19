@@ -477,6 +477,57 @@
    "code": null
   },
   {
+   "id": "link_look_alike_host",
+   "settings": "own",
+   "channel": "sms",
+   "variable_style": "{{ }}",
+   "variables": [],
+   "content": {
+    "text": "Track it: https://gо.example.com/a"
+   },
+   "code": "link_not_allowed"
+  },
+  {
+   "id": "link_look_alike_next_to_the_real_one",
+   "settings": "own",
+   "channel": "sms",
+   "variable_style": "{{ }}",
+   "variables": [],
+   "content": {
+    "text": "https://go.example.com/a or https://gо.example.com/a"
+   },
+   "code": "link_not_allowed"
+  },
+  {
+   "id": "link_in_typographic_quotes",
+   "settings": "own",
+   "channel": "sms",
+   "variable_style": "{{ }}",
+   "variables": [],
+   "content": {
+    "text": "See “go.example.com” today"
+   },
+   "code": null
+  },
+  {
+   "id": "asks_across_an_empty_fallback",
+   "settings": "own",
+   "channel": "sms",
+   "variable_style": "{{ }}",
+   "variables": [
+    {
+     "name": "x",
+     "source": "server",
+     "kind": "text",
+     "fallback": ""
+    }
+   ],
+   "content": {
+    "text": "Reply with your P{{x}}IN"
+   },
+   "code": "content_refused"
+  },
+  {
    "id": "both_reasons",
    "settings": "own",
    "channel": "sms",
@@ -836,6 +887,118 @@
     "subject": "Your order",
     "from_name": null,
     "html": "<a href=\"mailto:help@bad.com\">Write</a>",
+    "text": null,
+    "provider_template_id": null
+   },
+   "code": null
+  },
+  {
+   "id": "html_tel",
+   "settings": "own",
+   "channel": "email",
+   "variable_style": "{{ }}",
+   "variables": [],
+   "content": {
+    "subject": "Your order",
+    "from_name": null,
+    "html": "<a href=\"tel:+2348030000000\">Call</a>",
+    "text": null,
+    "provider_template_id": null
+   },
+   "code": null
+  },
+  {
+   "id": "html_mailto_with_a_variable",
+   "settings": "own",
+   "channel": "email",
+   "variable_style": "{{ }}",
+   "variables": [
+    {
+     "name": "first_name",
+     "source": "server",
+     "kind": "text",
+     "fallback": "there"
+    }
+   ],
+   "content": {
+    "subject": "Your order",
+    "from_name": null,
+    "html": "<a href=\"mailto:{{first_name}}@bad.com\">Write</a>",
+    "text": null,
+    "provider_template_id": null
+   },
+   "code": "link_not_allowed"
+  },
+  {
+   "id": "html_href_spaces_around",
+   "settings": "own",
+   "channel": "email",
+   "variable_style": "{{ }}",
+   "variables": [],
+   "content": {
+    "subject": "Your order",
+    "from_name": null,
+    "html": "<a href=\" https://go.example.com/a \">Open</a>",
+    "text": null,
+    "provider_template_id": null
+   },
+   "code": null
+  },
+  {
+   "id": "html_comment_closed_at_once",
+   "settings": "own",
+   "channel": "email",
+   "variable_style": "{{ }}",
+   "variables": [],
+   "content": {
+    "subject": "Your order",
+    "from_name": null,
+    "html": "<!--> Guaranteed -->",
+    "text": null,
+    "provider_template_id": null
+   },
+   "code": "content_refused"
+  },
+  {
+   "id": "html_href_after_a_quoted_greater_than",
+   "settings": "own",
+   "channel": "email",
+   "variable_style": "{{ }}",
+   "variables": [],
+   "content": {
+    "subject": "Your order",
+    "from_name": null,
+    "html": "<a title=\">\" href=\"https://bad.com/a\">Open</a>",
+    "text": null,
+    "provider_template_id": null
+   },
+   "code": "link_not_allowed"
+  },
+  {
+   "id": "html_href_second_is_ignored",
+   "settings": "own",
+   "channel": "email",
+   "variable_style": "{{ }}",
+   "variables": [],
+   "content": {
+    "subject": "Your order",
+    "from_name": null,
+    "html": "<a href=\"https://bad.com/a\" href=\"https://go.example.com/a\">Open</a>",
+    "text": null,
+    "provider_template_id": null
+   },
+   "code": "link_not_allowed"
+  },
+  {
+   "id": "html_href_slash_before",
+   "settings": "own",
+   "channel": "email",
+   "variable_style": "{{ }}",
+   "variables": [],
+   "content": {
+    "subject": "Your order",
+    "from_name": null,
+    "html": "<a/href=\"https://bad.com/a\">Open</a>",
     "text": null,
     "provider_template_id": null
    },

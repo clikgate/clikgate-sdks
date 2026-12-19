@@ -19,6 +19,7 @@ import { Customers, QuestionAnswers, Segments } from './customers.js';
 import { CustomerImports, DiscountCodeLists, Flows, WebsiteMessages } from './flows.js';
 import { Installations } from './installations.js';
 import { Carts } from './carts.js';
+import { Messages, type MessagesOptions } from './messages/index.js';
 import { Push } from './push.js';
 import { registerShutdown, unregisterShutdown } from './shutdown.js';
 import { ClikgateSigning, type SigningOptions } from './signing/index.js';
@@ -120,6 +121,8 @@ export interface ClikgateOptions {
    * settings instead. Keys passed here win over the environment.
    */
   signing?: SigningOptions;
+  /** Messages your server sends (`clikgate.messages`): how variables are written, time limits, how many at a time. */
+  messages?: MessagesOptions;
   /** Advanced (tests): replace the clock and sleep. */
   clock?: Clock;
   /** Advanced (tests): the random source for backoff jitter, in [0, 1). */
@@ -208,6 +211,11 @@ export class Clikgate {
   readonly api: ApiClient;
   /** Message signing: on when the signing keys are set; the signing route, revocation and the status. */
   readonly signing: ClikgateSigning;
+  /**
+   * Messages your own server sends for a flow: `setVariables`, `onValues`, `onContact`, `onSend`, `connect`, `handler`,
+   * `fill`, `optOut`, `optIn`, `reportOptOuts`, `getOptOuts`, `reportDelivery`.
+   */
+  readonly messages: Messages;
   /** Webhook verification (also available without a client: `import { webhooks } from '@clikgate/node'`). */
   readonly webhooks: {
     verify: typeof webhooks.verify;
@@ -219,7 +227,7 @@ export class Clikgate {
   private readonly sendMode: 'background' | 'sync';
   private readonly identitySource: IdentitySecretSource;
   private closed = false;
-  private readonly shutdownEntry: { busy(): boolean; flush(ms: number): Promise<boolean> } | null;
+  private readonly shutdownEntry: { busy(): boolean; flush(ms: number): Promise<boolean>; stop(): void } | null;
 
   constructor(options: ClikgateOptions = {}) {
     const apiKey = options.apiKey ?? process.env.CLIKGATE_API_KEY;
@@ -283,6 +291,14 @@ export class Clikgate {
     this.installations = new Installations(this.core);
     this.carts = new Carts(this.core);
     this.push = new Push(this.core);
+    this.messages = new Messages(options.messages, this.core, {
+      livemode: this.mode === 'live',
+      rules: async () => {
+        if (!this.signing.enabled) return null;
+        const signer = await this.signing.signer();
+        return signer === null || signer.rules.mode === 'automatic' ? null : signer.rules;
+      },
+    });
     const explicitParam = options.clickIdParam;
     this.clickIds = new ClickIds(() => explicitParam ?? configCache.peek()?.click_id_param ?? 'cgid');
     this.api = new ApiClient(requester);
@@ -294,7 +310,11 @@ export class Clikgate {
     } as Clikgate['webhooks'];
 
     if (options.shutdownHooks ?? true) {
-      this.shutdownEntry = { busy: () => this.queue.busy, flush: (ms) => this.flush(ms) };
+      this.shutdownEntry = {
+        busy: () => this.queue.busy || this.messages.busy,
+        flush: async (ms) => (await Promise.all([this.flush(ms), this.messages.drain(ms)])).every(Boolean),
+        stop: () => this.messages.stop(),
+      };
       registerShutdown(this.shutdownEntry);
     } else this.shutdownEntry = null;
   }
@@ -437,7 +457,7 @@ export class Clikgate {
   }
 
   /**
-   * Stop timers and shutdown hooks, then flush. Later `goal()` calls go to `onError` (`client_closed`).
+   * Stop timers and shutdown hooks, then flush, and wait for the messages your server is sending. Later `goal()` calls go to `onError` (`client_closed`).
    *
    * @example
    * process.on('SIGTERM', async () => { await clikgate.close(); server.close(); });
@@ -447,8 +467,10 @@ export class Clikgate {
       this.closed = true;
       this.queue.stop();
       if (this.shutdownEntry) unregisterShutdown(this.shutdownEntry);
+      this.messages.stop();
       await this.signing.close();
     }
-    return this.queue.flush(timeout);
+    const [flushed, answered] = await Promise.all([this.queue.flush(timeout), this.messages.drain(timeout)]);
+    return flushed && answered;
   }
 }

@@ -3,6 +3,18 @@
 All notable changes to this package. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the package uses [semantic versioning](https://semver.org/). Deprecations are announced at least 6 months ahead, and Node versions are dropped only after their end of life.
 
 
+## [2.6.0] - unreleased
+
+### Messages your server sends
+
+- **Added:** `clikgate.messages`: a flow's email, SMS or push step can ask your own server to send. `setVariables([{ name, description? }])`, `onValues(fn)`, `onContact(fn)` and `onSend(channel, fn)` set your functions; `connect()` asks Clikgate for messages over an outgoing connection, with no route and no open port; `handler({ secret? })` is the webhook route for serverless backends (a Fetch handler, with `.express` and `.node`), and `handleEvent(event)` answers an event you verified yourself. Your variables are filled and your contacts are found on your server: addresses, phone numbers, names and values never go to Clikgate, and the SDK never logs them. Needs an API key with the scope `messages:send`.
+- **Added:** `outcome`: what a send function returns: `outcome.accepted()`, `outcome.skipped(code)`, `outcome.failed(code)` or `outcome.retry(code, seconds?)`. Nothing returned is `accepted`; a function that throws or passes `sendTimeout` is `failed`, never sent again.
+- **Added:** `messages.fill(content, values, { format, variables?, style? })`: fills variables in one pass, escaping them for `html`. Throws the new `MissingVariablesError` (`names`).
+- **Added:** `messages.optOut(customerId, channel, { at? })`, `optIn(…)`, `reportOptOuts(items)`, `getOptOuts(customerId)` and `reportDelivery(items)`; `declare()`, `start()` and `result()` for applications that do a part themselves.
+- **Added:** the client option `messages` (`variableStyle`, `valuesTimeout`, `sendTimeout`, `concurrency`).
+- **Added:** `KnownErrorCode` gains `missing_variable`, `messages_no_sender`, `invalid_channel`, `invalid_code` and `flows_sending_off`.
+- **Changed:** `close()` also waits, within its timeout, for the messages your server is sending. Message signing behaves as before.
+
 ## [2.5.0] - 2026-12-19
 
 ### Push sent by Clikgate

@@ -1,6 +1,7 @@
 /** @internal One process-wide registry of flush callbacks (SPEC 9.4), so N clients add one listener each. */
 
-type Flusher = { busy(): boolean; flush(timeoutMs: number): Promise<boolean> };
+/** `stop` ends what asks for new work, when the process was told to end. */
+type Flusher = { busy(): boolean; flush(timeoutMs: number): Promise<boolean>; stop?(): void };
 
 const clients = new Set<Flusher>();
 let installed = false;
@@ -16,6 +17,7 @@ function onBeforeExit(): void {
 }
 
 function onSignal(signal: NodeJS.Signals): void {
+  for (const c of clients) c.stop?.();
   void flushAll(SIGNAL_FLUSH_MS).finally(() => {
     uninstall();
     // let other listeners decide; with none left, re-raise so the default exit happens

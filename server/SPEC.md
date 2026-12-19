@@ -2784,7 +2784,7 @@ The client option `messages` (typed languages: an options type; Python and PHP: 
 |---|---|
 | `messages.set_variables([{name, description?}])` | The variables this server fills: names and descriptions only. Kept, and declared by `connect` and `declare` |
 | `messages.on_values(fn)` | `fn({customer_id, needed, channel})` returns name → value |
-| `messages.on_contact(fn)` | Optional. `fn({customer_id, channel})` returns the address, number or tokens the send function gets as `contact`; nothing (or an empty text) means `skipped`, `no_contact`; an outcome (40.5) is the answer |
+| `messages.on_contact(fn)` | Optional. `fn({customer_id, channel})` returns the address, number or tokens the send function gets as `contact`; nothing (or an empty text or list) means `skipped`, `no_contact`; an outcome (40.5) is the answer |
 | `messages.on_send(channel, fn)` | The send function of `email`, `sms` or `push`: `fn(message)` sends, and returns an outcome or nothing (`accepted`). A second call for a channel replaces the first |
 | `messages.connect()` | Opens the outgoing connection (40.6). Without a send function: `ConfigurationError` `messages_no_sender`. Calling it again does nothing |
 | `messages.handler({secret?})` | The webhook route (40.7), in the forms of `signing.handler()` |
@@ -3013,9 +3013,9 @@ When message signing is on in this client (section 33) and its mode isn't `autom
 the same settings:
 
 1. **The texts**: every text of the channel's object (40.3) except the IDs and `image_url`. A `deep_link` is an address, not a text. Of `html`:
-   the text between tags, each `alt` and each `title`; `style` and `script` elements and comments are left out; tags of `a`, `abbr`, `b`, `bdi`,
+   the text between tags, each `alt` and each `title`; `style` and `script` elements and comments are left out (a comment ends where a browser ends it: `<!-->` is one); a tag that is never closed still counts; tags of `a`, `abbr`, `b`, `bdi`,
    `bdo`, `big`, `code`, `em`, `font`, `i`, `mark`, `s`, `small`, `span`, `strong`, `sub`, `sup`, `tt`, `u`, `wbr` join what is around them, and every other tag is a line break. Character
-   references are read: numeric ones and `amp`, `lt`, `gt`, `quot`, `apos`, `nbsp`, `shy`, `zwnj`, `zwj`.
+   references are read: numeric ones (with or without `;`) and, with `;`, `amp`, `lt`, `gt`, `quot`, `apos`, `nbsp`, `shy`, `zwnj`, `zwj`.
 2. Each text is read twice: with a space for each listed variable, and with each `text` variable's Clikgate value or fallback in its place (a space when it has
    neither, and for a `link` variable: `unsubscribe_url` and `referral_link` aren't checked).
 3. `content_refused`: the text's direction is `refused` (`signing/SPEC.md` 11.2), it asks for a secret (11.4), or it holds a blocked word (11.5).
@@ -3023,9 +3023,11 @@ the same settings:
 4. `link_not_allowed`: an address whose host isn't allowed. Allowed hosts: `web.domains`, `web.link_domains` (the host or one under
    it) and Clikgate's own link domains, because links in content are Clikgate links by then.
    - In a text: each `web_address` of the contact rule (11.6) with nothing allowed, judged here. It is allowed when it has no scheme or `https`, its host is an
-     allowed one, and nothing follows the host but `/`, `?` or `#` with anything after it, or the marks ``. , ; : ! ? ) ] } ' " »`` alone.
-   - An `href` is allowed when it is exactly one `link` variable, starts with `#`, is `https://` with an allowed host followed by nothing, `/`, `?` or `#`
-     (so no user name and no port) and holds no space, control character or `\`, or is `mailto:` an address on an allowed host. Anything else is refused.
+     allowed one, and nothing follows the host but `/`, `?` or `#` with anything after it, or the marks ``. , ; : ! ? ) ] } ' " » ” ’`` alone.
+     A host counts as it is written: one that is only an allowed host once look-alike letters are read as Latin ones is refused.
+   - An `href`, its character references read and the spaces at its ends dropped, is allowed when it is exactly one `link` variable, starts with `#`, `mailto:`, `tel:` or
+     `sms:` (contact details, which aren't judged here), or is `https://` with an allowed host followed by nothing, `/`, `?` or `#` (so no user name and no port)
+     and no space, control character or `\`. Anything else is refused.
    - A `deep_link` that starts with `http:` or `https:` (either case) is judged as an `href`. Other schemes and paths are the app's own.
    - Any other variable inside an address is refused, whatever its value: in a text, one that stands in a run without spaces after `://`.
 5. `content_refused` is said when both apply.

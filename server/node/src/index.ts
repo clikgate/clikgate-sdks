@@ -88,6 +88,43 @@ export {
   type ApprovalCallback,
   type RulesInput,
 } from './signing/index.js';
+export {
+  outcome,
+  type Messages,
+  type MessagesOptions,
+  type MessagesHandler,
+  type MessageChannel,
+  type VariableStyle,
+  type MessageVariable,
+  type MessageValue,
+  type MessageValues,
+  type ValuesRequest,
+  type ValuesFunction,
+  type ContactRequest,
+  type ContactFunction,
+  type SendFunction,
+  type Message,
+  type EmailMessage,
+  type SmsMessage,
+  type PushMessage,
+  type EmailContent,
+  type SmsContent,
+  type PushContent,
+  type SendOutcome,
+  type SkippedCode,
+  type FailedCode,
+  type RetryCode,
+  type FillFormat,
+  type FillOptions,
+  type FillVariable,
+  type OptOutItem,
+  type OptOutStatus,
+  type DeliveryReport,
+  type DeliveryStatus,
+  type ReportResult,
+  type SendServer,
+  type SendRequestState,
+} from './messages/index.js';
 export type { QrOptions, LinkIterator, Conversions, Links, Clicks } from './resources.js';
 export { REFERRER_IMPORT_BATCH } from './referrals.js';
 export type {
@@ -324,6 +361,7 @@ export {
   TimeoutError,
   SignatureVerificationError,
   ClikgateServerOnlyError,
+  MissingVariablesError,
   type KnownErrorCode,
 } from './errors.js';
 export { VERSION } from './version.js';
