@@ -8787,6 +8787,88 @@
       "now_ms": 1793016000000
     },
     {
+      "id": "messages.fill.in_a_tag.a_quoted_title_of_a_closing_tag",
+      "description": "fill(): in a tag.a quoted title of a closing tag",
+      "steps": [
+        {
+          "call": "messages.fill",
+          "args": {
+            "content": "<p>b</p title=\"{{a}}\">",
+            "values": {
+              "a": "zq"
+            },
+            "variables": [
+              {
+                "name": "a",
+                "source": "server",
+                "kind": "text",
+                "fallback": "x"
+              },
+              {
+                "name": "b",
+                "source": "server",
+                "kind": "text",
+                "fallback": "y"
+              }
+            ],
+            "style": "{{ }}",
+            "format": "html"
+          },
+          "expect": {
+            "result": {
+              "value": "<p>b</p title=\"x\">"
+            },
+            "exact": true
+          }
+        }
+      ],
+      "expect": {
+        "requests": []
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "messages.fill.in_a_tag.a_quoted_alt_of_a_closing_tag",
+      "description": "fill(): in a tag.a quoted alt of a closing tag",
+      "steps": [
+        {
+          "call": "messages.fill",
+          "args": {
+            "content": "<p>b</p alt='{{a}}'>",
+            "values": {
+              "a": "zq"
+            },
+            "variables": [
+              {
+                "name": "a",
+                "source": "server",
+                "kind": "text",
+                "fallback": "x"
+              },
+              {
+                "name": "b",
+                "source": "server",
+                "kind": "text",
+                "fallback": "y"
+              }
+            ],
+            "style": "{{ }}",
+            "format": "html"
+          },
+          "expect": {
+            "result": {
+              "value": "<p>b</p alt='x'>"
+            },
+            "exact": true
+          }
+        }
+      ],
+      "expect": {
+        "requests": []
+      },
+      "now_ms": 1793016000000
+    },
+    {
       "id": "messages.fill.in_a_tag.another_attribute",
       "description": "fill(): in a tag.another attribute",
       "steps": [
@@ -9179,6 +9261,1196 @@
           "expect": {
             "result": {
               "value": "<!-- zq --><p>zq</p>"
+            },
+            "exact": true
+          }
+        }
+      ],
+      "expect": {
+        "requests": []
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "messages.fill.in_a_comment.two_hyphens_at_its_end",
+      "description": "fill(): in a comment.two hyphens at its end",
+      "steps": [
+        {
+          "call": "messages.fill",
+          "args": {
+            "content": "<!-- {{a}}> b -->",
+            "values": {
+              "a": "zq--"
+            },
+            "variables": [
+              {
+                "name": "a",
+                "source": "server",
+                "kind": "text",
+                "fallback": "x"
+              },
+              {
+                "name": "b",
+                "source": "server",
+                "kind": "text",
+                "fallback": "y"
+              }
+            ],
+            "style": "{{ }}",
+            "format": "html"
+          },
+          "expect": {
+            "result": {
+              "value": "<!-- x> b -->"
+            },
+            "exact": true
+          }
+        }
+      ],
+      "expect": {
+        "requests": []
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "messages.fill.in_a_comment.two_hyphens_and_a_mark",
+      "description": "fill(): in a comment.two hyphens and a mark",
+      "steps": [
+        {
+          "call": "messages.fill",
+          "args": {
+            "content": "<!-- {{a}}> b -->",
+            "values": {
+              "a": "zq--!"
+            },
+            "variables": [
+              {
+                "name": "a",
+                "source": "server",
+                "kind": "text",
+                "fallback": "x"
+              },
+              {
+                "name": "b",
+                "source": "server",
+                "kind": "text",
+                "fallback": "y"
+              }
+            ],
+            "style": "{{ }}",
+            "format": "html"
+          },
+          "expect": {
+            "result": {
+              "value": "<!-- x> b -->"
+            },
+            "exact": true
+          }
+        }
+      ],
+      "expect": {
+        "requests": []
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "messages.fill.in_a_comment.two_hyphens_inside",
+      "description": "fill(): in a comment.two hyphens inside",
+      "steps": [
+        {
+          "call": "messages.fill",
+          "args": {
+            "content": "<!-- {{a}} -->",
+            "values": {
+              "a": "z--q"
+            },
+            "variables": [
+              {
+                "name": "a",
+                "source": "server",
+                "kind": "text",
+                "fallback": "x"
+              },
+              {
+                "name": "b",
+                "source": "server",
+                "kind": "text",
+                "fallback": "y"
+              }
+            ],
+            "style": "{{ }}",
+            "format": "html"
+          },
+          "expect": {
+            "result": {
+              "value": "<!-- x -->"
+            },
+            "exact": true
+          }
+        }
+      ],
+      "expect": {
+        "requests": []
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "messages.fill.in_a_comment.two_hyphens_at_its_start",
+      "description": "fill(): in a comment.two hyphens at its start",
+      "steps": [
+        {
+          "call": "messages.fill",
+          "args": {
+            "content": "<!-- {{a}} -->",
+            "values": {
+              "a": "--zq"
+            },
+            "variables": [
+              {
+                "name": "a",
+                "source": "server",
+                "kind": "text",
+                "fallback": "x"
+              },
+              {
+                "name": "b",
+                "source": "server",
+                "kind": "text",
+                "fallback": "y"
+              }
+            ],
+            "style": "{{ }}",
+            "format": "html"
+          },
+          "expect": {
+            "result": {
+              "value": "<!-- x -->"
+            },
+            "exact": true
+          }
+        }
+      ],
+      "expect": {
+        "requests": []
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "messages.fill.in_a_comment.two_hyphens_alone",
+      "description": "fill(): in a comment.two hyphens alone",
+      "steps": [
+        {
+          "call": "messages.fill",
+          "args": {
+            "content": "<!-- {{a}}> b -->",
+            "values": {
+              "a": "--"
+            },
+            "variables": [
+              {
+                "name": "a",
+                "source": "server",
+                "kind": "text",
+                "fallback": "x"
+              },
+              {
+                "name": "b",
+                "source": "server",
+                "kind": "text",
+                "fallback": "y"
+              }
+            ],
+            "style": "{{ }}",
+            "format": "html"
+          },
+          "expect": {
+            "result": {
+              "value": "<!-- x> b -->"
+            },
+            "exact": true
+          }
+        }
+      ],
+      "expect": {
+        "requests": []
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "messages.fill.in_a_comment.two_hyphens_after_the_cleaning",
+      "description": "fill(): in a comment.two hyphens after the cleaning",
+      "steps": [
+        {
+          "call": "messages.fill",
+          "args": {
+            "content": "<!-- {{a}} -->",
+            "values": {
+              "a": "z-‮-q"
+            },
+            "variables": [
+              {
+                "name": "a",
+                "source": "server",
+                "kind": "text",
+                "fallback": "x"
+              },
+              {
+                "name": "b",
+                "source": "server",
+                "kind": "text",
+                "fallback": "y"
+              }
+            ],
+            "style": "{{ }}",
+            "format": "html"
+          },
+          "expect": {
+            "result": {
+              "value": "<!-- x -->"
+            },
+            "exact": true
+          }
+        }
+      ],
+      "expect": {
+        "requests": []
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "messages.fill.in_a_comment.two_hyphens_after_a_control",
+      "description": "fill(): in a comment.two hyphens after a control",
+      "steps": [
+        {
+          "call": "messages.fill",
+          "args": {
+            "content": "<!-- {{a}} -->",
+            "values": {
+              "a": "z-\u0007-q"
+            },
+            "variables": [
+              {
+                "name": "a",
+                "source": "server",
+                "kind": "text",
+                "fallback": "x"
+              },
+              {
+                "name": "b",
+                "source": "server",
+                "kind": "text",
+                "fallback": "y"
+              }
+            ],
+            "style": "{{ }}",
+            "format": "html"
+          },
+          "expect": {
+            "result": {
+              "value": "<!-- x -->"
+            },
+            "exact": true
+          }
+        }
+      ],
+      "expect": {
+        "requests": []
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "messages.fill.in_a_comment.a_hyphen_after_a_direction_mark",
+      "description": "fill(): in a comment.a hyphen after a direction mark",
+      "steps": [
+        {
+          "call": "messages.fill",
+          "args": {
+            "content": "<!-- -{{a}}> b -->",
+            "values": {
+              "a": "⁦-"
+            },
+            "variables": [
+              {
+                "name": "a",
+                "source": "server",
+                "kind": "text",
+                "fallback": "x"
+              },
+              {
+                "name": "b",
+                "source": "server",
+                "kind": "text",
+                "fallback": "y"
+              }
+            ],
+            "style": "{{ }}",
+            "format": "html"
+          },
+          "expect": {
+            "result": {
+              "value": "<!-- -x> b -->"
+            },
+            "exact": true
+          }
+        }
+      ],
+      "expect": {
+        "requests": []
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "messages.fill.in_a_comment.a_hyphen_at_its_end",
+      "description": "fill(): in a comment.a hyphen at its end",
+      "steps": [
+        {
+          "call": "messages.fill",
+          "args": {
+            "content": "<!-- {{a}}-> b -->",
+            "values": {
+              "a": "zq-"
+            },
+            "variables": [
+              {
+                "name": "a",
+                "source": "server",
+                "kind": "text",
+                "fallback": "x"
+              },
+              {
+                "name": "b",
+                "source": "server",
+                "kind": "text",
+                "fallback": "y"
+              }
+            ],
+            "style": "{{ }}",
+            "format": "html"
+          },
+          "expect": {
+            "result": {
+              "value": "<!-- x-> b -->"
+            },
+            "exact": true
+          }
+        }
+      ],
+      "expect": {
+        "requests": []
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "messages.fill.in_a_comment.a_hyphen_at_its_start",
+      "description": "fill(): in a comment.a hyphen at its start",
+      "steps": [
+        {
+          "call": "messages.fill",
+          "args": {
+            "content": "<!-- -{{a}} -->",
+            "values": {
+              "a": "-zq"
+            },
+            "variables": [
+              {
+                "name": "a",
+                "source": "server",
+                "kind": "text",
+                "fallback": "x"
+              },
+              {
+                "name": "b",
+                "source": "server",
+                "kind": "text",
+                "fallback": "y"
+              }
+            ],
+            "style": "{{ }}",
+            "format": "html"
+          },
+          "expect": {
+            "result": {
+              "value": "<!-- -x -->"
+            },
+            "exact": true
+          }
+        }
+      ],
+      "expect": {
+        "requests": []
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "messages.fill.in_a_comment.a_hyphen_alone",
+      "description": "fill(): in a comment.a hyphen alone",
+      "steps": [
+        {
+          "call": "messages.fill",
+          "args": {
+            "content": "<!--{{a}}> b -->",
+            "values": {
+              "a": "-"
+            },
+            "variables": [
+              {
+                "name": "a",
+                "source": "server",
+                "kind": "text",
+                "fallback": "x"
+              },
+              {
+                "name": "b",
+                "source": "server",
+                "kind": "text",
+                "fallback": "y"
+              }
+            ],
+            "style": "{{ }}",
+            "format": "html"
+          },
+          "expect": {
+            "result": {
+              "value": "<!--x> b -->"
+            },
+            "exact": true
+          }
+        }
+      ],
+      "expect": {
+        "requests": []
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "messages.fill.in_a_comment.a_mark_at_its_start",
+      "description": "fill(): in a comment.a mark at its start",
+      "steps": [
+        {
+          "call": "messages.fill",
+          "args": {
+            "content": "<!-- --{{a}}> b -->",
+            "values": {
+              "a": "!"
+            },
+            "variables": [
+              {
+                "name": "a",
+                "source": "server",
+                "kind": "text",
+                "fallback": "x"
+              },
+              {
+                "name": "b",
+                "source": "server",
+                "kind": "text",
+                "fallback": "y"
+              }
+            ],
+            "style": "{{ }}",
+            "format": "html"
+          },
+          "expect": {
+            "result": {
+              "value": "<!-- --x> b -->"
+            },
+            "exact": true
+          }
+        }
+      ],
+      "expect": {
+        "requests": []
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "messages.fill.in_a_comment.a_mark_after_another_beginning",
+      "description": "fill(): in a comment.a mark after another beginning",
+      "steps": [
+        {
+          "call": "messages.fill",
+          "args": {
+            "content": "<!-- <!--{{a}}> b -->",
+            "values": {
+              "a": "!"
+            },
+            "variables": [
+              {
+                "name": "a",
+                "source": "server",
+                "kind": "text",
+                "fallback": "x"
+              },
+              {
+                "name": "b",
+                "source": "server",
+                "kind": "text",
+                "fallback": "y"
+              }
+            ],
+            "style": "{{ }}",
+            "format": "html"
+          },
+          "expect": {
+            "result": {
+              "value": "<!-- <!--x> b -->"
+            },
+            "exact": true
+          }
+        }
+      ],
+      "expect": {
+        "requests": []
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "messages.fill.in_a_comment.a_comment_without_an_end",
+      "description": "fill(): in a comment.a comment without an end",
+      "steps": [
+        {
+          "call": "messages.fill",
+          "args": {
+            "content": "<p>b</p><!-- {{a}}",
+            "values": {
+              "a": "zq--"
+            },
+            "variables": [
+              {
+                "name": "a",
+                "source": "server",
+                "kind": "text",
+                "fallback": "x"
+              },
+              {
+                "name": "b",
+                "source": "server",
+                "kind": "text",
+                "fallback": "y"
+              }
+            ],
+            "style": "{{ }}",
+            "format": "html"
+          },
+          "expect": {
+            "result": {
+              "value": "<p>b</p><!-- x"
+            },
+            "exact": true
+          }
+        }
+      ],
+      "expect": {
+        "requests": []
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "messages.fill.in_a_comment.a_conditional_comment",
+      "description": "fill(): in a comment.a conditional comment",
+      "steps": [
+        {
+          "call": "messages.fill",
+          "args": {
+            "content": "<!--[if mso]><p>{{a}}</p><![endif]-->",
+            "values": {
+              "a": "zq--"
+            },
+            "variables": [
+              {
+                "name": "a",
+                "source": "server",
+                "kind": "text",
+                "fallback": "x"
+              },
+              {
+                "name": "b",
+                "source": "server",
+                "kind": "text",
+                "fallback": "y"
+              }
+            ],
+            "style": "{{ }}",
+            "format": "html"
+          },
+          "expect": {
+            "result": {
+              "value": "<!--[if mso]><p>x</p><![endif]-->"
+            },
+            "exact": true
+          }
+        }
+      ],
+      "expect": {
+        "requests": []
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "messages.fill.in_a_comment.two_values",
+      "description": "fill(): in a comment.two values",
+      "steps": [
+        {
+          "call": "messages.fill",
+          "args": {
+            "content": "<!-- {{a}}{{b}}> c -->",
+            "values": {
+              "a": "zq-",
+              "b": "-"
+            },
+            "variables": [
+              {
+                "name": "a",
+                "source": "server",
+                "kind": "text",
+                "fallback": "x"
+              },
+              {
+                "name": "b",
+                "source": "server",
+                "kind": "text",
+                "fallback": "y"
+              }
+            ],
+            "style": "{{ }}",
+            "format": "html"
+          },
+          "expect": {
+            "result": {
+              "value": "<!-- xy> c -->"
+            },
+            "exact": true
+          }
+        }
+      ],
+      "expect": {
+        "requests": []
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "messages.fill.in_a_comment.two_values_and_a_mark",
+      "description": "fill(): in a comment.two values and a mark",
+      "steps": [
+        {
+          "call": "messages.fill",
+          "args": {
+            "content": "<!-- {{a}}{{b}}> c -->",
+            "values": {
+              "a": "zq-",
+              "b": "-!"
+            },
+            "variables": [
+              {
+                "name": "a",
+                "source": "server",
+                "kind": "text",
+                "fallback": "x"
+              },
+              {
+                "name": "b",
+                "source": "server",
+                "kind": "text",
+                "fallback": "y"
+              }
+            ],
+            "style": "{{ }}",
+            "format": "html"
+          },
+          "expect": {
+            "result": {
+              "value": "<!-- xy> c -->"
+            },
+            "exact": true
+          }
+        }
+      ],
+      "expect": {
+        "requests": []
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "messages.fill.in_a_comment.everywhere_in_the_content",
+      "description": "fill(): in a comment.everywhere in the content",
+      "steps": [
+        {
+          "call": "messages.fill",
+          "args": {
+            "content": "<!-- {{a}} --><p>{{a}} {{b}}</p>",
+            "values": {
+              "a": "zq--",
+              "b": "Bo"
+            },
+            "variables": [
+              {
+                "name": "a",
+                "source": "server",
+                "kind": "text",
+                "fallback": "x"
+              },
+              {
+                "name": "b",
+                "source": "server",
+                "kind": "text",
+                "fallback": "y"
+              }
+            ],
+            "style": "{{ }}",
+            "format": "html"
+          },
+          "expect": {
+            "result": {
+              "value": "<!-- x --><p>x Bo</p>"
+            },
+            "exact": true
+          }
+        }
+      ],
+      "expect": {
+        "requests": []
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "messages.fill.in_a_comment.without_a_fallback",
+      "description": "fill(): in a comment.without a fallback",
+      "steps": [
+        {
+          "call": "messages.fill",
+          "args": {
+            "content": "<!-- {{a}} -->",
+            "values": {
+              "a": "zq--"
+            },
+            "variables": [
+              {
+                "name": "a",
+                "source": "server",
+                "kind": "text",
+                "fallback": null
+              }
+            ],
+            "style": "{{ }}",
+            "format": "html"
+          },
+          "expect": {
+            "error": {
+              "class": "MissingVariablesError",
+              "code": "missing_variable",
+              "http_status": null,
+              "names": [
+                "a"
+              ]
+            }
+          }
+        }
+      ],
+      "expect": {
+        "requests": []
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "messages.fill.in_a_comment.not_a_comment",
+      "description": "fill(): in a comment.not a comment",
+      "steps": [
+        {
+          "call": "messages.fill",
+          "args": {
+            "content": "<p>{{a}}</p>",
+            "values": {
+              "a": "-- zq --!"
+            },
+            "variables": [
+              {
+                "name": "a",
+                "source": "server",
+                "kind": "text",
+                "fallback": "x"
+              },
+              {
+                "name": "b",
+                "source": "server",
+                "kind": "text",
+                "fallback": "y"
+              }
+            ],
+            "style": "{{ }}",
+            "format": "html"
+          },
+          "expect": {
+            "result": {
+              "value": "<p>-- zq --!</p>"
+            },
+            "exact": true
+          }
+        }
+      ],
+      "expect": {
+        "requests": []
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "messages.fill.in_a_comment.after_one",
+      "description": "fill(): in a comment.after one",
+      "steps": [
+        {
+          "call": "messages.fill",
+          "args": {
+            "content": "<!-- b --><p>{{a}}</p><!-->{{a}}<!--->{{a}}",
+            "values": {
+              "a": "zq--"
+            },
+            "variables": [
+              {
+                "name": "a",
+                "source": "server",
+                "kind": "text",
+                "fallback": "x"
+              },
+              {
+                "name": "b",
+                "source": "server",
+                "kind": "text",
+                "fallback": "y"
+              }
+            ],
+            "style": "{{ }}",
+            "format": "html"
+          },
+          "expect": {
+            "result": {
+              "value": "<!-- b --><p>zq--</p><!-->zq--<!--->zq--"
+            },
+            "exact": true
+          }
+        }
+      ],
+      "expect": {
+        "requests": []
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "messages.fill.in_a_comment.text",
+      "description": "fill(): in a comment.text",
+      "steps": [
+        {
+          "call": "messages.fill",
+          "args": {
+            "content": "<!-- {{a}} -->",
+            "values": {
+              "a": "zq--"
+            },
+            "variables": [
+              {
+                "name": "a",
+                "source": "server",
+                "kind": "text",
+                "fallback": "x"
+              },
+              {
+                "name": "b",
+                "source": "server",
+                "kind": "text",
+                "fallback": "y"
+              }
+            ],
+            "style": "{{ }}",
+            "format": "text"
+          },
+          "expect": {
+            "result": {
+              "value": "<!-- zq-- -->"
+            },
+            "exact": true
+          }
+        }
+      ],
+      "expect": {
+        "requests": []
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "messages.fill.in_a_comment.allowed.a_name",
+      "description": "fill(): in a comment.allowed.a name",
+      "steps": [
+        {
+          "call": "messages.fill",
+          "args": {
+            "content": "<!--[if mso]><p>Hi {{a}}</p><![endif]--><!--{{a}}-->",
+            "values": {
+              "a": "Ada"
+            },
+            "variables": [
+              {
+                "name": "a",
+                "source": "server",
+                "kind": "text",
+                "fallback": "x"
+              },
+              {
+                "name": "b",
+                "source": "server",
+                "kind": "text",
+                "fallback": "y"
+              }
+            ],
+            "style": "{{ }}",
+            "format": "html"
+          },
+          "expect": {
+            "result": {
+              "value": "<!--[if mso]><p>Hi Ada</p><![endif]--><!--Ada-->"
+            },
+            "exact": true
+          }
+        }
+      ],
+      "expect": {
+        "requests": []
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "messages.fill.in_a_comment.allowed.a_hyphen_inside",
+      "description": "fill(): in a comment.allowed.a hyphen inside",
+      "steps": [
+        {
+          "call": "messages.fill",
+          "args": {
+            "content": "<!--[if mso]><p>Hi {{a}}</p><![endif]--><!--{{a}}-->",
+            "values": {
+              "a": "Ada-Lu Bo"
+            },
+            "variables": [
+              {
+                "name": "a",
+                "source": "server",
+                "kind": "text",
+                "fallback": "x"
+              },
+              {
+                "name": "b",
+                "source": "server",
+                "kind": "text",
+                "fallback": "y"
+              }
+            ],
+            "style": "{{ }}",
+            "format": "html"
+          },
+          "expect": {
+            "result": {
+              "value": "<!--[if mso]><p>Hi Ada-Lu Bo</p><![endif]--><!--Ada-Lu Bo-->"
+            },
+            "exact": true
+          }
+        }
+      ],
+      "expect": {
+        "requests": []
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "messages.fill.in_a_comment.allowed.hyphens_apart",
+      "description": "fill(): in a comment.allowed.hyphens apart",
+      "steps": [
+        {
+          "call": "messages.fill",
+          "args": {
+            "content": "<!--[if mso]><p>Hi {{a}}</p><![endif]--><!--{{a}}-->",
+            "values": {
+              "a": "A - b-c"
+            },
+            "variables": [
+              {
+                "name": "a",
+                "source": "server",
+                "kind": "text",
+                "fallback": "x"
+              },
+              {
+                "name": "b",
+                "source": "server",
+                "kind": "text",
+                "fallback": "y"
+              }
+            ],
+            "style": "{{ }}",
+            "format": "html"
+          },
+          "expect": {
+            "result": {
+              "value": "<!--[if mso]><p>Hi A - b-c</p><![endif]--><!--A - b-c-->"
+            },
+            "exact": true
+          }
+        }
+      ],
+      "expect": {
+        "requests": []
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "messages.fill.in_a_comment.allowed.a_mark_at_its_end",
+      "description": "fill(): in a comment.allowed.a mark at its end",
+      "steps": [
+        {
+          "call": "messages.fill",
+          "args": {
+            "content": "<!--[if mso]><p>Hi {{a}}</p><![endif]--><!--{{a}}-->",
+            "values": {
+              "a": "Ada!"
+            },
+            "variables": [
+              {
+                "name": "a",
+                "source": "server",
+                "kind": "text",
+                "fallback": "x"
+              },
+              {
+                "name": "b",
+                "source": "server",
+                "kind": "text",
+                "fallback": "y"
+              }
+            ],
+            "style": "{{ }}",
+            "format": "html"
+          },
+          "expect": {
+            "result": {
+              "value": "<!--[if mso]><p>Hi Ada!</p><![endif]--><!--Ada!-->"
+            },
+            "exact": true
+          }
+        }
+      ],
+      "expect": {
+        "requests": []
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "messages.fill.in_a_comment.allowed.a_dash",
+      "description": "fill(): in a comment.allowed.a dash",
+      "steps": [
+        {
+          "call": "messages.fill",
+          "args": {
+            "content": "<!--[if mso]><p>Hi {{a}}</p><![endif]--><!--{{a}}-->",
+            "values": {
+              "a": "—Ada—"
+            },
+            "variables": [
+              {
+                "name": "a",
+                "source": "server",
+                "kind": "text",
+                "fallback": "x"
+              },
+              {
+                "name": "b",
+                "source": "server",
+                "kind": "text",
+                "fallback": "y"
+              }
+            ],
+            "style": "{{ }}",
+            "format": "html"
+          },
+          "expect": {
+            "result": {
+              "value": "<!--[if mso]><p>Hi —Ada—</p><![endif]--><!--—Ada—-->"
+            },
+            "exact": true
+          }
+        }
+      ],
+      "expect": {
+        "requests": []
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "messages.fill.in_a_comment.allowed.an_angle_bracket",
+      "description": "fill(): in a comment.allowed.an angle bracket",
+      "steps": [
+        {
+          "call": "messages.fill",
+          "args": {
+            "content": "<!--[if mso]><p>Hi {{a}}</p><![endif]--><!--{{a}}-->",
+            "values": {
+              "a": ">Ada"
+            },
+            "variables": [
+              {
+                "name": "a",
+                "source": "server",
+                "kind": "text",
+                "fallback": "x"
+              },
+              {
+                "name": "b",
+                "source": "server",
+                "kind": "text",
+                "fallback": "y"
+              }
+            ],
+            "style": "{{ }}",
+            "format": "html"
+          },
+          "expect": {
+            "result": {
+              "value": "<!--[if mso]><p>Hi &gt;Ada</p><![endif]--><!--&gt;Ada-->"
+            },
+            "exact": true
+          }
+        }
+      ],
+      "expect": {
+        "requests": []
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "messages.fill.in_a_comment.allowed.a_whole_end",
+      "description": "fill(): in a comment.allowed.a whole end",
+      "steps": [
+        {
+          "call": "messages.fill",
+          "args": {
+            "content": "<!--[if mso]><p>Hi {{a}}</p><![endif]--><!--{{a}}-->",
+            "values": {
+              "a": "Ada - ->"
+            },
+            "variables": [
+              {
+                "name": "a",
+                "source": "server",
+                "kind": "text",
+                "fallback": "x"
+              },
+              {
+                "name": "b",
+                "source": "server",
+                "kind": "text",
+                "fallback": "y"
+              }
+            ],
+            "style": "{{ }}",
+            "format": "html"
+          },
+          "expect": {
+            "result": {
+              "value": "<!--[if mso]><p>Hi Ada - -&gt;</p><![endif]--><!--Ada - -&gt;-->"
             },
             "exact": true
           }
