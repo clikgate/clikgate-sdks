@@ -4,6 +4,9 @@ parameters:
         - src
         - tests/Unit
         - examples
+    excludePaths:
+        # Needs symfony/mailer, which this package doesn't
+        - examples/messages/smtp.php
     tmpDir: .phpstan-cache
     ignoreErrors:
         -

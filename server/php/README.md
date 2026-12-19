@@ -666,15 +666,89 @@ The notice names your organisation: the one you pass (`revoke('live', 'org_…')
 - Set-up problems throw `ConfigurationException` from the constructor, never later: `signing_key_invalid`, `signing_key_wrong_slot`, `signing_key_not_listed`, `signing_rules_invalid`, `signing_approval_not_set_up`, `signing_request_key_invalid`, `signing_allowed_ips_invalid`, `signing_vault_unavailable`, `signing_unavailable`. A message never contains a key.
 - Rules catch harmful links, actions, requests for secrets and contact details. A misleading message that breaks no rule can still be signed: turn on `mode: approval` so a person on your team sees every message before your server signs it.
 
+## Messages your server sends
+
+A flow's email, SMS or push step can ask **your own server** to send, through your own provider. Clikgate says who (your customer ID), what (the content) and when; this SDK fills your variables here, finds the address here, calls your send function and answers with a fixed word. Addresses, phone numbers, names and filled values never go to Clikgate. The API key needs the scope `messages:send`; a test key gets Test messages only.
+
+```php
+<?php // clikgate-messages.php
+use Clikgate\Messages\{ContactRequest, EmailMessage, SendOutcome, ValuesRequest};
+
+require __DIR__ . '/vendor/autoload.php';
+$clikgate = new \Clikgate\Clikgate();
+$clikgate->messages
+    ->setVariables([['name' => 'first_name', 'description' => "The customer's first name"]])   // names only, never a value
+    ->onValues(fn (ValuesRequest $request) => [                                                // $request->customerId, ->needed, ->channel
+        'first_name' => $users->find($request->customerId)->firstName,
+        'unsubscribe_url' => stopLink($request->customerId),
+    ])
+    ->onContact(fn (ContactRequest $request) => $users->find($request->customerId)->email)
+    ->onSend('email', function (EmailMessage $message) use ($mailer): ?SendOutcome {
+        $email = $message->email;                                                              // filled; the values in html are escaped
+        $answer = $mailer->send($message->contact, $email->subject, $email->html, $email->text, $email->headers, idempotencyKey: $message->id);
+        if (429 === $answer->status) {
+            return SendOutcome::retry('rate_limited', 120);
+        }
+
+        return $answer->status >= 400 ? SendOutcome::failed('provider_rejected') : null;       // nothing returned: accepted
+    });
+
+return $clikgate;
+```
+
+```bash
+vendor/bin/clikgate-messages clikgate-messages.php     # asks Clikgate for messages; no route, no open port
+```
+
+- **The worker.** PHP-FPM has no long-lived process, so run `vendor/bin/clikgate-messages` next to your app (systemd, Supervisor, a container), with the same environment. It is a process of its own, next to `clikgate-signer` when you sign messages too. **One worker sends its messages one after another:** run several for more at the same time, on as many servers as you like; each message goes to one of them. `--once` polls once, for a scheduler; `--wait=0` doesn't wait for work. Told to stop (SIGTERM, with `ext-pcntl`), it finishes the message in hand and answers it: give your process manager a stop time longer than a poll and a send (90 seconds with the defaults). Restart it when you deploy. In a script of your own: `$clikgate->messages->worker()->run()`.
+- **What your send function returns:** nothing or `SendOutcome::accepted()`; `SendOutcome::skipped('customer_not_found' | 'no_contact' | 'opted_out')`; `SendOutcome::failed('provider_rejected' | 'not_configured' | …)`; `SendOutcome::retry('rate_limited' | 'provider_unavailable', $seconds)`. **Return `retry` only when it is certain that nothing was sent.** Throwing, or taking longer than `sendTimeout`, is `failed` and never sent again: the provider may have taken the message. Any other value counts as accepted, `false` too: look at your provider's answer yourself.
+- `$message` has `id` (the same for every try of one message: use it as your provider's idempotency key), `customerId`, `contact`, `flowId`, `stepId`, `purpose`, `livemode` and the channel's content: `$message->email` (`subject`, `fromName`, `html`, `text`, `providerTemplateId`, `templateData`, `headers` with `List-Unsubscribe`), `$message->sms` (`text`) or `$message->push` (`title`, `body`, `imageUrl`, `deepLink`, `appId`). Printed or made into JSON, it shows its ID and channel only.
+- **Values:** texts and whole numbers (write a decimal or a date as text yourself). A missing value, one longer than 1,000 characters and one that holds a web address take the fallback your team wrote; without one the message is skipped. `unsubscribe_url` is an `https` address of your own.
+- **Timeouts:** PHP can't stop a function from outside, so the time your functions take is measured when they return. Give your provider's client a timeout of its own, shorter than `sendTimeout`.
+
+**Serverless backends** use the webhook route instead. Add a webhook endpoint for `send_request.created` only, and put its secret in `CLIKGATE_WEBHOOK_SECRET` (or pass it). Call `$clikgate->messages->declare()` once per deployment. Clikgate waits 10 seconds for the answer.
+
+```php
+$app->post('/clikgate/messages', $clikgate->messages->handler());        // Slim, Mezzio, … (PSR-15)
+
+$answer = $clikgate->messages->route()->handle($_SERVER['REQUEST_METHOD'], getallheaders(), file_get_contents('php://input'));   // anything else
+http_response_code($answer->status);
+foreach ($answer->headers as $name => $value) {
+    header("{$name}: {$value}");
+}
+echo $answer->body;
+```
+
+If that endpoint gets other events too, verify them yourself and pass these on: `$answer = $clikgate->messages->handleEvent($event)`. Never give it an event you didn't verify.
+
+**Opt-outs and delivery news:**
+
+```php
+$clikgate->messages->optOut((string) $user->id, 'email');                // your unsubscribe page, a "STOP" text; optIn() undoes it
+$status = $clikgate->messages->getOptOuts((string) $user->id);           // $status->email, ->sms, ->push
+$clikgate->messages->reportOptOuts([['customerId' => (string) $user->id, 'channel' => 'sms', 'at' => $stoppedAt]]);   // up to 500
+$clikgate->messages->reportDelivery([['id' => $messageId, 'status' => 'delivered']]);   // sent, delivered, opened, clicked, bounced, failed, unsubscribed
+```
+
+**`fill()`** is what messages are filled with, for your own use: `$clikgate->messages->fill('<p>Hi {{first_name}}</p>', $values, ['format' => 'html'])`. `format` has no default: `html` escapes the values; `text` and `line` (a subject) don't, so never put their result into HTML. It throws `MissingVariablesException` (`getNames()`).
+
+Options, all under `'messages' => [...]`: `variableStyle` (`'{{ }}'`, `'{ }'`, `'*| |*'` or `'% %'`: how variables are written in what your server gets; default `'{{ }}'`), `valuesTimeout` (2 seconds), `sendTimeout` (60 seconds), `concurrency` (how many messages one poll may bring, default 5).
+
+- With [message signing](#message-signing) on, its rules also look at what is to be sent: content that asks for a PIN, password or OTP, or that leads to a web address that isn't one of your `web.domains` or `web.link_domains` (or a Clikgate link), is not sent (`content_refused`, `link_not_allowed`).
+- A webhook delivery that comes twice, to one server or to two, is one message: Clikgate lets one attempt start it.
+- The SDK never logs customer IDs, contacts, values or content, and it logs an exception of your functions by its class name only.
+- With your own PSR-18 client, its timeout must be longer than a poll (35 seconds), or run the worker with `--wait=0`.
+- Examples: [your own send function](https://github.com/clikgate/clikgate-sdks/blob/main/server/php/examples/messages/own-send-function.php) and [SMTP](https://github.com/clikgate/clikgate-sdks/blob/main/server/php/examples/messages/smtp.php), with an [unsubscribe page](https://github.com/clikgate/clikgate-sdks/blob/main/server/php/examples/messages/stop.php).
+
 ## Errors
 
-Every exception extends `Clikgate\Exception\ClikgateException` (`getErrorCode()`, `getHttpStatus()`, `getRequestId()`, `getParam()`, `getErrorType()`, `getRaw()`): `ConfigurationException`, `AuthenticationException`, `PermissionException`, `InvalidRequestException`, `PrivateModeFieldRejectedException`, `NotFoundException`, `ConflictException`, `LinkLockedException`, `IdempotencyException`, `RateLimitException` (`getRetryAfter()`), `ServerException`, `ClikgateNetworkException`, `ClikgateTimeoutException` and `SignatureVerificationException`.
+Every exception extends `Clikgate\Exception\ClikgateException` (`getErrorCode()`, `getHttpStatus()`, `getRequestId()`, `getParam()`, `getErrorType()`, `getRaw()`): `ConfigurationException`, `AuthenticationException`, `PermissionException`, `InvalidRequestException`, `PrivateModeFieldRejectedException`, `NotFoundException`, `ConflictException`, `LinkLockedException`, `IdempotencyException`, `RateLimitException` (`getRetryAfter()`), `ServerException`, `ClikgateNetworkException`, `ClikgateTimeoutException`, `SignatureVerificationException` and `MissingVariablesException` (`getNames()`).
 
 Network errors, timeouts and HTTP 429, 500, 502, 503 and 504 are retried up to `maxRetries` (3) with full-jitter backoff, honouring `Retry-After`. Each call sends a random `Idempotency-Key`, reused across its retries; the API ignores a second goal event with the same goal and reference, so a retry never double counts.
 
 ## Options
 
-`new Clikgate([...])` takes `apiKey`, `baseUrl`, `timeout` (seconds, default 3), `maxRetries`, `sendMode`, `privateMode`, `clickIdParam`, `logger` (PSR-3), `onError`, `httpClient` (PSR-18), `proxy` (`http(s)://user:pass@host:port` or `false`), `batchSize` (default 100), `flushInterval` (accepted so options match the other SDKs; PHP has no timers, so batches are sent by size, `flush()` and at shutdown), `maxQueueSize` (default 10,000), `shutdownHooks`, `identitySecret` / `identitySecrets` (see Identify your users; by default they are read from `CLIKGATE_IDENTITY_SECRET` / `CLIKGATE_IDENTITY_SECRETS`) and `signing` (see Message signing). An unknown option throws `ConfigurationException`.
+`new Clikgate([...])` takes `apiKey`, `baseUrl`, `timeout` (seconds, default 3), `maxRetries`, `sendMode`, `privateMode`, `clickIdParam`, `logger` (PSR-3), `onError`, `httpClient` (PSR-18), `proxy` (`http(s)://user:pass@host:port` or `false`), `batchSize` (default 100), `flushInterval` (accepted so options match the other SDKs; PHP has no timers, so batches are sent by size, `flush()` and at shutdown), `maxQueueSize` (default 10,000), `shutdownHooks`, `identitySecret` / `identitySecrets` (see Identify your users; by default they are read from `CLIKGATE_IDENTITY_SECRET` / `CLIKGATE_IDENTITY_SECRETS`), `signing` (see Message signing) and `messages` (see Messages your server sends). An unknown option throws `ConfigurationException`.
 
 - With the built-in transport (ext-curl), `timeout` and `proxy` apply, and libcurl reads `https_proxy`/`HTTPS_PROXY`/`NO_PROXY`.
 - With your own PSR-18 client, configure its timeout and proxy on that client.
