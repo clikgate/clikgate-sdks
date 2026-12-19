@@ -61,7 +61,7 @@ Ed25519 keys need the `Clikgate.Signing` package. See "Message signing" in the [
 
 ## Messages your server sends
 
-A flow's email, SMS or push step can ask your own server to send, through your own provider. Your functions are services, and each message has a scope of its own:
+A flow's email and SMS steps ask your own server to send, through your own provider. Its push step can too, when you don't want Clikgate to hold your push keys. Your functions are services, and each message has a scope of its own:
 
 ```csharp
 builder.Services.AddScoped<IMessageValues, CustomerValues>();              // the values of your variables

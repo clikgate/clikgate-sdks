@@ -14,8 +14,8 @@ using Clikgate.Signing;
 namespace Clikgate.Messaging;
 
 /// <summary>
-/// Messages your own server sends for a flow: <c>client.Messages</c>. A flow's email, SMS or push step asks this server to
-/// send; your values, addresses and phone numbers stay here. The API key needs the scope <c>messages:send</c>.
+/// Messages your own server sends for a flow: <c>client.Messages</c>. A flow's email and SMS steps ask this server to
+/// send, and its push step can, when Clikgate holds no push keys; your values, addresses and phone numbers stay here. The API key needs the scope <c>messages:send</c>.
 /// </summary>
 /// <example><code>
 /// clikgate.Messages.SetVariables(new MessageVariable("first_name", "The customer's first name"));

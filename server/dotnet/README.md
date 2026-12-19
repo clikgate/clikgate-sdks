@@ -261,7 +261,9 @@ Clikgate signing is on: live key njqwrd5z7c3fhqdz (secret key), backup key j4ifi
 
 ## Messages your server sends
 
-A flow's email, SMS or push step can ask **your own server** to send, through your own provider. Clikgate says who (your customer ID), what (the content) and when; this SDK fills your variables here, finds the address here, calls your send function and answers with a fixed word. Addresses, phone numbers, names and filled values never go to Clikgate. The API key needs the scope `messages:send`; a test key gets Test messages only.
+A flow's email and SMS steps ask **your own server** to send, through your own provider. Clikgate says who (your customer ID), what (the content) and when; this SDK fills your variables here, finds the address here, calls your send function and answers with a fixed word. Addresses, phone numbers, names and filled values never go to Clikgate. The API key needs the scope `messages:send`; a test key gets Test messages only.
+
+**Push** can go two ways. Clikgate sends it, with the Apple and Firebase keys you upload (`client.Push`); or your own server does, with a send function for `MessageChannel.Push` like the ones below. Choose the second when you don't want Clikgate to hold your push keys.
 
 ```csharp
 using Clikgate.Messaging;
