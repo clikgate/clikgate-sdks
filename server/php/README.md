@@ -706,6 +706,40 @@ vendor/bin/clikgate-messages clikgate-messages.php     # asks Clikgate for messa
 - **Values:** texts and whole numbers (write a decimal or a date as text yourself). A missing value, one longer than 1,000 characters and one that holds a link (`https://…`, but also a bare `shop.com`) take the fallback your team wrote; without one the message is skipped. So do values that make a link together, or with the text next to them. `unsubscribe_url` is an `https` address of your own.
 - **Timeouts:** PHP can't stop a function from outside, so the time your functions take is measured when they return. Give your provider's client a timeout of its own, shorter than `sendTimeout`.
 
+**Provider connectors** are ready-made send functions, so you don't write the call to your provider yourself:
+
+```php
+use Clikgate\Connectors;
+use Clikgate\Connectors\InvalidToken;
+
+$clikgate->messages
+    ->onSend('email', Connectors::sendgrid(['apiKey' => getenv('SENDGRID_API_KEY'), 'fromEmail' => 'hello@shop.example', 'fromName' => 'Shop']))
+    ->onSend('sms', Connectors::termii(['apiKey' => getenv('TERMII_API_KEY'), 'sender' => 'Shop', 'baseUrl' => getenv('TERMII_BASE_URL')]))
+    ->onSend('push', Connectors::fcm(['serviceAccount' => getenv('FIREBASE_SERVICE_ACCOUNT'), 'onInvalidToken' => fn (InvalidToken $gone) => $tokens->delete($gone->token)]));
+```
+
+| Channel | Connector | Options |
+|---|---|---|
+| Email | all four | `fromEmail`, `fromName?`, `replyTo?` |
+| | `sendgrid` | `apiKey`, `region?` (`'eu'`) |
+| | `brevo` | `apiKey` |
+| | `ses` | `region`, `credentials?` (`accessKeyId`, `secretAccessKey`, `sessionToken?`, or a function; default: those of the place your server runs in), `configurationSet?` |
+| | `smtp` | `host`, `port?`, `security?` (`'starttls'`, `'tls'`, `'none'`), `username?`, `password?` |
+| SMS | `termii` | `apiKey`, `sender`, `baseUrl` (from your Termii dashboard), `channel?` (`'dnd'`) |
+| | `infobip` | `apiKey`, `sender`, `baseUrl` |
+| | `africasTalking` | `apiKey`, `username`, `sender?` |
+| | `twilio` | `accountSid`, `authToken` (or `apiKey` and `apiKeySecret`), `sender` or `messagingServiceSid` |
+| Push | `fcm` | `serviceAccount` (the JSON file's text), `onInvalidToken?` |
+| | `apns` | `keyId`, `teamId`, `p8`, `topic`, `environment?` (`'sandbox'`), `onInvalidToken?` |
+
+- They need `onContact`: one email address, one phone number **with its country code**, or one device token (or a list of up to 20).
+- Each takes `timeout` (10 seconds, at most 15, for each call). Wrong options throw `ConfigurationException` when the connector is made. No provider library is needed, but `ext-curl` is (not for `smtp`), and `ext-openssl` for push and for a secure `smtp`.
+- A message is handed over once. `retry` is only answered when it is certain that nothing was sent; a connection lost after that is `failed`, so nobody gets a message twice.
+- When a message isn't accepted, your log has one warning with the provider's status and code (`twilio: 400 21610`), never its text: that often repeats the recipient.
+- Push: your app finds the link to open in the data field `deep_link`, and the message's ID in `clikgate_message_id`. Use `apns` in the worker, not in a webhook route under PHP-FPM: Apple refuses a server that signs in anew for each message. It needs a curl with HTTP/2.
+- Delivery news: point your provider's webhook at your own server and call `reportDelivery()`. SendGrid and SES return the message's ID as `clikgate_message_id`, Brevo as `X-Mailin-custom`, Infobip as `messageId`.
+- A connector is called like a function, so you can wrap it: `onSend('sms', fn (SmsMessage $message) => str_starts_with($message->contact, '+234') ? $nigeria($message) : $others($message))`.
+
 **Serverless backends** use the webhook route instead. Add a webhook endpoint for `send_request.created` only, and put its secret in `CLIKGATE_WEBHOOK_SECRET` (or pass it). Call `$clikgate->messages->declare()` once per deployment. Clikgate waits 10 seconds for the answer.
 
 ```php
@@ -726,7 +760,7 @@ If that endpoint gets other events too, verify them yourself and pass these on: 
 ```php
 $clikgate->messages->optOut((string) $user->id, 'email');                // your unsubscribe page, a "STOP" text; optIn() undoes it
 $status = $clikgate->messages->getOptOuts((string) $user->id);           // $status->email, ->sms, ->push
-$clikgate->messages->reportOptOuts([['customerId' => (string) $user->id, 'channel' => 'sms', 'at' => $stoppedAt]]);   // up to 500
+$clikgate->messages->reportOptOuts([['customerId' => (string) $user->id, 'channel' => 'sms', 'at' => $stoppedAt]]);   // up to 500; without `at`: now
 $clikgate->messages->reportDelivery([['id' => $messageId, 'status' => 'delivered']]);   // sent, delivered, opened, clicked, bounced, failed, unsubscribed
 ```
 

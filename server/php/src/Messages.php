@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Clikgate;
 
+use Clikgate\Connectors\Connector;
 use Clikgate\Exception\ClikgateException;
 use Clikgate\Exception\ConfigurationException;
 use Clikgate\Exception\ErrorMapper;
@@ -220,7 +221,7 @@ final class Messages
      * nothing for `accepted`. Return `SendOutcome::retry(…)` only when it is certain that nothing was sent. Throwing, or
      * taking longer than `sendTimeout`, means `failed`, never a second try: the provider may have taken the message.
      *
-     * Returning `false` is `failed` too. Anything else it returns counts as `accepted`.
+     * Returning `false` is `failed` too. Anything else it returns counts as `accepted`. {@see Connectors} has ready-made ones.
      *
      * ```php
      * $clikgate->messages->onSend('sms', function (SmsMessage $message) use ($sms): void {
@@ -234,6 +235,9 @@ final class Messages
     public function onSend(string $channel, callable $fn): self
     {
         self::requireChannel($channel);
+        if ($fn instanceof Connector && $fn->channel !== $channel) {
+            throw ErrorMapper::local('invalid_argument', "The connector {$fn->name} sends {$fn->channel} messages, not {$channel}.", 'channel');
+        }
         if (!isset($this->handler->senders[$channel])) {
             ++$this->revision;
         }
