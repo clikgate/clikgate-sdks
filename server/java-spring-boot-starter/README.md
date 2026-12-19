@@ -8,7 +8,8 @@ Spring Boot 4 (Java 17+) auto-configuration for [`com.clikgate:clikgate-java`](h
 - `@ClikgateInstallation Installation installation` handler parameters (the app's `Clikgate-Installation` header, for `identifyUser`; null when missing or invalid, never an error);
 - `ClikgateContext.currentClickId()`;
 - the `/cg/keep` route, when `clikgate.keep-route.enabled=true`;
-- message signing of in-app messages, on by itself when the signing keys are set, with the signing route at `clikgate.signing.path` for serverless backends.
+- message signing of in-app messages, on by itself when the signing keys are set, with the signing route at `clikgate.signing.path` for serverless backends;
+- messages your server sends for a flow: your send functions are beans, or the emails go out with your `JavaMailSender`.
 
 ```xml
 <dependency>
@@ -171,6 +172,62 @@ clikgate.signing.rules=./clikgate-signing.yaml               # default: CLIKGATE
 - `clikgate.signing.enabled=false` keeps signing off whatever keys are set.
 
 See "Message signing" in [the Java SDK README](https://github.com/clikgate/clikgate-sdks/blob/main/server/java/README.md#message-signing-in-app-messages) for every option.
+
+## Messages your server sends
+
+A flow's email, SMS or push step can ask **your own server** to send. Clikgate says who (your customer ID), what and when; your variables are filled and your customer's address is found here, and neither goes to Clikgate. The API key needs the scope `messages:send`; a test key gets Test messages only.
+
+Your functions are beans. With a send function the application connects to Clikgate when it starts, with no controller and no open port, and when it stops it sends and answers the messages in hand first.
+
+```java
+@Configuration
+class FlowMessages {
+  @Bean
+  ValuesFunction values(UserRepository users) {                  // the values of your variables, at most 2 seconds
+    return request -> Map.of("first_name", users.get(request.getCustomerId()).getFirstName(), "unsubscribe_url", stopLink(request.getCustomerId()));
+  }
+
+  @Bean
+  ContactFunction contact(UserRepository users) {                // where the message goes; null or an empty Optional: it is skipped
+    return request -> users.findById(request.getCustomerId()).map(User::getEmail);
+  }
+}
+```
+
+**Emails with your `JavaMailSender`** (`spring-boot-starter-mail`): set the address they are sent from, and nothing else is needed.
+
+```properties
+clikgate.messages.variables.first_name=The customer's first name
+clikgate.messages.mail.from=hello@shop.example
+# the sender's name, when the message has none of its own
+clikgate.messages.mail.from-name=Shop
+# JavaMail waits for ever unless you say so (milliseconds)
+spring.mail.properties.mail.smtp.connectiontimeout=10000
+spring.mail.properties.mail.smtp.timeout=20000
+spring.mail.properties.mail.smtp.writetimeout=20000
+```
+
+An email is tried again only when it is certain that it wasn't taken: there was no connection to the SMTP server, or the server itself refused it for now. A connection lost on the way, and any other error, is `failed`. To send with another `JavaMailSender` than the application's own, declare a `ClikgateMailSender` bean yourself.
+
+**Any other provider, and SMS or push:** a bean of type `SendFunction<EmailMessage>`, `SendFunction<SmsMessage>` or `SendFunction<PushMessage>` (or `SendFunction<Message>` for all three). An email function of yours comes before `clikgate.messages.mail.from`.
+
+```java
+@Bean
+SendFunction<SmsMessage> sms(SmsGateway gateway) {
+  return message -> gateway.send(message.getContactText(), message.getSms().getText(), message.getId())
+      ? SendOutcome.accepted()
+      : SendOutcome.failed(SendOutcome.PROVIDER_REJECTED);
+}
+```
+
+- **Return `retry` only when it is certain that nothing was sent.** An exception, or taking longer than `clikgate.messages.send-timeout` (60 seconds), is `failed` and never sent again.
+- Your functions run on threads of their own: there is no request, security context or transaction there. Call a `@Transactional` service from them if you need one.
+- **The messages route**, only for a backend without a long-lived process: `clikgate.messages.path=/clikgate/messages` registers the controller, and the application doesn't connect. Add a webhook endpoint for `send_request.created` only, with its secret in `clikgate.messages.webhook-secret` or `CLIKGATE_WEBHOOK_SECRET`, and call `clikgate.messages().declare()` once per deployment. With Spring Security, exclude that path from CSRF and permit it; no filter in front of it may read the body.
+- `clikgate.messages.connect=false` keeps the application from connecting, in your tests for example; `true` connects also with a route, or with functions you set in code.
+- `clikgate.messages.variable-style`, `values-timeout`, `send-timeout` and `concurrency` are the client's options.
+- Opt-outs and delivery news are on the bean: `clikgate.messages().optOut(customerId, MessageChannel.EMAIL)`, `getOptOuts`, `reportOptOuts` and `reportDelivery`.
+
+See "Messages your server sends" in [the Java SDK README](https://github.com/clikgate/clikgate-sdks/blob/main/server/java/README.md#messages-your-server-sends) for the outcomes, the values and everything else.
 
 ## Consent before the cookie
 

@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Messages your own server sends: with any provider (OwnSendFunction) or over SMTP (SmtpSender).
+     Build the SDK first (cd server/java && mvn install -DskipTests), then for example:
+     CLIKGATE_API_KEY=cg_test_… SMS_URL=https://sms.example/send SMS_KEY=… mvn compile exec:java -Dexec.mainClass=com.example.clikgate.OwnSendFunction -->
+<project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+  <modelVersion>4.0.0</modelVersion>
+  <groupId>com.example</groupId>
+  <artifactId>clikgate-messages-example</artifactId>
+  <version>1.0.0</version>
+  <properties>
+    <maven.compiler.release>17</maven.compiler.release>
+    <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
+  </properties>
+  <dependencies>
+    <dependency>
+      <groupId>com.clikgate</groupId>
+      <artifactId>clikgate-java</artifactId>
+      <version>2.5.0</version>
+    </dependency>
+    <!-- for SmtpSender only -->
+    <dependency>
+      <groupId>org.eclipse.angus</groupId>
+      <artifactId>angus-mail</artifactId>
+      <version>2.0.5</version>
+    </dependency>
+  </dependencies>
+</project>

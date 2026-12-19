@@ -2,6 +2,21 @@
 
 All notable changes to these artifacts, which are released together. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the artifacts use [semantic versioning](https://semver.org/). Deprecations are announced at least 6 months ahead, and Java versions are dropped only after their end of life.
 
+## [2.6.0] - unreleased
+
+### Messages your server sends
+
+- **Added:** `clikgate.messages()`: a flow's email, SMS or push step can ask your own server to send. `setVariables(MessageVariable.of(name, description))`, `onValues(fn)`, `onContact(fn)` and `onSend(MessageChannel.EMAIL, fn)` set your functions; `connect()` asks Clikgate for messages over an outgoing connection, with no route and no open port, and `disconnect(timeout)` stops it; `handler(secret)` is the webhook route for serverless backends, and `handleEvent(event)` answers an event you verified yourself. Your variables are filled and your contacts are found on your server: addresses, phone numbers, names and values never go to Clikgate, and the SDK never logs them. Needs an API key with the scope `messages:send`.
+- **Added:** `ClikgateMessagesServlet` (`clikgate-servlet-jakarta` and `clikgate-servlet-javax`): the webhook route as a servlet.
+- **Added:** the Spring Boot starter: `ValuesFunction`, `ContactFunction` and `SendFunction<…>` beans, the properties `clikgate.messages.*`, the route at `clikgate.messages.path`, and `ClikgateMailSender`, which sends a flow's emails with the application's `JavaMailSender` when `clikgate.messages.mail.from` is set. The application connects when it starts and sends the messages in hand before it stops.
+- **Added:** `SendOutcome`: what a send function returns: `accepted()`, `skipped(code)`, `failed(code)` or `retry(code, after)`. `null` is `accepted`; a function that throws or passes `sendTimeout` is `failed`, never sent again.
+- **Added:** `messages().fill(content, values, format)`: fills variables in one pass, escaping them for `FillFormat.HTML`. Throws the new `MissingVariablesException` (`getNames()`). A value that holds a link (a bare domain too), or makes one together with another value or the text next to it, counts as missing.
+- **Added:** `messages().optOut(customerId, channel)`, `optIn(…)`, `reportOptOuts(items)`, `getOptOuts(customerId)` and `reportDelivery(items)`; `declare()`, `start(id, leaseId)` and `result(…)` for applications that do a part themselves. Each `start` says which attempt it is, so a delivery that reaches two of your servers is sent once.
+- **Added:** with message signing on, the server also tells Clikgate the domains of its signing settings (`web.domains`, `web.link_domains`), so a message with a link it would refuse can't be published.
+- **Added:** the client option `messages` (`variableStyle`, `valuesTimeout`, `sendTimeout`, `concurrency`).
+- **Added:** `TransportRequest.isSingleAttempt()`: a transport of your own must not send such a request again by itself when a kept-open connection turns out to be closed. The built-in transport doesn't.
+- **Changed:** `close()` and the JVM's shutdown hook also wait, within their timeout, for the messages your server is sending. Message signing behaves as before.
+
 ## [2.5.0] - 2026-12-19
 
 ### Push sent by Clikgate
