@@ -19,7 +19,7 @@ import math
 import re
 from datetime import timezone
 from email.utils import parsedate_to_datetime
-from typing import Any, List, Mapping, Optional
+from typing import Any, List, Mapping, Optional, Sequence
 
 __all__ = [
     "AuthenticationError",
@@ -29,6 +29,7 @@ __all__ = [
     "IdempotencyError",
     "InvalidRequestError",
     "LinkLockedError",
+    "MissingVariablesError",
     "NetworkError",
     "NotFoundError",
     "PermissionError",
@@ -182,6 +183,17 @@ class SignatureVerificationError(ClikgateError):
     ``code`` is ``missing_signature``, ``malformed_signature``, ``timestamp_outside_tolerance``,
     ``no_matching_signature`` or ``invalid_payload``.
     """
+
+
+class MissingVariablesError(ClikgateError):
+    """``messages.fill()``: variables of the content have neither a value nor a fallback. ``code`` is ``missing_variable``.
+    It holds the names only, never the content or a value.
+    """
+
+    def __init__(self, names: Sequence[str]) -> None:
+        super().__init__(f"No value and no fallback for {', '.join(names)}.", code="missing_variable")
+        #: Every such name once, in order of first use.
+        self.names: List[str] = list(names)
 
 
 class ClikgateServerOnlyError(ClikgateError):

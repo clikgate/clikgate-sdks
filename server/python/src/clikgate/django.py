@@ -41,7 +41,7 @@ from __future__ import annotations
 import contextlib
 import inspect
 import threading
-from typing import Any, Callable, Dict, Optional
+from typing import Any, Callable, Dict, Optional, Sequence, Union
 
 from ._addon import Consent, capture, consent_for, helpers_for, warm_config
 from ._click_ids import KeepRoute, click_ids
@@ -49,7 +49,7 @@ from ._client import Clikgate
 from ._errors import ConfigurationError
 from ._installation import installation_from_request
 
-__all__ = ["ClikgateMiddleware", "approvals_view", "get_client", "keep_view", "signing_view"]
+__all__ = ["ClikgateMiddleware", "approvals_view", "get_client", "keep_view", "messages_view", "signing_view"]
 
 _ADDON_KEYS = ("persist", "cookie_days", "cookie_domain", "consent")
 _client: Optional[Clikgate] = None
@@ -245,3 +245,36 @@ def signing_view(client: Optional[Clikgate] = None) -> Callable[[Any], Any]:
 def approvals_view(client: Optional[Clikgate] = None) -> Callable[[Any], Any]:
     """The review page for approval links, at the address in ``approval.links.base_url`` of your signing settings."""
     return _signing_answer("approvals", client)
+
+
+def messages_view(client: Optional[Clikgate] = None, *, secret: Union[str, Sequence[str], None] = None) -> Callable[[Any], Any]:
+    """The messages route (``clikgate.messages.handler()``), for backends without a long-lived process (serverless).
+    CSRF-exempt on purpose: the webhook signature is checked instead. Its secret is ``secret``, else
+    ``CLIKGATE_WEBHOOK_SECRET``. Without ``client`` it uses the ``settings.CLIKGATE`` client.
+
+    Example::
+
+        # urls.py
+        from clikgate.django import messages_view
+        urlpatterns = [path("clikgate/messages", messages_view())]
+    """
+
+    def view(request: Any) -> Any:
+        from django.http import HttpResponse
+
+        handler = (client if client is not None else get_client()).messages.handler(secret)
+        # Everything that can be said without the body is said before a byte of it is read
+        answer = handler.before_body(request.method, request.headers)
+        if answer is None:
+            try:
+                body = request.read(_MAX_SIGNING_BODY + 1)
+            except Exception:  # the body was already read: use it
+                body = request.body
+            answer = handler(request.method, request.headers, body)
+        response = HttpResponse(answer.body.encode("utf-8"), status=answer.status)
+        for name, value in answer.headers.items():
+            response[name] = value
+        return response
+
+    view.csrf_exempt = True  # type: ignore[attr-defined]
+    return view

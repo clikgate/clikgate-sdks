@@ -3,6 +3,19 @@
 All notable changes to this package. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the package uses [semantic versioning](https://semver.org/). Deprecations are announced at least 6 months ahead, and Python versions are dropped only after their end of life.
 
 
+## [2.6.0] - unreleased
+
+### Messages your server sends
+
+- **Added:** `clikgate.messages` (also on `AsyncClikgate`): a flow's email, SMS or push step can ask your own server to send. `set_variables([{"name", "description"}])`, `on_values(fn)`, `on_contact(fn)` and `on_send(channel, fn)` set your functions (each also works as a decorator); `connect()` asks Clikgate for messages over an outgoing connection, with no route and no open port; `handler(secret=...)` is the webhook route for serverless backends, and `handle_event(event)` answers an event you verified yourself. Your variables are filled and your contacts are found on your server: addresses, phone numbers, names and values never go to Clikgate, and the SDK never logs them. Needs an API key with the scope `messages:send`.
+- **Added:** the webhook route for frameworks: `clikgate.django.messages_view`, `clikgate.flask.messages_view`, and `messages_endpoint` in `clikgate.starlette` and `clikgate.fastapi`.
+- **Added:** `outcome`: what a send function returns: `outcome.accepted()`, `outcome.skipped(code)`, `outcome.failed(code)` or `outcome.retry(code, seconds)`. `None` is `accepted`; a function that raises or passes `send_timeout` is `failed`, never sent again.
+- **Added:** `messages.fill(content, values, format=..., variables=..., style=...)`: fills variables in one pass, escaping them for `html`. Raises the new `MissingVariablesError` (`names`).
+- **Added:** `messages.opt_out(customer_id, channel, at=...)`, `opt_in(...)`, `report_opt_outs(items)`, `get_opt_outs(customer_id)` and `report_delivery(items)`; `declare()`, `start()` and `result()` for applications that do a part themselves.
+- **Added:** the client option `messages` (`variable_style`, `values_timeout`, `send_timeout`, `concurrency`).
+- **Added:** the types `EmailMessage`, `SmsMessage`, `PushMessage`, `ValuesRequest`, `ContactRequest`, `SendOutcome`, `MessagesOptions`, `MessageVariable`, `FillVariable`, `OptOutItem`, `OptOutStatus` and `DeliveryReport`.
+- **Changed:** `close()` and a normal exit of the process also wait, within their timeout, for the messages your server is sending. Message signing behaves as before.
+
 ## [2.5.0] - 2026-12-19
 
 ### Push sent by Clikgate

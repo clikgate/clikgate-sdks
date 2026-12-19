@@ -791,15 +791,90 @@ The organisation is the one you pass (`revoke("live", "org_…")`), else `organi
 - Set-up problems raise `ConfigurationError` from the constructor, never later: `signing_key_invalid`, `signing_key_wrong_slot`, `signing_key_not_listed`, `signing_rules_invalid`, `signing_approval_not_set_up`, `signing_request_key_invalid`, `signing_allowed_ips_invalid`, `signing_vault_unavailable`, `signing_unavailable` (keys are set but the `signing` extra isn't installed). A message never contains a key.
 - Rules catch harmful links, actions, requests for secrets and contact details. A misleading message that breaks no rule can still be signed: turn on `mode: approval` so a person on your team sees every message before your server signs it.
 
+## Messages your server sends
+
+A flow's email, SMS or push step can ask **your own server** to send, through your own provider. Clikgate says who (your customer ID), what (the content) and when; this SDK fills your variables here, finds the address here, calls your send function and answers with a fixed word. Addresses, phone numbers, names and filled values never go to Clikgate. The API key needs the scope `messages:send`; a test key gets Test messages only.
+
+```python
+from clikgate import Clikgate, outcome
+clikgate = Clikgate()
+
+clikgate.messages.set_variables([{"name": "first_name", "description": "The customer's first name"}])   # names only, never a value
+
+@clikgate.messages.on_values
+def values(request):                                   # request.customer_id, request.needed, request.channel
+    user = User.objects.get(pk=request.customer_id)
+    return {"first_name": user.first_name, "unsubscribe_url": stop_link(user)}
+
+@clikgate.messages.on_contact
+def contact(request):
+    return User.objects.get(pk=request.customer_id).email
+
+@clikgate.messages.on_send("email")
+def send_email(message):
+    email = message.email                              # filled; the values in html are escaped
+    answer = mailer.send(message.contact, email.subject, email.html, email.text, email.headers, idempotency_key=message.id)
+    if answer.status_code == 429:
+        return outcome.retry("rate_limited", 120)
+    if answer.status_code >= 400:
+        return outcome.failed("provider_rejected")     # nothing returned: accepted
+
+clikgate.messages.connect()                            # asks Clikgate for messages; no route, no open port
+```
+
+- **`connect()`** runs on daemon threads of your web server or worker, on as many servers as you like: each message goes to one of them. Up to 5 messages are handled at the same time (`concurrency`). It doesn't keep a process alive by itself; `clikgate.close()` and a normal exit of the process wait for the messages in hand. With a pre-forking server (gunicorn, uWSGI) each worker opens its own.
+- **What your send function returns:** `None` or `outcome.accepted()`; `outcome.skipped("customer_not_found" | "no_contact" | "opted_out")`; `outcome.failed("provider_rejected" | "not_configured" | …)`; `outcome.retry("rate_limited" | "provider_unavailable", seconds)`. **Return `retry` only when it is certain that nothing was sent.** Raising, or taking longer than `send_timeout`, is `failed` and never sent again: the provider may have taken the message.
+- `message` has `id` (the same for every try of one message: use it as your provider's idempotency key), `customer_id`, `contact`, `flow_id`, `step_id`, `purpose`, `livemode` and the channel's content: `message.email` (`subject`, `from_name`, `html`, `text`, `provider_template_id`, `template_data`, `headers` with `List-Unsubscribe`), `message.sms` (`text`) or `message.push` (`title`, `body`, `image_url`, `deep_link`, `app_id`). Printed, it shows its ID and channel only.
+- **Values:** texts and whole numbers (write a `Decimal` or a date as text yourself). A missing value, one longer than 1,000 characters and one that holds a web address take the fallback your team wrote; without one the message is skipped. `unsubscribe_url` is an `https` address of your own.
+- **Your functions run on a thread of their own**, so that a slow one can be left behind. The context of the caller (`contextvars`, Flask's `current_app`) is there, and Django's database connections of that thread are closed after it. Give a provider's client a timeout shorter than `send_timeout`: a thread can't be stopped from outside.
+
+**`AsyncClikgate`** has the same methods. Your functions can be `async`, or plain ones, which run on a thread. Call `clikgate.messages.connect()` (no `await`) while the event loop runs, in the lifespan of your application, and `await clikgate.close()` when it ends:
+
+```python
+@contextlib.asynccontextmanager
+async def lifespan(app):
+    clikgate.messages.connect()
+    yield
+    await clikgate.close()
+```
+
+**Serverless backends** use the webhook route instead. Add a webhook endpoint for `send_request.created` only, and put its secret in `CLIKGATE_WEBHOOK_SECRET` (or pass `secret=`). Call `clikgate.messages.declare()` once per deployment. Clikgate waits 10 seconds for the answer.
+
+```python
+path("clikgate/messages", messages_view())                                                        # Django: clikgate.django
+app.add_url_rule("/clikgate/messages", "clikgate_messages", messages_view(), methods=["POST"])    # Flask: clikgate.flask
+app.add_api_route("/clikgate/messages", messages_endpoint(clikgate), methods=["POST"])            # FastAPI: clikgate.fastapi
+status, headers, body = clikgate.messages.handler()(method, request_headers, raw_body)            # anything else; .wsgi is a WSGI app
+```
+
+If that endpoint gets other events too, verify them yourself and pass these on: `status, headers, body = clikgate.messages.handle_event(event)`. Never give it an event you didn't verify.
+
+**Opt-outs and delivery news:**
+
+```python
+clikgate.messages.opt_out(str(user.id), "email")            # your unsubscribe page, a "STOP" text; opt_in() undoes it
+status = clikgate.messages.get_opt_outs(str(user.id))       # {"email": True, "sms": False, "push": False, …}
+clikgate.messages.report_opt_outs([{"customer_id": str(user.id), "channel": "sms", "at": stopped_at}])   # up to 500
+clikgate.messages.report_delivery([{"id": message_id, "status": "delivered"}])   # sent, delivered, opened, clicked, bounced, failed, unsubscribed
+```
+
+**`fill()`** is what messages are filled with, for your own use: `clikgate.messages.fill("<p>Hi {{first_name}}</p>", values, format="html")`. `format` has no default: `html` escapes the values; `text` and `line` (a subject) don't, so never put their result into HTML. It raises `MissingVariablesError` (`names`).
+
+Options, all in `messages={...}`: `variable_style` (`"{{ }}"`, `"{ }"`, `"*| |*"` or `"% %"`: how variables are written in what your server gets; default `"{{ }}"`), `values_timeout` (2 seconds), `send_timeout` (60 seconds), `concurrency` (5).
+
+- With [message signing](#message-signing) on, its rules also look at what is to be sent: content that asks for a PIN, password or OTP, or that leads to a web address that isn't one of your `web.domains` or `web.link_domains` (or a Clikgate link), is not sent (`content_refused`, `link_not_allowed`).
+- The SDK never logs customer IDs, contacts, values or content, and it logs an error of your functions by its class name only.
+- Examples: [your own send function](https://github.com/clikgate/clikgate-sdks/blob/main/server/python/examples/messages/own_send_function.py) and [SMTP](https://github.com/clikgate/clikgate-sdks/blob/main/server/python/examples/messages/smtp_sender.py), with an unsubscribe page.
+
 ## Errors
 
-Every error extends `ClikgateError` (`code`, `http_status`, `request_id`, `param`, `type`, `raw`): `ConfigurationError`, `AuthenticationError`, `PermissionError`, `InvalidRequestError`, `PrivateModeFieldRejectedError`, `NotFoundError`, `ConflictError`, `LinkLockedError`, `IdempotencyError`, `RateLimitError` (`retry_after`), `ServerError`, `NetworkError`, `TimeoutError`, `SignatureVerificationError` and `ClikgateServerOnlyError`. `PermissionError` and `TimeoutError` are Clikgate's own classes (import them from `clikgate`); they don't extend the built-ins of the same name.
+Every error extends `ClikgateError` (`code`, `http_status`, `request_id`, `param`, `type`, `raw`): `ConfigurationError`, `AuthenticationError`, `PermissionError`, `InvalidRequestError`, `PrivateModeFieldRejectedError`, `NotFoundError`, `ConflictError`, `LinkLockedError`, `IdempotencyError`, `RateLimitError` (`retry_after`), `ServerError`, `NetworkError`, `TimeoutError`, `SignatureVerificationError`, `MissingVariablesError` (`names`) and `ClikgateServerOnlyError`. `PermissionError` and `TimeoutError` are Clikgate's own classes (import them from `clikgate`); they don't extend the built-ins of the same name.
 
 Network errors, timeouts and HTTP 429, 500, 502, 503 and 504 are retried up to `max_retries` (3) with full-jitter backoff, honouring `Retry-After`. Each call sends a random `Idempotency-Key`, reused across its retries; the API ignores a second goal event with the same goal and reference, so a retry never double counts.
 
 ## Options
 
-`Clikgate(api_key=None, *, base_url, timeout=10.0, max_retries=3, send_mode="background", private_mode="auto", click_id_param, logger, on_error, http_client, proxy, batch_size=100, flush_interval=1.0, max_queue_size=10_000, shutdown_hooks=True, identity_secret, identity_secrets, clock, random)`.
+`Clikgate(api_key=None, *, base_url, timeout=10.0, max_retries=3, send_mode="background", private_mode="auto", click_id_param, logger, on_error, http_client, proxy, batch_size=100, flush_interval=1.0, max_queue_size=10_000, shutdown_hooks=True, identity_secret, identity_secrets, signing, messages, clock, random)`.
 
 - `logger` is `logging.getLogger("clikgate")` by default; warnings carry `extra={"clikgate_code": …}`.
 - `proxy` takes an `http(s)://user:pass@host:port` URL, or `False` to ignore `HTTPS_PROXY`/`NO_PROXY`. `http_client` takes your own `httpx.Client` (mTLS, corporate CAs).

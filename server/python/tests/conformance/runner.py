@@ -18,8 +18,9 @@ import re
 import shutil
 import subprocess
 import sys
+import time
 import urllib.request
-from dataclasses import dataclass, field
+from dataclasses import asdict, dataclass, field
 from datetime import datetime
 from decimal import Decimal
 from pathlib import Path
@@ -36,7 +37,9 @@ from clikgate import (  # noqa: E402
     ErrorContext,
     EventType,
     Installation,
+    MissingVariablesError,
     Provider,
+    SendOutcome,
     format_value,
     hash_for_ads,
     installation_from_request,
@@ -121,6 +124,7 @@ def serialise_error(err: BaseException) -> Dict[str, Any]:
             "required_plan": getattr(err, "required_plan", None),
             "limit": getattr(err, "limit", None),
             "message": err.message,
+            **({"names": err.names} if isinstance(err, MissingVariablesError) else {}),
         }
     return {"class": type(err).__name__, "code": None, "message": str(err)}
 
@@ -177,7 +181,11 @@ def make_options(c: Dict[str, Any], run: Run, index: int) -> Dict[str, Any]:
     def on_error(error: ClikgateError, ctx: ErrorContext) -> None:
         run.on_error.append({**serialise_error(error), "events": ctx.events, "dropped": ctx.dropped, "operation": ctx.operation})
 
+    messages = {k: v for k, v in (cl.get("messages") or {}).items() if k != "values_timeout_ms"}
+    if "values_timeout_ms" in (cl.get("messages") or {}):
+        messages["values_timeout"] = cl["messages"]["values_timeout_ms"] / 1000
     return {
+        "messages": messages,
         "api_key": cl["api_key"],
         "base_url": cl["base_url"],
         "timeout": cl["timeout_ms"] / 1000,
@@ -194,6 +202,55 @@ def make_options(c: Dict[str, Any], run: Run, index: int) -> Dict[str, Any]:
         "clock": run.clock,
         "random": random,
     }
+
+
+#: The parts of a message that stand under their channel's name on the wire
+_MESSAGE_FIELDS = ("id", "channel", "customer_id", "livemode", "flow_id", "step_id", "purpose", "expires_at", "contact")
+
+
+def messages_app(client: Any, a: Dict[str, Any]) -> Dict[str, Any]:
+    """Registers the application a ``messages.poll`` or ``messages.webhook`` step describes, and notes what it gets."""
+    seen: Dict[str, Any] = {"sent": [], "values_calls": []}
+
+    def act(does: Optional[Dict[str, Any]]) -> Any:
+        does = does or {}
+        if does.get("delay_ms"):
+            time.sleep(does["delay_ms"] / 1000)
+        if "throw" in does:
+            raise RuntimeError(does["throw"])
+        if "outcome" in does:
+            return SendOutcome(**does["outcome"])
+        return does.get("return")
+
+    def values(request: Any) -> Any:
+        seen["values_calls"].append({"customer_id": request.customer_id, "needed": request.needed, "channel": request.channel})
+        return act(a["values"])
+
+    def send(message: Any) -> Any:
+        sent = {name: getattr(message, name) for name in _MESSAGE_FIELDS}
+        seen["sent"].append({**sent, message.channel: asdict(getattr(message, message.channel))})
+        return act(a.get("send"))
+
+    def wrap(fn: Any) -> Any:
+        if not isinstance(client, AsyncClikgate):
+            return fn
+
+        async def later(request: Any) -> Any:
+            return await asyncio.to_thread(fn, request)
+
+        return later
+
+    if "values" in a:
+        client.messages.on_values(wrap(values))
+    if "contact" in a:
+        client.messages.on_contact(wrap(lambda _request: act(a["contact"])))
+    for channel in a.get("channels") or []:
+        client.messages.on_send(channel, wrap(send))
+    return seen
+
+
+def webhook_answer(answer: Any, seen: Dict[str, Any]) -> Dict[str, Any]:
+    return {"status": answer.status, "body": json.loads(answer.body) if answer.body else None, **seen}
 
 
 GOAL_KEYS = (
@@ -309,6 +366,12 @@ def local_step(client: Any, call: str, a: Dict[str, Any], run: Run) -> Tuple[boo
     if call == "payments.build":
         build = getattr(client.payments, f"build_from_{a['gateway']}")
         return True, {"value": build(a.get("response"), goal=a.get("goal"), click_id=a.get("click_id"), customer_id=a.get("customer_id"))}
+    if call == "messages.fill":
+        fill = {k: a[k] for k in ("format", "variables", "style") if k in a}
+        return True, {"value": client.messages.fill(a["content"], a.get("values"), **fill)}
+    if call == "messages.set_variables":
+        client.messages.set_variables(a["variables"])
+        return True, None
     if call == "goal":
         client.goal(a.get("key"), **goal_kwargs(a))
         return True, None
@@ -497,6 +560,21 @@ def _push_calls(client: Any, a: Dict[str, Any]) -> Dict[str, Any]:
     }
 
 
+def _messages_calls(client: Any, a: Dict[str, Any]) -> Dict[str, Any]:
+    m = client.messages
+    outcome = SendOutcome(a.get("status"), a.get("code"), a.get("retry_after_seconds"))  # type: ignore[arg-type]
+    return {
+        "messages.declare": (m.declare, (), {}, False),
+        "messages.opt_out": (m.opt_out, (a.get("customer_id"), a.get("channel")), {"at": a.get("at")}, False),
+        "messages.opt_in": (m.opt_in, (a.get("customer_id"), a.get("channel")), {"at": a.get("at")}, False),
+        "messages.report_opt_outs": (m.report_opt_outs, (a.get("opt_outs"),), {}, False),
+        "messages.get_opt_outs": (m.get_opt_outs, (a.get("customer_id"),), {}, False),
+        "messages.report_delivery": (m.report_delivery, (a.get("reports"),), {}, False),
+        "messages.start": (m.start, (a.get("id"), a.get("lease_id")), {}, False),
+        "messages.result": (m.result, (a.get("id"), a.get("lease_id"), outcome), {}, False),
+    }
+
+
 def typed_call(client: Any, call: str, a: Dict[str, Any]) -> Optional[Tuple[Any, Tuple[Any, ...], Dict[str, Any], bool]]:
     """The typed-surface calls (SPEC 28-32): (method, args, kwargs, is_iterator), or None for other calls."""
     ro = req_opts(a)
@@ -644,6 +722,8 @@ def typed_call(client: Any, call: str, a: Dict[str, Any]) -> Optional[Tuple[Any,
         table.update(_uninstall_and_cart_calls(client, a))
     if call.startswith("push.") or call == "flows.push_results":
         table.update(_push_calls(client, a))
+    if call.startswith("messages."):
+        table.update(_messages_calls(client, a))
     if call == "customers.export":
         table[call] = (cu.export, (), dict(a.get("params") or {}), False)
     if call == "question_answers.export":
@@ -718,6 +798,14 @@ def sync_step(client: Clikgate, call: str, a: Dict[str, Any]) -> Any:
         return {"content_type": qr.content_type, "bytes_length": len(qr.data)}
     if call == "clicks.get":
         return client.clicks.get(a.get("id"))  # type: ignore[arg-type]
+    if call == "messages.poll":
+        seen = messages_app(client, a)
+        client.messages._poll_once()
+        return seen
+    if call == "messages.webhook":
+        seen = messages_app(client, a)
+        handler = client.messages.handler(a.get("secret") or "")
+        return webhook_answer(handler(a.get("method") or "POST", a.get("headers") or {}, a["raw_body"].encode("utf-8")), seen)
     raise RuntimeError(f"runner: unknown call {call}")
 
 
@@ -781,6 +869,14 @@ async def async_step(client: AsyncClikgate, call: str, a: Dict[str, Any]) -> Any
         return {"content_type": qr.content_type, "bytes_length": len(qr.data)}
     if call == "clicks.get":
         return await client.clicks.get(a.get("id"))  # type: ignore[arg-type]
+    if call == "messages.poll":
+        seen = messages_app(client, a)
+        await client.messages._poll_once()
+        return seen
+    if call == "messages.webhook":
+        seen = messages_app(client, a)
+        handler = client.messages.handler(a.get("secret") or "")
+        return webhook_answer(await handler(a.get("method") or "POST", a.get("headers") or {}, a["raw_body"].encode("utf-8")), seen)
     raise RuntimeError(f"runner: unknown call {call}")
 
 

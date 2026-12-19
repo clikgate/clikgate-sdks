@@ -14,6 +14,7 @@ from .starlette import (
     click_id_with,
     installation,
     keep_endpoint,
+    messages_endpoint,
     signing_endpoint,
 )
 
@@ -24,5 +25,6 @@ __all__ = [
     "click_id_with",
     "installation",
     "keep_endpoint",
+    "messages_endpoint",
     "signing_endpoint",
 ]

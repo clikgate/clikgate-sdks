@@ -36,7 +36,7 @@ Needs ``pip install "clikgate[flask]"``.
 
 from __future__ import annotations
 
-from typing import Any, Callable, Optional
+from typing import Any, Callable, Optional, Sequence, Union
 
 from ._addon import Consent, capture, consent_for, helpers_for, warm_config
 from ._click_ids import ClickIds, KeepRoute, click_ids
@@ -44,7 +44,7 @@ from ._client import Clikgate as _Client
 from ._errors import ConfigurationError
 from ._installation import installation_from_request
 
-__all__ = ["Clikgate", "approvals_view", "keep_view", "signing_view"]
+__all__ = ["Clikgate", "approvals_view", "keep_view", "messages_view", "signing_view"]
 
 
 class Clikgate:
@@ -151,16 +151,22 @@ def keep_view(
 _MAX_SIGNING_BODY = 4_194_304
 
 
+def _client_of(client: Optional[_Client], view: str) -> _Client:
+    from flask import current_app
+
+    if client is not None:
+        return client
+    ext = current_app.extensions.get("clikgate")
+    if not isinstance(ext, Clikgate):
+        raise ConfigurationError(f"Pass the client: {view}(client), or set up Clikgate(app) first.", code="missing_client")
+    return ext.client
+
+
 def _signing_answer(kind: str, client: Optional[_Client]) -> Callable[[], Any]:
     def view() -> Any:
-        from flask import Response, current_app, request
+        from flask import Response, request
 
-        found = client
-        if found is None:
-            ext = current_app.extensions.get("clikgate")
-            if not isinstance(ext, Clikgate):
-                raise ConfigurationError("Pass the client: signing_view(client), or set up Clikgate(app) first.", code="missing_client")
-            found = ext.client
+        found = _client_of(client, "signing_view")
         handler = found.signing.handler() if kind == "route" else found.signing.approvals_handler()
         # Everything that can be said without the body is said before a byte of it is read
         early = handler.before_body(request.method, request.headers, request.remote_addr)
@@ -187,3 +193,26 @@ def signing_view(client: Optional[_Client] = None) -> Callable[[], Any]:
 def approvals_view(client: Optional[_Client] = None) -> Callable[[], Any]:
     """The review page for approval links, at the address in ``approval.links.base_url`` of your signing settings."""
     return _signing_answer("approvals", client)
+
+
+def messages_view(client: Optional[_Client] = None, *, secret: Union[str, Sequence[str], None] = None) -> Callable[[], Any]:
+    """The messages route (``clikgate.messages.handler()``), for backends without a long-lived process (serverless).
+    Its secret is ``secret``, else ``CLIKGATE_WEBHOOK_SECRET``. Without ``client`` it uses the ``Clikgate(app)``
+    extension's client.
+
+    Example::
+
+        app.add_url_rule("/clikgate/messages", "clikgate_messages", messages_view(), methods=["POST"])
+    """
+
+    def view() -> Any:
+        from flask import Response, request
+
+        handler, sent = _client_of(client, "messages_view").messages.handler(secret), dict(request.headers)
+        # Everything that can be said without the body is said before a byte of it is read
+        answer = handler.before_body(request.method, sent)
+        if answer is None:
+            answer = handler(request.method, sent, request.stream.read(_MAX_SIGNING_BODY + 1))
+        return Response(answer.body, status=answer.status, headers=answer.headers)
+
+    return view

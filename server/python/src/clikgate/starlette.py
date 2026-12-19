@@ -35,7 +35,8 @@ Needs ``pip install "clikgate[fastapi]"`` (or ``[starlette]``).
 
 from __future__ import annotations
 
-from typing import Any, Awaitable, Callable, List, MutableMapping, Optional
+import inspect
+from typing import Any, Awaitable, Callable, List, MutableMapping, Optional, Sequence, Union
 
 from starlette.requests import Request
 from starlette.responses import Response
@@ -51,6 +52,7 @@ __all__ = [
     "click_id_with",
     "installation",
     "keep_endpoint",
+    "messages_endpoint",
     "signing_endpoint",
 ]
 
@@ -213,6 +215,18 @@ def keep_endpoint(
 _MAX_SIGNING_BODY = 4_194_304
 
 
+async def _bounded_body(request: Request) -> bytes:
+    """The body, or a little more than the most that is read: the route refuses that."""
+    chunks: List[bytes] = []
+    size = 0
+    async for chunk in request.stream():
+        chunks.append(chunk)
+        size += len(chunk)
+        if size > _MAX_SIGNING_BODY:
+            break
+    return b"".join(chunks)
+
+
 def _signing_answer(kind: str, client: Any) -> Callable[[Request], Awaitable[Response]]:
     from starlette.concurrency import run_in_threadpool
 
@@ -223,16 +237,10 @@ def _signing_answer(kind: str, client: Any) -> Callable[[Request], Awaitable[Res
         early = handler.before_body(request.method, dict(request.headers), remote)
         if early is not None:
             return Response(early[2], status_code=early[0], headers=early[1])
-        chunks: List[bytes] = []
-        size = 0
-        async for chunk in request.stream():
-            chunks.append(chunk)
-            size += len(chunk)
-            if size > _MAX_SIGNING_BODY:
-                break
+        body = await _bounded_body(request)
         url = request.url.path + (f"?{request.url.query}" if request.url.query else "")
         # Signing can wait on a key vault or an approval webhook: never on the event loop
-        status, headers, text = await run_in_threadpool(handler, request.method, dict(request.headers), b"".join(chunks), remote, url)
+        status, headers, text = await run_in_threadpool(handler, request.method, dict(request.headers), body, remote, url)
         return Response(text, status_code=status, headers=headers)
 
     return endpoint
@@ -252,3 +260,30 @@ def signing_endpoint(client: Any) -> Callable[[Request], Awaitable[Response]]:
 def approvals_endpoint(client: Any) -> Callable[[Request], Awaitable[Response]]:
     """The review page for approval links, at the address in ``approval.links.base_url`` of your signing settings."""
     return _signing_answer("approvals", client)
+
+
+def messages_endpoint(client: Any, *, secret: Union[str, Sequence[str], None] = None) -> Callable[[Request], Awaitable[Response]]:
+    """The messages route (``clikgate.messages.handler()``) for Starlette and FastAPI, for backends without a long-lived
+    process (serverless). ``client`` is an ``AsyncClikgate`` or a ``Clikgate``. Its secret is ``secret``, else
+    ``CLIKGATE_WEBHOOK_SECRET``.
+
+    Example::
+
+        app.add_api_route("/clikgate/messages", messages_endpoint(clikgate), methods=["POST"])
+    """
+    from starlette.concurrency import run_in_threadpool
+
+    async def endpoint(request: Request) -> Response:
+        handler, headers = client.messages.handler(secret), dict(request.headers)
+        # Everything that can be said without the body is said before a byte of it is read
+        answer = handler.before_body(request.method, headers)
+        if answer is None:
+            body = await _bounded_body(request)
+            if inspect.iscoroutinefunction(type(handler).__call__):
+                answer = await handler(request.method, headers, body)
+            else:
+                # The sync client waits for your functions: never on the event loop
+                answer = await run_in_threadpool(handler, request.method, headers, body)
+        return Response(answer.body, status_code=answer.status, headers=answer.headers)
+
+    return endpoint

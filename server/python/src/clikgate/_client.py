@@ -9,10 +9,11 @@ import os
 import random as _random
 import re
 import threading
+import time
 import weakref
 from dataclasses import dataclass
 from datetime import date, datetime, timezone
-from typing import Any, Callable, Dict, Literal, Mapping, Optional, Sequence, TypedDict, Union
+from typing import Any, Callable, Dict, Literal, Mapping, Optional, Sequence, TypedDict, Union, cast
 from urllib.parse import urlsplit
 
 import httpx
@@ -44,6 +45,7 @@ from ._installation import Installation, to_installation
 from ._installations import AsyncInstallations, Installations
 from ._known_customers import AsyncKnownCustomers, KnownCustomers
 from ._lookups import AsyncCodes, AsyncInstalls, AsyncPeople, AsyncPrivacy, Codes, Installs, People, Privacy
+from ._messages import AsyncMessages, Messages, MessagesOptions
 from ._money import MoneyInput
 from ._payments import AsyncPayments, Payments
 from ._push import AsyncPush, Push
@@ -204,14 +206,31 @@ def _httpx_fetch(client: httpx.Client) -> Any:
 
 
 class _LazyHttp:
-    """The ``httpx.Client`` of the signing thread, made when first needed with the client's settings, and closed
-    by the thread itself once its last poll has come back (closing it under a waiting poll would strand the poll)."""
+    """The ``httpx.Client`` of an outgoing connection's threads (signing, messages), made when first needed with the
+    client's settings, and closed by the thread itself once its last poll has come back (closing it under a waiting poll
+    would strand the poll)."""
 
     def __init__(self, r: _Resolved) -> None:
         self._kwargs = _httpx_kwargs(r)
         self._client: Optional[httpx.Client] = None
         self._lock = threading.Lock()
         self._pid = os.getpid()
+
+    def client(self) -> httpx.Client:
+        with self._lock:
+            # After a fork (a pre-forking server), the child makes its own: connections are never shared
+            if self._client is None or self._pid != os.getpid():
+                self._client = httpx.Client(**self._kwargs)
+                self._pid = os.getpid()
+            return self._client
+
+    # As much of ``httpx.Client`` as a requester uses
+
+    def request(self, *args: Any, **kwargs: Any) -> httpx.Response:
+        return self.client().request(*args, **kwargs)
+
+    def stream(self, *args: Any, **kwargs: Any) -> Any:
+        return self.client().stream(*args, **kwargs)
 
     def fetch(
         self,
@@ -223,13 +242,7 @@ class _LazyHttp:
         *,
         max_bytes: Optional[int] = None,
     ) -> Any:
-        with self._lock:
-            # After a fork (a pre-forking server), the child makes its own: connections are never shared
-            if self._client is None or self._pid != os.getpid():
-                self._client = httpx.Client(**self._kwargs)
-                self._pid = os.getpid()
-            client = self._client
-        return _httpx_fetch(client)(url, method, headers, body, timeout, max_bytes=max_bytes)
+        return _httpx_fetch(self.client())(url, method, headers, body, timeout, max_bytes=max_bytes)
 
     def close(self) -> None:
         if self._client is not None:
@@ -255,6 +268,16 @@ def _make_signing(options: Any, r: _Resolved, default_logger: bool, fetch: Any, 
         sdk=f"clikgate-python/{VERSION}",
         release=release,
     )
+
+
+def _content_rules(signing: Any) -> Callable[[], Any]:
+    """The text rules of message signing, for the content of messages; None when it is off or in automatic mode."""
+
+    def rules() -> Any:
+        signer = signing.signer
+        return None if signer is None or signer.rules.mode == "automatic" else signer.rules
+
+    return rules
 
 
 class _Webhooks:
@@ -425,6 +448,7 @@ class Clikgate:
         flush_interval: background flush interval in seconds (default 1).
         max_queue_size: background queue bound (default 10,000); when full, the oldest event is dropped.
         shutdown_hooks: flush at interpreter exit (``atexit``; default True).
+        messages: options of ``clikgate.messages``: ``variable_style``, ``values_timeout``, ``send_timeout``, ``concurrency``.
         clock: advanced (tests): a :class:`Clock` replacing time and sleep.
         random: advanced (tests): the random source for backoff jitter, in [0, 1).
     """
@@ -450,6 +474,7 @@ class Clikgate:
         identity_secret: Optional[str] = None,
         identity_secrets: Optional[Mapping[str, str]] = None,
         signing: Optional[Mapping[str, Any]] = None,
+        messages: Optional[MessagesOptions] = None,
         clock: Optional[Clock] = None,
         random: Optional[Callable[[], float]] = None,
         **unknown: Any,
@@ -549,6 +574,17 @@ class Clikgate:
         else:
             signing_http = _LazyHttp(r)
             self.signing = _make_signing(signing_options, r, logger is None, signing_http.fetch, signing_http.close)
+        messages_http = None if http_client is not None else _LazyHttp(r)
+        #: Messages your own server sends for a flow: ``set_variables``, ``on_values``, ``on_contact``, ``on_send``,
+        #: ``connect``, ``handler``, ``fill``, ``opt_out``, ``opt_in``, ``get_opt_outs``, ``report_delivery`` and more.
+        self.messages = Messages(
+            messages,
+            self._core,
+            livemode=r.mode == "live",
+            rules=_content_rules(self.signing),
+            connection_requester=Requester(_settings(r), self._http if messages_http is None else cast(httpx.Client, messages_http)),
+            release=(lambda: None) if messages_http is None else messages_http.close,
+        )
         self.webhooks = _Webhooks(r.clock)
         if shutdown_hooks:
             _register(self)
@@ -745,8 +781,9 @@ class Clikgate:
             return False
 
     def close(self, timeout: float = 10.0) -> bool:
-        """Flush, then stop the sender thread and release connections. Later ``goal()`` calls go to ``on_error``
-        (``client_closed``). Returns whether the flush finished within ``timeout`` seconds.
+        """Flush, wait for the messages your server is sending, then stop the sender thread and release connections.
+        Later ``goal()`` calls go to ``on_error`` (``client_closed``). Returns whether it was all done within
+        ``timeout`` seconds.
 
         Example::
 
@@ -756,7 +793,10 @@ class Clikgate:
             return self.flush(timeout)
         self._closed = True
         _clients.discard(self)
-        done = self.flush(timeout)
+        until = time.monotonic() + timeout
+        self.messages._stop()
+        flushed = self.flush(timeout)
+        done = self.messages._drain(until - time.monotonic()) and flushed
         self._sender.stop()
         self.signing.close()
         if self._owns_http and done:
@@ -771,8 +811,12 @@ class Clikgate:
         self.close()
 
     def _at_exit(self) -> None:
+        until = time.monotonic() + _SHUTDOWN_FLUSH_S
+        self.messages._stop()
         if self._sender.busy:
             self.flush(_SHUTDOWN_FLUSH_S)
+        if self.messages._busy:
+            self.messages._drain(until - time.monotonic())
 
 
 class AsyncClikgate:
@@ -810,6 +854,7 @@ class AsyncClikgate:
         identity_secret: Optional[str] = None,
         identity_secrets: Optional[Mapping[str, str]] = None,
         signing: Optional[Mapping[str, Any]] = None,
+        messages: Optional[MessagesOptions] = None,
         clock: Optional[Clock] = None,
         random: Optional[Callable[[], float]] = None,
         **unknown: Any,
@@ -878,6 +923,8 @@ class AsyncClikgate:
         #: own ``httpx.Client``, made with the same proxy settings.
         self._signing_http = _LazyHttp(r)
         self.signing = _make_signing(signing_options, r, logger is None, self._signing_http.fetch, self._signing_http.close)
+        #: Messages your own server sends for a flow (async). See :class:`Clikgate`.
+        self.messages = AsyncMessages(messages, self._core, livemode=r.mode == "live", rules=_content_rules(self.signing))
         self.webhooks = _Webhooks(r.clock)
         if shutdown_hooks:
             _register(self)
@@ -1066,7 +1113,7 @@ class AsyncClikgate:
             return False
 
     async def close(self, timeout: float = 10.0) -> bool:
-        """Flush, stop the sender task and release connections.
+        """Flush, wait for the messages your server is sending, stop the sender task and release connections.
 
         Example::
 
@@ -1076,7 +1123,10 @@ class AsyncClikgate:
             return await self.flush(timeout)
         self._closed = True
         _clients.discard(self)
-        done = await self.flush(timeout)
+        until = time.monotonic() + timeout
+        self.messages._stop()
+        flushed = await self.flush(timeout)
+        done = await self.messages._drain(until - time.monotonic()) and flushed
         self._sender.stop()
         self.signing.close()
         if self._owns_http and done:
@@ -1095,4 +1145,8 @@ class AsyncClikgate:
             self._core.logger.error(
                 f"AsyncClikgate exited with {len(self._sender.logic)} queued goal event(s) not sent: "
                 "await clikgate.close() before the event loop stops."
+            )
+        if self.messages._busy:
+            self._core.logger.error(
+                "AsyncClikgate exited while messages were being sent: await clikgate.close() before the event loop stops."
             )
