@@ -51,11 +51,17 @@ var contentFields = map[string][]field{
 
 var timeShape = regexp.MustCompile(`^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\.[0-9]+)?(?:Z|[+-][0-9]{2}:[0-9]{2})$`)
 
-// RequestID is the ID of a request, however unreadable the rest is, or "".
+// idShape: an ID goes into a path, and into fields and headers at a provider.
+var idShape = regexp.MustCompile(`^[A-Za-z0-9_-]{1,64}$`)
+
+// RequestID is the ID of a request, however unreadable the rest is, or "" when it has none or it isn't one.
 //
 //	RequestID([]byte(`{"id":"srq_1"}`)) // "srq_1"
 func RequestID(data json.RawMessage) string {
 	id, _ := Text(Object(data)["id"])
+	if !idShape.MatchString(id) {
+		return ""
+	}
 	return id
 }
 
@@ -77,7 +83,7 @@ func ReadRequest(data json.RawMessage) *Request {
 	}
 	r := &Request{ID: text("id"), Channel: text("channel"), CustomerID: text("customer_id"), FlowID: text("flow_id"), StepID: text("step_id"),
 		Purpose: text("purpose"), ExpiresAt: text("expires_at"), Style: text("variable_style"), fields: map[string]*string{}}
-	if r.Livemode, ok = given["livemode"].(bool); !ok || r.ID == "" || r.CustomerID == "" || !IsStyle(r.Style) || !timeShape.MatchString(r.ExpiresAt) {
+	if r.Livemode, ok = given["livemode"].(bool); !ok || !idShape.MatchString(r.ID) || r.CustomerID == "" || !IsStyle(r.Style) || !timeShape.MatchString(r.ExpiresAt) {
 		return nil
 	}
 	if r.Expires, err = time.Parse(time.RFC3339, r.ExpiresAt); err != nil {

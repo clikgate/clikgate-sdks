@@ -65,14 +65,14 @@ func newFCM(options FCMOptions, with seams) (clikgate.SendFunc, error) {
 	f := &fcm{with: with, timeout: timeout, email: account.ClientEmail, sign: sign, lock: make(chan struct{}, 1),
 		url: "https://fcm.googleapis.com/v1/projects/" + account.ProjectID + "/messages:send"}
 	usable := func(token string) bool { return len(token) <= 4096 && googleToken.MatchString(token) }
-	return pushConnector("fcm", usable, options.OnInvalidToken, with.now, func(ctx context.Context, message *clikgate.Message) (func(string) result, *result) {
+	return pushConnector("fcm", usable, options.OnInvalidToken, with.now, func(ctx context.Context, device string, message *clikgate.Message) result {
+		// For each device: Google may have refused the token at the one before
 		bearer, stopped := f.signIn(ctx)
 		if stopped != nil {
-			return nil, stopped
+			stopped.last = true
+			return *stopped
 		}
-		return func(device string) result {
-			return call(ctx, with.post, f.ask(device, message, bearer), func(a *answer) result { return f.read(a, bearer) })
-		}, nil
+		return call(ctx, with.post, f.ask(device, message, bearer), func(a *answer) result { return f.read(a, bearer) })
 	}), nil
 }
 

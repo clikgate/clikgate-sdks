@@ -20,6 +20,7 @@ var (
 	controls   = regexp.MustCompile(`[\x00-\x1f\x7f]+`)
 	plainText  = regexp.MustCompile(`^[ -~]*$`)
 	headerName = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9-]{0,75}$`)
+	notID      = regexp.MustCompile(`[^A-Za-z0-9_-]+`)
 	notAlnum   = regexp.MustCompile(`[^A-Za-z0-9]`)
 	quoteName  = strings.NewReplacer(`"`, `\"`, `\`, `\\`)
 )
@@ -106,8 +107,13 @@ func mimeText(l *letter, from sender, messageID string, now time.Time) string {
 	}
 	sort.Strings(names)
 	for _, name := range names {
-		// Whole, never folded or encoded: mail programs read the address in List-Unsubscribe as it stands
-		lines = append(lines, name+": "+oneLine(l.headers[name]))
+		value := oneLine(l.headers[name])
+		if plainText.MatchString(value) {
+			// Whole, never folded or encoded: mail programs read the address in List-Unsubscribe as it stands
+			lines = append(lines, name+": "+value)
+		} else {
+			lines = append(lines, header(name, encodedWords(value)))
+		}
 	}
 	var parts [][]string
 	if l.text != "" {

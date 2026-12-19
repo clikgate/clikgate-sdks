@@ -2,8 +2,10 @@ package sendmsg
 
 import (
 	"encoding/json"
+	"fmt"
 	"html/template"
 	"math/big"
+	"math/rand"
 	"os"
 	"reflect"
 	"strconv"
@@ -227,5 +229,51 @@ func TestValuesThatMakeALinkTogether(t *testing.T) {
 	}
 	if filler.Fill("{{a}}{{b}}", FormatText); !reflect.DeepEqual(filler.Missing(), []string{"b"}) {
 		t.Errorf("missing %v", filler.Missing())
+	}
+}
+
+// No value changes what the team's HTML is: its tags, its links and its character references stay the same.
+func TestAValueStaysText(t *testing.T) {
+	team := []string{"<", "</", "&", "&#", "&#x", "&per", "{{a}}", "{{b}}", "{{a}}", "{{b}}", "<p>", "</p>", "<img alt=", `<img alt="`, "<p title='", `"`, "'", ">", " ", "<!--", "-->", "<!", "<style>", "</style>",
+		`<a href="https://shop.example">`, "x", ";", "=", "/", "<p ", "{{unknown}}", "\x01", "\u4e2d"}
+	nasty := []string{"!--", "-->", "style", "p", "/p", "#46;", "46;", "lt;", "iod;", "x2e;", `"`, "'", ">", "<", "&", "onload=q", "/", "="}
+	names := []Variable{{Name: "a", Source: SourceServer, Kind: KindText}, {Name: "b", Source: SourceServer, Kind: KindText}}
+	fallback := "q"
+	for i := range names {
+		names[i].Fallback = &fallback
+	}
+	shape := func(html string) string {
+		texts, hrefs := ReadHTML(html)
+		return fmt.Sprint(len(texts), hrefs, strings.Count(texts[len(texts)-1], "\n"))
+	}
+	random := rand.New(rand.NewSource(1))
+	for i := 0; i < 30_000; i++ {
+		var content strings.Builder
+		for n := 2 + random.Intn(8); n > 0; n-- {
+			content.WriteString(team[random.Intn(len(team))])
+		}
+		a, b := nasty[random.Intn(len(nasty))], nasty[random.Intn(len(nasty))]
+		if strings.Contains(content.String(), "<!--") && (a == "!--" || b == "!--") {
+			continue // "--" before a ">" of the team's own ends the team's comment early; it brings nothing of the customer's but text
+		}
+		got := NewFiller(names, map[string]any{"a": a, "b": b}, DefaultStyle).Fill(content.String(), FormatHTML)
+		plain := NewFiller(names, nil, DefaultStyle).Fill(content.String(), FormatHTML)
+		if shape(got) != shape(plain) {
+			t.Fatalf("%q with %q and %q became %q", content.String(), a, b, got)
+		}
+	}
+}
+
+func TestWhereATextStands(t *testing.T) {
+	fallback := "x"
+	variables := []Variable{{Name: "a", Source: SourceServer, Kind: KindText, Fallback: &fallback}}
+	for content, want := range map[string]string{
+		`<!--{{a}}`: `<!--zq`, `<!--> {{a}}`: `<!--> zq`, `<IMG ALT='{{ a }}'>`: `<IMG ALT='zq'>`, `<img alt="1" alt="{{a}}">`: `<img alt="1" alt="zq">`,
+		`</p title="{{a}}">`: `</p title="x">`, `<?{{a}}>`: `<?x>`, `</ {{a}}>`: `</ x>`, `< {{a}}>`: `< zq>`, `<style>{{a}}`: `<style>x`, `<style></style>{{a}}`: `<style></style>zq`,
+		`<img data-alt="{{a}}">`: `<img data-alt="x">`, `<b title="a" {{a}}="b">`: `<b title="a" x="b">`, "\x01{{a}}\x01": "\x01zq\x01",
+	} {
+		if got := NewFiller(variables, map[string]any{"a": "zq"}, DefaultStyle).Fill(content, FormatHTML); got != want {
+			t.Errorf("%q: %q", content, got)
+		}
 	}
 }

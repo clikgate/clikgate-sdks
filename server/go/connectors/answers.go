@@ -22,6 +22,8 @@ type result struct {
 	note    string
 	// gone: the device's token is dead.
 	gone bool
+	// last: no other device is tried after this.
+	last bool
 }
 
 var codeShape = regexp.MustCompile(`^[A-Za-z0-9_.-]{1,60}$`)

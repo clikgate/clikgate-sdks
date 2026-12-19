@@ -110,7 +110,7 @@ func newSMTP(options SMTPOptions, now func() time.Time, trust *tls.Config) (clik
 		if l.template != "" {
 			return noted(notConfigured, "template", nil).tell(ctx, "smtp")
 		}
-		return m.send(ctx, l.to, mimeText(l, m.from, l.id+"@"+domain, now())).tell(ctx, "smtp")
+		return m.send(ctx, l.to, mimeText(l, m.from, notID.ReplaceAllLiteralString(l.id, "")+"@"+domain, now())).tell(ctx, "smtp")
 	}, nil
 }
 

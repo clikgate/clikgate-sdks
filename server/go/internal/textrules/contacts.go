@@ -253,10 +253,14 @@ func ContactDetails(text *PreparedText, allow *ContactAllowances) []ContactFindi
 	return found
 }
 
-// HasWebAddress reports whether a text holds a web address, with nothing allowed. Only the text as it stands is read,
-// not the orders a screen shows a right-to-left text in (server SPEC 40.4).
+// HasWebAddress reports whether a text that a customer wrote holds a web address, with nothing allowed (server SPEC
+// 40.4). Only the text as it stands is read, not the orders a screen shows a right-to-left text in. It is read once
+// more with a space for every character that isn't ASCII, as many programs end a link where another script begins, and
+// that reading may not have an IPv4 address either.
 //
-//	HasWebAddress("bad。com") // true
+//	HasWebAddress("bad。com")   // true
+//	HasWebAddress("中bad.com") // true
+//	HasWebAddress("192.0.2.7") // true
 func HasWebAddress(value string) bool {
 	ascii, dot := true, false
 	for i := 0; i < len(value); i++ {
@@ -267,8 +271,66 @@ func HasWebAddress(value string) bool {
 		return false
 	}
 	found := false
-	contactsIn(Fold(value), nothingAllowed, func(kind ContactKind, _ string) { found = found || kind == ContactWebAddress })
-	return found
+	read := func(folded string) bool {
+		contactsIn(folded, nothingAllowed, func(kind ContactKind, _ string) { found = found || kind == ContactWebAddress })
+		return found
+	}
+	folded := withoutMarks(Fold(value))
+	parted := strings.Map(func(r rune) rune {
+		if r >= 0x80 {
+			return ' '
+		}
+		return r
+	}, folded)
+	return read(folded) || (parted != folded && read(parted)) || hasIPv4(parted)
+}
+
+func isWordByte(c byte) bool {
+	return c >= '0' && c <= '9' || c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z'
+}
+
+// hasIPv4 reports whether an ASCII text has an IPv4 address: not a part of a longer number or word, such as a version.
+func hasIPv4(text string) bool {
+	for at := 0; at < len(text); at++ {
+		if at > 0 && (isWordByte(text[at-1]) || text[at-1] == '.' && at > 1 && isWordByte(text[at-2])) {
+			continue
+		}
+		end, groups := at, 0
+		for groups < 4 {
+			next := pastByte(text, end)
+			if next == end {
+				break
+			}
+			groups, end = groups+1, next
+			if groups < 4 {
+				if end >= len(text) || text[end] != '.' {
+					break
+				}
+				end++
+			}
+		}
+		if groups < 4 || end < len(text) && isWordByte(text[end]) {
+			continue
+		}
+		if end+1 < len(text) && text[end] == '.' && text[end+1] >= '0' && text[end+1] <= '9' {
+			continue
+		}
+		return true
+	}
+	return false
+}
+
+// pastByte is the place after a number from 0 to 255 without a leading zero that starts at at, or at itself.
+func pastByte(text string, at int) int {
+	end, value := at, 0
+	for end < len(text) && end-at < 4 && text[end] >= '0' && text[end] <= '9' {
+		value = value*10 + int(text[end]-'0')
+		end++
+	}
+	if value > 255 || end-at > 1 && text[at] == '0' {
+		return at
+	}
+	return end
 }
 
 var nothingAllowed = NewContactAllowances(nil, nil)

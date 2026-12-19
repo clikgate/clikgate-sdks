@@ -95,8 +95,8 @@ func past(text string, at int, skip string) int {
 }
 
 // readAttributes reads the attributes of a tag whose name ends at at, and gives the place where the tag ends. Only the
-// first of two attributes with one name counts.
-func readAttributes(html string, at int, each func(name, value string)) int {
+// first of two attributes with one name counts; place gets the value of each that is written in quotes.
+func readAttributes(html string, at int, place func(name, quoted string), each func(name, value string)) int {
 	seen := map[string]bool{}
 	for {
 		at = past(html, at, Blanks+"/")
@@ -113,6 +113,7 @@ func readAttributes(html string, at int, each func(name, value string)) int {
 			if at < len(html) && (html[at] == '"' || html[at] == '\'') {
 				end := until(html, at+1, html[at:at+1])
 				value = html[at+1 : end]
+				place(name, value)
 				at = end + 1
 			} else {
 				end := until(html, at, Blanks+">")
@@ -131,45 +132,56 @@ func readAttributes(html string, at int, each func(name, value string)) int {
 // one, which is always there.
 //
 //	texts, hrefs := ReadHTML(`<a href="https://shop.example">Shop</a>`) // [Shop] [https://shop.example]
-func ReadHTML(html string) (texts, hrefs []string) {
+func ReadHTML(html string) (texts, hrefs []string) { return readHTML(html, func(string) {}) }
+
+// readHTML is ReadHTML that also gives every stretch of the document, as it is written, where a customer's text may
+// stand: the text between the tags, the comments, and each alt and title in quotes.
+func readHTML(html string, open func(stretch string)) (texts, hrefs []string) {
 	var body strings.Builder
 	for at := 0; at < len(html); {
-		open := until(html, at, "<")
-		body.WriteString(readReferences(html[at:open]))
-		if open >= len(html) {
+		tag := until(html, at, "<")
+		open(html[at:tag])
+		body.WriteString(readReferences(html[at:tag]))
+		if tag >= len(html) {
 			break
 		}
-		rest := html[open:]
+		rest := html[tag:]
 		if strings.HasPrefix(rest, "<!--") {
 			// "<!-->" and "<!--->" are whole comments
 			if strings.HasPrefix(rest, "<!-->") {
-				at = open + 5
+				at = tag + 5
 			} else if strings.HasPrefix(rest, "<!--->") {
-				at = open + 6
+				at = tag + 6
 			} else if end := commentEnd.FindStringIndex(rest[4:]); end != nil {
-				at = open + 4 + end[1]
+				at = tag + 4 + end[1]
 			} else {
 				at = len(html)
 			}
+			open(html[tag:at])
 			continue
 		}
 		closing := strings.HasPrefix(rest, "</")
-		nameAt := open + 1
+		nameAt := tag + 1
 		if closing {
 			nameAt++
 		}
 		if !isLetterAt(html, nameAt) {
 			if closing || strings.HasPrefix(rest, "<!") || strings.HasPrefix(rest, "<?") {
-				at = until(html, open+1, ">") + 1
+				at = until(html, tag+1, ">") + 1
 			} else {
 				body.WriteByte('<')
-				at = open + 1
+				at = tag + 1
 			}
 			continue
 		}
 		nameEnd := until(html, nameAt, Blanks+"/>")
 		name := ASCIILower(html[nameAt:nameEnd])
-		at = 1 + readAttributes(html, nameEnd, func(attribute, value string) {
+		place := func(attribute, quoted string) {
+			if !closing && (attribute == "alt" || attribute == "title") {
+				open(quoted)
+			}
+		}
+		at = 1 + readAttributes(html, nameEnd, place, func(attribute, value string) {
 			switch {
 			case closing:
 			case attribute == "href":

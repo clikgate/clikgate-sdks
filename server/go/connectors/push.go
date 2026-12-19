@@ -83,9 +83,8 @@ func together(results []result) result {
 	return results[len(results)-1]
 }
 
-// pushConnector is a send function. prepare comes before the first device and gives the function that sends to one, or
-// why nothing can be sent.
-func pushConnector(connector string, usable func(string) bool, onInvalid InvalidTokenFunc, now func() time.Time, prepare func(context.Context, *clikgate.Message) (func(device string) result, *result)) clikgate.SendFunc {
+// pushConnector is a send function. sendTo sends to one device.
+func pushConnector(connector string, usable func(string) bool, onInvalid InvalidTokenFunc, now func() time.Time, sendTo func(ctx context.Context, device string, message *clikgate.Message) result) clikgate.SendFunc {
 	return func(ctx context.Context, message *clikgate.Message) (clikgate.SendOutcome, error) {
 		devices, ok := deviceTokens(message.Contact, usable)
 		if !ok {
@@ -97,18 +96,17 @@ func pushConnector(connector string, usable func(string) bool, onInvalid Invalid
 		if message.Push == nil {
 			return noted(notConfigured, "content_empty", nil).tell(ctx, connector)
 		}
-		send, stopped := prepare(ctx, message)
-		if stopped != nil {
-			return stopped.tell(ctx, connector)
-		}
 		var results []result
 		from := now()
 		for _, device := range devices {
 			if len(results) > 0 && now().Sub(from) >= lastStart {
 				break
 			}
-			sent := send(device)
+			sent := sendTo(ctx, device, message)
 			results = append(results, sent)
+			if sent.last {
+				break
+			}
 			if sent.gone {
 				onInvalid.tellGone(ctx, InvalidToken{Token: device, CustomerID: message.CustomerID, AppID: message.Push.AppID})
 			}

@@ -618,3 +618,24 @@ func TestALostCallOnAKeptConnectionIsNotWrittenAgain(t *testing.T) {
 		t.Errorf("2 calls were written %d times", n)
 	}
 }
+
+// An application can give a connector a message of its own making: no ID ends a line of the email.
+func TestAnEmailIsASCII(t *testing.T) {
+	l := &letter{id: "srq_1>\r\nBcc: eve@shop.example\u010a", to: "ada@shop.example", fromName: "Ọ\u010d\u010a", subject: "\u010d\u010a", text: "é\u010a", html: "\u010a",
+		headers: map[string]string{"X-Campaign": "\u010d\u010ax\r\ny", "X-Long": strings.Repeat("ж", 500)}}
+	var server string
+	for _, line := range strings.Split(mimeText(l, sender{email: "hello@shop.example"}, notID.ReplaceAllLiteralString(l.id, "")+"@shop.example", time.Unix(0, 0)), "\r\n") {
+		for _, c := range []byte(line) {
+			if c < ' ' || c > '~' {
+				t.Fatalf("%q", line)
+			}
+		}
+		if strings.HasPrefix(strings.ToLower(line), "bcc") || len(line) > 998 {
+			t.Errorf("%q", line)
+		}
+		server += line
+	}
+	if !strings.Contains(server, "Message-ID: <srq_1Bccevesho") {
+		t.Error("no ID")
+	}
+}

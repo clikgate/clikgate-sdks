@@ -9,6 +9,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"regexp"
+	"strings"
 	"time"
 
 	"github.com/clikgate/clikgate-go"
@@ -193,6 +194,19 @@ type BrevoOptions struct {
 
 var brevoTemplate = regexp.MustCompile(`^[1-9][0-9]{0,14}$`)
 
+// brevoText is a text that Brevo doesn't read as its template language, which it does in every content: a customer's
+// "{{contact.EMAIL}}" stays what it is, with a space in it.
+func brevoText(text string) string {
+	var out strings.Builder
+	for i := 0; i < len(text); i++ {
+		out.WriteByte(text[i])
+		if text[i] == '{' && i+1 < len(text) && strings.IndexByte("{%#", text[i+1]) >= 0 {
+			out.WriteByte(' ')
+		}
+	}
+	return out.String()
+}
+
 // Brevo sends email through Brevo. A provider template of your team's is the template's number. Its webhook gives the
 // message's ID back as X-Mailin-custom.
 //
@@ -213,7 +227,7 @@ func newBrevo(options BrevoOptions, with seams) (clikgate.SendFunc, error) {
 			headers[name] = value
 		}
 		headers["idempotencyKey"], headers["X-Mailin-custom"] = uuidOf(l.id), l.id
-		body := map[string]any{"sender": address{from.email, l.fromName}, "to": []address{{Email: l.to}}, "subject": l.subject, "headers": headers}
+		body := map[string]any{"sender": address{from.email, brevoText(l.fromName)}, "to": []address{{Email: l.to}}, "subject": brevoText(l.subject), "headers": headers}
 		if to := replyTo(from); to != nil {
 			body["replyTo"] = to
 		}
@@ -229,10 +243,10 @@ func newBrevo(options BrevoOptions, with seams) (clikgate.SendFunc, error) {
 			}
 		default:
 			if l.text != "" {
-				body["textContent"] = l.text
+				body["textContent"] = brevoText(l.text)
 			}
 			if l.html != "" {
-				body["htmlContent"] = l.html
+				body["htmlContent"] = brevoText(l.html)
 			}
 		}
 		return &ask{url: "https://api.brevo.com/v3/smtp/email", header: jsonHeader("api-key", apiKey), body: encode(body), timeout: timeout}, nil

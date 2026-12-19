@@ -366,6 +366,9 @@ func (f *Filler) One(name, format string) string { return f.put(writtenAs{name: 
 //
 //	filler.Fill("Hi {{first_name}}", FormatText) // "Hi Ada"
 func (f *Filler) Fill(content, format string) string {
+	if format == FormatHTML {
+		content = f.unbegun(content)
+	}
 	refused := f.madeLinks(content, format)
 	return Replace(content, f.style, func(name string) (string, bool) {
 		if _, known := f.variables[name]; !known {
@@ -373,6 +376,48 @@ func (f *Filler) Fill(content, format string) string {
 		}
 		return f.put(writtenAs{name, format, refused[name]}), true
 	})
+}
+
+// unbegun is an HTML content in which no value can finish what the content began right before it: the "<" of a tag
+// and the "&" of a character reference there are written as text. "&{{b}}" with "#46;" would be a full stop.
+func (f *Filler) unbegun(content string) string {
+	var out strings.Builder
+	at, from := 0, 0
+	for _, match := range styles[f.style].FindAllStringSubmatchIndex(content, -1) {
+		if _, known := f.variables[content[match[2]:match[3]]]; !known {
+			continue
+		}
+		before := content[from:match[0]]
+		from = match[1]
+		begun := len(strings.TrimRight(before, "#0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ")) - 1
+		written := "&amp;"
+		if begun < 0 || before[begun] != '&' {
+			written, begun = "&lt;", len(strings.TrimSuffix(before, "/"))-1
+			if begun < 0 || before[begun] != '<' {
+				continue
+			}
+		}
+		begun += match[0] - len(before)
+		out.WriteString(content[at:begun])
+		out.WriteString(written)
+		at = begun + 1
+	}
+	if at == 0 {
+		return content
+	}
+	out.WriteString(content[at:])
+	return out.String()
+}
+
+// misplaced counts the marked variables of an HTML content, less those that stand where a customer's text may:
+// between the tags, in a comment, in a quoted alt or title. What is left over 0 stands elsewhere.
+type misplaced map[string]int
+
+func (m misplaced) count(marked string, by int) {
+	parts := strings.Split(marked, mark)
+	for i := 1; i < len(parts); i += 2 {
+		m[parts[i]] += by
+	}
 }
 
 // piece is what a reader sees between two spaces: texts and names by turns, the names at the odd places.
@@ -383,7 +428,8 @@ type piece struct {
 }
 
 // madeLinks are the names whose values make a link in this content, together or with the text next to them: "bad" and
-// ".com" in {{a}}{{b}}. Their fallbacks take their place in all of it.
+// ".com" in {{a}}{{b}}; and, in HTML, the texts that stand where only the team may write. Their fallbacks take their
+// place in all of it.
 func (f *Filler) madeLinks(content, format string) map[string]bool {
 	refused := map[string]bool{}
 	isGiven := func(name string) bool {
@@ -404,7 +450,14 @@ func (f *Filler) madeLinks(content, format string) map[string]bool {
 	}
 	if format == FormatHTML {
 		// The text between the tags. alt and title hold one value each or words of the team: each value was judged by itself
-		texts, _ := ReadHTML(marked)
+		elsewhere := misplaced{}
+		elsewhere.count(marked, 1)
+		texts, _ := readHTML(marked, func(stretch string) { elsewhere.count(stretch, -1) })
+		for _, name := range given {
+			if elsewhere[name] > 0 {
+				refused[name] = true
+			}
+		}
 		marked = texts[len(texts)-1]
 	}
 	// The rules read text only; what isn't UTF-8 is judged as the character that stands for it

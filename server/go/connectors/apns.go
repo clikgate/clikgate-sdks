@@ -70,9 +70,7 @@ func newAPNs(options APNsOptions, with seams) (clikgate.SendFunc, error) {
 		return nil, s.err
 	}
 	a := &apns{with: with, sign: sign, keyID: keyID, teamID: teamID, topic: topic, host: host, timeout: timeout}
-	return pushConnector("apns", appleToken.MatchString, options.OnInvalidToken, with.now, func(ctx context.Context, message *clikgate.Message) (func(string) result, *result) {
-		return func(device string) result { return a.send(ctx, device, message) }, nil
-	}), nil
+	return pushConnector("apns", appleToken.MatchString, options.OnInvalidToken, with.now, a.send), nil
 }
 
 type apns struct {
