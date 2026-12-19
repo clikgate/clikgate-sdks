@@ -471,7 +471,7 @@ Options, all in `messages: { … }`: `variableStyle` (`'{{ }}'`, `'{ }'`, `'*| |
 - With [message signing](#message-signing) on, its rules also look at what is to be sent: content that asks for a PIN, password or OTP, or that leads to a web address that isn't one of your `web.domains` or `web.link_domains` (or a Clikgate link), is not sent (`content_refused`, `link_not_allowed`).
 - A webhook delivery that comes twice, to one server or to two, is one message: Clikgate lets one attempt start it.
 - The SDK never logs customer IDs, contacts, values or content, and it logs an error of your functions by its class name only.
-- Examples: [your own send function](https://github.com/clikgate/clikgate-sdks/blob/main/server/node/examples/messages/own-send-function.mjs) and [SMTP](https://github.com/clikgate/clikgate-sdks/blob/main/server/node/examples/messages/smtp.mjs), with an unsubscribe page.
+- Examples: [your own send function](https://github.com/clikgate/clikgate-sdks/blob/main/server/node/examples/messages/own-send-function.mjs), [provider connectors](https://github.com/clikgate/clikgate-sdks/blob/main/server/node/examples/messages/connectors.mjs) and [SMTP](https://github.com/clikgate/clikgate-sdks/blob/main/server/node/examples/messages/smtp.mjs), with an unsubscribe page.
 
 ## Serverless
 
