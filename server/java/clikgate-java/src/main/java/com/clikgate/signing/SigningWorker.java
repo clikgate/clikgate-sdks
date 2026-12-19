@@ -1,11 +1,11 @@
 package com.clikgate.signing;
 
+import com.clikgate.internal.LeaseLoop;
 import java.security.SecureRandom;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.concurrent.ThreadLocalRandom;
 import java.util.function.DoubleSupplier;
 import org.jspecify.annotations.Nullable;
 
@@ -16,11 +16,11 @@ import org.jspecify.annotations.Nullable;
  */
 public final class SigningWorker {
   /** The shortest time between two polls that brought nothing, in milliseconds. */
-  public static final long MIN_POLL_INTERVAL_MS = 1000;
+  public static final long MIN_POLL_INTERVAL_MS = LeaseLoop.MIN_POLL_INTERVAL_MS;
   /** The longest wait after a failed poll, in milliseconds. */
-  public static final long MAX_BACKOFF_MS = 30_000;
+  public static final long MAX_BACKOFF_MS = LeaseLoop.MAX_BACKOFF_MS;
   /** The wait after Clikgate refused the API key, in milliseconds. */
-  public static final long AUTH_BACKOFF_MS = 60_000;
+  public static final long AUTH_BACKOFF_MS = LeaseLoop.AUTH_BACKOFF_MS;
 
   /** How the worker waits between polls (tests replace it). */
   @FunctionalInterface
@@ -34,13 +34,8 @@ public final class SigningWorker {
   private final String sdk;
   private final int waitSeconds;
   private final int maxRequests;
-  private final @Nullable Sleeper sleeper;
-  private final DoubleSupplier random;
   private final String workerId;
-  private final Object monitor = new Object();
-  private volatile boolean running;
-  private @Nullable Thread thread;
-  private boolean authWarned;
+  private final LeaseLoop loop;
 
   /**
    * @param waitSeconds how long one poll may wait for a request (0 to 25; 0 asks and returns at once)
@@ -53,11 +48,38 @@ public final class SigningWorker {
     this.sdk = sdk;
     this.waitSeconds = Math.max(0, Math.min(25, waitSeconds));
     this.maxRequests = Math.max(1, Math.min(10, maxRequests));
-    this.sleeper = sleeper;
-    this.random = random != null ? random : () -> ThreadLocalRandom.current().nextDouble();
     byte[] id = new byte[16];
     new SecureRandom().nextBytes(id);
     this.workerId = Bytes.hexEncode(id);
+    this.loop = new LeaseLoop(new Polls(), "clikgate-signing", sleeper == null ? null : sleeper::sleep, random);
+  }
+
+  /** What this connection does in the shared loop. */
+  private final class Polls implements LeaseLoop.Turns {
+    @Override
+    public int turn() throws Exception {
+      return pollOnce();
+    }
+
+    @Override
+    public boolean idle() {
+      return modes().isEmpty();
+    }
+
+    @Override
+    public @Nullable Integer statusOf(Exception error) {
+      return error instanceof SigningApi.ApiException ? (Integer) ((SigningApi.ApiException) error).getStatus() : null;
+    }
+
+    @Override
+    public void refused(Exception error, boolean first) {
+      if (first) logger.error("signing_connection_refused", "Clikgate signing: Clikgate refused the API key for the signing connection. Signing waits until the key works");
+    }
+
+    @Override
+    public void unreachable() {
+      logger.warn("signing_connection_failed", "Clikgate signing: Clikgate can't be reached. Publishing waits; trying again");
+    }
   }
 
   public SigningWorker(Signer signer, SigningApi api, SigningLogger logger, String sdk) {
@@ -71,7 +93,7 @@ public final class SigningWorker {
 
   /** Full jitter: a random wait up to 500 ms doubled for each failure in a row, capped at 30 s. */
   public static long backoffMs(int failures, double random) {
-    return (long) Math.floor(random * Math.min(MAX_BACKOFF_MS, 500L * (1L << Math.min(failures, 16))));
+    return LeaseLoop.backoffMs(failures, random);
   }
 
   /** The modes this worker can sign for: those it has keys for, and with a test API key only Test. */
@@ -148,85 +170,19 @@ public final class SigningWorker {
 
   /** Starts polling on a daemon thread. It never throws and never keeps the JVM alive. */
   public synchronized void start() {
-    if (running) return;
+    if (loop.isRunning()) return;
     if (api.mode().equals("test") && !signer.signingKeys("live").isEmpty()) {
       logger.warn("signing_test_api_key", "Clikgate signing: this server holds a live signing key but is connected with a test API key. It takes Test requests only; a Live request is refused here");
     }
-    running = true;
-    Thread t = new Thread(this::run, "clikgate-signing");
-    t.setDaemon(true);
-    thread = t;
-    t.start();
+    loop.start();
   }
 
   public boolean isRunning() {
-    return running;
-  }
-
-  private void pause(long millis) throws InterruptedException {
-    if (millis <= 0) return;
-    if (sleeper != null) {
-      sleeper.sleep(millis);
-      return;
-    }
-    synchronized (monitor) {
-      long until = System.nanoTime() + millis * 1_000_000L;
-      long left = millis;
-      while (running && left > 0) {
-        monitor.wait(left);
-        left = (until - System.nanoTime()) / 1_000_000L;
-      }
-    }
-  }
-
-  private void run() {
-    int failures = 0;
-    while (running) {
-      try {
-        long started = System.nanoTime();
-        int given = pollOnce();
-        failures = 0;
-        authWarned = false;
-        if (modes().isEmpty()) pause(AUTH_BACKOFF_MS);
-        // A long poll paces the loop by itself; an empty answer that came back at once must not become a busy loop
-        else if (given == 0 && (System.nanoTime() - started) / 1_000_000L < MIN_POLL_INTERVAL_MS) pause(MIN_POLL_INTERVAL_MS);
-      } catch (InterruptedException e) {
-        break;
-      } catch (Exception e) {
-        if (!running) break;
-        boolean refused = e instanceof SigningApi.ApiException && (((SigningApi.ApiException) e).getStatus() == 401 || ((SigningApi.ApiException) e).getStatus() == 403);
-        try {
-          if (refused) {
-            if (!authWarned) {
-              logger.error("signing_connection_refused", "Clikgate signing: Clikgate refused the API key for the signing connection. Signing waits until the key works");
-              authWarned = true;
-            }
-            pause(AUTH_BACKOFF_MS);
-          } else {
-            failures++;
-            if (failures == 3) logger.warn("signing_connection_failed", "Clikgate signing: Clikgate can't be reached. Publishing waits; trying again");
-            pause(backoffMs(failures, random.getAsDouble()));
-          }
-        } catch (InterruptedException interrupted) {
-          break;
-        }
-      }
-    }
+    return loop.isRunning();
   }
 
   /** Stops polling. A poll that is waiting is left to end by itself; its answer is no longer used. */
   public void stop() {
-    running = false;
-    synchronized (monitor) {
-      monitor.notifyAll();
-    }
-    Thread t = thread;
-    if (t != null) {
-      try {
-        t.join(100);
-      } catch (InterruptedException e) {
-        Thread.currentThread().interrupt();
-      }
-    }
+    loop.stop(100);
   }
 }
