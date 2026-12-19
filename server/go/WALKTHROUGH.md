@@ -38,11 +38,14 @@ version are in `go.mod`. This module is `github.com/clikgate/clikgate-go` and ne
 | `signing/internal/engine` | `engine` | The decision-maker: the settings file, every check, approval, and the `Signer`. |
 | `signing/internal/vault` | `vault` | Signing with keys that stay inside Google Cloud KMS, AWS KMS or Azure Key Vault. |
 | `signing/internal/transport` | `transport` | How signing requests arrive and answers leave: the outgoing connection, the signing route, the review page. |
-| `internal/lease` | `lease` | The general "leased-request loop": asks Clikgate for work and hands it to the right handler. Signing is its only user today. |
+| `internal/lease` | `lease` | The general "leased-request loop": asks Clikgate for work and hands it to the right handler. Signing and the messages your server sends each have a loop of their own. |
+| `internal/sendmsg` | `sendmsg` | Send requests: reading one, filling its variables, reading a lease answer. No network, no settings. |
+| `signing/internal/msgrules` | `msgrules` | The text rules of signing, applied to the content of a message your server is about to send. |
+| `internal/seam` | `seam` | One function the conformance runner needs and applications must not have: one turn of the messages connection. |
 | `internal/conformance` | `main` (a command) | The Go runner of the shared cross-language conformance suite. |
 | `internal/logscan` | `logscan` | Finds secrets and personal data in log lines and test output. |
 | `internal/frameworktest` | `frameworktest` | Tests that the middleware works inside chi and gorilla/mux. A separate module, so the SDK itself stays dependency-free. |
-| `examples/quickstart`, `examples/nethttp` | `main` | Two small programs that use the SDK. They compile and run as part of the tests. |
+| `examples/quickstart`, `examples/nethttp`, `examples/messages/sms`, `examples/messages/smtp` | `main` | Small programs that use the SDK. They compile and run as part of the tests. |
 
 **Why it is split this way.**
 
@@ -154,7 +157,8 @@ At the end of `New` every service gets a pointer back to the client (`c.Goals = 
 background queue is made (`newGoalQueue`), the leased-request loop is made (`setUpLeases`), signing is set up and
 joins that loop (`setUpSigning`), and the loop starts (`startLeases`). No goroutine is started without a reason:
 the goal queue's goroutine starts with the first queued goal, and the loop starts one goroutine per kind of work
-that joined it, so none without signing keys.
+that joined it, so none without signing keys. Last comes `setUpMessages`, which opens nothing: the messages loop starts
+with `client.Messages.Connect()`.
 
 `Mode()` is a **method**: a function attached to a type. `func (c *Client) Mode() string` means "a method on
 `*Client`"; inside it, `c` is the client. Methods with a pointer **receiver** (`*Client`) can change the value
@@ -706,8 +710,8 @@ The queue's slice of goals is shared between `Goal` callers and the goroutine, s
 
 `Flush(ctx)` asks the goroutine to try everything queued now and waits, or returns `ctx.Err()` when the context
 ends first (the goals stay queued). `Close(ctx)` does two things at the same time, under the one deadline of `ctx`:
-it tells the queue's goroutine to send what is left, and it runs the client's other closers (today: stopping the
-leased-request loop) in a goroutine of their own. It waits for both. When `ctx` ends first it cancels the running
+it tells the queue's goroutine to send what is left, and it runs the client's other closers (stopping the
+signing loop, stopping the messages loop), each in a goroutine of its own. It waits for all of them. When `ctx` ends first it cancels the running
 request, the goals that couldn't be sent are reported as dropped, and `Close` returns `ctx.Err()`. A signing
 request that is stuck in an application callback can no longer hold the goals back: they are sent while it waits.
 `closeOnce` (a `sync.Once`) makes sure the closers start only once; a second `Close` waits for the same
@@ -715,8 +719,8 @@ request that is stuck in an application callback can no longer hold the goals ba
 
 `nil` from `Close` means everything stopped. When an application's signing callback (`Approve`, `OnDecision`) is
 still running past the deadline, the first `Close` returns `ctx.Err()`, and any later `Close` returns an error that
-matches `ErrStillRunning` until the callback returns. `Close` asks `c.stillRunning`, which is the lease loop's
-`Busy`: an `atomic.Int32` counting the loop's goroutines, read without a lock. (`sync/atomic` types change a number
+matches `ErrStillRunning` until the callback returns. A messages function that passed its time limit counts too.
+`Close` asks `c.stillRunning`, which asks the messages service and the signing loop's `Busy`: an `atomic.Int32` counting the loop's goroutines, read without a lock. (`sync/atomic` types change a number
 safely from several goroutines at once.)
 
 `inflight` counts Sync-mode sends in progress, so `Flush` and `Close` wait for them too. It uses a mutex and a
@@ -1024,7 +1028,7 @@ telemetry.
 
 How the client sets up its leased work and message signing.
 
-The client owns one leased-request loop (`internal/lease`) for every kind of leased work. `setUpLeases` makes it;
+The client owns a leased-request loop (`internal/lease`) for signing. `setUpLeases` makes it;
 `startLeases` starts it once every kind has joined and adds a closer that `Close` runs:
 
 ```go
@@ -1043,14 +1047,42 @@ parent's deadline or its own.
 
 `setUpSigning` fills a `signing.Connection` with the client's request function, API key mode, loggers, clock and
 HTTP client, and calls `signing.New`. Without keys, signing is off and joins nothing. With keys, it calls
-`made.Join(c.leases)`: signing registers its worker as the kind "signing" on the client's loop. A second kind of
-leased work would be one more join between `setUpLeases` and `startLeases`, with no change to signing's code.
+`made.Join(c.leases)`: signing registers its worker as the kind "signing" on the client's loop. Messages don't
+join this loop, whose requests are handled one at a time: they have one of their own (below).
 
 `ConfigError: func(code, message string) error { return configError(code, message, "signing") }` is how signing's
 problems come back as `*clikgate.Error` values of kind ConfigurationError, without the `signing` package importing
 the root package.
 
 `signingOrganization` reads the organisation ID from the cached config, for a revocation notice.
+
+## `messages.go` and the `messages_*.go` files
+
+`client.Messages`: the messages a business's own server sends for a flow. The rule behind all of it: a contact, a
+filled value and a customer's name never leave this server, and never stand in a log line or an error.
+
+- **`messages.go`**: `MessagesService`, the options' checks, and the public methods. `Connect` makes a second
+  `lease.Loop`: a slow email provider must not hold up a signature. `close` is the closer `Close` runs.
+- **`messages_types.go`**: what an application gives and gets. `Message` and its contents have the methods that make
+  every way of printing them show an ID and a channel only.
+- **`messages_outcome.go`**: `SendOutcome` and its wire form. A status or code that isn't in the table has none.
+- **`messages_tally.go`**: `tally` counts the requests in hand, the places of the connection and the functions left
+  running, and lets a goroutine wait for a change with a context. `callApp` runs a function of the application in a
+  goroutine of its own with a time limit. Go can't stop a goroutine from outside, so one that doesn't return is left
+  behind and counted, and what it returns later is dropped. `context.WithoutCancel` keeps the caller's values but not
+  its cancellation: a webhook caller that hangs up must not cut off a send half way.
+- **`messages_handle.go`**: one request, step by step: read it, check the mode and the time, take it (once per process),
+  the text rules, the values, the contact, then `start`, then the send function. `start` comes last before sending: it is
+  the moment Clikgate gives the message to this attempt. Each handling makes a random `attempt_id`; the retries inside
+  that one call send the same, another process sends another, so one delivery to two processes is one message. Whatever
+  goes wrong after `start` is `failed`, never `retry`, unless the function itself says that nothing was sent.
+- **`messages_connection.go`**: the `lease.Kind` of messages. `Lease` is one turn: declare when it is due, wait for a free
+  place, ask for as many requests as there are free places. `Handle` starts a goroutine and returns at once. `Refused`
+  (the optional `lease.Refuser`) tells a switched-off organisation from a refused API key.
+- **`messages_route.go`**: the webhook route. Everything that can be said without the body is said before a byte of it is
+  read; the signature is checked over the raw bytes; then the same `handle` as above.
+
+A connector for a provider is a function that returns a `SendFunc`; nothing else of this code has to know about it.
 
 ---
 
@@ -1284,8 +1316,9 @@ logging handler of the application's that panics can't end the program from the 
 (`refused` uses `errors.As`).
 
 **Adding a second kind of leased work** means writing a type with `Name`, `Lease`, `Handle` and `Notices`, and
-calling `Register` with it before `Start`, next to signing's `Join` in the client (`signing_client.go`). Neither the
-loop nor the signing package changes. `TestSigningJoinsALoopNextToAnotherKind` shows it: a made-up second kind and
+calling `Register` with it before `Start`, on signing's loop, or on a loop of its own when the two must not wait for each
+other (as messages do). A kind that also has `Refused(*StatusError)` logs refusals itself. Neither the loop nor the
+signing package changes. `TestSigningJoinsALoopNextToAnotherKind` shows it: a made-up second kind and
 signing share one loop, and both are asked for work.
 
 ## `internal/lease/defaults.go`
@@ -1746,6 +1779,12 @@ go func() {
 in `newHandler`, separate from `main`, so `main_test.go` can run the whole flow against a fake Clikgate API made
 with `httptest.NewServer`.
 
+## `examples/messages/sms` and `examples/messages/smtp`
+
+Two servers that send a flow's messages: one through an SMS gateway with a small JSON API, one through a mail server,
+with an unsubscribe page. Both show the one decision a send function has to get right: `OutcomeRetry` only when the
+connection was never made or the provider itself said no, an error (so `failed`) when a connection was lost after that.
+
 ---
 
 # The test files, grouped
@@ -1756,12 +1795,13 @@ Tests in Go live next to the code in files ending in `_test.go`, in functions na
 
 - **Root package**: `queue_test.go` (batching, ordering, re-queueing, three rounds, queue full, Flush and Close with
   deadlines), `resources_test.go`, `payments_test.go`, `identity_token_test.go`, `customer_id_test.go`,
+  `messages_test.go` (messages against a stand-in for Clikgate: the connection, the route, every way a function can end),
   `webhook_typed_test.go`, `optional_fields_test.go`, `helpers_test.go` and `helpers_more_test.go` (small helpers
   and shared fakes), `api_client_test.go` (the generated layer through `clikgate.New`), `signing_client_test.go`
   (signing set up through the client).
 - **`conformance_harness_test.go` and `conformance_resources_test.go`**: a small in-package runner for the shared
   conformance cases. It serves each case's scripted answers from an `httptest` server and checks expectations the
-  way the judge does, for the cases whose steps it knows, without Node. The full runner is `internal/conformance`.
+  way the judge does, for the cases whose steps it knows (not those of messages), without Node. The full runner is `internal/conformance`.
 - **Vector tests** (`signing/internal/*/vectors_test.go`, and the root tests for customer IDs, identity tokens and
   payment helpers): read the shared vector files from `server/conformance/vectors/` and check every entry. The same
   files are checked by every other SDK.
@@ -1936,8 +1976,8 @@ Private mode is an organisation setting: Clikgate stores no personal data beyond
 8. **No port is opened.** Every connection goes out from your server. Backends that can't keep a connection (such
    as serverless functions) mount `client.Signing.Handler()` instead: the signing route, where Clikgate posts each
    request signed with your request key.
-9. **A second kind of leased work** would be a new type with `Name`, `Lease`, `Handle` and `Notices`, registered
-   on the client's loop next to signing's `Join`. Neither the loop nor the signing package changes.
+9. **The other kind of leased work**, the messages your server sends, has a loop of its own, so neither waits for the
+   other.
 
 ---
 

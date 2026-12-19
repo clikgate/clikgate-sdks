@@ -3,6 +3,18 @@
 All notable changes to this module. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the module uses [semantic versioning](https://semver.org/). Breaking changes come only in a new major version, and each change is listed here. Go versions are dropped only after the Go project stops supporting them.
 
 
+## [1.4.0] - unreleased
+
+### Messages your server sends
+
+- **Added:** `client.Messages`: a flow's email, SMS or push step can ask your own server to send. `SetVariables`, `OnValues`, `OnContact` and `OnSend(channel, fn)` set your functions (each gets a `context.Context` that ends with its time limit); `Connect()` asks Clikgate for messages over an outgoing connection, with no route and no open port; `Handler(secrets...)` is the webhook route for serverless backends (an `http.Handler`), and `HandleEvent(ctx, event)` answers an event you verified yourself (a `MessagesAnswer`, also an `http.Handler`). Your variables are filled and your contacts are found on your server: addresses, phone numbers, names and values never go to Clikgate, and the SDK never logs them. A printed `Message` shows its ID and channel only. Needs an API key with the scope `messages:send`.
+- **Added:** `SendOutcome` and `OutcomeAccepted()`, `OutcomeSkipped(code)`, `OutcomeFailed(code)` and `OutcomeRetry(code, after)`: what a send function returns. The zero value is accepted; an error, a panic or a function that passes `SendTimeout` is `failed`, never sent again.
+- **Added:** `Messages.Fill(content, values, FillOptions{Format, Variables, Style})`: fills variables in one pass, escaping them for `FormatHTML`. Returns the new `MissingVariablesError` (`ErrMissingVariables`, `Error.Names`).
+- **Added:** `Messages.OptOut`, `OptIn`, `ReportOptOuts`, `GetOptOuts` and `ReportDelivery`; `Declare`, `Start` and `Result` for applications that do a part themselves. Each `Start` says which attempt it is, so a delivery that reaches two of your processes is sent once.
+- **Added:** the client option `WithMessages(MessagesOptions{VariableStyle, ValuesTimeout, SendTimeout, Concurrency})`.
+- **Added:** the sentinels `ErrNoSender`, `ErrFlowsSendingOff` and `ErrAlreadyStarted`.
+- **Changed:** `Close` also waits, within its deadline, for the messages your server is sending, and `ErrStillRunning` also says that one of your messages functions is still running past its time limit. Message signing behaves as before.
+
 ## [1.3.0] - 2026-12-19
 
 ### Push sent by Clikgate
