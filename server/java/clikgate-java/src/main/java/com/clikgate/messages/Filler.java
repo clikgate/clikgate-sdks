@@ -66,9 +66,16 @@ final class Filler {
     if (LINK_START.matcher(text).find()) return true;
     // What the cleaning takes away must not have hidden a link ("www", a direction mark, ".")
     if (LINK_START.matcher(CONTROLS.matcher(DIRECTIONS.matcher(text).replaceAll("")).replaceAll("")).find()) return true;
-    if (ContentChecks.holdsWebAddress(text)) return true;
+    if (hasWebAddress(text)) return true;
     String cleaned = written(text, FillFormat.TEXT);
-    return !cleaned.equals(text) && ContentChecks.holdsWebAddress(cleaned);
+    return !cleaned.equals(text) && hasWebAddress(cleaned);
+  }
+
+  /** True when a mail or phone program would make a link of a part of it, also with look-alike letters or another full stop. */
+  private static boolean hasWebAddress(String text) {
+    boolean possible = text.indexOf('.') >= 0;
+    for (int i = 0; i < text.length() && !possible; i++) possible = text.charAt(i) > 0x7f;
+    return possible && ContentChecks.holdsWebAddress(text);
   }
 
   /** A value that can be used, trimmed; null when it counts as missing. */
@@ -141,26 +148,36 @@ final class Filler {
   /** A part of a content without a space in it: its texts, and the variables between them. */
   private static final class Piece {
     final List<Object> parts = new ArrayList<>();
-    /** Its {@code text} variables with a value in place. */
-    final Set<String> live = new LinkedHashSet<>();
+    /** Its {@code text} variables with a value. */
+    final Set<String> given = new LinkedHashSet<>();
+    /** To be looked at, because a value in it changed. */
+    boolean due = true;
   }
 
-  /** The {@code text} variables whose value makes a link where it stands in this content: there it counts as missing. */
+  /**
+   * The {@code text} variables whose values make a link in this content, together or with the text next to them: "bad" and
+   * ".com" in {@code {{a}}{{b}}}. Their fallbacks take their place in all of it.
+   */
   private Set<String> makingLinks(String content, FillFormat format) {
     List<Piece> pieces = pieces(content, format);
     if (pieces.isEmpty()) return Collections.emptySet();
+    Map<String, List<Piece>> holding = new HashMap<>();
+    for (Piece piece : pieces) {
+      for (String name : piece.given) holding.computeIfAbsent(name, key -> new ArrayList<>()).add(piece);
+    }
     Set<String> refused = new HashSet<>();
-    List<Piece> open = pieces;
-    while (!open.isEmpty()) {
-      Set<String> found = new HashSet<>();
-      for (Piece piece : open) {
-        if (holdsLink(filled(piece, refused))) found.addAll(piece.live);
-      }
-      refused.addAll(found);
-      // Again with the fallbacks in place: only what changed, and still has a value in it
-      open = new ArrayList<>();
+    // In order, then again from the first, until nothing changes; a piece is read again only when a value in it changed
+    for (boolean changed = true; changed; ) {
+      changed = false;
       for (Piece piece : pieces) {
-        if (piece.live.removeAll(found) && !piece.live.isEmpty()) open.add(piece);
+        if (!piece.due) continue;
+        piece.due = false;
+        if (refused.containsAll(piece.given) || !holdsLink(filled(piece, refused))) continue;
+        for (String name : piece.given) {
+          if (!refused.add(name)) continue;
+          for (Piece place : holding.get(name)) place.due = true;
+        }
+        changed = true;
       }
     }
     return refused;
@@ -194,14 +211,18 @@ final class Filler {
     if (marked.indexOf(Marks.TEXT) < 0) return Collections.emptyList();
     String shown = format == FillFormat.HTML ? HtmlTexts.read(marked).body : marked;
     List<Piece> out = new ArrayList<>();
+    Set<String> seen = new HashSet<>();
     int from = 0;
     for (int i = 0; i <= shown.length(); i++) {
       if (i < shown.length() && !isCut(shown.charAt(i))) continue;
       int mark = shown.indexOf(Marks.TEXT, from);
       if (mark < 0) break; // no variable in what is left
       if (mark < i) {
-        Piece piece = piece(shown.substring(from, i), listed);
-        if (!piece.live.isEmpty()) out.add(piece);
+        String text = shown.substring(from, i);
+        if (seen.add(text)) { // one that comes twice is read once
+          Piece piece = piece(text, listed);
+          if (!piece.given.isEmpty()) out.add(piece);
+        }
       }
       from = i + 1;
     }
@@ -216,7 +237,7 @@ final class Filler {
       FillVariable variable = listed.get(Integer.parseInt(text.substring(mark + 1, end)));
       piece.parts.add(text.substring(at, mark));
       piece.parts.add(variable);
-      if (!variable.link && value(variable) != null) piece.live.add(variable.name);
+      if (!variable.link && value(variable) != null) piece.given.add(variable.name);
       at = end + 1;
     }
     piece.parts.add(text.substring(at));
