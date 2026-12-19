@@ -825,7 +825,7 @@ clikgate.messages.connect()                            # asks Clikgate for messa
 - **`connect()`** runs on daemon threads of your web server or worker, on as many servers as you like: each message goes to one of them. Up to 5 messages are handled at the same time (`concurrency`). It doesn't keep a process alive by itself; `clikgate.close()` and a normal exit of the process wait for the messages in hand. With a pre-forking server (gunicorn, uWSGI) each worker opens its own.
 - **What your send function returns:** `None` or `outcome.accepted()`; `outcome.skipped("customer_not_found" | "no_contact" | "opted_out")`; `outcome.failed("provider_rejected" | "not_configured" | …)`; `outcome.retry("rate_limited" | "provider_unavailable", seconds)`. **Return `retry` only when it is certain that nothing was sent.** Returning `False`, raising, or taking longer than `send_timeout` is `failed` and never sent again: the provider may have taken the message.
 - `message` has `id` (the same for every try of one message: use it as your provider's idempotency key), `customer_id`, `contact`, `flow_id`, `step_id`, `purpose`, `livemode` and the channel's content: `message.email` (`subject`, `from_name`, `html`, `text`, `provider_template_id`, `template_data`, `headers` with `List-Unsubscribe`), `message.sms` (`text`) or `message.push` (`title`, `body`, `image_url`, `deep_link`, `app_id`). Printed, it shows its ID and channel only.
-- **Values:** texts and whole numbers (write a `Decimal` or a date as text yourself). A missing value, one longer than 1,000 characters and one that holds a web address take the fallback your team wrote; without one the message is skipped. `unsubscribe_url` is an `https` address of your own.
+- **Values:** texts and whole numbers (write a `Decimal` or a date as text yourself). A missing value, one longer than 1,000 characters and one that holds a link (`https://…`, but also a bare `shop.com`) take the fallback your team wrote; without one the message is skipped. So do values that make a link together, or with the text next to them. `unsubscribe_url` is an `https` address of your own.
 - **Your functions run on a thread of their own**, so that a slow one can be left behind. The context of the caller (`contextvars`, Flask's `current_app`) is there, and Django's database connections of that thread are closed after it. Give a provider's client a timeout shorter than `send_timeout`: a thread can't be stopped from outside.
 
 **`AsyncClikgate`** has the same methods. Your functions can be `async`, or plain ones, which run on a thread. Call `clikgate.messages.connect()` (no `await`) while the event loop runs, in the lifespan of your application, and `await clikgate.close()` when it ends:
@@ -837,6 +837,38 @@ async def lifespan(app):
     yield
     await clikgate.close()
 ```
+
+**Provider connectors** are ready-made send functions, so you don't write the call to your provider yourself:
+
+```python
+from clikgate import connectors
+clikgate.messages.on_send("email", connectors.sendgrid(api_key=os.environ["SENDGRID_API_KEY"], from_email="hello@shop.example", from_name="Shop"))
+clikgate.messages.on_send("sms", connectors.termii(api_key=os.environ["TERMII_API_KEY"], sender="Shop", base_url=os.environ["TERMII_BASE_URL"]))
+clikgate.messages.on_send("push", connectors.fcm(service_account=os.environ["FIREBASE_SERVICE_ACCOUNT"], on_invalid_token=lambda gone: delete_token(gone.token)))
+```
+
+| Channel | Connector | Options (`?`: can be left out) |
+|---|---|---|
+| Email | all four | `from_email`, `from_name?`, `reply_to?` |
+| | `sendgrid` | `api_key`, `region?` (`"eu"`) |
+| | `brevo` | `api_key` |
+| | `ses` | `region`, `credentials?` (default: those of the place your server runs in), `configuration_set?` |
+| | `smtp` | `host`, `port?`, `security?` (`"starttls"`, `"tls"`, `"none"`), `username?`, `password?` |
+| SMS | `termii` | `api_key`, `sender`, `base_url` (from your Termii dashboard), `channel?` (`"dnd"`) |
+| | `infobip` | `api_key`, `sender`, `base_url` |
+| | `africas_talking` | `api_key`, `username`, `sender?` |
+| | `twilio` | `account_sid`, `auth_token` (or `api_key` and `api_key_secret`), `sender` or `messaging_service_sid` |
+| Push | `fcm` | `service_account` (the JSON file), `on_invalid_token?` |
+| | `apns` | `key_id`, `team_id`, `p8`, `topic`, `environment?` (`"sandbox"`), `on_invalid_token?` |
+
+- Push needs `pip install "clikgate[push]"` (`cryptography`, and `h2` for Apple). The others need nothing more.
+- They need `on_contact`: one email address, one phone number **with its country code**, or one device token (or a list of up to 20).
+- Each takes `timeout` (10 seconds, at most 15). Wrong options raise `ConfigurationError` when the connector is made.
+- A message is handed over once. `retry` is only answered when it is certain that nothing was sent; a connection lost after that is `failed`, so nobody gets a message twice.
+- When a message isn't accepted, your log has one warning with the provider's status and code (`twilio: 400 21610`), never its text: that often repeats the recipient.
+- Push: your app finds the link to open in the data field `deep_link`, and the message's ID in `clikgate_message_id`.
+- Delivery news: point your provider's webhook at your own server and call `report_delivery`. SendGrid and SES return the message's ID as `clikgate_message_id`, Brevo as `X-Mailin-custom`, Infobip as `messageId`.
+- A connector is a plain function, so you can wrap it, and it works with `AsyncClikgate` too, on a thread of its own.
 
 **Serverless backends** use the webhook route instead. Add a webhook endpoint for `send_request.created` only, and put its secret in `CLIKGATE_WEBHOOK_SECRET` (or pass `secret=`). Call `clikgate.messages.declare()` once per deployment. Clikgate waits 10 seconds for the answer.
 

@@ -1,5 +1,5 @@
 {
- "version": 1,
+ "version": 2,
  "cases": [
   {
    "id": "plain",
@@ -936,6 +936,699 @@
    "missing": [
     "unsubscribe_url"
    ]
+  },
+  {
+   "id": "link_hidden_by_a_direction_mark",
+   "style": "{{ }}",
+   "format": "text",
+   "content": "Hi {{first_name}}",
+   "variables": [
+    {
+     "name": "first_name",
+     "source": "server",
+     "kind": "text",
+     "fallback": "there"
+    }
+   ],
+   "values": {
+    "first_name": "www‮.bad"
+   },
+   "filled": "Hi there"
+  },
+  {
+   "id": "link_hidden_by_a_control",
+   "style": "{{ }}",
+   "format": "text",
+   "content": "Hi {{first_name}}",
+   "variables": [
+    {
+     "name": "first_name",
+     "source": "server",
+     "kind": "text",
+     "fallback": "there"
+    }
+   ],
+   "values": {
+    "first_name": "https:\u0000//bad"
+   },
+   "filled": "Hi there"
+  },
+  {
+   "id": "link_hidden_by_a_control_html",
+   "style": "{{ }}",
+   "format": "html",
+   "content": "Hi {{first_name}}",
+   "variables": [
+    {
+     "name": "first_name",
+     "source": "server",
+     "kind": "text",
+     "fallback": "there"
+    }
+   ],
+   "values": {
+    "first_name": "https:\u0000//bad"
+   },
+   "filled": "Hi there"
+  },
+  {
+   "id": "link_hidden_by_a_control_line",
+   "style": "{{ }}",
+   "format": "line",
+   "content": "Hi {{first_name}}",
+   "variables": [
+    {
+     "name": "first_name",
+     "source": "server",
+     "kind": "text",
+     "fallback": "there"
+    }
+   ],
+   "values": {
+    "first_name": "www\u0007.bad"
+   },
+   "filled": "Hi there"
+  },
+  {
+   "id": "bare_domain",
+   "style": "{{ }}",
+   "format": "text",
+   "content": "Hi {{first_name}}",
+   "variables": [
+    {
+     "name": "first_name",
+     "source": "server",
+     "kind": "text",
+     "fallback": "there"
+    }
+   ],
+   "values": {
+    "first_name": "bad.com"
+   },
+   "filled": "Hi there"
+  },
+  {
+   "id": "bare_domain_with_path",
+   "style": "{{ }}",
+   "format": "text",
+   "content": "Hi {{first_name}}",
+   "variables": [
+    {
+     "name": "first_name",
+     "source": "server",
+     "kind": "text",
+     "fallback": "there"
+    }
+   ],
+   "values": {
+    "first_name": "see pay.bad.com/x"
+   },
+   "filled": "Hi there"
+  },
+  {
+   "id": "bare_domain_in_capitals",
+   "style": "{{ }}",
+   "format": "text",
+   "content": "Hi {{first_name}}",
+   "variables": [
+    {
+     "name": "first_name",
+     "source": "server",
+     "kind": "text",
+     "fallback": "there"
+    }
+   ],
+   "values": {
+    "first_name": "BAD.COM"
+   },
+   "filled": "Hi there"
+  },
+  {
+   "id": "bare_domain_hidden_by_a_control",
+   "style": "{{ }}",
+   "format": "text",
+   "content": "Hi {{first_name}}",
+   "variables": [
+    {
+     "name": "first_name",
+     "source": "server",
+     "kind": "text",
+     "fallback": "there"
+    }
+   ],
+   "values": {
+    "first_name": "bad\u0000.com"
+   },
+   "filled": "Hi there"
+  },
+  {
+   "id": "bare_domain_hidden_by_an_invisible_character",
+   "style": "{{ }}",
+   "format": "text",
+   "content": "Hi {{first_name}}",
+   "variables": [
+    {
+     "name": "first_name",
+     "source": "server",
+     "kind": "text",
+     "fallback": "there"
+    }
+   ],
+   "values": {
+    "first_name": "bad​.com"
+   },
+   "filled": "Hi there"
+  },
+  {
+   "id": "bare_domain_with_another_full_stop",
+   "style": "{{ }}",
+   "format": "text",
+   "content": "Hi {{first_name}}",
+   "variables": [
+    {
+     "name": "first_name",
+     "source": "server",
+     "kind": "text",
+     "fallback": "there"
+    }
+   ],
+   "values": {
+    "first_name": "bad。com"
+   },
+   "filled": "Hi there"
+  },
+  {
+   "id": "bare_domain_with_wide_letters",
+   "style": "{{ }}",
+   "format": "text",
+   "content": "Hi {{first_name}}",
+   "variables": [
+    {
+     "name": "first_name",
+     "source": "server",
+     "kind": "text",
+     "fallback": "there"
+    }
+   ],
+   "values": {
+    "first_name": "ｂａｄ.com"
+   },
+   "filled": "Hi there"
+  },
+  {
+   "id": "bare_domain_of_another_script",
+   "style": "{{ }}",
+   "format": "text",
+   "content": "Hi {{first_name}}",
+   "variables": [
+    {
+     "name": "first_name",
+     "source": "server",
+     "kind": "text",
+     "fallback": "there"
+    }
+   ],
+   "values": {
+    "first_name": "пример.рф"
+   },
+   "filled": "Hi there"
+  },
+  {
+   "id": "email_address_is_no_link",
+   "style": "{{ }}",
+   "format": "text",
+   "content": "Hi {{first_name}}",
+   "variables": [
+    {
+     "name": "first_name",
+     "source": "server",
+     "kind": "text",
+     "fallback": "there"
+    }
+   ],
+   "values": {
+    "first_name": "ada@example.com"
+   },
+   "filled": "Hi ada@example.com"
+  },
+  {
+   "id": "initials_are_no_link",
+   "style": "{{ }}",
+   "format": "text",
+   "content": "Hi {{first_name}}",
+   "variables": [
+    {
+     "name": "first_name",
+     "source": "server",
+     "kind": "text",
+     "fallback": "there"
+    }
+   ],
+   "values": {
+    "first_name": "J.P. Morgan"
+   },
+   "filled": "Hi J.P. Morgan"
+  },
+  {
+   "id": "decimal_is_no_link",
+   "style": "{{ }}",
+   "format": "text",
+   "content": "Hi {{first_name}}",
+   "variables": [
+    {
+     "name": "first_name",
+     "source": "server",
+     "kind": "text",
+     "fallback": "there"
+    }
+   ],
+   "values": {
+    "first_name": "2.5"
+   },
+   "filled": "Hi 2.5"
+  },
+  {
+   "id": "time_is_no_link",
+   "style": "{{ }}",
+   "format": "text",
+   "content": "Hi {{first_name}}",
+   "variables": [
+    {
+     "name": "first_name",
+     "source": "server",
+     "kind": "text",
+     "fallback": "there"
+    }
+   ],
+   "values": {
+    "first_name": "10.pm"
+   },
+   "filled": "Hi 10.pm"
+  },
+  {
+   "id": "new_line_before_a_word_is_no_link",
+   "style": "{{ }}",
+   "format": "text",
+   "content": "Hi {{first_name}}",
+   "variables": [
+    {
+     "name": "first_name",
+     "source": "server",
+     "kind": "text",
+     "fallback": "there"
+    }
+   ],
+   "values": {
+    "first_name": "Lagos.\nNG"
+   },
+   "filled": "Hi Lagos.\nNG"
+  },
+  {
+   "id": "bare_domain_without_fallback",
+   "style": "{{ }}",
+   "format": "text",
+   "content": "Hi {{first_name}}",
+   "variables": [
+    {
+     "name": "first_name",
+     "source": "server",
+     "kind": "text",
+     "fallback": null
+    }
+   ],
+   "values": {
+    "first_name": "bad.com"
+   },
+   "missing": [
+    "first_name"
+   ]
+  },
+  {
+   "id": "bare_domain_from_clikgate",
+   "style": "{{ }}",
+   "format": "text",
+   "content": "{{campaign_name}}",
+   "variables": [
+    {
+     "name": "campaign_name",
+     "source": "clikgate",
+     "kind": "text",
+     "fallback": "sale",
+     "value": "bad.com"
+    }
+   ],
+   "values": {},
+   "filled": "sale"
+  },
+  {
+   "id": "two_values_make_a_link",
+   "style": "{{ }}",
+   "format": "text",
+   "content": "{{a}}{{b}}",
+   "variables": [
+    {
+     "name": "a",
+     "source": "server",
+     "kind": "text",
+     "fallback": "x"
+    },
+    {
+     "name": "b",
+     "source": "server",
+     "kind": "text",
+     "fallback": "y"
+    }
+   ],
+   "values": {
+    "a": "bad",
+    "b": ".com"
+   },
+   "filled": "xy"
+  },
+  {
+   "id": "two_values_make_a_scheme",
+   "style": "{{ }}",
+   "format": "text",
+   "content": "{{a}}{{b}}",
+   "variables": [
+    {
+     "name": "a",
+     "source": "server",
+     "kind": "text",
+     "fallback": "x"
+    },
+    {
+     "name": "b",
+     "source": "server",
+     "kind": "text",
+     "fallback": "y"
+    }
+   ],
+   "values": {
+    "a": "https:",
+    "b": "//bad"
+   },
+   "filled": "xy"
+  },
+  {
+   "id": "two_values_with_a_space",
+   "style": "{{ }}",
+   "format": "text",
+   "content": "{{a}} {{b}}",
+   "variables": [
+    {
+     "name": "a",
+     "source": "server",
+     "kind": "text",
+     "fallback": "x"
+    },
+    {
+     "name": "b",
+     "source": "server",
+     "kind": "text",
+     "fallback": "y"
+    }
+   ],
+   "values": {
+    "a": "bad",
+    "b": ".com"
+   },
+   "filled": "bad .com"
+  },
+  {
+   "id": "value_and_text_make_a_link",
+   "style": "{{ }}",
+   "format": "text",
+   "content": "Go to {{a}}.com now",
+   "variables": [
+    {
+     "name": "a",
+     "source": "server",
+     "kind": "text",
+     "fallback": "x"
+    },
+    {
+     "name": "b",
+     "source": "server",
+     "kind": "text",
+     "fallback": "y"
+    }
+   ],
+   "values": {
+    "a": "bad"
+   },
+   "filled": "Go to x.com now"
+  },
+  {
+   "id": "values_with_words_make_a_link",
+   "style": "{{ }}",
+   "format": "text",
+   "content": "{{a}}{{b}}",
+   "variables": [
+    {
+     "name": "a",
+     "source": "server",
+     "kind": "text",
+     "fallback": "x"
+    },
+    {
+     "name": "b",
+     "source": "server",
+     "kind": "text",
+     "fallback": "y"
+    }
+   ],
+   "values": {
+    "a": "see bad",
+    "b": ".com today"
+   },
+   "filled": "xy"
+  },
+  {
+   "id": "missing_in_the_whole_content",
+   "style": "{{ }}",
+   "format": "text",
+   "content": "{{a}} {{a}}{{b}}",
+   "variables": [
+    {
+     "name": "a",
+     "source": "server",
+     "kind": "text",
+     "fallback": "x"
+    },
+    {
+     "name": "b",
+     "source": "server",
+     "kind": "text",
+     "fallback": "y"
+    }
+   ],
+   "values": {
+    "a": "bad",
+    "b": ".com"
+   },
+   "filled": "x xy"
+  },
+  {
+   "id": "value_and_fallback_make_a_link",
+   "style": "{{ }}",
+   "format": "text",
+   "content": "{{a}}{{b}}",
+   "variables": [
+    {
+     "name": "a",
+     "source": "server",
+     "kind": "text",
+     "fallback": "x"
+    },
+    {
+     "name": "b",
+     "source": "server",
+     "kind": "text",
+     "fallback": ".com"
+    }
+   ],
+   "values": {
+    "a": "bad"
+   },
+   "filled": "x.com"
+  },
+  {
+   "id": "two_values_without_fallbacks",
+   "style": "{{ }}",
+   "format": "text",
+   "content": "{{a}}{{b}}",
+   "variables": [
+    {
+     "name": "a",
+     "source": "server",
+     "kind": "text",
+     "fallback": null
+    },
+    {
+     "name": "b",
+     "source": "server",
+     "kind": "text",
+     "fallback": null
+    }
+   ],
+   "values": {
+    "a": "bad",
+    "b": ".com"
+   },
+   "missing": [
+    "a",
+    "b"
+   ]
+  },
+  {
+   "id": "value_against_a_link",
+   "style": "{{ }}",
+   "format": "text",
+   "content": "{{referral_link}}{{a}}",
+   "variables": [
+    {
+     "name": "referral_link",
+     "source": "clikgate",
+     "kind": "link",
+     "fallback": null,
+     "value": "https://ciz.to/r"
+    },
+    {
+     "name": "a",
+     "source": "server",
+     "kind": "text",
+     "fallback": "x"
+    }
+   ],
+   "values": {
+    "a": ".bad"
+   },
+   "filled": "https://ciz.to/rx"
+  },
+  {
+   "id": "inline_tags_join",
+   "style": "{{ }}",
+   "format": "html",
+   "content": "<b>{{a}}</b>{{b}}",
+   "variables": [
+    {
+     "name": "a",
+     "source": "server",
+     "kind": "text",
+     "fallback": "x"
+    },
+    {
+     "name": "b",
+     "source": "server",
+     "kind": "text",
+     "fallback": "y"
+    }
+   ],
+   "values": {
+    "a": "bad",
+    "b": ".com"
+   },
+   "filled": "<b>x</b>y"
+  },
+  {
+   "id": "block_tags_part",
+   "style": "{{ }}",
+   "format": "html",
+   "content": "<p>{{a}}</p><p>{{b}}</p>",
+   "variables": [
+    {
+     "name": "a",
+     "source": "server",
+     "kind": "text",
+     "fallback": "x"
+    },
+    {
+     "name": "b",
+     "source": "server",
+     "kind": "text",
+     "fallback": "y"
+    }
+   ],
+   "values": {
+    "a": "bad",
+    "b": ".com"
+   },
+   "filled": "<p>bad</p><p>.com</p>"
+  },
+  {
+   "id": "references_are_read",
+   "style": "{{ }}",
+   "format": "html",
+   "content": "{{a}}&#46;com",
+   "variables": [
+    {
+     "name": "a",
+     "source": "server",
+     "kind": "text",
+     "fallback": "x"
+    },
+    {
+     "name": "b",
+     "source": "server",
+     "kind": "text",
+     "fallback": "y"
+    }
+   ],
+   "values": {
+    "a": "bad"
+   },
+   "filled": "x&#46;com"
+  },
+  {
+   "id": "spaces_in_brackets_do_not_part",
+   "style": "{{ }}",
+   "format": "text",
+   "content": "{{ a }}{{ b }}",
+   "variables": [
+    {
+     "name": "a",
+     "source": "server",
+     "kind": "text",
+     "fallback": "x"
+    },
+    {
+     "name": "b",
+     "source": "server",
+     "kind": "text",
+     "fallback": "y"
+    }
+   ],
+   "values": {
+    "a": "bad",
+    "b": ".com"
+   },
+   "filled": "xy"
+  },
+  {
+   "id": "two_values_make_a_link_percent",
+   "style": "% %",
+   "format": "text",
+   "content": "%a%%b%",
+   "variables": [
+    {
+     "name": "a",
+     "source": "server",
+     "kind": "text",
+     "fallback": "x"
+    },
+    {
+     "name": "b",
+     "source": "server",
+     "kind": "text",
+     "fallback": "y"
+    }
+   ],
+   "values": {
+    "a": "bad",
+    "b": ".com"
+   },
+   "filled": "xy"
   }
  ]
 }

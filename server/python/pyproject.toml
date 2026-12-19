@@ -40,6 +40,8 @@ fastapi = ["starlette>=0.37"]
 starlette = ["starlette>=0.37"]
 # message signing: Ed25519 and ECDSA P-256 from pyca/cryptography (OpenSSL); the signing core itself has no other dependency
 signing = ["cryptography>=42"]
+# the push connectors: cryptography signs for Google and Apple, h2 speaks HTTP/2 with Apple
+push = ["cryptography>=42", "h2>=4,<5"]
 
 [project.urls]
 Homepage = "https://clikgate.com/docs/sdks/python"
@@ -92,7 +94,7 @@ module = ["clikgate.flask", "tests.*", "views", "flask_app", "fastapi_app"]
 disallow_untyped_decorators = false
 
 [[tool.mypy.overrides]]
-module = ["django.*", "flask.*", "werkzeug.*", "starlette.*", "fastapi.*"]
+module = ["django.*", "flask.*", "werkzeug.*", "starlette.*", "fastapi.*", "h2.*"]
 ignore_missing_imports = true
 
 [tool.pytest.ini_options]

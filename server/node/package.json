@@ -75,6 +75,16 @@
         "default": "./dist/cjs/next.js"
       }
     },
+    "./connectors": {
+      "import": {
+        "types": "./dist/esm/connectors/index.d.ts",
+        "default": "./dist/esm/connectors/index.js"
+      },
+      "require": {
+        "types": "./dist/cjs/connectors/index.d.ts",
+        "default": "./dist/cjs/connectors/index.js"
+      }
+    },
     "./package.json": "./package.json"
   },
   "files": [
