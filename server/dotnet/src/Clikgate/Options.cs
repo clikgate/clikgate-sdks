@@ -41,7 +41,7 @@ public enum ClikgateLogLevel
     /// <summary>A failure that couldn't be thrown (background sends, <c>Goal()</c>).</summary>
     Error,
 
-    /// <summary>Information. The SDK logs one such line: the message signing start-up line (<c>signing_on</c>), with key IDs only.</summary>
+    /// <summary>Information: the message signing start-up line (<c>signing_on</c>), with key IDs only, and that the connection for messages your server sends is open (<c>messages_on</c>).</summary>
     Info,
 }
 
@@ -173,6 +173,10 @@ public sealed class ClikgateOptions
     /// </summary>
     /// <example><code>new ClikgateOptions { Signing = { Rules = "./clikgate-signing.yaml" } }</code></example>
     public Clikgate.Signing.SigningOptions Signing { get; set; } = new();
+
+    /// <summary>Messages your own server sends (<c>client.Messages</c>): how variables are written, time limits, how many at a time.</summary>
+    /// <example><code>new ClikgateOptions { Messages = { VariableStyle = VariableStyles.Percent, Concurrency = 10 } }</code></example>
+    public Clikgate.Messaging.MessagesOptions Messages { get; set; } = new();
 }
 
 internal sealed class SystemClock : IClikgateClock
@@ -200,7 +204,7 @@ internal sealed class TraceLogger : IClikgateLogger
         }
         else if (level == ClikgateLogLevel.Info)
         {
-            // Only the message signing start-up line: the proof that signing is on
+            // Only the start-up lines: the proof that message signing, or the connection for messages, is on
             Trace.TraceInformation("[clikgate] {0} ({1})", message, code);
         }
     }

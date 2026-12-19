@@ -81,6 +81,9 @@ public interface IClikgateClient : IAsyncDisposable, IDisposable
     /// <summary>Push sent by Clikgate: the app's push keys, the sending switch and test sends.</summary>
     Push Push { get; }
 
+    /// <summary>Messages your own server sends for a flow: your functions, the outgoing connection, the webhook route, opt-outs.</summary>
+    Clikgate.Messaging.Messages Messages { get; }
+
     /// <summary>Every API-key operation, generated from openapi.json ("advanced").</summary>
     Api.ApiClient Api { get; }
 
@@ -134,6 +137,7 @@ public sealed class ClikgateClient : IClikgateClient
     private readonly EventHandler? _exitHandler;
     private readonly string? _identitySecret;
     private readonly IReadOnlyDictionary<string, string>? _identitySecrets;
+    private int _closing;
     private int _closed;
 
     /// <summary>Creates a client from the environment (<c>CLIKGATE_API_KEY</c>, <c>CLIKGATE_BASE_URL</c>).</summary>
@@ -217,6 +221,8 @@ public sealed class ClikgateClient : IClikgateClient
             UserAgent.Current(),
             "clikgate-dotnet/" + SdkVersion.Value,
             async ct => (await forConfig.ConfigAsync(ct).ConfigureAwait(false))?.OrganizationId);
+        var signing = Signing;
+        Messages = new Clikgate.Messaging.Messages(options.Messages, requester, logger, Mode == "live", () => signing.IsOn ? Clikgate.Messaging.ContentRules.Of(signing.Signer.Rules) : null);
         _sendMode = options.SendMode;
         _identitySecret = options.IdentitySecret;
         _identitySecrets = options.IdentitySecrets is null ? null : new Dictionary<string, string>(options.IdentitySecrets, StringComparer.Ordinal);
@@ -249,9 +255,10 @@ public sealed class ClikgateClient : IClikgateClient
         {
             _exitHandler = (_, _) =>
             {
-                if (_sender.Busy)
+                Messages.Stop();
+                if (_sender.Busy || Messages.IsBusy)
                 {
-                    FlushAsync(ShutdownFlush).GetAwaiter().GetResult();
+                    DrainAndFlushAsync(ShutdownFlush).GetAwaiter().GetResult();
                 }
             };
             AppDomain.CurrentDomain.ProcessExit += _exitHandler;
@@ -326,6 +333,13 @@ public sealed class ClikgateClient : IClikgateClient
 
     /// <inheritdoc/>
     public Push Push { get; }
+
+    /// <summary>
+    /// Messages your own server sends: a flow's email, SMS or push step asks this server, your functions find the values
+    /// and the address and send. <c>OnSend()</c>, then <c>Connect()</c>.
+    /// </summary>
+    /// <example><code>clikgate.Messages.OnSend(MessageChannel.Sms, async (message, ct) => { await sms.SendAsync(message.ContactText!, message.Sms.Text, ct); return SendOutcome.Accepted(); });</code></example>
+    public Clikgate.Messaging.Messages Messages { get; }
 
     /// <inheritdoc/>
     public Api.ApiClient Api { get; }
@@ -526,22 +540,75 @@ public sealed class ClikgateClient : IClikgateClient
         }
     }
 
-    /// <summary>Flushes, then stops the worker and releases connections. Later <c>Goal()</c> calls go to <c>OnError</c> (<c>client_closed</c>).</summary>
+    /// <summary>
+    /// Waits for the messages in hand and sends everything queued, with one time limit for both: the goals your send
+    /// functions recorded on the way are sent too.
+    /// </summary>
+    private async Task<(bool Drained, bool Flushed)> DrainAndFlushAsync(TimeSpan timeout)
+    {
+        if (!Messages.IsBusy)
+        {
+            return (true, await FlushAsync(timeout).ConfigureAwait(false));
+        }
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        var queued = FlushAsync(timeout);
+        var drained = await Messages.DrainAsync(timeout).ConfigureAwait(false);
+        var flushed = await queued.ConfigureAwait(false);
+        if (_sender.Busy)
+        {
+            var left = timeout - clock.Elapsed;
+            flushed = left > TimeSpan.Zero && await FlushAsync(left).ConfigureAwait(false);
+        }
+        return (drained, flushed);
+    }
+
+    /// <summary>
+    /// Stops the outgoing connections, waits for the messages your server is sending, flushes, then stops the worker and
+    /// releases connections: at most <paramref name="timeout"/> (default 10 s) in all. Later <c>Goal()</c> calls go to
+    /// <c>OnError</c> (<c>client_closed</c>).
+    /// </summary>
     public async Task<bool> CloseAsync(TimeSpan? timeout = null)
     {
-        if (Interlocked.Exchange(ref _closed, 1) != 0)
+        var limit = timeout ?? TimeSpan.FromSeconds(10);
+        Messages.Stop();
+        if (Interlocked.Exchange(ref _closing, 1) != 0)
         {
-            return await FlushAsync(timeout).ConfigureAwait(false);
+            var (drainedToo, flushedToo) = await DrainAndFlushAsync(limit).ConfigureAwait(false);
+            return drainedToo && flushedToo;
         }
         if (_exitHandler is not null)
         {
             AppDomain.CurrentDomain.ProcessExit -= _exitHandler;
         }
+        var drained = true;
+        var left = limit;
+        if (Messages.IsBusy)
+        {
+            // A send function may still record goals: the client is closed once they are in
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            (drained, _) = await DrainAndFlushAsync(limit).ConfigureAwait(false);
+            left = limit - clock.Elapsed > TimeSpan.Zero ? limit - clock.Elapsed : TimeSpan.Zero;
+        }
+        Interlocked.Exchange(ref _closed, 1);
         await Signing.StopAsync().ConfigureAwait(false);
-        var done = await FlushAsync(timeout).ConfigureAwait(false);
+        var flushed = await FlushAsync(left).ConfigureAwait(false);
         _sender.Stop();
+        if (drained)
+        {
+            _ownHttp?.Dispose();
+        }
+        else
+        {
+            _ = DisposeLaterAsync();
+        }
+        return drained && flushed;
+    }
+
+    /// <summary>The answers about messages still being sent need the connection: it goes once the last one is out.</summary>
+    private async Task DisposeLaterAsync()
+    {
+        await Messages.DrainAsync(Timeout.InfiniteTimeSpan).ConfigureAwait(false);
         _ownHttp?.Dispose();
-        return done;
     }
 
     /// <inheritdoc/>

@@ -148,3 +148,13 @@ public class SignatureVerificationException(string message, string code) : Clikg
 /// are signed with your identity secret, which must stay on your server. <c>Code</c>: <c>server_only</c>.
 /// </summary>
 public class ClikgateServerOnlyException(string message) : ClikgateException(message, "server_only");
+
+/// <summary>
+/// <c>Messages.Fill()</c>: variables without a usable value and without a fallback. It holds their names only, never the
+/// content or a value. <c>Code</c>: <c>missing_variable</c>.
+/// </summary>
+public class MissingVariablesException(IReadOnlyList<string> names) : ClikgateException("No value and no fallback for " + string.Join(", ", names) + ".", "missing_variable")
+{
+    /// <summary>Every such name once, in order of first use.</summary>
+    public IReadOnlyList<string> Names { get; } = names;
+}
