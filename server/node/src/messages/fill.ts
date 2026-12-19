@@ -3,7 +3,7 @@
 import { MissingVariablesError, localError } from '../errors.js';
 import { MARKS as ACCENTS, inRanges } from '../signing/core/data.js';
 import { contactAllowances, contactDetails, fold, prepareText } from '../signing/core/text.js';
-import { readHtml } from './html.js';
+import { readHtml, type HtmlRest } from './html.js';
 import type { FillFormat, FillVariable, MessageValue, MessageValues, VariableStyle } from './types.js';
 
 const NAME = '[A-Za-z][A-Za-z0-9_]{0,39}';
@@ -126,6 +126,9 @@ function holdsLink(text: string): boolean {
   return cleaned !== text && hasWebAddress(cleaned);
 }
 
+/** A value that could end the comment it stands in, alone or with what is next to it: "-->", "--!>", "<!-->" or "<!--->". */
+const endsComment = (value: string): boolean => /^[-!]|--|-$/.test(written(value, 'text'));
+
 /** What stands for a variable: its value, else its fallback (`given` is then false), else null. */
 interface Resolved {
   text: string | null;
@@ -190,7 +193,7 @@ export class Filler {
 
   /**
    * The names whose values can't be used in this content: those that make a link, together or with the text next to them
-   * ("bad" and ".com" in `{{a}}{{b}}`), and in HTML those that don't stand in text or a quoted `alt` or `title`. Their
+   * ("bad" and ".com" in `{{a}}{{b}}`), and in HTML those that don't stand in text or a quoted `alt` or `title`, or could end a comment. Their
    * fallbacks take their place in all of it.
    */
   #refused(parts: readonly string[], format: FillFormat): Set<string> {
@@ -200,10 +203,12 @@ export class Filler {
     if (!names.some(isGiven)) return refused;
     let marked = parts.map((part, i) => (i % 2 === 0 ? part.replace(MARKS, '') : `${MARK}${part}${MARK}`)).join('');
     if (format === 'html') {
-      const elsewhere: string[] = [];
+      const rest: HtmlRest = { elsewhere: [], comments: [] };
       // `alt` and `title` come first and are left out: each value was judged by itself
-      marked = readHtml(marked, elsewhere).texts.at(-1) ?? '';
-      for (const text of elsewhere) for (const [, name] of text.matchAll(NAMES)) if (isGiven(name as string)) refused.add(name as string);
+      marked = readHtml(marked, rest).texts.at(-1) ?? '';
+      const namesIn = (texts: string[]): string[] => texts.flatMap((text) => Array.from(text.matchAll(NAMES), (match) => match[1] as string)).filter(isGiven);
+      for (const name of namesIn(rest.elsewhere)) refused.add(name);
+      for (const name of namesIn(rest.comments)) if (endsComment(this.#value(name).text ?? '')) refused.add(name);
     }
 
     const pieces = [...new Set(marked.match(PIECE) ?? [])].filter((piece) => piece.includes(MARK)).map((piece) => piece.split(MARK));
