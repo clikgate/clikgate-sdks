@@ -52,6 +52,8 @@ import java.util.function.Consumer;
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.DisabledOnOs;
+import org.junit.jupiter.api.condition.OS;
 
 /**
  * {@code clikgate.messages()} next to the conformance suite: the connection's pace and its places, closing, late
@@ -827,7 +829,9 @@ class MessagesTest {
     }
   }
 
+  /** On Windows a process can't be told to end: it is ended, and no shutdown hook runs. */
   @Test
+  @DisabledOnOs(OS.WINDOWS)
   void toldToEndAJvmAnswersTheMessageInHand() throws Exception {
     try (FakeMessagesServer server = FakeMessagesServer.offering("srq_a")) {
       Process process = jvm(Sending.class, server.baseUrl());
