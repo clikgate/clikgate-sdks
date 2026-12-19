@@ -699,6 +699,7 @@ ada, err := client.API.Analytics.AnalyticsSummary(ctx, &api.AnalyticsSummaryPara
 - A locked link fails with a `LinkLockedError` (`errors.Is(err, clikgate.ErrLinkLocked)`, and also `ErrConflict`).
 - `Links.Create` and `Links.Update` take `clikgate.Params` with the API's field names; in an update, a `nil` value is sent as JSON null and clears that field. `Link` has every field of the API's link, and `RawJSON()` keeps fields added later.
 - `Links.Archive(ctx, id)`, `Pause`, `Resume`, `Get` and `GetByReference(ctx, "order-1001")` return the link; `Links.QR(ctx, id, clikgate.QROptions{Format: "png"})` returns the image.
+- `Clicks.Get(ctx, clickID)` returns one click: the click's time, link, campaign, country and device type, and whether it looks like a bot.
 
 ## Referrals
 

@@ -348,6 +348,8 @@ ada = clikgate.api.analytics.analytics_summary(var_from="2026-10-01T00:00:00Z", 
 
 `links.create` and `links.update` also take a typed `LinkCreateParams` / `LinkUpdateParams` dict as the first argument (`clikgate.links.create({"destination_url": …})`). `links.archive(id)`, `links.pause(id)`, `links.resume(id)` and `links.get_by_reference("order-1001")` return the link.
 
+`clikgate.clicks.get(click_id)` returns one click: the click's time, link, campaign, country and device type, and whether it looks like a bot.
+
 A locked link raises `LinkLockedError`. `clikgate.api.<resource>.<operation>()` exposes every other API-key operation ("advanced"), generated from the OpenAPI document and sent through the same pipeline.
 
 ## Referrals

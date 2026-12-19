@@ -837,6 +837,7 @@ await foreach (var l in clikgate.Links.ListAsync(bySeller)) Console.WriteLine(l.
 
 - `LinkCreateParams` and `LinkUpdateParams` are records with a property per API field (a property set to null in `LinkUpdateParams` clears that field). The dictionary overloads still work.
 - `Links.PauseAsync(id)`, `ResumeAsync(id)`, `ArchiveAsync(id)` and `GetByReferenceAsync(externalReference)` return the `Link`, which has a property for every field.
+- `Clicks.GetAsync(clickId)` returns one click: the click's time, link, campaign, country and device type, and whether it looks like a bot.
 - A locked link throws `LinkLockedException`.
 - `clikgate.Api.<Resource>.<Operation>Async(…)` exposes every other API-key operation ("advanced"), generated from the OpenAPI document. It returns `JsonNode`, and is sent through the same pipeline.
 

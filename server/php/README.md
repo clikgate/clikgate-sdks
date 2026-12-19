@@ -295,6 +295,8 @@ $clikgate->links->resume($link->id);
 $clikgate->links->archive($link->id);
 ```
 
+`$clikgate->clicks->get($clickId)` returns one click: the click's time, link, campaign, country and device type, and whether it looks like a bot.
+
 Link methods return `Clikgate\Model\Link` (and `LinkUpdateResult`, `Page`) with every field of the API's link as a readonly property. They implement `ArrayAccess`, so code written for the array results keeps working (`$link['short_url']`, `$result['change_request']['id']`); `->toArray()` gives the wire JSON. A locked link throws `LinkLockedException`. `$clikgate->api-><resource>-><operation>()` exposes every other API-key operation ("advanced"), generated from the OpenAPI document and sent through the same pipeline.
 
 ## Referrals, privacy, people, installs and codes

@@ -510,6 +510,7 @@ const ada = await clikgate.api.analytics.analyticsSummary({ from: '2026-10-01T00
 - `links.create` and `links.update` take `LinkCreateParams` / `LinkUpdateParams` (the API's fields, typed); plain
   objects still work. `Link` has every field of the API's link.
 - `links.archive(id)`, `links.pause(id)`, `links.resume(id)` and `links.getByReference('order-1001')` return the link.
+- `clicks.get(clickId)` returns one click: the click's time, link, campaign, country and device type, and whether it looks like a bot.
 
 ## Referrals
 

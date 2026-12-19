@@ -850,6 +850,7 @@ for (Link l : clikgate.links().list(bySeller)) System.out.println(l.getMetadata(
 
 - `LinkCreateParams` and `LinkUpdateParams` have a method per API field (a field set to null in `LinkUpdateParams` is cleared). The `Map` overloads still work.
 - `links().pause(id)`, `resume(id)`, `archive(id)` and `getByReference(externalReference)` return the `Link`, which has a getter for every field.
+- `clicks().get(clickId)` returns one click: the click's time, link, campaign, country and device type, and whether it looks like a bot.
 - A locked link throws `LinkLockedException`.
 - `clikgate.api().<resource>().<operation>(…)` exposes every other API-key operation ("advanced"), generated from the OpenAPI document. It takes and returns Maps, and is sent through the same pipeline.
 
