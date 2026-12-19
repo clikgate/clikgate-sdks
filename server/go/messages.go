@@ -52,7 +52,7 @@ const (
 //	})
 //	m.OnContact(func(ctx context.Context, r clikgate.ContactRequest) (any, error) { return db.Email(ctx, r.CustomerID) })
 //	err := m.OnSend(clikgate.ChannelEmail, func(ctx context.Context, message *clikgate.Message) (clikgate.SendOutcome, error) {
-//		return clikgate.OutcomeAccepted(), mailer.Send(ctx, message.Contact.(string), message.Email)
+//		return clikgate.SendOutcome{}, mailer.Send(ctx, message.Contact.(string), message.Email)
 //	})
 //	if err == nil {
 //		err = m.Connect()
@@ -186,7 +186,7 @@ func (s *MessagesService) OnContact(fn ContactFunc) {
 // replaces the first.
 //
 //	err := client.Messages.OnSend(clikgate.ChannelSMS, func(ctx context.Context, m *clikgate.Message) (clikgate.SendOutcome, error) {
-//		return clikgate.OutcomeAccepted(), sms.Send(ctx, m.Contact.(string), m.SMS.Text)
+//		return clikgate.SendOutcome{}, sms.Send(ctx, m.Contact.(string), m.SMS.Text)
 //	})
 func (s *MessagesService) OnSend(channel MessageChannel, fn SendFunc) error {
 	if err := checkChannel(channel); err != nil {
@@ -296,18 +296,23 @@ func (s *MessagesService) busy() bool {
 	return counts.inHand > 0 || counts.hung > 0 || (loop != nil && loop.Busy())
 }
 
-// Declare tells Clikgate which variables this server fills, how they are written and which channels it sends. Connect
-// does it by itself; a server that only uses the webhook route calls it once per deployment.
+// Declare tells Clikgate which variables this server fills, how they are written and which channels it sends, and with
+// message signing on also the domains your signing settings allow in links. Connect does it by itself; a server that only uses the webhook route calls it once per deployment.
 //
 //	_, err := client.Messages.Declare(ctx)
 func (s *MessagesService) Declare(ctx context.Context, reqOpts ...RequestOption) (*SendServer, error) {
 	s.mu.Lock()
 	variables := s.variables
 	s.mu.Unlock()
-	answer, err := callModel[SendServer](ctx, s.c, &api.Call{Method: "POST", Path: sendRequestsPath + "server", Body: map[string]any{
+	body := map[string]any{
 		"protocol": sendmsg.Protocol, "worker_id": s.workerID, "sdk": map[string]string{"name": "go", "version": Version},
 		"variable_style": s.style, "channels": s.handler.channels(), "variables": variables,
-	}}, reqOpts)
+	}
+	// The hosts this server sends links to, so that Clikgate refuses others when the flow is published
+	if domains, linkDomains, ok := s.c.Signing.LinkRules(); ok {
+		body["link_rules"] = map[string]any{"domains": domains, "link_domains": linkDomains}
+	}
+	answer, err := callModel[SendServer](ctx, s.c, &api.Call{Method: "POST", Path: sendRequestsPath + "server", Body: body}, reqOpts)
 	if err != nil {
 		return nil, err
 	}
@@ -395,7 +400,7 @@ func (s *MessagesService) OptIn(ctx context.Context, customerID string, channel 
 }
 
 func (s *MessagesService) oneOptOut(ctx context.Context, item OptOutItem, name string, reqOpts []RequestOption) error {
-	wire, err := item.wire()
+	wire, err := item.wire(s.c.wireDateTime(""))
 	if err != nil {
 		return err
 	}
@@ -410,15 +415,16 @@ func (s *MessagesService) oneOptOut(ctx context.Context, item OptOutItem, name s
 	return &Error{Kind: KindInvalidRequest, Code: code, Message: "Clikgate refused the " + name + " (" + code + ")."}
 }
 
-// wire is the item as the API takes it.
-func (it OptOutItem) wire() (map[string]any, error) {
+// wire is the item as the API takes it. It always says when the person chose: a retry that arrives after a later
+// choice must not undo that one.
+func (it OptOutItem) wire(now string) (map[string]any, error) {
 	if err := requireID(it.CustomerID, "customer_id"); err != nil {
 		return nil, err
 	}
 	if err := checkChannel(it.Channel); err != nil {
 		return nil, err
 	}
-	out := map[string]any{"customer_id": it.CustomerID, "channel": string(it.Channel), "opted_out": it.OptedOut == nil || *it.OptedOut}
+	out := map[string]any{"customer_id": it.CustomerID, "channel": string(it.Channel), "opted_out": it.OptedOut == nil || *it.OptedOut, "at": now}
 	setString(out, "at", string(it.At))
 	return out, nil
 }
@@ -442,9 +448,10 @@ func (s *MessagesService) ReportOptOuts(ctx context.Context, items []OptOutItem,
 	if err := checkItems(len(items), "opt_outs"); err != nil {
 		return nil, err
 	}
+	now := s.c.wireDateTime("")
 	wire := make([]map[string]any, len(items))
 	for i, item := range items {
-		one, err := item.wire()
+		one, err := item.wire(now)
 		if err != nil {
 			return nil, withIndex(err, i)
 		}
@@ -517,26 +524,33 @@ func (s *MessagesService) Start(ctx context.Context, id, leaseID string, params 
 		}
 		attemptID = made
 	} else if !attemptPattern.MatchString(attemptID) {
-		return nil, localError("invalid_argument", "AttemptID must be 32 lower-case hex digits.", "attempt_id")
+		return nil, badAttemptID()
 	}
 	return callModel[SendRequestState](ctx, s.c, startCall(id, leaseID, attemptID), reqOpts)
 }
 
-// Result says what became of a message: the counterpart of Start.
+// Result says what became of a message: the counterpart of Start. Give it the AttemptID you gave Start.
 //
-//	_, err := client.Messages.Result(ctx, request.ID, leaseID, clikgate.OutcomeAccepted())
-func (s *MessagesService) Result(ctx context.Context, id, leaseID string, outcome SendOutcome, reqOpts ...RequestOption) (*SendRequestState, error) {
+//	_, err := client.Messages.Result(ctx, request.ID, leaseID, clikgate.OutcomeAccepted(), clikgate.ResultParams{AttemptID: attemptID})
+func (s *MessagesService) Result(ctx context.Context, id, leaseID string, outcome SendOutcome, params ResultParams, reqOpts ...RequestOption) (*SendRequestState, error) {
 	if err := requireID(id, "id"); err != nil {
 		return nil, err
 	}
 	if err := requireID(leaseID, "lease_id"); err != nil {
 		return nil, err
 	}
+	if params.AttemptID != "" && !attemptPattern.MatchString(params.AttemptID) {
+		return nil, badAttemptID()
+	}
 	wire, ok := outcome.wire()
 	if !ok {
 		return nil, localError("invalid_code", "The outcome's status or code isn't one Clikgate knows. Make it with OutcomeAccepted, OutcomeSkipped, OutcomeFailed or OutcomeRetry.", "code")
 	}
-	return callModel[SendRequestState](ctx, s.c, resultCall(id, leaseID, wire), reqOpts)
+	return callModel[SendRequestState](ctx, s.c, resultCall(id, leaseID, params.AttemptID, wire), reqOpts)
+}
+
+func badAttemptID() error {
+	return localError("invalid_argument", "AttemptID must be 32 lower-case hex digits.", "attempt_id")
 }
 
 // track counts a request as in hand until the returned function is called.

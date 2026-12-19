@@ -10,9 +10,9 @@ import (
 	"unicode/utf8"
 
 	"github.com/clikgate/clikgate-go/internal/sendmsg"
+	"github.com/clikgate/clikgate-go/internal/textrules"
 	"github.com/clikgate/clikgate-go/signing/internal/engine"
 	"github.com/clikgate/clikgate-go/signing/internal/sigcore"
-	"github.com/clikgate/clikgate-go/signing/internal/textrules"
 )
 
 // What Refused answers.
@@ -67,7 +67,7 @@ func Refused(rules *engine.Rules, content *sendmsg.Content) string {
 		}
 	}
 	if content.HTML != "" {
-		more, links := readHTML(marked(content.HTML))
+		more, links := sendmsg.ReadHTML(marked(content.HTML))
 		texts = append(texts, more...)
 		hrefs = links
 	}
@@ -133,7 +133,7 @@ func hostAllowed(rules *engine.Rules, host string) bool {
 }
 
 func hrefAllowed(rules *engine.Rules, href string) bool {
-	href = strings.Trim(href, blanks)
+	href = strings.Trim(href, sendmsg.Blanks)
 	if href == linkMark {
 		return true
 	}

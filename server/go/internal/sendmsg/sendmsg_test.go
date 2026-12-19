@@ -6,6 +6,7 @@ import (
 	"math/big"
 	"os"
 	"reflect"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -164,5 +165,56 @@ func TestLongContent(t *testing.T) {
 	filler.Fill(strings.Repeat("{{a}}", 20_000), FormatHTML)
 	if took := time.Since(start); took > 20*time.Second {
 		t.Errorf("it took %v", took)
+	}
+}
+
+// Each refused value can make the next one a link, so a content can be written to need many readings. After 20 of them
+// every value in it counts as missing.
+func TestAContentIsReadTwentyTimesAtMost(t *testing.T) {
+	chain := func(length int) (string, []Variable, map[string]any) {
+		// Piece i is a link once a(i+1) shows its fallback ".com", and the pieces come in the order that needs a pass each
+		variables, values, pieces := []Variable{}, map[string]any{}, make([]string, length)
+		for i := 0; i < length; i++ {
+			name, fallback := "a"+strconv.Itoa(i), ".com"
+			variables = append(variables, Variable{Name: name, Source: SourceServer, Kind: KindText, Fallback: &fallback})
+			values[name] = "bad"
+			if i == 0 {
+				pieces[length-1] = "{{a0}}.com"
+			} else {
+				pieces[length-1-i] = "{{" + name + "}}{{a" + strconv.Itoa(i-1) + "}}"
+			}
+		}
+		alone := "x"
+		variables = append(variables, Variable{Name: "alone", Source: SourceServer, Kind: KindText, Fallback: &alone})
+		values["alone"] = "Ada"
+		return strings.Join(pieces, " ") + " {{alone}}", variables, values
+	}
+	for length, want := range map[int]string{5: "Ada", 19: "Ada", 20: "x", 60: "x"} {
+		content, variables, values := chain(length)
+		got := NewFiller(variables, values, DefaultStyle).Fill(content, FormatText)
+		if !strings.HasSuffix(got, " "+want) || strings.Contains(got, "bad") {
+			t.Errorf("%d: %q", length, got)
+		}
+	}
+}
+
+// Together with the text next to them, and in one content only.
+func TestValuesThatMakeALinkTogether(t *testing.T) {
+	fallback := "there"
+	variables := []Variable{{Name: "a", Source: SourceServer, Kind: KindText, Fallback: &fallback}, {Name: "b", Source: SourceServer, Kind: KindText}}
+	filler := NewFiller(variables, map[string]any{"a": "bad", "b": ".com"}, DefaultStyle)
+	for _, test := range []struct{ content, format, want string }{
+		{"{{a}} {{b}}", FormatText, "bad .com"}, {"{{a}}.com, {{a}}", FormatText, "there.com, there"}, {"{{a}}", FormatLine, "bad"},
+		{"{{a}}\x01.com", FormatText, "there\x01.com"}, {"{{a}}\xff.com", FormatText, "bad\xff.com"}, {"<b>{{a}}</b>.com", FormatHTML, "<b>there</b>.com"},
+	} {
+		if got := filler.Fill(test.content, test.format); got != test.want {
+			t.Errorf("%q: %q, want %q", test.content, got, test.want)
+		}
+	}
+	if len(filler.Missing()) != 0 {
+		t.Errorf("missing %v", filler.Missing())
+	}
+	if filler.Fill("{{a}}{{b}}", FormatText); !reflect.DeepEqual(filler.Missing(), []string{"b"}) {
+		t.Errorf("missing %v", filler.Missing())
 	}
 }

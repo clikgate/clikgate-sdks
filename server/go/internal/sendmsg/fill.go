@@ -11,6 +11,8 @@ import (
 	"strconv"
 	"strings"
 	"unicode/utf8"
+
+	"github.com/clikgate/clikgate-go/internal/textrules"
 )
 
 // The kinds and sources of a variable.
@@ -37,6 +39,10 @@ const (
 	maxLink     = 2048
 	// maxNumberBits is more than any number of maxText digits has: a longer one is never written out
 	maxNumberBits = 3400
+	// maxPasses is how often a content is read for links that values make. One that needs more is written to need them
+	maxPasses = 20
+	// mark stands around a variable's name while a content is judged; the content is rid of it first
+	mark = "\x01"
 	// ends are what is trimmed from the ends of a value
 	ends = " \t\r\n"
 )
@@ -166,14 +172,17 @@ func Written(value, format string) string {
 	return out.String()
 }
 
-// holdsLink reports whether a text value brings a web address with it: as it is, or once what Written takes out of it
-// is gone ("www", a direction mark, ".").
+// holdsLink reports whether a text brings a web address with it: as it is, or once what Written takes out of it is gone
+// ("www", a direction mark, "."). A mail or phone program also makes a link of a bare "bad.com".
 func holdsLink(value string) bool {
-	if linkText.MatchString(value) {
+	if linkText.MatchString(value) || textrules.HasWebAddress(value) {
 		return true
 	}
 	bare := without(value, func(r rune) bool { return isDirection(r) || isControl(r) })
-	return len(bare) != len(value) && linkText.MatchString(bare)
+	if len(bare) == len(value) {
+		return false
+	}
+	return linkText.MatchString(bare) || textrules.HasWebAddress(Written(value, FormatText))
 }
 
 // plain is the text of a value: a text as it is, or a whole number in digits. A text of a type of its own
@@ -242,14 +251,26 @@ func usable(value any, kind string) (string, bool) {
 	return text, true
 }
 
+// resolved is what stands for a variable: its value (given), else its fallback, else nil.
+type resolved struct {
+	text  *string
+	given bool
+}
+
+// writtenAs is a variable in a format, with its fallback in place of a refused value.
+type writtenAs struct {
+	name, format string
+	refused      bool
+}
+
 // Filler is one set of variables and values, for one or several contents. Each value is read and judged once.
 type Filler struct {
 	style     string
 	variables map[string]Variable
 	order     []string
 	values    map[string]any
-	resolved  map[string]*string
-	written   map[[2]string]string // by name and format: a name can stand in a content many times
+	resolved  map[string]resolved
+	written   map[writtenAs]string // a name can stand in a content many times
 	missing   []string
 	noted     map[string]bool
 }
@@ -258,7 +279,7 @@ type Filler struct {
 //
 //	filler := NewFiller(variables, map[string]any{"first_name": "Ada"}, DefaultStyle)
 func NewFiller(variables []Variable, values map[string]any, style string) *Filler {
-	f := &Filler{style: style, variables: map[string]Variable{}, values: values, resolved: map[string]*string{}, written: map[[2]string]string{}, noted: map[string]bool{}}
+	f := &Filler{style: style, variables: map[string]Variable{}, values: values, resolved: map[string]resolved{}, written: map[writtenAs]string{}, noted: map[string]bool{}}
 	for _, item := range variables {
 		if _, known := f.variables[item.Name]; !known {
 			f.order = append(f.order, item.Name)
@@ -268,8 +289,16 @@ func NewFiller(variables []Variable, values map[string]any, style string) *Fille
 	return f
 }
 
-// value is the value or fallback of a variable, nil when there is neither.
-func (f *Filler) value(name string) *string {
+// fallback is the fallback of a variable. A link has none.
+func (f *Filler) fallback(name string) *string {
+	if variable := f.variables[name]; variable.Kind != KindLink {
+		return variable.Fallback
+	}
+	return nil
+}
+
+// value is the value of a variable, else its fallback.
+func (f *Filler) value(name string) resolved {
 	if known, ok := f.resolved[name]; ok {
 		return known
 	}
@@ -278,47 +307,172 @@ func (f *Filler) value(name string) *string {
 	if variable.Source == SourceServer {
 		given = f.values[name]
 	}
-	var value *string
+	out := resolved{text: f.fallback(name)}
 	if text, ok := usable(given, variable.Kind); ok {
-		value = &text
-	} else if variable.Kind != KindLink {
-		value = variable.Fallback
+		out = resolved{text: &text, given: true}
 	}
-	f.resolved[name] = value
-	return value
+	f.resolved[name] = out
+	return out
+}
+
+// text is what stands for a variable in a format; false when it has neither a value nor a fallback.
+func (f *Filler) text(as writtenAs) (string, bool) {
+	if text, known := f.written[as]; known {
+		return text, true
+	}
+	value := f.value(as.name).text
+	if as.refused {
+		value = f.fallback(as.name)
+	}
+	if value == nil {
+		return "", false
+	}
+	text := Written(*value, as.format)
+	f.written[as] = text
+	return text, true
+}
+
+// put is one variable as it stands in a format. What is missing is noted, and left empty.
+func (f *Filler) put(as writtenAs) string {
+	text, ok := f.text(as)
+	if !ok && !f.noted[as.name] {
+		f.noted[as.name] = true
+		f.missing = append(f.missing, as.name)
+	}
+	return text
 }
 
 // One is one variable as it stands in a format. What is missing is noted, and left empty.
 //
 //	filler.One("first_name", FormatLine) // "Ada"
-func (f *Filler) One(name, format string) string {
-	value := f.value(name)
-	if value == nil {
-		if !f.noted[name] {
-			f.noted[name] = true
-			f.missing = append(f.missing, name)
-		}
-		return ""
-	}
-	key := [2]string{name, format}
-	text, known := f.written[key]
-	if !known {
-		text = Written(*value, format)
-		f.written[key] = text
-	}
-	return text
-}
+func (f *Filler) One(name, format string) string { return f.put(writtenAs{name: name, format: format}) }
 
 // Fill is a content with its variables filled. A name that isn't one of the variables stays as it is written.
 //
 //	filler.Fill("Hi {{first_name}}", FormatText) // "Hi Ada"
 func (f *Filler) Fill(content, format string) string {
+	refused := f.madeLinks(content, format)
 	return Replace(content, f.style, func(name string) (string, bool) {
 		if _, known := f.variables[name]; !known {
 			return "", false
 		}
-		return f.One(name, format), true
+		return f.put(writtenAs{name, format, refused[name]}), true
 	})
+}
+
+// piece is what a reader sees between two spaces: texts and names by turns, the names at the odd places.
+type piece struct {
+	parts []string
+	// due: it is read, or read again because a value in it changed
+	due bool
+}
+
+// madeLinks are the names whose values make a link in this content, together or with the text next to them: "bad" and
+// ".com" in {{a}}{{b}}. Their fallbacks take their place in all of it.
+func (f *Filler) madeLinks(content, format string) map[string]bool {
+	refused := map[string]bool{}
+	isGiven := func(name string) bool {
+		return !refused[name] && f.variables[name].Kind == KindText && f.value(name).given
+	}
+	given := []string{}
+	marked := Replace(strings.ReplaceAll(content, mark, ""), f.style, func(name string) (string, bool) {
+		if _, known := f.variables[name]; !known {
+			return "", false
+		}
+		if isGiven(name) {
+			given = append(given, name)
+		}
+		return mark + name + mark, true
+	})
+	if len(given) == 0 {
+		return refused
+	}
+	if format == FormatHTML {
+		// The text between the tags. alt and title hold one value each or words of the team: each value was judged by itself
+		texts, _ := ReadHTML(marked)
+		marked = texts[len(texts)-1]
+	}
+	// The rules read text only; what isn't UTF-8 is judged as the character that stands for it
+	pieces, holding := piecesOf(strings.ToValidUTF8(marked, "\ufffd"))
+	// In order, then again from the first one, until nothing changes
+	for pass, changed := 1, true; changed; pass++ {
+		if pass > maxPasses {
+			for _, name := range given {
+				refused[name] = true
+			}
+			break
+		}
+		changed = false
+		for _, p := range pieces {
+			if !p.due {
+				continue
+			}
+			p.due = false
+			values := p.names(isGiven)
+			if len(values) == 0 || !holdsLink(f.shown(p, refused)) {
+				continue
+			}
+			for _, name := range values {
+				refused[name] = true
+				for _, place := range holding[name] {
+					place.due = true
+				}
+			}
+			changed = true
+		}
+	}
+	return refused
+}
+
+// piecesOf cuts a marked content at its spaces: the pieces with a variable, each once, and those that hold each name.
+func piecesOf(marked string) ([]*piece, map[string][]*piece) {
+	var pieces []*piece
+	holding := map[string][]*piece{}
+	seen := map[string]bool{}
+	for _, text := range strings.FieldsFunc(marked, func(r rune) bool { return strings.ContainsRune(" \t\r\n\u00a0\u2028\u2029", r) }) {
+		if seen[text] || !strings.Contains(text, mark) {
+			continue
+		}
+		seen[text] = true
+		p := &piece{parts: strings.Split(text, mark), due: true}
+		pieces = append(pieces, p)
+		for _, name := range p.names(func(string) bool { return true }) {
+			holding[name] = append(holding[name], p)
+		}
+	}
+	return pieces, holding
+}
+
+// names are the piece's names that pick takes, each once.
+func (p *piece) names(pick func(string) bool) []string {
+	var out []string
+	seen := map[string]bool{}
+	for i := 1; i < len(p.parts); i += 2 {
+		if name := p.parts[i]; !seen[name] && pick(name) {
+			seen[name] = true
+			out = append(out, name)
+		}
+	}
+	return out
+}
+
+// shown is a piece as a reader sees it once it is filled.
+func (f *Filler) shown(p *piece, refused map[string]bool) string {
+	var out strings.Builder
+	for i, part := range p.parts {
+		if i%2 == 0 {
+			out.WriteString(part)
+			continue
+		}
+		if f.variables[part].Kind == KindLink {
+			out.WriteString("https://")
+			continue
+		}
+		text, _ := f.text(writtenAs{part, FormatText, refused[part]})
+		out.WriteString(text)
+	}
+	// A fallback can hold bytes that aren't UTF-8
+	return strings.ToValidUTF8(out.String(), "\ufffd")
 }
 
 // All is every variable by name, each as one line.

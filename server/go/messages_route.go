@@ -210,7 +210,7 @@ func (s *MessagesService) answerEvent(ctx context.Context, body []byte) Messages
 	}
 	if s.c.clock.Now().Sub(started) > lateAnswer {
 		// Clikgate may have stopped waiting: a message that was sent is recorded all the same
-		s.handler.result(ctx, sendmsg.RequestID(request), leaseID, handled.outcome)
+		s.handler.result(ctx, sendmsg.RequestID(request), leaseID, handled)
 	}
 	return jsonAnswer(200, handled.outcome)
 }

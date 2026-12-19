@@ -189,7 +189,7 @@ type FillOptions struct {
 
 // OptOutParams are the optional fields of OptOut and OptIn.
 type OptOutParams struct {
-	// At is when the person chose: clikgate.Time(t) or RFC 3339 text. "": when Clikgate gets it.
+	// At is when the person chose: clikgate.Time(t) or RFC 3339 text. "": now.
 	At DateTime
 }
 
@@ -201,7 +201,7 @@ type OptOutItem struct {
 	Channel MessageChannel
 	// OptedOut is whether the customer opted out: nil is true; clikgate.Bool(false) is an opt-in.
 	OptedOut *bool
-	// At is when the person chose: clikgate.Time(t) or RFC 3339 text. "": when Clikgate gets it.
+	// At is when the person chose: clikgate.Time(t) or RFC 3339 text. "": now.
 	At DateTime
 }
 
@@ -341,6 +341,12 @@ func (m SendRequestState) MarshalJSON() ([]byte, error) {
 type StartParams struct {
 	// AttemptID names this attempt: 32 lower-case hex digits you made at random. "": a fresh one. Give two calls
 	// the same one only to ask again after an answer that never came.
+	AttemptID string
+}
+
+// ResultParams are the optional fields of Result.
+type ResultParams struct {
+	// AttemptID is the one Start was called with. "": none is sent.
 	AttemptID string
 }
 

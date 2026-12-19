@@ -18,9 +18,9 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/clikgate/clikgate-go/internal/textrules"
 	"github.com/clikgate/clikgate-go/signing/internal/engine"
 	"github.com/clikgate/clikgate-go/signing/internal/sigcore"
-	"github.com/clikgate/clikgate-go/signing/internal/textrules"
 )
 
 // escape writes a text for HTML: the five characters markup could read are written as entities.

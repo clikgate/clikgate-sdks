@@ -34,7 +34,7 @@ version are in `go.mod`. This module is `github.com/clikgate/clikgate-go` and ne
 | `api/` | `api` | The generated layer: one method for every API operation, made from Clikgate's OpenAPI document (`client.API`). Also the `Call` and `Requester` types that every request uses. |
 | `signing/` | `signing` | Message signing as the application sees it: `client.Signing`, its options, the signing route and the review page. |
 | `signing/internal/sigcore` | `sigcore` | The core of signing: canonical JSON, keys, signatures, the documents that get signed. No network, no settings. |
-| `signing/internal/textrules` | `textrules` | The text and address rules a message is checked against (blocked words, contact details, requests for secrets, addresses). |
+| `internal/textrules` | `textrules` | The text and address rules a message is checked against (blocked words, contact details, requests for secrets, addresses). |
 | `signing/internal/engine` | `engine` | The decision-maker: the settings file, every check, approval, and the `Signer`. |
 | `signing/internal/vault` | `vault` | Signing with keys that stay inside Google Cloud KMS, AWS KMS or Azure Key Vault. |
 | `signing/internal/transport` | `transport` | How signing requests arrive and answers leave: the outgoing connection, the signing route, the review page. |
@@ -1404,15 +1404,15 @@ The parts of key vault support that need no network: reading `gcp-kms://`, `aws-
 `azure-kv://` references, reading a public key in SubjectPublicKeyInfo form, and `NewVaultSigningKey`, which turns
 a vault's sign call into a `SigningKey`.
 
-## `signing/internal/textrules`
+## `internal/textrules`
 
 The text and address rules: what makes a message refused. Every file names the part of the reference it ports.
 
-### `signing/internal/textrules/doc.go`
+### `internal/textrules/doc.go`
 
 The package map.
 
-### `signing/internal/textrules/data.go`
+### `internal/textrules/data.go`
 
 The fixed tables (scripts, marks, word lists, top-level domains, …). They are read from `data.json`
 and `fold.json`, copies of the vector files built into the program with **`//go:embed`**:
@@ -1426,56 +1426,56 @@ The `//go:embed` line tells the compiler to put the file's bytes into the variab
 inside it, and no file needs to be found at run time. A test fails if a copy differs from the vector file by one
 byte, so the tables can only change together with the vectors.
 
-### `signing/internal/textrules/bytes.go`
+### `internal/textrules/bytes.go`
 
 ASCII lowercase, trimming spaces and tabs, counting code points, spelt out so they never depend on
 Go's idea of Unicode.
 
-### `signing/internal/textrules/fold.go`
+### `internal/textrules/fold.go`
 
 Folding a text for matching (invisible characters dropped, look-alikes read as the Latin letter or
 digit they stand for, lowercased, the digits of every script turned into 0 to 9), setting glued words apart at
 their capitals, and a text's direction.
 
-### `signing/internal/textrules/display.go`
+### `internal/textrules/display.go`
 
 The order in which a screen shows a text with right-to-left characters, so every rule reads the
 text the way a reader's eye meets it.
 
-### `signing/internal/textrules/words.go`
+### `internal/textrules/words.go`
 
 How a folded text is cut into words, the "readings" of one text, and how word list entries are
 prepared and matched. Uses a generic index type with a constraint (`index[T listItem]`): `T` may be any type
 that has the methods `listItem` asks for.
 
-### `signing/internal/textrules/blocked.go`
+### `internal/textrules/blocked.go`
 
 Blocked words and the allowed phrases that excuse them.
 
-### `signing/internal/textrules/requests.go`
+### `internal/textrules/requests.go`
 
 Requests for secrets ("send us your PIN"), unless negated, reported, or inside an allowed phrase.
 
-### `signing/internal/textrules/contacts.go`
+### `internal/textrules/contacts.go`
 
 Phone and account numbers, email and web addresses, social media names written in a text, while
 telling dates, times and amounts apart from phone numbers.
 
-### `signing/internal/textrules/placeholders.go`
+### `internal/textrules/placeholders.go`
 
 Placeholders (`{name}`) and the value word lists.
 
-### `signing/internal/textrules/values.go`
+### `internal/textrules/values.go`
 
 Whether an app may put a value it got at delivery into a signed text.
 
-### `signing/internal/textrules/address.go`
+### `internal/textrules/address.go`
 
 One strict reader for web addresses, app paths and app links, and domain patterns. Only a narrow,
 unambiguous form is accepted; anything else is refused, never repaired. Results use a small generic type
 `Read[T]` (`OK`, `Value`, `Problem`).
 
-### `signing/internal/textrules/reasons.go`
+### `internal/textrules/reasons.go`
 
 Why a request isn't signed: each reason has a fixed code and one plain sentence. The sentences are
 part of the contract and the vectors check them word for word.

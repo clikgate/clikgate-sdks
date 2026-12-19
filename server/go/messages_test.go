@@ -11,6 +11,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"reflect"
 	"runtime"
 	"strconv"
@@ -265,7 +266,7 @@ func TestHowASendFunctionEnds(t *testing.T) {
 	}{
 		"nothing":             {func(context.Context, *Message) (SendOutcome, error) { return SendOutcome{}, nil }, "accepted", ""},
 		"an error":            {func(context.Context, *Message) (SendOutcome, error) { return SendOutcome{}, boom }, "failed internal", "messages_send_failed"},
-		"accepted + an error": {func(context.Context, *Message) (SendOutcome, error) { return OutcomeAccepted(), boom }, "failed internal", "messages_send_failed"},
+		"accepted + an error": {func(context.Context, *Message) (SendOutcome, error) { return OutcomeAccepted(), boom }, "accepted", "messages_send_failed"},
 		"retry + an error":    {func(context.Context, *Message) (SendOutcome, error) { return OutcomeRetry(OutcomeRateLimited, 0), boom }, "retry rate_limited", "messages_send_failed"},
 		"failed + an error": {func(context.Context, *Message) (SendOutcome, error) {
 			return OutcomeFailed(OutcomeProviderRejected), boom
@@ -795,7 +796,7 @@ func TestMessagesOptionsAndArgumentsAreChecked(t *testing.T) {
 		t.Errorf("Connect without a sender: %v", err)
 	}
 	_, badAttempt := client.Messages.Start(ctx, "srq_1", "l", StartParams{AttemptID: strings.Repeat("A", 32)})
-	_, badOutcome := client.Messages.Result(ctx, "srq_1", "l", SendOutcome{})
+	_, badOutcome := client.Messages.Result(ctx, "srq_1", "l", SendOutcome{}, ResultParams{})
 	_, badItem := client.Messages.ReportOptOuts(ctx, []OptOutItem{{CustomerID: "user_8841", Channel: ChannelSMS}, {CustomerID: "user_8841", Channel: "fax"}})
 	_, badFormat := client.Messages.Fill("x", nil, FillOptions{})
 	_, badKind := client.Messages.Fill("x", nil, FillOptions{Format: FormatText, Variables: []FillVariable{{Name: "a", Kind: "url"}}})
@@ -830,7 +831,7 @@ func TestFillEscapesSafeTypesAndNamesWhatIsMissing(t *testing.T) {
 	if got, err := client.Messages.Fill("{name}{other}", map[string]any{"name": template.HTML("<i>")}, FillOptions{Format: FormatHTML}); err != nil || got != "&lt;i&gt;{other}" {
 		t.Errorf("%q %v", got, err)
 	}
-	_, err := client.Messages.Fill("{city}{unsubscribe_url}{name}{city}", map[string]any{"name": "Ada Lovelace", "unsubscribe_url": "http://plain.example"}, FillOptions{Format: FormatText})
+	_, err := client.Messages.Fill("{city} {unsubscribe_url} {name} {city}", map[string]any{"name": "Ada Lovelace", "unsubscribe_url": "http://plain.example"}, FillOptions{Format: FormatText})
 	var e *Error
 	if !errors.Is(err, ErrMissingVariables) || !errors.As(err, &e) || !reflect.DeepEqual(e.Names, []string{"city", "unsubscribe_url"}) || strings.Contains(e.Error(), "plain") {
 		t.Errorf("%v", err)
@@ -875,5 +876,62 @@ func TestTheWireFormOfAnOutcome(t *testing.T) {
 		if data, _ := json.Marshal(wire); !ok || string(data) != test.want {
 			t.Errorf("%s, want %s", data, test.want)
 		}
+	}
+}
+
+// The link rules of each case go out with the declaration, or none.
+func TestTheDeclarationHasTheDomainsOfTheSigningSettings(t *testing.T) {
+	data, err := os.ReadFile("../conformance/vectors/message-link-rules-cases.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var file struct {
+		Cases []struct {
+			ID        string         `json:"id"`
+			Settings  map[string]any `json:"settings"`
+			LinkRules any            `json:"link_rules"`
+		} `json:"cases"`
+	}
+	if err := json.Unmarshal(data, &file); err != nil || len(file.Cases) < 8 {
+		t.Fatalf("%d cases, %v", len(file.Cases), err)
+	}
+	for _, item := range file.Cases {
+		t.Run(item.ID, func(t *testing.T) {
+			options := signing.Options{}
+			if item.Settings != nil {
+				options = signing.Options{TestKey: signing.SecretText(signingTestKey(t)), RulesSettings: item.Settings}
+				if item.Settings["mode"] == "approval" {
+					options.Approve = func(context.Context, signing.ApprovalView) (signing.ApprovalAnswer, error) {
+						return signing.ApprovalAnswer{}, nil
+					}
+				}
+			}
+			client, hub, _ := messagesClient(t, MessagesOptions{}, WithSigning(options))
+			if _, err := client.Messages.Declare(context.Background()); err != nil {
+				t.Fatal(err)
+			}
+			got, given := hub.seen("server")[0].body["link_rules"]
+			if !reflect.DeepEqual(got, item.LinkRules) || given != (item.LinkRules != nil) {
+				t.Errorf("got %v, want %v", got, item.LinkRules)
+			}
+		})
+	}
+}
+
+// The same attempt starts a message and answers for it; what never started has none.
+func TestTheResultNamesTheAttemptThatStarted(t *testing.T) {
+	client, hub, _ := messagesClient(t, MessagesOptions{})
+	onEmail(t, client, accept)
+	connect(t, client)
+	hub.queue <- leasedEmail("srq_1")
+	hub.result(t, "srq_1")
+	hub.queue <- strings.Replace(leasedEmail("srq_2"), `"livemode":false`, `"livemode":true`, 1)
+	hub.result(t, "srq_2")
+	start, results := hub.seen("start")[0].body, hub.seen("result")
+	if len(results) != 2 || orBlank(start["attempt_id"]) == "" || results[0].body["attempt_id"] != start["attempt_id"] {
+		t.Error("the result has another attempt than the start")
+	}
+	if _, given := results[1].body["attempt_id"]; given {
+		t.Error("a message that never started has an attempt")
 	}
 }

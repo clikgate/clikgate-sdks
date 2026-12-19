@@ -253,6 +253,26 @@ func ContactDetails(text *PreparedText, allow *ContactAllowances) []ContactFindi
 	return found
 }
 
+// HasWebAddress reports whether a text holds a web address, with nothing allowed. Only the text as it stands is read,
+// not the orders a screen shows a right-to-left text in (server SPEC 40.4).
+//
+//	HasWebAddress("bad。com") // true
+func HasWebAddress(value string) bool {
+	ascii, dot := true, false
+	for i := 0; i < len(value); i++ {
+		ascii = ascii && value[i] < 0x80
+		dot = dot || value[i] == '.'
+	}
+	if ascii && !dot {
+		return false
+	}
+	found := false
+	contactsIn(Fold(value), nothingAllowed, func(kind ContactKind, _ string) { found = found || kind == ContactWebAddress })
+	return found
+}
+
+var nothingAllowed = NewContactAllowances(nil, nil)
+
 // placeholderDigits is a placeholder in a number: one past its end, and the digits its value can bring.
 type placeholderDigits struct {
 	end    int

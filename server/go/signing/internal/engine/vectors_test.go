@@ -19,8 +19,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/clikgate/clikgate-go/internal/textrules"
 	"github.com/clikgate/clikgate-go/signing/internal/sigcore"
-	"github.com/clikgate/clikgate-go/signing/internal/textrules"
 )
 
 // vectorDir is where the vector files are, from this package's directory (server/go/signing/internal/engine).

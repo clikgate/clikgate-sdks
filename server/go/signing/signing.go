@@ -18,6 +18,7 @@ import (
 	"github.com/clikgate/clikgate-go/internal/lease"
 	"github.com/clikgate/clikgate-go/internal/secret"
 	"github.com/clikgate/clikgate-go/internal/sendmsg"
+	"github.com/clikgate/clikgate-go/internal/textrules"
 	"github.com/clikgate/clikgate-go/signing/internal/engine"
 	"github.com/clikgate/clikgate-go/signing/internal/msgrules"
 	"github.com/clikgate/clikgate-go/signing/internal/sigcore"
@@ -332,6 +333,33 @@ func (s *Signing) RefusedContent(content *sendmsg.Content) string {
 		return ""
 	}
 	return msgrules.Refused(s.signer.Rules(), content)
+}
+
+// maxLinkRules is how many of each list of domains a server declares.
+const maxLinkRules = 200
+
+// LinkRules gives the domains your settings allow in the links of a message (web.domains and web.link_domains, as they
+// are written there, the first 200 of each), or false when the rules don't apply to messages: signing is off, or its
+// mode is automatic. The client declares them to Clikgate, so that a flow with another link isn't published.
+//
+//	domains, linkDomains, ok := client.Signing.LinkRules()
+func (s *Signing) LinkRules() (domains, linkDomains []string, ok bool) {
+	if !s.on || s.signer.Rules().Mode == engine.ModeAutomatic {
+		return nil, nil, false
+	}
+	written := func(items []textrules.DomainPattern) []string {
+		out := []string{}
+		for _, item := range items[:min(len(items), maxLinkRules)] {
+			if item.Subdomains {
+				out = append(out, "*."+item.Host)
+			} else {
+				out = append(out, item.Host)
+			}
+		}
+		return out
+	}
+	web := s.signer.Rules().Web
+	return written(web.Domains), written(web.LinkDomains), true
 }
 
 // Handler is the signing route, for backends that can't keep a connection open (serverless). Clikgate posts each

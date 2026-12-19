@@ -84,7 +84,7 @@ func (r *caseRun) messagesStep(ctx context.Context, call string, a map[string]an
 	case "messages.start":
 		result, err = model(m.Start(ctx, str(a, "id"), str(a, "lease_id"), clikgate.StartParams{AttemptID: str(a, "attempt_id")}, ro...))
 	case "messages.result":
-		result, err = model(m.Result(ctx, str(a, "id"), str(a, "lease_id"), outcomeArg(a), ro...))
+		result, err = model(m.Result(ctx, str(a, "id"), str(a, "lease_id"), outcomeArg(a), clikgate.ResultParams{AttemptID: str(a, "attempt_id")}, ro...))
 	case "messages.poll":
 		var app *messagesApp
 		if app, err = r.registerApp(a); err == nil {

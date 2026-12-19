@@ -13,8 +13,8 @@ import (
 	"math"
 	"strconv"
 
+	"github.com/clikgate/clikgate-go/internal/textrules"
 	"github.com/clikgate/clikgate-go/signing/internal/sigcore"
-	"github.com/clikgate/clikgate-go/signing/internal/textrules"
 )
 
 // MaxSignatures is the most signatures of a message or a notice that are looked at.

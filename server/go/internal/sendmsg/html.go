@@ -1,4 +1,4 @@
-package msgrules
+package sendmsg
 
 // Reading an HTML document the way a browser splits it into tags and text: its texts, and where its links lead. It
 // is not a sanitiser. Markup that is never closed is read once, not again from every place it starts at.
@@ -7,12 +7,10 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
-
-	"github.com/clikgate/clikgate-go/signing/internal/sigcore"
 )
 
-// blanks are the characters that separate the parts of a tag.
-const blanks = " \t\n\f\r"
+// Blanks are the characters that separate the parts of a tag.
+const Blanks = " \t\n\f\r"
 
 var (
 	reference = regexp.MustCompile(`&(?:#([0-9]{1,8});?|#[xX]([0-9A-Fa-f]{1,7});?|(amp|lt|gt|quot|apos|nbsp|shy|zwnj|zwj);)`)
@@ -60,6 +58,19 @@ func readReferences(text string) string {
 	return out.String()
 }
 
+// ASCIILower is a text with A to Z in lower case, and every other character as it is.
+//
+//	ASCIILower("HREF") // "href"
+func ASCIILower(text string) string {
+	out := []byte(text)
+	for i, c := range out {
+		if c >= 'A' && c <= 'Z' {
+			out[i] = c + ('a' - 'A')
+		}
+	}
+	return string(out)
+}
+
 func isLetterAt(text string, at int) bool {
 	return at < len(text) && (text[at] >= 'a' && text[at] <= 'z' || text[at] >= 'A' && text[at] <= 'Z')
 }
@@ -88,23 +99,23 @@ func past(text string, at int, skip string) int {
 func readAttributes(html string, at int, each func(name, value string)) int {
 	seen := map[string]bool{}
 	for {
-		at = past(html, at, blanks+"/")
+		at = past(html, at, Blanks+"/")
 		if at >= len(html) || html[at] == '>' {
 			return at
 		}
 		from := at
-		at = until(html, at+1, blanks+"/>=") // a "=" in the first place belongs to the name
-		name := sigcore.ASCIILower(html[from:at])
-		at = past(html, at, blanks)
+		at = until(html, at+1, Blanks+"/>=") // a "=" in the first place belongs to the name
+		name := ASCIILower(html[from:at])
+		at = past(html, at, Blanks)
 		value := ""
 		if at < len(html) && html[at] == '=' {
-			at = past(html, at+1, blanks)
+			at = past(html, at+1, Blanks)
 			if at < len(html) && (html[at] == '"' || html[at] == '\'') {
 				end := until(html, at+1, html[at:at+1])
 				value = html[at+1 : end]
 				at = end + 1
 			} else {
-				end := until(html, at, blanks+">")
+				end := until(html, at, Blanks+">")
 				value = html[at:end]
 				at = end
 			}
@@ -116,8 +127,11 @@ func readAttributes(html string, at int, each func(name, value string)) int {
 	}
 }
 
-// readHTML gives the texts (each alt, each title and the text between the tags) and the hrefs of a document.
-func readHTML(html string) (texts, hrefs []string) {
+// ReadHTML gives the texts and the hrefs of a document: each alt and title, then the text between the tags as the last
+// one, which is always there.
+//
+//	texts, hrefs := ReadHTML(`<a href="https://shop.example">Shop</a>`) // [Shop] [https://shop.example]
+func ReadHTML(html string) (texts, hrefs []string) {
 	var body strings.Builder
 	for at := 0; at < len(html); {
 		open := until(html, at, "<")
@@ -153,8 +167,8 @@ func readHTML(html string) (texts, hrefs []string) {
 			}
 			continue
 		}
-		nameEnd := until(html, nameAt, blanks+"/>")
-		name := sigcore.ASCIILower(html[nameAt:nameEnd])
+		nameEnd := until(html, nameAt, Blanks+"/>")
+		name := ASCIILower(html[nameAt:nameEnd])
 		at = 1 + readAttributes(html, nameEnd, func(attribute, value string) {
 			switch {
 			case closing:

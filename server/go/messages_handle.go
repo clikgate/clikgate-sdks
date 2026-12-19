@@ -90,6 +90,8 @@ const (
 type handledRequest struct {
 	kind    int
 	outcome wireOutcome
+	// attemptID is the attempt that started the request; "" when nothing was started.
+	attemptID string
 }
 
 func answerWith(status, code string) handledRequest {
@@ -198,6 +200,8 @@ func (h *messageHandler) outcome(given SendOutcome, request *sendmsg.Request) wi
 
 // handle handles one request, the steps of SPEC 40.5 in order. It never panics.
 func (h *messageHandler) handle(ctx context.Context, leaseID string, data json.RawMessage) (out handledRequest) {
+	attemptID := ""
+	defer func() { out.attemptID = attemptID }()
 	id := sendmsg.RequestID(data)
 	if id == "" {
 		return nothingToAnswer
@@ -219,10 +223,10 @@ func (h *messageHandler) handle(ctx context.Context, leaseID string, data json.R
 			out = handledRequest{outcome: failedInternal}
 		}
 	}()
-	return h.send(ctx, leaseID, request)
+	return h.send(ctx, leaseID, request, &attemptID)
 }
 
-func (h *messageHandler) send(ctx context.Context, leaseID string, request *sendmsg.Request) handledRequest {
+func (h *messageHandler) send(ctx context.Context, leaseID string, request *sendmsg.Request, attemptID *string) handledRequest {
 	channel := MessageChannel(request.Channel)
 	h.mu.Lock()
 	send, onValues, onContact := h.senders[channel], h.values, h.contact
@@ -281,7 +285,7 @@ func (h *messageHandler) send(ctx context.Context, leaseID string, request *send
 	if h.expired(request) {
 		return nothingToAnswer
 	}
-	if answer, ok := h.start(ctx, leaseID, request); !ok {
+	if answer, ok := h.start(ctx, leaseID, request, attemptID); !ok {
 		return answer
 	}
 	h.remember(request.ID)
@@ -289,8 +293,9 @@ func (h *messageHandler) send(ctx context.Context, leaseID string, request *send
 	given := callApp(ctx, h.counts, h.sendTimeout, func(ctx context.Context) (SendOutcome, error) { return send(ctx, message) })
 	if given.end != endedWell {
 		h.fail(messagesSendFailed, "the "+request.Channel+" send function "+given.why+" for "+shownID(request.ID), request)
-		// The provider may have taken it: never a second try, unless the function itself says that nothing was sent
-		if given.end == endedLate || given.value.Status == "" || given.value.Status == OutcomeStatusAccepted {
+		// The provider may have taken it: never a second try. An outcome the function gave in time, next to its error,
+		// counts: the application knows best what its provider said
+		if given.end == endedLate || given.value == (SendOutcome{}) {
 			return handledRequest{outcome: failedInternal}
 		}
 	}
@@ -307,12 +312,13 @@ func (h *messageHandler) send(ctx context.Context, leaseID string, request *send
 // start tells Clikgate that the message is about to be sent. Only when it says yes (true) may anything be sent.
 //
 // Each handling has an attempt ID of its own, and the retries inside this one call send the same: a lease is started
-// by one attempt only, so one delivery that reaches two processes is sent once.
-func (h *messageHandler) start(ctx context.Context, leaseID string, request *sendmsg.Request) (handledRequest, bool) {
+// by one attempt only, so one delivery that reaches two processes is sent once. The result names the attempt too.
+func (h *messageHandler) start(ctx context.Context, leaseID string, request *sendmsg.Request, attempt *string) (handledRequest, bool) {
 	attemptID, err := newAttemptID()
 	if err != nil {
 		return handledRequest{outcome: retryInternal}, false
 	}
+	*attempt = attemptID
 	// The answer's status is all that counts, so a body nobody can read doesn't undo a start
 	_, err = h.c.req.Do(context.WithoutCancel(ctx), startCall(request.ID, leaseID, attemptID))
 	if err == nil {
@@ -334,17 +340,19 @@ func startCall(id, leaseID, attemptID string) *api.Call {
 	return &api.Call{Method: "POST", Path: sendRequestsPath + pathSegment(id) + "/start", Body: map[string]any{"lease_id": leaseID, "attempt_id": attemptID}}
 }
 
-func resultCall(id, leaseID string, outcome wireOutcome) *api.Call {
+func resultCall(id, leaseID, attemptID string, outcome wireOutcome) *api.Call {
 	body := struct {
-		LeaseID string `json:"lease_id"`
+		LeaseID   string `json:"lease_id"`
+		AttemptID string `json:"attempt_id,omitempty"`
 		wireOutcome
-	}{leaseID, outcome}
+	}{leaseID, attemptID, outcome}
 	return &api.Call{Method: "POST", Path: sendRequestsPath + pathSegment(id) + "/result", Body: body}
 }
 
 // result sends what became of a request. Its problems are logged.
-func (h *messageHandler) result(ctx context.Context, id, leaseID string, outcome wireOutcome) {
-	_, err := h.c.req.Do(context.WithoutCancel(ctx), resultCall(id, leaseID, outcome))
+func (h *messageHandler) result(ctx context.Context, id, leaseID string, handled handledRequest) {
+	outcome := handled.outcome
+	_, err := h.c.req.Do(context.WithoutCancel(ctx), resultCall(id, leaseID, handled.attemptID, outcome))
 	if err == nil {
 		return
 	}

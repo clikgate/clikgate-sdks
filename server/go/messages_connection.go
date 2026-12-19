@@ -150,7 +150,7 @@ func (k *messagesConnection) Handle(_ context.Context, item lease.Item) {
 		// Not the loop's context: what was started is finished
 		ctx := context.Background()
 		if handled := k.s.handler.handle(ctx, item.LeaseID, request); handled.kind == handledOutcome {
-			k.s.handler.result(ctx, sendmsg.RequestID(request), item.LeaseID, handled.outcome)
+			k.s.handler.result(ctx, sendmsg.RequestID(request), item.LeaseID, handled)
 		}
 	}()
 }
