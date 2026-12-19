@@ -52,6 +52,7 @@ from ._types import (
 
 _MAX_VARIABLES = 200
 _MAX_ITEMS = 500
+_MAX_LINK_RULES = 200
 _MAX_NAME = 41
 _MAX_DESCRIPTION = 120
 #: Clikgate waits 10 seconds for the webhook route: an answer that took longer than this is also sent through the API
@@ -97,6 +98,11 @@ def _require_channel(channel: Any) -> str:
     if not isinstance(channel, str) or channel not in CHANNELS:
         raise local_error("invalid_channel", "The channel must be 'email', 'sms' or 'push'.", "channel")
     return channel
+
+
+def _patterns(items: Sequence[Mapping[str, Any]]) -> List[str]:
+    """Domains of the signing settings as they are written there, the first 200."""
+    return [f"*.{item['host']}" if item["subdomains"] else str(item["host"]) for item in items[:_MAX_LINK_RULES]]
 
 
 def _items(given: Any, param: str) -> List[Any]:
@@ -151,6 +157,7 @@ class _MessagesBase:
         self._concurrency = _concurrency(given)
         self._clock = clock
         self._logger = logger
+        self._rules = rules
         self._handler = RequestHandler(
             livemode=livemode,
             clock=clock,
@@ -243,8 +250,8 @@ class _MessagesBase:
 
     def on_send(self, channel: str, fn: Any = None) -> Any:
         """Your send function for a channel: it sends one message through your provider, and returns an ``outcome``, or
-        nothing for ``accepted``. Return ``outcome.retry(…)`` only when it is certain that nothing was sent. Raising
-        means ``failed``.
+        nothing for ``accepted``. Return ``outcome.retry(…)`` only when it is certain that nothing was sent. Returning
+        False or raising means ``failed``.
 
         Example::
 
@@ -288,7 +295,9 @@ class _MessagesBase:
             if self._worker_id is None:
                 self._worker_id = secrets.token_hex(16)
             worker_id = self._connection.worker_id if self._connection is not None else self._worker_id
-        body = {
+        # When the settings can't be read now, nothing is declared: half of a declaration would clear the other half
+        rules = self._rules()
+        body: Dict[str, Any] = {
             "protocol": 1,
             "worker_id": worker_id,
             "sdk": {"name": "python", "version": VERSION},
@@ -296,6 +305,9 @@ class _MessagesBase:
             "channels": self._channels(),
             "variables": self._variables,
         }
+        if rules is not None:
+            # The hosts this server sends links to, so that Clikgate refuses others when the flow is published
+            body["link_rules"] = {"domains": _patterns(rules.web_domains), "link_domains": _patterns(rules.web_link_domains)}
         return ApiRequest("POST", "/v1/send-requests/server", body=body).with_options(options)
 
     def _declared(self, data: Any) -> SendServer:

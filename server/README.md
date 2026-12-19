@@ -10,7 +10,7 @@
 | Go | `github.com/clikgate/clikgate-go` | [`go/`](go/) | 1.3.0: Go 1.22+, standard library only; `net/http` middleware (chi, gorilla/mux) |
 
 - [`SPEC.md`](SPEC.md) is the shared contract: options, methods, errors, sending modes, retries, idempotency, click IDs, private mode, money, webhooks, the User-Agent and (section 22) payments confirmed by your server: `payments.confirm` and `fromPaystack` / `fromFlutterwave` / `fromMonnify` / `fromStripe`.
-- [`conformance/`](conformance/) holds 1078 language-neutral cases (123 for payments, with the backend's helper vectors; 7 for the hashed identifiers, `ads_matching`) and the mock server that judges them. Its README documents the runner protocol every SDK implements.
+- [`conformance/`](conformance/) holds 1142 language-neutral cases (123 for payments, with the backend's helper vectors; 7 for the hashed identifiers, `ads_matching`) and the mock server that judges them. Its README documents the runner protocol every SDK implements.
 - [`signing/`](signing/) is message signing: your own server signs every in-app message, so only messages you signed can appear in your app. [`signing/SPEC.md`](signing/SPEC.md) is the specification, `@clikgate/signing` the reference implementation and the standalone signing service, and [`conformance/vectors/signing/`](conformance/vectors/signing/) the vectors every SDK and the mobile SDKs are held to.
 - [`codegen/`](codegen/) generates the `api.*` layer from the backend's public document [`openapi/openapi-public.json`](openapi/) (the `public` audience only), with one command (`node server/codegen/generate.mjs --from <path to the backend repository>`) and a drift check (`--check`).
 

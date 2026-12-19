@@ -7,6 +7,7 @@ import type { Logger } from '../logger.js';
 import type { Rules } from '../signing/core/rules-file.js';
 import { refusedContent } from './content.js';
 import { Filler } from './fill.js';
+import { noteOf } from './note.js';
 import { isOutcome, wireOutcome, type WireOutcome } from './outcomes.js';
 import { contentParts, filledContent, readRequest, requestId, toMessage, type SendRequest } from './request.js';
 import type { ContactFunction, MessageChannel, MessageValues, SendFunction, ValuesFunction } from './types.js';
@@ -185,7 +186,15 @@ export class RequestHandler {
       this.#log('error', 'messages_send_failed', `the ${channel} send function ${called.why} for ${shownId(request.id)}`, request);
       return answer(INTERNAL);
     }
+    // What many mail functions return when they couldn't send
+    if (called.value === false) {
+      this.#log('error', 'messages_send_failed', `the ${channel} send function returned false for ${shownId(request.id)}`, request);
+      return answer(INTERNAL);
+    }
     const outcome: WireOutcome = isOutcome(called.value) ? this.#outcome(called.value, request) : { status: 'accepted' };
+    // A connector's note: the provider's status and code, never its text
+    const note = noteOf(called.value);
+    if (note !== null && outcome.status !== 'accepted') this.#log('warn', 'messages_provider_answer', `${shownId(request.id)} is ${outcome.status}${outcome.code === undefined ? '' : `, ${outcome.code}`} (${note})`, request);
     if (outcome.status === 'retry') this.#started.delete(request.id);
     return answer(outcome);
   }

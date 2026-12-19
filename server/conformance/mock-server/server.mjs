@@ -152,7 +152,10 @@ async function control(req, res, url, baseUrl) {
   return sendJson(res, 404, { error: 'unknown control route' });
 }
 
-/** What Clikgate answers to `start`: the first attempt of a lease has it, and only that attempt is told so again. */
+/**
+ * What Clikgate answers to `start` (SPEC 40.5): the first attempt has the request, and only that lease and attempt is
+ * told so again. An application that calls the API itself may leave `attempt_id` out.
+ */
 function startAnswer(path, text) {
   let body = null;
   try {
@@ -161,11 +164,24 @@ function startAnswer(path, text) {
     // answered below
   }
   const error = (status, type, code) => ({ status, json: { error: { type, code, message: code, param: null, request_id: 'req_mock' } } });
-  if (typeof body?.lease_id !== 'string' || !/^[0-9a-f]{32}$/.test(body.attempt_id)) return error(422, 'invalid_request', 'invalid_value');
-  const key = `${path} ${body.lease_id}`;
-  if (!state.starts.has(key)) state.starts.set(key, body.attempt_id);
-  if (state.starts.get(key) !== body.attempt_id) return error(409, 'conflict', 'already_started');
-  return { status: 200, json: { id: path.split('/').at(-2), status: 'started' } };
+  const attempt = body?.attempt_id ?? null;
+  if (typeof body?.lease_id !== 'string' || (attempt !== null && !/^[0-9a-f]{32}$/.test(attempt))) return error(422, 'invalid_request', 'invalid_value');
+  const id = path.split('/').at(-2);
+  if (!state.starts.has(id)) state.starts.set(id, { lease: body.lease_id, attempt });
+  const started = state.starts.get(id);
+  if (started.lease !== body.lease_id || started.attempt !== attempt) return error(409, 'conflict', 'already_started');
+  return { status: 200, json: { id, status: 'started' } };
+}
+
+/** A `retry` result gives the request back: the next `start` can have it. */
+function forgetStart(path, text) {
+  const id = /^\/v1\/send-requests\/([^/]+)\/result$/.exec(path)?.[1];
+  if (id === undefined || !state.starts.has(id)) return;
+  try {
+    if (JSON.parse(text)?.status === 'retry') state.starts.delete(id);
+  } catch {
+    // not a result
+  }
 }
 
 const server = createServer(async (req, res) => {
@@ -205,6 +221,7 @@ const server = createServer(async (req, res) => {
     }
     r = answer;
   }
+  if ((r.status ?? 200) === 200) forgetStart(rawPath.split('?')[0], body.toString('utf8'));
   const respond = () => {
     if (res.destroyed || res.writableEnded) return;
     const h = { ...(r.headers || {}) };

@@ -410,9 +410,40 @@ clikgate.messages.connect();                                 // asks Clikgate fo
 ```
 
 - **`connect()`** runs in the background of your web server or worker, on as many servers as you like: each message goes to one of them. Up to 5 messages are handled at the same time (`concurrency`). It doesn't keep a process alive by itself, and `await clikgate.close()` waits for the messages in hand.
-- **What your send function returns:** nothing or `outcome.accepted()`; `outcome.skipped('customer_not_found' | 'no_contact' | 'opted_out')`; `outcome.failed('provider_rejected' | 'not_configured' | …)`; `outcome.retry('rate_limited' | 'provider_unavailable', seconds?)`. **Return `retry` only when it is certain that nothing was sent.** Throwing, or taking longer than `sendTimeout`, is `failed` and never sent again: the provider may have taken the message.
+- **What your send function returns:** nothing or `outcome.accepted()`; `outcome.skipped('customer_not_found' | 'no_contact' | 'opted_out')`; `outcome.failed('provider_rejected' | 'not_configured' | …)`; `outcome.retry('rate_limited' | 'provider_unavailable', seconds?)`. **Return `retry` only when it is certain that nothing was sent.** Returning `false`, throwing, or taking longer than `sendTimeout` is `failed` and never sent again: the provider may have taken the message.
 - `message` has `id` (the same for every try of one message: use it as your provider's idempotency key), `customerId`, `contact`, `flowId`, `stepId`, `purpose`, `livemode` and the channel's content: `message.email` (`subject`, `fromName`, `html`, `text`, `providerTemplateId`, `templateData`, `headers` with `List-Unsubscribe`), `message.sms` (`text`) or `message.push` (`title`, `body`, `imageUrl`, `deepLink`, `appId`). Printed, it shows its ID and channel only.
-- **Values:** texts and whole numbers. A missing value, one longer than 1,000 characters and one that holds a web address take the fallback your team wrote; without one the message is skipped. `unsubscribe_url` is an `https` address of your own.
+- **Values:** texts and whole numbers. A missing value, one longer than 1,000 characters and one that holds a link (`https://…`, but also a bare `shop.com`) take the fallback your team wrote; without one the message is skipped. So do values that make a link together, or with the text next to them. `unsubscribe_url` is an `https` address of your own.
+
+**Provider connectors** are ready-made send functions, so you don't write the call to your provider yourself:
+
+```ts
+import { sendgrid, termii, fcm } from '@clikgate/node/connectors';
+clikgate.messages.onSend('email', sendgrid({ apiKey: process.env.SENDGRID_API_KEY, fromEmail: 'hello@shop.example', fromName: 'Shop' }));
+clikgate.messages.onSend('sms', termii({ apiKey: process.env.TERMII_API_KEY, sender: 'Shop', baseUrl: process.env.TERMII_BASE_URL }));
+clikgate.messages.onSend('push', fcm({ serviceAccount: process.env.FIREBASE_SERVICE_ACCOUNT, onInvalidToken: ({ token }) => db.deleteToken(token) }));
+```
+
+| Channel | Connector | Options |
+|---|---|---|
+| Email | all four | `fromEmail`, `fromName?`, `replyTo?` |
+| | `sendgrid` | `apiKey`, `region?` (`'eu'`) |
+| | `brevo` | `apiKey` |
+| | `ses` | `region`, `credentials?` (default: those of the place your server runs in), `configurationSet?` |
+| | `smtp` | `host`, `port?`, `security?` (`'starttls'`, `'tls'`, `'none'`), `username?`, `password?` |
+| SMS | `termii` | `apiKey`, `sender`, `baseUrl` (from your Termii dashboard), `channel?` (`'dnd'`) |
+| | `infobip` | `apiKey`, `sender`, `baseUrl` |
+| | `africasTalking` | `apiKey`, `username`, `sender?` |
+| | `twilio` | `accountSid`, `authToken` (or `apiKey` and `apiKeySecret`), `sender` or `messagingServiceSid` |
+| Push | `fcm` | `serviceAccount` (the JSON file), `onInvalidToken?` |
+| | `apns` | `keyId`, `teamId`, `p8`, `topic`, `environment?` (`'sandbox'`), `onInvalidToken?` |
+
+- They need `onContact`: one email address, one phone number **with its country code**, or one device token (or a list of up to 20).
+- Each takes `timeout` (10 000 ms, at most 15 000). Wrong options throw `ConfigurationError` when the connector is made.
+- A message is handed over once. `retry` is only answered when it is certain that nothing was sent; a connection lost after that is `failed`, so nobody gets a message twice.
+- When a message isn't accepted, your log has one warning with the provider's status and code (`twilio: 400 21610`), never its text: that often repeats the recipient.
+- Push: your app finds the link to open in the data field `deep_link`, and the message's ID in `clikgate_message_id`.
+- Delivery news: point your provider's webhook at your own server and call `reportDelivery`. SendGrid and SES return the message's ID as `clikgate_message_id`, Brevo as `X-Mailin-custom`, Infobip as `messageId`.
+- A connector is a plain function, so you can wrap it: `onSend('sms', (message) => (message.contact.startsWith('+234') ? nigeria(message) : others(message)))`.
 
 **Serverless backends** use the webhook route instead. Add a webhook endpoint for `send_request.created` only, and put its secret in `CLIKGATE_WEBHOOK_SECRET` (or pass `handler({ secret })`). Call `await clikgate.messages.declare()` once per deployment. Clikgate waits 10 seconds for the answer.
 

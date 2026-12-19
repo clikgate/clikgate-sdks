@@ -5853,9 +5853,12 @@ const clikgateVar = (name, value, kind = 'text', fallback = null) => ({ name, so
 const FIRST = serverVar('first_name', 'there');
 const UNSUB = serverVar('unsubscribe_url', null, 'link');
 const moreFill = (id, content, values, expected, { variables = [FIRST], style = '{{ }}', format = 'text' } = {}) => ({ id, style, format, content, variables, values, ...(Array.isArray(expected) ? { missing: expected } : { filled: expected }) });
+const AB = [serverVar('a', 'x'), serverVar('b', 'y')];
+const ABC = [...AB, serverVar('c', 'z')];
+const BAD_COM = { a: 'bad', b: '.com' };
 const FILL_MORE = [
-  moreFill('link_hidden_by_a_direction_mark', 'Hi {{first_name}}', { first_name: 'www\u202e.bad.example' }, 'Hi there'),
-  moreFill('link_hidden_by_a_control', 'Hi {{first_name}}', { first_name: 'https:\u0000//bad.example' }, 'Hi there'),
+  moreFill('www_hidden_by_a_direction_mark', 'Hi {{first_name}}', { first_name: 'www\u202e.bad.example' }, 'Hi there'),
+  moreFill('scheme_hidden_by_a_control', 'Hi {{first_name}}', { first_name: 'https:\u0000//bad.example' }, 'Hi there'),
   moreFill('link_hidden_by_a_direction_mark_in_a_line', 'Hi {{first_name}}', { first_name: 'https:/\u2066/bad.example' }, 'Hi there', { format: 'line' }),
   moreFill('link_hidden_by_a_control_in_html', '<p>{{first_name}}</p>', { first_name: 'ww\u0007w.bad.example' }, '<p>there</p>', { format: 'html' }),
   moreFill('www_without_a_dot_is_text', '{{first_name}}', { first_name: 'www' }, 'www'),
@@ -5898,6 +5901,30 @@ const FILL_MORE = [
   ].map(([id, value]) => moreFill(`link_${id}`, '<a href="{{unsubscribe_url}}">Stop</a>', { unsubscribe_url: value }, ['unsubscribe_url'], { variables: [UNSUB], format: 'html' })),
   moreFill('clikgate_link', '<a href="{{referral_link}}">Share</a>', { referral_link: 'https://bad.example/' }, '<a href="https://go.shop.example/ada">Share</a>', { variables: [clikgateVar('referral_link', 'https://go.shop.example/ada', 'link')], format: 'html' }),
   moreFill('every_missing_name_once_in_order', '{{plan}} {{unsubscribe_url}} {{first_name}} {{plan}} {{city}}', { city: '' }, ['plan', 'unsubscribe_url', 'city'], { variables: [serverVar('city'), FIRST, UNSUB, serverVar('plan')] }),
+  // Links that values make
+  moreFill('two_values_make_a_link_in_a_line', '{{a}}{{b}}', BAD_COM, 'xy', { variables: AB, format: 'line' }),
+  moreFill('a_value_after_typed_text_makes_a_link', 'Go to shop.{{a}} now', { a: 'com' }, 'Go to shop.x now', { variables: AB }),
+  moreFill('a_number_makes_a_link', '{{a}}.com', { a: 5 }, 'x.com', { variables: AB }),
+  moreFill('an_email_address_of_two_values_is_no_link', '{{a}}@{{b}}', { a: 'ada', b: 'shop' }, 'ada@shop', { variables: AB }),
+  moreFill('an_email_address_with_a_typed_end_is_no_link', '{{a}}@example.com', { a: 'ada' }, 'ada@example.com', { variables: AB }),
+  moreFill('a_value_next_to_a_typed_link_is_not_put_in', 'https://shop.example/{{a}}', { a: 'ada' }, 'https://shop.example/x', { variables: AB }),
+  moreFill('a_piece_judged_first_spares_a_later_one', '{{a}}{{b}} {{c}}{{b}}', { ...BAD_COM, c: 'worse' }, 'xy worsey', { variables: ABC }),
+  moreFill('the_same_pieces_the_other_way_round', '{{c}}{{b}} {{a}}{{b}}', { ...BAD_COM, c: 'worse' }, 'zy bady', { variables: ABC }),
+  moreFill('a_fallback_put_in_makes_a_link_with_an_earlier_value', '{{a}}{{c}} {{a}}{{b}}', { a: 'go', b: '.com', c: 'om' }, 'bad.c8 bad.c9', { variables: [serverVar('a', 'bad.c'), serverVar('b', '9'), serverVar('c', '8')] }),
+  moreFill('a_fallback_without_a_value_is_not_judged', 'bad{{b}}', {}, 'bad.com', { variables: [serverVar('b', '.com')] }),
+  moreFill('a_mark_in_the_content_parts_nothing', '{{a}}\u0001{{b}}', BAD_COM, 'x\u0001y', { variables: AB }),
+  moreFill('a_control_in_the_content_parts_nothing', '{{a}}\u0007{{b}}', BAD_COM, 'x\u0007y', { variables: AB }),
+  moreFill('a_direction_mark_in_the_content_parts_nothing', '{{a}}\u202e{{b}}', BAD_COM, 'x\u202ey', { variables: AB }),
+  moreFill('an_invisible_character_in_the_content_parts_nothing', '{{a}}\u200b{{b}}', BAD_COM, 'x\u200by', { variables: AB }),
+  moreFill('only_the_text_as_it_stands_is_read', '{{a}}', { a: 'bad.com\u05d0' }, 'bad.com\u05d0', { variables: AB }),
+  moreFill('a_no_break_space_parts', '{{a}}\u00a0{{b}}', BAD_COM, 'bad\u00a0.com', { variables: AB }),
+  moreFill('a_no_break_space_reference_parts', '{{a}}&nbsp;{{b}}', BAD_COM, 'bad&nbsp;.com', { variables: AB, format: 'html' }),
+  moreFill('a_line_break_tag_parts', '{{a}}<br>{{b}}', BAD_COM, 'bad<br>.com', { variables: AB, format: 'html' }),
+  moreFill('a_comment_parts_nothing', '{{a}}<!-- > -->{{b}}', BAD_COM, 'x<!-- > -->y', { variables: AB, format: 'html' }),
+  moreFill('tags_are_text_in_format_text', '<b>{{a}}</b>{{b}}', BAD_COM, '<b>bad</b>.com', { variables: AB }),
+  moreFill('alt_and_title_are_judged_by_value_only', '<img alt="{{a}}{{b}}" title="{{a}}{{b}}">', BAD_COM, '<img alt="bad.com" title="bad.com">', { variables: AB, format: 'html' }),
+  moreFill('a_value_refused_in_the_text_is_refused_in_the_alt', '<img alt="{{a}}"><i>{{a}}</i>{{b}}', BAD_COM, '<img alt="x"><i>x</i>y', { variables: AB, format: 'html' }),
+  moreFill('every_missing_name_in_order_of_first_use', '{{c}} {{a}}{{b}} {{plan}}', BAD_COM, ['c', 'a', 'b', 'plan'], { variables: [serverVar('a'), serverVar('b'), serverVar('c'), serverVar('plan')] }),
 ];
 const fillCase = (c) => ({
   id: `messages.fill.${c.id}`,
@@ -5984,9 +6011,10 @@ const ASKED = { customer_id: MSG_PERSON, needed: ['first_name', 'unsubscribe_url
 const PRIVATE = [MSG_PERSON, ADDRESS, 'Ada', STOP, LEASE, 'SAVE10', '+2348030000000', 'secret detail'];
 const EMAIL_APP = { channels: ['email'], values: VALUES, contact: { return: ADDRESS } };
 /** One turn of the connection that is given one request: the answers after the lease, and what is expected after it. */
-const turn = (id, description, { app = EMAIL_APP, request = sendRequest(), then = [], requests = [], sent = [], asked = [ASKED], warnings = [], client, more = {} }) => ({
+const turn = (id, description, { app = EMAIL_APP, request = sendRequest(), then = [], requests = [], sent = [], asked = [ASKED], warnings = [], client, languages, more = {} }) => ({
   id: `messages.poll.${id}`,
   description,
+  ...(languages ? { languages } : {}),
   ...(client ? { client } : {}),
   responses: [DECLARED, offered(request), ...then],
   steps: [{ call: 'messages.poll', args: app, expect: { result: { sent, values_calls: asked }, exact: true } }],
@@ -6138,6 +6166,18 @@ add('messages', 'Messages the business server sends: fill, variables, opt-outs, 
     ],
     expect: { requests: [{ ...startRequest(), json: { lease_id: LEASE, attempt_id: 'c3'.repeat(16) } }, { ...startRequest(), json: { lease_id: LEASE, attempt_id: 'c3'.repeat(16) } }, otherStart(0)] },
   },
+  {
+    id: 'messages.start.another_lease',
+    description: 'A request that was started is refused to another lease, until its result is retry',
+    responses: [REAL_START, REAL_START, answered('retry'), REAL_START],
+    steps: [
+      { call: 'messages.start', args: { id: SRQ, lease_id: LEASE, attempt_id: 'c3'.repeat(16) }, expect: { result: { id: SRQ, status: 'started' } } },
+      { call: 'messages.start', args: { id: SRQ, lease_id: LEASE2, attempt_id: 'c3'.repeat(16) }, expect: { error: { class: 'ConflictError', code: 'already_started', http_status: 409 } } },
+      { call: 'messages.result', args: { id: SRQ, lease_id: LEASE, status: 'retry', code: 'rate_limited' }, expect: { result: { id: SRQ, status: 'retry' } } },
+      { call: 'messages.start', args: { id: SRQ, lease_id: LEASE2 }, expect: { result: { id: SRQ, status: 'started' } } },
+    ],
+    expect: { requests: [{ ...startRequest(), json: { lease_id: LEASE, attempt_id: 'c3'.repeat(16) } }, { ...startRequest(SRQ, LEASE2), json: { lease_id: LEASE2, attempt_id: 'c3'.repeat(16) } }, resultRequest({ status: 'retry', code: 'rate_limited' }), startRequest(SRQ, LEASE2)] },
+  },
 
   // Declaring
   {
@@ -6218,6 +6258,26 @@ add('messages', 'Messages the business server sends: fill, variables, opt-outs, 
     request: sendRequest({ email: { subject: 'Hi {{first_name}}', from_name: 'Shop for {{first_name}}', html: null, text: null, provider_template_id: 'd-123' } }),
     sent: [{ ...sentBase, email: { subject: 'Hi Ada <b>', from_name: 'Shop for Ada <b>', html: null, text: null, provider_template_id: 'd-123', template_data: { first_name: 'Ada <b>', coupon_code: 'SAVE10', unsubscribe_url: STOP }, headers: { 'List-Unsubscribe': `<${STOP}>` } } }],
   }),
+  turn('links_made_by_values', 'Two values that make a link together are refused in that content alone: the fallbacks stand in the subject, the values in the text', {
+    ...sentOnce({ status: 'accepted' }),
+    app: { ...EMAIL_APP, values: { return: BAD_COM } },
+    request: sendRequest({ variables: AB, email: { subject: 'Hi {{a}}{{b}}', from_name: null, html: '<p>{{a}}</p><p>{{b}}</p>', text: '{{a}} {{b}}', provider_template_id: null } }),
+    sent: [{ ...sentBase, email: { subject: 'Hi xy', from_name: null, html: '<p>bad</p><p>.com</p>', text: 'bad .com', provider_template_id: null, template_data: null, headers: {} } }],
+    asked: [{ ...ASKED, needed: ['a', 'b'] }],
+  }),
+  turn('links_made_by_values.template_data', 'Each entry of template_data is judged alone, and a value that is a link takes its fallback', {
+    ...sentOnce({ status: 'accepted' }),
+    app: { ...EMAIL_APP, values: { return: { ...BAD_COM, c: 'bad.com' } } },
+    request: sendRequest({ variables: ABC, email: { subject: 'Hi', from_name: null, html: null, text: null, provider_template_id: 'd-123' } }),
+    sent: [{ ...sentBase, email: { subject: 'Hi', from_name: null, html: null, text: null, provider_template_id: 'd-123', template_data: { a: 'bad', b: '.com', c: 'z' }, headers: {} } }],
+    asked: [{ ...ASKED, needed: ['a', 'b', 'c'] }],
+  }),
+  turn('links_made_by_values.no_fallback', 'A link made by values without fallbacks: skipped, and nothing is sent', {
+    ...notStarted({ status: 'skipped', code: 'missing_variable' }),
+    app: { channels: ['sms'], values: { return: BAD_COM } },
+    request: smsRequest({ variables: [serverVar('a'), serverVar('b')], sms: { text: '{{a}}{{b}}' } }),
+    asked: [{ ...ASKED, needed: ['a', 'b'], channel: 'sms' }],
+  }),
   turn('no_server_variables', 'on_values is not called when the server has nothing to fill', {
     ...sentOnce({ status: 'accepted' }),
     app: { channels: ['sms'], values: VALUES, contact: { return: ADDRESS } },
@@ -6256,6 +6316,8 @@ add('messages', 'Messages the business server sends: fill, variables, opt-outs, 
   turn('send_outcome.opted_out', 'opted_out after start', { ...sentOnce({ status: 'skipped', code: 'opted_out' }), app: { ...EMAIL_APP, send: { outcome: { status: 'skipped', code: 'opted_out' } } } }),
   turn('send_outcome.unknown_code', "A code that isn't one of the fixed words never goes to Clikgate", { ...sentOnce({ status: 'failed', code: 'internal' }), app: { ...EMAIL_APP, send: { outcome: { status: 'failed', code: 'secret detail' } } }, warnings: ['messages_invalid_outcome'] }),
   turn('send_threw', 'The send function threw: the provider may have the message, so failed and never retry; the thrown text is never logged', { ...sentOnce({ status: 'failed', code: 'internal' }), app: { ...EMAIL_APP, send: { throw: 'secret detail' } } }),
+  turn('send_returned_false', 'The send function returned false, as many mail functions do when they could not send: failed, never accepted', { ...sentOnce({ status: 'failed', code: 'internal' }), languages: ['node', 'python', 'php'], app: { ...EMAIL_APP, send: { return: false } } }),
+  ...[['true', true], ['zero', 0], ['answer', { status: 'queued', id: 'x1' }]].map(([id, value]) => turn(`send_returned.${id}`, `Any other value the send function returns (${id}) is accepted`, { ...sentOnce({ status: 'accepted' }), languages: ['node', 'python', 'php'], app: { ...EMAIL_APP, send: { return: value } } })),
   turn('result_not_needed', 'A result that comes back 409 is no problem', { then: [STARTED, err(409, 'conflict', 'already_completed', 'x')], requests: [startRequest(), resultRequest({ status: 'accepted' })], sent: [SENT_EMAIL] }),
   turn('other_mode', "A request of the other mode than the key's is never sent", { ...notStarted({ status: 'failed', code: 'not_configured' }), request: sendRequest({ livemode: true }), asked: [] }),
   turn('expired', 'A request past its expires_at is left alone', { request: sendRequest({ expires_at: '2026-10-26T12:00:00Z' }), asked: [] }),

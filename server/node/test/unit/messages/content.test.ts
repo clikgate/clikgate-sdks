@@ -113,6 +113,23 @@ test('a request with half of a character cannot be read', () => {
   assert.equal(requestOf({ ...item, content: { text: 'Hi \ud800' } }), null);
 });
 
+test('fill: looking for links that values make takes a long content in reasonable time', () => {
+  const variables: FillVariable[] = Array.from({ length: 200 }, (_, i) => ({ name: `v${i}`, fallback: '-' }));
+  const values = Object.fromEntries(variables.map((item, i) => [item.name, i % 2 === 0 ? 'bad' : '.com']));
+  const timed = (what: string, content: string, format: 'html' | 'text', given: Record<string, string> = values): string => {
+    const from = Date.now();
+    const out = fill(content, given, variables, '{{ }}', format);
+    assert.ok(Date.now() - from < 5000, `${what} took ${Date.now() - from} ms`);
+    return out;
+  };
+  const every = variables.map((item) => `{{${item.name}}}`);
+  assert.equal(timed('one piece', every.join('').repeat(40), 'html'), '-'.repeat(8000));
+  assert.ok(!timed('many pieces', Array.from({ length: 20_000 }, (_, i) => `${every[i % 200] ?? ''}${every[(i * 7 + 1) % 200] ?? ''}/${i}`).join(' '), 'text').includes('bad.com'));
+  timed('long values', every.join(''), 'text', Object.fromEntries(variables.map((item) => [item.name, 'a.b@'.repeat(250)])));
+  timed('tags that are never closed', '<b {{v0}}'.repeat(20_000), 'html');
+  timed('another script', every.join('\u3002'), 'text', Object.fromEntries(variables.map((item) => [item.name, '\u05d0\u3002'.repeat(500)])));
+});
+
 test('fill: long runs of spaces take no time', () => {
   const started = Date.now();
   fill('{{first_name}}', { first_name: `a${' '.repeat(2_000_000)}b` }, [{ ...text, fallback: '-' }], '{{ }}', 'text');
