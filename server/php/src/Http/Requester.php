@@ -85,7 +85,7 @@ final class Requester
         $timeout = $req->timeout ?? $this->timeout;
         for ($attempt = 0; ; ++$attempt) {
             try {
-                $res = $this->transport->send($req->method, $url, $headers, $body, $timeout);
+                $res = null === $req->maxBytes ? $this->transport->send($req->method, $url, $headers, $body, $timeout) : $this->sendBounded($req->method, $url, $headers, $body, $timeout, $req->maxBytes);
             } catch (ClikgateNetworkException|ClikgateTimeoutException $e) {
                 if ($attempt >= $maxRetries) {
                     throw $e;
@@ -115,6 +115,27 @@ final class Requester
             }
             $this->clock->sleepMs($delay);
         }
+    }
+
+    /**
+     * An answer larger than its bound ends the call without being kept, when the transport can stop early.
+     *
+     * @param array<string, string> $headers
+     */
+    private function sendBounded(string $method, string $url, array $headers, ?string $body, float $timeout, int $maxBytes): RawResponse
+    {
+        try {
+            $res = $this->transport instanceof BoundedTransport
+                ? $this->transport->sendBounded($method, $url, $headers, $body, $timeout, $maxBytes)
+                : $this->transport->send($method, $url, $headers, $body, $timeout);
+            if (\strlen($res->body) <= $maxBytes) {
+                return $res;
+            }
+        } catch (ResponseTooLargeException) {
+            // the same as below
+        }
+
+        throw new ClikgateNetworkException('The answer is too large.', 'response_too_large');
     }
 
     /** Whether the exception class is retryable at the batch level (SPEC 9.3). */

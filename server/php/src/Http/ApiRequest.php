@@ -16,6 +16,8 @@ final class ApiRequest
     public ?string $idempotencyKey = null;
     public ?float $timeout = null;
     public ?int $maxRetries = null;
+    /** The most bytes of an answer that are kept; null: no bound. */
+    public ?int $maxBytes = null;
 
     /**
      * @param array<string, mixed> $query

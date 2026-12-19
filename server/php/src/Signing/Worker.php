@@ -6,6 +6,7 @@ namespace Clikgate\Signing;
 
 use Clikgate\Http\Clock;
 use Clikgate\Http\SystemClock;
+use Clikgate\LeaseLoop;
 use Psr\Log\LoggerInterface;
 
 /**
@@ -21,21 +22,18 @@ use Psr\Log\LoggerInterface;
 final class Worker
 {
     /** The shortest time between two polls that brought nothing, in milliseconds. */
-    public const MIN_POLL_INTERVAL_MS = 1000;
+    public const MIN_POLL_INTERVAL_MS = LeaseLoop::MIN_POLL_INTERVAL_MS;
     /** The longest wait after a failed poll, in milliseconds. */
-    public const MAX_BACKOFF_MS = 30_000;
+    public const MAX_BACKOFF_MS = LeaseLoop::MAX_BACKOFF_MS;
     /** The wait after Clikgate refused the API key, in milliseconds. */
-    public const AUTH_BACKOFF_MS = 60_000;
+    public const AUTH_BACKOFF_MS = LeaseLoop::AUTH_BACKOFF_MS;
 
     /** A random name for this process, so Clikgate can tell servers apart. Not a secret. */
     public readonly string $workerId;
-    private bool $running = false;
     private bool $authWarned = false;
     private readonly int $waitSeconds;
     private readonly int $maxRequests;
-    private readonly Clock $clock;
-    /** @var \Closure(): float */
-    private readonly \Closure $random;
+    private readonly LeaseLoop $loop;
 
     /**
      * @param int                  $waitSeconds how long one poll may wait for a request (0 to 25); 0 asks and returns at once
@@ -55,14 +53,13 @@ final class Worker
         $this->workerId = bin2hex(random_bytes(16));
         $this->waitSeconds = max(0, min(25, $waitSeconds));
         $this->maxRequests = max(1, min(10, $maxRequests));
-        $this->clock = $clock ?? new SystemClock();
-        $this->random = null === $random ? static fn(): float => mt_rand() / (mt_getrandmax() + 1) : \Closure::fromCallable($random);
+        $this->loop = new LeaseLoop($clock ?? new SystemClock(), $random);
     }
 
     /** Full jitter: a random wait up to 500 ms doubled for each failure in a row, capped at 30 s. */
     public static function backoffMs(int $failures, float $random): int
     {
-        return (int) floor($random * min(self::MAX_BACKOFF_MS, 500 * 2 ** min($failures, 16)));
+        return LeaseLoop::backoffMs($failures, $random);
     }
 
     /**
@@ -175,56 +172,35 @@ final class Worker
         if ('test' === $this->api->mode() && [] !== $this->signer->signingKeys('live')) {
             $this->logger?->warning('Clikgate signing: this server holds a live signing key but is connected with a test API key. It takes Test requests only; a Live request is refused here', ['clikgate_code' => 'signing_test_api_key']);
         }
-        $this->running = true;
-        $failures = 0;
-        $polls = 0;
-        while ($this->running && (null === $maxPolls || $polls < $maxPolls)) {
-            if (null !== $shouldStop && $shouldStop()) {
-                break;
-            }
-            ++$polls;
-            try {
-                $started = $this->clock->nowMs();
+        $this->loop->run(
+            function (): int {
                 $given = $this->pollOnce();
-                $failures = 0;
                 $this->authWarned = false;
-                if ([] === $this->modes()) {
-                    $this->clock->sleepMs(self::AUTH_BACKOFF_MS);
-                } elseif (0 === $given && $this->clock->nowMs() - $started < self::MIN_POLL_INTERVAL_MS) {
-                    // An empty answer that came back at once must not turn into a busy loop
-                    $this->clock->sleepMs(self::MIN_POLL_INTERVAL_MS);
+
+                return $given;
+            },
+            fn(): bool => [] === $this->modes(),
+            static fn(\Throwable $e): ?int => $e instanceof ApiException ? $e->status : null,
+            function (): void {
+                if (!$this->authWarned) {
+                    $this->logger?->error('Clikgate signing: Clikgate refused the API key for the signing connection. Signing waits until the key works', ['clikgate_code' => 'signing_connection_refused']);
+                    $this->authWarned = true;
                 }
-            } catch (\Throwable $e) {
-                // stop() may have been called while the poll was waiting
-                if (!$this->isRunning()) {
-                    break;
-                }
-                if ($e instanceof ApiException && (401 === $e->status || 403 === $e->status)) {
-                    if (!$this->authWarned) {
-                        $this->logger?->error('Clikgate signing: Clikgate refused the API key for the signing connection. Signing waits until the key works', ['clikgate_code' => 'signing_connection_refused']);
-                        $this->authWarned = true;
-                    }
-                    $this->clock->sleepMs(self::AUTH_BACKOFF_MS);
-                } else {
-                    ++$failures;
-                    if (3 === $failures) {
-                        $this->logger?->warning("Clikgate signing: Clikgate can't be reached. Publishing waits; trying again", ['clikgate_code' => 'signing_connection_failed']);
-                    }
-                    $this->clock->sleepMs(self::backoffMs($failures, ($this->random)()));
-                }
-            }
-        }
-        $this->running = false;
+            },
+            fn() => $this->logger?->warning("Clikgate signing: Clikgate can't be reached. Publishing waits; trying again", ['clikgate_code' => 'signing_connection_failed']),
+            $shouldStop,
+            $maxPolls,
+        );
     }
 
     /** Stops {@see run()} after the poll in progress. */
     public function stop(): void
     {
-        $this->running = false;
+        $this->loop->stop();
     }
 
     public function isRunning(): bool
     {
-        return $this->running;
+        return $this->loop->isRunning();
     }
 }
