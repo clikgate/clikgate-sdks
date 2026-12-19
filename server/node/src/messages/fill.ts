@@ -88,6 +88,9 @@ function hasWebAddress(text: string): boolean {
   return contactDetails(asItStands, NOTHING_ALLOWED).some((found) => found.kind === 'web_address');
 }
 
+/** How often the pieces of a content are read before its values are given up. */
+const MAX_PASSES = 20;
+
 /** A link, as it is or once what the cleaning takes away is gone ("www", a direction mark, "."). */
 function holdsLink(text: string): boolean {
   if (SCHEME_OR_WWW.test(text) || SCHEME_OR_WWW.test(text.replace(DIRECTIONS, '').replace(CONTROLS, '')) || hasWebAddress(text)) return true;
@@ -175,9 +178,9 @@ export class Filler {
         else places.add(at);
       }
     });
-    // In order, then again from the first, until nothing changes; a piece is read again only when a value in it changed
+    // In order, then again from the first, until a pass changes nothing; a piece is read again only when a value in it changed
     const due = pieces.map(() => true);
-    for (let changed = true; changed; ) {
+    for (let pass = 1, changed = true; changed; pass += 1) {
       changed = false;
       for (const [at, parts] of pieces.entries()) {
         if (due[at] !== true) continue;
@@ -189,6 +192,11 @@ export class Filler {
           for (const place of holding.get(name) as Set<number>) due[place] = true;
         }
         changed = true;
+      }
+      if (changed && pass === MAX_PASSES) {
+        // A chain this long is nobody's message: no value of the content is used, in an `alt` either
+        for (const [, name] of content.matchAll(this.#pattern)) if (this.#variables.get(name as string)?.kind === 'text') refused.add(name as string);
+        break;
       }
     }
     return refused;

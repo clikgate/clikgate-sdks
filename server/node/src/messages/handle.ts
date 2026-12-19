@@ -1,6 +1,7 @@
 // What happens to one send request (SPEC section 40.5), whichever way it came in. Nothing here writes a customer ID,
 // a contact, a value, content or an application's error message anywhere: a line has the request's ID, its channel and
 // a code.
+import { randomBytes } from 'node:crypto';
 import { ClikgateError } from '../errors.js';
 import type { Clock } from '../http.js';
 import type { Logger } from '../logger.js';
@@ -29,7 +30,7 @@ export interface HandlerDeps {
   sendTimeoutMs: number;
   /** The text rules in use; null when signing is off or automatic. Rejects when they can't be read now. */
   rules(): Promise<Rules | null>;
-  start(id: string, leaseId: string): Promise<void>;
+  start(id: string, leaseId: string, attemptId: string): Promise<void>;
 }
 
 const answer = (outcome: WireOutcome): Handled => ({ kind: 'outcome', outcome });
@@ -95,8 +96,17 @@ export class RequestHandler {
     return INTERNAL;
   }
 
-  /** Handles one request. Never throws. */
+  /**
+   * Handles one request. Never throws. Each handling is an attempt of its own, and its answer says which: only the attempt
+   * that started a request may give it back.
+   */
   async handle(leaseId: string, value: unknown): Promise<Handled> {
+    const attemptId = newAttemptId();
+    const handled = await this.#handle(leaseId, attemptId, value);
+    return handled.kind === 'outcome' ? answer({ ...handled.outcome, attempt_id: attemptId }) : handled;
+  }
+
+  async #handle(leaseId: string, attemptId: string, value: unknown): Promise<Handled> {
     const id = requestId(value);
     if (id === null) return NOTHING;
     const request = readRequest(value);
@@ -105,7 +115,7 @@ export class RequestHandler {
     if (this.#expired(request) || this.#inHand.has(id) || this.#started.has(id)) return NOTHING;
     this.#inHand.add(id);
     try {
-      return await this.#send(leaseId, request);
+      return await this.#send(leaseId, attemptId, request);
     } catch {
       // Nothing above throws; should it, it was before the send function (which is guarded by itself)
       this.#log('error', 'messages_send_failed', `${shownId(request.id)} could not be handled`, request);
@@ -119,7 +129,7 @@ export class RequestHandler {
     return this.#deps.clock.now() >= request.expiresMs;
   }
 
-  async #send(leaseId: string, request: SendRequest): Promise<Handled> {
+  async #send(leaseId: string, attemptId: string, request: SendRequest): Promise<Handled> {
     const send = this.senders.get(request.channel);
     if (send === undefined) return answer({ status: 'failed', code: 'not_configured' });
 
@@ -168,7 +178,7 @@ export class RequestHandler {
 
     if (this.#expired(request)) return NOTHING;
     try {
-      await this.#deps.start(request.id, leaseId);
+      await this.#deps.start(request.id, leaseId, attemptId);
     } catch (error) {
       const status = error instanceof ClikgateError ? error.httpStatus : null;
       if (status === 409) return NOTHING;
@@ -204,6 +214,9 @@ export class RequestHandler {
     if (this.#started.size > MAX_STARTED) this.#started.delete(this.#started.values().next().value as string);
   }
 }
+
+/** @internal 32 lower-case hex digits from the system's secure random source. */
+export const newAttemptId = (): string => randomBytes(16).toString('hex');
 
 /** A request's ID as it may be logged: an ID, or nothing. */
 export const shownId = (id: string): string => (/^[A-Za-z0-9_-]{1,64}$/.test(id) ? id : '(unreadable)');

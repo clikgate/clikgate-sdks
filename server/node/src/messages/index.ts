@@ -13,7 +13,7 @@ import type { Rules } from '../signing/core/rules-file.js';
 import { VERSION } from '../version.js';
 import { MessagesConnection } from './connection.js';
 import { fill as fillContent, isStyle } from './fill.js';
-import { RequestHandler, shownId, type Handled } from './handle.js';
+import { newAttemptId, RequestHandler, shownId, type Handled } from './handle.js';
 import { CODES, wireOutcome, type SendOutcome, type WireOutcome } from './outcomes.js';
 import { CHANNELS, isChannel } from './request.js';
 import { empty, json, messagesRoute, refuse, type MessagesHandler } from './route.js';
@@ -31,6 +31,7 @@ import type {
   ReportResult,
   SendFunction,
   SendRequestState,
+  StartedRequest,
   SendServer,
   ValuesFunction,
   VariableStyle,
@@ -61,7 +62,13 @@ function number(options: MessagesOptions, name: 'valuesTimeout' | 'sendTimeout' 
 const patterns = (items: readonly DomainPattern[]): string[] => items.slice(0, MAX_LINK_RULES).map((item) => (item.subdomains ? `*.${item.host}` : item.host));
 
 const ATTEMPT_ID = /^[0-9a-f]{32}$/;
-const newAttemptId = (): string => randomBytes(16).toString('hex');
+
+/** The `attempt_id` an application gives, or null. */
+function readAttemptId(value: string | null | undefined): string | null {
+  if (value == null) return null;
+  if (typeof value !== 'string' || !ATTEMPT_ID.test(value)) throw localError('invalid_argument', 'attemptId must be 32 lower-case hex digits.', 'attempt_id');
+  return value;
+}
 
 const cut = (text: string, max: number): string => (text.length <= max ? text : Array.from(text).slice(0, max).join(''));
 
@@ -128,10 +135,10 @@ export class Messages {
       valuesTimeoutMs: number(given, 'valuesTimeout', 2000, 30_000, false),
       sendTimeoutMs: number(given, 'sendTimeout', 60_000, 600_000, false),
       rules: this.#rules,
-      start: async (id, leaseId) => {
+      start: async (id, leaseId, attemptId) => {
         // One fresh attempt_id for this handling, and the same one in the retries of this call: a lease is started by one attempt only.
         // The answer's status is all that counts here, so a body nobody can read doesn't undo a start
-        await this.#core.requester.send({ method: 'POST', path: `/v1/send-requests/${encodePathSegment(id)}/start`, body: { lease_id: leaseId, attempt_id: newAttemptId() } });
+        await this.#core.requester.send({ method: 'POST', path: `/v1/send-requests/${encodePathSegment(id)}/start`, body: { lease_id: leaseId, attempt_id: attemptId } });
       },
     });
   }
@@ -393,7 +400,7 @@ export class Messages {
   }
 
   async #oneOptOut(item: OptOutItem, requestOptions: RequestOptions): Promise<void> {
-    const data = await this.#postOptOuts([optOutWire(item)], requestOptions);
+    const data = await this.#postOptOuts([optOutWire(item, this.#core.clock.now())], requestOptions);
     const refused = data?.rejected?.[0];
     if (refused === undefined) return;
     const code = typeof refused.code === 'string' && /^[a-z0-9_]{1,60}$/.test(refused.code) ? refused.code : 'refused';
@@ -406,7 +413,8 @@ export class Messages {
    */
   async reportOptOuts(optOuts: readonly OptOutItem[], requestOptions: RequestOptions = {}): Promise<ReportResult> {
     checkCount(optOuts, 'opt_outs');
-    return this.#postOptOuts(optOuts.map((item, i) => atIndex(i, () => optOutWire(item))), requestOptions);
+    const now = this.#core.clock.now();
+    return this.#postOptOuts(optOuts.map((item, i) => atIndex(i, () => optOutWire(item, now))), requestOptions);
   }
 
   async #postOptOuts(items: Array<Record<string, unknown>>, requestOptions: RequestOptions): Promise<ReportResult> {
@@ -444,22 +452,27 @@ export class Messages {
    * Says that a message is about to be sent. Only for an application that takes send requests in without this SDK's
    * connection or route: send nothing when this throws. A `ConflictError` means someone else has it.
    * Each call is an attempt of its own, and a lease is started by one attempt only (`already_started`). To ask again after
-   * an answer that never came, give both calls the same `attemptId`: 32 lower-case hex digits you made at random.
+   * an answer that never came, give both calls the same `attemptId`: 32 lower-case hex digits you made at random. The answer
+   * has the `attempt_id`; give it to `result()`.
    */
-  async start(id: string, leaseId: string, attemptId?: string | null, requestOptions: RequestOptions = {}): Promise<SendRequestState> {
-    if (attemptId != null && !(typeof attemptId === 'string' && ATTEMPT_ID.test(attemptId))) throw localError('invalid_argument', 'attemptId must be 32 lower-case hex digits.', 'attempt_id');
-    const body = { lease_id: requireId(leaseId, 'lease_id'), attempt_id: attemptId ?? newAttemptId() };
+  async start(id: string, leaseId: string, attemptId?: string | null, requestOptions: RequestOptions = {}): Promise<StartedRequest> {
+    const attempt = readAttemptId(attemptId) ?? newAttemptId();
+    const body = { lease_id: requireId(leaseId, 'lease_id'), attempt_id: attempt };
     const { data } = await this.#core.requester.request<SendRequestState>({ method: 'POST', path: `/v1/send-requests/${encodePathSegment(requireId(id))}/start`, body, ...requestOptions });
-    return data;
+    return { ...data, attempt_id: attempt };
   }
 
-  /** Says what became of a message; the counterpart of `start()`. */
-  async result(id: string, leaseId: string, outcome: SendOutcome, requestOptions: RequestOptions = {}): Promise<SendRequestState> {
+  /**
+   * Says what became of a message; the counterpart of `start()`. Give it the `attempt_id` of `start()`'s answer: without it
+   * Clikgate refuses a `retry` of a message that was started. A `ConflictError` is final: don't call it again.
+   */
+  async result(id: string, leaseId: string, outcome: SendOutcome, attemptId?: string | null, requestOptions: RequestOptions = {}): Promise<SendRequestState> {
     const path = `/v1/send-requests/${encodePathSegment(requireId(id))}/result`;
     const lease = requireId(leaseId, 'lease_id');
+    const attempt = readAttemptId(attemptId);
     const wire = asObject(outcome) !== null && typeof outcome.status === 'string' && Object.keys(CODES).includes(outcome.status) ? wireOutcome(outcome) : null;
     if (wire === null) throw localError('invalid_code', "The outcome's status or code isn't one Clikgate knows. Make it with outcome.accepted(), outcome.skipped(…), outcome.failed(…) or outcome.retry(…).", 'code');
-    const { data } = await this.#core.requester.request<SendRequestState>({ method: 'POST', path, body: { lease_id: lease, ...wire }, ...requestOptions });
+    const { data } = await this.#core.requester.request<SendRequestState>({ method: 'POST', path, body: { lease_id: lease, ...(attempt === null ? {} : { attempt_id: attempt }), ...wire }, ...requestOptions });
     return data;
   }
 
@@ -509,11 +522,12 @@ function checkFunction<T>(fn: T): T {
   return fn;
 }
 
-function optOutWire(item: OptOutItem): Record<string, unknown> {
+/** One choice as it is sent. It always says when it was made: a retry that arrives late must not undo a newer one. */
+function optOutWire(item: OptOutItem, now: number): Record<string, unknown> {
   const given = (asObject(item) ?? {}) as Partial<OptOutItem>;
   const optedOut = given.optedOut ?? true;
   if (typeof optedOut !== 'boolean') throw localError('invalid_argument', 'optedOut must be true or false.', 'opted_out');
-  return { customer_id: requireId(given.customerId, 'customer_id'), channel: requireChannel(given.channel), opted_out: optedOut, ...(given.at == null ? {} : { at: timeWire(given.at, 0, 'at') }) };
+  return { customer_id: requireId(given.customerId, 'customer_id'), channel: requireChannel(given.channel), opted_out: optedOut, at: timeWire(given.at, now, 'at') };
 }
 
 export { outcome, type FailedCode, type RetryCode, type SendOutcome, type SkippedCode } from './outcomes.js';
