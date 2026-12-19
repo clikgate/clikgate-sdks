@@ -167,6 +167,7 @@ export type {
   FlowUpdateParams,
   FlowPublishParams,
   FlowReportParams,
+  AbTestBreakdownParams,
   FlowExportParams,
   FlowExportReport,
   FlowPushResultsParams,
