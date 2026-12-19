@@ -66,6 +66,10 @@ Each check has `id`, `status` (`pass`, `warn`, `fail`, `skip`), `title`, and opt
 | `422 unknown_provider` | the provider isn't in Clikgate's gateway list: use the SDK's `Provider` enum, or check `GET /v1/payment-gateways` |
 | `422 value_required` / `code_not_supported` on a Payment goal from the server | send the confirmed `value` (above 0) and `click_id`, not `code` |
 | `403 plan_feature_unavailable` | Payment goals and payment confirmations need Starter or above: the user upgrades in the dashboard |
+| `messages.connect()` throws a configuration error, `messages_no_sender` | no send function is set: call `messages.onSend(channel, fn)` before `connect()` ([server-sdks.md](server-sdks.md)) |
+| A flow's message isn't sent by the user's server: `no_contact` or `missing_variable` | `onContact` returned nothing for this customer, or a value is missing (or holds a link) and the team wrote no fallback. Return the contact or the value, or ask the team to add a fallback |
+| A flow's message isn't sent: `content_refused` or `link_not_allowed` | message signing is on, and its rules refuse the content or a link. The team changes the message, or adds its own domain to the signing settings |
+| A connector logs a warning such as `twilio: 400 21610` | the provider refused the message: look the code up in the provider's documentation |
 | `403 cli_scope` | the setup command can't do this: use the dashboard, https://app.clikgate.com |
 | Package install failed during setup | rerun with `--no-install`, then the user runs `flutter pub get` / `npm install` / `pod install` themselves |
 | `Use the test key; switch to live for release builds.` | offline mode got a live key: use `cg_sdk_test_…` |

@@ -421,9 +421,9 @@ clikgate.messages.connect();                                 // asks Clikgate fo
 
 ```ts
 import { sendgrid, termii, fcm } from '@clikgate/node/connectors';
-clikgate.messages.onSend('email', sendgrid({ apiKey: process.env.SENDGRID_API_KEY, fromEmail: 'hello@shop.example', fromName: 'Shop' }));
-clikgate.messages.onSend('sms', termii({ apiKey: process.env.TERMII_API_KEY, sender: 'Shop', baseUrl: process.env.TERMII_BASE_URL }));
-clikgate.messages.onSend('push', fcm({ serviceAccount: process.env.FIREBASE_SERVICE_ACCOUNT, onInvalidToken: ({ token }) => db.deleteToken(token) }));
+clikgate.messages.onSend('email', sendgrid({ apiKey: process.env.SENDGRID_API_KEY!, fromEmail: 'hello@shop.example', fromName: 'Shop' }));
+clikgate.messages.onSend('sms', termii({ apiKey: process.env.TERMII_API_KEY!, sender: 'Shop', baseUrl: process.env.TERMII_BASE_URL! }));
+clikgate.messages.onSend('push', fcm({ serviceAccount: process.env.FIREBASE_SERVICE_ACCOUNT!, onInvalidToken: ({ token }) => db.deleteToken(token) }));
 ```
 
 | Channel | Connector | Options |

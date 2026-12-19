@@ -93,7 +93,7 @@ if (of('ts').length) {
       for (const b of list) write(path.join(dir, `${b.name}.${g === 'rn' ? 'tsx' : 'ts'}`), b.code);
       const paths =
         g === 'node'
-          ? { '@clikgate/node': [nodeDist], '@clikgate/node/*': [path.join(repo, 'server/node/dist/esm/*.d.ts')] }
+          ? { '@clikgate/node': [nodeDist], '@clikgate/node/connectors': [path.join(repo, 'server/node/dist/esm/connectors/index.d.ts')], '@clikgate/node/*': [path.join(repo, 'server/node/dist/esm/*.d.ts')] }
           : { '@clikgate/react-native': [path.join(rn, 'src/index.ts')], 'react': [path.join(rn, 'node_modules/@types/react')], 'react-native': [path.join(rn, 'node_modules/react-native')] };
       write(
         path.join(dir, 'tsconfig.json'),

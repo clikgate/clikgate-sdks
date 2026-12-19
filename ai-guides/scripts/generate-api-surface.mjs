@@ -159,6 +159,8 @@ function splitTop(body) {
 
 /** Options that exist only for the conformance runner (SPEC.md section 18). */
 const TEST_SEAMS = /^(clock|random)\?:/;
+// How an object prints itself isn't API to call.
+const PRINTING = /^(\[inspect\.custom\]|toJSON)\(/;
 
 const block = (lang, lines) => '```' + lang + '\n' + lines.join('\n') + '\n```\n';
 
@@ -361,7 +363,7 @@ function node() {
     const body = bodyOf(dts(file), new RegExp(`export declare ${kw} ${name}\\b[^{]*\\{|export ${kw} ${name}\\b[^{]*\\{`));
     return splitTop(body)
       .map((m) => tidy(m))
-      .filter((m) => m && !/^(private|#|protected)\b/.test(m) && !m.startsWith('_') && !TEST_SEAMS.test(m));
+      .filter((m) => m && !/^(private|#|protected)\b/.test(m) && !m.startsWith('_') && !TEST_SEAMS.test(m) && !PRINTING.test(m));
   };
   const section = (title, file, name, kw, note) => [`${title} {${note ? ' // ' + note : ''}`, ...classMembers(file, name, kw).map((m) => '  ' + m + ';'), '}', ''];
   const exports = (file) =>
@@ -387,13 +389,32 @@ function node() {
       ...section('class Conversions', 'resources.d.ts', 'Conversions', 'class', 'clikgate.conversions'),
       ...section('class Payments', 'payments.d.ts', 'Payments', 'class', 'clikgate.payments'),
       ...section('interface PaymentConfirmParams', 'payments.d.ts', 'PaymentConfirmParams', 'interface'),
+      ...section('class Messages', 'messages/index.d.ts', 'Messages', 'class', 'clikgate.messages'),
+      ...nodeOutcome(dts('messages/outcomes.d.ts')),
     ]).trimEnd(),
     '',
     'Webhooks: `webhooks.verify(rawBody, signatureHeader, secret, { tolerance? })` and `webhooks.verifyAny(rawBody, signatureHeader, secrets[], { tolerance? })`. No client or API key is needed.',
     '',
+    'Provider connectors, ready-made send functions for `messages.onSend` (the options are in the SDK\'s README):',
+    '',
+    block('ts', nodeConnectors(dts('connectors/index.d.ts'))).trimEnd(),
+    '',
     nodeEnums(),
     '',
   ].join('\n');
+}
+
+// `outcome`: what a send function returns.
+function nodeOutcome(src) {
+  const body = bodyOf(src, /export declare const outcome: [^{]*\{/);
+  return ['const outcome: { // what a send function returns', ...splitTop(body).map((m) => tidy(m)).filter(Boolean).map((m) => '  ' + m + ';'), '}', ''];
+}
+
+// The factories of @clikgate/node/connectors, with their options by name.
+function nodeConnectors(src) {
+  const list = [...src.matchAll(/export declare const (\w+): \(options: (\w+)\) => (\w+);/g)].map((m) => `${m[1]}(options: ${m[2]}): ${m[3]};`);
+  if (list.length === 0) throw new Error('server/node: no connectors');
+  return ["// import { sendgrid, termii, fcm } from '@clikgate/node/connectors';", ...list];
 }
 
 // Node enums (generated from openapi.json into server/node/src/enums.ts): constants and their members.
@@ -432,6 +453,10 @@ function goSdk() {
   const hooks = new Set(['String', 'GoString', 'Format', 'MarshalJSON', 'UnmarshalJSON', 'LogValue', 'Error', 'Unwrap']);
   const seams = new Set(['WithClock', 'WithRandom']);
   const funcs = [...src.matchAll(/^func ([A-Z]\w*.*)$/gm)].map((m) => signature('func ' + m[1])).filter((f) => !seams.has(/^func (\w+)/.exec(f)[1]));
+  const connectorsDir = path.join(dir, 'connectors');
+  const connectors = fs.readdirSync(connectorsDir).filter((f) => f.endsWith('.go') && !f.endsWith('_test.go')).sort()
+    .flatMap((f) => [...stripComments(read(connectorsDir, f)).matchAll(/^func ([A-Z]\w*\(.*)$/gm)].map((m) => signature('func ' + m[1])));
+  if (connectors.length === 0) throw new Error('server/go: no connectors');
   const methodsOf = (type) =>
     [...src.matchAll(new RegExp(`^func \\(\\w+ \\*?${type}\\) ([A-Z]\\w*.*)$`, 'gm'))].map((m) => signature(m[1])).filter((f) => !hooks.has(/^(\w+)/.exec(f)[1]));
   const structFields = (type) => {
@@ -456,6 +481,9 @@ function goSdk() {
       ...struct('GoalOptions', structFields('GoalOptions')),
       '// package clikgate',
       ...funcs,
+      '',
+      '// package connectors (github.com/clikgate/clikgate-go/connectors): ready-made send functions for client.Messages.OnSend',
+      ...connectors,
     ]).trimEnd(),
     '',
     goEnums(src),

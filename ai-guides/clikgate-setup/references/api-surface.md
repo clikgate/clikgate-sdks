@@ -302,6 +302,7 @@ class Clikgate {
   readonly clickIds: ClickIds;
   readonly api: ApiClient;
   readonly signing: ClikgateSigning;
+  readonly messages: Messages;
   readonly webhooks: {verify: typeof webhooks.verify; verifyAny: typeof webhooks.verifyAny;};
   constructor(options?: ClikgateOptions);
   goal(key: string, options: GoalOptions): void;
@@ -331,6 +332,7 @@ interface ClikgateOptions {
   identitySecret?: string;
   identitySecrets?: Record<string, string>;
   signing?: SigningOptions;
+  messages?: MessagesOptions;
 }
 
 class Goals { // clikgate.goals
@@ -421,9 +423,51 @@ interface PaymentConfirmParams {
   extra?: Record<string, unknown>;
 }
 
+class Messages { // clikgate.messages
+  setVariables(variables: readonly MessageVariable[]): this;
+  onValues(fn: ValuesFunction): this;
+  onContact(fn: ContactFunction): this;
+  onSend<C extends MessageChannel>(channel: C, fn: SendFunction<C>): this;
+  connect(): void;
+  declare(requestOptions?: RequestOptions): Promise<SendServer>;
+  handler(options?: {secret?: string | string[];}): MessagesHandler;
+  handleEvent(event: unknown): Promise<{status: number; headers: Record<string, string>; body: string;}>;
+  fill(content: string, values: MessageValues | null | undefined, options: FillOptions): string;
+  optOut(customerId: string, channel: MessageChannel, options?: {at?: Date | string | null;}, requestOptions?: RequestOptions): Promise<void>;
+  optIn(customerId: string, channel: MessageChannel, options?: {at?: Date | string | null;}, requestOptions?: RequestOptions): Promise<void>;
+  reportOptOuts(optOuts: readonly OptOutItem[], requestOptions?: RequestOptions): Promise<ReportResult>;
+  getOptOuts(customerId: string, requestOptions?: RequestOptions): Promise<OptOutStatus>;
+  reportDelivery(reports: readonly DeliveryReport[], requestOptions?: RequestOptions): Promise<ReportResult>;
+  start(id: string, leaseId: string, attemptId?: string | null, requestOptions?: RequestOptions): Promise<StartedRequest>;
+  result(id: string, leaseId: string, outcome: SendOutcome, attemptId?: string | null, requestOptions?: RequestOptions): Promise<SendRequestState>;
+}
+
+const outcome: { // what a send function returns
+  readonly accepted: () => SendOutcome;
+  readonly skipped: (code: SkippedCode) => SendOutcome;
+  readonly failed: (code: FailedCode) => SendOutcome;
+  readonly retry: (code: RetryCode, retryAfterSeconds?: number) => SendOutcome;
+}
+
 ```
 
 Webhooks: `webhooks.verify(rawBody, signatureHeader, secret, { tolerance? })` and `webhooks.verifyAny(rawBody, signatureHeader, secrets[], { tolerance? })`. No client or API key is needed.
+
+Provider connectors, ready-made send functions for `messages.onSend` (the options are in the SDK's README):
+
+```ts
+// import { sendgrid, termii, fcm } from '@clikgate/node/connectors';
+fcm(options: FcmOptions): PushSender;
+apns(options: ApnsOptions): PushSender;
+sendgrid(options: SendGridOptions): EmailSender;
+brevo(options: BrevoOptions): EmailSender;
+ses(options: SesOptions): EmailSender;
+smtp(options: SmtpOptions): EmailSender;
+termii(options: TermiiOptions): SmsSender;
+infobip(options: InfobipOptions): SmsSender;
+africasTalking(options: AfricasTalkingOptions): SmsSender;
+twilio(options: TwilioOptions): SmsSender;
+```
 
 Enums (constants and types, `import { GoalKind, GoalStatus, Provider } from '@clikgate/node';`): `GoalKind` (`GoalKind.Standard`, `GoalKind.Payment`); `GoalStatus` (`GoalStatus.Counted`, `GoalStatus.Waiting`, `GoalStatus.Refused`, `GoalStatus.Received`); `Provider` (`Provider.Paystack`, `Provider.Flutterwave`, `Provider.Monnify`, …, `Provider.Custom`); `ExportColumn` (`ExportColumn.CustomerId`, `ExportColumn.Status`, `ExportColumn.FirstChannel`, …, `ExportColumn.LastActivityAt`). `Provider` lists every gateway; a provider key string works too.
 
@@ -455,6 +499,7 @@ type Client struct {
   Installations *InstallationsService
   Carts *CartsService
   Push *PushService
+  Messages *MessagesService
   Webhooks *WebhooksService
   API *api.Client
   Signing *signing.Signing
@@ -676,6 +721,24 @@ func (*PushService) ListCredentials(ctx context.Context, appID string, reqOpts .
 func (*PushService) DeleteCredentials(ctx context.Context, appID, provider string, reqOpts ...RequestOption) error
 func (*PushService) TestCredentials(ctx context.Context, appID string, params TestPushCredentialsParams, reqOpts ...RequestOption) (*PushTestResult, error)
 
+// client.Messages
+func (*MessagesService) SetVariables(variables []MessageVariable) error
+func (*MessagesService) OnValues(fn ValuesFunc)
+func (*MessagesService) OnContact(fn ContactFunc)
+func (*MessagesService) OnSend(channel MessageChannel, fn SendFunc) error
+func (*MessagesService) Connect() error
+func (*MessagesService) Declare(ctx context.Context, reqOpts ...RequestOption) (*SendServer, error)
+func (*MessagesService) Fill(content string, values map[string]any, opts FillOptions) (string, error)
+func (*MessagesService) OptOut(ctx context.Context, customerID string, channel MessageChannel, params OptOutParams, reqOpts ...RequestOption) error
+func (*MessagesService) OptIn(ctx context.Context, customerID string, channel MessageChannel, params OptOutParams, reqOpts ...RequestOption) error
+func (*MessagesService) ReportOptOuts(ctx context.Context, items []OptOutItem, reqOpts ...RequestOption) (*ReportResult, error)
+func (*MessagesService) GetOptOuts(ctx context.Context, customerID string, reqOpts ...RequestOption) (*OptOutStatus, error)
+func (*MessagesService) ReportDelivery(ctx context.Context, reports []DeliveryReport, reqOpts ...RequestOption) (*ReportResult, error)
+func (*MessagesService) Start(ctx context.Context, id, leaseID string, params StartParams, reqOpts ...RequestOption) (*SendRequestState, error)
+func (*MessagesService) Result(ctx context.Context, id, leaseID string, outcome SendOutcome, params ResultParams, reqOpts ...RequestOption) (*SendRequestState, error)
+func (*MessagesService) Handler(secrets ...string) http.Handler
+func (*MessagesService) HandleEvent(ctx context.Context, event *WebhookEvent) MessagesAnswer
+
 // client.Webhooks
 func (*WebhooksService) Verify(body []byte, header, secret string) (*WebhookEvent, error)
 func (*WebhooksService) VerifyAny(body []byte, header string, secrets []string) (*WebhookEvent, error)
@@ -730,6 +793,10 @@ func Bool(v bool) *bool
 func Int(v int) *int
 func Int64(v int64) *int64
 func Ptr[T any](v T) *T
+func OutcomeAccepted() SendOutcome
+func OutcomeSkipped(code string) SendOutcome
+func OutcomeFailed(code string) SendOutcome
+func OutcomeRetry(code string, after time.Duration) SendOutcome
 func WithConsent(fn func(*http.Request) bool) MiddlewareOption
 func WithPersist(on bool) MiddlewareOption
 func WithCookieOptions(o CookieOptions) MiddlewareOption
@@ -757,12 +824,25 @@ func WithMaxQueueSize(n int) Option
 func WithIdentitySecret(secret string) Option
 func WithIdentitySecrets(byApp map[string]string) Option
 func WithSigning(opts signing.Options) Option
+func WithMessages(opts MessagesOptions) Option
 func Time(t time.Time) DateTime
 func WithIdempotencyKey(key string) RequestOption
 func WithRequestTimeout(d time.Duration) RequestOption
 func WithRequestMaxRetries(n int) RequestOption
 func VerifyWebhook(body []byte, header, secret string) (*WebhookEvent, error)
 func VerifyWebhookWithOptions(body []byte, header string, secrets []string, opts VerifyOptions) (*WebhookEvent, error)
+
+// package connectors (github.com/clikgate/clikgate-go/connectors): ready-made send functions for client.Messages.OnSend
+func APNs(options APNsOptions) (clikgate.SendFunc, error)
+func SendGrid(options SendGridOptions) (clikgate.SendFunc, error)
+func Brevo(options BrevoOptions) (clikgate.SendFunc, error)
+func FCM(options FCMOptions) (clikgate.SendFunc, error)
+func SES(options SESOptions) (clikgate.SendFunc, error)
+func Termii(options TermiiOptions) (clikgate.SendFunc, error)
+func Infobip(options InfobipOptions) (clikgate.SendFunc, error)
+func AfricasTalking(options AfricasTalkingOptions) (clikgate.SendFunc, error)
+func Twilio(options TwilioOptions) (clikgate.SendFunc, error)
+func SMTP(options SMTPOptions) (clikgate.SendFunc, error)
 ```
 
 Enums (string types with constants): `GoalStatus` (`clikgate.GoalStatusCounted`, `clikgate.GoalStatusWaiting`, `clikgate.GoalStatusRefused`, `clikgate.GoalStatusReceived`); `GoalKind` (`clikgate.GoalKindStandard`, `clikgate.GoalKindPayment`); `Provider` (`clikgate.ProviderPaystack`, `clikgate.ProviderFlutterwave`, `clikgate.ProviderMonnify`, …, `clikgate.ProviderCustom`). `clikgate.Providers()` lists every gateway; a provider key string works too.

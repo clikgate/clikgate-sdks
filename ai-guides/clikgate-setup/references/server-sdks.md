@@ -1,6 +1,6 @@
 # Server SDKs
 
-Use a server SDK to send goals that happen on the backend (an account approved, a loan disbursed, an order paid), keep the click ID, verify Clikgate webhooks and manage links.
+Use a server SDK to send goals that happen on the backend (an account approved, a loan disbursed, an order paid), keep the click ID, verify Clikgate webhooks, manage links, and send a flow's emails, SMS and push from the user's own server.
 
 | Language | Package | Install |
 |---|---|---|
@@ -196,9 +196,91 @@ await clikgate.carts.reportEvents({
 - Never log installation IDs or device tokens, and never put names, emails or phone numbers in cart events.
 - The other server SDKs: Python `clikgate.installations.report_uninstalled(installation_id, app_id=app_id, provider="apns")`, `update_uninstall_tracking(app_id, enabled=True, server_reports=True, clikgate_push="off")`, `report_push_results(...)`, `installations.push_result_from_apns(...)`, `event.as_uninstall_check_request()`, `clikgate.carts.report_events(...)`; PHP `$clikgate->installations->reportUninstalled(...)`, `updateUninstallTracking($appId, ['enabled' => true, 'serverReports' => true])`, `Installations::pushResultFromApns($status, $body)` (static), `$event->asUninstallCheckRequest()`, `$clikgate->carts->reportEvents(...)`; Laravel `Clikgate::installations()`, `Clikgate::carts()`; Java `clikgate.installations().reportUninstalled(...)`, `updateUninstallTracking(appId, UpdateUninstallTrackingParams.builder()…)`, `Installations.pushResultFromApns(...)`, `event.asUninstallCheckRequest()`, `clikgate.carts().reportEvents(ReportCartEventsParams.builder()…)`; .NET `await clikgate.Installations.ReportUninstalledAsync(...)`, `UpdateUninstallTrackingAsync(appId, new UpdateUninstallTrackingParams { … })`, `Installations.PushResultFromApns(...)`, `ev.AsUninstallCheckRequest()`, `await clikgate.Carts.ReportEventsAsync(...)`; Go `client.Installations.ReportUninstalled(ctx, …)`, `client.Installations.UpdateUninstallTracking(ctx, appID, clikgate.UpdateUninstallTrackingParams{…})`, `clikgate.PushResultFromAPNs(…)`, `event.AsUninstallCheckRequest()`, `client.Carts.ReportEvents(ctx, …)`.
 
+### Messages your server sends: email, SMS, then push (2.6.0+)
+
+Only when the user asks for it. A flow's email and SMS steps ask the user's **own server** to send, through the user's own provider account. The SDK gets each message from Clikgate, fills the variables and finds the address **on the server**, calls a send function and reports the result. Names, addresses, phone numbers and filled values never go to Clikgate. Every step is an SDK method: never write the HTTP calls yourself.
+
+**Before you start**, ask which email and SMS providers the business uses and where its customers' contacts are stored. The API key needs the scope `messages:send`. Test first: a `cg_test_` key gets Test messages only.
+
+**1. Variables and contacts**, once for every channel:
+
+- `messages.setVariables` names the variables the team can use in the dashboard: names and descriptions, never a value.
+- `messages.onValues` returns their values for one customer ID: texts and whole numbers. Add `unsubscribe_url` (an `https` page of the business) for marketing emails.
+- `messages.onContact` returns where to send: the email address, the phone number **with its country code**, or the device token(s). Nothing: the message is skipped.
+
+**2. Email**, **3. SMS:** give each channel a send function with `messages.onSend`. Use a ready-made connector when the provider has one: `sendgrid`, `brevo`, `ses` or `smtp` for email; `termii`, `infobip`, `africasTalking` or `twilio` for SMS.
+
+**4. Push**, when the app gets push messages from flows. There are two ways; ask the user which one they want:
+
+- **Clikgate sends it** with the app's push keys: see [Push sent by Clikgate](#push-sent-by-clikgate-250). No send function for `push`.
+- **The user's own server sends it**, for an organisation that doesn't want Clikgate to hold its push keys: `messages.onSend('push', …)` with the connector `fcm` or `apns`, or their own function. Don't upload the keys to Clikgate then.
+
+**5. Connect** with `messages.connect()` when the server starts. It asks Clikgate for messages over an outgoing connection: no route and no open port.
+
+```ts clikgate-check
+import { Clikgate } from '@clikgate/node';
+import { fcm, sendgrid, termii } from '@clikgate/node/connectors';
+
+interface Customer { firstName: string; email?: string; phone?: string; deviceTokens?: string[] }
+
+// The provider keys come from the server's environment. Clikgate never gets them.
+export function startMessages(clikgate: Clikgate, find: (id: string) => Promise<Customer | null>, stopLink: (id: string) => string, forgetDevice: (token: string) => void): void {
+  clikgate.messages.setVariables([{ name: 'first_name', description: "The customer's first name" }]);
+  clikgate.messages.onValues(async ({ customerId }) => ({
+    first_name: (await find(customerId))?.firstName,
+    unsubscribe_url: stopLink(customerId),
+  }));
+  clikgate.messages.onContact(async ({ customerId, channel }) => {
+    const customer = await find(customerId);
+    return { email: customer?.email, sms: customer?.phone, push: customer?.deviceTokens }[channel];
+  });
+
+  clikgate.messages.onSend('email', sendgrid({ apiKey: process.env.SENDGRID_API_KEY!, fromEmail: 'hello@shop.example', fromName: 'Shop' }));
+  clikgate.messages.onSend('sms', termii({ apiKey: process.env.TERMII_API_KEY!, sender: 'Shop', baseUrl: process.env.TERMII_BASE_URL! }));
+  // Only when the user chose to send push from their own server:
+  clikgate.messages.onSend('push', fcm({ serviceAccount: process.env.FIREBASE_SERVICE_ACCOUNT!, onInvalidToken: ({ token }) => forgetDevice(token) }));
+
+  clikgate.messages.connect(); // on shutdown: await clikgate.close() sends and answers the messages in hand
+}
+```
+
+**Another provider:** write the send function, with the provider's own client:
+
+```ts clikgate-check
+import { type Clikgate, outcome } from '@clikgate/node';
+
+export function sendSmsWith(clikgate: Clikgate, gateway: { send(to: string, text: string, idempotencyKey: string): Promise<{ status: number }> }): void {
+  clikgate.messages.onSend('sms', async (message) => {
+    const answer = await gateway.send(String(message.contact), message.sms.text, message.id); // message.id: the same for every try
+    if (answer.status === 429) return outcome.retry('rate_limited', 120); // only when it is certain that nothing was sent
+    if (answer.status >= 400) return outcome.failed('provider_rejected');
+    return outcome.accepted();
+  });
+}
+```
+
+- Outcomes: `accepted`, `skipped` (`customer_not_found`, `no_contact`, `opted_out`), `failed` (`provider_rejected`, `not_configured`) and `retry` (`rate_limited`, `provider_unavailable`). Return `retry` **only when it is certain that nothing was sent**. An error, or no answer within 60 seconds, is `failed` and never sent again.
+- **Unsubscribe page and "STOP" texts:** `await clikgate.messages.optOut(user.id, 'email')` (`optIn` undoes it; `getOptOuts(user.id)` reads them; `reportOptOuts([...])` brings in up to 500 the business already had). Opening the link must not opt out by itself, because mail scanners open links: use a button.
+- **Delivery news:** from the provider's webhook to the user's own server, `await clikgate.messages.reportDelivery([{ id: message.id, status: 'delivered' }])` (`sent`, `delivered`, `opened`, `clicked`, `bounced`, `failed`, `unsubscribed`).
+- **Serverless:** use the webhook route instead of `connect()`: `clikgate.messages.handler()` (Express: `.express`, before `express.json()`), a webhook endpoint for `send_request.created` only, its secret in `CLIKGATE_WEBHOOK_SECRET`, and `await clikgate.messages.declare()` once per deployment.
+- **Failures:** `event.asSendRequestFailure()` (`send_request.failed`) gives the message's ID, channel and `code`.
+- A value that is missing or holds a link takes the team's fallback; without one the message is skipped. In HTML, values are escaped, and count only in text or in a quoted `alt` or `title`.
+- Add the provider's variables to `.env.example` with no value. Never log `message.contact`, its content, the values or customer IDs.
+
+| Language | The same steps | Connectors |
+|---|---|---|
+| Go (1.4.0+) | `client.Messages.SetVariables`, `OnValues`, `OnContact`, `OnSend(clikgate.ChannelEmail, send)`, `Connect()`; `OptOut(ctx, …)`, `ReportDelivery(ctx, …)` | package `github.com/clikgate/clikgate-go/connectors`: `connectors.SendGrid(connectors.SendGridOptions{…})`, `Termii`, `FCM`, … |
+| Python | `Clikgate().messages`: `set_variables`, `on_values`, `on_contact`, `on_send("email", send)`, `connect()`; `opt_out(…)`, `report_delivery(…)` | `from clikgate import connectors`: `connectors.sendgrid(api_key=…, from_email=…)`, `termii`, `fcm`, … (push: `pip install "clikgate[push]"`) |
+| PHP | `$clikgate->messages->setVariables`, `onValues`, `onContact`, `onSend('email', $send)`; the worker `vendor/bin/clikgate-messages FILE` instead of `connect()`; `optOut(…)`, `reportDelivery(…)` | `Clikgate\Connectors::sendgrid(['apiKey' => …, 'fromEmail' => …])`, `termii`, `fcm`, … |
+| Laravel | `messages` in `config/clikgate.php` (`variables`, `values`, `contact`, `send`), then `php artisan clikgate:messages`; `Clikgate::messages()->optOut(…)` | in the config: `'sms' => ['connector' => 'termii', 'api_key' => env('TERMII_API_KEY'), …]`; or `MailSender`, Laravel's own Mail |
+| Java | `clikgate.messages().setVariables`, `onValues`, `onContact`, `onSend(MessageChannel.EMAIL, send)`, `connect()`; Spring Boot: `ValuesFunction`, `ContactFunction` and `SendFunction<…>` beans; `optOut(…)`, `reportDelivery(…)` | none: write your own send function (Spring Boot can send emails with its `JavaMailSender`) |
+| .NET | `clikgate.Messages.SetVariables`, `OnValues`, `OnContact`, `OnSend(MessageChannel.Email, send)`, `Connect()`; ASP.NET Core: `AddClikgateMessages()`; `OptOutAsync(…)`, `ReportDeliveryAsync(…)` | none: write your own send function |
+
+Options, frameworks and examples are in each SDK's README, "Messages your server sends".
+
 ### Push sent by Clikgate (2.5.0+)
 
-Only when the user asks for it. An app can let Clikgate send its flow push messages with the app's own Apple push key or Firebase service account. Upload the key once (the same upload serves Clikgate's uninstall checks), then turn sending on. This is usually done in the dashboard (Connect › Apps › the app › Uninstall tracking and push); from the server:
+Only when the user asks for it. When they don't want Clikgate to hold their push keys, their own server sends push instead: see [Messages your server sends](#messages-your-server-sends-email-sms-then-push-260). An app can let Clikgate send its flow push messages with the app's own Apple push key or Firebase service account. Upload the key once (the same upload serves Clikgate's uninstall checks), then turn sending on. This is usually done in the dashboard (Connect › Apps › the app › Uninstall tracking and push); from the server:
 
 ```ts
 await clikgate.push.setApnsCredentials(appId, { keyId, teamId, topic: 'com.shop.app', p8 }); // or setFcmCredentials(appId, { projectId, serviceAccountJson })
@@ -211,7 +293,7 @@ const key = event.asPushCredential(); // app.push_credentials_invalid: upload a 
 
 - Also `listCredentials(appId)` (status only, never the key) and `deleteCredentials(appId, 'apns' | 'fcm')`.
 - The key needs `apps:manage` (`apps:read` for `getSendingStatus`, `flows:read` for `flows.pushResults`).
-- Push only: Clikgate never sends email or SMS, and never stores names, emails or phone numbers. Keys are encrypted and never returned; never log the p8 key, the service account or device tokens.
+- Push only: Clikgate never sends email or SMS itself (the user's own server does), and never stores names, emails or phone numbers. Keys are encrypted and never returned; never log the p8 key, the service account or device tokens.
 - With sending off (the default) a flow's push step can't be published. Device tokens are deleted 30 days after both sending and Clikgate's uninstall checks are off.
 - The other server SDKs: Python `clikgate.push.set_apns_credentials(app_id, key_id=..., team_id=..., topic=..., p8=...)`, `update_sending(app_id, clikgate_sends=True)`, `get_sending_status(app_id)`, `clikgate.flows.push_results(flow_id)`, `event.as_push_credential()`; PHP `$clikgate->push->setApnsCredentials($appId, ['keyId' => ..., 'teamId' => ..., 'topic' => ..., 'p8' => ...])`, `updateSending($appId, ['clikgateSends' => true])`, `$clikgate->flows->pushResults($flowId)`, `$event->asPushCredential()`; Laravel `Clikgate::push()`; Java `clikgate.push().setApnsCredentials(appId, ApnsCredentialsParams.builder()…)`, `updateSending(appId, UpdatePushSendingParams.builder().clikgateSends(true).build())`, `clikgate.flows().pushResults(flowId)`, `event.asPushCredential()`; .NET `await clikgate.Push.SetApnsCredentialsAsync(appId, new ApnsCredentialsParams { … })`, `UpdateSendingAsync(appId, new UpdatePushSendingParams { ClikgateSends = true })`, `clikgate.Flows.PushResultsAsync(flowId)`, `ev.AsPushCredential()`; Go `client.Push.SetAPNsCredentials(ctx, appID, clikgate.APNsCredentialsParams{…})`, `client.Push.UpdateSending(ctx, appID, clikgate.UpdatePushSendingParams{ClikgateSends: clikgate.Bool(true)})`, `client.Flows.PushResults(ctx, flowID, clikgate.FlowPushResultsParams{})`, `event.AsPushCredential()`.
 
@@ -280,9 +362,66 @@ func OnAccountApproved(ctx context.Context, client *clikgate.Client, app Applica
 - **Identity token (path A):** `token, err := client.CreateIdentityToken(user.ID, clikgate.IdentityTokenOptions{})` (reads `CLIKGATE_IDENTITY_SECRET`; `IdentityTokenOptions{AppID: "app_…"}` with `CLIKGATE_IDENTITY_SECRETS`; `CustomerSince: &user.CreatedAt` for existing customers), returned as one extra field in the sign-in and "current user" responses. **Path B:** behind `clikgate.Middleware`, `inst := clikgate.InstallationFromContext(r.Context())`, then after your own sign-in check `client.IdentifyUser(ctx, clikgate.IdentifyOptions{Installation: inst, CustomerID: user.ID})` (skip it when `inst` is `nil`). Existing customers: `client.KnownCustomers.Import(ctx, customers)`, with a `[]clikgate.KnownCustomer` of `CustomerID` and optional `CustomerSince` (`"2024-03-02"`), in batches of 10,000.
 - **Webhooks:** read the raw body (`io.ReadAll(http.MaxBytesReader(w, r.Body, 1<<20))`), then `event, err := clikgate.VerifyWebhook(body, r.Header.Get(clikgate.SignatureHeader), os.Getenv("CLIKGATE_WEBHOOK_SECRET"))`. Answer `400` on an error and `200` otherwise; dedupe on `event.ID`. `event.Type` is a plain string (the `clikgate.EventType…` constants), and `event.AsGoalEvent()`, `event.AsReferral()` and the other `As…` accessors return `nil` for other families.
 - **Uninstalls reported by your server and cart events:** `client.Installations.ReportUninstalled(ctx, installationID, clikgate.ReportPushResultParams{AppID: appID, Provider: clikgate.PushProviderAPNs})` when `clikgate.PushResultFromAPNs(status, body)` or `clikgate.PushResultFromFCM(code)` is `clikgate.PushResultUnregistered`; `client.Installations.ReportPushResults(ctx, items)` for the answers to `event.AsUninstallCheckRequest()`; `client.Carts.ReportEvents(ctx, …)`. The same rules as in Node apply.
+- **Messages your server sends** (a flow's email and SMS, and push when Clikgate doesn't hold the push keys): `client.Messages`, with ready-made send functions in the package `connectors`; see [the steps](#messages-your-server-sends-email-sms-then-push-260) and the checked example below.
 - **Serverless:** Go has no exit hooks. Use `clikgate.WithSendMode(clikgate.Sync)`, or call `client.Flush(ctx)` before the handler returns.
 - **Private mode** works as in Node: fields that aren't allowed are refused before sending with a `PrivateModeFieldRejectedError`.
 - **Links, Customer Trail, segments, referrals:** `client.Links.Create(ctx, clikgate.Params{"destination_url": …})`, `client.Customers.SetAttributes(ctx, user.ID, map[string]any{"plan": "gold"})`, `client.Segments.Members(segmentID, …)` and the rest in [api-surface.md](api-surface.md). Every method that calls the API takes a `context.Context` first and returns `(result, error)`.
+
+### Messages your server sends (Go)
+
+```go clikgate-check
+package messages
+
+import (
+	"context"
+	"os"
+
+	"github.com/clikgate/clikgate-go"
+	"github.com/clikgate/clikgate-go/connectors"
+)
+
+type Customer struct{ FirstName, Email, Phone, StopLink string }
+
+// Start gives the client its functions and connects. client.Close(ctx) sends and answers the messages in hand.
+func Start(client *clikgate.Client, find func(ctx context.Context, id string) (Customer, error)) error {
+	m := client.Messages
+	firstName := clikgate.MessageVariable{Name: "first_name", Description: "The customer's first name"}
+	if err := m.SetVariables([]clikgate.MessageVariable{firstName}); err != nil {
+		return err
+	}
+	m.OnValues(func(ctx context.Context, r clikgate.ValuesRequest) (map[string]any, error) {
+		customer, err := find(ctx, r.CustomerID)
+		return map[string]any{"first_name": customer.FirstName, "unsubscribe_url": customer.StopLink}, err
+	})
+	m.OnContact(func(ctx context.Context, r clikgate.ContactRequest) (any, error) {
+		customer, err := find(ctx, r.CustomerID)
+		if r.Channel == clikgate.ChannelSMS {
+			return customer.Phone, err // with its country code
+		}
+		return customer.Email, err
+	})
+
+	email, err := connectors.SendGrid(connectors.SendGridOptions{
+		APIKey: clikgate.SecretText(os.Getenv("SENDGRID_API_KEY")), FromEmail: "hello@shop.example", FromName: "Shop",
+	})
+	if err != nil {
+		return err
+	}
+	if err := m.OnSend(clikgate.ChannelEmail, email); err != nil {
+		return err
+	}
+	sms, err := connectors.Termii(connectors.TermiiOptions{
+		APIKey: clikgate.SecretText(os.Getenv("TERMII_API_KEY")), Sender: "Shop", BaseURL: os.Getenv("TERMII_BASE_URL"),
+	})
+	if err != nil {
+		return err
+	}
+	if err := m.OnSend(clikgate.ChannelSMS, sms); err != nil {
+		return err
+	}
+	return m.Connect()
+}
+```
 
 ## Python, PHP, Java and .NET
 
