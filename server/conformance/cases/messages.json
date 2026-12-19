@@ -6117,7 +6117,7 @@
           "args": {
             "content": "{{a}}",
             "values": {
-              "a": "bad.comא"
+              "a": "א com‏.‏bad"
             },
             "variables": [
               {
@@ -6138,7 +6138,7 @@
           },
           "expect": {
             "result": {
-              "value": "bad.comא"
+              "value": "א com‏.‏bad"
             },
             "exact": true
           }
@@ -6433,6 +6433,2793 @@
           "expect": {
             "result": {
               "value": "<img alt=\"x\"><i>x</i>y"
+            },
+            "exact": true
+          }
+        }
+      ],
+      "expect": {
+        "requests": []
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "messages.fill.a_link_next_to_another_script.cyrillic",
+      "description": "fill(): a link next to another script.cyrillic",
+      "steps": [
+        {
+          "call": "messages.fill",
+          "args": {
+            "content": "{{a}}",
+            "values": {
+              "a": "bad.comж"
+            },
+            "variables": [
+              {
+                "name": "a",
+                "source": "server",
+                "kind": "text",
+                "fallback": "x"
+              },
+              {
+                "name": "b",
+                "source": "server",
+                "kind": "text",
+                "fallback": "y"
+              }
+            ],
+            "style": "{{ }}",
+            "format": "text"
+          },
+          "expect": {
+            "result": {
+              "value": "x"
+            },
+            "exact": true
+          }
+        }
+      ],
+      "expect": {
+        "requests": []
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "messages.fill.a_link_next_to_another_script.han",
+      "description": "fill(): a link next to another script.han",
+      "steps": [
+        {
+          "call": "messages.fill",
+          "args": {
+            "content": "{{a}}",
+            "values": {
+              "a": "bad.com中"
+            },
+            "variables": [
+              {
+                "name": "a",
+                "source": "server",
+                "kind": "text",
+                "fallback": "x"
+              },
+              {
+                "name": "b",
+                "source": "server",
+                "kind": "text",
+                "fallback": "y"
+              }
+            ],
+            "style": "{{ }}",
+            "format": "text"
+          },
+          "expect": {
+            "result": {
+              "value": "x"
+            },
+            "exact": true
+          }
+        }
+      ],
+      "expect": {
+        "requests": []
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "messages.fill.a_link_next_to_another_script.hebrew",
+      "description": "fill(): a link next to another script.hebrew",
+      "steps": [
+        {
+          "call": "messages.fill",
+          "args": {
+            "content": "{{a}}",
+            "values": {
+              "a": "bad.comא"
+            },
+            "variables": [
+              {
+                "name": "a",
+                "source": "server",
+                "kind": "text",
+                "fallback": "x"
+              },
+              {
+                "name": "b",
+                "source": "server",
+                "kind": "text",
+                "fallback": "y"
+              }
+            ],
+            "style": "{{ }}",
+            "format": "text"
+          },
+          "expect": {
+            "result": {
+              "value": "x"
+            },
+            "exact": true
+          }
+        }
+      ],
+      "expect": {
+        "requests": []
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "messages.fill.a_link_next_to_another_script.a_sign",
+      "description": "fill(): a link next to another script.a sign",
+      "steps": [
+        {
+          "call": "messages.fill",
+          "args": {
+            "content": "{{a}}",
+            "values": {
+              "a": "bad.com→"
+            },
+            "variables": [
+              {
+                "name": "a",
+                "source": "server",
+                "kind": "text",
+                "fallback": "x"
+              },
+              {
+                "name": "b",
+                "source": "server",
+                "kind": "text",
+                "fallback": "y"
+              }
+            ],
+            "style": "{{ }}",
+            "format": "text"
+          },
+          "expect": {
+            "result": {
+              "value": "x"
+            },
+            "exact": true
+          }
+        }
+      ],
+      "expect": {
+        "requests": []
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "messages.fill.a_link_next_to_another_script.in_front",
+      "description": "fill(): a link next to another script.in front",
+      "steps": [
+        {
+          "call": "messages.fill",
+          "args": {
+            "content": "{{a}}",
+            "values": {
+              "a": "中bad.com"
+            },
+            "variables": [
+              {
+                "name": "a",
+                "source": "server",
+                "kind": "text",
+                "fallback": "x"
+              },
+              {
+                "name": "b",
+                "source": "server",
+                "kind": "text",
+                "fallback": "y"
+              }
+            ],
+            "style": "{{ }}",
+            "format": "text"
+          },
+          "expect": {
+            "result": {
+              "value": "x"
+            },
+            "exact": true
+          }
+        }
+      ],
+      "expect": {
+        "requests": []
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "messages.fill.a_link_next_to_another_script.both_sides",
+      "description": "fill(): a link next to another script.both sides",
+      "steps": [
+        {
+          "call": "messages.fill",
+          "args": {
+            "content": "{{a}}",
+            "values": {
+              "a": "中bad.com中"
+            },
+            "variables": [
+              {
+                "name": "a",
+                "source": "server",
+                "kind": "text",
+                "fallback": "x"
+              },
+              {
+                "name": "b",
+                "source": "server",
+                "kind": "text",
+                "fallback": "y"
+              }
+            ],
+            "style": "{{ }}",
+            "format": "text"
+          },
+          "expect": {
+            "result": {
+              "value": "x"
+            },
+            "exact": true
+          }
+        }
+      ],
+      "expect": {
+        "requests": []
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "messages.fill.a_link_next_to_another_script.a_wide_full_stop",
+      "description": "fill(): a link next to another script.a wide full stop",
+      "steps": [
+        {
+          "call": "messages.fill",
+          "args": {
+            "content": "{{a}}",
+            "values": {
+              "a": "bad。com中"
+            },
+            "variables": [
+              {
+                "name": "a",
+                "source": "server",
+                "kind": "text",
+                "fallback": "x"
+              },
+              {
+                "name": "b",
+                "source": "server",
+                "kind": "text",
+                "fallback": "y"
+              }
+            ],
+            "style": "{{ }}",
+            "format": "text"
+          },
+          "expect": {
+            "result": {
+              "value": "x"
+            },
+            "exact": true
+          }
+        }
+      ],
+      "expect": {
+        "requests": []
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "messages.fill.a_link_next_to_another_script.of_two_values",
+      "description": "fill(): a link next to another script.of two values",
+      "steps": [
+        {
+          "call": "messages.fill",
+          "args": {
+            "content": "{{a}}{{b}}",
+            "values": {
+              "a": "bad.c",
+              "b": "omж"
+            },
+            "variables": [
+              {
+                "name": "a",
+                "source": "server",
+                "kind": "text",
+                "fallback": "x"
+              },
+              {
+                "name": "b",
+                "source": "server",
+                "kind": "text",
+                "fallback": "y"
+              }
+            ],
+            "style": "{{ }}",
+            "format": "text"
+          },
+          "expect": {
+            "result": {
+              "value": "xy"
+            },
+            "exact": true
+          }
+        }
+      ],
+      "expect": {
+        "requests": []
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "messages.fill.a_link_next_to_another_script.typed",
+      "description": "fill(): a link next to another script.typed",
+      "steps": [
+        {
+          "call": "messages.fill",
+          "args": {
+            "content": "{{a}}中",
+            "values": {
+              "a": "bad.com"
+            },
+            "variables": [
+              {
+                "name": "a",
+                "source": "server",
+                "kind": "text",
+                "fallback": "x"
+              },
+              {
+                "name": "b",
+                "source": "server",
+                "kind": "text",
+                "fallback": "y"
+              }
+            ],
+            "style": "{{ }}",
+            "format": "text"
+          },
+          "expect": {
+            "result": {
+              "value": "x中"
+            },
+            "exact": true
+          }
+        }
+      ],
+      "expect": {
+        "requests": []
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "messages.fill.a_link_next_to_another_script.after_the_value",
+      "description": "fill(): a link next to another script.after the value",
+      "steps": [
+        {
+          "call": "messages.fill",
+          "args": {
+            "content": "bad.{{a}}中",
+            "values": {
+              "a": "com"
+            },
+            "variables": [
+              {
+                "name": "a",
+                "source": "server",
+                "kind": "text",
+                "fallback": "x"
+              },
+              {
+                "name": "b",
+                "source": "server",
+                "kind": "text",
+                "fallback": "y"
+              }
+            ],
+            "style": "{{ }}",
+            "format": "text"
+          },
+          "expect": {
+            "result": {
+              "value": "bad.x中"
+            },
+            "exact": true
+          }
+        }
+      ],
+      "expect": {
+        "requests": []
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "messages.fill.no_link_next_to_another_script.accents",
+      "description": "fill(): no link next to another script.accents",
+      "steps": [
+        {
+          "call": "messages.fill",
+          "args": {
+            "content": "{{a}}",
+            "values": {
+              "a": "Ọjà Ẹ̀kọ́"
+            },
+            "variables": [
+              {
+                "name": "a",
+                "source": "server",
+                "kind": "text",
+                "fallback": "x"
+              },
+              {
+                "name": "b",
+                "source": "server",
+                "kind": "text",
+                "fallback": "y"
+              }
+            ],
+            "style": "{{ }}",
+            "format": "text"
+          },
+          "expect": {
+            "result": {
+              "value": "Ọjà Ẹ̀kọ́"
+            },
+            "exact": true
+          }
+        }
+      ],
+      "expect": {
+        "requests": []
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "messages.fill.no_link_next_to_another_script.another_script",
+      "description": "fill(): no link next to another script.another script",
+      "steps": [
+        {
+          "call": "messages.fill",
+          "args": {
+            "content": "{{a}}",
+            "values": {
+              "a": "中文.中"
+            },
+            "variables": [
+              {
+                "name": "a",
+                "source": "server",
+                "kind": "text",
+                "fallback": "x"
+              },
+              {
+                "name": "b",
+                "source": "server",
+                "kind": "text",
+                "fallback": "y"
+              }
+            ],
+            "style": "{{ }}",
+            "format": "text"
+          },
+          "expect": {
+            "result": {
+              "value": "中文.中"
+            },
+            "exact": true
+          }
+        }
+      ],
+      "expect": {
+        "requests": []
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "messages.fill.no_link_next_to_another_script.an_initial",
+      "description": "fill(): no link next to another script.an initial",
+      "steps": [
+        {
+          "call": "messages.fill",
+          "args": {
+            "content": "{{a}}",
+            "values": {
+              "a": "J.中"
+            },
+            "variables": [
+              {
+                "name": "a",
+                "source": "server",
+                "kind": "text",
+                "fallback": "x"
+              },
+              {
+                "name": "b",
+                "source": "server",
+                "kind": "text",
+                "fallback": "y"
+              }
+            ],
+            "style": "{{ }}",
+            "format": "text"
+          },
+          "expect": {
+            "result": {
+              "value": "J.中"
+            },
+            "exact": true
+          }
+        }
+      ],
+      "expect": {
+        "requests": []
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "messages.fill.no_link_next_to_another_script.an_email_address",
+      "description": "fill(): no link next to another script.an email address",
+      "steps": [
+        {
+          "call": "messages.fill",
+          "args": {
+            "content": "{{a}}",
+            "values": {
+              "a": "ada@example.com中"
+            },
+            "variables": [
+              {
+                "name": "a",
+                "source": "server",
+                "kind": "text",
+                "fallback": "x"
+              },
+              {
+                "name": "b",
+                "source": "server",
+                "kind": "text",
+                "fallback": "y"
+              }
+            ],
+            "style": "{{ }}",
+            "format": "text"
+          },
+          "expect": {
+            "result": {
+              "value": "ada@example.com中"
+            },
+            "exact": true
+          }
+        }
+      ],
+      "expect": {
+        "requests": []
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "messages.fill.an_ipv4_address.alone",
+      "description": "fill(): an ipv4 address.alone",
+      "steps": [
+        {
+          "call": "messages.fill",
+          "args": {
+            "content": "{{a}}",
+            "values": {
+              "a": "192.0.2.7"
+            },
+            "variables": [
+              {
+                "name": "a",
+                "source": "server",
+                "kind": "text",
+                "fallback": "x"
+              },
+              {
+                "name": "b",
+                "source": "server",
+                "kind": "text",
+                "fallback": "y"
+              }
+            ],
+            "style": "{{ }}",
+            "format": "text"
+          },
+          "expect": {
+            "result": {
+              "value": "x"
+            },
+            "exact": true
+          }
+        }
+      ],
+      "expect": {
+        "requests": []
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "messages.fill.an_ipv4_address.port",
+      "description": "fill(): an ipv4 address.port",
+      "steps": [
+        {
+          "call": "messages.fill",
+          "args": {
+            "content": "{{a}}",
+            "values": {
+              "a": "192.0.2.7:8080"
+            },
+            "variables": [
+              {
+                "name": "a",
+                "source": "server",
+                "kind": "text",
+                "fallback": "x"
+              },
+              {
+                "name": "b",
+                "source": "server",
+                "kind": "text",
+                "fallback": "y"
+              }
+            ],
+            "style": "{{ }}",
+            "format": "text"
+          },
+          "expect": {
+            "result": {
+              "value": "x"
+            },
+            "exact": true
+          }
+        }
+      ],
+      "expect": {
+        "requests": []
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "messages.fill.an_ipv4_address.path",
+      "description": "fill(): an ipv4 address.path",
+      "steps": [
+        {
+          "call": "messages.fill",
+          "args": {
+            "content": "{{a}}",
+            "values": {
+              "a": "192.0.2.7/pay"
+            },
+            "variables": [
+              {
+                "name": "a",
+                "source": "server",
+                "kind": "text",
+                "fallback": "x"
+              },
+              {
+                "name": "b",
+                "source": "server",
+                "kind": "text",
+                "fallback": "y"
+              }
+            ],
+            "style": "{{ }}",
+            "format": "text"
+          },
+          "expect": {
+            "result": {
+              "value": "x"
+            },
+            "exact": true
+          }
+        }
+      ],
+      "expect": {
+        "requests": []
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "messages.fill.an_ipv4_address.sentence",
+      "description": "fill(): an ipv4 address.sentence",
+      "steps": [
+        {
+          "call": "messages.fill",
+          "args": {
+            "content": "{{a}}",
+            "values": {
+              "a": "see 192.0.2.7."
+            },
+            "variables": [
+              {
+                "name": "a",
+                "source": "server",
+                "kind": "text",
+                "fallback": "x"
+              },
+              {
+                "name": "b",
+                "source": "server",
+                "kind": "text",
+                "fallback": "y"
+              }
+            ],
+            "style": "{{ }}",
+            "format": "text"
+          },
+          "expect": {
+            "result": {
+              "value": "x"
+            },
+            "exact": true
+          }
+        }
+      ],
+      "expect": {
+        "requests": []
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "messages.fill.an_ipv4_address.brackets",
+      "description": "fill(): an ipv4 address.brackets",
+      "steps": [
+        {
+          "call": "messages.fill",
+          "args": {
+            "content": "{{a}}",
+            "values": {
+              "a": "(192.0.2.7)"
+            },
+            "variables": [
+              {
+                "name": "a",
+                "source": "server",
+                "kind": "text",
+                "fallback": "x"
+              },
+              {
+                "name": "b",
+                "source": "server",
+                "kind": "text",
+                "fallback": "y"
+              }
+            ],
+            "style": "{{ }}",
+            "format": "text"
+          },
+          "expect": {
+            "result": {
+              "value": "x"
+            },
+            "exact": true
+          }
+        }
+      ],
+      "expect": {
+        "requests": []
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "messages.fill.an_ipv4_address.wide_digits",
+      "description": "fill(): an ipv4 address.wide digits",
+      "steps": [
+        {
+          "call": "messages.fill",
+          "args": {
+            "content": "{{a}}",
+            "values": {
+              "a": "１９２.0.2.7"
+            },
+            "variables": [
+              {
+                "name": "a",
+                "source": "server",
+                "kind": "text",
+                "fallback": "x"
+              },
+              {
+                "name": "b",
+                "source": "server",
+                "kind": "text",
+                "fallback": "y"
+              }
+            ],
+            "style": "{{ }}",
+            "format": "text"
+          },
+          "expect": {
+            "result": {
+              "value": "x"
+            },
+            "exact": true
+          }
+        }
+      ],
+      "expect": {
+        "requests": []
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "messages.fill.an_ipv4_address.wide_full_stops",
+      "description": "fill(): an ipv4 address.wide full stops",
+      "steps": [
+        {
+          "call": "messages.fill",
+          "args": {
+            "content": "{{a}}",
+            "values": {
+              "a": "192。0。2。7"
+            },
+            "variables": [
+              {
+                "name": "a",
+                "source": "server",
+                "kind": "text",
+                "fallback": "x"
+              },
+              {
+                "name": "b",
+                "source": "server",
+                "kind": "text",
+                "fallback": "y"
+              }
+            ],
+            "style": "{{ }}",
+            "format": "text"
+          },
+          "expect": {
+            "result": {
+              "value": "x"
+            },
+            "exact": true
+          }
+        }
+      ],
+      "expect": {
+        "requests": []
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "messages.fill.an_ipv4_address.another_script",
+      "description": "fill(): an ipv4 address.another script",
+      "steps": [
+        {
+          "call": "messages.fill",
+          "args": {
+            "content": "{{a}}",
+            "values": {
+              "a": "192.0.2.7中"
+            },
+            "variables": [
+              {
+                "name": "a",
+                "source": "server",
+                "kind": "text",
+                "fallback": "x"
+              },
+              {
+                "name": "b",
+                "source": "server",
+                "kind": "text",
+                "fallback": "y"
+              }
+            ],
+            "style": "{{ }}",
+            "format": "text"
+          },
+          "expect": {
+            "result": {
+              "value": "x"
+            },
+            "exact": true
+          }
+        }
+      ],
+      "expect": {
+        "requests": []
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "messages.fill.an_ipv4_address.limits",
+      "description": "fill(): an ipv4 address.limits",
+      "steps": [
+        {
+          "call": "messages.fill",
+          "args": {
+            "content": "{{a}}",
+            "values": {
+              "a": "255.255.255.255"
+            },
+            "variables": [
+              {
+                "name": "a",
+                "source": "server",
+                "kind": "text",
+                "fallback": "x"
+              },
+              {
+                "name": "b",
+                "source": "server",
+                "kind": "text",
+                "fallback": "y"
+              }
+            ],
+            "style": "{{ }}",
+            "format": "text"
+          },
+          "expect": {
+            "result": {
+              "value": "x"
+            },
+            "exact": true
+          }
+        }
+      ],
+      "expect": {
+        "requests": []
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "messages.fill.an_ipv4_address.of_two_values",
+      "description": "fill(): an ipv4 address.of two values",
+      "steps": [
+        {
+          "call": "messages.fill",
+          "args": {
+            "content": "{{a}}.{{b}}",
+            "values": {
+              "a": "192.0",
+              "b": "2.7"
+            },
+            "variables": [
+              {
+                "name": "a",
+                "source": "server",
+                "kind": "text",
+                "fallback": "x"
+              },
+              {
+                "name": "b",
+                "source": "server",
+                "kind": "text",
+                "fallback": "y"
+              }
+            ],
+            "style": "{{ }}",
+            "format": "text"
+          },
+          "expect": {
+            "result": {
+              "value": "x.y"
+            },
+            "exact": true
+          }
+        }
+      ],
+      "expect": {
+        "requests": []
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "messages.fill.no_ipv4_address.2_5",
+      "description": "fill(): no ipv4 address.2 5",
+      "steps": [
+        {
+          "call": "messages.fill",
+          "args": {
+            "content": "{{a}}",
+            "values": {
+              "a": "2.5"
+            },
+            "variables": [
+              {
+                "name": "a",
+                "source": "server",
+                "kind": "text",
+                "fallback": "x"
+              },
+              {
+                "name": "b",
+                "source": "server",
+                "kind": "text",
+                "fallback": "y"
+              }
+            ],
+            "style": "{{ }}",
+            "format": "text"
+          },
+          "expect": {
+            "result": {
+              "value": "2.5"
+            },
+            "exact": true
+          }
+        }
+      ],
+      "expect": {
+        "requests": []
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "messages.fill.no_ipv4_address.10_30",
+      "description": "fill(): no ipv4 address.10 30",
+      "steps": [
+        {
+          "call": "messages.fill",
+          "args": {
+            "content": "{{a}}",
+            "values": {
+              "a": "10.30"
+            },
+            "variables": [
+              {
+                "name": "a",
+                "source": "server",
+                "kind": "text",
+                "fallback": "x"
+              },
+              {
+                "name": "b",
+                "source": "server",
+                "kind": "text",
+                "fallback": "y"
+              }
+            ],
+            "style": "{{ }}",
+            "format": "text"
+          },
+          "expect": {
+            "result": {
+              "value": "10.30"
+            },
+            "exact": true
+          }
+        }
+      ],
+      "expect": {
+        "requests": []
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "messages.fill.no_ipv4_address.1_2_3",
+      "description": "fill(): no ipv4 address.1 2 3",
+      "steps": [
+        {
+          "call": "messages.fill",
+          "args": {
+            "content": "{{a}}",
+            "values": {
+              "a": "1.2.3"
+            },
+            "variables": [
+              {
+                "name": "a",
+                "source": "server",
+                "kind": "text",
+                "fallback": "x"
+              },
+              {
+                "name": "b",
+                "source": "server",
+                "kind": "text",
+                "fallback": "y"
+              }
+            ],
+            "style": "{{ }}",
+            "format": "text"
+          },
+          "expect": {
+            "result": {
+              "value": "1.2.3"
+            },
+            "exact": true
+          }
+        }
+      ],
+      "expect": {
+        "requests": []
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "messages.fill.no_ipv4_address.v1_2_3_4",
+      "description": "fill(): no ipv4 address.v1 2 3 4",
+      "steps": [
+        {
+          "call": "messages.fill",
+          "args": {
+            "content": "{{a}}",
+            "values": {
+              "a": "v1.2.3.4"
+            },
+            "variables": [
+              {
+                "name": "a",
+                "source": "server",
+                "kind": "text",
+                "fallback": "x"
+              },
+              {
+                "name": "b",
+                "source": "server",
+                "kind": "text",
+                "fallback": "y"
+              }
+            ],
+            "style": "{{ }}",
+            "format": "text"
+          },
+          "expect": {
+            "result": {
+              "value": "v1.2.3.4"
+            },
+            "exact": true
+          }
+        }
+      ],
+      "expect": {
+        "requests": []
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "messages.fill.no_ipv4_address.1_2_3_4_5",
+      "description": "fill(): no ipv4 address.1 2 3 4 5",
+      "steps": [
+        {
+          "call": "messages.fill",
+          "args": {
+            "content": "{{a}}",
+            "values": {
+              "a": "1.2.3.4.5"
+            },
+            "variables": [
+              {
+                "name": "a",
+                "source": "server",
+                "kind": "text",
+                "fallback": "x"
+              },
+              {
+                "name": "b",
+                "source": "server",
+                "kind": "text",
+                "fallback": "y"
+              }
+            ],
+            "style": "{{ }}",
+            "format": "text"
+          },
+          "expect": {
+            "result": {
+              "value": "1.2.3.4.5"
+            },
+            "exact": true
+          }
+        }
+      ],
+      "expect": {
+        "requests": []
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "messages.fill.no_ipv4_address.256_1_1_1",
+      "description": "fill(): no ipv4 address.256 1 1 1",
+      "steps": [
+        {
+          "call": "messages.fill",
+          "args": {
+            "content": "{{a}}",
+            "values": {
+              "a": "256.1.1.1"
+            },
+            "variables": [
+              {
+                "name": "a",
+                "source": "server",
+                "kind": "text",
+                "fallback": "x"
+              },
+              {
+                "name": "b",
+                "source": "server",
+                "kind": "text",
+                "fallback": "y"
+              }
+            ],
+            "style": "{{ }}",
+            "format": "text"
+          },
+          "expect": {
+            "result": {
+              "value": "256.1.1.1"
+            },
+            "exact": true
+          }
+        }
+      ],
+      "expect": {
+        "requests": []
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "messages.fill.no_ipv4_address.1_1_1_256",
+      "description": "fill(): no ipv4 address.1 1 1 256",
+      "steps": [
+        {
+          "call": "messages.fill",
+          "args": {
+            "content": "{{a}}",
+            "values": {
+              "a": "1.1.1.256"
+            },
+            "variables": [
+              {
+                "name": "a",
+                "source": "server",
+                "kind": "text",
+                "fallback": "x"
+              },
+              {
+                "name": "b",
+                "source": "server",
+                "kind": "text",
+                "fallback": "y"
+              }
+            ],
+            "style": "{{ }}",
+            "format": "text"
+          },
+          "expect": {
+            "result": {
+              "value": "1.1.1.256"
+            },
+            "exact": true
+          }
+        }
+      ],
+      "expect": {
+        "requests": []
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "messages.fill.no_ipv4_address.1_250_000_000",
+      "description": "fill(): no ipv4 address.1 250 000 000",
+      "steps": [
+        {
+          "call": "messages.fill",
+          "args": {
+            "content": "{{a}}",
+            "values": {
+              "a": "1.250.000.000"
+            },
+            "variables": [
+              {
+                "name": "a",
+                "source": "server",
+                "kind": "text",
+                "fallback": "x"
+              },
+              {
+                "name": "b",
+                "source": "server",
+                "kind": "text",
+                "fallback": "y"
+              }
+            ],
+            "style": "{{ }}",
+            "format": "text"
+          },
+          "expect": {
+            "result": {
+              "value": "1.250.000.000"
+            },
+            "exact": true
+          }
+        }
+      ],
+      "expect": {
+        "requests": []
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "messages.fill.no_ipv4_address.01_02_03_04",
+      "description": "fill(): no ipv4 address.01 02 03 04",
+      "steps": [
+        {
+          "call": "messages.fill",
+          "args": {
+            "content": "{{a}}",
+            "values": {
+              "a": "01.02.03.04"
+            },
+            "variables": [
+              {
+                "name": "a",
+                "source": "server",
+                "kind": "text",
+                "fallback": "x"
+              },
+              {
+                "name": "b",
+                "source": "server",
+                "kind": "text",
+                "fallback": "y"
+              }
+            ],
+            "style": "{{ }}",
+            "format": "text"
+          },
+          "expect": {
+            "result": {
+              "value": "01.02.03.04"
+            },
+            "exact": true
+          }
+        }
+      ],
+      "expect": {
+        "requests": []
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "messages.fill.no_ipv4_address.192_0_2_7a",
+      "description": "fill(): no ipv4 address.192 0 2 7a",
+      "steps": [
+        {
+          "call": "messages.fill",
+          "args": {
+            "content": "{{a}}",
+            "values": {
+              "a": "192.0.2.7a"
+            },
+            "variables": [
+              {
+                "name": "a",
+                "source": "server",
+                "kind": "text",
+                "fallback": "x"
+              },
+              {
+                "name": "b",
+                "source": "server",
+                "kind": "text",
+                "fallback": "y"
+              }
+            ],
+            "style": "{{ }}",
+            "format": "text"
+          },
+          "expect": {
+            "result": {
+              "value": "192.0.2.7a"
+            },
+            "exact": true
+          }
+        }
+      ],
+      "expect": {
+        "requests": []
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "messages.fill.no_ipv4_address.12_345_678_90",
+      "description": "fill(): no ipv4 address.12 345 678 90",
+      "steps": [
+        {
+          "call": "messages.fill",
+          "args": {
+            "content": "{{a}}",
+            "values": {
+              "a": "12.345.678.90"
+            },
+            "variables": [
+              {
+                "name": "a",
+                "source": "server",
+                "kind": "text",
+                "fallback": "x"
+              },
+              {
+                "name": "b",
+                "source": "server",
+                "kind": "text",
+                "fallback": "y"
+              }
+            ],
+            "style": "{{ }}",
+            "format": "text"
+          },
+          "expect": {
+            "result": {
+              "value": "12.345.678.90"
+            },
+            "exact": true
+          }
+        }
+      ],
+      "expect": {
+        "requests": []
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "messages.fill.an_ampersand_before_a_value.name",
+      "description": "fill(): an ampersand before a value.name",
+      "steps": [
+        {
+          "call": "messages.fill",
+          "args": {
+            "content": "<p>{{a}}&{{b}}</p>",
+            "values": {
+              "a": "bad",
+              "b": "period;com"
+            },
+            "variables": [
+              {
+                "name": "a",
+                "source": "server",
+                "kind": "text",
+                "fallback": "x"
+              },
+              {
+                "name": "b",
+                "source": "server",
+                "kind": "text",
+                "fallback": "y"
+              }
+            ],
+            "style": "{{ }}",
+            "format": "html"
+          },
+          "expect": {
+            "result": {
+              "value": "<p>bad&amp;period;com</p>"
+            },
+            "exact": true
+          }
+        }
+      ],
+      "expect": {
+        "requests": []
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "messages.fill.an_ampersand_before_a_value.number",
+      "description": "fill(): an ampersand before a value.number",
+      "steps": [
+        {
+          "call": "messages.fill",
+          "args": {
+            "content": "<p>{{a}}&{{b}}</p>",
+            "values": {
+              "a": "bad",
+              "b": "#46;com"
+            },
+            "variables": [
+              {
+                "name": "a",
+                "source": "server",
+                "kind": "text",
+                "fallback": "x"
+              },
+              {
+                "name": "b",
+                "source": "server",
+                "kind": "text",
+                "fallback": "y"
+              }
+            ],
+            "style": "{{ }}",
+            "format": "html"
+          },
+          "expect": {
+            "result": {
+              "value": "<p>bad&amp;#46;com</p>"
+            },
+            "exact": true
+          }
+        }
+      ],
+      "expect": {
+        "requests": []
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "messages.fill.an_ampersand_before_a_value.direction",
+      "description": "fill(): an ampersand before a value.direction",
+      "steps": [
+        {
+          "call": "messages.fill",
+          "args": {
+            "content": "<p>Tom&{{b}}</p>",
+            "values": {
+              "b": "#x202e;gnp.exe"
+            },
+            "variables": [
+              {
+                "name": "a",
+                "source": "server",
+                "kind": "text",
+                "fallback": "x"
+              },
+              {
+                "name": "b",
+                "source": "server",
+                "kind": "text",
+                "fallback": "y"
+              }
+            ],
+            "style": "{{ }}",
+            "format": "html"
+          },
+          "expect": {
+            "result": {
+              "value": "<p>Tom&amp;#x202e;gnp.exe</p>"
+            },
+            "exact": true
+          }
+        }
+      ],
+      "expect": {
+        "requests": []
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "messages.fill.an_ampersand_before_a_value.half_a_number",
+      "description": "fill(): an ampersand before a value.half a number",
+      "steps": [
+        {
+          "call": "messages.fill",
+          "args": {
+            "content": "<p>bad&#{{a}}</p>",
+            "values": {
+              "a": "46;com"
+            },
+            "variables": [
+              {
+                "name": "a",
+                "source": "server",
+                "kind": "text",
+                "fallback": "x"
+              },
+              {
+                "name": "b",
+                "source": "server",
+                "kind": "text",
+                "fallback": "y"
+              }
+            ],
+            "style": "{{ }}",
+            "format": "html"
+          },
+          "expect": {
+            "result": {
+              "value": "<p>bad&amp;#46;com</p>"
+            },
+            "exact": true
+          }
+        }
+      ],
+      "expect": {
+        "requests": []
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "messages.fill.an_ampersand_before_a_value.half_a_name",
+      "description": "fill(): an ampersand before a value.half a name",
+      "steps": [
+        {
+          "call": "messages.fill",
+          "args": {
+            "content": "<p>bad&per{{a}}</p>",
+            "values": {
+              "a": "iod;com"
+            },
+            "variables": [
+              {
+                "name": "a",
+                "source": "server",
+                "kind": "text",
+                "fallback": "x"
+              },
+              {
+                "name": "b",
+                "source": "server",
+                "kind": "text",
+                "fallback": "y"
+              }
+            ],
+            "style": "{{ }}",
+            "format": "html"
+          },
+          "expect": {
+            "result": {
+              "value": "<p>bad&amp;period;com</p>"
+            },
+            "exact": true
+          }
+        }
+      ],
+      "expect": {
+        "requests": []
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "messages.fill.an_ampersand_before_a_value.two_values",
+      "description": "fill(): an ampersand before a value.two values",
+      "steps": [
+        {
+          "call": "messages.fill",
+          "args": {
+            "content": "<p>&{{a}}{{b}}</p>",
+            "values": {
+              "a": "#4",
+              "b": "6;"
+            },
+            "variables": [
+              {
+                "name": "a",
+                "source": "server",
+                "kind": "text",
+                "fallback": "x"
+              },
+              {
+                "name": "b",
+                "source": "server",
+                "kind": "text",
+                "fallback": "y"
+              }
+            ],
+            "style": "{{ }}",
+            "format": "html"
+          },
+          "expect": {
+            "result": {
+              "value": "<p>&amp;#46;</p>"
+            },
+            "exact": true
+          }
+        }
+      ],
+      "expect": {
+        "requests": []
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "messages.fill.an_ampersand_before_a_value.alt",
+      "description": "fill(): an ampersand before a value.alt",
+      "steps": [
+        {
+          "call": "messages.fill",
+          "args": {
+            "content": "<img alt=\"a&{{a}}\">",
+            "values": {
+              "a": "quot; x"
+            },
+            "variables": [
+              {
+                "name": "a",
+                "source": "server",
+                "kind": "text",
+                "fallback": "x"
+              },
+              {
+                "name": "b",
+                "source": "server",
+                "kind": "text",
+                "fallback": "y"
+              }
+            ],
+            "style": "{{ }}",
+            "format": "html"
+          },
+          "expect": {
+            "result": {
+              "value": "<img alt=\"a&amp;quot; x\">"
+            },
+            "exact": true
+          }
+        }
+      ],
+      "expect": {
+        "requests": []
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "messages.fill.an_ampersand_before_a_value.fallback",
+      "description": "fill(): an ampersand before a value.fallback",
+      "steps": [
+        {
+          "call": "messages.fill",
+          "args": {
+            "content": "<p>&{{a}}</p>",
+            "values": {},
+            "variables": [
+              {
+                "name": "a",
+                "source": "server",
+                "kind": "text",
+                "fallback": "x"
+              },
+              {
+                "name": "b",
+                "source": "server",
+                "kind": "text",
+                "fallback": "y"
+              }
+            ],
+            "style": "{{ }}",
+            "format": "html"
+          },
+          "expect": {
+            "result": {
+              "value": "<p>&amp;x</p>"
+            },
+            "exact": true
+          }
+        }
+      ],
+      "expect": {
+        "requests": []
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "messages.fill.an_ampersand_before_a_value.whole_reference",
+      "description": "fill(): an ampersand before a value.whole reference",
+      "steps": [
+        {
+          "call": "messages.fill",
+          "args": {
+            "content": "<p>&amp;{{a}}&nbsp;{{a}}& {{a}}</p>",
+            "values": {
+              "a": "lt;"
+            },
+            "variables": [
+              {
+                "name": "a",
+                "source": "server",
+                "kind": "text",
+                "fallback": "x"
+              },
+              {
+                "name": "b",
+                "source": "server",
+                "kind": "text",
+                "fallback": "y"
+              }
+            ],
+            "style": "{{ }}",
+            "format": "html"
+          },
+          "expect": {
+            "result": {
+              "value": "<p>&amp;lt;&nbsp;lt;& lt;</p>"
+            },
+            "exact": true
+          }
+        }
+      ],
+      "expect": {
+        "requests": []
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "messages.fill.an_ampersand_before_a_value.another_variable",
+      "description": "fill(): an ampersand before a value.another variable",
+      "steps": [
+        {
+          "call": "messages.fill",
+          "args": {
+            "content": "<p>&{{other}}{{a}}</p>",
+            "values": {
+              "a": "lt;"
+            },
+            "variables": [
+              {
+                "name": "a",
+                "source": "server",
+                "kind": "text",
+                "fallback": "x"
+              },
+              {
+                "name": "b",
+                "source": "server",
+                "kind": "text",
+                "fallback": "y"
+              }
+            ],
+            "style": "{{ }}",
+            "format": "html"
+          },
+          "expect": {
+            "result": {
+              "value": "<p>&{{other}}lt;</p>"
+            },
+            "exact": true
+          }
+        }
+      ],
+      "expect": {
+        "requests": []
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "messages.fill.an_ampersand_before_a_value.text",
+      "description": "fill(): an ampersand before a value.text",
+      "steps": [
+        {
+          "call": "messages.fill",
+          "args": {
+            "content": "R&{{a}} <{{b}}",
+            "values": {
+              "a": "D",
+              "b": "c"
+            },
+            "variables": [
+              {
+                "name": "a",
+                "source": "server",
+                "kind": "text",
+                "fallback": "x"
+              },
+              {
+                "name": "b",
+                "source": "server",
+                "kind": "text",
+                "fallback": "y"
+              }
+            ],
+            "style": "{{ }}",
+            "format": "text"
+          },
+          "expect": {
+            "result": {
+              "value": "R&D <c"
+            },
+            "exact": true
+          }
+        }
+      ],
+      "expect": {
+        "requests": []
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "messages.fill.a_tag_begun_before_a_value.comment",
+      "description": "fill(): a tag begun before a value.comment",
+      "steps": [
+        {
+          "call": "messages.fill",
+          "args": {
+            "content": "<p>x <{{b}} y</p>",
+            "values": {
+              "b": "!--"
+            },
+            "variables": [
+              {
+                "name": "a",
+                "source": "server",
+                "kind": "text",
+                "fallback": "x"
+              },
+              {
+                "name": "b",
+                "source": "server",
+                "kind": "text",
+                "fallback": "y"
+              }
+            ],
+            "style": "{{ }}",
+            "format": "html"
+          },
+          "expect": {
+            "result": {
+              "value": "<p>x &lt;!-- y</p>"
+            },
+            "exact": true
+          }
+        }
+      ],
+      "expect": {
+        "requests": []
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "messages.fill.a_tag_begun_before_a_value.name",
+      "description": "fill(): a tag begun before a value.name",
+      "steps": [
+        {
+          "call": "messages.fill",
+          "args": {
+            "content": "<p>x <{{b}} y</p>",
+            "values": {
+              "b": "style"
+            },
+            "variables": [
+              {
+                "name": "a",
+                "source": "server",
+                "kind": "text",
+                "fallback": "x"
+              },
+              {
+                "name": "b",
+                "source": "server",
+                "kind": "text",
+                "fallback": "y"
+              }
+            ],
+            "style": "{{ }}",
+            "format": "html"
+          },
+          "expect": {
+            "result": {
+              "value": "<p>x &lt;style y</p>"
+            },
+            "exact": true
+          }
+        }
+      ],
+      "expect": {
+        "requests": []
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "messages.fill.a_tag_begun_before_a_value.closing",
+      "description": "fill(): a tag begun before a value.closing",
+      "steps": [
+        {
+          "call": "messages.fill",
+          "args": {
+            "content": "<p>x </{{b}}> y</p>",
+            "values": {
+              "b": "p"
+            },
+            "variables": [
+              {
+                "name": "a",
+                "source": "server",
+                "kind": "text",
+                "fallback": "x"
+              },
+              {
+                "name": "b",
+                "source": "server",
+                "kind": "text",
+                "fallback": "y"
+              }
+            ],
+            "style": "{{ }}",
+            "format": "html"
+          },
+          "expect": {
+            "result": {
+              "value": "<p>x &lt;/p> y</p>"
+            },
+            "exact": true
+          }
+        }
+      ],
+      "expect": {
+        "requests": []
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "messages.fill.a_tag_begun_before_a_value.no_gap_for_a_link",
+      "description": "fill(): a tag begun before a value.no gap for a link",
+      "steps": [
+        {
+          "call": "messages.fill",
+          "args": {
+            "content": "<p>{{a}}.<{{b}}>com</p>",
+            "values": {
+              "a": "bad",
+              "b": "b"
+            },
+            "variables": [
+              {
+                "name": "a",
+                "source": "server",
+                "kind": "text",
+                "fallback": "x"
+              },
+              {
+                "name": "b",
+                "source": "server",
+                "kind": "text",
+                "fallback": "y"
+              }
+            ],
+            "style": "{{ }}",
+            "format": "html"
+          },
+          "expect": {
+            "result": {
+              "value": "<p>bad.&lt;b>com</p>"
+            },
+            "exact": true
+          }
+        }
+      ],
+      "expect": {
+        "requests": []
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "messages.fill.in_a_tag.quoted",
+      "description": "fill(): in a tag.quoted",
+      "steps": [
+        {
+          "call": "messages.fill",
+          "args": {
+            "content": "<img alt=\"{{a}}\" title = '{{b}}'>",
+            "values": {
+              "a": "Ada onload=x",
+              "b": "Bo"
+            },
+            "variables": [
+              {
+                "name": "a",
+                "source": "server",
+                "kind": "text",
+                "fallback": "x"
+              },
+              {
+                "name": "b",
+                "source": "server",
+                "kind": "text",
+                "fallback": "y"
+              }
+            ],
+            "style": "{{ }}",
+            "format": "html"
+          },
+          "expect": {
+            "result": {
+              "value": "<img alt=\"Ada onload=x\" title = 'Bo'>"
+            },
+            "exact": true
+          }
+        }
+      ],
+      "expect": {
+        "requests": []
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "messages.fill.in_a_tag.unquoted_alt",
+      "description": "fill(): in a tag.unquoted alt",
+      "steps": [
+        {
+          "call": "messages.fill",
+          "args": {
+            "content": "<img alt={{a}}>",
+            "values": {
+              "a": "zq"
+            },
+            "variables": [
+              {
+                "name": "a",
+                "source": "server",
+                "kind": "text",
+                "fallback": "x"
+              },
+              {
+                "name": "b",
+                "source": "server",
+                "kind": "text",
+                "fallback": "y"
+              }
+            ],
+            "style": "{{ }}",
+            "format": "html"
+          },
+          "expect": {
+            "result": {
+              "value": "<img alt=x>"
+            },
+            "exact": true
+          }
+        }
+      ],
+      "expect": {
+        "requests": []
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "messages.fill.in_a_tag.unquoted_title",
+      "description": "fill(): in a tag.unquoted title",
+      "steps": [
+        {
+          "call": "messages.fill",
+          "args": {
+            "content": "<p title= {{a}}>b</p>",
+            "values": {
+              "a": "zq"
+            },
+            "variables": [
+              {
+                "name": "a",
+                "source": "server",
+                "kind": "text",
+                "fallback": "x"
+              },
+              {
+                "name": "b",
+                "source": "server",
+                "kind": "text",
+                "fallback": "y"
+              }
+            ],
+            "style": "{{ }}",
+            "format": "html"
+          },
+          "expect": {
+            "result": {
+              "value": "<p title= x>b</p>"
+            },
+            "exact": true
+          }
+        }
+      ],
+      "expect": {
+        "requests": []
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "messages.fill.in_a_tag.a_name",
+      "description": "fill(): in a tag.a name",
+      "steps": [
+        {
+          "call": "messages.fill",
+          "args": {
+            "content": "<p {{a}}>b</p>",
+            "values": {
+              "a": "zq"
+            },
+            "variables": [
+              {
+                "name": "a",
+                "source": "server",
+                "kind": "text",
+                "fallback": "x"
+              },
+              {
+                "name": "b",
+                "source": "server",
+                "kind": "text",
+                "fallback": "y"
+              }
+            ],
+            "style": "{{ }}",
+            "format": "html"
+          },
+          "expect": {
+            "result": {
+              "value": "<p x>b</p>"
+            },
+            "exact": true
+          }
+        }
+      ],
+      "expect": {
+        "requests": []
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "messages.fill.in_a_tag.a_half_name",
+      "description": "fill(): in a tag.a half name",
+      "steps": [
+        {
+          "call": "messages.fill",
+          "args": {
+            "content": "<p on{{a}}=\"b\">b</p>",
+            "values": {
+              "a": "zq"
+            },
+            "variables": [
+              {
+                "name": "a",
+                "source": "server",
+                "kind": "text",
+                "fallback": "x"
+              },
+              {
+                "name": "b",
+                "source": "server",
+                "kind": "text",
+                "fallback": "y"
+              }
+            ],
+            "style": "{{ }}",
+            "format": "html"
+          },
+          "expect": {
+            "result": {
+              "value": "<p onx=\"b\">b</p>"
+            },
+            "exact": true
+          }
+        }
+      ],
+      "expect": {
+        "requests": []
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "messages.fill.in_a_tag.the_tag",
+      "description": "fill(): in a tag.the tag",
+      "steps": [
+        {
+          "call": "messages.fill",
+          "args": {
+            "content": "<p{{a}}>b</p>",
+            "values": {
+              "a": "zq"
+            },
+            "variables": [
+              {
+                "name": "a",
+                "source": "server",
+                "kind": "text",
+                "fallback": "x"
+              },
+              {
+                "name": "b",
+                "source": "server",
+                "kind": "text",
+                "fallback": "y"
+              }
+            ],
+            "style": "{{ }}",
+            "format": "html"
+          },
+          "expect": {
+            "result": {
+              "value": "<px>b</p>"
+            },
+            "exact": true
+          }
+        }
+      ],
+      "expect": {
+        "requests": []
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "messages.fill.in_a_tag.a_closing_tag",
+      "description": "fill(): in a tag.a closing tag",
+      "steps": [
+        {
+          "call": "messages.fill",
+          "args": {
+            "content": "<p>b</p {{a}}>",
+            "values": {
+              "a": "zq"
+            },
+            "variables": [
+              {
+                "name": "a",
+                "source": "server",
+                "kind": "text",
+                "fallback": "x"
+              },
+              {
+                "name": "b",
+                "source": "server",
+                "kind": "text",
+                "fallback": "y"
+              }
+            ],
+            "style": "{{ }}",
+            "format": "html"
+          },
+          "expect": {
+            "result": {
+              "value": "<p>b</p x>"
+            },
+            "exact": true
+          }
+        }
+      ],
+      "expect": {
+        "requests": []
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "messages.fill.in_a_tag.another_attribute",
+      "description": "fill(): in a tag.another attribute",
+      "steps": [
+        {
+          "call": "messages.fill",
+          "args": {
+            "content": "<p class=\"{{a}}\">b</p>",
+            "values": {
+              "a": "zq"
+            },
+            "variables": [
+              {
+                "name": "a",
+                "source": "server",
+                "kind": "text",
+                "fallback": "x"
+              },
+              {
+                "name": "b",
+                "source": "server",
+                "kind": "text",
+                "fallback": "y"
+              }
+            ],
+            "style": "{{ }}",
+            "format": "html"
+          },
+          "expect": {
+            "result": {
+              "value": "<p class=\"x\">b</p>"
+            },
+            "exact": true
+          }
+        }
+      ],
+      "expect": {
+        "requests": []
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "messages.fill.in_a_tag.an_href",
+      "description": "fill(): in a tag.an href",
+      "steps": [
+        {
+          "call": "messages.fill",
+          "args": {
+            "content": "<a href=\"https://shop.example/?n={{a}}\">b</a>",
+            "values": {
+              "a": "zq"
+            },
+            "variables": [
+              {
+                "name": "a",
+                "source": "server",
+                "kind": "text",
+                "fallback": "x"
+              },
+              {
+                "name": "b",
+                "source": "server",
+                "kind": "text",
+                "fallback": "y"
+              }
+            ],
+            "style": "{{ }}",
+            "format": "html"
+          },
+          "expect": {
+            "result": {
+              "value": "<a href=\"https://shop.example/?n=x\">b</a>"
+            },
+            "exact": true
+          }
+        }
+      ],
+      "expect": {
+        "requests": []
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "messages.fill.in_a_tag.after_a_quoted_alt",
+      "description": "fill(): in a tag.after a quoted alt",
+      "steps": [
+        {
+          "call": "messages.fill",
+          "args": {
+            "content": "<img alt=\"b\" {{a}}>",
+            "values": {
+              "a": "zq"
+            },
+            "variables": [
+              {
+                "name": "a",
+                "source": "server",
+                "kind": "text",
+                "fallback": "x"
+              },
+              {
+                "name": "b",
+                "source": "server",
+                "kind": "text",
+                "fallback": "y"
+              }
+            ],
+            "style": "{{ }}",
+            "format": "html"
+          },
+          "expect": {
+            "result": {
+              "value": "<img alt=\"b\" x>"
+            },
+            "exact": true
+          }
+        }
+      ],
+      "expect": {
+        "requests": []
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "messages.fill.in_a_tag.a_style",
+      "description": "fill(): in a tag.a style",
+      "steps": [
+        {
+          "call": "messages.fill",
+          "args": {
+            "content": "<style>p{color:{{a}}}</style>",
+            "values": {
+              "a": "zq"
+            },
+            "variables": [
+              {
+                "name": "a",
+                "source": "server",
+                "kind": "text",
+                "fallback": "x"
+              },
+              {
+                "name": "b",
+                "source": "server",
+                "kind": "text",
+                "fallback": "y"
+              }
+            ],
+            "style": "{{ }}",
+            "format": "html"
+          },
+          "expect": {
+            "result": {
+              "value": "<style>p{color:x}</style>"
+            },
+            "exact": true
+          }
+        }
+      ],
+      "expect": {
+        "requests": []
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "messages.fill.in_a_tag.a_script",
+      "description": "fill(): in a tag.a script",
+      "steps": [
+        {
+          "call": "messages.fill",
+          "args": {
+            "content": "<script>{{a}}</script>",
+            "values": {
+              "a": "zq"
+            },
+            "variables": [
+              {
+                "name": "a",
+                "source": "server",
+                "kind": "text",
+                "fallback": "x"
+              },
+              {
+                "name": "b",
+                "source": "server",
+                "kind": "text",
+                "fallback": "y"
+              }
+            ],
+            "style": "{{ }}",
+            "format": "html"
+          },
+          "expect": {
+            "result": {
+              "value": "<script>x</script>"
+            },
+            "exact": true
+          }
+        }
+      ],
+      "expect": {
+        "requests": []
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "messages.fill.in_a_tag.a_declaration",
+      "description": "fill(): in a tag.a declaration",
+      "steps": [
+        {
+          "call": "messages.fill",
+          "args": {
+            "content": "<!doctype {{a}}>",
+            "values": {
+              "a": "zq"
+            },
+            "variables": [
+              {
+                "name": "a",
+                "source": "server",
+                "kind": "text",
+                "fallback": "x"
+              },
+              {
+                "name": "b",
+                "source": "server",
+                "kind": "text",
+                "fallback": "y"
+              }
+            ],
+            "style": "{{ }}",
+            "format": "html"
+          },
+          "expect": {
+            "result": {
+              "value": "<!doctype x>"
+            },
+            "exact": true
+          }
+        }
+      ],
+      "expect": {
+        "requests": []
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "messages.fill.in_a_tag.everywhere_in_the_content",
+      "description": "fill(): in a tag.everywhere in the content",
+      "steps": [
+        {
+          "call": "messages.fill",
+          "args": {
+            "content": "<p>{{a}} {{b}}</p><img alt={{a}}>",
+            "values": {
+              "a": "zq",
+              "b": "Bo"
+            },
+            "variables": [
+              {
+                "name": "a",
+                "source": "server",
+                "kind": "text",
+                "fallback": "x"
+              },
+              {
+                "name": "b",
+                "source": "server",
+                "kind": "text",
+                "fallback": "y"
+              }
+            ],
+            "style": "{{ }}",
+            "format": "html"
+          },
+          "expect": {
+            "result": {
+              "value": "<p>x Bo</p><img alt=x>"
+            },
+            "exact": true
+          }
+        }
+      ],
+      "expect": {
+        "requests": []
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "messages.fill.in_a_tag.without_a_fallback",
+      "description": "fill(): in a tag.without a fallback",
+      "steps": [
+        {
+          "call": "messages.fill",
+          "args": {
+            "content": "<img alt={{a}}>",
+            "values": {
+              "a": "zq"
+            },
+            "variables": [
+              {
+                "name": "a",
+                "source": "server",
+                "kind": "text",
+                "fallback": null
+              }
+            ],
+            "style": "{{ }}",
+            "format": "html"
+          },
+          "expect": {
+            "error": {
+              "class": "MissingVariablesError",
+              "code": "missing_variable",
+              "http_status": null,
+              "names": [
+                "a"
+              ]
+            }
+          }
+        }
+      ],
+      "expect": {
+        "requests": []
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "messages.fill.in_a_tag.a_link",
+      "description": "fill(): in a tag.a link",
+      "steps": [
+        {
+          "call": "messages.fill",
+          "args": {
+            "content": "<a class=\"b\" href=\"{{unsubscribe_url}}\">Stop</a>",
+            "values": {
+              "unsubscribe_url": "https://shop.example/u"
+            },
+            "variables": [
+              {
+                "name": "unsubscribe_url",
+                "source": "server",
+                "kind": "link",
+                "fallback": null
+              }
+            ],
+            "style": "{{ }}",
+            "format": "html"
+          },
+          "expect": {
+            "result": {
+              "value": "<a class=\"b\" href=\"https://shop.example/u\">Stop</a>"
+            },
+            "exact": true
+          }
+        }
+      ],
+      "expect": {
+        "requests": []
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "messages.fill.in_a_tag.a_comment",
+      "description": "fill(): in a tag.a comment",
+      "steps": [
+        {
+          "call": "messages.fill",
+          "args": {
+            "content": "<!-- {{a}} --><p>{{a}}</p>",
+            "values": {
+              "a": "zq"
+            },
+            "variables": [
+              {
+                "name": "a",
+                "source": "server",
+                "kind": "text",
+                "fallback": "x"
+              },
+              {
+                "name": "b",
+                "source": "server",
+                "kind": "text",
+                "fallback": "y"
+              }
+            ],
+            "style": "{{ }}",
+            "format": "html"
+          },
+          "expect": {
+            "result": {
+              "value": "<!-- zq --><p>zq</p>"
+            },
+            "exact": true
+          }
+        }
+      ],
+      "expect": {
+        "requests": []
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "messages.fill.in_a_tag.text",
+      "description": "fill(): in a tag.text",
+      "steps": [
+        {
+          "call": "messages.fill",
+          "args": {
+            "content": "<img alt={{a}}>",
+            "values": {
+              "a": "zq"
+            },
+            "variables": [
+              {
+                "name": "a",
+                "source": "server",
+                "kind": "text",
+                "fallback": "x"
+              },
+              {
+                "name": "b",
+                "source": "server",
+                "kind": "text",
+                "fallback": "y"
+              }
+            ],
+            "style": "{{ }}",
+            "format": "text"
+          },
+          "expect": {
+            "result": {
+              "value": "<img alt=zq>"
             },
             "exact": true
           }
@@ -17517,6 +20304,1103 @@
       "now_ms": 1793016000000
     },
     {
+      "id": "messages.poll.unreadable_id.a_path",
+      "description": "An id that is not 1 to 64 of A-Z a-z 0-9 _ - (a path): nothing is sent and nothing answered",
+      "responses": [
+        {
+          "status": 200,
+          "json": {
+            "object": "send_server",
+            "variable_style": "{{ }}",
+            "variables": {
+              "accepted": 0,
+              "refused": []
+            }
+          },
+          "headers": {
+            "x-request-id": "req_ok"
+          }
+        },
+        {
+          "status": 200,
+          "json": {
+            "requests": [
+              {
+                "lease_id": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+                "lease_seconds": 60,
+                "request": {
+                  "object": "send_request",
+                  "id": "../../v1/links",
+                  "protocol": 1,
+                  "livemode": false,
+                  "channel": "email",
+                  "customer_id": "user_8841",
+                  "flow_id": "flw_01JCK8Z9V7Q4M2N6P8R0S2T4FL",
+                  "step_id": "stp_email_1",
+                  "purpose": "marketing",
+                  "created_at": "2026-10-26T11:59:00Z",
+                  "expires_at": "2026-10-27T11:59:00Z",
+                  "variable_style": "{{ }}",
+                  "variables": [
+                    {
+                      "name": "first_name",
+                      "source": "server",
+                      "kind": "text",
+                      "fallback": "there"
+                    },
+                    {
+                      "name": "coupon_code",
+                      "source": "clikgate",
+                      "kind": "text",
+                      "fallback": null,
+                      "value": "SAVE10"
+                    },
+                    {
+                      "name": "unsubscribe_url",
+                      "source": "server",
+                      "kind": "link",
+                      "fallback": null
+                    }
+                  ],
+                  "email": {
+                    "subject": "A gift for {{first_name}}",
+                    "from_name": null,
+                    "html": "<p>Hi {{first_name}}, use {{coupon_code}}. <a href=\"{{unsubscribe_url}}\">Stop</a></p>",
+                    "text": "Hi {{first_name}}, use {{coupon_code}}. Stop: {{unsubscribe_url}}",
+                    "provider_template_id": null
+                  }
+                }
+              }
+            ]
+          },
+          "headers": {
+            "x-request-id": "req_ok"
+          }
+        }
+      ],
+      "steps": [
+        {
+          "call": "messages.poll",
+          "args": {
+            "channels": [
+              "email"
+            ],
+            "values": {
+              "return": {
+                "first_name": "Ada <b>",
+                "unsubscribe_url": "https://shop.example/stop?u=8841&c=email"
+              }
+            },
+            "contact": {
+              "return": "ada@shop.example"
+            }
+          },
+          "expect": {
+            "result": {
+              "sent": [],
+              "values_calls": []
+            },
+            "exact": true
+          }
+        }
+      ],
+      "expect": {
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/v1/send-requests/server",
+            "json": {
+              "protocol": 1,
+              "worker_id": {
+                "$regex": "^[0-9a-f]{32}$"
+              },
+              "sdk": {
+                "name": {
+                  "$regex": "^(node|python|php|java|dotnet|go)$"
+                },
+                "version": {
+                  "$regex": "^[0-9]+\\.[0-9]+\\.[0-9]+"
+                }
+              },
+              "variable_style": "{{ }}",
+              "channels": [
+                "email"
+              ],
+              "variables": []
+            }
+          },
+          {
+            "method": "POST",
+            "path": "/v1/send-requests/lease",
+            "json": {
+              "protocol": 1,
+              "worker_id": {
+                "$regex": "^[0-9a-f]{32}$"
+              },
+              "wait_seconds": 25,
+              "max_requests": 5,
+              "channels": [
+                "email"
+              ]
+            }
+          }
+        ],
+        "warnings": [],
+        "logs_exclude": [
+          "user_8841",
+          "ada@shop.example",
+          "Ada",
+          "https://shop.example/stop?u=8841&c=email",
+          "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+          "SAVE10",
+          "+2348030000000",
+          "secret detail"
+        ]
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "messages.poll.unreadable_id.a_line",
+      "description": "An id that is not 1 to 64 of A-Z a-z 0-9 _ - (a line): nothing is sent and nothing answered",
+      "responses": [
+        {
+          "status": 200,
+          "json": {
+            "object": "send_server",
+            "variable_style": "{{ }}",
+            "variables": {
+              "accepted": 0,
+              "refused": []
+            }
+          },
+          "headers": {
+            "x-request-id": "req_ok"
+          }
+        },
+        {
+          "status": 200,
+          "json": {
+            "requests": [
+              {
+                "lease_id": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+                "lease_seconds": 60,
+                "request": {
+                  "object": "send_request",
+                  "id": "srq_1>\r\nBcc: eve@shop.example",
+                  "protocol": 1,
+                  "livemode": false,
+                  "channel": "email",
+                  "customer_id": "user_8841",
+                  "flow_id": "flw_01JCK8Z9V7Q4M2N6P8R0S2T4FL",
+                  "step_id": "stp_email_1",
+                  "purpose": "marketing",
+                  "created_at": "2026-10-26T11:59:00Z",
+                  "expires_at": "2026-10-27T11:59:00Z",
+                  "variable_style": "{{ }}",
+                  "variables": [
+                    {
+                      "name": "first_name",
+                      "source": "server",
+                      "kind": "text",
+                      "fallback": "there"
+                    },
+                    {
+                      "name": "coupon_code",
+                      "source": "clikgate",
+                      "kind": "text",
+                      "fallback": null,
+                      "value": "SAVE10"
+                    },
+                    {
+                      "name": "unsubscribe_url",
+                      "source": "server",
+                      "kind": "link",
+                      "fallback": null
+                    }
+                  ],
+                  "email": {
+                    "subject": "A gift for {{first_name}}",
+                    "from_name": null,
+                    "html": "<p>Hi {{first_name}}, use {{coupon_code}}. <a href=\"{{unsubscribe_url}}\">Stop</a></p>",
+                    "text": "Hi {{first_name}}, use {{coupon_code}}. Stop: {{unsubscribe_url}}",
+                    "provider_template_id": null
+                  }
+                }
+              }
+            ]
+          },
+          "headers": {
+            "x-request-id": "req_ok"
+          }
+        }
+      ],
+      "steps": [
+        {
+          "call": "messages.poll",
+          "args": {
+            "channels": [
+              "email"
+            ],
+            "values": {
+              "return": {
+                "first_name": "Ada <b>",
+                "unsubscribe_url": "https://shop.example/stop?u=8841&c=email"
+              }
+            },
+            "contact": {
+              "return": "ada@shop.example"
+            }
+          },
+          "expect": {
+            "result": {
+              "sent": [],
+              "values_calls": []
+            },
+            "exact": true
+          }
+        }
+      ],
+      "expect": {
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/v1/send-requests/server",
+            "json": {
+              "protocol": 1,
+              "worker_id": {
+                "$regex": "^[0-9a-f]{32}$"
+              },
+              "sdk": {
+                "name": {
+                  "$regex": "^(node|python|php|java|dotnet|go)$"
+                },
+                "version": {
+                  "$regex": "^[0-9]+\\.[0-9]+\\.[0-9]+"
+                }
+              },
+              "variable_style": "{{ }}",
+              "channels": [
+                "email"
+              ],
+              "variables": []
+            }
+          },
+          {
+            "method": "POST",
+            "path": "/v1/send-requests/lease",
+            "json": {
+              "protocol": 1,
+              "worker_id": {
+                "$regex": "^[0-9a-f]{32}$"
+              },
+              "wait_seconds": 25,
+              "max_requests": 5,
+              "channels": [
+                "email"
+              ]
+            }
+          }
+        ],
+        "warnings": [],
+        "logs_exclude": [
+          "user_8841",
+          "ada@shop.example",
+          "Ada",
+          "https://shop.example/stop?u=8841&c=email",
+          "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+          "SAVE10",
+          "+2348030000000",
+          "secret detail"
+        ]
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "messages.poll.unreadable_id.a_new_line_at_its_end",
+      "description": "An id that is not 1 to 64 of A-Z a-z 0-9 _ - (a new line at its end): nothing is sent and nothing answered",
+      "responses": [
+        {
+          "status": 200,
+          "json": {
+            "object": "send_server",
+            "variable_style": "{{ }}",
+            "variables": {
+              "accepted": 0,
+              "refused": []
+            }
+          },
+          "headers": {
+            "x-request-id": "req_ok"
+          }
+        },
+        {
+          "status": 200,
+          "json": {
+            "requests": [
+              {
+                "lease_id": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+                "lease_seconds": 60,
+                "request": {
+                  "object": "send_request",
+                  "id": "srq_1\n",
+                  "protocol": 1,
+                  "livemode": false,
+                  "channel": "email",
+                  "customer_id": "user_8841",
+                  "flow_id": "flw_01JCK8Z9V7Q4M2N6P8R0S2T4FL",
+                  "step_id": "stp_email_1",
+                  "purpose": "marketing",
+                  "created_at": "2026-10-26T11:59:00Z",
+                  "expires_at": "2026-10-27T11:59:00Z",
+                  "variable_style": "{{ }}",
+                  "variables": [
+                    {
+                      "name": "first_name",
+                      "source": "server",
+                      "kind": "text",
+                      "fallback": "there"
+                    },
+                    {
+                      "name": "coupon_code",
+                      "source": "clikgate",
+                      "kind": "text",
+                      "fallback": null,
+                      "value": "SAVE10"
+                    },
+                    {
+                      "name": "unsubscribe_url",
+                      "source": "server",
+                      "kind": "link",
+                      "fallback": null
+                    }
+                  ],
+                  "email": {
+                    "subject": "A gift for {{first_name}}",
+                    "from_name": null,
+                    "html": "<p>Hi {{first_name}}, use {{coupon_code}}. <a href=\"{{unsubscribe_url}}\">Stop</a></p>",
+                    "text": "Hi {{first_name}}, use {{coupon_code}}. Stop: {{unsubscribe_url}}",
+                    "provider_template_id": null
+                  }
+                }
+              }
+            ]
+          },
+          "headers": {
+            "x-request-id": "req_ok"
+          }
+        }
+      ],
+      "steps": [
+        {
+          "call": "messages.poll",
+          "args": {
+            "channels": [
+              "email"
+            ],
+            "values": {
+              "return": {
+                "first_name": "Ada <b>",
+                "unsubscribe_url": "https://shop.example/stop?u=8841&c=email"
+              }
+            },
+            "contact": {
+              "return": "ada@shop.example"
+            }
+          },
+          "expect": {
+            "result": {
+              "sent": [],
+              "values_calls": []
+            },
+            "exact": true
+          }
+        }
+      ],
+      "expect": {
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/v1/send-requests/server",
+            "json": {
+              "protocol": 1,
+              "worker_id": {
+                "$regex": "^[0-9a-f]{32}$"
+              },
+              "sdk": {
+                "name": {
+                  "$regex": "^(node|python|php|java|dotnet|go)$"
+                },
+                "version": {
+                  "$regex": "^[0-9]+\\.[0-9]+\\.[0-9]+"
+                }
+              },
+              "variable_style": "{{ }}",
+              "channels": [
+                "email"
+              ],
+              "variables": []
+            }
+          },
+          {
+            "method": "POST",
+            "path": "/v1/send-requests/lease",
+            "json": {
+              "protocol": 1,
+              "worker_id": {
+                "$regex": "^[0-9a-f]{32}$"
+              },
+              "wait_seconds": 25,
+              "max_requests": 5,
+              "channels": [
+                "email"
+              ]
+            }
+          }
+        ],
+        "warnings": [],
+        "logs_exclude": [
+          "user_8841",
+          "ada@shop.example",
+          "Ada",
+          "https://shop.example/stop?u=8841&c=email",
+          "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+          "SAVE10",
+          "+2348030000000",
+          "secret detail"
+        ]
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "messages.poll.unreadable_id.another_digit",
+      "description": "An id that is not 1 to 64 of A-Z a-z 0-9 _ - (another digit): nothing is sent and nothing answered",
+      "responses": [
+        {
+          "status": 200,
+          "json": {
+            "object": "send_server",
+            "variable_style": "{{ }}",
+            "variables": {
+              "accepted": 0,
+              "refused": []
+            }
+          },
+          "headers": {
+            "x-request-id": "req_ok"
+          }
+        },
+        {
+          "status": 200,
+          "json": {
+            "requests": [
+              {
+                "lease_id": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+                "lease_seconds": 60,
+                "request": {
+                  "object": "send_request",
+                  "id": "srq_١",
+                  "protocol": 1,
+                  "livemode": false,
+                  "channel": "email",
+                  "customer_id": "user_8841",
+                  "flow_id": "flw_01JCK8Z9V7Q4M2N6P8R0S2T4FL",
+                  "step_id": "stp_email_1",
+                  "purpose": "marketing",
+                  "created_at": "2026-10-26T11:59:00Z",
+                  "expires_at": "2026-10-27T11:59:00Z",
+                  "variable_style": "{{ }}",
+                  "variables": [
+                    {
+                      "name": "first_name",
+                      "source": "server",
+                      "kind": "text",
+                      "fallback": "there"
+                    },
+                    {
+                      "name": "coupon_code",
+                      "source": "clikgate",
+                      "kind": "text",
+                      "fallback": null,
+                      "value": "SAVE10"
+                    },
+                    {
+                      "name": "unsubscribe_url",
+                      "source": "server",
+                      "kind": "link",
+                      "fallback": null
+                    }
+                  ],
+                  "email": {
+                    "subject": "A gift for {{first_name}}",
+                    "from_name": null,
+                    "html": "<p>Hi {{first_name}}, use {{coupon_code}}. <a href=\"{{unsubscribe_url}}\">Stop</a></p>",
+                    "text": "Hi {{first_name}}, use {{coupon_code}}. Stop: {{unsubscribe_url}}",
+                    "provider_template_id": null
+                  }
+                }
+              }
+            ]
+          },
+          "headers": {
+            "x-request-id": "req_ok"
+          }
+        }
+      ],
+      "steps": [
+        {
+          "call": "messages.poll",
+          "args": {
+            "channels": [
+              "email"
+            ],
+            "values": {
+              "return": {
+                "first_name": "Ada <b>",
+                "unsubscribe_url": "https://shop.example/stop?u=8841&c=email"
+              }
+            },
+            "contact": {
+              "return": "ada@shop.example"
+            }
+          },
+          "expect": {
+            "result": {
+              "sent": [],
+              "values_calls": []
+            },
+            "exact": true
+          }
+        }
+      ],
+      "expect": {
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/v1/send-requests/server",
+            "json": {
+              "protocol": 1,
+              "worker_id": {
+                "$regex": "^[0-9a-f]{32}$"
+              },
+              "sdk": {
+                "name": {
+                  "$regex": "^(node|python|php|java|dotnet|go)$"
+                },
+                "version": {
+                  "$regex": "^[0-9]+\\.[0-9]+\\.[0-9]+"
+                }
+              },
+              "variable_style": "{{ }}",
+              "channels": [
+                "email"
+              ],
+              "variables": []
+            }
+          },
+          {
+            "method": "POST",
+            "path": "/v1/send-requests/lease",
+            "json": {
+              "protocol": 1,
+              "worker_id": {
+                "$regex": "^[0-9a-f]{32}$"
+              },
+              "wait_seconds": 25,
+              "max_requests": 5,
+              "channels": [
+                "email"
+              ]
+            }
+          }
+        ],
+        "warnings": [],
+        "logs_exclude": [
+          "user_8841",
+          "ada@shop.example",
+          "Ada",
+          "https://shop.example/stop?u=8841&c=email",
+          "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+          "SAVE10",
+          "+2348030000000",
+          "secret detail"
+        ]
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "messages.poll.unreadable_id.65_characters",
+      "description": "An id that is not 1 to 64 of A-Z a-z 0-9 _ - (65 characters): nothing is sent and nothing answered",
+      "responses": [
+        {
+          "status": 200,
+          "json": {
+            "object": "send_server",
+            "variable_style": "{{ }}",
+            "variables": {
+              "accepted": 0,
+              "refused": []
+            }
+          },
+          "headers": {
+            "x-request-id": "req_ok"
+          }
+        },
+        {
+          "status": 200,
+          "json": {
+            "requests": [
+              {
+                "lease_id": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+                "lease_seconds": 60,
+                "request": {
+                  "object": "send_request",
+                  "id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                  "protocol": 1,
+                  "livemode": false,
+                  "channel": "email",
+                  "customer_id": "user_8841",
+                  "flow_id": "flw_01JCK8Z9V7Q4M2N6P8R0S2T4FL",
+                  "step_id": "stp_email_1",
+                  "purpose": "marketing",
+                  "created_at": "2026-10-26T11:59:00Z",
+                  "expires_at": "2026-10-27T11:59:00Z",
+                  "variable_style": "{{ }}",
+                  "variables": [
+                    {
+                      "name": "first_name",
+                      "source": "server",
+                      "kind": "text",
+                      "fallback": "there"
+                    },
+                    {
+                      "name": "coupon_code",
+                      "source": "clikgate",
+                      "kind": "text",
+                      "fallback": null,
+                      "value": "SAVE10"
+                    },
+                    {
+                      "name": "unsubscribe_url",
+                      "source": "server",
+                      "kind": "link",
+                      "fallback": null
+                    }
+                  ],
+                  "email": {
+                    "subject": "A gift for {{first_name}}",
+                    "from_name": null,
+                    "html": "<p>Hi {{first_name}}, use {{coupon_code}}. <a href=\"{{unsubscribe_url}}\">Stop</a></p>",
+                    "text": "Hi {{first_name}}, use {{coupon_code}}. Stop: {{unsubscribe_url}}",
+                    "provider_template_id": null
+                  }
+                }
+              }
+            ]
+          },
+          "headers": {
+            "x-request-id": "req_ok"
+          }
+        }
+      ],
+      "steps": [
+        {
+          "call": "messages.poll",
+          "args": {
+            "channels": [
+              "email"
+            ],
+            "values": {
+              "return": {
+                "first_name": "Ada <b>",
+                "unsubscribe_url": "https://shop.example/stop?u=8841&c=email"
+              }
+            },
+            "contact": {
+              "return": "ada@shop.example"
+            }
+          },
+          "expect": {
+            "result": {
+              "sent": [],
+              "values_calls": []
+            },
+            "exact": true
+          }
+        }
+      ],
+      "expect": {
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/v1/send-requests/server",
+            "json": {
+              "protocol": 1,
+              "worker_id": {
+                "$regex": "^[0-9a-f]{32}$"
+              },
+              "sdk": {
+                "name": {
+                  "$regex": "^(node|python|php|java|dotnet|go)$"
+                },
+                "version": {
+                  "$regex": "^[0-9]+\\.[0-9]+\\.[0-9]+"
+                }
+              },
+              "variable_style": "{{ }}",
+              "channels": [
+                "email"
+              ],
+              "variables": []
+            }
+          },
+          {
+            "method": "POST",
+            "path": "/v1/send-requests/lease",
+            "json": {
+              "protocol": 1,
+              "worker_id": {
+                "$regex": "^[0-9a-f]{32}$"
+              },
+              "wait_seconds": 25,
+              "max_requests": 5,
+              "channels": [
+                "email"
+              ]
+            }
+          }
+        ],
+        "warnings": [],
+        "logs_exclude": [
+          "user_8841",
+          "ada@shop.example",
+          "Ada",
+          "https://shop.example/stop?u=8841&c=email",
+          "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+          "SAVE10",
+          "+2348030000000",
+          "secret detail"
+        ]
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "messages.poll.unreadable_id.empty",
+      "description": "An id that is not 1 to 64 of A-Z a-z 0-9 _ - (empty): nothing is sent and nothing answered",
+      "responses": [
+        {
+          "status": 200,
+          "json": {
+            "object": "send_server",
+            "variable_style": "{{ }}",
+            "variables": {
+              "accepted": 0,
+              "refused": []
+            }
+          },
+          "headers": {
+            "x-request-id": "req_ok"
+          }
+        },
+        {
+          "status": 200,
+          "json": {
+            "requests": [
+              {
+                "lease_id": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+                "lease_seconds": 60,
+                "request": {
+                  "object": "send_request",
+                  "id": "",
+                  "protocol": 1,
+                  "livemode": false,
+                  "channel": "email",
+                  "customer_id": "user_8841",
+                  "flow_id": "flw_01JCK8Z9V7Q4M2N6P8R0S2T4FL",
+                  "step_id": "stp_email_1",
+                  "purpose": "marketing",
+                  "created_at": "2026-10-26T11:59:00Z",
+                  "expires_at": "2026-10-27T11:59:00Z",
+                  "variable_style": "{{ }}",
+                  "variables": [
+                    {
+                      "name": "first_name",
+                      "source": "server",
+                      "kind": "text",
+                      "fallback": "there"
+                    },
+                    {
+                      "name": "coupon_code",
+                      "source": "clikgate",
+                      "kind": "text",
+                      "fallback": null,
+                      "value": "SAVE10"
+                    },
+                    {
+                      "name": "unsubscribe_url",
+                      "source": "server",
+                      "kind": "link",
+                      "fallback": null
+                    }
+                  ],
+                  "email": {
+                    "subject": "A gift for {{first_name}}",
+                    "from_name": null,
+                    "html": "<p>Hi {{first_name}}, use {{coupon_code}}. <a href=\"{{unsubscribe_url}}\">Stop</a></p>",
+                    "text": "Hi {{first_name}}, use {{coupon_code}}. Stop: {{unsubscribe_url}}",
+                    "provider_template_id": null
+                  }
+                }
+              }
+            ]
+          },
+          "headers": {
+            "x-request-id": "req_ok"
+          }
+        }
+      ],
+      "steps": [
+        {
+          "call": "messages.poll",
+          "args": {
+            "channels": [
+              "email"
+            ],
+            "values": {
+              "return": {
+                "first_name": "Ada <b>",
+                "unsubscribe_url": "https://shop.example/stop?u=8841&c=email"
+              }
+            },
+            "contact": {
+              "return": "ada@shop.example"
+            }
+          },
+          "expect": {
+            "result": {
+              "sent": [],
+              "values_calls": []
+            },
+            "exact": true
+          }
+        }
+      ],
+      "expect": {
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/v1/send-requests/server",
+            "json": {
+              "protocol": 1,
+              "worker_id": {
+                "$regex": "^[0-9a-f]{32}$"
+              },
+              "sdk": {
+                "name": {
+                  "$regex": "^(node|python|php|java|dotnet|go)$"
+                },
+                "version": {
+                  "$regex": "^[0-9]+\\.[0-9]+\\.[0-9]+"
+                }
+              },
+              "variable_style": "{{ }}",
+              "channels": [
+                "email"
+              ],
+              "variables": []
+            }
+          },
+          {
+            "method": "POST",
+            "path": "/v1/send-requests/lease",
+            "json": {
+              "protocol": 1,
+              "worker_id": {
+                "$regex": "^[0-9a-f]{32}$"
+              },
+              "wait_seconds": 25,
+              "max_requests": 5,
+              "channels": [
+                "email"
+              ]
+            }
+          }
+        ],
+        "warnings": [],
+        "logs_exclude": [
+          "user_8841",
+          "ada@shop.example",
+          "Ada",
+          "https://shop.example/stop?u=8841&c=email",
+          "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+          "SAVE10",
+          "+2348030000000",
+          "secret detail"
+        ]
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "messages.poll.id_of_64_characters",
+      "description": "The longest id",
+      "responses": [
+        {
+          "status": 200,
+          "json": {
+            "object": "send_server",
+            "variable_style": "{{ }}",
+            "variables": {
+              "accepted": 0,
+              "refused": []
+            }
+          },
+          "headers": {
+            "x-request-id": "req_ok"
+          }
+        },
+        {
+          "status": 200,
+          "json": {
+            "requests": [
+              {
+                "lease_id": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+                "lease_seconds": 60,
+                "request": {
+                  "object": "send_request",
+                  "id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                  "protocol": 1,
+                  "livemode": false,
+                  "channel": "sms",
+                  "customer_id": "user_8841",
+                  "flow_id": "flw_01JCK8Z9V7Q4M2N6P8R0S2T4FL",
+                  "step_id": "stp_email_1",
+                  "purpose": null,
+                  "created_at": "2026-10-26T11:59:00Z",
+                  "expires_at": "2026-10-27T11:59:00Z",
+                  "variable_style": "{{ }}",
+                  "variables": [
+                    {
+                      "name": "first_name",
+                      "source": "server",
+                      "kind": "text",
+                      "fallback": "there"
+                    }
+                  ],
+                  "sms": {
+                    "text": "Hi {{first_name}}"
+                  }
+                }
+              }
+            ]
+          },
+          "headers": {
+            "x-request-id": "req_ok"
+          }
+        },
+        {
+          "status": 200,
+          "json": {
+            "id": "srq_01JCK8Z9V7Q4M2N6P8R0S2T4SR",
+            "status": "failed"
+          },
+          "headers": {
+            "x-request-id": "req_ok"
+          }
+        }
+      ],
+      "steps": [
+        {
+          "call": "messages.poll",
+          "args": {
+            "channels": [
+              "email"
+            ],
+            "values": {
+              "return": {
+                "first_name": "Ada <b>",
+                "unsubscribe_url": "https://shop.example/stop?u=8841&c=email"
+              }
+            },
+            "contact": {
+              "return": "ada@shop.example"
+            }
+          },
+          "expect": {
+            "result": {
+              "sent": [],
+              "values_calls": []
+            },
+            "exact": true
+          }
+        }
+      ],
+      "expect": {
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/v1/send-requests/server",
+            "json": {
+              "protocol": 1,
+              "worker_id": {
+                "$regex": "^[0-9a-f]{32}$"
+              },
+              "sdk": {
+                "name": {
+                  "$regex": "^(node|python|php|java|dotnet|go)$"
+                },
+                "version": {
+                  "$regex": "^[0-9]+\\.[0-9]+\\.[0-9]+"
+                }
+              },
+              "variable_style": "{{ }}",
+              "channels": [
+                "email"
+              ],
+              "variables": []
+            }
+          },
+          {
+            "method": "POST",
+            "path": "/v1/send-requests/lease",
+            "json": {
+              "protocol": 1,
+              "worker_id": {
+                "$regex": "^[0-9a-f]{32}$"
+              },
+              "wait_seconds": 25,
+              "max_requests": 5,
+              "channels": [
+                "email"
+              ]
+            }
+          },
+          {
+            "method": "POST",
+            "path": "/v1/send-requests/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/result",
+            "json": {
+              "lease_id": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+              "attempt_id": {
+                "$regex": "^[0-9a-f]{32}$"
+              },
+              "status": "failed",
+              "code": "not_configured"
+            }
+          }
+        ],
+        "warnings": [],
+        "logs_exclude": [
+          "user_8841",
+          "ada@shop.example",
+          "Ada",
+          "https://shop.example/stop?u=8841&c=email",
+          "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+          "SAVE10",
+          "+2348030000000",
+          "secret detail"
+        ]
+      },
+      "now_ms": 1793016000000
+    },
+    {
       "id": "messages.poll.two_at_once",
       "description": "Two requests of one lease are handled at the same time, each with its own lease and result",
       "responses": [
@@ -18680,6 +22564,60 @@
             }
           }
         ],
+        "warnings": [],
+        "logs_exclude": [
+          "user_8841",
+          "ada@shop.example",
+          "Ada",
+          "https://shop.example/stop?u=8841&c=email",
+          "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+          "SAVE10",
+          "+2348030000000",
+          "secret detail",
+          "whsec_test_5f2bc1d0a9e84f7b"
+        ]
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "messages.webhook.unreadable_id",
+      "description": "A request whose id is not 1 to 64 of A-Z a-z 0-9 _ -: an empty 202, and nothing is sent",
+      "responses": [],
+      "steps": [
+        {
+          "call": "messages.webhook",
+          "args": {
+            "channels": [
+              "email"
+            ],
+            "values": {
+              "return": {
+                "first_name": "Ada <b>",
+                "unsubscribe_url": "https://shop.example/stop?u=8841&c=email"
+              }
+            },
+            "contact": {
+              "return": "ada@shop.example"
+            },
+            "headers": {
+              "Clikgate-Signature": "t=1793016000,v1=19817d5515e67ba04d444196474d459a811a8a8a435deab27ef2ad0ca1fe2aa2"
+            },
+            "raw_body": "{\"id\":\"evt_01JCK8Z9V7Q4M2N6P8R0S2T4EV\",\"object\":\"event\",\"type\":\"send_request.created\",\"api_version\":\"2026-10-01\",\"created_at\":\"2026-10-26T12:00:00Z\",\"organization_id\":\"org_01JCK8Z9V7Q4M2N6P8R0S2T4OR\",\"livemode\":false,\"data\":{\"object\":{\"object\":\"send_request\",\"id\":\"../../v1/links\",\"protocol\":1,\"livemode\":false,\"channel\":\"email\",\"customer_id\":\"user_8841\",\"flow_id\":\"flw_01JCK8Z9V7Q4M2N6P8R0S2T4FL\",\"step_id\":\"stp_email_1\",\"purpose\":\"marketing\",\"created_at\":\"2026-10-26T11:59:00Z\",\"expires_at\":\"2026-10-27T11:59:00Z\",\"variable_style\":\"{{ }}\",\"variables\":[{\"name\":\"first_name\",\"source\":\"server\",\"kind\":\"text\",\"fallback\":\"there\"},{\"name\":\"coupon_code\",\"source\":\"clikgate\",\"kind\":\"text\",\"fallback\":null,\"value\":\"SAVE10\"},{\"name\":\"unsubscribe_url\",\"source\":\"server\",\"kind\":\"link\",\"fallback\":null}],\"email\":{\"subject\":\"A gift for {{first_name}}\",\"from_name\":null,\"html\":\"<p>Hi {{first_name}}, use {{coupon_code}}. <a href=\\\"{{unsubscribe_url}}\\\">Stop</a></p>\",\"text\":\"Hi {{first_name}}, use {{coupon_code}}. Stop: {{unsubscribe_url}}\",\"provider_template_id\":null},\"lease_id\":\"a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1\"},\"previous_attributes\":null}}",
+            "secret": "whsec_test_5f2bc1d0a9e84f7b"
+          },
+          "expect": {
+            "result": {
+              "status": 202,
+              "body": null,
+              "sent": [],
+              "values_calls": []
+            },
+            "exact": true
+          }
+        }
+      ],
+      "expect": {
+        "requests": [],
         "warnings": [],
         "logs_exclude": [
           "user_8841",
