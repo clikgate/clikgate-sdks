@@ -122,7 +122,8 @@ class Conversation {
   }
 
   write(text: string): void {
-    this.#socket.write(text, 'latin1');
+    // Never 'latin1': it keeps the low byte of a character, and U+010A would become a line end
+    this.#socket.write(text, 'utf8');
   }
 
   async secure(host: string): Promise<void> {

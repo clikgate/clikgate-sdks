@@ -49,6 +49,8 @@ function privateKey(pem: unknown, type: 'rsa' | 'ec'): KeyObject | null {
 /** What one device's call came to; `gone`: its token is dead. */
 interface Sent extends Result {
   gone?: boolean;
+  /** Nothing can be sent to the devices after this one either. */
+  last?: boolean;
 }
 
 /** One outcome for all the devices of a person: a device that has the message never gets it again. */
@@ -63,19 +65,18 @@ function together(results: Sent[]): Result {
   );
 }
 
-function pushConnector(connector: string, token: RegExp, onInvalidToken: PushOptions['onInvalidToken'], now: () => number, send: (device: string, message: PushMessage) => Promise<Sent>, before?: () => Promise<Result | null>): PushSender {
+function pushConnector(connector: string, token: RegExp, onInvalidToken: PushOptions['onInvalidToken'], now: () => number, send: (device: string, message: PushMessage) => Promise<Sent>): PushSender {
   return async (message) => {
     const devices = deviceTokens(message.contact, token);
     if (devices === null) return told(connector, result(outcome.failed('not_configured'), 'contact_missing'));
     if (devices.length === 0) return told(connector, result(outcome.skipped('no_contact'), 'contact_unusable'));
-    const stopped = before === undefined ? null : await before();
-    if (stopped !== null) return told(connector, stopped);
     const from = now();
     const results: Sent[] = [];
     for (const device of devices) {
       if (results.length > 0 && now() - from >= LAST_START_MS) break;
       const sent = await send(device, message);
       results.push(sent);
+      if (sent.last === true) break;
       if (sent.gone === true && onInvalidToken !== undefined) {
         try {
           await onInvalidToken({ token: device, customerId: message.customerId, appId: message.push.appId });
@@ -128,8 +129,9 @@ export function makeFcm(given: FcmOptions, seams: Seams): PushSender {
   const url = `https://fcm.googleapis.com/v1/projects/${project}/messages:send`;
 
   let access: { token: string; until: number } | null = null;
-  const signIn = async (): Promise<Result | null> => {
-    if (access !== null && seams.now() < access.until) return null;
+  /** The access token, or why there is none. */
+  const signIn = async (): Promise<string | Result> => {
+    if (access !== null && seams.now() < access.until) return access.token;
     access = null;
     const iat = Math.floor(seams.now() / 1000);
     const assertion = jwt({ alg: 'RS256', typ: 'JWT' }, { iss: email, scope: 'https://www.googleapis.com/auth/firebase.messaging', aud: TOKEN_URL, iat, exp: iat + 3600 }, key);
@@ -150,7 +152,7 @@ export function makeFcm(given: FcmOptions, seams: Seams): PushSender {
     const seconds = at(said, 'expires_in');
     if (typeof token !== 'string' || !/^[!-~]+$/.test(token)) return result(outcome.retry('provider_unavailable'), 'token unreadable');
     access = { token, until: seams.now() + (typeof seconds === 'number' ? seconds * 1000 : 0) - TOKEN_MARGIN_MS };
-    return null;
+    return token;
   };
 
   const ask = (device: string, message: PushMessage, bearer: string): Ask => {
@@ -178,20 +180,25 @@ export function makeFcm(given: FcmOptions, seams: Seams): PushSender {
     };
   };
 
-  const read = (answer: Answer): Sent => {
+  const read = (answer: Answer, used: string): Sent => {
     const { status } = answer;
     if (status >= 200 && status < 300) return byStatus(answer);
     const error = at(bodyOf(answer), 'error');
     const details = at(error, 'details');
     const code = (Array.isArray(details) ? details.map((item: unknown) => at(item, 'errorCode')).find((item) => typeof item === 'string') : undefined) ?? at(error, 'status');
-    if (status === 401) access = null;
+    if (status === 401 && access?.token === used) access = null;
     if (code === 'UNREGISTERED') return GONE(status, code);
     if (status === 429 || code === 'QUOTA_EXCEEDED') return result(outcome.retry('rate_limited', retryAfter(answer) ?? 60), status, code);
     if (status === 503 || code === 'UNAVAILABLE') return result(outcome.retry('provider_unavailable', retryAfter(answer)), status, code);
     return byStatus(answer, code);
   };
 
-  return pushConnector('fcm', /^[!-~]{1,4096}$/, onInvalidToken, seams.now, (device, message) => call(seams.exchange, ask(device, message, access?.token ?? ''), read), signIn);
+  return pushConnector('fcm', /^[!-~]{1,4096}$/, onInvalidToken, seams.now, async (device, message) => {
+    // Before every device: a refused token was dropped, perhaps by another message
+    const bearer = await signIn();
+    if (typeof bearer !== 'string') return { ...bearer, last: true };
+    return call(seams.exchange, ask(device, message, bearer), (answer) => read(answer, bearer));
+  });
 }
 
 export interface ApnsOptions extends PushOptions {
