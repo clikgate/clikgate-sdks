@@ -23,6 +23,7 @@ required = {
     "clikgate/flask.py",
     "clikgate/fastapi.py",
     "clikgate/starlette.py",
+    "clikgate/connectors/__init__.py",
     "clikgate/signing/__init__.py",
     "clikgate/signing/_core/engine.py",
     "clikgate/signing/_core/data.json",

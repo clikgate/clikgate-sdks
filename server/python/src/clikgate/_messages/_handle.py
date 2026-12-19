@@ -19,6 +19,7 @@ from clikgate._http import Clock
 from ._calls import Called
 from ._content import refused_content
 from ._fill import Filler
+from ._note import note_of
 from ._outcomes import SendOutcome, as_outcome, wire_outcome
 from ._request import SendRequest, filled_content, read_request, request_id, to_message
 from ._types import ContactRequest, ValuesRequest
@@ -228,6 +229,11 @@ class RequestHandler:
             return _INTERNAL
         given = as_outcome(called.value)
         handled = Handled({"status": "accepted"}) if given is None else self._outcome(given, request)
+        note = note_of(called.value)
+        if note is not None and handled.outcome is not None and handled.outcome["status"] != "accepted":
+            # A connector's note: the provider's status and code, never its text
+            became = ", ".join(str(handled.outcome[name]) for name in ("status", "code") if name in handled.outcome)
+            self._log("warning", "messages_provider_answer", f"{shown} is {became} ({note})", request)
         if handled.outcome is not None and handled.outcome["status"] == "retry":
             with self._lock:
                 self._started.pop(request.id, None)
