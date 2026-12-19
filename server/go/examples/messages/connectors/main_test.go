@@ -35,9 +35,13 @@ func TestSetUp(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer func() { _ = client.Close(context.Background()) }()
-	env := map[string]string{"TERMII_API_KEY": "a key", "TERMII_BASE_URL": "https://sms.example", "FIREBASE_SERVICE_ACCOUNT": string(account)}
+	env := map[string]string{"SENDGRID_API_KEY": "a key", "TERMII_API_KEY": "a key", "TERMII_BASE_URL": "https://sms.example", "FIREBASE_SERVICE_ACCOUNT": string(account)}
 	if err := setUp(client, &database{}, func(name string) string { return env[name] }); err != nil {
 		t.Fatal(err)
+	}
+	delete(env, "FIREBASE_SERVICE_ACCOUNT")
+	if err := setUp(client, &database{}, func(name string) string { return env[name] }); err != nil {
+		t.Errorf("without push: %v", err)
 	}
 	delete(env, "TERMII_API_KEY")
 	if err := setUp(client, &database{}, func(name string) string { return env[name] }); !errors.Is(err, clikgate.ErrConfiguration) {

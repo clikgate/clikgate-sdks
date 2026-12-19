@@ -1,7 +1,10 @@
-// Command connectors sends a flow's messages through ready-made provider connectors: SMS with Termii, push with
-// Firebase. No send function of your own to write.
+// Command connectors sends a flow's messages through ready-made provider connectors: email with SendGrid, SMS with
+// Termii. No send function of your own to write.
 //
-//	CLIKGATE_API_KEY=cg_test_… TERMII_API_KEY=… TERMII_BASE_URL=… FIREBASE_SERVICE_ACCOUNT="$(cat service-account.json)" go run ./examples/messages/connectors
+//	CLIKGATE_API_KEY=cg_test_… SENDGRID_API_KEY=… TERMII_API_KEY=… TERMII_BASE_URL=… go run ./examples/messages/connectors
+//
+// Push can go through your server too, with FIREBASE_SERVICE_ACCOUNT="$(cat service-account.json)": for when you don't
+// want Clikgate to hold your push keys. Otherwise upload them to Clikgate, and it sends your push messages itself.
 //
 // The API key needs the scope messages:send. The provider keys stay on this server: Clikgate never gets them.
 package main
@@ -27,8 +30,8 @@ type database struct {
 }
 
 type customer struct {
-	FirstName, Phone string
-	DeviceTokens     []string
+	FirstName, Email, Phone string
+	DeviceTokens            []string
 }
 
 func (d *database) customer(id string) customer {
@@ -59,31 +62,50 @@ func setUp(client *clikgate.Client, db *database, env func(string) string) error
 	m.OnValues(func(_ context.Context, r clikgate.ValuesRequest) (map[string]any, error) {
 		return map[string]any{"first_name": db.customer(r.CustomerID).FirstName}, nil
 	})
-	// A phone number with its country code, or the tokens of the customer's devices. None: the message is skipped
+	// An email address, a phone number with its country code, or the tokens of the customer's devices. None: the message
+	// is skipped
 	m.OnContact(func(_ context.Context, r clikgate.ContactRequest) (any, error) {
-		if r.Channel == clikgate.ChannelPush {
-			return db.customer(r.CustomerID).DeviceTokens, nil
+		c := db.customer(r.CustomerID)
+		switch r.Channel {
+		case clikgate.ChannelEmail:
+			return c.Email, nil
+		case clikgate.ChannelSMS:
+			return c.Phone, nil
+		default:
+			return c.DeviceTokens, nil
 		}
-		return db.customer(r.CustomerID).Phone, nil
 	})
+	email, err := connectors.SendGrid(connectors.SendGridOptions{
+		APIKey: clikgate.SecretText(env("SENDGRID_API_KEY")), FromEmail: "hello@shop.example", FromName: "Shop",
+	})
+	if err != nil {
+		return err
+	}
 	sms, err := connectors.Termii(connectors.TermiiOptions{
 		APIKey: clikgate.SecretText(env("TERMII_API_KEY")), Sender: "Shop", BaseURL: env("TERMII_BASE_URL"),
 	})
 	if err != nil {
 		return err
 	}
+	// A marketing email also needs an unsubscribe_url from OnValues: ../smtp has one, with its page
+	if err := m.OnSend(clikgate.ChannelEmail, email); err != nil {
+		return err
+	}
+	if err := m.OnSend(clikgate.ChannelSMS, sms); err != nil {
+		return err
+	}
+	account := env("FIREBASE_SERVICE_ACCOUNT")
+	if account == "" {
+		return nil
+	}
 	push, err := connectors.FCM(connectors.FCMOptions{
-		ServiceAccount: clikgate.SecretText(env("FIREBASE_SERVICE_ACCOUNT")),
+		ServiceAccount: clikgate.SecretText(account),
 		// The app was removed from that device: don't try it again
 		OnInvalidToken: func(_ context.Context, gone connectors.InvalidToken) { db.forgetDevice(gone.CustomerID, gone.Token) },
 	})
 	if err != nil {
 		return err
 	}
-	if err := m.OnSend(clikgate.ChannelSMS, sms); err != nil {
-		return err
-	}
-	// Email works the same, with connectors.SendGrid and the others, and an unsubscribe_url from OnValues (../smtp)
 	return m.OnSend(clikgate.ChannelPush, push)
 }
 
@@ -92,7 +114,7 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
-	db := &database{customers: map[string]customer{"user_8841": {FirstName: "Ada", Phone: "+2348030000000"}}}
+	db := &database{customers: map[string]customer{"user_8841": {FirstName: "Ada", Email: "ada@shop.example", Phone: "+2348030000000"}}}
 	if err := setUp(client, db, os.Getenv); err != nil {
 		log.Fatal(err)
 	}

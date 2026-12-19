@@ -4,11 +4,24 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
+	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/clikgate/clikgate-go"
 )
+
+func TestNoRedirect(t *testing.T) {
+	var followed atomic.Bool
+	other := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { followed.Store(true) }))
+	defer other.Close()
+	server := httptest.NewServer(http.RedirectHandler(other.URL, http.StatusTemporaryRedirect))
+	defer server.Close()
+	got, err := gateway{url: server.URL, http: newHTTP()}.send(context.Background(), &clikgate.Message{ID: "srq_1", Contact: "+2348030000000", SMS: &clikgate.SMSContent{Text: "Hi"}})
+	if err != nil || got != clikgate.OutcomeFailed(clikgate.OutcomeProviderRejected) || followed.Load() {
+		t.Errorf("%+v %v, followed: %v", got, err, followed.Load())
+	}
+}
 
 func TestSend(t *testing.T) {
 	status := 200

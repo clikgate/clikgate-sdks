@@ -1,6 +1,6 @@
 package clikgate
 
-// Messages your own server sends (SPEC 40): client.Messages. A flow's email, SMS or push step asks this server to
+// Messages your own server sends (SPEC 40): client.Messages. A flow's email and SMS steps ask this server to
 // send; the SDK takes the request in, fills your variables here, finds the contact here, calls your send function
 // and answers with a fixed word. An address, a phone number, a name or a filled value never goes to Clikgate.
 //

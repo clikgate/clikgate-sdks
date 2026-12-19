@@ -33,6 +33,11 @@ type gateway struct {
 	http     *http.Client
 }
 
+// newHTTP is the gateway's HTTP client. It follows no redirect: the key and the phone number go to this address only.
+func newHTTP() *http.Client {
+	return &http.Client{Timeout: 15 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+}
+
 // send is your own send function.
 func (g gateway) send(ctx context.Context, message *clikgate.Message) (clikgate.SendOutcome, error) {
 	body, err := json.Marshal(map[string]any{"to": message.Contact, "text": message.SMS.Text})
@@ -96,7 +101,7 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
-	if err := setUp(client, gateway{url: os.Getenv("SMS_URL"), key: os.Getenv("SMS_KEY"), http: &http.Client{Timeout: 15 * time.Second}}); err != nil {
+	if err := setUp(client, gateway{url: os.Getenv("SMS_URL"), key: os.Getenv("SMS_KEY"), http: newHTTP()}); err != nil {
 		log.Fatal(err)
 	}
 	// Ask Clikgate for messages to send: no route, no open port. In a web server, call it where the server starts.

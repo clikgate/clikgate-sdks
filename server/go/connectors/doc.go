@@ -10,7 +10,8 @@
 //		err = client.Messages.OnSend(clikgate.ChannelEmail, send)
 //	}
 //
-// Push: FCM and APNs. Email: SendGrid, Brevo, SES and SMTP. SMS: Termii, Infobip, AfricasTalking and Twilio.
+// Email: SendGrid, Brevo, SES and SMTP. SMS: Termii, Infobip, AfricasTalking and Twilio. Push, when you don't want
+// Clikgate to hold your push keys: FCM and APNs.
 //
 // What your OnContact function returns is who gets the message: an email address, a phone number with its country
 // code, or one device token or a list of up to 20. An address, number or token that can't be used is "skipped",

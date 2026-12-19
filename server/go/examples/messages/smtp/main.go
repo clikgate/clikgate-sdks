@@ -1,6 +1,8 @@
 // Command smtp sends a flow's emails through your own mail server, with an unsubscribe page that tells Clikgate.
 //
-//	CLIKGATE_API_KEY=cg_test_… SMTP_HOST=mail.example SMTP_USER=… SMTP_PASSWORD=… LINK_SECRET=… go run ./examples/messages/smtp
+//	CLIKGATE_API_KEY=cg_test_… SMTP_HOST=mail.example SMTP_USER=… SMTP_PASSWORD=… LINK_SECRET=$(openssl rand -hex 32) go run ./examples/messages/smtp
+//
+// Keep one LINK_SECRET: with a new one, the links in the emails you already sent stop working.
 //
 // The API key needs the scope messages:send. Addresses and names never leave this server.
 package main
@@ -89,8 +91,9 @@ func env(name, otherwise string) string {
 
 func main() {
 	l := links{site: env("SITE", "https://shop.example"), secret: os.Getenv("LINK_SECRET")}
-	if l.secret == "" {
-		log.Fatal("set LINK_SECRET: it signs the unsubscribe links")
+	if len(l.secret) < 32 {
+		// Whoever can guess it can stop the emails of any customer
+		log.Fatal("set LINK_SECRET to a random text of at least 32 characters")
 	}
 	client, err := clikgate.New() // reads CLIKGATE_API_KEY
 	if err != nil {
