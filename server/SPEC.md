@@ -2896,6 +2896,9 @@ In this order:
    and the others of that list are removed except tab and LF.
 6. `html`: `&`, `<`, `>`, `"`, `'` become `&amp;`, `&lt;`, `&gt;`, `&quot;`, `&#39;`, `&` first. Nothing else is escaped, and a text
    that already looks escaped is escaped again.
+   **What the content begins, a value must not finish.** For `html`, look at the text right before each variable of `variables`, back to the variable before it or to the start. When it ends in `<` or `</`, that `<` is
+   written `&lt;`. When it ends in `&` followed by nothing but `#`, ASCII letters and digits (or by nothing), that `&` is written `&amp;`. So `bad&{{b}}` with `#46;com` is `bad&amp;#46;com`, and `<{{b}}` with `!--` is `&lt;!--`. This is
+   done for either `kind`, also when the fallback is used, and before the content is judged (below).
 7. It is put in as plain text: `$1`, `\1`, `$&` and the like mean nothing.
 
 **Links made by values.** Nobody but the team puts a link in a message: a customer who signs up as `bad.com` must not have it sent to anybody.
@@ -2906,7 +2909,15 @@ A text **holds a link** when one of these is true:
 - it has a `web_address` of `signing/SPEC.md` 11.6, as it is or cleaned for the format `text`: the text is folded and its marks are taken out as
   there, nothing is allowed, and email addresses are found first and are no links. Only the text as it stands is read, not the other
   orders of a right-to-left text. `bad.com`, `bad。com` and `pay.bad.com/x` are links; `J.P. Morgan`, `2.5`, `10.30`, `10.pm` and
-  `ada@example.com` aren't.
+  `ada@example.com` aren't;
+- the same once more with **every character that is still not ASCII replaced by a space**, after folding and without the marks: many programs end a link where another script begins.
+  `bad.comж`, `bad.com中` and `中bad.com` are links. This second reading is for `fill` only: 11.6 itself doesn't change;
+- that second reading, as it is or cleaned, has an **IPv4 address**: four groups of digits from 0 to 255, no leading zero, joined by full stops, whatever port or path follows. Before it stands no ASCII letter or digit, nor one and
+  a full stop; after it no letter or digit, nor a full stop and a digit. `192.0.2.7`, `192.0.2.7:8080` and `192.0.2.7/pay` are links; `2.5`, `10.30`, `1.2.3`, `v1.2.3.4`, `1.2.3.4.5`, `256.1.1.1` and `1.250.000.000` aren't.
+
+**Where a text goes in HTML.** In `html`, a `text` variable stands in the text between tags or in a **quoted** `alt` or `title`. One that is anywhere else counts as missing, **everywhere in this content**: in an `alt` or `title` without
+quotes, in another attribute, in the name of an attribute or a tag, in a closing tag, in a `<!…>` or `<?…>`, or in a `style` or `script`. Tags are read as in 40.9 point 1, the variables still unfilled. Inside a comment (`<!-- -->`) it may stand. A `link`
+isn't looked at. This comes first, before the pieces below are read.
 
 Values that are harmless alone can make a link together (`{{a}}{{b}}` with `bad` and `.com`), or with the text next to them. So, after step 3 and **before anything
 is put in**, for each content by itself:
@@ -2928,8 +2939,7 @@ is put in**, for each content by itself:
 - `MissingVariablesError` holds names only. No error or log line of `fill` holds the content or a value.
 - A language whose text type has subclasses or wrappers takes their plain text first (Python `str.__str__`), so that no
   override (an "already safe" HTML text, for example) changes what `replace` does.
-- A variable of `kind: link` is written as a whole quoted `href`, and one of `kind: text` in text, an `alt` or a `title`: the API promises
-  both for `email.html`. An application that calls `fill` on HTML of its own keeps to the same places.
+- A variable of `kind: link` is written as a whole quoted `href`: the API promises it for `email.html`. An application that calls `fill` on HTML of its own keeps to the same place.
 
 Cases: `conformance/vectors/message-fill-cases.json` (`filled` is the exact text, `missing` the exact names) and more in the suite.
 
@@ -2939,7 +2949,7 @@ The first line that applies ends it. "Nothing" is no answer on the connection, a
 
 | | Step | Answer |
 |---|---|---|
-| 1 | It can't be read: no text `id`, another `protocol`, an unknown channel or style, an unreadable `expires_at`, a part missing, or a text in it that isn't valid Unicode (half of a surrogate pair) | `failed`, `internal` (nothing without an `id`) |
+| 1 | It can't be read: no `id` of 1 to 64 of `A-Z a-z 0-9 _ -` (the whole text, no line end after it), another `protocol`, an unknown channel or style, an unreadable `expires_at`, a part missing, or a text in it that isn't valid Unicode (half of a surrogate pair) | `failed`, `internal` (nothing without such an `id`: it would go into a path and a provider's fields) |
 | 2 | Its `livemode` isn't the API key's mode | `failed`, `not_configured` |
 | 3 | `expires_at` has passed | nothing |
 | 4 | This process has the request in hand, or has started it | nothing |
@@ -3241,11 +3251,15 @@ returns or raises changes nothing. Clikgate isn't told the token. An APNs `BadDe
 | `brevo` | `POST https://api.brevo.com/v3/smtp/email`, `api-key`: `sender`, `to`, `replyTo?`, `subject`, `textContent?`, `htmlContent?` or `templateId` (a whole number; else `failed`, `not_configured`) and `params?`, `headers` | `headers.idempotencyKey` (the UUID of the ID) and `headers.X-Mailin-custom` (the ID, comes back in its webhook) | 400 `duplicate_parameter`: `accepted`, it has this message |
 | `ses` | `POST https://email.{region}.amazonaws.com/v2/email/outbound-emails` (`amazonaws.com.cn` for `cn-` regions), Signature Version 4, service `ses`: `FromEmailAddress`, `Destination.ToAddresses`, `ReplyToAddresses?`, `Content.Simple{Subject, Body{Text?, Html?}, Headers?}` or `Content.Template{TemplateName, TemplateData (JSON text), Headers?}`, `EmailTags`, `ConfigurationSetName?` | the tag `clikgate_message_id` (comes back in its events) | by the error's type, from `x-amzn-ErrorType` (up to a `:`) or the body's `__type` (after a `#`), without an `Exception` at its end: `Throttling`, `TooManyRequests`: `retry`, `rate_limited`; `AccountSuspended`, `SendingPaused`, `MailFromDomainNotVerified`, `LimitExceeded`: `failed`, `not_configured` |
 
+**`brevo` reads its template language in a content too**, without any `templateId`: `{{params.x}}` in `htmlContent`, `textContent` and `subject` is replaced. A customer's text must not be read that way, so in the sender's name, `subject`, `textContent` and `htmlContent`
+a space is put after every `{` that another `{`, a `%` or a `#` follows directly: `{{x}}` is sent as `{ {x}}`, `{{{` as `{ { {`. `params` stay as they are: they are data.
+
 Texts in `ses` have `Charset` `UTF-8`. A name is `"Name" <address>` with `"` and `\` escaped, or for other than printable ASCII an RFC 2047 encoded word (`=?UTF-8?B?…?=`, split at 45 bytes of UTF-8, never inside a character).
 
 **`smtp`**: one connection for one email. `EHLO`, `STARTTLS` and `EHLO` again with `security: starttls`, `AUTH PLAIN` (else `LOGIN`) with a `username`, `MAIL FROM`, `RCPT TO`, `DATA`. The certificate is checked, and a server that doesn't offer `STARTTLS`
 gets nothing more: `failed`, `not_configured`. The email: `From`, `To`, `Reply-To`, `Subject`, `Date` (in UTC, `+0000`), `Message-ID` (`<{id}@{domain of from_email}>`), `MIME-Version`, then the message's headers;
-`multipart/alternative` (text first) when there are both, UTF-8, `quoted-printable` or `base64`. A line break in a header value is never written. A `provider_template_id` is `failed`, `not_configured`.
+`multipart/alternative` (text first) when there are both, UTF-8, `quoted-printable` or `base64`. A line break in a header value is never written. A header of the message is written whole when it is printable ASCII, else as encoded words; **everything that is
+written to the connection is ASCII**, and no character is ever cut to one byte (U+010A would become a line end). A `provider_template_id` is `failed`, `not_configured`.
 
 | Where it stopped | Outcome |
 |---|---|
@@ -3284,7 +3298,8 @@ The message's `deep_link` goes to the app as the data field `deep_link`, for the
 `image`, `fcm_options` and `mutable-content` only with an `image_url`. `ttl` is the whole seconds until `expires_at` (0 to 2,419,200) and `apns-expiration` its seconds since 1970. The tag and the collapse ID make a second copy replace the first on the phone.
 
 The access token: `POST https://oauth2.googleapis.com/token`, a form with `grant_type=urn:ietf:params:oauth:grant-type:jwt-bearer` and `assertion`, a JWT (`RS256`, `iss` the `client_email`, `scope`
-`https://www.googleapis.com/auth/firebase.messaging`, `aud` that address, `iat` now, `exp` an hour later). It is kept until 5 minutes before `expires_in` is over, and dropped at a 401.
+`https://www.googleapis.com/auth/firebase.messaging`, `aud` that address, `iat` now, `exp` an hour later). It is kept until 5 minutes before `expires_in` is over, and dropped at a 401
+(unless a newer one took its place). Before **each** device's call the SDK makes sure there is one, and gets it when there isn't: a call never goes out with an empty one. When that fails, no further device is tried, and the failure counts as one more result when the devices become one outcome (41.2).
 
 By the `errorCode` in `error.details`: `UNREGISTERED`: the token is gone; `QUOTA_EXCEEDED`: `retry`, `rate_limited`, 60 seconds when no `Retry-After` is given; `SENDER_ID_MISMATCH`, `THIRD_PARTY_AUTH_ERROR`: `failed`, `not_configured`;
 `UNAVAILABLE`, and any 503: `retry`, `provider_unavailable`, with `Retry-After`. `INVALID_ARGUMENT` is `provider_rejected` by the table: it can be the content as well as the token.
