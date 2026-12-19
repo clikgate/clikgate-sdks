@@ -3121,3 +3121,177 @@ Suite `messages`:
 
 Two parts of the case format exist for requests handled at the same time: a scripted response with `for` (a path) answers only a request to that
 path, and `expect.unordered` compares the requests without their order.
+
+## 41. Provider connectors: `clikgate.connectors`
+
+Ready-made send functions for `messages.on_send` (section 40), in Node, Python, PHP and Go. A connector sends one message through the business's own account, from the
+business's own server, and turns the provider's answer into an outcome of 40.5. Clikgate never gets the credentials, the recipient or anything the provider said.
+The other SDKs have `on_send` with a function of one's own.
+
+```python
+clikgate.messages.on_contact(lambda request: customers.email(request.customer_id))
+clikgate.messages.on_send("email", connectors.sendgrid(api_key=os.environ["SENDGRID_API_KEY"], from_email="hello@shop.example"))
+```
+
+| Channel | Connectors |
+|---|---|
+| `push` | `fcm` (Firebase Cloud Messaging), `apns` (Apple Push Notification service) |
+| `email` | `sendgrid`, `brevo`, `ses` (Amazon SES), `smtp` |
+| `sms` | `termii`, `infobip`, `africas_talking`, `twilio` |
+
+Names: `africasTalking` in Node and PHP, `AfricasTalking` and the like in Go. They are a module of their own (`@clikgate/node/connectors`, `clikgate.connectors`), so that a server
+without them loads nothing. No provider's library is a dependency. What comes back is a plain function: an application can wrap it, or call it for one channel of several apps.
+
+### 41.1 Options
+
+Wrong options are found when the connector is made: `ConfigurationError`, `code` `invalid_option`, `param` the option's name. So are a missing one and one that isn't known.
+A message never holds an option's value.
+
+| Connector | Required | Optional |
+|---|---|---|
+| all | | `timeout` (10 s, at most 15, for each call) |
+| `fcm` | `service_account` (Google's JSON file: its text, or read: `project_id`, `client_email`, `private_key`) | `on_invalid_token` |
+| `apns` | `key_id`, `team_id`, `p8` (the key file's text), `topic` (the app's bundle ID) | `environment` (`production`, or `sandbox`), `on_invalid_token` |
+| every email | `from_email` | `from_name`, `reply_to` |
+| `sendgrid` | `api_key` | `region` (`global`, or `eu`) |
+| `brevo` | `api_key` | |
+| `ses` | `region` | `credentials` (`access_key_id`, `secret_access_key`, `session_token?`, or a function that returns them), `configuration_set` |
+| `smtp` | `host` | `port` (465 for `tls`, 587 for `starttls`, 25 for `none`), `security` (`starttls`, or `tls`, `none`), `username` and `password` (both or neither) |
+| `termii` | `api_key`, `sender`, `base_url` (the account's own, from the Termii dashboard) | `channel` (`generic`, or `dnd`) |
+| `infobip` | `api_key`, `sender`, `base_url` (the account's own) | |
+| `africas_talking` | `api_key`, `username` | `sender` |
+| `twilio` | `account_sid`; `auth_token`, or `api_key` and `api_key_secret`; `sender` or `messaging_service_sid` (one of the two) | |
+
+- `base_url` is `https` with a host and nothing else; without `https://` in front it is added. `http` only for `localhost`, `127.0.0.1` and `[::1]`.
+- `ses` without `credentials` finds them where the process runs, as the AWS key vault does (`signing/SPEC.md`, "Key vaults").
+- `smtp` with `security: none` and a `username` is refused, unless the host is `localhost`, `127.0.0.1` or `::1`: a password never goes over the network unprotected.
+- The printed form of an option, a connector or an error never shows a credential.
+
+### 41.2 Who gets it
+
+`message.contact` is what `on_contact` returned; a connector needs it.
+
+| | Taken as | Not usable |
+|---|---|---|
+| nothing (no `on_contact`), or not a text | | `failed`, `not_configured` |
+| `email` | one address, without spaces at its ends: `local@domain`, at most 254 characters, the local part 1 to 64 of printable ASCII without space and ``" ( ) , : ; < > @ [ \ ]``, the domain of letters, digits, `.` and `-` with a letter or digit at each end | `skipped`, `no_contact` |
+| `sms` | one number with its country code. Spaces, `-`, `.`, `(` and `)` are dropped, then a `+` or `00` in front; 8 to 15 digits are left, the first not 0 | `skipped`, `no_contact`: a local number (`0803…`) is never guessed |
+| `push` | one device token, or a list of up to 20: `apns` 1 to 200 hex digits (an even number), `fcm` 1 to 4,096 printable ASCII characters without a space. The same one twice is one | `skipped`, `no_contact` when none is left |
+
+**Several devices** are sent one after another; no new one is begun 30 seconds after the first. One outcome for all, the first line that applies: one was accepted: `accepted`; one is
+unsure (`failed`, `internal`): that; one is a `retry`: that one; one is another `failed`: the first of them; every token is gone: `skipped`, `no_contact`. So a device that has the message never gets it again.
+
+**`on_invalid_token`** is called with `{token, customer_id, app_id}` when the provider says that a token is gone for good (FCM `UNREGISTERED`, APNs 410), so that the application deletes it. What it
+returns or raises changes nothing. Clikgate isn't told the token. An APNs `BadDeviceToken` is **not** such an answer: it is also what a token of the other environment gets.
+
+### 41.3 What an answer means
+
+`retry` is for one thing: it is certain that nothing was sent. The provider's own rules (41.4 to 41.6) come first, then this table:
+
+| What happened | Outcome |
+|---|---|
+| No connection was made: the name wasn't found, it was refused, TLS failed, or the time was over before there was one | `retry`, `provider_unavailable` |
+| The connection was lost, the time was over or the answer can't be read **after** the connection was made | `failed`, `internal` |
+| 2xx | `accepted` |
+| 429 | `retry`, `rate_limited`, with `Retry-After` when it is a whole number of seconds |
+| 401, 402, 403, 404, 3xx (a redirect is never followed) | `failed`, `not_configured` |
+| 408, 5xx | `failed`, `internal`: the provider may have taken it |
+| any other 4xx | `failed`, `provider_rejected` |
+
+- **One call for one message.** A connector never repeats a call that can send, with the one exception in 41.6. Nor does its HTTP client: each call has a **connection of its own**, because a kept one
+  may be closed by the other side just as a message is written to it, and nobody can tell then. (`apns` keeps its one HTTP/2 connection, as Apple asks, and opens a new one after 5 minutes without use.)
+- At most 1,048,576 bytes of an answer are read. The proxy of the environment is used as in section 6 (not for `smtp` and `apns`).
+- A call that only gets an access token (`fcm`, `ses` credentials) sends nothing. Its failure is a `retry`, `provider_unavailable`, also at a 5xx and a timeout; 429 is `retry`, `rate_limited`; another 4xx is `failed`, `not_configured`.
+- **The log.** When the outcome isn't `accepted`, the SDK writes one warning, `messages_provider_answer`: the outcome, the request's ID and a **note**, `{connector}: {status}`, then a space and the provider's **code** when
+  it gave one that matches `[A-Za-z0-9_.-]{1,60}`: `twilio: 400 21610`. `smtp` has the step in its place: `smtp: 550 rcpt` (`greeting`, `ehlo`, `starttls`, `auth`, `mail`, `rcpt`, `data`, `body`), and the access token's call is `fcm: token 400 invalid_grant`.
+  Without an answer the status is a word: `not_connected`, `lost`, `timeout`, `unreadable`, and before any call `contact_missing`, `contact_unusable`, `content_empty`, `template`, `credentials`, `starttls_missing`, `auth_missing`. Never the provider's text, an address, a number, a token, a template's data or a credential: a provider's error text often repeats the recipient.
+  The same goes for exceptions.
+- **The request's ID** (`srq_…`) is given to the provider wherever it has a place, below. Where the provider compares it, the same message is never sent twice. *UUID of the ID*: the first 16 bytes of the SHA-256 of its UTF-8
+  text, with the version (4) and variant bits set, in lower-case hex with hyphens.
+- **Delivery reports** aren't read by the connectors. The provider's webhook goes to the application, which finds the request's ID in it where the provider returns it, and calls `messages.report_delivery`.
+  An opt-out a provider tells there goes to `messages.opt_out`.
+
+### 41.4 Email
+
+`from_name` is the message's, else the option's. `text` and `html` are sent when they aren't null or empty. `headers` of the message (`List-Unsubscribe`) are always passed on. With a
+`provider_template_id` the template is used and `template_data` is its data. A message with no text, no html and no template is `failed`, `not_configured`.
+
+| | Call | The request's ID | Its own answers |
+|---|---|---|---|
+| `sendgrid` | `POST https://api.sendgrid.com/v3/mail/send` (`api.eu.sendgrid.com`), `Authorization: Bearer`: `personalizations[{to, custom_args, dynamic_template_data?}]`, `from`, `reply_to?`, `subject`, `content[{type, value}]` (`text/plain` first) or `template_id`, `headers?` | `custom_args.clikgate_message_id` (comes back in its event webhook) | |
+| `brevo` | `POST https://api.brevo.com/v3/smtp/email`, `api-key`: `sender`, `to`, `replyTo?`, `subject`, `textContent?`, `htmlContent?` or `templateId` (a whole number; else `failed`, `not_configured`) and `params?`, `headers` | `headers.idempotencyKey` (the UUID of the ID) and `headers.X-Mailin-custom` (the ID, comes back in its webhook) | 400 `duplicate_parameter`: `accepted`, it has this message |
+| `ses` | `POST https://email.{region}.amazonaws.com/v2/email/outbound-emails` (`amazonaws.com.cn` for `cn-` regions), Signature Version 4, service `ses`: `FromEmailAddress`, `Destination.ToAddresses`, `ReplyToAddresses?`, `Content.Simple{Subject, Body{Text?, Html?}, Headers?}` or `Content.Template{TemplateName, TemplateData (JSON text), Headers?}`, `EmailTags`, `ConfigurationSetName?` | the tag `clikgate_message_id` (comes back in its events) | by the error's type, from `x-amzn-ErrorType` (up to a `:`) or the body's `__type` (after a `#`), without an `Exception` at its end: `Throttling`, `TooManyRequests`: `retry`, `rate_limited`; `AccountSuspended`, `SendingPaused`, `MailFromDomainNotVerified`, `LimitExceeded`: `failed`, `not_configured` |
+
+Texts in `ses` have `Charset` `UTF-8`. A name is `"Name" <address>` with `"` and `\` escaped, or for other than printable ASCII an RFC 2047 encoded word (`=?UTF-8?B?…?=`, split at 45 bytes of UTF-8, never inside a character).
+
+**`smtp`**: one connection for one email. `EHLO`, `STARTTLS` and `EHLO` again with `security: starttls`, `AUTH PLAIN` (else `LOGIN`) with a `username`, `MAIL FROM`, `RCPT TO`, `DATA`. The certificate is checked, and a server that doesn't offer `STARTTLS`
+gets nothing more: `failed`, `not_configured`. The email: `From`, `To`, `Reply-To`, `Subject`, `Date` (in UTC, `+0000`), `Message-ID` (`<{id}@{domain of from_email}>`), `MIME-Version`, then the message's headers;
+`multipart/alternative` (text first) when there are both, UTF-8, `quoted-printable` or `base64`. A line break in a header value is never written. A `provider_template_id` is `failed`, `not_configured`.
+
+| Where it stopped | Outcome |
+|---|---|
+| no connection, TLS failed, or the connection was lost or the time over before the server's 354 to `DATA` | `retry`, `provider_unavailable` |
+| a 4xx answer at any point (also to the email itself: the server says it didn't take it) | `retry`, `provider_unavailable` |
+| a 5xx to `AUTH`, or no way to sign in that both know; 530 and 535 anywhere | `failed`, `not_configured` |
+| any other 5xx | `failed`, `provider_rejected` |
+| the connection was lost or the time over once the first byte of the email was written | `failed`, `internal` |
+| 2xx to the email | `accepted`, whatever happens to `QUIT` |
+
+### 41.5 SMS
+
+| | Call | The request's ID | Its own answers |
+|---|---|---|---|
+| `termii` | `POST {base_url}/api/sms/send`, JSON `api_key`, `to` (digits), `from`, `sms`, `type` (`plain`, or `unicode` for a text with a character that isn't in the GSM alphabet), `channel` | no place for it | 2xx is `accepted` when the body has a `message_id` or `code` `ok`, else it can't be read |
+| `infobip` | `POST {base_url}/sms/3/messages`, `Authorization: App`, `messages[{sender, destinations[{to (digits), messageId}], content{text}}]` | `messageId` (comes back in its reports, and refused a second time when the account has that on) | 2xx by `messages[0].status`: `id` 23 (duplicate) `accepted`; 21 `retry`, `provider_unavailable`; 6, 11, 12, 13, 17, 18, 19 (account, credit, sender, route) `failed`, `not_configured`; else `groupId` 1 and 3 `accepted`, 2, 4 and 5 `failed`, `provider_rejected`; no status can't be read |
+| `africas_talking` | `POST https://api.africastalking.com/version1/messaging` (`api.sandbox.africastalking.com` for the username `sandbox`), `apiKey`, `Accept: application/json`, a form: `username`, `to` (`+` and digits), `message`, `bulkSMSMode=1`, `from?` | no place for it | 2xx by `SMSMessageData.Recipients[0].statusCode`: 100, 101, 102 `accepted`; 402, 405 (sender, balance) `failed`, `not_configured`; 500, 501 `failed`, `internal`; another `failed`, `provider_rejected`. No recipient: `SMSMessageData.Message` `InvalidSenderId` is `not_configured`, another text `provider_rejected` (its code is `no_recipient`); neither can't be read |
+| `twilio` | `POST https://api.twilio.com/2010-04-01/Accounts/{account_sid}/Messages.json`, `Authorization: Basic` (`account_sid:auth_token`, or `api_key:api_key_secret`), a form: `To` (`+` and digits), `From` or `MessagingServiceSid`, `Body` | no place for it | by the error's `code`: 21610 (the person answered STOP) `skipped`, `opted_out`; 20429, 21611 `retry`, `rate_limited`; 21212, 21408, 21603, 21606, 21608, 21659, 21703, 21705 (sender, region, account) `failed`, `not_configured` |
+
+The GSM alphabet: ``@£$¥èéùìòÇ LF Øø CR ÅåΔ_ΦΓΛΩΠΨΣΘΞÆæßÉ space !"#¤%&'()*+,-./0-9:;<=>?¡A-ZÄÖÑÜ§¿a-zäöñüà`` and, two places each, ``FF ^{}\[~]|€``.
+
+### 41.6 Push
+
+The message's `deep_link` goes to the app as the data field `deep_link`, for the app to open when the notification is tapped, and the request's ID as `clikgate_message_id`, for a report that it was opened.
+
+**`fcm`**: `POST https://fcm.googleapis.com/v1/projects/{project_id}/messages:send`, `Authorization: Bearer`, one call for each token:
+
+```json
+{"message": {"token": "…", "notification": {"title": "…", "body": "…", "image": "…"},
+  "data": {"clikgate_message_id": "srq_…", "deep_link": "…"},
+  "android": {"priority": "high", "ttl": "86399s", "notification": {"tag": "srq_…"}},
+  "apns": {"headers": {"apns-priority": "10", "apns-expiration": "1793101140", "apns-collapse-id": "srq_…"},
+           "payload": {"aps": {"sound": "default", "mutable-content": 1}}, "fcm_options": {"image": "…"}}}}
+```
+
+`image`, `fcm_options` and `mutable-content` only with an `image_url`. `ttl` is the whole seconds until `expires_at` (0 to 2,419,200) and `apns-expiration` its seconds since 1970. The tag and the collapse ID make a second copy replace the first on the phone.
+
+The access token: `POST https://oauth2.googleapis.com/token`, a form with `grant_type=urn:ietf:params:oauth:grant-type:jwt-bearer` and `assertion`, a JWT (`RS256`, `iss` the `client_email`, `scope`
+`https://www.googleapis.com/auth/firebase.messaging`, `aud` that address, `iat` now, `exp` an hour later). It is kept until 5 minutes before `expires_in` is over, and dropped at a 401.
+
+By the `errorCode` in `error.details`: `UNREGISTERED`: the token is gone; `QUOTA_EXCEEDED`: `retry`, `rate_limited`, 60 seconds when no `Retry-After` is given; `SENDER_ID_MISMATCH`, `THIRD_PARTY_AUTH_ERROR`: `failed`, `not_configured`;
+`UNAVAILABLE`, and any 503: `retry`, `provider_unavailable`, with `Retry-After`. `INVALID_ARGUMENT` is `provider_rejected` by the table: it can be the content as well as the token.
+
+**`apns`**: `POST https://api.push.apple.com/3/device/{token}` (`api.sandbox.push.apple.com`) over HTTP/2, the headers `authorization: bearer {JWT}`, `apns-push-type: alert`, `apns-topic`, `apns-priority: 10`, `apns-expiration`
+(`expires_at`), `apns-collapse-id` (the request's ID) and `apns-id` (the UUID of the request's ID, a LF and the token):
+
+```json
+{"aps": {"alert": {"title": "…", "body": "…"}, "sound": "default", "mutable-content": 1}, "clikgate_message_id": "srq_…", "deep_link": "…", "image_url": "…"}
+```
+
+The JWT: `ES256`, `kid` the `key_id`, `iss` the `team_id`, `iat`. One is used for 50 minutes: Apple refuses one older than an hour, and more than one in 20 minutes.
+
+Any answer but 200 says that Apple didn't take it. By status and `reason`: 410: the token is gone; `TooManyProviderTokenUpdates`: `retry`, `rate_limited`, 1,200 seconds; another 429: `retry`, `rate_limited`; 5xx: `retry`, `provider_unavailable`, 900 seconds;
+`DeviceTokenNotForTopic`, `BadTopic`, `MissingTopic`, `TopicDisallowed`: `failed`, `not_configured`; the rest by the table. A 403 `ExpiredProviderToken` is **the one answer after which the same call is made again**, once, with a new JWT.
+A stream that HTTP/2 says was never worked on (`REFUSED_STREAM`, or above the last stream of a `GOAWAY`) counts as no connection.
+
+### 41.7 Conformance
+
+`conformance/vectors/message-connector-cases.json`, run by each SDK's unit tests against a stand-in for its HTTP client. Nothing is ever sent, and every key in it is made up.
+
+- `options`: cases that make a connector: `connector`, `options`, and `error` (the `param` of the `invalid_option`) or null.
+- `cases`: `connector`, `options`, `message` (the wire form of 40.10 `sent`), `exchanges`, `outcome`, `log` (the note of 41.3, or null), and `invalid_tokens` when there are any. `send` (1 when absent) says how many times the message is sent by the same connector.
+- An exchange is the request the SDK must make (`method`, `url`, `headers`: those named, `json` or `form`: all of it) and what it gets: `answer` (`status`, `headers?`, `json?` or `text?`), or `fail`: `not_connected`, `lost`, `timeout` (the two after the connection was made).
+- In an expected value `{"$regex": "…"}` is a text that matches, and `{"$jwt": {"header", "claims"}}` a JWT with exactly these, signed by the key below. `json_text` is a text that holds that JSON.
+- In options `{"$key": "rsa"}` and `{"$key": "p256"}` stand for the PEM (PKCS #8) of a private key the test makes for itself. The clock stands at `now_ms`.
+- `smtp`: cases against `conformance/mock-server/smtp.mjs`, a stand-in mail server without TLS on this machine: `node smtp.mjs` prints `CLIKGATE_SMTP_READY {"port", "control"}`; `POST {control}/script` sets how it behaves (the case's `server`), and
+  `GET {control}/session` gives what it got, its email decoded (`session`: what is named in it must be there, and the headers in `mail.absent` must not).
+- `timeout` is in seconds here, as in `clikgate.messages`' options each language uses its own unit.
