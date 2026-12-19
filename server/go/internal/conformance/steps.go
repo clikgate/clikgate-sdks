@@ -23,6 +23,9 @@ func (r *caseRun) step(s runnerStep) (any, error) {
 	if result, err, handled := r.coreStep(ctx, s.Call, a); handled {
 		return result, err
 	}
+	if result, err, handled := r.messagesStep(ctx, s.Call, a); handled {
+		return result, err
+	}
 	if result, err, handled := r.resourceStep(ctx, s.Call, a); handled {
 		return result, err
 	}
@@ -71,6 +74,8 @@ func (r *caseRun) coreStep(ctx context.Context, call string, a map[string]any) (
 	switch call {
 	case "client.mode":
 		result = map[string]any{"value": c.Mode()}
+	case "new_process":
+		err = r.newProcess()
 	case "advance_clock":
 		r.clock.advance(time.Duration(intOf(a["ms"])) * time.Millisecond)
 	case "config.get":

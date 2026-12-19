@@ -374,16 +374,19 @@ func (c *Client) Flush(ctx context.Context) error {
 	return c.queue.syncSends.wait(ctx)
 }
 
-// Close stops the background goroutine and its timer, sends what is still queued, stops the signing connection
-// (a request in hand is still answered), and waits for all of it, or for ctx. Both happen at once, within the one
-// deadline of ctx. Later Goal calls fail with client_closed. When ctx ends first, Close cancels the requests still
+// Close stops the background goroutine and its timer, sends what is still queued, stops the signing and the messages
+// connection (a request in hand is still answered, a message in hand is still sent and its result reported), and
+// waits for all of it, or for ctx. All of it happens at once, within the one deadline of ctx. Later Goal calls fail with client_closed. When ctx ends first, Close cancels the requests still
 // running and returns ctx.Err(); the goals that could not be sent are passed to OnError, never dropped silently.
 // Calling Close again is safe.
 //
 // nil means everything stopped: nothing more will be sent, and no goroutine of the client is left. When a signing
 // callback of yours (Approve, OnDecision) is still running at the deadline, Close returns ctx.Err(), and a later
 // Close (or one without a deadline, after its 5-second limit for signing) returns an error matching
-// ErrStillRunning until that callback returns. Nothing more is sent for that request either way.
+// ErrStillRunning until that callback returns. Nothing more is sent for that request either way. A messages function of
+// yours that passed its own time limit and still runs is such a callback too. Messages in hand are waited for as long
+// as ctx allows, at most their own time limits (MessagesOptions.SendTimeout); they go on when ctx ends first, so give
+// Close the time your provider needs.
 //
 //	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 //	defer cancel()
@@ -393,14 +396,21 @@ func (c *Client) Close(ctx context.Context) error {
 		ctx = context.Background()
 	}
 	c.closeOnce.Do(func() {
-		// The signing connection stops while the queue drains, under the same deadline
+		// The connections stop while the queue drains, under the same deadline
 		c.closersDone = make(chan struct{})
 		closeCtx := ctx
 		go func() {
 			defer close(c.closersDone)
+			// At the same time, so each has the whole deadline
+			var closers sync.WaitGroup
 			for _, f := range c.closers {
-				f(closeCtx)
+				closers.Add(1)
+				go func() {
+					defer closers.Done()
+					f(closeCtx)
+				}()
 			}
+			closers.Wait()
 		}()
 	})
 	q := c.queue
@@ -421,7 +431,7 @@ func (c *Client) Close(ctx context.Context) error {
 		return ctx.Err()
 	}
 	if c.stillRunning != nil && c.stillRunning() {
-		return &Error{Kind: KindClikgate, Code: "still_running", Message: "Close returned while a signing callback of yours (approval or decision) was still running past its deadline. Nothing more is sent to Clikgate for that request."}
+		return &Error{Kind: KindClikgate, Code: "still_running", Message: "Close returned while a function of yours was still running past its deadline: a signing callback (approval or decision; nothing more is sent to Clikgate for that request) or a messages function."}
 	}
 	return nil
 }

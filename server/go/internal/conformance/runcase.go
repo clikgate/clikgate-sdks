@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"net/http"
 	"strings"
 	"sync"
 	"time"
@@ -97,8 +98,11 @@ func (h captureHandler) WithGroup(string) slog.Handler { return h }
 
 // caseRun is the state of one case: its client, seams and what was captured.
 type caseRun struct {
-	c        runnerCase
-	client   *clikgate.Client
+	c      runnerCase
+	client *clikgate.Client
+	// opts made client; a new_process step makes another one from them. older are the clients before it.
+	opts     []clikgate.Option
+	older    []*clikgate.Client
 	clock    *fakeClock
 	captured *capture
 	outcome  map[string]any
@@ -116,7 +120,8 @@ func runCase(c runnerCase) *caseRun {
 	}
 	r.clock = &fakeClock{now: time.UnixMilli(nowMS)}
 
-	client, err := clikgate.New(r.options()...)
+	r.opts = r.options()
+	client, err := clikgate.New(r.opts...)
 	if err != nil {
 		r.outcome = r.newOutcome(errorOutcome(err), []any{})
 		return r
@@ -127,7 +132,7 @@ func runCase(c runnerCase) *caseRun {
 	for _, s := range c.Steps {
 		result, err := r.step(s)
 		if err != nil {
-			r.stepErrors = append(r.stepErrors, err.Error())
+			r.stepErrors = append(r.stepErrors, errorTexts(err)...)
 			steps = append(steps, map[string]any{"error": errorOutcome(err)})
 			continue
 		}
@@ -171,6 +176,14 @@ func (r *caseRun) options() []clikgate.Option {
 	}
 	if p, ok := cl["click_id_param"].(string); ok {
 		opts = append(opts, clikgate.WithClickIDParam(p))
+	}
+	if strings.HasPrefix(r.c.ID, "messages.") {
+		// A connection for each call: on one that is used again and lost, net/http itself sends a call with an
+		// Idempotency-Key once more, with the same bytes, and the suite counts the waits of the SDK's own retries
+		opts = append(opts, clikgate.WithHTTPClient(&http.Client{Transport: &http.Transport{DisableKeepAlives: true}}))
+	}
+	if m, ok := cl["messages"]; ok {
+		opts = append(opts, clikgate.WithMessages(messagesOptions(m)))
 	}
 	return opts
 }
@@ -228,14 +241,36 @@ func (r *caseRun) newOutcome(constructErr map[string]any, steps []any) map[strin
 	}
 }
 
-// close closes the client with a flush timeout of one second (after finish, as the protocol says).
+// errorTexts are the texts of an error for the secret scan. The class and code come apart from the message: joined by
+// Error's ": ", a code such as invalid_customer_id would read like a customer_id written with its value.
+func errorTexts(err error) []string {
+	var e *clikgate.Error
+	if !errors.As(err, &e) {
+		return []string{err.Error()}
+	}
+	return []string{string(e.Kind) + " " + e.Code, e.Message}
+}
+
+// newProcess goes on with another client, as another server process of the same application would be.
+func (r *caseRun) newProcess() error {
+	client, err := clikgate.New(r.opts...)
+	if err != nil {
+		return err
+	}
+	r.older, r.client = append(r.older, r.client), client
+	return nil
+}
+
+// close closes the clients with a flush timeout of one second (after finish, as the protocol says).
 func (r *caseRun) close() {
 	if r.client == nil {
 		return
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
 	defer cancel()
-	_ = r.client.Close(ctx)
+	for _, client := range append(r.older, r.client) {
+		_ = client.Close(ctx)
+	}
 }
 
 // errorOutcome is an error in the suite's ErrorOutcome shape. Fields an error doesn't have are null. An error
@@ -268,6 +303,9 @@ func errorOutcome(err error) map[string]any {
 	}
 	if l := e.Limit(); l != nil {
 		out["limit"] = *l
+	}
+	if e.Names != nil {
+		out["names"] = e.Names
 	}
 	if a := e.Allowed(); a != nil {
 		out["allowed"] = a
