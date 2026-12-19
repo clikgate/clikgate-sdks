@@ -6,7 +6,7 @@ namespace Clikgate\Signing;
 
 /**
  * Why a request isn't signed. Each reason has a fixed code and one plain sentence for the person who pressed
- * Publish. The sentences are part of the contract: every Clikgate SDK writes the same words.
+ * Publish. The sentences are fixed: every Clikgate SDK writes the same words.
  *
  * A reason is `['code' => …, 'message' => …]` plus, when they apply, `document` (which of the request's
  * documents), `path` (a JSON pointer), `language`, `value` (the part refused) and `kind` (for contact details).
