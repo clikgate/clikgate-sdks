@@ -8,4 +8,14 @@ namespace Clikgate\Messages;
 final class SmsContent
 {
     public function __construct(public readonly string $text) {}
+
+    /**
+     * Dumped, it shows none of its texts: they hold your customer's values.
+     *
+     * @return array{}
+     */
+    public function __debugInfo(): array
+    {
+        return [];
+    }
 }

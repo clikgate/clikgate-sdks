@@ -55,12 +55,17 @@ final class Html
      * Reads the texts and the `href`s of an HTML document, the way a browser splits it into tags and text. Every
      * character that splits it is ASCII, so it is read byte by byte.
      *
-     * @return array{0: list<string>, 1: list<string>, 2: string} each `alt` and `title`; the `href`s; the text between the tags
+     * The last two lists are what a reader doesn't see: every tag without its quoted `alt` and `title` (a closing tag whole)
+     * and what stands in a `style` or `script`; then the comments.
+     *
+     * @return array{0: list<string>, 1: list<string>, 2: string, 3: list<string>, 4: list<string>} each `alt` and `title`; the `href`s; the text between the tags; elsewhere; the comments
      */
     public static function read(#[\SensitiveParameter] string $html): array
     {
         $texts = [];
         $hrefs = [];
+        $elsewhere = [];
+        $comments = [];
         $body = '';
         $length = \strlen($html);
         $at = 0;
@@ -72,12 +77,14 @@ final class Html
             }
             if (0 === substr_compare($html, '<!--', $open, 4)) {
                 $at = self::afterComment($html, $open + 4);
+                $comments[] = substr($html, $open, $at - $open);
                 continue;
             }
             $next = substr($html, $open + 1, 1);
             $closing = '/' === $next;
             if ('!' === $next || '?' === $next || ($closing && !self::isLetter(substr($html, $open + 2, 1)))) {
                 $at = self::find($html, '>', $open + 1) + 1;
+                $elsewhere[] = substr($html, $open, $at - $open);
                 continue;
             }
             if (!$closing && !self::isLetter($next)) {
@@ -88,8 +95,16 @@ final class Html
             $i = $open + ($closing ? 2 : 1);
             $size = strcspn($html, self::BLANK . '/>', $i);
             $name = Bytes::asciiLower(substr($html, $i, $size));
-            [$attributes, $at] = self::attributes($html, $i + $size);
-            if (!$closing) {
+            [$attributes, $at, $read] = self::attributes($html, $i + $size);
+            if ($closing) {
+                $elsewhere[] = substr($html, $open, $at - $open);
+            } else {
+                $from = $open;
+                foreach ($read as [$start, $end]) {
+                    $elsewhere[] = substr($html, $from, $start - $from);
+                    $from = $end;
+                }
+                $elsewhere[] = substr($html, $from, $at - $from);
                 if (isset($attributes['href'])) {
                     $hrefs[] = self::readReferences($attributes['href']);
                 }
@@ -103,11 +118,13 @@ final class Html
                 $body .= "\n";
             }
             if (!$closing && ('style' === $name || 'script' === $name)) {
+                $from = $at;
                 $at = $at < $length && 1 === preg_match("~</{$name}(?=[ \\t\\n\\f\\r/>])~i", $html, $m, \PREG_OFFSET_CAPTURE, $at) ? $m[0][1] : $length;
+                $elsewhere[] = substr($html, $from, max(0, $at - $from));
             }
         }
 
-        return [$texts, $hrefs, $body];
+        return [$texts, $hrefs, $body, $elsewhere, $comments];
     }
 
     /** Where a comment whose text starts at `$from` ends, as a browser ends it: `<!-->` and `<!--->` are whole ones, and `--!>` ends one too. */
@@ -126,18 +143,20 @@ final class Html
     }
 
     /**
-     * The attributes of a tag whose name ends at `$at`, the first of each name, and where the tag ends.
+     * The attributes of a tag whose name ends at `$at`, the first of each name; where the tag ends; and from where to where
+     * each quoted `alt` and `title` is.
      *
-     * @return array{0: array<array-key, string>, 1: int}
+     * @return array{0: array<array-key, string>, 1: int, 2: list<array{0: int, 1: int}>}
      */
     private static function attributes(#[\SensitiveParameter] string $html, int $at): array
     {
         $found = [];
+        $read = [];
         $length = \strlen($html);
         while (true) {
             $at += strspn($html, self::BLANK . '/', $at);
             if ($at >= $length || '>' === $html[$at]) {
-                return [$found, $at + 1];
+                return [$found, $at + 1, $read];
             }
             // A "=" in the first place belongs to the name
             $size = 1 + strcspn($html, self::BLANK . '/>=', $at + 1);
@@ -152,6 +171,9 @@ final class Html
                 if ('"' === $quote || "'" === $quote) {
                     $end = self::find($html, $quote, $at + 1);
                     $value = substr($html, $at + 1, $end - $at - 1);
+                    if ('alt' === $name || 'title' === $name) {
+                        $read[] = [$at, $end];
+                    }
                     $at = min($length, $end + 1);
                 } else {
                     $size = strcspn($html, self::BLANK . '>', $at);

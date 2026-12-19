@@ -9,8 +9,11 @@ use Clikgate\Exception\ConfigurationException;
 use Clikgate\LeaseLoop;
 use Clikgate\Messages;
 use Clikgate\Messages\ContactRequest;
+use Clikgate\Messages\EmailContent;
 use Clikgate\Messages\EmailMessage;
+use Clikgate\Messages\PushContent;
 use Clikgate\Messages\SendOutcome;
+use Clikgate\Messages\SmsContent;
 use Clikgate\Messages\SmsMessage;
 use Clikgate\Messages\ValuesRequest;
 use Clikgate\Messages\Worker;
@@ -53,6 +56,18 @@ final class MessagesTest extends TestCase
     }
 
     // THE WORKER
+
+    public function testTheContentOfAMessageIsDumpedWithoutItsTexts(): void
+    {
+        $text = 'Hi Ada';
+        foreach ([new SmsContent($text), new PushContent('app_1', $text, $text, null, null), new EmailContent($text, $text, $text, $text, 'd-1', ['first_name' => 'Ada'], [])] as $content) {
+            ob_start();
+            var_dump($content);
+            $shown = ob_get_clean() . print_r($content, true);
+            self::assertStringNotContainsString('Ada', $shown);
+        }
+        self::assertSame('{"text":"Hi Ada"}', json_encode(new SmsContent($text)));
+    }
 
     public function testMessagesAreSentOneAfterAnotherAndEachIsAnswered(): void
     {

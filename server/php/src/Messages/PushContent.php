@@ -18,4 +18,14 @@ final class PushContent
         public readonly ?string $imageUrl,
         public readonly ?string $deepLink,
     ) {}
+
+    /**
+     * Dumped, it shows none of its texts: they hold your customer's values.
+     *
+     * @return array{}
+     */
+    public function __debugInfo(): array
+    {
+        return [];
+    }
 }

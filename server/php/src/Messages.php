@@ -35,9 +35,9 @@ use Clikgate\Signing\Rules;
 use Psr\Http\Message\ResponseFactoryInterface;
 
 /**
- * Messages your own server sends for a flow: `$clikgate->messages` (API key scope `messages:send`). A flow's email, SMS
- * or push step asks this server to send; the SDK fills your variables here, finds the contact here, calls your send
- * function and answers with a fixed word. An address, a phone number, a name or a filled value never goes to Clikgate.
+ * Messages your own server sends for a flow: `$clikgate->messages` (API key scope `messages:send`). A flow's email
+ * and SMS steps ask this server to send, and its push step can, when you don't want Clikgate to hold your push keys; the
+ * SDK fills your variables here, finds the contact here, calls your send function and answers with a fixed word. An address, a phone number, a name or a filled value never goes to Clikgate.
  *
  * ```php
  * // clikgate-messages.php, run by vendor/bin/clikgate-messages

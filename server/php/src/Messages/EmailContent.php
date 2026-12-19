@@ -23,4 +23,14 @@ final class EmailContent
         public readonly ?array $templateData,
         public readonly array $headers,
     ) {}
+
+    /**
+     * Dumped, it shows none of its texts: they hold your customer's values.
+     *
+     * @return array{}
+     */
+    public function __debugInfo(): array
+    {
+        return [];
+    }
 }

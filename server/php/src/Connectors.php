@@ -16,7 +16,8 @@ use Clikgate\Exception\ConfigurationException;
 /**
  * Ready-made send functions for `$clikgate->messages->onSend()`: your server sends through your own account at a
  * provider. Clikgate never gets the credentials, the recipient or what the provider said. `onContact()` finds the address,
- * number or device tokens. Wrong options throw {@see ConfigurationException} when the connector is made.
+ * number or device tokens. `fcm` and `apns` are for push from your own server, when you don't want Clikgate to hold your push
+ * keys. Wrong options throw {@see ConfigurationException} when the connector is made.
  *
  * ```php
  * $clikgate->messages

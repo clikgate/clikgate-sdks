@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Clikgate\Messages;
 
 use Clikgate\Signing\Bytes;
+use Clikgate\Signing\Data;
 use Clikgate\Signing\Text;
 
 /**
@@ -30,6 +31,9 @@ final class Filler
     private const MAX_LINK = 2048;
     private const LINK = '~\Ahttps://[A-Za-z0-9](?:[A-Za-z0-9.-]{0,251}[A-Za-z0-9])?(?::[0-9]{1,5})?(?:[/?#][!-\~]*)?\z~';
     private const SCHEME_OR_WWW = '~://|www\.~i';
+    private const OCTET = '(?:25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9]?[0-9])';
+    /** `192.0.2.7`, also with a port or a path. Not `2.5`, `1.250.000.000`, `v1.2.3.4` or five groups. Read in a folded text. */
+    private const IPV4 = '/(?<![0-9a-z])(?<![0-9a-z]\\.)' . self::OCTET . '(?:\\.' . self::OCTET . '){3}(?![0-9a-z]|\\.[0-9])/';
     private const DIRECTIONS = '/[\x{202A}-\x{202E}\x{2066}-\x{2069}]/u';
     private const CONTROLS = '/[\x{0}-\x{1F}\x{7F}-\x{9F}\x{2028}\x{2029}]++/u';
     // What stands around a variable's name while a content is judged. The content itself is rid of it first
@@ -83,36 +87,80 @@ final class Filler
     /** The content with its variables filled. What is missing is noted, and left empty. */
     public function fill(#[\SensitiveParameter] string $content, string $format): string
     {
-        $refused = $this->madeLinks($content, $format);
+        if (false === preg_match_all(self::STYLES[$this->style], $content, $found, \PREG_SET_ORDER | \PREG_OFFSET_CAPTURE)) {
+            throw new \RuntimeException('The content could not be read.');
+        }
+        // Text and names by turns: the names are the odd ones. What is filled in is never read again
+        $parts = [];
+        $from = 0;
+        foreach ($found as [[$whole, $at], [$name]]) {
+            if (!isset($this->variables[$name])) {
+                continue;
+            }
+            $before = substr($content, $from, $at - $from);
+            array_push($parts, 'html' === $format ? self::shut($before) : $before, $name);
+            $from = $at + \strlen($whole);
+        }
+        $parts[] = substr($content, $from);
+        $refused = $this->refused($parts, $format);
+        $out = '';
+        foreach ($parts as $i => $part) {
+            $out .= 0 === $i % 2 ? $part : $this->put($part, $format, isset($refused[$part]));
+        }
 
-        return self::replace($content, $this->style, fn(string $name, string $whole): string => isset($this->variables[$name]) ? $this->put($name, $format, isset($refused[$name])) : $whole);
+        return $out;
     }
 
     /**
-     * The names whose values make a link in this content, together or with the text next to them: "bad" and ".com" in
-     * `{{a}}{{b}}`. Their fallbacks take their place in all of it.
+     * The content's HTML right before a variable, so that the value can't finish what it began: a tag ("<") or a character
+     * reference ("&", "&#4").
+     */
+    private static function shut(#[\SensitiveParameter] string $html): string
+    {
+        return self::changed(preg_replace(['~<(/?)\z~', '/&([#0-9A-Za-z]*+)\z/'], ['&lt;$1', '&amp;$1'], $html));
+    }
+
+    /**
+     * The names whose values can't be used in this content: those that make a link, together or with the text next to them
+     * ("bad" and ".com" in `{{a}}{{b}}`), and in HTML those that don't stand in text or a quoted `alt` or `title`, or could end a
+     * comment. Their fallbacks take their place in all of it.
+     *
+     * @param list<string> $content text and names by turns
      *
      * @return array<string, true>
      */
-    private function madeLinks(#[\SensitiveParameter] string $content, string $format): array
+    private function refused(#[\SensitiveParameter] array $content, string $format): array
     {
         $given = [];
-        $marked = self::replace(str_replace(self::MARK, '', $content), $this->style, function (string $name, string $whole) use (&$given): string {
-            if (!isset($this->variables[$name])) {
-                return $whole;
+        $marked = '';
+        foreach ($content as $i => $part) {
+            if (0 === $i % 2) {
+                $marked .= str_replace(self::MARK, '', $part);
+                continue;
             }
-            if ('text' === $this->variables[$name]->kind && $this->resolved($name)['given']) {
-                $given[$name] = true;
+            if ('text' === $this->variables[$part]->kind && $this->resolved($part)['given']) {
+                $given[$part] = true;
             }
-
-            return self::MARK . $name . self::MARK;
-        });
+            $marked .= self::MARK . $part . self::MARK;
+        }
         if ([] === $given) {
             return [];
         }
+        $refused = [];
         if ('html' === $format) {
             // `alt` and `title` are left out: each value was judged by itself
-            $marked = Html::read($marked)[2];
+            [, , $marked, $elsewhere, $comments] = Html::read($marked);
+            foreach (self::namesIn($elsewhere) as $name) {
+                if (isset($given[$name])) {
+                    $refused[$name] = true;
+                }
+            }
+            foreach (self::namesIn($comments) as $name) {
+                // "-->", "--!>", "<!-->" and "<!--->" end one, also when the value makes only a part of it
+                if (isset($given[$name]) && 0 !== preg_match('/\A[-!]|--|-\z/', self::written($this->resolved($name)['text'] ?? '', 'text'))) {
+                    $refused[$name] = true;
+                }
+            }
         }
         if (false === preg_match_all(self::PIECE, $marked, $found)) {
             throw new \RuntimeException('The content could not be read.');
@@ -132,7 +180,6 @@ final class Filler
         }
 
         // In order, then again from the first, until nothing changes; a piece is read again only when a value in it changed
-        $refused = [];
         $due = array_fill_keys(array_keys($pieces), true);
         for ($pass = 1; [] !== $due; ++$pass) {
             if ($pass > self::MAX_PASSES) {
@@ -166,6 +213,27 @@ final class Filler
         }
 
         return $refused;
+    }
+
+    /**
+     * The names of the variables in some parts of a marked content.
+     *
+     * @param list<string> $texts
+     *
+     * @return list<string>
+     */
+    private static function namesIn(#[\SensitiveParameter] array $texts): array
+    {
+        $names = [];
+        foreach ($texts as $text) {
+            foreach (explode(self::MARK, $text) as $i => $part) {
+                if (1 === $i % 2) {
+                    $names[] = $part;
+                }
+            }
+        }
+
+        return $names;
     }
 
     /** One variable, as one line. */
@@ -290,6 +358,20 @@ final class Filler
         if (!str_contains($text, '.') && 0 === preg_match('/[^\x00-\x7F]/', $text)) {
             return false;
         }
+        // Many programs end a link where another script begins: "bad.com" in "bad.comж"
+        $latin = self::onlyAscii($text);
+
+        return 0 !== preg_match(self::IPV4, $latin) || self::findsWebAddress($text) || ($latin !== $text && self::findsWebAddress($latin));
+    }
+
+    /** The text folded, without its accents, and with a space for every character that still isn't ASCII. */
+    private static function onlyAscii(#[\SensitiveParameter] string $text): string
+    {
+        return self::changed(preg_replace_callback('/[^\x{0}-\x{7F}]/u', static fn(array $m): string => Bytes::inRanges(Bytes::codePoint($m[0]), Data::MARKS) ? '' : ' ', Text::fold($text)));
+    }
+
+    private static function findsWebAddress(#[\SensitiveParameter] string $text): bool
+    {
         $asItStands = Text::prepareText($text);
         // Not the orders a screen shows a right-to-left text in
         $asItStands->orders = ['fromLeft' => [], 'fromRight' => []];

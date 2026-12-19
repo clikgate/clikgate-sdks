@@ -17,6 +17,8 @@ final class SendRequest
     /** The channels, in the order they are named to Clikgate. */
     public const CHANNELS = ['email', 'sms', 'push'];
 
+    /** It goes into a path, a log and a provider's fields. */
+    private const ID = '/\A[A-Za-z0-9_-]{1,64}\z/';
     private const PROTOCOL = 1;
     private const TIME = '/\A(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.(\d{1,3})\d*)?(?:Z|([+-])(\d{2}):(\d{2}))\z/';
     /** The content fields of each channel; true for one that must be a text. */
@@ -71,13 +73,13 @@ final class SendRequest
     {
         $id = self::data($value)['id'] ?? null;
 
-        return \is_string($id) && '' !== $id ? $id : null;
+        return \is_string($id) && 1 === preg_match(self::ID, $id) ? $id : null;
     }
 
     /** A request's ID as it may be logged: an ID, or nothing. */
     public static function shownId(string $id): string
     {
-        return 1 === preg_match('/\A[A-Za-z0-9_-]{1,64}\z/', $id) ? $id : '(unreadable)';
+        return 1 === preg_match(self::ID, $id) ? $id : '(unreadable)';
     }
 
     /** Reads a request of this protocol; null when something it needs is missing or unknown. */
