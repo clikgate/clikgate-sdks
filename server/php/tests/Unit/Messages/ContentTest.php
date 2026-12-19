@@ -127,6 +127,26 @@ final class ContentTest extends TestCase
         }
     }
 
+    public function testValuesThatMakeLinksWithoutEndAreNotPutIn(): void
+    {
+        // Each pass finds one link more: the fallback of the variable after it makes it
+        $chain = static function (int $length): string {
+            $content = 'Hi {{name}}';
+            $variables = [['name' => 'name', 'fallback' => 'there']];
+            $values = ['name' => 'Ada'];
+            for ($i = 1; $i <= $length; ++$i) {
+                $content .= " {{v{$i}}}" . ($i === $length ? '.com' : '{{v' . ($i + 1) . '}}');
+                $variables[] = ['name' => "v{$i}", 'fallback' => '.com'];
+                $values["v{$i}"] = 'bad';
+            }
+
+            return (new Api())->client()->messages->fill($content, $values, ['format' => 'text', 'variables' => $variables]);
+        };
+        self::assertStringStartsWith('Hi Ada .com.com', $chain(19));
+        self::assertStringStartsWith('Hi there .com.com', $chain(20));
+        self::assertStringStartsWith('Hi there .com.com', $chain(60));
+    }
+
     public function testAValueThatLooksLikeAVariableOrAPatternIsText(): void
     {
         $messages = (new Api())->client()->messages;

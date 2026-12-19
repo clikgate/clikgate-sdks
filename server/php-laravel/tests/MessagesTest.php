@@ -167,7 +167,7 @@ final class MessagesTest extends TestCase
         self::assertSame([['name' => 'first_name', 'description' => "The customer's first name"]], $bodies['/v1/send-requests/server']['variables']);
         self::assertSame(['email', 'sms'], $bodies['/v1/send-requests/server']['channels']);
         self::assertSame(0, $bodies['/v1/send-requests/lease']['wait_seconds']);
-        self::assertSame(['lease_id' => 'lse_1', 'status' => 'accepted'], $bodies['/v1/send-requests/srq_1/result']);
+        self::assertSame(['lease_id' => 'lse_1', 'attempt_id' => $bodies['/v1/send-requests/srq_1/start']['attempt_id'], 'status' => 'accepted'], $bodies['/v1/send-requests/srq_1/result']);
     }
 
     public function testTheWorkerCommandSaysWhatIsWrong(): void

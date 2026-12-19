@@ -98,8 +98,12 @@ final class RequestHandler
         return Handled::outcome($wire ?? self::INTERNAL);
     }
 
-    /** Handles one request. Never throws. */
-    public function handle(#[\SensitiveParameter] string $leaseId, #[\SensitiveParameter] mixed $value): Handled
+    /**
+     * Handles one request. Never throws.
+     *
+     * @param string $attemptId made fresh for each handling: the retries of this one `start` send it again, and nothing else does
+     */
+    public function handle(#[\SensitiveParameter] string $leaseId, #[\SensitiveParameter] mixed $value, string $attemptId): Handled
     {
         $id = SendRequest::idOf($value);
         if (null === $id) {
@@ -117,7 +121,7 @@ final class RequestHandler
         }
         $this->inHand[$id] = true;
         try {
-            return $this->send($leaseId, $request);
+            return $this->send($leaseId, $request, $attemptId);
         } catch (\Throwable) {
             // The functions of the application are guarded by themselves: what comes here was before the send function
             $this->log('error', 'messages_send_failed', SendRequest::shownId($id) . ' could not be handled', $id, $request->channel);
@@ -133,7 +137,7 @@ final class RequestHandler
         return $this->clock->nowMs() >= $request->expiresMs;
     }
 
-    private function send(#[\SensitiveParameter] string $leaseId, SendRequest $request): Handled
+    private function send(#[\SensitiveParameter] string $leaseId, SendRequest $request, string $attemptId): Handled
     {
         $channel = $request->channel;
         $shown = SendRequest::shownId($request->id);
@@ -202,8 +206,7 @@ final class RequestHandler
         }
         $message = $request->message($contact, $content);
         try {
-            // Made fresh for each handling: the retries of this one call send it again, and nothing else does
-            ($this->start)($request->id, $leaseId, bin2hex(random_bytes(16)));
+            ($this->start)($request->id, $leaseId, $attemptId);
         } catch (\Throwable $e) {
             $status = $e instanceof ClikgateException ? $e->getHttpStatus() : null;
             if (409 === $status) {
@@ -229,7 +232,13 @@ final class RequestHandler
             return Handled::outcome(self::INTERNAL);
         }
         $handled = $this->outcome(SendOutcome::from($returned) ?? SendOutcome::accepted(), $request);
-        if ('retry' === ($handled->outcome['status'] ?? null)) {
+        $status = $handled->outcome['status'] ?? null;
+        // A connector's note: the provider's status and code, never its text
+        $note = Note::of($returned);
+        if (null !== $note && null !== $status && 'accepted' !== $status) {
+            $this->log('warning', 'messages_provider_answer', "{$shown} is {$status}" . (isset($handled->outcome['code']) ? ", {$handled->outcome['code']}" : '') . " ({$note})", $request->id, $channel);
+        }
+        if ('retry' === $status) {
             unset($this->started[$request->id]);
         }
 

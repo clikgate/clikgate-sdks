@@ -67,6 +67,8 @@ final class Messages
 
     private const MAX_VARIABLES = 200;
     private const MAX_ITEMS = 500;
+    /** How many of each list of domains Clikgate is told. */
+    private const MAX_DOMAINS = 200;
     private const MAX_NAME = 41;
     private const MAX_DESCRIPTION = 120;
     /** The most a lease answer may hold, in bytes. */
@@ -77,6 +79,8 @@ final class Messages
     private readonly string $style;
     private readonly int $concurrency;
     private readonly RequestHandler $handler;
+    /** @var \Closure(): ?Rules */
+    private readonly \Closure $rules;
     /** @var \Closure(): float */
     private readonly \Closure $timer;
     /** @var list<array{name: string, description?: string}> */
@@ -111,6 +115,7 @@ final class Messages
         }
         $this->concurrency = $concurrency;
         $this->timer = $timer ?? static fn(): float => hrtime(true) / 1e9;
+        $this->rules = $rules;
         $this->handler = new RequestHandler(
             $livemode,
             $core->requester->clock,
@@ -271,9 +276,10 @@ final class Messages
                 return $this->core->requester->send($request)->body;
             },
             function (#[\SensitiveParameter] string $leaseId, #[\SensitiveParameter] mixed $request): void {
-                $outcome = $this->handler->handle($leaseId, $request)->outcome;
+                $attemptId = self::attemptId();
+                $outcome = $this->handler->handle($leaseId, $request, $attemptId)->outcome;
                 if (null !== $outcome) {
-                    $this->sendResult((string) SendRequest::idOf($request), $leaseId, $outcome);
+                    $this->sendResult((string) SendRequest::idOf($request), $leaseId, $attemptId, $outcome);
                 }
             },
         );
@@ -290,11 +296,11 @@ final class Messages
      *
      * @param array{status: string, code?: string, retry_after_seconds?: int} $outcome
      */
-    private function sendResult(string $id, #[\SensitiveParameter] string $leaseId, array $outcome): void
+    private function sendResult(string $id, #[\SensitiveParameter] string $leaseId, string $attemptId, array $outcome): void
     {
         $shown = SendRequest::shownId($id);
         try {
-            $this->core->requester->send(self::call($id, 'result', ['lease_id' => $leaseId] + $outcome));
+            $this->core->requester->send(self::call($id, 'result', ['lease_id' => $leaseId, 'attempt_id' => $attemptId] + $outcome));
         } catch (\Throwable $e) {
             $code = $e instanceof ClikgateException ? $e->getErrorCode() : 'error';
             if ($e instanceof ClikgateException && 409 === $e->getHttpStatus()) {
@@ -303,6 +309,11 @@ final class Messages
                 $this->core->logger->error("Clikgate messages: the result of {$shown} ({$outcome['status']}) could not be sent ({$code})", ['clikgate_code' => 'messages_result_failed', 'request_id' => $shown]);
             }
         }
+    }
+
+    private static function attemptId(): string
+    {
+        return bin2hex(random_bytes(16));
     }
 
     /** @param array<string, mixed> $body */
@@ -333,6 +344,12 @@ final class Messages
             'channels' => $this->channels(),
             'variables' => $this->variables,
         ];
+        // The settings are read first: when they can't be, nothing is said at all
+        $rules = ($this->rules)();
+        if (null !== $rules) {
+            // The hosts this server sends links to, so that Clikgate refuses others when the flow is published
+            $body['link_rules'] = ['domains' => self::patterns($rules->domains), 'link_domains' => self::patterns($rules->linkDomains)];
+        }
         [, $data] = $this->core->requester->request((new ApiRequest('POST', '/v1/send-requests/server'))->withBody($body)->withOptions($requestOptions));
         $server = new SendServer(Links::arr($data));
         if ([] !== $server->refused) {
@@ -344,6 +361,16 @@ final class Messages
         }
 
         return $server;
+    }
+
+    /**
+     * @param list<array{host: string, subdomains: bool}> $items
+     *
+     * @return list<string>
+     */
+    private static function patterns(array $items): array
+    {
+        return array_map(static fn(array $item): string => ($item['subdomains'] ? '*.' : '') . $item['host'], \array_slice($items, 0, self::MAX_DOMAINS));
     }
 
     private static function shownCode(string $code): string
@@ -419,7 +446,8 @@ final class Messages
             return MessagesRoute::refuse(400, 'invalid_payload', 'The body is not a send request');
         }
         $from = ($this->timer)();
-        $handled = $this->handler->handle($leaseId, $request);
+        $attemptId = self::attemptId();
+        $handled = $this->handler->handle($leaseId, $request, $attemptId);
         if ($handled->startRefused) {
             return MessagesRoute::refuse(503, 'start_refused', 'The message could not be started');
         }
@@ -428,7 +456,7 @@ final class Messages
         }
         // Clikgate may have stopped waiting: a message that was sent is recorded all the same
         if (($this->timer)() - $from > self::LATE_ANSWER) {
-            $this->sendResult((string) SendRequest::idOf($request), $leaseId, $handled->outcome);
+            $this->sendResult((string) SendRequest::idOf($request), $leaseId, $attemptId, $handled->outcome);
         }
 
         return MessagesRoute::json($handled->outcome);
@@ -457,6 +485,9 @@ final class Messages
         $format = $options['format'] ?? null;
         if (!\is_string($format) || !\in_array($format, Filler::FORMATS, true)) {
             throw ErrorMapper::local('invalid_argument', "Say where the content goes: format 'html', 'text' or 'line'.", 'format');
+        }
+        if (!Bytes::isUtf8($content)) {
+            throw ErrorMapper::local('invalid_argument', 'The content must be UTF-8 text.', 'content');
         }
         $style = $options['style'] ?? $this->style;
         if (!\is_string($style) || !Filler::isStyle($style)) {
@@ -512,7 +543,7 @@ final class Messages
     /** @param array<string, mixed> $requestOptions */
     private function oneOptOut(#[\SensitiveParameter] string $customerId, string $channel, bool $optedOut, \DateTimeInterface|string|null $at, array $requestOptions): void
     {
-        $result = $this->postOptOuts([self::optOutWire(['customerId' => $customerId, 'channel' => $channel, 'optedOut' => $optedOut, 'at' => $at])], $requestOptions);
+        $result = $this->postOptOuts([$this->optOutWire(['customerId' => $customerId, 'channel' => $channel, 'optedOut' => $optedOut, 'at' => $at])], $requestOptions);
         if ([] !== $result->rejected) {
             $code = self::shownCode($result->rejected[0]['code']);
             throw new InvalidRequestException(\sprintf('Clikgate refused the %s (%s).', $optedOut ? 'opt-out' : 'opt-in', $code), $code);
@@ -520,7 +551,7 @@ final class Messages
     }
 
     /**
-     * Reports up to 500 opt-outs and opt-ins at a time, e.g. those you had before. The answer says which were refused, by
+     * Reports up to 500 opt-outs and opt-ins at a time, e.g. those you had before: give each its `at` (default: now). The answer says which were refused, by
      * position.
      *
      * ```php
@@ -532,7 +563,7 @@ final class Messages
      */
     public function reportOptOuts(#[\SensitiveParameter] array $optOuts, array $requestOptions = []): MessageReportResult
     {
-        return $this->postOptOuts(self::items($optOuts, 'opt_outs', self::optOutWire(...)), $requestOptions);
+        return $this->postOptOuts(self::items($optOuts, 'opt_outs', $this->optOutWire(...)), $requestOptions);
     }
 
     /**
@@ -590,26 +621,32 @@ final class Messages
     {
         self::text($id, 'id', 'id');
         self::text($leaseId, 'lease_id', 'leaseId');
-        $attemptId ??= bin2hex(random_bytes(16));
-        if (1 !== preg_match('/\A[0-9a-f]{32}\z/', $attemptId)) {
-            throw ErrorMapper::local('invalid_argument', 'attemptId must be 32 lower-case hex digits.', 'attempt_id');
-        }
 
-        return $this->state(self::call($id, 'start', ['lease_id' => $leaseId, 'attempt_id' => $attemptId]), $requestOptions);
+        return $this->state(self::call($id, 'start', ['lease_id' => $leaseId, 'attempt_id' => self::requireAttempt($attemptId ?? self::attemptId())]), $requestOptions);
     }
 
     /**
      * Says what became of a message; the counterpart of {@see start()}.
      *
+     * @param string|null          $attemptId      the one you gave {@see start()}
      * @param array<string, mixed> $requestOptions
      */
-    public function result(string $id, #[\SensitiveParameter] string $leaseId, SendOutcome $outcome, array $requestOptions = []): SendRequestState
+    public function result(string $id, #[\SensitiveParameter] string $leaseId, SendOutcome $outcome, ?string $attemptId = null, array $requestOptions = []): SendRequestState
     {
         self::text($id, 'id', 'id');
         self::text($leaseId, 'lease_id', 'leaseId');
         $wire = $outcome->wire() ?? throw ErrorMapper::local('invalid_code', "The outcome's status or code isn't one Clikgate knows. Make it with SendOutcome::accepted(), skipped(…), failed(…) or retry(…).", 'code');
 
-        return $this->state(self::call($id, 'result', ['lease_id' => $leaseId] + $wire), $requestOptions);
+        return $this->state(self::call($id, 'result', ['lease_id' => $leaseId] + (null === $attemptId ? [] : ['attempt_id' => self::requireAttempt($attemptId)]) + $wire), $requestOptions);
+    }
+
+    private static function requireAttempt(string $attemptId): string
+    {
+        if (1 !== preg_match('/\A[0-9a-f]{32}\z/', $attemptId)) {
+            throw ErrorMapper::local('invalid_argument', 'attemptId must be 32 lower-case hex digits.', 'attempt_id');
+        }
+
+        return $attemptId;
     }
 
     /** @param array<string, mixed> $requestOptions */
@@ -680,14 +717,14 @@ final class Messages
      *
      * @return array<string, mixed>
      */
-    private static function optOutWire(#[\SensitiveParameter] array $item): array
+    private function optOutWire(#[\SensitiveParameter] array $item): array
     {
         $optedOut = $item['optedOut'] ?? true;
         if (!\is_bool($optedOut)) {
             throw ErrorMapper::local('invalid_argument', 'optedOut must be true or false.', 'opted_out');
         }
 
-        return ['customer_id' => self::text($item['customerId'] ?? null, 'customer_id', 'customerId'), 'channel' => self::requireChannel($item['channel'] ?? null), 'opted_out' => $optedOut] + self::at($item);
+        return ['customer_id' => self::text($item['customerId'] ?? null, 'customer_id', 'customerId'), 'channel' => self::requireChannel($item['channel'] ?? null), 'opted_out' => $optedOut, 'at' => Installations::timeWire($item['at'] ?? null, $this->core->requester->nowMs(), 'at')];
     }
 
     /**

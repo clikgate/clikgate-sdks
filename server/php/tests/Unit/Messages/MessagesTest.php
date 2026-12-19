@@ -242,7 +242,7 @@ final class MessagesTest extends TestCase
         self::assertStringContainsString('the sms send function returned false for srq_1', $api->logged());
         $api->queue = [Api::sms('srq_2')];
         $messages->worker(0)->pollOnce();
-        self::assertSame([['lease_id' => Api::lease('srq_2'), 'status' => 'failed', 'code' => 'internal']], $api->bodies('result'));
+        self::assertSame([['lease_id' => Api::lease('srq_2'), 'attempt_id' => $api->started['srq_2'], 'status' => 'failed', 'code' => 'internal']], $api->bodies('result'));
     }
 
     public function testOneDeliveryToTwoProcessesIsSentOnce(): void
@@ -335,7 +335,7 @@ final class MessagesTest extends TestCase
             $time += 9;
         });
         self::assertSame(['status' => 'accepted'], self::answer($messages, 'srq_1'));
-        self::assertSame([['lease_id' => Api::lease('srq_1'), 'status' => 'accepted']], $api->bodies('result'));
+        self::assertSame([['lease_id' => Api::lease('srq_1'), 'attempt_id' => $api->started['srq_1'], 'status' => 'accepted']], $api->bodies('result'));
         $messages->onSend('sms', static fn() => null);
         self::answer($messages, 'srq_2');
         self::assertCount(1, $api->bodies('result'));
@@ -394,6 +394,76 @@ final class MessagesTest extends TestCase
         self::assertNotSame($client->messages->worker(), $client->signing->worker(), 'two connections');
     }
 
+    public function testTheDomainsOfTheSigningSettingsAreDeclared(): void
+    {
+        $file = json_decode((string) file_get_contents(\dirname(__DIR__, 4) . '/conformance/vectors/message-link-rules-cases.json'), true, 64, \JSON_THROW_ON_ERROR);
+        self::assertIsArray($file);
+        self::assertIsArray($file['cases']);
+        self::assertGreaterThanOrEqual(5, \count($file['cases']));
+        foreach ($file['cases'] as $case) {
+            self::assertIsArray($case);
+            self::assertIsString($case['id']);
+            $api = new Api();
+            $api->clock->ms = Fixtures::NOW * 1000;
+            $options = null === $case['settings'] ? [] : ['signing' => ['testKey' => Fixtures::secret('p256 test key 1'), 'rules' => $case['settings'], 'approve' => static fn(): bool => true]];
+            $messages = $api->client($options)->messages->onSend('sms', static fn() => null);
+            $messages->declare();
+            $messages->worker(0)->pollOnce();
+            $bodies = $api->bodies('server');
+            self::assertCount(2, $bodies, $case['id']);
+            foreach ($bodies as $body) {
+                self::assertSame($case['link_rules'], $body['link_rules'] ?? null, $case['id']);
+                self::assertSame(null !== $case['link_rules'], \array_key_exists('link_rules', $body), $case['id']);
+            }
+        }
+    }
+
+    public function testNothingIsDeclaredWhenTheSettingsCannotBeRead(): void
+    {
+        $api = new Api();
+        $client = $api->client();
+        $core = (new \ReflectionProperty($client, 'core'))->getValue($client);
+        self::assertInstanceOf(\Clikgate\Core::class, $core);
+        $messages = new Messages([], $core, false, static fn() => throw new \RuntimeException('gone'));
+        $messages->onSend('sms', static fn() => null);
+        try {
+            $messages->declare();
+            self::fail('declare() must say so');
+        } catch (\RuntimeException $e) {
+            self::assertSame('gone', $e->getMessage());
+        }
+        self::assertSame([], $api->calls);
+    }
+
+    public function testAnOptOutAlwaysSaysWhenAndSaysTheSameAgain(): void
+    {
+        $api = new Api();
+        $api->script['message-opt-outs'] = [Api::error(500, 'internal_error')];
+        $messages = $api->client()->messages;
+        $api->clock->ms = Api::NOW * 1000 + 250;
+        $messages->optOut('user_1', 'email');
+        $bodies = $api->bodies('message-opt-outs');
+        self::assertCount(2, $bodies);
+        self::assertSame([['customer_id' => 'user_1', 'channel' => 'email', 'opted_out' => true, 'at' => '2026-10-26T12:00:00.250Z']], $bodies[0]['opt_outs']);
+        self::assertSame($bodies[0], $bodies[1]);
+    }
+
+    public function testAConnectorsNoteIsOneLineOfTheLog(): void
+    {
+        $api = new Api();
+        $messages = $api->client()->messages;
+        $outcome = Messages\Note::add(SendOutcome::skipped('opted_out'), 'twilio: 400 21610');
+        self::assertStringNotContainsString('twilio', print_r($outcome, true) . var_export($outcome, true) . json_encode($outcome) . serialize($outcome));
+        $messages->onSend('sms', static fn() => $outcome);
+        self::assertSame(['status' => 'skipped', 'code' => 'opted_out'], self::answer($messages, 'srq_1'));
+        self::assertStringContainsString('srq_1 is skipped, opted_out (twilio: 400 21610)', $api->logged());
+        self::assertSame(1, substr_count($api->logged(), '(twilio: '));
+        self::assertNull(Messages\Note::of(Messages\Note::add(SendOutcome::failed('internal'), "twilio: +234\n")));
+        $messages->onSend('sms', static fn() => Messages\Note::add(SendOutcome::accepted(), 'twilio: 201'));
+        self::answer($messages, 'srq_2');
+        self::assertSame(1, substr_count($api->logged(), '(twilio: '));
+    }
+
     public function testOptionsThatMakeNoSenseAreRefusedWhenTheClientIsMade(): void
     {
         $bad = [
@@ -415,6 +485,8 @@ final class MessagesTest extends TestCase
             static fn() => $messages->setVariables(['name' => 'a']),
             static fn() => $messages->reportDelivery([['id' => 'srq_1', 'status' => '']]),
             static fn() => $messages->start('srq_1', 'lease', 'ABC'),
+            static fn() => $messages->result('srq_1', 'lease', SendOutcome::accepted(), 'ABC'),
+            static fn() => $messages->fill("a\xFF", [], ['format' => 'text']),
             static fn() => $messages->result('srq_1', 'lease', SendOutcome::failed('rate_limited')),
         ];
         foreach ($wrong as $i => $run) {
