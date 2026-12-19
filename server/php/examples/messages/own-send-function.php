@@ -35,6 +35,7 @@ $clikgate->messages
             // The ID never changes for one message: a provider that takes such a key sends it once
             \CURLOPT_HTTPHEADER => ['Content-Type: application/json', 'Authorization: Bearer ' . getenv('SMS_KEY'), "Idempotency-Key: {$message->id}"],
             \CURLOPT_RETURNTRANSFER => true,
+            \CURLOPT_FOLLOWLOCATION => false, // the key and the phone number go to this address only
             \CURLOPT_CONNECTTIMEOUT => 5,
             \CURLOPT_TIMEOUT => 15,
         ]);

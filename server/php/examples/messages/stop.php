@@ -13,7 +13,7 @@ require_once __DIR__ . '/stop-link.php';
 
 $customerId = $_GET['u'] ?? null;
 $given = $_GET['s'] ?? null;
-if (!is_string($customerId) || !is_string($given) || '' === (string) getenv('LINK_SECRET') || !hash_equals(seal($customerId), $given)) {
+if (!is_string($customerId) || !is_string($given) || !hash_equals(seal($customerId), $given)) {
     http_response_code(404);
     exit('Not found');
 }

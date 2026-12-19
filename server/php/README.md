@@ -668,7 +668,9 @@ The notice names your organisation: the one you pass (`revoke('live', 'org_…')
 
 ## Messages your server sends
 
-A flow's email, SMS or push step can ask **your own server** to send, through your own provider. Clikgate says who (your customer ID), what (the content) and when; this SDK fills your variables here, finds the address here, calls your send function and answers with a fixed word. Addresses, phone numbers, names and filled values never go to Clikgate. The API key needs the scope `messages:send`; a test key gets Test messages only.
+A flow's email and SMS steps ask **your own server** to send, through your own provider. Clikgate says who (your customer ID), what (the content) and when; this SDK fills your variables here, finds the address here, calls your send function and answers with a fixed word. Addresses, phone numbers, names and filled values never go to Clikgate. The API key needs the scope `messages:send`; a test key gets Test messages only.
+
+**Push** can go two ways. Clikgate sends it, with the Apple and Firebase keys you upload (`$clikgate->push`); or your own server does, with a send function for `push` like the ones below. Choose the second when you don't want Clikgate to hold your push keys.
 
 ```php
 <?php // clikgate-messages.php
@@ -702,8 +704,8 @@ vendor/bin/clikgate-messages clikgate-messages.php     # asks Clikgate for messa
 
 - **The worker.** PHP-FPM has no long-lived process, so run `vendor/bin/clikgate-messages` next to your app (systemd, Supervisor, a container), with the same environment. It is a process of its own, next to `clikgate-signer` when you sign messages too. **One worker sends its messages one after another:** run several for more at the same time, on as many servers as you like; each message goes to one of them. `--once` polls once, for a scheduler; `--wait=0` doesn't wait for work. Told to stop (SIGTERM, with `ext-pcntl`), it finishes the message in hand and answers it: give your process manager a stop time longer than a poll and a send (90 seconds with the defaults). Restart it when you deploy. In a script of your own: `$clikgate->messages->worker()->run()`.
 - **What your send function returns:** nothing or `SendOutcome::accepted()`; `SendOutcome::skipped('customer_not_found' | 'no_contact' | 'opted_out')`; `SendOutcome::failed('provider_rejected' | 'not_configured' | …)`; `SendOutcome::retry('rate_limited' | 'provider_unavailable', $seconds)`. **Return `retry` only when it is certain that nothing was sent.** Throwing, or taking longer than `sendTimeout`, is `failed` and never sent again: the provider may have taken the message. Returning `false` is `failed` too; any other value counts as accepted.
-- `$message` has `id` (the same for every try of one message: use it as your provider's idempotency key), `customerId`, `contact`, `flowId`, `stepId`, `purpose`, `livemode` and the channel's content: `$message->email` (`subject`, `fromName`, `html`, `text`, `providerTemplateId`, `templateData`, `headers` with `List-Unsubscribe`), `$message->sms` (`text`) or `$message->push` (`title`, `body`, `imageUrl`, `deepLink`, `appId`). Printed or made into JSON, it shows its ID and channel only.
-- **Values:** texts and whole numbers (write a decimal or a date as text yourself). A missing value, one longer than 1,000 characters and one that holds a link (`https://…`, but also a bare `shop.com`) take the fallback your team wrote; without one the message is skipped. So do values that make a link together, or with the text next to them. `unsubscribe_url` is an `https` address of your own.
+- `$message` has `id` (the same for every try of one message: use it as your provider's idempotency key), `customerId`, `contact`, `flowId`, `stepId`, `purpose`, `livemode` and the channel's content: `$message->email` (`subject`, `fromName`, `html`, `text`, `providerTemplateId`, `templateData`, `headers` with `List-Unsubscribe`), `$message->sms` (`text`) or `$message->push` (`title`, `body`, `imageUrl`, `deepLink`, `appId`). Printed or made into JSON, it shows its ID and channel only; its content, dumped, shows nothing.
+- **Values:** texts and whole numbers (write a decimal or a date as text yourself). A missing value, one longer than 1,000 characters and one that holds a link (`https://…`, but also a bare `shop.com` or `192.0.2.7`) take the fallback your team wrote; without one the message is skipped. So do values that make a link together, or with the text next to them, and in an email's HTML a value that isn't in the text or in a quoted `alt` or `title` (in a comment, one that could end it). `unsubscribe_url` is an `https` address of your own.
 - **Timeouts:** PHP can't stop a function from outside, so the time your functions take is measured when they return. Give your provider's client a timeout of its own, shorter than `sendTimeout`.
 
 **Provider connectors** are ready-made send functions, so you don't write the call to your provider yourself:
@@ -736,7 +738,7 @@ $clikgate->messages
 - Each takes `timeout` (10 seconds, at most 15, for each call). Wrong options throw `ConfigurationException` when the connector is made. No provider library is needed, but `ext-curl` is (not for `smtp`), and `ext-openssl` for push and for a secure `smtp`.
 - A message is handed over once. `retry` is only answered when it is certain that nothing was sent; a connection lost after that is `failed`, so nobody gets a message twice.
 - When a message isn't accepted, your log has one warning with the provider's status and code (`twilio: 400 21610`), never its text: that often repeats the recipient.
-- Push: your app finds the link to open in the data field `deep_link`, and the message's ID in `clikgate_message_id`. Use `apns` in the worker, not in a webhook route under PHP-FPM: Apple refuses a server that signs in anew for each message. It needs a curl with HTTP/2.
+- `fcm` and `apns` are for push from your own server: the push keys stay with you. Your app finds the link to open in the data field `deep_link`, and the message's ID in `clikgate_message_id`. Use `apns` in the worker, not in a webhook route under PHP-FPM: Apple refuses a server that signs in anew for each message. It needs a curl with HTTP/2.
 - Delivery news: point your provider's webhook at your own server and call `reportDelivery()`. SendGrid and SES return the message's ID as `clikgate_message_id`, Brevo as `X-Mailin-custom`, Infobip as `messageId`.
 - A connector is called like a function, so you can wrap it: `onSend('sms', fn (SmsMessage $message) => str_starts_with($message->contact, '+234') ? $nigeria($message) : $others($message))`.
 
@@ -772,7 +774,7 @@ Options, all under `'messages' => [...]`: `variableStyle` (`'{{ }}'`, `'{ }'`, `
 - A webhook delivery that comes twice, to one server or to two, is one message: Clikgate lets one attempt start it.
 - The SDK never logs customer IDs, contacts, values or content, and it logs an exception of your functions by its class name only.
 - With your own PSR-18 client, its timeout must be longer than a poll (35 seconds), or run the worker with `--wait=0`.
-- Examples: [your own send function](https://github.com/clikgate/clikgate-sdks/blob/main/server/php/examples/messages/own-send-function.php) and [SMTP](https://github.com/clikgate/clikgate-sdks/blob/main/server/php/examples/messages/smtp.php), with an [unsubscribe page](https://github.com/clikgate/clikgate-sdks/blob/main/server/php/examples/messages/stop.php).
+- Examples: [your own send function](https://github.com/clikgate/clikgate-sdks/blob/main/server/php/examples/messages/own-send-function.php), [provider connectors](https://github.com/clikgate/clikgate-sdks/blob/main/server/php/examples/messages/connectors.php) and [SMTP](https://github.com/clikgate/clikgate-sdks/blob/main/server/php/examples/messages/smtp.php), with an [unsubscribe page](https://github.com/clikgate/clikgate-sdks/blob/main/server/php/examples/messages/stop.php).
 
 ## Errors
 

@@ -4,7 +4,8 @@ declare(strict_types=1);
 
 // Emails your own server sends over SMTP, with an unsubscribe link to stop.php.
 //   composer require clikgate/clikgate-php symfony/mailer
-//   CLIKGATE_API_KEY=cg_test_… SMTP_HOST=mail.example SMTP_USER=… SMTP_PASSWORD=… LINK_SECRET=… vendor/bin/clikgate-messages smtp.php
+//   CLIKGATE_API_KEY=cg_test_… SMTP_HOST=mail.example SMTP_USER=… SMTP_PASSWORD=… LINK_SECRET=$(openssl rand -hex 32) vendor/bin/clikgate-messages smtp.php
+// Keep one LINK_SECRET, and give stop.php the same: with a new one, the links in the emails you already sent stop working.
 
 use Clikgate\Clikgate;
 use Clikgate\Messages\ContactRequest;
@@ -21,6 +22,7 @@ require_once __DIR__ . '/vendor/autoload.php';
 require_once __DIR__ . '/customers.php';
 require_once __DIR__ . '/stop-link.php';
 
+linkSecret(); // a wrong one stops the worker here, and not with the first email
 $clikgate = new Clikgate();
 $clikgate->messages
     ->setVariables([['name' => 'first_name', 'description' => "The customer's first name"]])

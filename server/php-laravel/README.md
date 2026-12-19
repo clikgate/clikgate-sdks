@@ -207,7 +207,9 @@ Route::clikgateSigning('/clikgate/sign');
 
 ## Messages your server sends
 
-A flow's email, SMS or push step can ask **your own server** to send, through your own provider: Laravel's Mail, or anything you call yourself. Clikgate says who (your customer ID), what and when; your variables are filled and the address is found here. Addresses, phone numbers, names and filled values never go to Clikgate. The API key needs the scope `messages:send`; a test key gets Test messages only.
+A flow's email and SMS steps ask **your own server** to send, through your own provider: Laravel's Mail, or anything you call yourself. Clikgate says who (your customer ID), what and when; your variables are filled and the address is found here. Addresses, phone numbers, names and filled values never go to Clikgate. The API key needs the scope `messages:send`; a test key gets Test messages only.
+
+**Push** can go two ways. Clikgate sends it, with the Apple and Firebase keys you upload (`Clikgate::push()`); or your own server does, with a send function for `push` like the ones below. Choose the second when you don't want Clikgate to hold your push keys.
 
 Name your classes in `config/clikgate.php`. Each has an `__invoke()` method and is made by the container:
 

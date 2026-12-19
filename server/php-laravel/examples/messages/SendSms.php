@@ -19,6 +19,7 @@ final class SendSms
             // The ID never changes for one message: a provider that takes such a key sends it once
             $answer = Http::withToken((string) config('services.sms.key'))
                 ->withHeaders(['Idempotency-Key' => $message->id])
+                ->withoutRedirecting() // the key and the phone number go to this address only
                 ->connectTimeout(5)
                 ->timeout(15)
                 ->post((string) config('services.sms.url'), ['to' => $message->contact, 'text' => $message->sms->text]);
