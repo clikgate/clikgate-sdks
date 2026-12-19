@@ -863,6 +863,7 @@ clikgate.messages.report_delivery([{"id": message_id, "status": "delivered"}])  
 Options, all in `messages={...}`: `variable_style` (`"{{ }}"`, `"{ }"`, `"*| |*"` or `"% %"`: how variables are written in what your server gets; default `"{{ }}"`), `values_timeout` (2 seconds), `send_timeout` (60 seconds), `concurrency` (5).
 
 - With [message signing](#message-signing) on, its rules also look at what is to be sent: content that asks for a PIN, password or OTP, or that leads to a web address that isn't one of your `web.domains` or `web.link_domains` (or a Clikgate link), is not sent (`content_refused`, `link_not_allowed`).
+- A webhook delivery that comes twice, to one server or to two, is one message: Clikgate lets one attempt start it.
 - The SDK never logs customer IDs, contacts, values or content, and it logs an error of your functions by its class name only.
 - Examples: [your own send function](https://github.com/clikgate/clikgate-sdks/blob/main/server/python/examples/messages/own_send_function.py) and [SMTP](https://github.com/clikgate/clikgate-sdks/blob/main/server/python/examples/messages/smtp_sender.py), with an unsubscribe page.
 

@@ -570,7 +570,7 @@ def _messages_calls(client: Any, a: Dict[str, Any]) -> Dict[str, Any]:
         "messages.report_opt_outs": (m.report_opt_outs, (a.get("opt_outs"),), {}, False),
         "messages.get_opt_outs": (m.get_opt_outs, (a.get("customer_id"),), {}, False),
         "messages.report_delivery": (m.report_delivery, (a.get("reports"),), {}, False),
-        "messages.start": (m.start, (a.get("id"), a.get("lease_id")), {}, False),
+        "messages.start": (m.start, (a.get("id"), a.get("lease_id"), a.get("attempt_id")), {}, False),
         "messages.result": (m.result, (a.get("id"), a.get("lease_id"), outcome), {}, False),
     }
 
@@ -895,12 +895,19 @@ def outcome(run: Run, steps: List[Dict[str, Any]], construct_error: Optional[Dic
 def run_sync(base: str, c: Dict[str, Any], index: int) -> Dict[str, Any]:
     run = Run(FakeClock(c["now_ms"]), Capture())
     try:
-        client = Clikgate(**make_options(c, run, index))
+        options = make_options(c, run, index)
+        client = Clikgate(**options)
     except Exception as err:
         return control(base, "/finish", {"case_id": c["id"], **outcome(run, [], serialise_error(err))})  # type: ignore[no-any-return]
+    clients = [client]
     steps: List[Dict[str, Any]] = []
     for step in c["steps"]:
         a = decode(step["args"])
+        if step["call"] == "new_process":
+            client = Clikgate(**options)
+            clients.append(client)
+            steps.append({"result": None})
+            continue
         try:
             handled, result = local_step(client, step["call"], a, run)
             if not handled:
@@ -909,19 +916,27 @@ def run_sync(base: str, c: Dict[str, Any], index: int) -> Dict[str, Any]:
         except Exception as err:
             steps.append({"error": serialise_error(err)})
     verdict = control(base, "/finish", {"case_id": c["id"], **outcome(run, steps)})
-    client.close(1.0)
+    for client in clients:
+        client.close(1.0)
     return verdict  # type: ignore[no-any-return]
 
 
 async def run_async(base: str, c: Dict[str, Any], index: int) -> Dict[str, Any]:
     run = Run(FakeClock(c["now_ms"]), Capture())
     try:
-        client = AsyncClikgate(**make_options(c, run, index))
+        options = make_options(c, run, index)
+        client = AsyncClikgate(**options)
     except Exception as err:
         return control(base, "/finish", {"case_id": c["id"], **outcome(run, [], serialise_error(err))})  # type: ignore[no-any-return]
+    clients = [client]
     steps: List[Dict[str, Any]] = []
     for step in c["steps"]:
         a = decode(step["args"])
+        if step["call"] == "new_process":
+            client = AsyncClikgate(**options)
+            clients.append(client)
+            steps.append({"result": None})
+            continue
         try:
             handled, result = local_step(client, step["call"], a, run)
             if not handled:
@@ -932,7 +947,8 @@ async def run_async(base: str, c: Dict[str, Any], index: int) -> Dict[str, Any]:
     verdict = await asyncio.get_running_loop().run_in_executor(
         None, lambda: control(base, "/finish", {"case_id": c["id"], **outcome(run, steps)})
     )
-    await client.close(1.0)
+    for client in clients:
+        await client.close(1.0)
     return verdict  # type: ignore[no-any-return]
 
 

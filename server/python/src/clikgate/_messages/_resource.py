@@ -58,6 +58,7 @@ _MAX_DESCRIPTION = 120
 _LATE_ANSWER = 8.0
 _OPTION_NAMES = ("variable_style", "values_timeout", "send_timeout", "concurrency")
 _CODE = re.compile("[a-z0-9_]{1,60}")
+_ATTEMPT_ID = re.compile("[0-9a-f]{32}")
 
 _ValuesFn = TypeVar("_ValuesFn", bound=Callable[[ValuesRequest], object])
 _ContactFn = TypeVar("_ContactFn", bound=Callable[[ContactRequest], object])
@@ -343,6 +344,15 @@ class _MessagesBase:
         path = f"/v1/send-requests/{encode_path_segment(require_id(request_id))}/{step}"
         return ApiRequest("POST", path, body={"lease_id": require_id(lease_id, "lease_id"), **outcome}).with_options(options)
 
+    def _start_request(self, request_id: Any, lease_id: Any, attempt_id: Any, options: Any = None) -> ApiRequest:
+        """One call of ``start``. Its retries send the same body, so the same attempt; another call is another attempt: a
+        lease is started by one of them only."""
+        if attempt_id is None:
+            attempt_id = secrets.token_hex(16)
+        elif not isinstance(attempt_id, str) or not _ATTEMPT_ID.fullmatch(attempt_id):
+            raise local_error("invalid_argument", "attempt_id must be 32 lower-case hex digits.", "attempt_id")
+        return self._step_request(request_id, "start", lease_id, {"attempt_id": attempt_id}, options)
+
     def _result_request(self, request_id: Any, lease_id: Any, outcome: Any, options: Optional[RequestOptions]) -> ApiRequest:
         given = as_outcome(outcome)
         wire = None if given is None else wire_outcome(given)
@@ -560,7 +570,7 @@ class Messages(_MessagesBase):
                     try:
                         caller.ready()
                         # The answer's status is all that counts here, so a body nobody can read doesn't undo a start
-                        requester.send(self._step_request(step.id, "start", step.lease_id, {}))
+                        requester.send(self._start_request(step.id, step.lease_id, None))
                         answer = None
                     except Exception as error:
                         answer = error
@@ -679,10 +689,16 @@ class Messages(_MessagesBase):
 
     # BY HAND
 
-    def start(self, id: str, lease_id: str, *, request_options: Optional[RequestOptions] = None) -> SendRequestState:
+    def start(
+        self, id: str, lease_id: str, attempt_id: Optional[str] = None, *, request_options: Optional[RequestOptions] = None
+    ) -> SendRequestState:
         """Says that a message is about to be sent. Only for an application that takes send requests in without this SDK's
-        connection or route: send nothing when this raises. A ``ConflictError`` means someone else has it."""
-        return cast(SendRequestState, self._core.requester.request(self._step_request(id, "start", lease_id, {}, request_options))[1])
+        connection or route: send nothing when this raises. A ``ConflictError`` means someone else has it.
+
+        Each call is an attempt of its own, and a lease is started by one attempt only (``already_started``). To ask again
+        after an answer that never came, give both calls the same ``attempt_id``: 32 lower-case hex digits you made at random, with
+        ``secrets.token_hex(16)`` for example."""
+        return cast(SendRequestState, self._core.requester.request(self._start_request(id, lease_id, attempt_id, request_options))[1])
 
     def result(self, id: str, lease_id: str, outcome: SendOutcome, *, request_options: Optional[RequestOptions] = None) -> SendRequestState:
         """Says what became of a message; the counterpart of ``start()``."""
@@ -794,7 +810,7 @@ class AsyncMessages(_MessagesBase):
                     answer = await asyncio.to_thread(step.fn)
                 else:
                     try:
-                        await self._core.requester.send(self._step_request(step.id, "start", step.lease_id, {}))
+                        await self._core.requester.send(self._start_request(step.id, step.lease_id, None))
                         answer = None
                     except Exception as error:
                         answer = error
@@ -888,10 +904,16 @@ class AsyncMessages(_MessagesBase):
 
     # BY HAND
 
-    async def start(self, id: str, lease_id: str, *, request_options: Optional[RequestOptions] = None) -> SendRequestState:
+    async def start(
+        self, id: str, lease_id: str, attempt_id: Optional[str] = None, *, request_options: Optional[RequestOptions] = None
+    ) -> SendRequestState:
         """Says that a message is about to be sent. Only for an application that takes send requests in without this SDK's
-        connection or route: send nothing when this raises. A ``ConflictError`` means someone else has it."""
-        request = self._step_request(id, "start", lease_id, {}, request_options)
+        connection or route: send nothing when this raises. A ``ConflictError`` means someone else has it.
+
+        Each call is an attempt of its own, and a lease is started by one attempt only (``already_started``). To ask again
+        after an answer that never came, give both calls the same ``attempt_id``: 32 lower-case hex digits you made at random, with
+        ``secrets.token_hex(16)`` for example."""
+        request = self._start_request(id, lease_id, attempt_id, request_options)
         return cast(SendRequestState, (await self._core.requester.request(request))[1])
 
     async def result(

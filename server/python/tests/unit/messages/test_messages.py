@@ -7,6 +7,7 @@ from __future__ import annotations
 import contextvars
 import json
 import os
+import re
 import subprocess
 import sys
 import threading
@@ -335,6 +336,47 @@ def test_a_retry_may_be_sent_again_and_anything_else_is_sent_once() -> None:
     assert clikgate.messages.handle_event(event("srq_a")).status == 202
     assert len(sends) == 2
     clikgate.close(1)
+
+
+def test_one_delivery_to_two_processes_is_sent_once_also_when_the_winning_start_lost_its_answer() -> None:
+    attempts: List[str] = []
+    lock = threading.Lock()
+
+    def transport(request: httpx.Request) -> httpx.Response:
+        attempt = json.loads(request.content)["attempt_id"]
+        assert re.fullmatch("[0-9a-f]{32}", attempt)
+        with lock:
+            attempts.append(attempt)
+            if attempt != attempts[0]:
+                return httpx.Response(409, json={"error": {"type": "conflict", "code": "already_started", "message": "x"}})
+            if len(attempts) == 1:
+                raise httpx.ReadError("lost")
+            return httpx.Response(200, json={"id": "srq_a", "status": "started"})
+
+    sent: List[str] = []
+    both = threading.Barrier(2)
+
+    def contact(_request: object) -> str:
+        both.wait(5)
+        return "+2348030000000"
+
+    processes = [Api().client(http_client=httpx.Client(transport=httpx.MockTransport(transport)), random=lambda: 0.0) for _ in range(2)]
+    for clikgate in processes:
+        clikgate.messages.on_contact(contact)
+        clikgate.messages.on_send("sms", lambda message: sent.append(message.id))
+    statuses: List[int] = []
+    threads = [
+        threading.Thread(target=lambda one=one: statuses.append(one.messages.handle_event(event("srq_a")).status)) for one in processes
+    ]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+    assert sorted(statuses) == [200, 202]
+    assert sent == ["srq_a"]
+    assert len(attempts) == 3
+    for clikgate in processes:
+        clikgate.close(1)
 
 
 def test_a_message_prints_its_id_and_channel_only() -> None:
