@@ -215,7 +215,7 @@ final class Messages
      * nothing for `accepted`. Return `SendOutcome::retry(…)` only when it is certain that nothing was sent. Throwing, or
      * taking longer than `sendTimeout`, means `failed`, never a second try: the provider may have taken the message.
      *
-     * Anything else it returns counts as `accepted`, `false` too: look at your provider's answer yourself.
+     * Returning `false` is `failed` too. Anything else it returns counts as `accepted`.
      *
      * ```php
      * $clikgate->messages->onSend('sms', function (SmsMessage $message) use ($sms): void {

@@ -220,6 +220,8 @@ final class RequestHandler
         $this->remember($request->id);
 
         [$returned, $why] = $this->call(static fn(): mixed => $send($message), $this->sendTimeout);
+        // How many of PHP's own functions say that it didn't work
+        $why ??= false === $returned ? 'returned false' : null;
         if (null !== $why) {
             // The provider may have taken it: never a second try
             $this->log('error', 'messages_send_failed', "the {$channel} send function {$why} for {$shown}", $request->id, $channel);

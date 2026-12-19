@@ -204,6 +204,10 @@ final class MessagesTest extends TestCase
             [SendOutcome::accepted(), ['status' => 'accepted']],
             [null, ['status' => 'accepted']],
             ['sent', ['status' => 'accepted']],
+            [0, ['status' => 'accepted']],
+            ['', ['status' => 'accepted']],
+            [true, ['status' => 'accepted']],
+            [false, ['status' => 'failed', 'code' => 'internal']],
             [['status' => 'delivered'], ['status' => 'accepted']],
             [(object) ['status' => 'failed', 'code' => 'provider_rejected', 'message' => 'secret detail'], ['status' => 'failed', 'code' => 'provider_rejected']],
             [SendOutcome::retry('rate_limited', 3), ['status' => 'retry', 'code' => 'rate_limited', 'retry_after_seconds' => 30]],
@@ -221,6 +225,24 @@ final class MessagesTest extends TestCase
             self::assertSame($expected, self::answer($messages, "srq_{$i}"), "outcome {$i}");
         }
         self::assertStringNotContainsString('ada@', $api->logged());
+    }
+
+    public function testASendFunctionThatReturnsFalseFailedAndIsNotCalledAgain(): void
+    {
+        $api = new Api();
+        $calls = 0;
+        $messages = $api->client()->messages->onSend('sms', static function () use (&$calls): bool {
+            ++$calls;
+
+            return false;
+        });
+        self::assertSame(['status' => 'failed', 'code' => 'internal'], self::answer($messages, 'srq_1'));
+        self::assertSame(202, $messages->handleEvent(Api::event('srq_1'))->status);
+        self::assertSame(1, $calls);
+        self::assertStringContainsString('the sms send function returned false for srq_1', $api->logged());
+        $api->queue = [Api::sms('srq_2')];
+        $messages->worker(0)->pollOnce();
+        self::assertSame([['lease_id' => Api::lease('srq_2'), 'status' => 'failed', 'code' => 'internal']], $api->bodies('result'));
     }
 
     public function testOneDeliveryToTwoProcessesIsSentOnce(): void

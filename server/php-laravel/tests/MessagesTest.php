@@ -198,6 +198,13 @@ final class MessagesTest extends TestCase
         self::assertCount(1, SendSms::$sent);
     }
 
+    public function testAClassThatReturnsFalseFailed(): void
+    {
+        config()->set('clikgate.messages.send.sms', RefuseSms::class);
+        $this->app->forgetInstance(Client::class);
+        self::assertSame('{"status":"failed","code":"internal"}', Clikgate::messages()->handleEvent(self::event('sms'))->body);
+    }
+
     public function testFunctionsSetInAServiceProviderWin(): void
     {
         $seen = [];
@@ -331,6 +338,14 @@ final class CustomerContact
     public function __invoke(ContactRequest $request): ?string
     {
         return 'email' === $request->channel ? 'ada@shop.example' : '+2348030000000';
+    }
+}
+
+final class RefuseSms
+{
+    public function __invoke(SmsMessage $message): bool
+    {
+        return false;
     }
 }
 
