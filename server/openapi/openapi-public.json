@@ -171904,8 +171904,7 @@
                 "type": "null"
               }
             ],
-            "title": "Joined",
-            "description": "A count of people; null when 1 to 9 (shown as \"Fewer than 10\")."
+            "title": "Joined"
           },
           "left": {
             "anyOf": [
@@ -171916,8 +171915,7 @@
                 "type": "null"
               }
             ],
-            "title": "Left",
-            "description": "A count of people; null when 1 to 9 (shown as \"Fewer than 10\")."
+            "title": "Left"
           },
           "withheld": {
             "items": {
@@ -171929,7 +171927,7 @@
             },
             "type": "array",
             "title": "Withheld",
-            "description": "Counts hidden (null, shown as \"Hidden\") only so that a hidden count of 1 to 9, or a segment size under 10, can't be worked out from them; they may be 10 or more."
+            "description": "Always empty: no count is kept back."
           }
         },
         "type": "object",
@@ -171938,7 +171936,7 @@
           "left"
         ],
         "title": "MovementCounts",
-        "description": "Customers who joined and left in the window; 1 to 9 is null (shown as \"Fewer than 10\")."
+        "description": "Customers who joined and left in the window: always the exact numbers."
       },
       "NameMode": {
         "type": "string",
@@ -194965,7 +194963,7 @@
           "total": {
             "type": "integer",
             "title": "Total",
-            "description": "The exact number of members (shown in the member list only)."
+            "description": "The exact number of members."
           }
         },
         "type": "object",
@@ -195051,7 +195049,7 @@
             },
             "type": "array",
             "title": "Sample",
-            "description": "Up to 10 members, newest first; empty when the segment has fewer than 10 (no member is shown)."
+            "description": "Up to 10 members, newest first."
           },
           "where_used": {
             "$ref": "#/components/schemas/WhereUsed"
@@ -195162,12 +195160,12 @@
               }
             ],
             "title": "Size",
-            "description": "Customers in it now; null when fewer than 10, except for a manual group (always the real count)."
+            "description": "Customers in it now: always the exact number."
           },
           "size_text": {
             "type": "string",
             "title": "Size Text",
-            "description": "\"1,204 customers now\" or \"Fewer than 10\" (a manual group always shows its real count)."
+            "description": "The size in words, for example \"1,204 customers now\" or \"3 customers now\"."
           },
           "size_updated_at": {
             "anyOf": [
@@ -198113,7 +198111,7 @@
               }
             ],
             "title": "Size",
-            "description": "Null when fewer than 10."
+            "description": "Members that night: always the exact number."
           }
         },
         "type": "object",
@@ -211874,7 +211872,7 @@
           "type"
         ],
         "title": "WebhookStepSchema",
-        "description": "\"Tell my server\": sent only to one of the organisation's signed webhook endpoints (`whe_\u2026`)."
+        "description": "\"Tell your server\": sent only to one of the organisation's signed webhook endpoints (`whe_\u2026`)."
       },
       "WebsiteBreakdownPathResponse": {
         "properties": {
