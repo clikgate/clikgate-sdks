@@ -19,7 +19,7 @@ Licence: [MIT](LICENSE).
 - `server/python/`: `clikgate`. Install it with `pip install clikgate`, plus the extras `[django]`, `[flask]` and `[fastapi]`.
 - `server/php/` and `server/php-laravel/`: install them with `composer require clikgate/clikgate-php` or `composer require clikgate/clikgate-laravel`. Both are split into their own repositories on release.
 - `server/dotnet/`: install with `dotnet add package Clikgate` and `dotnet add package Clikgate.AspNetCore`.
-- `server/java/` and `server/java-spring-boot-starter/`: `com.clikgate:clikgate-java:2.5.0` (Java 8+), and `com.clikgate:clikgate-spring-boot-starter:2.5.0` (Spring Boot 4).
+- `server/java/` and `server/java-spring-boot-starter/`: `com.clikgate:clikgate-java:2.6.0` (Java 8+), and `com.clikgate:clikgate-spring-boot-starter:2.6.0` (Spring Boot 4).
 - `server/go/`: `github.com/clikgate/clikgate-go` (Go 1.22+, standard library only). Install it with `go get github.com/clikgate/clikgate-go`. It is copied to its own repository on release.
 
 CI:

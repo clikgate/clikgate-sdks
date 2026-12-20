@@ -73,7 +73,7 @@ The documentation shows parts of these files. The parts are marked with `#region
 
 ## SDK versions
 
-The samples build against SDK 2.5.0 (Go: 1.3.0), from this
+The samples build against SDK 2.6.0 (Go: 1.4.0), from this
 repository (a path, file, project reference or Go `replace` directive), so they work before a version is published. Each sample's README says what to change at release. Two functions per sample use the typed
 referral methods and typed webhook events of 2.1.0:
 
