@@ -38,7 +38,7 @@ final class Segments
     }
 
     /**
-     * Fetch a segment. `size` is null when fewer than 10 customers are in it (`sizeText` says so).
+     * Fetch a segment. `size` is always the exact number of customers in it (`sizeText` says it in words).
      *
      * ```php
      * $segment = $clikgate->segments->get('seg_01J…');

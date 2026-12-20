@@ -2,10 +2,22 @@ package clikgate
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"strings"
 	"testing"
 )
+
+// The API sends exact numbers, 0 to 9 too: they are read as sent and the FewerThan10 flags stay false.
+func TestSegmentMovementExactNumbers(t *testing.T) {
+	var m SegmentMovement
+	if err := json.Unmarshal([]byte(`{"joined":3,"left":0,"withheld":[]}`), &m); err != nil {
+		t.Fatal(err)
+	}
+	if m != (SegmentMovement{Joined: 3, Left: 0}) {
+		t.Fatalf("movement: %+v", m)
+	}
+}
 
 func TestTagsGroupsAndAnswers(t *testing.T) {
 	const customerID = "CUS-77-secret"
@@ -19,7 +31,7 @@ func TestTagsGroupsAndAnswers(t *testing.T) {
 		case 2:
 			return 201, `{"object":"segment","id":"seg_1","kind":"manual","rules":{}}`
 		case 3:
-			return 200, `{"object":"group_members_change","changed":1,"unchanged":0,"not_found":0,"size":null,"size_text":"Fewer than 10","livemode":false}`
+			return 200, `{"object":"group_members_change","changed":1,"unchanged":0,"not_found":0,"size":3,"size_text":"3 customers now","livemode":false}`
 		case 6:
 			return 200, `{"object":"segment_page","last_7_days":{"joined":null,"left":3},"last_30_days":{"joined":12,"left":null}}`
 		default:
@@ -38,7 +50,7 @@ func TestTagsGroupsAndAnswers(t *testing.T) {
 	if seg, err := c.Segments.Create(ctx, SegmentCreateParams{Name: "Beta testers", Kind: SegmentKindManual}); err != nil || seg.Kind != SegmentKindManual {
 		t.Fatalf("Create manual: %v %+v", err, seg)
 	}
-	if change, err := c.Segments.AddMembers(ctx, "seg_1", []string{customerID}); err != nil || change.Changed != 1 || change.Size != nil {
+	if change, err := c.Segments.AddMembers(ctx, "seg_1", []string{customerID}); err != nil || change.Changed != 1 || change.Size == nil || *change.Size != 3 {
 		t.Fatalf("AddMembers: %v %+v", err, change)
 	}
 	if _, err := c.QuestionAnswers.LookupPage(ctx, customerID, QuestionAnswerLookupOptions{}); err != nil {

@@ -381,10 +381,10 @@ public sealed record Segment : WireRecord
     /// <summary>True when the rules change with time alone (rechecked every hour).</summary>
     public bool TimeBased => Bool("time_based") ?? false;
 
-    /// <summary>Customers in it now; null when fewer than 10.</summary>
+    /// <summary>Customers in it now: always the exact number.</summary>
     public long? Size => Long("size");
 
-    /// <summary><c>"1,204 customers now"</c> or <c>"Fewer than 10"</c>.</summary>
+    /// <summary><c>"1,204 customers now"</c> or <c>"3 customers now"</c>.</summary>
     public string? SizeText => Str("size_text");
 
     /// <summary>When the size was last updated.</summary>
@@ -486,16 +486,16 @@ public sealed record SegmentSummary : WireRecord
     /// <summary>The segment.</summary>
     public Segment? Segment => Object("segment", o => new Segment(o));
 
-    /// <summary>One point per day, oldest first (<c>size</c> null under 10).</summary>
+    /// <summary>One point per day, oldest first (<c>size</c> is the exact number).</summary>
     public JsonArray? SizeHistory => Raw["size_history"] as JsonArray;
 
-    /// <summary>Joined and left in the last 7 days (<c>joined</c>, <c>left</c>; each null when 1 to 9).</summary>
+    /// <summary>Joined and left in the last 7 days (<c>joined</c>, <c>left</c>): always the exact numbers.</summary>
     public JsonObject? Last7Days => Raw["last_7_days"] as JsonObject;
 
-    /// <summary>Joined and left in the last 30 days (<c>joined</c>, <c>left</c>; each null when 1 to 9).</summary>
+    /// <summary>Joined and left in the last 30 days (<c>joined</c>, <c>left</c>): always the exact numbers.</summary>
     public JsonObject? Last30Days => Raw["last_30_days"] as JsonObject;
 
-    /// <summary>Up to 10 members, newest first; empty when the segment has fewer than 10.</summary>
+    /// <summary>Up to 10 members, newest first.</summary>
     public IReadOnlyList<SegmentMember> Sample => Objects("sample", o => new SegmentMember(o));
 
     /// <summary>Where it is used: <c>inapp_messages</c>, <c>segments</c>, <c>export_schedules</c>, <c>webhook_endpoints</c>.</summary>
@@ -570,10 +570,10 @@ public sealed record GroupMembersChange : WireRecord
     /// <summary>No customer with that ID in the Customer Trail.</summary>
     public long NotFound => Long("not_found") ?? 0;
 
-    /// <summary>Members now; null when fewer than 10.</summary>
+    /// <summary>Members now: always the exact number.</summary>
     public long? Size => Long("size");
 
-    /// <summary><c>"14 customers now"</c> or <c>"Fewer than 10"</c>.</summary>
+    /// <summary><c>"14 customers now"</c> or <c>"3 customers now"</c>.</summary>
     public string? SizeText => Str("size_text");
 
     /// <summary>True in live mode.</summary>

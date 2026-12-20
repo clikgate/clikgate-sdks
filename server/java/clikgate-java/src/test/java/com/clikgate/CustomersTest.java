@@ -134,7 +134,7 @@ class CustomersTest {
 
   @Test
   void segmentsCreateUpdateDeleteMembersAndSummary() throws Exception {
-    String seg = "{\"object\":\"segment\",\"id\":\"seg_1\",\"name\":\"A\",\"rules\":{\"match\":\"all\",\"conditions\":[]},\"size\":null,\"size_text\":\"Fewer than 10\"}";
+    String seg = "{\"object\":\"segment\",\"id\":\"seg_1\",\"name\":\"A\",\"rules\":{\"match\":\"all\",\"conditions\":[]},\"size\":3,\"size_text\":\"3 customers now\"}";
     TypedSurfaceTest.Scripted t = new TypedSurfaceTest.Scripted()
         .then(201, seg)
         .then(200, seg)
@@ -147,7 +147,9 @@ class CustomersTest {
     Map<String, Object> rules = new LinkedHashMap<>();
     rules.put("match", "all");
     rules.put("conditions", new ArrayList<Object>());
-    assertNull(c.segments().create(CreateSegmentParams.builder().name("A").rules(rules).build()).getSize());
+    com.clikgate.model.Segment created = c.segments().create(CreateSegmentParams.builder().name("A").rules(rules).build());
+    assertEquals(Long.valueOf(3), created.getSize());
+    assertEquals("3 customers now", created.getSizeText());
     c.segments().update("seg_1", UpdateSegmentParams.builder().description(null).build());
     c.segments().delete("seg_1");
     List<String> members = new ArrayList<>();
@@ -197,7 +199,7 @@ class CustomersTest {
         .then(200, CUSTOMER.replace("\"livemode\":false}", "\"tags\":[\"vip\"],\"livemode\":false}"))
         .then(200, csv)
         .then(201, "{\"object\":\"segment\",\"id\":\"seg_1\",\"kind\":\"manual\",\"rules\":{}}")
-        .then(200, "{\"object\":\"group_members_change\",\"changed\":1,\"unchanged\":0,\"not_found\":0,\"size\":null,\"size_text\":\"Fewer than 10\",\"livemode\":false}")
+        .then(200, "{\"object\":\"group_members_change\",\"changed\":1,\"unchanged\":0,\"not_found\":0,\"size\":3,\"size_text\":\"3 customers now\",\"livemode\":false}")
         .then(200, "{\"object\":\"list\",\"data\":[{\"object\":\"question_answer\",\"id\":\"qan_1\",\"option_ids\":[],\"rating\":5}],\"has_more\":false,\"next_cursor\":null}")
         .then(200, csv);
     Clikgate c = client(t);
@@ -206,7 +208,8 @@ class CustomersTest {
     assertEquals("manual", c.segments().create(CreateSegmentParams.builder().name("Beta testers").kind("manual").build()).getKind());
     com.clikgate.model.GroupMembersChange change = c.segments().addMembers("seg_1", Collections.singletonList(CUSTOMER_ID));
     assertEquals(1L, change.getChanged());
-    assertNull(change.getSize());
+    assertEquals(Long.valueOf(3), change.getSize());
+    assertEquals("3 customers now", change.getSizeText());
     assertEquals(Integer.valueOf(5), c.questionAnswers().lookupPage(CUSTOMER_ID, null, null, null).getData().get(0).getRating());
     assertEquals(csv, c.questionAnswers().export("iam_1"));
     for (int i = 0; i < 6; i++) assertFalse(t.requests.get(i).getUrl().contains(CUSTOMER_ID));

@@ -501,7 +501,7 @@ $clikgate->segments->delete($segment->id);
 ```
 
 - **Attributes:** up to 50 per customer; names like `plan` (`^[a-z][a-z0-9_]{0,39}$`), values text (up to 100 characters), numbers or true/false. The API refuses (`InvalidRequestException`, code `attribute_not_allowed`) values that look like an email address, a phone number, a BVN or NIN, a card or bank account number, and names such as `name`, `first_name`, `email`, `phone`, `address`, `bvn` or `dob`. Never store names or contact details.
-- `$segment->size` is `null` when fewer than 10 customers are in it (`sizeText` says "Fewer than 10"); `membersPage(...)->total` is the exact number.
+- `$segment->size` is always the exact number, 0 to 9 too (`sizeText` says it in words: "3 customers now"); `membersPage(...)->total` is exact as well.
 - Webhooks: `$event->asCustomerStatusChange()` (`customer.status_changed`) and `$event->asSegmentMembership()` (`segment.entered`, `segment.left`) give the customer ID, the status or segment ID and the time. `customerId` is `null` once the customer was deleted.
 - Errors: `PermissionException` with `customer_trail_unavailable` or `segments_unavailable` while the feature is off for your organisation, and `segment_limit_reached`; `NotFoundException` with `customer_not_found`; `ConflictException` with `segment_in_use`.
 

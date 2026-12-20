@@ -24,6 +24,10 @@ All notable changes to these artifacts, which are released together. The format 
 
 - **Added:** `flows().abTests`, `breakdown` and `export` with `FlowReportParams.versionId(…)`, and a new overload `flows().abTestBreakdown(flowId, stepId, category, versionId, options)`: the numbers of one version of a flow. Left out, a report covers every version, and existing calls work as before.
 
+### Segment sizes
+
+- **Changed:** `Segment.getSize()`, `GroupMembersChange.getSize()` and a segment summary's sizes, `joined` and `left` are always the exact numbers the API sends, 0 to 9 too, and a segment's sample has up to 10 members at any size. The types are the same.
+
 ## [2.5.0] - 2026-12-19
 
 ### Push sent by Clikgate

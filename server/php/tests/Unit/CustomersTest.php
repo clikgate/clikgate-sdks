@@ -154,7 +154,7 @@ final class CustomersTest extends TestCase
 
     public function testSegments(): void
     {
-        $seg = ['object' => 'segment', 'id' => 'seg_1', 'name' => 'A', 'rules' => ['match' => 'all', 'conditions' => []], 'size' => null, 'size_text' => 'Fewer than 10'];
+        $seg = ['object' => 'segment', 'id' => 'seg_1', 'name' => 'A', 'rules' => ['match' => 'all', 'conditions' => []], 'size' => 3, 'size_text' => '3 customers now'];
         $http = self::http([
             [201, $seg],
             [200, ['description' => null] + $seg],
@@ -166,8 +166,8 @@ final class CustomersTest extends TestCase
         ]);
         $c = self::client($http);
         $created = $c->segments->create(['name' => 'A', 'rules' => ['match' => 'all', 'conditions' => []]]);
-        self::assertNull($created->size);
-        self::assertSame('Fewer than 10', $created->sizeText);
+        self::assertSame(3, $created->size);
+        self::assertSame('3 customers now', $created->sizeText);
         $c->segments->update('seg_1', ['description' => null]);
         $c->segments->delete('seg_1');
         $members = [];
@@ -220,7 +220,7 @@ final class CustomersTest extends TestCase
             [200, ['object' => 'customer', 'id' => 'ctm_1', 'customer_id' => self::CUSTOMER_ID, 'tags' => ['vip']]],
             [200, $csv],
             [201, ['object' => 'segment', 'id' => 'seg_1', 'name' => 'Beta testers', 'kind' => 'manual', 'rules' => new \stdClass()]],
-            [200, ['object' => 'group_members_change', 'changed' => 1, 'unchanged' => 0, 'not_found' => 0, 'size' => null, 'size_text' => 'Fewer than 10']],
+            [200, ['object' => 'group_members_change', 'changed' => 1, 'unchanged' => 0, 'not_found' => 0, 'size' => 3, 'size_text' => '3 customers now']],
             [200, ['object' => 'list', 'data' => [], 'has_more' => false, 'next_cursor' => null]],
             [200, $csv],
         ];
@@ -237,7 +237,9 @@ final class CustomersTest extends TestCase
         $group = $c->segments->create(['name' => 'Beta testers', 'kind' => 'manual']);
         self::assertSame('manual', $group->kind);
         self::assertSame('{}', json_encode($group->toArray()['rules']));
-        self::assertSame(1, $c->segments->addMembers('seg_1', [self::CUSTOMER_ID])->changed);
+        $change = $c->segments->addMembers('seg_1', [self::CUSTOMER_ID]);
+        self::assertSame(1, $change->changed);
+        self::assertSame(3, $change->size);
         $c->questionAnswers->lookupPage(self::CUSTOMER_ID);
         self::assertSame($csv, $c->questionAnswers->export('iam_1'));
         foreach ($http->requests as $r) {

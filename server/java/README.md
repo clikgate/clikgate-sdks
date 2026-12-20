@@ -669,8 +669,8 @@ clikgate.segments().delete(segment.getId());
   characters), numbers or true/false. The API refuses (`InvalidRequestException`, code `attribute_not_allowed`) values
   that look like an email address, a phone number, a BVN or NIN, a card or bank account number, and names such as
   `name`, `first_name`, `email`, `phone`, `address`, `bvn` or `dob`. Never store names or contact details.
-- `segment.getSize()` is null when fewer than 10 customers are in it (`getSizeText()` says "Fewer than 10");
-  `membersPage(...).getTotal()` is the exact number.
+- `segment.getSize()` is always the exact number, 0 to 9 too (`getSizeText()` says it in words: "3 customers now");
+  `membersPage(...).getTotal()` is exact as well.
 - Webhooks: `event.asCustomerStatusChange()` (`customer.status_changed`) and `event.asSegmentMembership()`
   (`segment.entered`, `segment.left`). `getCustomerId()` is null once the customer was deleted.
 - Errors: `PermissionException` with `customer_trail_unavailable` or `segments_unavailable` while the feature is off for
@@ -713,7 +713,7 @@ Files.write(Paths.get("repeat-customers.csv"), csv.getBytes(StandardCharsets.UTF
   (`invalid_columns`). Every export is recorded in your organisation's audit log.
 - Errors: `InvalidRequestException` with `invalid_tag`, `tag_not_allowed`, `no_tags`, `too_many_tags`,
   `invalid_columns` or `manual_group_rules`; `ConflictException` with `not_a_manual_group`.
-- `SegmentSummary.getLast7Days()` and `getLast30Days()`: `joined` and `left` are null when 1 to 9.
+- `SegmentSummary.getLast7Days()` and `getLast30Days()`: `joined` and `left` are always the exact numbers.
 
 ## Question answers
 

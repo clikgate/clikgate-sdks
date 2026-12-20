@@ -504,9 +504,9 @@ export interface Segment {
   ready_made: string | null;
   /** Rules that change with time alone; rechecked every hour. */
   time_based: boolean;
-  /** Customers in it now; `null` when fewer than 10. */
+  /** Customers in it now: always the exact number. */
   size: number | null;
-  /** `"1,204 customers now"` or `"Fewer than 10"`. */
+  /** `"1,204 customers now"` or `"3 customers now"`. */
   size_text: string;
   size_updated_at: string | null;
   last_recount_at: string | null;
@@ -547,12 +547,12 @@ export interface SegmentMemberPage extends ListPage<SegmentMember> {
 export interface SegmentSummary {
   object: 'segment_page';
   segment: Segment;
-  /** One point per day, oldest first; `size` is `null` under 10. */
+  /** One point per day, oldest first; `size` is the exact number. */
   size_history: Array<{ day: string; size: number | null; [key: string]: unknown }>;
-  /** Joined and left; each `null` when 1 to 9 ("Fewer than 10"). */
+  /** Joined and left: always the exact numbers. */
   last_7_days: { joined: number | null; left: number | null; [key: string]: unknown };
   last_30_days: { joined: number | null; left: number | null; [key: string]: unknown };
-  /** Up to 10 members, newest first; empty when the segment has fewer than 10. */
+  /** Up to 10 members, newest first. */
   sample: Array<{ customer: string; customer_id: string | null; [key: string]: unknown }>;
   where_used: {
     inapp_messages: Array<Record<string, string>>;

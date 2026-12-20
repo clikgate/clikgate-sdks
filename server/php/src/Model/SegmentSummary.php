@@ -8,13 +8,13 @@ namespace Clikgate\Model;
 final class SegmentSummary extends Model
 {
     public readonly Segment $segment;
-    /** @var list<array<string, mixed>> one point per day (`day`, `size`; null under 10), oldest first */
+    /** @var list<array<string, mixed>> one point per day (`day`, `size`: the exact number), oldest first */
     public readonly array $sizeHistory;
-    /** @var array<string, mixed> `joined`, `left` (each null when 1 to 9, "Fewer than 10") */
+    /** @var array<string, mixed> `joined`, `left` (always the exact numbers) */
     public readonly array $last7Days;
-    /** @var array<string, mixed> `joined`, `left` (each null when 1 to 9, "Fewer than 10") */
+    /** @var array<string, mixed> `joined`, `left` (always the exact numbers) */
     public readonly array $last30Days;
-    /** @var list<array<string, mixed>> up to 10 members: `customer`, `customer_id`; empty when fewer than 10 */
+    /** @var list<array<string, mixed>> up to 10 members: `customer`, `customer_id` */
     public readonly array $sample;
     /** @var array<string, mixed> `inapp_messages`, `segments`, `export_schedules`, `webhook_endpoints` */
     public readonly array $whereUsed;

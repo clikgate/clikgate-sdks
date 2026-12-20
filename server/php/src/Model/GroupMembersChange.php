@@ -13,7 +13,7 @@ final class GroupMembersChange extends Model
     public readonly int $unchanged;
     /** No customer with that ID in the Customer Trail. */
     public readonly int $notFound;
-    /** Members now; null when fewer than 10. */
+    /** Members now: always the exact number. */
     public readonly ?int $size;
     public readonly string $sizeText;
     public readonly bool $livemode;

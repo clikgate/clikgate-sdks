@@ -415,7 +415,7 @@ func (s *SegmentsService) List(ctx context.Context, reqOpts ...RequestOption) (*
 	return callModel[SegmentList](ctx, s.c, &api.Call{Method: "GET", Path: "/v1/segments"}, reqOpts)
 }
 
-// Get fetches a segment. Size is nil when fewer than 10 customers are in it (SizeText says so).
+// Get fetches a segment. Size is always the exact number (SizeText says it in words).
 //
 //	segment, err := client.Segments.Get(ctx, "seg_…")
 func (s *SegmentsService) Get(ctx context.Context, segmentID string, reqOpts ...RequestOption) (*Segment, error) {

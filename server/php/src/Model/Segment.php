@@ -19,9 +19,9 @@ final class Segment extends Model
     public readonly ?string $readyMade;
     /** Rules that change with time alone; rechecked every hour. */
     public readonly bool $timeBased;
-    /** Customers in it now; null when fewer than 10. */
+    /** Customers in it now: always the exact number. */
     public readonly ?int $size;
-    /** "1,204 customers now" or "Fewer than 10". */
+    /** "1,204 customers now" or "3 customers now". */
     public readonly string $sizeText;
     public readonly ?string $sizeUpdatedAt;
     public readonly ?string $lastRecountAt;

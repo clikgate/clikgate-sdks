@@ -315,7 +315,7 @@ def test_tags_groups_and_answers_keep_customer_ids_in_bodies_and_return_csv_text
             httpx.Response(200, json={**CUSTOMER, "tags": ["vip"]}),
             httpx.Response(200, content=CSV.encode("utf-8"), headers={"content-type": "text/csv; charset=utf-8"}),
             httpx.Response(201, json={"object": "segment", "id": "seg_1", "kind": "manual", "rules": {}}),
-            httpx.Response(200, json={"object": "group_members_change", "changed": 1, "unchanged": 0, "not_found": 0, "size": None}),
+            httpx.Response(200, json={"object": "group_members_change", "changed": 1, "unchanged": 0, "not_found": 0, "size": 3}),
             httpx.Response(200, json={"object": "list", "data": [], "has_more": False, "next_cursor": None}),
             httpx.Response(200, content=CSV.encode("utf-8"), headers={"content-type": "text/csv"}),
         ]
@@ -325,7 +325,8 @@ def test_tags_groups_and_answers_keep_customer_ids_in_bodies_and_return_csv_text
     assert c.customers.set_tags(CUSTOMER_ID, add=["vip"])["tags"] == ["vip"]
     assert c.customers.export(columns=["customer_id", "status"]) == CSV
     assert c.segments.create(name="Beta testers", kind="manual")["kind"] == "manual"
-    assert c.segments.add_members("seg_1", [CUSTOMER_ID])["changed"] == 1
+    change = c.segments.add_members("seg_1", [CUSTOMER_ID])
+    assert (change["changed"], change["size"]) == (1, 3)
     c.question_answers.lookup_page(CUSTOMER_ID)
     assert c.question_answers.export("iam_1") == CSV
     for r in recorder.requests:

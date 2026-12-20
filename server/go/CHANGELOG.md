@@ -23,6 +23,10 @@ All notable changes to this module. The format follows [Keep a Changelog](https:
 
 - **Added:** `Flows.AbTestsWithOptions`, `BreakdownWithOptions` and `AbTestBreakdownWithOptions`, and the field `VersionID` in `FlowExportParams`: the numbers of one version of a flow. Left out, a report covers every version, and existing calls work as before.
 
+### Segment sizes
+
+- **Changed:** `Segment.Size`, `GroupMembersChange.Size`, `SegmentSizeDay.Size` and `SegmentMovement.Joined` and `Left` are always the exact numbers the API sends, 0 to 9 too, and a segment's sample has up to 10 members at any size. The types are the same; `JoinedFewerThan10` and `LeftFewerThan10` stay and are false.
+
 ## [1.3.0] - 2026-12-19
 
 ### Push sent by Clikgate

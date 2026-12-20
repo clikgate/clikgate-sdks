@@ -648,8 +648,8 @@ await clikgate.Segments.DeleteAsync(segment.Id!);
   `attribute_not_allowed`) values that look like an email address, a phone number, a BVN or NIN, a card or bank account
   number, and names such as `name`, `first_name`, `email`, `phone`, `address`, `bvn` or `dob`. Never store names or
   contact details.
-- `Segment.Size` is null when fewer than 10 customers are in it (`SizeText` says "Fewer than 10");
-  `SegmentMemberPage.Total` is the exact number.
+- `Segment.Size` is always the exact number, 0 to 9 too (`SizeText` says it in words: "3 customers now");
+  `SegmentMemberPage.Total` is exact as well.
 - Webhooks: `ev.AsCustomerStatusChange()` (`customer.status_changed`) and `ev.AsSegmentMembership()`
   (`segment.entered`, `segment.left`). `CustomerId` is null once the customer was deleted.
 - Errors: `PermissionException` with `customer_trail_unavailable` or `segments_unavailable` while the feature is off
@@ -694,7 +694,7 @@ await File.WriteAllTextAsync("repeat-customers.csv", csv);
   (`invalid_columns`). Every export is recorded in your organisation's audit log.
 - Errors: `InvalidRequestException` with `invalid_tag`, `tag_not_allowed`, `no_tags`, `too_many_tags`,
   `invalid_columns` or `manual_group_rules`; `ConflictException` with `not_a_manual_group`.
-- `SegmentSummary.Last7Days` and `Last30Days`: `joined` and `left` are null when 1 to 9.
+- `SegmentSummary.Last7Days` and `Last30Days`: `joined` and `left` are always the exact numbers.
 
 ## Question answers
 

@@ -564,8 +564,8 @@ clikgate.segments.delete(segment["id"])
   characters), numbers or true/false. The API refuses (`InvalidRequestError`, code `attribute_not_allowed`) values
   that look like an email address, a phone number, a BVN or NIN, a card or bank account number, and names such as
   `name`, `first_name`, `email`, `phone`, `address`, `bvn` or `dob`. Never store names or contact details.
-- `segment["size"]` is `None` when fewer than 10 customers are in it (`size_text` says "Fewer than 10");
-  `members_page(...)["total"]` is the exact number.
+- `segment["size"]` is always the exact number, 0 to 9 too (`size_text` says it in words: "3 customers now");
+  `members_page(...)["total"]` is exact as well.
 - Webhooks: `event.as_customer_status_change()` (`customer.status_changed`) and `event.as_segment_membership()`
   (`segment.entered`, `segment.left`) give the customer ID, the status or segment ID and the time. `customer_id` is
   `None` once the customer was deleted.

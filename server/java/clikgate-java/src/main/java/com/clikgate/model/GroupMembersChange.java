@@ -24,12 +24,12 @@ public final class GroupMembersChange extends WireObject {
     return longOrZero("not_found");
   }
 
-  /** Members now; null when fewer than 10. */
+  /** Members now: always the exact number. */
   public @Nullable Long getSize() {
     return longNumber("size");
   }
 
-  /** {@code "14 customers now"} or {@code "Fewer than 10"}. */
+  /** {@code "14 customers now"} or {@code "3 customers now"}. */
   public @Nullable String getSizeText() {
     return string("size_text");
   }

@@ -129,7 +129,7 @@ test('tags, manual groups and question answers: customer IDs stay in bodies; CSV
     { status: 200, json: { ...customer, tags: ['vip'] } },
     { status: 200, text: csv, headers: { 'content-type': 'text/csv; charset=utf-8' } },
     { status: 201, json: { object: 'segment', id: 'seg_1', kind: 'manual', rules: {} } },
-    { status: 200, json: { object: 'group_members_change', changed: 1, unchanged: 0, not_found: 0, size: null, size_text: 'Fewer than 10', livemode: false } },
+    { status: 200, json: { object: 'group_members_change', changed: 1, unchanged: 0, not_found: 0, size: 3, size_text: '3 customers now', livemode: false } },
     { status: 200, json: { object: 'list', data: [], has_more: false, next_cursor: null } },
     { status: 200, text: csv, headers: { 'content-type': 'text/csv' } },
   ]);
@@ -137,7 +137,9 @@ test('tags, manual groups and question answers: customer IDs stay in bodies; CSV
   assert.deepEqual((await c.customers.setTags(CUSTOMER_ID, { add: ['vip'] })).tags, ['vip']);
   assert.equal(await c.customers.export({ columns: ['customer_id', 'status'] }), csv);
   assert.equal((await c.segments.create({ name: 'Beta testers', kind: 'manual' })).kind, 'manual');
-  assert.equal((await c.segments.addMembers('seg_1', [CUSTOMER_ID])).changed, 1);
+  const change = await c.segments.addMembers('seg_1', [CUSTOMER_ID]);
+  assert.equal(change.changed, 1);
+  assert.equal(change.size, 3);
   await c.questionAnswers.lookupPage(CUSTOMER_ID);
   assert.equal(await c.questionAnswers.export('iam_1'), csv);
   for (const call of calls) assert.ok(!call.url.includes(CUSTOMER_ID), call.url);

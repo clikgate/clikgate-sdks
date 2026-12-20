@@ -146,7 +146,7 @@ public class CustomersTests
     [Fact]
     public async Task SegmentsCreateUpdateDeleteMembersSummary()
     {
-        const string Seg = "{\"object\":\"segment\",\"id\":\"seg_1\",\"name\":\"A\",\"rules\":{\"match\":\"all\",\"conditions\":[]},\"size\":null,\"size_text\":\"Fewer than 10\"}";
+        const string Seg = "{\"object\":\"segment\",\"id\":\"seg_1\",\"name\":\"A\",\"rules\":{\"match\":\"all\",\"conditions\":[]},\"size\":3,\"size_text\":\"3 customers now\"}";
         var s = new Scripted()
             .Then(201, Seg)
             .Then(200, Seg)
@@ -157,7 +157,8 @@ public class CustomersTests
             .Then(200, "{\"object\":\"list\",\"data\":[" + Seg + "],\"limit\":20,\"used\":1}");
         using var c = Client(s);
         var created = await c.Segments.CreateAsync(new CreateSegmentParams { Name = "A", Rules = new Dictionary<string, object?> { ["match"] = "all", ["conditions"] = new List<object?>() } });
-        Assert.Null(created.Size);
+        Assert.Equal(3, created.Size);
+        Assert.Equal("3 customers now", created.SizeText);
         await c.Segments.UpdateAsync("seg_1", new UpdateSegmentParams { Description = null });
         await c.Segments.DeleteAsync("seg_1");
         var members = new List<string?>();
@@ -223,7 +224,7 @@ public class CustomersTests
             .Then(200, CustomerJson.Replace("\"attributes\":{\"plan\":\"gold\"}", "\"attributes\":{\"plan\":\"gold\"},\"tags\":[\"vip\"]"))
             .Then(200, csv)
             .Then(201, "{\"object\":\"segment\",\"id\":\"seg_1\",\"kind\":\"manual\",\"rules\":{}}")
-            .Then(200, "{\"object\":\"group_members_change\",\"changed\":1,\"unchanged\":0,\"not_found\":0,\"size\":null,\"size_text\":\"Fewer than 10\",\"livemode\":false}")
+            .Then(200, "{\"object\":\"group_members_change\",\"changed\":1,\"unchanged\":0,\"not_found\":0,\"size\":3,\"size_text\":\"3 customers now\",\"livemode\":false}")
             .Then(200, "{\"object\":\"list\",\"data\":[{\"object\":\"question_answer\",\"id\":\"qan_1\",\"option_ids\":[],\"rating\":5}],\"has_more\":false,\"next_cursor\":null}")
             .Then(200, csv);
         using var c = Client(s);
@@ -232,7 +233,8 @@ public class CustomersTests
         Assert.Equal("manual", (await c.Segments.CreateAsync(new CreateSegmentParams { Name = "Beta testers", Kind = "manual" })).Kind);
         var change = await c.Segments.AddMembersAsync("seg_1", [CustomerId]);
         Assert.Equal(1, change.Changed);
-        Assert.Null(change.Size);
+        Assert.Equal(3, change.Size);
+        Assert.Equal("3 customers now", change.SizeText);
         Assert.Equal(5, (await c.QuestionAnswers.LookupPageAsync(CustomerId)).Data.Single().Rating);
         Assert.Equal(csv, await c.QuestionAnswers.ExportAsync("iam_1"));
         Assert.All(s.Requests, r => Assert.DoesNotContain(CustomerId, r.Request.RequestUri!.ToString(), StringComparison.Ordinal));

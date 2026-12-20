@@ -389,7 +389,7 @@ class Segments:
         return cast(SegmentList, self._send(ApiRequest("GET", "/v1/segments"), request_options))
 
     def get(self, segment_id: str, *, request_options: Optional[RequestOptions] = None) -> Segment:
-        """Fetch a segment. ``size`` is ``None`` when fewer than 10 customers are in it.
+        """Fetch a segment. ``size`` is always the exact number of customers in it.
 
         Example::
 

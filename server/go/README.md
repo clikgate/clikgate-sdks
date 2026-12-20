@@ -823,8 +823,8 @@ err = client.Segments.Delete(ctx, segment.ID)
   characters), numbers or true/false. The API refuses (`InvalidRequestError`, code `attribute_not_allowed`) values
   that look like an email address, a phone number, a BVN or NIN, a card or bank account number, and names such as
   `name`, `first_name`, `email`, `phone`, `address`, `bvn` or `dob`. Never store names or contact details.
-- `segment.Size` is `nil` when fewer than 10 customers are in it (`SizeText` says "Fewer than 10");
-  `MembersPage(...).Total` is the exact number.
+- `segment.Size` (an `*int64`) is always the exact number, 0 to 9 too (`SizeText` says it in words: "3 customers
+  now"); `MembersPage(...).Total` is exact as well.
 - Webhooks: `event.AsCustomerStatusChange()` (`customer.status_changed`) and `event.AsSegmentMembership()`
   (`segment.entered`, `segment.left`) give the customer ID, the status or segment ID and the time. `CustomerID` is
   `""` once the customer was deleted.
@@ -871,8 +871,8 @@ if err == nil {
   `errors.Is`: `ErrInvalidTag`, `ErrTagNotAllowed`, `ErrNoTags`, `ErrTooManyTags`, `ErrInvalidColumns`,
   `ErrManualGroupRules`, `ErrNotAManualGroup`; question answers add `ErrQuestionBlocksUnavailable`,
   `ErrTapToRevealUnavailable` and `ErrInvalidCursor`.
-- `summary.Last7Days.Joined` (and `Left`, and `Last30Days`) read 0 with `JoinedFewerThan10` (or `LeftFewerThan10`)
-  set when 1 to 9 customers joined or left ("Fewer than 10").
+- `summary.Last7Days.Joined` (and `Left`, and `Last30Days`) are always the exact numbers. `JoinedFewerThan10`
+  and `LeftFewerThan10` stay so existing code compiles; they are false.
 
 ## Question answers
 

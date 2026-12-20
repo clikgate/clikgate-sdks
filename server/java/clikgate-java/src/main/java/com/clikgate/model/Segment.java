@@ -44,12 +44,12 @@ public final class Segment extends WireObject {
     return Boolean.TRUE.equals(bool("time_based"));
   }
 
-  /** Customers in it now; null when fewer than 10. */
+  /** Customers in it now: always the exact number. */
   public @Nullable Long getSize() {
     return longNumber("size");
   }
 
-  /** {@code "1,204 customers now"} or {@code "Fewer than 10"}. */
+  /** {@code "1,204 customers now"} or {@code "3 customers now"}. */
   public @Nullable String getSizeText() {
     return string("size_text");
   }

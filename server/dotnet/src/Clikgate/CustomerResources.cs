@@ -554,7 +554,7 @@ public sealed class Segments
     public async Task<SegmentList> ListAsync(RequestOptions? requestOptions = null, CancellationToken cancellationToken = default) =>
         new(await CallAsync(new ApiRequest("GET", "/v1/segments").With(requestOptions), cancellationToken).ConfigureAwait(false));
 
-    /// <summary>A segment. <see cref="Segment.Size"/> is null when fewer than 10 customers are in it.</summary>
+    /// <summary>A segment. <see cref="Segment.Size"/> is always the exact number of customers in it.</summary>
     /// <example><code>var segment = await clikgate.Segments.GetAsync("seg_01J…");</code></example>
     public async Task<Segment> GetAsync(string segmentId, RequestOptions? requestOptions = null, CancellationToken cancellationToken = default) =>
         new(await CallAsync(new ApiRequest("GET", PathOf(segmentId)).With(requestOptions), cancellationToken).ConfigureAwait(false));

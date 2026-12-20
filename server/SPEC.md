@@ -1909,8 +1909,8 @@ strings: `click`, `install`, `app_open`, `link_arrival`, `goal`, `payment`, `ref
 
 **`Segment`** (`object: "segment"`): `id` (`seg_…`), `name`, `description`, `kind` (`rules` or `manual`, section 35;
 `rules` when absent), `rules` (map; empty for a manual group), `ready_made` (the ready-made
-segment it started as, or null), `time_based` (rechecked every hour), `size` (customers in it now; **null when fewer
-than 10**), `size_text` (`"1,204 customers now"` or `"Fewer than 10"`), `size_updated_at`, `last_recount_at`,
+segment it started as, or null), `time_based` (rechecked every hour), `size` (customers in it now, **always the exact
+number**, 0 to 9 too), `size_text` (`"1,204 customers now"` or `"3 customers now"`), `size_updated_at`, `last_recount_at`,
 `created_at`, `updated_at`, `livemode`.
 
 **`SegmentList`** (`object: "list"`): `data` (`Segment[]`), `limit` (segments the plan allows, or null) and `used`.
@@ -1919,9 +1919,11 @@ than 10**), `size_text` (`"1,204 customers now"` or `"Fewer than 10"`), `size_up
 **`SegmentMemberPage`** (`object: "list"`): `data`, `has_more`, `next_cursor`, `total`.
 
 **`SegmentSummary`** (`object: "segment_page"`): `segment` (`Segment`), `size_history` (`[{day, size}]`, oldest first;
-`size` null under 10), `last_7_days` and `last_30_days` (`{joined, left}`; each null when 1 to 9, shown as "Fewer than 10"), `sample` (up to
-10 `{customer, customer_id}`; empty when the segment has fewer than 10), `where_used` (`{inapp_messages: [{id, name, as}], segments: [{id, name}], export_schedules: [{id,
+`size` is the exact number), `last_7_days` and `last_30_days` (`{joined, left, withheld}`; the exact numbers, and `withheld` is always empty), `sample` (up to
+10 `{customer, customer_id}`, whatever the size), `where_used` (`{inapp_messages: [{id, name, as}], segments: [{id, name}], export_schedules: [{id,
 name}], webhook_endpoints}`), `livemode`.
+
+`size`, `joined` and `left` keep their nullable types so existing code still compiles; the API sends a number.
 
 Unknown fields are kept (section 23.3).
 
@@ -2053,11 +2055,11 @@ bodies only, never in a path or a query string, and the SDKs never log them (sec
 ### 35.2 Models
 
 **`Customer`** gains `tags` (list of strings, or null). **`Segment`** gains `kind` (`rules` \| `manual`; `rules` when
-absent). **`SegmentSummary`**: `last_7_days.joined` and `.left` (and `last_30_days`) are null when 1 to 9.
+absent). **`SegmentSummary`**: `last_7_days.joined` and `.left` (and `last_30_days`) are always the exact numbers.
 
 **`GroupMembersChange`** (`object: "group_members_change"`): `changed` (added or removed now), `unchanged` (already in
-the group, or not in it), `not_found` (no customer with that ID in the Customer Trail), `size` (members now; null when
-fewer than 10), `size_text`, `livemode`.
+the group, or not in it), `not_found` (no customer with that ID in the Customer Trail), `size` (members now, always the
+exact number), `size_text`, `livemode`.
 
 **`QuestionAnswer`** (`object: "question_answer"`): `id` (`qan_…`), `message_id`, `question_id` (the question block's id
 inside the message), `option_ids` (list; empty unless a choice question), `rating` (1 to 5, or null), `text` (masked,

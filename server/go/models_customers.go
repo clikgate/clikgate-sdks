@@ -189,8 +189,8 @@ func (m CustomerDeletion) MarshalJSON() ([]byte, error) {
 }
 
 // Segment is a named group of customers defined by rules (its membership updates by itself), or a manual group
-// (Kind SegmentKindManual) your server adds people to. Size is nil when fewer than 10 customers are in it
-// (SizeText says so).
+// (Kind SegmentKindManual) your server adds people to. Size is always the exact number, 0 to 9 too
+// (SizeText says it in words).
 type Segment struct {
 	rawObject
 	Object      string `json:"object"`
@@ -294,9 +294,8 @@ func (m SegmentMemberPage) MarshalJSON() ([]byte, error) {
 	return writeModel(m.rawObject, plain(m))
 }
 
-// SegmentSummary is a segment's page: its size over time (oldest first; a size is nil under 10), who joined and
-// left in the last 7 and 30 days, up to 10 sample members (none when the segment has fewer than 10), and where it
-// is used.
+// SegmentSummary is a segment's page: its size over time (oldest first), who joined and left in the last 7
+// and 30 days, up to 10 sample members, and where it is used. Every count is the exact number.
 type SegmentSummary struct {
 	rawObject
 	Object      string           `json:"object"`
@@ -309,20 +308,20 @@ type SegmentSummary struct {
 	Livemode    bool             `json:"livemode"`
 }
 
-// SegmentSizeDay is a segment's size on one day (Size nil when under 10).
+// SegmentSizeDay is a segment's size on one day (always the exact number).
 type SegmentSizeDay struct {
 	Day  string `json:"day"`
 	Size *int64 `json:"size"`
 }
 
-// SegmentMovement counts the customers who joined and left a segment. A count of 1 to 9 is not shown: it reads
-// as 0 with JoinedFewerThan10 (or LeftFewerThan10) set, shown as "Fewer than 10".
+// SegmentMovement counts the customers who joined and left a segment. The API always sends the exact
+// numbers, so JoinedFewerThan10 and LeftFewerThan10 are false; they stay so existing code compiles.
 type SegmentMovement struct {
 	Joined int64 `json:"joined"`
 	Left   int64 `json:"left"`
-	// JoinedFewerThan10 is true when 1 to 9 joined (the API sends null).
+	// JoinedFewerThan10 is true only when the API sends null for Joined, which it no longer does.
 	JoinedFewerThan10 bool `json:"-"`
-	// LeftFewerThan10 is true when 1 to 9 left (the API sends null).
+	// LeftFewerThan10 is true only when the API sends null for Left, which it no longer does.
 	LeftFewerThan10 bool `json:"-"`
 }
 

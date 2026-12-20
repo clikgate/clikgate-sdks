@@ -1,8 +1,8 @@
 package clikgate
 
 // The models of the Customer Trail's tags and manual groups, and of question answers (SPEC 35.2). Each keeps the JSON the
-// API sent (RawJSON), and json.Marshal gives it back. A count of 1 to 9 people is never shown: it is nil
-// ("Fewer than 10").
+// API sent (RawJSON), and json.Marshal gives it back. A count of 1 to 9 people with a tag or
+// behind an answer is never shown: it is nil ("Fewer than 10"). A group's size is always the exact number.
 
 // GroupMembersChange is the result of Segments.AddMembers and RemoveMembers.
 type GroupMembersChange struct {
@@ -14,7 +14,7 @@ type GroupMembersChange struct {
 	Unchanged int64 `json:"unchanged"`
 	// NotFound is how many IDs have no customer in the Customer Trail.
 	NotFound int64 `json:"not_found"`
-	// Size is the members now; nil when fewer than 10.
+	// Size is the members now: always the exact number.
 	Size     *int64 `json:"size"`
 	SizeText string `json:"size_text"`
 	Livemode bool   `json:"livemode"`

@@ -751,9 +751,9 @@ class Segment(TypedDict, total=False):
     ready_made: Optional[str]
     #: Rules that change with time alone; rechecked every hour.
     time_based: bool
-    #: Customers in it now; ``None`` when fewer than 10.
+    #: Customers in it now: always the exact number.
     size: Optional[int]
-    #: ``"1,204 customers now"`` or ``"Fewer than 10"``.
+    #: ``"1,204 customers now"`` or ``"3 customers now"``.
     size_text: str
     size_updated_at: Optional[str]
     last_recount_at: Optional[str]
@@ -795,14 +795,14 @@ class SegmentMemberPage(TypedDict, total=False):
 
 class SizePoint(TypedDict, total=False):
     day: str
-    #: ``None`` under 10.
+    #: Members that night: always the exact number.
     size: Optional[int]
 
 
 class MovementCounts(TypedDict, total=False):
-    #: ``None`` when 1 to 9 ("Fewer than 10").
+    #: Always the exact number.
     joined: Optional[int]
-    #: ``None`` when 1 to 9 ("Fewer than 10").
+    #: Always the exact number.
     left: Optional[int]
 
 
@@ -858,7 +858,7 @@ class GroupMembersChange(TypedDict, total=False):
     unchanged: int
     #: No customer with that ID in the Customer Trail.
     not_found: int
-    #: Members now; ``None`` when fewer than 10.
+    #: Members now: always the exact number.
     size: Optional[int]
     size_text: str
     livemode: bool

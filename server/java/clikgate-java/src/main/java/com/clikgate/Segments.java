@@ -50,7 +50,7 @@ public final class Segments {
   }
 
   /**
-   * A segment by ID. {@code getSize()} is null when fewer than 10 customers are in it.
+   * A segment by ID. {@code getSize()} is always the exact number of customers in it.
    *
    * <pre>{@code
    * Segment segment = clikgate.segments().get("seg_01J…");

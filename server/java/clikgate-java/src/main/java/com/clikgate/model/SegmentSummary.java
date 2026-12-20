@@ -14,22 +14,22 @@ public final class SegmentSummary extends WireObject {
     return object("segment", Segment::new);
   }
 
-  /** One point per day ({@code day}, {@code size}; size null under 10), oldest first. */
+  /** One point per day ({@code day}, {@code size}), oldest first; the size is the exact number. */
   public List<@Nullable Object> getSizeHistory() {
     return list("size_history");
   }
 
-  /** {@code joined} and {@code left} in the last 7 days; each null when 1 to 9 ("Fewer than 10"). */
+  /** {@code joined} and {@code left} in the last 7 days: always the exact numbers. */
   public Map<String, @Nullable Object> getLast7Days() {
     return mapOrEmpty("last_7_days");
   }
 
-  /** {@code joined} and {@code left} in the last 30 days; each null when 1 to 9. */
+  /** {@code joined} and {@code left} in the last 30 days: always the exact numbers. */
   public Map<String, @Nullable Object> getLast30Days() {
     return mapOrEmpty("last_30_days");
   }
 
-  /** Up to 10 members ({@code customer}, {@code customer_id}), newest first; empty when fewer than 10. */
+  /** Up to 10 members ({@code customer}, {@code customer_id}), newest first. */
   public List<@Nullable Object> getSample() {
     return list("sample");
   }

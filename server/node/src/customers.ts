@@ -338,7 +338,7 @@ export class Segments {
   }
 
   /**
-   * Fetch a segment. `size` is `null` when fewer than 10 customers are in it (`size_text` says so).
+   * Fetch a segment. `size` is always the exact number of customers in it (`size_text` says it in words).
    *
    * @example
    * const segment = await clikgate.segments.get('seg_01J…');

@@ -3857,10 +3857,10 @@ const segmentWire = (over = {}) => ({
 const memberWire = (n) => ({ object: 'segment_member', customer: `ctm_${n}`, customer_id: `CUS-${n}`, joined_at: '2026-10-25T09:00:00Z', livemode: false });
 const summaryWire = {
   object: 'segment_page',
-  segment: segmentWire({ size: null, size_text: 'Fewer than 10' }),
-  size_history: [{ day: '2026-10-24', size: null }, { day: '2026-10-25', size: 12 }],
-  last_7_days: { joined: 14, left: 2 },
-  last_30_days: { joined: 40, left: 9 },
+  segment: segmentWire({ size: 3, size_text: '3 customers now' }),
+  size_history: [{ day: '2026-10-24', size: 3 }, { day: '2026-10-25', size: 12 }],
+  last_7_days: { joined: 14, left: 2, withheld: [] },
+  last_30_days: { joined: 40, left: 0, withheld: [] },
   sample: [{ customer: CTM, customer_id: CUSTOMER_ID }],
   where_used: { inapp_messages: [{ id: 'iam_01JCK8Z9V7Q4M2N6P8R0S2T4IM', name: 'Come back offer', as: 'audience' }], segments: [], export_schedules: [], webhook_endpoints: 1 },
   livemode: false,
@@ -4043,8 +4043,8 @@ add('customers_segments', 'Customer Trail and segments: look up, list, timeline,
   {
     id: 'segments.list',
     description: 'segments.list returns every segment with the plan limit and how many are used',
-    responses: [ok({ object: 'list', data: [segmentWire(), segmentWire({ id: SEG2, name: 'Came through referrals', ready_made: 'came_through_referrals', time_based: false, size: null, size_text: 'Fewer than 10' })], limit: 20, used: 1 })],
-    steps: [{ call: 'segments.list', args: {}, expect: { result: { object: 'list', limit: 20, used: 1, data: [{ id: SEG, size: 1204 }, { id: SEG2, size: null, size_text: 'Fewer than 10', ready_made: 'came_through_referrals' }] } } }],
+    responses: [ok({ object: 'list', data: [segmentWire(), segmentWire({ id: SEG2, name: 'Came through referrals', ready_made: 'came_through_referrals', time_based: false, size: 0, size_text: '0 customers now' })], limit: 20, used: 1 })],
+    steps: [{ call: 'segments.list', args: {}, expect: { result: { object: 'list', limit: 20, used: 1, data: [{ id: SEG, size: 1204 }, { id: SEG2, size: 0, size_text: '0 customers now', ready_made: 'came_through_referrals' }] } } }],
     expect: { requests: [{ method: 'GET', path: '/v1/segments', query: {}, no_body: true }] },
   },
   {
@@ -4163,7 +4163,7 @@ add('customers_segments', 'Customer Trail and segments: look up, list, timeline,
       {
         call: 'segments.summary',
         args: { id: SEG },
-        expect: { result: { object: 'segment_page', segment: { id: SEG, size: null, size_text: 'Fewer than 10' }, size_history: [{ size: null }, { size: 12 }], last_7_days: { joined: 14, left: 2 }, sample: [{ customer: CTM, customer_id: CUSTOMER_ID }], where_used: { webhook_endpoints: 1, inapp_messages: [{ as: 'audience' }] } } },
+        expect: { result: { object: 'segment_page', segment: { id: SEG, size: 3, size_text: '3 customers now' }, size_history: [{ size: 3 }, { size: 12 }], last_7_days: { joined: 14, left: 2 }, last_30_days: { joined: 40, left: 0 }, sample: [{ customer: CTM, customer_id: CUSTOMER_ID }], where_used: { webhook_endpoints: 1, inapp_messages: [{ as: 'audience' }] } } },
       },
     ],
     expect: { requests: [{ method: 'GET', path: `/v1/segments/${SEG}/summary`, query: {}, no_body: true }] },
@@ -4176,7 +4176,7 @@ const IAM = 'iam_01JCK8Z9V7Q4M2N6P8R0S2T4QM';
 const CUSTOMERS_CSV = 'customer_id,status,first_channel\r\nCUS-1042,repeat,instagram\r\nCUS-1043,new,"whatsapp, direct"\r\n';
 const ANSWERS_CSV = 'answered_at,question_id,option_ids,rating,text,customer_id\r\n2026-10-25T09:00:00Z,q_size,opt_m,,,CUS-1042\r\n';
 const csv = (text) => ({ status: 200, headers: { 'x-request-id': 'req_ok', 'content-type': 'text/csv; charset=utf-8', 'content-disposition': 'attachment; filename="export.csv"' }, body_text: text });
-const changeWire = (over = {}) => ({ object: 'group_members_change', changed: 2, unchanged: 1, not_found: 1, size: null, size_text: 'Fewer than 10', livemode: false, ...over });
+const changeWire = (over = {}) => ({ object: 'group_members_change', changed: 2, unchanged: 1, not_found: 1, size: 3, size_text: '3 customers now', livemode: false, ...over });
 const answerWire = (n, over = {}) => ({
   object: 'question_answer',
   id: `qan_${n}`,
@@ -4357,8 +4357,8 @@ add('tags_groups_answers', 'Customer tags, CSV exports, manual groups and questi
   {
     id: 'segments.create.manual',
     description: 'segments.create with kind manual sends the kind and no rules; 201 returns the manual group',
-    responses: [ok(segmentWire({ id: GROUP, name: 'Beta testers', description: null, kind: 'manual', rules: {}, time_based: false, size: null, size_text: 'Fewer than 10' }), 201)],
-    steps: [{ call: 'segments.create', args: { name: 'Beta testers', kind: 'manual' }, expect: { result: { object: 'segment', id: GROUP, kind: 'manual', rules: {} } } }],
+    responses: [ok(segmentWire({ id: GROUP, name: 'Beta testers', description: null, kind: 'manual', rules: {}, time_based: false, size: 0, size_text: '0 customers now' }), 201)],
+    steps: [{ call: 'segments.create', args: { name: 'Beta testers', kind: 'manual' }, expect: { result: { object: 'segment', id: GROUP, kind: 'manual', rules: {}, size: 0, size_text: '0 customers now' } } }],
     expect: { requests: [{ method: 'POST', path: '/v1/segments', query: {}, json: { name: 'Beta testers', kind: 'manual' } }] },
   },
   {
@@ -4380,7 +4380,7 @@ add('tags_groups_answers', 'Customer tags, CSV exports, manual groups and questi
     id: 'segments.add_members',
     description: 'segments.add_members posts the customer IDs to the group and returns the counts; the IDs are never logged',
     responses: [ok(changeWire())],
-    steps: [{ call: 'segments.add_members', args: { id: GROUP, customer_ids: [CUSTOMER_ID, 'CUS-1043', 'CUS-1044', 'CUS-404'] }, expect: { result: { object: 'group_members_change', changed: 2, unchanged: 1, not_found: 1, size: null, size_text: 'Fewer than 10' } } }],
+    steps: [{ call: 'segments.add_members', args: { id: GROUP, customer_ids: [CUSTOMER_ID, 'CUS-1043', 'CUS-1044', 'CUS-404'] }, expect: { result: { object: 'group_members_change', changed: 2, unchanged: 1, not_found: 1, size: 3, size_text: '3 customers now' } } }],
     expect: { requests: [{ method: 'POST', path: `/v1/segments/${GROUP}/members`, query: {}, json: { customer_ids: [CUSTOMER_ID, 'CUS-1043', 'CUS-1044', 'CUS-404'] } }], logs_exclude: [CUSTOMER_ID, 'CUS-1043'] },
   },
   {
