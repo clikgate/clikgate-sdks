@@ -30087,7 +30087,7 @@
           "Analytics"
         ],
         "summary": "Uninstalls",
-        "description": "Uninstall data for the installs whose first open is in the period (organisation timezone): uninstalls detected, day 1, 7 and 30 uninstall rates over checked installs (push token, not opted out), Real installs (installs at least 7 days old minus 7-day uninstalls), time to uninstall (median and buckets), the share of uninstalled installs that never reached the goal (default: the end goal), reinstalls and cost per real install (spend Clikgate has; media source, campaign and ad creative only). Values a cohort hasn't reached are `null` (\"\u2014\"), never estimated. `group_by` splits by media source, campaign, ad creative (`{network}:{ad id}`), referral programme, referrer, partner, creator, link, country, platform, app version or app; `interval` by install day, week or month. Uninstalls are found by a daily check, so times are accurate to about one day. Needs `uninstall_tracking` (Pro and Enterprise, or Growth with the Uninstall tracking add-on).",
+        "description": "Uninstall data for the installs whose first open is in the period (organisation timezone): uninstalls detected, day 1, 7 and 30 uninstall rates over checked installs (a push token, or a check your own server answered; not opted out), Real installs (installs at least 7 days old minus 7-day uninstalls), time to uninstall (median and buckets), the share of uninstalled installs that never reached the goal (default: the end goal) or never made a confirmed payment before the uninstall, reinstalls and cost per real install (spend Clikgate has; media source, campaign and ad creative only). Values a cohort hasn't reached are `null` (\"\u2014\"), never estimated. `group_by` splits by `source_group` (seven groups that cover every install once), media source, campaign, ad creative (`{network}:{ad id}`), referral programme, referrer, partner, creator, link, country, platform, app version or app; `interval` by install day, week or month. Uninstalls are found by a daily check, so times are accurate to about one day. Needs `uninstall_tracking` (Pro and Enterprise, or Growth with the Uninstall tracking add-on).",
         "operationId": "Uninstalls_v1_analytics_uninstalls_get",
         "security": [
           {
@@ -30607,7 +30607,7 @@
           "Analytics"
         ],
         "summary": "Cohort Revenue",
-        "description": "Install cohorts (by day or week, organisation timezone) with installs, ad spend whose spend date is the install date (media source, campaign and ad creative only), confirmed revenue by day 0, 7, 14 and 30 after install (cumulative; confirmed payments only, refunds counted on the day they happened), ROAS at each day, revenue per install and paying users, plus the cumulative revenue curve (days 0-30). Days a cohort hasn't reached are `null` (\"\u2014\"), never estimated. `group_by`: none, media_source, campaign, ad, channel, referral_program, country or platform. Needs `retention_reports` (Growth and up).",
+        "description": "Install cohorts (by day or week, organisation timezone) with installs, ad spend whose spend date is the install date (source group, media source, campaign and ad creative only), confirmed revenue by day 0, 7, 14, 30, 60, 90 and 180 after install (cumulative; confirmed payments only, refunds counted on the day they happened), ROAS at each day, revenue per install, per paying user and paying users, plus the cumulative revenue curve (days 0-30). Days a cohort hasn't reached are `null` (\"\u2014\"), never estimated. `group_by`: none, source_group, media_source, campaign, ad, channel, referral_program, country or platform. `existing_users=exclude` leaves out people who already used the app before it was tracked, as the retention report does. Needs `retention_reports` (Growth and up).",
         "operationId": "Cohort_Revenue_v1_analytics_cohort_revenue_get",
         "security": [
           {
@@ -30740,6 +30740,28 @@
               ],
               "title": "Country"
             }
+          },
+          {
+            "name": "existing_users",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "include",
+                    "exclude"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Existing users now tracked: in the cohorts (default) or left out (default with `group_by=source_group`)",
+              "title": "Existing Users"
+            },
+            "description": "Existing users now tracked: in the cohorts (default) or left out (default with `group_by=source_group`)"
           }
         ],
         "responses": {
@@ -31350,6 +31372,834 @@
             "HTTPBearer": []
           }
         ],
+        "x-clikgate-auth": "api_key",
+        "x-audience": "public",
+        "x-clikgate-scopes": {
+          "all_of": [
+            "analytics:read"
+          ]
+        }
+      }
+    },
+    "/v1/analytics/paying-retention": {
+      "get": {
+        "tags": [
+          "Analytics"
+        ],
+        "summary": "Paying Retention",
+        "description": "For each join month (calendar month of the first open, organisation timezone), the share of its installs that made a confirmed payment in month 1 to 6 after it. New installs and reinstalls only. A month that hasn't ended is `null`, never 0. Groups and totals are weighted over the join months that reached each month. Needs `retention_reports` (Growth and up).",
+        "operationId": "Paying_Retention_v1_analytics_paying_retention_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "from",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "First join month (any day of it); default seven months before `to`",
+              "title": "From"
+            },
+            "description": "First join month (any day of it); default seven months before `to`"
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Last day, inclusive; default today",
+              "title": "To"
+            },
+            "description": "Last day, inclusive; default today"
+          },
+          {
+            "name": "group_by",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 20
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "none, source_group, media_source, campaign, platform or country",
+              "title": "Group By"
+            },
+            "description": "none, source_group, media_source, campaign, platform or country"
+          },
+          {
+            "name": "app_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 40
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "One app only",
+              "title": "App Id"
+            },
+            "description": "One app only"
+          },
+          {
+            "name": "campaign_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 40
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "One campaign only",
+              "title": "Campaign Id"
+            },
+            "description": "One campaign only"
+          },
+          {
+            "name": "country",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "minLength": 2,
+                  "maxLength": 2
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "ISO country code",
+              "title": "Country"
+            },
+            "description": "ISO country code"
+          },
+          {
+            "name": "platform",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 10
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "`android` or `ios`",
+              "title": "Platform"
+            },
+            "description": "`android` or `ios`"
+          },
+          {
+            "name": "media_source",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 30
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "One media source only (`acquired_via`, or `organic`)",
+              "title": "Media Source"
+            },
+            "description": "One media source only (`acquired_via`, or `organic`)"
+          },
+          {
+            "name": "source_group",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 30
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "One source group only: `paid_ads`, `campaign_links`, `referral_programme`, `partners_agents`, `app_store_ads`, `other_links` or `no_tracked_source`",
+              "title": "Source Group"
+            },
+            "description": "One source group only: `paid_ads`, `campaign_links`, `referral_programme`, `partners_agents`, `app_store_ads`, `other_links` or `no_tracked_source`"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PayingRetentionResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation error (also `reserved_domain`, `invalid_url`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request (invalid parameters, mode mismatch, ...)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, invalid or expired credentials",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Missing scope, role, feature or plan (e.g. `insufficient_scope`, `feature_disabled`, `plan_upgrade_required` with `required_plan`, `plan_limit_reached`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Resource not found (or not visible to the caller)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict (duplicate, state conflict, idempotency key reuse; `slug_conflict`, `domain_in_use`, `domain_has_links`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limited (see `Retry-After`); `usage_limit_reached` when a plan meter is used up",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "x-clikgate-auth": "api_key",
+        "x-audience": "public",
+        "x-clikgate-scopes": {
+          "all_of": [
+            "analytics:read"
+          ]
+        }
+      }
+    },
+    "/v1/analytics/revenue-so-far": {
+      "get": {
+        "tags": [
+          "Analytics"
+        ],
+        "summary": "Revenue So Far",
+        "description": "Cumulative confirmed revenue (less refunds) by day 0, 7, 14, 30, 60, 90 and 180 since install, per install and per paying user, with ad spend and how much came back for every 1 spent where spend exists (source group, media source, campaign). Each day covers the install days that reached it; a day none has reached is `null`, never estimated. New installs and reinstalls only. Needs `retention_reports` (Growth and up).",
+        "operationId": "Revenue_So_Far_v1_analytics_revenue_so_far_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "from",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "First day; default 30 days ago",
+              "title": "From"
+            },
+            "description": "First day; default 30 days ago"
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Last day, inclusive; default today",
+              "title": "To"
+            },
+            "description": "Last day, inclusive; default today"
+          },
+          {
+            "name": "group_by",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 20
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "none, source_group, media_source, campaign, platform or country",
+              "title": "Group By"
+            },
+            "description": "none, source_group, media_source, campaign, platform or country"
+          },
+          {
+            "name": "app_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 40
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "One app only",
+              "title": "App Id"
+            },
+            "description": "One app only"
+          },
+          {
+            "name": "campaign_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 40
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "One campaign only",
+              "title": "Campaign Id"
+            },
+            "description": "One campaign only"
+          },
+          {
+            "name": "country",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "minLength": 2,
+                  "maxLength": 2
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "ISO country code",
+              "title": "Country"
+            },
+            "description": "ISO country code"
+          },
+          {
+            "name": "platform",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 10
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "`android` or `ios`",
+              "title": "Platform"
+            },
+            "description": "`android` or `ios`"
+          },
+          {
+            "name": "media_source",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 30
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "One media source only (`acquired_via`, or `organic`)",
+              "title": "Media Source"
+            },
+            "description": "One media source only (`acquired_via`, or `organic`)"
+          },
+          {
+            "name": "source_group",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 30
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "One source group only: `paid_ads`, `campaign_links`, `referral_programme`, `partners_agents`, `app_store_ads`, `other_links` or `no_tracked_source`",
+              "title": "Source Group"
+            },
+            "description": "One source group only: `paid_ads`, `campaign_links`, `referral_programme`, `partners_agents`, `app_store_ads`, `other_links` or `no_tracked_source`"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RevenueSoFarResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation error (also `reserved_domain`, `invalid_url`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request (invalid parameters, mode mismatch, ...)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, invalid or expired credentials",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Missing scope, role, feature or plan (e.g. `insufficient_scope`, `feature_disabled`, `plan_upgrade_required` with `required_plan`, `plan_limit_reached`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Resource not found (or not visible to the caller)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict (duplicate, state conflict, idempotency key reuse; `slug_conflict`, `domain_in_use`, `domain_has_links`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limited (see `Retry-After`); `usage_limit_reached` when a plan meter is used up",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "x-clikgate-auth": "api_key",
+        "x-audience": "public",
+        "x-clikgate-scopes": {
+          "all_of": [
+            "analytics:read"
+          ]
+        }
+      }
+    },
+    "/v1/analytics/compare-sources": {
+      "get": {
+        "tags": [
+          "Analytics"
+        ],
+        "summary": "Compare Sources",
+        "description": "Two to four sources or campaigns side by side: for each, retention by day 1 to 30 and `Revenue So Far` for the same installs. `group_by` says what `keys` are: `source_group`, `media_source` or `campaign`. Days not reached are `null`. Needs `retention_reports` (Growth and up).",
+        "operationId": "Compare_Sources_v1_analytics_compare_sources_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "keys",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "maxLength": 200,
+              "description": "Two to four source groups, media sources or campaign ids, comma-separated",
+              "title": "Keys"
+            },
+            "description": "Two to four source groups, media sources or campaign ids, comma-separated"
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "First day; default 30 days ago",
+              "title": "From"
+            },
+            "description": "First day; default 30 days ago"
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Last day, inclusive; default today",
+              "title": "To"
+            },
+            "description": "Last day, inclusive; default today"
+          },
+          {
+            "name": "group_by",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 20
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "source_group (default), media_source or campaign",
+              "title": "Group By"
+            },
+            "description": "source_group (default), media_source or campaign"
+          },
+          {
+            "name": "mode",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/RetentionMode",
+              "default": "classic"
+            }
+          },
+          {
+            "name": "app_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 40
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "One app only",
+              "title": "App Id"
+            },
+            "description": "One app only"
+          },
+          {
+            "name": "country",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "minLength": 2,
+                  "maxLength": 2
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "ISO country code",
+              "title": "Country"
+            },
+            "description": "ISO country code"
+          },
+          {
+            "name": "platform",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 10
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "`android` or `ios`",
+              "title": "Platform"
+            },
+            "description": "`android` or `ios`"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CompareSourcesResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation error (also `reserved_domain`, `invalid_url`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request (invalid parameters, mode mismatch, ...)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, invalid or expired credentials",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Missing scope, role, feature or plan (e.g. `insufficient_scope`, `feature_disabled`, `plan_upgrade_required` with `required_plan`, `plan_limit_reached`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Resource not found (or not visible to the caller)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict (duplicate, state conflict, idempotency key reuse; `slug_conflict`, `domain_in_use`, `domain_has_links`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limited (see `Retry-After`); `usage_limit_reached` when a plan meter is used up",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
         "x-clikgate-auth": "api_key",
         "x-audience": "public",
         "x-clikgate-scopes": {
@@ -71970,7 +72820,7 @@
           "Analytics"
         ],
         "summary": "Retention",
-        "description": "Retention of install cohorts: the share of a cohort's installs that opened the app on day N (week N) after install (`classic`), or on day N or later up to day 30 / week 8 (`rolling`). Day 0 is the install day in the organisation's timezone. Cells a cohort hasn't reached yet are `null`, never 0. `group_by` splits by media source, campaign, creator, partner, platform or country. Growth and up (`retention_reports`).",
+        "description": "Retention of install cohorts: the share of a cohort's installs that opened the app on day N (week N) after install (`classic`), or on day N or later up to day 30 / week 8 (`rolling`). Day 0 is the install day in the organisation's timezone. Cells a cohort hasn't reached yet are `null`, never 0. `group_by` splits by source group (seven groups that cover every install once), media source, campaign, creator, partner, platform or country. `uninstalls=true` adds the share of the same cohorts' checked installs found uninstalled by each day (needs `uninstall_tracking`). Growth and up (`retention_reports`).",
         "operationId": "Retention_v1_analytics_retention_get",
         "security": [
           {
@@ -72100,6 +72950,75 @@
               "title": "Country"
             },
             "description": "Installs from this country only (ISO code)"
+          },
+          {
+            "name": "platform",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 10
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "`android` or `ios` installs only",
+              "title": "Platform"
+            },
+            "description": "`android` or `ios` installs only"
+          },
+          {
+            "name": "media_source",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 30
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "One media source only (an `acquired_via` value, or `organic`)",
+              "title": "Media Source"
+            },
+            "description": "One media source only (an `acquired_via` value, or `organic`)"
+          },
+          {
+            "name": "source_group",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 30
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "One source group only: `paid_ads`, `campaign_links`, `referral_programme`, `partners_agents`, `app_store_ads`, `other_links` or `no_tracked_source`",
+              "title": "Source Group"
+            },
+            "description": "One source group only: `paid_ads`, `campaign_links`, `referral_programme`, `partners_agents`, `app_store_ads`, `other_links` or `no_tracked_source`"
+          },
+          {
+            "name": "uninstalls",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "description": "Adds the uninstall line of the same cohorts (needs `uninstall_tracking`)",
+              "default": false,
+              "title": "Uninstalls"
+            },
+            "description": "Adds the uninstall line of the same cohorts (needs `uninstall_tracking`)"
           }
         ],
         "responses": {
@@ -137430,7 +138349,8 @@
           "inapp_message",
           "app_language",
           "customer_status",
-          "segment"
+          "segment",
+          "source_group"
         ],
         "title": "Breakdown",
         "description": "How a panel's measure is broken down (each metric allows a subset)."
@@ -140859,6 +141779,306 @@
             ],
             "title": "Roas D30"
           },
+          "revenue_d60_minor": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Revenue D60 Minor"
+          },
+          "revenue_d90_minor": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Revenue D90 Minor"
+          },
+          "revenue_d180_minor": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Revenue D180 Minor"
+          },
+          "roas_d60": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Roas D60"
+          },
+          "roas_d90": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Roas D90"
+          },
+          "roas_d180": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Roas D180"
+          },
+          "paying_users_d0": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Paying Users D0",
+            "description": "Installs with a confirmed payment by day 0"
+          },
+          "paying_users_d7": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Paying Users D7"
+          },
+          "paying_users_d14": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Paying Users D14"
+          },
+          "paying_users_d30": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Paying Users D30"
+          },
+          "paying_users_d60": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Paying Users D60"
+          },
+          "paying_users_d90": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Paying Users D90"
+          },
+          "paying_users_d180": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Paying Users D180"
+          },
+          "revenue_per_install_d0_minor": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Revenue Per Install D0 Minor",
+            "description": "Confirmed revenue by day 0 \u00f7 installs"
+          },
+          "revenue_per_install_d7_minor": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Revenue Per Install D7 Minor"
+          },
+          "revenue_per_install_d14_minor": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Revenue Per Install D14 Minor"
+          },
+          "revenue_per_install_d30_minor": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Revenue Per Install D30 Minor"
+          },
+          "revenue_per_install_d60_minor": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Revenue Per Install D60 Minor"
+          },
+          "revenue_per_install_d90_minor": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Revenue Per Install D90 Minor"
+          },
+          "revenue_per_install_d180_minor": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Revenue Per Install D180 Minor"
+          },
+          "revenue_per_paying_user_d0_minor": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Revenue Per Paying User D0 Minor",
+            "description": "Confirmed revenue by day 0 \u00f7 `paying_users_d0`"
+          },
+          "revenue_per_paying_user_d7_minor": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Revenue Per Paying User D7 Minor"
+          },
+          "revenue_per_paying_user_d14_minor": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Revenue Per Paying User D14 Minor"
+          },
+          "revenue_per_paying_user_d30_minor": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Revenue Per Paying User D30 Minor"
+          },
+          "revenue_per_paying_user_d60_minor": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Revenue Per Paying User D60 Minor"
+          },
+          "revenue_per_paying_user_d90_minor": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Revenue Per Paying User D90 Minor"
+          },
+          "revenue_per_paying_user_d180_minor": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Revenue Per Paying User D180 Minor"
+          },
           "revenue_to_date_minor": {
             "type": "integer",
             "title": "Revenue To Date Minor",
@@ -140970,6 +142190,20 @@
             "type": "array",
             "title": "Days",
             "description": "The days since install shown (0, 7, 14, 30)"
+          },
+          "longer_days": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "title": "Longer Days",
+            "description": "Further days with the same measures (60, 90, 180)"
+          },
+          "existing_users": {
+            "type": "string",
+            "title": "Existing Users",
+            "description": "Whether existing users now tracked are in the cohorts",
+            "default": "include"
           },
           "refund_note": {
             "type": "string",
@@ -141119,6 +142353,306 @@
               }
             ],
             "title": "Roas D30"
+          },
+          "revenue_d60_minor": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Revenue D60 Minor"
+          },
+          "revenue_d90_minor": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Revenue D90 Minor"
+          },
+          "revenue_d180_minor": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Revenue D180 Minor"
+          },
+          "roas_d60": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Roas D60"
+          },
+          "roas_d90": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Roas D90"
+          },
+          "roas_d180": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Roas D180"
+          },
+          "paying_users_d0": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Paying Users D0",
+            "description": "Installs with a confirmed payment by day 0"
+          },
+          "paying_users_d7": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Paying Users D7"
+          },
+          "paying_users_d14": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Paying Users D14"
+          },
+          "paying_users_d30": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Paying Users D30"
+          },
+          "paying_users_d60": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Paying Users D60"
+          },
+          "paying_users_d90": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Paying Users D90"
+          },
+          "paying_users_d180": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Paying Users D180"
+          },
+          "revenue_per_install_d0_minor": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Revenue Per Install D0 Minor",
+            "description": "Confirmed revenue by day 0 \u00f7 installs"
+          },
+          "revenue_per_install_d7_minor": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Revenue Per Install D7 Minor"
+          },
+          "revenue_per_install_d14_minor": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Revenue Per Install D14 Minor"
+          },
+          "revenue_per_install_d30_minor": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Revenue Per Install D30 Minor"
+          },
+          "revenue_per_install_d60_minor": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Revenue Per Install D60 Minor"
+          },
+          "revenue_per_install_d90_minor": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Revenue Per Install D90 Minor"
+          },
+          "revenue_per_install_d180_minor": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Revenue Per Install D180 Minor"
+          },
+          "revenue_per_paying_user_d0_minor": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Revenue Per Paying User D0 Minor",
+            "description": "Confirmed revenue by day 0 \u00f7 `paying_users_d0`"
+          },
+          "revenue_per_paying_user_d7_minor": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Revenue Per Paying User D7 Minor"
+          },
+          "revenue_per_paying_user_d14_minor": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Revenue Per Paying User D14 Minor"
+          },
+          "revenue_per_paying_user_d30_minor": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Revenue Per Paying User D30 Minor"
+          },
+          "revenue_per_paying_user_d60_minor": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Revenue Per Paying User D60 Minor"
+          },
+          "revenue_per_paying_user_d90_minor": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Revenue Per Paying User D90 Minor"
+          },
+          "revenue_per_paying_user_d180_minor": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Revenue Per Paying User D180 Minor"
           },
           "revenue_to_date_minor": {
             "type": "integer",
@@ -141285,6 +142819,137 @@
         "additionalProperties": false,
         "type": "object",
         "title": "CommitSpendImportSchema"
+      },
+      "CompareSourcesResponse": {
+        "properties": {
+          "object": {
+            "type": "string",
+            "const": "source_comparison",
+            "title": "Object",
+            "default": "source_comparison"
+          },
+          "from": {
+            "type": "string",
+            "format": "date",
+            "title": "From"
+          },
+          "to": {
+            "type": "string",
+            "format": "date",
+            "title": "To"
+          },
+          "timezone": {
+            "type": "string",
+            "title": "Timezone"
+          },
+          "group_by": {
+            "type": "string",
+            "title": "Group By"
+          },
+          "mode": {
+            "type": "string",
+            "title": "Mode"
+          },
+          "currency": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Currency"
+          },
+          "refund_note": {
+            "type": "string",
+            "title": "Refund Note"
+          },
+          "retention_days": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "title": "Retention Days",
+            "description": "[1..30]"
+          },
+          "sources": {
+            "items": {
+              "$ref": "#/components/schemas/ComparedSource"
+            },
+            "type": "array",
+            "title": "Sources",
+            "description": "In the order asked for"
+          },
+          "livemode": {
+            "type": "boolean",
+            "title": "Livemode",
+            "description": "true for live-environment data, false for test mode."
+          }
+        },
+        "type": "object",
+        "required": [
+          "from",
+          "to",
+          "timezone",
+          "group_by",
+          "mode",
+          "currency",
+          "refund_note",
+          "retention_days",
+          "sources",
+          "livemode"
+        ],
+        "title": "CompareSourcesResponse"
+      },
+      "ComparedSource": {
+        "properties": {
+          "key": {
+            "type": "string",
+            "title": "Key"
+          },
+          "label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Label"
+          },
+          "installs": {
+            "type": "integer",
+            "title": "Installs"
+          },
+          "retention": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "type": "array",
+            "title": "Retention",
+            "description": "Share of installs that opened the app, by day 1-30 (null where not reached)"
+          },
+          "revenue": {
+            "$ref": "#/components/schemas/RevenueNumbers"
+          }
+        },
+        "type": "object",
+        "required": [
+          "key",
+          "installs",
+          "retention",
+          "revenue"
+        ],
+        "title": "ComparedSource"
       },
       "ComparisonResponse": {
         "properties": {
@@ -176417,6 +178082,267 @@
         "title": "PaybackResult",
         "description": "The payback answer: `on_first_order`, `days` (with `days`), `not_within_180_days`,\n`not_within_90_days` (90-day curve), `not_enough_history`, `margin_not_set`, or `no_spend` (no spend in the\ncohort's window: there is no cost to pay back)."
       },
+      "PayingJoinMonth": {
+        "properties": {
+          "month": {
+            "type": "string",
+            "format": "date",
+            "title": "Month",
+            "description": "First day of the join month (organisation timezone)"
+          },
+          "installs": {
+            "type": "integer",
+            "title": "Installs"
+          },
+          "paying_users": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "type": "array",
+            "title": "Paying Users",
+            "description": "Installs with a confirmed payment in month 1..6 after joining; null where the month hasn't ended"
+          },
+          "share": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "type": "array",
+            "title": "Share",
+            "description": "`paying_users` \u00f7 `installs` (0-1, 4 dp)"
+          }
+        },
+        "type": "object",
+        "required": [
+          "month",
+          "installs",
+          "paying_users",
+          "share"
+        ],
+        "title": "PayingJoinMonth"
+      },
+      "PayingRetentionGroup": {
+        "properties": {
+          "installs": {
+            "type": "integer",
+            "title": "Installs"
+          },
+          "installs_counted": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "title": "Installs Counted",
+            "description": "Installs of the join months that reached each month: what `share` divides by"
+          },
+          "paying_users": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "type": "array",
+            "title": "Paying Users"
+          },
+          "share": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "type": "array",
+            "title": "Share"
+          },
+          "join_months": {
+            "items": {
+              "$ref": "#/components/schemas/PayingJoinMonth"
+            },
+            "type": "array",
+            "title": "Join Months",
+            "description": "Every join month of the period, without gaps"
+          },
+          "key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Key"
+          },
+          "label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Label"
+          }
+        },
+        "type": "object",
+        "required": [
+          "installs",
+          "installs_counted",
+          "paying_users",
+          "share",
+          "join_months",
+          "key"
+        ],
+        "title": "PayingRetentionGroup"
+      },
+      "PayingRetentionNumbers": {
+        "properties": {
+          "installs": {
+            "type": "integer",
+            "title": "Installs"
+          },
+          "installs_counted": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "title": "Installs Counted",
+            "description": "Installs of the join months that reached each month: what `share` divides by"
+          },
+          "paying_users": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "type": "array",
+            "title": "Paying Users"
+          },
+          "share": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "type": "array",
+            "title": "Share"
+          },
+          "join_months": {
+            "items": {
+              "$ref": "#/components/schemas/PayingJoinMonth"
+            },
+            "type": "array",
+            "title": "Join Months",
+            "description": "Every join month of the period, without gaps"
+          }
+        },
+        "type": "object",
+        "required": [
+          "installs",
+          "installs_counted",
+          "paying_users",
+          "share",
+          "join_months"
+        ],
+        "title": "PayingRetentionNumbers",
+        "description": "Month 1..6 in order. `null` means the month hasn't ended yet (or there were no installs), never 0."
+      },
+      "PayingRetentionResponse": {
+        "properties": {
+          "object": {
+            "type": "string",
+            "const": "paying_retention",
+            "title": "Object",
+            "default": "paying_retention"
+          },
+          "from": {
+            "type": "string",
+            "format": "date",
+            "title": "From"
+          },
+          "to": {
+            "type": "string",
+            "format": "date",
+            "title": "To"
+          },
+          "timezone": {
+            "type": "string",
+            "title": "Timezone"
+          },
+          "group_by": {
+            "type": "string",
+            "title": "Group By"
+          },
+          "months": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "title": "Months",
+            "description": "[1..6]: calendar months after the join month"
+          },
+          "totals": {
+            "$ref": "#/components/schemas/PayingRetentionNumbers"
+          },
+          "groups": {
+            "items": {
+              "$ref": "#/components/schemas/PayingRetentionGroup"
+            },
+            "type": "array",
+            "title": "Groups"
+          },
+          "livemode": {
+            "type": "boolean",
+            "title": "Livemode",
+            "description": "true for live-environment data, false for test mode."
+          }
+        },
+        "type": "object",
+        "required": [
+          "from",
+          "to",
+          "timezone",
+          "group_by",
+          "months",
+          "totals",
+          "groups",
+          "livemode"
+        ],
+        "title": "PayingRetentionResponse"
+      },
       "PaymentConfirmationInfoResponse": {
         "properties": {
           "object": {
@@ -189157,6 +191083,43 @@
       },
       "RetentionGroup": {
         "properties": {
+          "checked_installs": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "integer"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Checked Installs",
+            "description": "Installs uninstall checks can see that are at least this old (the rates' base)"
+          },
+          "uninstall_rates": {
+            "anyOf": [
+              {
+                "items": {
+                  "anyOf": [
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Uninstall Rates",
+            "description": "Share of those checked installs whose uninstall was found by then; null where none is old enough. An install that is only inactive is never counted as uninstalled"
+          },
           "key": {
             "anyOf": [
               {
@@ -189167,6 +191130,17 @@
               }
             ],
             "title": "Key"
+          },
+          "label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Label"
           },
           "cohort_size": {
             "type": "integer",
@@ -189212,6 +191186,7 @@
         "type": "string",
         "enum": [
           "none",
+          "source_group",
           "acquired_via",
           "campaign",
           "creator",
@@ -189292,6 +191267,12 @@
             "type": "array",
             "title": "Groups"
           },
+          "uninstalls_locked": {
+            "type": "boolean",
+            "title": "Uninstalls Locked",
+            "description": "`uninstalls=true` was asked for, but the plan doesn't include uninstall tracking",
+            "default": false
+          },
           "livemode": {
             "type": "boolean",
             "title": "Livemode",
@@ -189316,6 +191297,43 @@
       },
       "RetentionTotals": {
         "properties": {
+          "checked_installs": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "integer"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Checked Installs",
+            "description": "Installs uninstall checks can see that are at least this old (the rates' base)"
+          },
+          "uninstall_rates": {
+            "anyOf": [
+              {
+                "items": {
+                  "anyOf": [
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Uninstall Rates",
+            "description": "Share of those checked installs whose uninstall was found by then; null where none is old enough. An install that is only inactive is never counted as uninstalled"
+          },
           "cohort_size": {
             "type": "integer",
             "title": "Cohort Size"
@@ -189346,6 +191364,318 @@
           "retention"
         ],
         "title": "RetentionTotals"
+      },
+      "RevenueCurvePoint": {
+        "properties": {
+          "day": {
+            "type": "integer",
+            "title": "Day"
+          },
+          "revenue_per_install_minor": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Revenue Per Install Minor"
+          }
+        },
+        "type": "object",
+        "required": [
+          "day"
+        ],
+        "title": "RevenueCurvePoint"
+      },
+      "RevenueGroup": {
+        "properties": {
+          "installs": {
+            "type": "integer",
+            "title": "Installs",
+            "description": "New installs and reinstalls of the period (existing users left out)"
+          },
+          "spend_state": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "no_spend",
+                  "no_spend_for_breakdown"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Spend State",
+            "description": "Why spend is empty: none in Clikgate, or it can't be matched to this grouping or filter"
+          },
+          "fx_estimated": {
+            "type": "boolean",
+            "title": "Fx Estimated",
+            "default": false
+          },
+          "days": {
+            "items": {
+              "$ref": "#/components/schemas/RevenueMilestone"
+            },
+            "type": "array",
+            "title": "Days",
+            "description": "Day 0, 7, 14, 30, 60, 90 and 180"
+          },
+          "curve": {
+            "items": {
+              "$ref": "#/components/schemas/RevenueCurvePoint"
+            },
+            "type": "array",
+            "title": "Curve",
+            "description": "Cumulative confirmed revenue per install: day 0-30, then 60, 90 and 180"
+          },
+          "key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Key"
+          },
+          "label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Label"
+          }
+        },
+        "type": "object",
+        "required": [
+          "installs",
+          "days",
+          "curve",
+          "key"
+        ],
+        "title": "RevenueGroup"
+      },
+      "RevenueMilestone": {
+        "properties": {
+          "day": {
+            "type": "integer",
+            "title": "Day"
+          },
+          "installs": {
+            "type": "integer",
+            "title": "Installs"
+          },
+          "revenue_minor": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Revenue Minor"
+          },
+          "revenue_per_install_minor": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Revenue Per Install Minor"
+          },
+          "paying_users": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Paying Users",
+            "description": "Installs with a confirmed payment by this day"
+          },
+          "revenue_per_paying_user_minor": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Revenue Per Paying User Minor"
+          },
+          "spend_minor": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Spend Minor",
+            "description": "Ad spend of the same install days"
+          },
+          "back_per_1_spent": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Back Per 1 Spent",
+            "description": "Revenue \u00f7 spend: 0.8 reads \"by day 30 this source had brought back \u20a60.80 for every \u20a61 spent\""
+          }
+        },
+        "type": "object",
+        "required": [
+          "day",
+          "installs"
+        ],
+        "title": "RevenueMilestone",
+        "description": "One day since install, over the install days that reached it (`installs` says how many installs that is). Confirmed\npayments less refunds, in minor units. `null` means not reached yet, or nothing to divide by; never an estimate."
+      },
+      "RevenueNumbers": {
+        "properties": {
+          "installs": {
+            "type": "integer",
+            "title": "Installs",
+            "description": "New installs and reinstalls of the period (existing users left out)"
+          },
+          "spend_state": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "no_spend",
+                  "no_spend_for_breakdown"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Spend State",
+            "description": "Why spend is empty: none in Clikgate, or it can't be matched to this grouping or filter"
+          },
+          "fx_estimated": {
+            "type": "boolean",
+            "title": "Fx Estimated",
+            "default": false
+          },
+          "days": {
+            "items": {
+              "$ref": "#/components/schemas/RevenueMilestone"
+            },
+            "type": "array",
+            "title": "Days",
+            "description": "Day 0, 7, 14, 30, 60, 90 and 180"
+          },
+          "curve": {
+            "items": {
+              "$ref": "#/components/schemas/RevenueCurvePoint"
+            },
+            "type": "array",
+            "title": "Curve",
+            "description": "Cumulative confirmed revenue per install: day 0-30, then 60, 90 and 180"
+          }
+        },
+        "type": "object",
+        "required": [
+          "installs",
+          "days",
+          "curve"
+        ],
+        "title": "RevenueNumbers"
+      },
+      "RevenueSoFarResponse": {
+        "properties": {
+          "object": {
+            "type": "string",
+            "const": "revenue_so_far",
+            "title": "Object",
+            "default": "revenue_so_far"
+          },
+          "from": {
+            "type": "string",
+            "format": "date",
+            "title": "From"
+          },
+          "to": {
+            "type": "string",
+            "format": "date",
+            "title": "To"
+          },
+          "timezone": {
+            "type": "string",
+            "title": "Timezone"
+          },
+          "group_by": {
+            "type": "string",
+            "title": "Group By"
+          },
+          "currency": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Currency"
+          },
+          "refund_note": {
+            "type": "string",
+            "title": "Refund Note"
+          },
+          "totals": {
+            "$ref": "#/components/schemas/RevenueNumbers"
+          },
+          "groups": {
+            "items": {
+              "$ref": "#/components/schemas/RevenueGroup"
+            },
+            "type": "array",
+            "title": "Groups"
+          },
+          "livemode": {
+            "type": "boolean",
+            "title": "Livemode",
+            "description": "true for live-environment data, false for test mode."
+          }
+        },
+        "type": "object",
+        "required": [
+          "from",
+          "to",
+          "timezone",
+          "group_by",
+          "currency",
+          "refund_note",
+          "totals",
+          "groups",
+          "livemode"
+        ],
+        "title": "RevenueSoFarResponse"
       },
       "ReverseConversionSchema": {
         "properties": {
@@ -202842,7 +205172,7 @@
           "tracked_installs": {
             "type": "integer",
             "title": "Tracked Installs",
-            "description": "Cohort installs Clikgate can check (push token, not opted out)"
+            "description": "Cohort installs that can be checked (a push token, or a check your own server answered; not opted out)"
           },
           "coverage": {
             "anyOf": [
@@ -202970,6 +205300,29 @@
             "title": "Uninstalled Before Goal Share",
             "description": "Of uninstalled installs at least 7 days old, the share that never reached the goal"
           },
+          "uninstalled_before_payment": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Uninstalled Before Payment"
+          },
+          "uninstalled_before_payment_share": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Uninstalled Before Payment Share",
+            "description": "Of uninstalled installs at least 7 days old, the share with no confirmed payment before the uninstall"
+          },
           "reinstalls": {
             "type": "integer",
             "title": "Reinstalls",
@@ -203044,7 +205397,7 @@
           "uninstalls"
         ],
         "title": "UninstallMeasures",
-        "description": "Every measure of the `uninstalls` source. Rates are 0-1 over checked installs only (push token, not opted out).\n`null` means \"\u2014\": no install old enough yet, or no spend. Never an estimate."
+        "description": "Every measure of the `uninstalls` source. Rates are 0-1 over checked installs only (a push\ntoken, or a check the business's own server answered; not opted out).\n`null` means \"\u2014\": no install old enough yet, or no spend. Never an estimate."
       },
       "UninstallReportResponse": {
         "properties": {
@@ -203154,7 +205507,7 @@
           "tracked_installs": {
             "type": "integer",
             "title": "Tracked Installs",
-            "description": "Cohort installs Clikgate can check (push token, not opted out)"
+            "description": "Cohort installs that can be checked (a push token, or a check your own server answered; not opted out)"
           },
           "coverage": {
             "anyOf": [
@@ -203281,6 +205634,29 @@
             ],
             "title": "Uninstalled Before Goal Share",
             "description": "Of uninstalled installs at least 7 days old, the share that never reached the goal"
+          },
+          "uninstalled_before_payment": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Uninstalled Before Payment"
+          },
+          "uninstalled_before_payment_share": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Uninstalled Before Payment Share",
+            "description": "Of uninstalled installs at least 7 days old, the share with no confirmed payment before the uninstall"
           },
           "reinstalls": {
             "type": "integer",

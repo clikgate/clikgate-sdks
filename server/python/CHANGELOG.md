@@ -24,6 +24,11 @@ All notable changes to this package. The format follows [Keep a Changelog](https
 
 - **Added:** `flows.ab_tests`, `ab_test_breakdown`, `breakdown` and `export` take `version_id` (also on `AsyncClikgate`): the numbers of one version of a flow. Left out, a report covers every version, and existing calls work as before.
 
+### Retention and revenue reports
+
+- **Added:** `clikgate.api.analytics`: `paying_retention` (how many new paying customers pay again in later months), `revenue_so_far` (revenue so far by join date) and `compare_sources` (sources side by side).
+- **Added:** `retention` takes the filters `platform`, `media_source` and `source_group`, and `uninstalls`; `cohort_revenue` takes `existing_users`. Uninstall rows carry the source group and the uninstalls before a payment.
+
 ### Segment sizes
 
 - **Changed:** `Segment["size"]`, `GroupMembersChange["size"]` and a segment summary's sizes, `joined` and `left` are always the exact numbers the API sends, 0 to 9 too, and a segment's sample has up to 10 members at any size. The types are the same.

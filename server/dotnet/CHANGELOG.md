@@ -22,6 +22,11 @@ All notable changes to these packages, which are released together. The format f
 
 - **Added:** `Flows.AbTestsAsync` and `BreakdownAsync` take the `VersionId` of a `FlowReportParams` (until now it was left out), `FlowExportParams` has `VersionId`, and `AbTestBreakdownAsync` has an overload with `versionId`: the numbers of one version of a flow. Left out, a report covers every version, and existing calls work as before.
 
+### Retention and revenue reports
+
+- **Added:** `clikgate.Api.Analytics`: `PayingRetentionAsync` (how many new paying customers pay again in later months), `RevenueSoFarAsync` (revenue so far by join date) and `CompareSourcesAsync` (sources side by side).
+- **Added:** `RetentionAsync` takes the filters `platform`, `media_source` and `source_group`, and `uninstalls`; `CohortRevenueAsync` takes `existing_users`. Uninstall rows carry the source group and the uninstalls before a payment.
+
 ### Segment sizes
 
 - **Changed:** `Segment.Size`, `GroupMembersChange.Size` and a segment summary's sizes, `joined` and `left` are always the exact numbers the API sends, 0 to 9 too, and a segment's sample has up to 10 members at any size. The types are the same.
