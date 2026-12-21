@@ -3,7 +3,7 @@
 All notable changes to this module. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the module uses [semantic versioning](https://semver.org/). Breaking changes come only in a new major version, and each change is listed here. Go versions are dropped only after the Go project stops supporting them.
 
 
-## [1.4.0] - unreleased
+## [1.4.0] - 2026-12-21
 
 ### Messages your server sends
 
