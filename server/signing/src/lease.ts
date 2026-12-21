@@ -93,6 +93,10 @@ export class LeaseLoop {
   /** Stops the turns. A poll that is waiting is left to end by itself; its answer is no longer used. */
   async stop(): Promise<void> {
     this.running = false;
-    await Promise.race([this.loop ?? Promise.resolve(), new Promise((resolve) => setTimeout(resolve, 100).unref())]);
+    // The loop may be waiting on a timer that doesn't keep the process alive. This wait has someone waiting for it, so
+    // it does, for 100 ms at most: otherwise the process could end with the stop still pending
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    await Promise.race([this.loop ?? Promise.resolve(), new Promise((resolve) => (timer = setTimeout(resolve, 100)))]);
+    clearTimeout(timer);
   }
 }
