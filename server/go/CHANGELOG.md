@@ -3,6 +3,12 @@
 All notable changes to this module. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the module uses [semantic versioning](https://semver.org/). Breaking changes come only in a new major version, and each change is listed here. Go versions are dropped only after the Go project stops supporting them.
 
 
+## [1.5.0] - 2026-12-21
+
+### Website visits from AI assistants
+
+- **Added:** `client.API`: the click sources report has `AiWebsiteVisits` (`*AiWebsiteVisitsResponse`): how many visits your website had from AI assistants such as ChatGPT, Gemini and Perplexity, in all and for each assistant (`Visits`, `Confirmed` by the referrer, `Tagged` by the link tag). `Counted` is false when no website visit was counted in the period, so nothing was measured. These visits come from the web script and are never added to link clicks. The field is empty when the report is filtered by link, campaign or post.
+
 ## [1.4.0] - 2026-12-21
 
 ### Messages your server sends

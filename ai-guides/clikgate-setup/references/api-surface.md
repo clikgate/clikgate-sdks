@@ -427,7 +427,7 @@ Constants: `Clikgate.GoalStatus` (`COUNTED`, `WAITING`, `REFUSED`, `RECEIVED`); 
 
 ## Server
 
-### Node.js: `@clikgate/node` 2.6.0
+### Node.js: `@clikgate/node` 2.7.0
 
 `import { Clikgate, webhooks } from '@clikgate/node';` Add-ons: `@clikgate/node/express` (`clikgateMiddleware`), `@clikgate/node/fastify` (`clikgatePlugin`), `@clikgate/node/next` (`applyClikgate`, `createClikgateProxy`, `clikgateProxy`, `clikgateMiddleware`, `getClickId`, `keepRoute`, `getInstallation`).
 
@@ -870,7 +870,7 @@ twilio(options: TwilioOptions): SmsSender;
 
 Enums (constants and types, `import { GoalKind, GoalStatus, Provider } from '@clikgate/node';`): `GoalKind` (`GoalKind.Standard`, `GoalKind.Payment`); `GoalStatus` (`GoalStatus.Counted`, `GoalStatus.Waiting`, `GoalStatus.Refused`, `GoalStatus.Received`); `Provider` (`Provider.Paystack`, `Provider.Flutterwave`, `Provider.Monnify`, …, `Provider.Custom`); `ExportColumn` (`ExportColumn.CustomerId`, `ExportColumn.Status`, `ExportColumn.FirstChannel`, …, `ExportColumn.LastActivityAt`). `Provider` lists every gateway; a provider key string works too.
 
-### Go: `github.com/clikgate/clikgate-go` 1.4.0
+### Go: `github.com/clikgate/clikgate-go` 1.5.0
 
 `import "github.com/clikgate/clikgate-go"` (package `clikgate`). Methods that call the API take a `context.Context` first and return `(result, error)`. `client.Goal` returns an error too: see [server-sdks.md](server-sdks.md).
 

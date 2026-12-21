@@ -73,9 +73,9 @@ The documentation shows parts of these files. The parts are marked with `#region
 
 ## SDK versions
 
-The samples build against SDK 2.6.0 (Go: 1.4.0), from this
-repository (a path, file, project reference or Go `replace` directive), so they work before a version is published. Each sample's README says what to change at release. Two functions per sample use the typed
-referral methods and typed webhook events of 2.1.0:
+The samples build against SDK 2.7.0 for Node.js and Python, 1.5.0 for Go and 2.6.0 for PHP, Java and .NET, from this
+repository (a path, file, project reference or Go `replace` directive), so they work before a version is published.
+Each sample's README says what to change at release. Two functions per sample use the typed referral methods and typed webhook events of 2.1.0:
 
 - `getOrCreateReferralCode` (`get_or_create_referral_code` in Python) is one call that gets or creates
   the user's referrer: Node `clikgate.referrals.getOrCreateReferrer(programId, { customerId })`,

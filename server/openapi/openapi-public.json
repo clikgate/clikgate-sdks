@@ -9968,7 +9968,7 @@
           "Analytics"
         ],
         "summary": "Click Sources",
-        "description": "Where clicks came from in the period: the certainty bar (Confirmed, Tagged, Unknown, and the estimated part of Unknown on plans with the share estimate), clicks per Clicked on value with how Clikgate knows (`clicked_on_basis` counts), and how the link travelled (clicks per Clicked on and Shared as pair). Filter by `link_id` or `campaign_id` (and `post`, one post link). Human clicks unless `include_bots`. `by_post`: clicks per post link tapped, by Clicked on.",
+        "description": "Where clicks came from in the period: the certainty bar (Confirmed, Tagged, Unknown, and the estimated part of Unknown on plans with the share estimate), clicks per Clicked on value with how Clikgate knows (`clicked_on_basis` counts), and how the link travelled (clicks per Clicked on and Shared as pair). Filter by `link_id` or `campaign_id` (and `post`, one post link). Human clicks unless `include_bots`. `by_post`: clicks per post link tapped, by Clicked on. `ai_website_visits`: visits to your own website from AI assistants' answers, counted by the web script (null with a link, campaign or post filter).",
         "operationId": "Click_Sources_v1_analytics_click_sources_get",
         "security": [
           {
@@ -132150,6 +132150,38 @@
         "title": "AiAssistantClicksResponse",
         "description": "One AI assistant's clicks: Confirmed by its referrer or Tagged by its link tag (never guessed)."
       },
+      "AiAssistantWebsiteVisitsResponse": {
+        "properties": {
+          "ai_source": {
+            "type": "string",
+            "title": "Ai Source",
+            "examples": [
+              "chatgpt"
+            ]
+          },
+          "visits": {
+            "type": "integer",
+            "title": "Visits"
+          },
+          "confirmed": {
+            "type": "integer",
+            "title": "Confirmed"
+          },
+          "tagged": {
+            "type": "integer",
+            "title": "Tagged"
+          }
+        },
+        "type": "object",
+        "required": [
+          "ai_source",
+          "visits",
+          "confirmed",
+          "tagged"
+        ],
+        "title": "AiAssistantWebsiteVisitsResponse",
+        "description": "One AI assistant's website visits: Confirmed by its referrer or Tagged by its link tag (never guessed)."
+      },
       "AiRobotPageResponse": {
         "properties": {
           "link_id": {
@@ -132202,6 +132234,32 @@
         "type": "object",
         "title": "AiRobotVisitsResponse",
         "description": "AI crawler and agent visits, kept apart: never clicks, visitors, installs, goals or customers, and never\ncounted for billing. The links they read most come first."
+      },
+      "AiWebsiteVisitsResponse": {
+        "properties": {
+          "counted": {
+            "type": "boolean",
+            "title": "Counted"
+          },
+          "visits": {
+            "type": "integer",
+            "title": "Visits"
+          },
+          "by_ai_source": {
+            "items": {
+              "$ref": "#/components/schemas/AiAssistantWebsiteVisitsResponse"
+            },
+            "type": "array",
+            "title": "By Ai Source"
+          }
+        },
+        "type": "object",
+        "required": [
+          "counted",
+          "visits"
+        ],
+        "title": "AiWebsiteVisitsResponse",
+        "description": "Visits to your own website from AI assistants' answers, counted by the web script with or without a Clikgate link.\nAn arrival through a link is also a click in `by_ai_source`, so the two are never added up. `counted`: whether any\nwebsite visit (from anywhere) was counted in the period; when false, no visits means \"not measured\", not zero."
       },
       "AlertBaseline": {
         "type": "string",
@@ -141326,6 +141384,16 @@
           },
           "ai_robots": {
             "$ref": "#/components/schemas/AiRobotVisitsResponse"
+          },
+          "ai_website_visits": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AiWebsiteVisitsResponse"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "livemode": {
             "type": "boolean",

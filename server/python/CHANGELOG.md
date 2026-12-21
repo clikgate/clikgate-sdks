@@ -3,6 +3,12 @@
 All notable changes to this package. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the package uses [semantic versioning](https://semver.org/). Deprecations are announced at least 6 months ahead, and Python versions are dropped only after their end of life.
 
 
+## [2.7.0] - 2026-12-21
+
+### Website visits from AI assistants
+
+- **Added:** `clikgate.api`: the click sources report has `ai_website_visits` (`AiWebsiteVisitsResponse`): how many visits your website had from AI assistants such as ChatGPT, Gemini and Perplexity, in all and for each assistant (`visits`, `confirmed` by the referrer, `tagged` by the link tag). `counted` is false when no website visit was counted in the period, so nothing was measured. These visits come from the web script and are never added to link clicks. The field is empty when the report is filtered by link, campaign or post.
+
 ## [2.6.0] - 2026-12-21
 
 ### Messages your server sends
