@@ -1209,19 +1209,21 @@ internal static class Program
             lock (logger.Logs)
             {
                 lock (clock.Sleeps)
-                lock (onError)
                 {
-                    return new JsonObject
+                    lock (onError)
                     {
-                        ["case_id"] = c["id"]!.DeepClone(),
-                        ["language"] = "dotnet",
-                        ["construct_error"] = constructError,
-                        ["steps"] = steps,
-                        ["sleeps_ms"] = new JsonArray(clock.Sleeps.Select(s => (JsonNode)s).ToArray()),
-                        ["warnings"] = new JsonArray(logger.Warnings.Select(s => (JsonNode)s).ToArray()),
-                        ["logs"] = new JsonArray(logger.Logs.Select(s => (JsonNode)s).ToArray()),
-                        ["on_error"] = onError.DeepClone(),
-                    };
+                        return new JsonObject
+                        {
+                            ["case_id"] = c["id"]!.DeepClone(),
+                            ["language"] = "dotnet",
+                            ["construct_error"] = constructError,
+                            ["steps"] = steps,
+                            ["sleeps_ms"] = new JsonArray(clock.Sleeps.Select(s => (JsonNode)s).ToArray()),
+                            ["warnings"] = new JsonArray(logger.Warnings.Select(s => (JsonNode)s).ToArray()),
+                            ["logs"] = new JsonArray(logger.Logs.Select(s => (JsonNode)s).ToArray()),
+                            ["on_error"] = onError.DeepClone(),
+                        };
+                    }
                 }
             }
         }
