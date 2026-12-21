@@ -172,10 +172,13 @@ final class TransportTest extends TestCase
         self::failsAs('lost', $kept, self::ask(self::url('http2', '/drop')));
         $kept = $this->exchange(true);
         $kept->send(self::ask(self::url('http2', '/ok')));
-        if (\defined('CURLOPT_DEBUGFUNCTION')) {
+        // On a kept connection, curl says that the stream was refused (and not that the connection was lost) from 8.19.0 on
+        $curl = curl_version();
+        $curl = \is_array($curl) ? $curl['version'] : null;
+        if (\defined('CURLOPT_DEBUGFUNCTION') && \is_string($curl) && version_compare($curl, '8.19.0', '>=')) {
             self::failsAs('not_connected', $kept, self::ask(self::url('http2', '/refuse')));
         } else {
-            // This PHP can't tell it from a connection that was lost: never sent again
+            // This PHP or curl can't tell it from a connection that was lost: never sent again
             self::failsAs('lost', $kept, self::ask(self::url('http2', '/refuse')));
         }
         $streams = Server::ask(self::url('http', '/seen'))['streams'];
@@ -201,7 +204,8 @@ final class TransportTest extends TestCase
         mkdir($folder, 0o700);
         // A certificate for "localhost" alone, made for this test
         file_put_contents("{$folder}/openssl.cnf", "[req]\ndistinguished_name=dn\nx509_extensions=ext\n[dn]\n[ext]\nsubjectAltName=DNS:localhost\nbasicConstraints=critical,CA:TRUE\n");
-        $how = ['config' => "{$folder}/openssl.cnf", 'private_key_type' => \OPENSSL_KEYTYPE_EC, 'curve_name' => 'prime256v1', 'digest_alg' => 'sha256'];
+        // An EC key has no length, but PHP before 8.4 checks one for every kind of key (and this file sets none)
+        $how = ['config' => "{$folder}/openssl.cnf", 'private_key_type' => \OPENSSL_KEYTYPE_EC, 'curve_name' => 'prime256v1', 'private_key_bits' => 2048, 'digest_alg' => 'sha256'];
         $key = openssl_pkey_new($how);
         self::assertNotFalse($key);
         $request = openssl_csr_new(['commonName' => 'localhost'], $key, $how);
@@ -242,7 +246,8 @@ final class TransportTest extends TestCase
             . ' $content = new Clikgate\Messages\EmailContent("Hi", null, null, str_repeat("0123456789 ", 20000), null, null, []);'
             . ' $got = $send(new Clikgate\Messages\EmailMessage("srq_1", "user_1", false, null, null, null, "2030-01-01T00:00:00Z", "ada@shop.example", $content));'
             . ' echo Clikgate\Messages\Note::of($got) ?? $got->status;';
-        $process = proc_open([\PHP_BINARY, '-d', 'openssl.cafile=' . ($trusted ?? __DIR__ . '/none.pem'), '-r', $code, '--', \dirname(__DIR__, 3) . '/vendor/autoload.php', $host, (string) $port, $security], [1 => ['pipe', 'w']], $pipes);
+        // Quoted: a path such as Windows' C:\Users\RUNNER~1\… is not a value php.ini can read otherwise
+        $process = proc_open([\PHP_BINARY, '-d', 'openssl.cafile="' . ($trusted ?? __DIR__ . '/none.pem') . '"', '-r', $code, '--', \dirname(__DIR__, 3) . '/vendor/autoload.php', $host, (string) $port, $security], [1 => ['pipe', 'w']], $pipes);
         self::assertNotFalse($process);
         $said = (string) stream_get_contents($pipes[1]);
         proc_close($process);

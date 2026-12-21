@@ -32,6 +32,8 @@ final class CurlExchange
         $process = (int) getmypid();
         $h = $this->http2 && $now - $this->usedAt < self::IDLE_MS ? ($this->kept[$process] ?? null) : null;
         unset($this->kept[$process]);
+        // A handle of its own has no connection to use again: its first try is on a new one
+        $new = null === $h;
         $h ??= curl_init() ?: throw new NoAnswer('not_connected');
         $secure = str_starts_with($ask->url, 'https:');
         $body = $ask->body;
@@ -92,7 +94,8 @@ final class CurlExchange
         }
         $refused = false;
         if ($this->http2 && \defined('CURLOPT_DEBUGFUNCTION')) {
-            // Newer PHP can be told why curl would begin again. Without it, what isn't certain counts as lost
+            // Newer PHP can be told why curl would begin again, and curl 8.19 and later says so on a kept connection too.
+            // Without it, what isn't certain counts as lost
             $note = \constant('CURLINFO_TEXT');
             curl_setopt($h, \CURLOPT_VERBOSE, true);
             curl_setopt($h, (int) \constant('CURLOPT_DEBUGFUNCTION'), static function ($_ch, int $type, #[\SensitiveParameter] string $data) use (&$refused, $note): int {
@@ -104,8 +107,10 @@ final class CurlExchange
         curl_exec($h);
         $error = curl_errno($h);
         if (0 !== $error) {
-            // Not worked on, says HTTP/2: on a connection that is new, the only reason to begin again
-            $never = self::CANT_SEND_AGAIN === $error && ($refused || curl_getinfo($h, \CURLINFO_NUM_CONNECTS) > 0);
+            // Not worked on, says HTTP/2: on a connection that is new, the only reason to begin again. On a kept one curl
+            // also begins again when the connection was lost, so there only its own word counts. (The number of
+            // connections made can't tell the two apart: some curl versions count the new one made to begin again.)
+            $never = self::CANT_SEND_AGAIN === $error && ($new || $refused);
             throw new NoAnswer(0 === $handed || $never ? 'not_connected' : (\CURLE_OPERATION_TIMEDOUT === $error ? 'timeout' : 'lost'));
         }
         if ($this->http2) {
