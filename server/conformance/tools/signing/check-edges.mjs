@@ -270,6 +270,29 @@ const CHANGES = [
   ['language codes keep their capitals', 'rules-file.js', 'return asciiLower(value);', 'return value;'],
   ['49 link domains', 'request.js', 'export const MAX_LINK_DOMAINS = 50;', 'export const MAX_LINK_DOMAINS = 49;'],
   ['51 link domains', 'request.js', 'export const MAX_LINK_DOMAINS = 50;', 'export const MAX_LINK_DOMAINS = 51;'],
+  // Renewals of what was approved
+  ['renewal: a signature in its last second renews nothing', 'approval.js', 'if (endBefore <= nowSeconds || end <= endBefore)', 'if (endBefore <= nowSeconds + 1 || end <= endBefore)'],
+  ['renewal: a signature that has just run out still renews', 'approval.js', 'if (endBefore <= nowSeconds || end <= endBefore)', 'if (endBefore < nowSeconds || end <= endBefore)'],
+  ['renewal: the same end renews', 'approval.js', 'if (endBefore <= nowSeconds || end <= endBefore)', 'if (endBefore <= nowSeconds || end < endBefore)'],
+  ['renewal: other content renews', 'approval.js', 'if (same !== text)', 'if (false)'],
+  ['renewal: seven signatures of a document at most', 'request.js', 'export const MAX_RENEWED_SIGNATURES = 8;', 'export const MAX_RENEWED_SIGNATURES = 7;'],
+  ['renewal: nine signatures of a document', 'request.js', 'export const MAX_RENEWED_SIGNATURES = 8;', 'export const MAX_RENEWED_SIGNATURES = 9;'],
+  ['renewal: the switch is not looked at', 'engine.js', 'this.rules.approval.renewUnchanged &&', ''],
+  // Withdrawals: only of what this signer signed, only so many an hour
+  ['withdrawal: one version past the one shown', 'approval.js', 'if (notice.through_version > d.version)', 'if (notice.through_version > d.version + 1)'],
+  ['withdrawal: not the version shown itself', 'approval.js', 'if (notice.through_version > d.version)', 'if (notice.through_version >= d.version)'],
+  ['withdrawal: another message shown', 'approval.js', ' || d.message_id !== notice.message_id)', ')'],
+  ['withdrawal: a message of the other mode shown', 'approval.js', ' || d.mode !== notice.mode', ''],
+  ['withdrawal: a message of another organisation shown', 'approval.js', ' || d.org !== notice.org', ''],
+  ['withdrawal: a preview shown', 'approval.js', 'if (d.preview !== false || ', 'if ('],
+  ['withdrawal: the signature is not checked', 'approval.js', "if (key !== undefined && verifyDocument(key, 'inapp-message', bytes, signature))", 'if (key !== undefined)'],
+  ['withdrawal: a signature for any purpose', 'approval.js', "verifyDocument(key, 'inapp-message', bytes, signature))", "(verifyDocument(key, 'inapp-message', bytes, signature) || verifyDocument(key, 'withdrawal', bytes, signature)))"],
+  ['withdrawal: the switch is not looked at', 'engine.js', "(request.purpose !== 'withdraw' || this.rules.approval.withdrawals)", "request.purpose !== 'withdraw'"],
+  ['withdrawal: always waits in approval mode', 'engine.js', "(request.purpose !== 'withdraw' || this.rules.approval.withdrawals)", 'true'],
+  ['withdrawal: counted with the other requests', 'engine.js', 'const limit = withdrawal ? this.rules.limits.withdrawalsPerHour : this.rules.limits.requestsPerHour;', 'const limit = this.rules.limits.requestsPerHour;'],
+  ['withdrawal: 59 an hour', 'rules-file.js', 'export const DEFAULT_WITHDRAWALS_PER_HOUR = 60;', 'export const DEFAULT_WITHDRAWALS_PER_HOUR = 59;'],
+  ['withdrawal: 61 an hour', 'rules-file.js', 'export const DEFAULT_WITHDRAWALS_PER_HOUR = 60;', 'export const DEFAULT_WITHDRAWALS_PER_HOUR = 61;'],
+  ['settings: every web domain where the file lists them', 'engine.js', 'if (listed && d.settings.web_domains === null && found.length < MAX_REASONS)', 'if (false)'],
 ];
 
 const copy = mkdtempSync(join(tmpdir(), 'clikgate-signing-edges-'));

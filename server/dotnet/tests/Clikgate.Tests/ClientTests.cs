@@ -159,6 +159,35 @@ public class ClientTests
     }
 
     [Fact]
+    public async Task Ending_an_in_app_message_keeps_its_arguments_and_takes_the_flows_confirmation()
+    {
+        var r = new Recorder { Status = HttpStatusCode.OK, Body = "{\"object\":\"inapp_message\",\"id\":\"iam_1\",\"status\":\"ended\"}" };
+        await using var c = Client(r, PrivateMode.Off, SendMode.Sync, []);
+        var confirm = new Dictionary<string, object?> { ["confirm_used_in_flows"] = true };
+        // the calls written before the confirmation existed still compile and send no query
+        await c.Api.InAppMessages.EndInAppMessageAsync("iam_1");
+        await c.Api.InAppMessages.EndInAppMessageAsync("iam_1", new RequestOptions { IdempotencyKey = "key-1" }, CancellationToken.None);
+        await c.Api.InAppMessages.EndInAppMessageAsync("iam_1", query: confirm);
+        await c.Api.InAppMessages.ArchiveInAppMessageAsync("iam_1", null, CancellationToken.None, confirm);
+        r.Body = "{\"object\":\"inapp_message_withdrawal\",\"message_id\":\"iam_1\",\"state\":\"waiting_for_approval\",\"a_newer_field\":1}";
+        var state = await c.Api.InAppMessages.FetchInAppMessageWithdrawalAsync("iam_1");
+        Assert.Equal("waiting_for_approval", (string)state!["state"]!);
+        Assert.Equal(1, (int)state["a_newer_field"]!);
+        var sent = r.Requests.Select(x => x.Request).ToList();
+        Assert.EndsWith("/v1/in-app-messages/iam_1/end", sent[0].RequestUri!.AbsoluteUri, StringComparison.Ordinal);
+        Assert.EndsWith("/v1/in-app-messages/iam_1/end", sent[1].RequestUri!.AbsoluteUri, StringComparison.Ordinal);
+        Assert.Equal("key-1", sent[1].Headers.GetValues("Idempotency-Key").Single());
+        Assert.EndsWith("/v1/in-app-messages/iam_1/end?confirm_used_in_flows=true", sent[2].RequestUri!.AbsoluteUri, StringComparison.Ordinal);
+        Assert.Equal(HttpMethod.Delete, sent[3].Method);
+        Assert.EndsWith("/v1/in-app-messages/iam_1?confirm_used_in_flows=true", sent[3].RequestUri!.AbsoluteUri, StringComparison.Ordinal);
+        Assert.EndsWith("/v1/in-app-messages/iam_1/withdrawal", sent[4].RequestUri!.AbsoluteUri, StringComparison.Ordinal);
+        r.Status = HttpStatusCode.Conflict;
+        r.Body = "{\"error\":{\"type\":\"conflict\",\"code\":\"inapp_message_used_in_flows\",\"message\":\"This message is used in running flows.\",\"param\":null,\"request_id\":\"req_1\"}}";
+        var refused = await Assert.ThrowsAsync<ConflictException>(() => c.Api.InAppMessages.EndInAppMessageAsync("iam_1"));
+        Assert.Equal("inapp_message_used_in_flows", refused.Code);
+    }
+
+    [Fact]
     public async Task The_api_layer_uses_the_same_pipeline()
     {
         var r = new Recorder { Status = HttpStatusCode.OK, Body = "{\"object\":\"link\",\"id\":\"lnk_1\"}" };

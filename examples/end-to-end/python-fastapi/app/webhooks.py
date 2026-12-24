@@ -9,11 +9,19 @@ from .services import Services, services
 
 router = APIRouter()
 
+#: A Clikgate event is a few kilobytes. Nothing larger is read.
+MAX_WEBHOOK_BYTES = 1024 * 1024
+
 
 # #region webhook
 @router.post("/webhooks/clikgate")
 async def receive_webhook(request: Request, s: Services = Depends(services)) -> Response:
-    raw_body = await request.body()  # the raw bytes: the signature covers exactly what Clikgate sent
+    # The raw bytes: the signature covers exactly what Clikgate sent. At most 1 MiB is read, as anyone can post here.
+    raw_body = b""
+    async for chunk in request.stream():
+        raw_body += chunk
+        if len(raw_body) > MAX_WEBHOOK_BYTES:
+            return JSONResponse({"error": "body_too_large"}, status_code=413)
     try:
         event = webhooks.verify(raw_body, request.headers.get("Clikgate-Signature"), s.settings.webhook_secret)
     except SignatureVerificationError as err:

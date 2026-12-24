@@ -24,8 +24,9 @@ any of them. The full walkthrough is [Backend setup for your mobile app](https:/
    and the account date. An app uses either this or the token; the samples show both.
 3. **A server goal.** Sign-up sends `account_opened` with `goal()`.
 4. **A payment confirmation.** `payments.fromPaystack` with the gateway's answer, after the backend's own check. The
-   Paystack call is stubbed, so no Paystack account is needed.
-5. **Webhooks.** The raw body is verified, event IDs are stored so a repeat delivery does nothing, and
+   Paystack call is stubbed, so no Paystack account is needed. The order behind a reference must be the signed-in
+   user's, and it is given once: another user's reference is refused, and a repeat gives nothing more.
+5. **Webhooks.** At most 1 MiB of the raw body is read and verified, event IDs are stored so a repeat delivery does nothing, and
    `referral.qualified` pays the referrer once (`referral.disqualified` pays nothing).
 6. **The referral code.** `GET /me/referral` gets or creates the signed-in user's referrer code.
 
@@ -39,7 +40,7 @@ nothing between requests). Each store's comment says which database table replac
 | `POST /auth/sign-up` | `{"email", "password"}` | `201 {"user", "accessToken", "clikgateIdentityToken"}`, `409` when the email is taken |
 | `POST /auth/sign-in` | `{"email", "password"}` | `200 {"user", "accessToken", "clikgateIdentityToken"}`, `401` for a wrong password |
 | `GET /me` | | `200 {"user", "clikgateIdentityToken"}`, `401` without a session |
-| `POST /payments/paystack/confirm` | `{"reference"}` | `200 {"status": "paid", "reference"}`, `402 {"error"}` when the payment didn't succeed |
+| `POST /payments/paystack/confirm` | `{"reference"}` | `200 {"status": "paid", "reference"}`, `402 {"error"}` when the payment didn't succeed, `403 {"error"}` when the reference is another user's |
 | `GET /me/referral` | | `200 {"code", "link"}` |
 | `POST /webhooks/clikgate` | the signed event | `200`, or `400 {"error"}` for a bad signature |
 

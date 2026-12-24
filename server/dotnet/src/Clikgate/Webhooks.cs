@@ -145,12 +145,20 @@ public static class Webhooks
 
     private static bool FixedTimeEquals(byte[] a, byte[] b)
     {
+#if !NETSTANDARD2_0
+        return System.Security.Cryptography.CryptographicOperations.FixedTimeEquals(a, b);
+#else
+        if (a.Length != b.Length)
+        {
+            return false;
+        }
         var diff = 0;
         for (var i = 0; i < a.Length; i++)
         {
             diff |= a[i] ^ b[i];
         }
         return diff == 0;
+#endif
     }
 
     private static string Hex(byte[] d)

@@ -16,6 +16,8 @@ use Slim\App;
 /** Receives Clikgate webhooks. No sign-in here: the signature check is what protects the route. */
 final class WebhookRoutes
 {
+    private const MAX_WEBHOOK_BYTES = 1_048_576;
+
     public function __construct(
         private readonly string $secret,
         private readonly ProcessedEvents $processedEvents,
@@ -30,7 +32,18 @@ final class WebhookRoutes
     // #region webhook
     private function receive(Request $request, Response $response): Response
     {
-        $rawBody = (string) $request->getBody(); // the raw text: the signature covers exactly what Clikgate sent
+        // At most 1 MiB is read, as anyone can post here: a Clikgate event is a few kilobytes
+        $rawBody = ''; // the raw text: the signature covers exactly what Clikgate sent
+        $stream = $request->getBody();
+        if ($stream->isSeekable()) {
+            $stream->rewind();
+        }
+        while (!$stream->eof()) {
+            $rawBody .= $stream->read(65_536);
+            if (\strlen($rawBody) > self::MAX_WEBHOOK_BYTES) {
+                return Http::json($response, ['error' => 'body_too_large'], 413);
+            }
+        }
         try {
             $event = Webhooks::verify($rawBody, $request->getHeaderLine('Clikgate-Signature') ?: null, $this->secret);
         } catch (SignatureVerificationException $e) {

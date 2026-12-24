@@ -6,11 +6,14 @@ import (
 	"github.com/clikgate/clikgate-go/api"
 )
 
-// requireID refuses an empty ID before anything is sent: an InvalidRequestError invalid_argument whose param is
+// requireID refuses an empty ID, and an ID of "." or ".." (it would change the path), before anything is sent: an InvalidRequestError invalid_argument whose param is
 // the argument's name. The message names the argument, never a value.
 func requireID(id, name string) error {
 	if id == "" {
 		return localError("invalid_argument", name+" must be a non-empty string.", name)
+	}
+	if id == "." || id == ".." {
+		return localError("invalid_argument", name+` can't be "." or "..".`, name)
 	}
 	return nil
 }

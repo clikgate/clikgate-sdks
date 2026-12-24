@@ -5,8 +5,8 @@ declare(strict_types=1);
 namespace Clikgate\Signing;
 
 /**
- * The documents that get signed: a message, a revocation notice and a "Check my setup" document, read from their
- * canonical text with the strict reader.
+ * The documents that get signed: a message, the delivery settings, a revocation notice, a withdrawal notice and a
+ * "Check my setup" document, read from their canonical text with the strict reader.
  *
  * A read returns `['ok' => true, 'document' => JsonObject]` or `['ok' => false, 'problem' => ['code' => …,
  * 'path' => …, 'detail' => …]]`, where `code` is `not_canonical`, `unsupported_document` or `invalid_document`,
@@ -20,6 +20,20 @@ final class Documents
     public const MAX_APPS = 50;
     public const MAX_TIME = 253_402_300_799;
     public const MAX_VERSION = 2_147_483_647;
+    /**
+     * The highest version of signed settings, and the highest version a withdrawal covers: one below
+     * {@see MAX_VERSION}, because a phone remembers the next one up.
+     */
+    public const MAX_SIGNED_VERSION = self::MAX_VERSION - 1;
+    /** The highest value of each delivery limit. */
+    public const MAX_PER_DAY = 50;
+    public const MAX_PER_WEEK = 200;
+    public const MAX_OVERLAYS_PER_SESSION = 5;
+    public const MAX_QUIET_SCREENS = 200;
+    public const MAX_QUIET_SCREEN_LENGTH = 100;
+    public const MAX_QUIET_WORDS = 50;
+    public const MAX_QUIET_WORD_LENGTH = 40;
+    public const MAX_WEB_DOMAINS = 200;
     /** How long a preview lasts after it is signed, in seconds. A signer sets a preview's end itself, when it signs. */
     public const PREVIEW_SECONDS = 1800;
     /** What a signer allows for clocks that differ, in seconds, when it holds a window to its limits. */
@@ -36,6 +50,15 @@ final class Documents
     private const REVOCATION_KEYS = ['issued_at', 'org', 'revoked_kid', 'type', 'v'];
     private const SETUP_CHECK_KEYS = ['mode', 'nonce', 'org', 'type', 'v'];
     private const APP_KEYS = ['id', 'identifier', 'platform'];
+    private const SETTINGS_KEYS = ['mode', 'not_after', 'org', 'settings', 'type', 'v', 'version'];
+    private const SETTINGS_PARTS = ['limits', 'quiet', 'web_domains'];
+    private const LIMIT_KEYS = ['overlays_per_session', 'per_day', 'per_week'];
+    private const QUIET_KEYS = ['defaults', 'screens', 'words'];
+    private const WITHDRAWAL_KEYS = ['issued_at', 'message_id', 'mode', 'org', 'through_version', 'type', 'v'];
+    /** A control character. */
+    private const CONTROL = '/[\x00-\x1f\x7f]/';
+    /** A capital letter of the basic Latin alphabet. */
+    private const CAPITAL = '/[A-Z]/';
 
     /** @return array{ok: false, problem: Problem} */
     private static function bad(string $path): array
@@ -299,6 +322,155 @@ final class Documents
         }
 
         return ['ok' => true, 'document' => $d];
+    }
+
+    /** True for a text of 1 to `$most` characters (code points) without control characters. */
+    private static function isName(mixed $value, int $most): bool
+    {
+        if (!\is_string($value) || '' === $value || 1 === preg_match(self::CONTROL, $value)) {
+            return false;
+        }
+
+        // A text of `$most` code points has at most four times as many bytes
+        return \strlen($value) <= $most * 4 && Bytes::codePointLength($value) <= $most;
+    }
+
+    /**
+     * Reads signed settings from their canonical text: exactly `mode`, `not_after`, `org`, `settings`, `type`, `v`,
+     * `version`, and inside `settings` exactly `limits`, `quiet`, `web_domains`.
+     *
+     * @return ReadResult
+     */
+    public static function readSettingsDocument(string $text): array
+    {
+        $parsed = self::parse($text);
+        if (!$parsed['ok']) {
+            return $parsed;
+        }
+        $d = $parsed['document'];
+        $unsupported = self::header($d, 'inapp_settings');
+        if (null !== $unsupported) {
+            return ['ok' => false, 'problem' => $unsupported];
+        }
+        if (!self::hasExactly($d, self::SETTINGS_KEYS)) {
+            return self::bad('');
+        }
+        if (!self::matches($d->get('org'), self::ID)) {
+            return self::bad('/org');
+        }
+        if ('live' !== $d->get('mode') && 'test' !== $d->get('mode')) {
+            return self::bad('/mode');
+        }
+        if (!self::isInteger($d->get('version'), 1, self::MAX_SIGNED_VERSION)) {
+            return self::bad('/version');
+        }
+        if (!self::isInteger($d->get('not_after'), 0, self::MAX_TIME)) {
+            return self::bad('/not_after');
+        }
+        $settings = $d->get('settings');
+        if (!$settings instanceof JsonObject || !self::hasExactly($settings, self::SETTINGS_PARTS)) {
+            return self::bad('/settings');
+        }
+        $limits = $settings->get('limits');
+        if (!$limits instanceof JsonObject || !self::hasExactly($limits, self::LIMIT_KEYS)) {
+            return self::bad('/settings/limits');
+        }
+        if (!self::isInteger($limits->get('per_day'), 1, self::MAX_PER_DAY)) {
+            return self::bad('/settings/limits/per_day');
+        }
+        if (!self::isInteger($limits->get('per_week'), 1, self::MAX_PER_WEEK)) {
+            return self::bad('/settings/limits/per_week');
+        }
+        if (!self::isInteger($limits->get('overlays_per_session'), 1, self::MAX_OVERLAYS_PER_SESSION)) {
+            return self::bad('/settings/limits/overlays_per_session');
+        }
+        $quiet = $settings->get('quiet');
+        if (!$quiet instanceof JsonObject || !self::hasExactly($quiet, self::QUIET_KEYS)) {
+            return self::bad('/settings/quiet');
+        }
+        if (!\is_bool($quiet->get('defaults'))) {
+            return self::bad('/settings/quiet/defaults');
+        }
+        $screens = $quiet->get('screens');
+        if (!\is_array($screens) || \count($screens) > self::MAX_QUIET_SCREENS) {
+            return self::bad('/settings/quiet/screens');
+        }
+        foreach (array_values($screens) as $i => $screen) {
+            if (!self::isName($screen, self::MAX_QUIET_SCREEN_LENGTH)) {
+                return self::bad("/settings/quiet/screens/{$i}");
+            }
+        }
+        $words = $quiet->get('words');
+        if (!\is_array($words) || \count($words) > self::MAX_QUIET_WORDS) {
+            return self::bad('/settings/quiet/words');
+        }
+        foreach (array_values($words) as $i => $word) {
+            if (!self::isName($word, self::MAX_QUIET_WORD_LENGTH) || !\is_string($word) || 1 === preg_match(self::CAPITAL, $word)) {
+                return self::bad("/settings/quiet/words/{$i}");
+            }
+        }
+        $domains = $settings->get('web_domains');
+        if (null !== $domains) {
+            if (!\is_array($domains) || \count($domains) > self::MAX_WEB_DOMAINS) {
+                return self::bad('/settings/web_domains');
+            }
+            foreach (array_values($domains) as $i => $host) {
+                if (!\is_string($host) || !Address::isHost($host)) {
+                    return self::bad("/settings/web_domains/{$i}");
+                }
+            }
+        }
+
+        return ['ok' => true, 'document' => $d];
+    }
+
+    /**
+     * Reads a withdrawal notice: exactly `issued_at`, `message_id`, `mode`, `org`, `through_version`, `type`, `v`.
+     *
+     * @return ReadResult
+     */
+    public static function readWithdrawalNotice(string $text): array
+    {
+        $parsed = self::parse($text);
+        if (!$parsed['ok']) {
+            return $parsed;
+        }
+        $d = $parsed['document'];
+        $unsupported = self::header($d, 'withdrawal');
+        if (null !== $unsupported) {
+            return ['ok' => false, 'problem' => $unsupported];
+        }
+        if (!self::hasExactly($d, self::WITHDRAWAL_KEYS)) {
+            return self::bad('');
+        }
+        if (!self::matches($d->get('org'), self::ID)) {
+            return self::bad('/org');
+        }
+        if ('live' !== $d->get('mode') && 'test' !== $d->get('mode')) {
+            return self::bad('/mode');
+        }
+        if (!self::matches($d->get('message_id'), self::ID)) {
+            return self::bad('/message_id');
+        }
+        if (!self::isInteger($d->get('through_version'), 1, self::MAX_SIGNED_VERSION)) {
+            return self::bad('/through_version');
+        }
+        if (!self::isInteger($d->get('issued_at'), 0, self::MAX_TIME)) {
+            return self::bad('/issued_at');
+        }
+
+        return ['ok' => true, 'document' => $d];
+    }
+
+    /** The canonical text of a withdrawal notice. */
+    public static function writeWithdrawalNotice(string $org, string $mode, string $messageId, int $throughVersion, int $issuedAt): string
+    {
+        $text = Canonical::canonicalize(['v' => 1, 'type' => 'withdrawal', 'org' => $org, 'mode' => $mode, 'message_id' => $messageId, 'through_version' => $throughVersion, 'issued_at' => $issuedAt]);
+        if (!self::readWithdrawalNotice($text)['ok']) {
+            throw new \InvalidArgumentException('not a valid withdrawal notice');
+        }
+
+        return $text;
     }
 
     /**

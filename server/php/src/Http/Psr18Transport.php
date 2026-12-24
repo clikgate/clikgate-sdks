@@ -14,6 +14,10 @@ use Psr\Http\Message\StreamFactoryInterface;
 /**
  * @internal Sends through any PSR-18 client (Guzzle, Symfony HttpClient, …). PSR-18 has no timeout or proxy
  * settings: configure them on the client you pass (the SDK's `timeout` and `proxy` don't apply to it).
+ *
+ * PSR-18 has no redirect setting either. The client you pass must not follow redirects (Guzzle:
+ * `'allow_redirects' => false`; Symfony: `'max_redirects' => 0`): a followed 307 or 308 sends the request body to the
+ * new address. A 3xx answer that reaches the SDK is an error (`unexpected_status`), never followed.
  */
 final class Psr18Transport implements BoundedTransport
 {

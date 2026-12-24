@@ -9,6 +9,7 @@ import { readServiceAddress } from './address.js';
 import { base64UrlDecode, base64UrlEncode, firstCodePoints, hexEncode, hmacSha256, isWellFormed, utf8, utf8Decode } from './bytes.js';
 import { CanonicalError, canonicalize, isCanonicalObject, parseCanonical, type CanonicalObject } from './canonical.js';
 import { FOLD_REMOVE, inRanges } from './data.js';
+import { readMessageDocument, readSettingsDocument, type WithdrawalNotice } from './document.js';
 import type { PublicKey, SigningKey } from './keys.js';
 import type { Person, RequestPurpose, SigningRequest } from './request.js';
 import type { ApprovalLinks, ApprovalWebhook } from './rules-file.js';
@@ -255,7 +256,12 @@ async function sendLinks(context: ApprovalContext, links: ApprovalLinks): Promis
         context.warn('approval_notify_failed', `${links.slackWebhookEnv} isn't an https address: the approval link can't be sent`);
         return false;
       }
-      const text = `An in-app message is waiting for your approval before it is signed: ${chatText(name)} (${context.request.mode}), published in Clikgate by ${chatText(who)}. Review it: ${url}`;
+      const text =
+        context.request.purpose === 'withdraw'
+          ? `Taking an in-app message away is waiting for your approval before it is signed: ${chatText(name)} (${context.request.mode}), ended in Clikgate by ${chatText(who)}. Review it: ${url}`
+          : context.request.purpose === 'settings'
+          ? `The delivery settings of your in-app messages (${context.request.mode}) are waiting for your approval before they are signed. They were changed in Clikgate by ${chatText(who)}. Review them: ${url}`
+          : `An in-app message is waiting for your approval before it is signed: ${chatText(name)} (${context.request.mode}), published in Clikgate by ${chatText(who)}. Review it: ${url}`;
       const response = await context.fetch(hook, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text }), timeoutMs: WEBHOOK_TIMEOUT_MS, maxBytes: WEBHOOK_MAX_BYTES });
       if (response.status < 200 || response.status >= 300) throw new Error(String(response.status));
     }
@@ -280,6 +286,77 @@ async function sendLinks(context: ApprovalContext, links: ApprovalLinks): Promis
     context.warn('approval_notify_failed', "the approval link couldn't be sent; it will be tried again");
     return false;
   }
+}
+
+/**
+ * True when a request is a renewal of what this signer signed (SPEC.md, "Renewing what was approved"): for every
+ * document, `renews` holds a signed document that is the same but for its end, which hasn't passed, and a
+ * signature of it by one of `keys`, the keys this request would be signed with. Only `publish` and `settings`
+ * requests renew. Never throws; anything that doesn't hold is false, and the request then waits like any other.
+ */
+export function renewsWhatWasSigned(request: SigningRequest, keys: readonly PublicKey[], nowSeconds: number): boolean {
+  const renews = request.renews;
+  if (renews === null || (request.purpose !== 'publish' && request.purpose !== 'settings')) return false;
+  if (renews.documents.length !== request.documents.length || renews.signatures.length !== request.documents.length) return false;
+  const settings = request.purpose === 'settings';
+  for (let index = 0; index < request.documents.length; index += 1) {
+    const text = request.documents[index] as string;
+    const previous = renews.documents[index] as string;
+    // Both read as documents of the kind this request signs, so both are canonical; a preview has no end to renew
+    const now = settings ? readSettingsDocument(text) : readMessageDocument(text, 'request');
+    const before = settings ? readSettingsDocument(previous) : readMessageDocument(previous, 'signed');
+    if (!now.ok || !before.ok) return false;
+    if (!settings && ((now.document as { preview: unknown }).preview !== false || (before.document as { preview: unknown }).preview !== false)) return false;
+    const end = now.document.not_after;
+    const endBefore = before.document.not_after;
+    if (end === null || endBefore === null) return false;
+    // A signature that has run out renews nothing, and a renewal ends later than what it renews
+    if (endBefore <= nowSeconds || end <= endBefore) return false;
+    // The same bytes but for the end: nothing added, nothing left out, nothing changed
+    let same: string;
+    try {
+      const value = parseCanonical(previous);
+      if (!isCanonicalObject(value)) return false;
+      same = canonicalize({ ...value, not_after: end });
+    } catch {
+      return false;
+    }
+    if (same !== text) return false;
+    // Signed by a key this request would be signed with, for the purpose it would be signed for
+    const purpose = settings ? 'inapp-settings' : 'inapp-message';
+    const bytes = utf8(previous);
+    let signed = false;
+    for (const signature of renews.signatures[index] as readonly { kid: string; sig: string }[]) {
+      const key = keys.find((item) => item.keyId === signature.kid);
+      if (key !== undefined && verifyDocument(key, purpose, bytes, signature)) signed = true;
+    }
+    if (!signed) return false;
+  }
+  return true;
+}
+
+/**
+ * True when a withdrawal brings what shows that this signer signed the message it takes away: one signed message
+ * document that is not a preview, for the notice's organisation, mode and message, of a version not below the one
+ * the notice names, with a signature of it by one of `keys`, the keys this request would be signed with. Its end
+ * plays no part: a message that ended long ago can still be taken away. Never throws.
+ */
+export function withdrawsWhatWasSigned(request: SigningRequest, notice: WithdrawalNotice, keys: readonly PublicKey[]): boolean {
+  const withdraws = request.withdraws;
+  if (request.purpose !== 'withdraw' || withdraws === null || withdraws.documents.length !== 1 || withdraws.signatures.length !== 1) return false;
+  const text = withdraws.documents[0] as string;
+  const read = readMessageDocument(text, 'signed');
+  if (!read.ok) return false;
+  const d = read.document;
+  if (d.preview !== false || d.org !== notice.org || d.mode !== notice.mode || d.message_id !== notice.message_id) return false;
+  // Only versions this signer signed: a notice never reaches past them, so a later version can always be published
+  if (notice.through_version > d.version) return false;
+  const bytes = utf8(text);
+  for (const signature of withdraws.signatures[0] as readonly { kid: string; sig: string }[]) {
+    const key = keys.find((item) => item.keyId === signature.kid);
+    if (key !== undefined && verifyDocument(key, 'inapp-message', bytes, signature)) return true;
+  }
+  return false;
 }
 
 /** True when a state token of this signer says this request, with these documents, is already on hold. */

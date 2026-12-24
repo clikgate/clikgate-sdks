@@ -254,6 +254,7 @@ clikgate.payments().confirm(PaymentConfirmParams.builder()
 - **Plans:** payment goals and confirmations need Starter or above; on Free the API answers `403 plan_feature_unavailable` (`PermissionException`, `getRequiredPlan()` is `starter`).
 - **Required:** `provider` and `reference` on a Payment goal (`422 payment_goal_needs_confirmation`, with `missing`); the SDK can't check it, because the kind lives only in the goal's settings. `conversions().create(...)` on a Payment goal is the same confirmation and answers the goal event: check `isGoalEvent()` and read `asGoalEvent()`.
 - **Pure builders:** `buildFromPaystack(...)` (and the other gateways) return the body without sending it.
+- **Always send the click ID:** put `cg_click_id` in the gateway's metadata when you start each payment, so the gateway's own confirmation names the click. A report from a website or an app then can't claim someone else's payment. The helpers read it for you; `PaymentHelperOptions.builder().clickId(...)` passes one your server stored, and wins.
 - **Your customer ID:** `PaymentConfirmParams.builder().customerId(...)` and `PaymentHelperOptions.builder().customerId(...)` send your customer ID for the customer who paid (the same ID you send to `identifyUser`), so repeat payments from the same customer are recognised and their first payment is counted once. 1-128 characters; refused in private mode (`PrivateModeFieldRejectedException` before sending, `422` from the API).
 
 ## Money
@@ -274,7 +275,7 @@ WebhookEvent event = Webhooks.verify(rawBody, request.getHeader("Clikgate-Signat
 
 ## Message signing (in-app messages)
 
-Your own server signs every in-app message before it can be published, and your app shows only messages that carry a signature from your keys. Clikgate stores and delivers signed messages but holds no signing key, so only messages your own server signed can appear in your app. Turn on approval in the settings file so a person on your team sees every message before your server signs it.
+Your own server signs every in-app message before it can be published, and your app shows only messages that carry a signature from your keys. Clikgate stores and delivers signed messages but holds no signing key, so only messages your own server signed can appear in your app. Turn on approval in the settings file so a person on your team sees every message before your server signs it. A signature is good for a limited time, and Clikgate asks for a new one before it runs out: a renewal of what your server already signed, with nothing changed but its end date, is signed without asking a person again. Set `approval.renew_unchanged: false` in the signing settings to be asked for every renewal. When a message is ended, your server signs a notice that takes it away from phones only for a version it signed itself: the request must carry that signed message, and without it the answer is `withdrawal_not_proven`. At most `limits.withdrawals_per_hour` such notices are signed in an hour (60 when left out), and `approval.withdrawals: true` has a person see each one in approval mode.
 
 **1. On by itself.** Put the three secret keys from Settings › In-app messages › Signing in the environment of the server that already runs this SDK. Nothing else to write: the client signs over an outgoing connection with its own API key, and opens no port and no route.
 
@@ -866,7 +867,7 @@ Every exception is unchecked and extends `com.clikgate.exception.ClikgateExcepti
 - `SignatureVerificationException`;
 - `MissingVariablesException` (`getNames()`), only from `messages().fill(…)`.
 
-Network errors, timeouts and HTTP 429, 500, 502, 503 and 504 are retried up to `maxRetries` (3) with full-jitter backoff, honouring `Retry-After`. Each call sends a random `Idempotency-Key`, reused across its retries; the API ignores a second goal event with the same goal and reference, so a retry never double counts.
+Network errors, timeouts and HTTP 429, 500, 502, 503 and 504 are retried up to `maxRetries` (3) with full-jitter backoff, honouring `Retry-After`. Each call sends a random `Idempotency-Key`, reused across its retries; the API ignores a second goal event with the same goal and reference, so a retry never double counts. A key of your own must be 1 to 255 visible ASCII characters (no spaces or line breaks), and a path ID can't be `.` or `..`: anything else is refused with `invalid_argument` before a request is sent.
 
 ## Networking
 

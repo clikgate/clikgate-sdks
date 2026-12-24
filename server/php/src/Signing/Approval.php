@@ -277,7 +277,11 @@ final class Approval
 
                     return false;
                 }
-                $text = 'An in-app message is waiting for your approval before it is signed: ' . self::chatText($name) . " ({$request->mode}), published in Clikgate by " . self::chatText($who) . ". Review it: {$url}";
+                $text = 'withdraw' === $request->purpose
+                    ? 'Taking an in-app message away is waiting for your approval before it is signed: ' . self::chatText($name) . " ({$request->mode}), ended in Clikgate by " . self::chatText($who) . ". Review it: {$url}"
+                    : ('settings' === $request->purpose
+                    ? "The delivery settings of your in-app messages ({$request->mode}) are waiting for your approval before they are signed. They were changed in Clikgate by " . self::chatText($who) . ". Review them: {$url}"
+                    : 'An in-app message is waiting for your approval before it is signed: ' . self::chatText($name) . " ({$request->mode}), published in Clikgate by " . self::chatText($who) . ". Review it: {$url}");
                 $response = self::post($context, $hook, ['Content-Type' => 'application/json'], JsonObject::encode(['text' => $text]));
                 if ($response->status < 200 || $response->status >= 300) {
                     throw new \RuntimeException((string) $response->status);
@@ -305,6 +309,117 @@ final class Approval
 
             return false;
         }
+    }
+
+    /**
+     * True when a request is a renewal of what this signer signed: for every document, `renews` holds a signed
+     * document that is the same but for its end, which hasn't passed, and a signature of it by one of `$keys`, the
+     * keys this request would be signed with. Only `publish` and `settings` requests renew. Anything that doesn't
+     * hold is false, and the request then waits like any other.
+     *
+     * @param list<PublicKey> $keys
+     */
+    public static function renewsWhatWasSigned(SigningRequest $request, array $keys, int $nowSeconds): bool
+    {
+        $renews = $request->renews;
+        if (null === $renews || ('publish' !== $request->purpose && 'settings' !== $request->purpose)) {
+            return false;
+        }
+        $count = \count($request->documents);
+        if (\count($renews['documents']) !== $count || \count($renews['signatures']) !== $count) {
+            return false;
+        }
+        $settings = 'settings' === $request->purpose;
+        $purpose = $settings ? 'inapp-settings' : 'inapp-message';
+        foreach ($request->documents as $index => $text) {
+            $previous = $renews['documents'][$index];
+            // Both read as documents of the kind this request signs, so both are canonical; a preview has no end to renew
+            $now = $settings ? Documents::readSettingsDocument($text) : Documents::readMessageDocument($text, 'request');
+            $before = $settings ? Documents::readSettingsDocument($previous) : Documents::readMessageDocument($previous, 'signed');
+            if (!$now['ok'] || !$before['ok']) {
+                return false;
+            }
+            if (!$settings && (false !== $now['document']->get('preview') || false !== $before['document']->get('preview'))) {
+                return false;
+            }
+            $end = $now['document']->get('not_after');
+            $endBefore = $before['document']->get('not_after');
+            if (!\is_int($end) || !\is_int($endBefore)) {
+                return false;
+            }
+            // A signature that has run out renews nothing, and a renewal ends later than what it renews
+            if ($endBefore <= $nowSeconds || $end <= $endBefore) {
+                return false;
+            }
+            // The same bytes but for the end: nothing added, nothing left out, nothing changed
+            try {
+                $value = Canonical::parse($previous);
+                if (!$value instanceof JsonObject) {
+                    return false;
+                }
+                $value->set('not_after', $end);
+                $same = Canonical::canonicalize($value);
+            } catch (CanonicalException|\InvalidArgumentException) {
+                return false;
+            }
+            if ($same !== $text) {
+                return false;
+            }
+            // Signed by a key this request would be signed with, for the purpose it would be signed for
+            $signed = false;
+            foreach ($renews['signatures'][$index] as $signature) {
+                foreach ($keys as $key) {
+                    if ($key->keyId === $signature['kid'] && Signatures::verifyDocument($key, $purpose, $previous, $signature)) {
+                        $signed = true;
+                    }
+                }
+            }
+            if (!$signed) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /**
+     * True when a withdrawal brings what shows that this signer signed the message it takes away: one signed
+     * message document that is not a preview, for the notice's organisation, mode and message, of a version not
+     * below the one the notice names, with a signature of it by one of `$keys`, the keys this request would be
+     * signed with. Its end plays no part: a message that ended long ago can still be taken away. Never throws.
+     *
+     * @param list<PublicKey> $keys
+     */
+    public static function withdrawsWhatWasSigned(SigningRequest $request, JsonObject $notice, array $keys): bool
+    {
+        $withdraws = $request->withdraws;
+        if ('withdraw' !== $request->purpose || null === $withdraws || 1 !== \count($withdraws['documents']) || 1 !== \count($withdraws['signatures'])) {
+            return false;
+        }
+        $text = $withdraws['documents'][0];
+        $read = Documents::readMessageDocument($text, 'signed');
+        if (!$read['ok']) {
+            return false;
+        }
+        $d = $read['document'];
+        if (false !== $d->get('preview') || $d->get('org') !== $notice->get('org') || $d->get('mode') !== $notice->get('mode') || $d->get('message_id') !== $notice->get('message_id')) {
+            return false;
+        }
+        // Only versions this signer signed: a notice never reaches past them, so a later version can always be published
+        $through = $notice->get('through_version');
+        $version = $d->get('version');
+        if (!\is_int($through) || !\is_int($version) || $through > $version) {
+            return false;
+        }
+        foreach ($withdraws['signatures'][0] as $signature) {
+            foreach ($keys as $key) {
+                if ($key->keyId === $signature['kid'] && Signatures::verifyDocument($key, 'inapp-message', $text, $signature)) {
+                    return true;
+                }
+            }
+        }
+
+        return false;
     }
 
     /**

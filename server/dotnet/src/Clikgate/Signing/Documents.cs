@@ -137,6 +137,99 @@ public sealed class SetupCheck
     public string Nonce { get; }
 }
 
+/// <summary>The most messages and pop-ups an organisation's settings allow.</summary>
+public sealed record DeliveryLimits(long PerDay, long PerWeek, long OverlaysPerSession)
+{
+    /// <summary><c>{"per_day", "per_week", "overlays_per_session"}</c>.</summary>
+    public Dictionary<string, object?> ToMap() => new(StringComparer.Ordinal)
+    {
+        ["per_day"] = PerDay,
+        ["per_week"] = PerWeek,
+        ["overlays_per_session"] = OverlaysPerSession,
+    };
+}
+
+/// <summary>
+/// The delivery settings of an organisation as they are signed: how often messages may show, where they stay quiet and
+/// which web domains they may open. One document serves every app of a mode.
+/// </summary>
+public sealed class SettingsDocument
+{
+    internal SettingsDocument(Dictionary<string, object?> raw)
+    {
+        var settings = Js.Obj(raw["settings"]);
+        var limits = Js.Obj(settings["limits"]);
+        var quiet = Js.Obj(settings["quiet"]);
+        Org = (string)raw["org"]!;
+        Mode = (string)raw["mode"]!;
+        Version = Js.Whole(raw["version"]);
+        NotAfter = Js.Whole(raw["not_after"]);
+        Limits = new DeliveryLimits(Js.Whole(limits["per_day"]), Js.Whole(limits["per_week"]), Js.Whole(limits["overlays_per_session"]));
+        QuietDefaults = quiet["defaults"] is true;
+        QuietScreens = Js.Arr(quiet["screens"]).Select(item => (string)item!).ToList();
+        QuietWords = Js.Arr(quiet["words"]).Select(item => (string)item!).ToList();
+        WebDomains = settings["web_domains"] is null ? null : Js.Arr(settings["web_domains"]).Select(item => (string)item!).ToList();
+    }
+
+    /// <summary>The organisation.</summary>
+    public string Org { get; }
+
+    /// <summary><c>live</c> or <c>test</c>.</summary>
+    public string Mode { get; }
+
+    /// <summary>The version. It goes up by one with every change of the settings.</summary>
+    public long Version { get; }
+
+    /// <summary>Unix seconds. Signed settings always end.</summary>
+    public long NotAfter { get; }
+
+    /// <summary>The limits.</summary>
+    public DeliveryLimits Limits { get; }
+
+    /// <summary>Whether the quiet words built into the SDK apply.</summary>
+    public bool QuietDefaults { get; }
+
+    /// <summary>The screens that stay quiet.</summary>
+    public IReadOnlyList<string> QuietScreens { get; }
+
+    /// <summary>Words on top of the built-in ones.</summary>
+    public IReadOnlyList<string> QuietWords { get; }
+
+    /// <summary>The hosts web pages may be on, or null when the settings give no list.</summary>
+    public IReadOnlyList<string>? WebDomains { get; }
+}
+
+/// <summary>
+/// A withdrawal notice: exactly <c>issued_at</c>, <c>message_id</c>, <c>mode</c>, <c>org</c>, <c>through_version</c>,
+/// <c>type</c>, <c>v</c>.
+/// </summary>
+public sealed class WithdrawalNotice
+{
+    internal WithdrawalNotice(Dictionary<string, object?> raw)
+    {
+        Org = (string)raw["org"]!;
+        Mode = (string)raw["mode"]!;
+        MessageId = (string)raw["message_id"]!;
+        ThroughVersion = Js.Whole(raw["through_version"]);
+        IssuedAt = Js.Whole(raw["issued_at"]);
+    }
+
+    /// <summary>The organisation.</summary>
+    public string Org { get; }
+
+    /// <summary><c>live</c> or <c>test</c>.</summary>
+    public string Mode { get; }
+
+    /// <summary>The message that is withdrawn.</summary>
+    public string MessageId { get; }
+
+    /// <summary>Every version of the message up to this one is withdrawn.</summary>
+    public long ThroughVersion { get; }
+
+    /// <summary>Unix seconds.</summary>
+    public long IssuedAt { get; }
+}
+
 /// <summary>The documents that get signed, read from canonical text.</summary>
 public static class Documents
 {
@@ -148,6 +241,33 @@ public static class Documents
 
     /// <summary>The largest version.</summary>
     public const long MaxVersion = 2_147_483_647L;
+
+    /// <summary>The highest version of signed settings and of a withdrawal: an app remembers one above it.</summary>
+    public const long MaxSignedVersion = MaxVersion - 1;
+
+    /// <summary>The most messages a day signed settings allow.</summary>
+    public const int MaxPerDay = 50;
+
+    /// <summary>The most messages a week signed settings allow.</summary>
+    public const int MaxPerWeek = 200;
+
+    /// <summary>The most pop-ups in one session signed settings allow.</summary>
+    public const int MaxOverlaysPerSession = 5;
+
+    /// <summary>The most quiet screens.</summary>
+    public const int MaxQuietScreens = 200;
+
+    /// <summary>The longest quiet screen name, in code points.</summary>
+    public const int MaxQuietScreenLength = 100;
+
+    /// <summary>The most quiet words.</summary>
+    public const int MaxQuietWords = 50;
+
+    /// <summary>The longest quiet word, in code points.</summary>
+    public const int MaxQuietWordLength = 40;
+
+    /// <summary>The most web domains.</summary>
+    public const int MaxWebDomains = 200;
 
     internal static readonly Regex Id = new("^[A-Za-z0-9_-]{1,64}\\z", RegexOptions.CultureInvariant);
     private static readonly Regex Identifier = new("^[A-Za-z0-9._-]{1,255}\\z", RegexOptions.CultureInvariant);
@@ -165,6 +285,11 @@ public static class Documents
     private static readonly string[] MessageKeys = ["apps", "message", "message_id", "mode", "not_after", "not_before", "org", "preview", "type", "v", "variant", "version"];
     private static readonly string[] RevocationKeys = ["issued_at", "org", "revoked_kid", "type", "v"];
     private static readonly string[] SetupCheckKeys = ["mode", "nonce", "org", "type", "v"];
+    private static readonly string[] SettingsKeys = ["mode", "not_after", "org", "settings", "type", "v", "version"];
+    private static readonly string[] SettingsParts = ["limits", "quiet", "web_domains"];
+    private static readonly string[] LimitKeys = ["overlays_per_session", "per_day", "per_week"];
+    private static readonly string[] QuietKeys = ["defaults", "screens", "words"];
+    private static readonly string[] WithdrawalKeys = ["issued_at", "message_id", "mode", "org", "through_version", "type", "v"];
     private static readonly string[] AppKeys = ["id", "identifier", "platform"];
 
     private static DocumentRead<T> Bad<T>(string path)
@@ -374,6 +499,197 @@ public static class Documents
         if (!ReadRevocation(text).Ok)
         {
             throw new ArgumentException("not a valid revocation notice", nameof(org));
+        }
+        return text;
+    }
+
+    /// <summary>A text of 1 to <paramref name="most"/> code points with no control character (U+0000 to U+001F, U+007F).</summary>
+    private static bool IsName(object? value, int most)
+    {
+        if (value is not string text || text.Length == 0 || text.Length > most * 2)
+        {
+            return false;
+        }
+        foreach (var c in text)
+        {
+            if (c <= '\u001f' || c == '\u007f')
+            {
+                return false;
+            }
+        }
+        return Js.CodePoints(text) <= most;
+    }
+
+    private static bool HasCapital(string text) => text.Any(c => c is >= 'A' and <= 'Z');
+
+    /// <summary>
+    /// Reads a settings document from its canonical text: exactly the seven keys, the three limits inside their ranges,
+    /// the quiet screens and words, and the web domains as plain hosts. The first part that is wrong is reported.
+    /// </summary>
+    public static DocumentRead<SettingsDocument> ReadSettings(string text)
+    {
+        var parsed = ParseText(text);
+        if (!parsed.Ok)
+        {
+            return new DocumentRead<SettingsDocument>(null, parsed.Problem);
+        }
+        var d = parsed.Document!;
+        var unsupported = Header(d, "inapp_settings");
+        if (unsupported is not null)
+        {
+            return new DocumentRead<SettingsDocument>(null, unsupported);
+        }
+        if (!HasExactly(d, SettingsKeys))
+        {
+            return Bad<SettingsDocument>(string.Empty);
+        }
+        if (!Matches(Id, d["org"]))
+        {
+            return Bad<SettingsDocument>("/org");
+        }
+        if (!Equals(d["mode"], "live") && !Equals(d["mode"], "test"))
+        {
+            return Bad<SettingsDocument>("/mode");
+        }
+        if (!Js.IsInteger(d["version"], 1, MaxSignedVersion))
+        {
+            return Bad<SettingsDocument>("/version");
+        }
+        if (!Js.IsInteger(d["not_after"], 0, MaxTime))
+        {
+            return Bad<SettingsDocument>("/not_after");
+        }
+        if (!Js.IsObject(d["settings"]) || !HasExactly(Js.Obj(d["settings"]), SettingsParts))
+        {
+            return Bad<SettingsDocument>("/settings");
+        }
+        var settings = Js.Obj(d["settings"]);
+        if (!Js.IsObject(settings["limits"]) || !HasExactly(Js.Obj(settings["limits"]), LimitKeys))
+        {
+            return Bad<SettingsDocument>("/settings/limits");
+        }
+        var limits = Js.Obj(settings["limits"]);
+        if (!Js.IsInteger(limits["per_day"], 1, MaxPerDay))
+        {
+            return Bad<SettingsDocument>("/settings/limits/per_day");
+        }
+        if (!Js.IsInteger(limits["per_week"], 1, MaxPerWeek))
+        {
+            return Bad<SettingsDocument>("/settings/limits/per_week");
+        }
+        if (!Js.IsInteger(limits["overlays_per_session"], 1, MaxOverlaysPerSession))
+        {
+            return Bad<SettingsDocument>("/settings/limits/overlays_per_session");
+        }
+        if (!Js.IsObject(settings["quiet"]) || !HasExactly(Js.Obj(settings["quiet"]), QuietKeys))
+        {
+            return Bad<SettingsDocument>("/settings/quiet");
+        }
+        var quiet = Js.Obj(settings["quiet"]);
+        if (quiet["defaults"] is not bool)
+        {
+            return Bad<SettingsDocument>("/settings/quiet/defaults");
+        }
+        if (!Js.IsArray(quiet["screens"]) || Js.Arr(quiet["screens"]).Count > MaxQuietScreens)
+        {
+            return Bad<SettingsDocument>("/settings/quiet/screens");
+        }
+        var screens = Js.Arr(quiet["screens"]);
+        for (var i = 0; i < screens.Count; i++)
+        {
+            if (!IsName(screens[i], MaxQuietScreenLength))
+            {
+                return Bad<SettingsDocument>("/settings/quiet/screens/" + i.ToString(CultureInfo.InvariantCulture));
+            }
+        }
+        if (!Js.IsArray(quiet["words"]) || Js.Arr(quiet["words"]).Count > MaxQuietWords)
+        {
+            return Bad<SettingsDocument>("/settings/quiet/words");
+        }
+        var words = Js.Arr(quiet["words"]);
+        for (var i = 0; i < words.Count; i++)
+        {
+            if (!IsName(words[i], MaxQuietWordLength) || HasCapital((string)words[i]!))
+            {
+                return Bad<SettingsDocument>("/settings/quiet/words/" + i.ToString(CultureInfo.InvariantCulture));
+            }
+        }
+        var domains = settings["web_domains"];
+        if (domains is not null)
+        {
+            if (!Js.IsArray(domains) || Js.Arr(domains).Count > MaxWebDomains)
+            {
+                return Bad<SettingsDocument>("/settings/web_domains");
+            }
+            var hosts = Js.Arr(domains);
+            for (var i = 0; i < hosts.Count; i++)
+            {
+                if (hosts[i] is not string host || !Addresses.IsHost(host))
+                {
+                    return Bad<SettingsDocument>("/settings/web_domains/" + i.ToString(CultureInfo.InvariantCulture));
+                }
+            }
+        }
+        return new DocumentRead<SettingsDocument>(new SettingsDocument(d), null);
+    }
+
+    /// <summary>Reads a withdrawal notice from its canonical text.</summary>
+    public static DocumentRead<WithdrawalNotice> ReadWithdrawal(string text)
+    {
+        var parsed = ParseText(text);
+        if (!parsed.Ok)
+        {
+            return new DocumentRead<WithdrawalNotice>(null, parsed.Problem);
+        }
+        var d = parsed.Document!;
+        var unsupported = Header(d, "withdrawal");
+        if (unsupported is not null)
+        {
+            return new DocumentRead<WithdrawalNotice>(null, unsupported);
+        }
+        if (!HasExactly(d, WithdrawalKeys))
+        {
+            return Bad<WithdrawalNotice>(string.Empty);
+        }
+        if (!Matches(Id, d["org"]))
+        {
+            return Bad<WithdrawalNotice>("/org");
+        }
+        if (!Equals(d["mode"], "live") && !Equals(d["mode"], "test"))
+        {
+            return Bad<WithdrawalNotice>("/mode");
+        }
+        if (!Matches(Id, d["message_id"]))
+        {
+            return Bad<WithdrawalNotice>("/message_id");
+        }
+        if (!Js.IsInteger(d["through_version"], 1, MaxSignedVersion))
+        {
+            return Bad<WithdrawalNotice>("/through_version");
+        }
+        if (!Js.IsInteger(d["issued_at"], 0, MaxTime))
+        {
+            return Bad<WithdrawalNotice>("/issued_at");
+        }
+        return new DocumentRead<WithdrawalNotice>(new WithdrawalNotice(d), null);
+    }
+
+    /// <summary>The canonical text of a withdrawal notice: every version of the message up to <paramref name="throughVersion"/> is withdrawn.</summary>
+    public static string WriteWithdrawal(string org, string mode, string messageId, long throughVersion, long issuedAt)
+    {
+        var text = CanonicalJson.Write(new Dictionary<string, object?>(StringComparer.Ordinal)
+        {
+            ["v"] = 1L,
+            ["type"] = "withdrawal",
+            ["org"] = org,
+            ["mode"] = mode,
+            ["message_id"] = messageId,
+            ["through_version"] = throughVersion,
+            ["issued_at"] = issuedAt,
+        });
+        if (!ReadWithdrawal(text).Ok)
+        {
+            throw new ArgumentException("not a valid withdrawal notice", nameof(org));
         }
         return text;
     }

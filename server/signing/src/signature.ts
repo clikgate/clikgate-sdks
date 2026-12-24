@@ -14,9 +14,9 @@ import { publicKeyObject, type PublicKey, type SigningKey } from './keys.js';
  * - `approval`: an approval link or decision of the organisation's own signer, checked only by that signer.
  * - `setup-check`: the answer to "Check my setup".
  */
-export type SignaturePurpose = 'inapp-message' | 'revocation' | 'approval' | 'setup-check';
+export type SignaturePurpose = 'inapp-message' | 'revocation' | 'approval' | 'setup-check' | 'inapp-settings' | 'withdrawal';
 
-export const SIGNATURE_PURPOSES: readonly SignaturePurpose[] = ['inapp-message', 'revocation', 'approval', 'setup-check'];
+export const SIGNATURE_PURPOSES: readonly SignaturePurpose[] = ['inapp-message', 'revocation', 'approval', 'setup-check', 'inapp-settings', 'withdrawal'];
 
 /** A signature as it travels: the ID of the key that made it and the 64 signature bytes in base64url. */
 export interface Signature {

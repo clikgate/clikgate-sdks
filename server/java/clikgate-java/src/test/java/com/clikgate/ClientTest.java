@@ -174,6 +174,38 @@ class ClientTest {
   }
 
   @Test
+  void endingAnInAppMessageKeepsItsArgumentsAndTakesTheFlowsConfirmation() {
+    Recorder r = new Recorder();
+    r.status = 200;
+    r.body = "{\"object\":\"inapp_message\",\"id\":\"iam_1\",\"status\":\"ended\"}";
+    Clikgate c = client(r, PrivateMode.OFF, SendMode.SYNC, new ArrayList<>());
+    // the calls written before the confirmation existed still compile and send no query
+    c.api().inAppMessages().endInAppMessage("iam_1");
+    c.api().inAppMessages().endInAppMessage("iam_1", com.clikgate.http.RequestOptions.builder().idempotencyKey("key-1").build());
+    c.api().inAppMessages().endInAppMessage("iam_1", Collections.singletonMap("confirm_used_in_flows", true));
+    c.api().inAppMessages().archiveInAppMessage("iam_1", Collections.singletonMap("confirm_used_in_flows", true), com.clikgate.http.RequestOptions.NONE);
+    c.api().inAppMessages().archiveInAppMessage("iam_1");
+    assertTrue(r.requests.get(0).getUrl().endsWith("/v1/in-app-messages/iam_1/end"));
+    assertTrue(r.requests.get(1).getUrl().endsWith("/v1/in-app-messages/iam_1/end"));
+    assertEquals("key-1", r.requests.get(1).getHeaders().get("Idempotency-Key"));
+    assertTrue(r.requests.get(2).getUrl().endsWith("/v1/in-app-messages/iam_1/end?confirm_used_in_flows=true"));
+    assertEquals("DELETE", r.requests.get(3).getMethod());
+    assertTrue(r.requests.get(3).getUrl().endsWith("/v1/in-app-messages/iam_1?confirm_used_in_flows=true"));
+    assertTrue(r.requests.get(4).getUrl().endsWith("/v1/in-app-messages/iam_1"));
+    r.body = "{\"object\":\"inapp_message_withdrawal\",\"message_id\":\"iam_1\",\"state\":\"waiting_for_approval\",\"a_newer_field\":1}";
+    Object state = c.api().inAppMessages().fetchInAppMessageWithdrawal("iam_1");
+    assertEquals("waiting_for_approval", ((Map<?, ?>) state).get("state"));
+    assertTrue(((Map<?, ?>) state).containsKey("a_newer_field"));
+    assertTrue(r.requests.get(5).getUrl().endsWith("/v1/in-app-messages/iam_1/withdrawal"));
+    r.status = 409;
+    r.body = "{\"error\":{\"type\":\"conflict\",\"code\":\"inapp_message_used_in_flows\",\"message\":\"This message is used in running flows.\",\"param\":null,\"request_id\":\"req_1\"}}";
+    com.clikgate.exception.ConflictException refused =
+        assertThrows(com.clikgate.exception.ConflictException.class, () -> c.api().inAppMessages().endInAppMessage("iam_1"));
+    assertEquals("inapp_message_used_in_flows", refused.getCode());
+    c.close();
+  }
+
+  @Test
   void apiLayerUsesThePipeline() {
     Recorder r = new Recorder();
     r.status = 200;

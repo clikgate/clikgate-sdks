@@ -14,6 +14,7 @@ export type ReasonCode =
   | 'organization_mismatch'
   | 'publisher_not_allowed'
   | 'rate_limited'
+  | 'withdrawal_not_proven'
   | 'no_key_for_mode'
   | 'mode_not_served'
   | 'signing_key_revoked'
@@ -25,6 +26,8 @@ export type ReasonCode =
   | 'already_ended'
   | 'window_too_long'
   | 'start_too_far'
+  | 'limit_too_high'
+  | 'quiet_defaults_required'
   | 'unsupported_schema_version'
   | 'asset_not_listed'
   | 'invalid_asset'
@@ -95,6 +98,15 @@ const CONTACT_WORDS: Record<ContactKind, string> = {
   social_handle: 'a social media name',
 };
 
+/** The three delivery limits of the signed settings, by their key in the document. */
+export type DeliveryLimit = 'per_day' | 'per_week' | 'overlays_per_session';
+
+const DELIVERY_LIMIT_WORDS: Record<DeliveryLimit, string> = {
+  per_day: 'a day',
+  per_week: 'a week',
+  overlays_per_session: 'a session',
+};
+
 type Where = Pick<Reason, 'document' | 'path' | 'language'>;
 
 const make = (code: ReasonCode, message: string, where: Where, extra: Pick<Reason, 'value' | 'kind'> = {}): Reason => {
@@ -129,6 +141,11 @@ export const reasons = {
     make('window_too_long', `Your signing service signs a message for at most ${days} days at a time. Clikgate asks again before they are over`, where, { value: String(days) }),
   startTooFar: (where: Where, days: number): Reason =>
     make('start_too_far', `Your signing service signs a message at most ${days} days before it starts. Clikgate asks again nearer the time`, where, { value: String(days) }),
+  limitTooHigh: (where: Where, limit: DeliveryLimit, most: number): Reason =>
+    make('limit_too_high', `Your signing rules allow at most ${most} ${DELIVERY_LIMIT_WORDS[limit]}`, where, { value: String(most) }),
+  withdrawalNotProven: (): Reason => make('withdrawal_not_proven', "Clikgate asked to take a message away without showing that your signing service signed it", {}),
+  anyDomainNotAllowed: (where: Where): Reason => make('domain_not_allowed', 'Your signing rules list the web domains a message may open. These settings would allow every domain', where),
+  quietDefaultsRequired: (where: Where): Reason => make('quiet_defaults_required', 'Your signing rules keep the built-in quiet screens on', where),
   unsupportedSchemaVersion: (where: Where): Reason =>
     make('unsupported_schema_version', 'This message uses a newer layout than the signing service knows. Update the Clikgate SDK on your signing server', where),
   assetNotListed: (where: Where, id: string): Reason => make('asset_not_listed', `An image in this message has no checksum to sign: ${cut(id)}`, where, { value: id }),

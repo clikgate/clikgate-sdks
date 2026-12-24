@@ -215,6 +215,8 @@ export const LATE_QUERY = {
   '/v1/flows/{flow_id}/ab-tests/{step_id}/breakdown': ['version_id'],
   '/v1/flows/{flow_id}/breakdown': ['version_id'],
   '/v1/flows/{flow_id}/export': ['version_id'],
+  '/v1/in-app-messages/{message_id}': ['confirm_used_in_flows'],
+  '/v1/in-app-messages/{message_id}/end': ['confirm_used_in_flows'],
 };
 const isLate = (path, name) => (LATE_QUERY[path] ?? []).includes(name);
 
@@ -282,6 +284,10 @@ export function filterSpec(source) {
         'x-cg-example': `await clikgate.api.${resource}.${name}(${args.join(', ')});`,
       };
       if (binary) out['x-cg-binary'] = true;
+      // Every query parameter arrived after the method was published: the method keeps the arguments it had, and the
+      // templates add the query after them (Go: a second method), so a call written before still means the same.
+      const queryOnly = params.filter((p) => p.in === 'query');
+      if (queryOnly.length && queryOnly.every((p) => p['x-cg-late'])) out['x-cg-late-query'] = true;
       if (op.requestBody) {
         out.requestBody = { required: op.requestBody.required ?? false, content: { 'application/json': { schema: downconvert(op.requestBody.content['application/json'].schema) } } };
       }

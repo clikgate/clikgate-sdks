@@ -1,5 +1,6 @@
 package com.clikgate.http;
 
+import com.clikgate.exception.InvalidRequestException;
 import java.io.BufferedInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.EOFException;
@@ -43,8 +44,10 @@ public final class SocketTransport implements Transport {
   private static final long IDLE_MS = 30_000;
   private static final int MAX_IDLE_PER_HOST = 4;
   private static final int MAX_HEADER_BYTES = 64 * 1024;
+  /** The largest answer body that is read. A longer one is refused, whatever its Content-Length says. */
+  static final int MAX_BODY_BYTES = 32 * 1024 * 1024;
 
-  private final @Nullable URI proxy;
+  private final transient @Nullable URI proxy; // it can carry a user name and a password
   private final boolean systemProxy;
   private final SSLSocketFactory tls;
   private final Map<String, Deque<Conn>> idle = new HashMap<>();
@@ -143,6 +146,7 @@ public final class SocketTransport implements Transport {
       boolean defaultPort = port == (https ? 443 : 80);
       head.append("Host: ").append(host).append(defaultPort ? "" : ":" + port).append("\r\n");
       for (Map.Entry<String, String> h : request.getHeaders().entrySet()) {
+        checkHeader(h.getKey(), h.getValue());
         head.append(h.getKey()).append(": ").append(h.getValue()).append("\r\n");
       }
       if (viaProxy != null && !https) {
@@ -412,21 +416,51 @@ public final class SocketTransport implements Transport {
     return readLine(in); // the CONNECT response is read byte by byte, so nothing of the tunnel is consumed
   }
 
+  /**
+   * A header line is written as it is given, so a line break in a name or a value would start another header, or
+   * another request. A name must be an HTTP token; a value must have no control character.
+   */
+  static void checkHeader(@Nullable String name, @Nullable String value) {
+    boolean ok = name != null && !name.isEmpty() && value != null;
+    for (int i = 0; ok && i < name.length(); i++) {
+      char ch = name.charAt(i);
+      ok = ch > 0x20 && ch < 0x7F && "()<>@,;:\\\"/[]?={}".indexOf(ch) < 0;
+    }
+    for (int i = 0; ok && i < value.length(); i++) {
+      char ch = value.charAt(i);
+      ok = ch >= 0x20 && ch != 0x7F;
+    }
+    if (!ok) {
+      throw new InvalidRequestException(
+          "A request header has a character that is not allowed (a line break or another control character).", "invalid_argument", null, null, null, null, null);
+    }
+  }
+
   private static byte[] readFully(Conn c, long length, long deadline) throws IOException {
-    if (length > Integer.MAX_VALUE - 8) {
+    return readFully(c, length, deadline, MAX_BODY_BYTES);
+  }
+
+  /** Reads {@code length} bytes, at most {@code limit}. Memory grows as bytes arrive: never by what a header says. */
+  private static byte[] readFully(Conn c, long length, long deadline, long limit) throws IOException {
+    if (length < 0) {
+      throw new IOException("Malformed HTTP response.");
+    }
+    if (length > limit) {
       throw new IOException("Response too large.");
     }
-    byte[] out = new byte[(int) length];
-    int off = 0;
-    while (off < out.length) {
+    ByteArrayOutputStream out = new ByteArrayOutputStream((int) Math.min(length, 64 * 1024));
+    byte[] buf = new byte[(int) Math.min(Math.max(length, 1), 8192)];
+    long left = length;
+    while (left > 0) {
       setTimeout(c.socket, deadline);
-      int n = c.in.read(out, off, out.length - off);
+      int n = c.in.read(buf, 0, (int) Math.min(buf.length, left));
       if (n < 0) {
         throw new EOFException("The connection closed mid-body.");
       }
-      off += n;
+      out.write(buf, 0, n);
+      left -= n;
     }
-    return out;
+    return out.toByteArray();
   }
 
   private static byte[] readChunked(Conn c, long deadline) throws IOException {
@@ -442,7 +476,7 @@ public final class SocketTransport implements Transport {
         }
         return out.toByteArray();
       }
-      out.write(readFully(c, size, deadline));
+      out.write(readFully(c, size, deadline, MAX_BODY_BYTES - (long) out.size()));
       readLine(c.in);
     }
   }
@@ -455,6 +489,9 @@ public final class SocketTransport implements Transport {
       int n = c.in.read(buf);
       if (n < 0) {
         return out.toByteArray();
+      }
+      if ((long) out.size() + n > MAX_BODY_BYTES) {
+        throw new IOException("Response too large.");
       }
       out.write(buf, 0, n);
     }

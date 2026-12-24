@@ -22,6 +22,8 @@ _MAX_TOKEN_LENGTH = 4096
 _MAX_EMAIL_LENGTH = 254
 #: The most link domains a request may name under ``info.link_domains``.
 MAX_LINK_DOMAINS = 50
+#: The most signatures of one renewed document a signer looks at.
+MAX_RENEWED_SIGNATURES = 8
 
 _ID = re.compile(r"[A-Za-z0-9_-]{1,64}")
 _ROLE = re.compile(r"[a-z][a-z0-9_]{0,39}")
@@ -94,6 +96,30 @@ def _person(value: Any) -> Optional[Dict[str, Any]]:
     return person
 
 
+def read_renews(value: Any, count: int) -> Optional[Dict[str, Any]]:
+    """Reads ``renews`` of a request with ``count`` documents: ``{"documents": [text, …], "signatures": [[{"kid",
+    "sig"}, …], …]}``, both as long as the request's documents. Anything but that shape is ``None``: what a renewal
+    brings is never a reason to refuse it, and a request without it is an ordinary one."""
+    if not isinstance(value, dict):
+        return None
+    documents = value.get("documents")
+    signatures = value.get("signatures")
+    if not isinstance(documents, list) or not isinstance(signatures, list) or len(documents) != count or len(signatures) != count:
+        return None
+    out: Dict[str, Any] = {"documents": [], "signatures": []}
+    for text, entries in zip(documents, signatures):
+        if not isinstance(text, str) or not isinstance(entries, list) or not 1 <= len(entries) <= MAX_RENEWED_SIGNATURES:
+            return None
+        read: List[Dict[str, str]] = []
+        for item in entries:
+            if not isinstance(item, dict) or not isinstance(item.get("kid"), str) or not isinstance(item.get("sig"), str):
+                return None
+            read.append({"kid": item["kid"], "sig": item["sig"]})
+        out["documents"].append(text)
+        out["signatures"].append(read)
+    return out
+
+
 def read_request(value: Any) -> Tuple[Optional[Dict[str, Any]], str, Optional[Dict[str, Any]]]:
     """Reads a signing request from parsed JSON: ``(request, id, None)`` or ``(None, id, reason)``."""
     request_id = (
@@ -107,7 +133,7 @@ def read_request(value: Any) -> Tuple[Optional[Dict[str, Any]], str, Optional[Di
         if is_integer(protocol) and protocol is not None and int(protocol) > PROTOCOL:
             return None, request_id, reasons.unsupported_protocol()
         return invalid
-    if value.get("purpose") not in ("publish", "preview", "setup_check"):
+    if value.get("purpose") not in ("publish", "preview", "setup_check", "settings", "withdraw"):
         return invalid
     organization = value.get("organization_id")
     if not isinstance(organization, str) or _ID.fullmatch(organization) is None:
@@ -162,6 +188,9 @@ def read_request(value: Any) -> Tuple[Optional[Dict[str, Any]], str, Optional[Di
             "info": value.get("info") if isinstance(value.get("info"), dict) else {},
             "approvals": list(approvals),
             "signer_state": state,
+            "renews": read_renews(value.get("renews"), len(documents)),
+            # For a withdrawal: the message it takes away, as it was signed, and its signatures (one document)
+            "withdraws": read_renews(value.get("withdraws"), 1) if value["purpose"] == "withdraw" else None,
         },
         request_id,
         None,

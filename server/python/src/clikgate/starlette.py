@@ -36,7 +36,7 @@ Needs ``pip install "clikgate[fastapi]"`` (or ``[starlette]``).
 from __future__ import annotations
 
 import inspect
-from typing import Any, Awaitable, Callable, List, MutableMapping, Optional, Sequence, Union
+from typing import Any, Awaitable, Callable, Dict, List, MutableMapping, Optional, Sequence, Union
 
 from starlette.requests import Request
 from starlette.responses import Response
@@ -227,6 +227,16 @@ async def _bounded_body(request: Request) -> bytes:
     return b"".join(chunks)
 
 
+def _joined_headers(request: Request) -> Dict[str, str]:
+    """The request's headers, with a header sent on several lines joined by ``, `` in the order received. A plain
+    ``dict(request.headers)`` keeps the first line only, which would let a caller choose what a proxy's own
+    ``X-Forwarded-For`` line is read as."""
+    joined: Dict[str, str] = {}
+    for name, value in request.headers.items():
+        joined[name] = f"{joined[name]}, {value}" if name in joined else value
+    return joined
+
+
 def _signing_answer(kind: str, client: Any) -> Callable[[Request], Awaitable[Response]]:
     from starlette.concurrency import run_in_threadpool
 
@@ -234,13 +244,13 @@ def _signing_answer(kind: str, client: Any) -> Callable[[Request], Awaitable[Res
         handler = client.signing.handler() if kind == "route" else client.signing.approvals_handler()
         remote = request.client.host if request.client is not None else None
         # Everything that can be said without the body is said before a byte of it is read
-        early = handler.before_body(request.method, dict(request.headers), remote)
+        early = handler.before_body(request.method, _joined_headers(request), remote)
         if early is not None:
             return Response(early[2], status_code=early[0], headers=early[1])
         body = await _bounded_body(request)
         url = request.url.path + (f"?{request.url.query}" if request.url.query else "")
         # Signing can wait on a key vault or an approval webhook: never on the event loop
-        status, headers, text = await run_in_threadpool(handler, request.method, dict(request.headers), body, remote, url)
+        status, headers, text = await run_in_threadpool(handler, request.method, _joined_headers(request), body, remote, url)
         return Response(text, status_code=status, headers=headers)
 
     return endpoint
@@ -274,7 +284,7 @@ def messages_endpoint(client: Any, *, secret: Union[str, Sequence[str], None] = 
     from starlette.concurrency import run_in_threadpool
 
     async def endpoint(request: Request) -> Response:
-        handler, headers = client.messages.handler(secret), dict(request.headers)
+        handler, headers = client.messages.handler(secret), _joined_headers(request)
         # Everything that can be said without the body is said before a byte of it is read
         answer = handler.before_body(request.method, headers)
         if answer is None:

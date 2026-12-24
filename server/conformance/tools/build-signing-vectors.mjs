@@ -17,9 +17,10 @@ import { disagreed, stringify } from './signing/common.mjs';
 import { formats } from './signing/formats.mjs';
 import { rules } from './signing/rules.mjs';
 import { flows } from './signing/flows.mjs';
+import { delivery } from './signing/delivery.mjs';
 
 const out = join(dirname(fileURLToPath(import.meta.url)), '..', 'vectors', 'signing');
-const files = { ...(await formats()), ...(await rules()), ...(await flows()) };
+const files = { ...(await formats()), ...(await rules()), ...(await flows()), ...(await delivery()) };
 if (disagreed() > 0) {
   console.error(`${disagreed()} case(s) disagree with the core. Nothing was written.`);
   process.exit(1);

@@ -9,6 +9,8 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+
+	"github.com/clikgate/clikgate-go/internal/textrules"
 )
 
 // Mode is live or test.
@@ -77,6 +79,57 @@ type SetupCheckDocument struct {
 	Nonce string
 }
 
+// DeliveryLimits are the three limits of the delivery settings.
+type DeliveryLimits struct {
+	// PerDay is the most messages a person sees in a day.
+	PerDay int64 `json:"per_day"`
+	// PerWeek is the most messages a person sees in a week.
+	PerWeek int64 `json:"per_week"`
+	// OverlaysPerSession is the most pop-ups in one session.
+	OverlaysPerSession int64 `json:"overlays_per_session"`
+}
+
+// DeliverySettings are the settings a settings document holds.
+type DeliverySettings struct {
+	Limits DeliveryLimits
+	// QuietDefaults says whether the built-in quiet words apply.
+	QuietDefaults bool
+	// QuietScreens are screens no message shows on, on top of the built-in ones. Never nil.
+	QuietScreens []string
+	// QuietWords are words that make a screen quiet, on top of the built-in ones. Never nil.
+	QuietWords []string
+	// WebDomains are the hosts a message's web pages may be on. Nil when the document says null (no list of its
+	// own); an empty list, which allows none, is not nil.
+	WebDomains []string
+}
+
+// SettingsDocument is the organisation's delivery settings as they are signed, for one mode and every app.
+type SettingsDocument struct {
+	// Org is the organisation's ID.
+	Org string
+	// Mode is live or test.
+	Mode Mode
+	// Version rises with every change, from 1.
+	Version int64
+	// NotAfter is when the settings end (Unix seconds). At and after it they are no longer in force.
+	NotAfter int64
+	Settings DeliverySettings
+}
+
+// WithdrawalNotice takes a message away: no version of it up to ThroughVersion is shown again.
+type WithdrawalNotice struct {
+	// Org is the organisation's ID.
+	Org string
+	// Mode is live or test.
+	Mode Mode
+	// MessageID is the message that is withdrawn.
+	MessageID string
+	// ThroughVersion is the last version the notice covers.
+	ThroughVersion int64
+	// IssuedAt is when the notice was made (Unix seconds).
+	IssuedAt int64
+}
+
 // The codes of DocumentProblem (refusal codes of SPEC 7.3).
 const (
 	ProblemNotCanonical        = "not_canonical"
@@ -103,6 +156,22 @@ const MaxTime = 253_402_300_799
 
 // MaxVersion is the largest version and schema_version.
 const MaxVersion = 2_147_483_647
+
+// MaxSignedVersion is the largest version of signed settings and the largest version a withdrawal covers: one below
+// MaxVersion, because a phone remembers the next one up.
+const MaxSignedVersion = MaxVersion - 1
+
+// The most the delivery settings may allow, and the most they may list.
+const (
+	MaxPerDay             = 50
+	MaxPerWeek            = 200
+	MaxOverlaysPerSession = 5
+	MaxQuietScreens       = 200
+	MaxQuietScreenLength  = 100
+	MaxQuietWords         = 50
+	MaxQuietWordLength    = 40
+	MaxWebDomains         = 200
+)
 
 // PreviewSeconds is how long a preview lasts after it is signed, in seconds. A signer sets a preview's end itself,
 // when it signs.
@@ -137,7 +206,35 @@ var (
 	revocationKeys = []string{"issued_at", "org", "revoked_kid", "type", "v"}
 	setupCheckKeys = []string{"mode", "nonce", "org", "type", "v"}
 	appKeys        = []string{"id", "identifier", "platform"}
+	settingsKeys   = []string{"mode", "not_after", "org", "settings", "type", "v", "version"}
+	settingsParts  = []string{"limits", "quiet", "web_domains"}
+	limitKeys      = []string{"overlays_per_session", "per_day", "per_week"}
+	quietKeys      = []string{"defaults", "screens", "words"}
+	withdrawalKeys = []string{"issued_at", "message_id", "mode", "org", "through_version", "type", "v"}
 )
+
+// nameOf reads a text of 1 to most characters (code points) without control characters.
+func nameOf(value any, most int) (string, bool) {
+	text, ok := value.(string)
+	if !ok || text == "" || len(text) > most*4 || CodePointLength(text) > most {
+		return "", false
+	}
+	for _, r := range text {
+		if r <= 0x1f || r == 0x7f {
+			return "", false
+		}
+	}
+	return text, true
+}
+
+// modeOf reads live or test.
+func modeOf(value any) (Mode, bool) {
+	mode, _ := value.(string)
+	if mode != string(ModeLive) && mode != string(ModeTest) {
+		return "", false
+	}
+	return Mode(mode), true
+}
 
 // invalidAt is the problem invalid_document at a path.
 func invalidAt(path string) *DocumentProblem {
@@ -451,6 +548,149 @@ func ReadSetupCheck(text string) (*SetupCheckDocument, *DocumentProblem) {
 		return nil, invalidAt("/nonce")
 	}
 	return check, nil
+}
+
+// ReadSettingsDocument reads signed settings from their canonical text: exactly mode, not_after, org, settings,
+// type, v and version, and inside settings exactly limits, quiet and web_domains. Exactly one of the two results
+// is nil.
+//
+//	settings, problem := ReadSettingsDocument(text)
+func ReadSettingsDocument(text string) (*SettingsDocument, *DocumentProblem) {
+	d, problem := parseDocument(text)
+	if problem != nil {
+		return nil, problem
+	}
+	if problem := checkHeader(d, "inapp_settings"); problem != nil {
+		return nil, problem
+	}
+	if !hasExactly(d, settingsKeys) {
+		return nil, invalidAt("")
+	}
+	out := &SettingsDocument{}
+	var ok bool
+	if out.Org, ok = textOf(d["org"], idShape); !ok {
+		return nil, invalidAt("/org")
+	}
+	if out.Mode, ok = modeOf(d["mode"]); !ok {
+		return nil, invalidAt("/mode")
+	}
+	if out.Version, ok = integerIn(d["version"], 1, MaxSignedVersion); !ok {
+		return nil, invalidAt("/version")
+	}
+	if out.NotAfter, ok = integerIn(d["not_after"], 0, MaxTime); !ok {
+		return nil, invalidAt("/not_after")
+	}
+	settings, isObject := d["settings"].(map[string]any)
+	if !isObject || !hasExactly(settings, settingsParts) {
+		return nil, invalidAt("/settings")
+	}
+	limits, isObject := settings["limits"].(map[string]any)
+	if !isObject || !hasExactly(limits, limitKeys) {
+		return nil, invalidAt("/settings/limits")
+	}
+	if out.Settings.Limits.PerDay, ok = integerIn(limits["per_day"], 1, MaxPerDay); !ok {
+		return nil, invalidAt("/settings/limits/per_day")
+	}
+	if out.Settings.Limits.PerWeek, ok = integerIn(limits["per_week"], 1, MaxPerWeek); !ok {
+		return nil, invalidAt("/settings/limits/per_week")
+	}
+	if out.Settings.Limits.OverlaysPerSession, ok = integerIn(limits["overlays_per_session"], 1, MaxOverlaysPerSession); !ok {
+		return nil, invalidAt("/settings/limits/overlays_per_session")
+	}
+	quiet, isObject := settings["quiet"].(map[string]any)
+	if !isObject || !hasExactly(quiet, quietKeys) {
+		return nil, invalidAt("/settings/quiet")
+	}
+	if out.Settings.QuietDefaults, ok = quiet["defaults"].(bool); !ok {
+		return nil, invalidAt("/settings/quiet/defaults")
+	}
+	screens, isList := quiet["screens"].([]any)
+	if !isList || len(screens) > MaxQuietScreens {
+		return nil, invalidAt("/settings/quiet/screens")
+	}
+	out.Settings.QuietScreens = make([]string, len(screens))
+	for i, item := range screens {
+		if out.Settings.QuietScreens[i], ok = nameOf(item, MaxQuietScreenLength); !ok {
+			return nil, invalidAt(PointerIndex("/settings/quiet/screens", i))
+		}
+	}
+	words, isList := quiet["words"].([]any)
+	if !isList || len(words) > MaxQuietWords {
+		return nil, invalidAt("/settings/quiet/words")
+	}
+	out.Settings.QuietWords = make([]string, len(words))
+	for i, item := range words {
+		word, ok := nameOf(item, MaxQuietWordLength)
+		if !ok || strings.ContainsAny(word, "ABCDEFGHIJKLMNOPQRSTUVWXYZ") {
+			return nil, invalidAt(PointerIndex("/settings/quiet/words", i))
+		}
+		out.Settings.QuietWords[i] = word
+	}
+	if settings["web_domains"] != nil {
+		domains, isList := settings["web_domains"].([]any)
+		if !isList || len(domains) > MaxWebDomains {
+			return nil, invalidAt("/settings/web_domains")
+		}
+		out.Settings.WebDomains = make([]string, len(domains))
+		for i, item := range domains {
+			host, isText := item.(string)
+			if !isText || !textrules.IsHost(host) {
+				return nil, invalidAt(PointerIndex("/settings/web_domains", i))
+			}
+			out.Settings.WebDomains[i] = host
+		}
+	}
+	return out, nil
+}
+
+// ReadWithdrawalNotice reads a withdrawal notice from its canonical text: exactly issued_at, message_id, mode, org,
+// through_version, type and v. Exactly one of the two results is nil.
+//
+//	notice, problem := ReadWithdrawalNotice(text)
+func ReadWithdrawalNotice(text string) (*WithdrawalNotice, *DocumentProblem) {
+	d, problem := parseDocument(text)
+	if problem != nil {
+		return nil, problem
+	}
+	if problem := checkHeader(d, "withdrawal"); problem != nil {
+		return nil, problem
+	}
+	if !hasExactly(d, withdrawalKeys) {
+		return nil, invalidAt("")
+	}
+	notice := &WithdrawalNotice{}
+	var ok bool
+	if notice.Org, ok = textOf(d["org"], idShape); !ok {
+		return nil, invalidAt("/org")
+	}
+	if notice.Mode, ok = modeOf(d["mode"]); !ok {
+		return nil, invalidAt("/mode")
+	}
+	if notice.MessageID, ok = textOf(d["message_id"], idShape); !ok {
+		return nil, invalidAt("/message_id")
+	}
+	if notice.ThroughVersion, ok = integerIn(d["through_version"], 1, MaxSignedVersion); !ok {
+		return nil, invalidAt("/through_version")
+	}
+	if notice.IssuedAt, ok = integerIn(d["issued_at"], 0, MaxTime); !ok {
+		return nil, invalidAt("/issued_at")
+	}
+	return notice, nil
+}
+
+// WriteWithdrawalNotice gives the canonical text of a withdrawal notice. It fails when the parts don't make a valid
+// notice.
+//
+//	text, err := WriteWithdrawalNotice("org_123", ModeLive, "iam_123", 4, now)
+func WriteWithdrawalNotice(org string, mode Mode, messageID string, throughVersion int64, issuedAt int64) (string, error) {
+	text, err := Canonicalize(map[string]any{"v": 1, "type": "withdrawal", "org": org, "mode": string(mode), "message_id": messageID, "through_version": throughVersion, "issued_at": issuedAt})
+	if err != nil {
+		return "", err
+	}
+	if _, problem := ReadWithdrawalNotice(text); problem != nil {
+		return "", errors.New("not a valid withdrawal notice")
+	}
+	return text, nil
 }
 
 // DocumentsDigest gives one hash for all the documents of a request, in order: SHA-256 over the SHA-256 of each

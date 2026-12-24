@@ -5,13 +5,22 @@ namespace Sample;
 /// <summary>Receives Clikgate webhooks. No sign-in here: the signature check is what protects the route.</summary>
 public static class WebhookEndpoints
 {
+    /// <summary>A Clikgate event is a few kilobytes. Nothing larger is read.</summary>
+    private const int MaxWebhookBytes = 1024 * 1024;
+
     public static void MapWebhookEndpoints(this WebApplication app) => app.MapPost("/webhooks/clikgate", Receive);
 
     // #region webhook
     private static async Task<IResult> Receive(HttpRequest request, SampleConfig config, ProcessedEvents processedEvents, RewardStore rewards)
     {
+        // The raw bytes: the signature covers exactly what Clikgate sent. At most 1 MiB is read, as anyone can post here.
         using var body = new MemoryStream();
-        await request.Body.CopyToAsync(body); // the raw bytes: the signature covers exactly what Clikgate sent
+        var buffer = new byte[16_384];
+        for (int read; (read = await request.Body.ReadAsync(buffer)) > 0;)
+        {
+            if (body.Length + read > MaxWebhookBytes) return Results.Json(new { error = "body_too_large" }, statusCode: 413);
+            body.Write(buffer, 0, read);
+        }
         WebhookEvent webhookEvent;
         try
         {

@@ -42,14 +42,77 @@ public sealed record DeepLinkTarget(string Kind, string? Path, string? Address)
     }
 }
 
-/// <summary>What the app remembers between runs. Both are kept for good.</summary>
+/// <summary>What the app remembers between runs. All of it is kept for good.</summary>
 public sealed class AppState
 {
     /// <summary>Key IDs revoked by a notice. Never cleared.</summary>
     public List<string> Revoked { get; } = [];
 
-    /// <summary>The highest version seen of each message.</summary>
+    /// <summary>
+    /// The lowest version of each message the app still accepts: the highest one it has seen, or one above the version a
+    /// withdrawal covers. The version of the signed settings is kept here too, under <see cref="AppCheck.SettingsName"/>.
+    /// </summary>
     public Dictionary<string, long> Versions { get; } = new(StringComparer.Ordinal);
+
+    /// <summary>
+    /// The last signed settings that passed every check, as they arrived (<c>{"signed", "signatures"}</c>), or null.
+    /// Replaced only by newer ones.
+    /// </summary>
+    public Dictionary<string, object?>? Settings { get; set; }
+}
+
+/// <summary>The outcome of checking signed settings: accepted with the key that verified, or the failure.</summary>
+public sealed class SettingsCheckResult
+{
+    internal SettingsCheckResult(string? keyId, string? failure, SettingsDocument? document)
+    {
+        KeyId = keyId;
+        Failure = failure;
+        Document = document;
+    }
+
+    /// <summary>True when the settings were accepted.</summary>
+    public bool Ok => Failure is null;
+
+    /// <summary>The key that verified.</summary>
+    public string? KeyId { get; }
+
+    /// <summary><c>malformed</c>, <c>unknown_key</c>, <c>key_revoked</c>, <c>wrong_mode</c>, <c>bad_signature</c>, <c>expired</c> or <c>older_version</c>.</summary>
+    public string? Failure { get; }
+
+    /// <summary>The document.</summary>
+    public SettingsDocument? Document { get; }
+}
+
+/// <summary>The settings a manifest carries without a signature, as far as the signed ones can replace them.</summary>
+/// <param name="Limits"><c>per_day</c>, <c>per_week</c> and <c>overlays_per_session</c> as the manifest gives them, or null when it gives none.</param>
+/// <param name="QuietScreens">The quiet screens.</param>
+/// <param name="QuietWords">The quiet words.</param>
+/// <param name="WebDomains">The web domains, or null when the manifest gives no list.</param>
+public sealed record UnsignedSettings(Dictionary<string, object?>? Limits, IReadOnlyList<string> QuietScreens, IReadOnlyList<string> QuietWords, IReadOnlyList<string>? WebDomains);
+
+/// <summary>The settings an app works with.</summary>
+/// <param name="Source">
+/// <c>signed</c>: the signed settings the app holds. <c>floor</c>: the app has held signed settings before and holds no
+/// valid ones now. <c>unsigned</c>: the app has never held signed settings.
+/// </param>
+/// <param name="Limits">The limits.</param>
+/// <param name="QuietDefaults">Whether the built-in quiet words apply. Only signed settings can turn them off.</param>
+/// <param name="QuietScreens">The quiet screens.</param>
+/// <param name="QuietWords">Words on top of the built-in ones.</param>
+/// <param name="WebDomains">The web domains, or null for no list.</param>
+public sealed record SettingsInForce(string Source, DeliveryLimits Limits, bool QuietDefaults, IReadOnlyList<string> QuietScreens, IReadOnlyList<string> QuietWords, IReadOnlyList<string>? WebDomains)
+{
+    /// <summary><c>{"source", "limits", "quiet_defaults", "quiet_screens", "quiet_words", "web_domains"}</c>.</summary>
+    public Dictionary<string, object?> ToMap() => new(StringComparer.Ordinal)
+    {
+        ["source"] = Source,
+        ["limits"] = Limits.ToMap(),
+        ["quiet_defaults"] = QuietDefaults,
+        ["quiet_screens"] = QuietScreens.Cast<object?>().ToList(),
+        ["quiet_words"] = QuietWords.Cast<object?>().ToList(),
+        ["web_domains"] = WebDomains?.Cast<object?>().ToList(),
+    };
 }
 
 /// <summary>The outcome of checking one message.</summary>
@@ -87,6 +150,12 @@ public static class AppCheck
 
     /// <summary>The most keys an app trusts.</summary>
     public const int MaxTrustedKeys = 8;
+
+    /// <summary>The name the version of the signed settings is remembered under. No message ID can be this.</summary>
+    public const string SettingsName = "~settings";
+
+    /// <summary>The limits of an app that holds no settings it can trust: 1 a day, 3 a week, 1 pop-up in a session.</summary>
+    public static DeliveryLimits FloorLimits { get; } = new(1, 3, 1);
 
     private static AppCheckResult Fail(string failure) => new(false, null, failure, null);
 
@@ -271,7 +340,182 @@ public static class AppCheck
         return new AppCheckResult(true, keyId, null, document);
     }
 
-    /// <summary>One manifest: the revocations first, then every message, in order.</summary>
+    /// <summary>
+    /// The key that signed a notice for <paramref name="purpose"/>: the first of up to eight signatures made by a trusted
+    /// key that isn't revoked and fits the app's mode. The same search as for a message.
+    /// </summary>
+    private static (string? KeyId, string? Failure) SignerOf(object? notice, string purpose, AppTrust trust, AppState state)
+    {
+        if (!Js.IsObject(notice) || Get(Js.Obj(notice), "signed") is not string signed || !Js.IsArray(Get(Js.Obj(notice), "signatures")))
+        {
+            return (null, "malformed");
+        }
+        var bytes = SigningBytes.Utf8(signed);
+        if (bytes.Length > CanonicalJson.MaxBytes)
+        {
+            return (null, "malformed");
+        }
+        bool sawKnown = false, sawRevoked = false, sawOtherMode = false, tried = false;
+        foreach (var signature in SignaturesOf(Js.Obj(notice)["signatures"]))
+        {
+            var key = trust.Find(signature?.Kid);
+            if (key is null)
+            {
+                continue;
+            }
+            sawKnown = true;
+            if (state.Revoked.Contains(key.KeyId))
+            {
+                sawRevoked = true;
+            }
+            else if (!FitsMode(key, trust.Mode))
+            {
+                sawOtherMode = true;
+            }
+            else if (Signatures.Verify(key, purpose, bytes, signature))
+            {
+                return (key.KeyId, null);
+            }
+            else
+            {
+                tried = true;
+            }
+        }
+        if (!sawKnown)
+        {
+            return (null, "unknown_key");
+        }
+        // A signature that was tried and failed outranks the reasons for not trying the others
+        if (tried)
+        {
+            return (null, "bad_signature");
+        }
+        return (null, sawRevoked ? "key_revoked" : sawOtherMode ? "wrong_mode" : "bad_signature");
+    }
+
+    /// <summary>
+    /// Takes in one withdrawal notice (<c>{"signed", "signatures"}</c>). It counts only when a key the app trusts for its
+    /// mode signed it, for the purpose <c>withdrawal</c>, and the notice is for the app's mode. From then on no version of
+    /// that message up to <c>through_version</c> is shown: the app remembers the next version as the lowest it accepts,
+    /// for good. A later version, signed after the notice, is shown as usual. Returns what was withdrawn, or null when the
+    /// notice has no effect. Previews are not affected.
+    /// </summary>
+    public static WithdrawalNotice? AcceptWithdrawal(object? notice, AppTrust trust, AppState state)
+    {
+        if (SignerOf(notice, "withdrawal", trust, state).KeyId is null)
+        {
+            return null;
+        }
+        var read = Documents.ReadWithdrawal((string)Js.Obj(notice)["signed"]!);
+        if (!read.Ok || read.Document!.Mode != trust.Mode)
+        {
+            return null;
+        }
+        var document = read.Document;
+        if (!state.Versions.TryGetValue(document.MessageId, out var seen) || seen <= document.ThroughVersion)
+        {
+            state.Versions[document.MessageId] = document.ThroughVersion + 1;
+        }
+        return document;
+    }
+
+    /// <summary>Checks signed settings without remembering anything: signature, shape, mode, end and version.</summary>
+    private static SettingsCheckResult CheckSettings(object? notice, AppTrust trust, AppState state, long nowSeconds)
+    {
+        var signer = SignerOf(notice, "inapp-settings", trust, state);
+        if (signer.KeyId is null)
+        {
+            return new SettingsCheckResult(null, signer.Failure, null);
+        }
+        var read = Documents.ReadSettings((string)Js.Obj(notice)["signed"]!);
+        if (!read.Ok)
+        {
+            return new SettingsCheckResult(null, "malformed", null);
+        }
+        var document = read.Document!;
+        if (document.Mode != trust.Mode)
+        {
+            return new SettingsCheckResult(null, "wrong_mode", null);
+        }
+        if (nowSeconds >= document.NotAfter)
+        {
+            return new SettingsCheckResult(null, "expired", null);
+        }
+        if (state.Versions.TryGetValue(SettingsName, out var seen) && document.Version < seen)
+        {
+            return new SettingsCheckResult(null, "older_version", null);
+        }
+        return new SettingsCheckResult(signer.KeyId, null, document);
+    }
+
+    /// <summary>
+    /// Takes in the signed settings of a manifest. When they pass every check the app remembers their version and keeps
+    /// them, in place of the ones it held. When they don't, nothing changes: what the app held stays. Never throws.
+    /// </summary>
+    public static SettingsCheckResult AcceptSettings(object? notice, AppTrust trust, AppState state, long nowSeconds)
+    {
+        var result = CheckSettings(notice, trust, state, nowSeconds);
+        if (result.Document is not null)
+        {
+            var given = Js.Obj(notice);
+            state.Versions[SettingsName] = result.Document.Version;
+            state.Settings = new Dictionary<string, object?>(StringComparer.Ordinal)
+            {
+                ["signed"] = given["signed"],
+                ["signatures"] = Js.Arr(given["signatures"]).Take(MaxSignatures).ToList(),
+            };
+        }
+        return result;
+    }
+
+    private static long Capped(Dictionary<string, object?> limits, string name, int most)
+    {
+        var value = Get(limits, name);
+        return Js.IsInteger(value) && Js.Number(value) >= 1 ? (long)Math.Min(Js.Number(value), most) : 1;
+    }
+
+    /// <summary>
+    /// The settings in force after a manifest was taken in. First, signed settings the app holds that still pass every
+    /// check: used whole, and nothing unsigned is. Otherwise, when the app has held signed settings before: the built-in
+    /// quiet words, the lowest limits, and the unsigned web domains only where they narrow the last signed ones.
+    /// Otherwise the unsigned settings, with the built-in quiet words always on and the limits capped.
+    /// </summary>
+    public static SettingsInForce SettingsInForceOf(UnsignedSettings unsigned, AppTrust trust, AppState state, long nowSeconds)
+    {
+        SettingsDocument? held = null;
+        if (state.Settings is not null && Get(state.Settings, "signed") is string text)
+        {
+            held = Documents.ReadSettings(text).Document;
+        }
+        if (held is not null && CheckSettings(state.Settings, trust, state, nowSeconds).Ok)
+        {
+            return new SettingsInForce("signed", held.Limits, held.QuietDefaults, held.QuietScreens, held.QuietWords, held.WebDomains);
+        }
+        if (state.Versions.ContainsKey(SettingsName))
+        {
+            // The last signed list still narrows, though its other settings ended with it
+            var last = held?.WebDomains;
+            var given = unsigned.WebDomains;
+            var domains = last is null ? given : given is null ? last : given.Where(host => last.Contains(host)).ToList();
+            return new SettingsInForce("floor", FloorLimits, true, unsigned.QuietScreens, unsigned.QuietWords, domains);
+        }
+        var limits = unsigned.Limits is null
+            ? FloorLimits
+            : new DeliveryLimits(
+                Capped(unsigned.Limits, "per_day", Documents.MaxPerDay),
+                Capped(unsigned.Limits, "per_week", Documents.MaxPerWeek),
+                Capped(unsigned.Limits, "overlays_per_session", Documents.MaxOverlaysPerSession));
+        return new SettingsInForce("unsigned", limits, true, unsigned.QuietScreens, unsigned.QuietWords, unsigned.WebDomains);
+    }
+
+    /// <summary>
+    /// A limit a message carries for itself only ever narrows the organisation's: the lower of the two counts. A missing
+    /// limit, or one that isn't a whole number of at least 1, is no limit of its own.
+    /// </summary>
+    public static long MessageLimit(object? own, long organisation) =>
+        Js.IsInteger(own) && Js.Number(own) >= 1 ? (long)Math.Min(Js.Number(own), organisation) : organisation;
+
+    /// <summary>One manifest: the revocations first, then the withdrawals, then the signed settings, then every message, in order.</summary>
     public static List<AppCheckResult> VerifyManifest(Dictionary<string, object?> manifest, AppTrust trust, AppState state, long nowSeconds, bool paired = false, string? previewId = null)
     {
         if (Js.IsArray(Get(manifest, "revocations")))
@@ -280,6 +524,17 @@ public static class AppCheck
             {
                 AcceptRevocation(notice, trust, state);
             }
+        }
+        if (Js.IsArray(Get(manifest, "withdrawals")))
+        {
+            foreach (var notice in Js.Arr(manifest["withdrawals"]))
+            {
+                AcceptWithdrawal(notice, trust, state);
+            }
+        }
+        if (Get(manifest, "signed_settings") is { } settings)
+        {
+            AcceptSettings(settings, trust, state, nowSeconds);
         }
         return Js.Arr(manifest["messages"]).Select(entry => VerifyMessage(entry, trust, state, nowSeconds, paired, previewId)).ToList();
     }

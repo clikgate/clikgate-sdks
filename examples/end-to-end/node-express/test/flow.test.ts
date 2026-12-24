@@ -70,6 +70,14 @@ test('sign-up, sign-in, /me, payment, referral code and rewards against a fake C
   const confirmation = clikgateApi.requestsTo('/v1/payments/confirmations')[0]!.body;
   assert.deepEqual([confirmation.provider, confirmation.reference, confirmation.amount, confirmation.currency, confirmation.goal], ['paystack', 'T123456', '7500', 'NGN', 'order_paid']);
 
+  // The same reference again from the same user is answered the same; from another user it is refused.
+  assert.equal((await call('POST', '/payments/paystack/confirm', { reference: 'T123456' }, session.accessToken)).status, 200);
+  const other = await (await call('POST', '/auth/sign-up', { email: 'grace@example.com', password: 'another horse' })).json();
+  const refused = await call('POST', '/payments/paystack/confirm', { reference: 'T123456' }, other.accessToken);
+  assert.equal(refused.status, 403);
+  assert.deepEqual(await refused.json(), { error: 'not_your_payment' });
+  assert.equal(clikgateApi.requestsTo('/v1/payments/confirmations').length, 2);
+
   // 6. Referral code: the same code on every call.
   const first = await (await call('GET', '/me/referral', undefined, session.accessToken)).json();
   const second = await (await call('GET', '/me/referral', undefined, session.accessToken)).json();

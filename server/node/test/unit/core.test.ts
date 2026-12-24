@@ -72,6 +72,30 @@ test('the generated api layer uses the same pipeline (auth, UA, query, errors)',
   await assert.rejects(c.api.links.fetchLink('lnk_x'), (e: unknown) => (e as { constructor: { name: string } }).constructor.name === 'NotFoundError');
 });
 
+test('ending or archiving an in-app message keeps its arguments and takes the flows confirmation after them', async () => {
+  const message = { object: 'inapp_message', id: 'iam_1', status: 'ended' };
+  const used = { error: { type: 'conflict', code: 'inapp_message_used_in_flows', message: 'This message is used in running flows.', param: null, request_id: 'req_1', flows: [{ id: 'flw_1', name: 'Welcome' }] } };
+  const withdrawal = { object: 'inapp_message_withdrawal', message_id: 'iam_1', state: 'waiting_for_approval', through_version: 3, a_newer_field: 1 };
+  const { calls, fetchLike } = capture([{ status: 200, json: message }, { status: 409, json: used }, { status: 200, json: message }, { status: 200, json: message }, { status: 200, json: withdrawal }]);
+  const c = client(fetchLike);
+  await c.api.inAppMessages.endInAppMessage('iam_1', { idempotencyKey: 'key-1' });
+  assert.equal(calls[0]!.url, 'https://api.clikgate.com/v1/in-app-messages/iam_1/end');
+  assert.equal(calls[0]!.headers['idempotency-key'], 'key-1');
+  await assert.rejects(c.api.inAppMessages.endInAppMessage('iam_1'), (e: unknown) => {
+    const err = e as { constructor: { name: string }; code: string };
+    return err.constructor.name === 'ConflictError' && err.code === 'inapp_message_used_in_flows';
+  });
+  await c.api.inAppMessages.endInAppMessage('iam_1', {}, { confirm_used_in_flows: true });
+  assert.equal(calls[2]!.url, 'https://api.clikgate.com/v1/in-app-messages/iam_1/end?confirm_used_in_flows=true');
+  await c.api.inAppMessages.archiveInAppMessage('iam_1', {}, { confirm_used_in_flows: true });
+  assert.equal(calls[3]!.method, 'DELETE');
+  assert.equal(calls[3]!.url, 'https://api.clikgate.com/v1/in-app-messages/iam_1?confirm_used_in_flows=true');
+  const state = await c.api.inAppMessages.fetchInAppMessageWithdrawal('iam_1');
+  assert.equal(calls[4]!.url, 'https://api.clikgate.com/v1/in-app-messages/iam_1/withdrawal');
+  assert.equal(state.state, 'waiting_for_approval');
+  assert.equal((state as unknown as { a_newer_field: number }).a_newer_field, 1);
+});
+
 test('goal() never throws, even with garbage input', () => {
   const { fetchLike } = capture();
   const errors: string[] = [];

@@ -126,8 +126,8 @@ public interface IClikgateClient : IAsyncDisposable, IDisposable
 /// </example>
 public sealed class ClikgateClient : IClikgateClient
 {
-    private static readonly Regex KeyPattern = new("^cg_(live|test)_[A-Za-z0-9_]+$", RegexOptions.CultureInvariant);
-    private static readonly Regex ParamPattern = new("^[A-Za-z0-9_]{1,32}$", RegexOptions.CultureInvariant);
+    private static readonly Regex KeyPattern = new("^cg_(live|test)_[A-Za-z0-9_]+\\z", RegexOptions.CultureInvariant);
+    private static readonly Regex ParamPattern = new("^[A-Za-z0-9_]{1,32}\\z", RegexOptions.CultureInvariant);
     private static readonly TimeSpan ShutdownFlush = TimeSpan.FromSeconds(5);
     private readonly Core _core;
     private readonly GoalSender _sender;
@@ -135,7 +135,9 @@ public sealed class ClikgateClient : IClikgateClient
     private readonly IClikgateClock _clock;
     private readonly HttpClient? _ownHttp;
     private readonly EventHandler? _exitHandler;
+    [System.Diagnostics.DebuggerBrowsable(System.Diagnostics.DebuggerBrowsableState.Never)]
     private readonly string? _identitySecret;
+    [System.Diagnostics.DebuggerBrowsable(System.Diagnostics.DebuggerBrowsableState.Never)]
     private readonly IReadOnlyDictionary<string, string>? _identitySecrets;
     private int _closing;
     private int _closed;

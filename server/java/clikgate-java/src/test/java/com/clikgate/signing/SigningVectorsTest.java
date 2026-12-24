@@ -571,6 +571,16 @@ class SigningVectorsTest {
         t.equal(error, got, "invalid settings " + item.get("name"));
       }
     }
+    for (Map<String, @Nullable Object> item : list(file, "delivery_settings")) {
+      for (SigningRules read : new SigningRules[] {SigningRules.parse((String) item.get("yaml")), item.get("settings_in_code") == null ? SigningRules.builtIn() : SigningRules.fromMap(Js.object(item.get("settings_in_code")))}) {
+        Map<String, @Nullable Object> delivery = new LinkedHashMap<>();
+        delivery.put("max_per_day", (long) read.getMaxPerDay());
+        delivery.put("max_per_week", (long) read.getMaxPerWeek());
+        delivery.put("max_overlays_per_session", (long) read.getMaxOverlaysPerSession());
+        delivery.put("allow_quiet_defaults_off", read.isAllowQuietDefaultsOff());
+        t.equal(item.get("delivery"), delivery, "delivery " + item.get("name"));
+      }
+    }
     for (Map<String, @Nullable Object> item : list(file, "checks")) {
       Documents.Read<Documents.MessageDocument> read = Documents.readMessage((String) item.get("document"));
       t.check(read.isOk(), "check document reads " + item.get("name"));
@@ -688,7 +698,9 @@ class SigningVectorsTest {
               for (SigningPublicKey candidate : signer.publicKeys()) {
                 if (candidate.getKeyId().equals(s.getKid())) publicKey = candidate;
               }
-              t.check(publicKey != null && Signatures.verify(publicKey, "inapp-message", utf8(documents.get(index)), s), "signature verifies " + name);
+              Object asked = Js.object(item.get("request")).get("purpose");
+              String purpose = "setup_check".equals(asked) ? "setup-check" : "settings".equals(asked) ? "inapp-settings" : "withdraw".equals(asked) ? "withdrawal" : "inapp-message";
+              t.check(publicKey != null && Signatures.verify(publicKey, purpose, utf8(documents.get(index)), s), "signature verifies " + name);
             }
           }
         }
@@ -774,6 +786,7 @@ class SigningVectorsTest {
     AppCheck.State state = new AppCheck.State();
     state.revoked.addAll(strings(spec.get("revoked_key_ids")));
     for (Map.Entry<String, @Nullable Object> e : Js.object(spec.get("versions")).entrySet()) state.versions.put(e.getKey(), Js.whole(e.getValue()));
+    if (Js.isObject(spec.get("held"))) state.settings = Js.object(spec.get("held"));
     return state;
   }
 
@@ -815,7 +828,10 @@ class SigningVectorsTest {
       List<Object> results = new ArrayList<>();
       for (AppCheck.Result result : AppCheck.verifyManifest(Js.object(item.get("manifest")), trust, state, Js.whole(item.get("now")))) results.add(resultAs(result));
       t.equal(item.get("results"), results, "manifest " + item.get("name"));
-      t.equal(item.get("state_after"), stateAs(state), "manifest state " + item.get("name"));
+      // From the first manifest that carried signed settings, the state names the ones the app holds
+      Map<String, @Nullable Object> after = stateAs(state);
+      if (state.versions.containsKey(AppCheck.SETTINGS_NAME)) after.put("signed_settings", state.settings);
+      t.equal(item.get("state_after"), after, "manifest state " + item.get("name"));
     }
     for (Map<String, @Nullable Object> item : list(file, "deep_links")) {
       String[] target = AppCheck.deepLinkTarget(item.get("path"), strings(item.get("app_schemes")));
@@ -839,6 +855,113 @@ class SigningVectorsTest {
       r.equal(item.get("revoked_key_id") == null ? Collections.emptyList() : Collections.singletonList(item.get("revoked_key_id")), new ArrayList<Object>(fresh.revoked), "revoked set " + item.get("name"));
     }
     r.done();
+  }
+
+  private static AppCheck.Trust appOf(@Nullable Object spec) {
+    Map<String, @Nullable Object> app = Js.object(spec);
+    return new AppCheck.Trust(AppCheck.trustedKeys(strings(app.get("signing_keys"))), (String) app.get("mode"), "android", "com.payease.app");
+  }
+
+  private static Map<String, @Nullable Object> settingsStateAs(AppCheck.State state) {
+    Map<String, @Nullable Object> out = new LinkedHashMap<>();
+    out.put("versions", new LinkedHashMap<String, @Nullable Object>(state.versions));
+    out.put("held", state.settings);
+    return out;
+  }
+
+  private static Map<String, @Nullable Object> manifestOf(String key, @Nullable Object value) {
+    Map<String, @Nullable Object> manifest = new LinkedHashMap<>();
+    manifest.put(key, value);
+    manifest.put("messages", new ArrayList<Object>());
+    return manifest;
+  }
+
+  @Test
+  void settings() {
+    Cases t = new Cases("settings.json");
+    Map<String, @Nullable Object> file = load("settings.json");
+    for (Map<String, @Nullable Object> item : list(file, "documents")) {
+      String text = (String) item.get("text");
+      t.check(Documents.readSettings(text).isOk(), "reads " + item.get("name"));
+      t.equal(item.get("sha256"), Bytes.hexEncode(Bytes.sha256(utf8(text))), "sha256 " + item.get("name"));
+    }
+    for (Map<String, @Nullable Object> item : list(file, "invalid_documents")) {
+      Documents.Read<Documents.SettingsDocument> read = Documents.readSettings((String) item.get("text"));
+      t.equal(item.get("problem"), read.isOk() ? "accepted" : read.getProblem().toMap(), "invalid " + item.get("name"));
+    }
+    Map<String, @Nullable Object> input = Js.object(file.get("signing_input"));
+    t.equal(input.get("input"), new String(Signatures.signingInput((String) input.get("purpose"), (String) input.get("key_id"), utf8((String) input.get("text"))), StandardCharsets.UTF_8), "signing input");
+    for (Map<String, @Nullable Object> item : list(file, "cases")) {
+      String name = (String) item.get("name");
+      AppCheck.Trust app = appOf(item.get("app"));
+      long now = Js.whole(item.get("now"));
+      Map<String, @Nullable Object> given = Js.object(item.get("unsigned"));
+      AppCheck.UnsignedSettings unsigned =
+          new AppCheck.UnsignedSettings(
+              given.get("limits") == null ? null : Js.object(given.get("limits")),
+              strings(given.get("quiet_screens")),
+              strings(given.get("quiet_words")),
+              given.get("web_domains") == null ? null : strings(given.get("web_domains")));
+      AppCheck.State state = state(Js.object(item.get("state")));
+      Map<String, @Nullable Object> shown = null;
+      if (item.get("signed_settings") != null) {
+        AppCheck.SettingsResult result = AppCheck.acceptSettings(item.get("signed_settings"), app, state, now);
+        shown = new LinkedHashMap<>();
+        shown.put("ok", result.isOk());
+        if (result.isOk()) {
+          shown.put("key_id", result.getKeyId());
+          shown.put("version", result.getDocument().getVersion());
+        } else shown.put("failure", result.getFailure());
+      }
+      t.equal(item.get("result"), shown, "result " + name);
+      t.equal(item.get("in_force"), AppCheck.settingsInForce(unsigned, app, state, now).toMap(), "in force " + name);
+      t.equal(item.get("state_after"), settingsStateAs(state), "state " + name);
+      // The same through a manifest
+      AppCheck.State again = state(Js.object(item.get("state")));
+      AppCheck.verifyManifest(manifestOf("signed_settings", item.get("signed_settings")), app, again, now);
+      t.equal(item.get("state_after"), settingsStateAs(again), "state through a manifest " + name);
+    }
+    for (Map<String, @Nullable Object> item : list(file, "message_limits")) {
+      t.equal(item.get("limit"), AppCheck.messageLimit(item.get("own"), Js.whole(item.get("organisation"))), "message limit " + Json.stringify(item.get("own")));
+    }
+    t.done();
+  }
+
+  @Test
+  void withdrawals() {
+    Cases t = new Cases("withdrawals.json");
+    Map<String, @Nullable Object> file = load("withdrawals.json");
+    long now = Js.whole(file.get("now"));
+    for (Map<String, @Nullable Object> item : list(file, "notices")) t.equal(item.get("problem"), problem(Documents.readWithdrawal((String) item.get("text"))), "notice " + item.get("name"));
+    Map<String, @Nullable Object> input = Js.object(file.get("signing_input"));
+    t.equal(input.get("input"), new String(Signatures.signingInput((String) input.get("purpose"), (String) input.get("key_id"), utf8((String) input.get("text"))), StandardCharsets.UTF_8), "signing input");
+    for (Map<String, @Nullable Object> item : list(file, "accept")) {
+      String name = (String) item.get("name");
+      AppCheck.Trust app = appOf(item.get("app"));
+      AppCheck.State state = state(Js.object(item.get("state")));
+      Documents.WithdrawalNotice taken = AppCheck.acceptWithdrawal(item.get("notice"), app, state);
+      Map<String, @Nullable Object> withdrawn = null;
+      if (taken != null) {
+        withdrawn = new LinkedHashMap<>();
+        withdrawn.put("message_id", taken.getMessageId());
+        withdrawn.put("through_version", taken.getThroughVersion());
+      }
+      t.equal(item.get("withdrawn"), withdrawn, "accept " + name);
+      t.equal(item.get("versions_after"), new LinkedHashMap<String, @Nullable Object>(state.versions), "versions " + name);
+      // The same through a manifest
+      AppCheck.State again = state(Js.object(item.get("state")));
+      AppCheck.verifyManifest(manifestOf("withdrawals", new ArrayList<Object>(Collections.singletonList(item.get("notice")))), app, again, now);
+      t.equal(item.get("versions_after"), new LinkedHashMap<String, @Nullable Object>(again.versions), "versions through a manifest " + name);
+    }
+    List<String> texts = new ArrayList<>();
+    for (String name : new String[] {"ed25519 live key 1", "ed25519 backup key 1", "ed25519 test key 1"}) texts.add(key(name).publicKey().getText());
+    AppCheck.Trust app = new AppCheck.Trust(AppCheck.trustedKeys(texts), "live", "android", "com.payease.app");
+    for (Map<String, @Nullable Object> item : list(file, "after")) {
+      AppCheck.State state = new AppCheck.State();
+      t.check(AppCheck.acceptWithdrawal(file.get("example"), app, state) != null, "the example is accepted");
+      t.equal(item.get("result"), resultAs(AppCheck.verifyMessage(item.get("entry"), app, state, now, false, (String) item.get("preview_id"))), "after " + item.get("name"));
+    }
+    t.done();
   }
 
   @Test

@@ -1188,6 +1188,114 @@
       "now_ms": 1793016000000
     },
     {
+      "id": "customers.timeline.goal_trust",
+      "description": "Goal and payment entries say who confirmed them (trust) and where the goal came from (goal_source); both are kept, whatever their values, and other entries carry null",
+      "responses": [
+        {
+          "status": 200,
+          "json": {
+            "object": "customer_timeline",
+            "customer": "ctm_01JCK8Z9V7Q4M2N6P8R0S2T4CT",
+            "identified_at": "2026-09-02T08:20:00Z",
+            "first_payment_at": "2026-09-03T10:00:00Z",
+            "data": [
+              {
+                "type": "goal",
+                "occurred_at": "2026-10-21T09:00:00Z",
+                "day": "2026-10-21",
+                "source": "app",
+                "trust": "app",
+                "goal_source": "sdk",
+                "before_sign_up": false,
+                "after_first_payment": true,
+                "details": {
+                  "goal_key": "order_paid"
+                }
+              },
+              {
+                "type": "payment",
+                "occurred_at": "2026-10-20T19:30:00Z",
+                "day": "2026-10-20",
+                "source": "payment_provider",
+                "trust": "a_newer_value",
+                "goal_source": "a_newer_source",
+                "before_sign_up": false,
+                "after_first_payment": true,
+                "details": {
+                  "amount_minor": 1500000,
+                  "currency": "NGN"
+                }
+              },
+              {
+                "type": "click",
+                "occurred_at": "2026-09-02T08:15:00Z",
+                "day": "2026-09-02",
+                "source": "web",
+                "trust": null,
+                "goal_source": null,
+                "before_sign_up": true,
+                "after_first_payment": false,
+                "details": {
+                  "link_id": "lnk_01JCK8Z9V7Q4M2N6P8R0S2T4AA"
+                }
+              }
+            ],
+            "has_more": false,
+            "next_cursor": null,
+            "livemode": false
+          },
+          "headers": {
+            "x-request-id": "req_ok"
+          }
+        }
+      ],
+      "steps": [
+        {
+          "call": "customers.timeline",
+          "args": {
+            "customer_id": "CUS-1042"
+          },
+          "expect": {
+            "result": {
+              "object": "customer_timeline",
+              "data": [
+                {
+                  "type": "goal",
+                  "source": "app",
+                  "trust": "app",
+                  "goal_source": "sdk"
+                },
+                {
+                  "type": "payment",
+                  "trust": "a_newer_value",
+                  "goal_source": "a_newer_source"
+                },
+                {
+                  "type": "click",
+                  "source": "web"
+                }
+              ]
+            }
+          }
+        }
+      ],
+      "expect": {
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/v1/customers/timeline",
+            "json": {
+              "customer_id": "CUS-1042"
+            }
+          }
+        ],
+        "logs_exclude": [
+          "CUS-1042"
+        ]
+      },
+      "now_ms": 1793016000000
+    },
+    {
       "id": "customers.timeline.empty_customer_id",
       "description": "customers.timeline: an empty customer_id is refused locally with invalid_argument (param customer_id); nothing is sent",
       "steps": [

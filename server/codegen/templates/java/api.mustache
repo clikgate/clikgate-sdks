@@ -46,6 +46,18 @@ public final class {{classname}} {
   public {{#vendorExtensions.x-cg-binary}}QrCode{{/vendorExtensions.x-cg-binary}}{{^vendorExtensions.x-cg-binary}}@Nullable Object{{/vendorExtensions.x-cg-binary}} {{nickname}}({{#pathParams}}String {{paramName}}{{^-last}}, {{/-last}}{{/pathParams}}{{#bodyParam}}{{#hasPathParams}}, {{/hasPathParams}}@Nullable Map<String, ?> body{{/bodyParam}}{{#hasQueryParams}}{{#hasPathParams}}, {{/hasPathParams}}{{^hasPathParams}}{{#bodyParam}}, {{/bodyParam}}{{/hasPathParams}}{{#hasPathParams}}{{/hasPathParams}}Map<String, ?> query{{/hasQueryParams}}) {
     return {{nickname}}({{#pathParams}}{{paramName}}, {{/pathParams}}{{#bodyParam}}body, {{/bodyParam}}{{#hasQueryParams}}query, {{/hasQueryParams}}RequestOptions.NONE);
   }
+{{#vendorExtensions.x-cg-late-query}}
+
+  /** {{{summary}}} ({@code {{httpMethod}} {{{path}}}}), without query parameters. */
+  public {{#vendorExtensions.x-cg-binary}}QrCode{{/vendorExtensions.x-cg-binary}}{{^vendorExtensions.x-cg-binary}}@Nullable Object{{/vendorExtensions.x-cg-binary}} {{nickname}}({{#pathParams}}String {{paramName}}, {{/pathParams}}{{#bodyParam}}@Nullable Map<String, ?> body, {{/bodyParam}}RequestOptions options) {
+    return {{nickname}}({{#pathParams}}{{paramName}}, {{/pathParams}}{{#bodyParam}}body, {{/bodyParam}}java.util.Collections.<String, Object>emptyMap(), options);
+  }
+
+  /** {{{summary}}} ({@code {{httpMethod}} {{{path}}}}), without query parameters or request options. */
+  public {{#vendorExtensions.x-cg-binary}}QrCode{{/vendorExtensions.x-cg-binary}}{{^vendorExtensions.x-cg-binary}}@Nullable Object{{/vendorExtensions.x-cg-binary}} {{nickname}}({{#pathParams}}String {{paramName}}{{^-last}}, {{/-last}}{{/pathParams}}{{#bodyParam}}{{#hasPathParams}}, {{/hasPathParams}}@Nullable Map<String, ?> body{{/bodyParam}}) {
+    return {{nickname}}({{#pathParams}}{{paramName}}, {{/pathParams}}{{#bodyParam}}body, {{/bodyParam}}java.util.Collections.<String, Object>emptyMap(), RequestOptions.NONE);
+  }
+{{/vendorExtensions.x-cg-late-query}}
 {{/operation}}
 }
 CLASS_END

@@ -224,6 +224,34 @@ add('client', 'Construction, configuration errors, default headers, paths and re
     expect: { requests: [{ method: 'POST', path: '/v1/links', headers: { 'idempotency-key': 'my-own-key-1' }, json: { destination_url: 'https://example.com/spring' } }] },
   },
   {
+    id: 'client.idempotency_key.refused',
+    description: 'An idempotency_key that is not 1 to 255 visible ASCII characters (a space, a line break, a control character, a non-ASCII letter, too long) is refused locally with invalid_argument; nothing is sent',
+    steps: ['two words', 'line\r\nbreak', 'new\nline', 'tab\there', 'nul\u0000', 'del\u007f', 'caf\u00e9', 'k'.repeat(256)].map((key) => (
+      { call: 'links.create', args: { params: { destination_url: 'https://example.com/spring' }, idempotency_key: key }, expect: { error: { class: 'InvalidRequestError', code: 'invalid_argument', param: 'idempotency_key', http_status: null } } }
+    )),
+    expect: { requests: [] },
+  },
+  {
+    id: 'client.idempotency_key.longest',
+    description: 'An idempotency_key of 255 visible ASCII characters is sent as given',
+    responses: [ok(link(), 201)],
+    steps: [{ call: 'links.create', args: { params: { destination_url: 'https://example.com/spring' }, idempotency_key: '!~'.repeat(127) + 'k' } }],
+    expect: { requests: [{ method: 'POST', path: '/v1/links', headers: { 'idempotency-key': '!~'.repeat(127) + 'k' } }] },
+  },
+  {
+    id: 'client.dot_id',
+    description: 'An id of "." or ".." would change the path, so it is refused locally with invalid_argument; nothing is sent',
+    steps: ['.', '..'].map((id) => ({ call: 'links.get', args: { id }, expect: { error: { class: 'InvalidRequestError', code: 'invalid_argument', http_status: null } } })),
+    expect: { requests: [] },
+  },
+  {
+    id: 'client.dots_in_id',
+    description: 'An id that only contains dots among other characters is sent as given',
+    responses: [ok(link())],
+    steps: [{ call: 'links.get', args: { id: '...' } }],
+    expect: { requests: [{ method: 'GET', path: '/v1/links/...' }] },
+  },
+  {
     id: 'client.empty_id',
     description: 'An empty id is refused locally with invalid_argument',
     steps: [{ call: 'links.get', args: { id: '' }, expect: { error: { class: 'InvalidRequestError', code: 'invalid_argument', http_status: null } } }],
@@ -3989,6 +4017,23 @@ add('customers_segments', 'Customer Trail and segments: look up, list, timeline,
       ],
     },
   },
+  {
+    id: 'customers.timeline.goal_trust',
+    description: 'Goal and payment entries say who confirmed them (trust) and where the goal came from (goal_source); both are kept, whatever their values, and other entries carry null',
+    responses: [ok(timelineWire({ data: [
+      { type: 'goal', occurred_at: '2026-10-21T09:00:00Z', day: '2026-10-21', source: 'app', trust: 'app', goal_source: 'sdk', before_sign_up: false, after_first_payment: true, details: { goal_key: 'order_paid' } },
+      { type: 'payment', occurred_at: '2026-10-20T19:30:00Z', day: '2026-10-20', source: 'payment_provider', trust: 'a_newer_value', goal_source: 'a_newer_source', before_sign_up: false, after_first_payment: true, details: { amount_minor: 1500000, currency: 'NGN' } },
+      { type: 'click', occurred_at: '2026-09-02T08:15:00Z', day: '2026-09-02', source: 'web', trust: null, goal_source: null, before_sign_up: true, after_first_payment: false, details: { link_id: LINK } },
+    ], has_more: false, next_cursor: null }))],
+    steps: [
+      {
+        call: 'customers.timeline',
+        args: { customer_id: CUSTOMER_ID },
+        expect: { result: { object: 'customer_timeline', data: [{ type: 'goal', source: 'app', trust: 'app', goal_source: 'sdk' }, { type: 'payment', trust: 'a_newer_value', goal_source: 'a_newer_source' }, { type: 'click', source: 'web' }] } },
+      },
+    ],
+    expect: { requests: [{ method: 'POST', path: '/v1/customers/timeline', json: { customer_id: CUSTOMER_ID } }], logs_exclude: [CUSTOMER_ID] },
+  },
   noId('customers.timeline', { customer_id: '' }, 'customer_id'),
   {
     id: 'customers.set_attributes',
@@ -5805,6 +5850,9 @@ add('webhook_events', 'Typed webhook events: asReferral, asReferrer, asGoalEvent
   }),
   typed('goal_event.completed', 'asGoalEvent on goal.completed gives the goal event as webhooks show it', typedEvent('goal.completed', goalWebhookObject), 'goal_event', {
     result: { object: 'goal_event', goal: 'order_paid', value: '7500.00', value_minor: 750000, reference: 'T123456', person: { id: PERSON } },
+  }),
+  typed('goal_event.source_and_trust', 'A goal event that says where it came from (source) and who confirmed it (trust) still gives the goal event, with both fields kept, whatever their values', typedEvent('goal.completed', { ...goalWebhookObject, source: 'sdk', trust: 'a_newer_value' }), 'goal_event', {
+    result: { object: 'goal_event', goal: 'order_paid', value_minor: 750000, source: 'sdk', trust: 'a_newer_value' },
   }),
   typed('goal_event.reversed', 'asGoalEvent on goal.reversed', typedEvent('goal.reversed', goalWebhookObject, { reversal: { id: 'rev_1', value: '2500.00', value_minor: 250000, reason: 'refund', remaining_value: '5000.00' } }), 'goal_event', {
     result: { id: goalWebhookObject.id, goal: 'order_paid' },

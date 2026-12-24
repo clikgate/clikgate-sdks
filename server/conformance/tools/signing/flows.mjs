@@ -3,6 +3,7 @@
 import { KEYS, core, expectEqual, hex, otherS, p256Sign, sha256hex, sign, utf8 } from './common.mjs';
 import { EXAMPLE, message } from './formats.mjs';
 import { SETTINGS } from './rules.mjs';
+import { deliveryManifests, deliveryRequests } from './delivery.mjs';
 
 const NOW = 1796083260;
 const ORG = 'org_01JE0000000000000000000000';
@@ -108,6 +109,91 @@ async function requests() {
   const otherRequestState = await state({ request_id: 'sgr_01JE0000000000000000000099' });
   const appLinkOnLinkDomain = core.canonicalize(message({ not_after: soon }, { content: { schema_version: 1, root: { id: 'root', type: 'container', children: [{ id: 'b', type: 'button', text: 'cta', action: { type: 'deep_link', path: 'https://go.payease.com/offers/black-friday' } }] } }, translations: { en: { cta: 'Open' } } }));
   const linkOnLinkDomain = core.canonicalize(message({ not_after: soon }, { content: { schema_version: 1, root: { id: 'root', type: 'container', children: [{ id: 'b', type: 'button', text: 'cta', action: { type: 'deep_link', path: 'https://go.payease.com/x9f' } }] } }, translations: { en: { cta: 'Open' } } }));
+
+  // RENEWALS. What was signed, the same with a later end, and the signatures a renewal brings with it
+  const DAY = 86400;
+  const renewed = (change = {}, messageChange = {}) => core.canonicalize(message({ not_after: NOW + 10 * DAY, ...change }, messageChange));
+  const before = renewed();
+  const after = renewed({ not_after: NOW + 40 * DAY });
+  const beforeB = renewed({ variant: 'b' });
+  const afterB = renewed({ variant: 'b', not_after: NOW + 40 * DAY });
+  const by = (key, text = before, purpose = 'inapp-message') => sign(key, purpose, text);
+  const byLive = await by('ed25519 live key 1');
+  const byBackup = await by('ed25519 backup key 1');
+  const byStranger = await by('ed25519 live key 9');
+  const renews = (documents, signatures, more = {}) => ({ renews: { documents, signatures, ...more } });
+  const proof = renews([before], [[byLive]]);
+  const forged = { kid: byLive.kid, sig: `${byLive.sig.startsWith('A') ? 'B' : 'A'}${byLive.sig.slice(1)}` };
+  const asked = (answer = 'pending', extra = '') => ({ ...live, settings: approval(extra), approve: answer });
+  const pin = { translations: { en: { body: 'Enter your PIN' } } };
+  const testBefore = renewed({ mode: 'test' });
+  const testAfter = renewed({ mode: 'test', not_after: NOW + 40 * DAY });
+  const testWaits = { ...all, settings: approval('approval:\n  test_messages: true\n'), approve: 'pending' };
+  const renewalCases = [
+    // A renewal of what this signer signed, with nothing changed but its end, doesn't wait for a person
+    ['renewal.unchanged_content_is_signed_without_waiting', asked(), request([after], proof), 'signed', []],
+    ['renewal.nobody_is_asked', asked('refused'), request([after], proof), 'signed', []],
+    ['renewal.two_variants', asked(), request([after, afterB], renews([before, beforeB], [[byLive], [await by('ed25519 live key 1', beforeB)]])), 'signed', []],
+    ['renewal.signed_before_by_the_backup_key_alone', { ...all, settings: approval(), approve: 'pending' }, request([after], renews([before], [[byBackup]])), 'signed', []],
+    ['renewal.one_signature_among_others_is_this_signers', asked(), request([after], renews([before], [[byStranger, forged, byLive]])), 'signed', []],
+    ['renewal.eight_signatures', asked(), request([after], renews([before], [[...Array(7).fill(byStranger), byLive]])), 'signed', []],
+    ['renewal.other_keys_of_renews_are_ignored', asked(), request([after], renews([before], [[{ ...byLive, alg: 'ed25519' }]], { note: 'kept for the record' })), 'signed', []],
+    ['renewal.p256_keys', { key: ['p256 live key 1'], settings: approval(), approve: 'pending' }, request([after], renews([before], [[await by('p256 live key 1')]])), 'signed', []],
+    ['renewal.in_the_last_second_of_the_earlier_signature', asked(), request([after], renews([renewed({ not_after: NOW + 1 })], [[await by('ed25519 live key 1', renewed({ not_after: NOW + 1 }))]])), 'signed', []],
+    ['renewal.after_a_revocation_the_backup_keys_signature_counts', { ...all, settings: approval(), approve: 'pending', revoked: ['ed25519 live key 1'] }, request([after], renews([before], [[byLive, byBackup]])), 'signed', []],
+    ['renewal.test_message_where_test_messages_wait', testWaits, request([testAfter], { mode: 'test', ...renews([testBefore], [[await by('ed25519 test key 1', testBefore)]]) }), 'signed', []],
+    // The switch
+    ['renewal.switched_off_waits', asked('pending', 'approval:\n  renew_unchanged: false\n'), request([after], proof), 'held', []],
+    ['renewal.switched_on_by_name', asked('pending', 'approval:\n  renew_unchanged: true\n'), request([after], proof), 'signed', []],
+    // Anything changed but the end waits for a person
+    ['renewal.changed_text_waits', asked(), request([renewed({ not_after: NOW + 40 * DAY }, { translations: { en: { body: 'Hello' } } })], proof), 'held', []],
+    ['renewal.changed_version_waits', asked(), request([renewed({ not_after: NOW + 40 * DAY, version: 2 })], proof), 'held', []],
+    ['renewal.changed_start_waits', asked(), request([renewed({ not_after: NOW + 40 * DAY, not_before: NOW - DAY })], proof), 'held', []],
+    ['renewal.changed_apps_waits', asked(), request([renewed({ not_after: NOW + 40 * DAY, apps: [{ id: 'app_1', platform: 'ios', identifier: 'com.payease.app' }] })], proof), 'held', []],
+    ['renewal.changed_message_id_waits', asked(), request([renewed({ not_after: NOW + 40 * DAY, message_id: 'iam_01JE0000000000000000000011' })], proof), 'held', []],
+    ['renewal.one_variant_changed_waits', asked(), request([after, renewed({ variant: 'b', not_after: NOW + 40 * DAY }, { translations: { en: { body: 'Hello' } } })], renews([before, beforeB], [[byLive], [await by('ed25519 live key 1', beforeB)]])), 'held', []],
+    ['renewal.variants_in_another_order_wait', asked(), request([after, afterB], renews([beforeB, before], [[await by('ed25519 live key 1', beforeB)], [byLive]])), 'held', []],
+    // The end: later than the earlier one, which hasn't passed
+    ['renewal.earlier_signature_has_run_out_waits', asked(), request([after], renews([renewed({ not_after: NOW })], [[await by('ed25519 live key 1', renewed({ not_after: NOW }))]])), 'held', []],
+    ['renewal.earlier_signature_ran_out_long_ago_waits', asked(), request([after], renews([renewed({ not_after: NOW - 200 * DAY })], [[await by('ed25519 live key 1', renewed({ not_after: NOW - 200 * DAY }))]])), 'held', []],
+    ['renewal.the_same_end_waits', asked(), request([before], proof), 'held', []],
+    ['renewal.an_earlier_end_waits', asked(), request([renewed({ not_after: NOW + 5 * DAY })], proof), 'held', []],
+    ['renewal.of_a_message_signed_without_an_end_waits', asked(), request([after], renews([renewed({ not_after: null })], [[await by('ed25519 live key 1', renewed({ not_after: null }))]])), 'held', []],
+    // The signature: of exactly that document, for a message, by a key this request would be signed with
+    ['renewal.signed_by_a_stranger_waits', asked(), request([after], renews([before], [[byStranger]])), 'held', []],
+    ['renewal.forged_signature_waits', asked(), request([after], renews([before], [[forged]])), 'held', []],
+    ['renewal.signature_of_another_document_waits', asked(), request([after], renews([before], [[await by('ed25519 live key 1', small)]])), 'held', []],
+    ['renewal.signature_for_another_purpose_waits', asked(), request([after], renews([before], [[await by('ed25519 live key 1', before, 'inapp-settings')]])), 'held', []],
+    ['renewal.signature_made_for_an_approval_token_waits', asked(), request([after], renews([before], [[await by('ed25519 live key 1', before, 'approval')]])), 'held', []],
+    ['renewal.signed_by_the_test_key_waits', { ...all, settings: approval(), approve: 'pending' }, request([after], renews([before], [[await by('ed25519 test key 1')]])), 'held', []],
+    ['renewal.signed_by_a_revoked_key_alone_waits', { ...all, settings: approval(), approve: 'pending', revoked: ['ed25519 live key 1'] }, request([after], renews([before], [[byLive]])), 'held', []],
+    ['renewal.signed_by_a_key_this_signer_no_longer_holds_waits', { key: ['ed25519 live key 2'], settings: approval(), approve: 'pending' }, request([after], proof), 'held', []],
+    ['renewal.test_message_signed_by_the_live_key_waits', testWaits, request([testAfter], { mode: 'test', ...renews([testBefore], [[await by('ed25519 live key 1', testBefore)]]) }), 'held', []],
+    // What a renewal brings is never a reason to refuse it: one that doesn't read is an ordinary request
+    ['renewal.without_renews_waits', asked(), request([after]), 'held', []],
+    ['renewal.renews_null_waits', asked(), request([after], { renews: null }), 'held', []],
+    ['renewal.renews_that_is_a_text_waits', asked(), request([after], { renews: 'yes' }), 'held', []],
+    ['renewal.renews_that_is_a_list_waits', asked(), request([after], { renews: [before] }), 'held', []],
+    ['renewal.no_signatures_waits', asked(), request([after], renews([before], [[]])), 'held', []],
+    ['renewal.signatures_missing_waits', asked(), request([after], { renews: { documents: [before] } }), 'held', []],
+    ['renewal.nine_signatures_wait', asked(), request([after], renews([before], [[...Array(8).fill(byStranger), byLive]])), 'held', []],
+    ['renewal.a_signature_that_is_a_text_waits', asked(), request([after], renews([before], [[byLive, 'signature']])), 'held', []],
+    ['renewal.a_signature_without_a_key_id_waits', asked(), request([after], renews([before], [[{ sig: byLive.sig }]])), 'held', []],
+    ['renewal.fewer_documents_than_the_request_waits', asked(), request([after, afterB], proof), 'held', []],
+    ['renewal.more_documents_than_the_request_waits', asked(), request([after], renews([before, beforeB], [[byLive], [byLive]])), 'held', []],
+    ['renewal.earlier_document_not_canonical_waits', asked(), request([after], renews([`${before} `], [[await by('ed25519 live key 1', `${before} `)]])), 'held', []],
+    ['renewal.earlier_document_that_is_no_document_waits', asked(), request([after], renews(['{}'], [[await by('ed25519 live key 1', '{}')]])), 'held', []],
+    ['renewal.earlier_document_that_is_a_number_waits', asked(), request([after], { renews: { documents: [7], signatures: [[byLive]] } }), 'held', []],
+    // A preview has no end to renew
+    ['renewal.a_preview_waits', { ...all, settings: approval(), approve: 'pending' }, request([livePreview()], { purpose: 'preview', ...renews([livePreview()], [[await by('ed25519 live key 1', livePreview())]]) }), 'held', []],
+    // Everything else is checked first, as for any request
+    ['renewal.too_long_a_window_is_refused_as_always', asked(), request([renewed({ not_after: NOW + 90 * DAY + 301 })], proof), 'refused', ['window_too_long']],
+    ['renewal.content_the_rules_now_refuse_is_refused', asked(), request([renewed({ not_after: NOW + 40 * DAY }, pin)], renews([renewed({}, pin)], [[await by('ed25519 live key 1', renewed({}, pin))]])), 'refused', ['secret_request']],
+    ['renewal.publisher_no_longer_allowed_is_refused', asked('pending', 'publishers:\n  roles: [admin]\n'), request([after], { publisher: { ...PUBLISHER, role: 'viewer' }, ...proof }), 'refused', ['publisher_not_allowed']],
+    // The other modes never looked at it
+    ['renewal.rules_mode_signs_as_always', live, request([after], { renews: 'yes' }), 'signed', []],
+    ['renewal.automatic_mode_signs_as_always', { ...live, settings: 'mode: automatic\n' }, request([after], renews([before], [[forged]])), 'signed', []],
+  ];
 
   const cases = [
     // Signed
@@ -275,6 +361,9 @@ async function requests() {
     ['approval.held_for_exactly_the_timeout', { ...live, settings: approval(), approve: 'pending' }, request([small], { signer_state: lastSecondState }), 'held', []],
     ['approval.held_a_second_longer_than_the_timeout', { ...live, settings: approval(), approve: 'pending' }, request([small], { signer_state: timedOutState }), 'refused', ['approval_timed_out']],
     ['approval.callback_answers_nonsense', { ...live, settings: approval(), approve: 'maybe' }, request([small]), 'held', []],
+    ...renewalCases,
+    // The delivery settings and withdrawals: one document each, signed for purposes of their own
+    ...(await deliveryRequests({ request, publisherRules: SETTINGS })),
   ];
   const out = [];
   for (const [name, config, body, status, codes] of cases) {
@@ -288,7 +377,7 @@ async function requests() {
     expectEqual(response.status === 'refused' ? response.reasons.map((reason) => reason.code) : [], codes, `request ${name}: reasons`);
     if (response.status === 'signed') {
       const keys = signer.publicKeys();
-      const purpose = body.purpose === 'setup_check' ? 'setup-check' : 'inapp-message';
+      const purpose = { setup_check: 'setup-check', settings: 'inapp-settings', withdraw: 'withdrawal' }[body.purpose] ?? 'inapp-message';
       // What was signed: the documents as they were sent, or, for a preview, each with its end written in
       expectEqual(response.signed_documents !== undefined, body.purpose === 'preview', `request ${name}: signed_documents`);
       const signedTexts = response.signed_documents ?? body.documents;
@@ -796,10 +885,19 @@ async function verification() {
     ['an_old_version_comes_back', { messages: [await entryOf(v(4, { message_id: 'iam_01JE0000000000000000000041' }), ['ed25519 backup key 1'])] }, ['older_version']],
     // A preview for someone's paired phone has no business in anybody else's manifest: it is dropped, and changes nothing
     ['a_preview_for_another_phone_slips_in', { messages: [livePreviewEntry, both] }, ['wrong_device', 'ok']],
+    // Withdrawals are taken in after the revocations and before the signed settings and the messages
+    ...(await deliveryManifests({ entryOf, v })),
   ]) {
     const results = core.verifyManifest(manifest, app, state, NOW);
     expectEqual(results.map((result) => (result.ok ? 'ok' : result.failure)), expected, `manifest ${name}`);
-    story.push({ name, now: NOW, manifest, results: results.map((result) => (result.ok ? { ok: true, key_id: result.keyId } : { ok: false, failure: result.failure })), state_after: { revoked_key_ids: [...state.revoked], versions: Object.fromEntries(state.versions) } });
+    story.push({
+      name,
+      now: NOW,
+      manifest,
+      results: results.map((result) => (result.ok ? { ok: true, key_id: result.keyId } : { ok: false, failure: result.failure })),
+      // The signed settings an app holds are named from the first manifest that carried any
+      state_after: { revoked_key_ids: [...state.revoked], versions: Object.fromEntries(state.versions), ...(state.versions.has(core.SETTINGS_NAME) ? { signed_settings: state.settings } : {}) },
+    });
   }
 
   // Values filled in on the phone. C() writes characters that are invisible or look like another

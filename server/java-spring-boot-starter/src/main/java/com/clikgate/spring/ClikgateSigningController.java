@@ -37,7 +37,9 @@ public class ClikgateSigningController {
     Enumeration<String> names = request.getHeaderNames();
     while (names != null && names.hasMoreElements()) {
       String name = names.nextElement();
-      headers.put(name, request.getHeader(name));
+      // A header sent on several lines (a proxy that adds its own X-Forwarded-For line) is joined, never cut to its first line
+      Enumeration<String> lines = request.getHeaders(name);
+      headers.put(name, lines == null ? request.getHeader(name) : String.join(", ", java.util.Collections.list(lines)));
     }
     // Everything that can be decided without the body is decided first: nobody without the key makes this read it
     SigningRoute.Response out = route.beforeBody(request.getMethod(), headers, request.getRemoteAddr(), request.getContentLengthLong());

@@ -24,7 +24,15 @@ from .data import (
     VALUE_YEARS,
     ValueScript,
 )
-from .document import read_message_document, read_revocation_notice
+from .document import (
+    MAX_OVERLAYS_PER_SESSION,
+    MAX_PER_DAY,
+    MAX_PER_WEEK,
+    read_message_document,
+    read_revocation_notice,
+    read_settings_document,
+    read_withdrawal_notice,
+)
 from .keys import KeyTextError, PublicKey, parse_public_key
 from .signature import verify_document
 from .text import fold, value_contact_words, value_request_words, value_secret_words
@@ -32,13 +40,24 @@ from .text import fold, value_contact_words, value_request_words, value_secret_w
 MAX_SIGNATURES = 8
 MAX_TRUSTED_KEYS = 8
 
+#: The name the version of the signed settings is remembered under. No message ID can be this.
+SETTINGS_NAME = "~settings"
+
+#: The limits of an app that holds no settings it can trust.
+FLOOR_LIMITS: Dict[str, int] = {"per_day": 1, "per_week": 3, "overlays_per_session": 1}
+
 
 class AppState:
-    """What an app remembers between runs: the revoked key IDs (never cleared) and the version memory."""
+    """What an app remembers between runs, all of it kept for good: the revoked key IDs (never cleared); the
+    lowest version of each message the app still accepts (the highest one it has seen, or one above the version
+    a withdrawal covers), with the version of the signed settings under :data:`SETTINGS_NAME`; and the last signed
+    settings that passed every check, as they arrived."""
 
     def __init__(self) -> None:
         self.revoked: List[str] = []
         self.versions: Dict[str, int] = {}
+        #: ``{"signed", "signatures"}``, replaced only by newer ones
+        self.settings: Optional[Dict[str, Any]] = None
 
     def revoke(self, key_id: str) -> None:
         if key_id not in self.revoked:
@@ -187,12 +206,162 @@ def verify_message(
     return {"ok": True, "document": document, "key_id": key_id}
 
 
+def _signer_of(notice: Any, purpose: str, trust: AppTrust, state: AppState) -> Dict[str, Any]:
+    """The key that signed ``notice`` for ``purpose``: the first of up to eight signatures made by a trusted key
+    that isn't revoked and fits the app's mode. The same search as for a message."""
+
+    def fail(failure: str) -> Dict[str, Any]:
+        return {"ok": False, "failure": failure}
+
+    if not isinstance(notice, dict) or not isinstance(notice.get("signed"), str) or not isinstance(notice.get("signatures"), list):
+        return fail("malformed")
+    data = utf8(notice["signed"])
+    if len(data) > MAX_CANONICAL_BYTES:
+        return fail("malformed")
+    saw_known = saw_revoked = saw_other_mode = tried = False
+    for signature in notice["signatures"][:MAX_SIGNATURES]:
+        key = _find(trust, signature)
+        if key is None:
+            continue
+        saw_known = True
+        if key.key_id in state.revoked:
+            saw_revoked = True
+        elif not _fits_mode(key, trust.mode):
+            saw_other_mode = True
+        elif verify_document(key, purpose, data, signature):
+            return {"ok": True, "key_id": key.key_id}
+        else:
+            tried = True
+    if not saw_known:
+        return fail("unknown_key")
+    # A signature that was tried and failed outranks the reasons for not trying the others
+    if tried:
+        return fail("bad_signature")
+    return fail("key_revoked" if saw_revoked else "wrong_mode" if saw_other_mode else "bad_signature")
+
+
+def accept_withdrawal(notice: Any, trust: AppTrust, state: AppState) -> Optional[Dict[str, Any]]:
+    """Takes in one withdrawal notice. It counts only when a key the app trusts for its mode signed it, for the
+    purpose ``withdrawal``, and the notice is for the app's mode. From then on no version of that message up to
+    ``through_version`` is shown: the app remembers the next version as the lowest it accepts, for good. A later
+    version, signed after the notice, is shown as usual. Returns ``{"message_id", "through_version"}``, or None
+    when the notice has no effect (and it is then simply ignored). Previews are not affected."""
+    if not _signer_of(notice, "withdrawal", trust, state)["ok"]:
+        return None
+    document, _ = read_withdrawal_notice(notice["signed"])
+    if document is None or document["mode"] != trust.mode:
+        return None
+    message_id: str = document["message_id"]
+    through_version: int = document["through_version"]
+    seen = state.versions.get(message_id)
+    if seen is None or seen <= through_version:
+        state.versions[message_id] = through_version + 1
+    return {"message_id": message_id, "through_version": through_version}
+
+
+def _check_settings(notice: Any, trust: AppTrust, state: AppState, now_seconds: int) -> Dict[str, Any]:
+    """Checks signed settings without remembering anything: signature, shape, mode, end and version."""
+    signer = _signer_of(notice, "inapp-settings", trust, state)
+    if not signer["ok"]:
+        return signer
+    document, _ = read_settings_document(notice["signed"])
+    if document is None:
+        return {"ok": False, "failure": "malformed"}
+    if document["mode"] != trust.mode:
+        return {"ok": False, "failure": "wrong_mode"}
+    if now_seconds >= document["not_after"]:
+        return {"ok": False, "failure": "expired"}
+    seen = state.versions.get(SETTINGS_NAME)
+    if seen is not None and document["version"] < seen:
+        return {"ok": False, "failure": "older_version"}
+    return {"ok": True, "document": document, "key_id": signer["key_id"]}
+
+
+def accept_settings(notice: Any, trust: AppTrust, state: AppState, now_seconds: int) -> Dict[str, Any]:
+    """Takes in the signed settings of a manifest: ``{"ok": True, "document", "key_id"}`` or ``{"ok": False,
+    "failure"}``. When they pass every check the app remembers their version and keeps them, in place of the ones
+    it held. When they don't, nothing changes: what the app held stays. Never raises."""
+    result = _check_settings(notice, trust, state, now_seconds)
+    if result["ok"]:
+        state.versions[SETTINGS_NAME] = result["document"]["version"]
+        state.settings = {"signed": notice["signed"], "signatures": list(notice["signatures"][:MAX_SIGNATURES])}
+    return result
+
+
+def _capped(value: Any, most: int) -> int:
+    return min(value, most) if type(value) is int and value >= 1 else 1
+
+
+def settings_in_force(unsigned: Dict[str, Any], trust: AppTrust, state: AppState, now_seconds: int) -> Dict[str, Any]:
+    """The settings in force after a manifest was taken in. ``unsigned`` is what the manifest carries without a
+    signature: ``limits`` (or None), ``quiet_screens``, ``quiet_words`` and ``web_domains`` (or None). The answer
+    has ``source``, ``limits``, ``quiet_defaults``, ``quiet_screens``, ``quiet_words`` and ``web_domains``:
+
+    1. ``signed``: signed settings the app holds that still pass every check are used whole, and nothing unsigned is;
+    2. ``floor``: otherwise, when the app has held signed settings before, the built-in quiet words, the lowest
+       limits, and the unsigned web domains only where they narrow the last signed ones;
+    3. ``unsigned``: otherwise the unsigned settings, with the built-in quiet words always on and the limits capped.
+    """
+    held = None if state.settings is None else read_settings_document(state.settings["signed"])[0]
+    if state.settings is not None and held is not None and _check_settings(state.settings, trust, state, now_seconds)["ok"]:
+        s = held["settings"]
+        return {
+            "source": "signed",
+            "limits": dict(s["limits"]),
+            "quiet_defaults": s["quiet"]["defaults"],
+            "quiet_screens": list(s["quiet"]["screens"]),
+            "quiet_words": list(s["quiet"]["words"]),
+            "web_domains": None if s["web_domains"] is None else list(s["web_domains"]),
+        }
+    given: Optional[List[str]] = unsigned["web_domains"]
+    if SETTINGS_NAME in state.versions:
+        # The last signed list still narrows, though its other settings ended with it
+        last: Optional[List[str]] = None if held is None else held["settings"]["web_domains"]
+        domains = given if last is None else last if given is None else [host for host in given if host in last]
+        return {
+            "source": "floor",
+            "limits": dict(FLOOR_LIMITS),
+            "quiet_defaults": True,
+            "quiet_screens": list(unsigned["quiet_screens"]),
+            "quiet_words": list(unsigned["quiet_words"]),
+            "web_domains": None if domains is None else list(domains),
+        }
+    own = unsigned["limits"]
+    limits = (
+        dict(FLOOR_LIMITS)
+        if own is None
+        else {
+            "per_day": _capped(own["per_day"], MAX_PER_DAY),
+            "per_week": _capped(own["per_week"], MAX_PER_WEEK),
+            "overlays_per_session": _capped(own["overlays_per_session"], MAX_OVERLAYS_PER_SESSION),
+        }
+    )
+    return {
+        "source": "unsigned",
+        "limits": limits,
+        "quiet_defaults": True,
+        "quiet_screens": list(unsigned["quiet_screens"]),
+        "quiet_words": list(unsigned["quiet_words"]),
+        "web_domains": None if given is None else list(given),
+    }
+
+
+def message_limit(own: Any, organisation: int) -> int:
+    """A limit a message carries for itself only ever narrows the organisation's: the lower of the two counts."""
+    return organisation if type(own) is not int or own < 1 else min(own, organisation)
+
+
 def verify_manifest(
     manifest: Dict[str, Any], trust: AppTrust, state: AppState, now_seconds: int, paired: bool = False, preview_id: Optional[str] = None
 ) -> List[Dict[str, Any]]:
-    """One manifest: the revocations first, then every message, in order."""
+    """One manifest: the revocations first, then the withdrawals, then the signed settings, then every message,
+    in order."""
     for notice in manifest.get("revocations") or []:
         accept_revocation(notice, trust, state)
+    for notice in manifest.get("withdrawals") or []:
+        accept_withdrawal(notice, trust, state)
+    if manifest.get("signed_settings") is not None:
+        accept_settings(manifest["signed_settings"], trust, state, now_seconds)
     return [verify_message(entry, trust, state, now_seconds, paired, preview_id) for entry in manifest["messages"]]
 
 

@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { inspect } from 'node:util';
 import { ClikgateError, NetworkError, RateLimitError, ServerError, TimeoutError, errorFromResponse, localError, retryAfterMs } from './errors.js';
 import type { Transport, TransportResponse } from './transport.js';
 
@@ -112,11 +113,25 @@ export interface RequesterSettings {
 
 /** @internal The one HTTP pipeline every call (hand-written and generated) goes through. */
 export class Requester {
-  constructor(private readonly s: RequesterSettings) {}
+  // A private field: no inspection, JSON or spread of a client reaches the API key
+  readonly #s: RequesterSettings;
+
+  constructor(s: RequesterSettings) {
+    this.#s = s;
+  }
+
+  /** What `console.log` and `util.inspect` show: where requests go, never the API key. */
+  [inspect.custom](): string {
+    return `Requester { baseUrl: '${this.#s.baseUrl}' }`;
+  }
+
+  toJSON(): unknown {
+    return { baseUrl: this.#s.baseUrl };
+  }
 
   /** Full-jitter backoff for retry number `n` (0-based). */
   backoffMs(n: number): number {
-    return Math.floor(this.s.random() * Math.min(BACKOFF_CAP_MS, BACKOFF_BASE_MS * 2 ** n));
+    return Math.floor(this.#s.random() * Math.min(BACKOFF_CAP_MS, BACKOFF_BASE_MS * 2 ** n));
   }
 
   /** Send a JSON request and parse the JSON answer (`null` for an empty body). */
@@ -129,10 +144,12 @@ export class Requester {
 
   /** Send a request; resolves with the 2xx response or throws a typed error (after retries). */
   async send(req: ApiRequest): Promise<RawResult> {
-    const url = `${this.s.baseUrl}${req.path}${queryString(req.query)}`;
+    checkPath(req.path);
+    if (req.idempotencyKey !== undefined) checkIdempotencyKey(req.idempotencyKey);
+    const url = `${this.#s.baseUrl}${req.path}${queryString(req.query)}`;
     const headers: Record<string, string> = {
-      authorization: `Bearer ${this.s.apiKey}`,
-      'user-agent': this.s.userAgent,
+      authorization: `Bearer ${this.#s.apiKey}`,
+      'user-agent': this.#s.userAgent,
       accept: 'application/json',
     };
     let body: Uint8Array | undefined;
@@ -141,33 +158,33 @@ export class Requester {
       headers['content-type'] = 'application/json';
     }
     if (req.method === 'POST' || req.method === 'PATCH') headers['idempotency-key'] = req.idempotencyKey ?? randomUUID();
-    const maxRetries = req.maxRetries ?? this.s.maxRetries;
-    const timeoutMs = req.timeout ?? this.s.timeoutMs;
+    const maxRetries = req.maxRetries ?? this.#s.maxRetries;
+    const timeoutMs = req.timeout ?? this.#s.timeoutMs;
 
     for (let attempt = 0; ; attempt++) {
       let error: ClikgateError;
       let res: TransportResponse;
       try {
-        res = await this.s.transport({ method: req.method, url, headers, body, timeoutMs, ...(req.maxBytes === undefined ? {} : { maxBytes: req.maxBytes }), ...(req.unref === true ? { unref: true } : {}) });
+        res = await this.#s.transport({ method: req.method, url, headers, body, timeoutMs, ...(req.maxBytes === undefined ? {} : { maxBytes: req.maxBytes }), ...(req.unref === true ? { unref: true } : {}) });
       } catch (err) {
         error = err instanceof ClikgateError ? err : new NetworkError({ message: 'Could not reach the Clikgate API.', code: 'network_error' });
         if (attempt >= maxRetries) throw error;
-        await this.s.clock.sleep(this.backoffMs(attempt));
+        await this.#s.clock.sleep(this.backoffMs(attempt));
         continue;
       }
       if (res.status >= 200 && res.status < 300) return res;
-      error = errorFromResponse(res.status, res.headers, res.body, this.s.clock.now());
+      error = errorFromResponse(res.status, res.headers, res.body, this.#s.clock.now());
       if (!RETRYABLE_STATUS.has(res.status)) throw error;
       let delay = this.backoffMs(attempt);
       if (res.status === 429 || res.status === 503) {
-        const ra = retryAfterMs(res.headers, this.s.clock.now());
+        const ra = retryAfterMs(res.headers, this.#s.clock.now());
         if (ra !== null) {
           if (ra > MAX_RETRY_AFTER_MS) throw error;
           delay = ra;
         }
       }
       if (attempt >= maxRetries) throw error;
-      await this.s.clock.sleep(delay);
+      await this.#s.clock.sleep(delay);
     }
   }
 }
@@ -178,8 +195,25 @@ export function isRetryable(err: unknown): boolean {
   return err instanceof ServerError && err.httpStatus !== null && RETRYABLE_STATUS.has(err.httpStatus);
 }
 
-/** @internal Require a non-empty id argument. */
+/** @internal Require a non-empty id argument that is not a dot segment (`.` or `..` would change the path). */
 export function requireId(id: unknown, name = 'id'): string {
   if (typeof id !== 'string' || id.length === 0) throw localError('invalid_argument', `${name} must be a non-empty string.`, name);
+  if (id === '.' || id === '..') throw localError('invalid_argument', `${name} can't be "." or "..".`, name);
   return id;
+}
+
+const IDEMPOTENCY_KEY = /^[\x21-\x7E]{1,255}$/;
+
+/** @internal An idempotency key the caller gave: 1 to 255 visible ASCII characters, no spaces or line breaks. */
+export function checkIdempotencyKey(key: unknown): void {
+  if (typeof key !== 'string' || !IDEMPOTENCY_KEY.test(key)) {
+    throw localError('invalid_argument', 'idempotencyKey must be 1 to 255 visible ASCII characters, with no spaces or line breaks.', 'idempotency_key');
+  }
+}
+
+/** @internal No segment of a request path may be `.` or `..`: an HTTP client or a proxy would resolve it to another endpoint. */
+export function checkPath(path: string): void {
+  for (const segment of path.split('/')) {
+    if (segment === '.' || segment === '..') throw localError('invalid_argument', 'A path ID can\'t be "." or "..".');
+  }
 }

@@ -418,7 +418,11 @@ internal static class Approval
                     context.Warn("approval_notify_failed", slackEnv + " isn't an https address: the approval link can't be sent");
                     return false;
                 }
-                var text = "An in-app message is waiting for your approval before it is signed: " + ChatText(name) + " (" + context.Request.Mode + "), published in Clikgate by " + ChatText(who) + ". Review it: " + url;
+                var text = context.Request.Purpose == "withdraw"
+                    ? "Taking an in-app message away is waiting for your approval before it is signed: " + ChatText(name) + " (" + context.Request.Mode + "), ended in Clikgate by " + ChatText(who) + ". Review it: " + url
+                    : context.Request.Purpose == "settings"
+                    ? "The delivery settings of your in-app messages (" + context.Request.Mode + ") are waiting for your approval before they are signed. They were changed in Clikgate by " + ChatText(who) + ". Review them: " + url
+                    : "An in-app message is waiting for your approval before it is signed: " + ChatText(name) + " (" + context.Request.Mode + "), published in Clikgate by " + ChatText(who) + ". Review it: " + url;
                 var response = await Fetches.BoundedAsync(context.Fetch, "POST", hook!, JsonHeaders, SigningJson.Bytes(new Dictionary<string, object?>(StringComparer.Ordinal) { ["text"] = text }), WebhookTimeout, WebhookMaxBytes, ct).ConfigureAwait(false);
                 if (response.Status < 200 || response.Status >= 300)
                 {
@@ -465,6 +469,143 @@ internal static class Approval
     /// <summary>A token counts only for this request, this mode and these exact documents.</summary>
     private static bool Mine(Dictionary<string, object?>? token, string type, SigningRequest request, string digest) =>
         token is not null && Equals(Get(token, "type"), type) && Equals(Get(token, "request_id"), request.Id) && Equals(Get(token, "mode"), request.Mode) && Equals(Get(token, "documents_sha256"), digest);
+
+    /// <summary>
+    /// True when a request is a renewal of what this signer signed: for every document, <c>renews</c> holds a signed
+    /// document that is the same but for its end, which hasn't passed, and a signature of it by one of
+    /// <paramref name="keys"/>, the keys this request would be signed with. Only <c>publish</c> and <c>settings</c>
+    /// requests renew. Never throws; anything that doesn't hold is false, and the request then waits like any other.
+    /// </summary>
+    internal static bool RenewsWhatWasSigned(SigningRequest request, IReadOnlyList<SigningPublicKey> keys, long nowSeconds)
+    {
+        var renews = request.Renews;
+        if (renews is null || request.Purpose is not ("publish" or "settings"))
+        {
+            return false;
+        }
+        var count = request.Documents.Count;
+        if (renews.Documents.Count != count || renews.Signatures.Count != count)
+        {
+            return false;
+        }
+        var settings = request.Purpose == "settings";
+        var purpose = settings ? "inapp-settings" : "inapp-message";
+        for (var index = 0; index < count; index++)
+        {
+            var text = request.Documents[index];
+            var previous = renews.Documents[index];
+            // Both read as documents of the kind this request signs, so both are canonical; a preview has no end to renew
+            long? end;
+            long? endBefore;
+            if (settings)
+            {
+                var now = Documents.ReadSettings(text);
+                var before = Documents.ReadSettings(previous);
+                if (!now.Ok || !before.Ok)
+                {
+                    return false;
+                }
+                end = now.Document!.NotAfter;
+                endBefore = before.Document!.NotAfter;
+            }
+            else
+            {
+                var now = Documents.ReadMessage(text, true);
+                var before = Documents.ReadMessage(previous, false);
+                if (!now.Ok || !before.Ok || now.Document!.Preview || before.Document!.Preview)
+                {
+                    return false;
+                }
+                end = now.Document.NotAfter;
+                endBefore = before.Document.NotAfter;
+            }
+            // A signature that has run out renews nothing, and a renewal ends later than what it renews
+            if (end is null || endBefore is null || endBefore <= nowSeconds || end <= endBefore)
+            {
+                return false;
+            }
+            // The same bytes but for the end: nothing added, nothing left out, nothing changed
+            string same;
+            try
+            {
+                var value = CanonicalJson.Read(previous);
+                if (!Js.IsObject(value))
+                {
+                    return false;
+                }
+                same = CanonicalJson.Write(new Dictionary<string, object?>(Js.Obj(value), StringComparer.Ordinal) { ["not_after"] = end.Value });
+            }
+            catch (Exception e) when (e is CanonicalException or ArgumentException or InvalidOperationException)
+            {
+                return false;
+            }
+            if (!string.Equals(same, text, StringComparison.Ordinal))
+            {
+                return false;
+            }
+            // Signed by a key this request would be signed with, for the purpose it would be signed for
+            var bytes = SigningBytes.Utf8(previous);
+            var signed = false;
+            foreach (var signature in renews.Signatures[index])
+            {
+                foreach (var key in keys)
+                {
+                    if (string.Equals(key.KeyId, signature.Kid, StringComparison.Ordinal) && Signatures.Verify(key, purpose, bytes, signature))
+                    {
+                        signed = true;
+                    }
+                }
+            }
+            if (!signed)
+            {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /// <summary>
+    /// True when a withdrawal brings what shows that this signer signed the message it takes away: one signed message
+    /// document that is not a preview, for the notice's organisation, mode and message, of a version not below the one
+    /// the notice names, with a signature of it by one of <paramref name="keys"/>, the keys this request would be signed
+    /// with. Its end plays no part: a message that ended long ago can still be taken away. Never throws.
+    /// </summary>
+    internal static bool WithdrawsWhatWasSigned(SigningRequest request, WithdrawalNotice notice, IReadOnlyList<SigningPublicKey> keys)
+    {
+        var withdraws = request.Withdraws;
+        if (request.Purpose != "withdraw" || withdraws is null || withdraws.Documents.Count != 1 || withdraws.Signatures.Count != 1)
+        {
+            return false;
+        }
+        var text = withdraws.Documents[0];
+        var read = Documents.ReadMessage(text, false);
+        if (!read.Ok)
+        {
+            return false;
+        }
+        var d = read.Document!;
+        if (d.Preview || d.Org != notice.Org || d.Mode != notice.Mode || d.MessageId != notice.MessageId)
+        {
+            return false;
+        }
+        // Only versions this signer signed: a notice never reaches past them, so a later version can always be published
+        if (notice.ThroughVersion > d.Version)
+        {
+            return false;
+        }
+        var bytes = SigningBytes.Utf8(text);
+        foreach (var signature in withdraws.Signatures[0])
+        {
+            foreach (var key in keys)
+            {
+                if (string.Equals(key.KeyId, signature.Kid, StringComparison.Ordinal) && Signatures.Verify(key, "inapp-message", bytes, signature))
+                {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
 
     /// <summary>True when a state token of this signer says this request, with these documents, is already on hold.</summary>
     public static bool IsHeldAlready(SigningRequest request, string digest, IReadOnlyList<ISigningKey> keys) =>

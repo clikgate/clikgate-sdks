@@ -133,6 +133,30 @@ def start_too_far(where: Where, days: int) -> Reason:
     )
 
 
+#: The three delivery limits of the signed settings, by their key in the document.
+_DELIVERY_LIMIT_WORDS = {"per_day": "a day", "per_week": "a week", "overlays_per_session": "a session"}
+
+
+def limit_too_high(where: Where, limit: str, most: int) -> Reason:
+    return _make("limit_too_high", f"Your signing rules allow at most {most} {_DELIVERY_LIMIT_WORDS[limit]}", where, str(most))
+
+
+def withdrawal_not_proven() -> Reason:
+    return _make("withdrawal_not_proven", "Clikgate asked to take a message away without showing that your signing service signed it")
+
+
+def any_domain_not_allowed(where: Where) -> Reason:
+    return _make(
+        "domain_not_allowed",
+        "Your signing rules list the web domains a message may open. These settings would allow every domain",
+        where,
+    )
+
+
+def quiet_defaults_required(where: Where) -> Reason:
+    return _make("quiet_defaults_required", "Your signing rules keep the built-in quiet screens on", where)
+
+
 def unsupported_schema_version(where: Where) -> Reason:
     return _make(
         "unsupported_schema_version",

@@ -80,6 +80,10 @@ class ClikgateMessagesServletTest {
                   return Collections.enumeration(headers.keySet());
                 case "getHeader":
                   return headers.get((String) a[0]);
+                case "getHeaders":
+                  return headers.containsKey((String) a[0])
+                      ? Collections.enumeration(Collections.singletonList(headers.get((String) a[0])))
+                      : Collections.emptyEnumeration();
                 case "getContentLengthLong":
                   return length;
                 default:

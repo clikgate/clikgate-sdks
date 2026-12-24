@@ -6,6 +6,7 @@ Clikgate server SDK; each case is counted, and every failure is listed with its 
 from __future__ import annotations
 
 import base64
+import hashlib
 import json
 import os
 import re
@@ -633,6 +634,21 @@ def test_rules() -> None:
             raise AssertionError("accepted")
 
         cases.check(item["name"], invalid)
+    for item in file["delivery_settings"]:
+
+        def delivery(item: Dict[str, Any] = item) -> None:
+            for read in (rules_file.parse_rules(item["yaml"]), rules_file.load_rules(item["settings_in_code"])):
+                same(
+                    item["delivery"],
+                    {
+                        "max_per_day": read.delivery_max_per_day,
+                        "max_per_week": read.delivery_max_per_week,
+                        "max_overlays_per_session": read.delivery_max_overlays_per_session,
+                        "allow_quiet_defaults_off": read.delivery_allow_quiet_defaults_off,
+                    },
+                )
+
+        cases.check(f"delivery {item['name']}", delivery)
     for item in file["checks"]:
 
         def check(item: Dict[str, Any] = item) -> None:
@@ -710,7 +726,10 @@ def test_requests() -> None:
                         public = next(found for found in signer.public_keys() if found.key_id == signature["kid"])
                         # For a preview the signatures are for the text the answer carries: the document with its end in
                         signed_text = (response.get("signed_documents") or item["request"]["documents"])[index]
-                        assert verify_document(public, "inapp-message", signed_text.encode("utf-8"), signature)
+                        purpose = {"setup_check": "setup-check", "settings": "inapp-settings", "withdraw": "withdrawal"}.get(
+                            item["request"]["purpose"], "inapp-message"
+                        )
+                        assert verify_document(public, purpose, signed_text.encode("utf-8"), signature)
 
         cases.check(item["name"], one)
     for index, item in enumerate(file["startup_lines"]):
@@ -843,7 +862,9 @@ def test_verification_and_revocations() -> None:
                 [_result_as(result) for result in verify.verify_manifest(item["manifest"], trust, state, item["now"])],
                 "results",
             )
-            same(item["state_after"], _state_as(state), "state")
+            # From the first manifest that carried signed settings, the state names the ones the app holds
+            held = {**_state_as(state), "signed_settings": state.settings} if verify.SETTINGS_NAME in state.versions else _state_as(state)
+            same(item["state_after"], held, "state")
 
         cases.check(item["name"], manifest)
     for item in file["placeholder_values"]:
@@ -867,6 +888,102 @@ def test_verification_and_revocations() -> None:
 
         notices.check(item["name"], notice)
     notices.done()
+
+
+def _trust_of(app: Dict[str, Any]) -> verify.AppTrust:
+    return verify.AppTrust(verify.trusted_keys(app["signing_keys"]), app["mode"], "android", "com.payease.app")
+
+
+def _signing_input_case(file: Dict[str, Any]) -> None:
+    given = file["signing_input"]
+    same(given["input"], signing_input(given["purpose"], given["key_id"], given["text"].encode("utf-8")).decode("utf-8"))
+
+
+def test_settings() -> None:
+    file = vectors("settings.json")
+    cases = Cases("settings.json")
+    for item in file["documents"]:
+
+        def good(item: Dict[str, Any] = item) -> None:
+            read, problem = document.read_settings_document(item["text"])
+            assert read is not None, problem
+            same(item["sha256"], hashlib.sha256(item["text"].encode("utf-8")).hexdigest(), "sha256")
+
+        cases.check(item["name"], good)
+    for item in file["invalid_documents"]:
+
+        def invalid(item: Dict[str, Any] = item) -> None:
+            read, problem = document.read_settings_document(item["text"])
+            same(item["problem"], "accepted" if read is not None else problem)
+
+        cases.check(item["name"], invalid)
+    cases.check("signing input", lambda: _signing_input_case(file))
+    for item in file["cases"]:
+
+        def one(item: Dict[str, Any] = item) -> None:
+            trust = _trust_of(item["app"])
+            state = _state_of(item["state"])
+            state.settings = item["state"]["held"]
+            result = None if item["signed_settings"] is None else verify.accept_settings(item["signed_settings"], trust, state, item["now"])
+            shown = (
+                None
+                if result is None
+                else {"ok": True, "key_id": result["key_id"], "version": result["document"]["version"]}
+                if result["ok"]
+                else {"ok": False, "failure": result["failure"]}
+            )
+            same(item["result"], shown, "result")
+            same(item["in_force"], verify.settings_in_force(item["unsigned"], trust, state, item["now"]), "in force")
+            same(item["state_after"], {"versions": dict(state.versions), "held": state.settings}, "state")
+            # The same through a manifest
+            again = _state_of(item["state"])
+            again.settings = item["state"]["held"]
+            verify.verify_manifest({"signed_settings": item["signed_settings"], "messages": []}, trust, again, item["now"])
+            same(item["state_after"], {"versions": dict(again.versions), "held": again.settings}, "state through a manifest")
+
+        cases.check(item["name"], one)
+    for index, item in enumerate(file["message_limits"]):
+        cases.check(
+            f"message limit {index}", lambda item=item: same(item["limit"], verify.message_limit(item["own"], item["organisation"]))
+        )
+    cases.done()
+
+
+def test_withdrawals() -> None:
+    file = vectors("withdrawals.json")
+    cases = Cases("withdrawals.json")
+    for item in file["notices"]:
+        cases.check(item["name"], lambda item=item: same(item["problem"], document.read_withdrawal_notice(item["text"])[1]))
+    cases.check("signing input", lambda: _signing_input_case(file))
+    for item in file["accept"]:
+
+        def accept(item: Dict[str, Any] = item) -> None:
+            trust = _trust_of(item["app"])
+            state = _state_of(item["state"])
+            same(item["withdrawn"], verify.accept_withdrawal(item["notice"], trust, state), "withdrawn")
+            same(item["versions_after"], dict(state.versions), "versions")
+            # The same through a manifest
+            again = _state_of(item["state"])
+            verify.verify_manifest({"withdrawals": [item["notice"]], "messages": []}, trust, again, file["now"])
+            same(item["versions_after"], dict(again.versions), "versions through a manifest")
+
+        cases.check(item["name"], accept)
+    trust = verify.AppTrust(
+        verify.trusted_keys([key(name).public_key.text for name in ("ed25519 live key 1", "ed25519 backup key 1", "ed25519 test key 1")]),
+        "live",
+        "android",
+        "com.payease.app",
+    )
+    for item in file["after"]:
+
+        def after(item: Dict[str, Any] = item) -> None:
+            state = verify.new_app_state()
+            assert verify.accept_withdrawal(file["example"], trust, state) is not None
+            result = verify.verify_message(item["entry"], trust, state, file["now"], False, item.get("preview_id"))
+            same(item["result"], _result_as(result), "result")
+
+        cases.check(item["name"], after)
+    cases.done()
 
 
 class FakeLease:

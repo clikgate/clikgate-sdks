@@ -52,6 +52,8 @@ final class Signer
     private array $revoked = [];
     /** @var array<string, int> request IDs counted against the hourly limit, with the second each was first seen */
     private array $recent = [];
+    /** @var array<string, int> the withdrawals counted in the last hour, kept apart from the requests */
+    private array $recentWithdrawals = [];
     /** @var array<string, int> requests an approval link was sent for by this process, with the second each was sent */
     private array $notified = [];
     /** @var array<string, int> requests that were told they wait for their link, with the second each was last told */
@@ -743,30 +745,38 @@ final class Signer
      * The hourly limit counts requests, not offers: a request that was counted, or that comes back with this
      * signer's own state token because it is waiting for approval, is never counted again. A request is its ID
      * together with its documents: whoever sends the requests chooses the ID, so the same ID with other documents
-     * is another request.
+     * is another request. Withdrawals that would be signed have a count of their own, beside the count of all
+     * requests.
      */
-    private function withinLimit(SigningRequest $request, string $digest, int $nowSeconds, bool $waiting): bool
+    private function withinLimit(SigningRequest $request, string $digest, int $nowSeconds, bool $waiting, bool $withdrawal = false): bool
     {
-        $limit = $this->rules->requestsPerHour;
+        $limit = $withdrawal ? $this->rules->withdrawalsPerHour : $this->rules->requestsPerHour;
         if (0 === $limit) {
             return true;
         }
-        foreach ($this->recent as $id => $seen) {
+        $recent = $withdrawal ? $this->recentWithdrawals : $this->recent;
+        foreach ($recent as $id => $seen) {
             if ($seen > $nowSeconds - 3600) {
                 break;
             }
-            unset($this->recent[$id]);
+            unset($recent[$id]);
         }
         $key = "{$request->id}:{$digest}";
-        if ($waiting || isset($this->recent[$key])) {
-            return true;
+        $within = true;
+        if (!$waiting && !isset($recent[$key])) {
+            if (\count($recent) >= $limit) {
+                $within = false;
+            } else {
+                $recent[$key] = $nowSeconds;
+            }
         }
-        if (\count($this->recent) >= $limit) {
-            return false;
+        if ($withdrawal) {
+            $this->recentWithdrawals = $recent;
+        } else {
+            $this->recent = $recent;
         }
-        $this->recent[$key] = $nowSeconds;
 
-        return true;
+        return $within;
     }
 
     /**
@@ -813,6 +823,72 @@ final class Signer
     }
 
     /**
+     * The checks of a `settings` request: the one document, its organisation, mode and end, then the ceilings of
+     * the settings file, which hold in every mode, and the web domains where rules run.
+     *
+     * @return list<Reason>
+     */
+    private function checkSettings(SigningRequest $request, int $now, bool $enforce): array
+    {
+        $read = Documents::readSettingsDocument($request->documents[0]);
+        if (!$read['ok']) {
+            return [self::problem($read['problem'], 0)];
+        }
+        $d = $read['document'];
+        if ($d->get('org') !== $request->organizationId) {
+            return [Reasons::organizationMismatch(['document' => 0, 'path' => '/org'])];
+        }
+        if ($d->get('mode') !== $request->mode) {
+            return [Reasons::modeMismatch(['document' => 0, 'path' => '/mode'])];
+        }
+        $notAfter = $d->get('not_after');
+        $settings = $d->get('settings');
+        $limits = $settings instanceof JsonObject ? $settings->get('limits') : null;
+        $quiet = $settings instanceof JsonObject ? $settings->get('quiet') : null;
+        if (!\is_int($notAfter) || !$settings instanceof JsonObject || !$limits instanceof JsonObject || !$quiet instanceof JsonObject) {
+            return [Reasons::invalidDocument(['document' => 0, 'path' => ''])];
+        }
+        if ($notAfter <= $now) {
+            return [Reasons::alreadyEnded(['document' => 0, 'path' => '/not_after'])];
+        }
+        if ($enforce && $notAfter - $now > $this->rules->maxDays * 86_400 + Documents::CLOCK_SECONDS) {
+            return [Reasons::windowTooLong(['document' => 0, 'path' => '/not_after'], $this->rules->maxDays)];
+        }
+        $found = [];
+        $ceilings = [
+            'per_day' => $this->rules->maxPerDay,
+            'per_week' => $this->rules->maxPerWeek,
+            'overlays_per_session' => $this->rules->maxOverlaysPerSession,
+        ];
+        foreach ($ceilings as $name => $most) {
+            $asked = $limits->get($name);
+            if (\is_int($asked) && $asked > $most) {
+                $found[] = Reasons::limitTooHigh(['document' => 0, 'path' => '/settings/limits/' . $name], $name, $most);
+            }
+        }
+        if (false === $quiet->get('defaults') && !$this->rules->allowQuietDefaultsOff) {
+            $found[] = Reasons::quietDefaultsRequired(['document' => 0, 'path' => '/settings/quiet/defaults']);
+        }
+        $domains = $settings->get('web_domains');
+        // Settings that name no domains allow every domain: not where the file lists the ones it allows
+        if ($enforce && [] !== $this->rules->domains && null === $domains) {
+            $found[] = Reasons::anyDomainNotAllowed(['document' => 0, 'path' => '/settings/web_domains']);
+        }
+        if ($enforce && [] !== $this->rules->domains && \is_array($domains)) {
+            foreach ($domains as $index => $host) {
+                if (\count($found) >= Reasons::MAX_REASONS) {
+                    break;
+                }
+                if (!\is_string($host) || !Address::domainAllowed($host, $this->rules->domains)) {
+                    $found[] = Reasons::domainNotAllowed(['document' => 0, 'path' => '/settings/web_domains/' . $index], \is_string($host) ? $host : '');
+                }
+            }
+        }
+
+        return $found;
+    }
+
+    /**
      * @param list<string>|null $modes
      *
      * @return array<string, mixed>
@@ -830,17 +906,24 @@ final class Signer
         if (null !== $modes && !\in_array($request->mode, $modes, true)) {
             return $this->refused($request->id, [Reasons::modeNotServed($request->mode)]);
         }
-        if ($enforce && 'setup_check' !== $request->purpose && !$this->publisherAllowed($request)) {
+        if ($enforce && 'setup_check' !== $request->purpose && 'withdraw' !== $request->purpose && !$this->publisherAllowed($request)) {
             return $this->refused($request->id, [Reasons::publisherNotAllowed()]);
         }
         $keys = $this->signingKeys($request->mode);
         $digest = Documents::documentsDigest($request->documents);
-        if (!$this->withinLimit($request, $digest, $now, Approval::isHeldAlready($request, $digest, $keys))) {
+        $heldAlready = Approval::isHeldAlready($request, $digest, $keys);
+        if (!$this->withinLimit($request, $digest, $now, $heldAlready)) {
             return $this->refused($request->id, [Reasons::rateLimited()]);
         }
+        $withdrawn = null;
 
         $found = [];
-        $purpose = 'setup_check' === $request->purpose ? 'setup-check' : 'inapp-message';
+        $purpose = match ($request->purpose) {
+            'setup_check' => 'setup-check',
+            'settings' => 'inapp-settings',
+            'withdraw' => 'withdrawal',
+            default => 'inapp-message',
+        };
         if ('setup_check' === $request->purpose) {
             if (1 !== \count($request->documents)) {
                 return $this->refused($request->id, [Reasons::invalidRequest()]);
@@ -852,6 +935,27 @@ final class Signer
                 $found[] = Reasons::organizationMismatch(['document' => 0, 'path' => '/org']);
             } elseif ($check['document']->get('mode') !== $request->mode) {
                 $found[] = Reasons::modeMismatch(['document' => 0, 'path' => '/mode']);
+            }
+        } elseif ('settings' === $request->purpose) {
+            if (1 !== \count($request->documents)) {
+                return $this->refused($request->id, [Reasons::invalidRequest()]);
+            }
+            $found = $this->checkSettings($request, $now, $enforce);
+        } elseif ('withdraw' === $request->purpose) {
+            if (1 !== \count($request->documents)) {
+                return $this->refused($request->id, [Reasons::invalidRequest()]);
+            }
+            // No rule about content and no publisher stand in the way of taking a message away. What the request
+            // must bring is looked at once the keys are known
+            $notice = Documents::readWithdrawalNotice($request->documents[0]);
+            if (!$notice['ok']) {
+                $found[] = self::problem($notice['problem'], 0);
+            } elseif ($notice['document']->get('org') !== $request->organizationId) {
+                $found[] = Reasons::organizationMismatch(['document' => 0, 'path' => '/org']);
+            } elseif ($notice['document']->get('mode') !== $request->mode) {
+                $found[] = Reasons::modeMismatch(['document' => 0, 'path' => '/mode']);
+            } else {
+                $withdrawn = $notice['document'];
             }
         } else {
             $given = $request->info->get('link_domains');
@@ -915,10 +1019,33 @@ final class Signer
             return $this->refused($request->id, [$revoked ? Reasons::signingKeyRevoked() : Reasons::noKeyForMode($request->mode)]);
         }
 
-        // What waits for a person: Live messages; previews in a Live app unless the settings say otherwise; Test
-        // messages only when the settings ask for it
+        if ('withdraw' === $request->purpose) {
+            // A notice is signed only for a message this signer signed, up to the version it signed: whoever sends
+            // the requests can't take away a version that was never published, or the ones still to come. In every mode
+            if (null === $withdrawn || !Approval::withdrawsWhatWasSigned($request, $withdrawn, array_map(static fn(SigningKey $key): PublicKey => $key->publicKey(), $keys))) {
+                return $this->refused($request->id, [Reasons::withdrawalNotProven()]);
+            }
+            // And only so many an hour
+            if (!$this->withinLimit($request, $digest, $now, $heldAlready, true)) {
+                return $this->refused($request->id, [Reasons::rateLimited()]);
+            }
+        }
+
+        // What waits for a person: Live messages and Live delivery settings; previews in a Live app unless the
+        // settings say otherwise; Test messages and Test delivery settings only when the settings ask for it. A
+        // withdrawal waits only where the settings ask for that
         $waits = 'test' === $request->mode ? $this->rules->approvalTestMessages : ('preview' !== $request->purpose || $this->rules->approvalLivePreviews);
-        if ('approval' === $this->rules->mode && 'setup_check' !== $request->purpose && $waits) {
+        // A renewal of what this signer signed, with nothing changed but its end, was approved when it was first
+        // signed: nobody is asked again, unless the settings want a person every time
+        $renewal = 'approval' === $this->rules->mode
+            && $waits
+            && $this->rules->approvalRenewUnchanged
+            && Approval::renewsWhatWasSigned($request, array_map(static fn(SigningKey $key): PublicKey => $key->publicKey(), $keys), $now);
+        if ($renewal) {
+            // The request's ID and nothing of its documents or of a key
+            $this->logger->info("Clikgate signing: request {$request->id} is a renewal of unchanged content and was signed without a second approval", ['clikgate_code' => 'signing_renewed_unchanged', 'request_id' => $request->id]);
+        }
+        if ('approval' === $this->rules->mode && 'setup_check' !== $request->purpose && ('withdraw' !== $request->purpose || $this->rules->approvalWithdrawals) && $waits && !$renewal) {
             $approve = $this->options()['approve'] ?? null;
             $http = $this->options()['http'] ?? null;
             $outcome = Approval::step(new ApprovalContext(

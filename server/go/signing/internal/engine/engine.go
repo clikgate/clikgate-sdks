@@ -240,6 +240,8 @@ type Signer struct {
 	revoked map[string]bool
 	// recent: requests counted against the hourly limit, each by its ID and its documents.
 	recent *timedMemory
+	// recentWithdrawals: the withdrawals counted in the last hour, kept apart from the requests.
+	recentWithdrawals *timedMemory
 	// notified: requests an approval link was sent for, by this process.
 	notified *timedMemory
 	// waitingForLink: requests that were told they wait for their link, with the second each was last told.
@@ -552,8 +554,13 @@ func (s *Signer) publisherAllowed(request *Request) bool {
 // withinLimit applies the hourly limit. It counts requests, not offers: a request that was counted, or that comes
 // back with this signer's own state token because it is waiting for approval, is never counted again. A request
 // is its ID together with its documents: whoever sends the requests chooses the ID.
-func (s *Signer) withinLimit(request *Request, digest string, nowSeconds int64, waiting bool) bool {
-	limit := s.rules.Limits.RequestsPerHour
+//
+// Withdrawals that would be signed have a count of their own, beside the count of all requests.
+func (s *Signer) withinLimit(request *Request, digest string, nowSeconds int64, waiting, withdrawal bool) bool {
+	limit, recent := s.rules.Limits.RequestsPerHour, s.recent
+	if withdrawal {
+		limit, recent = s.rules.Limits.WithdrawalsPerHour, s.recentWithdrawals
+	}
 	if limit == 0 {
 		return true
 	}
@@ -561,20 +568,20 @@ func (s *Signer) withinLimit(request *Request, digest string, nowSeconds int64, 
 	defer s.mu.Unlock()
 	// The oldest first: drop what was first seen an hour ago or more, up to the first that wasn't
 	stillCounting := false
-	s.recent.keep(func(_ string, seen int64) bool {
+	recent.keep(func(_ string, seen int64) bool {
 		if seen > nowSeconds-3600 {
 			stillCounting = true
 		}
 		return stillCounting
 	})
 	key := request.ID + ":" + digest
-	if _, counted := s.recent.get(key); waiting || counted {
+	if _, counted := recent.get(key); waiting || counted {
 		return true
 	}
-	if s.recent.size() >= limit {
+	if recent.size() >= limit {
 		return false
 	}
-	s.recent.set(key, nowSeconds)
+	recent.set(key, nowSeconds)
 	return true
 }
 
@@ -625,6 +632,78 @@ func modeIn(modes []sigcore.Mode, mode sigcore.Mode) bool {
 // checkDocuments runs step 7 of SPEC 8 for every document, until there are 20 reasons.
 func (s *Signer) checkDocuments(request *Request, now int64, enforce bool) ([]textrules.Reason, *Response) {
 	found := []textrules.Reason{}
+	if request.Purpose == PurposeSettings {
+		// One settings document for the organisation and mode
+		if len(request.Documents) != 1 {
+			return nil, refuse(s, request.ID, textrules.Reasons.InvalidRequest())
+		}
+		d, problem := sigcore.ReadSettingsDocument(request.Documents[0])
+		zero := 0
+		at := func(path string) textrules.Where { return textrules.Where{Document: &zero, Path: &path} }
+		most := s.rules.Delivery
+		switch {
+		case problem != nil:
+			found = append(found, problemReason(problem, 0))
+		case d.Org != request.OrganizationID:
+			found = append(found, textrules.Reasons.OrganizationMismatch(at("/org")))
+		case d.Mode != request.Mode:
+			found = append(found, textrules.Reasons.ModeMismatch(at("/mode")))
+		case d.NotAfter <= now:
+			found = append(found, textrules.Reasons.AlreadyEnded(at("/not_after")))
+		// Signed settings always end. Where rules run they are signed for a limited time, like a message
+		case enforce && d.NotAfter-now > int64(s.rules.Limits.MaxDays)*86_400+sigcore.ClockSeconds:
+			found = append(found, textrules.Reasons.WindowTooLong(at("/not_after"), s.rules.Limits.MaxDays))
+		default:
+			// The ceilings of the settings file apply in every mode, automatic included
+			limits := d.Settings.Limits
+			if limits.PerDay > int64(most.MaxPerDay) {
+				found = append(found, textrules.Reasons.LimitTooHigh(at("/settings/limits/per_day"), textrules.LimitPerDay, most.MaxPerDay))
+			}
+			if limits.PerWeek > int64(most.MaxPerWeek) {
+				found = append(found, textrules.Reasons.LimitTooHigh(at("/settings/limits/per_week"), textrules.LimitPerWeek, most.MaxPerWeek))
+			}
+			if limits.OverlaysPerSession > int64(most.MaxOverlaysPerSession) {
+				found = append(found, textrules.Reasons.LimitTooHigh(at("/settings/limits/overlays_per_session"), textrules.LimitOverlaysPerSession, most.MaxOverlaysPerSession))
+			}
+			if !d.Settings.QuietDefaults && !most.AllowQuietDefaultsOff {
+				found = append(found, textrules.Reasons.QuietDefaultsRequired(at("/settings/quiet/defaults")))
+			}
+			// Where rules run and the file lists web domains, the signed list stays inside them. Settings that name
+			// no domains allow every domain: not where the file lists the ones it allows
+			if enforce && len(s.rules.Web.Domains) > 0 && d.Settings.WebDomains == nil && len(found) < textrules.MaxReasons {
+				found = append(found, textrules.Reasons.AnyDomainNotAllowed(at("/settings/web_domains")))
+			}
+			if enforce && len(s.rules.Web.Domains) > 0 {
+				for i, host := range d.Settings.WebDomains {
+					if len(found) >= textrules.MaxReasons {
+						break
+					}
+					if !textrules.DomainAllowed(host, s.rules.Web.Domains) {
+						found = append(found, textrules.Reasons.DomainNotAllowed(at(sigcore.PointerIndex("/settings/web_domains", i)), host))
+					}
+				}
+			}
+		}
+		return found, nil
+	}
+	if request.Purpose == PurposeWithdraw {
+		// One notice. No rule about content applies to it: taking a message away is never refused for what the
+		// message held. What it must bring is looked at once the keys are known
+		if len(request.Documents) != 1 {
+			return nil, refuse(s, request.ID, textrules.Reasons.InvalidRequest())
+		}
+		notice, problem := sigcore.ReadWithdrawalNotice(request.Documents[0])
+		zero := 0
+		switch {
+		case problem != nil:
+			found = append(found, problemReason(problem, 0))
+		case notice.Org != request.OrganizationID:
+			found = append(found, textrules.Reasons.OrganizationMismatch(textrules.Where{Document: &zero, Path: strPtr("/org")}))
+		case notice.Mode != request.Mode:
+			found = append(found, textrules.Reasons.ModeMismatch(textrules.Where{Document: &zero, Path: strPtr("/mode")}))
+		}
+		return found, nil
+	}
 	if request.Purpose == PurposeSetupCheck {
 		if len(request.Documents) != 1 {
 			return nil, refuse(s, request.ID, textrules.Reasons.InvalidRequest())
@@ -709,12 +788,15 @@ func (s *Signer) decide(ctx context.Context, request *Request, options HandleOpt
 	if options.Modes != nil && !modeIn(options.Modes, request.Mode) {
 		return refuse(s, request.ID, textrules.Reasons.ModeNotServed(string(request.Mode))), nil
 	}
-	if enforce && request.Purpose != PurposeSetupCheck && !s.publisherAllowed(request) {
+	// Who may publish is a rule about messages and settings. A setup check has no publisher, and a withdrawal only
+	// ever takes a message away
+	if enforce && request.Purpose != PurposeSetupCheck && request.Purpose != PurposeWithdraw && !s.publisherAllowed(request) {
 		return refuse(s, request.ID, textrules.Reasons.PublisherNotAllowed()), nil
 	}
 	keys := s.SigningKeys(request.Mode)
 	digest := sigcore.DocumentsDigest(request.Documents)
-	if !s.withinLimit(request, digest, now, IsHeldAlready(request, digest, keys)) {
+	heldAlready := IsHeldAlready(request, digest, keys)
+	if !s.withinLimit(request, digest, now, heldAlready, false) {
 		return refuse(s, request.ID, textrules.Reasons.RateLimited()), nil
 	}
 
@@ -741,13 +823,34 @@ func (s *Signer) decide(ctx context.Context, request *Request, options HandleOpt
 		return refuse(s, request.ID, textrules.Reasons.NoKeyForMode(string(request.Mode))), nil
 	}
 
-	// What waits for a person: Live messages; previews in a Live app unless the settings say otherwise; Test
-	// messages only when the settings ask for it
+	if request.Purpose == PurposeWithdraw {
+		// A notice is signed only for a message this signer signed, up to the version it signed: whoever sends the
+		// requests can't take away a version that was never published, or the ones still to come. In every mode
+		notice, problem := sigcore.ReadWithdrawalNotice(request.Documents[0])
+		if problem != nil || !WithdrawsWhatWasSigned(request, notice, publicKeysOf(keys)) {
+			return refuse(s, request.ID, textrules.Reasons.WithdrawalNotProven()), nil
+		}
+		// And only so many an hour
+		if !s.withinLimit(request, digest, now, heldAlready, true) {
+			return refuse(s, request.ID, textrules.Reasons.RateLimited()), nil
+		}
+	}
+
+	// What waits for a person: Live messages and Live settings; previews in a Live app unless the settings say
+	// otherwise; Test messages and Test settings only when the settings ask for it. A withdrawal waits only where
+	// the settings ask for that
 	waits := request.Purpose != PurposePreview || s.rules.Approval.LivePreviews
 	if request.Mode == sigcore.ModeTest {
 		waits = s.rules.Approval.TestMessages
 	}
-	if s.rules.Mode == ModeApproval && request.Purpose != PurposeSetupCheck && waits {
+	// A renewal of what this signer signed, with nothing changed but its end, was approved when it was first
+	// signed: nobody is asked again, unless the settings want a person every time
+	renewal := s.rules.Mode == ModeApproval && waits && s.rules.Approval.RenewUnchanged && RenewsWhatWasSigned(request, publicKeysOf(keys), now)
+	if renewal {
+		// The request's ID and nothing of its documents or of a key
+		s.logger.Info("Clikgate signing: request "+request.ID+" is a renewal of unchanged content and was signed without a second approval", Fields{"code": "signing_renewed_unchanged", "request_id": request.ID})
+	}
+	if s.rules.Mode == ModeApproval && request.Purpose != PurposeSetupCheck && (request.Purpose != PurposeWithdraw || s.rules.Approval.Withdrawals) && waits && !renewal {
 		if response, err := s.approval(ctx, request, digest, keys, now); response != nil || err != nil {
 			return response, err
 		}
@@ -850,8 +953,13 @@ func (s *Signer) unavailable(request *Request, err error) error {
 // text.
 func (s *Signer) sign(ctx context.Context, request *Request, keys []sigcore.SigningKey) (*Response, error) {
 	purpose := sigcore.PurposeInAppMessage
-	if request.Purpose == PurposeSetupCheck {
+	switch request.Purpose {
+	case PurposeSetupCheck:
 		purpose = sigcore.PurposeSetupCheck
+	case PurposeSettings:
+		purpose = sigcore.PurposeInAppSettings
+	case PurposeWithdraw:
+		purpose = sigcore.PurposeWithdrawal
 	}
 	preview := request.Purpose == PurposePreview
 	documents := request.Documents
@@ -1191,24 +1299,25 @@ func NewSigner(ctx context.Context, options Options) (*Signer, error) {
 		}
 	}
 	signer := &Signer{
-		rules:          found.rules,
-		allowedRanges:  ranges,
-		trustedProxies: trustedProxies(&options),
-		slots:          slots,
-		keysFrom:       found.keysFrom,
-		rulesName:      found.rulesName,
-		requestKey:     routeKey,
-		logger:         options.Logger,
-		now:            options.Now,
-		sdk:            options.SDK,
-		approve:        options.Approve,
-		onDecision:     options.OnDecision,
-		fetch:          options.Fetch,
-		env:            options.Env,
-		revoked:        map[string]bool{},
-		recent:         newTimedMemory(),
-		notified:       newTimedMemory(),
-		waitingForLink: newTimedMemory(),
+		rules:             found.rules,
+		allowedRanges:     ranges,
+		trustedProxies:    trustedProxies(&options),
+		slots:             slots,
+		keysFrom:          found.keysFrom,
+		rulesName:         found.rulesName,
+		requestKey:        routeKey,
+		logger:            options.Logger,
+		now:               options.Now,
+		sdk:               options.SDK,
+		approve:           options.Approve,
+		onDecision:        options.OnDecision,
+		fetch:             options.Fetch,
+		env:               options.Env,
+		revoked:           map[string]bool{},
+		recent:            newTimedMemory(),
+		recentWithdrawals: newTimedMemory(),
+		notified:          newTimedMemory(),
+		waitingForLink:    newTimedMemory(),
 	}
 	if signer.logger == nil {
 		signer.logger = NewSlogLogger(nil)

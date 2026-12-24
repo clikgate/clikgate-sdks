@@ -10,12 +10,12 @@ namespace Clikgate\Signing;
  * A key never signs a document directly. It signs a short "signing input" that names the purpose, the key and the
  * SHA-256 of the document, so it fits every key vault and a vault only ever sees a digest.
  *
- * Purposes: `inapp-message`, `revocation`, `approval`, `setup-check`. A signature made for one never verifies for
- * another. On the wire a signature is `['kid' => <key ID>, 'sig' => <64 bytes in base64url>]`.
+ * Purposes: `inapp-message`, `revocation`, `approval`, `setup-check`, `inapp-settings`, `withdrawal`. A signature made
+ * for one never verifies for another. On the wire a signature is `['kid' => <key ID>, 'sig' => <64 bytes in base64url>]`.
  */
 final class Signatures
 {
-    public const PURPOSES = ['inapp-message', 'revocation', 'approval', 'setup-check'];
+    public const PURPOSES = ['inapp-message', 'revocation', 'approval', 'setup-check', 'inapp-settings', 'withdrawal'];
 
     /** `clikgate-signature-v1 LF <purpose> LF <key ID> LF <SHA-256 of the document, lowercase hex> LF` */
     public static function signingInput(string $purpose, string $keyId, string $document): string

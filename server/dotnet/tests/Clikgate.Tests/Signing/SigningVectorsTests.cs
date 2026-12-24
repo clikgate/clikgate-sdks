@@ -582,6 +582,20 @@ public class SigningVectorsTests
                 t.Equal(Get(item, "error"), new Dictionary<string, object?>(StringComparer.Ordinal) { ["line"] = (long)e.Line, ["message"] = e.Message }, "invalid settings " + Get(item, "name"));
             }
         }
+        foreach (var item in List(file, "delivery_settings"))
+        {
+            foreach (var read in new[] { SigningRules.Parse((string)Get(item, "yaml")!), Get(item, "settings_in_code") is null ? SigningRules.BuiltIn() : SigningRules.FromMap(Obj(Get(item, "settings_in_code"))) })
+            {
+                var delivery = new Dictionary<string, object?>(StringComparer.Ordinal)
+                {
+                    ["max_per_day"] = (long)read.MaxPerDay,
+                    ["max_per_week"] = (long)read.MaxPerWeek,
+                    ["max_overlays_per_session"] = (long)read.MaxOverlaysPerSession,
+                    ["allow_quiet_defaults_off"] = read.AllowQuietDefaultsOff,
+                };
+                t.Equal(Get(item, "delivery"), delivery, "delivery " + Get(item, "name"));
+            }
+        }
         foreach (var item in List(file, "checks"))
         {
             var read = Documents.ReadMessage((string)Get(item, "document")!);
@@ -700,7 +714,14 @@ public class SigningVectorsTests
                     {
                         var s = DocumentSignature.From(one)!;
                         var publicKey = signer.PublicKeys().FirstOrDefault(k => k.KeyId == s.Kid);
-                        t.Check(publicKey is not null && Signatures.Verify(publicKey, "inapp-message", Utf8(documents[index]), s), "signature verifies " + name);
+                        var purpose = Get(Obj(Get(item, "request")), "purpose") switch
+                        {
+                            "setup_check" => "setup-check",
+                            "settings" => "inapp-settings",
+                            "withdraw" => "withdrawal",
+                            _ => "inapp-message",
+                        };
+                        t.Check(publicKey is not null && Signatures.Verify(publicKey, purpose, Utf8(documents[index]), s), "signature verifies " + name);
                     }
                 }
             }
@@ -793,6 +814,10 @@ public class SigningVectorsTests
         {
             state.Versions[e.Key] = (long)e.Value!;
         }
+        if (Get(spec, "held") is Dictionary<string, object?> held)
+        {
+            state.Settings = held;
+        }
         return state;
     }
 
@@ -830,7 +855,13 @@ public class SigningVectorsTests
         foreach (var item in List(file, "manifests"))
         {
             t.Equal(Get(item, "results"), AppCheck.VerifyManifest(Obj(Get(item, "manifest")), shared, sequence, (long)Get(item, "now")!).Select(r => (object?)ResultAs(r)).ToList(), "manifest " + Get(item, "name"));
-            t.Equal(Get(item, "state_after"), StateAs(sequence), "manifest state " + Get(item, "name"));
+            // From the first manifest that carried signed settings, the state names the ones the app holds
+            var after = StateAs(sequence);
+            if (sequence.Versions.ContainsKey(AppCheck.SettingsName))
+            {
+                after["signed_settings"] = sequence.Settings;
+            }
+            t.Equal(Get(item, "state_after"), after, "manifest state " + Get(item, "name"));
         }
         foreach (var item in List(file, "deep_links"))
         {
@@ -850,6 +881,101 @@ public class SigningVectorsTests
             r.Equal(Get(item, "revoked_key_id") is null ? new List<object?>() : new List<object?> { Get(item, "revoked_key_id") }, fresh.Revoked.Cast<object?>().ToList(), "revoked set " + Get(item, "name"));
         }
         r.Done();
+    }
+
+    private static AppTrust AppOf(object? spec) => new(AppCheck.TrustedKeys(Strings(Obj(spec)["signing_keys"])), (string)Obj(spec)["mode"]!, "android", "com.payease.app");
+
+    private static Dictionary<string, object?> VersionsOf(AppState state) => state.Versions.ToDictionary(e => e.Key, e => (object?)e.Value, StringComparer.Ordinal);
+
+    private static Dictionary<string, object?> SettingsStateAs(AppState state) => new(StringComparer.Ordinal) { ["versions"] = VersionsOf(state), ["held"] = state.Settings };
+
+    [Fact]
+    public void SettingsFile()
+    {
+        var t = new Cases("settings.json");
+        var file = Load("settings.json");
+        foreach (var item in List(file, "documents"))
+        {
+            var text = (string)Get(item, "text")!;
+            t.Check(Documents.ReadSettings(text).Ok, "reads " + Get(item, "name"));
+            t.Equal(Get(item, "sha256"), SigningBytes.HexEncode(SigningBytes.Sha256(Utf8(text))), "sha256 " + Get(item, "name"));
+        }
+        foreach (var item in List(file, "invalid_documents"))
+        {
+            var read = Documents.ReadSettings((string)Get(item, "text")!);
+            t.Equal(Get(item, "problem"), read.Ok ? "accepted" : read.Problem!.ToMap(), "invalid " + Get(item, "name"));
+        }
+        var input = Obj(Get(file, "signing_input"));
+        t.Equal(input["input"], Encoding.UTF8.GetString(Signatures.SigningInput((string)input["purpose"]!, (string)input["key_id"]!, Utf8((string)input["text"]!))), "signing input");
+        foreach (var item in List(file, "cases"))
+        {
+            var name = Get(item, "name");
+            var app = AppOf(Get(item, "app"));
+            var now = (long)Get(item, "now")!;
+            var given = Obj(Get(item, "unsigned"));
+            var unsigned = new UnsignedSettings(
+                given["limits"] is null ? null : Obj(given["limits"]),
+                Strings(given["quiet_screens"]),
+                Strings(given["quiet_words"]),
+                given["web_domains"] is null ? null : Strings(given["web_domains"]));
+            var state = StateOf(Obj(Get(item, "state")));
+            Dictionary<string, object?>? shown = null;
+            if (Get(item, "signed_settings") is { } notice)
+            {
+                var result = AppCheck.AcceptSettings(notice, app, state, now);
+                shown = result.Ok
+                    ? new(StringComparer.Ordinal) { ["ok"] = true, ["key_id"] = result.KeyId, ["version"] = result.Document!.Version }
+                    : new(StringComparer.Ordinal) { ["ok"] = false, ["failure"] = result.Failure };
+            }
+            t.Equal(Get(item, "result"), shown, "result " + name);
+            t.Equal(Get(item, "in_force"), AppCheck.SettingsInForceOf(unsigned, app, state, now).ToMap(), "in force " + name);
+            t.Equal(Get(item, "state_after"), SettingsStateAs(state), "state " + name);
+            // The same through a manifest
+            var again = StateOf(Obj(Get(item, "state")));
+            AppCheck.VerifyManifest(new Dictionary<string, object?>(StringComparer.Ordinal) { ["signed_settings"] = Get(item, "signed_settings"), ["messages"] = new List<object?>() }, app, again, now);
+            t.Equal(Get(item, "state_after"), SettingsStateAs(again), "state through a manifest " + name);
+        }
+        foreach (var item in List(file, "message_limits"))
+        {
+            t.Equal(Get(item, "limit"), AppCheck.MessageLimit(Get(item, "own"), (long)Get(item, "organisation")!), "message limit " + SigningJson.Stringify(Get(item, "own")));
+        }
+        t.Done();
+    }
+
+    [Fact]
+    public void WithdrawalsFile()
+    {
+        var t = new Cases("withdrawals.json");
+        var file = Load("withdrawals.json");
+        var now = (long)Get(file, "now")!;
+        foreach (var item in List(file, "notices"))
+        {
+            t.Equal(Get(item, "problem"), Documents.ReadWithdrawal((string)Get(item, "text")!).Problem?.ToMap(), "notice " + Get(item, "name"));
+        }
+        var input = Obj(Get(file, "signing_input"));
+        t.Equal(input["input"], Encoding.UTF8.GetString(Signatures.SigningInput((string)input["purpose"]!, (string)input["key_id"]!, Utf8((string)input["text"]!))), "signing input");
+        foreach (var item in List(file, "accept"))
+        {
+            var name = Get(item, "name");
+            var app = AppOf(Get(item, "app"));
+            var state = StateOf(Obj(Get(item, "state")));
+            var taken = AppCheck.AcceptWithdrawal(Get(item, "notice"), app, state);
+            t.Equal(Get(item, "withdrawn"), taken is null ? null : new Dictionary<string, object?>(StringComparer.Ordinal) { ["message_id"] = taken.MessageId, ["through_version"] = taken.ThroughVersion }, "accept " + name);
+            t.Equal(Get(item, "versions_after"), VersionsOf(state), "versions " + name);
+            // The same through a manifest
+            var again = StateOf(Obj(Get(item, "state")));
+            AppCheck.VerifyManifest(new Dictionary<string, object?>(StringComparer.Ordinal) { ["withdrawals"] = new List<object?> { Get(item, "notice") }, ["messages"] = new List<object?>() }, app, again, now);
+            t.Equal(Get(item, "versions_after"), VersionsOf(again), "versions through a manifest " + name);
+        }
+        var texts = new[] { "ed25519 live key 1", "ed25519 backup key 1", "ed25519 test key 1" }.Select(n => KeyNamed(n).PublicKey.Text);
+        var shared = new AppTrust(AppCheck.TrustedKeys(texts), "live", "android", "com.payease.app");
+        foreach (var item in List(file, "after"))
+        {
+            var state = new AppState();
+            t.Check(AppCheck.AcceptWithdrawal(Get(file, "example"), shared, state) is not null, "the example is accepted");
+            t.Equal(Get(item, "result"), ResultAs(AppCheck.VerifyMessage(Get(item, "entry"), shared, state, now, false, Get(item, "preview_id") as string)), "after " + Get(item, "name"));
+        }
+        t.Done();
     }
 
     /// <summary>A stand-in for Clikgate's signing calls that keeps what it was sent and has no work.</summary>

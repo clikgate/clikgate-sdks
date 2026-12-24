@@ -1,6 +1,6 @@
 # Clikgate message signing: the specification
 
-Version 1.0. This document is normative for everything that signs or checks an in-app message: `@clikgate/signing`
+Version 1.3. This document is normative for everything that signs or checks an in-app message: `@clikgate/signing`
 (the reference, in `src/`), the signing part of every Clikgate server SDK, the standalone signing service,
 Clikgate's own API, the dashboard's key module and the mobile SDKs. When an implementation and this file disagree,
 the implementation is wrong. When this file and the vectors (`server/conformance/vectors/signing/*.json`)
@@ -36,7 +36,9 @@ Contents:
 2. [Keys](#2-keys)
 3. [Signatures](#3-signatures)
 4. [The message document](#4-the-message-document)
+   4a. [The settings document](#4a-the-settings-document)
 5. [Revocation](#5-revocation)
+   5a. [Withdrawal](#5a-withdrawal)
 6. [Checking a message in the app](#6-checking-a-message-in-the-app)
 7. [Signing requests](#7-signing-requests)
 8. [Checks before signing](#8-checks-before-signing)
@@ -183,6 +185,8 @@ vault is sent a digest and never a message.
 | Purpose | For | Made by |
 |---|---|---|
 | `inapp-message` | a message document (section 4) | live and backup keys for Live documents, test keys for Test documents |
+| `inapp-settings` | the organisation's delivery settings (section 4a) | the same keys as a message of that mode |
+| `withdrawal` | a withdrawal notice (section 5a) | the same keys as a message of that mode |
 | `revocation` | a revocation notice (section 5) | backup keys |
 | `setup-check` | the answer to "Check my setup" (section 7.4) | any key |
 | `approval` | the signer's own approval tokens (section 12) | the signer's keys; checked only by that signer |
@@ -252,7 +256,16 @@ is for, the time window, the whole layout, every action, every language, every a
 link's destination, and (in the signing input) the key ID.
 
 **Not signed,** because Clikgate decides it when it delivers: who receives a message, in which order, how
-often, and whether it is paused. Stopping a message never needs a signature.
+often for that one message, and whether it is paused. Pausing a message never needs a signature. The
+organisation's own limits and quiet screens are signed apart (section 4a), and so is the end of a message that
+is ended or archived (section 5a).
+
+**A published message always ends.** Clikgate writes a `not_after` into every published document, at most 90
+days after the later of now and `not_before`, whatever mode the organisation's signer runs in, and asks for a
+new signature before it is reached (section 8). A signer in `rules` or `approval` mode refuses a published
+message without an end (`window_too_long`); a signer in `automatic` mode checks no window, so for its
+organisation this is Clikgate's rule alone. The document's shape still allows `null`, and an app still accepts
+it (6.3).
 
 Reading a document reports the first problem, in this order: the text isn't canonical (`not_canonical`, with the
 reader's code); it isn't an object (`invalid_document`); `v` or `type` (`unsupported_document`, at `/v` or
@@ -275,6 +288,50 @@ Whoever makes a document MUST put into it everything the app will open, as it wi
   is not a Clikgate link, because a phone opens the page by its path and asks nobody where the address leads.
 
 Vectors: `documents.json` (`request_messages` and `signed_previews` for the two forms of a preview).
+
+## 4a. The settings document
+
+How often messages may show, where they stay quiet and which web domains they may open are settings of the
+whole organisation, not of one message. They are signed too, as one document for each organisation and mode,
+with purpose `inapp-settings`: canonical JSON with exactly these seven keys.
+
+```json
+{"mode":"live","not_after":1803859200,"org":"org_…",
+ "settings":{"limits":{"overlays_per_session":1,"per_day":1,"per_week":3},
+             "quiet":{"defaults":true,"screens":["checkout"],"words":[]},
+             "web_domains":null},
+ "type":"inapp_settings","v":1,"version":7}
+```
+
+(Shown on several lines; the signed text is canonical, on one.)
+
+| Key | Rule |
+|---|---|
+| `v`, `type`, `org`, `mode` | `1`; `"inapp_settings"`; an ID; `live` or `test`, as in section 4 |
+| `version` | a whole number from 1 to 2147483646. It goes up by one with every change of the settings |
+| `not_after` | Unix seconds, 0 to 253402300799. **Never null:** signed settings always end, and are asked for again before they do |
+| `settings` | an object with exactly `limits`, `quiet` and `web_domains` |
+| `settings.limits` | an object with exactly three whole numbers: `per_day` 1 to 50, `per_week` 1 to 200, `overlays_per_session` 1 to 5 |
+| `settings.quiet` | an object with exactly `defaults`, `screens` and `words` |
+| `settings.quiet.defaults` | `true` or `false`: whether the quiet words built into the SDK apply. `false` is the organisation's choice to turn them off |
+| `settings.quiet.screens` | a list of 0 to 200 screen names, each a text of 1 to 100 characters |
+| `settings.quiet.words` | a list of 0 to 50 words on top of the built-in ones, each a text of 1 to 40 characters without a capital letter `A` to `Z` |
+| `settings.web_domains` | `null` (no list), or a list of 0 to 200 hosts (10.1): lowercase, punycode for other scripts, no wildcard |
+
+A screen name and a word hold no character from U+0000 to U+001F and no U+007F. The same entry may stand in a
+list twice; the order of a list means nothing. A problem is reported like a problem in a message document:
+`not_canonical`, `unsupported_document` (at `/v` or `/type`) or `invalid_document`, with the path of the first
+part that is wrong in the order of the table above (a wrong set of keys is reported at the object that has it:
+`""`, `/settings`, `/settings/limits`, `/settings/quiet`).
+
+The document names no app: the keys an app trusts already tie it to its organisation, and one document serves
+every app of that mode. It travels as `{"signed": "<the canonical text>", "signatures": [{"kid", "sig"}]}`, like
+a notice, signed by every key the signer has for the mode. After a revocation it is asked for again like every
+current message (section 5).
+
+What an app does with it is in 6.7; how it is asked for and what a signer checks, in 7.5 and section 8.
+
+Vectors: `settings.json`.
 
 ## 5. Revocation
 
@@ -308,6 +365,53 @@ proves nothing.
 
 Vectors: `revocations.json`, and the `manifests` of `verification.json`.
 
+## 5a. Withdrawal
+
+Ending a message in Clikgate takes it out of the manifest, and nothing signed says so: whoever controls what a
+phone is sent could list the message again for as long as its signature lasts. A **withdrawal notice** closes
+that. It is a canonical JSON object with exactly these seven keys, signed with purpose `withdrawal` by the keys
+that sign a message of that mode (in Live, the main key, and the backup key when the signer has it loaded; in
+Test, the test key):
+
+```json
+{"issued_at":1796083200,"message_id":"iam_…","mode":"live","org":"org_…","through_version":4,"type":"withdrawal","v":1}
+```
+
+`org` and `message_id` are IDs, `mode` is `live` or `test`, `through_version` is a whole number from 1 to
+2147483646 and `issued_at` is Unix seconds, 0 to 253402300799. It travels as
+`{"signed": "<the canonical text>", "signatures": [{"kid", "sig"}]}` under `withdrawals` in every manifest.
+
+An app takes a notice in only when all of this holds; otherwise it ignores it, with no effect and no error:
+
+1. `signed` is a string of at most 1,048,576 bytes and `signatures` is a list;
+2. one of the first 8 signatures verifies for purpose `withdrawal`, found exactly as step 2 of 6.3 finds the
+   signature of a message: with a trusted key that isn't revoked and fits the app's mode;
+3. the text reads as a withdrawal notice;
+4. its `mode` is the app's mode.
+
+Then the app sets what it remembers for `message_id` in its version memory (6.1) to `through_version + 1`,
+unless it already remembers that much or more. From then on every version of that message up to
+`through_version` fails step 9 of 6.3 as `older_version`, in every variant, also when it is offered again
+without the notice: the version memory is kept for good. A version signed after the withdrawal (`through_version
++ 1` or later) is shown like any other, so a message that is published again is not lost. A message the app
+never saw is withdrawn all the same. A preview is neither compared nor remembered (6.3), so a withdrawal
+doesn't touch one; a preview ends by itself.
+
+A notice is made when a message is ended or archived, for the highest version that was ever signed. **Pausing
+a message makes no notice:** a pause is meant to be undone, and a withdrawal can't be. A signer signs a notice
+without looking at its rules about content or at who asked (7.5). What it does look at is whether it signed that
+message: **a signer signs a notice only for a message it signed itself, and never past the version it signed**
+(section 12, "Taking a message away"). So a notice can't reach the versions that are still to come: whatever
+was withdrawn, the organisation can publish the message again as a new version. A signer also signs only so
+many notices an hour (section 8, step 9), and asks a person first where its settings say so.
+
+A withdrawal differs from a revocation in what it takes away and in who may sign it: one message up to one
+version, signed by any key of the mode; a revocation takes away a key and is signed by a backup key only. A
+notice signed by a key that is revoked counts for nothing, so after a revocation Clikgate asks for the current
+notices again, as it does for messages.
+
+Vectors: `withdrawals.json`, the `manifests` of `verification.json`, and `requests.json` (`withdraw.*`).
+
 ## 6. Checking a message in the app
 
 ### 6.1 What the app holds
@@ -327,7 +431,10 @@ Vectors: `revocations.json`, and the `manifests` of `verification.json`.
   preview ID at that moment, and forgets it, and is no longer paired, when its user unpairs it or after 90
   days in which it showed no preview.
 - **The revoked set** and **the version memory** (`{message ID: highest version seen}`), both kept for good, and
-  kept apart for each mode.
+  kept apart for each mode. A withdrawal raises what the memory holds for a message (section 5a), and the
+  version of the signed settings is remembered in it under the name `~settings`, which no message ID can be.
+- **The signed settings it last accepted** (6.7), as they arrived: text and signatures. They are replaced only
+  by newer ones that pass every check, and kept apart for each mode.
 
 None of this comes from Clikgate at run time.
 
@@ -345,7 +452,9 @@ entry also carries delivery fields (priority, limits, and so on), which aren't s
 
 ### 6.3 The check
 
-For each manifest: take in its `revocations` (section 5), then check each entry, in this order:
+For each manifest: take in its `revocations` (section 5), then its `withdrawals` (section 5a), then its
+`signed_settings` (6.7), then check each entry, in this order. The order matters: a key revoked by this
+manifest signs nothing in it, and a message withdrawn by it is refused in it.
 
 1. `signed` is a string and `signatures` a list, and the bytes of `signed` are at most 1,048,576: else
    `malformed`.
@@ -545,6 +654,45 @@ point 1 with the link's `data` as further parameters. Its `web_url` is a web pag
 
 Vectors: `verification.json` (`cases`, `manifests`, `placeholder_values`, `deep_links`).
 
+### 6.7 The settings in force
+
+A manifest carries the delivery settings twice: unsigned, as before, and as `signed_settings`
+(`{"signed", "signatures"}`, section 4a) when the organisation's signer signs them.
+
+**Taking them in.** An app checks `signed_settings` in this order, and the first failure ends the check with
+nothing changed:
+
+1. `signed` is a string of at most 1,048,576 bytes and `signatures` is a list: else `malformed`;
+2. the signature, exactly as step 2 of 6.3, for purpose `inapp-settings`;
+3. the text reads as a settings document: else `malformed`;
+4. its `mode` is the app's mode: else `wrong_mode`;
+5. the time is before `not_after`: else `expired`;
+6. `version` is not lower than the one remembered under `~settings`: else `older_version`.
+
+Settings that pass are kept, in place of the ones the app held, and their version is remembered.
+
+**Which settings count.** After a manifest was taken in, and whenever the app decides whether to show a message:
+
+| The app | Limits | Built-in quiet words | Quiet screens and more quiet words | Web domains |
+|---|---|---|---|---|
+| holds signed settings that pass steps 1 to 6 now (a key revoked since, or their end, fails them) | the document's | on, unless `quiet.defaults` is `false` | the document's | the document's |
+| holds none that pass, and remembers a version under `~settings` | 1 a day, 3 a week, 1 pop-up in a session | on | the unsigned ones | the unsigned list, narrowed by the last signed one (below) |
+| has never accepted signed settings | the unsigned ones, each at least 1 and at most 50, 200 and 5; with none given, 1, 3 and 1 | on | the unsigned ones | the unsigned list |
+
+- With signed settings in force **nothing unsigned replaces or widens them.**
+- The second row is the floor: an app that has once held signed settings never goes back to trusting unsigned
+  ones, whatever a later manifest leaves out. Its web domains are the unsigned list when the last signed
+  settings it holds (ended or not) had no list; the last signed list when the manifest gives none; and
+  otherwise the hosts that are in both.
+- **Only signed settings turn the built-in quiet words off.** Unsigned quiet screens and words are added to the
+  built-in ones and never take their place.
+- **A limit that a message carries for itself only narrows:** the app uses the lower of the message's own limit
+  and the organisation's.
+
+Every failure is for the debug log only; the app goes on with the row that applies.
+
+Vectors: `settings.json` (`cases`, `message_limits`), and the `manifests` of `verification.json`.
+
 ## 7. Signing requests
 
 ### 7.1 Request
@@ -563,7 +711,8 @@ Vectors: `verification.json` (`cases`, `manifests`, `placeholder_values`, `deep_
   "documents": ["<canonical text>"],
   "info": {"message_name": "…"},
   "approvals": [],
-  "signer_state": null
+  "signer_state": null,
+  "renews": null
 }
 ```
 
@@ -574,7 +723,9 @@ own check in front. Anything below that is missing or of the wrong kind makes th
 
 - `protocol` is `1`. A larger whole number is `unsupported_protocol`.
 - `id` and `organization_id` are IDs (section 4). `mode` is `live` or `test`.
-- `purpose` is `publish`, `preview` or `setup_check`.
+- `purpose` is `publish`, `preview`, `setup_check`, `settings` or `withdraw` (7.4, 7.5). A signer that doesn't
+  know a purpose answers `invalid_request`; so does a signer older than version 1.1 of this document for the
+  last two.
 - `created_at` and `expires_at` are whole numbers from 0 to 253402300799, and `created_at` isn't later.
 - `publisher` is who published the message in Clikgate: `{"type": "user", "email", "role"}` or
   `{"type": "api_key", "api_key_prefix"}`, each with an optional `id` (an ID). `role` is 1 to 40 characters,
@@ -590,9 +741,23 @@ own check in front. Anything below that is missing or of the wrong kind makes th
   at most 50 entries, null or absent. Clikgate sets `reason` to
   `"revocation"` when it asks for a message to be signed again after a key was revoked (section 5), and to
   `"renewal"` when it asks again before a signature runs out (section 8). Such a request carries the message's
-  original publisher, and goes through every check like any other.
+  original publisher, and goes through every check like any other. Nothing is decided by `reason`: what lets a
+  renewal through without a second approval is `renews`, below.
 - `approvals` is a list of at most 5 texts, or absent; `signer_state` is a text, `null` or absent. Each text
   is at most 4,096 characters (section 12).
+- `renews` is what a renewal brings with it: the documents it renews and their signatures (section 12,
+  "Renewing what was approved"). It is `{"documents": [<canonical text>, …], "signatures": [[{"kid", "sig"}, …],
+  …]}`, `null` or absent: `renews.documents[i]` is the signed document that `documents[i]` renews, and
+  `renews.signatures[i]` are signatures of it. **It is never a reason to refuse a request.** A `renews` of any
+  other shape is taken as absent, and the request is then an ordinary one. A signer older than version 1.2 of
+  this document ignores the key.
+- `withdraws` is what a `withdraw` request brings with it: the message it takes away, as it was signed, and
+  that text's signatures (section 12, "Taking a message away"). It has the shape of `renews` with exactly one
+  entry in each list: `{"documents": [<canonical text of one signed message document>], "signatures": [[{"kid",
+  "sig"}, …]]}`, with 1 to 8 signatures; other keys inside it, and inside a signature, are ignored. A `withdraws`
+  of any other shape is taken as absent, and **a `withdraw` request without it is refused**
+  (`withdrawal_not_proven`). On a request of another purpose the key is ignored, as `renews` is on a `withdraw`.
+  A signer older than version 1.3 of this document ignores the key and signs every notice.
 - Other keys are ignored.
 - A request is at most 4,194,304 bytes.
 
@@ -647,6 +812,7 @@ filled in, and is the reason's `value` where the last column says so:
 | `mode_not_served` | This signing server doesn't take `<mode>` requests: it is connected to Clikgate with a key for the other mode | the mode |
 | `publisher_not_allowed` | Your signing rules don't let this account publish in-app messages | |
 | `rate_limited` | Your signing service is receiving too many requests. Try again later | |
+| `withdrawal_not_proven` | Clikgate asked to take a message away without showing that your signing service signed it | |
 | `no_key_for_mode` | Your signing service has no `<mode>` key | the mode |
 | `signing_key_revoked` | Your signing key was replaced. Ask your engineers to finish the key change on the signing server | |
 | `not_canonical` | Clikgate sent a message the signing service can't read exactly | |
@@ -656,6 +822,8 @@ filled in, and is the reason's `value` where the last column says so:
 | `already_ended` | This message's end date has already passed | |
 | `window_too_long` | Your signing service signs a message for at most `<days>` days at a time. Clikgate asks again before they are over | the days, as text (`"90"`) |
 | `start_too_far` | Your signing service signs a message at most `<days>` days before it starts. Clikgate asks again nearer the time | the days, as text |
+| `limit_too_high` | Your signing rules allow at most `<n>` `<which>` | the ceiling `<n>`, as text (`"2"`). `<which>` is `a day` at `/settings/limits/per_day`, `a week` at `/settings/limits/per_week` and `a session` at `/settings/limits/overlays_per_session` |
+| `quiet_defaults_required` | Your signing rules keep the built-in quiet screens on | |
 | `unsupported_schema_version` | This message uses a newer layout than the signing service knows. Update the Clikgate SDK on your signing server | |
 | `asset_not_listed` | An image in this message has no checksum to sign: `<ID>` | the text that names the asset |
 | `invalid_asset` | An image's details can't be signed: `<ID>` | the asset's ID |
@@ -707,7 +875,7 @@ filled in, and is the reason's `value` where the last column says so:
 
 **What else a reason carries.**
 
-- `document`: which document of the request, from 0. The reasons of steps 1 to 6, 8 and 9 of section 8, and
+- `document`: which document of the request, from 0. The reasons of steps 1 to 6 and 8 to 10 of section 8, and
   a setup check that isn't alone in its request, carry neither `document` nor `path`.
 - `path`: a JSON pointer (RFC 6901) into that document. For a document that doesn't read, the pointer of
   section 4 (`not_canonical` has none); for the steps of section 8, the pointer named there; for the message
@@ -728,6 +896,24 @@ the rules and approval don't apply to it; every other check of section 8 does. I
 
 Vectors: `requests.json`.
 
+### 7.5 Settings and withdrawal requests
+
+A request with purpose `settings` carries one settings document (section 4a). The signer signs it with purpose
+`inapp-settings`, with every key for that mode. Clikgate sends one when the organisation's settings change, when
+signing is first set up, before a signature runs out (`info.reason` is `"renewal"`) and after a revocation
+(`"revocation"`). Every check of section 8 applies; step 7 has checks of its own.
+
+A request with purpose `withdraw` carries one withdrawal notice (section 5a), and in `withdraws` the message
+that the notice takes away, as this signer signed it (7.1). The signer signs the notice with purpose
+`withdrawal`, with every key for that mode. The publisher and the rules about content don't apply to it; every
+other check of section 8 does, with two of its own (step 9): what `withdraws` shows, and how many notices were
+signed in the last hour. It waits for a person only where `approval.withdrawals` is true. It carries a
+`publisher`, which is read and then not looked at.
+
+Neither answer carries `signed_documents`: what is signed is the text that was sent.
+
+Vectors: `requests.json` (`settings.*`, `withdraw.*`).
+
 ## 8. Checks before signing
 
 In this order; the first step that refuses ends the request:
@@ -737,7 +923,8 @@ In this order; the first step that refuses ends the request:
 3. The settings name no other organisation: `organization_mismatch`.
 4. The request's mode is one this signer takes from this caller: `mode_not_served`. A signer on the outgoing
    connection takes only the modes its API key covers (section 14); the signing route takes both.
-5. Unless the mode of the settings is `automatic` or the purpose is `setup_check`: the publisher is allowed
+5. Unless the mode of the settings is `automatic` or the purpose is `setup_check` or `withdraw`: the publisher
+   is allowed
    (`publisher_not_allowed`). With no `publishers` setting everybody is. `publishers.roles` lists the roles of
    users who may publish, and the word `api_key` for API keys; `publishers.email_domains` lists the domains of
    the users' email addresses, compared with the part of the address after its `@`, in lowercase. As soon as
@@ -773,12 +960,55 @@ In this order; the first step that refuses ends the request:
    For a `setup_check` instead: exactly one document (`invalid_request`), which reads as a setup check and
    whose `org` and `mode` are the request's (`organization_mismatch` at `/org`, `mode_mismatch` at `/mode`, of
    document 0).
+
+   For `settings` instead: exactly one document (`invalid_request`), reporting its first problem among 1 to 5
+   and then everything 6 finds:
+   1. it reads as a settings document (section 4a);
+   2. its `org` is the request's: `organization_mismatch` at `/org`;
+   3. its `mode` is the request's: `mode_mismatch` at `/mode`;
+   4. `not_after` is later than now: `already_ended` at `/not_after`;
+   5. unless the mode is `automatic`: `not_after − now` is at most `limits.max_days × 86,400 + 300` seconds:
+      `window_too_long` at `/not_after`, with the number of days as its value;
+   6. the ceilings of the settings file (`delivery`, section 9), **in every mode, `automatic` included**, in
+      this order: `per_day`, `per_week` and `overlays_per_session` are each at most their ceiling
+      (`limit_too_high` at `/settings/limits/<name>`, with the ceiling as its value); `quiet.defaults` is
+      `true` unless `delivery.allow_quiet_defaults_off` is `true` (`quiet_defaults_required` at
+      `/settings/quiet/defaults`). Then, unless the mode is `automatic`, and only when the settings file
+      lists `web.domains`: every host of `web_domains`, in order, is one of them, compared as the host of a
+      web address is (`domain_not_allowed` at `/settings/web_domains/<index>`, with the host as its value).
+      A `web_domains` of `null` names no domains and so allows every one: under the same two conditions it is
+      refused before the hosts are looked at, with `domain_not_allowed` at `/settings/web_domains`, the message
+      "Your signing rules list the web domains a message may open. These settings would allow every domain" and
+      no value. An empty list allows none and is signed.
+
+   For `withdraw` instead: exactly one document (`invalid_request`), which reads as a withdrawal notice and
+   whose `org` and `mode` are the request's (`organization_mismatch` at `/org`, `mode_mismatch` at `/mode`, of
+   document 0). No rule about content is held against it; what it must bring is step 9.
+
+   A document of one kind where another belongs doesn't read: it is `unsupported_document` at `/type` (a setup
+   check where a message belongs is `invalid_document`, as above).
 8. A key is loaded for the mode: `no_key_for_mode`, or `signing_key_revoked` when the mode is Live and a main
    key of this signer was revoked.
-9. In `approval` mode: the approval (section 12). A Live request waits. A Live preview waits unless
+9. For `withdraw` only, **in every mode, `automatic` included**, in this order:
+   1. `withdraws` shows that this signer signed the message the notice takes away, up to at least the version
+      the notice names (section 12, "Taking a message away"): `withdrawal_not_proven`, as the only reason,
+      with no place and no value;
+   2. the hourly limit of withdrawals (`rate_limited`). With `limits.withdrawals_per_hour` above 0 (it is 60
+      when the settings don't give it), a signer counts the distinct `withdraw` requests that reached this
+      point in the last 3,600 seconds, in this process, exactly as step 6 counts requests and apart from that
+      count: a request is its ID together with `documents_sha256`, one that was counted is not counted again,
+      one that comes back with this signer's own state token is never counted, and a new one is refused once
+      the count has reached the limit. A `withdraw` request that was refused before this point is not counted.
+10. In `approval` mode: the approval (section 12). A Live request waits. A Live preview waits unless
    `approval.live_previews` is false. A Test request, a preview in a test build among them, waits only when
-   `approval.test_messages` is true. A setup check never waits.
-10. Sign: every document with every key for the mode, each signature verified (section 3). For a preview,
+   `approval.test_messages` is true. A setup check never waits. A `settings` request waits like a message of
+   its mode: in Live always, in Test only when `approval.test_messages` is true; the approver is shown the
+   limits, the quiet screens and words and the web domains that would be signed (section 12). **A `withdraw`
+   request doesn't wait** unless `approval.withdrawals` is true; then it waits like a message of its mode: in
+   Live always, in Test only when `approval.test_messages` is true. **A renewal of what was approved doesn't wait
+   either,** unless the settings say otherwise: a `publish` or `settings` request whose `renews` shows that
+   every document is one this signer signed before, with nothing changed but its end (section 12).
+11. Sign: every document with every key for the mode, each signature verified (section 3). For a preview,
     what is signed is the document with `not_after` set to the signer's clock at that moment plus 1,800
     (section 4), and the answer carries those texts. So the half hour of a preview starts when it is signed,
     and a wait for approval takes nothing from it. When a key can't sign, nothing is answered (section 13).
@@ -969,13 +1199,23 @@ publishers:                       # optional
 approval:                         # for mode: approval (section 12)
   test_messages: false            # Test messages wait too
   live_previews: true             # a preview in the store app waits like a Live message
+  renew_unchanged: true           # a renewal of what was approved, with nothing changed but its end, is signed
+                                  # without a second approval; false asks a person every time
+  withdrawals: false              # true: taking a message away waits for a person too
   timeout_hours: 72
   webhook: { … }                  # or links: { … }
 
 limits:
   requests_per_hour: 0            # 0: no limit
+  withdrawals_per_hour: 60        # how many messages can be taken away in an hour; 0: no limit
   max_days: 90                    # how long one signature lets a message show (1 to 90)
   max_start_days: 30              # how long before its start a message is signed (0 to 365)
+
+delivery:                         # the most the organisation's signed delivery settings may allow
+  max_per_day: 50                 # messages a day for one person (1 to 50)
+  max_per_week: 200               # messages a week (1 to 200)
+  max_overlays_per_session: 5     # pop-ups in one session (1 to 5)
+  allow_quiet_defaults_off: false # true: the built-in quiet words may be turned off
 
 keys:                             # key vault references only (section 16); a secret key here stops the load
   live: gcp-kms://…
@@ -1003,9 +1243,14 @@ What each setting takes:
 | `languages` | language codes (section 8), in letters of either case; they are kept, and compared, in lowercase |
 | `publishers.email_domains`, `publishers.roles` | host names; role names (7.1) |
 | `approval.timeout_hours` | 1 to 720 |
+| `approval.renew_unchanged` | a flag, `true` when it isn't given (section 12, "Renewing what was approved") |
+| `approval.withdrawals` | a flag, `false` when it isn't given (section 12, "Taking a message away") |
 | `approval.webhook` | `url` and `secret_env` |
 | `approval.links` | `base_url`, and `slack_webhook_env` or `notify_webhook` or both; `notify_webhook` needs `notify_secret_env`; optional `image_hosts` and `max_per_hour` (1 to 1000, default 30). `webhook` and `links` can't both be set |
 | `limits.requests_per_hour`, `limits.max_days`, `limits.max_start_days` | 0 to 1,000,000; 1 to 90; 0 to 365 (default 30) |
+| `limits.withdrawals_per_hour` | 0 to 1,000,000 (default 60). How many withdrawal notices are signed in an hour, in every mode; 0 is no limit (section 8, step 9) |
+| `delivery.max_per_day`, `delivery.max_per_week`, `delivery.max_overlays_per_session` | 1 to 50 (default 50); 1 to 200 (default 200); 1 to 5 (default 5). The ceilings of the signed settings (section 8, step 7). They hold in every mode |
+| `delivery.allow_quiet_defaults_off` | `true` or `false` (default `false`). Unless it is `true`, settings that turn the built-in quiet words off are refused, in every mode |
 | `keys.live`, `keys.backup`, `keys.test` | key vault references: here, `gcp-kms://`, `aws-kms://` or `azure-kv://` followed by one or more printable ASCII characters (U+0021 to U+007E). What follows is read when the signer starts (section 16). A text that starts with `cgsk_` stops the load |
 | `public_keys` | public keys. When listed, every key the signer loads must be one of them, with the same role |
 
@@ -1918,6 +2163,13 @@ Vectors: `text.json`, `corpus.json`; `fold.json` and `data.json` for the tables.
 In `approval` mode a request that passed the rules waits until a person in the organisation's own system
 approves it (section 8 says which requests wait).
 
+A `settings` request is approved like a message: the callback and the webhook are given its `purpose` and its
+one document, and the review page shows the version, the mode, the end, the three limits, whether the built-in
+quiet screens are on, the other quiet screens and words and the web domains, all read from what would be
+signed, with the exact text below. The message that carries a link says that the delivery settings are waiting,
+not a message. A `withdraw` request reaches an approver only where `approval.withdrawals` is true ("Taking a
+message away", below).
+
 **Every decision names the documents it is for.** `documents_sha256` is SHA-256 over the SHA-256 of each
 document of the request, in order, in lowercase hex. A decision that doesn't carry the value for the documents
 in front of the signer is no decision. Otherwise whoever controls Clikgate could send a harmless message, wait
@@ -2040,13 +2292,97 @@ the link token, percent-encoded.
 The link is all a person needs to decide for as long as it is valid. The page SHOULD stand behind the
 organisation's own sign-in; the handler then takes the signed-in person's name, and the decision carries it.
 
+**Renewing what was approved.** A signature lets a message or the settings show for a limited time, and
+Clikgate asks for a new one before it is over (section 8). An approval is about what a document says, and in a
+renewal that hasn't changed. So a request that would wait (section 8, step 10) goes on to signing at once,
+without a callback, a webhook, a link or a state token, when all of this holds:
+
+1. `approval.renew_unchanged` is `true`, which it is when the settings don't give it;
+2. the purpose is `publish` or `settings`. A preview has no end to renew;
+3. `renews` reads (7.1): an object whose `documents` is a list of texts and whose `signatures` is a list of
+   lists, both exactly as long as the request's `documents`; every list of `signatures` holds 1 to 8 objects,
+   each with a text `kid` and a text `sig`. Its other keys are ignored;
+
+and, for every document of the request, with `previous` for the text at the same place of `renews.documents`:
+
+4. `previous` reads as a signed document of the kind the purpose takes: a message document that is not a
+   preview, or a settings document (sections 4 and 4a). So it is canonical;
+5. `previous` has a `not_after` that isn't null, and **with that `not_after` replaced by the one of the
+   request's document, its canonical text is the request's document, byte for byte**. The organisation, the
+   mode, the version, the start, the apps and everything a phone shows or opens are the same; nothing was
+   added and nothing left out;
+6. the `not_after` of `previous` is later than now, and the one of the request's document is later than that.
+   A signature that has run out renews nothing: once a message was left to end, it takes a person to bring it
+   back;
+7. at least one signature at the same place of `renews.signatures` is a signature of `previous` (section 3),
+   for the purpose this request is signed with (`inapp-message` or `inapp-settings`), by one of the keys this
+   request would be signed with (step 11): a main key of this signer that isn't revoked, its backup key, or
+   for a Test request its test key. A signature whose `kid` is none of those is passed over. So a test key
+   never renews a Live document, and neither does a key that was revoked or that this signer doesn't hold.
+
+**When any of it doesn't hold, the request is an ordinary one:** it waits for a person, exactly as it would
+without `renews`. A proof that is missing, broken or forged is never a refusal.
+
+Everything before step 10 of section 8 has happened by then, as for any request: the publisher is allowed, the
+hourly limit has room, the end is at most `limits.max_days` away (`window_too_long` otherwise, as always), and
+the document passed **the rules as they are now**, the ceilings for settings among them. A renewal of content
+that today's rules refuse is refused; only the wait for a person is left out.
+
+The signer logs each such request (code `signing_renewed_unchanged`) with the request's ID and nothing of its
+documents or of a key. The record of the decision is the one of any signed request.
+
+What counts is that this signer signed these bytes, not how that came about: the signature of a document
+that was signed while the mode was `rules` or `automatic`, or of a Test message that didn't wait, renews it
+as well. An organisation that wants a person to see every renewal sets `approval.renew_unchanged: false`; one
+that moves to `approval` mode and wants nothing from before to pass without a person changes its keys then,
+or sets the switch to `false` until the older signatures have run out (at most `limits.max_days`).
+
+**Taking a message away.** A withdrawal notice is short and can't be undone on a phone that received it
+(section 5a), so a signer doesn't sign one on Clikgate's word alone. A `withdraw` request brings, in
+`withdraws` (7.1), one signed document of the message and that document's signatures, and the signer signs the
+notice only when all of this holds:
+
+1. `withdraws.documents[0]` reads as a signed message document (section 4) that is not a preview;
+2. its `org`, `mode` and `message_id` are the notice's;
+3. the notice's `through_version` is not above its `version`;
+4. one of the first 8 signatures in `withdraws.signatures[0]` verifies over that text, for purpose
+   `inapp-message`, under a key this request would be signed with: a main key that isn't revoked, the backup
+   key, or for a Test request the test key.
+
+Anything else is refused with `withdrawal_not_proven`, in every mode. The document's window plays no part: a
+message that ended long ago, has no end or hasn't started can be taken away. Any one variant of the message
+will do. What the signer checks is that it signed these bytes, so it keeps no record of its own.
+
+This bounds what a withdrawal can do in the hands of whoever sends the requests. It takes away only versions
+the organisation's keys signed, never the versions still to come: **the organisation can always publish the
+message again, as a version above the one that was withdrawn.** And it happens at most
+`limits.withdrawals_per_hour` times an hour for each signer process (section 8, step 9). After a key change
+the signatures of older versions are by keys the signer no longer signs with; the backup key's signature still
+counts, which is why Clikgate sends every signature it stores.
+
+With `approval.withdrawals: true`, in `approval` mode, a withdrawal that passed those checks waits for a person
+like a message of its mode. The callback and the webhook are given the request with its `purpose` and its one
+document; the review page shows what Clikgate calls the message and who ended it, then, read from what would be
+signed, the message ID, the version the notice reaches, the mode and when the notice was written, with the
+exact text below. The message that carries a link says that taking a message away is waiting ("Taking an in-app
+message away is waiting for your approval before it is signed: `<name>` (`<mode>`), ended in Clikgate by
+`<who>`. Review it: `<url>`"). A refusal or a timeout answers as for a message (`refused_by_approver`,
+`approval_timed_out`); the message then stays as it was on phones.
+
+**What Clikgate sends.** With a withdrawal, one variant of the highest version of the message that has a stored
+signature, as it was signed, with every signature it stores for it (up to 8), and a notice whose
+`through_version` is that version. With a renewal, the documents as they were signed and the signatures it stores for
+them, in the order of `documents`; and each new document as the signed one with a later `not_after` and no
+other change. When a renewal has to differ (the apps changed, a start was moved), or the request would pass
+4,194,304 bytes with `renews`, it sends an ordinary request.
+
 **Previews.** A preview is approved as it is asked for: without an end (section 4). The decision names those
 documents, and for as long as it stands (24 hours for a decision from the review page; as long as the
 organisation's own tool says so for a callback or a webhook) a signer signs that preview when it is asked to,
 each time for half an hour from that moment. So the wait for a person takes nothing from a preview, and one
 approval is good for exactly that content on exactly that phone.
 
-Vectors: `requests.json` (`cases` named `approval.…`, `chat_texts`).
+Vectors: `requests.json` (`cases` named `approval.…`, `renewal.…` and `withdraw.…`, `chat_texts`).
 
 ## 13. The signer
 
@@ -2221,7 +2557,9 @@ The handler, in this order. The first line that applies is the answer:
   `X-Forwarded-For`, whose entries are trimmed and counted when they aren't empty; when there aren't that many,
   there is no address and the request is refused. Ranges are IPv4 or IPv6, as an address or `address/bits`,
   written with the digits `0` to `9`. With `trusted_proxies` set, `X-Forwarded-For` is believed from any
-  caller: the signer must then be reachable only through that proxy.
+  caller: the signer must then be reachable only through that proxy. A request may carry `X-Forwarded-For` on
+  several header lines (a proxy that adds its own line instead of appending to the caller's): an adapter joins
+  every line with `, `, in the order received, before counting, and never reads the first line alone.
 - An SDK's adapter for a framework that has already parsed the body, and no longer has its bytes, answers 400
   `raw_body_required`.
 - Every answer carries `Cache-Control: no-store`. The body is never echoed or logged.
@@ -2335,8 +2673,12 @@ Someone in full control of Clikgate's servers and of the network **can't**:
 | show a signed message after its end, or bring back an older version | `not_after`; the version memory |
 | show a preview on any phone but the one it names, or after its half hour | the phone is named in the signed bytes; the signer itself writes the end, 30 minutes after it signs |
 | make, fake or undo a revocation | only a backup key signs one; an app never forgets one |
+| bring back a message that was ended or archived, on a phone that has seen its withdrawal | the notice is signed, and the phone remembers it for good (section 5a) |
+| fake a withdrawal, to take down a message that is live | only the organisation's keys sign one |
+| take away the versions of a message that are still to come, or a message the organisation never signed | a signer signs a notice only up to a version it signed itself (section 12) |
+| loosen the limits, turn off the quiet screens or widen the web domains on a phone that has held signed settings | the settings are signed and never rolled back; without valid ones the phone falls to its floor, not to what it is sent (6.7) |
 | get a Live message signed with a test key, or by a server that is connected with a test API key | roles (2.3); a signer takes only the modes its API key covers (section 14) |
-| get something signed that the rules or the approver didn't see | the strict reader; every approval, however it arrives, names the exact documents |
+| get something signed that the rules or the approver didn't see | the strict reader; every approval, however it arrives, names the exact documents; a renewal passes without a person only as the bytes this signer signed before, with a later end (section 12) |
 | point a signed button at a new destination later, through a link that Clikgate serves | a Clikgate link is signed only with its destination (10.3); an app link is opened by its own path, and nothing is asked of its host (6.6) |
 
 They **could still**:
@@ -2354,6 +2696,31 @@ They **could still**:
   rules were tightened: a signature is good for at most `limits.max_days` from the message's start, and is
   made at most `limits.max_start_days` before it, so for 120 days from the day it is made with the built-in
   limits, and a few minutes for clocks.
+- **renew what was signed, for as long as it never runs out.** In `rules` mode that was always so (the item
+  "ask for a new signature on content that already passed"). In `approval` mode, with
+  `approval.renew_unchanged` on, a document that a person approved once can be given a later end again and
+  again without a person, as long as each request arrives before the last signature has run out, the document
+  still passes the rules, and the signer still holds a key that signed it. That is what a renewal is for; it
+  also means that a message that was ended in the dashboard, or settings that were replaced by newer ones,
+  can be kept signed by whoever controls Clikgate. A phone that has seen the withdrawal, or the newer
+  settings, refuses them for good (5a, 6.7); a phone that hasn't could be shown them for longer than
+  `limits.max_days`. Changing the keys ends every such chain, and `approval.renew_unchanged: false` allows
+  none.
+- **withhold.** Leaving out a withdrawal, signed settings or a whole manifest is not something a signature
+  stops. A phone that never received a withdrawal can still be shown that message until its signature runs
+  out (the item above); a phone that never received signed settings uses the unsigned ones, with the built-in
+  quiet words on and the limits capped (6.7). What a phone has once taken in can't be taken back from it.
+- **ask the signer for looser settings.** A signer in `rules` or `automatic` mode signs settings that Clikgate
+  asks for as long as they are inside the `delivery` ceilings of the settings file, and the built-in quiet
+  words stay on unless that file allows otherwise. Set the ceilings to what the organisation would accept; in
+  approval mode a person sees Live settings first.
+- **ask the signer for a withdrawal of what it signed.** A notice for a version the signer signed is signed
+  without rules about content and, unless `approval.withdrawals` is on, without a person. The worst it does is
+  take down the versions that exist, which Clikgate can do anyway by not delivering them; it can't reach a
+  version that isn't signed yet, so the message comes back as a new version, and a signer signs at most
+  `limits.withdrawals_per_hour` notices an hour (60 unless the settings say otherwise).
+- **choose who sees a message, and in which order.** Audiences, priorities, places and the per-message limits
+  are not signed. A per-message limit can only narrow (6.7).
 - **choose what a placeholder shows.** A phone accepts only narrow shapes (6.5), and the signer reads every
   text with each placeholder taken for the worst a phone may be given (11.7): a name as a word that asks and
   as the missing word of a listed phrase, an amount and a name as digits next to digits; and with every choice
@@ -2558,6 +2925,8 @@ case is written with the answer its author expects, and the build stops when the
 | `keys.json` | section 2 | everything |
 | `signatures.json` | section 3, with known answers for the primitives | everything (apps: verification only) |
 | `documents.json` | sections 4, 5, 7.4 | signers; Clikgate's API; apps |
+| `settings.json` | sections 4a and 6.7: the settings document, and what an app does with signed settings | signers (`documents`, `invalid_documents`, `signing_input`); Clikgate's API; apps |
+| `withdrawals.json` | section 5a: the notice, and what an app does with one | signers (`notices`, `signing_input`); Clikgate's API; apps |
 | `fold.json`, `data.json` | the tables of sections 6.5, 8, 10 and 11 | signers; apps (the value tables of `data.json`) |
 | `text.json`, `addresses.json`, `rules.json` | sections 8 to 11 | signers |
 | `corpus.json` | sections 6.5 and 11: a generated corpus of texts and values, and a named case at every edge of the rules | signers; apps (`values`) |

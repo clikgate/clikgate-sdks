@@ -7,6 +7,7 @@ from fastapi import Request
 
 from .config import Settings
 from .identity import ClikgateIdentity
+from .orders import PaidOrders
 from .rewards import ProcessedEvents, RewardStore
 from .users import UserStore
 
@@ -20,6 +21,7 @@ class Services:
     users: UserStore
     processed_events: ProcessedEvents
     rewards: RewardStore
+    paid_orders: PaidOrders
 
 
 def services(request: Request) -> Services:

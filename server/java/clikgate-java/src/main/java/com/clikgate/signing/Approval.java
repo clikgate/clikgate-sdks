@@ -263,7 +263,12 @@ final class Approval {
           context.warn.warn("approval_notify_failed", slackEnv + " isn't an https address: the approval link can't be sent");
           return false;
         }
-        String text = "An in-app message is waiting for your approval before it is signed: " + chatText(name) + " (" + context.request.mode + "), published in Clikgate by " + chatText(who) + ". Review it: " + url;
+        String text =
+            context.request.purpose.equals("withdraw")
+                ? "Taking an in-app message away is waiting for your approval before it is signed: " + chatText(name) + " (" + context.request.mode + "), ended in Clikgate by " + chatText(who) + ". Review it: " + url
+                : context.request.purpose.equals("settings")
+                ? "The delivery settings of your in-app messages (" + context.request.mode + ") are waiting for your approval before they are signed. They were changed in Clikgate by " + chatText(who) + ". Review them: " + url
+                : "An in-app message is waiting for your approval before it is signed: " + chatText(name) + " (" + context.request.mode + "), published in Clikgate by " + chatText(who) + ". Review it: " + url;
         Map<String, @Nullable Object> payload = new LinkedHashMap<>();
         payload.put("text", text);
         HttpFetch.Response response = bounded(context.fetch, "POST", hook, json(), Json.bytes(payload), WEBHOOK_TIMEOUT, WEBHOOK_MAX_BYTES);
@@ -307,6 +312,92 @@ final class Approval {
         && request.id.equals(token.get("request_id"))
         && request.mode.equals(token.get("mode"))
         && digest.equals(token.get("documents_sha256"));
+  }
+
+  /**
+   * True when a request is a renewal of what this signer signed: for every document, {@code renews} holds a signed
+   * document that is the same but for its end, which hasn't passed, and a signature of it by one of {@code keys}, the
+   * keys this request would be signed with. Only {@code publish} and {@code settings} requests renew. Never throws;
+   * anything that doesn't hold is false, and the request then waits like any other.
+   */
+  static boolean renewsWhatWasSigned(SigningRequest request, List<SigningPublicKey> keys, long nowSeconds) {
+    SigningRequest.Renews renews = request.renews;
+    if (renews == null || (!request.purpose.equals("publish") && !request.purpose.equals("settings"))) return false;
+    int count = request.documents.size();
+    if (renews.documents.size() != count || renews.signatures.size() != count) return false;
+    boolean settings = request.purpose.equals("settings");
+    String purpose = settings ? "inapp-settings" : "inapp-message";
+    for (int index = 0; index < count; index++) {
+      String text = request.documents.get(index);
+      String previous = renews.documents.get(index);
+      // Both read as documents of the kind this request signs, so both are canonical; a preview has no end to renew
+      Long end;
+      Long endBefore;
+      if (settings) {
+        Documents.Read<Documents.SettingsDocument> now = Documents.readSettings(text);
+        Documents.Read<Documents.SettingsDocument> before = Documents.readSettings(previous);
+        if (!now.isOk() || !before.isOk()) return false;
+        end = now.getDocument().getNotAfter();
+        endBefore = before.getDocument().getNotAfter();
+      } else {
+        Documents.Read<Documents.MessageDocument> now = Documents.readMessage(text, true);
+        Documents.Read<Documents.MessageDocument> before = Documents.readMessage(previous, false);
+        if (!now.isOk() || !before.isOk()) return false;
+        if (now.getDocument().isPreview() || before.getDocument().isPreview()) return false;
+        end = now.getDocument().getNotAfter();
+        endBefore = before.getDocument().getNotAfter();
+      }
+      if (end == null || endBefore == null) return false;
+      // A signature that has run out renews nothing, and a renewal ends later than what it renews
+      if (endBefore <= nowSeconds || end <= endBefore) return false;
+      // The same bytes but for the end: nothing added, nothing left out, nothing changed
+      String same;
+      try {
+        Object value = CanonicalJson.read(previous);
+        if (!Js.isObject(value)) return false;
+        Map<String, @Nullable Object> copy = new LinkedHashMap<>(Js.object(value));
+        copy.put("not_after", end);
+        same = CanonicalJson.write(copy);
+      } catch (RuntimeException e) {
+        return false;
+      }
+      if (!same.equals(text)) return false;
+      // Signed by a key this request would be signed with, for the purpose it would be signed for
+      byte[] bytes = Bytes.utf8(previous);
+      boolean signed = false;
+      for (DocumentSignature signature : renews.signatures.get(index)) {
+        for (SigningPublicKey key : keys) {
+          if (key.getKeyId().equals(signature.getKid()) && Signatures.verify(key, purpose, bytes, signature)) signed = true;
+        }
+      }
+      if (!signed) return false;
+    }
+    return true;
+  }
+
+  /**
+   * True when a withdrawal brings what shows that this signer signed the message it takes away: one signed message
+   * document that is not a preview, for the notice's organisation, mode and message, of a version not below the one
+   * the notice names, with a signature of it by one of {@code keys}, the keys this request would be signed with.
+   * Its end plays no part: a message that ended long ago can still be taken away. Never throws.
+   */
+  static boolean withdrawsWhatWasSigned(SigningRequest request, Documents.WithdrawalNotice notice, List<SigningPublicKey> keys) {
+    SigningRequest.Renews withdraws = request.withdraws;
+    if (!request.purpose.equals("withdraw") || withdraws == null || withdraws.documents.size() != 1 || withdraws.signatures.size() != 1) return false;
+    String text = withdraws.documents.get(0);
+    Documents.Read<Documents.MessageDocument> read = Documents.readMessage(text, false);
+    if (!read.isOk()) return false;
+    Documents.MessageDocument d = read.getDocument();
+    if (d.isPreview() || !d.getOrg().equals(notice.getOrg()) || !d.getMode().equals(notice.getMode()) || !d.getMessageId().equals(notice.getMessageId())) return false;
+    // Only versions this signer signed: a notice never reaches past them, so a later version can always be published
+    if (notice.getThroughVersion() > d.getVersion()) return false;
+    byte[] bytes = Bytes.utf8(text);
+    for (DocumentSignature signature : withdraws.signatures.get(0)) {
+      for (SigningPublicKey key : keys) {
+        if (key.getKeyId().equals(signature.getKid()) && Signatures.verify(key, "inapp-message", bytes, signature)) return true;
+      }
+    }
+    return false;
   }
 
   /** True when a state token of this signer says this request, with these documents, is already on hold. */

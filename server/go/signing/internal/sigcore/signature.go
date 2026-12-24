@@ -18,7 +18,7 @@ import (
 // SignaturePurpose says what a signature is for. A signature made for one purpose never verifies for another.
 type SignaturePurpose string
 
-// The four purposes (SPEC 3).
+// The six purposes (SPEC 3).
 const (
 	// PurposeInAppMessage is for a message document, checked by the app.
 	PurposeInAppMessage SignaturePurpose = "inapp-message"
@@ -28,12 +28,16 @@ const (
 	PurposeApproval SignaturePurpose = "approval"
 	// PurposeSetupCheck is for the answer to "Check my setup".
 	PurposeSetupCheck SignaturePurpose = "setup-check"
+	// PurposeInAppSettings is for the organisation's signed delivery settings, checked by the app.
+	PurposeInAppSettings SignaturePurpose = "inapp-settings"
+	// PurposeWithdrawal is for a withdrawal notice, checked by the app.
+	PurposeWithdrawal SignaturePurpose = "withdrawal"
 )
 
-// SignaturePurposes lists the four purposes.
+// SignaturePurposes lists the six purposes.
 //
 //	for _, purpose := range SignaturePurposes { … }
-var SignaturePurposes = []SignaturePurpose{PurposeInAppMessage, PurposeRevocation, PurposeApproval, PurposeSetupCheck}
+var SignaturePurposes = []SignaturePurpose{PurposeInAppMessage, PurposeRevocation, PurposeApproval, PurposeSetupCheck, PurposeInAppSettings, PurposeWithdrawal}
 
 // Signature is a signature as it travels: the ID of the key that made it and the 64 signature bytes in base64url.
 type Signature struct {

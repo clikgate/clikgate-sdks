@@ -545,7 +545,20 @@ function writeOperation(model, resourceType, resourceField, method, path, op, us
       return `pathSegment(${l.local})`;
     })
     .join(' + ');
-  lines.push(`func (a *${resourceType}) ${name}(${args.join(', ')}) (${retGo}, error) {`);
+  // Every query parameter arrived after the method was published (filter.mjs `x-cg-late-query`): the method keeps
+  // its arguments, and a second method, <Name>WithParams, takes the parameters.
+  const lateQuery = Boolean(paramsName && op['x-cg-late-query']);
+  const fullName = lateQuery ? `${name}WithParams` : name;
+  if (lateQuery) {
+    const plainArgs = args.filter((x) => !x.startsWith('params *'));
+    const passed = args.map((x) => (x.startsWith('params *') ? 'nil' : x.startsWith('opts ') ? 'opts...' : x.split(' ')[0]));
+    const plainExample = exampleArgs.filter((x) => x !== `&api.${paramsName}{}`);
+    lines.length = 0;
+    lines.push(...comment('', [...docs.slice(0, -1), `Its query parameters are taken by ${fullName}.`, 'Example:'], [`result, err := client.API.${resourceField}.${name}(${plainExample.join(', ')})`]));
+    lines.push(`func (a *${resourceType}) ${name}(${plainArgs.join(', ')}) (${retGo}, error) {`, `\treturn a.${fullName}(${passed.join(', ')})`, '}', '');
+    lines.push(...comment('', [`${fullName} is ${name} with its query parameters.`, 'Example:'], [`result, err := client.API.${resourceField}.${fullName}(${exampleArgs.join(', ')})`]));
+  }
+  lines.push(`func (a *${resourceType}) ${fullName}(${args.join(', ')}) (${retGo}, error) {`);
   lines.push(`\tcall := &Call{Method: ${quote(method.toUpperCase())}, Path: ${pathExpr}}`);
   if (paramsName) lines.push('\tif params != nil {', '\t\tcall.RawQuery = params.query()', '\t}');
   if (bodyGo) lines.push('\tif body != nil {', '\t\tcall.Body = body', '\t}');

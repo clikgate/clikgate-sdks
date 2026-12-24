@@ -441,6 +441,70 @@ type languageTexts struct {
 
 // summary shows a request: what Clikgate reports, then each document as it would be signed. complete is false
 // when something that would be signed couldn't be shown.
+// withdrawalSummary shows what a withdrawal request would sign: which message is taken away, and up to which
+// version.
+func withdrawalSummary(request *engine.Request, mode sigcore.Mode, name, who string) (string, bool) {
+	html := "<table>" + row("What this is", "Taking an in-app message away, for good") + row("Message, as Clikgate names it", escape(name)) + row("Ended in Clikgate by", escape(who)) + "</table><p>The lines above are what Clikgate reports. Everything below is read from what would be signed.</p>"
+	var d *sigcore.WithdrawalNotice
+	text := ""
+	if len(request.Documents) == 1 {
+		text = request.Documents[0]
+		if read, problem := sigcore.ReadWithdrawalNotice(text); problem == nil {
+			d = read
+		}
+	}
+	if d == nil || d.Mode != mode {
+		return html + `<p class="warn">This notice can't be read, or isn't a ` + escape(string(mode)) + " notice. It would not be signed.</p>", false
+	}
+	html += "<h2>The notice</h2><table>" + row("Message ID", code(d.MessageID)) + row("Takes away", escape("every version up to "+strconv.FormatInt(d.ThroughVersion, 10))) + row("Mode", escape(string(d.Mode))) + row("Written", escape(timeText(&d.IssuedAt))) + "</table><p>Phones that receive this notice never show these versions again. It can't be undone; a later version can still be published.</p>"
+	html += "<details><summary>The exact text that would be signed</summary><pre>" + escape(text) + "</pre></details>"
+	return html, true
+}
+
+// settingsSummary shows what a settings request would sign: the limits, the quiet screens and the web domains, for
+// every app of the organisation.
+func settingsSummary(request *engine.Request, mode sigcore.Mode, who, approved string) (string, bool) {
+	html := "<table>" + row("What this is", "The delivery settings of your in-app messages") + row("Changed in Clikgate by", escape(who)) + row("Approved in Clikgate by", escape(approved)) + "</table><p>The lines above are what Clikgate reports. Everything below is read from what would be signed.</p>"
+	var d *sigcore.SettingsDocument
+	text := ""
+	if len(request.Documents) == 1 {
+		text = request.Documents[0]
+		if read, problem := sigcore.ReadSettingsDocument(text); problem == nil {
+			d = read
+		}
+	}
+	if d == nil || d.Mode != mode {
+		return html + `<p class="warn">These settings can't be read, or aren't ` + escape(string(mode)) + " settings. They would not be signed.</p>", false
+	}
+	s := d.Settings
+	list := func(items []string) string {
+		if len(items) == 0 {
+			return "none"
+		}
+		shown := make([]string, len(items))
+		for i, item := range items {
+			shown[i] = code(item)
+		}
+		return strings.Join(shown, ", ")
+	}
+	whole := func(value int64) string { return escape(strconv.FormatInt(value, 10)) }
+	defaults := `<span class="warn">off</span>`
+	if s.QuietDefaults {
+		defaults = "on"
+	}
+	domains := "any domain your signing rules allow"
+	if s.WebDomains != nil {
+		domains = list(s.WebDomains)
+	}
+	html += "<h2>The settings</h2><table>" + row("Version", whole(d.Version)) + row("Mode", escape(string(d.Mode))) + row("Apply to", "every app of the organisation") + row("Until", escape(timeText(&d.NotAfter))) + row("Messages a day, at most", whole(s.Limits.PerDay)) + row("Messages a week, at most", whole(s.Limits.PerWeek)) + row("Pop-ups in one session, at most", whole(s.Limits.OverlaysPerSession)) + row("Built-in quiet screens (sign-in, PIN, one-time code, password, payment)", defaults) + row("More quiet screens", list(s.QuietScreens)) + row("More quiet words", list(s.QuietWords)) + row("Web pages may be on", domains) + "</table>"
+	raw, first := text, ""
+	if utf16Length(text) > maxRawCharacters {
+		raw, first = sigcore.FirstCodePoints(text, maxRawCharacters), " (the first part)"
+	}
+	html += "<details><summary>The exact text that would be signed" + first + "</summary><pre>" + escape(raw) + "</pre></details>"
+	return html, true
+}
+
 func summary(ctx context.Context, request *engine.Request, mode sigcore.Mode, shown *pictures) (string, bool) {
 	who := "API key " + request.Publisher.APIKeyPrefix
 	if request.Publisher.Type == "user" {
@@ -457,6 +521,12 @@ func summary(ctx context.Context, request *engine.Request, mode sigcore.Mode, sh
 	name := request.ID
 	if text, ok := request.Info["message_name"].(string); ok {
 		name = text
+	}
+	if request.Purpose == engine.PurposeSettings {
+		return settingsSummary(request, mode, who, approved)
+	}
+	if request.Purpose == engine.PurposeWithdraw {
+		return withdrawalSummary(request, mode, name, who)
 	}
 	complete := true
 	var html strings.Builder

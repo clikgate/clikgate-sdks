@@ -5,7 +5,7 @@
 // environment live in private fields, and what it shows of itself (as JSON, in a debugger, in a log) is key IDs.
 import { readFileSync } from 'node:fs';
 import { nodeFetch } from './api.js';
-import { approvalStep, isHeldAlready, type ApprovalCallback, type FetchLike } from './approval.js';
+import { approvalStep, isHeldAlready, renewsWhatWasSigned, withdrawsWhatWasSigned, type ApprovalCallback, type FetchLike } from './approval.js';
 import { asciiLower, utf8 } from './bytes.js';
 import { TABLE_VERSION, UNICODE_VERSION } from './data.js';
 import {
@@ -15,13 +15,17 @@ import {
   documentsDigest,
   previewWithEnd,
   readMessageDocument,
+  readSettingsDocument,
   readSetupCheck,
+  readWithdrawalNotice,
   writeRevocationNotice,
   type DocumentProblem,
   type Mode,
+  type WithdrawalNotice,
 } from './document.js';
 import { KeyError, localSigningKey, parseSecretKey, type KeyRole, type PublicKey, type SigningKey } from './keys.js';
-import { MAX_REASONS, reasons, type Reason } from './reasons.js';
+import { domainAllowed } from './address.js';
+import { MAX_REASONS, reasons, type DeliveryLimit, type Reason } from './reasons.js';
 import {
   checkRequestSignature,
   readAddressRange,
@@ -237,6 +241,8 @@ export class Signer {
   readonly #revoked = new Set<string>();
   /** Requests counted against the hourly limit, each by its ID and its documents, with the second it was first seen. */
   readonly #recent = new Map<string, number>();
+  /** The withdrawals counted in the last hour, kept apart from the requests. */
+  readonly #recentWithdrawals = new Map<string, number>();
   /** Requests an approval link was sent for, by this process, with the second each was sent. */
   readonly #notified = new Map<string, number>();
   /** Requests that were told they wait for their link, with the second each was last told. */
@@ -443,17 +449,19 @@ export class Signer {
    * together with its documents: whoever sends the requests chooses the ID, so the same ID with other documents
    * is another request.
    */
-  #withinLimit(request: SigningRequest, digest: string, nowSeconds: number, waiting: boolean): boolean {
-    const limit = this.rules.limits.requestsPerHour;
+  #withinLimit(request: SigningRequest, digest: string, nowSeconds: number, waiting: boolean, withdrawal = false): boolean {
+    // Withdrawals that would be signed have a count of their own, beside the count of all requests
+    const limit = withdrawal ? this.rules.limits.withdrawalsPerHour : this.rules.limits.requestsPerHour;
+    const recent = withdrawal ? this.#recentWithdrawals : this.#recent;
     if (limit === 0) return true;
-    for (const [id, seen] of this.#recent) {
+    for (const [id, seen] of recent) {
       if (seen > nowSeconds - 3600) break;
-      this.#recent.delete(id);
+      recent.delete(id);
     }
     const key = `${request.id}:${digest}`;
-    if (waiting || this.#recent.has(key)) return true;
-    if (this.#recent.size >= limit) return false;
-    this.#recent.set(key, nowSeconds);
+    if (waiting || recent.has(key)) return true;
+    if (recent.size >= limit) return false;
+    recent.set(key, nowSeconds);
     return true;
   }
 
@@ -487,14 +495,63 @@ export class Signer {
     if (request.expires_at < now) return this.#refused(request.id, [reasons.requestExpired()]);
     if (this.rules.organization !== null && request.organization_id !== this.rules.organization) return this.#refused(request.id, [reasons.organizationMismatch()]);
     if (options.modes !== undefined && !options.modes.includes(request.mode)) return this.#refused(request.id, [reasons.modeNotServed(request.mode)]);
-    if (enforce && request.purpose !== 'setup_check' && !this.#publisherAllowed(request)) return this.#refused(request.id, [reasons.publisherNotAllowed()]);
+    // Who may publish is a rule about messages and settings. A setup check has no publisher, and a withdrawal
+    // only ever takes a message away
+    if (enforce && request.purpose !== 'setup_check' && request.purpose !== 'withdraw' && !this.#publisherAllowed(request)) return this.#refused(request.id, [reasons.publisherNotAllowed()]);
     const keys = this.signingKeys(request.mode);
     const digest = documentsDigest(request.documents);
-    if (!this.#withinLimit(request, digest, now, isHeldAlready(request, digest, keys))) return this.#refused(request.id, [reasons.rateLimited()]);
+    const heldAlready = isHeldAlready(request, digest, keys);
+    if (!this.#withinLimit(request, digest, now, heldAlready)) return this.#refused(request.id, [reasons.rateLimited()]);
 
     const found: Reason[] = [];
-    const purpose: SignaturePurpose = request.purpose === 'setup_check' ? 'setup-check' : 'inapp-message';
-    if (request.purpose === 'setup_check') {
+    let notice: WithdrawalNotice | null = null;
+    const purpose: SignaturePurpose =
+      request.purpose === 'setup_check' ? 'setup-check' : request.purpose === 'settings' ? 'inapp-settings' : request.purpose === 'withdraw' ? 'withdrawal' : 'inapp-message';
+    if (request.purpose === 'settings') {
+      // One settings document for the organisation and mode
+      const read = request.documents.length === 1 ? readSettingsDocument(request.documents[0] as string) : null;
+      if (read === null) return this.#refused(request.id, [reasons.invalidRequest()]);
+      if (!read.ok) found.push(Signer.#problem(read.problem, 0));
+      else {
+        const d = read.document;
+        const most = this.rules.delivery;
+        if (d.org !== request.organization_id) found.push(reasons.organizationMismatch({ document: 0, path: '/org' }));
+        else if (d.mode !== request.mode) found.push(reasons.modeMismatch({ document: 0, path: '/mode' }));
+        else if (d.not_after <= now) found.push(reasons.alreadyEnded({ document: 0, path: '/not_after' }));
+        // Signed settings always end. Where rules run they are signed for a limited time, like a message
+        else if (enforce && d.not_after - now > this.rules.limits.maxDays * 86_400 + CLOCK_SECONDS) found.push(reasons.windowTooLong({ document: 0, path: '/not_after' }, this.rules.limits.maxDays));
+        else {
+          // The ceilings of the settings file apply in every mode, automatic included
+          const limits: [DeliveryLimit, number][] = [
+            ['per_day', most.maxPerDay],
+            ['per_week', most.maxPerWeek],
+            ['overlays_per_session', most.maxOverlaysPerSession],
+          ];
+          for (const [name, highest] of limits) {
+            if (d.settings.limits[name] > highest) found.push(reasons.limitTooHigh({ document: 0, path: `/settings/limits/${name}` }, name, highest));
+          }
+          if (!d.settings.quiet.defaults && !most.allowQuietDefaultsOff) found.push(reasons.quietDefaultsRequired({ document: 0, path: '/settings/quiet/defaults' }));
+          // Where rules run and the file lists web domains, the signed list stays inside them
+          const listed = enforce && this.rules.web.domains.length > 0;
+          // Settings that name no domains allow every domain: not where the file lists the ones it allows
+          if (listed && d.settings.web_domains === null && found.length < MAX_REASONS) found.push(reasons.anyDomainNotAllowed({ document: 0, path: '/settings/web_domains' }));
+          const hosts = listed ? (d.settings.web_domains ?? []) : [];
+          for (let i = 0; i < hosts.length && found.length < MAX_REASONS; i += 1) {
+            const host = hosts[i] as string;
+            if (!domainAllowed(host, this.rules.web.domains)) found.push(reasons.domainNotAllowed({ document: 0, path: `/settings/web_domains/${i}` }, host));
+          }
+        }
+      }
+    } else if (request.purpose === 'withdraw') {
+      // One notice. No rule about content applies to it: taking a message away is never refused for what the
+      // message held. What it must bring is looked at below, once the keys are known
+      const read = request.documents.length === 1 ? readWithdrawalNotice(request.documents[0] as string) : null;
+      if (read === null) return this.#refused(request.id, [reasons.invalidRequest()]);
+      if (!read.ok) found.push(Signer.#problem(read.problem, 0));
+      else if (read.document.org !== request.organization_id) found.push(reasons.organizationMismatch({ document: 0, path: '/org' }));
+      else if (read.document.mode !== request.mode) found.push(reasons.modeMismatch({ document: 0, path: '/mode' }));
+      else notice = read.document;
+    } else if (request.purpose === 'setup_check') {
       const check = request.documents.length === 1 ? readSetupCheck(request.documents[0] as string) : null;
       if (check === null) return this.#refused(request.id, [reasons.invalidRequest()]);
       if (!check.ok) found.push(Signer.#problem(check.problem, 0));
@@ -535,10 +592,45 @@ export class Signer {
       return this.#refused(request.id, [revoked ? reasons.signingKeyRevoked() : reasons.noKeyForMode(request.mode)]);
     }
 
-    // What waits for a person: Live messages; previews in a Live app unless the settings say otherwise; Test
-    // messages only when the settings ask for it
+    if (request.purpose === 'withdraw') {
+      // A notice is signed only for a message this signer signed, up to the version it signed: whoever sends the
+      // requests can't take away a version that was never published, or the ones still to come. In every mode
+      if (
+        notice === null ||
+        !withdrawsWhatWasSigned(
+          request,
+          notice,
+          keys.map((key) => key.publicKey),
+        )
+      )
+        return this.#refused(request.id, [reasons.withdrawalNotProven()]);
+      // And only so many an hour
+      if (!this.#withinLimit(request, digest, now, heldAlready, true)) return this.#refused(request.id, [reasons.rateLimited()]);
+    }
+
+    // What waits for a person: Live messages and Live settings; previews in a Live app unless the settings say
+    // otherwise; Test messages and Test settings only when the settings ask for it. A withdrawal waits only
+    // where the settings ask for that
     const waits = request.mode === 'test' ? this.rules.approval.testMessages : request.purpose !== 'preview' || this.rules.approval.livePreviews;
-    if (this.rules.mode === 'approval' && request.purpose !== 'setup_check' && waits) {
+    // A renewal of what this signer signed, with nothing changed but its end, was approved when it was first
+    // signed: nobody is asked again, unless the settings want a person every time
+    const renewal =
+      this.rules.mode === 'approval' &&
+      waits &&
+      this.rules.approval.renewUnchanged &&
+      renewsWhatWasSigned(
+        request,
+        keys.map((key) => key.publicKey),
+        now,
+      );
+    if (renewal) {
+      // The request's ID and nothing of its documents or of a key
+      const line = `Clikgate signing: request ${request.id} is a renewal of unchanged content and was signed without a second approval`;
+      const fields = { code: 'signing_renewed_unchanged', request_id: request.id };
+      if (this.#logger.info !== undefined) this.#logger.info(line, fields);
+      else this.#logger.warn(line, fields);
+    }
+    if (this.rules.mode === 'approval' && request.purpose !== 'setup_check' && (request.purpose !== 'withdraw' || this.rules.approval.withdrawals) && waits && !renewal) {
       const notified = this.#notified;
       const outcome = await approvalStep({
         request,

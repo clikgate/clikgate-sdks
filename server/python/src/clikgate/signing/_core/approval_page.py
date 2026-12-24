@@ -14,7 +14,7 @@ from urllib.parse import parse_qsl
 from ._util import ascii_lower, first_code_points, sha256
 from .address import domain_allowed, read_https_app_link, read_web_address
 from .approval import decision_token, read_signed_token
-from .document import documents_digest, read_message_document
+from .document import documents_digest, read_message_document, read_settings_document, read_withdrawal_notice
 from .http import Fetch
 from .request import read_request
 from .rules import Fills, fallbacks_for, fills_of
@@ -291,6 +291,72 @@ def _outline(value: Any, path: str, depth: int, text_ids: Set[str], rows: List[_
             _outline(item, f"{path}/{key}", depth + 1 if block else depth, text_ids, rows)
 
 
+def _settings_summary(request: Dict[str, Any], mode: str, who: str, approved: str) -> Tuple[str, bool]:
+    """What a settings request would sign: the limits, the quiet screens and the web domains, for every app of the
+    organisation."""
+    html = (
+        f"<table>{_row('What this is', 'The delivery settings of your in-app messages')}{_row('Changed in Clikgate by', _escape(who))}"
+        f"{_row('Approved in Clikgate by', _escape(approved))}</table>"
+        "<p>The lines above are what Clikgate reports. Everything below is read from what would be signed.</p>"
+    )
+    text: str = request["documents"][0]
+    d = read_settings_document(text)[0] if len(request["documents"]) == 1 else None
+    if d is None or d["mode"] != mode:
+        return (
+            f"{html}<p class=\"warn\">These settings can't be read, or aren't {_escape(mode)} settings. They would not be signed.</p>",
+            False,
+        )
+    s = d["settings"]
+
+    def listed(items: List[str]) -> str:
+        return "none" if not items else ", ".join(_code(item) for item in items)
+
+    html += (
+        f"<h2>The settings</h2><table>{_row('Version', _escape(str(d['version'])))}{_row('Mode', _escape(d['mode']))}"
+        f"{_row('Apply to', 'every app of the organisation')}{_row('Until', _escape(_time(d['not_after'])))}"
+        f"{_row('Messages a day, at most', _escape(str(s['limits']['per_day'])))}"
+        f"{_row('Messages a week, at most', _escape(str(s['limits']['per_week'])))}"
+        f"{_row('Pop-ups in one session, at most', _escape(str(s['limits']['overlays_per_session'])))}"
+        + _row(
+            "Built-in quiet screens (sign-in, PIN, one-time code, password, payment)",
+            "on" if s["quiet"]["defaults"] else '<span class="warn">off</span>',
+        )
+        + f"{_row('More quiet screens', listed(s['quiet']['screens']))}{_row('More quiet words', listed(s['quiet']['words']))}"
+        + _row("Web pages may be on", "any domain your signing rules allow" if s["web_domains"] is None else listed(s["web_domains"]))
+        + "</table>"
+    )
+    cut = len(text) > _MAX_RAW_CHARACTERS
+    html += (
+        f"<details><summary>The exact text that would be signed{' (the first part)' if cut else ''}</summary>"
+        f"<pre>{_escape(first_code_points(text, _MAX_RAW_CHARACTERS) if cut else text)}</pre></details>"
+    )
+    return html, True
+
+
+def _withdrawal_summary(request: Dict[str, Any], mode: str, name: str, who: str) -> Tuple[str, bool]:
+    """What a withdrawal request would sign: which message is taken away, and up to which version."""
+    html = (
+        f"<table>{_row('What this is', 'Taking an in-app message away, for good')}{_row('Message, as Clikgate names it', _escape(name))}"
+        f"{_row('Ended in Clikgate by', _escape(who))}</table>"
+        "<p>The lines above are what Clikgate reports. Everything below is read from what would be signed.</p>"
+    )
+    text: str = request["documents"][0]
+    d = read_withdrawal_notice(text)[0] if len(request["documents"]) == 1 else None
+    if d is None or d["mode"] != mode:
+        return (
+            f"{html}<p class=\"warn\">This notice can't be read, or isn't a {_escape(mode)} notice. It would not be signed.</p>",
+            False,
+        )
+    takes = "every version up to " + str(d["through_version"])
+    html += (
+        f"<h2>The notice</h2><table>{_row('Message ID', _code(d['message_id']))}{_row('Takes away', _escape(takes))}"
+        f"{_row('Mode', _escape(d['mode']))}{_row('Written', _escape(_time(d['issued_at'])))}</table>"
+        "<p>Phones that receive this notice never show these versions again. It can't be undone; a later version can still be published.</p>"
+    )
+    html += f"<details><summary>The exact text that would be signed</summary><pre>{_escape(text)}</pre></details>"
+    return html, True
+
+
 def _summary(request: Dict[str, Any], mode: str, pictures: _Pictures) -> Tuple[str, bool]:
     publisher = request["publisher"]
     who = (
@@ -305,6 +371,10 @@ def _summary(request: Dict[str, Any], mode: str, pictures: _Pictures) -> Tuple[s
         else f"{approver.get('email') if approver.get('email') is not None else approver.get('api_key_prefix', '')} ({approver.get('role', '')})"
     )
     name = request["info"]["message_name"] if isinstance(request["info"].get("message_name"), str) else request["id"]
+    if request["purpose"] == "settings":
+        return _settings_summary(request, mode, who, approved)
+    if request["purpose"] == "withdraw":
+        return _withdrawal_summary(request, mode, name, who)
     complete = True
     html = (
         f"<table>{_row('Message, as Clikgate names it', _escape(name))}{_row('Published in Clikgate by', _escape(who))}"

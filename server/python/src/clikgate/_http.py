@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import re
 import time
 import uuid
 from dataclasses import dataclass, field
@@ -23,6 +24,41 @@ _BACKOFF_BASE_MS = 500
 _BACKOFF_CAP_MS = 20_000
 _MAX_RETRY_AFTER_MS = 60_000
 RETRYABLE_STATUS = frozenset({429, 500, 502, 503, 504})
+_IDEMPOTENCY_KEY = re.compile(r"[\x21-\x7E]{1,255}")
+
+
+class Hidden:
+    """Holds a secret (the API key, an identity secret) out of sight: no repr, no ``vars()``, no pickling, no
+    copying. ``reveal()`` hands it to the code that uses it."""
+
+    __slots__ = ("_reveal",)
+    _reveal: Callable[[], Any]
+
+    def __init__(self, value: Any) -> None:
+        def reveal() -> Any:
+            return value
+
+        object.__setattr__(self, "_reveal", reveal)
+
+    def reveal(self) -> Any:
+        return self._reveal()
+
+    def __setattr__(self, name: str, value: Any) -> None:
+        raise AttributeError("a secret can't be changed")
+
+    def __repr__(self) -> str:
+        return "<hidden>"
+
+    __str__ = __repr__
+
+    def __reduce__(self) -> Any:
+        raise TypeError("a secret is never pickled")
+
+    def __copy__(self) -> Hidden:
+        raise TypeError("a secret is never copied")
+
+    def __deepcopy__(self, memo: Any) -> Hidden:
+        raise TypeError("a secret is never copied")
 
 
 class Clock:
@@ -104,7 +140,7 @@ class RawResponse:
 
 @dataclass
 class Settings:
-    api_key: str
+    api_key: Hidden
     base_url: str
     timeout: float
     max_retries: int
@@ -185,7 +221,26 @@ def to_json(body: Any) -> bytes:
 def require_id(value: Any, name: str = "id") -> str:
     if not isinstance(value, str) or not value:
         raise local_error("invalid_argument", f"{name} must be a non-empty string.", name)
+    if value in (".", ".."):
+        raise local_error("invalid_argument", f'{name} can\'t be "." or "..".', name)
     return value
+
+
+def check_idempotency_key(key: Any) -> None:
+    """An idempotency key the caller gave: 1 to 255 visible ASCII characters, no spaces or line breaks."""
+    if not isinstance(key, str) or _IDEMPOTENCY_KEY.fullmatch(key) is None:
+        raise local_error(
+            "invalid_argument",
+            "idempotency_key must be 1 to 255 visible ASCII characters, with no spaces or line breaks.",
+            "idempotency_key",
+        )
+
+
+def check_path(path: str) -> None:
+    """No segment of a request path may be ``.`` or ``..``: an HTTP client or a proxy would resolve it to another endpoint."""
+    for segment in path.split("/"):
+        if segment in (".", ".."):
+            raise local_error("invalid_argument", 'A path ID can\'t be "." or "..".')
 
 
 def is_retryable(err: BaseException) -> bool:
@@ -227,8 +282,11 @@ class _Base:
         return int(self.s.random() * min(_BACKOFF_CAP_MS, _BACKOFF_BASE_MS * 2**n))
 
     def prepare(self, req: ApiRequest) -> _Prepared:
+        check_path(req.path)
+        if req.idempotency_key is not None:
+            check_idempotency_key(req.idempotency_key)
         headers = {
-            "Authorization": f"Bearer {self.s.api_key}",
+            "Authorization": f"Bearer {self.s.api_key.reveal()}",
             "User-Agent": self.s.user_agent,
             "Accept": "application/json",
             **self.s.extra_headers,

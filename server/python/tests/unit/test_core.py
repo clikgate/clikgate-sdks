@@ -219,6 +219,44 @@ def test_api_layer_uses_the_same_pipeline(recorder: Recorder) -> None:
     c.close(1)
 
 
+def test_ending_an_in_app_message_takes_the_flows_confirmation(recorder: Recorder) -> None:
+    used = {
+        "error": {
+            "type": "conflict",
+            "code": "inapp_message_used_in_flows",
+            "message": "This message is used in running flows.",
+            "param": None,
+            "request_id": "req_1",
+        }
+    }
+
+    def answer(request: httpx.Request) -> httpx.Response:
+        if request.url.path.endswith("/withdrawal"):
+            return httpx.Response(
+                200, json={"object": "inapp_message_withdrawal", "message_id": "iam_1", "state": "waiting_for_approval", "a_newer_field": 1}
+            )
+        if request.method == "POST" and not request.url.query:
+            return httpx.Response(409, json=used)
+        return httpx.Response(200, json={"object": "inapp_message", "id": "iam_1", "status": "ended"})
+
+    recorder.handler = answer
+    c = client(recorder)
+    with pytest.raises(Exception) as refused:
+        c.api.in_app_messages.end_in_app_message("iam_1")
+    assert type(refused.value).__name__ == "ConflictError"
+    assert getattr(refused.value, "code", None) == "inapp_message_used_in_flows"
+    c.api.in_app_messages.end_in_app_message("iam_1", confirm_used_in_flows=True)
+    c.api.in_app_messages.archive_in_app_message("iam_1", confirm_used_in_flows=True)
+    state = c.api.in_app_messages.fetch_in_app_message_withdrawal("iam_1")
+    assert state["state"] == "waiting_for_approval"
+    assert cast(Any, state)["a_newer_field"] == 1
+    _, end, archive, withdrawal = recorder.requests
+    assert (end.method, end.url.raw_path) == ("POST", b"/v1/in-app-messages/iam_1/end?confirm_used_in_flows=true")
+    assert (archive.method, archive.url.raw_path) == ("DELETE", b"/v1/in-app-messages/iam_1?confirm_used_in_flows=true")
+    assert (withdrawal.method, withdrawal.url.raw_path) == ("GET", b"/v1/in-app-messages/iam_1/withdrawal")
+    c.close(1)
+
+
 def test_proxy_option_is_passed_to_httpx() -> None:
     c = Clikgate(KEY, proxy="http://user:pass@proxy.example:3128", shutdown_hooks=False)
     assert c._own_http is not None

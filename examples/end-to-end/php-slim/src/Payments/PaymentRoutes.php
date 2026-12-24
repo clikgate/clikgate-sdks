@@ -17,7 +17,7 @@ use Slim\App;
  */
 final class PaymentRoutes
 {
-    public function __construct(private readonly UserStore $users, private readonly Clikgate $clikgate) {}
+    public function __construct(private readonly UserStore $users, private readonly Clikgate $clikgate, private readonly PaidOrders $orders) {}
 
     public function register(App $app): void
     {
@@ -49,7 +49,8 @@ final class PaymentRoutes
 
     private function confirm(Request $request, Response $response): Response
     {
-        if (null === Http::signedInUser($request, $this->users)) {
+        $user = Http::signedInUser($request, $this->users);
+        if (null === $user) {
             return Http::json($response, ['error' => 'not_signed_in'], 401);
         }
         $reference = Http::field($request, 'reference');
@@ -58,8 +59,17 @@ final class PaymentRoutes
         if ('success' !== ($verify['data']['status'] ?? null)) {
             return Http::json($response, ['error' => 'payment_not_successful'], 402);
         }
-        // ...give the customer what they paid for, then pass Paystack's answer on. Only the reference, status, amount,
-        // currency, time and cg_click_id are sent: never customer details.
+        // The order this payment is for must be the signed-in user's, and it is given once: a reference someone else
+        // paid, or one sent again, gives nothing.
+        $order = $this->orders->claim($reference, $user->id);
+        if ('not_yours' === $order) {
+            return Http::json($response, ['error' => 'not_your_payment'], 403);
+        }
+        if ('new' === $order) {
+            // ...give the customer what they paid for.
+        }
+        // Then pass Paystack's answer on. Only the reference, status, amount, currency, time and cg_click_id are sent:
+        // never customer details. Clikgate counts a payment once, however often it is confirmed.
         $this->clikgate->payments->fromPaystack($verify, ['goal' => 'order_paid']);
         // #endregion
 

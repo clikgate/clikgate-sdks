@@ -130,6 +130,11 @@ internal sealed class Requester(string apiKey, string baseUrl, TimeSpan timeout,
 
     public async Task<RawResponse> SendAsync(ApiRequest req, CancellationToken ct)
     {
+        CheckPath(req.Path);
+        if (req.IdempotencyKey is not null)
+        {
+            CheckIdempotencyKey(req.IdempotencyKey);
+        }
         var url = baseUrl + req.Path + QueryString(req.Query);
         byte[]? body = req.HasBody ? Json.Write(req.Body) : null;
         string? key = req.Method is "POST" or "PATCH" ? req.IdempotencyKey ?? Guid.NewGuid().ToString() : null;
@@ -281,13 +286,43 @@ internal sealed class Requester(string apiKey, string baseUrl, TimeSpan timeout,
 
     public static string EncodePathSegment(string s) => Uri.EscapeDataString(s);
 
+    /// <summary>An idempotency key the caller gave: 1 to 255 visible ASCII characters, no spaces or line breaks (SPEC section 7).</summary>
+    public static void CheckIdempotencyKey(string key)
+    {
+        var ok = key.Length is >= 1 and <= 255;
+        for (var i = 0; ok && i < key.Length; i++)
+        {
+            ok = key[i] is >= (char)0x21 and <= (char)0x7E;
+        }
+        if (!ok)
+        {
+            throw Errors.Local("invalid_argument", "IdempotencyKey must be 1 to 255 visible ASCII characters, with no spaces or line breaks.", "idempotency_key");
+        }
+    }
+
+    /// <summary>No segment of a request path may be <c>.</c> or <c>..</c>: an HTTP client or a proxy would resolve it to another endpoint.</summary>
+    public static void CheckPath(string path)
+    {
+        foreach (var segment in path.Split('/'))
+        {
+            if (segment is "." or "..")
+            {
+                throw Errors.Local("invalid_argument", "A path ID can't be \".\" or \"..\".");
+            }
+        }
+    }
+
     public static string RequireId(object? value, string name)
     {
         if (value is int or long)
         {
             return Convert.ToString(value, CultureInfo.InvariantCulture)!;
         }
-        return value is string s && s.Length > 0 ? s : throw Errors.Local("invalid_argument", name + " must be a non-empty string.", name);
+        if (value is not string s || s.Length == 0)
+        {
+            throw Errors.Local("invalid_argument", name + " must be a non-empty string.", name);
+        }
+        return s is "." or ".." ? throw Errors.Local("invalid_argument", name + " can't be \".\" or \"..\".", name) : s;
     }
 
     /// <summary>Fills <c>{name}</c> placeholders with encoded values (used by the generated layer).</summary>

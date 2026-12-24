@@ -148,6 +148,16 @@ public sealed class Reason
         return Make("publisher_not_allowed", "Your signing rules don't let this account publish in-app messages", Where.None);
     }
 
+    internal static Reason WithdrawalNotProven()
+    {
+        return Make("withdrawal_not_proven", "Clikgate asked to take a message away without showing that your signing service signed it", Where.None);
+    }
+
+    internal static Reason AnyDomainNotAllowed(Where where)
+    {
+        return Make("domain_not_allowed", "Your signing rules list the web domains a message may open. These settings would allow every domain", where);
+    }
+
     internal static Reason RateLimited()
     {
         return Make("rate_limited", "Your signing service is receiving too many requests. Try again later", Where.None);
@@ -203,6 +213,25 @@ public sealed class Reason
     {
         var text = days.ToString(System.Globalization.CultureInfo.InvariantCulture);
         return Make("window_too_long", "Your signing service signs a message for at most " + text + " days at a time. Clikgate asks again before they are over", where, text);
+    }
+
+    /// <summary><paramref name="limit"/> is the limit's key in the signed settings: <c>per_day</c>, <c>per_week</c> or <c>overlays_per_session</c>.</summary>
+    internal static Reason LimitTooHigh(Where where, string limit, long most)
+    {
+        var words = limit switch
+        {
+            "per_day" => "a day",
+            "per_week" => "a week",
+            "overlays_per_session" => "a session",
+            _ => limit,
+        };
+        var text = most.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        return Make("limit_too_high", "Your signing rules allow at most " + text + " " + words, where, text);
+    }
+
+    internal static Reason QuietDefaultsRequired(Where where)
+    {
+        return Make("quiet_defaults_required", "Your signing rules keep the built-in quiet screens on", where);
     }
 
     internal static Reason UnsupportedSchemaVersion(Where where)

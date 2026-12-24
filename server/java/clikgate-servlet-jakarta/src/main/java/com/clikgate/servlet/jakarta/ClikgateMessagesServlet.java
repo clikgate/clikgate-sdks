@@ -51,7 +51,9 @@ public class ClikgateMessagesServlet extends HttpServlet {
     Enumeration<String> names = request.getHeaderNames();
     while (names != null && names.hasMoreElements()) {
       String name = names.nextElement();
-      headers.put(name, request.getHeader(name));
+      // A header sent on several lines (a proxy that adds its own X-Forwarded-For line) is joined, never cut to its first line
+      Enumeration<String> lines = request.getHeaders(name);
+      headers.put(name, lines == null ? request.getHeader(name) : String.join(", ", java.util.Collections.list(lines)));
     }
     // Everything that can be said without the body is said first
     MessagesRoute.Response out = route.beforeBody(request.getMethod(), headers, request.getContentLengthLong());

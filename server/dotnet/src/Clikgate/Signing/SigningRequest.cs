@@ -56,7 +56,7 @@ public sealed class SigningRequest
     private static readonly Regex RolePattern = new("^[a-z][a-z0-9_]{0,39}\\z", RegexOptions.CultureInvariant);
     private static readonly Regex ApiKeyPrefixPattern = new("^[A-Za-z0-9_]{1,40}\\z", RegexOptions.CultureInvariant);
 
-    private SigningRequest(string id, string purpose, string organizationId, string mode, long expiresAt, SigningPerson publisher, SigningPerson? approver, List<string> documents, Dictionary<string, object?> info, List<string> approvals, string? signerState)
+    private SigningRequest(string id, string purpose, string organizationId, string mode, long expiresAt, SigningPerson publisher, SigningPerson? approver, List<string> documents, Dictionary<string, object?> info, List<string> approvals, string? signerState, SigningRenews? renews, SigningRenews? withdraws)
     {
         Id = id;
         Purpose = purpose;
@@ -69,12 +69,14 @@ public sealed class SigningRequest
         Info = info;
         Approvals = approvals;
         SignerState = signerState;
+        Renews = renews;
+        Withdraws = withdraws;
     }
 
     /// <summary>The request ID.</summary>
     public string Id { get; }
 
-    /// <summary><c>publish</c>, <c>preview</c> or <c>setup_check</c>.</summary>
+    /// <summary><c>publish</c>, <c>preview</c>, <c>setup_check</c>, <c>settings</c> or <c>withdraw</c>.</summary>
     public string Purpose { get; }
 
     /// <summary>The organisation.</summary>
@@ -101,6 +103,59 @@ public sealed class SigningRequest
     internal IReadOnlyList<string> Approvals { get; }
 
     internal string? SignerState { get; }
+
+    /// <summary>For a renewal: what it renews. Null when the request brought none, or one that doesn't read.</summary>
+    internal SigningRenews? Renews { get; }
+
+    /// <summary>
+    /// For a withdrawal: the message it takes away, as it was signed, and its signatures (one document). Null when the
+    /// request brought none, or one that doesn't read.
+    /// </summary>
+    internal SigningRenews? Withdraws { get; }
+
+    /// <summary>The most signatures of one renewed document a signer looks at.</summary>
+    internal const int MaxRenewedSignatures = 8;
+
+    /// <summary>
+    /// Reads <c>renews</c> of a request with <paramref name="count"/> documents. Anything but the shape it must have is
+    /// null: what a renewal brings is never a reason to refuse it, and a request without it is an ordinary one.
+    /// </summary>
+    internal static SigningRenews? ReadRenews(object? value, int count)
+    {
+        if (!Js.IsObject(value))
+        {
+            return null;
+        }
+        var documents = Get(Js.Obj(value), "documents");
+        var signatures = Get(Js.Obj(value), "signatures");
+        if (!Js.IsArray(documents) || !Js.IsArray(signatures) || Js.Arr(documents).Count != count || Js.Arr(signatures).Count != count)
+        {
+            return null;
+        }
+        var texts = new List<string>();
+        var lists = new List<IReadOnlyList<DocumentSignature>>();
+        for (var index = 0; index < count; index++)
+        {
+            var list = Js.Arr(signatures)[index];
+            if (Js.Arr(documents)[index] is not string text || !Js.IsArray(list) || Js.Arr(list).Count < 1 || Js.Arr(list).Count > MaxRenewedSignatures)
+            {
+                return null;
+            }
+            var read = new List<DocumentSignature>();
+            foreach (var item in Js.Arr(list))
+            {
+                var signature = DocumentSignature.From(item);
+                if (signature is null)
+                {
+                    return null;
+                }
+                read.Add(signature);
+            }
+            texts.Add(text);
+            lists.Add(read);
+        }
+        return new SigningRenews(texts, lists);
+    }
 
     private static object? Get(Dictionary<string, object?> map, string key) => map.TryGetValue(key, out var v) ? v : null;
 
@@ -228,7 +283,7 @@ public sealed class SigningRequest
             return Js.IsInteger(protocol) && Js.Number(protocol) > Protocol ? new ReadResult(null, id, Reason.UnsupportedProtocol()) : invalid;
         }
         var purpose = Get(v, "purpose");
-        if (purpose is not ("publish" or "preview" or "setup_check"))
+        if (purpose is not ("publish" or "preview" or "setup_check" or "settings" or "withdraw"))
         {
             return invalid;
         }
@@ -306,7 +361,7 @@ public sealed class SigningRequest
             return invalid;
         }
         var info = Js.IsObject(Get(v, "info")) ? Js.Obj(v["info"]) : new Dictionary<string, object?>(StringComparer.Ordinal);
-        return new ReadResult(new SigningRequest(id, (string)purpose, (string)v["organization_id"]!, (string)mode, Js.Whole(expires), publisher, approver, texts, info, tokens, state as string), id, null);
+        return new ReadResult(new SigningRequest(id, (string)purpose, (string)v["organization_id"]!, (string)mode, Js.Whole(expires), publisher, approver, texts, info, tokens, state as string, ReadRenews(Get(v, "renews"), texts.Count), (string)purpose == "withdraw" ? ReadRenews(Get(v, "withdraws"), 1) : null), id, null);
     }
 }
 
@@ -546,3 +601,9 @@ public static class RouteChecks
         return bytes is not null && ranges.Any(r => InRange(bytes, r));
     }
 }
+
+/// <summary>
+/// What a renewal brings with it: the documents it renews, as they were signed, and their signatures.
+/// <c>Documents[i]</c> is what the request's document <c>i</c> renews; <c>Signatures[i]</c> are signatures of it.
+/// </summary>
+internal sealed record SigningRenews(IReadOnlyList<string> Documents, IReadOnlyList<IReadOnlyList<DocumentSignature>> Signatures);

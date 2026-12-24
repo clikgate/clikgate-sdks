@@ -15,6 +15,7 @@ use Clikgate\Http\Psr18Transport;
 use Clikgate\Http\Requester;
 use Clikgate\Http\SystemClock;
 use Clikgate\Http\Transport;
+use Clikgate\Signing\Hidden;
 use Clikgate\Signing\Rules;
 use Http\Discovery\Psr17FactoryDiscovery;
 use Http\Discovery\Psr18ClientDiscovery;
@@ -58,9 +59,6 @@ final class Clikgate
 
     /** `live` or `test`, from the API key prefix. */
     public readonly string $mode;
-    private readonly ?string $identitySecret;
-    /** @var array<string, string>|null */
-    private readonly ?array $identitySecrets;
     /** Goal events. */
     public readonly Goals $goals;
     /** Conversions (older API). */
@@ -240,8 +238,9 @@ final class Clikgate
                 $identitySecrets[$k] = $v;
             }
         }
-        $this->identitySecret = $identitySecret;
-        $this->identitySecrets = $identitySecrets;
+        // Kept out of the object: no dump, export or serialisation of the client reaches an identity secret
+        Hidden::set($this, 'identitySecret', $identitySecret);
+        Hidden::set($this, 'identitySecrets', $identitySecrets);
         $signing = $options['signing'] ?? [];
         if (!\is_array($signing)) {
             throw self::invalid('signing', 'signing must be an array of signing options.');
@@ -314,9 +313,42 @@ final class Clikgate
         return IdentityToken::createWith(
             $customerId,
             ['appId' => $options['appId'] ?? null, 'issuedAt' => $options['issuedAt'] ?? null, 'customerSince' => $options['customerSince'] ?? null],
-            $this->identitySecret,
-            $this->identitySecrets,
+            self::hiddenSecret(Hidden::get($this, 'identitySecret')),
+            self::hiddenSecrets(Hidden::get($this, 'identitySecrets')),
         );
+    }
+
+    private static function hiddenSecret(mixed $value): ?string
+    {
+        return \is_string($value) ? $value : null;
+    }
+
+    /** @return array<string, string>|null */
+    private static function hiddenSecrets(mixed $value): ?array
+    {
+        if (!\is_array($value)) {
+            return null;
+        }
+        $out = [];
+        foreach ($value as $appId => $secret) {
+            if (\is_string($secret)) {
+                $out[(string) $appId] = $secret;
+            }
+        }
+
+        return $out;
+    }
+
+    /** What a dump shows: the mode, never the API key or an identity secret. @return array<string, mixed> */
+    public function __debugInfo(): array
+    {
+        return ['mode' => $this->mode];
+    }
+
+    /** @return array<string, mixed> */
+    public function __serialize(): array
+    {
+        Hidden::refuseSerialising($this);
     }
 
     /**

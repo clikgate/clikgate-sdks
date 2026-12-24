@@ -3,6 +3,7 @@ package com.clikgate.internal;
 import com.clikgate.exception.ClikgateException;
 import com.clikgate.exception.ClikgateNetworkException;
 import com.clikgate.exception.ClikgateTimeoutException;
+import com.clikgate.exception.InvalidRequestException;
 import com.clikgate.exception.RateLimitException;
 import com.clikgate.exception.ServerException;
 import com.clikgate.http.Clock;
@@ -36,7 +37,7 @@ public final class Requester {
   private static final long MAX_RETRY_AFTER_MS = 60_000;
   private static final List<Integer> RETRYABLE = Arrays.asList(429, 500, 502, 503, 504);
 
-  private final String apiKey;
+  private final Hidden<String> apiKey;
   private final String baseUrl;
   private final Duration timeout;
   private final int maxRetries;
@@ -46,7 +47,7 @@ public final class Requester {
   private final DoubleSupplier random;
 
   public Requester(String apiKey, String baseUrl, Duration timeout, int maxRetries, String userAgent, Transport transport, Clock clock, DoubleSupplier random) {
-    this.apiKey = apiKey;
+    this.apiKey = new Hidden<>(apiKey);
     this.baseUrl = baseUrl;
     this.timeout = timeout;
     this.maxRetries = maxRetries;
@@ -54,6 +55,12 @@ public final class Requester {
     this.transport = transport;
     this.clock = clock;
     this.random = random;
+  }
+
+  /** Where requests go: never the API key. */
+  @Override
+  public String toString() {
+    return "Requester{baseUrl=" + baseUrl + "}";
   }
 
   public Clock clock() {
@@ -94,9 +101,13 @@ public final class Requester {
 
   /** Send a request; returns the 2xx response or throws a typed exception (after retries). */
   public TransportResponse send(ApiRequest req) {
+    checkPath(req.path);
+    if (req.idempotencyKey != null) {
+      checkIdempotencyKey(req.idempotencyKey);
+    }
     String url = baseUrl + req.path + queryString(req.query);
     Map<String, String> headers = new LinkedHashMap<>();
-    headers.put("Authorization", "Bearer " + apiKey);
+    headers.put("Authorization", "Bearer " + apiKey.reveal());
     headers.put("User-Agent", userAgent);
     headers.put("Accept", "application/json");
     byte[] body = null;
@@ -114,6 +125,8 @@ public final class Requester {
       TransportResponse res;
       try {
         res = transport.send(attempt);
+      } catch (InvalidRequestException e) {
+        throw e; // the transport refused the request itself (a header it can't send): nothing to retry
       } catch (ClikgateNetworkException | ClikgateTimeoutException e) {
         if (n >= retries) {
           throw e;
@@ -198,7 +211,32 @@ public final class Requester {
     if (!(value instanceof String) || ((String) value).isEmpty()) {
       throw ErrorMapper.local("invalid_argument", name + " must be a non-empty string.", name);
     }
+    if (".".equals(value) || "..".equals(value)) {
+      throw ErrorMapper.local("invalid_argument", name + " can't be \".\" or \"..\".", name);
+    }
     return (String) value;
+  }
+
+  /** An idempotency key the caller gave: 1 to 255 visible ASCII characters, no spaces or line breaks (SPEC section 7). */
+  public static void checkIdempotencyKey(String key) {
+    boolean ok = !key.isEmpty() && key.length() <= 255;
+    for (int i = 0; ok && i < key.length(); i++) {
+      char c = key.charAt(i);
+      ok = c >= 0x21 && c <= 0x7E;
+    }
+    if (!ok) {
+      throw ErrorMapper.local(
+          "invalid_argument", "idempotencyKey must be 1 to 255 visible ASCII characters, with no spaces or line breaks.", "idempotency_key");
+    }
+  }
+
+  /** No segment of a request path may be {@code .} or {@code ..}: an HTTP client or a proxy would resolve it to another endpoint. */
+  public static void checkPath(String path) {
+    for (String segment : path.split("/", -1)) {
+      if (".".equals(segment) || "..".equals(segment)) {
+        throw ErrorMapper.local("invalid_argument", "A path ID can't be \".\" or \"..\".", null);
+      }
+    }
   }
 
   static String encode(String s) {

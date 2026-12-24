@@ -4,8 +4,19 @@ namespace Sample;
 /// <param name="BaseUrl">Only set for a local fake of the API (the tests use one); the default is the real API.</param>
 /// <param name="IdentitySecret">Optional: without it, responses carry no identity token and the app uses the installation header.</param>
 /// <param name="ReferralProgramId">One referral program ID in your configuration, never one per user.</param>
-public sealed record SampleConfig(string ApiKey, string BaseUrl, string? IdentitySecret, string WebhookSecret, string ReferralProgramId)
+public sealed class SampleConfig(string ApiKey, string BaseUrl, string? IdentitySecret, string WebhookSecret, string ReferralProgramId)
 {
+    // A class, not a record: a record's ToString() prints every member, and three of these are secrets.
+    public string ApiKey { get; } = ApiKey;
+
+    public string BaseUrl { get; } = BaseUrl;
+
+    public string? IdentitySecret { get; } = IdentitySecret;
+
+    public string WebhookSecret { get; } = WebhookSecret;
+
+    public string ReferralProgramId { get; } = ReferralProgramId;
+
     public static SampleConfig From(IConfiguration configuration) => new(
         ApiKey: Required(configuration, "CLIKGATE_API_KEY"),
         BaseUrl: Optional(configuration, "CLIKGATE_BASE_URL") ?? "https://api.clikgate.com",

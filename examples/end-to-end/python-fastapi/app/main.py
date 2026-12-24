@@ -9,6 +9,7 @@ from fastapi import FastAPI
 from . import auth, payments, referrals, webhooks
 from .config import Settings, load_settings
 from .identity import ClikgateIdentity
+from .orders import PaidOrders
 from .rewards import ProcessedEvents, RewardStore
 from .services import Services
 from .users import UserStore
@@ -27,6 +28,7 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
             users=UserStore(),
             processed_events=ProcessedEvents(),
             rewards=RewardStore(),
+            paid_orders=PaidOrders(),
         )
         yield
         await clikgate.close()  # sends any goals still queued

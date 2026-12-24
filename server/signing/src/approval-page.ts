@@ -10,7 +10,7 @@ import { nodeFetch, type ClikgateApi } from './api.js';
 import { decisionToken, readSignedToken, type FetchLike } from './approval.js';
 import { asciiLower, firstCodePoints, hexEncode, sha256 } from './bytes.js';
 import { entriesOf, isCanonicalObject, keysOf, type CanonicalObject, type CanonicalValue } from './canonical.js';
-import { documentsDigest, readMessageDocument, type MessageDocument, type Mode } from './document.js';
+import { documentsDigest, readMessageDocument, readSettingsDocument, readWithdrawalNotice, type MessageDocument, type Mode } from './document.js';
 import type { Signer } from './engine.js';
 import type { RouteRequest, RouteResponse } from './handler.js';
 import { readRequest, type SigningRequest } from './request.js';
@@ -250,10 +250,43 @@ function outline(value: CanonicalValue, path: string, depth: number, textIds: Re
   }
 }
 
+/** What a settings request would sign: the limits, the quiet screens and the web domains, for every app of the organisation. */
+function settingsSummary(request: SigningRequest, mode: Mode, who: string, approved: string): Shown {
+  let html = `<table>${row('What this is', 'The delivery settings of your in-app messages')}${row('Changed in Clikgate by', escape(who))}${row('Approved in Clikgate by', escape(approved))}</table><p>The lines above are what Clikgate reports. Everything below is read from what would be signed.</p>`;
+  const text = request.documents[0] as string;
+  const read = request.documents.length === 1 ? readSettingsDocument(text) : null;
+  if (read === null || !read.ok || read.document.mode !== mode) {
+    return { html: `${html}<p class="warn">These settings can't be read, or aren't ${escape(mode)} settings. They would not be signed.</p>`, complete: false };
+  }
+  const d = read.document;
+  const s = d.settings;
+  const list = (items: readonly string[]): string => (items.length === 0 ? 'none' : items.map((item) => code(item)).join(', '));
+  html += `<h2>The settings</h2><table>${row('Version', escape(String(d.version)))}${row('Mode', escape(d.mode))}${row('Apply to', 'every app of the organisation')}${row('Until', escape(time(d.not_after)))}${row('Messages a day, at most', escape(String(s.limits.per_day)))}${row('Messages a week, at most', escape(String(s.limits.per_week)))}${row('Pop-ups in one session, at most', escape(String(s.limits.overlays_per_session)))}${row('Built-in quiet screens (sign-in, PIN, one-time code, password, payment)', s.quiet.defaults ? 'on' : '<span class="warn">off</span>')}${row('More quiet screens', list(s.quiet.screens))}${row('More quiet words', list(s.quiet.words))}${row('Web pages may be on', s.web_domains === null ? 'any domain your signing rules allow' : list(s.web_domains))}</table>`;
+  const cut = text.length > MAX_RAW_CHARACTERS;
+  html += `<details><summary>The exact text that would be signed${cut ? ' (the first part)' : ''}</summary><pre>${escape(cut ? firstCodePoints(text, MAX_RAW_CHARACTERS) : text)}</pre></details>`;
+  return { html, complete: true };
+}
+
+/** What a withdrawal request would sign: which message is taken away, and up to which version. */
+function withdrawalSummary(request: SigningRequest, mode: Mode, name: string, who: string): Shown {
+  let html = `<table>${row('What this is', 'Taking an in-app message away, for good')}${row('Message, as Clikgate names it', escape(name))}${row('Ended in Clikgate by', escape(who))}</table><p>The lines above are what Clikgate reports. Everything below is read from what would be signed.</p>`;
+  const text = request.documents[0] as string;
+  const read = request.documents.length === 1 ? readWithdrawalNotice(text) : null;
+  if (read === null || !read.ok || read.document.mode !== mode) {
+    return { html: `${html}<p class="warn">This notice can't be read, or isn't a ${escape(mode)} notice. It would not be signed.</p>`, complete: false };
+  }
+  const d = read.document;
+  html += `<h2>The notice</h2><table>${row('Message ID', code(d.message_id))}${row('Takes away', escape(`every version up to ${String(d.through_version)}`))}${row('Mode', escape(d.mode))}${row('Written', escape(time(d.issued_at)))}</table><p>Phones that receive this notice never show these versions again. It can't be undone; a later version can still be published.</p>`;
+  html += `<details><summary>The exact text that would be signed</summary><pre>${escape(text)}</pre></details>`;
+  return { html, complete: true };
+}
+
 async function summary(request: SigningRequest, mode: Mode, pictures: Pictures): Promise<Shown> {
   const who = request.publisher.type === 'user' ? `${request.publisher.email ?? ''} (${request.publisher.role ?? ''})` : `API key ${request.publisher.api_key_prefix ?? ''}`;
   const approved = request.approver === null ? 'nobody' : `${request.approver.email ?? request.approver.api_key_prefix ?? ''} (${request.approver.role ?? ''})`;
   const name = typeof request.info.message_name === 'string' ? request.info.message_name : request.id;
+  if (request.purpose === 'settings') return settingsSummary(request, mode, who, approved);
+  if (request.purpose === 'withdraw') return withdrawalSummary(request, mode, name, who);
   let complete = true;
   let html = `<table>${row('Message, as Clikgate names it', escape(name))}${row('Published in Clikgate by', escape(who))}${row('Approved in Clikgate by', escape(approved))}</table><p>The three lines above are what Clikgate reports. Everything below is read from what would be signed.</p>`;
   for (let index = 0; index < request.documents.length; index += 1) {

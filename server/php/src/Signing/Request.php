@@ -150,7 +150,7 @@ final class Request
             return \is_int($protocol) && $protocol > self::PROTOCOL ? ['ok' => false, 'id' => $id, 'reason' => Reasons::unsupportedProtocol()] : $invalid;
         }
         $purpose = $value->get('purpose');
-        if ('publish' !== $purpose && 'preview' !== $purpose && 'setup_check' !== $purpose) {
+        if (!\in_array($purpose, ['publish', 'preview', 'setup_check', 'settings', 'withdraw'], true)) {
             return $invalid;
         }
         $organization = $value->get('organization_id');
@@ -214,7 +214,53 @@ final class Request
             return $invalid;
         }
 
-        return ['ok' => true, 'request' => new SigningRequest($id, $purpose, $organization, $mode, $created, $expires, $publisher, $approver, $texts, $info, $tokens, $state)];
+        return ['ok' => true, 'request' => new SigningRequest($id, $purpose, $organization, $mode, $created, $expires, $publisher, $approver, $texts, $info, $tokens, $state, self::readRenews($value->get('renews'), \count($texts)), 'withdraw' === $purpose ? self::readRenews($value->get('withdraws'), 1) : null)];
+    }
+
+    /** The most signatures of one renewed document a signer looks at. */
+    public const MAX_RENEWED_SIGNATURES = 8;
+
+    /**
+     * Reads `renews` of a request with `$count` documents. Anything but the shape it must have is null: what a
+     * renewal brings is never a reason to refuse it, and a request without it is an ordinary one.
+     *
+     * @return array{documents: list<string>, signatures: list<list<array{kid: string, sig: string}>>}|null
+     */
+    public static function readRenews(mixed $value, int $count): ?array
+    {
+        if (!$value instanceof JsonObject) {
+            return null;
+        }
+        $documents = $value->get('documents');
+        $signatures = $value->get('signatures');
+        if (!\is_array($documents) || !\is_array($signatures) || !array_is_list($documents) || !array_is_list($signatures) || \count($documents) !== $count || \count($signatures) !== $count) {
+            return null;
+        }
+        $texts = [];
+        $lists = [];
+        for ($index = 0; $index < $count; ++$index) {
+            $text = $documents[$index];
+            $list = $signatures[$index];
+            if (!\is_string($text) || !\is_array($list) || !array_is_list($list) || \count($list) < 1 || \count($list) > self::MAX_RENEWED_SIGNATURES) {
+                return null;
+            }
+            $read = [];
+            foreach ($list as $item) {
+                if (!$item instanceof JsonObject) {
+                    return null;
+                }
+                $kid = $item->get('kid');
+                $sig = $item->get('sig');
+                if (!\is_string($kid) || !\is_string($sig)) {
+                    return null;
+                }
+                $read[] = ['kid' => $kid, 'sig' => $sig];
+            }
+            $texts[] = $text;
+            $lists[] = $read;
+        }
+
+        return ['documents' => $texts, 'signatures' => $lists];
     }
 
     // THE ROUTE'S OWN CHECKS

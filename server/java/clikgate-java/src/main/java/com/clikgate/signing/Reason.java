@@ -188,6 +188,14 @@ public final class Reason {
     return make("publisher_not_allowed", "Your signing rules don't let this account publish in-app messages", Where.NONE);
   }
 
+  static Reason withdrawalNotProven() {
+    return make("withdrawal_not_proven", "Clikgate asked to take a message away without showing that your signing service signed it", Where.NONE);
+  }
+
+  static Reason anyDomainNotAllowed(Where where) {
+    return make("domain_not_allowed", "Your signing rules list the web domains a message may open. These settings would allow every domain", where);
+  }
+
   static Reason rateLimited() {
     return make("rate_limited", "Your signing service is receiving too many requests. Try again later", Where.NONE);
   }
@@ -227,6 +235,17 @@ public final class Reason {
   static Reason windowTooLong(Where where, long days) {
     String text = Long.toString(days);
     return make("window_too_long", "Your signing service signs a message for at most " + text + " days at a time. Clikgate asks again before they are over", where, text);
+  }
+
+  /** {@code limit} is the limit's key in the signed settings: {@code per_day}, {@code per_week} or {@code overlays_per_session}. */
+  static Reason limitTooHigh(Where where, String limit, long most) {
+    String words = "per_day".equals(limit) ? "a day" : "per_week".equals(limit) ? "a week" : "overlays_per_session".equals(limit) ? "a session" : limit;
+    String text = Long.toString(most);
+    return make("limit_too_high", "Your signing rules allow at most " + text + " " + words, where, text);
+  }
+
+  static Reason quietDefaultsRequired(Where where) {
+    return make("quiet_defaults_required", "Your signing rules keep the built-in quiet screens on", where);
   }
 
   static Reason unsupportedSchemaVersion(Where where) {

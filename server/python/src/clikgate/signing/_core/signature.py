@@ -8,7 +8,7 @@ from typing import Any, Dict, Optional
 from ._util import base64url_decode, base64url_encode, sha256
 from .keys import PublicKey, SigningKey, crypto, public_key_object
 
-SIGNATURE_PURPOSES = ("inapp-message", "revocation", "approval", "setup-check")
+SIGNATURE_PURPOSES = ("inapp-message", "revocation", "approval", "setup-check", "inapp-settings", "withdrawal")
 _HEADER = "clikgate-signature-v1"
 
 Signature = Dict[str, str]

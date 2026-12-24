@@ -34,11 +34,15 @@ const maxTokenLength = 4096
 // maxEmailLength is the most code points an email address holds.
 const maxEmailLength = 254
 
-// The three purposes of a request.
+// The five purposes of a request.
 const (
 	PurposePublish    = "publish"
 	PurposePreview    = "preview"
 	PurposeSetupCheck = "setup_check"
+	// PurposeSettings asks for the organisation's delivery settings to be signed.
+	PurposeSettings = "settings"
+	// PurposeWithdraw asks for a withdrawal notice to be signed.
+	PurposeWithdraw = "withdraw"
 )
 
 // Person is who Clikgate says published or approved the message. A claim, never proof. The fields that don't
@@ -58,7 +62,7 @@ type Person struct {
 type Request struct {
 	Protocol int
 	ID       string
-	// Purpose is publish, preview or setup_check.
+	// Purpose is publish, preview, setup_check, settings or withdraw.
 	Purpose        string
 	OrganizationID string
 	Mode           sigcore.Mode
@@ -76,6 +80,67 @@ type Request struct {
 	Approvals []string
 	// SignerState is what the signer returned with an earlier `held` answer to this request, or nil.
 	SignerState *string
+	// Renews is what a renewal brings with it, or nil when the request brought none, or one that doesn't read.
+	Renews *Renews
+	// Withdraws is what a withdrawal brings with it: the message it takes away, as it was signed, and its
+	// signatures (one document). Nil when the request brought none, or one that doesn't read.
+	Withdraws *Renews
+}
+
+// Renews is what a renewal brings with it: the documents it renews, as they were signed, and their signatures.
+// Documents[i] is what the request's Documents[i] renews; Signatures[i] are signatures of it.
+type Renews struct {
+	Documents  []string
+	Signatures [][]sigcore.Signature
+}
+
+// MaxRenewedSignatures is the most signatures of one renewed document a signer looks at.
+const MaxRenewedSignatures = 8
+
+// ReadRenews reads `renews` of a request with count documents. Anything but the shape it must have is nil: what
+// a renewal brings is never a reason to refuse it, and a request without it is an ordinary one.
+//
+//	renews := ReadRenews(object["renews"], len(documents))
+func ReadRenews(value any, count int) *Renews {
+	object, ok := value.(map[string]any)
+	if !ok {
+		return nil
+	}
+	documents, ok := object["documents"].([]any)
+	if !ok || len(documents) != count {
+		return nil
+	}
+	signatures, ok := object["signatures"].([]any)
+	if !ok || len(signatures) != count {
+		return nil
+	}
+	out := &Renews{Documents: make([]string, count), Signatures: make([][]sigcore.Signature, count)}
+	for i := range documents {
+		text, ok := documents[i].(string)
+		if !ok {
+			return nil
+		}
+		list, ok := signatures[i].([]any)
+		if !ok || len(list) < 1 || len(list) > MaxRenewedSignatures {
+			return nil
+		}
+		read := make([]sigcore.Signature, len(list))
+		for j, item := range list {
+			entry, ok := item.(map[string]any)
+			if !ok {
+				return nil
+			}
+			kid, isKid := entry["kid"].(string)
+			sig, isSig := entry["sig"].(string)
+			if !isKid || !isSig {
+				return nil
+			}
+			read[j] = sigcore.Signature{KID: kid, Sig: sig}
+		}
+		out.Documents[i] = text
+		out.Signatures[i] = read
+	}
+	return out
 }
 
 // SignerInfo is what signed: versions, the mode and which settings. Nothing secret.
@@ -277,7 +342,7 @@ func ReadRequest(value any) RequestRead {
 		return invalid
 	}
 	purpose, _ := object["purpose"].(string)
-	if purpose != PurposePublish && purpose != PurposePreview && purpose != PurposeSetupCheck {
+	if purpose != PurposePublish && purpose != PurposePreview && purpose != PurposeSetupCheck && purpose != PurposeSettings && purpose != PurposeWithdraw {
 		return invalid
 	}
 	organization, ok := object["organization_id"].(string)
@@ -352,7 +417,12 @@ func ReadRequest(value any) RequestRead {
 		}
 		state = &text
 	}
+	var withdraws *Renews
+	if purpose == PurposeWithdraw {
+		withdraws = ReadRenews(object["withdraws"], 1)
+	}
 	return RequestRead{OK: true, ID: id, Request: &Request{
+		Withdraws:      withdraws,
 		Protocol:       Protocol,
 		ID:             id,
 		Purpose:        purpose,
@@ -366,6 +436,7 @@ func ReadRequest(value any) RequestRead {
 		Info:           info,
 		Approvals:      approvals,
 		SignerState:    state,
+		Renews:         ReadRenews(object["renews"], len(documents)),
 	}}
 }
 

@@ -122,6 +122,9 @@ dotted method paths (`goals.send`). Each SDK maps them with its language's conve
 
 - **Unknown options:** typed languages reject them at compile time. Python and PHP raise `ConfigurationError` for an unknown option name.
 - **Configuration errors** are thrown at construction, never later.
+- **No secret in any form of the client.** The API key, the identity secrets, a webhook secret and a proxy URL's credentials are kept where no string form or serialisation of the client, its parts or its options reaches them: not a debugger's or an inspector's output, `toString`, `repr`, `console.log`, `var_dump`, JSON, or a serialiser. The same rule as for signing keys (section 33.3). Each SDK has a test that dumps the whole client and looks for each secret.
+- **Redirects with your own HTTP client.** The built-in transports never follow a redirect, and a `3xx` is `ServerError` `unexpected_status` (section 5). An `http_client` you pass in must not follow redirects either: a followed `307` or `308` sends the request body to the new address. Where the SDK can turn redirects off on that client for its own calls, it does (Python, Node, Go). Where it can't (.NET `HttpClient`, PHP PSR-18, a Java `Transport` of your own), configure the client without redirects: .NET `AllowAutoRedirect = false` on the handler, Guzzle `'allow_redirects' => false`, Symfony `'max_redirects' => 0`. Each SDK's README says so next to the option.
+- **Answer size.** A transport that reads the answer itself puts a bound on it and refuses a longer one (`NetworkError`) instead of allocating what `Content-Length` says.
 
 ## 4. Requests: headers, User-Agent, bodies
 
@@ -155,6 +158,8 @@ Every request carries these headers:
   - **Unset optional fields are omitted, never sent as `null`.** An explicit `null` given by the caller in a raw `params` map (links, conversions, `api.*`) is sent as `null`, because PATCH uses it to clear a field.
   - Dates are sent as RFC 3339 UTC strings: `YYYY-MM-DDTHH:MM:SSZ`, with `.sss` only when the milliseconds are not zero. Strings given by the caller are passed through unchanged.
 - **Paths:** path parameters are percent-encoded (RFC 3986 unreserved characters kept).
+  - A path parameter that is exactly `.` or `..` is refused before anything is sent: `InvalidRequestError`, code `invalid_argument`. Percent-encoding keeps a dot, and an HTTP client or a proxy resolves such a segment to another endpoint. The shared request layer checks every segment of the path, so generated methods are covered too.
+- **Header values:** a transport that writes header lines itself refuses a header name or value with a control character (CR, LF, NUL and the rest of `0x00`–`0x1F`, `0x7F`) instead of sending it.
 - **Query values:** booleans become `true`/`false`, `null`/unset are omitted, arrays repeat the key, and dates use the format above.
 - **Responses:**
   - A `2xx` with a JSON body is parsed and returned.
@@ -307,6 +312,8 @@ ClikgateError
 | GET, DELETE | none |
 
 - Every POST/PATCH method takes an optional `idempotency_key` request option, which overrides the default.
+  - The key must match `^[\x21-\x7E]{1,255}$`: 1 to 255 visible ASCII characters, with no space, line break or other control character. Any other key is refused before anything is sent: `InvalidRequestError`, code `invalid_argument`, param `idempotency_key`. Every SDK checks this itself, in the shared request layer, whatever its HTTP library does with such a header.
+  - Build a key from your own values (an order ID, a job ID). When part of it comes from a request, check that part first.
 - **Why goal keys are random (since 1.1.0):** the backend dedupes goal events by `(organization, goal, reference_hash)` itself, in every mode, so a resend after a crash, with a new key, returns `200` with the stored event and is never counted twice. A Payment goal sent by the server (section 23) is deduplicated by `(provider, reference)` the same way. The key only makes the retries of one call safe. Versions before 1.1.0 (never released) sent `sha256_hex(goal + ":" + reference)`; no SDK computes that key any more.
 - **Same goal and reference, different body:** the backend returns the stored event (`200`); a goal can't be "corrected" by resending. Use `goals.reverse`. Batch items say the same with `status: 200` on the item.
 - **Reversals use random keys** because two identical partial refunds are legitimate.
@@ -730,6 +737,13 @@ hex = lowercase hex HMAC-SHA256(key = UTF-8 bytes of the whole secret including 
 - **Status:** the hand-written areas (goals, conversions, links, clicks, click IDs, webhooks, the private-mode guard, referrals, privacy, people, installs, codes, customers, segments, question answers) are what the docs teach. `api.*` is "advanced".
 - **Guard and goal keys:** the private-mode guard (section 12) and the goal key rules (section 7) belong to the hand-written goal and conversion methods. `api.goals.recordGoalEvent` sends what it is given (the server still enforces private mode). The docs point to `goals.send`.
 - **Regeneration:** one command, `node server/codegen/generate.mjs`. CI fails on drift (`--check`).
+- **A query parameter added later:** a query parameter the API adds to a published operation never moves that method's arguments. PHP takes it after `$options`. When the operation took no query parameters before, Node and .NET take `query` after the options (.NET after the cancellation token), Java keeps the overloads without `query` and adds the ones with it, Go keeps the method and adds `<Name>WithParams`, and Python takes it by keyword (`server/codegen/filter.mjs`, `LATE_QUERY`).
+- **In-app messages, ending and withdrawal** (`api.inAppMessages.*`, scope `links:write`; reads need `links:read`):
+  - `endInAppMessage` and `archiveInAppMessage` are permanent on phones once the withdrawal notice is signed; `pauseInAppMessage` is the reversible one. A message that running flows still use answers `409 inapp_message_used_in_flows` (`ConflictError`; the flows are in the error's raw body under `flows`, each `{id, name}`); the same call with the query parameter `confirm_used_in_flows` set to true ends or archives it anyway.
+  - `fetchInAppMessageWithdrawal(messageId)` gives `MessageWithdrawalResponse`: `state` (`none` \| `waiting_for_signature` \| `waiting_for_approval` \| `signed` \| `refused` \| `signer_needs_update`; a value this release doesn't list is kept as sent), `through_version`, `requested_at`, `signed_at`, `served_until`, `message` and `reasons` (the signing service's refusal codes, such as `withdrawal_not_proven`, `rate_limited`, `refused_by_approver` and `approval_timed_out`).
+  - A message's own limit above the organisation's is `422 limit_above_organisation` (`InvalidRequestError`) on create and update.
+  - The organisation's delivery settings and their signing state are dashboard operations, so they are not in `api.*`.
+- **Require attestation for an app:** `api.apps.updateSdkSettings(appId, { attestation: { require: true } })` (scope `apps:manage`); `attestation` is a map sent as given, and the API merges it into the stored one, so the app's other attestation settings stay as they are.
 
 ## 17. Framework add-ons
 
@@ -1694,6 +1708,10 @@ same seven options, with the same names in each language's style. Section number
   false, and `signing.submit_revocation(notice)` sends the same notice again. The organisation is the first of: the
   argument, `organization` of the settings, `organization_id` of `GET /v1/server-sdk/config` (section 12 of this
   document).
+- **Delivery settings and withdrawals need no code.** A signer answers the purposes `settings` and `withdraw`
+  (`signing/SPEC.md` 4a, 5a, 7.5) like any other request: the organisation's limits, quiet screens and web
+  domains are signed inside the ceilings of `delivery` in its settings (file or object), and a withdrawal is
+  signed at once. An SDK adds no option and no method for either.
 - Also: `signing.approve` (the approval callback, 12), `signing.on_decision`, `signing.status()` (key IDs, the
   mode, the rules; never a key), `signing.approvals.handler()` (the review page, 12).
 - **The approval callback's two answers take the hash the caller kept.** The request a callback is given has

@@ -10,14 +10,24 @@ import java.util.regex.Pattern;
 import org.jspecify.annotations.Nullable;
 
 /**
- * The documents that get signed: the message document, the revocation notice and the "Check my setup" document, read
- * from canonical text. The same reader serves the signer (before any rule runs) and the check a phone makes.
+ * The documents that get signed: the message document, the settings document, the revocation notice, the withdrawal
+ * notice and the "Check my setup" document, read from canonical text. The same reader serves the signer (before any rule runs) and the check a phone makes.
  */
 public final class Documents {
   public static final int MAX_APPS = 50;
   /** 9999-12-31T23:59:59Z */
   public static final long MAX_TIME = 253_402_300_799L;
   public static final long MAX_VERSION = 2_147_483_647L;
+  /** The highest version of signed settings and of a withdrawal: an app remembers one above it. */
+  public static final long MAX_SIGNED_VERSION = MAX_VERSION - 1;
+  public static final int MAX_PER_DAY = 50;
+  public static final int MAX_PER_WEEK = 200;
+  public static final int MAX_OVERLAYS_PER_SESSION = 5;
+  public static final int MAX_QUIET_SCREENS = 200;
+  public static final int MAX_QUIET_SCREEN_LENGTH = 100;
+  public static final int MAX_QUIET_WORDS = 50;
+  public static final int MAX_QUIET_WORD_LENGTH = 40;
+  public static final int MAX_WEB_DOMAINS = 200;
 
   static final Pattern ID = Pattern.compile("[A-Za-z0-9_-]{1,64}");
   private static final Pattern IDENTIFIER = Pattern.compile("[A-Za-z0-9._-]{1,255}");
@@ -33,6 +43,11 @@ public final class Documents {
   private static final List<String> MESSAGE_KEYS = Arrays.asList("apps", "message", "message_id", "mode", "not_after", "not_before", "org", "preview", "type", "v", "variant", "version");
   private static final List<String> REVOCATION_KEYS = Arrays.asList("issued_at", "org", "revoked_kid", "type", "v");
   private static final List<String> SETUP_CHECK_KEYS = Arrays.asList("mode", "nonce", "org", "type", "v");
+  private static final List<String> SETTINGS_KEYS = Arrays.asList("mode", "not_after", "org", "settings", "type", "v", "version");
+  private static final List<String> SETTINGS_PARTS = Arrays.asList("limits", "quiet", "web_domains");
+  private static final List<String> LIMIT_KEYS = Arrays.asList("overlays_per_session", "per_day", "per_week");
+  private static final List<String> QUIET_KEYS = Arrays.asList("defaults", "screens", "words");
+  private static final List<String> WITHDRAWAL_KEYS = Arrays.asList("issued_at", "message_id", "mode", "org", "through_version", "type", "v");
   private static final List<String> APP_KEYS = Arrays.asList("id", "identifier", "platform");
 
   private Documents() {}
@@ -246,6 +261,139 @@ public final class Documents {
     }
   }
 
+  /** The most messages and pop-ups an organisation's settings allow. */
+  public static final class DeliveryLimits {
+    private final long perDay;
+    private final long perWeek;
+    private final long overlaysPerSession;
+
+    DeliveryLimits(long perDay, long perWeek, long overlaysPerSession) {
+      this.perDay = perDay;
+      this.perWeek = perWeek;
+      this.overlaysPerSession = overlaysPerSession;
+    }
+
+    public long getPerDay() {
+      return perDay;
+    }
+
+    public long getPerWeek() {
+      return perWeek;
+    }
+
+    public long getOverlaysPerSession() {
+      return overlaysPerSession;
+    }
+
+    /** {@code {"per_day", "per_week", "overlays_per_session"}}. */
+    public Map<String, @Nullable Object> toMap() {
+      Map<String, @Nullable Object> out = new LinkedHashMap<>();
+      out.put("per_day", perDay);
+      out.put("per_week", perWeek);
+      out.put("overlays_per_session", overlaysPerSession);
+      return out;
+    }
+  }
+
+  /**
+   * The delivery settings of an organisation as they are signed: how often messages may show, where they stay quiet
+   * and which web domains they may open. One document serves every app of a mode.
+   */
+  public static final class SettingsDocument {
+    private final Map<String, @Nullable Object> raw;
+
+    SettingsDocument(Map<String, @Nullable Object> raw) {
+      this.raw = raw;
+    }
+
+    private Map<String, @Nullable Object> part(String name) {
+      return Js.object(Js.object(raw.get("settings")).get(name));
+    }
+
+    private static List<String> texts(@Nullable Object value) {
+      List<String> out = new ArrayList<>();
+      for (Object item : Js.array(value)) out.add((String) item);
+      return out;
+    }
+
+    public String getOrg() {
+      return (String) raw.get("org");
+    }
+
+    /** {@code live} or {@code test}. */
+    public String getMode() {
+      return (String) raw.get("mode");
+    }
+
+    public long getVersion() {
+      return Js.whole(raw.get("version"));
+    }
+
+    /** Unix seconds. Signed settings always end. */
+    public long getNotAfter() {
+      return Js.whole(raw.get("not_after"));
+    }
+
+    public DeliveryLimits getLimits() {
+      Map<String, @Nullable Object> limits = part("limits");
+      return new DeliveryLimits(Js.whole(limits.get("per_day")), Js.whole(limits.get("per_week")), Js.whole(limits.get("overlays_per_session")));
+    }
+
+    /** Whether the quiet words built into the SDK apply. */
+    public boolean isQuietDefaults() {
+      return Boolean.TRUE.equals(part("quiet").get("defaults"));
+    }
+
+    public List<String> getQuietScreens() {
+      return texts(part("quiet").get("screens"));
+    }
+
+    /** Words on top of the built-in ones. */
+    public List<String> getQuietWords() {
+      return texts(part("quiet").get("words"));
+    }
+
+    /** The hosts web pages may be on, or null when the settings give no list. */
+    public @Nullable List<String> getWebDomains() {
+      Object domains = Js.object(raw.get("settings")).get("web_domains");
+      return domains == null ? null : texts(domains);
+    }
+  }
+
+  /**
+   * A withdrawal notice: exactly {@code issued_at}, {@code message_id}, {@code mode}, {@code org},
+   * {@code through_version}, {@code type}, {@code v}.
+   */
+  public static final class WithdrawalNotice {
+    private final Map<String, @Nullable Object> raw;
+
+    WithdrawalNotice(Map<String, @Nullable Object> raw) {
+      this.raw = raw;
+    }
+
+    public String getOrg() {
+      return (String) raw.get("org");
+    }
+
+    /** {@code live} or {@code test}. */
+    public String getMode() {
+      return (String) raw.get("mode");
+    }
+
+    public String getMessageId() {
+      return (String) raw.get("message_id");
+    }
+
+    /** Every version of the message up to this one is withdrawn. */
+    public long getThroughVersion() {
+      return Js.whole(raw.get("through_version"));
+    }
+
+    public long getIssuedAt() {
+      return Js.whole(raw.get("issued_at"));
+    }
+  }
+
   private static <T> Read<T> bad(String path) {
     return Read.fail(new Problem("invalid_document", path, null));
   }
@@ -365,6 +513,105 @@ public final class Documents {
     notice.put("issued_at", issuedAt);
     String text = CanonicalJson.write(notice);
     if (!readRevocation(text).isOk()) throw new IllegalArgumentException("not a valid revocation notice");
+    return text;
+  }
+
+  /** A text of 1 to {@code most} code points with no control character (U+0000 to U+001F, U+007F). */
+  private static boolean isName(@Nullable Object value, int most) {
+    if (!(value instanceof String)) return false;
+    String text = (String) value;
+    if (text.isEmpty() || text.length() > most * 2) return false;
+    for (int i = 0; i < text.length(); i++) {
+      char c = text.charAt(i);
+      if (c <= 0x1f || c == 0x7f) return false;
+    }
+    return Js.codePoints(text) <= most;
+  }
+
+  private static boolean hasCapital(String text) {
+    for (int i = 0; i < text.length(); i++) {
+      char c = text.charAt(i);
+      if (c >= 'A' && c <= 'Z') return true;
+    }
+    return false;
+  }
+
+  /**
+   * Reads a settings document from its canonical text: exactly the seven keys, the three limits inside their ranges,
+   * the quiet screens and words, and the web domains as plain hosts. The first part that is wrong is reported.
+   */
+  public static Read<SettingsDocument> readSettings(String text) {
+    Read<Map<String, @Nullable Object>> parsed = parse(text);
+    if (!parsed.isOk()) return Read.fail(parsed.getProblem());
+    Map<String, @Nullable Object> d = parsed.getDocument();
+    Problem unsupported = header(d, "inapp_settings");
+    if (unsupported != null) return Read.fail(unsupported);
+    if (!hasExactly(d, SETTINGS_KEYS)) return bad("");
+    if (!matches(ID, d.get("org"))) return bad("/org");
+    if (!"live".equals(d.get("mode")) && !"test".equals(d.get("mode"))) return bad("/mode");
+    if (!Js.isInteger(d.get("version"), 1, MAX_SIGNED_VERSION)) return bad("/version");
+    if (!Js.isInteger(d.get("not_after"), 0, MAX_TIME)) return bad("/not_after");
+    if (!Js.isObject(d.get("settings")) || !hasExactly(Js.object(d.get("settings")), SETTINGS_PARTS)) return bad("/settings");
+    Map<String, @Nullable Object> settings = Js.object(d.get("settings"));
+    if (!Js.isObject(settings.get("limits")) || !hasExactly(Js.object(settings.get("limits")), LIMIT_KEYS)) return bad("/settings/limits");
+    Map<String, @Nullable Object> limits = Js.object(settings.get("limits"));
+    if (!Js.isInteger(limits.get("per_day"), 1, MAX_PER_DAY)) return bad("/settings/limits/per_day");
+    if (!Js.isInteger(limits.get("per_week"), 1, MAX_PER_WEEK)) return bad("/settings/limits/per_week");
+    if (!Js.isInteger(limits.get("overlays_per_session"), 1, MAX_OVERLAYS_PER_SESSION)) return bad("/settings/limits/overlays_per_session");
+    if (!Js.isObject(settings.get("quiet")) || !hasExactly(Js.object(settings.get("quiet")), QUIET_KEYS)) return bad("/settings/quiet");
+    Map<String, @Nullable Object> quiet = Js.object(settings.get("quiet"));
+    if (!Js.isBoolean(quiet.get("defaults"))) return bad("/settings/quiet/defaults");
+    if (!Js.isArray(quiet.get("screens")) || Js.array(quiet.get("screens")).size() > MAX_QUIET_SCREENS) return bad("/settings/quiet/screens");
+    List<@Nullable Object> screens = Js.array(quiet.get("screens"));
+    for (int i = 0; i < screens.size(); i++) {
+      if (!isName(screens.get(i), MAX_QUIET_SCREEN_LENGTH)) return bad("/settings/quiet/screens/" + i);
+    }
+    if (!Js.isArray(quiet.get("words")) || Js.array(quiet.get("words")).size() > MAX_QUIET_WORDS) return bad("/settings/quiet/words");
+    List<@Nullable Object> words = Js.array(quiet.get("words"));
+    for (int i = 0; i < words.size(); i++) {
+      Object word = words.get(i);
+      if (!isName(word, MAX_QUIET_WORD_LENGTH) || hasCapital((String) word)) return bad("/settings/quiet/words/" + i);
+    }
+    Object domains = settings.get("web_domains");
+    if (domains != null) {
+      if (!Js.isArray(domains) || Js.array(domains).size() > MAX_WEB_DOMAINS) return bad("/settings/web_domains");
+      List<@Nullable Object> hosts = Js.array(domains);
+      for (int i = 0; i < hosts.size(); i++) {
+        Object host = hosts.get(i);
+        if (!(host instanceof String) || !Addresses.isHost((String) host)) return bad("/settings/web_domains/" + i);
+      }
+    }
+    return Read.ok(new SettingsDocument(d));
+  }
+
+  /** Reads a withdrawal notice from its canonical text. */
+  public static Read<WithdrawalNotice> readWithdrawal(String text) {
+    Read<Map<String, @Nullable Object>> parsed = parse(text);
+    if (!parsed.isOk()) return Read.fail(parsed.getProblem());
+    Map<String, @Nullable Object> d = parsed.getDocument();
+    Problem unsupported = header(d, "withdrawal");
+    if (unsupported != null) return Read.fail(unsupported);
+    if (!hasExactly(d, WITHDRAWAL_KEYS)) return bad("");
+    if (!matches(ID, d.get("org"))) return bad("/org");
+    if (!"live".equals(d.get("mode")) && !"test".equals(d.get("mode"))) return bad("/mode");
+    if (!matches(ID, d.get("message_id"))) return bad("/message_id");
+    if (!Js.isInteger(d.get("through_version"), 1, MAX_SIGNED_VERSION)) return bad("/through_version");
+    if (!Js.isInteger(d.get("issued_at"), 0, MAX_TIME)) return bad("/issued_at");
+    return Read.ok(new WithdrawalNotice(d));
+  }
+
+  /** The canonical text of a withdrawal notice: every version of the message up to {@code throughVersion} is withdrawn. */
+  public static String writeWithdrawal(String org, String mode, String messageId, long throughVersion, long issuedAt) {
+    Map<String, @Nullable Object> notice = new LinkedHashMap<>();
+    notice.put("v", 1L);
+    notice.put("type", "withdrawal");
+    notice.put("org", org);
+    notice.put("mode", mode);
+    notice.put("message_id", messageId);
+    notice.put("through_version", throughVersion);
+    notice.put("issued_at", issuedAt);
+    String text = CanonicalJson.write(notice);
+    if (!readWithdrawal(text).isOk()) throw new IllegalArgumentException("not a valid withdrawal notice");
     return text;
   }
 

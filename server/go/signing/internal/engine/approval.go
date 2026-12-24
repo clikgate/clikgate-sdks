@@ -448,6 +448,12 @@ func sendLinks(ctx context.Context, c *ApprovalContext, links *ApprovalLinks) (b
 			return false, nil
 		}
 		text := "An in-app message is waiting for your approval before it is signed: " + ChatText(name) + " (" + string(c.Request.Mode) + "), published in Clikgate by " + ChatText(who) + ". Review it: " + url
+		if c.Request.Purpose == PurposeWithdraw {
+			text = "Taking an in-app message away is waiting for your approval before it is signed: " + ChatText(name) + " (" + string(c.Request.Mode) + "), ended in Clikgate by " + ChatText(who) + ". Review it: " + url
+		}
+		if c.Request.Purpose == PurposeSettings {
+			text = "The delivery settings of your in-app messages (" + string(c.Request.Mode) + ") are waiting for your approval before they are signed. They were changed in Clikgate by " + ChatText(who) + ". Review them: " + url
+		}
 		body := encodeJSON(map[string]string{"text": text})
 		if !postJSON(ctx, c, hook, map[string]string{"Content-Type": "application/json"}, body) {
 			return failedToSend()
@@ -511,6 +517,118 @@ func publicKeysOf(keys []sigcore.SigningKey) []sigcore.PublicKey {
 		out[i] = key.PublicKey()
 	}
 	return out
+}
+
+// RenewsWhatWasSigned reports whether a request is a renewal of what this signer signed: for every document,
+// Renews holds a signed document that is the same but for its end, which hasn't passed, and a signature of it by
+// one of keys, the keys this request would be signed with. Only publish and settings requests renew. Anything
+// that doesn't hold is false, and the request then waits like any other.
+//
+//	renewal := RenewsWhatWasSigned(request, publicKeysOf(keys), now)
+func RenewsWhatWasSigned(request *Request, keys []sigcore.PublicKey, nowSeconds int64) bool {
+	renews := request.Renews
+	if renews == nil || (request.Purpose != PurposePublish && request.Purpose != PurposeSettings) {
+		return false
+	}
+	if len(renews.Documents) != len(request.Documents) || len(renews.Signatures) != len(request.Documents) {
+		return false
+	}
+	settings := request.Purpose == PurposeSettings
+	purpose := sigcore.PurposeInAppMessage
+	if settings {
+		purpose = sigcore.PurposeInAppSettings
+	}
+	for index, text := range request.Documents {
+		previous := renews.Documents[index]
+		// Both read as documents of the kind this request signs, so both are canonical; a preview has no end to renew
+		var end, endBefore int64
+		if settings {
+			now, problem := sigcore.ReadSettingsDocument(text)
+			before, problemBefore := sigcore.ReadSettingsDocument(previous)
+			if problem != nil || problemBefore != nil {
+				return false
+			}
+			end, endBefore = now.NotAfter, before.NotAfter
+		} else {
+			now, problem := sigcore.ReadMessageDocument(text, sigcore.DocumentRequest)
+			before, problemBefore := sigcore.ReadMessageDocument(previous, sigcore.DocumentSigned)
+			if problem != nil || problemBefore != nil {
+				return false
+			}
+			if now.PreviewDevice != nil || before.PreviewDevice != nil || now.NotAfter == nil || before.NotAfter == nil {
+				return false
+			}
+			end, endBefore = *now.NotAfter, *before.NotAfter
+		}
+		// A signature that has run out renews nothing, and a renewal ends later than what it renews
+		if endBefore <= nowSeconds || end <= endBefore {
+			return false
+		}
+		// The same bytes but for the end: nothing added, nothing left out, nothing changed
+		value, err := sigcore.ParseCanonicalString(previous)
+		if err != nil {
+			return false
+		}
+		object, ok := value.(map[string]any)
+		if !ok {
+			return false
+		}
+		withEnd := make(map[string]any, len(object)+1)
+		for key, item := range object {
+			withEnd[key] = item
+		}
+		withEnd["not_after"] = end
+		same, err := sigcore.Canonicalize(withEnd)
+		if err != nil || same != text {
+			return false
+		}
+		// Signed by a key this request would be signed with, for the purpose it would be signed for
+		signed := false
+		for _, signature := range renews.Signatures[index] {
+			for _, key := range keys {
+				if key.KeyID == signature.KID && sigcore.VerifyDocument(key, purpose, []byte(previous), signature) {
+					signed = true
+				}
+			}
+		}
+		if !signed {
+			return false
+		}
+	}
+	return true
+}
+
+// WithdrawsWhatWasSigned reports whether a withdrawal brings what shows that this signer signed the message it
+// takes away: one signed message document that is not a preview, for the notice's organisation, mode and message,
+// of a version not below the one the notice names, with a signature of it by one of keys, the keys this request
+// would be signed with. Its end plays no part: a message that ended long ago can still be taken away.
+//
+//	proven := WithdrawsWhatWasSigned(request, notice, publicKeysOf(keys))
+func WithdrawsWhatWasSigned(request *Request, notice *sigcore.WithdrawalNotice, keys []sigcore.PublicKey) bool {
+	withdraws := request.Withdraws
+	if request.Purpose != PurposeWithdraw || notice == nil || withdraws == nil || len(withdraws.Documents) != 1 || len(withdraws.Signatures) != 1 {
+		return false
+	}
+	text := withdraws.Documents[0]
+	d, problem := sigcore.ReadMessageDocument(text, sigcore.DocumentSigned)
+	if problem != nil {
+		return false
+	}
+	if d.PreviewDevice != nil || d.Org != notice.Org || d.Mode != notice.Mode || d.MessageID != notice.MessageID {
+		return false
+	}
+	// Only versions this signer signed: a notice never reaches past them, so a later version can always be published
+	if notice.ThroughVersion > d.Version {
+		return false
+	}
+	for _, signature := range withdraws.Signatures[0] {
+		for _, key := range keys {
+			if key.KeyID == signature.KID && sigcore.VerifyDocument(key, sigcore.PurposeInAppMessage, []byte(text), signature) {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // IsHeldAlready reports whether a state token of this signer says this request, with these documents, is already

@@ -339,14 +339,80 @@ final class ApprovalPage
         return '<table><tr><th>Image, the sizes that show this picture, and its checksum</th><th>Picture</th></tr>' . implode('', $rows) . '</table>';
     }
 
+    /** What a settings request would sign: the limits, the quiet screens and the web domains, for every app of the organisation. */
+    private function settingsSummary(SigningRequest $request, string $mode, string $who, string $approved): string
+    {
+        $html = '<table>' . self::row('What this is', 'The delivery settings of your in-app messages') . self::row('Changed in Clikgate by', self::escape($who)) . self::row('Approved in Clikgate by', self::escape($approved))
+            . '</table><p>The lines above are what Clikgate reports. Everything below is read from what would be signed.</p>';
+        $text = $request->documents[0] ?? '';
+        $read = 1 === \count($request->documents) ? Documents::readSettingsDocument($text) : null;
+        $d = null !== $read && $read['ok'] ? $read['document'] : null;
+        $settings = $d?->get('settings');
+        $limits = $settings instanceof JsonObject ? $settings->get('limits') : null;
+        $quiet = $settings instanceof JsonObject ? $settings->get('quiet') : null;
+        if (null === $d || $d->get('mode') !== $mode || !$settings instanceof JsonObject || !$limits instanceof JsonObject || !$quiet instanceof JsonObject) {
+            $this->complete = false;
+
+            return $html . "<p class=\"warn\">These settings can't be read, or aren't " . self::escape($mode) . ' settings. They would not be signed.</p>';
+        }
+        $list = static function (mixed $items): string {
+            $codes = array_map(static fn(mixed $item): string => self::code(self::text($item)), \is_array($items) ? $items : []);
+
+            return [] === $codes ? 'none' : implode(', ', $codes);
+        };
+        $domains = $settings->get('web_domains');
+        $html .= '<h2>The settings</h2><table>'
+            . self::row('Version', self::escape(self::text($d->get('version'))))
+            . self::row('Mode', self::escape(self::text($d->get('mode'))))
+            . self::row('Apply to', 'every app of the organisation')
+            . self::row('Until', self::escape(self::time($d->get('not_after'))))
+            . self::row('Messages a day, at most', self::escape(self::text($limits->get('per_day'))))
+            . self::row('Messages a week, at most', self::escape(self::text($limits->get('per_week'))))
+            . self::row('Pop-ups in one session, at most', self::escape(self::text($limits->get('overlays_per_session'))))
+            . self::row('Built-in quiet screens (sign-in, PIN, one-time code, password, payment)', false !== $quiet->get('defaults') ? 'on' : '<span class="warn">off</span>')
+            . self::row('More quiet screens', $list($quiet->get('screens')))
+            . self::row('More quiet words', $list($quiet->get('words')))
+            . self::row('Web pages may be on', null === $domains ? 'any domain your signing rules allow' : $list($domains))
+            . '</table>';
+        $cut = Bytes::codePointLength($text) > self::MAX_RAW_CHARACTERS;
+
+        return $html . '<details><summary>The exact text that would be signed' . ($cut ? ' (the first part)' : '') . '</summary><pre>' . self::escape($cut ? Bytes::firstCodePoints($text, self::MAX_RAW_CHARACTERS) : $text) . '</pre></details>';
+    }
+
+    /** What a withdrawal request would sign: which message is taken away, and up to which version. */
+    private function withdrawalSummary(SigningRequest $request, string $mode, string $name, string $who): string
+    {
+        $html = '<table>' . self::row('What this is', 'Taking an in-app message away, for good') . self::row('Message, as Clikgate names it', self::escape($name)) . self::row('Ended in Clikgate by', self::escape($who))
+            . '</table><p>The lines above are what Clikgate reports. Everything below is read from what would be signed.</p>';
+        $text = $request->documents[0] ?? '';
+        $read = 1 === \count($request->documents) ? Documents::readWithdrawalNotice($text) : null;
+        $d = null !== $read && $read['ok'] ? $read['document'] : null;
+        if (null === $d || $d->get('mode') !== $mode) {
+            $this->complete = false;
+
+            return $html . "<p class=\"warn\">This notice can't be read, or isn't a " . self::escape($mode) . ' notice. It would not be signed.</p>';
+        }
+        $html .= '<h2>The notice</h2><table>' . self::row('Message ID', self::code(self::text($d->get('message_id')))) . self::row('Takes away', self::escape('every version up to ' . self::text($d->get('through_version'))))
+            . self::row('Mode', self::escape(self::text($d->get('mode')))) . self::row('Written', self::escape(self::time($d->get('issued_at'))))
+            . "</table><p>Phones that receive this notice never show these versions again. It can't be undone; a later version can still be published.</p>";
+
+        return $html . '<details><summary>The exact text that would be signed</summary><pre>' . self::escape($text) . '</pre></details>';
+    }
+
     private function summary(SigningRequest $request, string $mode): string
     {
         $publisher = $request->publisher;
         $who = 'user' === $publisher['type'] ? ($publisher['email'] ?? '') . ' (' . ($publisher['role'] ?? '') . ')' : 'API key ' . ($publisher['api_key_prefix'] ?? '');
         $approver = $request->approver;
         $approved = null === $approver ? 'nobody' : ($approver['email'] ?? $approver['api_key_prefix'] ?? '') . ' (' . ($approver['role'] ?? '') . ')';
+        if ('settings' === $request->purpose) {
+            return $this->settingsSummary($request, $mode, $who, $approved);
+        }
         $messageName = $request->info->get('message_name');
         $name = \is_string($messageName) ? $messageName : $request->id;
+        if ('withdraw' === $request->purpose) {
+            return $this->withdrawalSummary($request, $mode, $name, $who);
+        }
         $html = '<table>' . self::row('Message, as Clikgate names it', self::escape($name)) . self::row('Published in Clikgate by', self::escape($who)) . self::row('Approved in Clikgate by', self::escape($approved))
             . '</table><p>The three lines above are what Clikgate reports. Everything below is read from what would be signed.</p>';
         foreach ($request->documents as $index => $text) {

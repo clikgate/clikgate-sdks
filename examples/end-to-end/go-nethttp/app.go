@@ -36,7 +36,7 @@ func NewApp(cfg Config) (*App, error) {
 	mux := http.NewServeMux()
 	registerWebhookRoutes(mux, cfg.WebhookSecret, NewProcessedEvents(), rewards)
 	registerAuthRoutes(mux, users, identity, client)
-	registerPaymentRoutes(mux, users, client)
+	registerPaymentRoutes(mux, users, client, NewPaidOrders())
 	registerReferralRoutes(mux, users, client, cfg.ReferralProgramID)
 
 	// The middleware reads the Clikgate-Installation header; clikgate.InstallationFromContext gives it to a handler.

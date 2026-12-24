@@ -291,6 +291,7 @@ await clikgate.payments.confirm({ provider: Provider.Paystack, reference: 'T_ref
 - Amounts are exact decimals, never floats: Paystack's `750000` kobo becomes `"7500"`.
 - The helpers return `null` (and send nothing) when the response has no reference or no known status.
   `buildFromPaystack(...)` and the other builders return the body without sending it.
+- **Always send the click ID:** put `cg_click_id` in the gateway's metadata when you start each payment, so the gateway's own confirmation names the click. A report from a website or an app then can't claim someone else's payment. The helpers read it for you; `clickId` (on `confirm` and as a helper option) passes one your server stored, and wins.
 - `customerId` (on `confirm` and as a helper option): your customer ID for the customer who paid, the same ID you send to `identifyUser`, so repeat payments from the same customer are recognised and their first payment is counted once. 1-128 characters; refused in private mode (`PrivateModeFieldRejectedError` before sending, `422` from the API).
 - Private mode allows every field these send.
 
@@ -386,7 +387,7 @@ const notice = await clikgate.signing.revoke('live');   // sent to Clikgate; not
 The notice names your organisation: the one you pass (`revoke('live', 'org_…')`), else `organization` of your settings, else the organisation of your API key as Clikgate reports it.
 
 - Set-up problems throw `ConfigurationError` from the constructor, never later: `signing_key_invalid`, `signing_key_wrong_slot`, `signing_key_not_listed`, `signing_rules_invalid`, `signing_approval_not_set_up`, `signing_request_key_invalid`, `signing_allowed_ips_invalid`. A key vault key that can't be used is `signing_vault_unavailable`, from `ready()` and in the log. A message never contains a key.
-- Rules catch harmful links, actions, requests for secrets and contact details. A misleading message that breaks no rule can still be signed: turn on `mode: approval` so a person on your team sees every message before your server signs it.
+- Rules catch harmful links, actions, requests for secrets and contact details. A misleading message that breaks no rule can still be signed: turn on `mode: approval` so a person on your team sees every message before your server signs it. A signature is good for a limited time, and Clikgate asks for a new one before it runs out: a renewal of what your server already signed, with nothing changed but its end date, is signed without asking a person again. Set `approval.renew_unchanged: false` in the signing settings to be asked for every renewal. When a message is ended, your server signs a notice that takes it away from phones only for a version it signed itself: the request must carry that signed message, and without it the answer is `withdrawal_not_proven`. At most `limits.withdrawals_per_hour` such notices are signed in an hour (60 when left out), and `approval.withdrawals: true` has a person see each one in approval mode.
 
 ## Messages your server sends
 
@@ -885,7 +886,7 @@ Every error extends `ClikgateError`, with `code`, `httpStatus`, `requestId` and 
 | `ConfigurationError` | thrown by the constructor |
 
 - **Retries:** network errors, timeouts and HTTP 429, 500, 502, 503 and 504 are retried up to `maxRetries` (default 3), with full-jitter backoff and `Retry-After`.
-- **No double counting:** each goal call sends a random `Idempotency-Key`, reused across its retries, and the API ignores a second event with the same goal and reference, so a retry or a resend never counts twice.
+- **No double counting:** each goal call sends a random `Idempotency-Key`, reused across its retries, and the API ignores a second event with the same goal and reference, so a retry or a resend never counts twice. A key of your own must be 1 to 255 visible ASCII characters (no spaces or line breaks), and a path ID can't be `.` or `..`: anything else is refused with `invalid_argument` before a request is sent.
 
 ## Options
 

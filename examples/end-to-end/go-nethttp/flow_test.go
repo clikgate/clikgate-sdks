@@ -109,6 +109,17 @@ func TestFlowAgainstAFakeClikgate(t *testing.T) {
 	got := []any{confirmation["provider"], confirmation["reference"], confirmation["amount"], confirmation["currency"], confirmation["goal"]}
 	equal(t, fmt.Sprint(got), fmt.Sprint([]any{"paystack", "T123456", "7500", "NGN", "order_paid"}))
 
+	// The same reference again from the same user is answered the same; from another user it is refused.
+	if status, _ := c.call("POST", "/payments/paystack/confirm", map[string]string{"reference": "T123456"}, accessToken); status != 200 {
+		t.Errorf("payment, again: %d", status)
+	}
+	_, other := c.call("POST", "/auth/sign-up", map[string]string{"email": "grace@example.com", "password": "another horse"}, "")
+	status, refused := c.call("POST", "/payments/paystack/confirm", map[string]string{"reference": "T123456"}, other["accessToken"].(string))
+	if status != 403 || refused["error"] != "not_your_payment" {
+		t.Errorf("another user's reference: %d %v", status, refused)
+	}
+	equal(t, fmt.Sprint(len(clikgateAPI.RequestsTo("/v1/payments/confirmations"))), "2")
+
 	// 6. Referral code: the same code on every call.
 	_, first := c.call("GET", "/me/referral", nil, accessToken)
 	_, second := c.call("GET", "/me/referral", nil, accessToken)

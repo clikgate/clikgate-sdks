@@ -89,6 +89,14 @@ class EndToEndFlowTest {
         .containsEntry("provider", "paystack").containsEntry("reference", "T123456")
         .containsEntry("amount", "7500").containsEntry("currency", "NGN").containsEntry("goal", "order_paid");
 
+    // The same reference again from the same user is answered the same; from another user it is refused.
+    assertThat(call("POST", "/payments/paystack/confirm", "{\"reference\":\"T123456\"}", accessToken).statusCode()).isEqualTo(200);
+    var other = json(call("POST", "/auth/sign-up", "{\"email\":\"grace@example.com\",\"password\":\"another horse\"}", null));
+    var refused = call("POST", "/payments/paystack/confirm", "{\"reference\":\"T123456\"}", (String) other.get("accessToken"));
+    assertThat(refused.statusCode()).isEqualTo(403);
+    assertThat(json(refused)).containsEntry("error", "not_your_payment");
+    assertThat(clikgateApi.requestsTo("/v1/payments/confirmations")).hasSize(2);
+
     // 6. Referral code: the same code on every call.
     Map<String, Object> first = json(call("GET", "/me/referral", null, accessToken));
     Map<String, Object> second = json(call("GET", "/me/referral", null, accessToken));

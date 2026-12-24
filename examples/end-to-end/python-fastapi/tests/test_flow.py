@@ -64,6 +64,16 @@ def test_full_flow(clikgate_api: FakeClikgate) -> None:
         assert (confirmation["provider"], confirmation["reference"], confirmation["amount"]) == ("paystack", "T123456", "7500")
         assert (confirmation["currency"], confirmation["goal"]) == ("NGN", "order_paid")
 
+        # The same reference again from the same user is answered the same; from another user it is refused.
+        assert client.post("/payments/paystack/confirm", json={"reference": "T123456"}, headers=auth).status_code == 200
+        other = client.post("/auth/sign-up", json={"email": "grace@example.com", "password": "another horse"}).json()
+        refused = client.post("/payments/paystack/confirm", json={"reference": "T123456"}, headers={"Authorization": f"Bearer {other['accessToken']}"})
+        assert (refused.status_code, refused.json()) == (403, {"error": "not_your_payment"})
+        assert len(clikgate_api.requests_to("/v1/payments/confirmations")) == 2
+
+        # A webhook body over 1 MiB is refused before the signature is looked at.
+        assert client.post("/webhooks/clikgate", content=b"x" * (1024 * 1024 + 1)).status_code == 413
+
         # 5. Referral code: the same code on every call.
         first = client.get("/me/referral", headers=auth).json()
         second = client.get("/me/referral", headers=auth).json()

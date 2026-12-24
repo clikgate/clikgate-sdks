@@ -150,3 +150,17 @@ test('a 3.1 `type: null` field (always null) becomes a nullable any-type in 3.0'
   assert.deepEqual(downconvert({ type: 'null', title: 'Previous Attributes' }), { title: 'Previous Attributes', nullable: true });
   assert.deepEqual(downconvert({ properties: { p: { type: 'null' } } }), { properties: { p: { nullable: true } } });
 });
+
+test('a first query parameter added after a method was published keeps the method arguments (x-cg-late-query)', () => {
+  const { spec } = filterSpec(JSON.parse(readFileSync(vendoredSpec(join(here, '..', 'openapi')).path, 'utf8')));
+  for (const [path, method] of [['/v1/in-app-messages/{message_id}/end', 'post'], ['/v1/in-app-messages/{message_id}', 'delete']]) {
+    const op = spec.paths[path][method];
+    const query = op.parameters.filter((p) => p.in === 'query');
+    assert.deepEqual(query.map((p) => p.name), ['confirm_used_in_flows']);
+    assert.equal(query[0]['x-cg-late'], true);
+    assert.equal(op['x-cg-late-query'], true);
+  }
+  // an operation that already took query parameters is not marked: its late ones are taken by name
+  assert.equal(spec.paths['/v1/flows/{flow_id}/export'].get['x-cg-late-query'], undefined);
+  assert.equal(spec.paths['/v1/in-app-messages'].get['x-cg-late-query'], undefined);
+});

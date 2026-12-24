@@ -271,6 +271,26 @@ func TestVectorsRules(t *testing.T) {
 			t.Errorf("mismatch in settings_in_code case %s", name)
 		}
 	}
+	for _, item := range items(t, file, "delivery_settings") {
+		name := str(item["name"])
+		fromFile, err := ParseRules([]byte(str(item["yaml"])))
+		if err != nil {
+			t.Errorf("delivery_settings case %s doesn't read from a file", name)
+			continue
+		}
+		inCode, _ := item["settings_in_code"].(map[string]any)
+		fromCode, err := LoadRules(inCode)
+		if err != nil {
+			t.Errorf("delivery_settings case %s doesn't read from code", name)
+			continue
+		}
+		for _, read := range []*Rules{fromFile, fromCode} {
+			delivery := map[string]any{"max_per_day": read.Delivery.MaxPerDay, "max_per_week": read.Delivery.MaxPerWeek, "max_overlays_per_session": read.Delivery.MaxOverlaysPerSession, "allow_quiet_defaults_off": read.Delivery.AllowQuietDefaultsOff}
+			if !same(t, delivery, item["delivery"]) {
+				t.Errorf("mismatch in delivery_settings case %s", name)
+			}
+		}
+	}
 	for _, item := range items(t, file, "invalid_settings_in_code") {
 		name := str(item["name"])
 		settings, _ := item["settings"].(map[string]any)
@@ -430,7 +450,16 @@ func TestVectorsRequests(t *testing.T) {
 					good := false
 					for _, key := range signer.PublicKeys() {
 						if key.KeyID == signature.KID {
-							good = sigcore.VerifyDocument(key, sigcore.PurposeInAppMessage, []byte(texts[index]), signature)
+							purpose := sigcore.PurposeInAppMessage
+							switch str(request["purpose"]) {
+							case PurposeSetupCheck:
+								purpose = sigcore.PurposeSetupCheck
+							case PurposeSettings:
+								purpose = sigcore.PurposeInAppSettings
+							case PurposeWithdraw:
+								purpose = sigcore.PurposeWithdrawal
+							}
+							good = sigcore.VerifyDocument(key, purpose, []byte(texts[index]), signature)
 						}
 					}
 					if !good {
@@ -581,7 +610,12 @@ func TestVectorsVerification(t *testing.T) {
 		for _, result := range VerifyManifest(manifest, trust, state, number(item["now"]), VerifyOptions{}) {
 			results = append(results, resultAs(result))
 		}
-		if !same(t, results, item["results"]) || !same(t, stateAs(state), item["state_after"]) {
+		// From the first manifest that carried signed settings, the state names the ones the app holds
+		after := stateAs(state)
+		if _, seen := state.Versions[SettingsName]; seen {
+			after["signed_settings"] = state.Settings
+		}
+		if !same(t, results, item["results"]) || !same(t, after, item["state_after"]) {
 			t.Errorf("mismatch in manifest %s", name)
 		}
 	}

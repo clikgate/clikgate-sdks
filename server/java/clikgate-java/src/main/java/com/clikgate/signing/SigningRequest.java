@@ -88,6 +88,59 @@ public final class SigningRequest {
   final Map<String, @Nullable Object> info;
   final List<String> approvals;
   final @Nullable String signerState;
+  /** For a renewal: what it renews. Null when the request brought none, or one that doesn't read. */
+  final @Nullable Renews renews;
+
+  /**
+   * For a withdrawal: the message it takes away, as it was signed, and its signatures (one document). Null when the
+   * request brought none, or one that doesn't read.
+   */
+  final @Nullable Renews withdraws;
+
+  /** The most signatures of one renewed document a signer looks at. */
+  static final int MAX_RENEWED_SIGNATURES = 8;
+
+  /**
+   * What a renewal brings with it: the documents it renews, as they were signed, and their signatures.
+   * {@code documents.get(i)} is what the request's document {@code i} renews; {@code signatures.get(i)} are
+   * signatures of it.
+   */
+  static final class Renews {
+    final List<String> documents;
+    final List<List<DocumentSignature>> signatures;
+
+    Renews(List<String> documents, List<List<DocumentSignature>> signatures) {
+      this.documents = Collections.unmodifiableList(documents);
+      this.signatures = Collections.unmodifiableList(signatures);
+    }
+  }
+
+  /**
+   * Reads {@code renews} of a request with {@code count} documents. Anything but the shape it must have is null:
+   * what a renewal brings is never a reason to refuse it, and a request without it is an ordinary one.
+   */
+  static @Nullable Renews readRenews(@Nullable Object value, int count) {
+    if (!Js.isObject(value)) return null;
+    Object documents = Js.object(value).get("documents");
+    Object signatures = Js.object(value).get("signatures");
+    if (!Js.isArray(documents) || !Js.isArray(signatures) || Js.array(documents).size() != count || Js.array(signatures).size() != count) return null;
+    List<String> texts = new ArrayList<>();
+    List<List<DocumentSignature>> lists = new ArrayList<>();
+    for (int index = 0; index < count; index++) {
+      Object text = Js.array(documents).get(index);
+      Object list = Js.array(signatures).get(index);
+      if (!(text instanceof String) || !Js.isArray(list) || Js.array(list).isEmpty() || Js.array(list).size() > MAX_RENEWED_SIGNATURES) return null;
+      List<DocumentSignature> read = new ArrayList<>();
+      for (Object item : Js.array(list)) {
+        DocumentSignature signature = DocumentSignature.from(item);
+        if (signature == null) return null;
+        read.add(signature);
+      }
+      texts.add((String) text);
+      lists.add(Collections.unmodifiableList(read));
+    }
+    return new Renews(texts, lists);
+  }
 
   private SigningRequest(
       String id,
@@ -101,7 +154,9 @@ public final class SigningRequest {
       List<String> documents,
       Map<String, @Nullable Object> info,
       List<String> approvals,
-      @Nullable String signerState) {
+      @Nullable String signerState,
+      @Nullable Renews renews,
+      @Nullable Renews withdraws) {
     this.id = id;
     this.purpose = purpose;
     this.organizationId = organizationId;
@@ -114,13 +169,15 @@ public final class SigningRequest {
     this.info = info;
     this.approvals = Collections.unmodifiableList(approvals);
     this.signerState = signerState;
+    this.renews = renews;
+    this.withdraws = withdraws;
   }
 
   public String getId() {
     return id;
   }
 
-  /** {@code publish}, {@code preview} or {@code setup_check}. */
+  /** {@code publish}, {@code preview}, {@code setup_check}, {@code settings} or {@code withdraw}. */
   public String getPurpose() {
     return purpose;
   }
@@ -262,7 +319,7 @@ public final class SigningRequest {
       return Js.isInteger(protocol) && Js.number(protocol) > PROTOCOL ? new Read(null, id, Reason.unsupportedProtocol()) : invalid;
     }
     Object purpose = v.get("purpose");
-    if (!"publish".equals(purpose) && !"preview".equals(purpose) && !"setup_check".equals(purpose)) return invalid;
+    if (!"publish".equals(purpose) && !"preview".equals(purpose) && !"setup_check".equals(purpose) && !"settings".equals(purpose) && !"withdraw".equals(purpose)) return invalid;
     Object organization = v.get("organization_id");
     if (!(organization instanceof String) || !ID.matcher((String) organization).matches()) return invalid;
     Object mode = v.get("mode");
@@ -299,7 +356,7 @@ public final class SigningRequest {
     Map<String, @Nullable Object> info = Js.isObject(v.get("info")) ? Js.object(v.get("info")) : new LinkedHashMap<String, @Nullable Object>();
     return new Read(
         new SigningRequest(
-            id, (String) purpose, (String) organization, (String) mode, Js.whole(created), Js.whole(expires), publisher, approver, texts, info, tokens, (String) state),
+            id, (String) purpose, (String) organization, (String) mode, Js.whole(created), Js.whole(expires), publisher, approver, texts, info, tokens, (String) state, readRenews(v.get("renews"), texts.size()), "withdraw".equals(purpose) ? readRenews(v.get("withdraws"), 1) : null),
         id,
         null);
   }

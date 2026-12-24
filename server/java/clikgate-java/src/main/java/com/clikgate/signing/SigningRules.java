@@ -42,6 +42,10 @@ public final class SigningRules {
   final boolean approvalTestMessages;
   /** Whether a preview in a Live app waits for approval like a Live message. */
   final boolean approvalLivePreviews;
+  /** Whether a renewal of what this signer signed, with nothing changed but its end, is signed without a second approval. */
+  final boolean approvalRenewUnchanged;
+  /** Whether taking a message away waits for a person like publishing one. */
+  final boolean approvalWithdrawals;
   final int approvalTimeoutHours;
   final @Nullable String webhookUrl;
   final @Nullable String webhookSecretEnv;
@@ -55,10 +59,20 @@ public final class SigningRules {
   /** The most links one process sends in an hour. */
   final int linksMaxPerHour;
   final int requestsPerHour;
+  /** How many withdrawal notices a signer signs in an hour when the settings don't say. 0 in the settings: no limit. */
+  static final int DEFAULT_WITHDRAWALS_PER_HOUR = 60;
+  /** How many withdrawal notices are signed in an hour; 0: no limit. */
+  final int withdrawalsPerHour;
   /** The longest time a message is signed for at once, in days. */
   final int maxDays;
   /** How long before it starts a message may be signed, in days. */
   final int maxStartDays;
+  /** The most messages a day the signed delivery settings may allow. */
+  final int maxPerDay;
+  final int maxPerWeek;
+  final int maxOverlaysPerSession;
+  /** Whether signed settings may turn the built-in quiet words off. */
+  final boolean allowQuietDefaultsOff;
   final @Nullable Map<SigningKeyRole, List<String>> keys;
   final List<SigningPublicKey> publicKeys;
   final String source;
@@ -574,7 +588,7 @@ public final class SigningRules {
 
   private SigningRules(Node root, String source) {
     TextData data = TextData.get();
-    Reader top = Reader.map(root, "", Arrays.asList("version", "mode", "organization", "web", "app", "custom_actions", "text", "languages", "publishers", "approval", "limits", "keys", "public_keys"));
+    Reader top = Reader.map(root, "", Arrays.asList("version", "mode", "organization", "web", "app", "custom_actions", "text", "languages", "publishers", "approval", "limits", "delivery", "keys", "public_keys"));
     Found version = top.text("version");
     if (version != null && !version.value.equals("1")) throw new RulesException("\"version\" must be 1; a newer file needs a newer Clikgate SDK", version.line);
     this.mode = top.oneOf("mode", Arrays.asList("rules", "approval", "automatic"), "rules");
@@ -761,7 +775,7 @@ public final class SigningRules {
                   return value;
                 });
 
-    Reader approval = top.group("approval", Arrays.asList("test_messages", "live_previews", "timeout_hours", "webhook", "links"));
+    Reader approval = top.group("approval", Arrays.asList("test_messages", "live_previews", "renew_unchanged", "withdrawals", "timeout_hours", "webhook", "links"));
     Reader webhookGroup = approval == null ? null : approval.group("webhook", Arrays.asList("url", "secret_env"));
     Reader linksGroup = approval == null ? null : approval.group("links", Arrays.asList("base_url", "slack_webhook_env", "notify_webhook", "notify_secret_env", "image_hosts", "max_per_hour"));
     String hookUrl = null;
@@ -803,7 +817,8 @@ public final class SigningRules {
     this.linksImageHosts = imageHosts;
     this.linksMaxPerHour = maxPerHour;
 
-    Reader limits = top.group("limits", Arrays.asList("requests_per_hour", "max_days", "max_start_days"));
+    Reader limits = top.group("limits", Arrays.asList("requests_per_hour", "withdrawals_per_hour", "max_days", "max_start_days"));
+    Reader delivery = top.group("delivery", Arrays.asList("max_per_day", "max_per_week", "max_overlays_per_session", "allow_quiet_defaults_off"));
 
     Reader keysGroup = top.group("keys", Arrays.asList("live", "backup", "test"));
     Each<String> reference =
@@ -843,10 +858,17 @@ public final class SigningRules {
     this.contacts = TextRules.contactAllowances(contactList, domainTexts);
     this.approvalTestMessages = approval != null && approval.flag("test_messages", false);
     this.approvalLivePreviews = approval == null || approval.flag("live_previews", true);
+    this.approvalRenewUnchanged = approval == null || approval.flag("renew_unchanged", true);
+    this.approvalWithdrawals = approval != null && approval.flag("withdrawals", false);
     this.approvalTimeoutHours = approval == null ? 72 : approval.whole("timeout_hours", 1, 720, 72);
     this.requestsPerHour = limits == null ? 0 : limits.whole("requests_per_hour", 0, 1_000_000, 0);
+    this.withdrawalsPerHour = limits == null ? DEFAULT_WITHDRAWALS_PER_HOUR : limits.whole("withdrawals_per_hour", 0, 1_000_000, DEFAULT_WITHDRAWALS_PER_HOUR);
     this.maxDays = limits == null ? 90 : limits.whole("max_days", 1, 90, 90);
     this.maxStartDays = limits == null ? 30 : limits.whole("max_start_days", 0, 365, 30);
+    this.maxPerDay = delivery == null ? Documents.MAX_PER_DAY : delivery.whole("max_per_day", 1, Documents.MAX_PER_DAY, Documents.MAX_PER_DAY);
+    this.maxPerWeek = delivery == null ? Documents.MAX_PER_WEEK : delivery.whole("max_per_week", 1, Documents.MAX_PER_WEEK, Documents.MAX_PER_WEEK);
+    this.maxOverlaysPerSession = delivery == null ? Documents.MAX_OVERLAYS_PER_SESSION : delivery.whole("max_overlays_per_session", 1, Documents.MAX_OVERLAYS_PER_SESSION, Documents.MAX_OVERLAYS_PER_SESSION);
+    this.allowQuietDefaultsOff = delivery != null && delivery.flag("allow_quiet_defaults_off", false);
     this.source = source;
 
     Map<String, @Nullable Object> s = new LinkedHashMap<>();
@@ -986,6 +1008,26 @@ public final class SigningRules {
   }
 
   /** {@code built-in}, or {@code sha256:<hex>} of the settings as they were given. */
+  /** {@code delivery.max_per_day}: the most messages a day the signed delivery settings may allow. */
+  public int getMaxPerDay() {
+    return maxPerDay;
+  }
+
+  /** {@code delivery.max_per_week}. */
+  public int getMaxPerWeek() {
+    return maxPerWeek;
+  }
+
+  /** {@code delivery.max_overlays_per_session}. */
+  public int getMaxOverlaysPerSession() {
+    return maxOverlaysPerSession;
+  }
+
+  /** {@code delivery.allow_quiet_defaults_off}: whether signed settings may turn the built-in quiet words off. */
+  public boolean isAllowQuietDefaultsOff() {
+    return allowQuietDefaultsOff;
+  }
+
   public String getSource() {
     return source;
   }

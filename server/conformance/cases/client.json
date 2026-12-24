@@ -436,6 +436,290 @@
       "now_ms": 1793016000000
     },
     {
+      "id": "client.idempotency_key.refused",
+      "description": "An idempotency_key that is not 1 to 255 visible ASCII characters (a space, a line break, a control character, a non-ASCII letter, too long) is refused locally with invalid_argument; nothing is sent",
+      "steps": [
+        {
+          "call": "links.create",
+          "args": {
+            "params": {
+              "destination_url": "https://example.com/spring"
+            },
+            "idempotency_key": "two words"
+          },
+          "expect": {
+            "error": {
+              "class": "InvalidRequestError",
+              "code": "invalid_argument",
+              "param": "idempotency_key",
+              "http_status": null
+            }
+          }
+        },
+        {
+          "call": "links.create",
+          "args": {
+            "params": {
+              "destination_url": "https://example.com/spring"
+            },
+            "idempotency_key": "line\r\nbreak"
+          },
+          "expect": {
+            "error": {
+              "class": "InvalidRequestError",
+              "code": "invalid_argument",
+              "param": "idempotency_key",
+              "http_status": null
+            }
+          }
+        },
+        {
+          "call": "links.create",
+          "args": {
+            "params": {
+              "destination_url": "https://example.com/spring"
+            },
+            "idempotency_key": "new\nline"
+          },
+          "expect": {
+            "error": {
+              "class": "InvalidRequestError",
+              "code": "invalid_argument",
+              "param": "idempotency_key",
+              "http_status": null
+            }
+          }
+        },
+        {
+          "call": "links.create",
+          "args": {
+            "params": {
+              "destination_url": "https://example.com/spring"
+            },
+            "idempotency_key": "tab\there"
+          },
+          "expect": {
+            "error": {
+              "class": "InvalidRequestError",
+              "code": "invalid_argument",
+              "param": "idempotency_key",
+              "http_status": null
+            }
+          }
+        },
+        {
+          "call": "links.create",
+          "args": {
+            "params": {
+              "destination_url": "https://example.com/spring"
+            },
+            "idempotency_key": "nul\u0000"
+          },
+          "expect": {
+            "error": {
+              "class": "InvalidRequestError",
+              "code": "invalid_argument",
+              "param": "idempotency_key",
+              "http_status": null
+            }
+          }
+        },
+        {
+          "call": "links.create",
+          "args": {
+            "params": {
+              "destination_url": "https://example.com/spring"
+            },
+            "idempotency_key": "del"
+          },
+          "expect": {
+            "error": {
+              "class": "InvalidRequestError",
+              "code": "invalid_argument",
+              "param": "idempotency_key",
+              "http_status": null
+            }
+          }
+        },
+        {
+          "call": "links.create",
+          "args": {
+            "params": {
+              "destination_url": "https://example.com/spring"
+            },
+            "idempotency_key": "café"
+          },
+          "expect": {
+            "error": {
+              "class": "InvalidRequestError",
+              "code": "invalid_argument",
+              "param": "idempotency_key",
+              "http_status": null
+            }
+          }
+        },
+        {
+          "call": "links.create",
+          "args": {
+            "params": {
+              "destination_url": "https://example.com/spring"
+            },
+            "idempotency_key": "kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk"
+          },
+          "expect": {
+            "error": {
+              "class": "InvalidRequestError",
+              "code": "invalid_argument",
+              "param": "idempotency_key",
+              "http_status": null
+            }
+          }
+        }
+      ],
+      "expect": {
+        "requests": []
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "client.idempotency_key.longest",
+      "description": "An idempotency_key of 255 visible ASCII characters is sent as given",
+      "responses": [
+        {
+          "status": 201,
+          "json": {
+            "object": "link",
+            "id": "lnk_01JCK8Z9V7Q4M2N6P8R0S2T4AA",
+            "short_url": "https://dev.ciz.to/spring",
+            "domain": "dev.ciz.to",
+            "slug": "spring",
+            "status": "active",
+            "destination_url": "https://example.com/spring",
+            "fallback_url": null,
+            "title": "Spring sale",
+            "og_title": null,
+            "og_image_url": null,
+            "tags": [],
+            "metadata": {},
+            "warnings": [],
+            "created_at": "2026-10-26T11:00:00Z",
+            "updated_at": "2026-10-26T11:00:00Z",
+            "livemode": false
+          },
+          "headers": {
+            "x-request-id": "req_ok"
+          }
+        }
+      ],
+      "steps": [
+        {
+          "call": "links.create",
+          "args": {
+            "params": {
+              "destination_url": "https://example.com/spring"
+            },
+            "idempotency_key": "!~!~!~!~!~!~!~!~!~!~!~!~!~!~!~!~!~!~!~!~!~!~!~!~!~!~!~!~!~!~!~!~!~!~!~!~!~!~!~!~!~!~!~!~!~!~!~!~!~!~!~!~!~!~!~!~!~!~!~!~!~!~!~!~!~!~!~!~!~!~!~!~!~!~!~!~!~!~!~!~!~!~!~!~!~!~!~!~!~!~!~!~!~!~!~!~!~!~!~!~!~!~!~!~!~!~!~!~!~!~!~!~!~!~!~!~!~!~!~!~!~!~!~!~!~!~!~k"
+          }
+        }
+      ],
+      "expect": {
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/v1/links",
+            "headers": {
+              "idempotency-key": "!~!~!~!~!~!~!~!~!~!~!~!~!~!~!~!~!~!~!~!~!~!~!~!~!~!~!~!~!~!~!~!~!~!~!~!~!~!~!~!~!~!~!~!~!~!~!~!~!~!~!~!~!~!~!~!~!~!~!~!~!~!~!~!~!~!~!~!~!~!~!~!~!~!~!~!~!~!~!~!~!~!~!~!~!~!~!~!~!~!~!~!~!~!~!~!~!~!~!~!~!~!~!~!~!~!~!~!~!~!~!~!~!~!~!~!~!~!~!~!~!~!~!~!~!~!~!~k"
+            }
+          }
+        ]
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "client.dot_id",
+      "description": "An id of \".\" or \"..\" would change the path, so it is refused locally with invalid_argument; nothing is sent",
+      "steps": [
+        {
+          "call": "links.get",
+          "args": {
+            "id": "."
+          },
+          "expect": {
+            "error": {
+              "class": "InvalidRequestError",
+              "code": "invalid_argument",
+              "http_status": null
+            }
+          }
+        },
+        {
+          "call": "links.get",
+          "args": {
+            "id": ".."
+          },
+          "expect": {
+            "error": {
+              "class": "InvalidRequestError",
+              "code": "invalid_argument",
+              "http_status": null
+            }
+          }
+        }
+      ],
+      "expect": {
+        "requests": []
+      },
+      "now_ms": 1793016000000
+    },
+    {
+      "id": "client.dots_in_id",
+      "description": "An id that only contains dots among other characters is sent as given",
+      "responses": [
+        {
+          "status": 200,
+          "json": {
+            "object": "link",
+            "id": "lnk_01JCK8Z9V7Q4M2N6P8R0S2T4AA",
+            "short_url": "https://dev.ciz.to/spring",
+            "domain": "dev.ciz.to",
+            "slug": "spring",
+            "status": "active",
+            "destination_url": "https://example.com/spring",
+            "fallback_url": null,
+            "title": "Spring sale",
+            "og_title": null,
+            "og_image_url": null,
+            "tags": [],
+            "metadata": {},
+            "warnings": [],
+            "created_at": "2026-10-26T11:00:00Z",
+            "updated_at": "2026-10-26T11:00:00Z",
+            "livemode": false
+          },
+          "headers": {
+            "x-request-id": "req_ok"
+          }
+        }
+      ],
+      "steps": [
+        {
+          "call": "links.get",
+          "args": {
+            "id": "..."
+          }
+        }
+      ],
+      "expect": {
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/v1/links/..."
+          }
+        ]
+      },
+      "now_ms": 1793016000000
+    },
+    {
       "id": "client.empty_id",
       "description": "An empty id is refused locally with invalid_argument",
       "steps": [

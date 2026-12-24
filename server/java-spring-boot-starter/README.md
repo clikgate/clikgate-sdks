@@ -144,7 +144,7 @@ clikgate.knownCustomers().importCustomers(Collections.singletonList(KnownCustome
 
 ## Message signing (in-app messages)
 
-Your own server signs every in-app message before it can be published, and your app shows only messages that carry a signature from your keys. Only messages your own server signed can appear in your app; turn on approval in the settings file so a person on your team sees every message before your server signs it.
+Your own server signs every in-app message before it can be published, and your app shows only messages that carry a signature from your keys. Only messages your own server signed can appear in your app; turn on approval in the settings file so a person on your team sees every message before your server signs it. A signature is good for a limited time, and Clikgate asks for a new one before it runs out: a renewal of what your server already signed, with nothing changed but its end date, is signed without asking a person again. Set `approval.renew_unchanged: false` in the signing settings to be asked for every renewal. When a message is ended, your server signs a notice that takes it away from phones only for a version it signed itself: the request must carry that signed message, and without it the answer is `withdrawal_not_proven`. At most `limits.withdrawals_per_hour` such notices are signed in an hour (60 when left out), and `approval.withdrawals: true` has a person see each one in approval mode.
 
 With the three keys from Settings › In-app messages › Signing in the environment, the `Clikgate` bean signs by itself over an outgoing connection with its API key: no controller, no open port. With several instances running, each request is signed once.
 

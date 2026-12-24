@@ -8,7 +8,8 @@ import org.jspecify.annotations.Nullable;
  *
  * <pre>clikgate-signature-v1 LF purpose LF key ID LF SHA-256 of the document (64 lowercase hex) LF</pre>
  *
- * <p>Purposes: {@code inapp-message}, {@code revocation}, {@code approval}, {@code setup-check}. A signature made for
+ * <p>Purposes: {@code inapp-message}, {@code revocation}, {@code approval}, {@code setup-check},
+ * {@code inapp-settings}, {@code withdrawal}. A signature made for
  * one purpose never verifies for another.
  */
 public final class Signatures {

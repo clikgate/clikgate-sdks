@@ -1,5 +1,5 @@
 {
-  "description": "The settings file and the checks before signing (SPEC.md, \"The settings file\", \"Checks before signing\"). settings: reading `yaml` gives `settings` (the lists as read; word lists are in text.json). invalid_settings: reading `yaml` fails on `error.line` with `error.message` (line 0: no single line is at fault); one case holds a secret key text, stored in pieces (`yaml_parts`, join them). invalid_settings_bytes: a file is read as bytes; bytes that are not UTF-8 stop the load on `error_line` (null: the file reads). settings_in_code: the same settings given as an object read as `read`; a null or missing value is a setting that was not given, and `digest` is \"sha256:\" and the SHA-256 of the canonical JSON of what was given. invalid_settings_in_code: objects that do not read. redacted_messages: what a configuration error says once anything that could be a key is taken out of it (join `message_parts`): a text starting cgsk_ or cgrk_ becomes that prefix and \"\u2026\", a run of 40 or more of a to z and 2 to 7 is cut after 4, and an unbroken run of more than 60 characters is cut after 12. defaults: the built-in rules. checks: checking the message `document` with `settings` (null: the built-in rules), with the Clikgate link domains `link_domains` named by the request, and `enforce` (false in automatic mode: structure and sizes only) gives exactly `reasons`, in this order.",
+  "description": "The settings file and the checks before signing (SPEC.md, \"The settings file\", \"Checks before signing\"). settings: reading `yaml` gives `settings` (the lists as read; word lists are in text.json). invalid_settings: reading `yaml` fails on `error.line` with `error.message` (line 0: no single line is at fault); one case holds a secret key text, stored in pieces (`yaml_parts`, join them). invalid_settings_bytes: a file is read as bytes; bytes that are not UTF-8 stop the load on `error_line` (null: the file reads). settings_in_code: the same settings given as an object read as `read`; a null or missing value is a setting that was not given, and `digest` is \"sha256:\" and the SHA-256 of the canonical JSON of what was given. invalid_settings_in_code: objects that do not read. redacted_messages: what a configuration error says once anything that could be a key is taken out of it (join `message_parts`): a text starting cgsk_ or cgrk_ becomes that prefix and \"\u2026\", a run of 40 or more of a to z and 2 to 7 is cut after 4, and an unbroken run of more than 60 characters is cut after 12. defaults: the built-in rules. delivery_settings: the ceilings of the signed delivery settings (\"delivery\"), which reading `yaml`, or the object `settings_in_code` (null: nothing given), gives as `delivery`. checks: checking the message `document` with `settings` (null: the built-in rules), with the Clikgate link domains `link_domains` named by the request, and `enforce` (false in automatic mode: structure and sizes only) gives exactly `reasons`, in this order.",
   "settings": [
     {
       "name": "empty_file",
@@ -2178,6 +2178,54 @@
       }
     },
     {
+      "name": "delivery_per_day_over_fifty",
+      "yaml": "mode: rules\ndelivery:\n  max_per_day: 51\n",
+      "error": {
+        "line": 3,
+        "message": "signing settings, line 3: \"delivery.max_per_day\" must be a whole number from 1 to 50"
+      }
+    },
+    {
+      "name": "delivery_per_day_zero",
+      "yaml": "mode: rules\ndelivery:\n  max_per_day: 0\n",
+      "error": {
+        "line": 3,
+        "message": "signing settings, line 3: \"delivery.max_per_day\" must be a whole number from 1 to 50"
+      }
+    },
+    {
+      "name": "delivery_per_week_over_two_hundred",
+      "yaml": "mode: rules\ndelivery:\n  max_per_week: 201\n",
+      "error": {
+        "line": 3,
+        "message": "signing settings, line 3: \"delivery.max_per_week\" must be a whole number from 1 to 200"
+      }
+    },
+    {
+      "name": "delivery_overlays_per_session_over_five",
+      "yaml": "mode: rules\ndelivery:\n  max_overlays_per_session: 6\n",
+      "error": {
+        "line": 3,
+        "message": "signing settings, line 3: \"delivery.max_overlays_per_session\" must be a whole number from 1 to 5"
+      }
+    },
+    {
+      "name": "delivery_quiet_defaults_off_not_true_or_false",
+      "yaml": "mode: rules\ndelivery:\n  allow_quiet_defaults_off: yes\n",
+      "error": {
+        "line": 3,
+        "message": "signing settings, line 3: \"delivery.allow_quiet_defaults_off\" must be true or false"
+      }
+    },
+    {
+      "name": "delivery_unknown_setting",
+      "yaml": "mode: rules\ndelivery:\n  max_per_month: 100\n",
+      "error": {
+        "line": 3,
+        "message": "signing settings, line 3: unknown setting \"delivery.max_per_month\""
+      }
+    },
+    {
       "name": "a_vault_reference_with_a_no_break_space",
       "yaml": "keys:\n  live: \"gcp-kms://projects/payease/locations/global/keyRings/clikgate/cryptoKeys/live\u00a0\"\n",
       "error": {
@@ -2819,6 +2867,147 @@
     "keys": null,
     "public_keys": []
   },
+  "delivery_settings": [
+    {
+      "name": "not_given",
+      "yaml": "",
+      "settings_in_code": null,
+      "delivery": {
+        "max_per_day": 50,
+        "max_per_week": 200,
+        "max_overlays_per_session": 5,
+        "allow_quiet_defaults_off": false
+      }
+    },
+    {
+      "name": "another_setting_only",
+      "yaml": "limits:\n  max_days: 30\n",
+      "settings_in_code": {
+        "limits": {
+          "max_days": 30
+        }
+      },
+      "delivery": {
+        "max_per_day": 50,
+        "max_per_week": 200,
+        "max_overlays_per_session": 5,
+        "allow_quiet_defaults_off": false
+      }
+    },
+    {
+      "name": "everything",
+      "yaml": "delivery:\n  max_per_day: 2\n  max_per_week: 5\n  max_overlays_per_session: 1\n  allow_quiet_defaults_off: true\n",
+      "settings_in_code": {
+        "delivery": {
+          "max_per_day": 2,
+          "max_per_week": 5,
+          "max_overlays_per_session": 1,
+          "allow_quiet_defaults_off": true
+        }
+      },
+      "delivery": {
+        "max_per_day": 2,
+        "max_per_week": 5,
+        "max_overlays_per_session": 1,
+        "allow_quiet_defaults_off": true
+      }
+    },
+    {
+      "name": "the_largest_numbers",
+      "yaml": "delivery:\n  max_per_day: 50\n  max_per_week: 200\n  max_overlays_per_session: 5\n",
+      "settings_in_code": {
+        "delivery": {
+          "max_per_day": 50,
+          "max_per_week": 200,
+          "max_overlays_per_session": 5
+        }
+      },
+      "delivery": {
+        "max_per_day": 50,
+        "max_per_week": 200,
+        "max_overlays_per_session": 5,
+        "allow_quiet_defaults_off": false
+      }
+    },
+    {
+      "name": "the_smallest_numbers",
+      "yaml": "delivery:\n  max_per_day: 1\n  max_per_week: 1\n  max_overlays_per_session: 1\n",
+      "settings_in_code": {
+        "delivery": {
+          "max_per_day": 1,
+          "max_per_week": 1,
+          "max_overlays_per_session": 1
+        }
+      },
+      "delivery": {
+        "max_per_day": 1,
+        "max_per_week": 1,
+        "max_overlays_per_session": 1,
+        "allow_quiet_defaults_off": false
+      }
+    },
+    {
+      "name": "one_number_only",
+      "yaml": "delivery:\n  max_per_week: 7\n",
+      "settings_in_code": {
+        "delivery": {
+          "max_per_week": 7
+        }
+      },
+      "delivery": {
+        "max_per_day": 50,
+        "max_per_week": 7,
+        "max_overlays_per_session": 5,
+        "allow_quiet_defaults_off": false
+      }
+    },
+    {
+      "name": "quiet_defaults_may_be_turned_off",
+      "yaml": "delivery:\n  allow_quiet_defaults_off: true\n",
+      "settings_in_code": {
+        "delivery": {
+          "allow_quiet_defaults_off": true
+        }
+      },
+      "delivery": {
+        "max_per_day": 50,
+        "max_per_week": 200,
+        "max_overlays_per_session": 5,
+        "allow_quiet_defaults_off": true
+      }
+    },
+    {
+      "name": "quiet_defaults_stay_on",
+      "yaml": "delivery:\n  allow_quiet_defaults_off: false\n",
+      "settings_in_code": {
+        "delivery": {
+          "allow_quiet_defaults_off": false
+        }
+      },
+      "delivery": {
+        "max_per_day": 50,
+        "max_per_week": 200,
+        "max_overlays_per_session": 5,
+        "allow_quiet_defaults_off": false
+      }
+    },
+    {
+      "name": "in_automatic_mode",
+      "yaml": "mode: automatic\ndelivery:\n  max_per_day: 3\n",
+      "settings_in_code": {
+        "mode": "automatic",
+        "delivery": {
+          "max_per_day": 3
+        }
+      },
+      "delivery": {
+        "max_per_day": 3,
+        "max_per_week": 200,
+        "max_overlays_per_session": 5,
+        "allow_quiet_defaults_off": false
+      }
+    }
+  ],
   "checks": [
     {
       "name": "defaults.app_page",

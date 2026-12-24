@@ -16,7 +16,8 @@ from typing import Any, Callable, Dict, List, Mapping, Optional, Sequence, Tuple
 
 from . import reasons
 from ._util import Secret, ascii_lower, refuse_copy, utf8
-from .approval import ApprovalContext, approval_step, is_held_already
+from .address import domain_allowed
+from .approval import ApprovalContext, approval_step, is_held_already, renews_what_was_signed, withdraws_what_was_signed
 from .data import TABLE_VERSION, UNICODE_VERSION
 from .document import (
     CLOCK_SECONDS,
@@ -25,7 +26,9 @@ from .document import (
     documents_digest,
     preview_with_end,
     read_message_document,
+    read_settings_document,
     read_setup_check,
+    read_withdrawal_notice,
     write_revocation_notice,
 )
 from .http import Fetch
@@ -174,6 +177,7 @@ class Signer:
         "_notified",
         "_options",
         "_recent",
+        "_recent_withdrawals",
         "_request_key",
         "_revoked",
         "_slots",
@@ -209,6 +213,8 @@ class Signer:
         self._revoked: List[str] = []
         #: request IDs counted against the hourly limit, with the second each was first seen
         self._recent: Dict[str, int] = {}
+        # The withdrawals counted in the last hour, kept apart from the requests
+        self._recent_withdrawals: Dict[str, int] = {}
         self._notified = _Notified()
         #: requests that were told they wait for their link, with the second each was last told
         self._waiting_for_link: Dict[str, int] = {}
@@ -401,24 +407,26 @@ class Signer:
             return email[email.rfind("@") + 1 :] in domains
         return True
 
-    def _within_limit(self, request: Dict[str, Any], digest: str, now: int, waiting: bool) -> bool:
+    def _within_limit(self, request: Dict[str, Any], digest: str, now: int, waiting: bool, withdrawal: bool = False) -> bool:
         """The hourly limit counts requests, not offers: a request that was counted, or that comes back with this
         signer's own state token because it is waiting for approval, is never counted again. A request is its ID
-        together with its documents: the same ID with other documents is another request."""
-        limit = self.rules.requests_per_hour
+        together with its documents: the same ID with other documents is another request. Withdrawals that would be
+        signed have a count of their own, beside the count of all requests."""
+        limit = self.rules.withdrawals_per_hour if withdrawal else self.rules.requests_per_hour
+        recent = self._recent_withdrawals if withdrawal else self._recent
         if limit == 0:
             return True
         with self._lock:
-            for request_id in list(self._recent):
-                if self._recent[request_id] > now - 3600:
+            for request_id in list(recent):
+                if recent[request_id] > now - 3600:
                     break
-                del self._recent[request_id]
+                del recent[request_id]
             key = f"{request['id']}:{digest}"
-            if waiting or key in self._recent:
+            if waiting or key in recent:
                 return True
-            if len(self._recent) >= limit:
+            if len(recent) >= limit:
                 return False
-            self._recent[key] = now
+            recent[key] = now
             return True
 
     @staticmethod
@@ -447,6 +455,59 @@ class Signer:
 
     def _check_documents(self, request: Dict[str, Any], now: int, enforce: bool) -> List[Dict[str, Any]]:
         found: List[Dict[str, Any]] = []
+        if request["purpose"] == "settings":
+            # One settings document for the organisation and mode
+            if len(request["documents"]) != 1:
+                return [reasons.invalid_request()]
+            d, problem = read_settings_document(request["documents"][0])
+            if d is None:
+                found.append(self._problem(problem or {"code": "invalid_document"}, 0))
+            elif d["org"] != request["organization_id"]:
+                found.append(reasons.organization_mismatch({"document": 0, "path": "/org"}))
+            elif d["mode"] != request["mode"]:
+                found.append(reasons.mode_mismatch({"document": 0, "path": "/mode"}))
+            elif d["not_after"] <= now:
+                found.append(reasons.already_ended({"document": 0, "path": "/not_after"}))
+            # Signed settings always end. Where rules run they are signed for a limited time, like a message
+            elif enforce and d["not_after"] - now > self.rules.max_days * 86_400 + CLOCK_SECONDS:
+                found.append(reasons.window_too_long({"document": 0, "path": "/not_after"}, self.rules.max_days))
+            else:
+                settings = d["settings"]
+                # The ceilings of the settings file apply in every mode, automatic included
+                for name, highest in (
+                    ("per_day", self.rules.delivery_max_per_day),
+                    ("per_week", self.rules.delivery_max_per_week),
+                    ("overlays_per_session", self.rules.delivery_max_overlays_per_session),
+                ):
+                    if settings["limits"][name] > highest:
+                        found.append(reasons.limit_too_high({"document": 0, "path": f"/settings/limits/{name}"}, name, highest))
+                if not settings["quiet"]["defaults"] and not self.rules.delivery_allow_quiet_defaults_off:
+                    found.append(reasons.quiet_defaults_required({"document": 0, "path": "/settings/quiet/defaults"}))
+                # Where rules run and the file lists web domains, the signed list stays inside them
+                listed = enforce and bool(self.rules.web_domains)
+                # Settings that name no domains allow every domain: not where the file lists the ones it allows
+                if listed and settings["web_domains"] is None and len(found) < MAX_REASONS:
+                    found.append(reasons.any_domain_not_allowed({"document": 0, "path": "/settings/web_domains"}))
+                hosts = (settings["web_domains"] or []) if listed else []
+                for index, host in enumerate(hosts):
+                    if len(found) >= MAX_REASONS:
+                        break
+                    if not domain_allowed(host, self.rules.web_domains):
+                        found.append(reasons.domain_not_allowed({"document": 0, "path": f"/settings/web_domains/{index}"}, host))
+            return found
+        if request["purpose"] == "withdraw":
+            # One notice. No rule about content applies to it: taking a message away is never refused for what the
+            # message held. What it must bring is looked at once the keys are known
+            if len(request["documents"]) != 1:
+                return [reasons.invalid_request()]
+            notice, problem = read_withdrawal_notice(request["documents"][0])
+            if notice is None:
+                found.append(self._problem(problem or {"code": "invalid_document"}, 0))
+            elif notice["org"] != request["organization_id"]:
+                found.append(reasons.organization_mismatch({"document": 0, "path": "/org"}))
+            elif notice["mode"] != request["mode"]:
+                found.append(reasons.mode_mismatch({"document": 0, "path": "/mode"}))
+            return found
         if request["purpose"] == "setup_check":
             if len(request["documents"]) != 1:
                 return [reasons.invalid_request()]
@@ -506,14 +567,19 @@ class Signer:
             return self._refused(request["id"], [reasons.organization_mismatch()])
         if modes is not None and request["mode"] not in modes:
             return self._refused(request["id"], [reasons.mode_not_served(request["mode"])])
-        if enforce and request["purpose"] != "setup_check" and not self._publisher_allowed(request):
+        # Who may publish is a rule about messages and settings. A setup check has no publisher, and a withdrawal
+        # only ever takes a message away
+        if enforce and request["purpose"] not in ("setup_check", "withdraw") and not self._publisher_allowed(request):
             return self._refused(request["id"], [reasons.publisher_not_allowed()])
         keys = self.signing_keys(request["mode"])
         digest = documents_digest(request["documents"])
-        if not self._within_limit(request, digest, now, is_held_already(request, digest, keys)):
+        held_already = is_held_already(request, digest, keys)
+        if not self._within_limit(request, digest, now, held_already):
             return self._refused(request["id"], [reasons.rate_limited()])
 
-        purpose = "setup-check" if request["purpose"] == "setup_check" else "inapp-message"
+        purpose = {"setup_check": "setup-check", "settings": "inapp-settings", "withdraw": "withdrawal"}.get(
+            request["purpose"], "inapp-message"
+        )
         found = self._check_documents(request, now, enforce)
         if found:
             return self._refused(request["id"], found)
@@ -522,14 +588,40 @@ class Signer:
             revoked = request["mode"] == "live" and any(key.public_key.key_id in self._revoked for key in self._slots["live"])
             return self._refused(request["id"], [reasons.signing_key_revoked() if revoked else reasons.no_key_for_mode(request["mode"])])
 
-        # What waits for a person: Live messages; previews in a Live app unless the settings say otherwise; Test
-        # messages only when the settings ask for it
+        if request["purpose"] == "withdraw":
+            # A notice is signed only for a message this signer signed, up to the version it signed: whoever sends
+            # the requests can't take away a version that was never published, or the ones still to come. In every mode
+            notice = read_withdrawal_notice(request["documents"][0])[0]
+            if notice is None or not withdraws_what_was_signed(request, notice, [key.public_key for key in keys]):
+                return self._refused(request["id"], [reasons.withdrawal_not_proven()])
+            # And only so many an hour
+            if not self._within_limit(request, digest, now, held_already, True):
+                return self._refused(request["id"], [reasons.rate_limited()])
+
+        # What waits for a person: Live messages and Live settings; previews in a Live app unless the settings say
+        # otherwise; Test messages and Test settings only when the settings ask for it. A withdrawal waits only
+        # where the settings ask for that
         waits = (
             self.rules.approval_test_messages
             if request["mode"] == "test"
             else request["purpose"] != "preview" or self.rules.approval_live_previews
         )
-        if self.rules.mode == "approval" and request["purpose"] != "setup_check" and waits:
+        # A renewal of what this signer signed, with nothing changed but its end, was approved when it was first
+        # signed: nobody is asked again, unless the settings want a person every time
+        renewal = (
+            self.rules.mode == "approval"
+            and waits
+            and self.rules.approval_renew_unchanged
+            and renews_what_was_signed(request, [key.public_key for key in keys], now)
+        )
+        if renewal:
+            # The request's ID and nothing of its documents or of a key
+            self.reporter.info(
+                f"Clikgate signing: request {request['id']} is a renewal of unchanged content and was signed without a second approval",
+                "signing_renewed_unchanged",
+            )
+        asks = request["purpose"] != "setup_check" and (request["purpose"] != "withdraw" or self.rules.approval_withdrawals)
+        if self.rules.mode == "approval" and asks and waits and not renewal:
             fetch = self._o.get("fetch") or _default_fetch()
             env = _env(self._o)
             outcome = approval_step(

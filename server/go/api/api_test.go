@@ -194,6 +194,57 @@ func TestStatusDependentAnswers(t *testing.T) {
 	}
 }
 
+func TestEndingAnInAppMessageKeepsItsArgumentsAndTakesTheFlowsConfirmation(t *testing.T) {
+	yes := true
+	f := &fakeRequester{body: `{"id":"iam_1","status":"ended"}`}
+	c := NewClient(f)
+	// the call written before the confirmation existed still compiles and sends no query
+	if _, err := c.InAppMessages.EndInAppMessage(context.Background(), "iam_1", WithIdempotencyKey("key-1")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := c.InAppMessages.EndInAppMessageWithParams(context.Background(), "iam_1", &EndInAppMessageParams{ConfirmUsedInFlows: &yes}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := c.InAppMessages.ArchiveInAppMessageWithParams(context.Background(), "iam_1", &ArchiveInAppMessageParams{ConfirmUsedInFlows: &yes}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := c.InAppMessages.ArchiveInAppMessage(context.Background(), "iam_1"); err != nil {
+		t.Fatal(err)
+	}
+	if len(f.calls) != 4 {
+		t.Fatalf("expected 4 calls, got %d", len(f.calls))
+	}
+	want := []struct{ method, path, query string }{
+		{"POST", "/v1/in-app-messages/iam_1/end", ""},
+		{"POST", "/v1/in-app-messages/iam_1/end", "confirm_used_in_flows=true"},
+		{"DELETE", "/v1/in-app-messages/iam_1", "confirm_used_in_flows=true"},
+		{"DELETE", "/v1/in-app-messages/iam_1", ""},
+	}
+	for i, w := range want {
+		if got := f.calls[i]; got.Method != w.method || got.Path != w.path || got.RawQuery != w.query {
+			t.Errorf("call %d: %s %s?%s, want %s %s?%s", i, got.Method, got.Path, got.RawQuery, w.method, w.path, w.query)
+		}
+	}
+	if f.calls[0].IdempotencyKey != "key-1" {
+		t.Errorf("the request option was lost: %q", f.calls[0].IdempotencyKey)
+	}
+}
+
+func TestFetchInAppMessageWithdrawal(t *testing.T) {
+	f := &fakeRequester{body: `{"object":"inapp_message_withdrawal","message_id":"iam_1","state":"a_newer_state","through_version":3,"a_newer_field":1}`}
+	c := NewClient(f)
+	state, err := c.InAppMessages.FetchInAppMessageWithdrawal(context.Background(), "iam_1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if call := f.last(t); call.Method != "GET" || call.Path != "/v1/in-app-messages/iam_1/withdrawal" {
+		t.Errorf("%s %s", call.Method, call.Path)
+	}
+	if state.State != "a_newer_state" {
+		t.Errorf("a state this release doesn't list must be kept as sent, got %q", state.State)
+	}
+}
+
 func TestErrorsPassThrough(t *testing.T) {
 	sentinel := errors.New("boom")
 	c := NewClient(&fakeRequester{err: sentinel})

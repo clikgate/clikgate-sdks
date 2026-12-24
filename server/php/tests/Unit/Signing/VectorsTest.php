@@ -529,6 +529,13 @@ final class VectorsTest extends TestCase
                 }
             });
         }
+        foreach ($file->delivery_settings as $item) {
+            $this->check('rules.json', "delivery {$item->name}", static function () use ($item): void {
+                foreach ([RulesFile::parse($item->yaml), RulesFile::load($item->settings_in_code)] as $read) {
+                    self::same($item->delivery, ['max_per_day' => $read->maxPerDay, 'max_per_week' => $read->maxPerWeek, 'max_overlays_per_session' => $read->maxOverlaysPerSession, 'allow_quiet_defaults_off' => $read->allowQuietDefaultsOff]);
+                }
+            });
+        }
         foreach ($file->checks as $item) {
             $this->check('rules.json', $item->name, static function () use ($item): void {
                 $read = Documents::readMessageDocument($item->document);
@@ -627,7 +634,13 @@ final class VectorsTest extends TestCase
                             }
                             // For a preview the signatures are for the text the answer carries: the document with its end written in
                             $signedText = ($response['signed_documents'] ?? $item->request->documents)[$index];
-                            self::same(true, null !== $found && Signatures::verifyDocument($found, 'inapp-message', $signedText, $signature), 'verifies');
+                            $purpose = match ($item->request->purpose) {
+                                'setup_check' => 'setup-check',
+                                'settings' => 'inapp-settings',
+                                'withdraw' => 'withdrawal',
+                                default => 'inapp-message',
+                            };
+                            self::same(true, null !== $found && Signatures::verifyDocument($found, $purpose, $signedText, $signature), 'verifies');
                         }
                     }
                 }
@@ -710,6 +723,9 @@ final class VectorsTest extends TestCase
         foreach (get_object_vars($state->versions) as $id => $version) {
             $made->versions[(string) $id] = $version;
         }
+        if (isset($state->held)) {
+            $made->settings = ['signed' => $state->held->signed, 'signatures' => $state->held->signatures];
+        }
 
         return $made;
     }
@@ -744,7 +760,9 @@ final class VectorsTest extends TestCase
         foreach ($file->manifests as $item) {
             $this->check('verification.json', $item->name, static function () use ($item, $trust, $state): void {
                 self::same($item->results, array_map(self::resultOf(...), Verify::verifyManifest($item->manifest, $trust, $state, $item->now)));
-                self::same($item->state_after, self::stateAs($state), 'state');
+                // From the first manifest that carried signed settings, the state names the ones the app holds
+                $after = self::stateAs($state);
+                self::same($item->state_after, isset($state->versions[Verify::SETTINGS_NAME]) ? $after + ['signed_settings' => $state->settings] : $after, 'state');
             });
         }
         foreach ($file->placeholder_values as $item) {
@@ -759,6 +777,97 @@ final class VectorsTest extends TestCase
                 $trust = ['keys' => Verify::trustedKeys($item->signing_keys), 'mode' => 'live', 'platform' => 'android', 'identifier' => 'com.payease.app'];
                 self::same($item->revoked_key_id, Verify::acceptRevocation($item->notice, $trust, $fresh));
                 self::same(null === $item->revoked_key_id ? [] : [$item->revoked_key_id], array_map('strval', array_keys($fresh->revoked)), 'state');
+            });
+        }
+        $this->done();
+    }
+
+    /** @return array{keys: list<\Clikgate\Signing\PublicKey>, mode: string, platform: string, identifier: string} */
+    private static function appOf(\stdClass $app): array
+    {
+        return ['keys' => Verify::trustedKeys($app->signing_keys), 'mode' => $app->mode, 'platform' => 'android', 'identifier' => 'com.payease.app'];
+    }
+
+    /** @return array{versions: object, held: mixed} */
+    private static function settingsStateAs(AppState $state): array
+    {
+        return ['versions' => self::stateAs($state)['versions'], 'held' => $state->settings];
+    }
+
+    public function testSettings(): void
+    {
+        $file = Vectors::file('settings.json');
+        foreach ($file->documents as $item) {
+            $this->check('settings.json', $item->name, static function () use ($item): void {
+                self::same(true, Documents::readSettingsDocument($item->text)['ok'], 'reads');
+                self::same($item->sha256, hash('sha256', $item->text), 'sha256');
+            });
+        }
+        foreach ($file->invalid_documents as $item) {
+            $this->check('settings.json', $item->name, static function () use ($item): void {
+                $read = Documents::readSettingsDocument($item->text);
+                self::same($item->problem, $read['ok'] ? 'accepted' : $read['problem']);
+            });
+        }
+        $this->check('settings.json', 'signing_input', static fn() => self::same($file->signing_input->input, Signatures::signingInput($file->signing_input->purpose, $file->signing_input->key_id, $file->signing_input->text)));
+        foreach ($file->cases as $item) {
+            $this->check('settings.json', $item->name, static function () use ($item): void {
+                $app = self::appOf($item->app);
+                $unsigned = [
+                    'limits' => null === $item->unsigned->limits ? null : ['per_day' => $item->unsigned->limits->per_day, 'per_week' => $item->unsigned->limits->per_week, 'overlays_per_session' => $item->unsigned->limits->overlays_per_session],
+                    'quiet_screens' => $item->unsigned->quiet_screens,
+                    'quiet_words' => $item->unsigned->quiet_words,
+                    'web_domains' => $item->unsigned->web_domains,
+                ];
+                $state = self::stateOf($item->state);
+                $result = null === $item->signed_settings ? null : Verify::acceptSettings($item->signed_settings, $app, $state, $item->now);
+                $shown = null;
+                if (null !== $result) {
+                    $shown = $result['ok'] ? ['ok' => true, 'key_id' => $result['keyId'], 'version' => $result['document']->get('version')] : ['ok' => false, 'failure' => $result['failure']];
+                }
+                self::same($item->result, $shown, 'result');
+                self::same($item->in_force, Verify::settingsInForce($unsigned, $app, $state, $item->now), 'in force');
+                self::same($item->state_after, self::settingsStateAs($state), 'state');
+                // The same through a manifest
+                $again = self::stateOf($item->state);
+                Verify::verifyManifest(['signed_settings' => $item->signed_settings, 'messages' => []], $app, $again, $item->now);
+                self::same($item->state_after, self::settingsStateAs($again), 'state through a manifest');
+            });
+        }
+        foreach ($file->message_limits as $index => $item) {
+            $this->check('settings.json', "message_limit {$index}", static fn() => self::same($item->limit, Verify::messageLimit($item->own, $item->organisation)));
+        }
+        $this->done();
+    }
+
+    public function testWithdrawals(): void
+    {
+        $file = Vectors::file('withdrawals.json');
+        foreach ($file->notices as $item) {
+            $this->check('withdrawals.json', $item->name, static function () use ($item): void {
+                $read = Documents::readWithdrawalNotice($item->text);
+                self::same($item->problem, $read['ok'] ? null : $read['problem']);
+            });
+        }
+        $this->check('withdrawals.json', 'signing_input', static fn() => self::same($file->signing_input->input, Signatures::signingInput($file->signing_input->purpose, $file->signing_input->key_id, $file->signing_input->text)));
+        foreach ($file->accept as $item) {
+            $this->check('withdrawals.json', "accept {$item->name}", static function () use ($item, $file): void {
+                $app = self::appOf($item->app);
+                $state = self::stateOf($item->state);
+                self::same($item->withdrawn, Verify::acceptWithdrawal($item->notice, $app, $state), 'withdrawn');
+                self::same($item->versions_after, self::stateAs($state)['versions'], 'versions');
+                // The same through a manifest
+                $again = self::stateOf($item->state);
+                Verify::verifyManifest(['withdrawals' => [$item->notice], 'messages' => []], $app, $again, $file->now);
+                self::same($item->versions_after, self::stateAs($again)['versions'], 'versions through a manifest');
+            });
+        }
+        $app = ['keys' => Verify::trustedKeys(array_map(static fn(string $name): string => Vectors::key($name)['publicKey']->text, ['ed25519 live key 1', 'ed25519 backup key 1', 'ed25519 test key 1'])), 'mode' => 'live', 'platform' => 'android', 'identifier' => 'com.payease.app'];
+        foreach ($file->after as $item) {
+            $this->check('withdrawals.json', "after {$item->name}", static function () use ($item, $file, $app): void {
+                $state = new AppState();
+                self::same(true, null !== Verify::acceptWithdrawal($file->example, $app, $state), 'accepted');
+                self::same($item->result, self::resultOf(Verify::verifyMessage($item->entry, $app, $state, $file->now, ['previewId' => $item->preview_id ?? null])));
             });
         }
         $this->done();

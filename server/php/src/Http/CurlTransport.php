@@ -6,6 +6,9 @@ namespace Clikgate\Http;
 
 use Clikgate\Exception\ClikgateNetworkException;
 use Clikgate\Exception\ClikgateTimeoutException;
+use Clikgate\Exception\ErrorMapper;
+use Clikgate\Exception\InvalidRequestException;
+use Clikgate\Signing\Hidden;
 
 /**
  * @internal The built-in transport (ext-curl): keep-alive, per-attempt timeout, explicit or system proxy
@@ -19,14 +22,39 @@ final class CurlTransport implements BoundedTransport
     /**
      * @param string|false|null $proxy an `http(s)://user:pass@host:port` URL, false to ignore the environment, null for the environment
      */
-    public function __construct(private readonly string|false|null $proxy = null) {}
+    public function __construct(#[\SensitiveParameter] string|false|null $proxy = null)
+    {
+        // A proxy URL can carry a user name and a password: kept out of the object, so no dump shows them
+        Hidden::set($this, 'proxy', $proxy);
+    }
 
+    /** What a dump shows: nothing of the proxy. @return array<string, mixed> */
+    public function __debugInfo(): array
+    {
+        return [];
+    }
+
+    /** @return array<string, mixed> */
+    public function __serialize(): array
+    {
+        Hidden::refuseSerialising($this);
+    }
+
+    /**
+     * @throws InvalidRequestException when a header name or value has a character that is not allowed
+     * @throws ClikgateNetworkException|ClikgateTimeoutException
+     */
     public function send(string $method, string $url, array $headers, ?string $body, float $timeout): RawResponse
     {
         return $this->sendBounded($method, $url, $headers, $body, $timeout, null);
     }
 
-    /** With `$maxBytes`, curl stops receiving as soon as the answer is larger: it is never held whole. */
+    /**
+     * With `$maxBytes`, curl stops receiving as soon as the answer is larger: it is never held whole.
+     *
+     * @throws InvalidRequestException when a header name or value has a character that is not allowed
+     * @throws ClikgateNetworkException|ClikgateTimeoutException
+     */
     public function sendBounded(string $method, string $url, array $headers, ?string $body, float $timeout, ?int $maxBytes): RawResponse
     {
         if ('' === $url || '' === $method) {
@@ -36,6 +64,11 @@ final class CurlTransport implements BoundedTransport
         curl_reset($h);
         $lines = ['Expect:'];
         foreach ($headers as $k => $v) {
+            // libcurl sends a header line as it is given: a line break in a name or a value would start another
+            // header, or another request
+            if (1 !== preg_match('/^[!#$%&\'*+.^_`|~0-9A-Za-z-]+$/D', (string) $k) || 1 === preg_match('/[\x00-\x1F\x7F]/', (string) $v)) {
+                throw ErrorMapper::local('invalid_argument', 'A request header has a character that is not allowed (a line break or another control character).');
+            }
             $lines[] = "{$k}: {$v}";
         }
         $responseHeaders = [];
@@ -82,10 +115,11 @@ final class CurlTransport implements BoundedTransport
                 return \strlen($chunk);
             };
         }
-        if (false === $this->proxy) {
+        $proxy = Hidden::get($this, 'proxy');
+        if (false === $proxy) {
             $options[\CURLOPT_PROXY] = '';
-        } elseif (\is_string($this->proxy)) {
-            $options[\CURLOPT_PROXY] = $this->proxy;
+        } elseif (\is_string($proxy)) {
+            $options[\CURLOPT_PROXY] = $proxy;
             $options[\CURLOPT_PROXYAUTH] = \CURLAUTH_BASIC;
         }
         curl_setopt_array($h, $options);

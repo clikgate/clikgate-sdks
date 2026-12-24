@@ -3,7 +3,19 @@
 import { readAppLink, readAppPath, readHttpsAppLink, schemeOf } from './address.js';
 import { asciiLower, utf8 } from './bytes.js';
 import { MAX_CANONICAL_BYTES } from './canonical.js';
-import { readMessageDocument, readRevocationNotice, type MessageDocument, type Mode } from './document.js';
+import {
+  MAX_OVERLAYS_PER_SESSION,
+  MAX_PER_DAY,
+  MAX_PER_WEEK,
+  readMessageDocument,
+  readRevocationNotice,
+  readSettingsDocument,
+  readWithdrawalNotice,
+  type DeliveryLimits,
+  type MessageDocument,
+  type Mode,
+  type SettingsDocument,
+} from './document.js';
 import {
   CURRENCY_PREFIXES,
   CURRENCY_SIGNS,
@@ -21,7 +33,7 @@ import {
   type ValueScript,
 } from './data.js';
 import { parsePublicKey, type PublicKey } from './keys.js';
-import { verifyDocument, type Signature } from './signature.js';
+import { verifyDocument, type Signature, type SignaturePurpose } from './signature.js';
 import { fold, valueContactWords, valueRequestWords, valueSecretWords } from './text.js';
 
 /** The most signatures a message or a notice carries. */
@@ -59,15 +71,24 @@ export interface AppTrust {
   identifier: string;
 }
 
-/** What the app remembers between runs. Both are kept for good. */
+/** What the app remembers between runs. All of it is kept for good. */
 export interface AppState {
   /** Key IDs revoked by a notice. Never cleared. */
   revoked: Set<string>;
-  /** The highest version seen of each message. */
+  /**
+   * The lowest version of each message the app still accepts: the highest one it has seen, or one above the
+   * version a withdrawal covers. The version of the signed settings is kept here too, under
+   * {@link SETTINGS_NAME}.
+   */
   versions: Map<string, number>;
+  /** The last signed settings that passed every check, as they arrived. Replaced only by newer ones. */
+  settings: SignedNotice | null;
 }
 
-export const newAppState = (): AppState => ({ revoked: new Set(), versions: new Map() });
+/** The name the version of the signed settings is remembered under. No message ID can be this. */
+export const SETTINGS_NAME = '~settings';
+
+export const newAppState = (): AppState => ({ revoked: new Set(), versions: new Map(), settings: null });
 
 /** Reads the keys given at setup. A text that isn't a public key is left out, and at most eight are kept. */
 export function trustedKeys(texts: readonly string[]): PublicKey[] {
@@ -183,15 +204,157 @@ export function verifyMessage(entry: SignedEntry, trust: AppTrust, state: AppSta
   return { ok: true, document, keyId };
 }
 
-/** One manifest: the revocations first, then every message. The order of the results is the order of `messages`. */
+/**
+ * The key that signed `signed` for `purpose`: the first of up to eight signatures made by a trusted key that isn't
+ * revoked and fits the app's mode. The same search as for a message.
+ */
+function signerOf(notice: SignedNotice, purpose: SignaturePurpose, trust: AppTrust, state: AppState): { ok: true; keyId: string } | { ok: false; failure: VerificationFailure } {
+  if (typeof notice?.signed !== 'string' || !Array.isArray(notice.signatures)) return { ok: false, failure: 'malformed' };
+  const bytes = utf8(notice.signed);
+  if (bytes.length > MAX_CANONICAL_BYTES) return { ok: false, failure: 'malformed' };
+  let sawKnown = false;
+  let sawRevoked = false;
+  let sawOtherMode = false;
+  let tried = false;
+  for (const signature of notice.signatures.slice(0, MAX_SIGNATURES)) {
+    const key = trust.keys.find((item) => item.keyId === signature?.kid);
+    if (key === undefined) continue;
+    sawKnown = true;
+    if (state.revoked.has(key.keyId)) sawRevoked = true;
+    else if (!fitsMode(key, trust.mode)) sawOtherMode = true;
+    else if (verifyDocument(key, purpose, bytes, signature)) return { ok: true, keyId: key.keyId };
+    else tried = true;
+  }
+  if (!sawKnown) return { ok: false, failure: 'unknown_key' };
+  // A signature that was tried and failed outranks the reasons for not trying the others
+  if (tried) return { ok: false, failure: 'bad_signature' };
+  return { ok: false, failure: sawRevoked ? 'key_revoked' : sawOtherMode ? 'wrong_mode' : 'bad_signature' };
+}
+
+/**
+ * Takes in one withdrawal notice. It counts only when a key the app trusts for its mode signed it, for the
+ * purpose `withdrawal`, and the notice is for the app's mode. From then on no version of that message up to
+ * `through_version` is shown: the app remembers the next version as the lowest it accepts, for good. A later
+ * version, signed after the notice, is shown as usual. Returns what was withdrawn, or null when the notice has
+ * no effect (and it is then simply ignored). Previews are not affected.
+ */
+export function acceptWithdrawal(notice: SignedNotice, trust: AppTrust, state: AppState): { message_id: string; through_version: number } | null {
+  if (!signerOf(notice, 'withdrawal', trust, state).ok) return null;
+  const read = readWithdrawalNotice(notice.signed);
+  if (!read.ok || read.document.mode !== trust.mode) return null;
+  const { message_id, through_version } = read.document;
+  const seen = state.versions.get(message_id);
+  if (seen === undefined || seen <= through_version) state.versions.set(message_id, through_version + 1);
+  return { message_id, through_version };
+}
+
+export type SettingsResult = { ok: true; document: SettingsDocument; keyId: string } | { ok: false; failure: VerificationFailure };
+
+/** Checks signed settings without remembering anything: signature, shape, mode, end and version. */
+function checkSettings(notice: SignedNotice, trust: AppTrust, state: AppState, nowSeconds: number): SettingsResult {
+  const signer = signerOf(notice, 'inapp-settings', trust, state);
+  if (!signer.ok) return signer;
+  const read = readSettingsDocument(notice.signed);
+  if (!read.ok) return { ok: false, failure: 'malformed' };
+  const document = read.document;
+  if (document.mode !== trust.mode) return { ok: false, failure: 'wrong_mode' };
+  if (nowSeconds >= document.not_after) return { ok: false, failure: 'expired' };
+  const seen = state.versions.get(SETTINGS_NAME);
+  if (seen !== undefined && document.version < seen) return { ok: false, failure: 'older_version' };
+  return { ok: true, document, keyId: signer.keyId };
+}
+
+/**
+ * Takes in the signed settings of a manifest. When they pass every check the app remembers their version and
+ * keeps them, in place of the ones it held. When they don't, nothing changes: what the app held stays. Never throws.
+ */
+export function acceptSettings(notice: SignedNotice, trust: AppTrust, state: AppState, nowSeconds: number): SettingsResult {
+  const result = checkSettings(notice, trust, state, nowSeconds);
+  if (result.ok) {
+    state.versions.set(SETTINGS_NAME, result.document.version);
+    state.settings = { signed: notice.signed, signatures: notice.signatures.slice(0, MAX_SIGNATURES) };
+  }
+  return result;
+}
+
+/** The settings a manifest carries without a signature, as far as the signed ones can replace them. */
+export interface UnsignedSettings {
+  /** null when the manifest gives none. */
+  limits: DeliveryLimits | null;
+  quiet_screens: string[];
+  quiet_words: string[];
+  web_domains: string[] | null;
+}
+
+/** The settings an app works with. */
+export interface SettingsInForce {
+  /**
+   * `signed`: the signed settings the app holds. `floor`: the app has held signed settings before and holds no
+   * valid ones now. `unsigned`: the app has never held signed settings.
+   */
+  source: 'signed' | 'floor' | 'unsigned';
+  limits: DeliveryLimits;
+  /** Whether the built-in quiet words apply. Only signed settings can turn them off. */
+  quiet_defaults: boolean;
+  quiet_screens: string[];
+  /** Words on top of the built-in ones. */
+  quiet_words: string[];
+  web_domains: string[] | null;
+}
+
+/** The limits of an app that holds no settings it can trust. */
+export const FLOOR_LIMITS: DeliveryLimits = { per_day: 1, per_week: 3, overlays_per_session: 1 };
+
+const capped = (value: number, most: number): number => (Number.isInteger(value) && value >= 1 ? Math.min(value, most) : 1);
+
+/**
+ * The settings in force after a manifest was taken in (SPEC.md, "The settings in force"):
+ * 1. signed settings the app holds that still pass every check: used whole, and nothing unsigned is;
+ * 2. otherwise, when the app has held signed settings before: the built-in quiet words, the lowest limits, and
+ *    the unsigned web domains only where they narrow the last signed ones;
+ * 3. otherwise the unsigned settings, with the built-in quiet words always on and the limits capped.
+ */
+export function settingsInForce(unsigned: UnsignedSettings, trust: AppTrust, state: AppState, nowSeconds: number): SettingsInForce {
+  const held = state.settings === null ? null : readSettingsDocument(state.settings.signed);
+  if (state.settings !== null && checkSettings(state.settings, trust, state, nowSeconds).ok && held !== null && held.ok) {
+    const s = held.document.settings;
+    return { source: 'signed', limits: { ...s.limits }, quiet_defaults: s.quiet.defaults, quiet_screens: [...s.quiet.screens], quiet_words: [...s.quiet.words], web_domains: s.web_domains === null ? null : [...s.web_domains] };
+  }
+  if (state.versions.has(SETTINGS_NAME)) {
+    // The last signed list still narrows, though its other settings ended with it
+    const last = held !== null && held.ok ? held.document.settings.web_domains : null;
+    const given = unsigned.web_domains;
+    const domains = last === null ? given : given === null ? last : given.filter((host) => last.includes(host));
+    return { source: 'floor', limits: { ...FLOOR_LIMITS }, quiet_defaults: true, quiet_screens: [...unsigned.quiet_screens], quiet_words: [...unsigned.quiet_words], web_domains: domains === null ? null : [...domains] };
+  }
+  const limits =
+    unsigned.limits === null
+      ? { ...FLOOR_LIMITS }
+      : {
+          per_day: capped(unsigned.limits.per_day, MAX_PER_DAY),
+          per_week: capped(unsigned.limits.per_week, MAX_PER_WEEK),
+          overlays_per_session: capped(unsigned.limits.overlays_per_session, MAX_OVERLAYS_PER_SESSION),
+        };
+  return { source: 'unsigned', limits, quiet_defaults: true, quiet_screens: [...unsigned.quiet_screens], quiet_words: [...unsigned.quiet_words], web_domains: unsigned.web_domains === null ? null : [...unsigned.web_domains] };
+}
+
+/** A limit a message carries for itself only ever narrows the organisation's: the lower of the two counts. */
+export const messageLimit = (own: number | null, organisation: number): number => (own === null || !Number.isInteger(own) || own < 1 ? organisation : Math.min(own, organisation));
+
+/**
+ * One manifest: the revocations first, then the withdrawals, then the signed settings, then every message. The
+ * order of the results is the order of `messages`.
+ */
 export function verifyManifest(
-  manifest: { revocations?: SignedNotice[]; messages: SignedEntry[] },
+  manifest: { revocations?: SignedNotice[]; withdrawals?: SignedNotice[]; signed_settings?: SignedNotice | null; messages: SignedEntry[] },
   trust: AppTrust,
   state: AppState,
   nowSeconds: number,
   options: VerifyOptions = {},
 ): VerificationResult[] {
   for (const notice of manifest.revocations ?? []) acceptRevocation(notice, trust, state);
+  for (const notice of manifest.withdrawals ?? []) acceptWithdrawal(notice, trust, state);
+  if (manifest.signed_settings !== undefined && manifest.signed_settings !== null) acceptSettings(manifest.signed_settings, trust, state, nowSeconds);
   return manifest.messages.map((entry) => verifyMessage(entry, trust, state, nowSeconds, options));
 }
 

@@ -109,6 +109,22 @@ final class Reasons
     }
 
     /** @return Reason */
+    public static function withdrawalNotProven(): array
+    {
+        return self::make('withdrawal_not_proven', 'Clikgate asked to take a message away without showing that your signing service signed it');
+    }
+
+    /**
+     * @param Where $where
+     *
+     * @return Reason
+     */
+    public static function anyDomainNotAllowed(array $where): array
+    {
+        return self::make('domain_not_allowed', 'Your signing rules list the web domains a message may open. These settings would allow every domain', $where);
+    }
+
+    /** @return Reason */
     public static function rateLimited(): array
     {
         return self::make('rate_limited', 'Your signing service is receiving too many requests. Try again later');
@@ -200,6 +216,30 @@ final class Reasons
     public static function startTooFar(array $where, int $days): array
     {
         return self::make('start_too_far', "Your signing service signs a message at most {$days} days before it starts. Clikgate asks again nearer the time", $where, (string) $days);
+    }
+
+    /**
+     * `$limit` is the limit's key in the signed settings: `per_day`, `per_week` or `overlays_per_session`.
+     *
+     * @param Where $where
+     *
+     * @return Reason
+     */
+    public static function limitTooHigh(array $where, string $limit, int $most): array
+    {
+        $words = ['per_day' => 'a day', 'per_week' => 'a week', 'overlays_per_session' => 'a session'][$limit] ?? $limit;
+
+        return self::make('limit_too_high', "Your signing rules allow at most {$most} {$words}", $where, (string) $most);
+    }
+
+    /**
+     * @param Where $where
+     *
+     * @return Reason
+     */
+    public static function quietDefaultsRequired(array $where): array
+    {
+        return self::make('quiet_defaults_required', 'Your signing rules keep the built-in quiet screens on', $where);
     }
 
     /**

@@ -11,7 +11,7 @@ import re
 import threading
 import time
 import weakref
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import date, datetime, timezone
 from typing import Any, Callable, Dict, Literal, Mapping, Optional, Sequence, TypedDict, Union, cast
 from urllib.parse import urlsplit
@@ -38,7 +38,7 @@ from ._flows import (
 )
 from ._goals import AsyncGoals, AsyncSender, Goals, SyncSender, build_goal_wire, check_before_send, send_request
 from ._guard import guard_payload
-from ._http import ApiRequest, AsyncRequester, Clock, Requester, RequestOptions, Settings
+from ._http import ApiRequest, AsyncRequester, Clock, Hidden, Requester, RequestOptions, Settings
 from ._identity import CustomerSince
 from ._identity import _create as _create_identity_token
 from ._installation import Installation, to_installation
@@ -86,7 +86,7 @@ def _number(name: str, v: Any, lo: float, hi: float, integer: bool) -> Any:
 
 @dataclass
 class _Resolved:
-    api_key: str
+    api_key: str = field(repr=False)
     mode: Literal["live", "test"]
     base_url: str
     timeout: float
@@ -174,7 +174,7 @@ def _resolve(
 
 def _settings(r: _Resolved) -> Settings:
     return Settings(
-        api_key=r.api_key,
+        api_key=Hidden(r.api_key),
         base_url=r.base_url,
         timeout=r.timeout,
         max_retries=r.max_retries,
@@ -510,8 +510,9 @@ class Clikgate:
         config = ConfigCache(requester, r.logger, r.timeout)
         self._core = Core(requester, config, r.logger, r.private_mode, on_error)
         self._send_mode = r.send_mode
-        self._identity_secret = identity_secret
-        self._identity_secrets: Optional[Mapping[str, str]] = dict(identity_secrets) if identity_secrets is not None else None
+        # Held out of sight: no repr, vars() or pickle of the client shows an identity secret
+        self._identity_secret = Hidden(identity_secret)
+        self._identity_secrets = Hidden(dict(identity_secrets) if identity_secrets is not None else None)
         self._sender = SyncSender(self._core, r.batch_size, r.max_queue_size, r.flush_interval)
         self._closed = False
         #: Goal events.
@@ -701,8 +702,8 @@ class Clikgate:
             secret=None,
             issued_at=issued_at,
             customer_since=customer_since,
-            own_secret=self._identity_secret,
-            own_secrets=self._identity_secrets,
+            own_secret=self._identity_secret.reveal(),
+            own_secrets=self._identity_secrets.reveal(),
         )
 
     def identify_user(
@@ -889,8 +890,9 @@ class AsyncClikgate:
         config = AsyncConfigCache(requester, r.logger, r.timeout)
         self._core = AsyncCore(requester, config, r.logger, r.private_mode, on_error)
         self._send_mode = r.send_mode
-        self._identity_secret = identity_secret
-        self._identity_secrets: Optional[Mapping[str, str]] = dict(identity_secrets) if identity_secrets is not None else None
+        # Held out of sight: no repr, vars() or pickle of the client shows an identity secret
+        self._identity_secret = Hidden(identity_secret)
+        self._identity_secrets = Hidden(dict(identity_secrets) if identity_secrets is not None else None)
         self._sender = AsyncSender(self._core, r.batch_size, r.max_queue_size, r.flush_interval)
         self._closed = False
         self.goals = AsyncGoals(self._core)
@@ -1038,8 +1040,8 @@ class AsyncClikgate:
             secret=None,
             issued_at=issued_at,
             customer_since=customer_since,
-            own_secret=self._identity_secret,
-            own_secrets=self._identity_secrets,
+            own_secret=self._identity_secret.reveal(),
+            own_secrets=self._identity_secrets.reveal(),
         )
 
     async def identify_user(

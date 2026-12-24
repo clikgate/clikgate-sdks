@@ -11,6 +11,8 @@ import {
   UNICODE_VERSION,
   acceptPlaceholderValue,
   acceptRevocation,
+  acceptSettings,
+  acceptWithdrawal,
   addressAllowed,
   backoffMs,
   blockedWords,
@@ -42,6 +44,7 @@ import {
   makeSecretKey,
   formatSecretKey,
   mayShowNow,
+  messageLimit,
   newAppState,
   parseCanonical,
   parsePublicKey,
@@ -61,14 +64,17 @@ import {
   readPathPattern,
   readRevocationNotice,
   readServiceAddress,
+  readSettingsDocument,
   readSetupCheck,
   readVaultReference,
   readWebAddress,
+  readWithdrawalNotice,
   redact,
   routeHandler,
   schemeOf,
   secretRequestRules,
   secretRequests,
+  settingsInForce,
   signAwsRequest,
   signDocument,
   signingInput,
@@ -87,6 +93,7 @@ import {
   type CanonicalValue,
 } from '../src/index.js';
 import { encodeSigningKey, readPublicKey } from '../src/browser/keygen.js';
+import { sha256 } from '../src/bytes.js';
 import * as data from '../src/data.js';
 import { KEYS, key, vectors } from './helpers.js';
 
@@ -466,6 +473,12 @@ test('rules.json', () => {
       item.name,
     );
   }
+  for (const item of file.delivery_settings) {
+    for (const read of [parseRules(item.yaml), loadRules(item.settings_in_code)]) {
+      const delivery = { max_per_day: read.delivery.maxPerDay, max_per_week: read.delivery.maxPerWeek, max_overlays_per_session: read.delivery.maxOverlaysPerSession, allow_quiet_defaults_off: read.delivery.allowQuietDefaultsOff };
+      assert.deepEqual(delivery, item.delivery, item.name);
+    }
+  }
   for (const item of file.checks) {
     const read = readMessageDocument(item.document);
     assert.ok(read.ok, item.name);
@@ -515,7 +528,8 @@ test('requests.json', async () => {
             const publicKey = signer.publicKeys().find((candidate) => candidate.keyId === signature.kid);
             // For a preview the signatures are for the text the answer carries: the document with its end written in
             const signedText = (response.signed_documents ?? item.request.documents)[index];
-            assert.ok(publicKey !== undefined && verifyDocument(publicKey, 'inapp-message', utf8(signedText), signature), item.name);
+            const purpose = item.request.purpose === 'setup_check' ? 'setup-check' : item.request.purpose === 'settings' ? 'inapp-settings' : item.request.purpose === 'withdraw' ? 'withdrawal' : 'inapp-message';
+            assert.ok(publicKey !== undefined && verifyDocument(publicKey, purpose, utf8(signedText), signature), item.name);
           }
         });
       }
@@ -592,7 +606,8 @@ test('verification.json and revocations.json', () => {
   const state = newAppState();
   for (const item of file.manifests) {
     assert.deepEqual(verifyManifest(item.manifest, app, state, item.now).map(resultAs), item.results, item.name);
-    assert.deepEqual(stateAs(state), item.state_after, item.name);
+    // From the first manifest that carried signed settings, the state names the ones the app holds
+    assert.deepEqual(state.versions.has('~settings') ? { ...stateAs(state), signed_settings: state.settings } : stateAs(state), item.state_after, item.name);
   }
   for (const item of file.placeholder_values) assert.equal(acceptPlaceholderValue(item.name, item.value), item.accepted, `${item.name}: ${item.value}`);
   for (const item of file.deep_links) assert.deepEqual(plain(deepLinkTarget(item.path, item.app_schemes)), item.open, item.path);
@@ -601,6 +616,59 @@ test('verification.json and revocations.json', () => {
     const trust = { keys: trustedKeys(item.signing_keys), mode: 'live' as const, platform: 'android' as const, identifier: 'com.payease.app' };
     assert.equal(acceptRevocation(item.notice, trust, fresh), item.revoked_key_id, item.name);
     assert.deepEqual([...fresh.revoked], item.revoked_key_id === null ? [] : [item.revoked_key_id], item.name);
+  }
+});
+
+test('settings.json', () => {
+  const file = vectors('settings.json');
+  for (const item of file.documents) {
+    assert.ok(readSettingsDocument(item.text).ok, item.name);
+    assert.equal(hex(sha256(utf8(item.text))), item.sha256, item.name);
+  }
+  for (const item of file.invalid_documents) {
+    const read = readSettingsDocument(item.text);
+    assert.deepEqual(read.ok ? 'accepted' : read.problem, item.problem, item.name);
+  }
+  assert.equal(new TextDecoder().decode(signingInput(file.signing_input.purpose, file.signing_input.key_id, utf8(file.signing_input.text))), file.signing_input.input);
+  for (const item of file.cases) {
+    const state = stateOf(item.state);
+    state.settings = item.state.held;
+    const app = { keys: trustedKeys(item.app.signing_keys), mode: item.app.mode, platform: 'android' as const, identifier: 'com.payease.app' };
+    const result = item.signed_settings === null ? null : acceptSettings(item.signed_settings, app, state, item.now);
+    assert.deepEqual(result === null ? null : result.ok ? { ok: true, key_id: result.keyId, version: result.document.version } : { ok: false, failure: result.failure }, item.result, item.name);
+    assert.deepEqual(settingsInForce(item.unsigned, app, state, item.now), item.in_force, item.name);
+    assert.deepEqual({ versions: Object.fromEntries(state.versions), held: state.settings }, item.state_after, item.name);
+    // The same through a manifest
+    const again = stateOf(item.state);
+    again.settings = item.state.held;
+    verifyManifest({ signed_settings: item.signed_settings, messages: [] }, app, again, item.now);
+    assert.deepEqual({ versions: Object.fromEntries(again.versions), held: again.settings }, item.state_after, item.name);
+  }
+  for (const item of file.message_limits) assert.equal(messageLimit(item.own, item.organisation), item.limit);
+});
+
+test('withdrawals.json', () => {
+  const file = vectors('withdrawals.json');
+  for (const item of file.notices) {
+    const read = readWithdrawalNotice(item.text);
+    assert.deepEqual(read.ok ? null : read.problem, item.problem, item.name);
+  }
+  assert.equal(new TextDecoder().decode(signingInput(file.signing_input.purpose, file.signing_input.key_id, utf8(file.signing_input.text))), file.signing_input.input);
+  for (const item of file.accept) {
+    const state = stateOf(item.state);
+    const app = { keys: trustedKeys(item.app.signing_keys), mode: item.app.mode, platform: 'android' as const, identifier: 'com.payease.app' };
+    assert.deepEqual(acceptWithdrawal(item.notice, app, state), item.withdrawn, item.name);
+    assert.deepEqual(Object.fromEntries(state.versions), item.versions_after, item.name);
+    // The same through a manifest
+    const again = stateOf(item.state);
+    verifyManifest({ withdrawals: [item.notice], messages: [] }, app, again, file.now);
+    assert.deepEqual(Object.fromEntries(again.versions), item.versions_after, item.name);
+  }
+  const app = { keys: trustedKeys(['ed25519 live key 1', 'ed25519 backup key 1', 'ed25519 test key 1'].map((name) => key(name).publicKey.text)), mode: 'live' as const, platform: 'android' as const, identifier: 'com.payease.app' };
+  for (const item of file.after) {
+    const state = newAppState();
+    assert.ok(acceptWithdrawal(file.example, app, state) !== null);
+    assert.deepEqual(resultAs(verifyMessage(item.entry, app, state, file.now, { previewId: item.preview_id })), item.result, item.name);
   }
 });
 

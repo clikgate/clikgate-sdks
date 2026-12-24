@@ -106,7 +106,13 @@ public sealed class RequestOptions
 /// <example><code>var clikgate = new ClikgateClient(new ClikgateOptions { ApiKey = key, Timeout = TimeSpan.FromSeconds(5) });</code></example>
 public sealed class ClikgateOptions
 {
+    /// <summary>The type's name: never the API key, an identity secret or the proxy's password.</summary>
+    public override string ToString() => nameof(ClikgateOptions);
+
     /// <summary><c>cg_live_…</c> or <c>cg_test_…</c>. Default: the <c>CLIKGATE_API_KEY</c> environment variable.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    [System.Runtime.Serialization.IgnoreDataMember]
+    [System.Diagnostics.DebuggerBrowsable(System.Diagnostics.DebuggerBrowsableState.Never)]
     public string? ApiKey { get; set; }
 
     /// <summary>Default <c>CLIKGATE_BASE_URL</c>, else <c>https://api.clikgate.com</c>.</summary>
@@ -133,10 +139,13 @@ public sealed class ClikgateOptions
     /// <summary>Called for failures that can't be thrown (background sends, every <c>Goal()</c>).</summary>
     public Action<ClikgateException, ErrorContext>? OnError { get; set; }
 
-    /// <summary>Your own <see cref="System.Net.Http.HttpClient"/> (from <c>IHttpClientFactory</c>, with mTLS or a proxy). It must not follow redirects.</summary>
+    /// <summary>Your own <see cref="System.Net.Http.HttpClient"/> (from <c>IHttpClientFactory</c>, with mTLS or a proxy). It must not follow redirects: set <c>AllowAutoRedirect = false</c> on its handler (a followed 307 or 308 sends the request body to the new address).</summary>
     public HttpClient? HttpClient { get; set; }
 
     /// <summary>An <c>http(s)://user:pass@host:port</c> proxy. Default: the system proxy.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    [System.Runtime.Serialization.IgnoreDataMember]
+    [System.Diagnostics.DebuggerBrowsable(System.Diagnostics.DebuggerBrowsableState.Never)]
     public string? Proxy { get; set; }
 
     /// <summary>Ignore the system proxy.</summary>
@@ -155,9 +164,15 @@ public sealed class ClikgateOptions
     public bool ShutdownHooks { get; set; } = true;
 
     /// <summary>The identity secret for <c>CreateIdentityToken()</c>. Default: the <c>CLIKGATE_IDENTITY_SECRET</c> environment variable.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    [System.Runtime.Serialization.IgnoreDataMember]
+    [System.Diagnostics.DebuggerBrowsable(System.Diagnostics.DebuggerBrowsableState.Never)]
     public string? IdentitySecret { get; set; }
 
     /// <summary>Several apps' identity secrets, by app ID. Default: <c>CLIKGATE_IDENTITY_SECRETS</c> (a JSON object).</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    [System.Runtime.Serialization.IgnoreDataMember]
+    [System.Diagnostics.DebuggerBrowsable(System.Diagnostics.DebuggerBrowsableState.Never)]
     public System.Collections.Generic.IDictionary<string, string>? IdentitySecrets { get; set; }
 
     /// <summary>Advanced (tests): replace the clock and delay.</summary>

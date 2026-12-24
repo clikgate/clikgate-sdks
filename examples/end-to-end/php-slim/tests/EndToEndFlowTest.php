@@ -77,6 +77,14 @@ final class EndToEndFlowTest extends TestCase
         $confirmation = $this->clikgateApi->bodiesSentTo('/v1/payments/confirmations')[0];
         self::assertSame(['paystack', 'T123456', '7500', 'NGN', 'order_paid'], [$confirmation['provider'], $confirmation['reference'], $confirmation['amount'], $confirmation['currency'], $confirmation['goal']]);
 
+        // The same reference again from the same user is answered the same; from another user it is refused.
+        self::assertSame(200, $this->call('POST', '/payments/paystack/confirm', ['reference' => 'T123456'], $accessToken)->getStatusCode());
+        $other = self::json($this->call('POST', '/auth/sign-up', ['email' => 'grace@example.com', 'password' => 'another horse']));
+        $refused = $this->call('POST', '/payments/paystack/confirm', ['reference' => 'T123456'], $other['accessToken']);
+        self::assertSame(403, $refused->getStatusCode());
+        self::assertSame(['error' => 'not_your_payment'], self::json($refused));
+        self::assertCount(2, $this->clikgateApi->bodiesSentTo('/v1/payments/confirmations'));
+
         // 6. Referral code: the same code on every call.
         $first = self::json($this->call('GET', '/me/referral', null, $accessToken));
         $second = self::json($this->call('GET', '/me/referral', null, $accessToken));

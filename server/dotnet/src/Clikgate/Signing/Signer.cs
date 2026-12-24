@@ -175,6 +175,10 @@ public sealed class Signer
     /// <summary>Request IDs counted against the hourly limit, with the second each was first seen, oldest first.</summary>
     private readonly Dictionary<string, long> _recent = new(StringComparer.Ordinal);
     private readonly Queue<string> _recentOrder = new();
+
+    // The withdrawals counted in the last hour, kept apart from the requests
+    private readonly Dictionary<string, long> _recentWithdrawals = new(StringComparer.Ordinal);
+    private readonly Queue<string> _recentWithdrawalsOrder = new();
     private readonly Approval.NotifiedMemory _notified = new();
 
     /// <summary>Requests that were told they wait for their link, with the second each was last told.</summary>
@@ -432,33 +436,36 @@ public sealed class Signer
 
     /// <summary>
     /// The hourly limit counts requests, not offers: a request that was counted, or that comes back with this signer's own
-    /// state token because it is waiting for approval, is never counted again.
+    /// state token because it is waiting for approval, is never counted again. Withdrawals that would be signed have a
+    /// count of their own, beside the count of all requests.
     /// </summary>
-    private bool WithinLimit(SigningRequest request, string digest, long now, bool waiting)
+    private bool WithinLimit(SigningRequest request, string digest, long now, bool waiting, bool withdrawal = false)
     {
-        var limit = Rules.RequestsPerHour;
+        var limit = withdrawal ? Rules.WithdrawalsPerHour : Rules.RequestsPerHour;
+        var recent = withdrawal ? _recentWithdrawals : _recent;
+        var order = withdrawal ? _recentWithdrawalsOrder : _recentOrder;
         if (limit == 0)
         {
             return true;
         }
         lock (_lock)
         {
-            while (_recentOrder.Count > 0 && _recent[_recentOrder.Peek()] <= now - 3600)
+            while (order.Count > 0 && recent[order.Peek()] <= now - 3600)
             {
-                _recent.Remove(_recentOrder.Dequeue());
+                recent.Remove(order.Dequeue());
             }
             // A request is its ID together with its documents: the same ID with other documents is another request
             var key = request.Id + ":" + digest;
-            if (waiting || _recent.ContainsKey(key))
+            if (waiting || recent.ContainsKey(key))
             {
                 return true;
             }
-            if (_recent.Count >= limit)
+            if (recent.Count >= limit)
             {
                 return false;
             }
-            _recent[key] = now;
-            _recentOrder.Enqueue(key);
+            recent[key] = now;
+            order.Enqueue(key);
             return true;
         }
     }
@@ -498,6 +505,73 @@ public sealed class Signer
         return response;
     }
 
+    /// <summary>
+    /// The checks of a <c>settings</c> request: the one document, its organisation, mode and end, then the ceilings of
+    /// the settings file, which hold in every mode, and the web domains where rules run.
+    /// </summary>
+    private void CheckSettings(SigningRequest request, long now, bool enforce, List<Reason> found)
+    {
+        var read = Documents.ReadSettings(request.Documents[0]);
+        if (!read.Ok)
+        {
+            found.Add(Problem(read.Problem!, 0));
+            return;
+        }
+        var d = read.Document!;
+        if (d.Org != request.OrganizationId)
+        {
+            found.Add(Reason.OrganizationMismatch(Reason.Where.Of(0, "/org")));
+        }
+        else if (d.Mode != request.Mode)
+        {
+            found.Add(Reason.ModeMismatch(Reason.Where.Of(0, "/mode")));
+        }
+        else if (d.NotAfter <= now)
+        {
+            found.Add(Reason.AlreadyEnded(Reason.Where.Of(0, "/not_after")));
+        }
+        else if (enforce && d.NotAfter - now > Rules.MaxDays * 86_400L + Documents.ClockSeconds)
+        {
+            found.Add(Reason.WindowTooLong(Reason.Where.Of(0, "/not_after"), Rules.MaxDays));
+        }
+        else
+        {
+            // The ceilings of the settings file hold in every mode, automatic included
+            if (d.Limits.PerDay > Rules.MaxPerDay)
+            {
+                found.Add(Reason.LimitTooHigh(Reason.Where.Of(0, "/settings/limits/per_day"), "per_day", Rules.MaxPerDay));
+            }
+            if (d.Limits.PerWeek > Rules.MaxPerWeek)
+            {
+                found.Add(Reason.LimitTooHigh(Reason.Where.Of(0, "/settings/limits/per_week"), "per_week", Rules.MaxPerWeek));
+            }
+            if (d.Limits.OverlaysPerSession > Rules.MaxOverlaysPerSession)
+            {
+                found.Add(Reason.LimitTooHigh(Reason.Where.Of(0, "/settings/limits/overlays_per_session"), "overlays_per_session", Rules.MaxOverlaysPerSession));
+            }
+            if (!d.QuietDefaults && !Rules.AllowQuietDefaultsOff)
+            {
+                found.Add(Reason.QuietDefaultsRequired(Reason.Where.Of(0, "/settings/quiet/defaults")));
+            }
+            // Settings that name no domains allow every domain: not where the file lists the ones it allows
+            if (enforce && Rules.WebDomains.Count > 0 && d.WebDomains is null && found.Count < Reason.MaxReasons)
+            {
+                found.Add(Reason.AnyDomainNotAllowed(Reason.Where.Of(0, "/settings/web_domains")));
+            }
+            // Where rules run and the file lists web domains, the signed list stays inside them
+            if (enforce && Rules.WebDomains.Count > 0 && d.WebDomains is { } hosts)
+            {
+                for (var i = 0; i < hosts.Count && found.Count < Reason.MaxReasons; i++)
+                {
+                    if (!Addresses.DomainAllowed(hosts[i], Rules.WebDomains))
+                    {
+                        found.Add(Reason.DomainNotAllowed(Reason.Where.Of(0, "/settings/web_domains/" + i.ToString(System.Globalization.CultureInfo.InvariantCulture)), hosts[i]));
+                    }
+                }
+            }
+        }
+    }
+
     private async Task<SigningResponse> DecideAsync(SigningRequest request, IReadOnlyList<string>? modes, CancellationToken ct)
     {
         var now = NowSeconds();
@@ -514,18 +588,26 @@ public sealed class Signer
         {
             return Refused(request.Id, [Reason.ModeNotServed(request.Mode)]);
         }
-        if (enforce && request.Purpose != "setup_check" && !PublisherAllowed(request))
+        if (enforce && request.Purpose is not ("setup_check" or "withdraw") && !PublisherAllowed(request))
         {
             return Refused(request.Id, [Reason.PublisherNotAllowed()]);
         }
         var keys = SigningKeys(request.Mode);
         var digest = Documents.DocumentsDigest(request.Documents);
-        if (!WithinLimit(request, digest, now, Approval.IsHeldAlready(request, digest, keys)))
+        var heldAlready = Approval.IsHeldAlready(request, digest, keys);
+        if (!WithinLimit(request, digest, now, heldAlready))
         {
             return Refused(request.Id, [Reason.RateLimited()]);
         }
+        WithdrawalNotice? withdrawn = null;
         var found = new List<Reason>();
-        var purpose = request.Purpose == "setup_check" ? "setup-check" : "inapp-message";
+        var purpose = request.Purpose switch
+        {
+            "setup_check" => "setup-check",
+            "settings" => "inapp-settings",
+            "withdraw" => "withdrawal",
+            _ => "inapp-message",
+        };
         if (request.Purpose == "setup_check")
         {
             if (request.Documents.Count != 1)
@@ -544,6 +626,40 @@ public sealed class Signer
             else if (check.Document.Mode != request.Mode)
             {
                 found.Add(Reason.ModeMismatch(Reason.Where.Of(0, "/mode")));
+            }
+        }
+        else if (request.Purpose == "settings")
+        {
+            if (request.Documents.Count != 1)
+            {
+                return Refused(request.Id, [Reason.InvalidRequest()]);
+            }
+            CheckSettings(request, now, enforce, found);
+        }
+        else if (request.Purpose == "withdraw")
+        {
+            if (request.Documents.Count != 1)
+            {
+                return Refused(request.Id, [Reason.InvalidRequest()]);
+            }
+            // No rule about content and no publisher stand in the way of taking a message away. What the request must
+            // bring is looked at once the keys are known
+            var notice = Documents.ReadWithdrawal(request.Documents[0]);
+            if (!notice.Ok)
+            {
+                found.Add(Problem(notice.Problem!, 0));
+            }
+            else if (notice.Document!.Org != request.OrganizationId)
+            {
+                found.Add(Reason.OrganizationMismatch(Reason.Where.Of(0, "/org")));
+            }
+            else if (notice.Document.Mode != request.Mode)
+            {
+                found.Add(Reason.ModeMismatch(Reason.Where.Of(0, "/mode")));
+            }
+            else
+            {
+                withdrawn = notice.Document;
             }
         }
         else
@@ -605,10 +721,33 @@ public sealed class Signer
             var wasRevoked = request.Mode == "live" && _slots[SigningKeyRole.Live].Any(k => IsRevoked(k.PublicKey.KeyId));
             return Refused(request.Id, [wasRevoked ? Reason.SigningKeyRevoked() : Reason.NoKeyForMode(request.Mode)]);
         }
-        // What waits for a person: Live messages; previews in a Live app unless the settings say otherwise; Test messages
-        // only when the settings ask for it
+        if (request.Purpose == "withdraw")
+        {
+            // A notice is signed only for a message this signer signed, up to the version it signed: whoever sends the
+            // requests can't take away a version that was never published, or the ones still to come. In every mode
+            if (withdrawn is null || !Approval.WithdrawsWhatWasSigned(request, withdrawn, keys.Select(k => k.PublicKey).ToList()))
+            {
+                return Refused(request.Id, [Reason.WithdrawalNotProven()]);
+            }
+            // And only so many an hour
+            if (!WithinLimit(request, digest, now, heldAlready, true))
+            {
+                return Refused(request.Id, [Reason.RateLimited()]);
+            }
+        }
+        // What waits for a person: Live messages and Live delivery settings; previews in a Live app unless the settings say
+        // otherwise; Test messages and Test delivery settings only when the settings ask for it. A withdrawal waits only
+        // where the settings ask for that
         var waits = request.Mode == "test" ? Rules.ApprovalTestMessages : request.Purpose != "preview" || Rules.ApprovalLivePreviews;
-        if (Rules.Mode == "approval" && request.Purpose != "setup_check" && waits)
+        // A renewal of what this signer signed, with nothing changed but its end, was approved when it was first
+        // signed: nobody is asked again, unless the settings want a person every time
+        var renewal = Rules.Mode == "approval" && waits && Rules.ApprovalRenewUnchanged && Approval.RenewsWhatWasSigned(request, keys.Select(k => k.PublicKey).ToList(), now);
+        if (renewal)
+        {
+            // The request's ID and nothing of its documents or of a key
+            Log("info", "signing_renewed_unchanged", "Clikgate signing: request " + request.Id + " is a renewal of unchanged content and was signed without a second approval");
+        }
+        if (Rules.Mode == "approval" && request.Purpose != "setup_check" && (request.Purpose != "withdraw" || Rules.ApprovalWithdrawals) && waits && !renewal)
         {
             Approval.Outcome outcome;
             try

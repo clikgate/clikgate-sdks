@@ -17,11 +17,19 @@ namespace Clikgate\Signing;
  * @phpstan-type Trust array{keys: list<PublicKey>, mode: string, platform: string, identifier: string}
  * @phpstan-type Result array{ok: true, document: JsonObject, keyId: string}|array{ok: false, failure: string}
  * @phpstan-type VerifyOptions array{paired?: bool, previewId?: ?string}
+ * @phpstan-type Limits array{per_day: int, per_week: int, overlays_per_session: int}
+ * @phpstan-type SettingsResult array{ok: true, document: JsonObject, keyId: string}|array{ok: false, failure: string}
+ * @phpstan-type UnsignedSettings array{limits: array{per_day: mixed, per_week: mixed, overlays_per_session: mixed}|null, quiet_screens: list<string>, quiet_words: list<string>, web_domains: list<string>|null}
+ * @phpstan-type SettingsInForce array{source: string, limits: Limits, quiet_defaults: bool, quiet_screens: list<string>, quiet_words: list<string>, web_domains: list<string>|null}
  */
 final class Verify
 {
     public const MAX_SIGNATURES = 8;
     public const MAX_TRUSTED_KEYS = 8;
+    /** The name the version of the signed settings is remembered under. No message ID can be this. */
+    public const SETTINGS_NAME = '~settings';
+    /** The limits of an app that holds no settings it can trust. */
+    public const FLOOR_LIMITS = ['per_day' => 1, 'per_week' => 3, 'overlays_per_session' => 1];
     /** The spaces an amount may hold: U+0020, U+00A0 and U+202F. */
     private const VALUE_SPACES = [0x20, 0xA0, 0x202F];
     /** From this many digits on, a number could be a phone or account number (the same count the text rules use). */
@@ -241,7 +249,229 @@ final class Verify
     }
 
     /**
-     * One manifest (`revocations`, `messages`): the revocations first, then every message, in order.
+     * The key that signed a notice for `$purpose`: the first of up to eight signatures made by a trusted key that
+     * isn't revoked and fits the app's mode. The same search as for a message.
+     *
+     * @param Trust $trust
+     *
+     * @return array{ok: true, keyId: string}|array{ok: false, failure: string}
+     */
+    private static function signerOf(mixed $notice, string $purpose, array $trust, AppState $state): array
+    {
+        $signed = Signatures::field($notice, 'signed');
+        $signatures = self::signatures(Signatures::field($notice, 'signatures'));
+        if (!\is_string($signed) || null === $signatures || \strlen($signed) > Canonical::MAX_BYTES) {
+            return ['ok' => false, 'failure' => 'malformed'];
+        }
+        $sawKnown = false;
+        $sawRevoked = false;
+        $sawOtherMode = false;
+        $tried = false;
+        foreach ($signatures as $signature) {
+            $key = self::find($trust['keys'], Signatures::field($signature, 'kid'));
+            if (null === $key) {
+                continue;
+            }
+            $sawKnown = true;
+            if (isset($state->revoked[$key->keyId])) {
+                $sawRevoked = true;
+            } elseif (!self::fits($key, $trust['mode'])) {
+                $sawOtherMode = true;
+            } elseif (Signatures::verifyDocument($key, $purpose, $signed, $signature)) {
+                return ['ok' => true, 'keyId' => $key->keyId];
+            } else {
+                $tried = true;
+            }
+        }
+        if (!$sawKnown) {
+            return ['ok' => false, 'failure' => 'unknown_key'];
+        }
+        // A signature that was tried and failed outranks the reasons for not trying the others
+        if ($tried) {
+            return ['ok' => false, 'failure' => 'bad_signature'];
+        }
+
+        return ['ok' => false, 'failure' => $sawRevoked ? 'key_revoked' : ($sawOtherMode ? 'wrong_mode' : 'bad_signature')];
+    }
+
+    /**
+     * Takes in one withdrawal notice (`signed` and `signatures`). It counts only when a key the app trusts for its
+     * mode signed it, for the purpose `withdrawal`, and the notice is for the app's mode. From then on no version
+     * of that message up to `through_version` is shown: the app remembers the next version as the lowest it
+     * accepts, for good. A later version, signed after the notice, is shown as usual. Returns what was withdrawn,
+     * or null when the notice has no effect. Previews are not affected.
+     *
+     * @param Trust $trust
+     *
+     * @return array{message_id: string, through_version: int}|null
+     */
+    public static function acceptWithdrawal(mixed $notice, array $trust, AppState $state): ?array
+    {
+        if (!self::signerOf($notice, 'withdrawal', $trust, $state)['ok']) {
+            return null;
+        }
+        $signed = Signatures::field($notice, 'signed');
+        $read = \is_string($signed) ? Documents::readWithdrawalNotice($signed) : ['ok' => false];
+        if (!$read['ok'] || $read['document']->get('mode') !== $trust['mode']) {
+            return null;
+        }
+        $id = $read['document']->get('message_id');
+        $through = $read['document']->get('through_version');
+        if (!\is_string($id) || !\is_int($through)) {
+            return null;
+        }
+        $seen = $state->versions[$id] ?? null;
+        if (null === $seen || $seen <= $through) {
+            $state->versions[$id] = $through + 1;
+        }
+
+        return ['message_id' => $id, 'through_version' => $through];
+    }
+
+    /**
+     * Checks signed settings without remembering anything: signature, shape, mode, end and version.
+     *
+     * @param Trust $trust
+     *
+     * @return SettingsResult
+     */
+    private static function checkSettings(mixed $notice, array $trust, AppState $state, int $nowSeconds): array
+    {
+        $signer = self::signerOf($notice, 'inapp-settings', $trust, $state);
+        if (!$signer['ok']) {
+            return $signer;
+        }
+        $signed = Signatures::field($notice, 'signed');
+        $read = \is_string($signed) ? Documents::readSettingsDocument($signed) : ['ok' => false];
+        if (!$read['ok']) {
+            return ['ok' => false, 'failure' => 'malformed'];
+        }
+        $document = $read['document'];
+        if ($document->get('mode') !== $trust['mode']) {
+            return ['ok' => false, 'failure' => 'wrong_mode'];
+        }
+        $notAfter = $document->get('not_after');
+        $version = $document->get('version');
+        if (!\is_int($notAfter) || !\is_int($version)) {
+            return ['ok' => false, 'failure' => 'malformed'];
+        }
+        if ($nowSeconds >= $notAfter) {
+            return ['ok' => false, 'failure' => 'expired'];
+        }
+        $seen = $state->versions[self::SETTINGS_NAME] ?? null;
+        if (null !== $seen && $version < $seen) {
+            return ['ok' => false, 'failure' => 'older_version'];
+        }
+
+        return ['ok' => true, 'document' => $document, 'keyId' => $signer['keyId']];
+    }
+
+    /**
+     * Takes in the signed settings of a manifest. When they pass every check the app remembers their version and
+     * keeps them, in place of the ones it held. When they don't, nothing changes: what the app held stays. Never
+     * throws.
+     *
+     * @param Trust $trust
+     *
+     * @return SettingsResult
+     */
+    public static function acceptSettings(mixed $notice, array $trust, AppState $state, int $nowSeconds): array
+    {
+        $result = self::checkSettings($notice, $trust, $state, $nowSeconds);
+        if ($result['ok']) {
+            $version = $result['document']->get('version');
+            $signed = Signatures::field($notice, 'signed');
+            if (\is_int($version) && \is_string($signed)) {
+                $state->versions[self::SETTINGS_NAME] = $version;
+                $state->settings = ['signed' => $signed, 'signatures' => self::signatures(Signatures::field($notice, 'signatures')) ?? []];
+            }
+        }
+
+        return $result;
+    }
+
+    private static function capped(mixed $value, int $most): int
+    {
+        return \is_int($value) && $value >= 1 ? min($value, $most) : 1;
+    }
+
+    /**
+     * @return list<string>
+     */
+    private static function texts(mixed $value): array
+    {
+        return array_values(array_filter(\is_array($value) ? $value : [], 'is_string'));
+    }
+
+    /**
+     * The settings in force after a manifest was taken in:
+     * 1. signed settings the app holds that still pass every check: used whole, and nothing unsigned is;
+     * 2. otherwise, when the app has held signed settings before: the built-in quiet words, the lowest limits, and
+     *    the unsigned web domains only where they narrow the last signed ones;
+     * 3. otherwise the unsigned settings, with the built-in quiet words always on and the limits capped.
+     *
+     * @param UnsignedSettings $unsigned
+     * @param Trust            $trust
+     *
+     * @return SettingsInForce
+     */
+    public static function settingsInForce(array $unsigned, array $trust, AppState $state, int $nowSeconds): array
+    {
+        $held = null === $state->settings ? null : Documents::readSettingsDocument($state->settings['signed']);
+        $settings = null !== $held && $held['ok'] ? $held['document']->get('settings') : null;
+        $signedDomains = null;
+        if ($settings instanceof JsonObject && \is_array($settings->get('web_domains'))) {
+            $signedDomains = self::texts($settings->get('web_domains'));
+        }
+        if (null !== $state->settings && $settings instanceof JsonObject && self::checkSettings($state->settings, $trust, $state, $nowSeconds)['ok']) {
+            $limits = $settings->get('limits');
+            $quiet = $settings->get('quiet');
+            if ($limits instanceof JsonObject && $quiet instanceof JsonObject) {
+                return [
+                    'source' => 'signed',
+                    'limits' => [
+                        'per_day' => self::capped($limits->get('per_day'), Documents::MAX_PER_DAY),
+                        'per_week' => self::capped($limits->get('per_week'), Documents::MAX_PER_WEEK),
+                        'overlays_per_session' => self::capped($limits->get('overlays_per_session'), Documents::MAX_OVERLAYS_PER_SESSION),
+                    ],
+                    'quiet_defaults' => false !== $quiet->get('defaults'),
+                    'quiet_screens' => self::texts($quiet->get('screens')),
+                    'quiet_words' => self::texts($quiet->get('words')),
+                    'web_domains' => $signedDomains,
+                ];
+            }
+        }
+        if (isset($state->versions[self::SETTINGS_NAME])) {
+            // The last signed list still narrows, though its other settings ended with it
+            $given = $unsigned['web_domains'];
+            if (null === $signedDomains) {
+                $domains = $given;
+            } elseif (null === $given) {
+                $domains = $signedDomains;
+            } else {
+                $domains = array_values(array_filter($given, static fn(string $host): bool => \in_array($host, $signedDomains, true)));
+            }
+
+            return ['source' => 'floor', 'limits' => self::FLOOR_LIMITS, 'quiet_defaults' => true, 'quiet_screens' => $unsigned['quiet_screens'], 'quiet_words' => $unsigned['quiet_words'], 'web_domains' => $domains];
+        }
+        $limits = null === $unsigned['limits'] ? self::FLOOR_LIMITS : [
+            'per_day' => self::capped($unsigned['limits']['per_day'], Documents::MAX_PER_DAY),
+            'per_week' => self::capped($unsigned['limits']['per_week'], Documents::MAX_PER_WEEK),
+            'overlays_per_session' => self::capped($unsigned['limits']['overlays_per_session'], Documents::MAX_OVERLAYS_PER_SESSION),
+        ];
+
+        return ['source' => 'unsigned', 'limits' => $limits, 'quiet_defaults' => true, 'quiet_screens' => $unsigned['quiet_screens'], 'quiet_words' => $unsigned['quiet_words'], 'web_domains' => $unsigned['web_domains']];
+    }
+
+    /** A limit a message carries for itself only ever narrows the organisation's: the lower of the two counts. */
+    public static function messageLimit(mixed $own, int $organisation): int
+    {
+        return \is_int($own) && $own >= 1 ? min($own, $organisation) : $organisation;
+    }
+
+    /**
+     * One manifest (`revocations`, `withdrawals`, `signed_settings`, `messages`): the revocations first, then the
+     * withdrawals, then the signed settings, then every message, in order.
      *
      * @param Trust         $trust
      * @param VerifyOptions $options
@@ -253,6 +483,14 @@ final class Verify
         $revocations = Signatures::field($manifest, 'revocations');
         foreach (\is_array($revocations) ? $revocations : [] as $notice) {
             self::acceptRevocation($notice, $trust, $state);
+        }
+        $withdrawals = Signatures::field($manifest, 'withdrawals');
+        foreach (\is_array($withdrawals) ? $withdrawals : [] as $notice) {
+            self::acceptWithdrawal($notice, $trust, $state);
+        }
+        $settings = Signatures::field($manifest, 'signed_settings');
+        if (null !== $settings) {
+            self::acceptSettings($settings, $trust, $state, $nowSeconds);
         }
         $messages = Signatures::field($manifest, 'messages');
         $out = [];

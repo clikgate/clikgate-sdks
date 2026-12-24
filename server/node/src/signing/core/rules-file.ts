@@ -18,6 +18,7 @@ import {
   type PathPattern,
 } from './address.js';
 import { CanonicalError, canonicalize } from './canonical.js';
+import { MAX_OVERLAYS_PER_SESSION, MAX_PER_DAY, MAX_PER_WEEK } from './document.js';
 import { OTHER_SPACES, PLACEHOLDERS, REQUEST_LANGUAGES, UNSAFE_SCHEMES, inRanges } from './data.js';
 import { KeyError, parsePublicKey, type PublicKey } from './keys.js';
 import { contactAllowances, secretRequestRules, wordList, type ContactAllowances, type SecretRequestRules, type WordList } from './text.js';
@@ -304,6 +305,9 @@ export interface ApprovalLinks {
   maxPerHour: number;
 }
 
+/** How many withdrawal notices a signer signs in an hour when the settings don't say. 0 in the settings: no limit. */
+export const DEFAULT_WITHDRAWALS_PER_HOUR = 60;
+
 /** The settings, checked and ready to use. Made by {@link loadRules}; never built by hand. */
 export interface Rules {
   readonly mode: RulesMode;
@@ -327,11 +331,23 @@ export interface Rules {
     readonly testMessages: boolean;
     /** Whether a preview in a Live app waits for approval like a Live message. */
     readonly livePreviews: boolean;
+    /** Whether a renewal of what this signer signed, with nothing changed but its end, is signed without a second approval. */
+    readonly renewUnchanged: boolean;
+    /** Whether taking a message away waits for a person like publishing one. */
+    readonly withdrawals: boolean;
     readonly timeoutHours: number;
     readonly webhook: ApprovalWebhook | null;
     readonly links: ApprovalLinks | null;
   };
-  readonly limits: { readonly requestsPerHour: number; readonly maxDays: number; readonly maxStartDays: number };
+  readonly limits: { readonly requestsPerHour: number; readonly withdrawalsPerHour: number; readonly maxDays: number; readonly maxStartDays: number };
+  /** The most the organisation's signed delivery settings may allow. */
+  readonly delivery: {
+    readonly maxPerDay: number;
+    readonly maxPerWeek: number;
+    readonly maxOverlaysPerSession: number;
+    /** Whether signed settings may turn the built-in quiet words off. */
+    readonly allowQuietDefaultsOff: boolean;
+  };
   /** Key vault references from the file's `keys`, by slot; null when the file has none. */
   readonly keys: { readonly live: readonly string[]; readonly backup: readonly string[]; readonly test: readonly string[] } | null;
   readonly publicKeys: readonly PublicKey[];
@@ -431,7 +447,7 @@ function httpsUrl(value: string, line: number, name: string): string {
 }
 
 function build(root: Node, source: string): Rules {
-  const top = Reader.map(root, '', ['version', 'mode', 'organization', 'web', 'app', 'custom_actions', 'text', 'languages', 'publishers', 'approval', 'limits', 'keys', 'public_keys']);
+  const top = Reader.map(root, '', ['version', 'mode', 'organization', 'web', 'app', 'custom_actions', 'text', 'languages', 'publishers', 'approval', 'limits', 'delivery', 'keys', 'public_keys']);
   const version = top.text('version');
   if (version !== undefined && version.value !== '1') throw new RulesError('"version" must be 1; a newer file needs a newer Clikgate SDK', version.line);
   const mode = top.oneOf<RulesMode>('mode', ['rules', 'approval', 'automatic'], 'rules');
@@ -539,7 +555,7 @@ function build(root: Node, source: string): Rules {
     return value;
   });
 
-  const approval = top.group('approval', ['test_messages', 'live_previews', 'timeout_hours', 'webhook', 'links']);
+  const approval = top.group('approval', ['test_messages', 'live_previews', 'renew_unchanged', 'withdrawals', 'timeout_hours', 'webhook', 'links']);
   const webhookGroup = approval?.group('webhook', ['url', 'secret_env']);
   const linksGroup = approval?.group('links', ['base_url', 'slack_webhook_env', 'notify_webhook', 'notify_secret_env', 'image_hosts', 'max_per_hour']);
   const required = (group: Reader, key: string, where: string): { value: string; line: number } => {
@@ -575,7 +591,8 @@ function build(root: Node, source: string): Rules {
   }
   if (webhook !== null && links !== null) throw new RulesError('"approval" takes "webhook" or "links", not both');
 
-  const limits = top.group('limits', ['requests_per_hour', 'max_days', 'max_start_days']);
+  const limits = top.group('limits', ['requests_per_hour', 'withdrawals_per_hour', 'max_days', 'max_start_days']);
+  const delivery = top.group('delivery', ['max_per_day', 'max_per_week', 'max_overlays_per_session', 'allow_quiet_defaults_off']);
 
   const keysGroup = top.group('keys', ['live', 'backup', 'test']);
   const reference = (value: string, line: number, name: string): string => {
@@ -617,14 +634,23 @@ function build(root: Node, source: string): Rules {
     approval: {
       testMessages: approval?.flag('test_messages', false) ?? false,
       livePreviews: approval?.flag('live_previews', true) ?? true,
+      renewUnchanged: approval?.flag('renew_unchanged', true) ?? true,
+      withdrawals: approval?.flag('withdrawals', false) ?? false,
       timeoutHours: approval?.whole('timeout_hours', 1, 720, 72) ?? 72,
       webhook,
       links,
     },
     limits: {
       requestsPerHour: limits?.whole('requests_per_hour', 0, 1_000_000, 0) ?? 0,
+      withdrawalsPerHour: limits?.whole('withdrawals_per_hour', 0, 1_000_000, DEFAULT_WITHDRAWALS_PER_HOUR) ?? DEFAULT_WITHDRAWALS_PER_HOUR,
       maxDays: limits?.whole('max_days', 1, 90, 90) ?? 90,
       maxStartDays: limits?.whole('max_start_days', 0, 365, 30) ?? 30,
+    },
+    delivery: {
+      maxPerDay: delivery?.whole('max_per_day', 1, MAX_PER_DAY, MAX_PER_DAY) ?? MAX_PER_DAY,
+      maxPerWeek: delivery?.whole('max_per_week', 1, MAX_PER_WEEK, MAX_PER_WEEK) ?? MAX_PER_WEEK,
+      maxOverlaysPerSession: delivery?.whole('max_overlays_per_session', 1, MAX_OVERLAYS_PER_SESSION, MAX_OVERLAYS_PER_SESSION) ?? MAX_OVERLAYS_PER_SESSION,
+      allowQuietDefaultsOff: delivery?.flag('allow_quiet_defaults_off', false) ?? false,
     },
     keys,
     publicKeys,

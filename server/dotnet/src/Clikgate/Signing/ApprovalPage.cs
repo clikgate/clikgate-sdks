@@ -327,13 +327,78 @@ public sealed class ApprovalPage(Signer signer, ISigningApi api, IHttpFetch? fet
         return "<table><tr><th>Image, the sizes that show this picture, and its checksum</th><th>Picture</th></tr>" + rows + "</table>";
     }
 
+    private static string Items(IReadOnlyList<string> items) => items.Count == 0 ? "none" : string.Join(", ", items.Select(Code));
+
+    /// <summary>What a withdrawal request would sign: which message is taken away, and up to which version.</summary>
+    private static (string Html, bool Complete) WithdrawalSummary(SigningRequest request, string mode, string name, string who)
+    {
+        var html = new StringBuilder();
+        html.Append("<table>").Append(Row("What this is", "Taking an in-app message away, for good")).Append(Row("Message, as Clikgate names it", Escape(name))).Append(Row("Ended in Clikgate by", Escape(who)))
+            .Append("</table><p>The lines above are what Clikgate reports. Everything below is read from what would be signed.</p>");
+        var read = request.Documents.Count == 1 ? Documents.ReadWithdrawal(request.Documents[0]) : null;
+        if (read is null || !read.Ok || read.Document!.Mode != mode)
+        {
+            html.Append("<p class=\"warn\">This notice can't be read, or isn't a ").Append(Escape(mode)).Append(" notice. It would not be signed.</p>");
+            return (html.ToString(), false);
+        }
+        var text = request.Documents[0];
+        var d = read.Document;
+        html.Append("<h2>The notice</h2><table>").Append(Row("Message ID", Code(d.MessageId)))
+            .Append(Row("Takes away", Escape("every version up to " + d.ThroughVersion.ToString(CultureInfo.InvariantCulture))))
+            .Append(Row("Mode", Escape(d.Mode))).Append(Row("Written", Escape(Time(d.IssuedAt))))
+            .Append("</table><p>Phones that receive this notice never show these versions again. It can't be undone; a later version can still be published.</p>");
+        html.Append("<details><summary>The exact text that would be signed</summary><pre>").Append(Escape(text)).Append("</pre></details>");
+        return (html.ToString(), true);
+    }
+
+    /// <summary>What a settings request would sign: the limits, the quiet screens and the web domains, for every app of the organisation.</summary>
+    private static (string Html, bool Complete) SettingsSummary(SigningRequest request, string mode, string who, string approved)
+    {
+        var html = new StringBuilder();
+        html.Append("<table>").Append(Row("What this is", "The delivery settings of your in-app messages")).Append(Row("Changed in Clikgate by", Escape(who))).Append(Row("Approved in Clikgate by", Escape(approved)))
+            .Append("</table><p>The lines above are what Clikgate reports. Everything below is read from what would be signed.</p>");
+        var d = request.Documents.Count == 1 ? Documents.ReadSettings(request.Documents[0]).Document : null;
+        if (d is null || d.Mode != mode)
+        {
+            html.Append("<p class=\"warn\">These settings can't be read, or aren't ").Append(Escape(mode)).Append(" settings. They would not be signed.</p>");
+            return (html.ToString(), false);
+        }
+        var text = request.Documents[0];
+        string Whole(long value) => Escape(value.ToString(CultureInfo.InvariantCulture));
+        html.Append("<h2>The settings</h2><table>")
+            .Append(Row("Version", Whole(d.Version)))
+            .Append(Row("Mode", Escape(d.Mode)))
+            .Append(Row("Apply to", "every app of the organisation"))
+            .Append(Row("Until", Escape(Time(d.NotAfter))))
+            .Append(Row("Messages a day, at most", Whole(d.Limits.PerDay)))
+            .Append(Row("Messages a week, at most", Whole(d.Limits.PerWeek)))
+            .Append(Row("Pop-ups in one session, at most", Whole(d.Limits.OverlaysPerSession)))
+            .Append(Row("Built-in quiet screens (sign-in, PIN, one-time code, password, payment)", d.QuietDefaults ? "on" : "<span class=\"warn\">off</span>"))
+            .Append(Row("More quiet screens", Items(d.QuietScreens)))
+            .Append(Row("More quiet words", Items(d.QuietWords)))
+            .Append(Row("Web pages may be on", d.WebDomains is null ? "any domain your signing rules allow" : Items(d.WebDomains)))
+            .Append("</table>");
+        var cut = text.Length > MaxRawCharacters;
+        html.Append("<details><summary>The exact text that would be signed").Append(cut ? " (the first part)" : string.Empty).Append("</summary><pre>")
+            .Append(Escape(cut ? SigningText.FirstCodePoints(text, MaxRawCharacters) : text)).Append("</pre></details>");
+        return (html.ToString(), true);
+    }
+
     private static async Task<(string Html, bool Complete)> SummaryAsync(SigningRequest request, string mode, Pictures pictures, CancellationToken ct)
     {
         var p = request.Publisher;
         var who = p.Type == "user" ? (p.Email ?? string.Empty) + " (" + (p.Role ?? string.Empty) + ")" : "API key " + (p.ApiKeyPrefix ?? string.Empty);
         var a = request.Approver;
         var approved = a is null ? "nobody" : (a.Email ?? a.ApiKeyPrefix ?? string.Empty) + " (" + (a.Role ?? string.Empty) + ")";
+        if (request.Purpose == "settings")
+        {
+            return SettingsSummary(request, mode, who, approved);
+        }
         var name = Get(request.Info, "message_name") as string ?? request.Id;
+        if (request.Purpose == "withdraw")
+        {
+            return WithdrawalSummary(request, mode, name, who);
+        }
         var complete = true;
         var html = new StringBuilder();
         html.Append("<table>").Append(Row("Message, as Clikgate names it", Escape(name))).Append(Row("Published in Clikgate by", Escape(who))).Append(Row("Approved in Clikgate by", Escape(approved)))

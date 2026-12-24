@@ -54,6 +54,9 @@ public sealed class ClikgateMessagesOptions
     public bool Connect { get; set; } = true;
 
     /// <summary>The webhook endpoint's secret (<c>whsec_…</c>) for <c>MapClikgateMessages()</c>. Default: <c>CLIKGATE_WEBHOOK_SECRET</c> from the environment.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    [System.Runtime.Serialization.IgnoreDataMember]
+    [System.Diagnostics.DebuggerBrowsable(System.Diagnostics.DebuggerBrowsableState.Never)]
     public string? WebhookSecret { get; set; }
 }
 

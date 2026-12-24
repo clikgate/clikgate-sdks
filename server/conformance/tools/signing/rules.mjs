@@ -1638,6 +1638,13 @@ function settingsFiles() {
     ['a_word_that_is_only_spaces', 'text:\n  blocked_words: ["   "]\n', 2],
     ['a_word_that_is_only_a_tab', 'text:\n  blocked_words: ["\\t"]\n', 2],
     ['a_line_that_starts_with_a_zero_width_no_break_space', `web:\n  domains: [payease.com]\n${C(0xfeff)}mode: rules\n`, 3],
+    // The ceilings of the signed delivery settings
+    ['delivery_per_day_over_fifty', 'mode: rules\ndelivery:\n  max_per_day: 51\n', 3],
+    ['delivery_per_day_zero', 'mode: rules\ndelivery:\n  max_per_day: 0\n', 3],
+    ['delivery_per_week_over_two_hundred', 'mode: rules\ndelivery:\n  max_per_week: 201\n', 3],
+    ['delivery_overlays_per_session_over_five', 'mode: rules\ndelivery:\n  max_overlays_per_session: 6\n', 3],
+    ['delivery_quiet_defaults_off_not_true_or_false', 'mode: rules\ndelivery:\n  allow_quiet_defaults_off: yes\n', 3],
+    ['delivery_unknown_setting', 'mode: rules\ndelivery:\n  max_per_month: 100\n', 3],
     ['a_vault_reference_with_a_no_break_space', `keys:\n  live: "gcp-kms://projects/payease/locations/global/keyRings/clikgate/cryptoKeys/live${C(0xa0)}"\n`, 2],
   ].map(([name, yaml, line]) => {
     let got = null;
@@ -1735,7 +1742,30 @@ function settingsFiles() {
     expectEqual(got, line, `settings bytes ${caseName}`);
     return { name: caseName, bytes_base64: buffer.toString('base64'), error_line: line };
   });
-  return { valid, invalid, defaults: summary(core.loadRules(null)), redacted, inCode, invalidInCode, bytes };
+  // The ceilings of the signed delivery settings ("delivery"): as a file and as settings in code
+  const deliveryOf = (read) => ({
+    max_per_day: read.delivery.maxPerDay,
+    max_per_week: read.delivery.maxPerWeek,
+    max_overlays_per_session: read.delivery.maxOverlaysPerSession,
+    allow_quiet_defaults_off: read.delivery.allowQuietDefaultsOff,
+  });
+  const delivery = [
+    ['not_given', '', null],
+    ['another_setting_only', 'limits:\n  max_days: 30\n', { limits: { max_days: 30 } }],
+    ['everything', 'delivery:\n  max_per_day: 2\n  max_per_week: 5\n  max_overlays_per_session: 1\n  allow_quiet_defaults_off: true\n', { delivery: { max_per_day: 2, max_per_week: 5, max_overlays_per_session: 1, allow_quiet_defaults_off: true } }],
+    ['the_largest_numbers', 'delivery:\n  max_per_day: 50\n  max_per_week: 200\n  max_overlays_per_session: 5\n', { delivery: { max_per_day: 50, max_per_week: 200, max_overlays_per_session: 5 } }],
+    ['the_smallest_numbers', 'delivery:\n  max_per_day: 1\n  max_per_week: 1\n  max_overlays_per_session: 1\n', { delivery: { max_per_day: 1, max_per_week: 1, max_overlays_per_session: 1 } }],
+    ['one_number_only', 'delivery:\n  max_per_week: 7\n', { delivery: { max_per_week: 7 } }],
+    ['quiet_defaults_may_be_turned_off', 'delivery:\n  allow_quiet_defaults_off: true\n', { delivery: { allow_quiet_defaults_off: true } }],
+    ['quiet_defaults_stay_on', 'delivery:\n  allow_quiet_defaults_off: false\n', { delivery: { allow_quiet_defaults_off: false } }],
+    ['in_automatic_mode', 'mode: automatic\ndelivery:\n  max_per_day: 3\n', { mode: 'automatic', delivery: { max_per_day: 3 } }],
+  ].map(([caseName, yaml, inCodeForm]) => {
+    const read = deliveryOf(core.parseRules(yaml));
+    expectEqual(deliveryOf(core.loadRules(inCodeForm)), read, `delivery settings in code: ${caseName}`);
+    return { name: caseName, yaml, settings_in_code: inCodeForm, delivery: read };
+  });
+  expectEqual(delivery[0].delivery, { max_per_day: 50, max_per_week: 200, max_overlays_per_session: 5, allow_quiet_defaults_off: false }, 'the built-in delivery ceilings');
+  return { valid, invalid, defaults: summary(core.loadRules(null)), redacted, inCode, invalidInCode, bytes, delivery };
 }
 
 const name = (message, expected) => ({ message_parts: message.split(/(?<=cgsk_|cgrk_)/), redacted: expected });
@@ -2165,7 +2195,7 @@ export async function rules() {
     'addresses.json': addresses(),
     'rules.json': {
       description:
-        'The settings file and the checks before signing (SPEC.md, "The settings file", "Checks before signing"). settings: reading `yaml` gives `settings` (the lists as read; word lists are in text.json). invalid_settings: reading `yaml` fails on `error.line` with `error.message` (line 0: no single line is at fault); one case holds a secret key text, stored in pieces (`yaml_parts`, join them). invalid_settings_bytes: a file is read as bytes; bytes that are not UTF-8 stop the load on `error_line` (null: the file reads). settings_in_code: the same settings given as an object read as `read`; a null or missing value is a setting that was not given, and `digest` is "sha256:" and the SHA-256 of the canonical JSON of what was given. invalid_settings_in_code: objects that do not read. redacted_messages: what a configuration error says once anything that could be a key is taken out of it (join `message_parts`): a text starting cgsk_ or cgrk_ becomes that prefix and "…", a run of 40 or more of a to z and 2 to 7 is cut after 4, and an unbroken run of more than 60 characters is cut after 12. defaults: the built-in rules. checks: checking the message `document` with `settings` (null: the built-in rules), with the Clikgate link domains `link_domains` named by the request, and `enforce` (false in automatic mode: structure and sizes only) gives exactly `reasons`, in this order.',
+        'The settings file and the checks before signing (SPEC.md, "The settings file", "Checks before signing"). settings: reading `yaml` gives `settings` (the lists as read; word lists are in text.json). invalid_settings: reading `yaml` fails on `error.line` with `error.message` (line 0: no single line is at fault); one case holds a secret key text, stored in pieces (`yaml_parts`, join them). invalid_settings_bytes: a file is read as bytes; bytes that are not UTF-8 stop the load on `error_line` (null: the file reads). settings_in_code: the same settings given as an object read as `read`; a null or missing value is a setting that was not given, and `digest` is "sha256:" and the SHA-256 of the canonical JSON of what was given. invalid_settings_in_code: objects that do not read. redacted_messages: what a configuration error says once anything that could be a key is taken out of it (join `message_parts`): a text starting cgsk_ or cgrk_ becomes that prefix and "…", a run of 40 or more of a to z and 2 to 7 is cut after 4, and an unbroken run of more than 60 characters is cut after 12. defaults: the built-in rules. delivery_settings: the ceilings of the signed delivery settings ("delivery"), which reading `yaml`, or the object `settings_in_code` (null: nothing given), gives as `delivery`. checks: checking the message `document` with `settings` (null: the built-in rules), with the Clikgate link domains `link_domains` named by the request, and `enforce` (false in automatic mode: structure and sizes only) gives exactly `reasons`, in this order.',
       settings: files.valid,
       invalid_settings: files.invalid,
       invalid_settings_bytes: files.bytes,
@@ -2173,6 +2203,7 @@ export async function rules() {
       invalid_settings_in_code: files.invalidInCode,
       redacted_messages: files.redacted,
       defaults: files.defaults,
+      delivery_settings: files.delivery,
       checks: checks(),
     },
   };

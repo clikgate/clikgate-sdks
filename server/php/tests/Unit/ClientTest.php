@@ -138,6 +138,39 @@ final class ClientTest extends TestCase
         self::assertSame([2, 2, 1], array_map(static fn(array $b): int => \count(\is_array($b['events']) ? $b['events'] : []), $http->bodies()));
     }
 
+    public function testEndingAnInAppMessageKeepsItsArgumentsAndTakesTheFlowsConfirmationLast(): void
+    {
+        $http = new RecordingClient(static function (\Psr\Http\Message\RequestInterface $request): ResponseInterface {
+            if (str_ends_with($request->getUri()->getPath(), '/withdrawal')) {
+                return new Response(200, [], '{"object":"inapp_message_withdrawal","message_id":"iam_1","state":"waiting_for_approval","through_version":3,"a_newer_field":1}');
+            }
+            if ($request->getMethod() === 'POST' && $request->getUri()->getQuery() === '') {
+                return new Response(409, [], '{"error":{"type":"conflict","code":"inapp_message_used_in_flows","message":"This message is used in running flows.","param":null,"request_id":"req_1","flows":[{"id":"flw_1","name":"Welcome"}]}}');
+            }
+
+            return new Response(200, [], '{"object":"inapp_message","id":"iam_1","status":"ended"}');
+        });
+        $c = $this->client($http);
+        try {
+            $c->api->inAppMessages->endInAppMessage('iam_1', ['idempotencyKey' => 'key-1']);
+            self::fail('expected a conflict');
+        } catch (\Clikgate\Exception\ConflictException $e) {
+            self::assertSame('inapp_message_used_in_flows', $e->getErrorCode());
+        }
+        self::assertSame('key-1', $http->requests[0]->getHeaderLine('Idempotency-Key'));
+        $c->api->inAppMessages->endInAppMessage('iam_1', [], true);
+        $c->api->inAppMessages->archiveInAppMessage('iam_1', confirmUsedInFlows: true);
+        $state = $c->api->inAppMessages->fetchInAppMessageWithdrawal('iam_1');
+        self::assertSame('confirm_used_in_flows=true', $http->requests[1]->getUri()->getQuery());
+        self::assertSame('/v1/in-app-messages/iam_1/end', $http->requests[1]->getUri()->getPath());
+        self::assertSame('DELETE', $http->requests[2]->getMethod());
+        self::assertSame('confirm_used_in_flows=true', $http->requests[2]->getUri()->getQuery());
+        self::assertSame('/v1/in-app-messages/iam_1/withdrawal', $http->requests[3]->getUri()->getPath());
+        self::assertIsArray($state);
+        self::assertSame('waiting_for_approval', $state['state']);
+        self::assertSame(1, $state['a_newer_field']);
+    }
+
     public function testApiLayerUsesThePipeline(): void
     {
         $http = new RecordingClient(static fn(): ResponseInterface => new Response(200, [], '{"object":"link","id":"lnk_1"}'));

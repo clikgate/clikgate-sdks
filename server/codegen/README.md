@@ -24,6 +24,7 @@ against the SHA-256 in `generator.json`. For Go, `gofmt` (part of Go) is used to
    - **down-converts OpenAPI 3.1 to 3.0**: `anyOf: [X, null]` becomes `X` + `nullable`; `const` becomes `enum`; numeric `exclusiveMinimum` is rewritten; `examples` are dropped. OpenAPI Generator's 3.1 support is beta and 3.0 is its mature path.
 
    - marks the query parameters of `LATE_QUERY` (added to an operation after its method was published) with `x-cg-late`. PHP puts them after `$options`, so a call with arguments by position keeps its meaning. **List a new query parameter of an existing operation there**; the other languages take query parameters by name.
+   - marks an operation whose query parameters are **all** late (it took none when it was published) with `x-cg-late-query`, so the method keeps the arguments it had: Node and .NET take `query` after the options, Java keeps the overloads without `query` and adds the ones with it, and Go keeps the method and adds `<Name>WithParams`. Python takes them by keyword.
 
    What was skipped, and why, is in `server/openapi/filter-report.txt`.
 3. **Generate.** OpenAPI Generator runs with **custom templates only** (`templates/<lang>/`). Go is the exception: `go.mjs` writes it from the filtered document (see [Go](#go)). The generated methods call the SDK's own request function, so the transport, User-Agent, retries, idempotency keys, typed errors and logging are the hand-written ones (SPEC section 16).

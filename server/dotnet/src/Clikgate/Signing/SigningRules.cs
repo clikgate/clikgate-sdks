@@ -728,6 +728,12 @@ public sealed class SigningRules
     /// <summary>Whether a preview in a Live app waits for approval like a Live message.</summary>
     internal bool ApprovalLivePreviews { get; }
 
+    /// <summary>Whether a renewal of what this signer signed, with nothing changed but its end, is signed without a second approval.</summary>
+    internal bool ApprovalRenewUnchanged { get; }
+
+    /// <summary>Whether taking a message away waits for a person like publishing one.</summary>
+    internal bool ApprovalWithdrawals { get; }
+
     internal int ApprovalTimeoutHours { get; }
 
     internal string? WebhookUrl { get; }
@@ -751,11 +757,29 @@ public sealed class SigningRules
 
     internal int RequestsPerHour { get; }
 
+    /// <summary>How many withdrawal notices a signer signs in an hour when the settings don't say. 0 in the settings: no limit.</summary>
+    internal const int DefaultWithdrawalsPerHour = 60;
+
+    /// <summary>How many withdrawal notices are signed in an hour; 0: no limit.</summary>
+    internal int WithdrawalsPerHour { get; }
+
     /// <summary>The longest time a message is signed for at once, in days.</summary>
     internal int MaxDays { get; }
 
     /// <summary>The longest time before its start a message is signed, in days.</summary>
     internal int MaxStartDays { get; }
+
+    /// <summary><c>delivery.max_per_day</c>: the most messages a day the signed delivery settings may allow.</summary>
+    public int MaxPerDay { get; }
+
+    /// <summary><c>delivery.max_per_week</c>.</summary>
+    public int MaxPerWeek { get; }
+
+    /// <summary><c>delivery.max_overlays_per_session</c>.</summary>
+    public int MaxOverlaysPerSession { get; }
+
+    /// <summary><c>delivery.allow_quiet_defaults_off</c>: whether signed settings may turn the built-in quiet words off.</summary>
+    public bool AllowQuietDefaultsOff { get; }
 
     internal Dictionary<SigningKeyRole, List<string>>? Keys { get; }
 
@@ -764,7 +788,7 @@ public sealed class SigningRules
     private SigningRules(Node root, string source)
     {
         var data = TextData.Instance;
-        var top = Reader.Map(root, string.Empty, ["version", "mode", "organization", "web", "app", "custom_actions", "text", "languages", "publishers", "approval", "limits", "keys", "public_keys"]);
+        var top = Reader.Map(root, string.Empty, ["version", "mode", "organization", "web", "app", "custom_actions", "text", "languages", "publishers", "approval", "limits", "delivery", "keys", "public_keys"]);
         var version = top.Text("version");
         if (version is not null && version.Value != "1")
         {
@@ -868,7 +892,7 @@ public sealed class SigningRules
         EmailDomains = publishers?.List("email_domains", (value, line, _) => Addresses.IsHost(value) ? value : throw new RulesException("\"" + value + "\" isn't an email domain: write it in lowercase, like payease.com", line));
         Roles = publishers?.List("roles", (value, line, _) => RoleName.IsMatch(value) ? value : throw new RulesException("\"" + value + "\" isn't a role name", line));
 
-        var approval = top.Group("approval", ["test_messages", "live_previews", "timeout_hours", "webhook", "links"]);
+        var approval = top.Group("approval", ["test_messages", "live_previews", "renew_unchanged", "withdrawals", "timeout_hours", "webhook", "links"]);
         var webhookGroup = approval?.Group("webhook", ["url", "secret_env"]);
         var linksGroup = approval?.Group("links", ["base_url", "slack_webhook_env", "notify_webhook", "notify_secret_env", "image_hosts", "max_per_hour"]);
         if (webhookGroup is not null)
@@ -903,7 +927,8 @@ public sealed class SigningRules
             throw new RulesException("\"approval\" takes \"webhook\" or \"links\", not both");
         }
 
-        var limits = top.Group("limits", ["requests_per_hour", "max_days", "max_start_days"]);
+        var limits = top.Group("limits", ["requests_per_hour", "withdrawals_per_hour", "max_days", "max_start_days"]);
+        var delivery = top.Group("delivery", ["max_per_day", "max_per_week", "max_overlays_per_session", "allow_quiet_defaults_off"]);
         var keysGroup = top.Group("keys", ["live", "backup", "test"]);
         string Reference(string value, int line, string name)
         {
@@ -939,10 +964,17 @@ public sealed class SigningRules
         Contacts = TextRules.MakeContactAllowances(contacts, WebDomains.Select(p => p.ToString()));
         ApprovalTestMessages = approval?.Flag("test_messages", false) ?? false;
         ApprovalLivePreviews = approval?.Flag("live_previews", true) ?? true;
+        ApprovalRenewUnchanged = approval?.Flag("renew_unchanged", true) ?? true;
+        ApprovalWithdrawals = approval?.Flag("withdrawals", false) ?? false;
         ApprovalTimeoutHours = approval?.WholeNumber("timeout_hours", 1, 720, 72) ?? 72;
         RequestsPerHour = limits?.WholeNumber("requests_per_hour", 0, 1_000_000, 0) ?? 0;
+        WithdrawalsPerHour = limits?.WholeNumber("withdrawals_per_hour", 0, 1_000_000, DefaultWithdrawalsPerHour) ?? DefaultWithdrawalsPerHour;
         MaxDays = limits?.WholeNumber("max_days", 1, 90, 90) ?? 90;
         MaxStartDays = limits?.WholeNumber("max_start_days", 0, 365, 30) ?? 30;
+        MaxPerDay = delivery?.WholeNumber("max_per_day", 1, Documents.MaxPerDay, Documents.MaxPerDay) ?? Documents.MaxPerDay;
+        MaxPerWeek = delivery?.WholeNumber("max_per_week", 1, Documents.MaxPerWeek, Documents.MaxPerWeek) ?? Documents.MaxPerWeek;
+        MaxOverlaysPerSession = delivery?.WholeNumber("max_overlays_per_session", 1, Documents.MaxOverlaysPerSession, Documents.MaxOverlaysPerSession) ?? Documents.MaxOverlaysPerSession;
+        AllowQuietDefaultsOff = delivery?.Flag("allow_quiet_defaults_off", false) ?? false;
         Source = source;
     }
 

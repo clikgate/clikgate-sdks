@@ -17,6 +17,7 @@ from ._util import base64url_decode, base64url_encode, first_code_points, hmac_s
 from .address import read_service_address
 from .canonical import CanonicalError, canonicalize, parse_canonical
 from .data import FOLD_REMOVE
+from .document import read_message_document, read_settings_document
 from .http import Fetch
 from .keys import PublicKey, SigningKey
 from .signature import sign_document, verify_document
@@ -277,8 +278,20 @@ def _send_links(context: ApprovalContext, links: Dict[str, Any]) -> bool:
                 context.warn("approval_notify_failed", f"{slack_env} isn't an https address: the approval link can't be sent")
                 return False
             text = (
-                f"An in-app message is waiting for your approval before it is signed: {chat_text(name)} ({context.request['mode']}), "
-                f"published in Clikgate by {chat_text(who)}. Review it: {url}"
+                (
+                    f"Taking an in-app message away is waiting for your approval before it is signed: {chat_text(name)} "
+                    f"({context.request['mode']}), ended in Clikgate by {chat_text(who)}. Review it: {url}"
+                )
+                if context.request["purpose"] == "withdraw"
+                else (
+                    f"The delivery settings of your in-app messages ({context.request['mode']}) are waiting for your approval "
+                    f"before they are signed. They were changed in Clikgate by {chat_text(who)}. Review them: {url}"
+                )
+                if context.request["purpose"] == "settings"
+                else (
+                    f"An in-app message is waiting for your approval before it is signed: {chat_text(name)} ({context.request['mode']}), "
+                    f"published in Clikgate by {chat_text(who)}. Review it: {url}"
+                )
             )
             response = context.fetch(
                 hook,
@@ -327,6 +340,84 @@ def _mine(token: Optional[Dict[str, Any]], kind: str, request: Dict[str, Any], d
         and token.get("mode") == request["mode"]
         and token.get("documents_sha256") == digest
     )
+
+
+def renews_what_was_signed(request: Dict[str, Any], keys: Sequence[PublicKey], now_seconds: int) -> bool:
+    """True when a request is a renewal of what this signer signed: for every document, ``renews`` holds a signed
+    document that is the same but for its end, which hasn't passed, and a signature of it by one of ``keys``, the
+    keys this request would be signed with. Only ``publish`` and ``settings`` requests renew. Never raises;
+    anything that doesn't hold is ``False``, and the request then waits like any other."""
+    renews = request.get("renews")
+    if not isinstance(renews, dict) or request["purpose"] not in ("publish", "settings"):
+        return False
+    documents: List[str] = request["documents"]
+    if len(renews["documents"]) != len(documents) or len(renews["signatures"]) != len(documents):
+        return False
+    settings = request["purpose"] == "settings"
+    purpose = "inapp-settings" if settings else "inapp-message"
+    for index, text in enumerate(documents):
+        previous: str = renews["documents"][index]
+        # Both read as documents of the kind this request signs, so both are canonical; a preview has no end to renew
+        now = read_settings_document(text)[0] if settings else read_message_document(text, "request")[0]
+        before = read_settings_document(previous)[0] if settings else read_message_document(previous, "signed")[0]
+        if now is None or before is None:
+            return False
+        if not settings and (now["preview"] is not False or before["preview"] is not False):
+            return False
+        end = now["not_after"]
+        end_before = before["not_after"]
+        if end is None or end_before is None:
+            return False
+        # A signature that has run out renews nothing, and a renewal ends later than what it renews
+        if end_before <= now_seconds or end <= end_before:
+            return False
+        # The same bytes but for the end: nothing added, nothing left out, nothing changed
+        try:
+            value = parse_canonical(previous)
+            if not isinstance(value, dict):
+                return False
+            same = canonicalize({**value, "not_after": end})
+        except (CanonicalError, ValueError):
+            return False
+        if same != text:
+            return False
+        # Signed by a key this request would be signed with, for the purpose it would be signed for
+        data = utf8(previous)
+        signed = False
+        for signature in renews["signatures"][index]:
+            for key in keys:
+                if key.key_id == signature["kid"] and verify_document(key, purpose, data, signature):
+                    signed = True
+        if not signed:
+            return False
+    return True
+
+
+def withdraws_what_was_signed(request: Dict[str, Any], notice: Dict[str, Any], keys: Sequence[PublicKey]) -> bool:
+    """True when a withdrawal brings what shows that this signer signed the message it takes away: one signed
+    message document that is not a preview, for the notice's organisation, mode and message, of a version not below
+    the one the notice names, with a signature of it by one of ``keys``, the keys this request would be signed
+    with. Its end plays no part: a message that ended long ago can still be taken away. Never raises."""
+    withdraws = request.get("withdraws")
+    if request["purpose"] != "withdraw" or not isinstance(withdraws, dict):
+        return False
+    if len(withdraws["documents"]) != 1 or len(withdraws["signatures"]) != 1:
+        return False
+    text: str = withdraws["documents"][0]
+    d = read_message_document(text, "signed")[0]
+    if d is None:
+        return False
+    if d["preview"] is not False or d["org"] != notice["org"] or d["mode"] != notice["mode"] or d["message_id"] != notice["message_id"]:
+        return False
+    # Only versions this signer signed: a notice never reaches past them, so a later version can always be published
+    if notice["through_version"] > d["version"]:
+        return False
+    data = utf8(text)
+    for signature in withdraws["signatures"][0]:
+        for key in keys:
+            if key.key_id == signature["kid"] and verify_document(key, "inapp-message", data, signature):
+                return True
+    return False
 
 
 def is_held_already(request: Dict[str, Any], digest: str, keys: Sequence[SigningKey]) -> bool:

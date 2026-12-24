@@ -49,13 +49,27 @@ type AppTrust struct {
 	Identifier string
 }
 
-// AppState is what the app remembers between runs. Both are kept for good.
+// HeldSettings are signed settings as they arrived: the canonical text and up to eight signatures.
+type HeldSettings struct {
+	Signed     string `json:"signed"`
+	Signatures []any  `json:"signatures"`
+}
+
+// AppState is what the app remembers between runs. All of it is kept for good.
 type AppState struct {
 	// Revoked are key IDs revoked by a notice. Never cleared.
 	Revoked map[string]bool
-	// Versions holds the highest version seen of each message.
+	// Versions holds the lowest version of each message the app still accepts: the highest one it has seen, or one
+	// above the version a withdrawal covers. The version of the signed settings is kept here too, under
+	// SettingsName.
 	Versions map[string]int64
+	// Settings are the last signed settings that passed every check, as they arrived, or nil. Replaced only by
+	// newer ones.
+	Settings *HeldSettings
 }
+
+// SettingsName is the name the version of the signed settings is remembered under. No message ID can be this.
+const SettingsName = "~settings"
 
 // NewAppState gives an empty state.
 //
@@ -321,6 +335,262 @@ func VerifyMessage(entry any, trust AppTrust, state *AppState, nowSeconds int64,
 	return VerificationResult{OK: true, Document: document, KeyID: keyID}
 }
 
+// signerOf finds the key that signed a notice ({"signed", "signatures"}) for a purpose: the first of up to eight
+// signatures made by a trusted key that isn't revoked and fits the app's mode. The same search as for a message.
+// It gives the signed text and the key ID, or the failure.
+func signerOf(notice any, purpose sigcore.SignaturePurpose, trust AppTrust, state *AppState) (signed string, signatures []any, keyID string, failure string) {
+	object, _ := notice.(map[string]any)
+	signed, isText := object["signed"].(string)
+	signatures, isList := object["signatures"].([]any)
+	if !isText || !isList {
+		return "", nil, "", FailureMalformed
+	}
+	bytes := []byte(signed)
+	if len(bytes) > sigcore.MaxCanonicalBytes {
+		return "", nil, "", FailureMalformed
+	}
+	signatures = firstSignatures(signatures)
+	sawKnown, sawRevoked, sawOtherMode, tried := false, false, false, false
+	for _, item := range signatures {
+		kid, signature, ok := signatureParts(item)
+		key := findKey(trust.Keys, kid)
+		if key == nil {
+			continue
+		}
+		sawKnown = true
+		switch {
+		case state.Revoked[key.KeyID]:
+			sawRevoked = true
+		case !fitsMode(key, trust.Mode):
+			sawOtherMode = true
+		case ok && sigcore.VerifyDocument(*key, purpose, bytes, signature):
+			return signed, signatures, key.KeyID, ""
+		default:
+			tried = true
+		}
+	}
+	switch {
+	case !sawKnown:
+		return "", nil, "", FailureUnknownKey
+	// A signature that was tried and failed outranks the reasons for not trying the others
+	case tried:
+		return "", nil, "", FailureBadSignature
+	case sawRevoked:
+		return "", nil, "", FailureKeyRevoked
+	case sawOtherMode:
+		return "", nil, "", FailureWrongMode
+	}
+	return "", nil, "", FailureBadSignature
+}
+
+// Withdrawn is what a withdrawal notice took away.
+type Withdrawn struct {
+	MessageID      string `json:"message_id"`
+	ThroughVersion int64  `json:"through_version"`
+}
+
+// AcceptWithdrawal takes in one withdrawal notice ({"signed", "signatures"}). It counts only when a key the app
+// trusts for its mode signed it, for the purpose `withdrawal`, and the notice is for the app's mode. From then on
+// no version of that message up to ThroughVersion is shown: the app remembers the next version as the lowest it
+// accepts, for good. A later version, signed after the notice, is shown as usual. It returns what was withdrawn,
+// or nil when the notice has no effect (and it is then simply ignored). Previews are not affected.
+//
+// TypeScript: acceptWithdrawal.
+//
+//	withdrawn := AcceptWithdrawal(notice, trust, state)
+func AcceptWithdrawal(notice any, trust AppTrust, state *AppState) *Withdrawn {
+	signed, _, _, failure := signerOf(notice, sigcore.PurposeWithdrawal, trust, state)
+	if failure != "" {
+		return nil
+	}
+	read, problem := sigcore.ReadWithdrawalNotice(signed)
+	if problem != nil || read.Mode != trust.Mode {
+		return nil
+	}
+	if seen, ok := state.Versions[read.MessageID]; !ok || seen <= read.ThroughVersion {
+		state.Versions[read.MessageID] = read.ThroughVersion + 1
+	}
+	return &Withdrawn{MessageID: read.MessageID, ThroughVersion: read.ThroughVersion}
+}
+
+// SettingsResult is the outcome of checking signed settings: the document and the key that verified it, or the
+// failure.
+type SettingsResult struct {
+	OK       bool
+	Document *sigcore.SettingsDocument
+	KeyID    string
+	// Failure is one of the Failure… values when OK is false.
+	Failure string
+}
+
+// checkSettings checks signed settings without remembering anything: signature, shape, mode, end and version.
+func checkSettings(notice any, trust AppTrust, state *AppState, nowSeconds int64) (SettingsResult, *HeldSettings) {
+	signed, signatures, keyID, failure := signerOf(notice, sigcore.PurposeInAppSettings, trust, state)
+	if failure != "" {
+		return SettingsResult{Failure: failure}, nil
+	}
+	document, problem := sigcore.ReadSettingsDocument(signed)
+	if problem != nil {
+		return SettingsResult{Failure: FailureMalformed}, nil
+	}
+	if document.Mode != trust.Mode {
+		return SettingsResult{Failure: FailureWrongMode}, nil
+	}
+	if nowSeconds >= document.NotAfter {
+		return SettingsResult{Failure: FailureExpired}, nil
+	}
+	if seen, ok := state.Versions[SettingsName]; ok && document.Version < seen {
+		return SettingsResult{Failure: FailureOlderVersion}, nil
+	}
+	return SettingsResult{OK: true, Document: document, KeyID: keyID}, &HeldSettings{Signed: signed, Signatures: signatures}
+}
+
+// AcceptSettings takes in the signed settings of a manifest ({"signed", "signatures"}). When they pass every check
+// the app remembers their version and keeps them, in place of the ones it held. When they don't, nothing changes:
+// what the app held stays. It never panics.
+//
+// TypeScript: acceptSettings.
+//
+//	result := AcceptSettings(manifest["signed_settings"], trust, state, now)
+func AcceptSettings(notice any, trust AppTrust, state *AppState, nowSeconds int64) SettingsResult {
+	result, held := checkSettings(notice, trust, state, nowSeconds)
+	if result.OK {
+		state.Versions[SettingsName] = result.Document.Version
+		state.Settings = held
+	}
+	return result
+}
+
+// UnsignedSettings are the settings a manifest carries without a signature, as far as the signed ones can replace
+// them.
+type UnsignedSettings struct {
+	// Limits is nil when the manifest gives none.
+	Limits       *sigcore.DeliveryLimits
+	QuietScreens []string
+	QuietWords   []string
+	// WebDomains is nil when the manifest gives no list.
+	WebDomains []string
+}
+
+// The three sources of the settings in force.
+const (
+	// SourceSigned: the signed settings the app holds.
+	SourceSigned = "signed"
+	// SourceFloor: the app has held signed settings before and holds no valid ones now.
+	SourceFloor = "floor"
+	// SourceUnsigned: the app has never held signed settings.
+	SourceUnsigned = "unsigned"
+)
+
+// SettingsInForce are the settings an app works with.
+type SettingsInForce struct {
+	// Source is one of the Source… values.
+	Source string                 `json:"source"`
+	Limits sigcore.DeliveryLimits `json:"limits"`
+	// QuietDefaults says whether the built-in quiet words apply. Only signed settings can turn them off.
+	QuietDefaults bool     `json:"quiet_defaults"`
+	QuietScreens  []string `json:"quiet_screens"`
+	// QuietWords are words on top of the built-in ones.
+	QuietWords []string `json:"quiet_words"`
+	// WebDomains is nil when no list narrows the web domains; an empty list, which allows none, is not nil.
+	WebDomains []string `json:"web_domains"`
+}
+
+// FloorLimits are the limits of an app that holds no settings it can trust.
+var FloorLimits = sigcore.DeliveryLimits{PerDay: 1, PerWeek: 3, OverlaysPerSession: 1}
+
+func capped(value, most int64) int64 {
+	if value < 1 {
+		return 1
+	}
+	if value > most {
+		return most
+	}
+	return value
+}
+
+// copyList copies a list that is never nil.
+func copyList(list []string) []string {
+	return append([]string{}, list...)
+}
+
+// copyOptional copies a list that may be nil, and keeps nil as nil.
+func copyOptional(list []string) []string {
+	if list == nil {
+		return nil
+	}
+	return copyList(list)
+}
+
+// CurrentSettings gives the settings in force after a manifest was taken in (SPEC, "The settings in force"):
+//  1. signed settings the app holds that still pass every check: used whole, and nothing unsigned is;
+//  2. otherwise, when the app has held signed settings before: the built-in quiet words, the lowest limits, and
+//     the unsigned web domains only where they narrow the last signed ones;
+//  3. otherwise the unsigned settings, with the built-in quiet words always on and the limits capped.
+//
+// TypeScript: settingsInForce.
+//
+//	inForce := CurrentSettings(unsigned, trust, state, now)
+func CurrentSettings(unsigned UnsignedSettings, trust AppTrust, state *AppState, nowSeconds int64) SettingsInForce {
+	var held *sigcore.SettingsDocument
+	if state.Settings != nil {
+		if read, problem := sigcore.ReadSettingsDocument(state.Settings.Signed); problem == nil {
+			held = read
+		}
+		notice := map[string]any{"signed": state.Settings.Signed, "signatures": state.Settings.Signatures}
+		if result, _ := checkSettings(notice, trust, state, nowSeconds); result.OK && held != nil {
+			s := held.Settings
+			return SettingsInForce{Source: SourceSigned, Limits: s.Limits, QuietDefaults: s.QuietDefaults, QuietScreens: copyList(s.QuietScreens), QuietWords: copyList(s.QuietWords), WebDomains: copyOptional(s.WebDomains)}
+		}
+	}
+	if _, seen := state.Versions[SettingsName]; seen {
+		// The last signed list still narrows, though its other settings ended with it
+		var last []string
+		if held != nil {
+			last = held.Settings.WebDomains
+		}
+		domains := copyOptional(unsigned.WebDomains)
+		switch {
+		case last == nil:
+		case unsigned.WebDomains == nil:
+			domains = copyList(last)
+		default:
+			domains = []string{}
+			for _, host := range unsigned.WebDomains {
+				for _, allowed := range last {
+					if host == allowed {
+						domains = append(domains, host)
+						break
+					}
+				}
+			}
+		}
+		return SettingsInForce{Source: SourceFloor, Limits: FloorLimits, QuietDefaults: true, QuietScreens: copyList(unsigned.QuietScreens), QuietWords: copyList(unsigned.QuietWords), WebDomains: domains}
+	}
+	limits := FloorLimits
+	if unsigned.Limits != nil {
+		limits = sigcore.DeliveryLimits{
+			PerDay:             capped(unsigned.Limits.PerDay, sigcore.MaxPerDay),
+			PerWeek:            capped(unsigned.Limits.PerWeek, sigcore.MaxPerWeek),
+			OverlaysPerSession: capped(unsigned.Limits.OverlaysPerSession, sigcore.MaxOverlaysPerSession),
+		}
+	}
+	return SettingsInForce{Source: SourceUnsigned, Limits: limits, QuietDefaults: true, QuietScreens: copyList(unsigned.QuietScreens), QuietWords: copyList(unsigned.QuietWords), WebDomains: copyOptional(unsigned.WebDomains)}
+}
+
+// MessageLimit gives the limit that counts for a message: a limit a message carries for itself (nil when it carries
+// none) only ever narrows the organisation's, so the lower of the two counts.
+//
+// TypeScript: messageLimit.
+//
+//	limit := MessageLimit(own, inForce.Limits.PerDay)
+func MessageLimit(own *int64, organisation int64) int64 {
+	if own == nil || *own < 1 || *own > organisation {
+		return organisation
+	}
+	return *own
+}
+
 // sameVariant compares a document's variant with an entry's (a missing variant is null).
 func sameVariant(variant *string, given any) bool {
 	if given == nil {
@@ -330,8 +600,9 @@ func sameVariant(variant *string, given any) bool {
 	return ok && variant != nil && *variant == text
 }
 
-// VerifyManifest checks one manifest ({"revocations"?, "messages"}): the revocations first, then every message.
-// The results are in the order of the messages.
+// VerifyManifest checks one manifest ({"revocations"?, "withdrawals"?, "signed_settings"?, "messages"}): the
+// revocations first, then the withdrawals, then the signed settings, then every message. The results are in the
+// order of the messages.
 //
 // TypeScript: verifyManifest.
 //
@@ -340,6 +611,13 @@ func VerifyManifest(manifest map[string]any, trust AppTrust, state *AppState, no
 	notices, _ := manifest["revocations"].([]any)
 	for _, notice := range notices {
 		AcceptRevocation(notice, trust, state)
+	}
+	withdrawals, _ := manifest["withdrawals"].([]any)
+	for _, notice := range withdrawals {
+		AcceptWithdrawal(notice, trust, state)
+	}
+	if manifest["signed_settings"] != nil {
+		AcceptSettings(manifest["signed_settings"], trust, state, nowSeconds)
 	}
 	messages, _ := manifest["messages"].([]any)
 	out := make([]VerificationResult, len(messages))

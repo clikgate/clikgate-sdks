@@ -19,6 +19,8 @@ public final class AppCheck {
   public static final int MAX_SIGNATURES = 8;
   /** The most keys an app trusts. */
   public static final int MAX_TRUSTED_KEYS = 8;
+  /** The name the version of the signed settings is remembered under. No message ID can be this. */
+  public static final String SETTINGS_NAME = "~settings";
 
   private AppCheck() {}
 
@@ -44,12 +46,20 @@ public final class AppCheck {
     }
   }
 
-  /** What the app remembers between runs. Both are kept for good. */
+  /** What the app remembers between runs. All of it is kept for good. */
   public static final class State {
     /** Key IDs revoked by a notice. Never cleared. */
     public final Set<String> revoked = new LinkedHashSet<>();
-    /** The highest version seen of each message. */
+    /**
+     * The lowest version of each message the app still accepts: the highest one it has seen, or one above the version
+     * a withdrawal covers. The version of the signed settings is kept here too, under {@link AppCheck#SETTINGS_NAME}.
+     */
     public final Map<String, Long> versions = new LinkedHashMap<>();
+    /**
+     * The last signed settings that passed every check, as they arrived ({@code {"signed", "signatures"}}), or null.
+     * Replaced only by newer ones.
+     */
+    public @Nullable Map<String, @Nullable Object> settings;
   }
 
   /** The outcome of checking one message: accepted with the key that verified, or the failure. */
@@ -233,7 +243,272 @@ public final class AppCheck {
     return new Result(true, keyId, null, document);
   }
 
-  /** One manifest: the revocations first, then every message, in order. */
+  /** A signature that was looked for: the key that made it, or why none counts. */
+  private static final class Found {
+    final @Nullable String keyId;
+    final @Nullable String failure;
+
+    Found(@Nullable String keyId, @Nullable String failure) {
+      this.keyId = keyId;
+      this.failure = failure;
+    }
+  }
+
+  /**
+   * The key that signed a notice for {@code purpose}: the first of up to eight signatures made by a trusted key that
+   * isn't revoked and fits the app's mode. The same search as for a message.
+   */
+  private static Found signerOf(@Nullable Object notice, String purpose, Trust trust, State state) {
+    if (!Js.isObject(notice)) return new Found(null, "malformed");
+    Map<String, @Nullable Object> n = Js.object(notice);
+    if (!(n.get("signed") instanceof String) || !Js.isArray(n.get("signatures"))) return new Found(null, "malformed");
+    byte[] bytes = Bytes.utf8((String) n.get("signed"));
+    if (bytes.length > CanonicalJson.MAX_BYTES) return new Found(null, "malformed");
+    boolean sawKnown = false;
+    boolean sawRevoked = false;
+    boolean sawOtherMode = false;
+    boolean tried = false;
+    for (DocumentSignature signature : signatures(n.get("signatures"))) {
+      SigningPublicKey key = trust.find(kid(signature));
+      if (key == null) continue;
+      sawKnown = true;
+      if (state.revoked.contains(key.getKeyId())) sawRevoked = true;
+      else if (!fitsMode(key, trust.mode)) sawOtherMode = true;
+      else if (Signatures.verify(key, purpose, bytes, signature)) return new Found(key.getKeyId(), null);
+      else tried = true;
+    }
+    if (!sawKnown) return new Found(null, "unknown_key");
+    // A signature that was tried and failed outranks the reasons for not trying the others
+    if (tried) return new Found(null, "bad_signature");
+    return new Found(null, sawRevoked ? "key_revoked" : sawOtherMode ? "wrong_mode" : "bad_signature");
+  }
+
+  /**
+   * Takes in one withdrawal notice ({@code {"signed", "signatures"}}). It counts only when a key the app trusts for
+   * its mode signed it, for the purpose {@code withdrawal}, and the notice is for the app's mode. From then on no
+   * version of that message up to {@code through_version} is shown: the app remembers the next version as the lowest
+   * it accepts, for good. A later version, signed after the notice, is shown as usual. Returns what was withdrawn, or
+   * null when the notice has no effect. Previews are not affected.
+   */
+  public static Documents.@Nullable WithdrawalNotice acceptWithdrawal(@Nullable Object notice, Trust trust, State state) {
+    if (signerOf(notice, "withdrawal", trust, state).keyId == null) return null;
+    Documents.Read<Documents.WithdrawalNotice> read = Documents.readWithdrawal((String) Js.object(notice).get("signed"));
+    if (!read.isOk() || !read.getDocument().getMode().equals(trust.mode)) return null;
+    Documents.WithdrawalNotice document = read.getDocument();
+    Long seen = state.versions.get(document.getMessageId());
+    if (seen == null || seen <= document.getThroughVersion()) state.versions.put(document.getMessageId(), document.getThroughVersion() + 1);
+    return document;
+  }
+
+  /** The outcome of checking signed settings: accepted with the key that verified, or the failure. */
+  public static final class SettingsResult {
+    private final @Nullable String keyId;
+    private final @Nullable String failure;
+    private final Documents.@Nullable SettingsDocument document;
+
+    private SettingsResult(@Nullable String keyId, @Nullable String failure, Documents.@Nullable SettingsDocument document) {
+      this.keyId = keyId;
+      this.failure = failure;
+      this.document = document;
+    }
+
+    public boolean isOk() {
+      return failure == null;
+    }
+
+    public @Nullable String getKeyId() {
+      return keyId;
+    }
+
+    /**
+     * {@code malformed}, {@code unknown_key}, {@code key_revoked}, {@code wrong_mode}, {@code bad_signature},
+     * {@code expired} or {@code older_version}.
+     */
+    public @Nullable String getFailure() {
+      return failure;
+    }
+
+    public Documents.@Nullable SettingsDocument getDocument() {
+      return document;
+    }
+  }
+
+  /** Checks signed settings without remembering anything: signature, shape, mode, end and version. */
+  private static SettingsResult checkSettings(@Nullable Object notice, Trust trust, State state, long nowSeconds) {
+    Found signer = signerOf(notice, "inapp-settings", trust, state);
+    if (signer.keyId == null) return new SettingsResult(null, signer.failure, null);
+    Documents.Read<Documents.SettingsDocument> read = Documents.readSettings((String) Js.object(notice).get("signed"));
+    if (!read.isOk()) return new SettingsResult(null, "malformed", null);
+    Documents.SettingsDocument document = read.getDocument();
+    if (!document.getMode().equals(trust.mode)) return new SettingsResult(null, "wrong_mode", null);
+    if (nowSeconds >= document.getNotAfter()) return new SettingsResult(null, "expired", null);
+    Long seen = state.versions.get(SETTINGS_NAME);
+    if (seen != null && document.getVersion() < seen) return new SettingsResult(null, "older_version", null);
+    return new SettingsResult(signer.keyId, null, document);
+  }
+
+  /**
+   * Takes in the signed settings of a manifest. When they pass every check the app remembers their version and keeps
+   * them, in place of the ones it held. When they don't, nothing changes: what the app held stays. Never throws.
+   */
+  public static SettingsResult acceptSettings(@Nullable Object notice, Trust trust, State state, long nowSeconds) {
+    SettingsResult result = checkSettings(notice, trust, state, nowSeconds);
+    Documents.SettingsDocument document = result.getDocument();
+    if (document != null) {
+      Map<String, @Nullable Object> given = Js.object(notice);
+      List<@Nullable Object> all = Js.array(given.get("signatures"));
+      Map<String, @Nullable Object> held = new LinkedHashMap<>();
+      held.put("signed", given.get("signed"));
+      held.put("signatures", new ArrayList<>(all.subList(0, Math.min(all.size(), MAX_SIGNATURES))));
+      state.versions.put(SETTINGS_NAME, document.getVersion());
+      state.settings = held;
+    }
+    return result;
+  }
+
+  /** The settings a manifest carries without a signature, as far as the signed ones can replace them. */
+  public static final class UnsignedSettings {
+    final @Nullable Map<String, @Nullable Object> limits;
+    final List<String> quietScreens;
+    final List<String> quietWords;
+    final @Nullable List<String> webDomains;
+
+    /**
+     * @param limits {@code per_day}, {@code per_week} and {@code overlays_per_session} as the manifest gives them, or
+     *     null when it gives none
+     * @param webDomains null when the manifest gives no list
+     */
+    public UnsignedSettings(@Nullable Map<String, @Nullable Object> limits, List<String> quietScreens, List<String> quietWords, @Nullable List<String> webDomains) {
+      this.limits = limits;
+      this.quietScreens = quietScreens;
+      this.quietWords = quietWords;
+      this.webDomains = webDomains;
+    }
+  }
+
+  /** The settings an app works with. */
+  public static final class SettingsInForce {
+    private final String source;
+    private final Documents.DeliveryLimits limits;
+    private final boolean quietDefaults;
+    private final List<String> quietScreens;
+    private final List<String> quietWords;
+    private final @Nullable List<String> webDomains;
+
+    SettingsInForce(String source, Documents.DeliveryLimits limits, boolean quietDefaults, List<String> quietScreens, List<String> quietWords, @Nullable List<String> webDomains) {
+      this.source = source;
+      this.limits = limits;
+      this.quietDefaults = quietDefaults;
+      this.quietScreens = Collections.unmodifiableList(new ArrayList<>(quietScreens));
+      this.quietWords = Collections.unmodifiableList(new ArrayList<>(quietWords));
+      this.webDomains = webDomains == null ? null : Collections.unmodifiableList(new ArrayList<>(webDomains));
+    }
+
+    /**
+     * {@code signed}: the signed settings the app holds. {@code floor}: the app has held signed settings before and
+     * holds no valid ones now. {@code unsigned}: the app has never held signed settings.
+     */
+    public String getSource() {
+      return source;
+    }
+
+    public Documents.DeliveryLimits getLimits() {
+      return limits;
+    }
+
+    /** Whether the built-in quiet words apply. Only signed settings can turn them off. */
+    public boolean isQuietDefaults() {
+      return quietDefaults;
+    }
+
+    public List<String> getQuietScreens() {
+      return quietScreens;
+    }
+
+    /** Words on top of the built-in ones. */
+    public List<String> getQuietWords() {
+      return quietWords;
+    }
+
+    public @Nullable List<String> getWebDomains() {
+      return webDomains;
+    }
+
+    /** {@code {"source", "limits", "quiet_defaults", "quiet_screens", "quiet_words", "web_domains"}}. */
+    public Map<String, @Nullable Object> toMap() {
+      Map<String, @Nullable Object> out = new LinkedHashMap<>();
+      out.put("source", source);
+      out.put("limits", limits.toMap());
+      out.put("quiet_defaults", quietDefaults);
+      out.put("quiet_screens", new ArrayList<Object>(quietScreens));
+      out.put("quiet_words", new ArrayList<Object>(quietWords));
+      out.put("web_domains", webDomains == null ? null : new ArrayList<Object>(webDomains));
+      return out;
+    }
+  }
+
+  /** The limits of an app that holds no settings it can trust: 1 a day, 3 a week, 1 pop-up in a session. */
+  public static Documents.DeliveryLimits floorLimits() {
+    return new Documents.DeliveryLimits(1, 3, 1);
+  }
+
+  private static long capped(@Nullable Object value, int most) {
+    return Js.isInteger(value) && Js.number(value) >= 1 ? (long) Math.min(Js.number(value), most) : 1;
+  }
+
+  /**
+   * The settings in force after a manifest was taken in:
+   *
+   * <ol>
+   *   <li>signed settings the app holds that still pass every check: used whole, and nothing unsigned is;
+   *   <li>otherwise, when the app has held signed settings before: the built-in quiet words, the lowest limits, and
+   *       the unsigned web domains only where they narrow the last signed ones;
+   *   <li>otherwise the unsigned settings, with the built-in quiet words always on and the limits capped.
+   * </ol>
+   */
+  public static SettingsInForce settingsInForce(UnsignedSettings unsigned, Trust trust, State state, long nowSeconds) {
+    Map<String, @Nullable Object> holds = state.settings;
+    Documents.SettingsDocument held = null;
+    if (holds != null && holds.get("signed") instanceof String) {
+      Documents.Read<Documents.SettingsDocument> read = Documents.readSettings((String) holds.get("signed"));
+      if (read.isOk()) held = read.getDocument();
+    }
+    if (held != null && checkSettings(holds, trust, state, nowSeconds).isOk()) {
+      return new SettingsInForce("signed", held.getLimits(), held.isQuietDefaults(), held.getQuietScreens(), held.getQuietWords(), held.getWebDomains());
+    }
+    if (state.versions.containsKey(SETTINGS_NAME)) {
+      // The last signed list still narrows, though its other settings ended with it
+      List<String> last = held == null ? null : held.getWebDomains();
+      List<String> given = unsigned.webDomains;
+      List<String> domains;
+      if (last == null) domains = given;
+      else if (given == null) domains = last;
+      else {
+        domains = new ArrayList<>();
+        for (String host : given) {
+          if (last.contains(host)) domains.add(host);
+        }
+      }
+      return new SettingsInForce("floor", floorLimits(), true, unsigned.quietScreens, unsigned.quietWords, domains);
+    }
+    Map<String, @Nullable Object> own = unsigned.limits;
+    Documents.DeliveryLimits limits =
+        own == null
+            ? floorLimits()
+            : new Documents.DeliveryLimits(
+                capped(own.get("per_day"), Documents.MAX_PER_DAY), capped(own.get("per_week"), Documents.MAX_PER_WEEK), capped(own.get("overlays_per_session"), Documents.MAX_OVERLAYS_PER_SESSION));
+    return new SettingsInForce("unsigned", limits, true, unsigned.quietScreens, unsigned.quietWords, unsigned.webDomains);
+  }
+
+  /**
+   * A limit a message carries for itself only ever narrows the organisation's: the lower of the two counts. A missing
+   * limit, or one that isn't a whole number of at least 1, is no limit of its own.
+   */
+  public static long messageLimit(@Nullable Object own, long organisation) {
+    return Js.isInteger(own) && Js.number(own) >= 1 ? (long) Math.min(Js.number(own), (double) organisation) : organisation;
+  }
+
+  /** One manifest: the revocations first, then the withdrawals, then the signed settings, then every message, in order. */
   public static List<Result> verifyManifest(Map<String, @Nullable Object> manifest, Trust trust, State state, long nowSeconds) {
     return verifyManifest(manifest, trust, state, nowSeconds, false, null);
   }
@@ -244,6 +519,11 @@ public final class AppCheck {
     if (Js.isArray(revocations)) {
       for (Object notice : Js.array(revocations)) acceptRevocation(notice, trust, state);
     }
+    Object withdrawals = manifest.get("withdrawals");
+    if (Js.isArray(withdrawals)) {
+      for (Object notice : Js.array(withdrawals)) acceptWithdrawal(notice, trust, state);
+    }
+    if (manifest.get("signed_settings") != null) acceptSettings(manifest.get("signed_settings"), trust, state, nowSeconds);
     List<Result> out = new ArrayList<>();
     for (Object entry : Js.array(manifest.get("messages"))) out.add(verifyMessage(entry, trust, state, nowSeconds, paired, previewId));
     return out;

@@ -26,7 +26,8 @@ public sealed record DocumentSignature(string Kid, string Sig)
 /// <summary>
 /// Signatures: a key never signs a document directly. It signs a short signing input that names the purpose, the key
 /// and the SHA-256 of the document (<c>clikgate-signature-v1 LF purpose LF key ID LF hex SHA-256 LF</c>). Purposes:
-/// <c>inapp-message</c>, <c>revocation</c>, <c>approval</c>, <c>setup-check</c>; one never verifies for another.
+/// <c>inapp-message</c>, <c>revocation</c>, <c>approval</c>, <c>setup-check</c>, <c>inapp-settings</c>, <c>withdrawal</c>;
+/// one never verifies for another.
 /// </summary>
 public static class Signatures
 {

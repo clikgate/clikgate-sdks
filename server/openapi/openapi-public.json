@@ -33164,6 +33164,376 @@
         }
       }
     },
+    "/v1/inbound-endpoints/{endpoint_id}/rotate-token": {
+      "post": {
+        "tags": [
+          "Inbound"
+        ],
+        "summary": "Rotate Inbound Endpoint Token",
+        "operationId": "Rotate_Inbound_Endpoint_Token_v1_inbound_endpoints__endpoint_id__rotate_token_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "endpoint_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Endpoint Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InboundEndpointInfoResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation error (also `reserved_domain`, `invalid_url`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request (invalid parameters, mode mismatch, ...)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, invalid or expired credentials",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Missing scope, role, feature or plan (e.g. `insufficient_scope`, `feature_disabled`, `plan_upgrade_required` with `required_plan`, `plan_limit_reached`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Resource not found (or not visible to the caller)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict (duplicate, state conflict, idempotency key reuse; `slug_conflict`, `domain_in_use`, `domain_has_links`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limited (see `Retry-After`); `usage_limit_reached` when a plan meter is used up",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "x-clikgate-auth": "api_key",
+        "x-audience": "public",
+        "x-clikgate-scopes": {
+          "all_of": [
+            "conversions:write"
+          ]
+        }
+      }
+    },
+    "/v1/inbound-endpoints/{endpoint_id}/signing-secret": {
+      "post": {
+        "tags": [
+          "Inbound"
+        ],
+        "summary": "Set Inbound Signing Secret",
+        "operationId": "Set_Inbound_Signing_Secret_v1_inbound_endpoints__endpoint_id__signing_secret_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "endpoint_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Endpoint Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InboundEndpointInfoResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation error (also `reserved_domain`, `invalid_url`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request (invalid parameters, mode mismatch, ...)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, invalid or expired credentials",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Missing scope, role, feature or plan (e.g. `insufficient_scope`, `feature_disabled`, `plan_upgrade_required` with `required_plan`, `plan_limit_reached`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Resource not found (or not visible to the caller)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict (duplicate, state conflict, idempotency key reuse; `slug_conflict`, `domain_in_use`, `domain_has_links`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limited (see `Retry-After`); `usage_limit_reached` when a plan meter is used up",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "x-clikgate-auth": "api_key",
+        "x-audience": "public",
+        "x-clikgate-scopes": {
+          "all_of": [
+            "conversions:write"
+          ]
+        }
+      },
+      "delete": {
+        "tags": [
+          "Inbound"
+        ],
+        "summary": "Remove Inbound Signing Secret",
+        "operationId": "Remove_Inbound_Signing_Secret_v1_inbound_endpoints__endpoint_id__signing_secret_delete",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "endpoint_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Endpoint Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InboundEndpointInfoResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation error (also `reserved_domain`, `invalid_url`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request (invalid parameters, mode mismatch, ...)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, invalid or expired credentials",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Missing scope, role, feature or plan (e.g. `insufficient_scope`, `feature_disabled`, `plan_upgrade_required` with `required_plan`, `plan_limit_reached`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Resource not found (or not visible to the caller)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict (duplicate, state conflict, idempotency key reuse; `slug_conflict`, `domain_in_use`, `domain_has_links`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limited (see `Retry-After`); `usage_limit_reached` when a plan meter is used up",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "x-clikgate-auth": "api_key",
+        "x-audience": "public",
+        "x-clikgate-scopes": {
+          "all_of": [
+            "conversions:write"
+          ]
+        }
+      }
+    },
     "/v1/public/reports": {
       "post": {
         "tags": [
@@ -100624,7 +100994,7 @@
           "In-App Messages"
         ],
         "summary": "Archive In-App Message",
-        "description": "Archived, never deleted: its results are kept. A live message ends first.",
+        "description": "Archived, never deleted: its results are kept. A live message ends first, and its signed versions are withdrawn\nlike an ended message's (see End). While a running flow still shows the message this answers 409\n`inapp_message_used_in_flows` with the flows under `flows`; send `confirm_used_in_flows=true` to archive anyway.",
         "operationId": "Archive_In_App_Message_v1_in_app_messages__message_id__delete",
         "security": [
           {
@@ -100641,6 +101011,18 @@
               "pattern": "^iam_[0-9A-Za-z]{26}$",
               "title": "Message Id"
             }
+          },
+          {
+            "name": "confirm_used_in_flows",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "description": "End or archive the message even though a running flow still shows it.",
+              "default": false,
+              "title": "Confirm Used In Flows"
+            },
+            "description": "End or archive the message even though a running flow still shows it."
           }
         ],
         "responses": {
@@ -100650,6 +101032,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/InAppMessageInfoResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict (duplicate, state conflict, idempotency key reuse; `slug_conflict`, `domain_in_use`, `domain_has_links`); this operation also answers `inapp_message_used_in_flows`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
                 }
               }
             }
@@ -100696,16 +101088,6 @@
           },
           "404": {
             "description": "Resource not found (or not visible to the caller)",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "Conflict (duplicate, state conflict, idempotency key reuse; `slug_conflict`, `domain_in_use`, `domain_has_links`)",
             "content": {
               "application/json": {
                 "schema": {
@@ -101549,6 +101931,7 @@
           "In-App Messages"
         ],
         "summary": "End In-App Message",
+        "description": "Ends the message for good. Phones stop showing it at their next version check, and your signing service is\nasked to sign a withdrawal notice: once phones have it, they never show the ended versions again, whatever they\nare sent later. Publishing the message again makes a new version, which shows as usual. To stop a message for a\nwhile, pause it instead: a pause can be undone, an end can't.\n\nWhile a running flow still shows the message this answers 409 `inapp_message_used_in_flows`, with the flows\nunder `flows` (`id`, `name`); send `confirm_used_in_flows=true` to end it anyway.",
         "operationId": "End_In_App_Message_v1_in_app_messages__message_id__end_post",
         "security": [
           {
@@ -101565,6 +101948,18 @@
               "pattern": "^iam_[0-9A-Za-z]{26}$",
               "title": "Message Id"
             }
+          },
+          {
+            "name": "confirm_used_in_flows",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "description": "End or archive the message even though a running flow still shows it.",
+              "default": false,
+              "title": "Confirm Used In Flows"
+            },
+            "description": "End or archive the message even though a running flow still shows it."
           }
         ],
         "responses": {
@@ -101574,6 +101969,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/InAppMessageInfoResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict (duplicate, state conflict, idempotency key reuse; `slug_conflict`, `domain_in_use`, `domain_has_links`); this operation also answers `inapp_message_used_in_flows`, `inapp_message_not_published`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
                 }
               }
             }
@@ -101620,16 +102025,6 @@
           },
           "404": {
             "description": "Resource not found (or not visible to the caller)",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "Conflict (duplicate, state conflict, idempotency key reuse; `slug_conflict`, `domain_in_use`, `domain_has_links`)",
             "content": {
               "application/json": {
                 "schema": {
@@ -102339,6 +102734,132 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/MessageSigningResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation error (also `reserved_domain`, `invalid_url`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request (invalid parameters, mode mismatch, ...)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, invalid or expired credentials",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Missing scope, role, feature or plan (e.g. `insufficient_scope`, `feature_disabled`, `plan_upgrade_required` with `required_plan`, `plan_limit_reached`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Resource not found (or not visible to the caller)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict (duplicate, state conflict, idempotency key reuse; `slug_conflict`, `domain_in_use`, `domain_has_links`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limited (see `Retry-After`); `usage_limit_reached` when a plan meter is used up",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "x-clikgate-auth": "api_key",
+        "x-audience": "public",
+        "x-clikgate-scopes": {
+          "all_of": [
+            "links:read"
+          ]
+        }
+      }
+    },
+    "/v1/in-app-messages/{message_id}/withdrawal": {
+      "get": {
+        "tags": [
+          "In-App Messages"
+        ],
+        "summary": "Fetch In-App Message Withdrawal",
+        "description": "The withdrawal notice of an ended or archived message: `none`, `waiting_for_signature` (asked for, or waiting\nfor your signing service to connect), `signed` (every phone is sent it), `refused` or `signer_needs_update`.\nThe message stops showing as soon as it is ended; the notice makes that hold on phones for good.",
+        "operationId": "Fetch_In_App_Message_Withdrawal_v1_in_app_messages__message_id__withdrawal_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "message_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^iam_[0-9A-Za-z]{26}$",
+              "title": "Message Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MessageWithdrawalResponse"
                 }
               }
             }
@@ -147725,6 +148246,35 @@
             ],
             "title": "Source"
           },
+          "trust": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "server",
+                  "app",
+                  "browser"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Trust",
+            "description": "Goal and payment entries only: how far the event can be trusted. `server` came from your server, a payment provider or an integration; `app` was reported by the mobile SDK and `browser` from a web page, so the event and its value are reported, not confirmed. Null on every other entry."
+          },
+          "goal_source": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Goal Source",
+            "description": "Goal and payment entries only: where the goal event came from (`payment`, `sdk`, `web`, `inbound`, ...). Null on every other entry."
+          },
           "before_sign_up": {
             "type": "boolean",
             "title": "Before Sign Up",
@@ -151085,6 +151635,35 @@
               }
             ],
             "title": "Goal Key"
+          },
+          "goal_trust": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "server",
+                  "app",
+                  "browser"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Goal Trust",
+            "description": "How far the goal behind this earning can be trusted: `server` (sent by your server, a payment provider or an integration), `app` (reported by the mobile SDK) or `browser` (reported from a web page). The value of an `app` or `browser` goal is reported, not confirmed, so it is never the base of a percentage. Null when no goal event is behind the earning (an adjustment, for example)."
+          },
+          "goal_source": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Goal Source",
+            "description": "Where the goal event came from (`payment`, `sdk`, `web`, `inbound`, ...). Null without one."
           },
           "rule_id": {
             "anyOf": [
@@ -163852,6 +164431,22 @@
             "type": "string",
             "title": "Token Last4"
           },
+          "signature_required": {
+            "type": "boolean",
+            "title": "Signature Required",
+            "default": false
+          },
+          "signing_secret": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Signing Secret"
+          },
           "created_at": {
             "type": "string",
             "title": "Created At"
@@ -164337,6 +164932,17 @@
             },
             "type": "array",
             "title": "Fraud Flags"
+          },
+          "open_source_kind": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Open Source Kind"
           },
           "customer_user_id": {
             "anyOf": [
@@ -165108,6 +165714,16 @@
               }
             ],
             "title": "Android Device Key"
+          },
+          "open_source": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/OpenSourceSchema"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "additionalProperties": false,
@@ -173105,6 +173721,136 @@
         ],
         "title": "MessageVariantSchema"
       },
+      "MessageWithdrawalResponse": {
+        "properties": {
+          "object": {
+            "type": "string",
+            "const": "inapp_message_withdrawal",
+            "title": "Object",
+            "default": "inapp_message_withdrawal"
+          },
+          "message_id": {
+            "type": "string",
+            "title": "Message Id"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "none",
+              "waiting_for_signature",
+              "waiting_for_approval",
+              "signed",
+              "refused",
+              "signer_needs_update"
+            ],
+            "title": "State",
+            "description": "none: nothing to withdraw (never ended, never signed, or every signature is over). waiting_for_signature: asked for, or asked again once the signing service connects. waiting_for_approval: the signing service holds it for a person (only when the organisation set its signer to approve withdrawals). signed: listed for every phone. refused: the signing service refused (`reasons` say why: `withdrawal_not_proven`, `rate_limited`, `refused_by_approver`, `approval_timed_out`); asked again unless a person refused. signer_needs_update: the signing service is too old to sign a withdrawal."
+          },
+          "message": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Message"
+          },
+          "through_version": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Through Version",
+            "description": "Every version up to this one is withdrawn."
+          },
+          "requested_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Requested At"
+          },
+          "signed_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Signed At"
+          },
+          "served_until": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Served Until",
+            "description": "Phones are sent the notice until then; null: there is no notice."
+          },
+          "request_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Request Id"
+          },
+          "connected": {
+            "type": "boolean",
+            "title": "Connected"
+          },
+          "reasons": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "type": "array",
+            "title": "Reasons"
+          },
+          "livemode": {
+            "type": "boolean",
+            "title": "Livemode",
+            "description": "true for live-environment data, false for test mode."
+          }
+        },
+        "type": "object",
+        "required": [
+          "message_id",
+          "state",
+          "message",
+          "through_version",
+          "requested_at",
+          "signed_at",
+          "served_until",
+          "request_id",
+          "connected",
+          "livemode"
+        ],
+        "title": "MessageWithdrawalResponse",
+        "description": "The signed withdrawal notice of an ended or archived message."
+      },
       "MetricConfig": {
         "properties": {
           "type": {
@@ -175581,6 +176327,81 @@
           "uninstall_status"
         ],
         "title": "OpenResponse"
+      },
+      "OpenSourceSchema": {
+        "properties": {
+          "referrer": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,254}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Referrer"
+          },
+          "referrer_kind": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "app",
+                  "web"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Referrer Kind"
+          },
+          "caller": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,254}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Caller"
+          },
+          "browsable": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Browsable"
+          },
+          "had_last_click": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Had Last Click"
+          }
+        },
+        "type": "object",
+        "title": "OpenSourceSchema",
+        "description": "Which app handed the link to this app, as the phone reports it. Optional everywhere: an SDK that doesn't send\nit is treated as before. It is a signal for the fraud view only: no open or install is refused because of it,\nand a report that can't be read never fails the call (`LenientOpenSource`).\n\n`caller` is the only value the platform vouches for. `referrer` is what the sending app chose to say about\nitself: a claim, never proof.",
+        "example": {
+          "browsable": true,
+          "caller": "com.whatsapp",
+          "had_last_click": false,
+          "referrer": "com.whatsapp",
+          "referrer_kind": "app"
+        }
       },
       "OptOutLookupSchema": {
         "properties": {
@@ -190681,6 +191502,16 @@
               }
             ],
             "title": "Referrer"
+          },
+          "open_source": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/OpenSourceSchema"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "additionalProperties": false,
@@ -222747,6 +223578,30 @@
               }
             ]
           },
+          "source": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source",
+            "description": "Where the event came from: click, code, sdk, manual, inbound, whatsapp, offline, web, payment or hubspot."
+          },
+          "trust": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Trust",
+            "description": "How far the event can be trusted: `server` (your server or a confirmed payment), `app` (reported by the mobile SDK) or `browser` (reported by the web script). App and browser events come from a public key, so check them on your side before paying on them."
+          },
           "reference": {
             "anyOf": [
               {
@@ -222948,6 +223803,30 @@
                 "type": "null"
               }
             ]
+          },
+          "source": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source",
+            "description": "Where the event came from: click, code, sdk, manual, inbound, whatsapp, offline, web, payment or hubspot."
+          },
+          "trust": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Trust",
+            "description": "How far the event can be trusted: `server` (your server or a confirmed payment), `app` (reported by the mobile SDK) or `browser` (reported by the web script). App and browser events come from a public key, so check them on your side before paying on them."
           },
           "reference": {
             "anyOf": [

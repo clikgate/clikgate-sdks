@@ -80,6 +80,10 @@ class ClikgateSigningServletTest {
                   return Collections.enumeration(headers.keySet());
                 case "getHeader":
                   return headers.get((String) a[0]);
+                case "getHeaders":
+                  return headers.containsKey((String) a[0])
+                      ? Collections.enumeration(Collections.singletonList(headers.get((String) a[0])))
+                      : Collections.emptyEnumeration();
                 case "getRemoteAddr":
                   return "203.0.113.9";
                 case "getContentLengthLong":

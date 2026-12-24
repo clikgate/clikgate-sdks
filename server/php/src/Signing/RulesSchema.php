@@ -217,7 +217,7 @@ final class RulesSchema
      */
     public static function build(array $root, string $source): Rules
     {
-        $top = self::map($root, '', ['version', 'mode', 'organization', 'web', 'app', 'custom_actions', 'text', 'languages', 'publishers', 'approval', 'limits', 'keys', 'public_keys']);
+        $top = self::map($root, '', ['version', 'mode', 'organization', 'web', 'app', 'custom_actions', 'text', 'languages', 'publishers', 'approval', 'limits', 'delivery', 'keys', 'public_keys']);
         $version = $top->text('version');
         if (null !== $version && '1' !== $version['value']) {
             throw new RulesException('"version" must be 1; a newer file needs a newer Clikgate SDK', $version['line']);
@@ -368,7 +368,7 @@ final class RulesSchema
             return $value;
         });
 
-        $approval = $top->group('approval', ['test_messages', 'live_previews', 'timeout_hours', 'webhook', 'links']);
+        $approval = $top->group('approval', ['test_messages', 'live_previews', 'renew_unchanged', 'withdrawals', 'timeout_hours', 'webhook', 'links']);
         $webhookGroup = $approval?->group('webhook', ['url', 'secret_env']);
         $linksGroup = $approval?->group('links', ['base_url', 'slack_webhook_env', 'notify_webhook', 'notify_secret_env', 'image_hosts', 'max_per_hour']);
         $required = static function (self $group, string $key, string $where): array {
@@ -410,7 +410,8 @@ final class RulesSchema
             throw new RulesException('"approval" takes "webhook" or "links", not both');
         }
 
-        $limits = $top->group('limits', ['requests_per_hour', 'max_days', 'max_start_days']);
+        $limits = $top->group('limits', ['requests_per_hour', 'withdrawals_per_hour', 'max_days', 'max_start_days']);
+        $delivery = $top->group('delivery', ['max_per_day', 'max_per_week', 'max_overlays_per_session', 'allow_quiet_defaults_off']);
 
         $keysGroup = $top->group('keys', ['live', 'backup', 'test']);
         $reference = static function (string $value, int $line, string $name): string {
@@ -438,10 +439,17 @@ final class RulesSchema
 
         $testMessages = $approval?->flag('test_messages', false) ?? false;
         $livePreviews = $approval?->flag('live_previews', true) ?? true;
+        $renewUnchanged = $approval?->flag('renew_unchanged', true) ?? true;
+        $withdrawals = $approval?->flag('withdrawals', false) ?? false;
         $timeoutHours = $approval?->whole('timeout_hours', 1, 720, 72) ?? 72;
         $requestsPerHour = $limits?->whole('requests_per_hour', 0, 1_000_000, 0) ?? 0;
+        $withdrawalsPerHour = $limits?->whole('withdrawals_per_hour', 0, 1_000_000, Rules::DEFAULT_WITHDRAWALS_PER_HOUR) ?? Rules::DEFAULT_WITHDRAWALS_PER_HOUR;
         $maxDays = $limits?->whole('max_days', 1, 90, 90) ?? 90;
         $maxStartDays = $limits?->whole('max_start_days', 0, 365, 30) ?? 30;
+        $maxPerDay = $delivery?->whole('max_per_day', 1, Documents::MAX_PER_DAY, Documents::MAX_PER_DAY) ?? Documents::MAX_PER_DAY;
+        $maxPerWeek = $delivery?->whole('max_per_week', 1, Documents::MAX_PER_WEEK, Documents::MAX_PER_WEEK) ?? Documents::MAX_PER_WEEK;
+        $maxOverlaysPerSession = $delivery?->whole('max_overlays_per_session', 1, Documents::MAX_OVERLAYS_PER_SESSION, Documents::MAX_OVERLAYS_PER_SESSION) ?? Documents::MAX_OVERLAYS_PER_SESSION;
+        $allowQuietDefaultsOff = $delivery?->flag('allow_quiet_defaults_off', false) ?? false;
 
         return new Rules(
             mode: $mode,
@@ -463,12 +471,19 @@ final class RulesSchema
             roles: $roles,
             approvalTestMessages: $testMessages,
             approvalLivePreviews: $livePreviews,
+            approvalRenewUnchanged: $renewUnchanged,
+            approvalWithdrawals: $withdrawals,
+            withdrawalsPerHour: $withdrawalsPerHour,
             approvalTimeoutHours: $timeoutHours,
             webhook: $webhook,
             links: $links,
             requestsPerHour: $requestsPerHour,
             maxDays: $maxDays,
             maxStartDays: $maxStartDays,
+            maxPerDay: $maxPerDay,
+            maxPerWeek: $maxPerWeek,
+            maxOverlaysPerSession: $maxOverlaysPerSession,
+            allowQuietDefaultsOff: $allowQuietDefaultsOff,
             keys: $keys,
             publicKeys: $publicKeys,
             source: $source,

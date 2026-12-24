@@ -51,6 +51,8 @@ public final class Signer {
   private final Set<String> revoked = ConcurrentHashMap.newKeySet();
   /** Request IDs counted against the hourly limit, with the second each was first seen, oldest first. */
   private final Map<String, Long> recent = new LinkedHashMap<>();
+  /** The withdrawals counted in the last hour, kept apart from the requests. */
+  private final Map<String, Long> recentWithdrawals = new LinkedHashMap<>();
   private final Approval.NotifiedMemory notified = new Approval.NotifiedMemory();
   /** When this process last said that a request waits for its link, by request and documents. */
   private final Map<String, Long> waitingForLink = new LinkedHashMap<>();
@@ -335,10 +337,12 @@ public final class Signer {
 
   /**
    * The hourly limit counts requests, not offers: a request that was counted, or that comes back with this signer's
-   * own state token because it is waiting for approval, is never counted again.
+   * own state token because it is waiting for approval, is never counted again. Withdrawals that would be signed
+   * have a count of their own, beside the count of all requests.
    */
-  private synchronized boolean withinLimit(SigningRequest request, String digest, long nowSeconds, boolean waiting) {
-    int limit = rules.requestsPerHour;
+  private synchronized boolean withinLimit(SigningRequest request, String digest, long nowSeconds, boolean waiting, boolean withdrawal) {
+    int limit = withdrawal ? rules.withdrawalsPerHour : rules.requestsPerHour;
+    Map<String, Long> recent = withdrawal ? recentWithdrawals : this.recent;
     if (limit == 0) return true;
     java.util.Iterator<Map.Entry<String, Long>> oldest = recent.entrySet().iterator();
     while (oldest.hasNext() && oldest.next().getValue() <= nowSeconds - 3600) oldest.remove();
@@ -382,25 +386,79 @@ public final class Signer {
     return response;
   }
 
+  /**
+   * The checks of a {@code settings} request: the one document, its organisation, mode and end, then the ceilings of
+   * the settings file, which hold in every mode, and the web domains where rules run.
+   */
+  private void checkSettings(SigningRequest request, long now, boolean enforce, List<Reason> found) {
+    Documents.Read<Documents.SettingsDocument> read = Documents.readSettings(request.documents.get(0));
+    if (!read.isOk()) {
+      found.add(problem(read.getProblem(), 0));
+      return;
+    }
+    Documents.SettingsDocument d = read.getDocument();
+    if (!d.getOrg().equals(request.organizationId)) {
+      found.add(Reason.organizationMismatch(Reason.Where.of(0, "/org")));
+    } else if (!d.getMode().equals(request.mode)) {
+      found.add(Reason.modeMismatch(Reason.Where.of(0, "/mode")));
+    } else if (d.getNotAfter() <= now) {
+      found.add(Reason.alreadyEnded(Reason.Where.of(0, "/not_after")));
+    } else if (enforce && d.getNotAfter() - now > rules.maxDays * 86_400L + Documents.CLOCK_SECONDS) {
+      found.add(Reason.windowTooLong(Reason.Where.of(0, "/not_after"), rules.maxDays));
+    } else {
+      // The ceilings of the settings file hold in every mode, automatic included
+      Documents.DeliveryLimits limits = d.getLimits();
+      if (limits.getPerDay() > rules.maxPerDay) found.add(Reason.limitTooHigh(Reason.Where.of(0, "/settings/limits/per_day"), "per_day", rules.maxPerDay));
+      if (limits.getPerWeek() > rules.maxPerWeek) found.add(Reason.limitTooHigh(Reason.Where.of(0, "/settings/limits/per_week"), "per_week", rules.maxPerWeek));
+      if (limits.getOverlaysPerSession() > rules.maxOverlaysPerSession) {
+        found.add(Reason.limitTooHigh(Reason.Where.of(0, "/settings/limits/overlays_per_session"), "overlays_per_session", rules.maxOverlaysPerSession));
+      }
+      if (!d.isQuietDefaults() && !rules.allowQuietDefaultsOff) found.add(Reason.quietDefaultsRequired(Reason.Where.of(0, "/settings/quiet/defaults")));
+      // Where rules run and the file lists web domains, the signed list stays inside them
+      List<String> hosts = d.getWebDomains();
+      // Settings that name no domains allow every domain: not where the file lists the ones it allows
+      if (enforce && !rules.webDomains.isEmpty() && hosts == null && found.size() < Reason.MAX_REASONS) found.add(Reason.anyDomainNotAllowed(Reason.Where.of(0, "/settings/web_domains")));
+      if (enforce && !rules.webDomains.isEmpty() && hosts != null) {
+        for (int i = 0; i < hosts.size() && found.size() < Reason.MAX_REASONS; i++) {
+          if (!Addresses.domainAllowed(hosts.get(i), rules.webDomains)) found.add(Reason.domainNotAllowed(Reason.Where.of(0, "/settings/web_domains/" + i), hosts.get(i)));
+        }
+      }
+    }
+  }
+
   private SigningResponse decide(SigningRequest request, @Nullable List<String> modes) {
     long now = nowSeconds();
     boolean enforce = !rules.mode.equals("automatic");
     if (request.expiresAt < now) return refused(request.id, Reason.requestExpired());
     if (rules.organization != null && !request.organizationId.equals(rules.organization)) return refused(request.id, Reason.organizationMismatch(Reason.Where.NONE));
     if (modes != null && !modes.contains(request.mode)) return refused(request.id, Reason.modeNotServed(request.mode));
-    if (enforce && !request.purpose.equals("setup_check") && !publisherAllowed(request)) return refused(request.id, Reason.publisherNotAllowed());
+    if (enforce && !request.purpose.equals("setup_check") && !request.purpose.equals("withdraw") && !publisherAllowed(request)) return refused(request.id, Reason.publisherNotAllowed());
     List<SigningKey> keys = signingKeys(request.mode);
     String digest = Documents.documentsDigest(request.documents);
-    if (!withinLimit(request, digest, now, Approval.isHeldAlready(request, digest, keys))) return refused(request.id, Reason.rateLimited());
+    boolean heldAlready = Approval.isHeldAlready(request, digest, keys);
+    if (!withinLimit(request, digest, now, heldAlready, false)) return refused(request.id, Reason.rateLimited());
+    Documents.@Nullable WithdrawalNotice withdrawn = null;
 
     List<Reason> found = new ArrayList<>();
-    String purpose = request.purpose.equals("setup_check") ? "setup-check" : "inapp-message";
+    String purpose = request.purpose.equals("setup_check") ? "setup-check" : request.purpose.equals("settings") ? "inapp-settings" : request.purpose.equals("withdraw") ? "withdrawal" : "inapp-message";
     if (request.purpose.equals("setup_check")) {
       if (request.documents.size() != 1) return refused(request.id, Reason.invalidRequest());
       Documents.Read<Documents.SetupCheck> check = Documents.readSetupCheck(request.documents.get(0));
       if (!check.isOk()) found.add(problem(check.getProblem(), 0));
       else if (!check.getDocument().getOrg().equals(request.organizationId)) found.add(Reason.organizationMismatch(Reason.Where.of(0, "/org")));
       else if (!check.getDocument().getMode().equals(request.mode)) found.add(Reason.modeMismatch(Reason.Where.of(0, "/mode")));
+    } else if (request.purpose.equals("settings")) {
+      if (request.documents.size() != 1) return refused(request.id, Reason.invalidRequest());
+      checkSettings(request, now, enforce, found);
+    } else if (request.purpose.equals("withdraw")) {
+      if (request.documents.size() != 1) return refused(request.id, Reason.invalidRequest());
+      // No rule about content and no publisher stand in the way of taking a message away. What the request must
+      // bring is looked at once the keys are known
+      Documents.Read<Documents.WithdrawalNotice> notice = Documents.readWithdrawal(request.documents.get(0));
+      if (!notice.isOk()) found.add(problem(notice.getProblem(), 0));
+      else if (!notice.getDocument().getOrg().equals(request.organizationId)) found.add(Reason.organizationMismatch(Reason.Where.of(0, "/org")));
+      else if (!notice.getDocument().getMode().equals(request.mode)) found.add(Reason.modeMismatch(Reason.Where.of(0, "/mode")));
+      else withdrawn = notice.getDocument();
     } else {
       List<String> linkDomains = new ArrayList<>();
       Object given = request.info.get("link_domains");
@@ -449,10 +507,33 @@ public final class Signer {
       return refused(request.id, wasRevoked ? Reason.signingKeyRevoked() : Reason.noKeyForMode(request.mode));
     }
 
-    // What waits for a person: Live messages; previews in a Live app unless the settings say otherwise; Test messages
-    // only when the settings ask for it
+    if (request.purpose.equals("withdraw")) {
+      // A notice is signed only for a message this signer signed, up to the version it signed: whoever sends the
+      // requests can't take away a version that was never published, or the ones still to come. In every mode
+      List<SigningPublicKey> own = new ArrayList<>();
+      for (SigningKey key : keys) own.add(key.publicKey());
+      if (withdrawn == null || !Approval.withdrawsWhatWasSigned(request, withdrawn, own)) return refused(request.id, Reason.withdrawalNotProven());
+      // And only so many an hour
+      if (!withinLimit(request, digest, now, heldAlready, true)) return refused(request.id, Reason.rateLimited());
+    }
+
+    // What waits for a person: Live messages and Live delivery settings; previews in a Live app unless the settings say
+    // otherwise; Test messages and Test delivery settings only when the settings ask for it. A withdrawal waits only
+    // where the settings ask for that
     boolean waits = request.mode.equals("test") ? rules.approvalTestMessages : !request.purpose.equals("preview") || rules.approvalLivePreviews;
-    if (rules.mode.equals("approval") && !request.purpose.equals("setup_check") && waits) {
+    // A renewal of what this signer signed, with nothing changed but its end, was approved when it was first
+    // signed: nobody is asked again, unless the settings want a person every time
+    boolean renewal = false;
+    if (rules.mode.equals("approval") && waits && rules.approvalRenewUnchanged) {
+      List<SigningPublicKey> publicKeys = new ArrayList<>();
+      for (SigningKey key : keys) publicKeys.add(key.publicKey());
+      renewal = Approval.renewsWhatWasSigned(request, publicKeys, now);
+    }
+    if (renewal) {
+      // The request's ID and nothing of its documents or of a key
+      log("info", "signing_renewed_unchanged", "Clikgate signing: request " + request.id + " is a renewal of unchanged content and was signed without a second approval");
+    }
+    if (rules.mode.equals("approval") && !request.purpose.equals("setup_check") && (!request.purpose.equals("withdraw") || rules.approvalWithdrawals) && waits && !renewal) {
       Approval.Outcome outcome;
       try {
         Approval.Context context =

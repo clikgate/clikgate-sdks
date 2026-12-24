@@ -21,6 +21,7 @@ const (
 	CodeOrganizationMismatch ReasonCode = "organization_mismatch"
 	CodePublisherNotAllowed  ReasonCode = "publisher_not_allowed"
 	CodeRateLimited          ReasonCode = "rate_limited"
+	CodeWithdrawalNotProven  ReasonCode = "withdrawal_not_proven"
 	CodeNoKeyForMode         ReasonCode = "no_key_for_mode"
 	CodeModeNotServed        ReasonCode = "mode_not_served"
 	CodeSigningKeyRevoked    ReasonCode = "signing_key_revoked"
@@ -32,6 +33,8 @@ const (
 	CodeAlreadyEnded             ReasonCode = "already_ended"
 	CodeWindowTooLong            ReasonCode = "window_too_long"
 	CodeStartTooFar              ReasonCode = "start_too_far"
+	CodeLimitTooHigh             ReasonCode = "limit_too_high"
+	CodeQuietDefaultsRequired    ReasonCode = "quiet_defaults_required"
 	CodeUnsupportedSchemaVersion ReasonCode = "unsupported_schema_version"
 	CodeAssetNotListed           ReasonCode = "asset_not_listed"
 	CodeInvalidAsset             ReasonCode = "invalid_asset"
@@ -266,6 +269,44 @@ func (ReasonMaker) WindowTooLong(where Where, days int) Reason {
 func (ReasonMaker) StartTooFar(where Where, days int) Reason {
 	text := strconv.Itoa(days)
 	return makeValued(CodeStartTooFar, "Your signing service signs a message at most "+text+" days before it starts. Clikgate asks again nearer the time", where, text)
+}
+
+// The three delivery limits of the signed settings, by their key in the document.
+const (
+	LimitPerDay             = "per_day"
+	LimitPerWeek            = "per_week"
+	LimitOverlaysPerSession = "overlays_per_session"
+)
+
+// LimitTooHigh: signed settings ask for more than the signing rules allow. `limit` is one of the Limit… names.
+//
+//	Reasons.LimitTooHigh(where, LimitPerDay, 5)
+func (ReasonMaker) LimitTooHigh(where Where, limit string, most int) Reason {
+	words := map[string]string{LimitPerDay: "a day", LimitPerWeek: "a week", LimitOverlaysPerSession: "a session"}
+	text := strconv.Itoa(most)
+	return makeValued(CodeLimitTooHigh, "Your signing rules allow at most "+text+" "+words[limit], where, text)
+}
+
+// WithdrawalNotProven: a withdrawal didn't show that this signer signed the message it takes away.
+//
+//	Reasons.WithdrawalNotProven()
+func (ReasonMaker) WithdrawalNotProven() Reason {
+	return makeReason(CodeWithdrawalNotProven, "Clikgate asked to take a message away without showing that your signing service signed it", Where{})
+}
+
+// AnyDomainNotAllowed: signed settings name no web domains, which allows every domain, where the signing rules
+// list the ones they allow.
+//
+//	Reasons.AnyDomainNotAllowed(where)
+func (ReasonMaker) AnyDomainNotAllowed(where Where) Reason {
+	return makeReason(CodeDomainNotAllowed, "Your signing rules list the web domains a message may open. These settings would allow every domain", where)
+}
+
+// QuietDefaultsRequired: signed settings turn the built-in quiet screens off, and the signing rules don't allow it.
+//
+//	Reasons.QuietDefaultsRequired(where)
+func (ReasonMaker) QuietDefaultsRequired(where Where) Reason {
+	return makeReason(CodeQuietDefaultsRequired, "Your signing rules keep the built-in quiet screens on", where)
 }
 
 // UnsupportedSchemaVersion: the message uses a newer layout.

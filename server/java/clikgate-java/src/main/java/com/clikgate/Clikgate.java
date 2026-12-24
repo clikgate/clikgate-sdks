@@ -10,6 +10,7 @@ import com.clikgate.internal.ApiRequest;
 import com.clikgate.internal.Core;
 import com.clikgate.internal.ErrorMapper;
 import com.clikgate.internal.Guard;
+import com.clikgate.internal.Hidden;
 import com.clikgate.internal.Requester;
 import com.clikgate.internal.UserAgent;
 import com.clikgate.messages.Messages;
@@ -82,8 +83,8 @@ public final class Clikgate implements AutoCloseable {
   private final ApiClient api;
   private final Clock clock;
   private final @Nullable SocketTransport ownTransport;
-  private final @Nullable String identitySecret;
-  private final @Nullable Map<String, String> identitySecrets;
+  private final Hidden<String> identitySecret;
+  private final Hidden<Map<String, String>> identitySecrets;
   private final ClikgateSigning signing;
   private final Messages messages;
   private volatile boolean closed;
@@ -98,8 +99,9 @@ public final class Clikgate implements AutoCloseable {
       throw new ConfigurationException("The API key is " + keyType(apiKey) + ". Server SDKs need a cg_live_… or cg_test_… API key from Developers › API keys & clients.", "invalid_api_key", null, null, "apiKey", null, null);
     }
     this.mode = m.group(1);
-    this.identitySecret = b.identitySecret;
-    this.identitySecrets = b.identitySecrets == null ? null : Collections.unmodifiableMap(new LinkedHashMap<>(b.identitySecrets));
+    // Held out of sight: no text form or serialisation of the client shows an identity secret
+    this.identitySecret = new Hidden<>(b.identitySecret);
+    this.identitySecrets = new Hidden<>(b.identitySecrets == null ? null : Collections.unmodifiableMap(new LinkedHashMap<>(b.identitySecrets)));
     String env = System.getenv("CLIKGATE_BASE_URL");
     String baseUrl = b.baseUrl != null ? b.baseUrl : (env != null && !env.isEmpty() ? env : "https://api.clikgate.com");
     while (baseUrl.endsWith("/")) {
@@ -227,6 +229,12 @@ public final class Clikgate implements AutoCloseable {
   /** {@code live} or {@code test}, from the API key prefix. */
   public String mode() {
     return mode;
+  }
+
+  /** The mode: never the API key or an identity secret. */
+  @Override
+  public String toString() {
+    return "Clikgate{mode=" + mode + "}";
   }
 
   /** Goal events. */
@@ -466,7 +474,7 @@ public final class Clikgate implements AutoCloseable {
 
   /** {@link #createIdentityToken(String)} with that app's secret, for several apps. */
   public String createIdentityToken(String customerId, @Nullable String appId) {
-    return IdentityTokens.createWith(IdentityTokens.onAndroid(), identitySecret, identitySecrets, System::getenv, customerId, appId, null, null);
+    return IdentityTokens.createWith(IdentityTokens.onAndroid(), identitySecret.reveal(), identitySecrets.reveal(), System::getenv, customerId, appId, null, null);
   }
 
   /**
@@ -481,7 +489,7 @@ public final class Clikgate implements AutoCloseable {
   public String createIdentityToken(String customerId, @Nullable String appId, @Nullable Instant customerSince) {
     if (customerSince == null) return createIdentityToken(customerId, appId);
     return IdentityTokens.createWith(
-        IdentityTokens.onAndroid(), identitySecret, identitySecrets, System::getenv, customerId, appId, null, null, customerSince.getEpochSecond());
+        IdentityTokens.onAndroid(), identitySecret.reveal(), identitySecrets.reveal(), System::getenv, customerId, appId, null, null, customerSince.getEpochSecond());
   }
 
   /**
@@ -698,7 +706,8 @@ public final class Clikgate implements AutoCloseable {
 
   /** Builder for {@link Clikgate}. Every option is optional; validation happens in {@link #build()}. */
   public static final class Builder {
-    private @Nullable String apiKey;
+    // transient: a serialiser that reads fields leaves the secrets of a builder out
+    private transient @Nullable String apiKey;
     private @Nullable String baseUrl;
     private Duration timeout = Duration.ofSeconds(10);
     private int maxRetries = 3;
@@ -708,14 +717,14 @@ public final class Clikgate implements AutoCloseable {
     private @Nullable ClikgateLogger logger;
     private @Nullable OnError onError;
     private @Nullable Transport transport;
-    private @Nullable String proxy;
+    private transient @Nullable String proxy;
     private boolean noProxy;
     private int batchSize = 100;
     private Duration flushInterval = Duration.ofSeconds(1);
     private int maxQueueSize = 10_000;
     private boolean shutdownHooks = true;
-    private @Nullable String identitySecret;
-    private @Nullable Map<String, String> identitySecrets;
+    private transient @Nullable String identitySecret;
+    private transient @Nullable Map<String, String> identitySecrets;
     private Clock clock = Clock.SYSTEM;
     private DoubleSupplier random = () -> ThreadLocalRandom.current().nextDouble();
     private @Nullable SigningOptions signing;

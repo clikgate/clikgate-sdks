@@ -10,6 +10,7 @@ use Clikgate\Exception\ClikgateTimeoutException;
 use Clikgate\Exception\ErrorMapper;
 use Clikgate\Exception\RateLimitException;
 use Clikgate\Exception\ServerException;
+use Clikgate\Signing\Hidden;
 
 /**
  * @internal The one HTTP pipeline every call (hand-written and generated) goes through: headers, retries
@@ -29,7 +30,8 @@ final class Requester
      * @param callable(): float $random
      */
     public function __construct(
-        private readonly string $apiKey,
+        #[\SensitiveParameter]
+        string $apiKey,
         private readonly string $baseUrl,
         private readonly float $timeout,
         private readonly int $maxRetries,
@@ -38,7 +40,21 @@ final class Requester
         public readonly Clock $clock,
         callable $random,
     ) {
+        // Kept out of the object: no dump, export or serialisation of a client reaches the API key
+        Hidden::set($this, 'apiKey', $apiKey);
         $this->random = \Closure::fromCallable($random);
+    }
+
+    /** What a dump shows: where requests go, never the API key. @return array<string, mixed> */
+    public function __debugInfo(): array
+    {
+        return ['baseUrl' => $this->baseUrl];
+    }
+
+    /** @return array<string, mixed> */
+    public function __serialize(): array
+    {
+        Hidden::refuseSerialising($this);
     }
 
     public function nowMs(): int
@@ -67,9 +83,13 @@ final class Requester
     /** Send a request; returns the 2xx response or throws a typed exception (after retries). */
     public function send(ApiRequest $req): RawResponse
     {
+        self::checkPath($req->path);
+        if (null !== $req->idempotencyKey) {
+            self::checkIdempotencyKey($req->idempotencyKey);
+        }
         $url = $this->baseUrl . $req->path . self::queryString($req->query);
         $headers = [
-            'Authorization' => "Bearer {$this->apiKey}",
+            'Authorization' => 'Bearer ' . Hidden::string($this, 'apiKey'),
             'User-Agent' => $this->userAgent,
             'Accept' => 'application/json',
         ];
@@ -176,8 +196,29 @@ final class Requester
         if (!\is_string($value) || '' === $value) {
             throw ErrorMapper::local('invalid_argument', "{$name} must be a non-empty string.", $name);
         }
+        if ('.' === $value || '..' === $value) {
+            throw ErrorMapper::local('invalid_argument', "{$name} can't be \".\" or \"..\".", $name);
+        }
 
         return $value;
+    }
+
+    /** An idempotency key the caller gave: 1 to 255 visible ASCII characters, no spaces or line breaks (SPEC section 7). */
+    public static function checkIdempotencyKey(string $key): void
+    {
+        if (1 !== preg_match('/^[\x21-\x7E]{1,255}$/D', $key)) {
+            throw ErrorMapper::local('invalid_argument', 'idempotencyKey must be 1 to 255 visible ASCII characters, with no spaces or line breaks.', 'idempotency_key');
+        }
+    }
+
+    /** No segment of a request path may be `.` or `..`: an HTTP client or a proxy would resolve it to another endpoint. */
+    public static function checkPath(string $path): void
+    {
+        foreach (explode('/', $path) as $segment) {
+            if ('.' === $segment || '..' === $segment) {
+                throw ErrorMapper::local('invalid_argument', 'A path ID can\'t be "." or "..".');
+            }
+        }
     }
 
     /** RFC 3339 UTC (`YYYY-MM-DDTHH:MM:SSZ`, with `.sss` only when the milliseconds aren't zero); strings pass through. */

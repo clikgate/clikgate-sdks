@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace App;
 
 /**
- * The sample's in-memory tables (users, sessions, webhook events, rewards). PHP keeps nothing between requests, so
+ * The sample's in-memory tables (users, sessions, webhook events, rewards, paid orders). PHP keeps nothing between requests, so
  * they are read from one JSON file when a request starts and written back when it ends, with a lock so requests take
  * turns. In your app these are tables in your database, and this class goes away.
  */
@@ -27,7 +27,7 @@ final class State
         }
         $this->handle = $handle;
         $saved = json_decode((string) stream_get_contents($handle), true);
-        $this->tables = (\is_array($saved) ? $saved : []) + ['users' => [], 'sessions' => [], 'webhook_events' => [], 'referral_rewards' => []];
+        $this->tables = (\is_array($saved) ? $saved : []) + ['users' => [], 'sessions' => [], 'webhook_events' => [], 'referral_rewards' => [], 'paid_orders' => []];
     }
 
     public function close(): void

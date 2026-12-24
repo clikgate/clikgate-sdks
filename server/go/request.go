@@ -104,6 +104,12 @@ func (r *requester) Do(ctx context.Context, call *api.Call) (*api.Result, error)
 	if ctx == nil {
 		ctx = context.Background()
 	}
+	if err := checkPath(call.Path); err != nil {
+		return nil, err
+	}
+	if err := checkIdempotencyKey(call.IdempotencyKey); err != nil {
+		return nil, err
+	}
 	target := r.baseURL + call.Path
 	if call.RawQuery != "" {
 		target += "?" + call.RawQuery
@@ -260,6 +266,33 @@ func transportError(parent, attemptCtx context.Context, err error, timeout time.
 }
 
 // Paths and queries (SPEC section 4) --------------------------------------------------------------------------
+
+// checkPath refuses a path with a "." or ".." segment before anything is sent: an HTTP client or a proxy would
+// resolve it to another endpoint. Percent-encoding keeps a dot, so an ID that is only dots gets here unchanged.
+func checkPath(path string) error {
+	for _, segment := range strings.Split(path, "/") {
+		if segment == "." || segment == ".." {
+			return localError("invalid_argument", `A path ID can't be "." or "..".`, "")
+		}
+	}
+	return nil
+}
+
+// checkIdempotencyKey refuses a key the caller gave that isn't 1 to 255 visible ASCII characters (SPEC section
+// 7): no space, no line break, no other control character. An empty key means none was given.
+func checkIdempotencyKey(key string) error {
+	if key == "" {
+		return nil
+	}
+	ok := len(key) <= 255
+	for i := 0; ok && i < len(key); i++ {
+		ok = key[i] >= 0x21 && key[i] <= 0x7E
+	}
+	if !ok {
+		return localError("invalid_argument", "The idempotency key must be 1 to 255 visible ASCII characters, with no spaces or line breaks.", "idempotency_key")
+	}
+	return nil
+}
 
 // pathSegment percent-encodes one path parameter (RFC 3986 unreserved characters kept).
 func pathSegment(s string) string {

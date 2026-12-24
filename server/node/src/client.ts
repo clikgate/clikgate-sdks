@@ -1,3 +1,4 @@
+import { inspect } from 'node:util';
 import { ClickIds } from './click-ids.js';
 import { ConfigCache } from './config.js';
 import { Core, type OnError } from './core.js';
@@ -225,7 +226,8 @@ export class Clikgate {
   private readonly core: Core;
   private readonly queue: GoalQueue;
   private readonly sendMode: 'background' | 'sync';
-  private readonly identitySource: IdentitySecretSource;
+  // A private field: no inspection, JSON or spread of the client reaches the identity secrets
+  readonly #identitySource: IdentitySecretSource;
   private closed = false;
   private readonly shutdownEntry: { busy(): boolean; flush(ms: number): Promise<boolean>; stop(): void } | null;
 
@@ -266,7 +268,7 @@ export class Clikgate {
     const configCache = new ConfigCache(requester, clock, logger, timeoutMs);
     this.core = new Core(requester, logger, clock, privateMode, configCache, options.onError);
     this.sendMode = sendMode;
-    this.identitySource = { identitySecret: options.identitySecret ?? null, identitySecrets: options.identitySecrets ? { ...options.identitySecrets } : null };
+    this.#identitySource = { identitySecret: options.identitySecret ?? null, identitySecrets: options.identitySecrets ? { ...options.identitySecrets } : null };
     this.queue = new GoalQueue(this.core, { batchSize, flushIntervalMs, maxQueueSize });
     this.signing = new ClikgateSigning(options.signing, { apiKey, baseUrl, transport, userAgent: userAgent(), logger, clock, organization: async () => (await configCache.get())?.organization_id ?? null });
 
@@ -368,7 +370,7 @@ export class Clikgate {
    * clikgate.createIdentityToken(user.id, { appId: 'app_…' });   // several apps
    */
   createIdentityToken(customerId: string, options: IdentityTokenOptions = {}): string {
-    return createIdentityTokenWith(this.identitySource, customerId, options);
+    return createIdentityTokenWith(this.#identitySource, customerId, options);
   }
 
   /**
@@ -454,6 +456,16 @@ export class Clikgate {
    */
   flush(timeout = 10_000): Promise<boolean> {
     return this.queue.flush(timeout);
+  }
+
+  /** What `console.log` and `util.inspect` show: the mode, never the API key or an identity secret. */
+  [inspect.custom](): string {
+    return `Clikgate { mode: '${this.mode}' }`;
+  }
+
+  /** What `JSON.stringify` gives: the mode, never the API key or an identity secret. */
+  toJSON(): unknown {
+    return { mode: this.mode };
   }
 
   /**

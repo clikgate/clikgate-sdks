@@ -19,11 +19,15 @@ from .address import (
 )
 from .canonical import CanonicalError, canonicalize
 from .data import OTHER_SPACES, PLACEHOLDERS, REQUEST_LANGUAGES, UNSAFE_SCHEMES
+from .document import MAX_OVERLAYS_PER_SESSION, MAX_PER_DAY, MAX_PER_WEEK
 from .keys import KeyTextError, PublicKey, parse_public_key
 from .text import ContactAllowances, SecretRequestRules, WordList, contact_allowances, secret_request_rules, word_list
 
 T = TypeVar("T")
 
+
+#: How many withdrawal notices a signer signs in an hour when the settings don't say. 0 in the settings: no limit.
+DEFAULT_WITHDRAWALS_PER_HOUR = 60
 
 _KEY_TEXT = re.compile(r"cg(sk|rk)_[A-Za-z0-9_]*")
 _LONG_RUN = re.compile("[^ \t\r\n\"'`]{61,}")
@@ -380,16 +384,29 @@ class Rules:
         self.approval_test_messages: bool = values["approval_test_messages"]
         #: whether a preview in a Live app waits for approval like a Live message
         self.approval_live_previews: bool = values["approval_live_previews"]
+        #: whether a renewal of what this signer signed, with nothing changed but its end, is signed without a
+        #: second approval
+        self.approval_renew_unchanged: bool = values["approval_renew_unchanged"]
+        #: whether taking a message away waits for a person like publishing one
+        self.approval_withdrawals: bool = values["approval_withdrawals"]
         self.approval_timeout_hours: int = values["approval_timeout_hours"]
         self.approval_webhook: Optional[Dict[str, str]] = values["approval_webhook"]
         #: ``base_url``, ``slack_webhook_env``, ``notify_webhook``, ``notify_secret_env``, ``image_hosts`` (domain
         #: patterns) and ``max_per_hour``
         self.approval_links: Optional[Dict[str, Any]] = values["approval_links"]
         self.requests_per_hour: int = values["requests_per_hour"]
+        #: how many withdrawal notices are signed in an hour; 0: no limit
+        self.withdrawals_per_hour: int = values["withdrawals_per_hour"]
         #: the longest a signature lasts, in days
         self.max_days: int = values["max_days"]
         #: the longest before its start a message is signed, in days
         self.max_start_days: int = values["max_start_days"]
+        #: the most the organisation's signed delivery settings may allow
+        self.delivery_max_per_day: int = values["delivery_max_per_day"]
+        self.delivery_max_per_week: int = values["delivery_max_per_week"]
+        self.delivery_max_overlays_per_session: int = values["delivery_max_overlays_per_session"]
+        #: whether signed settings may turn the built-in quiet words off
+        self.delivery_allow_quiet_defaults_off: bool = values["delivery_allow_quiet_defaults_off"]
         self.keys: Optional[Dict[str, List[str]]] = values["keys"]
         self.public_keys: List[PublicKey] = values["public_keys"]
         #: ``built-in``, or ``sha256:<hex>`` of the settings as they were given.
@@ -515,6 +532,7 @@ def _build(root: _Node, source: str) -> Rules:
             "publishers",
             "approval",
             "limits",
+            "delivery",
             "keys",
             "public_keys",
         ],
@@ -674,7 +692,9 @@ def _build(root: _Node, source: str) -> Rules:
     email_domains = publishers.list("email_domains", email_domain) if publishers is not None else None
     roles = publishers.list("roles", role) if publishers is not None else None
 
-    approval = top.group("approval", ["test_messages", "live_previews", "timeout_hours", "webhook", "links"])
+    approval = top.group(
+        "approval", ["test_messages", "live_previews", "renew_unchanged", "withdrawals", "timeout_hours", "webhook", "links"]
+    )
     webhook_group = approval.group("webhook", ["url", "secret_env"]) if approval is not None else None
     links_group = (
         approval.group("links", ["base_url", "slack_webhook_env", "notify_webhook", "notify_secret_env", "image_hosts", "max_per_hour"])
@@ -724,7 +744,8 @@ def _build(root: _Node, source: str) -> Rules:
     if webhook is not None and links is not None:
         raise RulesError('"approval" takes "webhook" or "links", not both')
 
-    limits = top.group("limits", ["requests_per_hour", "max_days", "max_start_days"])
+    limits = top.group("limits", ["requests_per_hour", "withdrawals_per_hour", "max_days", "max_start_days"])
+    delivery = top.group("delivery", ["max_per_day", "max_per_week", "max_overlays_per_session", "allow_quiet_defaults_off"])
 
     keys_group = top.group("keys", ["live", "backup", "test"])
 
@@ -778,12 +799,27 @@ def _build(root: _Node, source: str) -> Rules:
         publisher_roles=roles,
         approval_test_messages=approval.flag("test_messages", False) if approval is not None else False,
         approval_live_previews=approval.flag("live_previews", True) if approval is not None else True,
+        approval_renew_unchanged=approval.flag("renew_unchanged", True) if approval is not None else True,
+        approval_withdrawals=approval.flag("withdrawals", False) if approval is not None else False,
         approval_timeout_hours=approval.whole("timeout_hours", 1, 720, 72) if approval is not None else 72,
         approval_webhook=webhook,
         approval_links=links,
         requests_per_hour=limits.whole("requests_per_hour", 0, 1_000_000, 0) if limits is not None else 0,
+        withdrawals_per_hour=(
+            limits.whole("withdrawals_per_hour", 0, 1_000_000, DEFAULT_WITHDRAWALS_PER_HOUR)
+            if limits is not None
+            else DEFAULT_WITHDRAWALS_PER_HOUR
+        ),
         max_days=limits.whole("max_days", 1, 90, 90) if limits is not None else 90,
         max_start_days=limits.whole("max_start_days", 0, 365, 30) if limits is not None else 30,
+        delivery_max_per_day=delivery.whole("max_per_day", 1, MAX_PER_DAY, MAX_PER_DAY) if delivery is not None else MAX_PER_DAY,
+        delivery_max_per_week=delivery.whole("max_per_week", 1, MAX_PER_WEEK, MAX_PER_WEEK) if delivery is not None else MAX_PER_WEEK,
+        delivery_max_overlays_per_session=(
+            delivery.whole("max_overlays_per_session", 1, MAX_OVERLAYS_PER_SESSION, MAX_OVERLAYS_PER_SESSION)
+            if delivery is not None
+            else MAX_OVERLAYS_PER_SESSION
+        ),
+        delivery_allow_quiet_defaults_off=delivery.flag("allow_quiet_defaults_off", False) if delivery is not None else False,
         keys=keys,
         public_keys=public_keys,
         source=source,

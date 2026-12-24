@@ -113,6 +113,11 @@ type ApprovalRules struct {
 	TestMessages bool
 	// LivePreviews: a preview in a Live app waits for approval like a Live message.
 	LivePreviews bool
+	// RenewUnchanged: a renewal of what this signer signed, with nothing changed but its end, is signed without a
+	// second approval.
+	RenewUnchanged bool
+	// Withdrawals: taking a message away waits for a person like publishing one.
+	Withdrawals  bool
 	TimeoutHours int
 	// Webhook and Links are nil when not set; at most one of them is set.
 	Webhook *ApprovalWebhook
@@ -122,8 +127,22 @@ type ApprovalRules struct {
 // Limits is `limits`.
 type Limits struct {
 	RequestsPerHour int
-	MaxDays         int
-	MaxStartDays    int
+	// WithdrawalsPerHour is how many withdrawal notices are signed in an hour; 0: no limit.
+	WithdrawalsPerHour int
+	MaxDays            int
+	MaxStartDays       int
+}
+
+// DefaultWithdrawalsPerHour is how many withdrawal notices a signer signs in an hour when the settings don't say.
+const DefaultWithdrawalsPerHour = 60
+
+// DeliveryRules is `delivery`: the most the organisation's signed delivery settings may allow.
+type DeliveryRules struct {
+	MaxPerDay             int
+	MaxPerWeek            int
+	MaxOverlaysPerSession int
+	// AllowQuietDefaultsOff: signed settings may turn the built-in quiet words off.
+	AllowQuietDefaultsOff bool
 }
 
 // KeyReferences is `keys`: key vault references by slot.
@@ -149,6 +168,7 @@ type Rules struct {
 	Publishers PublisherRules
 	Approval   ApprovalRules
 	Limits     Limits
+	Delivery   DeliveryRules
 	// Keys are the key vault references of the file's `keys`, or nil when it has none.
 	Keys       *KeyReferences
 	PublicKeys []sigcore.PublicKey
@@ -355,7 +375,7 @@ func patternText(pattern textrules.DomainPattern) string {
 	return pattern.Host
 }
 
-var topSettings = []string{"version", "mode", "organization", "web", "app", "custom_actions", "text", "languages", "publishers", "approval", "limits", "keys", "public_keys"}
+var topSettings = []string{"version", "mode", "organization", "web", "app", "custom_actions", "text", "languages", "publishers", "approval", "limits", "delivery", "keys", "public_keys"}
 
 // buildRules checks a settings tree against the schema and makes the Rules.
 func buildRules(root *node, source string) (rules *Rules, err error) {
@@ -392,7 +412,8 @@ func buildRules(root *node, source string) (rules *Rules, err error) {
 	}
 	readPublishers(top, rules)
 	readApproval(top, rules)
-	limits := top.group("limits", []string{"requests_per_hour", "max_days", "max_start_days"})
+	limits := top.group("limits", []string{"requests_per_hour", "withdrawals_per_hour", "max_days", "max_start_days"})
+	delivery := top.group("delivery", []string{"max_per_day", "max_per_week", "max_overlays_per_session", "allow_quiet_defaults_off"})
 	readKeys(top, rules)
 	rules.PublicKeys = listOr(top, "public_keys", func(value string, line int, _ string) sigcore.PublicKey {
 		key, err := sigcore.ParsePublicKey(value)
@@ -406,12 +427,20 @@ func buildRules(root *node, source string) (rules *Rules, err error) {
 		return key
 	}, []sigcore.PublicKey{})
 	// The reference reads these last, after everything else: a file with several problems reports the same one
-	rules.Limits = Limits{RequestsPerHour: 0, MaxDays: 90, MaxStartDays: 30}
+	rules.Limits = Limits{RequestsPerHour: 0, WithdrawalsPerHour: DefaultWithdrawalsPerHour, MaxDays: 90, MaxStartDays: 30}
 	readApprovalFlags(top, rules)
 	if limits != nil {
 		rules.Limits.RequestsPerHour = limits.whole("requests_per_hour", 0, 1_000_000, 0)
+		rules.Limits.WithdrawalsPerHour = limits.whole("withdrawals_per_hour", 0, 1_000_000, DefaultWithdrawalsPerHour)
 		rules.Limits.MaxDays = limits.whole("max_days", 1, 90, 90)
 		rules.Limits.MaxStartDays = limits.whole("max_start_days", 0, 365, 30)
+	}
+	rules.Delivery = DeliveryRules{MaxPerDay: sigcore.MaxPerDay, MaxPerWeek: sigcore.MaxPerWeek, MaxOverlaysPerSession: sigcore.MaxOverlaysPerSession}
+	if delivery != nil {
+		rules.Delivery.MaxPerDay = delivery.whole("max_per_day", 1, sigcore.MaxPerDay, sigcore.MaxPerDay)
+		rules.Delivery.MaxPerWeek = delivery.whole("max_per_week", 1, sigcore.MaxPerWeek, sigcore.MaxPerWeek)
+		rules.Delivery.MaxOverlaysPerSession = delivery.whole("max_overlays_per_session", 1, sigcore.MaxOverlaysPerSession, sigcore.MaxOverlaysPerSession)
+		rules.Delivery.AllowQuietDefaultsOff = delivery.flag("allow_quiet_defaults_off", false)
 	}
 	return rules, nil
 }
@@ -567,7 +596,7 @@ func readEnvName(found *located, name string) string {
 }
 
 func readApproval(top *settingsReader, rules *Rules) {
-	approval := top.group("approval", []string{"test_messages", "live_previews", "timeout_hours", "webhook", "links"})
+	approval := top.group("approval", []string{"test_messages", "live_previews", "renew_unchanged", "withdrawals", "timeout_hours", "webhook", "links"})
 	if approval == nil {
 		return
 	}
@@ -612,15 +641,19 @@ func readApproval(top *settingsReader, rules *Rules) {
 // readApprovalFlags reads the three plain settings of `approval`. The reference reads them when it puts the result
 // together, after `keys` and `public_keys`.
 func readApprovalFlags(top *settingsReader, rules *Rules) {
-	approval := top.group("approval", []string{"test_messages", "live_previews", "timeout_hours", "webhook", "links"})
+	approval := top.group("approval", []string{"test_messages", "live_previews", "renew_unchanged", "withdrawals", "timeout_hours", "webhook", "links"})
 	rules.Approval.TestMessages = false
 	rules.Approval.LivePreviews = true
+	rules.Approval.RenewUnchanged = true
+	rules.Approval.Withdrawals = false
 	rules.Approval.TimeoutHours = 72
 	if approval == nil {
 		return
 	}
 	rules.Approval.TestMessages = approval.flag("test_messages", false)
 	rules.Approval.LivePreviews = approval.flag("live_previews", true)
+	rules.Approval.RenewUnchanged = approval.flag("renew_unchanged", true)
+	rules.Approval.Withdrawals = approval.flag("withdrawals", false)
 	rules.Approval.TimeoutHours = approval.whole("timeout_hours", 1, 720, 72)
 }
 

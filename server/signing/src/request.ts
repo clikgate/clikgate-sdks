@@ -17,7 +17,19 @@ const MAX_TOKEN_LENGTH = 4096;
 /** The most code points an email address holds. */
 const MAX_EMAIL_LENGTH = 254;
 
-export type RequestPurpose = 'publish' | 'preview' | 'setup_check';
+export type RequestPurpose = 'publish' | 'preview' | 'setup_check' | 'settings' | 'withdraw';
+
+/**
+ * What a renewal brings with it: the documents it renews, as they were signed, and their signatures.
+ * `documents[i]` is what `documents[i]` of the request renews; `signatures[i]` are signatures of it.
+ */
+export interface Renews {
+  documents: string[];
+  signatures: Signature[][];
+}
+
+/** The most signatures of one renewed document a signer looks at. */
+export const MAX_RENEWED_SIGNATURES = 8;
 
 /** Who Clikgate says published or approved the message. A claim, never proof. */
 export interface Person {
@@ -51,6 +63,13 @@ export interface SigningRequest {
   approvals: string[];
   /** What the signer returned with an earlier `held` answer to this request. */
   signer_state: string | null;
+  /** For a renewal: what it renews. Null when the request brought none, or one that doesn't read. */
+  renews: Renews | null;
+  /**
+   * For a withdrawal: the message it takes away, as it was signed, and its signatures (one document). Null when
+   * the request brought none, or one that doesn't read.
+   */
+  withdraws: Renews | null;
 }
 
 /** What signed: versions, the mode and which settings. Nothing secret. */
@@ -150,6 +169,30 @@ function readPerson(value: unknown): Person | null {
   return person;
 }
 
+/**
+ * Reads `renews` of a request with `count` documents. Anything but the shape it must have is null: what a
+ * renewal brings is never a reason to refuse it, and a request without it is an ordinary one.
+ */
+export function readRenews(value: unknown, count: number): Renews | null {
+  if (!isObject(value)) return null;
+  const { documents, signatures } = value;
+  if (!Array.isArray(documents) || !Array.isArray(signatures) || documents.length !== count || signatures.length !== count) return null;
+  const out: Renews = { documents: [], signatures: [] };
+  for (let index = 0; index < count; index += 1) {
+    const text: unknown = documents[index];
+    const list: unknown = signatures[index];
+    if (typeof text !== 'string' || !Array.isArray(list) || list.length < 1 || list.length > MAX_RENEWED_SIGNATURES) return null;
+    const read: Signature[] = [];
+    for (const item of list as unknown[]) {
+      if (!isObject(item) || typeof item.kid !== 'string' || typeof item.sig !== 'string') return null;
+      read.push({ kid: item.kid, sig: item.sig });
+    }
+    out.documents.push(text);
+    out.signatures.push(read);
+  }
+  return out;
+}
+
 export type RequestRead = { ok: true; request: SigningRequest } | { ok: false; id: string; reason: Reason };
 
 /**
@@ -172,7 +215,7 @@ export function readRequest(value: unknown): RequestRead {
   if (value.protocol !== PROTOCOL) {
     return typeof value.protocol === 'number' && Number.isInteger(value.protocol) && value.protocol > PROTOCOL ? { ok: false, id, reason: reasons.unsupportedProtocol() } : invalid;
   }
-  if (value.purpose !== 'publish' && value.purpose !== 'preview' && value.purpose !== 'setup_check') return invalid;
+  if (value.purpose !== 'publish' && value.purpose !== 'preview' && value.purpose !== 'setup_check' && value.purpose !== 'settings' && value.purpose !== 'withdraw') return invalid;
   if (typeof value.organization_id !== 'string' || !ID.test(value.organization_id)) return invalid;
   if (value.mode !== 'live' && value.mode !== 'test') return invalid;
   if (!isTime(value.created_at) || !isTime(value.expires_at) || value.created_at > value.expires_at) return invalid;
@@ -210,6 +253,8 @@ export function readRequest(value: unknown): RequestRead {
       info: value.info ?? {},
       approvals: approvals as string[],
       signer_state: state,
+      renews: readRenews(value.renews, documents.length),
+      withdraws: value.purpose === 'withdraw' ? readRenews(value.withdraws, 1) : null,
     },
   };
 }

@@ -323,12 +323,73 @@ public final class ApprovalPage {
     }
   }
 
+  private static String list(List<String> items) {
+    if (items.isEmpty()) return "none";
+    StringBuilder out = new StringBuilder();
+    for (String item : items) out.append(out.length() == 0 ? "" : ", ").append(code(item));
+    return out.toString();
+  }
+
+  /** What a settings request would sign: the limits, the quiet screens and the web domains, for every app of the organisation. */
+  private static Shown settingsSummary(SigningRequest request, String mode, String who, String approved) {
+    StringBuilder html = new StringBuilder();
+    html.append("<table>").append(row("What this is", "The delivery settings of your in-app messages")).append(row("Changed in Clikgate by", escape(who))).append(row("Approved in Clikgate by", escape(approved)));
+    html.append("</table><p>The lines above are what Clikgate reports. Everything below is read from what would be signed.</p>");
+    Documents.Read<Documents.SettingsDocument> read = request.documents.size() == 1 ? Documents.readSettings(request.documents.get(0)) : null;
+    if (read == null || !read.isOk() || !read.getDocument().getMode().equals(mode)) {
+      html.append("<p class=\"warn\">These settings can't be read, or aren't ").append(escape(mode)).append(" settings. They would not be signed.</p>");
+      return new Shown(html.toString(), false);
+    }
+    String text = request.documents.get(0);
+    Documents.SettingsDocument d = read.getDocument();
+    Documents.DeliveryLimits limits = d.getLimits();
+    List<String> domains = d.getWebDomains();
+    html.append("<h2>The settings</h2><table>");
+    html.append(row("Version", escape(Long.toString(d.getVersion()))));
+    html.append(row("Mode", escape(d.getMode())));
+    html.append(row("Apply to", "every app of the organisation"));
+    html.append(row("Until", escape(time(d.getNotAfter()))));
+    html.append(row("Messages a day, at most", escape(Long.toString(limits.getPerDay()))));
+    html.append(row("Messages a week, at most", escape(Long.toString(limits.getPerWeek()))));
+    html.append(row("Pop-ups in one session, at most", escape(Long.toString(limits.getOverlaysPerSession()))));
+    html.append(row("Built-in quiet screens (sign-in, PIN, one-time code, password, payment)", d.isQuietDefaults() ? "on" : "<span class=\"warn\">off</span>"));
+    html.append(row("More quiet screens", list(d.getQuietScreens())));
+    html.append(row("More quiet words", list(d.getQuietWords())));
+    html.append(row("Web pages may be on", domains == null ? "any domain your signing rules allow" : list(domains)));
+    html.append("</table>");
+    boolean cut = text.length() > MAX_RAW_CHARACTERS;
+    html.append("<details><summary>The exact text that would be signed").append(cut ? " (the first part)" : "").append("</summary><pre>");
+    html.append(escape(cut ? Js.firstCodePoints(text, MAX_RAW_CHARACTERS) : text)).append("</pre></details>");
+    return new Shown(html.toString(), true);
+  }
+
+  /** What a withdrawal request would sign: which message is taken away, and up to which version. */
+  private static Shown withdrawalSummary(SigningRequest request, String mode, String name, String who) {
+    StringBuilder html = new StringBuilder();
+    html.append("<table>").append(row("What this is", "Taking an in-app message away, for good")).append(row("Message, as Clikgate names it", escape(name))).append(row("Ended in Clikgate by", escape(who)));
+    html.append("</table><p>The lines above are what Clikgate reports. Everything below is read from what would be signed.</p>");
+    Documents.Read<Documents.WithdrawalNotice> read = request.documents.size() == 1 ? Documents.readWithdrawal(request.documents.get(0)) : null;
+    if (read == null || !read.isOk() || !read.getDocument().getMode().equals(mode)) {
+      html.append("<p class=\"warn\">This notice can't be read, or isn't a ").append(escape(mode)).append(" notice. It would not be signed.</p>");
+      return new Shown(html.toString(), false);
+    }
+    String text = request.documents.get(0);
+    Documents.WithdrawalNotice d = read.getDocument();
+    html.append("<h2>The notice</h2><table>").append(row("Message ID", code(d.getMessageId()))).append(row("Takes away", escape("every version up to " + d.getThroughVersion())));
+    html.append(row("Mode", escape(d.getMode()))).append(row("Written", escape(time(d.getIssuedAt()))));
+    html.append("</table><p>Phones that receive this notice never show these versions again. It can't be undone; a later version can still be published.</p>");
+    html.append("<details><summary>The exact text that would be signed</summary><pre>").append(escape(text)).append("</pre></details>");
+    return new Shown(html.toString(), true);
+  }
+
   private static Shown summary(SigningRequest request, String mode, Pictures pictures) {
     SigningRequest.Person publisher = request.publisher;
     String who = publisher.type.equals("user") ? orEmpty(publisher.email) + " (" + orEmpty(publisher.role) + ")" : "API key " + orEmpty(publisher.apiKeyPrefix);
     SigningRequest.Person approver = request.approver;
     String approved = approver == null ? "nobody" : (approver.email != null ? approver.email : orEmpty(approver.apiKeyPrefix)) + " (" + orEmpty(approver.role) + ")";
+    if (request.purpose.equals("settings")) return settingsSummary(request, mode, who, approved);
     String name = request.info.get("message_name") instanceof String ? (String) request.info.get("message_name") : request.id;
+    if (request.purpose.equals("withdraw")) return withdrawalSummary(request, mode, name, who);
     boolean complete = true;
     StringBuilder html = new StringBuilder();
     html.append("<table>").append(row("Message, as Clikgate names it", escape(name))).append(row("Published in Clikgate by", escape(who))).append(row("Approved in Clikgate by", escape(approved)));

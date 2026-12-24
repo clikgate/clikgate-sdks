@@ -75,6 +75,16 @@ public sealed class EndToEndFlowTest
         Assert.Equal(["paystack", "T123456", "7500", "NGN", "order_paid"],
             new[] { "provider", "reference", "amount", "currency", "goal" }.Select(k => confirmation[k]!.GetValue<string>()));
 
+        // The same reference again from the same user is answered the same; from another user it is refused.
+        Assert.Equal(HttpStatusCode.OK, (await http.PostAsJsonAsync("/payments/paystack/confirm", new { reference = "T123456" })).StatusCode);
+        var other = await Json(await http.PostAsJsonAsync("/auth/sign-up", new { email = "grace@example.com", password = "another horse" }));
+        using var asOther = new HttpRequestMessage(HttpMethod.Post, "/payments/paystack/confirm") { Content = JsonContent.Create(new { reference = "T123456" }) };
+        asOther.Headers.Authorization = new("Bearer", other["accessToken"]!.GetValue<string>());
+        var refused = await http.SendAsync(asOther);
+        Assert.Equal(HttpStatusCode.Forbidden, refused.StatusCode);
+        Assert.Equal("not_your_payment", (await Json(refused))["error"]!.GetValue<string>());
+        Assert.Equal(2, clikgateApi.BodiesSentTo("/v1/payments/confirmations").Count());
+
         // 6. Referral code: the same code on every call.
         var first = await Json(await http.GetAsync("/me/referral"));
         var second = await Json(await http.GetAsync("/me/referral"));
