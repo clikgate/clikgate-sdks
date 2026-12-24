@@ -3,6 +3,23 @@
 All notable changes to `@clikgate/signing`. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and the package follows semantic versioning.
 
+## 1.1.0
+
+### Added
+
+- Signed delivery settings: the signer signs your organisation's limits (a day, a week, a session), quiet screens
+  and words, and web domains as one document for Live and one for Test. `delivery` in the settings file is the
+  most it signs: `max_per_day`, `max_per_week`, `max_overlays_per_session` and `allow_quiet_defaults_off`. The
+  refusal codes are `limit_too_high`, `quiet_defaults_required` and `domain_not_allowed`.
+- Withdrawal notices for ended and archived messages. The signer signs one only for a version it signed itself:
+  the request carries that signed message as proof, and without it the answer is `withdrawal_not_proven`.
+  `limits.withdrawals_per_hour` (60 when left out) bounds how many it signs in an hour, and
+  `approval.withdrawals: true` has a person see each one.
+- In `approval` mode, a renewal of what the signer already signed, with nothing changed but its end, is signed
+  without a second approval. `approval.renew_unchanged: false` asks a person for every renewal.
+- The check an app runs covers signed settings and withdrawal notices, with test vectors for both.
+- The review page shows delivery settings the way it shows a message.
+
 ## 1.0.0
 
 ### Added

@@ -9,7 +9,7 @@ Signatures are shown in each language's own syntax, with comments and bodies rem
 
 ## Mobile
 
-### Flutter: `clikgate_flutter` 2.2.0
+### Flutter: `clikgate_flutter` 2.3.0
 
 `import 'package:clikgate_flutter/clikgate_flutter.dart';` Every method is static on `Clikgate`.
 
@@ -95,7 +95,7 @@ class EngageCodes { // engage.codes
 }
 ```
 
-### React Native and Expo: `@clikgate/react-native` 2.2.0
+### React Native and Expo: `@clikgate/react-native` 2.3.0
 
 `import { Clikgate } from '@clikgate/react-native';`
 
@@ -203,7 +203,7 @@ type ClikgateLogLevel = 'verbose' | 'debug' | 'info' | 'warn' | 'error' | 'none'
 
 Expo config plugin props (`app.json` › `plugins` › `["@clikgate/react-native", {…}]`): `linkDomains` (live domains: the app link subdomain and custom domains, never a shared domain), `testLinkDomain` (the app test subdomain, e.g. `"yourapp.dev.ciz.to"`), `testVariants` (default `["development", "preview"]`), `uriScheme`, `enableBackgroundRemoteNotifications`, `enableWhatsAppSharing`.
 
-### Android: `com.clikgate:clikgate-android:2.2.0`
+### Android: `com.clikgate:clikgate-android:2.3.0`
 
 `import com.clikgate.Clikgate` (and `com.clikgate.ClikgateOptions`, `com.clikgate.Provider`, `com.clikgate.GoalStatus`). Every method is on the `Clikgate` object.
 
@@ -298,7 +298,7 @@ object EngageCodes { // ClikgateEngage.codes
 }
 ```
 
-### iOS: pod `Clikgate` / Swift package `clikgate-ios-sdk` 2.2.0
+### iOS: pod `Clikgate` / Swift package `clikgate-ios-sdk` 2.3.0
 
 `import Clikgate`. `configure` is static; everything else is on `Clikgate.shared`.
 
@@ -427,7 +427,7 @@ Constants: `Clikgate.GoalStatus` (`COUNTED`, `WAITING`, `REFUSED`, `RECEIVED`); 
 
 ## Server
 
-### Node.js: `@clikgate/node` 2.7.0
+### Node.js: `@clikgate/node` 2.8.0
 
 `import { Clikgate, webhooks } from '@clikgate/node';` Add-ons: `@clikgate/node/express` (`clikgateMiddleware`), `@clikgate/node/fastify` (`clikgatePlugin`), `@clikgate/node/next` (`applyClikgate`, `createClikgateProxy`, `clikgateProxy`, `clikgateMiddleware`, `getClickId`, `keepRoute`, `getInstallation`).
 
@@ -870,7 +870,7 @@ twilio(options: TwilioOptions): SmsSender;
 
 Enums (constants and types, `import { GoalKind, GoalStatus, Provider } from '@clikgate/node';`): `GoalKind` (`GoalKind.Standard`, `GoalKind.Payment`); `GoalStatus` (`GoalStatus.Counted`, `GoalStatus.Waiting`, `GoalStatus.Refused`, `GoalStatus.Received`); `Provider` (`Provider.Paystack`, `Provider.Flutterwave`, `Provider.Monnify`, …, `Provider.Custom`); `ExportColumn` (`ExportColumn.CustomerId`, `ExportColumn.Status`, `ExportColumn.FirstChannel`, …, `ExportColumn.LastActivityAt`). `Provider` lists every gateway; a provider key string works too.
 
-### Go: `github.com/clikgate/clikgate-go` 1.5.0
+### Go: `github.com/clikgate/clikgate-go` 1.6.0
 
 `import "github.com/clikgate/clikgate-go"` (package `clikgate`). Methods that call the API take a `context.Context` first and return `(result, error)`. `client.Goal` returns an error too: see [server-sdks.md](server-sdks.md).
 

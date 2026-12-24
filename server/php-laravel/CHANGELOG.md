@@ -2,6 +2,10 @@
 
 All notable changes to this package. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the package uses [semantic versioning](https://semver.org/).
 
+## [2.7.0] - 2026-12-24
+
+- **Changed:** needs `clikgate/clikgate-php` 2.7.0, which signs delivery settings and withdrawal notices and renews an unchanged message without a second approval (see its changelog). The settings come from the same signing settings file, so no code or config change is needed in a Laravel application.
+
 ## [2.6.0] - 2026-12-21
 
 ### Messages your server sends

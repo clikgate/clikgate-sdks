@@ -1,6 +1,6 @@
 {
   "name": "@clikgate/signing",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "The Clikgate message signing core: your own server signs every in-app message, so only messages you signed can appear in your app. Canonical encoding, keys, rules, key vaults, the signing route and the standalone signing service.",
   "keywords": [
     "clikgate",
