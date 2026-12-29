@@ -89,9 +89,13 @@ func TestClientShowsNoSecretInAnyForm(t *testing.T) {
 	if err != nil {
 		t.Fatal("the client could not be made")
 	}
-	defer client.Close(context.Background())
 	if !client.Signing.Enabled() {
 		t.Fatal("signing is off")
+	}
+	// The forms below read every field by reflection, so the client's background work is stopped first: reading a
+	// field while that work writes it is a data race in this test, not something a printed client does.
+	if err := client.Close(context.Background()); err != nil {
+		t.Fatal("the client could not be closed")
 	}
 	type ownConfig struct {
 		client  *Client
